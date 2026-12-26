@@ -187,7 +187,6 @@
 	</Style>
 
 	<Style x:Key="WindowBaseStyle" TargetType="c:WindowBase">
-		<Setter Property="Icon" Value="{DynamicResource AppIcon_PNG}"/>
 		<Setter Property="Background" Value="{DynamicResource Brush.Surface}"/>
 		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 		<Setter Property="FontSize" Value="14"/>

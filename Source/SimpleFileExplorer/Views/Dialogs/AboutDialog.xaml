@@ -22,6 +22,7 @@
 			Height="64"
 			Margin="0,0,16,0"
 			VerticalAlignment="Top"
+			RenderOptions.BitmapScalingMode="HighQuality"
 			Source="{Binding Source={x:Static img:ImageResources.AppIcon_PNG}}"/>
 
 		<StackPanel Grid.Column="1" VerticalAlignment="Center">

@@ -18,7 +18,6 @@
 	MinHeight="460"
 	WindowStartupLocation="CenterScreen"
 	d:DataContext="{d:DesignInstance Type=vms:MainWindowViewModel}"
-	Icon="pack://application:,,,/SimpleFileExplorer.Resources;component/Images/AppIcon.ico"
 	PreviewKeyDown="MainWindow_PreviewKeyDown"
 	PreviewMouseUp="MainWindow_PreviewMouseUp"
 	Style="{StaticResource WindowBaseStyle}"
