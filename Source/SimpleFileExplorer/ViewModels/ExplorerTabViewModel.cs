@@ -16,9 +16,11 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private CancellationTokenSource? loadCts;
 	private CancellationTokenSource? searchCts;
 	private CancellationTokenSource? folderSizeCts;
+	private CancellationTokenSource? hashCalcCts;
 	private long navigationVersion;
 	private long searchVersion;
 	private long folderSizeVersion;
+	private long hashCalcVersion;
 	private ExplorerLocation currentLocation;
 	private string title = string.Empty;
 	private string addressText = string.Empty;
@@ -84,6 +86,10 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool IsCalculatingFolderSizes { get; internal set; }
 
+	public bool IsCalculatingHashes { get; internal set; }
+
+	public ExplorerViewMode ViewMode { get; internal set; } = ExplorerViewMode.Details;
+
 	public string? SearchRootPath { get; internal set; }
 
 	public string FilterOrSearchStatusBadge { get; internal set; } = string.Empty;
@@ -106,11 +112,17 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool HasLoadedOnce { get; internal set; }
 
-	public ExplorerTabViewModel(ExplorerLocation initialLocation, bool isLocked = false, FileSortOptions? sortOptions = null) {
+	public ExplorerTabViewModel(
+		ExplorerLocation initialLocation,
+		bool isLocked = false,
+		FileSortOptions? sortOptions = null,
+		ExplorerViewMode viewMode = ExplorerViewMode.Details
+	) {
 		this.isLocked = isLocked;
 		if (sortOptions is not null) {
 			SortOptions = sortOptions.Value;
 		}
+		ViewMode = viewMode;
 		ApplyLocationMetadata(initialLocation);
 	}
 
@@ -143,6 +155,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public (long Version, CancellationToken Token) BeginNewNavigationScope() {
 		CancelActiveSearch();
 		CancelFolderSizeCalculation();
+		CancelHashCalculation();
 		long version = Interlocked.Increment(ref navigationVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, next);
@@ -216,6 +229,38 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		IsCalculatingFolderSizes = false;
 	}
 
+	public long CurrentHashCalcVersion => Interlocked.Read(ref hashCalcVersion);
+
+	public (long Version, CancellationToken Token) BeginNewHashCalcScope() {
+		long version = Interlocked.Increment(ref hashCalcVersion);
+		CancellationTokenSource next = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref hashCalcCts, next);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsCalculatingHashes = true;
+		return (version, next.Token);
+	}
+
+	public void CancelHashCalculation() {
+		_ = Interlocked.Increment(ref hashCalcVersion);
+		CancellationTokenSource? prev = Interlocked.Exchange(ref hashCalcCts, null);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsCalculatingHashes = false;
+	}
+
 	public static IconNameEnum ResolveLocationIcon(ExplorerLocation location) {
 		return location.Kind switch {
 			LocationKind.ThisPc => IconNameEnum.Desktop_Regular,
@@ -229,6 +274,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public void Dispose() {
 		CancelActiveSearch();
 		CancelFolderSizeCalculation();
+		CancelHashCalculation();
 		loadCts?.Cancel();
 		loadCts?.Dispose();
 		loadCts = null;

@@ -15,6 +15,8 @@ public sealed class TabSessionItemModel {
 	public FileSortColumn SortColumn { get; set; } = FileSortColumn.Name;
 
 	public bool SortAscending { get; set; } = true;
+
+	public ExplorerViewMode ViewMode { get; set; } = ExplorerViewMode.Details;
 }
 
 public sealed class ExplorerSessionModel {

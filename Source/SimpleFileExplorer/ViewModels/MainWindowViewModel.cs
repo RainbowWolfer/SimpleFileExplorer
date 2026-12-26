@@ -60,6 +60,82 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public event Action<bool>? PreviewPaneOpenStateChanged;
 
+	public event Action<ExplorerViewMode>? ActiveViewModeChanged;
+
+	public ExplorerViewMode CurrentViewMode {
+		get => GetProperty(() => CurrentViewMode);
+		private set {
+			if (SetProperty(() => CurrentViewMode, value)) {
+				RaisePropertyChanged(nameof(IsThumbnailsView));
+				RaisePropertyChanged(nameof(DetailsViewVisibility));
+				RaisePropertyChanged(nameof(ThumbnailsViewVisibility));
+				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+				RaisePropertyChanged(nameof(ViewSizeStatusText));
+			}
+		}
+	}
+
+	public bool IsThumbnailsView => CurrentViewMode == ExplorerViewMode.Thumbnails;
+
+	public Visibility DetailsViewVisibility => IsThumbnailsView ? Visibility.Collapsed : Visibility.Visible;
+
+	public Visibility ThumbnailsViewVisibility => IsThumbnailsView ? Visibility.Visible : Visibility.Collapsed;
+
+	public string ViewModeToggleTooltip => IsThumbnailsView
+		? "当前：缩略图网格视图 · 点击切回详细信息表格 (Ctrl+Shift+1 / Ctrl+Shift+2)"
+		: "切换为缩略图网格视图 (Ctrl+Shift+2，Ctrl+滚轮无级缩放卡片)";
+
+	public int ThumbnailCardSize {
+		get => GetProperty(() => ThumbnailCardSize);
+		private set {
+			if (SetProperty(() => ThumbnailCardSize, value)) {
+				RaisePropertyChanged(nameof(ViewSizeStatusText));
+			}
+		}
+	}
+
+	public string ViewSizeStatusText => IsThumbnailsView
+		? $"缩略图: {ThumbnailCardSize}px"
+		: $"字号: {ListFontSize}px";
+
+	public IDelegateCommand ToggleViewModeCommand => field ??= new DelegateCommand(() => {
+		SetViewMode(IsThumbnailsView ? ExplorerViewMode.Details : ExplorerViewMode.Thumbnails);
+	});
+
+	public void SetViewMode(ExplorerViewMode nextMode) {
+		if (activeTab is not null) {
+			activeTab.ViewMode = nextMode;
+			activeTab.HorizontalScrollOffset = 0.0;
+			activeTab.VerticalScrollOffset = 0.0;
+		}
+		if (CurrentViewMode == nextMode) {
+			return;
+		}
+
+		CancelInlineRenameRequested?.Invoke();
+		CurrentViewMode = nextMode;
+		ApplyScrollOffsetsRequested?.Invoke(0.0, 0.0);
+		if (activeTab is not null && activeTab.SelectionModel.FocusedIndex >= 0) {
+			ScrollRowIntoViewRequested?.Invoke(activeTab.SelectionModel.FocusedIndex);
+		}
+		ActiveViewModeChanged?.Invoke(nextMode);
+		SaveTabsAndColumnsToSession();
+	}
+
+	public void AdjustThumbnailCardSizeDelta(int pixelDelta) {
+		if (pixelDelta == 0) {
+			return;
+		}
+		int nextSize = Math.Clamp(ThumbnailCardSize + pixelDelta, 96, 280);
+		if (nextSize == ThumbnailCardSize) {
+			return;
+		}
+
+		ThumbnailCardSize = nextSize;
+		AppSettingsService.Instance.Model.ThumbnailCardSize = nextSize;
+		AppSettingsService.Instance.SaveSettings();
+	}
+
 	public bool IsPreviewPaneOpen {
 		get => PreviewPane.IsOpen;
 		set {
@@ -396,6 +472,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		EmptyMessage = "正在加载...";
 		IsErrorState = false;
 		ListFontSize = NormalizeEvenFontSize(settings.ListFontSize);
+		ThumbnailCardSize = Math.Clamp(settings.ThumbnailCardSize, 96, 280);
+		ColumnLayout.SyncHashColumnHeader(settings.PreferredHashAlgorithm);
 		ShowHiddenItems = settings.ShowHiddenItems;
 		SetProperty(() => IsDevCleanModeEnabled, settings.DevCleanHideBuildNoise);
 		CurrentGitSnapshot = GitRepositorySnapshot.NotARepository;
@@ -423,6 +501,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerWindowManager.Instance.WindowsChanged += OnWindowsChanged;
 		FileOperationService.Instance.UndoHistoryChanged += OnUndoHistoryChanged;
 		FolderSizeService.Instance.CacheUpdated += OnFolderSizeOrDisplaySettingsChanged;
+		FileExtendedMetadataService.Instance.MetadataUpdated += OnExtendedMetadataUpdated;
 		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrDisplaySettingsChanged;
 	}
 
@@ -433,7 +512,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		foreach (TabSessionItemModel saved in session.Tabs) {
 			ExplorerLocation loc = ResolveInputToDirectoryLocation(saved.Path, out _);
 			FileSortOptions sort = new(saved.SortColumn, saved.SortAscending, FoldersFirst: true);
-			restoredTabs.Add(new ExplorerTabViewModel(loc, saved.IsLocked, sort));
+			restoredTabs.Add(new ExplorerTabViewModel(loc, saved.IsLocked, sort, saved.ViewMode));
 		}
 
 		int activeIdx = session.ActiveTabIndex;
@@ -497,6 +576,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerWindowManager.Instance.WindowsChanged -= OnWindowsChanged;
 		FileOperationService.Instance.UndoHistoryChanged -= OnUndoHistoryChanged;
 		FolderSizeService.Instance.CacheUpdated -= OnFolderSizeOrDisplaySettingsChanged;
+		FileExtendedMetadataService.Instance.MetadataUpdated -= OnExtendedMetadataUpdated;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
 	}
 
@@ -537,9 +617,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		bool activate = true,
 		int? insertIndex = null,
 		FileSortOptions? sortOptions = null,
-		string? selectChildFullPath = null
+		string? selectChildFullPath = null,
+		ExplorerViewMode viewMode = ExplorerViewMode.Details
 	) {
-		ExplorerTabViewModel created = new(location, isLocked: false, sortOptions: sortOptions);
+		ExplorerTabViewModel created = new(location, isLocked: false, sortOptions: sortOptions, viewMode: viewMode);
 		if (insertIndex is int idx && idx >= 0 && idx <= Tabs.Count) {
 			Tabs.Insert(idx, created);
 		} else {
@@ -638,7 +719,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			activate: true,
 			insertIndex: insertPos,
 			sortOptions: sourceTab.SortOptions,
-			selectChildFullPath: sourceTab.GetFocusedItemPath()
+			selectChildFullPath: sourceTab.GetFocusedItemPath(),
+			viewMode: sourceTab.ViewMode
 		);
 	}
 
@@ -1151,6 +1233,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			? DetailsColumnMode.SearchResults
 			: (tab.CurrentLocation.Kind == LocationKind.ThisPc ? DetailsColumnMode.ThisPc : DetailsColumnMode.NormalDirectory);
 		ColumnLayout.SetColumnMode(colMode);
+		CurrentViewMode = tab.ViewMode;
 
 		ActiveQueryText = tab.FilterOrSearchQuery;
 		IsRecursiveSearchMode = tab.IsRecursiveSearchMode;
@@ -1262,6 +1345,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				IsLocked = t.IsLocked,
 				SortColumn = t.SortOptions.Column,
 				SortAscending = t.SortOptions.Ascending,
+				ViewMode = t.ViewMode,
 			});
 		}
 
@@ -1314,6 +1398,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		ListFontSize = nextSize;
+		RaisePropertyChanged(nameof(ViewSizeStatusText));
 		AppSettingsService.Instance.Model.ListFontSize = nextSize;
 		AppSettingsService.Instance.SaveSettings();
 	}
@@ -1390,11 +1475,250 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private static FileEntryComparer CreateEntryComparer(FileSortOptions sortOptions) {
+		Func<FileEntry, long>? numericMeta = sortOptions.Column switch {
+			FileSortColumn.ImageDimensions => static e => FileExtendedMetadataService.Instance.QueryMetadata(
+				in e,
+				needDimensions: true,
+				needMediaInfo: false,
+				needFileVersion: false,
+				autoQueue: true
+			).PixelArea,
+			FileSortColumn.MediaDuration => static e => FileExtendedMetadataService.Instance.QueryMetadata(
+				in e,
+				needDimensions: false,
+				needMediaInfo: true,
+				needFileVersion: false,
+				autoQueue: true
+			).DurationTicks,
+			_ => null,
+		};
+
+		Func<FileEntry, string?>? textMeta = sortOptions.Column switch {
+			FileSortColumn.FileVersion => static e => FileExtendedMetadataService.Instance.QueryMetadata(
+				in e,
+				needDimensions: false,
+				needMediaInfo: false,
+				needFileVersion: true,
+				autoQueue: true
+			).FileVersionText,
+			FileSortColumn.FileHash => static e => FileExtendedMetadataService.Instance.GetCachedHash(
+				in e,
+				AppSettingsService.Instance.Model.PreferredHashAlgorithm,
+				out _
+			),
+			_ => null,
+		};
+
 		return new FileEntryComparer(
 			sortOptions,
 			static e => FileIconService.Instance.GetTypeDescription(in e),
-			ResolveEffectiveEntrySize
+			ResolveEffectiveEntrySize,
+			numericMeta,
+			textMeta
 		);
+	}
+
+	private void OnExtendedMetadataUpdated() {
+		if (isDisposed) {
+			return;
+		}
+
+		void ApplyOnUi() {
+			if (isDisposed || activeTab is null) {
+				return;
+			}
+			if (activeTab.SortOptions.Column is FileSortColumn.ImageDimensions
+				or FileSortColumn.MediaDuration
+				or FileSortColumn.FileVersion
+				or FileSortColumn.FileHash) {
+				ResortTabEntriesInPlace(activeTab);
+			}
+		}
+
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(ApplyOnUi);
+			return;
+		}
+		ApplyOnUi();
+	}
+
+	public Task CalculateAllFileHashesInActiveTabAsync() {
+		if (activeTab is null) {
+			return Task.CompletedTask;
+		}
+		if (activeTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+			StatusMetricsText = "请先进入具体目录后再计算文件哈希";
+			return Task.CompletedTask;
+		}
+
+		if (!IsThumbnailsView) {
+			_ = ColumnLayout.EnsureColumnVisible(DetailsColumnKind.FileHash);
+		}
+
+		return CalculateFileHashesForTabCoreAsync(activeTab, activeTab.Entries);
+	}
+
+	public Task CalculateSelectedFileHashesAsync() {
+		if (activeTab is null) {
+			return Task.CompletedTask;
+		}
+
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> fileOnly = new(selected.Count);
+		foreach (FileEntry item in selected) {
+			if (item.Kind == FileEntryKind.File && !string.IsNullOrEmpty(item.FullPath)) {
+				fileOnly.Add(item);
+			}
+		}
+
+		if (fileOnly.Count == 0) {
+			StatusMetricsText = "请先选择至少一个文件以计算哈希";
+			return Task.CompletedTask;
+		}
+
+		if (!IsThumbnailsView) {
+			_ = ColumnLayout.EnsureColumnVisible(DetailsColumnKind.FileHash);
+		}
+
+		return CalculateFileHashesForTabCoreAsync(activeTab, fileOnly);
+	}
+
+	public bool StopActiveHashCalculation() {
+		if (activeTab is null || !activeTab.IsCalculatingHashes) {
+			return false;
+		}
+		activeTab.CancelHashCalculation();
+		activeTab.StatusMetricsText = "已中止文件哈希计算";
+		StatusMetricsText = activeTab.StatusMetricsText;
+		return true;
+	}
+
+	public void CopySelectedFileHashesToClipboard() {
+		if (activeTab is null) {
+			return;
+		}
+
+		FileHashAlgorithm algo = AppSettingsService.Instance.Model.PreferredHashAlgorithm;
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<(string Name, string Hash)> pairs = [];
+		foreach (FileEntry item in selected) {
+			if (item.Kind == FileEntryKind.File) {
+				string? hex = FileExtendedMetadataService.Instance.GetCachedHash(in item, algo, out _);
+				if (!string.IsNullOrEmpty(hex)) {
+					pairs.Add((item.Name, hex));
+				}
+			}
+		}
+
+		if (pairs.Count == 0) {
+			StatusMetricsText = "所选文件尚未计算哈希值（可按 Ctrl+Shift+H 计算）";
+			return;
+		}
+
+		string payload;
+		if (pairs.Count == 1) {
+			payload = pairs[0].Hash;
+		} else {
+			StringBuilder sb = new();
+			for (int i = 0; i < pairs.Count; i++) {
+				if (i > 0) {
+					_ = sb.AppendLine();
+				}
+				_ = sb.Append(pairs[i].Hash).Append("  ").Append(pairs[i].Name);
+			}
+			payload = sb.ToString();
+		}
+
+		if (ExplorerClipboardService.Instance.SetPlainText(payload)) {
+			string algoLabel = algo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
+			StatusMetricsText = pairs.Count == 1
+				? $"已复制 {algoLabel}: {pairs[0].Hash}"
+				: $"已复制 {pairs.Count} 个文件的 {algoLabel} 校验清单";
+		}
+	}
+
+	public void ClearAllFileHashCache() {
+		FileExtendedMetadataService.Instance.ClearHashCache();
+		if (activeTab is not null && activeTab.SortOptions.Column == FileSortColumn.FileHash) {
+			ResortTabEntriesInPlace(activeTab);
+		}
+		StatusMetricsText = "已清除所有文件哈希缓存";
+	}
+
+	private async Task CalculateFileHashesForTabCoreAsync(ExplorerTabViewModel tab, IReadOnlyList<FileEntry> targets) {
+		List<FileEntry> files = [];
+		for (int i = 0; i < targets.Count; i++) {
+			if (targets[i].Kind == FileEntryKind.File && !string.IsNullOrEmpty(targets[i].FullPath)) {
+				files.Add(targets[i]);
+			}
+		}
+
+		if (files.Count == 0) {
+			StatusMetricsText = "当前视图没有需要计算哈希的文件";
+			return;
+		}
+
+		FileHashAlgorithm algo = AppSettingsService.Instance.Model.PreferredHashAlgorithm;
+		string algoLabel = algo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
+		ColumnLayout.SyncHashColumnHeader(algo);
+
+		(long calcVer, CancellationToken token) = tab.BeginNewHashCalcScope();
+		Stopwatch sw = Stopwatch.StartNew();
+
+		tab.StatusMetricsText = $"正在计算 {files.Count} 个文件 {algoLabel} 哈希... (Esc 中止)";
+		if (ReferenceEquals(tab, activeTab)) {
+			StatusMetricsText = tab.StatusMetricsText;
+		}
+
+		int completedCount = 0;
+		try {
+			completedCount = await FileExtendedMetadataService.Instance.CalculateHashesAsync(
+				files,
+				algo,
+				(currentIdx, totalCount, fileName) => {
+					if (totalCount > 1 && (currentIdx == 1 || (currentIdx & 3) == 0)) {
+						System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+						if (uiDisp is not null) {
+							_ = uiDisp.BeginInvoke(() => {
+								if (!isDisposed && tab.IsCalculatingHashes && calcVer == tab.CurrentHashCalcVersion) {
+									tab.StatusMetricsText = $"正在计算 {algoLabel} ({currentIdx}/{totalCount}): {fileName} (Esc 中止)";
+									if (ReferenceEquals(tab, activeTab)) {
+										StatusMetricsText = tab.StatusMetricsText;
+									}
+								}
+							});
+						}
+					}
+				},
+				token
+			);
+		} catch (OperationCanceledException) {
+			return;
+		}
+
+		if (isDisposed || calcVer != tab.CurrentHashCalcVersion) {
+			return;
+		}
+
+		tab.IsCalculatingHashes = false;
+		if (tab.SortOptions.Column == FileSortColumn.FileHash) {
+			ResortTabEntriesInPlace(tab);
+		}
+
+		if (files.Count == 1) {
+			FileEntry single = files[0];
+			string? singleHex = FileExtendedMetadataService.Instance.GetCachedHash(in single, algo, out _);
+			tab.StatusMetricsText = !string.IsNullOrEmpty(singleHex)
+				? $"{algoLabel}: {singleHex} ({sw.Elapsed.TotalMilliseconds:F0} ms)"
+				: $"无法读取“{single.Name}”计算哈希";
+		} else {
+			tab.StatusMetricsText = $"已计算 {completedCount} 个文件 {algoLabel} 哈希 ({sw.Elapsed.TotalMilliseconds:F0} ms)";
+		}
+
+		if (ReferenceEquals(tab, activeTab)) {
+			StatusMetricsText = tab.StatusMetricsText;
+		}
 	}
 
 	public Task CalculateAllFolderSizesInActiveTabAsync() {
@@ -2971,6 +3295,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				IsLocked = t.IsLocked,
 				SortColumn = t.SortOptions.Column,
 				SortAscending = t.SortOptions.Ascending,
+				ViewMode = t.ViewMode,
 			});
 		}
 
@@ -3055,7 +3380,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		foreach (WorkspaceTabEntryModel entry in workspace.Tabs) {
 			ExplorerLocation loc = ResolveInputToDirectoryLocation(entry.Path, out _);
 			FileSortOptions sort = new(entry.SortColumn, entry.SortAscending, FoldersFirst: true);
-			Tabs.Add(new ExplorerTabViewModel(loc, entry.IsLocked, sort));
+			Tabs.Add(new ExplorerTabViewModel(loc, entry.IsLocked, sort, entry.ViewMode));
 		}
 
 		if (Tabs.Count == 0) {

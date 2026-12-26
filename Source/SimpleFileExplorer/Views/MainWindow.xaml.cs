@@ -47,16 +47,41 @@ public partial class MainWindow : WindowBase {
 			ApplySavedWindowPlacement();
 		}
 
-		this.viewModel.QueryCurrentScrollOffsets = FileDetailsView.GetScrollOffsets;
+		this.viewModel.QueryCurrentScrollOffsets = () => this.viewModel.IsThumbnailsView
+			? FileThumbnailsView.GetScrollOffsets()
+			: FileDetailsView.GetScrollOffsets();
 		this.viewModel.QueryOwnerHwnd = () => new WindowInteropHelper(this).Handle;
-		this.viewModel.QueryIsUserInteracting = () => RenameOverlay.IsEditing || FileDetailsView.IsPointerInteracting;
+		this.viewModel.QueryIsUserInteracting = () => RenameOverlay.IsEditing
+			|| FileDetailsView.IsPointerInteracting
+			|| FileThumbnailsView.IsPointerInteracting;
 		this.viewModel.ConfirmFileDropCallback = ConfirmIncomingFileDrop;
-		this.viewModel.ApplyScrollOffsetsRequested += FileDetailsView.SetScrollOffsets;
-		this.viewModel.ScrollRowIntoViewRequested += FileDetailsView.ScrollRowIntoView;
+		this.viewModel.ApplyScrollOffsetsRequested += (h, v) => {
+			if (this.viewModel.IsThumbnailsView) {
+				FileThumbnailsView.SetScrollOffsets(h, v);
+			} else {
+				FileDetailsView.SetScrollOffsets(h, v);
+			}
+		};
+		this.viewModel.ScrollRowIntoViewRequested += idx => {
+			if (this.viewModel.IsThumbnailsView) {
+				FileThumbnailsView.ScrollRowIntoView(idx);
+			} else {
+				FileDetailsView.ScrollRowIntoView(idx);
+			}
+		};
 		this.viewModel.RequestInlineRenameForPath += BeginInlineRenameForFullPath;
 		this.viewModel.CancelInlineRenameRequested += () => RenameOverlay.CancelEdit(returnFocusToList: false);
 		this.viewModel.ActiveTabIndexChanged += ScrollTabIndexIntoView;
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneColumnLayout;
+		this.viewModel.ActiveViewModeChanged += mode => {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+				if (mode == ExplorerViewMode.Thumbnails) {
+					_ = FileThumbnailsView.Focus();
+				} else {
+					_ = FileDetailsView.Focus();
+				}
+			});
+		};
 		ApplyPreviewPaneColumnLayout(this.viewModel.IsPreviewPaneOpen);
 		Loaded += (_, _) => {
 			if (this.viewModel.ActiveTab is not null) {
@@ -66,7 +91,7 @@ public partial class MainWindow : WindowBase {
 				}
 			}
 			if (!AddressBar.IsEditing && !RenameOverlay.IsEditing) {
-				_ = FileDetailsView.Focus();
+				_ = ActiveItemsView.Focus();
 			}
 		};
 
@@ -86,7 +111,24 @@ public partial class MainWindow : WindowBase {
 		FileDetailsView.CalculateFolderSizesRequested += () => _ = this.viewModel.CalculateAllFolderSizesInActiveTabAsync();
 		FileDetailsView.ClearCurrentFolderSizeCacheRequested += this.viewModel.ClearCurrentDirectoryFolderSizeCache;
 		FileDetailsView.ClearAllFolderSizeCacheRequested += this.viewModel.ClearAllFolderSizeCache;
+		FileDetailsView.CalculateAllHashesRequested += () => _ = this.viewModel.CalculateAllFileHashesInActiveTabAsync();
+		FileDetailsView.CalculateSelectedHashesRequested += () => _ = this.viewModel.CalculateSelectedFileHashesAsync();
+		FileDetailsView.CopySelectedHashesRequested += this.viewModel.CopySelectedFileHashesToClipboard;
+		FileDetailsView.ClearHashCacheRequested += this.viewModel.ClearAllFileHashCache;
 		FileDetailsView.DragOutCompleted += effect => {
+			if (effect == DragDropEffects.Move) {
+				this.viewModel.RefreshCommand.Execute(null);
+			}
+		};
+
+		FileThumbnailsView.ItemActivated += this.viewModel.ActivateItem;
+		FileThumbnailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FileThumbnailsView.NavigateUpRequested += this.viewModel.GoUp;
+		FileThumbnailsView.CardZoomDeltaRequested += this.viewModel.AdjustThumbnailCardSizeDelta;
+		FileThumbnailsView.ViewportOrLayoutChanged += SyncRenameOverlayPosition;
+		FileThumbnailsView.FilesDropped += ScheduleIncomingFileDrop;
+		FileThumbnailsView.ContextMenuRequested += OnDetailsContextMenuRequested;
+		FileThumbnailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
 				this.viewModel.RefreshCommand.Execute(null);
 			}
@@ -95,8 +137,9 @@ public partial class MainWindow : WindowBase {
 		RenameOverlay.RenameCommitted += (src, newName) => _ = this.viewModel.CommitInlineRenameAsync(src, newName);
 		RenameOverlay.EditEnded += returnFocus => {
 			FileDetailsView.EditingRowIndex = -1;
+			FileThumbnailsView.EditingRowIndex = -1;
 			if (returnFocus) {
-				_ = FileDetailsView.Focus();
+				_ = ActiveItemsView.Focus();
 			}
 			this.viewModel.FlushDeferredDirectoryWatch();
 		};
@@ -110,7 +153,7 @@ public partial class MainWindow : WindowBase {
 		};
 		AddressBar.AddressSubmitted += raw => {
 			this.viewModel.SubmitAddressInput(raw);
-			_ = FileDetailsView.Focus();
+			_ = ActiveItemsView.Focus();
 		};
 		AddressBar.PathCopied += this.viewModel.NotifyPathCopied;
 
@@ -118,7 +161,7 @@ public partial class MainWindow : WindowBase {
 		FilterSearchBox.RecursiveSearchSubmitted += query => _ = this.viewModel.StartRecursiveSearchInActiveTabAsync(query);
 		FilterSearchBox.StopSearchRequested += this.viewModel.StopActiveSearch;
 		FilterSearchBox.ClearRequested += this.viewModel.ClearFilterOrExitSearch;
-		FilterSearchBox.FocusResultsListRequested += () => _ = FileDetailsView.Focus();
+		FilterSearchBox.FocusResultsListRequested += () => _ = ActiveItemsView.Focus();
 
 		Closing += MainWindow_Closing;
 	}
@@ -291,14 +334,15 @@ public partial class MainWindow : WindowBase {
 
 		// ==================== M4/M6 文件操作与过滤退出快捷键（仅在非文本输入框焦点时生效） ====================
 		if (mods == ModifierKeys.None && actualKey == Key.Escape) {
-			if (viewModel.StopActiveFolderSizeCalculation()) {
+			if (viewModel.StopActiveFolderSizeCalculation() || viewModel.StopActiveHashCalculation()) {
 				e.Handled = true;
 				return;
 			}
 			if (viewModel.HasActiveFilterOrSearch) {
+				int activeSelCount = viewModel.IsThumbnailsView ? FileThumbnailsView.SelectedCount : FileDetailsView.SelectedCount;
 				if (viewModel.IsSearchRunning) {
 					viewModel.StopActiveSearch();
-				} else if (FileDetailsView.SelectedCount == 0) {
+				} else if (activeSelCount == 0) {
 					viewModel.ClearFilterOrExitSearch();
 				}
 			}
@@ -338,6 +382,18 @@ public partial class MainWindow : WindowBase {
 					return;
 				case Key.S:
 					viewModel.PromptSaveCurrentWorkspace();
+					e.Handled = true;
+					return;
+				case Key.D1:
+					viewModel.SetViewMode(ExplorerViewMode.Details);
+					e.Handled = true;
+					return;
+				case Key.D2:
+					viewModel.SetViewMode(ExplorerViewMode.Thumbnails);
+					e.Handled = true;
+					return;
+				case Key.H:
+					_ = viewModel.CalculateAllFileHashesInActiveTabAsync();
 					e.Handled = true;
 					return;
 			}
@@ -750,12 +806,15 @@ public partial class MainWindow : WindowBase {
 
 	#region M4 原位重命名锚定、新建文件模板菜单、标签栏 OLE 拖拽与二次确认
 
+	private FrameworkElement ActiveItemsView => viewModel.IsThumbnailsView ? FileThumbnailsView : FileDetailsView;
+
 	private void BeginInlineRenameForFullPath(string targetFullPath) {
 		if (string.IsNullOrEmpty(targetFullPath)) {
 			return;
 		}
 
-		FileEntry[] entries = FileDetailsView.Entries;
+		bool isThumbs = viewModel.IsThumbnailsView;
+		FileEntry[] entries = isThumbs ? FileThumbnailsView.Entries : FileDetailsView.Entries;
 		if (entries is null || entries.Length == 0) {
 			return;
 		}
@@ -772,23 +831,46 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
-		FileDetailsView.SelectionModel?.SelectSingle(rowIdx);
-		FileDetailsView.ScrollRowIntoView(rowIdx);
+		if (isThumbs) {
+			FileThumbnailsView.SelectionModel?.SelectSingle(rowIdx);
+			FileThumbnailsView.ScrollRowIntoView(rowIdx);
+		} else {
+			FileDetailsView.SelectionModel?.SelectSingle(rowIdx);
+			FileDetailsView.ScrollRowIntoView(rowIdx);
+		}
 
 		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
-			FileEntry[] latest = FileDetailsView.Entries;
+			bool latestIsThumbs = viewModel.IsThumbnailsView;
+			FileEntry[] latest = latestIsThumbs ? FileThumbnailsView.Entries : FileDetailsView.Entries;
 			if (latest is null || (uint)rowIdx >= (uint)latest.Length) {
 				return;
 			}
 			if (!string.Equals(latest[rowIdx].FullPath, targetFullPath, StringComparison.OrdinalIgnoreCase)) {
 				return;
 			}
-			if (!FileDetailsView.TryGetNameCellTextBounds(rowIdx, out Rect anchorBounds)) {
-				return;
+
+			Rect anchorBounds;
+			Size hostSize;
+			int fontSize;
+			if (latestIsThumbs) {
+				if (!FileThumbnailsView.TryGetNameCellTextBounds(rowIdx, out anchorBounds)) {
+					return;
+				}
+				RenameOverlay.TopViewportInset = 2.0;
+				FileThumbnailsView.EditingRowIndex = rowIdx;
+				hostSize = FileThumbnailsView.RenderSize;
+				fontSize = FileThumbnailsView.CardSize >= 192 ? 14 : 12;
+			} else {
+				if (!FileDetailsView.TryGetNameCellTextBounds(rowIdx, out anchorBounds)) {
+					return;
+				}
+				RenameOverlay.TopViewportInset = ExplorerDetailsView.HeaderHeight;
+				FileDetailsView.EditingRowIndex = rowIdx;
+				hostSize = FileDetailsView.RenderSize;
+				fontSize = FileDetailsView.RowFontSize;
 			}
 
-			FileDetailsView.EditingRowIndex = rowIdx;
-			RenameOverlay.BeginEdit(rowIdx, in latest[rowIdx], anchorBounds, FileDetailsView.RenderSize, FileDetailsView.RowFontSize);
+			RenameOverlay.BeginEdit(rowIdx, in latest[rowIdx], anchorBounds, hostSize, fontSize);
 		});
 	}
 
@@ -798,10 +880,18 @@ public partial class MainWindow : WindowBase {
 		}
 
 		int rowIdx = RenameOverlay.ActiveRowIndex;
-		if (FileDetailsView.TryGetNameCellTextBounds(rowIdx, out Rect anchorBounds)) {
-			RenameOverlay.UpdatePosition(anchorBounds, FileDetailsView.RenderSize);
+		if (viewModel.IsThumbnailsView) {
+			if (FileThumbnailsView.TryGetNameCellTextBounds(rowIdx, out Rect thumbAnchor)) {
+				RenameOverlay.UpdatePosition(thumbAnchor, FileThumbnailsView.RenderSize);
+			} else {
+				RenameOverlay.CancelEdit(returnFocusToList: false);
+			}
 		} else {
-			RenameOverlay.CancelEdit(returnFocusToList: false);
+			if (FileDetailsView.TryGetNameCellTextBounds(rowIdx, out Rect anchorBounds)) {
+				RenameOverlay.UpdatePosition(anchorBounds, FileDetailsView.RenderSize);
+			} else {
+				RenameOverlay.CancelEdit(returnFocusToList: false);
+			}
 		}
 	}
 
@@ -1024,9 +1114,10 @@ public partial class MainWindow : WindowBase {
 			}
 		}
 
+		UIElement anchorTarget = ActiveItemsView;
 		ContextMenu menu = request.IsBlankArea
-			? ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(FileDetailsView, Dispatcher, viewModel, request.ScreenPixelPoint)
-			: ExplorerContextMenuBuilder.BuildDetailsItemMenu(FileDetailsView, Dispatcher, viewModel, request.ScreenPixelPoint);
+			? ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(anchorTarget, Dispatcher, viewModel, request.ScreenPixelPoint)
+			: ExplorerContextMenuBuilder.BuildDetailsItemMenu(anchorTarget, Dispatcher, viewModel, request.ScreenPixelPoint);
 
 		if (menu.Items.Count > 0) {
 			menu.IsOpen = true;

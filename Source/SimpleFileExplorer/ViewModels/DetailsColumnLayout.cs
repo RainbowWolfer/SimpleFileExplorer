@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
 
@@ -14,6 +15,10 @@ public enum DetailsColumnKind : byte {
 	DriveFreeSpace = 6,
 	DriveUsageBar = 7,
 	ParentPath = 8,
+	ImageDimensions = 9,
+	MediaInfo = 10,
+	FileVersion = 11,
+	FileHash = 12,
 }
 
 public enum DetailsColumnMode : byte {
@@ -25,13 +30,15 @@ public enum DetailsColumnMode : byte {
 public sealed class DetailsColumnDefinition {
 	public required DetailsColumnKind Kind { get; init; }
 
-	public required string Header { get; init; }
+	public required string Header { get; set; }
 
 	public required double DefaultWidth { get; init; }
 
 	public double Width { get; set; }
 
 	public double MinWidth { get; init; } = 52.0;
+
+	public bool DefaultIsVisible { get; init; } = true;
 
 	public bool IsVisible { get; set; } = true;
 
@@ -131,6 +138,54 @@ public sealed class DetailsColumnLayout {
 				IsRightAligned = false,
 				CanHide = true,
 				SortColumn = FileSortColumn.CreatedTime,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.ImageDimensions,
+				Header = "尺寸 / 比例",
+				DefaultWidth = 136.0,
+				Width = 136.0,
+				MinWidth = 84.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.ImageDimensions,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.MediaInfo,
+				Header = "时长 / 码率",
+				DefaultWidth = 136.0,
+				Width = 136.0,
+				MinWidth = 84.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.MediaDuration,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.FileVersion,
+				Header = "文件版本",
+				DefaultWidth = 116.0,
+				Width = 116.0,
+				MinWidth = 76.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.FileVersion,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.FileHash,
+				Header = FormatHashColumnHeader(AppSettingsService.Instance.Model.PreferredHashAlgorithm),
+				DefaultWidth = 168.0,
+				Width = 168.0,
+				MinWidth = 104.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.FileHash,
 			},
 		];
 
@@ -258,6 +313,54 @@ public sealed class DetailsColumnLayout {
 				CanHide = true,
 				SortColumn = FileSortColumn.ModifiedTime,
 			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.ImageDimensions,
+				Header = "尺寸 / 比例",
+				DefaultWidth = 136.0,
+				Width = 136.0,
+				MinWidth = 84.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.ImageDimensions,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.MediaInfo,
+				Header = "时长 / 码率",
+				DefaultWidth = 136.0,
+				Width = 136.0,
+				MinWidth = 84.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.MediaDuration,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.FileVersion,
+				Header = "文件版本",
+				DefaultWidth = 116.0,
+				Width = 116.0,
+				MinWidth = 76.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.FileVersion,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.FileHash,
+				Header = FormatHashColumnHeader(AppSettingsService.Instance.Model.PreferredHashAlgorithm),
+				DefaultWidth = 168.0,
+				Width = 168.0,
+				MinWidth = 104.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.FileHash,
+			},
 		];
 
 		RebuildVisible();
@@ -302,10 +405,59 @@ public sealed class DetailsColumnLayout {
 		return false;
 	}
 
+	public bool IsColumnVisible(DetailsColumnKind kind) {
+		for (int i = 0; i < visibleColumns.Count; i++) {
+			if (visibleColumns[i].Kind == kind) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public bool EnsureColumnVisible(DetailsColumnKind kind) {
+		bool changed = false;
+		foreach (DetailsColumnDefinition col in ActiveAllColumns) {
+			if (col.Kind == kind && !col.IsVisible) {
+				col.IsVisible = true;
+				changed = true;
+				break;
+			}
+		}
+		if (changed) {
+			RebuildVisible();
+			LayoutChanged?.Invoke();
+		}
+		return changed;
+	}
+
+	public void SyncHashColumnHeader(FileHashAlgorithm algorithm) {
+		string nextHeader = FormatHashColumnHeader(algorithm);
+		bool changed = false;
+		foreach (DetailsColumnDefinition col in directoryColumns) {
+			if (col.Kind == DetailsColumnKind.FileHash && !string.Equals(col.Header, nextHeader, StringComparison.Ordinal)) {
+				col.Header = nextHeader;
+				changed = true;
+			}
+		}
+		foreach (DetailsColumnDefinition col in searchResultColumns) {
+			if (col.Kind == DetailsColumnKind.FileHash && !string.Equals(col.Header, nextHeader, StringComparison.Ordinal)) {
+				col.Header = nextHeader;
+				changed = true;
+			}
+		}
+		if (changed) {
+			LayoutChanged?.Invoke();
+		}
+	}
+
+	public static string FormatHashColumnHeader(FileHashAlgorithm algorithm) {
+		return algorithm == FileHashAlgorithm.Sha256 ? "哈希 (SHA-256)" : "哈希 (XXH3)";
+	}
+
 	public void ResetCurrentColumnWidths() {
 		foreach (DetailsColumnDefinition col in ActiveAllColumns) {
 			col.Width = col.DefaultWidth;
-			col.IsVisible = true;
+			col.IsVisible = col.DefaultIsVisible;
 		}
 		RebuildVisible();
 		LayoutChanged?.Invoke();

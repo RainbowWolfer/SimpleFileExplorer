@@ -52,6 +52,10 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		if (string.IsNullOrWhiteSpace(m.TreeActivePathLineColorHex)) {
 			m.TreeActivePathLineColorHex = "#D946EF";
 		}
+
+		if (m.ThumbnailCardSize < 96 || m.ThumbnailCardSize > 280) {
+			m.ThumbnailCardSize = 144;
+		}
 	}
 
 	public void SaveAndNotify() {
@@ -99,6 +103,12 @@ public class AppSettingsModel {
 	public bool ShowTreeActivePathLine { get; set; } = true;
 
 	public string TreeActivePathLineColorHex { get; set; } = "#D946EF";
+
+	// ==================== M10 缩略图卡片尺寸与按需哈希校验算法 ====================
+
+	public int ThumbnailCardSize { get; set; } = 144;
+
+	public FileHashAlgorithm PreferredHashAlgorithm { get; set; } = FileHashAlgorithm.XxHash3;
 
 	// ==================== M11 开发者清爽过滤、自定义快捷工具与标签组快照 ====================
 

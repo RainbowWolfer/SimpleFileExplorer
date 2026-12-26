@@ -212,6 +212,47 @@ public sealed class FileSelectionModel {
 		}
 	}
 
+	/// <summary>
+	/// 应用二维网格虚线框选掩码（仅将几何矩形实际命中的卡片设为选中，或按住 Ctrl 在基线快照上取反）。
+	/// </summary>
+	public void ApplyMarqueeMask(
+		ReadOnlySpan<bool> inBoxMask,
+		bool invertBaseline,
+		ReadOnlySpan<bool> baseline,
+		int focusCandidateIndex = -1
+	) {
+		if (count == 0) {
+			return;
+		}
+
+		int newSelectedCount = 0;
+		bool anyChanged = false;
+
+		for (int i = 0; i < count; i++) {
+			bool inBox = i < inBoxMask.Length && inBoxMask[i];
+			bool baseVal = invertBaseline && i < baseline.Length && baseline[i];
+			bool nextVal = invertBaseline ? (inBox ? !baseVal : baseVal) : inBox;
+
+			if (flags[i] != nextVal) {
+				flags[i] = nextVal;
+				anyChanged = true;
+			}
+			if (nextVal) {
+				newSelectedCount++;
+			}
+		}
+
+		SelectedCount = newSelectedCount;
+		if (focusCandidateIndex >= 0 && focusCandidateIndex < count && FocusedIndex != focusCandidateIndex) {
+			FocusedIndex = focusCandidateIndex;
+			anyChanged = true;
+		}
+
+		if (anyChanged) {
+			SelectionChanged?.Invoke();
+		}
+	}
+
 	public HashSet<string> CaptureSelectedPaths(ReadOnlySpan<FileEntry> entries, out string? focusedPath) {
 		focusedPath = (uint)FocusedIndex < (uint)entries.Length ? entries[FocusedIndex].FullPath : null;
 		HashSet<string> set = new(SelectedCount, StringComparer.OrdinalIgnoreCase);

@@ -261,6 +261,14 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	public event Action? ClearAllFolderSizeCacheRequested;
 
+	public event Action? CalculateAllHashesRequested;
+
+	public event Action? CalculateSelectedHashesRequested;
+
+	public event Action? CopySelectedHashesRequested;
+
+	public event Action? ClearHashCacheRequested;
+
 	public ExplorerDetailsView() {
 		Focusable = true;
 		AllowDrop = true;
@@ -279,6 +287,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
 		ExplorerClipboardService.Instance.CutPathsChanged += OnClipboardCutPathsChanged;
 		FolderSizeService.Instance.CacheUpdated += OnFolderSizeOrSettingsUpdated;
+		FileExtendedMetadataService.Instance.MetadataUpdated += OnFolderSizeOrSettingsUpdated;
 		FileNameColorFilterService.Instance.StructureCacheUpdated += OnFolderSizeOrSettingsUpdated;
 		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrSettingsUpdated;
 
@@ -294,6 +303,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		ExplorerClipboardService.Instance.CutPathsChanged -= OnClipboardCutPathsChanged;
 		FolderSizeService.Instance.CacheUpdated -= OnFolderSizeOrSettingsUpdated;
+		FileExtendedMetadataService.Instance.MetadataUpdated -= OnFolderSizeOrSettingsUpdated;
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnFolderSizeOrSettingsUpdated;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrSettingsUpdated;
 		StopAutoScrollTimer();
@@ -862,6 +872,120 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				}
 				break;
 			}
+
+			case DetailsColumnKind.ImageDimensions: {
+				if (entry.Kind == FileEntryKind.File) {
+					FileExtendedMetadata meta = FileExtendedMetadataService.Instance.QueryMetadata(
+						in entry,
+						needDimensions: true,
+						needMediaInfo: false,
+						needFileVersion: false
+					);
+					if (meta.DimensionsText.Length > 0) {
+						DrawAlignedSingleLineText(
+							dc,
+							meta.DimensionsText,
+							cachedTypeface,
+							metaFontSize,
+							secondaryColBrush,
+							cellRect,
+							rightAligned: false,
+							pixelsPerDip
+						);
+					}
+				}
+				break;
+			}
+
+			case DetailsColumnKind.MediaInfo: {
+				if (entry.Kind == FileEntryKind.File) {
+					FileExtendedMetadata meta = FileExtendedMetadataService.Instance.QueryMetadata(
+						in entry,
+						needDimensions: false,
+						needMediaInfo: true,
+						needFileVersion: false
+					);
+					if (meta.MediaInfoText.Length > 0) {
+						DrawAlignedSingleLineText(
+							dc,
+							meta.MediaInfoText,
+							cachedTypeface,
+							metaFontSize,
+							secondaryColBrush,
+							cellRect,
+							rightAligned: false,
+							pixelsPerDip
+						);
+					}
+				}
+				break;
+			}
+
+			case DetailsColumnKind.FileVersion: {
+				if (entry.Kind == FileEntryKind.File) {
+					FileExtendedMetadata meta = FileExtendedMetadataService.Instance.QueryMetadata(
+						in entry,
+						needDimensions: false,
+						needMediaInfo: false,
+						needFileVersion: true
+					);
+					if (meta.FileVersionText.Length > 0) {
+						DrawAlignedSingleLineText(
+							dc,
+							meta.FileVersionText,
+							cachedTypeface,
+							metaFontSize,
+							secondaryColBrush,
+							cellRect,
+							rightAligned: false,
+							pixelsPerDip
+						);
+					}
+				}
+				break;
+			}
+
+			case DetailsColumnKind.FileHash: {
+				if (entry.Kind == FileEntryKind.File) {
+					FileHashAlgorithm algo = AppSettingsService.Instance.Model.PreferredHashAlgorithm;
+					string? hashHex = FileExtendedMetadataService.Instance.GetCachedHash(in entry, algo, out bool isHashing);
+					if (isHashing) {
+						DrawAlignedSingleLineText(
+							dc,
+							"计算中...",
+							cachedTypeface,
+							metaFontSize,
+							brushes.Accent,
+							cellRect,
+							rightAligned: false,
+							pixelsPerDip
+						);
+					} else if (!string.IsNullOrEmpty(hashHex)) {
+						DrawAlignedSingleLineText(
+							dc,
+							hashHex,
+							CachedMonoTypeface,
+							metaFontSize,
+							secondaryColBrush,
+							cellRect,
+							rightAligned: false,
+							pixelsPerDip
+						);
+					} else {
+						DrawAlignedSingleLineText(
+							dc,
+							"—",
+							cachedTypeface,
+							metaFontSize,
+							brushes.TextMuted,
+							cellRect,
+							rightAligned: false,
+							pixelsPerDip
+						);
+					}
+				}
+				break;
+			}
 		}
 	}
 
@@ -1138,7 +1262,14 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (entry.Kind == FileEntryKind.File && entry.SizeBytes >= 0) {
-			ToolTip = $"{entry.Name}\n大小: {FileFormatHelper.FormatSize(entry.SizeBytes)} ({entry.SizeBytes:N0} 字节)";
+			string tip = $"{entry.Name}\n大小: {FileFormatHelper.FormatSize(entry.SizeBytes)} ({entry.SizeBytes:N0} 字节)";
+			FileHashAlgorithm algo = AppSettingsService.Instance.Model.PreferredHashAlgorithm;
+			string? cachedHash = FileExtendedMetadataService.Instance.GetCachedHash(in entry, algo, out _);
+			if (!string.IsNullOrEmpty(cachedHash)) {
+				string algoName = algo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
+				tip += $"\n{algoName}: {cachedHash}";
+			}
+			ToolTip = tip;
 			return;
 		}
 
@@ -1441,6 +1572,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				&& hdrIdx < visCols.Count
 				&& visCols[hdrIdx].Kind == DetailsColumnKind.Size) {
 				OpenSizeColumnContextMenu(ColumnLayout);
+			} else if (!ColumnLayout.IsThisPcMode
+				&& hdrIdx >= 0
+				&& hdrIdx < visCols.Count
+				&& visCols[hdrIdx].Kind == DetailsColumnKind.FileHash) {
+				OpenHashColumnContextMenu(ColumnLayout);
 			} else {
 				OpenHeaderContextMenu(ColumnLayout);
 			}
@@ -1812,6 +1948,78 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		menu.IsOpen = true;
 	}
 
+	private void OpenHashColumnContextMenu(DetailsColumnLayout layout) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		ContextMenu menu = new() {
+			PlacementTarget = this,
+		};
+
+		MenuItem calcAllItem = CreateSizeMenuActionItem(
+			"计算当前视图全部文件哈希",
+			"Ctrl+Shift+H",
+			IconNameEnum.Fingerprint_Regular,
+			() => CalculateAllHashesRequested?.Invoke()
+		);
+		calcAllItem.IsEnabled = !layout.IsThisPcMode && ItemCount > 0;
+		_ = menu.Items.Add(calcAllItem);
+
+		MenuItem calcSelItem = CreateSizeMenuActionItem(
+			"仅计算已选文件哈希",
+			null,
+			null,
+			() => CalculateSelectedHashesRequested?.Invoke()
+		);
+		calcSelItem.IsEnabled = SelectedCount > 0;
+		_ = menu.Items.Add(calcSelItem);
+
+		MenuItem copyHashItem = CreateSizeMenuActionItem(
+			"复制已选文件哈希值",
+			null,
+			IconNameEnum.Copy_Regular,
+			() => CopySelectedHashesRequested?.Invoke()
+		);
+		copyHashItem.IsEnabled = SelectedCount > 0;
+		_ = menu.Items.Add(copyHashItem);
+
+		_ = menu.Items.Add(new Separator());
+		void AddHashAlgorithmChoice(string label, FileHashAlgorithm algorithm) {
+			bool active = settings.PreferredHashAlgorithm == algorithm;
+			MenuItem item = new() {
+				Header = new TextBlock { Text = label, FontSize = 12.0 },
+				Icon = active ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+			};
+			item.Click += (_, _) => {
+				if (settings.PreferredHashAlgorithm != algorithm) {
+					settings.PreferredHashAlgorithm = algorithm;
+					layout.SyncHashColumnHeader(algorithm);
+					AppSettingsService.Instance.SaveAndNotify();
+				}
+			};
+			_ = menu.Items.Add(item);
+		}
+
+		AddHashAlgorithmChoice("XXH3-64 (极速 64 位校验)", FileHashAlgorithm.XxHash3);
+		AddHashAlgorithmChoice("SHA-256 (加密摘要校验)", FileHashAlgorithm.Sha256);
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateSizeMenuActionItem(
+			"清除所有文件哈希缓存",
+			null,
+			IconNameEnum.Delete_Regular,
+			() => ClearHashCacheRequested?.Invoke()
+		));
+
+		_ = menu.Items.Add(new Separator());
+		MenuItem columnsSubmenu = new() {
+			Header = new TextBlock { Text = "表格列显示与还原", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.DocumentTable_Regular, FontSize = 16.0 },
+		};
+		PopulateColumnVisibilityItems(columnsSubmenu.Items, layout);
+		_ = menu.Items.Add(columnsSubmenu);
+
+		menu.IsOpen = true;
+	}
+
 	private static MenuItem CreateSizeMenuActionItem(string title, string? gesture, IconNameEnum? icon, Action onClick) {
 		MenuItem item = new() {
 			Header = new TextBlock { Text = title, FontSize = 12.0 },
@@ -1856,6 +2064,30 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				DetailsColumnKind.ModifiedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.ModifiedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.CreatedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.CreatedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ParentPath => MeasureSingleLineWidth(FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.ImageDimensions => MeasureSingleLineWidth(
+					FileExtendedMetadataService.Instance.QueryMetadata(in entry, true, false, false, autoQueue: false).DimensionsText,
+					cachedTypeface,
+					12.0,
+					pixelsPerDip
+				) + 22.0,
+				DetailsColumnKind.MediaInfo => MeasureSingleLineWidth(
+					FileExtendedMetadataService.Instance.QueryMetadata(in entry, false, true, false, autoQueue: false).MediaInfoText,
+					cachedTypeface,
+					12.0,
+					pixelsPerDip
+				) + 22.0,
+				DetailsColumnKind.FileVersion => MeasureSingleLineWidth(
+					FileExtendedMetadataService.Instance.QueryMetadata(in entry, false, false, true, autoQueue: false).FileVersionText,
+					cachedTypeface,
+					12.0,
+					pixelsPerDip
+				) + 22.0,
+				DetailsColumnKind.FileHash => MeasureSingleLineWidth(
+					FileExtendedMetadataService.Instance.GetCachedHash(in entry, AppSettingsService.Instance.Model.PreferredHashAlgorithm, out _) ?? string.Empty,
+					CachedMonoTypeface,
+					12.0,
+					pixelsPerDip
+				) + 24.0,
 				_ => col.DefaultWidth,
 			};
 			if (candidate > maxW) {

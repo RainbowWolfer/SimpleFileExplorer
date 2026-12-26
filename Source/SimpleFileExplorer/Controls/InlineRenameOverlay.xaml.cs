@@ -31,6 +31,8 @@ public partial class InlineRenameOverlay : UserControl {
 
 	public string SourceFullPath => sourceFullPath;
 
+	public double TopViewportInset { get; set; } = ExplorerDetailsView.HeaderHeight;
+
 	/// <summary>提交重命名请求：(源完整路径, 新文件名)。</summary>
 	public event Action<string, string>? RenameCommitted;
 
@@ -76,8 +78,8 @@ public partial class InlineRenameOverlay : UserControl {
 			return;
 		}
 
-		// 若编辑行已完全滚出列头下方可视区，自动收起编辑态
-		if (anchorBounds.Bottom <= ExplorerDetailsView.HeaderHeight + 4.0 || anchorBounds.Top >= hostViewportSize.Height - 4.0) {
+		// 若编辑行已完全滚出顶栏下方可视区，自动收起编辑态
+		if (anchorBounds.Bottom <= TopViewportInset + 4.0 || anchorBounds.Top >= hostViewportSize.Height - 4.0) {
 			CancelEdit(returnFocusToList: false);
 			return;
 		}
@@ -97,7 +99,7 @@ public partial class InlineRenameOverlay : UserControl {
 		const double estimatedBadgeHeight = 26.0;
 		double badgeTop = (boxTop + boxHeight + 4.0 + estimatedBadgeHeight <= hostViewportSize.Height - 2.0)
 			? (boxTop + boxHeight + 4.0)
-			: Math.Max(ExplorerDetailsView.HeaderHeight + 2.0, boxTop - estimatedBadgeHeight - 4.0);
+			: Math.Max(TopViewportInset + 2.0, boxTop - estimatedBadgeHeight - 4.0);
 
 		Canvas.SetLeft(HintBadgeBorder, boxLeft);
 		Canvas.SetTop(HintBadgeBorder, badgeTop);

@@ -161,6 +161,38 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
+		int selectedFileCount = 0;
+		bool anyCachedHash = false;
+		FileHashAlgorithm activeAlgo = AppSettingsService.Instance.Model.PreferredHashAlgorithm;
+		foreach (FileEntry item in selected) {
+			if (item.Kind == FileEntryKind.File && !string.IsNullOrWhiteSpace(item.FullPath)) {
+				selectedFileCount++;
+				if (!anyCachedHash && !string.IsNullOrEmpty(FileExtendedMetadataService.Instance.GetCachedHash(in item, activeAlgo, out _))) {
+					anyCachedHash = true;
+				}
+			}
+		}
+		if (selectedFileCount > 0) {
+			string algoShort = activeAlgo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
+			string hashLabel = selectedFileCount == 1
+				? $"计算文件哈希 ({algoShort})"
+				: $"计算所选 {selectedFileCount} 个文件哈希 ({algoShort})";
+			_ = menu.Items.Add(CreateActionItem(
+				hashLabel,
+				null,
+				IconNameEnum.Fingerprint_Regular,
+				() => _ = vm.CalculateSelectedFileHashesAsync()
+			));
+			if (anyCachedHash) {
+				_ = menu.Items.Add(CreateActionItem(
+					$"复制 {algoShort} 哈希值",
+					null,
+					IconNameEnum.Copy_Regular,
+					vm.CopySelectedFileHashesToClipboard
+				));
+			}
+		}
+
 		if (canMutateSelected) {
 			List<string> lockCheckTargets = new(selected.Count);
 			foreach (FileEntry item in selected) {
@@ -321,6 +353,7 @@ internal static class ExplorerContextMenuBuilder {
 		}
 
 		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(BuildViewModeSubmenu(vm));
 		_ = menu.Items.Add(BuildSortBySubmenu(vm));
 		_ = menu.Items.Add(CreateActionItem(
 			"显示隐藏项目",
@@ -563,6 +596,23 @@ internal static class ExplorerContextMenuBuilder {
 		return root;
 	}
 
+	private static MenuItem BuildViewModeSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("视图布局", vm.IsThumbnailsView ? IconNameEnum.Grid_Regular : IconNameEnum.AppsListDetail_Regular);
+		_ = root.Items.Add(CreateActionItem(
+			"详细信息表格",
+			"Ctrl+Shift+1",
+			!vm.IsThumbnailsView ? IconNameEnum.Checkmark_Regular : IconNameEnum.AppsListDetail_Regular,
+			() => vm.SetViewMode(ExplorerViewMode.Details)
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"缩略图网格",
+			"Ctrl+Shift+2",
+			vm.IsThumbnailsView ? IconNameEnum.Checkmark_Regular : IconNameEnum.Grid_Regular,
+			() => vm.SetViewMode(ExplorerViewMode.Thumbnails)
+		));
+		return root;
+	}
+
 	private static MenuItem BuildSortBySubmenu(MainWindowViewModel vm) {
 		MenuItem root = CreateSubmenuHeader("排序方式", IconNameEnum.ArrowSort_Regular);
 		FileSortOptions currentSort = vm.SortOptions;
@@ -577,6 +627,18 @@ internal static class ExplorerContextMenuBuilder {
 		AddSortColItem("大小", FileSortColumn.Size);
 		AddSortColItem("修改日期", FileSortColumn.ModifiedTime);
 		AddSortColItem("创建日期", FileSortColumn.CreatedTime);
+		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.ImageDimensions)) {
+			AddSortColItem("尺寸 / 比例", FileSortColumn.ImageDimensions);
+		}
+		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.MediaInfo)) {
+			AddSortColItem("时长 / 码率", FileSortColumn.MediaDuration);
+		}
+		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileVersion)) {
+			AddSortColItem("文件版本", FileSortColumn.FileVersion);
+		}
+		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileHash)) {
+			AddSortColItem(DetailsColumnLayout.FormatHashColumnHeader(AppSettingsService.Instance.Model.PreferredHashAlgorithm), FileSortColumn.FileHash);
+		}
 
 		_ = root.Items.Add(new Separator());
 		_ = root.Items.Add(CreateActionItem(

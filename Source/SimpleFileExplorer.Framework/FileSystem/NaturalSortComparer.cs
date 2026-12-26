@@ -5,6 +5,11 @@ using System.IO;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
 
+public enum ExplorerViewMode : byte {
+	Details = 0,
+	Thumbnails = 1,
+}
+
 public enum FileSortColumn : byte {
 	Name = 0,
 	ModifiedTime = 1,
@@ -13,6 +18,10 @@ public enum FileSortColumn : byte {
 	Size = 4,
 	Extension = 5,
 	ParentPath = 6,
+	ImageDimensions = 7,
+	MediaDuration = 8,
+	FileVersion = 9,
+	FileHash = 10,
 }
 
 public enum FileSizeUnitMode : byte {
@@ -132,15 +141,21 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 	private readonly FileSortOptions options;
 	private readonly Func<FileEntry, string>? typeDescriptionResolver;
 	private readonly Func<FileEntry, long>? effectiveSizeResolver;
+	private readonly Func<FileEntry, long>? numericMetadataResolver;
+	private readonly Func<FileEntry, string?>? textMetadataResolver;
 
 	public FileEntryComparer(
 		FileSortOptions options,
 		Func<FileEntry, string>? typeDescriptionResolver = null,
-		Func<FileEntry, long>? effectiveSizeResolver = null
+		Func<FileEntry, long>? effectiveSizeResolver = null,
+		Func<FileEntry, long>? numericMetadataResolver = null,
+		Func<FileEntry, string?>? textMetadataResolver = null
 	) {
 		this.options = options;
 		this.typeDescriptionResolver = typeDescriptionResolver;
 		this.effectiveSizeResolver = effectiveSizeResolver;
+		this.numericMetadataResolver = numericMetadataResolver;
+		this.textMetadataResolver = textMetadataResolver;
 	}
 
 	public int Compare(FileEntry x, FileEntry y) {
@@ -161,6 +176,41 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 			if (!xKnown) {
 				int nameOrder = NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
 				return options.Ascending ? nameOrder : -nameOrder;
+			}
+		}
+
+		// 按扩展动态列排序时：已有元数据值的项目始终排在空值项目之前
+		if (options.Column is FileSortColumn.ImageDimensions or FileSortColumn.MediaDuration && numericMetadataResolver is not null) {
+			long mx = numericMetadataResolver(x);
+			long my = numericMetadataResolver(y);
+			bool xHas = mx > 0;
+			bool yHas = my > 0;
+			if (xHas != yHas) {
+				return xHas ? -1 : 1;
+			}
+			if (!xHas) {
+				int fallbackName = NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
+				return options.Ascending ? fallbackName : -fallbackName;
+			}
+			int cmpNum = mx.CompareTo(my);
+			if (cmpNum != 0) {
+				return options.Ascending ? cmpNum : -cmpNum;
+			}
+		} else if (options.Column is FileSortColumn.FileVersion or FileSortColumn.FileHash && textMetadataResolver is not null) {
+			string sx = textMetadataResolver(x) ?? string.Empty;
+			string sy = textMetadataResolver(y) ?? string.Empty;
+			bool xHas = sx.Length > 0;
+			bool yHas = sy.Length > 0;
+			if (xHas != yHas) {
+				return xHas ? -1 : 1;
+			}
+			if (!xHas) {
+				int fallbackName = NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
+				return options.Ascending ? fallbackName : -fallbackName;
+			}
+			int cmpTxt = NaturalSortComparer.CompareNatural(sx.AsSpan(), sy.AsSpan());
+			if (cmpTxt != 0) {
+				return options.Ascending ? cmpTxt : -cmpTxt;
 			}
 		}
 
