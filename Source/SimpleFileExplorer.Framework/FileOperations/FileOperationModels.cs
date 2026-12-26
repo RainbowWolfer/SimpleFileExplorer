@@ -13,6 +13,7 @@ public enum FileOperationKind : byte {
 	CreateFile = 6,
 	Undo = 7,
 	Redo = 8,
+	BatchRename = 9,
 }
 
 public enum FileOperationStatus : byte {

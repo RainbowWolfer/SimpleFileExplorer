@@ -1,0 +1,394 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.Dialogs.BatchRenameDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	Padding="0"
+	d:DataContext="{d:DesignInstance Type=local:BatchRenameDialogViewModel}"
+	d:DesignHeight="520"
+	d:DesignWidth="840"
+	SnapsToDevicePixels="True"
+	Style="{StaticResource DialogStyle.Base}"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<UserControl.Resources>
+		<Style x:Key="RuleSectionHeaderStyle" TargetType="TextBlock">
+			<Setter Property="Margin" Value="0,14,0,6"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="FontWeight" Value="SemiBold"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+		</Style>
+	</UserControl.Resources>
+
+	<Grid>
+		<Grid.ColumnDefinitions>
+			<ColumnDefinition Width="272"/>
+			<ColumnDefinition Width="1"/>
+			<ColumnDefinition Width="*"/>
+		</Grid.ColumnDefinitions>
+
+		<!-- ==================== 左侧：平直无嵌套规则表单侧栏 ==================== -->
+		<ScrollViewer
+			Grid.Column="0"
+			Background="{DynamicResource Brush.Surface.Sidebar}"
+			HorizontalScrollBarVisibility="Disabled"
+			PanningMode="VerticalOnly"
+			Stylus.IsFlicksEnabled="False"
+			VerticalScrollBarVisibility="Auto">
+			<StackPanel Margin="14,12,14,14">
+				<!-- 1. 作用范围 -->
+				<TextBlock
+					Margin="0,0,0,6"
+					FontSize="12"
+					FontWeight="SemiBold"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="作用范围"/>
+				<ComboBox
+					DisplayMemberPath="Label"
+					ItemsSource="{Binding ScopeOptions}"
+					SelectedValue="{Binding SelectedScope}"
+					SelectedValuePath="Value"
+					Style="{StaticResource DesktopComboBoxStyle}"/>
+
+				<!-- 2. 查找与替换 -->
+				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="查找与替换"/>
+				<Grid>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="48"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="6"/>
+						<RowDefinition Height="Auto"/>
+					</Grid.RowDefinitions>
+
+					<TextBlock
+						Grid.Row="0"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="查找"/>
+					<TextBox
+						Grid.Row="0"
+						Grid.Column="1"
+						MaxLength="{x:Static shared:InputLimits.FileName}"
+						Style="{StaticResource DesktopTextBoxStyle}"
+						Text="{Binding FindText, UpdateSourceTrigger=PropertyChanged}"/>
+
+					<TextBlock
+						Grid.Row="2"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="替换"/>
+					<TextBox
+						Grid.Row="2"
+						Grid.Column="1"
+						MaxLength="{x:Static shared:InputLimits.FileName}"
+						Style="{StaticResource DesktopTextBoxStyle}"
+						Text="{Binding ReplaceText, UpdateSourceTrigger=PropertyChanged}"/>
+				</Grid>
+
+				<StackPanel Margin="48,4,0,0" Orientation="Horizontal">
+					<CheckBox
+						Margin="0,3,14,3"
+						Content="正则(_R)"
+						IsChecked="{Binding UseRegex}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
+						Margin="0,3,0,3"
+						Content="区分大小写(_C)"
+						IsChecked="{Binding MatchCase}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+				</StackPanel>
+
+				<!-- 3. 递增序号与模板（按需渐进展开） -->
+				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="序号与命名模板"/>
+				<ComboBox
+					DisplayMemberPath="Label"
+					ItemsSource="{Binding NumberingModeOptions}"
+					SelectedValue="{Binding SelectedNumberingMode}"
+					SelectedValuePath="Value"
+					Style="{StaticResource DesktopComboBoxStyle}"/>
+
+				<!-- 自定义基名或模板输入（仅在“全新基名 + 序号”或“自定义模板”模式显示） -->
+				<StackPanel Margin="0,6,0,0" Visibility="{Binding CustomBaseOrTemplateVisibility}">
+					<Grid>
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="48"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding CustomBaseOrTemplateLabel}"/>
+						<TextBox
+							Grid.Column="1"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							MaxLength="{x:Static shared:InputLimits.FileName}"
+							Style="{StaticResource DesktopTextBoxStyle}"
+							Text="{Binding CustomBaseOrTemplate, UpdateSourceTrigger=PropertyChanged}"/>
+					</Grid>
+					<TextBlock
+						Margin="48,4,0,0"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						Text="{}{name} 名称 · {n} 序号 · {date} 日期"
+						Visibility="{Binding TemplateTokensHintVisibility}"/>
+				</StackPanel>
+
+				<!-- 起始序号与补零位数（仅在启用序号时展开） -->
+				<Grid Margin="0,6,0,0" Visibility="{Binding NumberingParamsVisibility}">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="48"/>
+						<ColumnDefinition Width="52"/>
+						<ColumnDefinition Width="10"/>
+						<ColumnDefinition Width="34"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+
+					<TextBlock
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="起始"/>
+					<TextBox
+						Grid.Column="1"
+						FontFamily="Consolas"
+						MaxLength="{x:Static shared:InputLimits.Text}"
+						Style="{StaticResource DesktopTextBoxStyle}"
+						Text="{Binding StartNumberText, UpdateSourceTrigger=PropertyChanged}"/>
+
+					<TextBlock
+						Grid.Column="3"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="位数"/>
+					<ComboBox
+						Grid.Column="4"
+						DisplayMemberPath="Label"
+						ItemsSource="{Binding PaddingDigitsOptions}"
+						SelectedValue="{Binding SelectedPaddingDigits}"
+						SelectedValuePath="Value"
+						Style="{StaticResource DesktopComboBoxStyle}"/>
+				</Grid>
+
+				<!-- 4. 日期与大小写 -->
+				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="日期与大小写"/>
+				<Grid>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="48"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="6"/>
+						<RowDefinition Height="Auto"/>
+					</Grid.RowDefinitions>
+
+					<TextBlock
+						Grid.Row="0"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="日期"/>
+					<ComboBox
+						Grid.Row="0"
+						Grid.Column="1"
+						DisplayMemberPath="Label"
+						ItemsSource="{Binding DateModeOptions}"
+						SelectedValue="{Binding SelectedDateMode}"
+						SelectedValuePath="Value"
+						Style="{StaticResource DesktopComboBoxStyle}"/>
+
+					<TextBlock
+						Grid.Row="2"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="大小写"/>
+					<ComboBox
+						Grid.Row="2"
+						Grid.Column="1"
+						DisplayMemberPath="Label"
+						ItemsSource="{Binding CaseModeOptions}"
+						SelectedValue="{Binding SelectedCaseMode}"
+						SelectedValuePath="Value"
+						Style="{StaticResource DesktopComboBoxStyle}"/>
+				</Grid>
+			</StackPanel>
+		</ScrollViewer>
+
+		<!-- 中间 1px 分隔线 -->
+		<Border Grid.Column="1" Background="{DynamicResource Brush.Border.Default}"/>
+
+		<!-- ==================== 右侧：全高实时重命名对比预览表 ==================== -->
+		<Grid Grid.Column="2" Background="{DynamicResource Brush.Surface}">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="36"/>
+				<RowDefinition Height="1"/>
+				<RowDefinition Height="28"/>
+				<RowDefinition Height="1"/>
+				<RowDefinition Height="*"/>
+			</Grid.RowDefinitions>
+
+			<!-- 1. 顶部汇总与一键重置栏 -->
+			<Border
+				Grid.Row="0"
+				Padding="12,0"
+				Background="{DynamicResource Brush.Surface.Toolbar}">
+				<DockPanel>
+					<Button
+						Command="{Binding ResetOptionsCommand}"
+						DockPanel.Dock="Right"
+						Style="{StaticResource ExplorerPillButtonStyle}">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,5,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Icon="ArrowReset_Regular"/>
+							<AccessText VerticalAlignment="Center" Text="重置参数(_E)"/>
+						</StackPanel>
+					</Button>
+
+					<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+						<CheckBox
+							Margin="0,0,10,0"
+							VerticalAlignment="Center"
+							Content="全选"
+							IsChecked="{Binding AllItemsIncluded, Mode=TwoWay}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<TextBlock
+							Margin="4,0,0,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{Binding SummaryBadgeBrush}"
+							Text="{Binding PlanSummaryText}"/>
+					</StackPanel>
+				</DockPanel>
+			</Border>
+
+			<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+			<!-- 2. 对比表格列头 -->
+			<Border
+				Grid.Row="2"
+				Padding="12,0"
+				Background="{DynamicResource Brush.Surface.Header}">
+				<Grid>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="28"/>
+						<ColumnDefinition Width="*"/>
+						<ColumnDefinition Width="26"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+
+					<TextBlock
+						Grid.Column="1"
+						VerticalAlignment="Center"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="原名称"/>
+					<TextBlock
+						Grid.Column="3"
+						VerticalAlignment="Center"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="新名称预览"/>
+				</Grid>
+			</Border>
+
+			<Border Grid.Row="3" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+			<!-- 3. 虚拟化高密度前后对比列表 -->
+			<ListBox
+				Grid.Row="4"
+				Padding="4,2"
+				Background="Transparent"
+				BorderThickness="0"
+				ItemsSource="{Binding PreviewRows}"
+				Style="{StaticResource DesktopListBoxStyle}"
+				VirtualizingPanel.IsVirtualizing="True"
+				VirtualizingPanel.VirtualizationMode="Recycling">
+				<ListBox.ItemTemplate>
+					<DataTemplate DataType="{x:Type local:BatchRenameRowItemViewModel}">
+						<Grid Margin="2,1" MinHeight="24">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="28"/>
+								<ColumnDefinition Width="*"/>
+								<ColumnDefinition Width="26"/>
+								<ColumnDefinition Width="*"/>
+							</Grid.ColumnDefinitions>
+
+							<CheckBox
+								Grid.Column="0"
+								VerticalAlignment="Center"
+								IsChecked="{Binding IsIncluded, Mode=TwoWay}"
+								Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+							<DockPanel
+								Grid.Column="1"
+								VerticalAlignment="Center"
+								Opacity="{Binding RowOpacity}">
+								<icons:IconView
+									Margin="0,0,6,0"
+									VerticalAlignment="Center"
+									DockPanel.Dock="Left"
+									FontSize="16"
+									Foreground="{Binding ItemIconBrush}"
+									Icon="{Binding ItemIcon}"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Primary}"
+									Text="{Binding OriginalName}"
+									TextTrimming="CharacterEllipsis"
+									ToolTip="{Binding OriginalName}"/>
+							</DockPanel>
+
+							<icons:IconView
+								Grid.Column="2"
+								HorizontalAlignment="Center"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{Binding ArrowBrush}"
+								Icon="ArrowRight_Regular"
+								Opacity="{Binding RowOpacity}"/>
+
+							<TextBlock
+								Grid.Column="3"
+								VerticalAlignment="Center"
+								FontSize="12"
+								FontWeight="{Binding ProposedFontWeight}"
+								Foreground="{Binding ProposedBrush}"
+								Opacity="{Binding RowOpacity}"
+								Text="{Binding ProposedDisplayText}"
+								TextTrimming="CharacterEllipsis"
+								ToolTip="{Binding ProposedTooltip}"/>
+						</Grid>
+					</DataTemplate>
+				</ListBox.ItemTemplate>
+			</ListBox>
+		</Grid>
+	</Grid>
+
+</UserControl>

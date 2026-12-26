@@ -46,6 +46,11 @@ public interface IFileOperationService {
 		FileOperationContext context = default
 	);
 
+	Task<FileOperationResult> BatchRenameAsync(
+		IReadOnlyList<(string SourcePath, string NewName)> operations,
+		FileOperationContext context = default
+	);
+
 	Task<FileOperationResult> CreateFolderAsync(
 		string parentDirectory,
 		string? preferredName = null,
@@ -716,6 +721,208 @@ public sealed class FileOperationService : IFileOperationService {
 		return result;
 	}
 
+	public async Task<FileOperationResult> BatchRenameAsync(
+		IReadOnlyList<(string SourcePath, string NewName)> operations,
+		FileOperationContext context = default
+	) {
+		if (operations is null || operations.Count == 0) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.BatchRename, "没有待重命名的项目");
+		}
+
+		List<(string SourcePath, string ParentDir, string TargetPath, string NewName)> planned = new(operations.Count);
+		HashSet<string> vacatingSources = new(StringComparer.OrdinalIgnoreCase);
+		HashSet<string> targetCheckSet = new(StringComparer.OrdinalIgnoreCase);
+		HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+
+		for (int i = 0; i < operations.Count; i++) {
+			(string rawSrc, string rawNewName) = operations[i];
+			if (string.IsNullOrWhiteSpace(rawSrc)) {
+				continue;
+			}
+
+			string normSrc = ExplorerLocation.NormalizeLocalPath(rawSrc);
+			if (!ExistsOnDisk(normSrc)) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.BatchRename, $"待重命名的项目不存在：{Path.GetFileName(normSrc)}");
+			}
+
+			string? parentDir = Path.GetDirectoryName(normSrc);
+			if (string.IsNullOrEmpty(parentDir)) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.BatchRename, "根目录驱动器不支持重命名");
+			}
+
+			string normParent = ExplorerLocation.NormalizeLocalPath(parentDir);
+			string currentLeaf = Path.GetFileName(normSrc);
+			string trimmedNew = (rawNewName ?? string.Empty).Trim();
+			if (string.Equals(currentLeaf, trimmedNew, StringComparison.Ordinal)) {
+				continue;
+			}
+
+			FileNameValidationResult syntaxCheck = FileNameValidator.ValidateRename(trimmedNew, parentDirectory: string.Empty, currentName: null);
+			if (!syntaxCheck.IsValid) {
+				return FileOperationResult.CreateInvalid(
+					FileOperationKind.BatchRename,
+					$"“{trimmedNew}”无效：{syntaxCheck.ErrorMessage}"
+				);
+			}
+
+			string normTarget = ExplorerLocation.NormalizeLocalPath(Path.Combine(normParent, trimmedNew));
+			if (!targetCheckSet.Add(normTarget)) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.BatchRename, $"目标名称存在重复冲突：{trimmedNew}");
+			}
+
+			if (!string.Equals(normSrc, normTarget, StringComparison.OrdinalIgnoreCase)) {
+				_ = vacatingSources.Add(normSrc);
+			}
+			_ = affectedDirs.Add(normParent);
+			planned.Add((normSrc, normParent, normTarget, trimmedNew));
+		}
+
+		if (planned.Count == 0) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.BatchRename, "所有项目名称均未变化");
+		}
+
+		for (int i = 0; i < planned.Count; i++) {
+			(string src, string _, string target, string newLeaf) = planned[i];
+			bool isCaseOnly = string.Equals(src, target, StringComparison.OrdinalIgnoreCase);
+			if (!isCaseOnly && !vacatingSources.Contains(target) && ExistsOnDisk(target)) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.BatchRename, $"目标目录下已存在同名项目：{newLeaf}");
+			}
+		}
+
+		HashSet<string> allPlannedTargetSet = new(planned.Count, StringComparer.OrdinalIgnoreCase);
+		for (int i = 0; i < planned.Count; i++) {
+			_ = allPlannedTargetSet.Add(planned[i].TargetPath);
+		}
+
+		return await Task.Run(() => {
+			string batchTag = Guid.NewGuid().ToString("N")[..8];
+			string[] currentPaths = new string[planned.Count];
+			List<(int Index, string FromPath, string ToPath)> rollbackSteps = new(planned.Count * 2);
+
+			for (int i = 0; i < planned.Count; i++) {
+				currentPaths[i] = planned[i].SourcePath;
+			}
+
+			try {
+				// 阶段 1：凡源路径本身落在本次批次任意目标路径集合中（含仅大小写变更、移位编号被后项占用、名称互换），先腾空至临时中转名
+				for (int i = 0; i < planned.Count; i++) {
+					(string src, string parentDir, string _, string _) = planned[i];
+					if (!allPlannedTargetSet.Contains(src)) {
+						continue;
+					}
+
+					string tempPath = Path.Combine(parentDir, $".__sfe_ren_{batchTag}_{i}.tmp");
+					if (!TryMoveFileSystemEntry(src, tempPath, out int win32Err)) {
+						RollbackExecutedMoves(rollbackSteps);
+						int hr = HResultFromWin32(win32Err);
+						return BuildFailureResult(FileOperationKind.BatchRename, hr, $"重命名“{Path.GetFileName(src)}”失败");
+					}
+
+					rollbackSteps.Add((i, src, tempPath));
+					currentPaths[i] = tempPath;
+				}
+
+				// 阶段 2：全部落位至最终目标名称
+				for (int i = 0; i < planned.Count; i++) {
+					string fromPath = currentPaths[i];
+					(string origSrc, string _, string target, string _) = planned[i];
+					if (string.Equals(fromPath, target, StringComparison.Ordinal)) {
+						continue;
+					}
+
+					if (!TryMoveFileSystemEntry(fromPath, target, out int win32Err)) {
+						RollbackExecutedMoves(rollbackSteps);
+						int hr = HResultFromWin32(win32Err);
+						return BuildFailureResult(FileOperationKind.BatchRename, hr, $"重命名“{Path.GetFileName(origSrc)}”失败");
+					}
+
+					rollbackSteps.Add((i, fromPath, target));
+					currentPaths[i] = target;
+				}
+
+				List<string> finalPaths = new(planned.Count);
+				List<(string OldFullPath, string NewFullPath)> completedPairs = new(planned.Count);
+				List<string> cacheInvalidationPaths = new((planned.Count * 2) + affectedDirs.Count);
+
+				for (int i = 0; i < planned.Count; i++) {
+					finalPaths.Add(planned[i].TargetPath);
+					completedPairs.Add((planned[i].SourcePath, planned[i].TargetPath));
+					cacheInvalidationPaths.Add(planned[i].SourcePath);
+					cacheInvalidationPaths.Add(planned[i].TargetPath);
+				}
+
+				foreach (string dir in affectedDirs) {
+					cacheInvalidationPaths.Add(dir);
+					ShellFileOperationNative.SHChangeNotify(
+						ShellFileOperationNative.ShcneUpdatedir,
+						ShellFileOperationNative.ShcnfPathW,
+						dir,
+						null
+					);
+				}
+
+				InvalidateDirectoryCaches(cacheInvalidationPaths);
+				if (context.RecordUndo && completedPairs.Count > 0) {
+					PushUndoOperation(new BatchRenameUndoOperation(completedPairs));
+				}
+
+				return new FileOperationResult {
+					Kind = FileOperationKind.BatchRename,
+					Status = FileOperationStatus.Success,
+					AffectedDestinationPaths = finalPaths,
+					AffectedDirectories = [.. affectedDirs],
+					StatusMessage = $"已批量重命名 {completedPairs.Count} 个项目",
+				};
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+				RollbackExecutedMoves(rollbackSteps);
+				return new FileOperationResult {
+					Kind = FileOperationKind.BatchRename,
+					Status = FileOperationStatus.Failed,
+					ErrorMessage = $"批量重命名失败：{ex.Message}",
+					HResult = Marshal.GetHRForException(ex),
+				};
+			}
+		}).ConfigureAwait(false);
+	}
+
+	private static bool TryMoveFileSystemEntry(string sourcePath, string destinationPath, out int win32Error) {
+		string extSrc = Win32FileSystemNative.ToExtendedLengthPath(sourcePath);
+		string extDst = Win32FileSystemNative.ToExtendedLengthPath(destinationPath);
+		if (MoveFileExW(extSrc, extDst, dwFlags: 0)) {
+			win32Error = 0;
+			return true;
+		}
+		win32Error = Marshal.GetLastWin32Error();
+		return false;
+	}
+
+	private static void RollbackExecutedMoves(List<(int Index, string FromPath, string ToPath)> executedSteps) {
+		for (int i = executedSteps.Count - 1; i >= 0; i--) {
+			(int _, string fromPath, string toPath) = executedSteps[i];
+			try {
+				_ = TryMoveFileSystemEntry(toPath, fromPath, out _);
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+	}
+
+	private static int HResultFromWin32(int win32Error) {
+		if (win32Error <= 0) {
+			return win32Error;
+		}
+		return unchecked((int)(0x80070000 | ((uint)win32Error & 0xFFFF)));
+	}
+
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool MoveFileExW(
+		string lpExistingFileName,
+		string lpNewFileName,
+		uint dwFlags
+	);
+
 	public async Task<FileOperationResult> CreateFolderAsync(
 		string parentDirectory,
 		string? preferredName = null,
@@ -1144,6 +1351,38 @@ public sealed class FileOperationService : IFileOperationService {
 				newFullPath = res.AffectedDestinationPaths[0];
 			}
 			return res;
+		}
+	}
+
+	private sealed class BatchRenameUndoOperation : IUndoableOperation {
+		private readonly List<(string OldFullPath, string NewFullPath)> pairs;
+
+		public string Description => $"批量重命名 {pairs.Count} 个项目";
+
+		public BatchRenameUndoOperation(List<(string OldFullPath, string NewFullPath)> pairs) {
+			this.pairs = pairs;
+		}
+
+		public Task<FileOperationResult> UndoAsync(FileOperationService service, FileOperationContext context) {
+			List<(string SourcePath, string NewName)> reverseOps = new(pairs.Count);
+			for (int i = pairs.Count - 1; i >= 0; i--) {
+				(string oldFull, string newFull) = pairs[i];
+				if (ExistsOnDisk(newFull)) {
+					reverseOps.Add((newFull, Path.GetFileName(oldFull)));
+				}
+			}
+			return service.BatchRenameAsync(reverseOps, context with { RecordUndo = false });
+		}
+
+		public Task<FileOperationResult> RedoAsync(FileOperationService service, FileOperationContext context) {
+			List<(string SourcePath, string NewName)> forwardOps = new(pairs.Count);
+			for (int i = 0; i < pairs.Count; i++) {
+				(string oldFull, string newFull) = pairs[i];
+				if (ExistsOnDisk(oldFull)) {
+					forwardOps.Add((oldFull, Path.GetFileName(newFull)));
+				}
+			}
+			return service.BatchRenameAsync(forwardOps, context with { RecordUndo = false });
 		}
 	}
 

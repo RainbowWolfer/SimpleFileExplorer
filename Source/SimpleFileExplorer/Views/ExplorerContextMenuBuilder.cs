@@ -161,12 +161,37 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
-		// 5. 重命名 / 删除
+		if (canMutateSelected) {
+			List<string> lockCheckTargets = new(selected.Count);
+			foreach (FileEntry item in selected) {
+				if (!string.IsNullOrWhiteSpace(item.FullPath)) {
+					lockCheckTargets.Add(item.FullPath);
+				}
+			}
+			if (lockCheckTargets.Count > 0) {
+				_ = menu.Items.Add(CreateActionItem(
+					"查看文件占用...",
+					null,
+					IconNameEnum.LockClosed_Regular,
+					() => _ = vm.InspectFileLocksAsync(lockCheckTargets)
+				));
+			}
+		}
+
+		// 5. 重命名 / 批量重命名 / 删除
 		if (canMutateSelected) {
 			_ = menu.Items.Add(new Separator());
-			MenuItem renameItem = CreateActionItem("重命名", "F2", IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry);
-			renameItem.IsEnabled = isSingle;
-			_ = menu.Items.Add(renameItem);
+			if (isSingle) {
+				_ = menu.Items.Add(CreateActionItem("重命名", "F2", IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry));
+				_ = menu.Items.Add(CreateActionItem("批量重命名...", "Ctrl+M", null, () => _ = vm.ShowBatchRenameForSelectionAsync()));
+			} else {
+				_ = menu.Items.Add(CreateActionItem(
+					$"批量重命名 ({selected.Count} 项)...",
+					"F2",
+					IconNameEnum.Rename_Regular,
+					() => _ = vm.ShowBatchRenameForSelectionAsync()
+				));
+			}
 
 			_ = menu.Items.Add(CreateActionItem(
 				"删除（移入回收站）",
@@ -441,6 +466,12 @@ internal static class ExplorerContextMenuBuilder {
 				null,
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateSelectedOrSpecificFoldersAsync([nodePath])
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"查看文件占用...",
+				null,
+				IconNameEnum.LockClosed_Regular,
+				() => _ = vm.InspectFileLocksAsync([nodePath])
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"复制完整路径",

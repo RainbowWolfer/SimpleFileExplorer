@@ -58,15 +58,16 @@ public sealed class FolderTreeNode {
 /// 3. 支持跟随主列表目标路径自动按需逐级加载并定位高亮节点。
 /// </summary>
 public sealed class FolderTreeController : IDisposable {
+	private readonly object treeGate = new();
 	private readonly List<FolderTreeNode> rootNodes = [];
-	private readonly List<FolderTreeNode> visibleNodes = [];
+	private volatile FolderTreeNode[] visibleNodesSnapshot = [];
 	private CancellationTokenSource? syncCts;
 
 	public FolderTreeNode QuickAccessRoot { get; }
 
 	public FolderTreeNode ThisPcRoot { get; }
 
-	public IReadOnlyList<FolderTreeNode> VisibleNodes => visibleNodes;
+	public IReadOnlyList<FolderTreeNode> VisibleNodes => visibleNodesSnapshot;
 
 	public FolderTreeNode? SelectedNode { get; private set; }
 
@@ -124,22 +125,24 @@ public sealed class FolderTreeController : IDisposable {
 	}
 
 	public void RebuildQuickAccessPins() {
-		QuickAccessRoot.Children.Clear();
 		IReadOnlyList<QuickAccessItemModel> pins = QuickAccessService.Instance.GetItems();
-		foreach (QuickAccessItemModel pin in pins) {
-			QuickAccessRoot.Children.Add(new FolderTreeNode {
-				Kind = FolderTreeNodeKind.QuickAccessPin,
-				Title = pin.Title,
-				Location = ExplorerLocation.FromLocalPath(pin.Path),
-				Icon = pin.Icon,
-				TintKind = FileIconTintKind.Folder,
-				Parent = QuickAccessRoot,
-				Depth = 1,
-				CanExpand = false,
-				ChildrenLoaded = true,
-			});
+		lock (treeGate) {
+			QuickAccessRoot.Children.Clear();
+			foreach (QuickAccessItemModel pin in pins) {
+				QuickAccessRoot.Children.Add(new FolderTreeNode {
+					Kind = FolderTreeNodeKind.QuickAccessPin,
+					Title = pin.Title,
+					Location = ExplorerLocation.FromLocalPath(pin.Path),
+					Icon = pin.Icon,
+					TintKind = FileIconTintKind.Folder,
+					Parent = QuickAccessRoot,
+					Depth = 1,
+					CanExpand = false,
+					ChildrenLoaded = true,
+				});
+			}
+			QuickAccessRoot.CanExpand = QuickAccessRoot.Children.Count > 0;
 		}
-		QuickAccessRoot.CanExpand = QuickAccessRoot.Children.Count > 0;
 		RebuildVisibleNodes();
 	}
 
@@ -512,18 +515,24 @@ public sealed class FolderTreeController : IDisposable {
 	}
 
 	public void RebuildVisibleNodes() {
-		visibleNodes.Clear();
-		foreach (FolderTreeNode root in rootNodes) {
-			AppendVisibleRecursive(root);
+		FolderTreeNode[] snapshot;
+		lock (treeGate) {
+			List<FolderTreeNode> builder = new(visibleNodesSnapshot.Length + 16);
+			foreach (FolderTreeNode root in rootNodes) {
+				AppendVisibleRecursive(root, builder);
+			}
+			snapshot = builder.ToArray();
+			visibleNodesSnapshot = snapshot;
 		}
 		TreeInvalidated?.Invoke();
 	}
 
-	private void AppendVisibleRecursive(FolderTreeNode node) {
-		visibleNodes.Add(node);
+	private static void AppendVisibleRecursive(FolderTreeNode node, List<FolderTreeNode> target) {
+		target.Add(node);
 		if (node.IsExpanded && node.Children.Count > 0) {
-			foreach (FolderTreeNode child in node.Children) {
-				AppendVisibleRecursive(child);
+			FolderTreeNode[] childrenCopy = node.Children.ToArray();
+			for (int i = 0; i < childrenCopy.Length; i++) {
+				AppendVisibleRecursive(childrenCopy[i], target);
 			}
 		}
 	}

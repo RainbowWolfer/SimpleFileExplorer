@@ -315,6 +315,10 @@ public partial class MainWindow : WindowBase {
 					_ = viewModel.RedoLastFileOperationAsync();
 					e.Handled = true;
 					return;
+				case Key.M:
+					_ = viewModel.ShowBatchRenameForSelectionAsync();
+					e.Handled = true;
+					return;
 			}
 		}
 

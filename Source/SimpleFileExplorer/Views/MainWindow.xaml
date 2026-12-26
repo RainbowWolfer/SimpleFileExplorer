@@ -63,6 +63,8 @@
 	<dxmvvm:Interaction.Behaviors>
 		<f:DialogService x:Name="AboutDialog" ContentType="{x:Type dialogs:AboutDialog}"/>
 		<f:DialogService x:Name="SettingsDialog" ContentType="{x:Type dialogs:SettingsDialog}"/>
+		<f:DialogService x:Name="FileLockDialog" ContentType="{x:Type dialogs:FileLockDialog}"/>
+		<f:DialogService x:Name="BatchRenameDialog" ContentType="{x:Type dialogs:BatchRenameDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
 		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>

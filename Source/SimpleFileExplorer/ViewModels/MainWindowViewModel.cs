@@ -44,6 +44,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx SettingsDialog => GetService<IDialogServiceEx>(nameof(SettingsDialog));
 
+	public IDialogServiceEx FileLockDialog => GetService<IDialogServiceEx>(nameof(FileLockDialog));
+
+	public IDialogServiceEx BatchRenameDialog => GetService<IDialogServiceEx>(nameof(BatchRenameDialog));
+
 	public FolderTreeController TreeController { get; } = new();
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
@@ -1506,9 +1510,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		List<FileEntry> selected = GetSelectedOperableEntries();
+		if (selected.Count >= 2) {
+			_ = ShowBatchRenameForSelectionAsync();
+			return;
+		}
+
 		int targetIdx = activeTab.SelectionModel.FocusedIndex;
 		if ((uint)targetIdx >= (uint)activeTab.Entries.Length || !activeTab.SelectionModel.IsSelected(targetIdx)) {
-			List<FileEntry> selected = GetSelectedOperableEntries();
 			if (selected.Count == 0) {
 				return;
 			}
@@ -1522,24 +1531,130 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public async Task CommitInlineRenameAsync(string sourcePath, string newName) {
-		FileOperationResult result = await FileOperationService.Instance.RenameAsync(
-			sourcePath,
-			newName,
-			BuildFileOperationContext()
+	public async Task ShowBatchRenameForSelectionAsync() {
+		if (activeTab is null || !CanModifyCurrentDirectory) {
+			return;
+		}
+
+		List<FileEntry> selected = GetSelectedOperableEntries();
+		if (selected.Count == 0) {
+			return;
+		}
+
+		BatchRenameDialogParameter param = new(selected);
+		if (!BatchRenameDialog.ShowOKCancel(this, param) || param.ResultOperations is null || param.ResultOperations.Count == 0) {
+			return;
+		}
+
+		bool anyDirectory = false;
+		foreach (FileEntry item in selected) {
+			if (item.IsDirectoryLike) {
+				anyDirectory = true;
+				break;
+			}
+		}
+
+		List<string> sourcePaths = new(param.ResultOperations.Count);
+		foreach ((string src, string _) in param.ResultOperations) {
+			sourcePaths.Add(src);
+		}
+
+		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
+			sourcePaths,
+			$"批量重命名 {param.ResultOperations.Count} 个项目",
+			() => FileOperationService.Instance.BatchRenameAsync(param.ResultOperations, BuildFileOperationContext())
 		);
+
+		if (result is null || !result.IsSuccess || result.Status == FileOperationStatus.NoOp) {
+			return;
+		}
+
+		await RefreshAfterFileOperationAsync(result, refreshTree: anyDirectory);
+	}
+
+	public async Task InspectFileLocksAsync(IReadOnlyList<string> targetPaths) {
+		if (targetPaths is null || targetPaths.Count == 0) {
+			return;
+		}
+
+		IReadOnlyList<LockingProcessInfo> preloaded = await FileLockInspectorService.Instance.InspectLocksAsync(targetPaths);
+		FileLockDialogParameter param = new(
+			TargetPaths: targetPaths,
+			PendingOperationDescription: null,
+			PreloadedProcesses: preloaded
+		);
+		_ = FileLockDialog.ShowDialog(this, param);
+	}
+
+	private async Task<FileOperationResult?> ExecuteOperationWithLockRecoveryAsync(
+		IReadOnlyList<string> targetPaths,
+		string operationDescription,
+		Func<Task<FileOperationResult>> operationFactory
+	) {
+		bool isInteractiveUi = QueryOwnerHwnd is not null;
+
+		// 1. 事前 50 微秒级非破坏性 DELETE 权限共享冲突探测：若文件被独占打开，免弹系统简陋报错框，直接弹出 SFE 解锁重试框
+		if (isInteractiveUi && FileLockInspectorService.Instance.HasImmediateDeleteSharingViolation(targetPaths)) {
+			IReadOnlyList<LockingProcessInfo> preLocks = await FileLockInspectorService.Instance.InspectLocksAsync(targetPaths);
+			if (preLocks.Count > 0) {
+				FileLockDialogParameter preParam = new(
+					TargetPaths: targetPaths,
+					PendingOperationDescription: operationDescription,
+					PreloadedProcesses: preLocks
+				);
+				_ = FileLockDialog.ShowDialog(this, preParam);
+				if (!preParam.ShouldRetryOperation) {
+					StatusMetricsText = $"已取消：{operationDescription}";
+					return null;
+				}
+			}
+		}
+
+		FileOperationResult result = await operationFactory();
+
+		// 2. 事后兜底：针对目录深层子文件被占用或进程运行在目录内导致操作失败的场景，查出凶手并支持一键结束重试
+		if (!result.IsSuccess && isInteractiveUi && result.Status == FileOperationStatus.Failed) {
+			bool suspectedLock = FileLockInspectorService.Instance.IsLikelyLockHResult(result.HResult);
+			IReadOnlyList<LockingProcessInfo> postLocks = await FileLockInspectorService.Instance.InspectLocksAsync(targetPaths);
+			if (postLocks.Count > 0 || suspectedLock) {
+				if (postLocks.Count > 0) {
+					FileLockDialogParameter postParam = new(
+						TargetPaths: targetPaths,
+						PendingOperationDescription: operationDescription,
+						PreloadedProcesses: postLocks
+					);
+					_ = FileLockDialog.ShowDialog(this, postParam);
+					if (postParam.ShouldRetryOperation) {
+						result = await operationFactory();
+					} else {
+						StatusMetricsText = $"已取消：{operationDescription}";
+						return null;
+					}
+				}
+			}
+		}
 
 		if (!result.IsSuccess) {
 			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
 				StatusMetricsText = result.ErrorMessage;
-				if (QueryOwnerHwnd is not null) {
+				if (isInteractiveUi) {
 					MessageBoxService.ShowError(result.ErrorMessage);
 				}
 			}
-			return;
+			return null;
 		}
 
-		if (result.Status == FileOperationStatus.NoOp) {
+		return result;
+	}
+
+	public async Task CommitInlineRenameAsync(string sourcePath, string newName) {
+		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
+			[sourcePath],
+			$"重命名“{Path.GetFileName(sourcePath)}”",
+			() => FileOperationService.Instance.RenameAsync(sourcePath, newName, BuildFileOperationContext())
+		);
+
+		if (result is null || result.Status == FileOperationStatus.NoOp) {
 			return;
 		}
 
@@ -1717,19 +1832,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		FileOperationResult result = await FileOperationService.Instance.DeleteAsync(
+		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			paths,
-			permanent: permanent,
-			context: BuildFileOperationContext()
+			permanent ? "永久删除所选项目" : "将所选项目移入回收站",
+			() => FileOperationService.Instance.DeleteAsync(
+				paths,
+				permanent: permanent,
+				context: BuildFileOperationContext()
+			)
 		);
 
-		if (!result.IsSuccess) {
-			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
-				StatusMetricsText = result.ErrorMessage;
-				if (QueryOwnerHwnd is not null) {
-					MessageBoxService.ShowError(result.ErrorMessage);
-				}
-			}
+		if (result is null) {
 			return;
 		}
 
@@ -2084,19 +2197,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		FileOperationResult result = await FileOperationService.Instance.DeleteAsync(
+		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			[targetPath],
-			permanent: permanent,
-			context: BuildFileOperationContext()
+			$"删除“{Path.GetFileName(targetPath)}”",
+			() => FileOperationService.Instance.DeleteAsync(
+				[targetPath],
+				permanent: permanent,
+				context: BuildFileOperationContext()
+			)
 		);
 
-		if (!result.IsSuccess) {
-			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
-				StatusMetricsText = result.ErrorMessage;
-				if (QueryOwnerHwnd is not null) {
-					MessageBoxService.ShowError(result.ErrorMessage);
-				}
-			}
+		if (result is null) {
 			return;
 		}
 
