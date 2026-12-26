@@ -1,0 +1,159 @@
+using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.FileSystem;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+
+namespace SimpleFileExplorer.Framework.Services;
+
+public sealed class QuickAccessItemModel {
+	public string Title { get; set; } = string.Empty;
+
+	public string Path { get; set; } = string.Empty;
+
+	public IconNameEnum Icon { get; set; } = IconNameEnum.Folder_Regular;
+}
+
+public sealed class QuickAccessConfigModel {
+	public bool InitializedDefaults { get; set; } = false;
+
+	public List<QuickAccessItemModel> Items { get; set; } = [];
+}
+
+public interface IQuickAccessService {
+	IReadOnlyList<QuickAccessItemModel> GetItems();
+
+	bool Pin(string localPath, string? customTitle = null, IconNameEnum icon = IconNameEnum.Folder_Regular);
+
+	bool Unpin(string localPath);
+
+	bool IsPinned(string localPath);
+
+	event Action? Changed;
+}
+
+public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConfigModel>, IQuickAccessService {
+	private static readonly Guid DownloadsKnownFolderGuid = new("374DE290-123F-4565-9164-39C4925E467B");
+
+	public static QuickAccessService Instance { get; }
+
+	static QuickAccessService() {
+		Instance = new QuickAccessService();
+		Instance.LoadSettings();
+		Instance.EnsureSeededDefaults();
+	}
+
+	private QuickAccessService() {
+	}
+
+	public override string FilePath => FolderConfig.QuickAccessFilePath;
+
+	public event Action? Changed;
+
+	public override QuickAccessConfigModel GetDefaultModel() => new();
+
+	public IReadOnlyList<QuickAccessItemModel> GetItems() => Model.Items;
+
+	public bool IsPinned(string localPath) {
+		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
+		if (normalized.Length == 0) {
+			return false;
+		}
+		foreach (QuickAccessItemModel item in Model.Items) {
+			if (string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public bool Pin(string localPath, string? customTitle = null, IconNameEnum icon = IconNameEnum.Folder_Regular) {
+		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
+		if (normalized.Length == 0 || IsPinned(normalized)) {
+			return false;
+		}
+
+		ExplorerLocation loc = ExplorerLocation.FromLocalPath(normalized);
+		string title = string.IsNullOrWhiteSpace(customTitle) ? loc.DisplayName : customTitle.Trim();
+
+		Model.Items.Add(new QuickAccessItemModel {
+			Title = title,
+			Path = normalized,
+			Icon = icon,
+		});
+		SaveSettings();
+		Changed?.Invoke();
+		return true;
+	}
+
+	public bool Unpin(string localPath) {
+		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
+		if (normalized.Length == 0) {
+			return false;
+		}
+
+		int removed = Model.Items.RemoveAll(x => string.Equals(x.Path, normalized, StringComparison.OrdinalIgnoreCase));
+		if (removed <= 0) {
+			return false;
+		}
+
+		SaveSettings();
+		Changed?.Invoke();
+		return true;
+	}
+
+	private void EnsureSeededDefaults() {
+		if (Model.InitializedDefaults) {
+			return;
+		}
+
+		Model.InitializedDefaults = true;
+		TryAddCandidate("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), IconNameEnum.Desktop_Regular);
+		TryAddCandidate("下载", ResolveDownloadsFolderPath(), IconNameEnum.Folder_Regular);
+		TryAddCandidate("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), IconNameEnum.Document_Regular);
+		TryAddCandidate("图片", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), IconNameEnum.Image_Regular);
+		TryAddCandidate("视频", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), IconNameEnum.Video_Regular);
+		SaveSettings();
+	}
+
+	private void TryAddCandidate(string title, string? candidatePath, IconNameEnum icon) {
+		if (string.IsNullOrWhiteSpace(candidatePath)) {
+			return;
+		}
+		string normalized = ExplorerLocation.NormalizeLocalPath(candidatePath);
+		if (normalized.Length == 0 || IsPinned(normalized)) {
+			return;
+		}
+		if (Directory.Exists(normalized)) {
+			Model.Items.Add(new QuickAccessItemModel {
+				Title = title,
+				Path = normalized,
+				Icon = icon,
+			});
+		}
+	}
+
+	private static string? ResolveDownloadsFolderPath() {
+		try {
+			int hr = SHGetKnownFolderPath(in DownloadsKnownFolderGuid, 0, nint.Zero, out nint pszPath);
+			if (hr == 0 && pszPath != nint.Zero) {
+				try {
+					return Marshal.PtrToStringUni(pszPath);
+				} finally {
+					Marshal.FreeCoTaskMem(pszPath);
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
+		string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+		return string.IsNullOrWhiteSpace(profile) ? null : Path.Combine(profile, "Downloads");
+	}
+
+	[DllImport("shell32.dll", ExactSpelling = true)]
+	private static extern int SHGetKnownFolderPath(in Guid rfid, uint dwFlags, nint hToken, out nint ppszPath);
+}

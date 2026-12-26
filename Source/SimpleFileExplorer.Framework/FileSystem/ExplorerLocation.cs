@@ -1,0 +1,395 @@
+using System;
+using System.Collections.Generic;
+
+namespace SimpleFileExplorer.Framework.FileSystem;
+
+public enum LocationKind : byte {
+	ThisPc = 0,
+	QuickAccess = 1,
+	LocalPath = 2,
+	Search = 3,
+	Custom = 4,
+}
+
+public readonly record struct ExplorerBreadcrumbSegment(string Label, ExplorerLocation Location);
+
+/// <summary>
+/// 统一资源管理器位置寻址结构体（零堆分配友好的值类型）。
+/// 同时支持虚拟根节点（此电脑 / 快速访问）、本地与 UNC 路径、搜索视图以及后续阶段挂载的自定义协议（如 sftp / archive）。
+/// </summary>
+public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
+	public const string SchemeThisPc = "this-pc";
+	public const string SchemeQuickAccess = "quick-access";
+	public const string SchemeLocal = "local";
+	public const string SchemeSearch = "search";
+
+	private readonly string? scheme;
+	private readonly string? path;
+	private readonly string? query;
+
+	public LocationKind Kind { get; }
+
+	public string Scheme => scheme ?? SchemeThisPc;
+
+	public string Path => path ?? string.Empty;
+
+	public string Query => query ?? string.Empty;
+
+	public static ExplorerLocation ThisPc => new(LocationKind.ThisPc, SchemeThisPc, string.Empty, string.Empty);
+
+	public static ExplorerLocation QuickAccess => new(LocationKind.QuickAccess, SchemeQuickAccess, string.Empty, string.Empty);
+
+	private ExplorerLocation(LocationKind kind, string scheme, string path, string query) {
+		Kind = kind;
+		this.scheme = scheme;
+		this.path = path;
+		this.query = query;
+	}
+
+	public static ExplorerLocation FromLocalPath(string rawPath) {
+		if (string.IsNullOrWhiteSpace(rawPath)) {
+			return ThisPc;
+		}
+		string normalized = NormalizeLocalPath(rawPath);
+		return normalized.Length == 0
+			? ThisPc
+			: new ExplorerLocation(LocationKind.LocalPath, SchemeLocal, normalized, string.Empty);
+	}
+
+	public static ExplorerLocation CreateSearch(ExplorerLocation scope, string searchQuery) {
+		string basePath = scope.Kind == LocationKind.LocalPath ? scope.Path : string.Empty;
+		return new ExplorerLocation(LocationKind.Search, SchemeSearch, basePath, (searchQuery ?? string.Empty).Trim());
+	}
+
+	public static ExplorerLocation CreateCustom(string customScheme, string customPath, string? customQuery = null) {
+		if (string.IsNullOrWhiteSpace(customScheme)) {
+			throw new ArgumentException("Scheme cannot be empty.", nameof(customScheme));
+		}
+		return new ExplorerLocation(
+			LocationKind.Custom,
+			customScheme.Trim().ToLowerInvariant(),
+			(customPath ?? string.Empty).Trim(),
+			(customQuery ?? string.Empty).Trim()
+		);
+	}
+
+	public static bool TryParse(string? rawInput, out ExplorerLocation location) {
+		location = ThisPc;
+		if (string.IsNullOrWhiteSpace(rawInput)) {
+			return true;
+		}
+
+		string trimmed = rawInput.Trim().Trim('"').Trim();
+		if (trimmed.Length == 0) {
+			return true;
+		}
+
+		if (IsThisPcAlias(trimmed)) {
+			location = ThisPc;
+			return true;
+		}
+
+		if (IsQuickAccessAlias(trimmed)) {
+			location = QuickAccess;
+			return true;
+		}
+
+		// 展开 %APPDATA%、%USERPROFILE% 等环境变量
+		string expanded = Environment.ExpandEnvironmentVariables(trimmed);
+
+		// 支持 file:/// URI
+		if (expanded.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+			&& Uri.TryCreate(expanded, UriKind.Absolute, out Uri? fileUri)
+			&& fileUri.IsFile) {
+			location = FromLocalPath(fileUri.LocalPath);
+			return location.Kind == LocationKind.LocalPath;
+		}
+
+		string normalized = NormalizeLocalPath(expanded);
+		if (IsPlausibleWindowsPath(normalized)) {
+			location = new ExplorerLocation(LocationKind.LocalPath, SchemeLocal, normalized, string.Empty);
+			return true;
+		}
+
+		return false;
+	}
+
+	public static string NormalizeLocalPath(string rawPath) {
+		if (string.IsNullOrWhiteSpace(rawPath)) {
+			return string.Empty;
+		}
+
+		string s = rawPath.Trim().Trim('"').Trim();
+		if (s.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) {
+			s = @"\\" + s[8..];
+		} else if (s.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase)) {
+			s = s[4..];
+		}
+
+		s = s.Replace('/', '\\');
+
+		// 处理盘符路径（如 "d:"、"d:\"、"D:\Source\repos\"）
+		if (s.Length >= 2 && char.IsAsciiLetter(s[0]) && s[1] == ':') {
+			char upperDrive = char.ToUpperInvariant(s[0]);
+			if (s.Length == 2) {
+				return $"{upperDrive}:\\";
+			}
+
+			// 折叠连续反斜杠
+			string rest = CollapseBackslashes(s[2..]);
+			if (rest.Length == 0 || rest == "\\") {
+				return $"{upperDrive}:\\";
+			}
+
+			if (!rest.StartsWith('\\')) {
+				rest = "\\" + rest;
+			}
+			rest = rest.TrimEnd('\\');
+			return rest.Length == 0 ? $"{upperDrive}:\\" : $"{upperDrive}:{rest}";
+		}
+
+		// 处理 UNC 路径（如 "\\192.168.31.44\McpTestBench\Apps\"）
+		if (s.StartsWith(@"\\", StringComparison.Ordinal)) {
+			string rest = CollapseBackslashes(s[2..]).Trim('\\');
+			return rest.Length == 0 ? string.Empty : @"\\" + rest;
+		}
+
+		return s;
+	}
+
+	public bool IsDriveRoot =>
+		Kind == LocationKind.LocalPath
+		&& Path.Length == 3
+		&& char.IsAsciiLetter(Path[0])
+		&& Path[1] == ':'
+		&& Path[2] == '\\';
+
+	public bool IsUncRoot {
+		get {
+			if (Kind != LocationKind.LocalPath || !Path.StartsWith(@"\\", StringComparison.Ordinal)) {
+				return false;
+			}
+			ReadOnlySpan<char> rest = Path.AsSpan(2);
+			int firstSlash = rest.IndexOf('\\');
+			if (firstSlash <= 0 || firstSlash >= rest.Length - 1) {
+				return true;
+			}
+			return rest[(firstSlash + 1)..].IndexOf('\\') < 0;
+		}
+	}
+
+	public string AddressText => Kind switch {
+		LocationKind.ThisPc => "此电脑",
+		LocationKind.QuickAccess => "快速访问",
+		LocationKind.LocalPath => Path,
+		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"search://{Query}" : $"{Path} [搜索: {Query}]",
+		LocationKind.Custom => $"{Scheme}://{Path}",
+		_ => "此电脑",
+	};
+
+	public string DisplayName {
+		get {
+			switch (Kind) {
+				case LocationKind.ThisPc:
+					return "此电脑";
+				case LocationKind.QuickAccess:
+					return "快速访问";
+				case LocationKind.Search:
+					return $"搜索: {Query}";
+				case LocationKind.LocalPath:
+					if (IsDriveRoot) {
+						return Path[..2];
+					}
+					if (IsUncRoot) {
+						return Path;
+					}
+					int lastSep = Path.LastIndexOf('\\');
+					return lastSep >= 0 && lastSep < Path.Length - 1 ? Path[(lastSep + 1)..] : Path;
+				default:
+					return AddressText;
+			}
+		}
+	}
+
+	/// <summary>
+	/// 生成贴合多仓库开发习惯的紧凑标签页标题：&lt;drive&gt;: &lt;parent&gt;/&lt;folder&gt;（例如 "D: repos/adp-pro"、"Z: /"）。
+	/// </summary>
+	public string GetSmartTabTitle() {
+		if (Kind != LocationKind.LocalPath) {
+			return DisplayName;
+		}
+
+		if (IsDriveRoot) {
+			return $"{Path[0]}: /";
+		}
+
+		if (Path.Length > 3 && char.IsAsciiLetter(Path[0]) && Path[1] == ':' && Path[2] == '\\') {
+			char drive = Path[0];
+			string relative = Path[3..];
+			int lastSlash = relative.LastIndexOf('\\');
+			if (lastSlash < 0) {
+				return $"{drive}: {relative}";
+			}
+
+			string folder = relative[(lastSlash + 1)..];
+			string beforeFolder = relative[..lastSlash];
+			int prevSlash = beforeFolder.LastIndexOf('\\');
+			string parent = prevSlash >= 0 ? beforeFolder[(prevSlash + 1)..] : beforeFolder;
+			return $"{drive}: {parent}/{folder}";
+		}
+
+		if (Path.StartsWith(@"\\", StringComparison.Ordinal)) {
+			string[] parts = Path[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+			if (parts.Length == 1) {
+				return $@"\\{parts[0]}";
+			}
+			if (parts.Length == 2) {
+				return $@"\\{parts[0]}: {parts[1]}";
+			}
+			return $@"\\{parts[0]}: {parts[^2]}/{parts[^1]}";
+		}
+
+		return DisplayName;
+	}
+
+	public ExplorerLocation? GetParent() {
+		if (Kind != LocationKind.LocalPath) {
+			return null;
+		}
+
+		if (IsDriveRoot || IsUncRoot) {
+			return ThisPc;
+		}
+
+		int lastSlash = Path.LastIndexOf('\\');
+		if (lastSlash < 0) {
+			return ThisPc;
+		}
+
+		if (lastSlash == 2 && Path.Length > 3 && Path[1] == ':') {
+			return FromLocalPath(Path[..3]);
+		}
+
+		string parentPath = Path[..lastSlash];
+		return parentPath.Length == 0 ? ThisPc : FromLocalPath(parentPath);
+	}
+
+	public IReadOnlyList<ExplorerBreadcrumbSegment> GetBreadcrumbs() {
+		List<ExplorerBreadcrumbSegment> segments = [new ExplorerBreadcrumbSegment("此电脑", ThisPc)];
+
+		if (Kind == LocationKind.QuickAccess) {
+			return [new ExplorerBreadcrumbSegment("快速访问", QuickAccess)];
+		}
+
+		if (Kind != LocationKind.LocalPath) {
+			if (Kind != LocationKind.ThisPc) {
+				segments.Add(new ExplorerBreadcrumbSegment(DisplayName, this));
+			}
+			return segments;
+		}
+
+		if (Path.Length >= 3 && char.IsAsciiLetter(Path[0]) && Path[1] == ':' && Path[2] == '\\') {
+			string driveRoot = Path[..3];
+			segments.Add(new ExplorerBreadcrumbSegment(Path[..2], FromLocalPath(driveRoot)));
+
+			if (Path.Length > 3) {
+				string[] parts = Path[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+				string running = driveRoot.TrimEnd('\\');
+				foreach (string part in parts) {
+					running = $"{running}\\{part}";
+					segments.Add(new ExplorerBreadcrumbSegment(part, FromLocalPath(running)));
+				}
+			}
+			return segments;
+		}
+
+		if (Path.StartsWith(@"\\", StringComparison.Ordinal)) {
+			string[] parts = Path[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+			if (parts.Length >= 2) {
+				string running = $@"\\{parts[0]}\{parts[1]}";
+				segments.Add(new ExplorerBreadcrumbSegment(running, FromLocalPath(running)));
+				for (int i = 2; i < parts.Length; i++) {
+					running = $"{running}\\{parts[i]}";
+					segments.Add(new ExplorerBreadcrumbSegment(parts[i], FromLocalPath(running)));
+				}
+			} else if (parts.Length == 1) {
+				string host = $@"\\{parts[0]}";
+				segments.Add(new ExplorerBreadcrumbSegment(host, FromLocalPath(host)));
+			}
+		}
+
+		return segments;
+	}
+
+	public bool Equals(ExplorerLocation other) {
+		return Kind == other.Kind
+			&& string.Equals(Scheme, other.Scheme, StringComparison.OrdinalIgnoreCase)
+			&& string.Equals(Path, other.Path, StringComparison.OrdinalIgnoreCase)
+			&& string.Equals(Query, other.Query, StringComparison.Ordinal);
+	}
+
+	public override bool Equals(object? obj) => obj is ExplorerLocation other && Equals(other);
+
+	public override int GetHashCode() {
+		HashCode hash = new();
+		hash.Add(Kind);
+		hash.Add(Scheme, StringComparer.OrdinalIgnoreCase);
+		hash.Add(Path, StringComparer.OrdinalIgnoreCase);
+		hash.Add(Query, StringComparer.Ordinal);
+		return hash.ToHashCode();
+	}
+
+	public static bool operator ==(ExplorerLocation left, ExplorerLocation right) => left.Equals(right);
+
+	public static bool operator !=(ExplorerLocation left, ExplorerLocation right) => !left.Equals(right);
+
+	public override string ToString() => AddressText;
+
+	private static bool IsThisPcAlias(string text) {
+		return text.Equals("此电脑", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("计算机", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("我的电脑", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("This PC", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("My Computer", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("this-pc://", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("this-pc", StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static bool IsQuickAccessAlias(string text) {
+		return text.Equals("快速访问", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("Quick Access", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("quick-access://", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("quick-access", StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static bool IsPlausibleWindowsPath(string normalized) {
+		if (normalized.Length >= 3 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':' && normalized[2] == '\\') {
+			return true;
+		}
+		if (normalized.StartsWith(@"\\", StringComparison.Ordinal) && normalized.Length > 2) {
+			return true;
+		}
+		return false;
+	}
+
+	private static string CollapseBackslashes(string input) {
+		if (!input.Contains(@"\\", StringComparison.Ordinal)) {
+			return input;
+		}
+		Span<char> buffer = input.Length <= 512 ? stackalloc char[input.Length] : new char[input.Length];
+		int count = 0;
+		bool prevSlash = false;
+		foreach (char ch in input) {
+			if (ch == '\\') {
+				if (!prevSlash) {
+					buffer[count++] = ch;
+					prevSlash = true;
+				}
+			} else {
+				buffer[count++] = ch;
+				prevSlash = false;
+			}
+		}
+		return new string(buffer[..count]);
+	}
+}

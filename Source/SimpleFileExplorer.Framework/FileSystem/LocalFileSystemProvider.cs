@@ -1,0 +1,563 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SimpleFileExplorer.Framework.FileSystem;
+
+/// <summary>
+/// 本地与局域网 SMB 文件系统高速提供者：
+/// 1. 直调 Win32 FindFirstFileExW (FindExInfoBasic + FIND_FIRST_EX_LARGE_FETCH) + \\?\ 超长路径支持；
+/// 2. 零字符串分配过滤 "." / ".." / 隐藏与受保护系统文件；
+/// 3. “此电脑”通过 GetLogicalDrives + 并行单盘超时熔断探测，彻底杜绝离线网络盘（如 Z:\）拖死界面。
+/// </summary>
+public sealed class LocalFileSystemProvider : IFileSystemProvider {
+	private const int NetworkDriveProbeTimeoutMs = 1200;
+	private const int LocalDriveProbeTimeoutMs = 2500;
+
+	public static LocalFileSystemProvider Instance { get; } = new();
+
+	public string Scheme => ExplorerLocation.SchemeLocal;
+
+	private LocalFileSystemProvider() {
+	}
+
+	public bool CanHandle(ExplorerLocation location) {
+		return location.Kind is LocationKind.ThisPc or LocationKind.LocalPath;
+	}
+
+	public async Task<DirectoryLoadResult> LoadDirectoryAsync(
+		ExplorerLocation location,
+		DirectoryLoadOptions options,
+		CancellationToken cancellationToken = default
+	) {
+		Stopwatch sw = Stopwatch.StartNew();
+
+		if (location.Kind == LocationKind.ThisPc) {
+			return await LoadDrivesResultAsync(location, options, sw, cancellationToken).ConfigureAwait(false);
+		}
+
+		if (location.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(location.Path)) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.NotFound,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+				ErrorMessage = "无效的本地目录路径。",
+			};
+		}
+
+		int timeoutMs = options.TimeoutMilliseconds > 0 ? options.TimeoutMilliseconds : 5000;
+
+		try {
+			Task<DirectoryLoadResult> worker = Task.Run(
+				() => EnumerateLocalDirectoryCore(location, options, sw, cancellationToken),
+				cancellationToken
+			);
+			return await worker.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), cancellationToken).ConfigureAwait(false);
+		} catch (OperationCanceledException) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.Cancelled,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		} catch (TimeoutException) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.TimedOut,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+				ErrorMessage = $"访问路径超时（>{timeoutMs} ms），目标磁盘或网络共享可能已离线。",
+			};
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.Error,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+				ErrorMessage = ex.Message,
+			};
+		}
+	}
+
+	public async Task<IReadOnlyList<FileEntry>> LoadChildDirectoriesAsync(
+		ExplorerLocation location,
+		bool includeHidden = false,
+		bool includeProtectedSystem = false,
+		int timeoutMilliseconds = 4000,
+		CancellationToken cancellationToken = default
+	) {
+		if (location.Kind == LocationKind.ThisPc) {
+			Stopwatch sw = Stopwatch.StartNew();
+			DirectoryLoadResult drives = await LoadDrivesResultAsync(
+				location,
+				DirectoryLoadOptions.Default,
+				sw,
+				cancellationToken
+			).ConfigureAwait(false);
+			return drives.Entries;
+		}
+
+		if (location.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(location.Path)) {
+			return [];
+		}
+
+		int timeoutMs = timeoutMilliseconds > 0 ? timeoutMilliseconds : 4000;
+		try {
+			Task<IReadOnlyList<FileEntry>> worker = Task.Run(
+				() => EnumerateChildDirectoriesCore(location.Path, includeHidden, includeProtectedSystem, cancellationToken),
+				cancellationToken
+			);
+			return await worker.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), cancellationToken).ConfigureAwait(false);
+		} catch (OperationCanceledException) {
+			return [];
+		} catch (TimeoutException) {
+			return [];
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return [];
+		}
+	}
+
+	private static async Task<DirectoryLoadResult> LoadDrivesResultAsync(
+		ExplorerLocation location,
+		DirectoryLoadOptions options,
+		Stopwatch sw,
+		CancellationToken cancellationToken
+	) {
+		uint mask = Win32FileSystemNative.GetLogicalDrives();
+		if (mask == 0) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.Success,
+				Entries = [],
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
+
+		List<Task<FileEntry>> probeTasks = new(16);
+		for (int i = 0; i < 26; i++) {
+			if ((mask & (1u << i)) == 0) {
+				continue;
+			}
+			char letter = (char)('A' + i);
+			string rootPath = $"{letter}:\\";
+			uint rawType = Win32FileSystemNative.GetDriveTypeW(rootPath);
+			if (rawType == Win32FileSystemNative.DriveNoRootDir) {
+				continue;
+			}
+
+			DriveKind kind = MapDriveKind(rawType);
+			probeTasks.Add(ProbeDriveWithTimeoutAsync(letter, rootPath, kind, cancellationToken));
+		}
+
+		FileEntry[] entries = await Task.WhenAll(probeTasks).ConfigureAwait(false);
+
+		FileSortOptions sort = options.Sort;
+		if (sort.Column != FileSortColumn.Name || !sort.Ascending) {
+			Array.Sort(entries, new FileEntryComparer(sort));
+		}
+
+		return new DirectoryLoadResult {
+			Location = location,
+			Status = DirectoryLoadStatus.Success,
+			Entries = entries,
+			DirectoryCount = entries.Length,
+			FileCount = 0,
+			ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+		};
+	}
+
+	private static async Task<FileEntry> ProbeDriveWithTimeoutAsync(
+		char letter,
+		string rootPath,
+		DriveKind driveKind,
+		CancellationToken cancellationToken
+	) {
+		int timeoutMs = driveKind == DriveKind.Network ? NetworkDriveProbeTimeoutMs : LocalDriveProbeTimeoutMs;
+		try {
+			Task<FileEntry> probeTask = Task.Run(() => ProbeDriveCore(letter, rootPath, driveKind), cancellationToken);
+			return await probeTask.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), cancellationToken).ConfigureAwait(false);
+		} catch (TimeoutException) {
+			string fallbackTitle = $"{GetDefaultDriveLabel(driveKind)} ({letter}:)";
+			return new FileEntry(
+				Name: fallbackTitle,
+				FullPath: rootPath,
+				Extension: string.Empty,
+				Kind: FileEntryKind.Drive,
+				Attributes: FileAttributes.Directory | FileAttributes.Offline,
+				SizeBytes: -1,
+				ModifiedTime: default,
+				CreatedTime: default,
+				DriveFreeBytes: -1,
+				DriveKind: driveKind,
+				DriveFormat: "离线",
+				IsDriveOnline: false
+			);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			string fallbackTitle = $"{GetDefaultDriveLabel(driveKind)} ({letter}:)";
+			return new FileEntry(
+				Name: fallbackTitle,
+				FullPath: rootPath,
+				Extension: string.Empty,
+				Kind: FileEntryKind.Drive,
+				Attributes: FileAttributes.Directory,
+				SizeBytes: -1,
+				ModifiedTime: default,
+				CreatedTime: default,
+				DriveFreeBytes: -1,
+				DriveKind: driveKind,
+				DriveFormat: string.Empty,
+				IsDriveOnline: false
+			);
+		}
+	}
+
+	private static unsafe FileEntry ProbeDriveCore(char letter, string rootPath, DriveKind driveKind) {
+		char* volNameBuf = stackalloc char[261];
+		char* fsNameBuf = stackalloc char[65];
+		volNameBuf[0] = '\0';
+		fsNameBuf[0] = '\0';
+
+		bool volOk = Win32FileSystemNative.GetVolumeInformationW(
+			rootPath,
+			volNameBuf,
+			260,
+			out _,
+			out _,
+			out _,
+			fsNameBuf,
+			64
+		);
+
+		string volumeLabel = volOk ? MemoryMarshal.CreateReadOnlySpanFromNullTerminated(volNameBuf).ToString().Trim() : string.Empty;
+		string fsFormat = volOk ? InternCommonFileSystem(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(fsNameBuf)) : string.Empty;
+
+		long totalBytes = -1;
+		long freeBytes = -1;
+		if (volOk && Win32FileSystemNative.GetDiskFreeSpaceExW(rootPath, out ulong availFree, out ulong total, out _)) {
+			totalBytes = total <= long.MaxValue ? (long)total : long.MaxValue;
+			freeBytes = availFree <= long.MaxValue ? (long)availFree : long.MaxValue;
+		}
+
+		string displayLabel = string.IsNullOrEmpty(volumeLabel)
+			? $"{GetDefaultDriveLabel(driveKind)} ({letter}:)"
+			: $"{volumeLabel} ({letter}:)";
+
+		return new FileEntry(
+			Name: displayLabel,
+			FullPath: rootPath,
+			Extension: string.Empty,
+			Kind: FileEntryKind.Drive,
+			Attributes: FileAttributes.Directory,
+			SizeBytes: totalBytes,
+			ModifiedTime: default,
+			CreatedTime: default,
+			DriveFreeBytes: freeBytes,
+			DriveKind: driveKind,
+			DriveFormat: fsFormat,
+			IsDriveOnline: volOk
+		);
+	}
+
+	private static unsafe DirectoryLoadResult EnumerateLocalDirectoryCore(
+		ExplorerLocation location,
+		DirectoryLoadOptions options,
+		Stopwatch sw,
+		CancellationToken cancellationToken
+	) {
+		string basePath = location.Path;
+		string searchPattern = Win32FileSystemNative.ToExtendedSearchPattern(basePath);
+
+		nint handle = Win32FileSystemNative.FindFirstFileExW(
+			searchPattern,
+			Win32FileSystemNative.FindexInfoLevels.FindExInfoBasic,
+			out Win32FileSystemNative.Win32FindDataW findData,
+			Win32FileSystemNative.FindexSearchOps.FindExSearchNameMatch,
+			nint.Zero,
+			Win32FileSystemNative.FindFirstExLargeFetch
+		);
+
+		if (handle == Win32FileSystemNative.InvalidHandleValue) {
+			int err = Marshal.GetLastWin32Error();
+			// 空磁盘根目录或部分无 "."/".." 条目的虚拟卷在无文件时会返回 ERROR_FILE_NOT_FOUND
+			if (err == Win32FileSystemNative.ErrorFileNotFound) {
+				string extendedTarget = Win32FileSystemNative.ToExtendedLengthPath(basePath);
+				uint dirAttrs = Win32FileSystemNative.GetFileAttributesW(extendedTarget);
+				if (dirAttrs != Win32FileSystemNative.InvalidFileAttributes
+					&& ((FileAttributes)dirAttrs & FileAttributes.Directory) != 0) {
+					long? emptyVolTotal = null;
+					long? emptyVolFree = null;
+					if (Win32FileSystemNative.GetDiskFreeSpaceExW(extendedTarget, out ulong emptyFree, out ulong emptyTotal, out _)) {
+						emptyVolTotal = emptyTotal <= long.MaxValue ? (long)emptyTotal : long.MaxValue;
+						emptyVolFree = emptyFree <= long.MaxValue ? (long)emptyFree : long.MaxValue;
+					}
+					return new DirectoryLoadResult {
+						Location = location,
+						Status = DirectoryLoadStatus.Success,
+						Entries = [],
+						VolumeTotalBytes = emptyVolTotal,
+						VolumeFreeBytes = emptyVolFree,
+						ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+					};
+				}
+			}
+
+			(DirectoryLoadStatus status, string message) = ClassifyWin32Error(err, basePath);
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = status,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+				ErrorMessage = message,
+			};
+		}
+
+		List<FileEntry> entries = new(128);
+		int dirCount = 0;
+		int fileCount = 0;
+		long totalFileBytes = 0;
+		string pathPrefix = basePath.EndsWith('\\') ? basePath : basePath + "\\";
+
+		try {
+			int iteration = 0;
+			do {
+				if ((++iteration & 1023) == 0) {
+					cancellationToken.ThrowIfCancellationRequested();
+				}
+
+				if (IsDotOrDotDot(&findData)) {
+					continue;
+				}
+
+				FileAttributes attrs = (FileAttributes)findData.FileAttributes;
+				if (!ShouldIncludeAttributes(attrs, options.IncludeHidden, options.IncludeProtectedSystem)) {
+					continue;
+				}
+
+				ReadOnlySpan<char> nameSpan = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(findData.FileName);
+				if (nameSpan.IsEmpty) {
+					continue;
+				}
+
+				string name = new(nameSpan);
+				string fullPath = string.Concat(pathPrefix, name);
+				bool isDir = (attrs & FileAttributes.Directory) != 0;
+
+				DateTime modified = findData.LastWriteTime.ToLocalDateTimeSafe();
+				DateTime created = findData.CreationTime.ToLocalDateTimeSafe();
+
+				if (isDir) {
+					dirCount++;
+					entries.Add(new FileEntry(
+						Name: name,
+						FullPath: fullPath,
+						Extension: string.Empty,
+						Kind: FileEntryKind.Directory,
+						Attributes: attrs,
+						SizeBytes: -1,
+						ModifiedTime: modified,
+						CreatedTime: created
+					));
+				} else {
+					long fileSize = findData.FileSize;
+					fileCount++;
+					totalFileBytes += fileSize;
+					entries.Add(new FileEntry(
+						Name: name,
+						FullPath: fullPath,
+						Extension: FileEntry.ExtractNormalizedExtension(name),
+						Kind: FileEntryKind.File,
+						Attributes: attrs,
+						SizeBytes: fileSize,
+						ModifiedTime: modified,
+						CreatedTime: created
+					));
+				}
+			} while (Win32FileSystemNative.FindNextFileW(handle, out findData));
+		} finally {
+			_ = Win32FileSystemNative.FindClose(handle);
+		}
+
+		cancellationToken.ThrowIfCancellationRequested();
+
+		FileEntry[] resultArray = entries.ToArray();
+		Array.Sort(resultArray, new FileEntryComparer(options.Sort));
+
+		long? volTotal = null;
+		long? volFree = null;
+		string extendedDir = Win32FileSystemNative.ToExtendedLengthPath(basePath);
+		if (Win32FileSystemNative.GetDiskFreeSpaceExW(extendedDir, out ulong availFree, out ulong total, out _)) {
+			volTotal = total <= long.MaxValue ? (long)total : long.MaxValue;
+			volFree = availFree <= long.MaxValue ? (long)availFree : long.MaxValue;
+		}
+
+		return new DirectoryLoadResult {
+			Location = location,
+			Status = DirectoryLoadStatus.Success,
+			Entries = resultArray,
+			DirectoryCount = dirCount,
+			FileCount = fileCount,
+			TotalFileBytes = totalFileBytes,
+			VolumeTotalBytes = volTotal,
+			VolumeFreeBytes = volFree,
+			ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+		};
+	}
+
+	private static unsafe IReadOnlyList<FileEntry> EnumerateChildDirectoriesCore(
+		string basePath,
+		bool includeHidden,
+		bool includeProtectedSystem,
+		CancellationToken cancellationToken
+	) {
+		string searchPattern = Win32FileSystemNative.ToExtendedSearchPattern(basePath);
+
+		nint handle = Win32FileSystemNative.FindFirstFileExW(
+			searchPattern,
+			Win32FileSystemNative.FindexInfoLevels.FindExInfoBasic,
+			out Win32FileSystemNative.Win32FindDataW findData,
+			Win32FileSystemNative.FindexSearchOps.FindExSearchLimitToDirectories,
+			nint.Zero,
+			Win32FileSystemNative.FindFirstExLargeFetch
+		);
+
+		if (handle == Win32FileSystemNative.InvalidHandleValue) {
+			return [];
+		}
+
+		List<FileEntry> folders = new(32);
+		string pathPrefix = basePath.EndsWith('\\') ? basePath : basePath + "\\";
+
+		try {
+			int iteration = 0;
+			do {
+				if ((++iteration & 1023) == 0) {
+					cancellationToken.ThrowIfCancellationRequested();
+				}
+
+				FileAttributes attrs = (FileAttributes)findData.FileAttributes;
+				if ((attrs & FileAttributes.Directory) == 0) {
+					continue;
+				}
+
+				if (IsDotOrDotDot(&findData)) {
+					continue;
+				}
+
+				if (!ShouldIncludeAttributes(attrs, includeHidden, includeProtectedSystem)) {
+					continue;
+				}
+
+				ReadOnlySpan<char> nameSpan = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(findData.FileName);
+				if (nameSpan.IsEmpty) {
+					continue;
+				}
+
+				string name = new(nameSpan);
+				folders.Add(new FileEntry(
+					Name: name,
+					FullPath: string.Concat(pathPrefix, name),
+					Extension: string.Empty,
+					Kind: FileEntryKind.Directory,
+					Attributes: attrs,
+					SizeBytes: -1,
+					ModifiedTime: findData.LastWriteTime.ToLocalDateTimeSafe(),
+					CreatedTime: findData.CreationTime.ToLocalDateTimeSafe()
+				));
+			} while (Win32FileSystemNative.FindNextFileW(handle, out findData));
+		} finally {
+			_ = Win32FileSystemNative.FindClose(handle);
+		}
+
+		FileEntry[] sorted = folders.ToArray();
+		Array.Sort(sorted, new FileEntryComparer(FileSortOptions.Default));
+		return sorted;
+	}
+
+	private static unsafe bool IsDotOrDotDot(Win32FileSystemNative.Win32FindDataW* data) {
+		char c0 = data->FileName[0];
+		if (c0 != '.') {
+			return false;
+		}
+		char c1 = data->FileName[1];
+		if (c1 == '\0') {
+			return true;
+		}
+		return c1 == '.' && data->FileName[2] == '\0';
+	}
+
+	public static bool ShouldIncludeAttributes(FileAttributes attrs, bool includeHidden, bool includeProtectedSystem) {
+		bool isHidden = (attrs & FileAttributes.Hidden) != 0;
+		bool isSystem = (attrs & FileAttributes.System) != 0;
+
+		if (isHidden && isSystem) {
+			return includeProtectedSystem;
+		}
+
+		if (isHidden) {
+			return includeHidden;
+		}
+
+		return true;
+	}
+
+	private static DriveKind MapDriveKind(uint rawType) {
+		return rawType switch {
+			Win32FileSystemNative.DriveFixed => DriveKind.Fixed,
+			Win32FileSystemNative.DriveRemovable => DriveKind.Removable,
+			Win32FileSystemNative.DriveRemote => DriveKind.Network,
+			Win32FileSystemNative.DriveCdRom => DriveKind.CdRom,
+			Win32FileSystemNative.DriveRamDisk => DriveKind.Ram,
+			_ => DriveKind.Unknown,
+		};
+	}
+
+	private static string GetDefaultDriveLabel(DriveKind kind) {
+		return kind switch {
+			DriveKind.Fixed => "本地磁盘",
+			DriveKind.Removable => "可移动磁盘",
+			DriveKind.Network => "网络驱动器",
+			DriveKind.CdRom => "CD 驱动器",
+			DriveKind.Ram => "RAM 磁盘",
+			_ => "磁盘",
+		};
+	}
+
+	private static string InternCommonFileSystem(ReadOnlySpan<char> fsSpan) {
+		if (fsSpan.IsEmpty) {
+			return string.Empty;
+		}
+		if (fsSpan.Equals("NTFS", StringComparison.OrdinalIgnoreCase)) {
+			return "NTFS";
+		}
+		if (fsSpan.Equals("exFAT", StringComparison.OrdinalIgnoreCase)) {
+			return "exFAT";
+		}
+		if (fsSpan.Equals("FAT32", StringComparison.OrdinalIgnoreCase)) {
+			return "FAT32";
+		}
+		if (fsSpan.Equals("ReFS", StringComparison.OrdinalIgnoreCase)) {
+			return "ReFS";
+		}
+		return fsSpan.ToString();
+	}
+
+	private static (DirectoryLoadStatus Status, string Message) ClassifyWin32Error(int win32Error, string path) {
+		return win32Error switch {
+			Win32FileSystemNative.ErrorAccessDenied or Win32FileSystemNative.ErrorLogonFailure =>
+				(DirectoryLoadStatus.AccessDenied, $"拒绝访问路径：{path}"),
+			Win32FileSystemNative.ErrorFileNotFound
+				or Win32FileSystemNative.ErrorPathNotFound
+				or Win32FileSystemNative.ErrorInvalidName
+				or Win32FileSystemNative.ErrorDirectory
+				or Win32FileSystemNative.ErrorBadNetPath
+				or Win32FileSystemNative.ErrorBadNetName =>
+				(DirectoryLoadStatus.NotFound, $"找不到路径：{path}"),
+			Win32FileSystemNative.ErrorNotReady =>
+				(DirectoryLoadStatus.Error, $"设备未就绪：{path}"),
+			_ => (DirectoryLoadStatus.Error, $"无法打开目录（Win32 错误码 {win32Error}）：{path}"),
+		};
+	}
+}
