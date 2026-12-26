@@ -109,7 +109,7 @@ public class AppSettingsModel {
 
 	public string LastSettingsCategoryKey { get; set; } = "ColorFilters";
 
-	public double SettingsWindowWidth { get; set; } = 900.0;
+	public double SettingsWindowWidth { get; set; } = 924.0;
 
 	public double SettingsWindowHeight { get; set; } = 640.0;
 

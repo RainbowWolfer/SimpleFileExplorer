@@ -1,4 +1,5 @@
 using DevExpress.Mvvm;
+using RW.Icons;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -46,12 +47,61 @@ internal sealed class SettingsNavNode : BindableBase {
 
 	public required bool IsGroupHeader { get; init; }
 
+	public required IconNameEnum Icon { get; init; }
+
+	public string GroupKey { get; init; } = string.Empty;
+
 	public string SearchKeywords { get; init; } = string.Empty;
+
+	public bool IsExpanded {
+		get => GetProperty(() => IsExpanded);
+		set {
+			if (SetProperty(() => IsExpanded, value)) {
+				RaisePropertyChanged(nameof(ExpanderIcon));
+			}
+		}
+	}
+
+	public IconNameEnum ExpanderIcon => IsExpanded
+		? IconNameEnum.ChevronDown_Regular
+		: IconNameEnum.ChevronRight_Regular;
+
+	public bool ContainsSelectedChild {
+		get => GetProperty(() => ContainsSelectedChild);
+		set => SetProperty(() => ContainsSelectedChild, value);
+	}
 
 	public bool IsSelected {
 		get => GetProperty(() => IsSelected);
-		set => SetProperty(() => IsSelected, value);
+		set {
+			if (SetProperty(() => IsSelected, value)) {
+				RaisePropertyChanged(nameof(IsTreeBranchTickActive));
+			}
+		}
 	}
+
+	public bool IsLastInGroup {
+		get => GetProperty(() => IsLastInGroup);
+		set {
+			if (SetProperty(() => IsLastInGroup, value)) {
+				RaisePropertyChanged(nameof(TreeBottomLineVisibility));
+			}
+		}
+	}
+
+	public bool IsTreeTopLineActive {
+		get => GetProperty(() => IsTreeTopLineActive);
+		set => SetProperty(() => IsTreeTopLineActive, value);
+	}
+
+	public bool IsTreeBottomLineActive {
+		get => GetProperty(() => IsTreeBottomLineActive);
+		set => SetProperty(() => IsTreeBottomLineActive, value);
+	}
+
+	public bool IsTreeBranchTickActive => IsSelected;
+
+	public Visibility TreeBottomLineVisibility => IsLastInGroup ? Visibility.Collapsed : Visibility.Visible;
 
 	public Visibility GroupHeaderVisibility => IsGroupHeader ? Visibility.Visible : Visibility.Collapsed;
 
@@ -276,7 +326,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.None, "无图形"),
 	];
 
-	private readonly List<(string GroupTitle, SettingsNavNode Leaf)> allNavLeaves;
+	private readonly List<(string GroupKey, string GroupTitle, IconNameEnum GroupIcon, SettingsNavNode Leaf)> allNavLeaves;
+	private readonly HashSet<string> collapsedGroupKeys = new(StringComparer.Ordinal);
 	private readonly DialogCommand applyDialogCommand;
 	private readonly DialogCommand confirmDialogCommand;
 	private readonly DialogCommand cancelDialogCommand;
@@ -323,6 +374,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		get => GetProperty(() => SelectedCategoryKey) ?? SettingsCategoryKeys.ColorFilters;
 		set {
 			if (SetProperty(() => SelectedCategoryKey, value)) {
+				EnsureCategoryGroupExpanded(value);
 				SyncNavSelectionFlags();
 				RaisePageVisibilityNotifications();
 			}
@@ -521,6 +573,19 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 	});
 
+	public IDelegateCommand ToggleGroupExpandCommand => field ??= new DelegateCommand<string>(groupKey => {
+		if (string.IsNullOrEmpty(groupKey)) {
+			return;
+		}
+		if (!string.IsNullOrWhiteSpace(SearchFilterText)) {
+			return;
+		}
+		if (!collapsedGroupKeys.Remove(groupKey)) {
+			collapsedGroupKeys.Add(groupKey);
+		}
+		RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
+	});
+
 	public IDelegateCommand PickTreePathLineColorCommand => field ??= new DelegateCommand(() => {
 		ColorPickerDialogParameter param = new("选择目录树追踪线颜色", TreeActivePathLineColorHex);
 		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
@@ -604,40 +669,52 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		cancelDialogCommand = new DialogCommand(MessageBoxResult.Cancel, "取消", CancelCommand);
 
 		allNavLeaves = [
-			("常规", new SettingsNavNode {
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.TreeAndList,
+				GroupKey = "General",
 				Title = "目录树和列表",
 				IsGroupHeader = false,
+				Icon = IconNameEnum.FolderList_Regular,
 				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 hidden system tree line",
 			}),
-			("常规", new SettingsNavNode {
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.SizeAndSort,
+				GroupKey = "General",
 				Title = "大小与排序",
 				IsGroupHeader = false,
+				Icon = IconNameEnum.DataBarVertical_Regular,
 				SearchKeywords = "文件夹大小 Shift+F5 数量级小方块 占比条 单位 KB MB GB 缓存 文件数 size unit cache",
 			}),
-			("常规", new SettingsNavNode {
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FileOperations,
+				GroupKey = "General",
 				Title = "文件操作与安全",
 				IsGroupHeader = false,
+				Icon = IconNameEnum.ShieldCheckmark_Regular,
 				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation drag drop confirm",
 			}),
-			("常规", new SettingsNavNode {
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Terminal,
+				GroupKey = "General",
 				Title = "终端与系统集成",
 				IsGroupHeader = false,
+				Icon = IconNameEnum.WindowConsole_Regular,
 				SearchKeywords = "终端 命令行 Windows Terminal PowerShell CMD wt",
 			}),
-			("颜色和风格", new SettingsNavNode {
+			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ThemeAndFont,
+				GroupKey = "Appearance",
 				Title = "主题与字体",
 				IsGroupHeader = false,
+				Icon = IconNameEnum.DarkTheme_Regular,
 				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 theme dark light font",
 			}),
-			("颜色和风格", new SettingsNavNode {
+			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ColorFilters,
+				GroupKey = "Appearance",
 				Title = "颜色过滤器",
 				IsGroupHeader = false,
+				Icon = IconNameEnum.PaintBrush_Regular,
 				SearchKeywords = "颜色过滤器 文件名着色 空文件夹 叶目录 扩展名 圆角矩形 背景色 color filter rule",
 			}),
 		];
@@ -833,28 +910,47 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		MoveRuleDownCommand.RaiseCanExecuteChanged();
 	}
 
+	private void EnsureCategoryGroupExpanded(string categoryKey) {
+		foreach ((string groupKey, string _, IconNameEnum _, SettingsNavNode leaf) in allNavLeaves) {
+			if (leaf.Key == categoryKey && collapsedGroupKeys.Remove(groupKey)) {
+				RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
+				return;
+			}
+		}
+	}
+
 	private void RebuildVisibleNavigationTree(bool autoSelectFirstMatch) {
 		string filter = SearchFilterText.Trim();
+		bool isFiltering = filter.Length > 0;
 		VisibleNavigationNodes.Clear();
 
-		string? currentGroup = null;
+		string? currentGroupKey = null;
+		SettingsNavNode? lastLeafInGroup = null;
 		SettingsNavNode? firstMatchedLeaf = null;
 		bool activeStillVisible = false;
 
-		foreach ((string groupTitle, SettingsNavNode leaf) in allNavLeaves) {
-			if (filter.Length > 0
+		foreach ((string groupKey, string groupTitle, IconNameEnum groupIcon, SettingsNavNode leaf) in allNavLeaves) {
+			if (isFiltering
 				&& !leaf.Title.Contains(filter, StringComparison.OrdinalIgnoreCase)
 				&& !groupTitle.Contains(filter, StringComparison.OrdinalIgnoreCase)
 				&& !leaf.SearchKeywords.Contains(filter, StringComparison.OrdinalIgnoreCase)) {
 				continue;
 			}
 
-			if (!string.Equals(currentGroup, groupTitle, StringComparison.Ordinal)) {
-				currentGroup = groupTitle;
+			bool isGroupExpanded = isFiltering || !collapsedGroupKeys.Contains(groupKey);
+			if (!string.Equals(currentGroupKey, groupKey, StringComparison.Ordinal)) {
+				if (lastLeafInGroup is not null) {
+					lastLeafInGroup.IsLastInGroup = true;
+					lastLeafInGroup = null;
+				}
+				currentGroupKey = groupKey;
 				VisibleNavigationNodes.Add(new SettingsNavNode {
-					Key = "group:" + groupTitle,
+					Key = "group:" + groupKey,
+					GroupKey = groupKey,
 					Title = groupTitle,
 					IsGroupHeader = true,
+					Icon = groupIcon,
+					IsExpanded = isGroupExpanded,
 				});
 			}
 
@@ -862,7 +958,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			if (leaf.Key == SelectedCategoryKey) {
 				activeStillVisible = true;
 			}
-			VisibleNavigationNodes.Add(leaf);
+
+			if (isGroupExpanded) {
+				leaf.IsLastInGroup = false;
+				lastLeafInGroup = leaf;
+				VisibleNavigationNodes.Add(leaf);
+			}
+		}
+
+		if (lastLeafInGroup is not null) {
+			lastLeafInGroup.IsLastInGroup = true;
 		}
 
 		if (autoSelectFirstMatch && !activeStillVisible && firstMatchedLeaf is not null) {
@@ -873,13 +978,51 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	private void SyncNavSelectionFlags() {
-		foreach ((string _, SettingsNavNode leaf) in allNavLeaves) {
-			leaf.IsSelected = leaf.Key == SelectedCategoryKey;
+		string? selectedGroupKey = null;
+		foreach ((string groupKey, string _, IconNameEnum _, SettingsNavNode leaf) in allNavLeaves) {
+			bool selected = leaf.Key == SelectedCategoryKey;
+			leaf.IsSelected = selected;
+			leaf.IsTreeTopLineActive = false;
+			leaf.IsTreeBottomLineActive = false;
+			if (selected) {
+				selectedGroupKey = groupKey;
+			}
+		}
+
+		List<SettingsNavNode> groupVisibleLeaves = new(8);
+		string? activeWalkGroup = null;
+		foreach (SettingsNavNode node in VisibleNavigationNodes) {
+			if (node.IsGroupHeader) {
+				ApplyGroupTreeLineHighlights(groupVisibleLeaves);
+				groupVisibleLeaves.Clear();
+				activeWalkGroup = node.GroupKey;
+				node.ContainsSelectedChild = string.Equals(node.GroupKey, selectedGroupKey, StringComparison.Ordinal);
+			} else if (string.Equals(node.GroupKey, activeWalkGroup, StringComparison.Ordinal)) {
+				groupVisibleLeaves.Add(node);
+			}
+		}
+		ApplyGroupTreeLineHighlights(groupVisibleLeaves);
+	}
+
+	private static void ApplyGroupTreeLineHighlights(List<SettingsNavNode> leaves) {
+		if (leaves.Count == 0) {
+			return;
+		}
+		int selectedIdx = -1;
+		for (int i = 0; i < leaves.Count; i++) {
+			if (leaves[i].IsSelected) {
+				selectedIdx = i;
+				break;
+			}
+		}
+		for (int i = 0; i < leaves.Count; i++) {
+			leaves[i].IsTreeTopLineActive = selectedIdx >= 0 && i <= selectedIdx;
+			leaves[i].IsTreeBottomLineActive = selectedIdx >= 0 && i < selectedIdx;
 		}
 	}
 
 	private bool IsValidCategoryKey(string key) {
-		foreach ((string _, SettingsNavNode leaf) in allNavLeaves) {
+		foreach ((string _, string _, IconNameEnum _, SettingsNavNode leaf) in allNavLeaves) {
 			if (leaf.Key == key) {
 				return true;
 			}

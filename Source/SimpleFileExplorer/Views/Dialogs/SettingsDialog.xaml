@@ -24,11 +24,49 @@
 	</dxmvvm:Interaction.Behaviors>
 
 	<UserControl.Resources>
-		<!-- 左侧分类树节点按钮样式（紧凑平直桌面高亮条，分组头不可点） -->
-		<Style x:Key="CategoryNavItemButtonStyle" TargetType="Button">
-			<Setter Property="HorizontalContentAlignment" Value="Left"/>
+		<!-- 左侧分类树一级分组折叠头按钮样式 -->
+		<Style x:Key="CategoryGroupExpanderButtonStyle" TargetType="Button">
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
 			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
 			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border
+							x:Name="GroupBd"
+							Padding="{TemplateBinding Padding}"
+							Background="{TemplateBinding Background}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter
+								HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+								VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="GroupBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="GroupBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<!-- 左侧分类树二级节点按钮样式（与主界面列表选中胶囊风格统一） -->
+		<Style x:Key="CategoryNavItemButtonStyle" TargetType="Button">
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
 			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 			<Setter Property="Template">
 				<Setter.Value>
@@ -37,16 +75,22 @@
 							x:Name="NavBd"
 							Padding="{TemplateBinding Padding}"
 							Background="{TemplateBinding Background}"
-							CornerRadius="2"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							CornerRadius="4"
 							SnapsToDevicePixels="True">
 							<ContentPresenter
 								HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
 								VerticalAlignment="Center"/>
 						</Border>
 						<ControlTemplate.Triggers>
-							<Trigger Property="IsMouseOver" Value="True">
+							<MultiTrigger>
+								<MultiTrigger.Conditions>
+									<Condition Property="IsMouseOver" Value="True"/>
+									<Condition Property="BorderBrush" Value="Transparent"/>
+								</MultiTrigger.Conditions>
 								<Setter TargetName="NavBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-							</Trigger>
+							</MultiTrigger>
 						</ControlTemplate.Triggers>
 					</ControlTemplate>
 				</Setter.Value>
@@ -63,13 +107,13 @@
 
 	<Grid>
 		<Grid.ColumnDefinitions>
-			<ColumnDefinition Width="212"/>
+			<ColumnDefinition Width="228"/>
 			<ColumnDefinition Width="1"/>
 			<ColumnDefinition Width="*"/>
 		</Grid.ColumnDefinitions>
 
-		<!-- ==================== 左侧两级分类树 + 设定快速过滤 ==================== -->
-		<DockPanel Grid.Column="0" Background="{DynamicResource Brush.Surface.Input}">
+		<!-- ==================== 左侧带图标、Expander 与 L 型激活树状线的分类导航树 ==================== -->
+		<DockPanel Grid.Column="0" Background="{DynamicResource Brush.Surface.Sidebar}">
 			<!-- 顶部设定快速搜索跳转框 -->
 			<Grid Margin="8,8,8,6" DockPanel.Dock="Top">
 				<TextBox
@@ -101,42 +145,195 @@
 				PanningMode="VerticalOnly"
 				Stylus.IsFlicksEnabled="False"
 				VerticalScrollBarVisibility="Auto">
-				<ItemsControl Margin="4,0,4,10" ItemsSource="{Binding VisibleNavigationNodes}">
+				<ItemsControl Margin="6,2,6,10" ItemsSource="{Binding VisibleNavigationNodes}">
 					<ItemsControl.ItemTemplate>
 						<DataTemplate DataType="{x:Type local:SettingsNavNode}">
-							<Grid>
-								<!-- 一级分组标题 -->
-								<TextBlock
-									Margin="8,10,6,3"
-									FontSize="14"
-									FontWeight="SemiBold"
-									Foreground="{DynamicResource Brush.Text.Primary}"
-									Text="{Binding Title}"
-									Visibility="{Binding GroupHeaderVisibility}"/>
-
-								<!-- 二级可点击配置页节点 -->
+							<Grid SnapsToDevicePixels="True">
+								<!-- 一级可折叠分组头（Expander Chevron + 分组图标 + 标题） -->
 								<Button
-									Margin="2,1"
-									Padding="20,5,8,5"
-									Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-									CommandParameter="{Binding Key}"
-									Visibility="{Binding LeafItemVisibility}">
-									<Button.Style>
-										<Style BasedOn="{StaticResource CategoryNavItemButtonStyle}" TargetType="Button">
-											<Style.Triggers>
-												<DataTrigger Binding="{Binding IsSelected}" Value="True">
-													<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
-													<Setter Property="Foreground" Value="#FFFFFF"/>
-												</DataTrigger>
-											</Style.Triggers>
-										</Style>
-									</Button.Style>
-									<TextBlock
-										FontSize="12"
-										Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-										Text="{Binding Title}"
-										TextTrimming="CharacterEllipsis"/>
+									Margin="0,6,0,2"
+									Padding="6,5,8,5"
+									Command="{Binding DataContext.ToggleGroupExpandCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+									CommandParameter="{Binding GroupKey}"
+									Style="{StaticResource CategoryGroupExpanderButtonStyle}"
+									Visibility="{Binding GroupHeaderVisibility}">
+									<Grid>
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="14"/>
+											<ColumnDefinition Width="Auto"/>
+											<ColumnDefinition Width="*"/>
+										</Grid.ColumnDefinitions>
+										<icons:IconView
+											Grid.Column="0"
+											HorizontalAlignment="Center"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Tertiary}"
+											Icon="{Binding ExpanderIcon}"/>
+										<icons:IconView
+											Grid.Column="1"
+											Margin="4,0,7,0"
+											VerticalAlignment="Center"
+											FontSize="16"
+											Icon="{Binding Icon}">
+											<icons:IconView.Style>
+												<Style TargetType="icons:IconView">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding ContainsSelectedChild}" Value="True">
+															<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</icons:IconView.Style>
+										</icons:IconView>
+										<TextBlock
+											Grid.Column="2"
+											VerticalAlignment="Center"
+											FontSize="14"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding Title}"
+											TextTrimming="CharacterEllipsis"/>
+									</Grid>
 								</Button>
+
+								<!-- 二级可点击配置页节点（左侧 L 型树状连接线 + 右侧带图标胶囊项） -->
+								<Grid
+									Height="30"
+									SnapsToDevicePixels="True"
+									Visibility="{Binding LeafItemVisibility}">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="26"/>
+										<ColumnDefinition Width="*"/>
+									</Grid.ColumnDefinitions>
+
+									<!-- 树状线槽位：X=14px 精确对准上方一级分组 Chevron 中心，激活分支高亮为 Accent L 型折线 -->
+									<Grid Grid.Column="0" IsHitTestVisible="False" SnapsToDevicePixels="True">
+										<Grid.RowDefinitions>
+											<RowDefinition Height="*"/>
+											<RowDefinition Height="*"/>
+										</Grid.RowDefinitions>
+
+										<!-- 上半段竖线 -->
+										<Border
+											Grid.Row="0"
+											Width="1"
+											Margin="14,0,0,0"
+											HorizontalAlignment="Left">
+											<Border.Style>
+												<Style TargetType="Border">
+													<Setter Property="Background" Value="{DynamicResource Brush.Border.Strong}"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding IsTreeTopLineActive}" Value="True">
+															<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</Border.Style>
+										</Border>
+
+										<!-- 下半段竖线（非末尾项绘制，末尾项折叠形成 └ 直角） -->
+										<Border
+											Grid.Row="1"
+											Width="1"
+											Margin="14,0,0,0"
+											HorizontalAlignment="Left"
+											Visibility="{Binding TreeBottomLineVisibility}">
+											<Border.Style>
+												<Style TargetType="Border">
+													<Setter Property="Background" Value="{DynamicResource Brush.Border.Strong}"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding IsTreeBottomLineActive}" Value="True">
+															<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</Border.Style>
+										</Border>
+
+										<!-- 横向分支短线 -->
+										<Border
+											Grid.Row="0"
+											Grid.RowSpan="2"
+											Width="9"
+											Height="1"
+											Margin="14,0,0,0"
+											HorizontalAlignment="Left"
+											VerticalAlignment="Center">
+											<Border.Style>
+												<Style TargetType="Border">
+													<Setter Property="Background" Value="{DynamicResource Brush.Border.Strong}"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding IsTreeBranchTickActive}" Value="True">
+															<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</Border.Style>
+										</Border>
+									</Grid>
+
+									<!-- 右侧带图标的叶子导航按钮 -->
+									<Button
+										Grid.Column="1"
+										Margin="0,1"
+										Padding="8,0,8,0"
+										Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+										CommandParameter="{Binding Key}">
+										<Button.Style>
+											<Style BasedOn="{StaticResource CategoryNavItemButtonStyle}" TargetType="Button">
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding IsSelected}" Value="True">
+														<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+														<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</Button.Style>
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="Auto"/>
+												<ColumnDefinition Width="*"/>
+											</Grid.ColumnDefinitions>
+											<icons:IconView
+												Grid.Column="0"
+												Margin="0,0,7,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Icon="{Binding Icon}">
+												<icons:IconView.Style>
+													<Style TargetType="icons:IconView">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}"/>
+														<Style.Triggers>
+															<DataTrigger Binding="{Binding IsSelected}" Value="True">
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+															</DataTrigger>
+														</Style.Triggers>
+													</Style>
+												</icons:IconView.Style>
+											</icons:IconView>
+											<TextBlock
+												Grid.Column="1"
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												Text="{Binding Title}"
+												TextTrimming="CharacterEllipsis">
+												<TextBlock.Style>
+													<Style TargetType="TextBlock">
+														<Setter Property="FontWeight" Value="Normal"/>
+														<Style.Triggers>
+															<DataTrigger Binding="{Binding IsSelected}" Value="True">
+																<Setter Property="FontWeight" Value="SemiBold"/>
+															</DataTrigger>
+														</Style.Triggers>
+													</Style>
+												</TextBlock.Style>
+											</TextBlock>
+										</Grid>
+									</Button>
+								</Grid>
 							</Grid>
 						</DataTemplate>
 					</ItemsControl.ItemTemplate>
@@ -158,11 +355,20 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageTreeAndListVisibility}">
 				<StackPanel>
-					<TextBlock
-						FontSize="20"
-						FontWeight="SemiBold"
-						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="目录树和列表"/>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="FolderList_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="目录树和列表"/>
+					</StackPanel>
 					<TextBlock
 						Margin="0,4,0,12"
 						FontSize="12"
@@ -234,11 +440,20 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageSizeAndSortVisibility}">
 				<StackPanel>
-					<TextBlock
-						FontSize="20"
-						FontWeight="SemiBold"
-						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="大小与排序"/>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="DataBarVertical_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="大小与排序"/>
+					</StackPanel>
 					<TextBlock
 						Margin="0,4,0,12"
 						FontSize="12"
@@ -325,11 +540,20 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageFileOperationsVisibility}">
 				<StackPanel>
-					<TextBlock
-						FontSize="20"
-						FontWeight="SemiBold"
-						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="文件操作与安全"/>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="ShieldCheckmark_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="文件操作与安全"/>
+					</StackPanel>
 					<TextBlock
 						Margin="0,4,0,12"
 						FontSize="12"
@@ -355,11 +579,20 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageTerminalVisibility}">
 				<StackPanel>
-					<TextBlock
-						FontSize="20"
-						FontWeight="SemiBold"
-						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="终端与系统集成"/>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="WindowConsole_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="终端与系统集成"/>
+					</StackPanel>
 					<TextBlock
 						Margin="0,4,0,12"
 						FontSize="12"
@@ -396,11 +629,20 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageThemeAndFontVisibility}">
 				<StackPanel>
-					<TextBlock
-						FontSize="20"
-						FontWeight="SemiBold"
-						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="主题与字体"/>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="DarkTheme_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="主题与字体"/>
+					</StackPanel>
 					<TextBlock
 						Margin="0,4,0,12"
 						FontSize="12"
@@ -467,11 +709,20 @@
 
 				<!-- 1. 页面标题与简洁副标题 -->
 				<StackPanel Grid.Row="0">
-					<TextBlock
-						FontSize="20"
-						FontWeight="SemiBold"
-						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="颜色过滤器"/>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="PaintBrush_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="颜色过滤器"/>
+					</StackPanel>
 					<TextBlock
 						Margin="0,4,0,10"
 						FontSize="12"

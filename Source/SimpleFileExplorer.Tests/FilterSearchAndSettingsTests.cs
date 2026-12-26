@@ -221,4 +221,51 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.False(param.Result.ConfirmDragDrop);
 		Assert.Equal(TerminalKind.PowerShell, param.Result.DefaultTerminal);
 	}
+
+	[Fact]
+	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
+		SettingsDialogViewModel vm = new();
+		// 默认全部展开：2 个分组头 + 6 个子页 = 8 个节点
+		Assert.Equal(8, vm.VisibleNavigationNodes.Count);
+
+		// 切换到“大小与排序”（General 组第 2 个子项，索引 1）
+		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
+		SettingsNavNode generalGroup = vm.VisibleNavigationNodes[0];
+		SettingsNavNode leaf0 = vm.VisibleNavigationNodes[1];
+		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[2];
+		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[3];
+		SettingsNavNode leaf3 = vm.VisibleNavigationNodes[4];
+
+		Assert.True(generalGroup.IsGroupHeader);
+		Assert.True(generalGroup.IsExpanded);
+		Assert.True(generalGroup.ContainsSelectedChild);
+
+		// L 型激活树状线：第 0 项上下全亮、横支不亮；第 1 项（选中）上竖与横支亮、下竖不亮；末尾项 IsLastInGroup 为 true
+		Assert.True(leaf0.IsTreeTopLineActive);
+		Assert.True(leaf0.IsTreeBottomLineActive);
+		Assert.False(leaf0.IsTreeBranchTickActive);
+
+		Assert.True(leaf1.IsSelected);
+		Assert.True(leaf1.IsTreeTopLineActive);
+		Assert.False(leaf1.IsTreeBottomLineActive);
+		Assert.True(leaf1.IsTreeBranchTickActive);
+
+		Assert.False(leaf2.IsTreeTopLineActive);
+		Assert.True(leaf3.IsLastInGroup);
+
+		// 折叠 General 组后仅剩 General 头 + Appearance 组（1 头 + 2 子项）= 4 节点，且 General 头仍保留 ContainsSelectedChild 提示
+		vm.ToggleGroupExpandCommand.Execute("General");
+		Assert.Equal(4, vm.VisibleNavigationNodes.Count);
+		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
+		Assert.True(vm.VisibleNavigationNodes[0].ContainsSelectedChild);
+
+		// 输入搜索词时自动临时展开命中分组，清空搜索词后恢复折叠态
+		vm.SearchFilterText = "Shift+F5";
+		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
+		Assert.True(vm.VisibleNavigationNodes[0].IsExpanded);
+
+		vm.SearchFilterText = string.Empty;
+		Assert.Equal(4, vm.VisibleNavigationNodes.Count);
+		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
+	}
 }
