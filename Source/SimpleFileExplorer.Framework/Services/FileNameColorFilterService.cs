@@ -2,19 +2,31 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media;
 
 namespace SimpleFileExplorer.Framework.Services;
 
 public interface IFileNameColorFilterService {
 	event Action? StructureCacheUpdated;
 
-	FileNameVisualStyle ResolveStyle(in FileEntry entry, AppSettingsModel settings, DateTime nowLocal);
+	void InvalidateCompiledRules();
+
+	bool HasActiveFolderStructureRule(AppSettingsModel settings);
+
+	ResolvedColorFilterStyle ResolveEntryStyle(
+		in FileEntry entry,
+		AppSettingsModel settings,
+		bool isDarkSurface,
+		DateTime nowLocal,
+		FolderStructureState? knownStructureOverride = null
+	);
+
+	SolidColorBrush GetFrozenBrush(Color color);
 
 	bool TryGetCachedFolderState(string folderPath, out FolderStructureState state);
 
@@ -29,87 +41,171 @@ public interface IFileNameColorFilterService {
 }
 
 /// <summary>
-/// 规则驱动的文件名语义着色与后台微秒级子目录空态探测服务：
-/// 1. 复刻 XYplorer <c>ColorFilterNameOnly=1</c> 克制着色体系（90% 普通项目保持主文本色，关键特殊项一眼跳出）；
-/// 2. 对本地目录子文件夹采用零字符串分配的 <c>FindFirstFileExW</c> 短路窥探：遇到首个子目录立即判定 <see cref="FolderStructureState.HasSubfolders"/> 并关闭句柄，单目录耗时约 15~30 微秒。
+/// 有序自定义规则驱动的颜色过滤器与后台微秒级子目录结构探测服务：
+/// 1. 一次预编译全部启用规则的表达式 AST，配合 <c>uint ARGB</c> 预冻结画刷池实现 <c>OnRender</c> 零分配高速匹配；
+/// 2. 支持自顶向下第一条命中即生效（First-Match-Wins）、文本色/背景色分离、圆角胶囊与深浅色主题对比度自动保护；
+/// 3. 对含 <c>folder:empty / folder:leaf / folder:branch</c> 规则的场景，后台用零分配 <c>FindFirstFileExW</c> 短路探测本地子目录。
 /// </summary>
 public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 	private const int MaxCachedFolderEntries = 10000;
 	private const int MaxFileScanBeforeLeafConfirm = 2048;
 
-	private static readonly FrozenDictionary<string, FileNameColorKind> ExtensionColorMap = BuildExtensionColorMap();
+	private sealed record CompiledRuleEntry(
+		CompiledColorFilterExpression Expression,
+		bool HasTextColor,
+		Color RawTextColor,
+		bool HasBackColor,
+		Color RawBackColor,
+		bool IsBold
+	);
+
+	private sealed record CompiledRuleSetSnapshot(
+		AppSettingsModel SourceSettings,
+		CompiledRuleEntry[] ActiveRules,
+		bool AnyNeedsFolderProbe
+	);
 
 	public static FileNameColorFilterService Instance { get; } = new();
 
 	private readonly ConcurrentDictionary<string, FolderStructureState> folderStateCache = new(StringComparer.OrdinalIgnoreCase);
+	private readonly ConcurrentDictionary<uint, SolidColorBrush> frozenBrushPool = new();
+	private volatile CompiledRuleSetSnapshot? cachedSnapshot;
 
 	public event Action? StructureCacheUpdated;
 
 	private FileNameColorFilterService() {
+		AppSettingsService.Instance.SettingsChanged += InvalidateCompiledRules;
 	}
 
-	public FileNameVisualStyle ResolveStyle(in FileEntry entry, AppSettingsModel settings, DateTime nowLocal) {
-		if (entry.IsOverlongPath) {
-			return new FileNameVisualStyle(FileNameColorKind.OverlongPath, IsBold: true);
-		}
+	public void InvalidateCompiledRules() {
+		cachedSnapshot = null;
+	}
 
+	public bool HasActiveFolderStructureRule(AppSettingsModel settings) {
+		if (settings is null || !settings.EnableColorFilters) {
+			return false;
+		}
+		CompiledRuleSetSnapshot snap = GetOrCompileSnapshot(settings);
+		return snap.AnyNeedsFolderProbe;
+	}
+
+	public ResolvedColorFilterStyle ResolveEntryStyle(
+		in FileEntry entry,
+		AppSettingsModel settings,
+		bool isDarkSurface,
+		DateTime nowLocal,
+		FolderStructureState? knownStructureOverride = null
+	) {
 		if (settings is null || !settings.EnableColorFilters || entry.Kind == FileEntryKind.Drive) {
-			return FileNameVisualStyle.Default;
+			return ResolvedColorFilterStyle.None;
 		}
 
-		FileAttributes attrs = entry.Attributes;
-
-		// 1. 特殊文件系统属性（Junction/符号链接、加密、系统属性）
-		if (settings.HighlightSpecialAttributes) {
-			if ((attrs & FileAttributes.ReparsePoint) != 0) {
-				return new FileNameVisualStyle(FileNameColorKind.ReparsePoint, IsBold: false);
-			}
-			if ((attrs & FileAttributes.Encrypted) != 0) {
-				return new FileNameVisualStyle(FileNameColorKind.EncryptedItem, IsBold: false);
-			}
-			if ((attrs & FileAttributes.System) != 0) {
-				return new FileNameVisualStyle(FileNameColorKind.SystemItem, IsBold: false);
-			}
+		CompiledRuleSetSnapshot snap = GetOrCompileSnapshot(settings);
+		CompiledRuleEntry[] rules = snap.ActiveRules;
+		if (rules.Length == 0) {
+			return ResolvedColorFilterStyle.None;
 		}
 
-		// 2. 近期修改时间阶梯（30 分钟内 / 今日修改）
-		if (settings.HighlightRecentModified && entry.ModifiedTime.Year > 1980) {
-			TimeSpan age = nowLocal - entry.ModifiedTime;
-			if (age >= TimeSpan.FromMinutes(-5) && age <= TimeSpan.FromMinutes(30)) {
-				return new FileNameVisualStyle(FileNameColorKind.ModifiedLast30Minutes, IsBold: true);
-			}
-			if (entry.ModifiedTime.Date == nowLocal.Date) {
-				return new FileNameVisualStyle(FileNameColorKind.ModifiedToday, IsBold: false);
-			}
-		}
+		FolderStructureState? overrideState = knownStructureOverride;
+		ColorFilterEvaluationContext evalContext = new(
+			NowLocal: nowLocal,
+			FolderStateResolver: path => overrideState ?? ResolveKnownFolderState(path),
+			DirectorySizeResolver: static path => FolderSizeService.Instance.TryGetCachedMetrics(path, out FolderSizeMetrics m) ? m.TotalBytes : -1L
+		);
 
-		// 3. 文件夹结构态着色（空文件夹：灰粗体；无子文件夹的叶目录：钴蓝色）
-		if (entry.Kind == FileEntryKind.Directory) {
-			if (!settings.HighlightFolderStructure) {
-				return FileNameVisualStyle.Default;
+		for (int i = 0; i < rules.Length; i++) {
+			CompiledRuleEntry rule = rules[i];
+			if (!rule.Expression.IsMatch(in entry, in evalContext)) {
+				continue;
 			}
 
-			FolderStructureState folderState = ResolveKnownFolderState(entry.FullPath);
-			return folderState switch {
-				FolderStructureState.Empty => new FileNameVisualStyle(FileNameColorKind.EmptyFolder, IsBold: true),
-				FolderStructureState.LeafWithFiles => new FileNameVisualStyle(FileNameColorKind.LeafFolderNoSubdirs, IsBold: false),
-				_ => FileNameVisualStyle.Default,
-			};
+			SolidColorBrush? fgBrush = null;
+			if (rule.HasTextColor) {
+				// 当该规则没有自带背景色胶囊且开启“深浅色对比度自动保护”时，自动避免文字在浅白/极暗底板上隐身
+				Color effectiveFg = (!rule.HasBackColor && settings.ColorFilterAutoEnsureContrast)
+					? ColorHexHelper.EnsureReadableOnThemeSurface(rule.RawTextColor, isDarkSurface)
+					: rule.RawTextColor;
+				fgBrush = GetFrozenBrush(effectiveFg);
+			}
+
+			SolidColorBrush? bgBrush = rule.HasBackColor
+				? GetFrozenBrush(rule.RawBackColor)
+				: null;
+
+			return new ResolvedColorFilterStyle(
+				IsMatched: true,
+				ForegroundBrush: fgBrush,
+				BackgroundBrush: bgBrush,
+				IsBold: rule.IsBold
+			);
 		}
 
-		// 4. 0 字节空文件
-		if (settings.HighlightSpecialAttributes && entry.SizeBytes == 0) {
-			return new FileNameVisualStyle(FileNameColorKind.EmptyZeroByteFile, IsBold: false);
+		return ResolvedColorFilterStyle.None;
+	}
+
+	public SolidColorBrush GetFrozenBrush(Color color) {
+		uint key = ((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
+		return frozenBrushPool.GetOrAdd(key, static packed => {
+			byte a = (byte)((packed >> 24) & 0xFF);
+			byte r = (byte)((packed >> 16) & 0xFF);
+			byte g = (byte)((packed >> 8) & 0xFF);
+			byte b = (byte)(packed & 0xFF);
+			SolidColorBrush brush = new(Color.FromArgb(a, r, g, b));
+			brush.Freeze();
+			return brush;
+		});
+	}
+
+	private CompiledRuleSetSnapshot GetOrCompileSnapshot(AppSettingsModel settings) {
+		CompiledRuleSetSnapshot? existing = cachedSnapshot;
+		if (existing is not null && ReferenceEquals(existing.SourceSettings, settings)) {
+			return existing;
 		}
 
-		// 5. 文件扩展名语义分组
-		if (settings.HighlightByExtension
-			&& !string.IsNullOrEmpty(entry.Extension)
-			&& ExtensionColorMap.TryGetValue(entry.Extension, out FileNameColorKind extColor)) {
-			return new FileNameVisualStyle(extColor, IsBold: false);
+		List<ColorFilterRuleModel> rawList = settings.ColorFilterRules;
+		if (rawList is null || rawList.Count == 0) {
+			CompiledRuleSetSnapshot emptySnap = new(settings, [], AnyNeedsFolderProbe: false);
+			cachedSnapshot = emptySnap;
+			return emptySnap;
 		}
 
-		return FileNameVisualStyle.Default;
+		List<CompiledRuleEntry> compiledList = new(rawList.Count);
+		bool anyFolderProbe = false;
+
+		for (int i = 0; i < rawList.Count; i++) {
+			ColorFilterRuleModel item = rawList[i];
+			if (item is null || !item.IsEnabled || string.IsNullOrWhiteSpace(item.Expression)) {
+				continue;
+			}
+
+			CompiledColorFilterExpression expr = ColorFilterExpressionCompiler.Compile(item.Expression);
+			if (!expr.IsValid) {
+				continue;
+			}
+
+			bool hasFg = ColorHexHelper.TryParseHexColor(item.TextColorHex, out Color fg);
+			bool hasBg = ColorHexHelper.TryParseHexColor(item.BackColorHex, out Color bg);
+			if (!hasFg && !hasBg && !item.IsBold) {
+				continue;
+			}
+
+			if (expr.NeedsFolderStructureProbe) {
+				anyFolderProbe = true;
+			}
+
+			compiledList.Add(new CompiledRuleEntry(
+				Expression: expr,
+				HasTextColor: hasFg,
+				RawTextColor: fg,
+				HasBackColor: hasBg,
+				RawBackColor: bg,
+				IsBold: item.IsBold
+			));
+		}
+
+		CompiledRuleSetSnapshot built = new(settings, compiledList.ToArray(), anyFolderProbe);
+		cachedSnapshot = built;
+		return built;
 	}
 
 	public bool TryGetCachedFolderState(string folderPath, out FolderStructureState state) {
@@ -129,7 +225,6 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 			return FolderStructureState.Unknown;
 		}
 
-		// 若该文件夹已完成 Shift+F5 完整大小统计，直接 O(1) 精确推导其子结构态
 		if (FolderSizeService.Instance.TryGetCachedMetrics(folderPath, out FolderSizeMetrics metrics)
 			&& !metrics.IsPartialInProgress) {
 			if (metrics.SubdirectoryCount > 0) {
@@ -142,7 +237,8 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 			return cached;
 		}
 
-		return FolderStructureState.Unknown;
+		string normalized = ExplorerLocation.NormalizeLocalPath(folderPath);
+		return folderStateCache.TryGetValue(normalized, out cached) ? cached : FolderStructureState.Unknown;
 	}
 
 	public async Task ProbeDirectoryChildFoldersAsync(
@@ -248,7 +344,6 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 
 				FileAttributes attrs = (FileAttributes)findData.FileAttributes;
 				if ((attrs & FileAttributes.Directory) != 0) {
-					// 发现任意一个子目录即可立即短路结束
 					return FolderStructureState.HasSubfolders;
 				}
 
@@ -295,26 +390,5 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 	public void ClearCache() {
 		folderStateCache.Clear();
 		StructureCacheUpdated?.Invoke();
-	}
-
-	private static FrozenDictionary<string, FileNameColorKind> BuildExtensionColorMap() {
-		Dictionary<string, FileNameColorKind> map = new(StringComparer.OrdinalIgnoreCase);
-
-		static void Register(Dictionary<string, FileNameColorKind> target, FileNameColorKind kind, ReadOnlySpan<string> extensions) {
-			foreach (string ext in extensions) {
-				target[ext] = kind;
-			}
-		}
-
-		// 对齐用户 XYplorer.ini 扩展名着色习惯，克制高辨识度
-		Register(map, FileNameColorKind.ExecutableOrScript, [".exe", ".bat", ".cmd", ".ps1", ".msi", ".com", ".vbs"]);
-		Register(map, FileNameColorKind.LibraryBinary, [".dll", ".ocx", ".sys"]);
-		Register(map, FileNameColorKind.ArchivePackage, [".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".nupkg", ".iso"]);
-		Register(map, FileNameColorKind.ImageAsset, [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico", ".pdn", ".psd", ".tif", ".tiff"]);
-		Register(map, FileNameColorKind.AudioVideo, [".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".mp4", ".mkv", ".webm", ".avi", ".mov"]);
-		Register(map, FileNameColorKind.TextOrConfig, [".txt", ".ini", ".log", ".cfg", ".conf"]);
-		Register(map, FileNameColorKind.WebMarkup, [".htm", ".html", ".php"]);
-
-		return map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 	}
 }

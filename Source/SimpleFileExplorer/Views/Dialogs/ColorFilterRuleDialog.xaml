@@ -1,0 +1,245 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.Dialogs.ColorFilterRuleDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
+	xmlns:f="SimpleFileExplorer.Framework"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	d:DataContext="{d:DesignInstance Type=local:ColorFilterRuleDialogViewModel}"
+	SnapsToDevicePixels="True"
+	Style="{StaticResource DialogStyle.Base}"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<dxmvvm:Interaction.Behaviors>
+		<f:DialogService Name="ColorPickerDialog" ContentType="{x:Type local:ColorPickerDialog}"/>
+	</dxmvvm:Interaction.Behaviors>
+
+	<StackPanel Width="580">
+		<!-- 1. 表达式输入与实时语义诊断 -->
+		<TextBlock
+			Margin="0,0,0,4"
+			FontSize="12"
+			Foreground="{DynamicResource Brush.Text.Secondary}"
+			Text="过滤规则表达式（支持 ; 或 | 表示“或”，空格表示“且”，! 取反，// 行尾注释）："/>
+		<TextBox
+			Height="28"
+			FontFamily="Consolas, Microsoft YaHei UI"
+			FontSize="12"
+			MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+			Style="{StaticResource DesktopTextBoxStyle}"
+			Text="{Binding ExpressionInput, UpdateSourceTrigger=PropertyChanged}"/>
+
+		<TextBlock
+			Margin="0,5,0,0"
+			FontSize="12"
+			Foreground="{Binding ValidationBrush}"
+			Text="{Binding ValidationMessage}"
+			TextWrapping="Wrap"/>
+
+		<!-- 2. 可视化条件快速插入器 -->
+		<Border
+			Margin="0,10,0,0"
+			Padding="10,8"
+			Background="{DynamicResource Brush.Surface.Toolbar}"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			BorderThickness="1"
+			CornerRadius="3">
+			<StackPanel>
+				<TextBlock
+					Margin="0,0,0,6"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="快速插入条件模板（无需死记语法，选择后可追加或替换至上方表达式）："/>
+				<Grid>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="210"/>
+						<ColumnDefinition Width="6"/>
+						<ColumnDefinition Width="*"/>
+						<ColumnDefinition Width="6"/>
+						<ColumnDefinition Width="Auto"/>
+						<ColumnDefinition Width="6"/>
+						<ColumnDefinition Width="Auto"/>
+					</Grid.ColumnDefinitions>
+
+					<ComboBox
+						Grid.Column="0"
+						DisplayMemberPath="Title"
+						ItemsSource="{Binding QuickTemplates}"
+						SelectedItem="{Binding SelectedTemplate}"
+						Style="{StaticResource DesktopComboBoxStyle}"/>
+
+					<TextBox
+						Grid.Column="2"
+						FontFamily="Consolas, Microsoft YaHei UI"
+						IsEnabled="{Binding IsTemplateArgEditable}"
+						MaxLength="{x:Static shared:InputLimits.Text}"
+						Style="{StaticResource DesktopTextBoxStyle}"
+						Text="{Binding TemplateArgument, UpdateSourceTrigger=PropertyChanged}"
+						ToolTip="条件参数值"/>
+
+					<Button
+						Grid.Column="4"
+						Command="{Binding AppendTemplateAndCommand}"
+						Content="追加 (且)"
+						Style="{StaticResource DesktopToolButtonStyle}"/>
+
+					<Button
+						Grid.Column="6"
+						Command="{Binding ReplaceWithTemplateCommand}"
+						Content="覆盖"
+						MinWidth="58"
+						Style="{StaticResource DesktopToolButtonStyle}"/>
+				</Grid>
+
+				<!-- 紧凑两列语法速查 -->
+				<Grid Margin="0,8,0,0">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*"/>
+						<ColumnDefinition Width="16"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						Grid.Column="0"
+						FontFamily="Consolas, Microsoft YaHei UI"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						LineHeight="18"
+						Text="*.exe; *.bat; *.ps1  扩展名通配&#x0a;folder:empty | leaf  空目录 / 无子目录&#x0a;size:0 | &gt;=100MB     容量或 1MB..50MB"/>
+					<TextBlock
+						Grid.Column="2"
+						FontFamily="Consolas, Microsoft YaHei UI"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						LineHeight="18"
+						Text="modified:&lt;=30m | today  修改时间距今&#x0a;attr:reparse | hidden   符号链接/隐藏/系统&#x0a;pathlen:&gt;=260 | regex:  路径长度 / 正则"/>
+				</Grid>
+			</StackPanel>
+		</Border>
+
+		<!-- 3. 文本颜色 / 背景颜色 / 粗体与深浅色双底板实时预览 -->
+		<Grid Margin="0,12,0,0">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="Auto"/>
+				<ColumnDefinition Width="14"/>
+				<ColumnDefinition Width="*"/>
+			</Grid.ColumnDefinitions>
+
+			<StackPanel Grid.Column="0">
+				<StackPanel Orientation="Horizontal">
+					<TextBlock
+						Width="62"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="文本颜色:"/>
+					<Border
+						Width="22"
+						Height="22"
+						Margin="0,0,6,0"
+						Background="{Binding PreviewTextSwatchBrush}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="2"/>
+					<Button
+						Margin="0,0,4,0"
+						Command="{Binding PickTextColorCommand}"
+						Content="选择..."
+						MinWidth="64"
+						Style="{StaticResource DesktopToolButtonStyle}"/>
+					<Button
+						Command="{Binding ClearTextColorCommand}"
+						Content="清除"
+						IsEnabled="{Binding HasTextColor}"
+						MinWidth="52"
+						Style="{StaticResource DesktopToolButtonStyle}"/>
+				</StackPanel>
+
+				<StackPanel Margin="0,6,0,0" Orientation="Horizontal">
+					<TextBlock
+						Width="62"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="背景颜色:"/>
+					<Border
+						Width="22"
+						Height="22"
+						Margin="0,0,6,0"
+						Background="{Binding PreviewBackSwatchBrush}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="2"/>
+					<Button
+						Margin="0,0,4,0"
+						Command="{Binding PickBackColorCommand}"
+						Content="选择..."
+						MinWidth="64"
+						Style="{StaticResource DesktopToolButtonStyle}"/>
+					<Button
+						Command="{Binding ClearBackColorCommand}"
+						Content="清除"
+						IsEnabled="{Binding HasBackColor}"
+						MinWidth="52"
+						Style="{StaticResource DesktopToolButtonStyle}"/>
+				</StackPanel>
+
+				<CheckBox
+					Margin="62,8,0,0"
+					Content="粗体显示匹配项文本"
+					IsChecked="{Binding IsBold}"
+					Style="{StaticResource DesktopCheckBoxStyle}"/>
+			</StackPanel>
+
+			<!-- 右侧深色与浅色表格底板实时对比预览 -->
+			<StackPanel Grid.Column="2" VerticalAlignment="Center">
+				<Border
+					Height="36"
+					Padding="10,0"
+					Background="#181A1F"
+					BorderBrush="#2C313C"
+					BorderThickness="1"
+					CornerRadius="3">
+					<Border
+						Padding="6,2"
+						HorizontalAlignment="Left"
+						VerticalAlignment="Center"
+						Background="{Binding SamplePillBackgroundBrush}"
+						CornerRadius="3">
+						<TextBlock
+							FontSize="14"
+							FontWeight="{Binding SampleFontWeight}"
+							Foreground="{Binding DarkSurfaceTextBrush}"
+							Text="深色列表预览 · SampleFile.ext"/>
+					</Border>
+				</Border>
+
+				<Border
+					Height="36"
+					Margin="0,6,0,0"
+					Padding="10,0"
+					Background="#FFFFFF"
+					BorderBrush="#D0D5DD"
+					BorderThickness="1"
+					CornerRadius="3">
+					<Border
+						Padding="6,2"
+						HorizontalAlignment="Left"
+						VerticalAlignment="Center"
+						Background="{Binding SamplePillBackgroundBrush}"
+						CornerRadius="3">
+						<TextBlock
+							FontSize="14"
+							FontWeight="{Binding SampleFontWeight}"
+							Foreground="{Binding LightSurfaceTextBrush}"
+							Text="浅色列表预览 · SampleFile.ext"/>
+					</Border>
+				</Border>
+			</StackPanel>
+		</Grid>
+	</StackPanel>
+
+</UserControl>

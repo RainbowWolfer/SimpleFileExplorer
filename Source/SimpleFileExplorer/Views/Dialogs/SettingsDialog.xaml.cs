@@ -1,8 +1,16 @@
+using DevExpress.Mvvm;
 using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Framework.ViewModelServices;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace SimpleFileExplorer.Views.Dialogs;
 
@@ -10,6 +18,168 @@ public partial class SettingsDialog : UserControl {
 	public SettingsDialog() {
 		InitializeComponent();
 		DataContext = new SettingsDialogViewModel();
+	}
+
+	private void RulesListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e) {
+		if (DataContext is SettingsDialogViewModel vm && vm.HasSelectedRule) {
+			vm.EditRuleCommand.Execute(null);
+			e.Handled = true;
+		}
+	}
+}
+
+internal static class SettingsCategoryKeys {
+	public const string TreeAndList = "TreeAndList";
+	public const string SizeAndSort = "SizeAndSort";
+	public const string FileOperations = "FileOperations";
+	public const string Terminal = "Terminal";
+	public const string ThemeAndFont = "ThemeAndFont";
+	public const string ColorFilters = "ColorFilters";
+}
+
+internal sealed record SettingChoiceItem<TValue>(TValue Value, string Label);
+
+internal sealed class SettingsNavNode : BindableBase {
+	public required string Key { get; init; }
+
+	public required string Title { get; init; }
+
+	public required bool IsGroupHeader { get; init; }
+
+	public string SearchKeywords { get; init; } = string.Empty;
+
+	public bool IsSelected {
+		get => GetProperty(() => IsSelected);
+		set => SetProperty(() => IsSelected, value);
+	}
+
+	public Visibility GroupHeaderVisibility => IsGroupHeader ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility LeafItemVisibility => IsGroupHeader ? Visibility.Collapsed : Visibility.Visible;
+}
+
+internal sealed class ColorFilterRuleItemViewModel : BindableBase {
+	private readonly Action onVisualOptionChanged;
+	private Func<(bool RoundedBg, bool FullColBg, bool AutoContrast)>? hostOptionsQuery;
+
+	public bool IsEnabled {
+		get => GetProperty(() => IsEnabled);
+		set => SetProperty(() => IsEnabled, value);
+	}
+
+	public string Expression {
+		get => GetProperty(() => Expression) ?? string.Empty;
+		set => SetProperty(() => Expression, value);
+	}
+
+	public string? TextColorHex {
+		get => GetProperty(() => TextColorHex);
+		set {
+			if (SetProperty(() => TextColorHex, value)) {
+				RefreshPreviewProperties();
+				onVisualOptionChanged();
+			}
+		}
+	}
+
+	public string? BackColorHex {
+		get => GetProperty(() => BackColorHex);
+		set {
+			if (SetProperty(() => BackColorHex, value)) {
+				RefreshPreviewProperties();
+				onVisualOptionChanged();
+			}
+		}
+	}
+
+	public bool IsBold {
+		get => GetProperty(() => IsBold);
+		set {
+			if (SetProperty(() => IsBold, value)) {
+				RefreshPreviewProperties();
+				onVisualOptionChanged();
+			}
+		}
+	}
+
+	public SolidColorBrush PreviewForeBrush {
+		get => GetProperty(() => PreviewForeBrush);
+		private set => SetProperty(() => PreviewForeBrush, value);
+	}
+
+	public SolidColorBrush PreviewBackBrush {
+		get => GetProperty(() => PreviewBackBrush);
+		private set => SetProperty(() => PreviewBackBrush, value);
+	}
+
+	public FontWeight PreviewFontWeight {
+		get => GetProperty(() => PreviewFontWeight);
+		private set => SetProperty(() => PreviewFontWeight, value);
+	}
+
+	public CornerRadius PreviewCornerRadius {
+		get => GetProperty(() => PreviewCornerRadius);
+		private set => SetProperty(() => PreviewCornerRadius, value);
+	}
+
+	public Thickness PreviewPillPadding {
+		get => GetProperty(() => PreviewPillPadding);
+		private set => SetProperty(() => PreviewPillPadding, value);
+	}
+
+	public HorizontalAlignment PreviewHorizontalAlignment {
+		get => GetProperty(() => PreviewHorizontalAlignment);
+		private set => SetProperty(() => PreviewHorizontalAlignment, value);
+	}
+
+	public ColorFilterRuleItemViewModel(
+		ColorFilterRuleModel source,
+		Func<(bool RoundedBg, bool FullColBg, bool AutoContrast)> hostOptionsQuery,
+		Action onVisualOptionChanged
+	) {
+		this.hostOptionsQuery = hostOptionsQuery;
+		this.onVisualOptionChanged = onVisualOptionChanged;
+		IsEnabled = source.IsEnabled;
+		Expression = source.Expression;
+		SetProperty(() => TextColorHex, source.TextColorHex);
+		SetProperty(() => BackColorHex, source.BackColorHex);
+		SetProperty(() => IsBold, source.IsBold);
+		RefreshPreviewProperties();
+	}
+
+	public void RefreshPreviewProperties() {
+		(bool roundedBg, bool fullColBg, bool autoContrast) = hostOptionsQuery?.Invoke() ?? (true, false, true);
+		bool isDark = ThemeManager.Instance.IsDark;
+		bool hasFg = ColorHexHelper.TryParseHexColor(TextColorHex, out Color fg);
+		bool hasBg = ColorHexHelper.TryParseHexColor(BackColorHex, out Color bg);
+
+		Color finalFg;
+		if (hasFg) {
+			finalFg = (!hasBg && autoContrast)
+				? ColorHexHelper.EnsureReadableOnThemeSurface(fg, isDark)
+				: fg;
+		} else {
+			finalFg = isDark ? Color.FromRgb(243, 244, 246) : Color.FromRgb(17, 24, 39);
+		}
+
+		PreviewForeBrush = FileNameColorFilterService.Instance.GetFrozenBrush(finalFg);
+		PreviewBackBrush = hasBg
+			? FileNameColorFilterService.Instance.GetFrozenBrush(bg)
+			: FileNameColorFilterService.Instance.GetFrozenBrush(Color.FromArgb(0, 0, 0, 0));
+		PreviewFontWeight = IsBold ? FontWeights.SemiBold : FontWeights.Normal;
+		PreviewCornerRadius = new CornerRadius(hasBg && roundedBg ? 3.5 : 0.0);
+		PreviewPillPadding = hasBg ? new Thickness(6, 1, 6, 1) : new Thickness(2, 1, 2, 1);
+		PreviewHorizontalAlignment = (hasBg && fullColBg) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+	}
+
+	public ColorFilterRuleModel ToModel() {
+		return new ColorFilterRuleModel {
+			IsEnabled = IsEnabled,
+			Expression = Expression,
+			TextColorHex = ColorHexHelper.TryParseHexColor(TextColorHex, out _) ? TextColorHex : null,
+			BackColorHex = ColorHexHelper.TryParseHexColor(BackColorHex, out _) ? BackColorHex : null,
+			IsBold = IsBold,
+		};
 	}
 }
 
@@ -20,12 +190,22 @@ internal sealed record SettingsDialogResult(
 	bool ShowProtectedSystemFiles,
 	bool ConfirmDragDrop,
 	TerminalKind DefaultTerminal,
+	FileSizeUnitMode SizeUnitMode = FileSizeUnitMode.KbCeiling,
+	SizeGraphicStyle SizeGraphicStyle = SizeGraphicStyle.MagnitudeBlocks,
+	bool ShowFolderFileCount = true,
+	bool CacheFolderSizes = true,
+	bool AutoCalculateFolderSizes = false,
 	bool EnableColorFilters = true,
-	bool HighlightFolderStructure = true,
-	bool HighlightSpecialAttributes = true,
-	bool HighlightByExtension = true,
-	bool HighlightRecentModified = false,
-	TreePathLineStyle TreeActivePathLine = TreePathLineStyle.Magenta
+	bool ApplyColorFilterToFileList = true,
+	bool ApplyColorFilterToFolderTree = true,
+	bool ColorFilterNameColumnOnly = true,
+	bool ColorFilterRoundedBackground = true,
+	bool ColorFilterFullColumnBackground = false,
+	bool ColorFilterAutoEnsureContrast = true,
+	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
+	bool ShowTreeActivePathLine = true,
+	string TreeActivePathLineColorHex = "#D946EF",
+	string LastCategoryKey = SettingsCategoryKeys.ColorFilters
 );
 
 internal sealed record SettingsDialogParameter(
@@ -35,74 +215,137 @@ internal sealed record SettingsDialogParameter(
 	bool ShowProtectedSystemFiles,
 	bool ConfirmDragDrop,
 	TerminalKind DefaultTerminal,
+	FileSizeUnitMode SizeUnitMode = FileSizeUnitMode.KbCeiling,
+	SizeGraphicStyle SizeGraphicStyle = SizeGraphicStyle.MagnitudeBlocks,
+	bool ShowFolderFileCount = true,
+	bool CacheFolderSizes = true,
+	bool AutoCalculateFolderSizes = false,
 	bool EnableColorFilters = true,
-	bool HighlightFolderStructure = true,
-	bool HighlightSpecialAttributes = true,
-	bool HighlightByExtension = true,
-	bool HighlightRecentModified = false,
-	TreePathLineStyle TreeActivePathLine = TreePathLineStyle.Magenta
+	bool ApplyColorFilterToFileList = true,
+	bool ApplyColorFilterToFolderTree = true,
+	bool ColorFilterNameColumnOnly = true,
+	bool ColorFilterRoundedBackground = true,
+	bool ColorFilterFullColumnBackground = false,
+	bool ColorFilterAutoEnsureContrast = true,
+	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
+	bool ShowTreeActivePathLine = true,
+	string TreeActivePathLineColorHex = "#D946EF",
+	string InitialCategoryKey = SettingsCategoryKeys.ColorFilters,
+	Action<SettingsDialogResult>? ApplyCallback = null
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
 
-internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<SettingsDialogParameter> {
-	public int ActiveTabIndex {
-		get => GetProperty(() => ActiveTabIndex);
+internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogParameter> {
+	private static readonly IReadOnlyList<SettingChoiceItem<AppTheme>> BuiltInThemeOptions = [
+		new SettingChoiceItem<AppTheme>(AppTheme.Dark, "深色主题"),
+		new SettingChoiceItem<AppTheme>(AppTheme.Light, "浅色主题"),
+		new SettingChoiceItem<AppTheme>(AppTheme.System, "跟随 Windows 系统"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeOptions = [
+		new SettingChoiceItem<int>(12, "12 px（紧凑高密度）"),
+		new SettingChoiceItem<int>(14, "14 px（标准推荐）"),
+		new SettingChoiceItem<int>(16, "16 px（舒适大字）"),
+		new SettingChoiceItem<int>(18, "18 px"),
+		new SettingChoiceItem<int>(20, "20 px"),
+		new SettingChoiceItem<int>(24, "24 px"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<TerminalKind>> BuiltInTerminalOptions = [
+		new SettingChoiceItem<TerminalKind>(TerminalKind.WindowsTerminal, "Windows Terminal (wt.exe)"),
+		new SettingChoiceItem<TerminalKind>(TerminalKind.PowerShell, "Windows PowerShell"),
+		new SettingChoiceItem<TerminalKind>(TerminalKind.CommandPrompt, "命令提示符 (cmd.exe)"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> BuiltInSizeUnitOptions = [
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.KbCeiling, "KB (向上取整，千分位)"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.Dynamic, "动态自适应 (B / KB / MB / GB)"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.DynamicRounded, "动态取整 (无小数)"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.BytesFormatted, "字节 (千分位 B)"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.RawBytes, "原始字节数"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedKb, "固定单位：KB"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedMb, "固定单位：MB"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedGb, "固定单位：GB"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedTb, "固定单位：TB"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<SizeGraphicStyle>> BuiltInSizeGraphicOptions = [
+		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.MagnitudeBlocks, "数量级小方块 (■■▣)"),
+		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.RelativeBar, "当前目录占比条"),
+		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.None, "无图形"),
+	];
+
+	private readonly List<(string GroupTitle, SettingsNavNode Leaf)> allNavLeaves;
+	private readonly DialogCommand applyDialogCommand;
+	private readonly DialogCommand confirmDialogCommand;
+	private readonly DialogCommand cancelDialogCommand;
+	private Window? hostWindow;
+
+	public IDialogServiceEx ColorPickerDialog => GetService<IDialogServiceEx>(nameof(ColorPickerDialog));
+
+	public IDialogServiceEx ColorFilterRuleDialog => GetService<IDialogServiceEx>(nameof(ColorFilterRuleDialog));
+
+	public override DialogWindowParameter DialogWindowParameter { get; } = new(
+		WindowStartupLocation: WindowStartupLocation.CenterOwner,
+		ResizeMode: ResizeMode.CanResize,
+		SizeToContent: SizeToContent.Manual
+	);
+
+	public IReadOnlyList<SettingChoiceItem<AppTheme>> ThemeOptions => BuiltInThemeOptions;
+
+	public IReadOnlyList<SettingChoiceItem<int>> FontSizeOptions => BuiltInFontSizeOptions;
+
+	public IReadOnlyList<SettingChoiceItem<TerminalKind>> TerminalOptions => BuiltInTerminalOptions;
+
+	public IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> SizeUnitOptions => BuiltInSizeUnitOptions;
+
+	public IReadOnlyList<SettingChoiceItem<SizeGraphicStyle>> SizeGraphicOptions => BuiltInSizeGraphicOptions;
+
+	public ObservableCollection<SettingsNavNode> VisibleNavigationNodes { get; } = [];
+
+	public ObservableCollection<ColorFilterRuleItemViewModel> ColorRules { get; } = [];
+
+	public string SearchFilterText {
+		get => GetProperty(() => SearchFilterText) ?? string.Empty;
 		set {
-			if (SetProperty(() => ActiveTabIndex, value)) {
-				RaisePropertyChanged(nameof(IsGeneralTab));
-				RaisePropertyChanged(nameof(IsColorAndTreeTab));
-				RaisePropertyChanged(nameof(GeneralTabVisibility));
-				RaisePropertyChanged(nameof(ColorAndTreeTabVisibility));
+			if (SetProperty(() => SearchFilterText, value)) {
+				RaisePropertyChanged(nameof(SearchPlaceholderVisibility));
+				RebuildVisibleNavigationTree(autoSelectFirstMatch: true);
 			}
 		}
 	}
 
-	public bool IsGeneralTab {
-		get => ActiveTabIndex == 0;
+	public Visibility SearchPlaceholderVisibility =>
+		string.IsNullOrEmpty(SearchFilterText) ? Visibility.Visible : Visibility.Collapsed;
+
+	public string SelectedCategoryKey {
+		get => GetProperty(() => SelectedCategoryKey) ?? SettingsCategoryKeys.ColorFilters;
 		set {
-			if (value) {
-				ActiveTabIndex = 0;
+			if (SetProperty(() => SelectedCategoryKey, value)) {
+				SyncNavSelectionFlags();
+				RaisePageVisibilityNotifications();
 			}
 		}
 	}
 
-	public bool IsColorAndTreeTab {
-		get => ActiveTabIndex == 1;
-		set {
-			if (value) {
-				ActiveTabIndex = 1;
-			}
-		}
-	}
+	public Visibility PageTreeAndListVisibility => SelectedCategoryKey == SettingsCategoryKeys.TreeAndList ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageSizeAndSortVisibility => SelectedCategoryKey == SettingsCategoryKeys.SizeAndSort ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageFileOperationsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FileOperations ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageTerminalVisibility => SelectedCategoryKey == SettingsCategoryKeys.Terminal ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility GeneralTabVisibility => ActiveTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-	public Visibility ColorAndTreeTabVisibility => ActiveTabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+	// ==================== 各页面绑定字段 ====================
 
 	public AppTheme SelectedTheme {
 		get => GetProperty(() => SelectedTheme);
-		set {
-			if (SetProperty(() => SelectedTheme, value)) {
-				RaisePropertyChanged(nameof(IsThemeDark));
-				RaisePropertyChanged(nameof(IsThemeLight));
-				RaisePropertyChanged(nameof(IsThemeSystem));
-			}
-		}
+		set => SetProperty(() => SelectedTheme, value);
 	}
 
 	public int SelectedFontSize {
 		get => GetProperty(() => SelectedFontSize);
-		set {
-			if (SetProperty(() => SelectedFontSize, value)) {
-				RaisePropertyChanged(nameof(IsFont12));
-				RaisePropertyChanged(nameof(IsFont14));
-				RaisePropertyChanged(nameof(IsFont16));
-				RaisePropertyChanged(nameof(IsFont18));
-				RaisePropertyChanged(nameof(IsFont20));
-				RaisePropertyChanged(nameof(IsFont24));
-			}
-		}
+		set => SetProperty(() => SelectedFontSize, value);
 	}
 
 	public bool ShowHiddenItems {
@@ -122,200 +365,323 @@ internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<Settings
 
 	public TerminalKind SelectedTerminal {
 		get => GetProperty(() => SelectedTerminal);
+		set => SetProperty(() => SelectedTerminal, value);
+	}
+
+	public FileSizeUnitMode SelectedSizeUnitMode {
+		get => GetProperty(() => SelectedSizeUnitMode);
+		set => SetProperty(() => SelectedSizeUnitMode, value);
+	}
+
+	public SizeGraphicStyle SelectedSizeGraphicStyle {
+		get => GetProperty(() => SelectedSizeGraphicStyle);
+		set => SetProperty(() => SelectedSizeGraphicStyle, value);
+	}
+
+	public bool ShowFolderFileCount {
+		get => GetProperty(() => ShowFolderFileCount);
+		set => SetProperty(() => ShowFolderFileCount, value);
+	}
+
+	public bool CacheFolderSizes {
+		get => GetProperty(() => CacheFolderSizes);
+		set => SetProperty(() => CacheFolderSizes, value);
+	}
+
+	public bool AutoCalculateFolderSizes {
+		get => GetProperty(() => AutoCalculateFolderSizes);
+		set => SetProperty(() => AutoCalculateFolderSizes, value);
+	}
+
+	public bool HasCachedFolderSizes => FolderSizeService.Instance.CachedCount > 0;
+
+	public string ClearFolderSizeCacheButtonLabel {
+		get {
+			int count = FolderSizeService.Instance.CachedCount;
+			return count > 0 ? $"清除全部文件夹大小缓存 ({count:N0} 条)" : "文件夹大小缓存已为空";
+		}
+	}
+
+	public bool ShowTreeActivePathLine {
+		get => GetProperty(() => ShowTreeActivePathLine);
+		set => SetProperty(() => ShowTreeActivePathLine, value);
+	}
+
+	public string TreeActivePathLineColorHex {
+		get => GetProperty(() => TreeActivePathLineColorHex) ?? "#D946EF";
 		set {
-			if (SetProperty(() => SelectedTerminal, value)) {
-				RaisePropertyChanged(nameof(IsTerminalWindowsTerminal));
-				RaisePropertyChanged(nameof(IsTerminalPowerShell));
-				RaisePropertyChanged(nameof(IsTerminalCmd));
+			if (SetProperty(() => TreeActivePathLineColorHex, value)) {
+				RaisePropertyChanged(nameof(TreePathLinePreviewBrush));
 			}
 		}
 	}
+
+	public SolidColorBrush TreePathLinePreviewBrush {
+		get {
+			Color c = ColorHexHelper.TryParseHexColor(TreeActivePathLineColorHex, out Color parsed)
+				? parsed
+				: Color.FromRgb(217, 70, 239);
+			return FileNameColorFilterService.Instance.GetFrozenBrush(c);
+		}
+	}
+
+	// ==================== 颜色过滤器核心选项与有序规则列表 ====================
 
 	public bool EnableColorFilters {
 		get => GetProperty(() => EnableColorFilters);
 		set => SetProperty(() => EnableColorFilters, value);
 	}
 
-	public bool HighlightFolderStructure {
-		get => GetProperty(() => HighlightFolderStructure);
-		set => SetProperty(() => HighlightFolderStructure, value);
+	public bool ApplyColorFilterToFileList {
+		get => GetProperty(() => ApplyColorFilterToFileList);
+		set => SetProperty(() => ApplyColorFilterToFileList, value);
 	}
 
-	public bool HighlightSpecialAttributes {
-		get => GetProperty(() => HighlightSpecialAttributes);
-		set => SetProperty(() => HighlightSpecialAttributes, value);
+	public bool ApplyColorFilterToFolderTree {
+		get => GetProperty(() => ApplyColorFilterToFolderTree);
+		set => SetProperty(() => ApplyColorFilterToFolderTree, value);
 	}
 
-	public bool HighlightByExtension {
-		get => GetProperty(() => HighlightByExtension);
-		set => SetProperty(() => HighlightByExtension, value);
+	public bool ColorFilterNameColumnOnly {
+		get => GetProperty(() => ColorFilterNameColumnOnly);
+		set => SetProperty(() => ColorFilterNameColumnOnly, value);
 	}
 
-	public bool HighlightRecentModified {
-		get => GetProperty(() => HighlightRecentModified);
-		set => SetProperty(() => HighlightRecentModified, value);
-	}
-
-	public TreePathLineStyle SelectedTreePathLine {
-		get => GetProperty(() => SelectedTreePathLine);
+	public bool ColorFilterRoundedBackground {
+		get => GetProperty(() => ColorFilterRoundedBackground);
 		set {
-			if (SetProperty(() => SelectedTreePathLine, value)) {
-				RaisePropertyChanged(nameof(IsTreeLineMagenta));
-				RaisePropertyChanged(nameof(IsTreeLineAccent));
-				RaisePropertyChanged(nameof(IsTreeLineNone));
+			if (SetProperty(() => ColorFilterRoundedBackground, value)) {
+				RefreshAllRulePreviews();
 			}
 		}
 	}
 
-	public bool IsTreeLineMagenta {
-		get => SelectedTreePathLine == TreePathLineStyle.Magenta;
+	public bool ColorFilterFullColumnBackground {
+		get => GetProperty(() => ColorFilterFullColumnBackground);
 		set {
-			if (value) {
-				SelectedTreePathLine = TreePathLineStyle.Magenta;
+			if (SetProperty(() => ColorFilterFullColumnBackground, value)) {
+				RefreshAllRulePreviews();
 			}
 		}
 	}
 
-	public bool IsTreeLineAccent {
-		get => SelectedTreePathLine == TreePathLineStyle.AccentBlue;
+	public bool ColorFilterAutoEnsureContrast {
+		get => GetProperty(() => ColorFilterAutoEnsureContrast);
 		set {
-			if (value) {
-				SelectedTreePathLine = TreePathLineStyle.AccentBlue;
+			if (SetProperty(() => ColorFilterAutoEnsureContrast, value)) {
+				RefreshAllRulePreviews();
 			}
 		}
 	}
 
-	public bool IsTreeLineNone {
-		get => SelectedTreePathLine == TreePathLineStyle.None;
+	public ColorFilterRuleItemViewModel? SelectedColorRule {
+		get => GetProperty(() => SelectedColorRule);
 		set {
-			if (value) {
-				SelectedTreePathLine = TreePathLineStyle.None;
+			if (SetProperty(() => SelectedColorRule, value)) {
+				RaiseSelectedRuleStateChanged();
 			}
 		}
 	}
 
-	public bool IsThemeDark {
-		get => SelectedTheme == AppTheme.Dark;
+	public bool HasSelectedRule => SelectedColorRule is not null;
+
+	public bool CanMoveRuleUp => SelectedColorRule is not null && ColorRules.IndexOf(SelectedColorRule) > 0;
+
+	public bool CanMoveRuleDown {
+		get {
+			if (SelectedColorRule is null) {
+				return false;
+			}
+			int idx = ColorRules.IndexOf(SelectedColorRule);
+			return idx >= 0 && idx < ColorRules.Count - 1;
+		}
+	}
+
+	public bool SelectedRuleHasTextColor =>
+		SelectedColorRule is not null && ColorHexHelper.TryParseHexColor(SelectedColorRule.TextColorHex, out _);
+
+	public bool SelectedRuleHasBackColor =>
+		SelectedColorRule is not null && ColorHexHelper.TryParseHexColor(SelectedColorRule.BackColorHex, out _);
+
+	public bool SelectedRuleIsBold {
+		get => SelectedColorRule?.IsBold == true;
 		set {
-			if (value) {
-				SelectedTheme = AppTheme.Dark;
+			if (SelectedColorRule is not null) {
+				SelectedColorRule.IsBold = value;
+				RaiseSelectedRuleStateChanged();
 			}
 		}
 	}
 
-	public bool IsThemeLight {
-		get => SelectedTheme == AppTheme.Light;
-		set {
-			if (value) {
-				SelectedTheme = AppTheme.Light;
-			}
-		}
-	}
+	// ==================== 命令 ====================
 
-	public bool IsThemeSystem {
-		get => SelectedTheme == AppTheme.System;
-		set {
-			if (value) {
-				SelectedTheme = AppTheme.System;
-			}
+	public IDelegateCommand SelectCategoryCommand => field ??= new DelegateCommand<string>(key => {
+		if (!string.IsNullOrEmpty(key)) {
+			SelectedCategoryKey = key;
 		}
-	}
+	});
 
-	public bool IsFont12 {
-		get => SelectedFontSize == 12;
-		set {
-			if (value) {
-				SelectedFontSize = 12;
-			}
+	public IDelegateCommand PickTreePathLineColorCommand => field ??= new DelegateCommand(() => {
+		ColorPickerDialogParameter param = new("选择目录树追踪线颜色", TreeActivePathLineColorHex);
+		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+			TreeActivePathLineColorHex = param.ResultHexColor;
 		}
-	}
+	});
 
-	public bool IsFont14 {
-		get => SelectedFontSize == 14;
-		set {
-			if (value) {
-				SelectedFontSize = 14;
-			}
-		}
-	}
+	public IDelegateCommand ResetTreePathLineColorCommand => field ??= new DelegateCommand(() => {
+		TreeActivePathLineColorHex = "#D946EF";
+	});
 
-	public bool IsFont16 {
-		get => SelectedFontSize == 16;
-		set {
-			if (value) {
-				SelectedFontSize = 16;
-			}
-		}
-	}
+	public IDelegateCommand ClearAllFolderSizeCacheCommand => field ??= new DelegateCommand(() => {
+		FolderSizeService.Instance.ClearAllCache();
+		RaisePropertyChanged(nameof(HasCachedFolderSizes));
+		RaisePropertyChanged(nameof(ClearFolderSizeCacheButtonLabel));
+	});
 
-	public bool IsFont18 {
-		get => SelectedFontSize == 18;
-		set {
-			if (value) {
-				SelectedFontSize = 18;
-			}
-		}
-	}
+	public IDelegateCommand AddRuleCommand => field ??= new DelegateCommand(AddColorRule);
 
-	public bool IsFont20 {
-		get => SelectedFontSize == 20;
-		set {
-			if (value) {
-				SelectedFontSize = 20;
-			}
-		}
-	}
+	public IDelegateCommand EditRuleCommand => field ??= new DelegateCommand(EditSelectedColorRule, () => HasSelectedRule);
 
-	public bool IsFont24 {
-		get => SelectedFontSize == 24;
-		set {
-			if (value) {
-				SelectedFontSize = 24;
-			}
-		}
-	}
+	public IDelegateCommand DeleteRuleCommand => field ??= new DelegateCommand(DeleteSelectedColorRule, () => HasSelectedRule);
 
-	public bool IsTerminalWindowsTerminal {
-		get => SelectedTerminal is TerminalKind.WindowsTerminal or TerminalKind.AutoPreferred;
-		set {
-			if (value) {
-				SelectedTerminal = TerminalKind.WindowsTerminal;
-			}
-		}
-	}
+	public IDelegateCommand MoveRuleUpCommand => field ??= new DelegateCommand(MoveSelectedRuleUp, () => CanMoveRuleUp);
 
-	public bool IsTerminalPowerShell {
-		get => SelectedTerminal == TerminalKind.PowerShell;
-		set {
-			if (value) {
-				SelectedTerminal = TerminalKind.PowerShell;
-			}
-		}
-	}
+	public IDelegateCommand MoveRuleDownCommand => field ??= new DelegateCommand(MoveSelectedRuleDown, () => CanMoveRuleDown);
 
-	public bool IsTerminalCmd {
-		get => SelectedTerminal == TerminalKind.CommandPrompt;
-		set {
-			if (value) {
-				SelectedTerminal = TerminalKind.CommandPrompt;
-			}
+	public IDelegateCommand PickSelectedRuleTextColorCommand => field ??= new DelegateCommand(() => {
+		if (SelectedColorRule is null) {
+			return;
 		}
-	}
+		ColorPickerDialogParameter param = new("选择规则文本颜色", SelectedColorRule.TextColorHex ?? "#5B8DEF");
+		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+			SelectedColorRule.TextColorHex = param.ResultHexColor;
+		}
+	});
+
+	public IDelegateCommand ClearSelectedRuleTextColorCommand => field ??= new DelegateCommand(() => {
+		if (SelectedColorRule is not null) {
+			SelectedColorRule.TextColorHex = null;
+		}
+	});
+
+	public IDelegateCommand PickSelectedRuleBackColorCommand => field ??= new DelegateCommand(() => {
+		if (SelectedColorRule is null) {
+			return;
+		}
+		ColorPickerDialogParameter param = new("选择规则背景颜色", SelectedColorRule.BackColorHex ?? "#D94235");
+		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+			SelectedColorRule.BackColorHex = param.ResultHexColor;
+		}
+	});
+
+	public IDelegateCommand ClearSelectedRuleBackColorCommand => field ??= new DelegateCommand(() => {
+		if (SelectedColorRule is not null) {
+			SelectedColorRule.BackColorHex = null;
+		}
+	});
+
+	public IDelegateCommand ResetDefaultRulesCommand => field ??= new DelegateCommand(() => {
+		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
+	});
+
+	public IDelegateCommand ApplyCommand { get; }
+
+	public IDelegateCommand ConfirmCommand { get; }
+
+	public IDelegateCommand CancelCommand { get; }
 
 	public SettingsDialogViewModel() {
-		DialogTitle = "选项设置";
-		ConfirmDialogCommand.Content = "保存";
-		CancelDialogCommand.Content = "取消";
-		ActiveTabIndex = 0;
-		SelectedFontSize = 14;
+		DialogTitle = "配置 - Simple File Explorer";
+
+		ApplyCommand = new DelegateCommand<DialogCommandResult>(OnApplyClicked);
+		ConfirmCommand = new DelegateCommand<DialogCommandResult>(OnConfirmClicked);
+		CancelCommand = new DelegateCommand<DialogCommandResult>(OnCancelClicked);
+
+		applyDialogCommand = new DialogCommand("Apply", "应用", ApplyCommand);
+		confirmDialogCommand = new DialogCommand(MessageBoxResult.OK, "确定", ConfirmCommand) {
+			IsPrimary = true,
+		};
+		cancelDialogCommand = new DialogCommand(MessageBoxResult.Cancel, "取消", CancelCommand);
+
+		allNavLeaves = [
+			("常规", new SettingsNavNode {
+				Key = SettingsCategoryKeys.TreeAndList,
+				Title = "目录树和列表",
+				IsGroupHeader = false,
+				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 hidden system tree line",
+			}),
+			("常规", new SettingsNavNode {
+				Key = SettingsCategoryKeys.SizeAndSort,
+				Title = "大小与排序",
+				IsGroupHeader = false,
+				SearchKeywords = "文件夹大小 Shift+F5 数量级小方块 占比条 单位 KB MB GB 缓存 文件数 size unit cache",
+			}),
+			("常规", new SettingsNavNode {
+				Key = SettingsCategoryKeys.FileOperations,
+				Title = "文件操作与安全",
+				IsGroupHeader = false,
+				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation drag drop confirm",
+			}),
+			("常规", new SettingsNavNode {
+				Key = SettingsCategoryKeys.Terminal,
+				Title = "终端与系统集成",
+				IsGroupHeader = false,
+				SearchKeywords = "终端 命令行 Windows Terminal PowerShell CMD wt",
+			}),
+			("颜色和风格", new SettingsNavNode {
+				Key = SettingsCategoryKeys.ThemeAndFont,
+				Title = "主题与字体",
+				IsGroupHeader = false,
+				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 theme dark light font",
+			}),
+			("颜色和风格", new SettingsNavNode {
+				Key = SettingsCategoryKeys.ColorFilters,
+				Title = "颜色过滤器",
+				IsGroupHeader = false,
+				SearchKeywords = "颜色过滤器 文件名着色 空文件夹 叶目录 扩展名 圆角矩形 背景色 color filter rule",
+			}),
+		];
+
 		SelectedTheme = AppTheme.Dark;
+		SelectedFontSize = 14;
 		SelectedTerminal = TerminalKind.WindowsTerminal;
+		SelectedSizeUnitMode = FileSizeUnitMode.KbCeiling;
+		SelectedSizeGraphicStyle = SizeGraphicStyle.MagnitudeBlocks;
+		ShowFolderFileCount = true;
+		CacheFolderSizes = true;
 		EnableColorFilters = true;
-		HighlightFolderStructure = true;
-		HighlightSpecialAttributes = true;
-		HighlightByExtension = true;
-		HighlightRecentModified = false;
-		SelectedTreePathLine = TreePathLineStyle.Magenta;
+		ApplyColorFilterToFileList = true;
+		ApplyColorFilterToFolderTree = true;
+		ColorFilterNameColumnOnly = true;
+		ColorFilterRoundedBackground = true;
+		ColorFilterAutoEnsureContrast = true;
+		ShowTreeActivePathLine = true;
+		TreeActivePathLineColorHex = "#D946EF";
+
+		RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
+		SelectedCategoryKey = SettingsCategoryKeys.ColorFilters;
+		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
+	}
+
+	protected override IEnumerable<DialogCommand> GetDialogCommands() {
+		yield return applyDialogCommand;
+		yield return confirmDialogCommand;
+		yield return cancelDialogCommand;
+	}
+
+	public override void OnWindowInitialized(Window window) {
+		base.OnWindowInitialized(window);
+		hostWindow = window;
+		AppSettingsModel saved = AppSettingsService.Instance.Model;
+		window.MinWidth = 780.0;
+		window.MinHeight = 580.0;
+		window.Width = Math.Clamp(saved.SettingsWindowWidth, 780.0, 1440.0);
+		window.Height = Math.Clamp(saved.SettingsWindowHeight, 580.0, 1000.0);
+	}
+
+	public override void OnWindowClosed() {
+		base.OnWindowClosed();
+		PersistDialogGeometryQuietly();
 	}
 
 	protected override void OnInitialized() {
@@ -331,31 +697,269 @@ internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<Settings
 		SelectedTerminal = Parameter.DefaultTerminal == TerminalKind.AutoPreferred
 			? TerminalKind.WindowsTerminal
 			: Parameter.DefaultTerminal;
+
+		SelectedSizeUnitMode = Parameter.SizeUnitMode;
+		SelectedSizeGraphicStyle = Parameter.SizeGraphicStyle;
+		ShowFolderFileCount = Parameter.ShowFolderFileCount;
+		CacheFolderSizes = Parameter.CacheFolderSizes;
+		AutoCalculateFolderSizes = Parameter.AutoCalculateFolderSizes;
+
 		EnableColorFilters = Parameter.EnableColorFilters;
-		HighlightFolderStructure = Parameter.HighlightFolderStructure;
-		HighlightSpecialAttributes = Parameter.HighlightSpecialAttributes;
-		HighlightByExtension = Parameter.HighlightByExtension;
-		HighlightRecentModified = Parameter.HighlightRecentModified;
-		SelectedTreePathLine = Parameter.TreeActivePathLine;
+		ApplyColorFilterToFileList = Parameter.ApplyColorFilterToFileList;
+		ApplyColorFilterToFolderTree = Parameter.ApplyColorFilterToFolderTree;
+		ColorFilterNameColumnOnly = Parameter.ColorFilterNameColumnOnly;
+		ColorFilterRoundedBackground = Parameter.ColorFilterRoundedBackground;
+		ColorFilterFullColumnBackground = Parameter.ColorFilterFullColumnBackground;
+		ColorFilterAutoEnsureContrast = Parameter.ColorFilterAutoEnsureContrast;
+		ShowTreeActivePathLine = Parameter.ShowTreeActivePathLine;
+		TreeActivePathLineColorHex = string.IsNullOrWhiteSpace(Parameter.TreeActivePathLineColorHex)
+			? "#D946EF"
+			: Parameter.TreeActivePathLineColorHex;
+
+		IReadOnlyList<ColorFilterRuleModel> sourceRules = Parameter.ColorFilterRules is { Count: > 0 }
+			? Parameter.ColorFilterRules
+			: (AppSettingsService.Instance.Model.ColorFilterRulesInitialized
+				? Parameter.ColorFilterRules ?? []
+				: ColorFilterRuleModel.CreateDefaultRules());
+		LoadRuleModels(sourceRules);
+
+		string targetCat = string.IsNullOrWhiteSpace(Parameter.InitialCategoryKey)
+			? SettingsCategoryKeys.ColorFilters
+			: Parameter.InitialCategoryKey;
+		SelectedCategoryKey = IsValidCategoryKey(targetCat) ? targetCat : SettingsCategoryKeys.ColorFilters;
 	}
 
-	protected override bool OnConfirmed() {
-		if (Parameter is not null) {
-			Parameter.Result = new SettingsDialogResult(
-				Theme: SelectedTheme,
-				ListFontSize: SelectedFontSize,
-				ShowHiddenItems: ShowHiddenItems,
-				ShowProtectedSystemFiles: ShowProtectedSystemFiles,
-				ConfirmDragDrop: ConfirmDragDrop,
-				DefaultTerminal: SelectedTerminal,
-				EnableColorFilters: EnableColorFilters,
-				HighlightFolderStructure: HighlightFolderStructure,
-				HighlightSpecialAttributes: HighlightSpecialAttributes,
-				HighlightByExtension: HighlightByExtension,
-				HighlightRecentModified: HighlightRecentModified,
-				TreeActivePathLine: SelectedTreePathLine
-			);
+	private void LoadRuleModels(IReadOnlyList<ColorFilterRuleModel> models) {
+		ColorRules.Clear();
+		foreach (ColorFilterRuleModel m in models) {
+			ColorRules.Add(CreateRuleItemVm(m));
 		}
-		return true;
+		SelectedColorRule = ColorRules.Count > 0 ? ColorRules[0] : null;
+	}
+
+	private ColorFilterRuleItemViewModel CreateRuleItemVm(ColorFilterRuleModel model) {
+		return new ColorFilterRuleItemViewModel(
+			model,
+			() => (ColorFilterRoundedBackground, ColorFilterFullColumnBackground, ColorFilterAutoEnsureContrast),
+			RaiseSelectedRuleStateChanged
+		);
+	}
+
+	private void AddColorRule() {
+		ColorFilterRuleDialogParameter param = new(ExistingRule: null);
+		if (ColorFilterRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+			ColorFilterRuleItemViewModel created = CreateRuleItemVm(param.ResultRule);
+			int insertIdx = SelectedColorRule is not null
+				? (ColorRules.IndexOf(SelectedColorRule) + 1)
+				: ColorRules.Count;
+			ColorRules.Insert(Math.Clamp(insertIdx, 0, ColorRules.Count), created);
+			SelectedColorRule = created;
+		}
+	}
+
+	private void EditSelectedColorRule() {
+		if (SelectedColorRule is null) {
+			return;
+		}
+
+		ColorFilterRuleDialogParameter param = new(SelectedColorRule.ToModel());
+		if (ColorFilterRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+			SelectedColorRule.IsEnabled = param.ResultRule.IsEnabled;
+			SelectedColorRule.Expression = param.ResultRule.Expression;
+			SelectedColorRule.TextColorHex = param.ResultRule.TextColorHex;
+			SelectedColorRule.BackColorHex = param.ResultRule.BackColorHex;
+			SelectedColorRule.IsBold = param.ResultRule.IsBold;
+			SelectedColorRule.RefreshPreviewProperties();
+			RaiseSelectedRuleStateChanged();
+		}
+	}
+
+	private void DeleteSelectedColorRule() {
+		if (SelectedColorRule is null) {
+			return;
+		}
+
+		int idx = ColorRules.IndexOf(SelectedColorRule);
+		if (idx < 0) {
+			return;
+		}
+
+		ColorRules.RemoveAt(idx);
+		if (ColorRules.Count > 0) {
+			SelectedColorRule = ColorRules[Math.Min(idx, ColorRules.Count - 1)];
+		} else {
+			SelectedColorRule = null;
+		}
+	}
+
+	private void MoveSelectedRuleUp() {
+		if (SelectedColorRule is null) {
+			return;
+		}
+		int idx = ColorRules.IndexOf(SelectedColorRule);
+		if (idx > 0) {
+			ColorRules.Move(idx, idx - 1);
+			RaiseSelectedRuleStateChanged();
+		}
+	}
+
+	private void MoveSelectedRuleDown() {
+		if (SelectedColorRule is null) {
+			return;
+		}
+		int idx = ColorRules.IndexOf(SelectedColorRule);
+		if (idx >= 0 && idx < ColorRules.Count - 1) {
+			ColorRules.Move(idx, idx + 1);
+			RaiseSelectedRuleStateChanged();
+		}
+	}
+
+	private void RefreshAllRulePreviews() {
+		foreach (ColorFilterRuleItemViewModel item in ColorRules) {
+			item.RefreshPreviewProperties();
+		}
+	}
+
+	private void RaiseSelectedRuleStateChanged() {
+		RaisePropertyChanged(nameof(HasSelectedRule));
+		RaisePropertyChanged(nameof(CanMoveRuleUp));
+		RaisePropertyChanged(nameof(CanMoveRuleDown));
+		RaisePropertyChanged(nameof(SelectedRuleHasTextColor));
+		RaisePropertyChanged(nameof(SelectedRuleHasBackColor));
+		RaisePropertyChanged(nameof(SelectedRuleIsBold));
+		EditRuleCommand.RaiseCanExecuteChanged();
+		DeleteRuleCommand.RaiseCanExecuteChanged();
+		MoveRuleUpCommand.RaiseCanExecuteChanged();
+		MoveRuleDownCommand.RaiseCanExecuteChanged();
+	}
+
+	private void RebuildVisibleNavigationTree(bool autoSelectFirstMatch) {
+		string filter = SearchFilterText.Trim();
+		VisibleNavigationNodes.Clear();
+
+		string? currentGroup = null;
+		SettingsNavNode? firstMatchedLeaf = null;
+		bool activeStillVisible = false;
+
+		foreach ((string groupTitle, SettingsNavNode leaf) in allNavLeaves) {
+			if (filter.Length > 0
+				&& !leaf.Title.Contains(filter, StringComparison.OrdinalIgnoreCase)
+				&& !groupTitle.Contains(filter, StringComparison.OrdinalIgnoreCase)
+				&& !leaf.SearchKeywords.Contains(filter, StringComparison.OrdinalIgnoreCase)) {
+				continue;
+			}
+
+			if (!string.Equals(currentGroup, groupTitle, StringComparison.Ordinal)) {
+				currentGroup = groupTitle;
+				VisibleNavigationNodes.Add(new SettingsNavNode {
+					Key = "group:" + groupTitle,
+					Title = groupTitle,
+					IsGroupHeader = true,
+				});
+			}
+
+			firstMatchedLeaf ??= leaf;
+			if (leaf.Key == SelectedCategoryKey) {
+				activeStillVisible = true;
+			}
+			VisibleNavigationNodes.Add(leaf);
+		}
+
+		if (autoSelectFirstMatch && !activeStillVisible && firstMatchedLeaf is not null) {
+			SelectedCategoryKey = firstMatchedLeaf.Key;
+		} else {
+			SyncNavSelectionFlags();
+		}
+	}
+
+	private void SyncNavSelectionFlags() {
+		foreach ((string _, SettingsNavNode leaf) in allNavLeaves) {
+			leaf.IsSelected = leaf.Key == SelectedCategoryKey;
+		}
+	}
+
+	private bool IsValidCategoryKey(string key) {
+		foreach ((string _, SettingsNavNode leaf) in allNavLeaves) {
+			if (leaf.Key == key) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void RaisePageVisibilityNotifications() {
+		RaisePropertyChanged(nameof(PageTreeAndListVisibility));
+		RaisePropertyChanged(nameof(PageSizeAndSortVisibility));
+		RaisePropertyChanged(nameof(PageFileOperationsVisibility));
+		RaisePropertyChanged(nameof(PageTerminalVisibility));
+		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
+		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
+	}
+
+	public SettingsDialogResult BuildCurrentSnapshot() {
+		List<ColorFilterRuleModel> exportedRules = new(ColorRules.Count);
+		foreach (ColorFilterRuleItemViewModel item in ColorRules) {
+			exportedRules.Add(item.ToModel());
+		}
+
+		return new SettingsDialogResult(
+			Theme: SelectedTheme,
+			ListFontSize: SelectedFontSize,
+			ShowHiddenItems: ShowHiddenItems,
+			ShowProtectedSystemFiles: ShowProtectedSystemFiles,
+			ConfirmDragDrop: ConfirmDragDrop,
+			DefaultTerminal: SelectedTerminal,
+			SizeUnitMode: SelectedSizeUnitMode,
+			SizeGraphicStyle: SelectedSizeGraphicStyle,
+			ShowFolderFileCount: ShowFolderFileCount,
+			CacheFolderSizes: CacheFolderSizes,
+			AutoCalculateFolderSizes: AutoCalculateFolderSizes,
+			EnableColorFilters: EnableColorFilters,
+			ApplyColorFilterToFileList: ApplyColorFilterToFileList,
+			ApplyColorFilterToFolderTree: ApplyColorFilterToFolderTree,
+			ColorFilterNameColumnOnly: ColorFilterNameColumnOnly,
+			ColorFilterRoundedBackground: ColorFilterRoundedBackground,
+			ColorFilterFullColumnBackground: ColorFilterFullColumnBackground,
+			ColorFilterAutoEnsureContrast: ColorFilterAutoEnsureContrast,
+			ColorFilterRules: exportedRules,
+			ShowTreeActivePathLine: ShowTreeActivePathLine,
+			TreeActivePathLineColorHex: TreeActivePathLineColorHex,
+			LastCategoryKey: SelectedCategoryKey
+		);
+	}
+
+	private void OnApplyClicked(DialogCommandResult result) {
+		result.CloseWindow = false;
+		result.DialogResultFlag = null;
+		PersistDialogGeometryQuietly();
+
+		SettingsDialogResult snapshot = BuildCurrentSnapshot();
+		Parameter?.ApplyCallback?.Invoke(snapshot);
+		RefreshAllRulePreviews();
+	}
+
+	private void OnConfirmClicked(DialogCommandResult result) {
+		PersistDialogGeometryQuietly();
+		SettingsDialogResult snapshot = BuildCurrentSnapshot();
+		if (Parameter is not null) {
+			Parameter.Result = snapshot;
+		}
+		result.CloseWindow = true;
+		result.DialogResultFlag = true;
+	}
+
+	private void OnCancelClicked(DialogCommandResult result) {
+		PersistDialogGeometryQuietly();
+		result.CloseWindow = true;
+		result.DialogResultFlag = false;
+	}
+
+	private void PersistDialogGeometryQuietly() {
+		AppSettingsModel saved = AppSettingsService.Instance.Model;
+		saved.LastSettingsCategoryKey = SelectedCategoryKey;
+		if (hostWindow is not null && hostWindow.ActualWidth >= 700.0 && hostWindow.ActualHeight >= 450.0) {
+			saved.SettingsWindowWidth = Math.Round(hostWindow.ActualWidth);
+			saved.SettingsWindowHeight = Math.Round(hostWindow.ActualHeight);
+		}
 	}
 }

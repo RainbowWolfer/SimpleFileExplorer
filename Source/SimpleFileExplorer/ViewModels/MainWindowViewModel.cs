@@ -839,7 +839,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		if (settings.EnableColorFilters && settings.HighlightFolderStructure && ShouldAutoCalculateLocation(targetLocation)) {
+		if (settings.EnableColorFilters
+			&& settings.ApplyColorFilterToFileList
+			&& FileNameColorFilterService.Instance.HasActiveFolderStructureRule(settings)
+			&& ShouldAutoCalculateLocation(targetLocation)) {
 			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(entries, token);
 		}
 
@@ -2278,7 +2281,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		UpdateSelectionSummary();
 		ApplyScrollOffsetsRequested?.Invoke(keepH, keepV);
 
-		if (settings.EnableColorFilters && settings.HighlightFolderStructure && ShouldAutoCalculateLocation(tab.CurrentLocation)) {
+		if (settings.EnableColorFilters
+			&& settings.ApplyColorFilterToFileList
+			&& FileNameColorFilterService.Instance.HasActiveFolderStructureRule(settings)
+			&& ShouldAutoCalculateLocation(tab.CurrentLocation)) {
 			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(latestEntries);
 		}
 
@@ -2609,20 +2615,44 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ShowProtectedSystemFiles = updated.ShowProtectedSystemFiles;
 		model.ConfirmDragDrop = updated.ConfirmDragDrop;
 		model.DefaultTerminal = updated.DefaultTerminal;
-		model.EnableColorFilters = updated.EnableColorFilters;
-		model.HighlightFolderStructure = updated.HighlightFolderStructure;
-		model.HighlightSpecialAttributes = updated.HighlightSpecialAttributes;
-		model.HighlightByExtension = updated.HighlightByExtension;
-		model.HighlightRecentModified = updated.HighlightRecentModified;
-		model.TreeActivePathLine = updated.TreeActivePathLine;
-		AppSettingsService.Instance.SaveAndNotify();
 
+		model.SizeUnitMode = updated.SizeUnitMode;
+		model.SizeGraphicStyle = updated.SizeGraphicStyle;
+		bool cachePolicyChanged = model.CacheFolderSizes != updated.CacheFolderSizes;
+		model.CacheFolderSizes = updated.CacheFolderSizes;
+		model.ShowFolderFileCount = updated.ShowFolderFileCount;
+		model.AutoCalculateFolderSizes = updated.AutoCalculateFolderSizes;
+
+		model.EnableColorFilters = updated.EnableColorFilters;
+		model.ApplyColorFilterToFileList = updated.ApplyColorFilterToFileList;
+		model.ApplyColorFilterToFolderTree = updated.ApplyColorFilterToFolderTree;
+		model.ColorFilterNameColumnOnly = updated.ColorFilterNameColumnOnly;
+		model.ColorFilterRoundedBackground = updated.ColorFilterRoundedBackground;
+		model.ColorFilterFullColumnBackground = updated.ColorFilterFullColumnBackground;
+		model.ColorFilterAutoEnsureContrast = updated.ColorFilterAutoEnsureContrast;
+		if (updated.ColorFilterRules is not null) {
+			model.ColorFilterRules = new List<ColorFilterRuleModel>(updated.ColorFilterRules.Count);
+			foreach (ColorFilterRuleModel r in updated.ColorFilterRules) {
+				model.ColorFilterRules.Add(r.Clone());
+			}
+			model.ColorFilterRulesInitialized = true;
+		}
+		model.ShowTreeActivePathLine = updated.ShowTreeActivePathLine;
+		model.TreeActivePathLineColorHex = updated.TreeActivePathLineColorHex;
+		model.LastSettingsCategoryKey = updated.LastCategoryKey;
+
+		if (cachePolicyChanged) {
+			FolderSizeService.Instance.SyncPersistencePolicy();
+		}
+
+		FileNameColorFilterService.Instance.InvalidateCompiledRules();
 		ThemeManager.Instance.SetTheme(model.Theme);
 		ListFontSize = model.ListFontSize;
 		ShowHiddenItems = model.ShowHiddenItems;
+		AppSettingsService.Instance.SaveAndNotify();
 
 		if (model.EnableColorFilters
-			&& model.HighlightFolderStructure
+			&& FileNameColorFilterService.Instance.HasActiveFolderStructureRule(model)
 			&& activeTab is not null
 			&& ShouldAutoCalculateLocation(activeTab.CurrentLocation)) {
 			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(activeTab.UnfilteredEntries);
@@ -2800,6 +2830,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void ShowSettings() {
 		AppSettingsModel cur = AppSettingsService.Instance.Model;
+		List<ColorFilterRuleModel> clonedRules = new(cur.ColorFilterRules.Count);
+		foreach (ColorFilterRuleModel r in cur.ColorFilterRules) {
+			clonedRules.Add(r.Clone());
+		}
+
 		SettingsDialogParameter param = new(
 			Theme: cur.Theme,
 			ListFontSize: ListFontSize,
@@ -2807,12 +2842,23 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ShowProtectedSystemFiles: cur.ShowProtectedSystemFiles,
 			ConfirmDragDrop: cur.ConfirmDragDrop,
 			DefaultTerminal: cur.DefaultTerminal,
+			SizeUnitMode: cur.SizeUnitMode,
+			SizeGraphicStyle: cur.SizeGraphicStyle,
+			ShowFolderFileCount: cur.ShowFolderFileCount,
+			CacheFolderSizes: cur.CacheFolderSizes,
+			AutoCalculateFolderSizes: cur.AutoCalculateFolderSizes,
 			EnableColorFilters: cur.EnableColorFilters,
-			HighlightFolderStructure: cur.HighlightFolderStructure,
-			HighlightSpecialAttributes: cur.HighlightSpecialAttributes,
-			HighlightByExtension: cur.HighlightByExtension,
-			HighlightRecentModified: cur.HighlightRecentModified,
-			TreeActivePathLine: cur.TreeActivePathLine
+			ApplyColorFilterToFileList: cur.ApplyColorFilterToFileList,
+			ApplyColorFilterToFolderTree: cur.ApplyColorFilterToFolderTree,
+			ColorFilterNameColumnOnly: cur.ColorFilterNameColumnOnly,
+			ColorFilterRoundedBackground: cur.ColorFilterRoundedBackground,
+			ColorFilterFullColumnBackground: cur.ColorFilterFullColumnBackground,
+			ColorFilterAutoEnsureContrast: cur.ColorFilterAutoEnsureContrast,
+			ColorFilterRules: clonedRules,
+			ShowTreeActivePathLine: cur.ShowTreeActivePathLine,
+			TreeActivePathLineColorHex: cur.TreeActivePathLineColorHex,
+			InitialCategoryKey: cur.LastSettingsCategoryKey,
+			ApplyCallback: ApplyUpdatedSettings
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

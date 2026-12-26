@@ -34,6 +34,12 @@ public sealed class FolderTreeNode {
 
 	public int Depth { get; init; }
 
+	public FileAttributes Attributes { get; set; } = FileAttributes.Directory;
+
+	public DateTime ModifiedTime { get; set; }
+
+	public DateTime CreatedTime { get; set; }
+
 	public bool CanExpand { get; set; }
 
 	public bool IsExpanded { get; set; }
@@ -252,6 +258,9 @@ public sealed class FolderTreeController : IDisposable {
 			foreach (FileEntry dir in latestSubDirs) {
 				if (existingByPath.TryGetValue(dir.FullPath, out FolderTreeNode? reused)) {
 					reused.Title = dir.Name;
+					reused.Attributes = dir.Attributes;
+					reused.ModifiedTime = dir.ModifiedTime;
+					reused.CreatedTime = dir.CreatedTime;
 					merged.Add(reused);
 				} else {
 					FileIconVisual visual = FileIconService.Instance.ResolveVisual(in dir, autoQueueNativeIcon: false);
@@ -263,10 +272,19 @@ public sealed class FolderTreeController : IDisposable {
 						TintKind = visual.TintKind,
 						Parent = current,
 						Depth = current.Depth + 1,
+						Attributes = dir.Attributes,
+						ModifiedTime = dir.ModifiedTime,
+						CreatedTime = dir.CreatedTime,
 						CanExpand = true,
 						ChildrenLoaded = false,
 					});
 				}
+			}
+
+			if (settings.EnableColorFilters
+				&& settings.ApplyColorFilterToFolderTree
+				&& FileNameColorFilterService.Instance.HasActiveFolderStructureRule(settings)) {
+				_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(latestSubDirs, cancellationToken);
 			}
 
 			current.Children.Clear();
@@ -424,6 +442,9 @@ public sealed class FolderTreeController : IDisposable {
 						TintKind = visual.TintKind,
 						Parent = node,
 						Depth = node.Depth + 1,
+						Attributes = dir.Attributes,
+						ModifiedTime = dir.ModifiedTime,
+						CreatedTime = dir.CreatedTime,
 						// 懒加载前乐观显示展开箭头，点开确认无子目录后自动收起箭头
 						CanExpand = true,
 						ChildrenLoaded = false,
@@ -433,6 +454,12 @@ public sealed class FolderTreeController : IDisposable {
 				node.CanExpand = node.Children.Count > 0;
 				if (!node.CanExpand) {
 					node.IsExpanded = false;
+				}
+
+				if (settings.EnableColorFilters
+					&& settings.ApplyColorFilterToFolderTree
+					&& FileNameColorFilterService.Instance.HasActiveFolderStructureRule(settings)) {
+					_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(subDirs, cancellationToken);
 				}
 			}
 		} catch (OperationCanceledException) {

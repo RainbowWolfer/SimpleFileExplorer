@@ -545,6 +545,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				double primaryFontSize = Math.Max(12, RowFontSize);
 				const double metaFontSize = 12.0;
 				AppSettingsModel settings = AppSettingsService.Instance.Model;
+				bool isDarkSurface = ThemeManager.Instance.IsDark;
+				bool applyListColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFileList;
 				DateTime nowLocal = DateTime.Now;
 
 				for (int rowIndex = firstRow; rowIndex <= lastRow; rowIndex++) {
@@ -558,6 +560,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					bool isDropRow = isDropViewportActive && rowIndex == dropTargetRowIndex;
 					bool isPendingCut = ExplorerClipboardService.Instance.IsPendingCut(entry.FullPath);
 
+					ResolvedColorFilterStyle rowColorStyle = applyListColorFilter
+						? FileNameColorFilterService.Instance.ResolveEntryStyle(in entry, settings, isDarkSurface, nowLocal)
+						: ResolvedColorFilterStyle.None;
+
 					if (isDropRow) {
 						dc.DrawRectangle(brushes.DropTargetFill, null, rowBgRect);
 					} else if (isSelected) {
@@ -566,6 +572,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						dc.DrawRectangle(brushes.RowHover, null, rowBgRect);
 					} else if ((rowIndex & 1) == 1) {
 						dc.DrawRectangle(brushes.RowAlternate, null, rowBgRect);
+					}
+
+					// 若未勾选“仅名称列”且勾选“铺满列宽背景”，整行绘制过滤器底色
+					if (rowColorStyle.BackgroundBrush is SolidColorBrush fullRowBg
+						&& settings.ColorFilterFullColumnBackground
+						&& !settings.ColorFilterNameColumnOnly
+						&& !isDropRow) {
+						Rect fullSpanPill = new(-horizontalOffset + 2.0, rowY + 1.5, Math.Max(8.0, (layout?.TotalVisibleWidth ?? fullRect.Width) - 4.0), Math.Max(6.0, rh - 3.0));
+						if (settings.ColorFilterRoundedBackground) {
+							dc.DrawRoundedRectangle(fullRowBg, null, fullSpanPill, 3.5, 3.5);
+						} else {
+							dc.DrawRectangle(fullRowBg, null, fullSpanPill);
+						}
 					}
 
 					if (isDropRow) {
@@ -586,7 +605,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						double colW = col.Width;
 						if (colX + colW >= 0 && colX <= fullRect.Width) {
 							Rect cellRect = new(colX, rowY, colW, rh);
-							DrawCell(dc, brushes, in entry, rowIndex, col, cellRect, settings, nowLocal, primaryFontSize, metaFontSize, pixelsPerDip);
+							DrawCell(dc, brushes, in entry, rowIndex, col, cellRect, settings, in rowColorStyle, primaryFontSize, metaFontSize, pixelsPerDip);
 						}
 						colX += colW;
 					}
@@ -626,11 +645,15 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		DetailsColumnDefinition col,
 		Rect cellRect,
 		AppSettingsModel settings,
-		DateTime nowLocal,
+		in ResolvedColorFilterStyle rowColorStyle,
 		double primaryFontSize,
 		double metaFontSize,
 		double pixelsPerDip
 	) {
+		Brush secondaryColBrush = (!settings.ColorFilterNameColumnOnly && rowColorStyle.ForegroundBrush is not null)
+			? rowColorStyle.ForegroundBrush
+			: brushes.TextSecondary;
+
 		switch (col.Kind) {
 			case DetailsColumnKind.RowNumber: {
 				string numText = (rowIndex + 1).ToString(CultureInfo.InvariantCulture);
@@ -667,9 +690,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				double textLeft = x + RowIconSize + 8.0;
 				double availWidth = (cellRect.Right - CellHorizontalPadding) - textLeft;
 				if (availWidth > 6.0 && rowIndex != editingRowIndex) {
-					FileNameVisualStyle nameStyle = FileNameColorFilterService.Instance.ResolveStyle(in entry, settings, nowLocal);
-					Brush nameBrush = brushes.GetFileNameBrush(nameStyle.ColorKind);
-					Typeface nameTypeface = nameStyle.IsBold ? cachedSemiBoldTypeface : cachedTypeface;
+					Brush nameBrush = rowColorStyle.ForegroundBrush
+						?? (entry.IsOverlongPath ? brushes.DangerText : brushes.TextPrimary);
+					Typeface nameTypeface = (rowColorStyle.IsBold || (!rowColorStyle.IsMatched && entry.IsOverlongPath))
+						? cachedSemiBoldTypeface
+						: cachedTypeface;
 
 					FormattedText ft = new(
 						entry.Name,
@@ -687,6 +712,24 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					};
 
 					double textY = cellRect.Y + ((cellRect.Height - ft.Height) * 0.5);
+
+					if (rowColorStyle.BackgroundBrush is SolidColorBrush bgBrush
+						&& (!settings.ColorFilterFullColumnBackground || settings.ColorFilterNameColumnOnly)) {
+						Rect pillRect;
+						if (settings.ColorFilterFullColumnBackground) {
+							pillRect = new Rect(textLeft - 5.0, cellRect.Y + 2.0, Math.Max(8.0, availWidth + 8.0), Math.Max(8.0, cellRect.Height - 4.0));
+						} else {
+							double actualW = Math.Min(availWidth, ft.WidthIncludingTrailingWhitespace);
+							pillRect = new Rect(textLeft - 5.0, textY - 1.0, Math.Max(8.0, actualW + 10.0), ft.Height + 2.0);
+						}
+
+						if (settings.ColorFilterRoundedBackground) {
+							dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
+						} else {
+							dc.DrawRectangle(bgBrush, null, pillRect);
+						}
+					}
+
 					dc.DrawText(ft, new Point(textLeft, textY));
 				}
 
@@ -703,7 +746,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					typeDesc,
 					cachedTypeface,
 					metaFontSize,
-					brushes.TextSecondary,
+					secondaryColBrush,
 					cellRect,
 					rightAligned: false,
 					pixelsPerDip
@@ -712,7 +755,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			case DetailsColumnKind.Size: {
-				DrawSizeCell(dc, brushes, in entry, cellRect, metaFontSize, pixelsPerDip);
+				DrawSizeCell(dc, brushes, in entry, cellRect, secondaryColBrush, metaFontSize, pixelsPerDip);
 				break;
 			}
 
@@ -759,7 +802,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						modText,
 						cachedTypeface,
 						metaFontSize,
-						brushes.TextSecondary,
+						secondaryColBrush,
 						cellRect,
 						rightAligned: false,
 						pixelsPerDip
@@ -776,7 +819,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						createdText,
 						cachedTypeface,
 						metaFontSize,
-						brushes.TextSecondary,
+						secondaryColBrush,
 						cellRect,
 						rightAligned: false,
 						pixelsPerDip
@@ -793,7 +836,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						relDir,
 						cachedTypeface,
 						metaFontSize,
-						brushes.TextSecondary,
+						secondaryColBrush,
 						cellRect,
 						rightAligned: false,
 						pixelsPerDip
@@ -1837,6 +1880,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		DetailsPaletteBrushes brushes,
 		in FileEntry entry,
 		Rect cellRect,
+		Brush defaultTextBrush,
 		double fontSize,
 		double pixelsPerDip
 	) {
@@ -1887,7 +1931,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (availTextWidth > 6.0) {
 			string rawSizeStr = FileFormatHelper.FormatSizeByMode(sizeBytes, settings.SizeUnitMode);
 			string sizeText = (isDirectory && dirMetrics.IsPartialInProgress) ? ("~" + rawSizeStr) : rawSizeStr;
-			Brush sizeBrush = (isDirectory && dirMetrics.IsPartialInProgress) ? brushes.Accent : brushes.TextSecondary;
+			Brush sizeBrush = (isDirectory && dirMetrics.IsPartialInProgress) ? brushes.Accent : defaultTextBrush;
 
 			FormattedText sizeFt = new(
 				sizeText,
@@ -2381,22 +2425,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		private readonly SolidColorBrush mediaTint;
 		private readonly SolidColorBrush executableTint;
 
-		private readonly SolidColorBrush nameReparsePoint;
-		private readonly SolidColorBrush nameEncrypted;
-		private readonly SolidColorBrush nameSystemItem;
-		private readonly SolidColorBrush nameModified30Min;
-		private readonly SolidColorBrush nameModifiedToday;
-		private readonly SolidColorBrush nameEmptyFolder;
-		private readonly SolidColorBrush nameLeafFolder;
-		private readonly SolidColorBrush nameZeroByteFile;
-		private readonly SolidColorBrush nameExecutableScript;
-		private readonly SolidColorBrush nameLibraryBinary;
-		private readonly SolidColorBrush nameArchivePackage;
-		private readonly SolidColorBrush nameImageAsset;
-		private readonly SolidColorBrush nameAudioVideo;
-		private readonly SolidColorBrush nameTextOrConfig;
-		private readonly SolidColorBrush nameWebMarkup;
-
 		public Pen HeaderDividerPen { get; }
 		public Pen HeaderBottomBorderPen { get; }
 		public Pen FocusOutlinePen { get; }
@@ -2437,22 +2465,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			mediaTint = CreateFrozen(isDark ? Color.FromRgb(244, 114, 182) : Color.FromRgb(190, 24, 93));
 			executableTint = CreateFrozen(isDark ? Color.FromRgb(192, 132, 252) : Color.FromRgb(126, 34, 206));
 
-			nameReparsePoint = CreateFrozen(isDark ? Color.FromRgb(232, 121, 249) : Color.FromRgb(192, 38, 211));
-			nameEncrypted = CreateFrozen(isDark ? Color.FromRgb(74, 222, 128) : Color.FromRgb(21, 128, 61));
-			nameSystemItem = CreateFrozen(isDark ? Color.FromRgb(251, 113, 133) : Color.FromRgb(225, 29, 72));
-			nameModified30Min = CreateFrozen(isDark ? Color.FromRgb(190, 242, 100) : Color.FromRgb(63, 98, 18));
-			nameModifiedToday = CreateFrozen(isDark ? Color.FromRgb(134, 239, 172) : Color.FromRgb(22, 101, 52));
-			nameEmptyFolder = CreateFrozen(isDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(100, 116, 139));
-			nameLeafFolder = CreateFrozen(isDark ? Color.FromRgb(118, 169, 250) : Color.FromRgb(29, 78, 216));
-			nameZeroByteFile = CreateFrozen(isDark ? Color.FromRgb(56, 189, 248) : Color.FromRgb(3, 105, 161));
-			nameExecutableScript = CreateFrozen(isDark ? Color.FromRgb(240, 138, 155) : Color.FromRgb(190, 18, 60));
-			nameLibraryBinary = CreateFrozen(isDark ? Color.FromRgb(192, 132, 252) : Color.FromRgb(126, 34, 206));
-			nameArchivePackage = CreateFrozen(isDark ? Color.FromRgb(245, 158, 66) : Color.FromRgb(194, 65, 12));
-			nameImageAsset = CreateFrozen(isDark ? Color.FromRgb(232, 121, 185) : Color.FromRgb(157, 23, 77));
-			nameAudioVideo = CreateFrozen(isDark ? Color.FromRgb(251, 146, 60) : Color.FromRgb(194, 65, 12));
-			nameTextOrConfig = CreateFrozen(isDark ? Color.FromRgb(74, 222, 128) : Color.FromRgb(21, 128, 61));
-			nameWebMarkup = CreateFrozen(isDark ? Color.FromRgb(96, 165, 250) : Color.FromRgb(30, 64, 175));
-
 			HeaderDividerPen = CreateFrozenPen(p.GridBorder, 1.0);
 			HeaderBottomBorderPen = CreateFrozenPen(p.GridBorder, 1.0);
 			FocusOutlinePen = CreateFrozenPen(Color.FromArgb(140, p.Accent.R, p.Accent.G, p.Accent.B), 1.0);
@@ -2475,28 +2487,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				FileIconTintKind.Executable => executableTint,
 				FileIconTintKind.Warning => WarningIcon,
 				_ => TextSecondary,
-			};
-		}
-
-		public Brush GetFileNameBrush(FileNameColorKind kind) {
-			return kind switch {
-				FileNameColorKind.OverlongPath => DangerText,
-				FileNameColorKind.ReparsePoint => nameReparsePoint,
-				FileNameColorKind.EncryptedItem => nameEncrypted,
-				FileNameColorKind.SystemItem => nameSystemItem,
-				FileNameColorKind.ModifiedLast30Minutes => nameModified30Min,
-				FileNameColorKind.ModifiedToday => nameModifiedToday,
-				FileNameColorKind.EmptyFolder => nameEmptyFolder,
-				FileNameColorKind.LeafFolderNoSubdirs => nameLeafFolder,
-				FileNameColorKind.EmptyZeroByteFile => nameZeroByteFile,
-				FileNameColorKind.ExecutableOrScript => nameExecutableScript,
-				FileNameColorKind.LibraryBinary => nameLibraryBinary,
-				FileNameColorKind.ArchivePackage => nameArchivePackage,
-				FileNameColorKind.ImageAsset => nameImageAsset,
-				FileNameColorKind.AudioVideo => nameAudioVideo,
-				FileNameColorKind.TextOrConfig => nameTextOrConfig,
-				FileNameColorKind.WebMarkup => nameWebMarkup,
-				_ => TextPrimary,
 			};
 		}
 

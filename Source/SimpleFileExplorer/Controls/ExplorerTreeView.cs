@@ -57,6 +57,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private FolderTreeNode? pendingDragExpandNode;
 	private ExplorerPalette cachedPalette;
 	private TreePaletteBrushes? paletteBrushes;
+	private Color cachedTrackLineColor;
+	private Pen? cachedTrackLinePen;
 	private Typeface cachedTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 	private Typeface cachedSemiBoldTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
@@ -93,6 +95,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private void OnLoaded(object sender, RoutedEventArgs e) {
 		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
 		AppSettingsService.Instance.SettingsChanged += OnSettingsChanged;
+		FileNameColorFilterService.Instance.StructureCacheUpdated += OnSettingsChanged;
 		FontFamily family = TextBlock.GetFontFamily(this);
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -102,6 +105,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private void OnUnloaded(object sender, RoutedEventArgs e) {
 		ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
+		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnSettingsChanged;
 		StopDragHoverExpandTimer();
 	}
 
@@ -265,19 +269,27 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 		}
 
-		// 2. 绘制当前激活路径 L 型阶梯彩色追踪线（从根分区沿各级父节点精确折入当前选中目录，不越过目标节点）
-		TreePathLineStyle pathLineStyle = AppSettingsService.Instance.Model.TreeActivePathLine;
-		if (pathLineStyle != TreePathLineStyle.None && ctrl.SelectedNode is not null) {
-			Pen trackPen = pathLineStyle == TreePathLineStyle.Magenta
-				? brushes.ActivePathMagentaPen
-				: brushes.ActivePathAccentPen;
-			Brush trackDotBrush = pathLineStyle == TreePathLineStyle.Magenta
-				? brushes.ActivePathMagentaBrush
-				: brushes.DriveIcon;
-			DrawActiveBranchTrackingLine(dc, nodes, ctrl.SelectedNode, trackPen, trackDotBrush, fullRect.Height);
+		// 2. 绘制当前激活路径 L 型阶梯彩色追踪线（支持任意自定义颜色）
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		if (settings.ShowTreeActivePathLine && ctrl.SelectedNode is not null) {
+			Color lineColor = ColorHexHelper.TryParseHexColor(settings.TreeActivePathLineColorHex, out Color parsedLine)
+				? parsedLine
+				: Color.FromRgb(217, 70, 239);
+			SolidColorBrush trackDotBrush = FileNameColorFilterService.Instance.GetFrozenBrush(lineColor);
+			if (cachedTrackLinePen is null || cachedTrackLineColor != lineColor) {
+				cachedTrackLineColor = lineColor;
+				cachedTrackLinePen = new Pen(trackDotBrush, 1.5);
+				cachedTrackLinePen.Freeze();
+			}
+			DrawActiveBranchTrackingLine(dc, nodes, ctrl.SelectedNode, cachedTrackLinePen, trackDotBrush, fullRect.Height);
 		}
 
-		// 3. 绘制可见行的箭头、语义图标与节点标题文本
+		// 3. 绘制可见行的箭头、语义图标与节点标题文本（可选应用颜色过滤器）
+		bool isDark = ThemeManager.Instance.IsDark;
+		bool applyTreeColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFolderTree;
+		bool roundedPill = settings.ColorFilterRoundedBackground;
+		DateTime nowLocal = DateTime.Now;
+
 		for (int i = firstIndex; i <= lastIndex; i++) {
 			FolderTreeNode node = nodes[i];
 			double y = (i * RowHeight) - verticalOffset;
@@ -308,14 +320,44 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			IconLibrary.Draw(dc, nodeIcon, iconBrush, iconRect);
 			x += IconSize + 6.0;
 
-			// 节点标题文本（14px 偶数字号，根节点或当前选中节点 SemiBold）
+			// 节点标题文本（14px 偶数字号）
 			double availTextWidth = fullRect.Width - x - 8.0;
 			if (availTextWidth > 8.0) {
 				bool isSectionRoot = node.Kind is FolderTreeNodeKind.QuickAccessRoot or FolderTreeNodeKind.ThisPcRoot;
-				Typeface tf = (isSectionRoot || isSelected) ? cachedSemiBoldTypeface : cachedTypeface;
-				Brush textBrush = isSelected
-					? brushes.TextPrimary
-					: (node.IsLoading ? brushes.TextMuted : (isSectionRoot ? brushes.TextSecondary : brushes.TextPrimary));
+				ResolvedColorFilterStyle filterStyle = ResolvedColorFilterStyle.None;
+
+				if (applyTreeColorFilter
+					&& !node.IsLoading
+					&& node.Kind is FolderTreeNodeKind.Directory or FolderTreeNodeKind.QuickAccessPin
+					&& node.Location.Kind == LocationKind.LocalPath
+					&& !string.IsNullOrEmpty(node.Location.Path)) {
+					FileEntry syntheticDirEntry = new(
+						Name: node.Title,
+						FullPath: node.Location.Path,
+						Extension: string.Empty,
+						Kind: FileEntryKind.Directory,
+						Attributes: node.Attributes,
+						SizeBytes: -1,
+						ModifiedTime: node.ModifiedTime,
+						CreatedTime: node.CreatedTime
+					);
+					FolderStructureState? treeKnown = (node.ChildrenLoaded && node.Children.Count > 0)
+						? FolderStructureState.HasSubfolders
+						: null;
+					filterStyle = FileNameColorFilterService.Instance.ResolveEntryStyle(
+						in syntheticDirEntry,
+						settings,
+						isDark,
+						nowLocal,
+						treeKnown
+					);
+				}
+
+				Typeface tf = (isSectionRoot || isSelected || filterStyle.IsBold) ? cachedSemiBoldTypeface : cachedTypeface;
+				Brush textBrush = filterStyle.ForegroundBrush
+					?? (isSelected
+						? brushes.TextPrimary
+						: (node.IsLoading ? brushes.TextMuted : (isSectionRoot ? brushes.TextSecondary : brushes.TextPrimary)));
 
 				string displayTitle = node.IsLoading ? $"{node.Title} ..." : node.Title;
 				FormattedText ft = new(
@@ -334,6 +376,18 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				};
 
 				double textY = y + ((RowHeight - ft.Height) * 0.5);
+				if (filterStyle.BackgroundBrush is SolidColorBrush bgBrush) {
+					double pillW = settings.ColorFilterFullColumnBackground
+						? availTextWidth
+						: Math.Min(availTextWidth, ft.WidthIncludingTrailingWhitespace + 10.0);
+					Rect pillRect = new(x - 5.0, textY - 1.0, Math.Max(8.0, pillW), ft.Height + 2.0);
+					if (roundedPill) {
+						dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
+					} else {
+						dc.DrawRectangle(bgBrush, null, pillRect);
+					}
+				}
+
 				dc.DrawText(ft, new Point(x, textY));
 			}
 		}
@@ -853,13 +907,11 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush FolderIcon { get; }
 		public SolidColorBrush DriveIcon { get; }
 		public SolidColorBrush WarningIcon { get; }
-		public SolidColorBrush ActivePathMagentaBrush { get; }
 		public Pen GuideLinePen { get; }
-		public Pen ActivePathMagentaPen { get; }
-		public Pen ActivePathAccentPen { get; }
 		public Pen DropTargetPen { get; }
 
 		public TreePaletteBrushes(ExplorerPalette p, Color sidebarColor, bool isDark) {
+			_ = isDark;
 			SidebarBackground = CreateFrozen(sidebarColor);
 			RowHover = CreateFrozen(p.RowHover);
 			RowSelected = CreateFrozen(p.RowSelected);
@@ -872,20 +924,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			DriveIcon = CreateFrozen(p.Accent);
 			WarningIcon = CreateFrozen(Color.FromRgb(245, 158, 11));
 
-			Color magentaColor = isDark
-				? Color.FromRgb(217, 70, 239)
-				: Color.FromRgb(192, 38, 211);
-			ActivePathMagentaBrush = CreateFrozen(magentaColor);
-
 			GuideLinePen = new Pen(CreateFrozen(p.GridBorder), 1.0);
 			GuideLinePen.Freeze();
-
-			ActivePathMagentaPen = new Pen(ActivePathMagentaBrush, 1.5);
-			ActivePathMagentaPen.Freeze();
-
-			Color accentLineColor = Color.FromArgb(220, p.Accent.R, p.Accent.G, p.Accent.B);
-			ActivePathAccentPen = new Pen(CreateFrozen(accentLineColor), 1.5);
-			ActivePathAccentPen.Freeze();
 
 			DropTargetPen = new Pen(CreateFrozen(p.Accent), 1.5);
 			DropTargetPen.Freeze();

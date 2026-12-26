@@ -3,45 +3,49 @@
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
+	xmlns:f="SimpleFileExplorer.Framework"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	Padding="0"
 	d:DataContext="{d:DesignInstance Type=local:SettingsDialogViewModel}"
+	d:DesignHeight="560"
+	d:DesignWidth="860"
 	SnapsToDevicePixels="True"
 	Style="{StaticResource DialogStyle.Base}"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
+	<dxmvvm:Interaction.Behaviors>
+		<f:DialogService Name="ColorPickerDialog" ContentType="{x:Type local:ColorPickerDialog}"/>
+		<f:DialogService Name="ColorFilterRuleDialog" ContentType="{x:Type local:ColorFilterRuleDialog}"/>
+	</dxmvvm:Interaction.Behaviors>
+
 	<UserControl.Resources>
-		<!-- 顶部一级分类页签胶囊 -->
-		<Style x:Key="SettingsCategoryTabRadioStyle" TargetType="RadioButton">
-			<Setter Property="Height" Value="32"/>
-			<Setter Property="Padding" Value="14,0"/>
-			<Setter Property="FontSize" Value="12"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+		<!-- 左侧分类树节点按钮样式（紧凑平直桌面高亮条，分组头不可点） -->
+		<Style x:Key="CategoryNavItemButtonStyle" TargetType="Button">
+			<Setter Property="HorizontalContentAlignment" Value="Left"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
 			<Setter Property="Background" Value="Transparent"/>
-			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 			<Setter Property="Template">
 				<Setter.Value>
-					<ControlTemplate TargetType="RadioButton">
+					<ControlTemplate TargetType="Button">
 						<Border
-							x:Name="TabPill"
+							x:Name="NavBd"
 							Padding="{TemplateBinding Padding}"
 							Background="{TemplateBinding Background}"
-							CornerRadius="5"
+							CornerRadius="2"
 							SnapsToDevicePixels="True">
-							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+							<ContentPresenter
+								HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+								VerticalAlignment="Center"/>
 						</Border>
 						<ControlTemplate.Triggers>
 							<Trigger Property="IsMouseOver" Value="True">
-								<Setter TargetName="TabPill" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-							</Trigger>
-							<Trigger Property="IsChecked" Value="True">
-								<Setter TargetName="TabPill" Property="Background" Value="{DynamicResource Brush.Accent}"/>
-								<Setter Property="Foreground" Value="#FFFFFF"/>
-								<Setter Property="FontWeight" Value="SemiBold"/>
+								<Setter TargetName="NavBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
 							</Trigger>
 						</ControlTemplate.Triggers>
 					</ControlTemplate>
@@ -49,518 +53,647 @@
 			</Setter>
 		</Style>
 
-		<!-- 分段单选胶囊按钮样式（深浅色视觉统一且触控友好） -->
-		<Style x:Key="SettingsSegmentRadioStyle" TargetType="RadioButton">
-			<Setter Property="Margin" Value="0,0,6,0"/>
-			<Setter Property="Padding" Value="10,0"/>
-			<Setter Property="Height" Value="28"/>
+		<Style x:Key="SectionGroupHeaderTextStyle" TargetType="TextBlock">
+			<Setter Property="Margin" Value="0,16,0,8"/>
 			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="FontWeight" Value="SemiBold"/>
 			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
-			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
-			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
-			<Setter Property="BorderThickness" Value="1"/>
-			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-			<Setter Property="Template">
-				<Setter.Value>
-					<ControlTemplate TargetType="RadioButton">
-						<Border
-							x:Name="PillBorder"
-							Padding="{TemplateBinding Padding}"
-							Background="{TemplateBinding Background}"
-							BorderBrush="{TemplateBinding BorderBrush}"
-							BorderThickness="{TemplateBinding BorderThickness}"
-							CornerRadius="4"
-							SnapsToDevicePixels="True">
-							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-						</Border>
-						<ControlTemplate.Triggers>
-							<Trigger Property="IsMouseOver" Value="True">
-								<Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-							</Trigger>
-							<Trigger Property="IsChecked" Value="True">
-								<Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource Brush.Accent}"/>
-								<Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-								<Setter Property="Foreground" Value="#FFFFFF"/>
-								<Setter Property="FontWeight" Value="SemiBold"/>
-							</Trigger>
-						</ControlTemplate.Triggers>
-					</ControlTemplate>
-				</Setter.Value>
-			</Setter>
-		</Style>
-
-		<!-- 现代深浅色胶囊拨动开关（40x22 偶数尺寸） -->
-		<Style x:Key="SettingsToggleSwitchStyle" TargetType="CheckBox">
-			<Setter Property="Width" Value="40"/>
-			<Setter Property="Height" Value="22"/>
-			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-			<Setter Property="Cursor" Value="Hand"/>
-			<Setter Property="Template">
-				<Setter.Value>
-					<ControlTemplate TargetType="CheckBox">
-						<Border
-							x:Name="TrackBorder"
-							Width="40"
-							Height="22"
-							Padding="2"
-							Background="{DynamicResource Brush.Surface.Hover}"
-							BorderBrush="{DynamicResource Brush.Border.Default}"
-							BorderThickness="1"
-							CornerRadius="11"
-							SnapsToDevicePixels="True">
-							<Ellipse
-								x:Name="Knob"
-								Width="16"
-								Height="16"
-								HorizontalAlignment="Left"
-								VerticalAlignment="Center"
-								Fill="{DynamicResource Brush.Text.Secondary}"/>
-						</Border>
-						<ControlTemplate.Triggers>
-							<Trigger Property="IsMouseOver" Value="True">
-								<Setter TargetName="TrackBorder" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
-							</Trigger>
-							<Trigger Property="IsChecked" Value="True">
-								<Setter TargetName="TrackBorder" Property="Background" Value="{DynamicResource Brush.Accent}"/>
-								<Setter TargetName="TrackBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-								<Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-								<Setter TargetName="Knob" Property="Fill" Value="#FFFFFF"/>
-							</Trigger>
-							<Trigger Property="IsEnabled" Value="False">
-								<Setter Property="Opacity" Value="0.45"/>
-							</Trigger>
-						</ControlTemplate.Triggers>
-					</ControlTemplate>
-				</Setter.Value>
-			</Setter>
-		</Style>
-
-		<Style x:Key="SettingsCardBorderStyle" TargetType="Border">
-			<Setter Property="Margin" Value="0,0,0,12"/>
-			<Setter Property="Padding" Value="14,12"/>
-			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
-			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
-			<Setter Property="BorderThickness" Value="1"/>
-			<Setter Property="CornerRadius" Value="6"/>
 		</Style>
 	</UserControl.Resources>
 
-	<StackPanel Width="504">
-		<!-- 顶部双页签导航条 -->
-		<Border
-			Margin="0,0,0,12"
-			Padding="4"
-			Background="{DynamicResource Brush.Surface.Toolbar}"
-			BorderBrush="{DynamicResource Brush.Border.Subtle}"
-			BorderThickness="1"
-			CornerRadius="7">
-			<UniformGrid Columns="2">
-				<RadioButton
-					GroupName="SettingsMainTabGroup"
-					IsChecked="{Binding IsGeneralTab}"
-					Style="{StaticResource SettingsCategoryTabRadioStyle}">
-					<StackPanel Orientation="Horizontal">
-						<icons:IconView FontSize="14" Icon="DarkTheme_Regular"/>
-						<TextBlock Margin="6,0,0,0" FontSize="12" Text="常规、浏览与终端"/>
-					</StackPanel>
-				</RadioButton>
-				<RadioButton
-					GroupName="SettingsMainTabGroup"
-					IsChecked="{Binding IsColorAndTreeTab}"
-					Style="{StaticResource SettingsCategoryTabRadioStyle}">
-					<StackPanel Orientation="Horizontal">
-						<icons:IconView FontSize="14" Icon="Color_Regular"/>
-						<TextBlock Margin="6,0,0,0" FontSize="12" Text="文件名着色与导航树"/>
-					</StackPanel>
-				</RadioButton>
-			</UniformGrid>
-		</Border>
+	<Grid>
+		<Grid.ColumnDefinitions>
+			<ColumnDefinition Width="212"/>
+			<ColumnDefinition Width="1"/>
+			<ColumnDefinition Width="*"/>
+		</Grid.ColumnDefinitions>
 
-		<!-- ==================== 页签 1：常规、浏览与终端 ==================== -->
-		<StackPanel Visibility="{Binding GeneralTabVisibility}">
-			<!-- 分区 1：外观与表格字号 -->
-			<Border Style="{StaticResource SettingsCardBorderStyle}">
+		<!-- ==================== 左侧两级分类树 + 设定快速过滤 ==================== -->
+		<DockPanel Grid.Column="0" Background="{DynamicResource Brush.Surface.Input}">
+			<!-- 顶部设定快速搜索跳转框 -->
+			<Grid Margin="8,8,8,6" DockPanel.Dock="Top">
+				<TextBox
+					x:Name="CategorySearchBox"
+					Padding="26,2,6,2"
+					MaxLength="{x:Static shared:InputLimits.Text}"
+					Style="{StaticResource DesktopTextBoxStyle}"
+					Text="{Binding SearchFilterText, UpdateSourceTrigger=PropertyChanged}"/>
+				<icons:IconView
+					Margin="8,0,0,0"
+					HorizontalAlignment="Left"
+					VerticalAlignment="Center"
+					FontSize="14"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					Icon="Search_Regular"
+					IsHitTestVisible="False"/>
+				<TextBlock
+					Margin="28,0,8,0"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					IsHitTestVisible="False"
+					Text="跳转到设定..."
+					Visibility="{Binding SearchPlaceholderVisibility}"/>
+			</Grid>
+
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto">
+				<ItemsControl Margin="4,0,4,10" ItemsSource="{Binding VisibleNavigationNodes}">
+					<ItemsControl.ItemTemplate>
+						<DataTemplate DataType="{x:Type local:SettingsNavNode}">
+							<Grid>
+								<!-- 一级分组标题 -->
+								<TextBlock
+									Margin="8,10,6,3"
+									FontSize="14"
+									FontWeight="SemiBold"
+									Foreground="{DynamicResource Brush.Text.Primary}"
+									Text="{Binding Title}"
+									Visibility="{Binding GroupHeaderVisibility}"/>
+
+								<!-- 二级可点击配置页节点 -->
+								<Button
+									Margin="2,1"
+									Padding="20,5,8,5"
+									Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+									CommandParameter="{Binding Key}"
+									Visibility="{Binding LeafItemVisibility}">
+									<Button.Style>
+										<Style BasedOn="{StaticResource CategoryNavItemButtonStyle}" TargetType="Button">
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding IsSelected}" Value="True">
+													<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+													<Setter Property="Foreground" Value="#FFFFFF"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</Button.Style>
+									<TextBlock
+										FontSize="12"
+										Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+										Text="{Binding Title}"
+										TextTrimming="CharacterEllipsis"/>
+								</Button>
+							</Grid>
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
+			</ScrollViewer>
+		</DockPanel>
+
+		<!-- 中间 1px 分隔线 -->
+		<Border Grid.Column="1" Background="{DynamicResource Brush.Border.Default}"/>
+
+		<!-- ==================== 右侧配置页面工作区 ==================== -->
+		<Grid Grid.Column="2" Margin="24,18,24,16">
+
+			<!-- 页面 1：常规 -> 目录树和列表 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageTreeAndListVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
-						<icons:IconView
-							FontSize="16"
-							Foreground="{DynamicResource Brush.Accent.Text}"
-							Icon="DarkTheme_Regular"/>
-						<TextBlock
-							Margin="8,0,0,0"
-							VerticalAlignment="Center"
-							FontSize="14"
-							FontWeight="SemiBold"
-							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="外观与表格显示"/>
-					</StackPanel>
-
 					<TextBlock
-						Margin="0,12,0,6"
+						FontSize="20"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="目录树和列表"/>
+					<TextBlock
+						Margin="0,4,0,12"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="主题模式"/>
-					<StackPanel Orientation="Horizontal">
-						<RadioButton
-							Content="深色主题"
-							GroupName="ThemeGroup"
-							IsChecked="{Binding IsThemeDark}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Content="浅色主题"
-							GroupName="ThemeGroup"
-							IsChecked="{Binding IsThemeLight}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Content="跟随系统"
-							GroupName="ThemeGroup"
-							IsChecked="{Binding IsThemeSystem}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-					</StackPanel>
+						Text="控制文件列表的隐藏/系统项目可见性，以及左侧目录树的路径追踪参考线。"
+						TextWrapping="Wrap"/>
 
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件与目录可见性"/>
+					<CheckBox
+						Content="显示隐藏的文件和文件夹 (.git、.vs、AppData 等 Hidden 项目)"
+						IsChecked="{Binding ShowHiddenItems}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
+						Content="显示受保护的操作系统文件 (同时含 Hidden + System 属性的系统目录)"
+						IsChecked="{Binding ShowProtectedSystemFiles}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树引导线"/>
+					<CheckBox
+						Content="在目录树中绘制当前激活路径 L 型追踪线"
+						IsChecked="{Binding ShowTreeActivePathLine}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<StackPanel
+						Margin="24,6,0,0"
+						IsEnabled="{Binding ShowTreeActivePathLine}"
+						Orientation="Horizontal">
+						<TextBlock
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="追踪线颜色:"/>
+						<Border
+							Width="22"
+							Height="22"
+							Margin="0,0,8,0"
+							Background="{Binding TreePathLinePreviewBrush}"
+							BorderBrush="{DynamicResource Brush.Border.Default}"
+							BorderThickness="1"
+							CornerRadius="2"/>
+						<TextBlock
+							Width="68"
+							VerticalAlignment="Center"
+							FontFamily="Consolas"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="{Binding TreeActivePathLineColorHex}"/>
+						<Button
+							Margin="4,0,6,0"
+							Command="{Binding PickTreePathLineColorCommand}"
+							Content="选择颜色..."
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+						<Button
+							Command="{Binding ResetTreePathLineColorCommand}"
+							Content="还原默认洋红"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</StackPanel>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 2：常规 -> 大小与排序 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageSizeAndSortVisibility}">
+				<StackPanel>
 					<TextBlock
-						Margin="0,12,0,6"
+						FontSize="20"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="大小与排序"/>
+					<TextBlock
+						Margin="0,4,0,12"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="文件列表偶数字号阶梯（主视图支持 Ctrl + 滚轮 / 双指捏合实时缩放）"/>
-					<StackPanel Orientation="Horizontal">
-						<RadioButton
-							Content="12 px"
-							GroupName="FontGroup"
-							IsChecked="{Binding IsFont12}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Content="14 px"
-							GroupName="FontGroup"
-							IsChecked="{Binding IsFont14}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Content="16 px"
-							GroupName="FontGroup"
-							IsChecked="{Binding IsFont16}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Content="18 px"
-							GroupName="FontGroup"
-							IsChecked="{Binding IsFont18}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Content="20 px"
-							GroupName="FontGroup"
-							IsChecked="{Binding IsFont20}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Margin="0"
-							Content="24 px"
-							GroupName="FontGroup"
-							IsChecked="{Binding IsFont24}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
+						Text="配置文件与文件夹大小的格式化单位、右侧数量级小方块及跨会话大小缓存策略（也可在“大小”列头直接右键切换）。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="大小列格式与图形"/>
+					<Grid HorizontalAlignment="Left">
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="8"/>
+							<RowDefinition Height="Auto"/>
+						</Grid.RowDefinitions>
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="240"/>
+						</Grid.ColumnDefinitions>
+
+						<TextBlock
+							Grid.Row="0"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="大小显示单位:"/>
+						<ComboBox
+							Grid.Row="0"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding SizeUnitOptions}"
+							SelectedValue="{Binding SelectedSizeUnitMode}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+
+						<TextBlock
+							Grid.Row="2"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="右侧大小图形可视化:"/>
+						<ComboBox
+							Grid.Row="2"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding SizeGraphicOptions}"
+							SelectedValue="{Binding SelectedSizeGraphicStyle}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+					</Grid>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件夹大小计算 (Shift+F5) 与缓存"/>
+					<CheckBox
+						Content="已计算的文件夹在大小左侧显示递归文件总数 [N]"
+						IsChecked="{Binding ShowFolderFileCount}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
+						Content="跨会话持久化缓存已计算的文件夹大小 (文件增删改时自动级联失效)"
+						IsChecked="{Binding CacheFolderSizes}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
+						Content="进入本地非网络目录时自动后台计算未缓存的文件夹大小"
+						IsChecked="{Binding AutoCalculateFolderSizes}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<StackPanel Margin="0,10,0,0" Orientation="Horizontal">
+						<Button
+							Command="{Binding ClearAllFolderSizeCacheCommand}"
+							Content="{Binding ClearFolderSizeCacheButtonLabel}"
+							IsEnabled="{Binding HasCachedFolderSizes}"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</StackPanel>
 				</StackPanel>
-			</Border>
+			</ScrollViewer>
 
-			<!-- 分区 2：浏览可见性与拖拽防护 -->
-			<Border Style="{StaticResource SettingsCardBorderStyle}">
+			<!-- 页面 3：常规 -> 文件操作与安全 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageFileOperationsVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
-						<icons:IconView
-							FontSize="16"
-							Foreground="{DynamicResource Brush.Accent.Text}"
-							Icon="Eye_Regular"/>
-						<TextBlock
-							Margin="8,0,0,0"
-							VerticalAlignment="Center"
-							FontSize="14"
-							FontWeight="SemiBold"
-							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="浏览可见性与安全防护"/>
-					</StackPanel>
-
-					<DockPanel Margin="0,12,0,0">
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding ShowHiddenItems}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Margin="0,0,16,0">
-							<TextBlock
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="显示隐藏的文件和文件夹"/>
-							<TextBlock
-								Margin="0,2,0,0"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="显示 .git、.vs、AppData 等常规 Hidden 属性项目"/>
-						</StackPanel>
-					</DockPanel>
-
-					<Border Margin="0,10" Style="{StaticResource Separator.Vertical}"/>
-
-					<DockPanel>
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding ShowProtectedSystemFiles}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Margin="0,0,16,0">
-							<TextBlock
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="显示受保护的操作系统文件"/>
-							<TextBlock
-								Margin="0,2,0,0"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="显示同时具备 Hidden + System 属性的系统级目录（如 $RECYCLE.BIN）"/>
-						</StackPanel>
-					</DockPanel>
-
-					<Border Margin="0,10" Style="{StaticResource Separator.Vertical}"/>
-
-					<DockPanel>
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding ConfirmDragDrop}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Margin="0,0,16,0">
-							<TextBlock
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="拖拽移动或复制文件前弹出二次确认"/>
-							<TextBlock
-								Margin="0,2,0,0"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="防止鼠标误松手或触屏滑动时意外把文件夹拖入相邻目录"/>
-						</StackPanel>
-					</DockPanel>
-				</StackPanel>
-			</Border>
-
-			<!-- 分区 3：终端集成 -->
-			<Border Margin="0" Style="{StaticResource SettingsCardBorderStyle}">
-				<StackPanel>
-					<StackPanel Orientation="Horizontal">
-						<icons:IconView
-							FontSize="16"
-							Foreground="{DynamicResource Brush.Accent.Text}"
-							Icon="WindowConsole_Regular"/>
-						<TextBlock
-							Margin="8,0,0,0"
-							VerticalAlignment="Center"
-							FontSize="14"
-							FontWeight="SemiBold"
-							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="默认终端程序"/>
-					</StackPanel>
-
 					<TextBlock
-						Margin="0,10,0,6"
+						FontSize="20"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="文件操作与安全"/>
+					<TextBlock
+						Margin="0,4,0,12"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="右键菜单点击“在此处打开终端”时默认拉起的终端宿主"/>
-					<StackPanel Orientation="Horizontal">
-						<RadioButton
-							Content="Windows Terminal (推荐)"
-							GroupName="TerminalGroup"
-							IsChecked="{Binding IsTerminalWindowsTerminal}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Content="PowerShell"
-							GroupName="TerminalGroup"
-							IsChecked="{Binding IsTerminalPowerShell}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-						<RadioButton
-							Margin="0"
-							Content="命令提示符 (CMD)"
-							GroupName="TerminalGroup"
-							IsChecked="{Binding IsTerminalCmd}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
-					</StackPanel>
+						Text="文件复制、移动与回收站删除底层调用 Windows 原生 IFileOperation 事务接口，支持 Ctrl+Z 撤销。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="鼠标与触屏拖拽防护"/>
+					<CheckBox
+						Content="通过鼠标或触屏拖拽移动/复制文件前弹出二次确认框"
+						IsChecked="{Binding ConfirmDragDrop}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
 				</StackPanel>
-			</Border>
-		</StackPanel>
+			</ScrollViewer>
 
-		<!-- ==================== 页签 2：文件名着色与导航树 ==================== -->
-		<StackPanel Visibility="{Binding ColorAndTreeTabVisibility}">
-			<!-- 卡片 1：规则驱动的文件名语义着色 -->
-			<Border Style="{StaticResource SettingsCardBorderStyle}">
+			<!-- 页面 4：常规 -> 终端与系统集成 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageTerminalVisibility}">
 				<StackPanel>
-					<DockPanel>
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding EnableColorFilters}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Orientation="Horizontal">
-							<icons:IconView
-								FontSize="16"
-								Foreground="{DynamicResource Brush.Accent.Text}"
-								Icon="Color_Regular"/>
-							<TextBlock
-								Margin="8,0,0,0"
-								VerticalAlignment="Center"
-								FontSize="14"
-								FontWeight="SemiBold"
-								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="文件名语义着色（仅名称列）"/>
-						</StackPanel>
-					</DockPanel>
 					<TextBlock
-						Margin="0,4,0,0"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="保持普通源码文件与日期/大小列克制留白，仅让关键目录结构与特殊类型一眼跳出"/>
-
-					<Border Margin="0,10" Style="{StaticResource Separator.Vertical}"/>
-
-					<!-- 细分规则 1：目录子结构态 -->
-					<DockPanel IsEnabled="{Binding EnableColorFilters}">
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding HighlightFolderStructure}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Margin="0,0,16,0">
-							<StackPanel Orientation="Horizontal">
-								<Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center" Fill="#76A9FA"/>
-								<Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="#9CA3AF"/>
-								<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="目录子结构态着色（空文件夹 / 无子目录叶文件夹）"/>
-							</StackPanel>
-							<TextBlock
-								Margin="0,2,0,0"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="后台微秒级探测：无子目录的叶子文件夹标为钴蓝，完全空文件夹标为灰粗体"/>
-						</StackPanel>
-					</DockPanel>
-
-					<Border Margin="0,10" Style="{StaticResource Separator.Vertical}"/>
-
-					<!-- 细分规则 2：文件扩展名分组 -->
-					<DockPanel IsEnabled="{Binding EnableColorFilters}">
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding HighlightByExtension}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Margin="0,0,16,0">
-							<StackPanel Orientation="Horizontal">
-								<Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center" Fill="#F08A9B"/>
-								<Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center" Fill="#C084FC"/>
-								<Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center" Fill="#F59E42"/>
-								<Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="#4ADE80"/>
-								<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="文件扩展名语义分组着色"/>
-							</StackPanel>
-							<TextBlock
-								Margin="0,2,0,0"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="区分脚本与程序 (.exe/.bat/.ps1)、动态库 (.dll)、压缩包、图片音视频及配置文档"/>
-						</StackPanel>
-					</DockPanel>
-
-					<Border Margin="0,10" Style="{StaticResource Separator.Vertical}"/>
-
-					<!-- 细分规则 3：特殊属性与 0 字节文件 -->
-					<DockPanel IsEnabled="{Binding EnableColorFilters}">
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding HighlightSpecialAttributes}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Margin="0,0,16,0">
-							<StackPanel Orientation="Horizontal">
-								<Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center" Fill="#E879F9"/>
-								<Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="#38BDF8"/>
-								<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="特殊属性与 0 字节空文件着色"/>
-							</StackPanel>
-							<TextBlock
-								Margin="0,2,0,0"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="标记符号链接 / Junction（品红）、0 字节空文件（天蓝）、加密及系统属性项目"/>
-						</StackPanel>
-					</DockPanel>
-
-					<Border Margin="0,10" Style="{StaticResource Separator.Vertical}"/>
-
-					<!-- 细分规则 4：近期修改时间阶梯 -->
-					<DockPanel IsEnabled="{Binding EnableColorFilters}">
-						<CheckBox
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							IsChecked="{Binding HighlightRecentModified}"
-							Style="{StaticResource SettingsToggleSwitchStyle}"/>
-						<StackPanel Margin="0,0,16,0">
-							<StackPanel Orientation="Horizontal">
-								<Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="#BEF264"/>
-								<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="近期修改时间高亮（30 分钟内 / 今日修改）"/>
-							</StackPanel>
-							<TextBlock
-								Margin="0,2,0,0"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="开启后自动将最近半小时与当天修改过的文件/目录标为新绿高亮"/>
-						</StackPanel>
-					</DockPanel>
-				</StackPanel>
-			</Border>
-
-			<!-- 卡片 2：左侧目录树激活路径追踪引导线 -->
-			<Border Margin="0" Style="{StaticResource SettingsCardBorderStyle}">
-				<StackPanel>
-					<StackPanel Orientation="Horizontal">
-						<icons:IconView
-							FontSize="16"
-							Foreground="{DynamicResource Brush.Accent.Text}"
-							Icon="BranchFork_Regular"/>
-						<TextBlock
-							Margin="8,0,0,0"
-							VerticalAlignment="Center"
-							FontSize="14"
-							FontWeight="SemiBold"
-							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="左侧目录树当前激活路径追踪线"/>
-					</StackPanel>
-
+						FontSize="20"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="终端与系统集成"/>
 					<TextBlock
-						Margin="0,8,0,8"
+						Margin="0,4,0,12"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="从根盘符沿展开的父级分支绘制 L 型折线直达当前打开目录，深层嵌套一目了然"/>
+						Text="配置右键菜单“在此处打开终端”默认拉起的命令行宿主程序。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="默认终端程序"/>
 					<StackPanel Orientation="Horizontal">
-						<RadioButton
-							GroupName="TreeLineGroup"
-							IsChecked="{Binding IsTreeLineMagenta}"
-							Style="{StaticResource SettingsSegmentRadioStyle}">
-							<StackPanel Orientation="Horizontal">
-								<Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center" Fill="#D946EF"/>
-								<TextBlock FontSize="12" Text="经典洋红 (推荐)"/>
-							</StackPanel>
-						</RadioButton>
-						<RadioButton
-							GroupName="TreeLineGroup"
-							IsChecked="{Binding IsTreeLineAccent}"
-							Style="{StaticResource SettingsSegmentRadioStyle}">
-							<StackPanel Orientation="Horizontal">
-								<Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center" Fill="#3B82F6"/>
-								<TextBlock FontSize="12" Text="主题蓝"/>
-							</StackPanel>
-						</RadioButton>
-						<RadioButton
-							Margin="0"
-							Content="关闭追踪线"
-							GroupName="TreeLineGroup"
-							IsChecked="{Binding IsTreeLineNone}"
-							Style="{StaticResource SettingsSegmentRadioStyle}"/>
+						<TextBlock
+							Width="140"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="首选终端宿主:"/>
+						<ComboBox
+							Width="240"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding TerminalOptions}"
+							SelectedValue="{Binding SelectedTerminal}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
 					</StackPanel>
 				</StackPanel>
-			</Border>
-		</StackPanel>
-	</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 5：颜色和风格 -> 主题与字体 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageThemeAndFontVisibility}">
+				<StackPanel>
+					<TextBlock
+						FontSize="20"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="主题与字体"/>
+					<TextBlock
+						Margin="0,4,0,12"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="配置界面深浅色外观与文件列表正偶数字号阶梯（主列表支持 Ctrl + 滚轮 / 双指捏合实时缩放）。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="界面主题与表格字号"/>
+					<Grid HorizontalAlignment="Left">
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="8"/>
+							<RowDefinition Height="Auto"/>
+						</Grid.RowDefinitions>
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="220"/>
+						</Grid.ColumnDefinitions>
+
+						<TextBlock
+							Grid.Row="0"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="色彩主题模式:"/>
+						<ComboBox
+							Grid.Row="0"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding ThemeOptions}"
+							SelectedValue="{Binding SelectedTheme}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+
+						<TextBlock
+							Grid.Row="2"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="文件列表字号 (偶数):"/>
+						<ComboBox
+							Grid.Row="2"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding FontSizeOptions}"
+							SelectedValue="{Binding SelectedFontSize}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+					</Grid>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 6：颜色和风格 -> 颜色过滤器（全高度自适应主工作台，对标 XYplorer 配置页） -->
+			<Grid Visibility="{Binding PageColorFiltersVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+				</Grid.RowDefinitions>
+
+				<!-- 1. 页面标题与简洁副标题 -->
+				<StackPanel Grid.Row="0">
+					<TextBlock
+						FontSize="20"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="颜色过滤器"/>
+					<TextBlock
+						Margin="0,4,0,10"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="按名称通配、正则、目录结构、大小、修改时间或属性，以有序规则自顶向下给文件和文件夹着色（第一条命中生效）。"
+						TextWrapping="Wrap"/>
+				</StackPanel>
+
+				<!-- 2. 顶部父子缩进复选框组（双列高密度排布） -->
+				<StackPanel Grid.Row="1" Margin="0,0,0,10">
+					<CheckBox
+						Content="启用颜色过滤器(_C)"
+						IsChecked="{Binding EnableColorFilters}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<Grid Margin="22,2,0,0" IsEnabled="{Binding EnableColorFilters}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="Auto"/>
+							<ColumnDefinition Width="24"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="Auto"/>
+						</Grid.RowDefinitions>
+
+						<CheckBox
+							Grid.Row="0"
+							Grid.Column="0"
+							Content="应用颜色过滤器到列表(_L)"
+							IsChecked="{Binding ApplyColorFilterToFileList}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<CheckBox
+							Grid.Row="1"
+							Grid.Column="0"
+							Content="应用颜色过滤器到目录树(_T)"
+							IsChecked="{Binding ApplyColorFilterToFolderTree}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<CheckBox
+							Grid.Row="2"
+							Grid.Column="0"
+							Content="绘制与列一样宽的背景颜色(_O)"
+							IsChecked="{Binding ColorFilterFullColumnBackground}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+						<CheckBox
+							Grid.Row="0"
+							Grid.Column="2"
+							Content="仅将文本颜色应用于“名称”列(_A)"
+							IsChecked="{Binding ColorFilterNameColumnOnly}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<CheckBox
+							Grid.Row="1"
+							Grid.Column="2"
+							Content="绘制背景颜色为圆角矩形(_R)"
+							IsChecked="{Binding ColorFilterRoundedBackground}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<CheckBox
+							Grid.Row="2"
+							Grid.Column="2"
+							Content="自动保护深浅色无背景文本对比度(_E)"
+							IsChecked="{Binding ColorFilterAutoEnsureContrast}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+					</Grid>
+				</StackPanel>
+
+				<!-- 3. 中央自着色有序规则列表 + 右侧工具按钮栏 -->
+				<Grid Grid.Row="2" IsEnabled="{Binding EnableColorFilters}">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*"/>
+						<ColumnDefinition Width="12"/>
+						<ColumnDefinition Width="148"/>
+					</Grid.ColumnDefinitions>
+
+					<!-- 规则列表框（每行按该规则自身的前景色 + 背景胶囊 + 粗体实时渲染，双击直接编辑） -->
+					<ListBox
+						x:Name="RulesListBox"
+						Grid.Column="0"
+						ItemsSource="{Binding ColorRules}"
+						MouseDoubleClick="RulesListBox_MouseDoubleClick"
+						SelectedItem="{Binding SelectedColorRule}"
+						Style="{StaticResource DesktopListBoxStyle}">
+						<ListBox.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:ColorFilterRuleItemViewModel}">
+								<DockPanel Margin="0,1">
+									<CheckBox
+										Margin="0,0,8,0"
+										VerticalAlignment="Center"
+										DockPanel.Dock="Left"
+										IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+										Style="{StaticResource DesktopCheckBoxStyle}"/>
+									<Border
+										Padding="{Binding PreviewPillPadding}"
+										HorizontalAlignment="{Binding PreviewHorizontalAlignment}"
+										VerticalAlignment="Center"
+										Background="{Binding PreviewBackBrush}"
+										CornerRadius="{Binding PreviewCornerRadius}">
+										<TextBlock
+											FontFamily="Consolas, Microsoft YaHei UI"
+											FontSize="12"
+											FontWeight="{Binding PreviewFontWeight}"
+											Foreground="{Binding PreviewForeBrush}"
+											Text="{Binding Expression}"
+											TextTrimming="CharacterEllipsis"/>
+									</Border>
+								</DockPanel>
+							</DataTemplate>
+						</ListBox.ItemTemplate>
+					</ListBox>
+
+					<!-- 右侧操作与快速颜色编辑列 -->
+					<Grid Grid.Column="2">
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="*" MinHeight="10"/>
+							<RowDefinition Height="Auto"/>
+						</Grid.RowDefinitions>
+
+						<!-- 顶部：新建 / 编辑 / 删除 / 上移 / 下移 -->
+						<StackPanel Grid.Row="0">
+							<Button
+								Margin="0,0,0,4"
+								Command="{Binding AddRuleCommand}"
+								Content="新建(_N)"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Margin="0,0,0,4"
+								Command="{Binding EditRuleCommand}"
+								Content="编辑(_E)"
+								IsEnabled="{Binding HasSelectedRule}"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Margin="0,0,0,10"
+								Command="{Binding DeleteRuleCommand}"
+								Content="删除(_D)"
+								IsEnabled="{Binding HasSelectedRule}"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Margin="0,0,0,4"
+								Command="{Binding MoveRuleUpCommand}"
+								Content="上移(_U)"
+								IsEnabled="{Binding CanMoveRuleUp}"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Command="{Binding MoveRuleDownCommand}"
+								Content="下移(_W)"
+								IsEnabled="{Binding CanMoveRuleDown}"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+						</StackPanel>
+
+						<!-- 底部：定义文本色/背景色/粗体与恢复默认 -->
+						<StackPanel Grid.Row="2">
+							<TextBlock
+								Margin="0,0,0,5"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="定义颜色："/>
+
+							<Grid Margin="0,0,0,4" IsEnabled="{Binding HasSelectedRule}">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="*"/>
+									<ColumnDefinition Width="5"/>
+									<ColumnDefinition Width="52"/>
+								</Grid.ColumnDefinitions>
+								<Button
+									Grid.Column="0"
+									Command="{Binding PickSelectedRuleTextColorCommand}"
+									Content="文本(_X)..."
+									MinWidth="0"
+									Padding="6,0"
+									Style="{StaticResource DesktopToolButtonStyle}"/>
+								<Button
+									Grid.Column="2"
+									Command="{Binding ClearSelectedRuleTextColorCommand}"
+									Content="清除"
+									IsEnabled="{Binding SelectedRuleHasTextColor}"
+									MinWidth="0"
+									Padding="4,0"
+									Style="{StaticResource DesktopToolButtonStyle}"/>
+							</Grid>
+
+							<Grid Margin="0,0,0,5" IsEnabled="{Binding HasSelectedRule}">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="*"/>
+									<ColumnDefinition Width="5"/>
+									<ColumnDefinition Width="52"/>
+								</Grid.ColumnDefinitions>
+								<Button
+									Grid.Column="0"
+									Command="{Binding PickSelectedRuleBackColorCommand}"
+									Content="背景(_K)..."
+									MinWidth="0"
+									Padding="6,0"
+									Style="{StaticResource DesktopToolButtonStyle}"/>
+								<Button
+									Grid.Column="2"
+									Command="{Binding ClearSelectedRuleBackColorCommand}"
+									Content="清除"
+									IsEnabled="{Binding SelectedRuleHasBackColor}"
+									MinWidth="0"
+									Padding="4,0"
+									Style="{StaticResource DesktopToolButtonStyle}"/>
+							</Grid>
+
+							<CheckBox
+								Margin="0,2,0,8"
+								Content="粗体文本(_B)"
+								IsChecked="{Binding SelectedRuleIsBold}"
+								IsEnabled="{Binding HasSelectedRule}"
+								Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+							<Button
+								Command="{Binding ResetDefaultRulesCommand}"
+								Content="恢复默认规则"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+						</StackPanel>
+					</Grid>
+				</Grid>
+			</Grid>
+
+		</Grid>
+	</Grid>
 
 </UserControl>

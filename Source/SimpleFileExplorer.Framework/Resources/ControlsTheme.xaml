@@ -499,4 +499,384 @@
 		</Style.Triggers>
 	</Style>
 
+	<!-- 3. 高密度桌面原生方框 CheckBox 样式（淘汰浮夸手机胶囊开关，支持父子缩进排版） -->
+	<Style x:Key="DesktopCheckBoxStyle" TargetType="{x:Type CheckBox}">
+		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="FontSize" Value="12"/>
+		<Setter Property="Margin" Value="0,3"/>
+		<Setter Property="VerticalContentAlignment" Value="Center"/>
+		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type CheckBox}">
+					<Grid Background="Transparent" SnapsToDevicePixels="True">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="16"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+						<Border
+							x:Name="CheckBoxBorder"
+							Grid.Column="0"
+							Width="16"
+							Height="16"
+							VerticalAlignment="Center"
+							Background="{DynamicResource Brush.Surface.Input}"
+							BorderBrush="{DynamicResource Brush.Border.Strong}"
+							BorderThickness="1"
+							CornerRadius="2">
+							<Path
+								x:Name="CheckMark"
+								Width="10"
+								Height="8"
+								HorizontalAlignment="Center"
+								VerticalAlignment="Center"
+								Data="M 1 4 L 4 7 L 9 1"
+								Stroke="#FFFFFF"
+								StrokeEndLineCap="Round"
+								StrokeLineJoin="Round"
+								StrokeStartLineCap="Round"
+								StrokeThickness="1.6"
+								Visibility="Collapsed"/>
+						</Border>
+						<ContentPresenter
+							x:Name="ContentHost"
+							Grid.Column="1"
+							Margin="8,0,0,0"
+							VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+							RecognizesAccessKey="True"
+							SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+					</Grid>
+					<ControlTemplate.Triggers>
+						<Trigger Property="Content" Value="{x:Null}">
+							<Setter TargetName="ContentHost" Property="Visibility" Value="Collapsed"/>
+						</Trigger>
+						<Trigger Property="IsMouseOver" Value="True">
+							<Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+						</Trigger>
+						<Trigger Property="IsChecked" Value="True">
+							<Setter TargetName="CheckBoxBorder" Property="Background" Value="{DynamicResource Brush.Accent}"/>
+							<Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+							<Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+						</Trigger>
+						<Trigger Property="IsEnabled" Value="False">
+							<Setter Property="Opacity" Value="0.45"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
+	<!-- 4. 紧凑桌面单行 TextBox 样式（显式绑定深浅色 CaretBrush 防深色底黑光标隐身） -->
+	<Style x:Key="DesktopTextBoxStyle" TargetType="{x:Type TextBox}">
+		<Setter Property="Height" Value="26"/>
+		<Setter Property="Padding" Value="6,2"/>
+		<Setter Property="FontSize" Value="12"/>
+		<Setter Property="VerticalContentAlignment" Value="Center"/>
+		<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="CaretBrush" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="SelectionBrush" Value="{DynamicResource Brush.Accent}"/>
+		<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+		<Setter Property="BorderThickness" Value="1"/>
+		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type TextBox}">
+					<Border
+						x:Name="Bd"
+						Background="{TemplateBinding Background}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						BorderThickness="{TemplateBinding BorderThickness}"
+						CornerRadius="3"
+						SnapsToDevicePixels="True">
+						<ScrollViewer
+							x:Name="PART_ContentHost"
+							Margin="0"
+							Focusable="False"
+							HorizontalScrollBarVisibility="Hidden"
+							VerticalScrollBarVisibility="Hidden"/>
+					</Border>
+					<ControlTemplate.Triggers>
+						<Trigger Property="IsMouseOver" Value="True">
+							<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
+						</Trigger>
+						<Trigger Property="IsKeyboardFocused" Value="True">
+							<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+						</Trigger>
+						<Trigger Property="IsEnabled" Value="False">
+							<Setter Property="Opacity" Value="0.45"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
+	<!-- 5. 紧凑桌面工具按钮（用于规则列表右侧 新建/编辑/删除/上移/下移/选色） -->
+	<Style x:Key="DesktopToolButtonStyle" TargetType="{x:Type Button}">
+		<Setter Property="MinWidth" Value="72"/>
+		<Setter Property="Height" Value="26"/>
+		<Setter Property="Padding" Value="10,0"/>
+		<Setter Property="FontSize" Value="12"/>
+		<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+		<Setter Property="BorderThickness" Value="1"/>
+		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type Button}">
+					<Border
+						x:Name="PART_Border"
+						Padding="{TemplateBinding Padding}"
+						Background="{TemplateBinding Background}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						BorderThickness="{TemplateBinding BorderThickness}"
+						CornerRadius="3"
+						SnapsToDevicePixels="True">
+						<ContentPresenter
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							RecognizesAccessKey="True"/>
+					</Border>
+					<ControlTemplate.Triggers>
+						<Trigger Property="IsMouseOver" Value="True">
+							<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							<Setter TargetName="PART_Border" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
+						</Trigger>
+						<Trigger Property="IsPressed" Value="True">
+							<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+						</Trigger>
+						<Trigger Property="IsEnabled" Value="False">
+							<Setter Property="Opacity" Value="0.4"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
+	<!-- 6. 紧凑桌面深浅色 ComboBox 与 ComboBoxItem 样式（彻底替代 Aero2 浅白下拉框） -->
+	<Style x:Key="DesktopComboBoxItemStyle" TargetType="{x:Type ComboBoxItem}">
+		<Setter Property="Padding" Value="8,5"/>
+		<Setter Property="FontSize" Value="12"/>
+		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="Background" Value="Transparent"/>
+		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type ComboBoxItem}">
+					<Border
+						x:Name="ItemBd"
+						Padding="{TemplateBinding Padding}"
+						Background="{TemplateBinding Background}"
+						CornerRadius="3"
+						SnapsToDevicePixels="True">
+						<ContentPresenter VerticalAlignment="Center"/>
+					</Border>
+					<ControlTemplate.Triggers>
+						<Trigger Property="IsHighlighted" Value="True">
+							<Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+						</Trigger>
+						<Trigger Property="IsSelected" Value="True">
+							<Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Row.Selected}"/>
+						</Trigger>
+						<Trigger Property="IsEnabled" Value="False">
+							<Setter Property="Opacity" Value="0.45"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
+	<Style x:Key="DesktopComboBoxStyle" TargetType="{x:Type ComboBox}">
+		<Setter Property="Height" Value="26"/>
+		<Setter Property="Padding" Value="8,0,26,0"/>
+		<Setter Property="FontSize" Value="12"/>
+		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+		<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+		<Setter Property="BorderThickness" Value="1"/>
+		<Setter Property="ItemContainerStyle" Value="{StaticResource DesktopComboBoxItemStyle}"/>
+		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="ScrollViewer.PanningMode" Value="VerticalOnly"/>
+		<Setter Property="Stylus.IsFlicksEnabled" Value="False"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type ComboBox}">
+					<Grid SnapsToDevicePixels="True">
+						<ToggleButton
+							x:Name="ToggleButton"
+							ClickMode="Press"
+							Focusable="False"
+							IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+							<ToggleButton.Template>
+								<ControlTemplate TargetType="{x:Type ToggleButton}">
+									<Border
+										x:Name="Bd"
+										Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+										BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+										BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+										CornerRadius="3">
+										<Path
+											Margin="0,0,9,0"
+											HorizontalAlignment="Right"
+											VerticalAlignment="Center"
+											Data="M 0 0 L 4 4 L 8 0"
+											Stroke="{DynamicResource Brush.Text.Secondary}"
+											StrokeEndLineCap="Round"
+											StrokeLineJoin="Round"
+											StrokeStartLineCap="Round"
+											StrokeThickness="1.4"/>
+									</Border>
+									<ControlTemplate.Triggers>
+										<Trigger Property="IsMouseOver" Value="True">
+											<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
+										</Trigger>
+										<Trigger Property="IsChecked" Value="True">
+											<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+										</Trigger>
+									</ControlTemplate.Triggers>
+								</ControlTemplate>
+							</ToggleButton.Template>
+						</ToggleButton>
+
+						<ContentPresenter
+							x:Name="ContentSite"
+							Margin="8,0,26,0"
+							HorizontalAlignment="Left"
+							VerticalAlignment="Center"
+							Content="{TemplateBinding SelectionBoxItem}"
+							ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+							ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+							ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+							IsHitTestVisible="False"/>
+
+						<Popup
+							x:Name="Popup"
+							AllowsTransparency="True"
+							Focusable="False"
+							IsOpen="{TemplateBinding IsDropDownOpen}"
+							Placement="Bottom"
+							PopupAnimation="Fade">
+							<Border
+								MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+								MaxHeight="{TemplateBinding MaxDropDownHeight}"
+								Margin="0,2,6,6"
+								Padding="3"
+								Background="{DynamicResource Brush.Surface.Popup}"
+								BorderBrush="{DynamicResource Brush.Border.Default}"
+								BorderThickness="1"
+								CornerRadius="4"
+								SnapsToDevicePixels="True">
+								<Border.Effect>
+									<DropShadowEffect
+										BlurRadius="8"
+										Direction="270"
+										Opacity="0.22"
+										ShadowDepth="2"
+										Color="#000000"/>
+								</Border.Effect>
+								<ScrollViewer
+									CanContentScroll="True"
+									HorizontalScrollBarVisibility="Disabled"
+									PanningMode="VerticalOnly"
+									Stylus.IsFlicksEnabled="False"
+									VerticalScrollBarVisibility="Auto">
+									<StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+								</ScrollViewer>
+							</Border>
+						</Popup>
+					</Grid>
+					<ControlTemplate.Triggers>
+						<Trigger Property="IsEnabled" Value="False">
+							<Setter Property="Opacity" Value="0.45"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
+	<!-- 7. 桌面标准线框 ListBox 与紧凑 ListBoxItem 样式（适配 Surface 触屏滚动） -->
+	<Style x:Key="DesktopListBoxItemStyle" TargetType="{x:Type ListBoxItem}">
+		<Setter Property="Padding" Value="6,3"/>
+		<Setter Property="FontSize" Value="12"/>
+		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="Background" Value="Transparent"/>
+		<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type ListBoxItem}">
+					<Border
+						x:Name="ItemBd"
+						Padding="{TemplateBinding Padding}"
+						Background="{TemplateBinding Background}"
+						BorderBrush="Transparent"
+						BorderThickness="1"
+						CornerRadius="2"
+						SnapsToDevicePixels="True">
+						<ContentPresenter
+							HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+							VerticalAlignment="Center"/>
+					</Border>
+					<ControlTemplate.Triggers>
+						<Trigger Property="IsMouseOver" Value="True">
+							<Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+						</Trigger>
+						<Trigger Property="IsSelected" Value="True">
+							<Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Row.Selected.Inactive}"/>
+							<Setter TargetName="ItemBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
+	<Style x:Key="DesktopListBoxStyle" TargetType="{x:Type ListBox}">
+		<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+		<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+		<Setter Property="BorderThickness" Value="1"/>
+		<Setter Property="Padding" Value="2"/>
+		<Setter Property="ItemContainerStyle" Value="{StaticResource DesktopListBoxItemStyle}"/>
+		<Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+		<Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+		<Setter Property="ScrollViewer.PanningMode" Value="VerticalOnly"/>
+		<Setter Property="Stylus.IsFlicksEnabled" Value="False"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type ListBox}">
+					<Border
+						Padding="{TemplateBinding Padding}"
+						Background="{TemplateBinding Background}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						BorderThickness="{TemplateBinding BorderThickness}"
+						CornerRadius="3"
+						SnapsToDevicePixels="True">
+						<ScrollViewer
+							Focusable="False"
+							HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+							PanningMode="VerticalOnly"
+							Stylus.IsFlicksEnabled="False"
+							VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+							<ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+						</ScrollViewer>
+					</Border>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
 </ResourceDictionary>

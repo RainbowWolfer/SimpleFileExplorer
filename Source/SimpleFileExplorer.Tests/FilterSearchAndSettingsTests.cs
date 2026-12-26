@@ -173,14 +173,16 @@ public sealed class FilterSearchAndSettingsTests {
 	}
 
 	[Fact]
-	public void SettingsDialogViewModel_MapsOptionsAndProducesResultOnConfirm() {
+	public void SettingsDialogViewModel_MapsOptionsSupportsLiveApplyAndProducesResultOnConfirm() {
+		SettingsDialogResult? liveApplied = null;
 		SettingsDialogParameter param = new(
 			Theme: AppTheme.Dark,
 			ListFontSize: 14,
 			ShowHiddenItems: false,
 			ShowProtectedSystemFiles: false,
 			ConfirmDragDrop: true,
-			DefaultTerminal: TerminalKind.WindowsTerminal
+			DefaultTerminal: TerminalKind.WindowsTerminal,
+			ApplyCallback: snap => liveApplied = snap
 		);
 
 		SettingsDialogViewModel dialogVm = new();
@@ -188,19 +190,29 @@ public sealed class FilterSearchAndSettingsTests {
 		((DevExpress.Mvvm.ISupportParentViewModel)dialogVm).ParentViewModel = new object();
 		((DevExpress.Mvvm.ISupportParameter)dialogVm).Parameter = param;
 
-		Assert.True(dialogVm.IsThemeDark);
-		Assert.True(dialogVm.IsFont14);
-		Assert.True(dialogVm.IsTerminalWindowsTerminal);
+		Assert.Equal(AppTheme.Dark, dialogVm.SelectedTheme);
+		Assert.Equal(14, dialogVm.SelectedFontSize);
+		Assert.Equal(TerminalKind.WindowsTerminal, dialogVm.SelectedTerminal);
 
-		dialogVm.IsThemeLight = true;
-		dialogVm.IsFont18 = true;
+		dialogVm.SelectedTheme = AppTheme.Light;
+		dialogVm.SelectedFontSize = 18;
 		dialogVm.ShowHiddenItems = true;
 		dialogVm.ConfirmDragDrop = false;
-		dialogVm.IsTerminalPowerShell = true;
+		dialogVm.SelectedTerminal = TerminalKind.PowerShell;
 
+		// 点击“应用”不关闭窗口（CloseWindow == false），但立即触发实时回调
+		DialogCommandResult applyResult = new();
+		dialogVm.ApplyCommand.Execute(applyResult);
+		Assert.False(applyResult.CloseWindow);
+		Assert.Null(applyResult.DialogResultFlag);
+		Assert.NotNull(liveApplied);
+		Assert.Equal(AppTheme.Light, liveApplied!.Theme);
+
+		// 点击“确定”关闭窗口并写入最终 Result
 		DialogCommandResult cmdResult = new();
 		dialogVm.ConfirmCommand.Execute(cmdResult);
 
+		Assert.True(cmdResult.CloseWindow);
 		Assert.True(cmdResult.DialogResultFlag);
 		Assert.NotNull(param.Result);
 		Assert.Equal(AppTheme.Light, param.Result!.Theme);

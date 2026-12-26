@@ -3,6 +3,7 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Interfaces;
 using System;
+using System.Collections.Generic;
 
 namespace SimpleFileExplorer.Framework.Services;
 
@@ -21,6 +22,7 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 	static AppSettingsService() {
 		Instance = new AppSettingsService();
 		Instance.LoadSettings();
+		Instance.EnsureInitializedDefaults();
 	}
 
 	private AppSettingsService() {
@@ -28,7 +30,26 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 
 	public override string FilePath => FolderConfig.AppSettingsFilePath;
 
-	public override AppSettingsModel GetDefaultModel() => new();
+	public override AppSettingsModel GetDefaultModel() => AppSettingsModel.CreateWithDefaults();
+
+	public override void LoadSettings() {
+		base.LoadSettings();
+		EnsureInitializedDefaults();
+	}
+
+	private void EnsureInitializedDefaults() {
+		AppSettingsModel m = Model;
+		if (!m.ColorFilterRulesInitialized && m.ColorFilterRules.Count == 0) {
+			m.ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules();
+			m.ColorFilterRulesInitialized = true;
+		} else if (m.ColorFilterRules.Count > 0) {
+			m.ColorFilterRulesInitialized = true;
+		}
+
+		if (string.IsNullOrWhiteSpace(m.TreeActivePathLineColorHex)) {
+			m.TreeActivePathLineColorHex = "#D946EF";
+		}
+	}
 
 	public void SaveAndNotify() {
 		SaveSettings();
@@ -59,15 +80,43 @@ public class AppSettingsModel {
 
 	public bool ShowFolderFileCount { get; set; } = true;
 
+	// ==================== 颜色过滤器与目录树路径追踪线配置 ====================
+
 	public bool EnableColorFilters { get; set; } = true;
 
-	public bool HighlightFolderStructure { get; set; } = true;
+	public bool ApplyColorFilterToFileList { get; set; } = true;
 
-	public bool HighlightSpecialAttributes { get; set; } = true;
+	public bool ApplyColorFilterToFolderTree { get; set; } = true;
 
-	public bool HighlightByExtension { get; set; } = true;
+	public bool ColorFilterNameColumnOnly { get; set; } = true;
 
-	public bool HighlightRecentModified { get; set; } = false;
+	public bool ColorFilterRoundedBackground { get; set; } = true;
 
-	public TreePathLineStyle TreeActivePathLine { get; set; } = TreePathLineStyle.Magenta;
+	public bool ColorFilterFullColumnBackground { get; set; } = false;
+
+	public bool ColorFilterAutoEnsureContrast { get; set; } = true;
+
+	public bool ColorFilterRulesInitialized { get; set; } = false;
+
+	/// <summary>注意保持空集合属性初始化器，防止 System.Text.Json 反序列化向非空默认列表重复追加元素。</summary>
+	public List<ColorFilterRuleModel> ColorFilterRules { get; set; } = [];
+
+	public bool ShowTreeActivePathLine { get; set; } = true;
+
+	public string TreeActivePathLineColorHex { get; set; } = "#D946EF";
+
+	// ==================== 配置中心窗口记忆状态 ====================
+
+	public string LastSettingsCategoryKey { get; set; } = "ColorFilters";
+
+	public double SettingsWindowWidth { get; set; } = 900.0;
+
+	public double SettingsWindowHeight { get; set; } = 640.0;
+
+	public static AppSettingsModel CreateWithDefaults() {
+		return new AppSettingsModel {
+			ColorFilterRulesInitialized = true,
+			ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules(),
+		};
+	}
 }
