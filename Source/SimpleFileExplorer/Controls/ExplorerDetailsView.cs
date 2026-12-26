@@ -574,19 +574,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						dc.DrawRectangle(brushes.RowAlternate, null, rowBgRect);
 					}
 
-					// 若未勾选“仅名称列”且勾选“铺满列宽背景”，整行绘制过滤器底色
-					if (rowColorStyle.BackgroundBrush is SolidColorBrush fullRowBg
-						&& settings.ColorFilterFullColumnBackground
-						&& !settings.ColorFilterNameColumnOnly
-						&& !isDropRow) {
-						Rect fullSpanPill = new(-horizontalOffset + 2.0, rowY + 1.5, Math.Max(8.0, (layout?.TotalVisibleWidth ?? fullRect.Width) - 4.0), Math.Max(6.0, rh - 3.0));
-						if (settings.ColorFilterRoundedBackground) {
-							dc.DrawRoundedRectangle(fullRowBg, null, fullSpanPill, 3.5, 3.5);
-						} else {
-							dc.DrawRectangle(fullRowBg, null, fullSpanPill);
-						}
-					}
-
 					if (isDropRow) {
 						Rect dropOutline = new(1.0, rowY + 1.0, Math.Max(1.0, fullRect.Width - 2.0), Math.Max(1.0, rh - 2.0));
 						dc.DrawRoundedRectangle(null, brushes.DropTargetPen, dropOutline, 3.0, 3.0);
@@ -650,9 +637,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		double metaFontSize,
 		double pixelsPerDip
 	) {
-		Brush secondaryColBrush = (!settings.ColorFilterNameColumnOnly && rowColorStyle.ForegroundBrush is not null)
-			? rowColorStyle.ForegroundBrush
-			: brushes.TextSecondary;
+		Brush secondaryColBrush = brushes.TextSecondary;
 
 		switch (col.Kind) {
 			case DetailsColumnKind.RowNumber: {
@@ -713,21 +698,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 					double textY = cellRect.Y + ((cellRect.Height - ft.Height) * 0.5);
 
-					if (rowColorStyle.BackgroundBrush is SolidColorBrush bgBrush
-						&& (!settings.ColorFilterFullColumnBackground || settings.ColorFilterNameColumnOnly)) {
-						Rect pillRect;
-						if (settings.ColorFilterFullColumnBackground) {
-							pillRect = new Rect(textLeft - 5.0, cellRect.Y + 2.0, Math.Max(8.0, availWidth + 8.0), Math.Max(8.0, cellRect.Height - 4.0));
-						} else {
-							double actualW = Math.Min(availWidth, ft.WidthIncludingTrailingWhitespace);
-							pillRect = new Rect(textLeft - 5.0, textY - 1.0, Math.Max(8.0, actualW + 10.0), ft.Height + 2.0);
-						}
-
-						if (settings.ColorFilterRoundedBackground) {
-							dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
-						} else {
-							dc.DrawRectangle(bgBrush, null, pillRect);
-						}
+					if (rowColorStyle.BackgroundBrush is SolidColorBrush bgBrush) {
+						double actualW = Math.Min(availWidth, ft.WidthIncludingTrailingWhitespace);
+						Rect pillRect = new(textLeft - 5.0, textY - 1.0, Math.Max(8.0, actualW + 10.0), ft.Height + 2.0);
+						dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
 					}
 
 					dc.DrawText(ft, new Point(textLeft, textY));

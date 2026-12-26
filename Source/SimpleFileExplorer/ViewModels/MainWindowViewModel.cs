@@ -2626,10 +2626,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.EnableColorFilters = updated.EnableColorFilters;
 		model.ApplyColorFilterToFileList = updated.ApplyColorFilterToFileList;
 		model.ApplyColorFilterToFolderTree = updated.ApplyColorFilterToFolderTree;
-		model.ColorFilterNameColumnOnly = updated.ColorFilterNameColumnOnly;
-		model.ColorFilterRoundedBackground = updated.ColorFilterRoundedBackground;
-		model.ColorFilterFullColumnBackground = updated.ColorFilterFullColumnBackground;
-		model.ColorFilterAutoEnsureContrast = updated.ColorFilterAutoEnsureContrast;
 		if (updated.ColorFilterRules is not null) {
 			model.ColorFilterRules = new List<ColorFilterRuleModel>(updated.ColorFilterRules.Count);
 			foreach (ColorFilterRuleModel r in updated.ColorFilterRules) {
@@ -2850,10 +2846,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			EnableColorFilters: cur.EnableColorFilters,
 			ApplyColorFilterToFileList: cur.ApplyColorFilterToFileList,
 			ApplyColorFilterToFolderTree: cur.ApplyColorFilterToFolderTree,
-			ColorFilterNameColumnOnly: cur.ColorFilterNameColumnOnly,
-			ColorFilterRoundedBackground: cur.ColorFilterRoundedBackground,
-			ColorFilterFullColumnBackground: cur.ColorFilterFullColumnBackground,
-			ColorFilterAutoEnsureContrast: cur.ColorFilterAutoEnsureContrast,
 			ColorFilterRules: clonedRules,
 			ShowTreeActivePathLine: cur.ShowTreeActivePathLine,
 			TreeActivePathLineColorHex: cur.TreeActivePathLineColorHex,

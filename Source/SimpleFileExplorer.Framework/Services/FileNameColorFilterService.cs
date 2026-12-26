@@ -121,8 +121,8 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 
 			SolidColorBrush? fgBrush = null;
 			if (rule.HasTextColor) {
-				// 当该规则没有自带背景色胶囊且开启“深浅色对比度自动保护”时，自动避免文字在浅白/极暗底板上隐身
-				Color effectiveFg = (!rule.HasBackColor && settings.ColorFilterAutoEnsureContrast)
+				// 无自带背景胶囊时，自动保护深浅色主题底板下的文本对比度，防止文字隐身
+				Color effectiveFg = !rule.HasBackColor
 					? ColorHexHelper.EnsureReadableOnThemeSurface(rule.RawTextColor, isDarkSurface)
 					: rule.RawTextColor;
 				fgBrush = GetFrozenBrush(effectiveFg);

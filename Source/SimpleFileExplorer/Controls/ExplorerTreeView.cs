@@ -287,7 +287,6 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		// 3. 绘制可见行的箭头、语义图标与节点标题文本（可选应用颜色过滤器）
 		bool isDark = ThemeManager.Instance.IsDark;
 		bool applyTreeColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFolderTree;
-		bool roundedPill = settings.ColorFilterRoundedBackground;
 		DateTime nowLocal = DateTime.Now;
 
 		for (int i = firstIndex; i <= lastIndex; i++) {
@@ -377,15 +376,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 				double textY = y + ((RowHeight - ft.Height) * 0.5);
 				if (filterStyle.BackgroundBrush is SolidColorBrush bgBrush) {
-					double pillW = settings.ColorFilterFullColumnBackground
-						? availTextWidth
-						: Math.Min(availTextWidth, ft.WidthIncludingTrailingWhitespace + 10.0);
+					double pillW = Math.Min(availTextWidth, ft.WidthIncludingTrailingWhitespace + 10.0);
 					Rect pillRect = new(x - 5.0, textY - 1.0, Math.Max(8.0, pillW), ft.Height + 2.0);
-					if (roundedPill) {
-						dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
-					} else {
-						dc.DrawRectangle(bgBrush, null, pillRect);
-					}
+					dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
 				}
 
 				dc.DrawText(ft, new Point(x, textY));

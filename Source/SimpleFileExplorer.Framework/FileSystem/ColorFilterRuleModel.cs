@@ -11,6 +11,8 @@ namespace SimpleFileExplorer.Framework.FileSystem;
 public sealed class ColorFilterRuleModel {
 	public bool IsEnabled { get; set; } = true;
 
+	public string Name { get; set; } = string.Empty;
+
 	public string Expression { get; set; } = string.Empty;
 
 	public string? TextColorHex { get; set; }
@@ -19,140 +21,174 @@ public sealed class ColorFilterRuleModel {
 
 	public bool IsBold { get; set; }
 
+	/// <summary>
+	/// 将旧版写在表达式末尾的 <c>// 备注</c> 提取至独立的 <see cref="Name"/> 字段，保持表达式纯净。
+	/// </summary>
+	public void NormalizeInPlace() {
+		string pureCode = ColorFilterExpressionCompiler.StripTrailingComment(Expression, out string? comment).Trim();
+		if (!string.IsNullOrWhiteSpace(comment) && string.IsNullOrWhiteSpace(Name)) {
+			Name = comment.Trim();
+		} else if (!string.IsNullOrWhiteSpace(Name)) {
+			Name = Name.Trim();
+		}
+		Expression = pureCode;
+	}
+
 	public ColorFilterRuleModel Clone() {
-		return new ColorFilterRuleModel {
+		ColorFilterRuleModel copy = new() {
 			IsEnabled = IsEnabled,
+			Name = Name,
 			Expression = Expression,
 			TextColorHex = TextColorHex,
 			BackColorHex = BackColorHex,
 			IsBold = IsBold,
 		};
+		copy.NormalizeInPlace();
+		return copy;
 	}
 
 	public static List<ColorFilterRuleModel> CreateDefaultRules() {
 		return [
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "pathlen:>=260 // 超长路径 (>= 260 字符)",
+				Name = "超长路径 (>= 260 字符)",
+				Expression = "pathlen:>=260",
 				TextColorHex = "#FFFFFF",
 				BackColorHex = "#D94235",
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "attr:reparse // 符号链接与目录联接 (Junction / Symlink)",
+				Name = "符号链接与目录联接",
+				Expression = "attr:reparse",
 				TextColorHex = "#D946EF",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "attr:system // 系统属性项目",
+				Name = "系统属性项目",
+				Expression = "attr:system",
 				TextColorHex = "#EF4444",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "attr:encrypted // EFS 加密项目",
+				Name = "EFS 加密项目",
+				Expression = "attr:encrypted",
 				TextColorHex = "#22C55E",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "attr:compressed // NTFS 压缩项目",
+				Name = "NTFS 压缩项目",
+				Expression = "attr:compressed",
 				TextColorHex = "#3B82F6",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = false,
-				Expression = "modified:<=30m // 最近 30 分钟内修改",
+				Name = "最近 30 分钟内修改",
+				Expression = "modified:<=30m",
 				TextColorHex = "#FEF08A",
 				BackColorHex = "#5C9E1B",
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = false,
-				Expression = "modified:today // 今日修改",
+				Name = "今日修改",
+				Expression = "modified:today",
 				TextColorHex = "#FFFFFF",
 				BackColorHex = "#65A30D",
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = false,
-				Expression = "type:dir // 所有文件夹统一样式",
+				Name = "所有文件夹统一样式",
+				Expression = "type:dir",
 				TextColorHex = "#64748B",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "size:0 // 0 字节空文件",
+				Name = "0 字节空文件",
+				Expression = "size:0",
 				TextColorHex = "#38BDF8",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "folder:empty // 空文件夹",
+				Name = "空文件夹",
+				Expression = "folder:empty",
 				TextColorHex = "#A1A8B5",
 				BackColorHex = null,
 				IsBold = true,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "folder:leaf // 无子目录的叶子文件夹",
+				Name = "无子目录的叶子文件夹",
+				Expression = "folder:leaf",
 				TextColorHex = "#5B8DEF",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "*.exe; *.bat; *.cmd; *.ps1; *.msi // 可执行程序与脚本",
+				Name = "可执行程序与脚本",
+				Expression = "*.exe; *.bat; *.cmd; *.ps1; *.msi",
 				TextColorHex = "#E07E8D",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "*.htm; *.html; *.php // 网页文档",
+				Name = "网页文档",
+				Expression = "*.htm; *.html; *.php",
 				TextColorHex = "#4A90E2",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "*.txt; *.ini; *.cfg; *.log // 纯文本与配置日志",
+				Name = "纯文本与配置日志",
+				Expression = "*.txt; *.ini; *.cfg; *.log",
 				TextColorHex = "#38A050",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "*.png; *.jpg; *.jpeg; *.gif; *.bmp; *.webp; *.svg; *.ico // 图像素材",
+				Name = "图像素材",
+				Expression = "*.png; *.jpg; *.jpeg; *.gif; *.bmp; *.webp; *.svg; *.ico",
 				TextColorHex = "#B84B8C",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "*.zip; *.rar; *.7z; *.tar; *.gz; *.nupkg // 压缩归档包",
+				Name = "压缩归档包",
+				Expression = "*.zip; *.rar; *.7z; *.tar; *.gz; *.nupkg",
 				TextColorHex = "#DF7A1E",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "*.dll; *.ocx; *.sys // 动态链接库与驱动",
+				Name = "动态链接库与驱动",
+				Expression = "*.dll; *.ocx; *.sys",
 				TextColorHex = "#A855F7",
 				BackColorHex = null,
 				IsBold = false,
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Expression = "*.mp3; *.wav; *.flac; *.mp4; *.mkv; *.webm // 音频与视频",
+				Name = "音频与视频",
+				Expression = "*.mp3; *.wav; *.flac; *.mp4; *.mkv; *.webm",
 				TextColorHex = "#F97316",
 				BackColorHex = null,
 				IsBold = false,

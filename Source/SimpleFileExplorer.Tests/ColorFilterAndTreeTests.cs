@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Media;
 using Xunit;
 
@@ -19,6 +20,8 @@ public sealed class ColorFilterAndTreeTests {
 		Assert.Equal(18, defaults.Count);
 
 		foreach (ColorFilterRuleModel rule in defaults) {
+			Assert.False(string.IsNullOrWhiteSpace(rule.Name), $"默认规则缺少独立名称: {rule.Expression}");
+			Assert.DoesNotContain("//", rule.Expression, StringComparison.Ordinal);
 			CompiledColorFilterExpression compiled = ColorFilterExpressionCompiler.Compile(rule.Expression);
 			Assert.True(compiled.IsValid, $"默认规则编译失败: {rule.Expression} -> {compiled.ErrorMessage}");
 		}
@@ -162,9 +165,20 @@ public sealed class ColorFilterAndTreeTests {
 	}
 
 	[Fact]
-	public void SettingsCenterAndRuleDialogs_SupportSearchJumpRuleOrderingAndTemplateInsertion() {
+	public void SettingsCenterAndRuleDialogs_SupportSearchJumpStructuredModesAndLegacyMigration() {
+		// 0. 旧版行尾 `// 注释` 自动拆分为独立 Name 与纯净 Expression
+		ColorFilterRuleModel legacy = new() {
+			Expression = "pathlen:>=260 // 超长路径 (>= 260 字符)",
+			TextColorHex = "#FFFFFF",
+			BackColorHex = "#D94235",
+		};
+		legacy.NormalizeInPlace();
+		Assert.Equal("超长路径 (>= 260 字符)", legacy.Name);
+		Assert.Equal("pathlen:>=260", legacy.Expression);
+
 		SettingsDialogViewModel settingsVm = new();
 		Assert.Equal(18, settingsVm.ColorRules.Count);
+		Assert.Equal(Visibility.Collapsed, settingsVm.EmptyRulesVisibility);
 
 		// 1. 左侧“跳转到设定...”搜索框实时过滤定位分类
 		settingsVm.SearchFilterText = "小方块";
@@ -173,7 +187,7 @@ public sealed class ColorFilterAndTreeTests {
 		settingsVm.SearchFilterText = string.Empty;
 		settingsVm.SelectedCategoryKey = SettingsCategoryKeys.ColorFilters;
 
-		// 2. 规则上下移动与删除
+		// 2. 规则上下移动、删除与空状态切换
 		ColorFilterRuleItemViewModel secondRule = settingsVm.ColorRules[1];
 		settingsVm.SelectedColorRule = secondRule;
 		Assert.True(settingsVm.CanMoveRuleUp);
@@ -183,26 +197,49 @@ public sealed class ColorFilterAndTreeTests {
 		settingsVm.DeleteRuleCommand.Execute(null);
 		Assert.Equal(17, settingsVm.ColorRules.Count);
 
+		while (settingsVm.HasSelectedRule) {
+			settingsVm.DeleteRuleCommand.Execute(null);
+		}
+		Assert.Equal(Visibility.Visible, settingsVm.EmptyRulesVisibility);
+
 		settingsVm.ResetDefaultRulesCommand.Execute(null);
 		Assert.Equal(18, settingsVm.ColorRules.Count);
+		Assert.Equal(Visibility.Collapsed, settingsVm.EmptyRulesVisibility);
 
-		// 3. 规则编辑弹窗快速插入模板与语法校验
-		ColorFilterRuleDialogParameter ruleParam = new(ExistingRule: null);
+		// 3. 全部 18 条内置规则在编辑弹窗中均自动映射为直观可视化条件模式（无需落入高级 DSL 模式）
+		foreach (ColorFilterRuleModel builtIn in ColorFilterRuleModel.CreateDefaultRules()) {
+			ColorFilterRuleDialogParameter editParam = new(ExistingRule: builtIn);
+			ColorFilterRuleDialogViewModel editVm = new();
+			editVm.InitializeDialogCommands();
+			((DevExpress.Mvvm.ISupportParentViewModel)editVm).ParentViewModel = new object();
+			((DevExpress.Mvvm.ISupportParameter)editVm).Parameter = editParam;
+
+			Assert.NotEqual(RuleConditionMode.CustomExpression, editVm.SelectedConditionMode);
+			Assert.Equal(builtIn.Name, editVm.RuleNameInput);
+			Assert.Equal(builtIn.Expression, editVm.BuildEffectiveExpression());
+		}
+
+		// 4. 新建规则：裸扩展名归一化、切换到高级组合模式自动继承当前条件并提交成功
+		ColorFilterRuleDialogParameter createParam = new(ExistingRule: null);
 		ColorFilterRuleDialogViewModel ruleVm = new();
 		ruleVm.InitializeDialogCommands();
 		((DevExpress.Mvvm.ISupportParentViewModel)ruleVm).ParentViewModel = new object();
-		((DevExpress.Mvvm.ISupportParameter)ruleVm).Parameter = ruleParam;
+		((DevExpress.Mvvm.ISupportParameter)ruleVm).Parameter = createParam;
 
-		ruleVm.ExpressionInput = "*.log // 日志";
-		ruleVm.SelectedTemplate = ruleVm.QuickTemplates[5]; // size:
-		ruleVm.TemplateArgument = ">=10MB";
-		ruleVm.AppendTemplateAndCommand.Execute(null);
-		Assert.Equal("*.log size:>=10MB // 日志", ruleVm.ExpressionInput);
+		ruleVm.RuleNameInput = "大型日志文件";
+		ruleVm.SelectedConditionMode = RuleConditionMode.Extension;
+		ruleVm.ExtensionInput = "log; trace";
+		Assert.Equal("*.log; *.trace", ruleVm.BuildEffectiveExpression());
+
+		ruleVm.SelectedConditionMode = RuleConditionMode.CustomExpression;
+		Assert.Equal("*.log; *.trace", ruleVm.CustomExpressionInput);
+		ruleVm.CustomExpressionInput = "*.log; *.trace size:>=10MB";
 
 		DialogCommandResult confirmRes = new();
 		ruleVm.ConfirmCommand.Execute(confirmRes);
 		Assert.True(confirmRes.DialogResultFlag);
-		Assert.NotNull(ruleParam.ResultRule);
-		Assert.Equal("*.log size:>=10MB // 日志", ruleParam.ResultRule!.Expression);
+		Assert.NotNull(createParam.ResultRule);
+		Assert.Equal("大型日志文件", createParam.ResultRule!.Name);
+		Assert.Equal("*.log; *.trace size:>=10MB", createParam.ResultRule.Expression);
 	}
 }

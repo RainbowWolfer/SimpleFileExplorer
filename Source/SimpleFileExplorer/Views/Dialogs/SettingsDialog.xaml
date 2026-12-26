@@ -103,6 +103,50 @@
 			<Setter Property="FontWeight" Value="SemiBold"/>
 			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
 		</Style>
+
+		<!-- 规则表顶部一体式静默工具栏按钮样式（静止态零边框，悬停/按下显现胶囊底色） -->
+		<Style x:Key="QuietRuleToolbarButtonStyle" TargetType="Button">
+			<Setter Property="Height" Value="26"/>
+			<Setter Property="Padding" Value="8,0"/>
+			<Setter Property="Margin" Value="0,0,2,0"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="SnapsToDevicePixels" Value="True"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border
+							x:Name="BtnBd"
+							Padding="{TemplateBinding Padding}"
+							Background="{TemplateBinding Background}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter
+								HorizontalAlignment="Center"
+								VerticalAlignment="Center"
+								RecognizesAccessKey="True"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="BtnBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="BtnBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+							<Trigger Property="IsEnabled" Value="False">
+								<Setter Property="Opacity" Value="0.38"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
 	</UserControl.Resources>
 
 	<Grid>
@@ -699,7 +743,7 @@
 				</StackPanel>
 			</ScrollViewer>
 
-			<!-- 页面 6：颜色和风格 -> 颜色过滤器（全高度自适应主工作台，对标 XYplorer 配置页） -->
+			<!-- 页面 6：颜色和风格 -> 颜色过滤器（精简作用域 + 一体式静默工具栏 + 人机分离双栏列表） -->
 			<Grid Visibility="{Binding PageColorFiltersVisibility}">
 				<Grid.RowDefinitions>
 					<RowDefinition Height="Auto"/>
@@ -707,7 +751,7 @@
 					<RowDefinition Height="*"/>
 				</Grid.RowDefinitions>
 
-				<!-- 1. 页面标题与简洁副标题 -->
+				<!-- 1. 页面标题与简洁副标题（与其他设置子页完全对齐） -->
 				<StackPanel Grid.Row="0">
 					<StackPanel Orientation="Horizontal">
 						<icons:IconView
@@ -724,224 +768,292 @@
 							Text="颜色过滤器"/>
 					</StackPanel>
 					<TextBlock
-						Margin="0,4,0,10"
+						Margin="0,4,0,12"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="按名称通配、正则、目录结构、大小、修改时间或属性，以有序规则自顶向下给文件和文件夹着色（第一条命中生效）。"
+						Text="按自顶向下顺序匹配第一条命中规则，为文件列表或目录树中的项目名称着色（双击规则可编辑）。"
 						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 				</StackPanel>
 
-				<!-- 2. 顶部父子缩进复选框组（双列高密度排布） -->
-				<StackPanel Grid.Row="1" Margin="0,0,0,10">
+				<!-- 2. 极简 3 项核心作用域开关 -->
+				<StackPanel Grid.Row="1" Margin="0,12,0,10">
 					<CheckBox
 						Content="启用颜色过滤器(_C)"
 						IsChecked="{Binding EnableColorFilters}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
-					<Grid Margin="22,2,0,0" IsEnabled="{Binding EnableColorFilters}">
-						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="Auto"/>
-							<ColumnDefinition Width="24"/>
-							<ColumnDefinition Width="*"/>
-						</Grid.ColumnDefinitions>
-						<Grid.RowDefinitions>
-							<RowDefinition Height="Auto"/>
-							<RowDefinition Height="Auto"/>
-							<RowDefinition Height="Auto"/>
-						</Grid.RowDefinitions>
-
+					<StackPanel
+						Margin="24,2,0,0"
+						IsEnabled="{Binding EnableColorFilters}"
+						Orientation="Horizontal">
 						<CheckBox
-							Grid.Row="0"
-							Grid.Column="0"
-							Content="应用颜色过滤器到列表(_L)"
+							Margin="0,3,24,3"
+							Content="应用于文件列表(_L)"
 							IsChecked="{Binding ApplyColorFilterToFileList}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
-							Grid.Row="1"
-							Grid.Column="0"
-							Content="应用颜色过滤器到目录树(_T)"
+							Margin="0,3,0,3"
+							Content="应用于目录树(_T)"
 							IsChecked="{Binding ApplyColorFilterToFolderTree}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
-						<CheckBox
-							Grid.Row="2"
-							Grid.Column="0"
-							Content="绘制与列一样宽的背景颜色(_O)"
-							IsChecked="{Binding ColorFilterFullColumnBackground}"
-							Style="{StaticResource DesktopCheckBoxStyle}"/>
-
-						<CheckBox
-							Grid.Row="0"
-							Grid.Column="2"
-							Content="仅将文本颜色应用于“名称”列(_A)"
-							IsChecked="{Binding ColorFilterNameColumnOnly}"
-							Style="{StaticResource DesktopCheckBoxStyle}"/>
-						<CheckBox
-							Grid.Row="1"
-							Grid.Column="2"
-							Content="绘制背景颜色为圆角矩形(_R)"
-							IsChecked="{Binding ColorFilterRoundedBackground}"
-							Style="{StaticResource DesktopCheckBoxStyle}"/>
-						<CheckBox
-							Grid.Row="2"
-							Grid.Column="2"
-							Content="自动保护深浅色无背景文本对比度(_E)"
-							IsChecked="{Binding ColorFilterAutoEnsureContrast}"
-							Style="{StaticResource DesktopCheckBoxStyle}"/>
-					</Grid>
+					</StackPanel>
 				</StackPanel>
 
-				<!-- 3. 中央自着色有序规则列表 + 右侧工具按钮栏 -->
-				<Grid Grid.Row="2" IsEnabled="{Binding EnableColorFilters}">
-					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="*"/>
-						<ColumnDefinition Width="12"/>
-						<ColumnDefinition Width="148"/>
-					</Grid.ColumnDefinitions>
-
-					<!-- 规则列表框（每行按该规则自身的前景色 + 背景胶囊 + 粗体实时渲染，双击直接编辑） -->
-					<ListBox
-						x:Name="RulesListBox"
-						Grid.Column="0"
-						ItemsSource="{Binding ColorRules}"
-						MouseDoubleClick="RulesListBox_MouseDoubleClick"
-						SelectedItem="{Binding SelectedColorRule}"
-						Style="{StaticResource DesktopListBoxStyle}">
-						<ListBox.ItemTemplate>
-							<DataTemplate DataType="{x:Type local:ColorFilterRuleItemViewModel}">
-								<DockPanel Margin="0,1">
-									<CheckBox
-										Margin="0,0,8,0"
-										VerticalAlignment="Center"
-										DockPanel.Dock="Left"
-										IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-										Style="{StaticResource DesktopCheckBoxStyle}"/>
-									<Border
-										Padding="{Binding PreviewPillPadding}"
-										HorizontalAlignment="{Binding PreviewHorizontalAlignment}"
-										VerticalAlignment="Center"
-										Background="{Binding PreviewBackBrush}"
-										CornerRadius="{Binding PreviewCornerRadius}">
-										<TextBlock
-											FontFamily="Consolas, Microsoft YaHei UI"
-											FontSize="12"
-											FontWeight="{Binding PreviewFontWeight}"
-											Foreground="{Binding PreviewForeBrush}"
-											Text="{Binding Expression}"
-											TextTrimming="CharacterEllipsis"/>
-									</Border>
-								</DockPanel>
-							</DataTemplate>
-						</ListBox.ItemTemplate>
-					</ListBox>
-
-					<!-- 右侧操作与快速颜色编辑列 -->
-					<Grid Grid.Column="2">
+				<!-- 3. 一体式顶部工具条 + 全宽双栏规则列表 -->
+				<Border
+					Grid.Row="2"
+					Background="{DynamicResource Brush.Surface.Input}"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					BorderThickness="1"
+					CornerRadius="4"
+					IsEnabled="{Binding EnableColorFilters}"
+					SnapsToDevicePixels="True">
+					<Grid>
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto"/>
-							<RowDefinition Height="*" MinHeight="10"/>
-							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="1"/>
+							<RowDefinition Height="*"/>
 						</Grid.RowDefinitions>
 
-						<!-- 顶部：新建 / 编辑 / 删除 / 上移 / 下移 -->
-						<StackPanel Grid.Row="0">
-							<Button
-								Margin="0,0,0,4"
-								Command="{Binding AddRuleCommand}"
-								Content="新建(_N)"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-							<Button
-								Margin="0,0,0,4"
-								Command="{Binding EditRuleCommand}"
-								Content="编辑(_E)"
-								IsEnabled="{Binding HasSelectedRule}"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-							<Button
-								Margin="0,0,0,10"
-								Command="{Binding DeleteRuleCommand}"
-								Content="删除(_D)"
-								IsEnabled="{Binding HasSelectedRule}"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-							<Button
-								Margin="0,0,0,4"
-								Command="{Binding MoveRuleUpCommand}"
-								Content="上移(_U)"
-								IsEnabled="{Binding CanMoveRuleUp}"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-							<Button
-								Command="{Binding MoveRuleDownCommand}"
-								Content="下移(_W)"
-								IsEnabled="{Binding CanMoveRuleDown}"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-						</StackPanel>
+						<!-- 顶部静默操作栏 -->
+						<Border
+							Grid.Row="0"
+							Padding="6,4"
+							Background="{DynamicResource Brush.Surface.Toolbar}"
+							CornerRadius="3,3,0,0">
+							<DockPanel>
+								<Button
+									Command="{Binding ResetDefaultRulesCommand}"
+									DockPanel.Dock="Right"
+									Margin="0"
+									Style="{StaticResource QuietRuleToolbarButtonStyle}"
+									ToolTip="将全部规则还原为出厂预设">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,5,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											Icon="ArrowReset_Regular"/>
+										<AccessText VerticalAlignment="Center" Text="恢复默认(_R)"/>
+									</StackPanel>
+								</Button>
 
-						<!-- 底部：定义文本色/背景色/粗体与恢复默认 -->
-						<StackPanel Grid.Row="2">
+								<StackPanel Orientation="Horizontal">
+									<Button
+										Command="{Binding AddRuleCommand}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="在当前选中项下方新建一条规则">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Accent.Text}"
+												Icon="Add_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="新建(_N)"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Command="{Binding EditRuleCommand}"
+										IsEnabled="{Binding HasSelectedRule}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="编辑选中的规则 (双击行)">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Edit_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="编辑(_E)"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Command="{Binding DeleteRuleCommand}"
+										IsEnabled="{Binding HasSelectedRule}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="删除选中的规则 (Delete)">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Delete_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="删除(_D)"/>
+										</StackPanel>
+									</Button>
+
+									<Border
+										Width="1"
+										Height="14"
+										Margin="4,0,6,0"
+										VerticalAlignment="Center"
+										Background="{DynamicResource Brush.Border.Default}"/>
+
+									<Button
+										Command="{Binding MoveRuleUpCommand}"
+										IsEnabled="{Binding CanMoveRuleUp}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="提高规则匹配优先级 (Ctrl+↑)">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,4,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="ArrowUp_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="上移(_U)"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Command="{Binding MoveRuleDownCommand}"
+										IsEnabled="{Binding CanMoveRuleDown}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="降低规则匹配优先级 (Ctrl+↓)">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,4,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="ArrowDown_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="下移(_W)"/>
+										</StackPanel>
+									</Button>
+								</StackPanel>
+							</DockPanel>
+						</Border>
+
+						<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+						<!-- 全宽双栏规则列表（左：真实配色的规则名称，右：安静的等宽条件表达式） -->
+						<ListBox
+							x:Name="RulesListBox"
+							Grid.Row="2"
+							Padding="3"
+							Background="Transparent"
+							BorderThickness="0"
+							ItemsSource="{Binding ColorRules}"
+							MouseDoubleClick="RulesListBox_MouseDoubleClick"
+							PreviewKeyDown="RulesListBox_PreviewKeyDown"
+							SelectedItem="{Binding SelectedColorRule}"
+							Style="{StaticResource DesktopListBoxStyle}">
+							<ListBox.ContextMenu>
+								<ContextMenu>
+									<MenuItem
+										Command="{Binding AddRuleCommand}"
+										Header="新建规则(_N)"
+										Icon="{icons:Icon Add_Regular}"/>
+									<MenuItem
+										Command="{Binding EditRuleCommand}"
+										Header="编辑规则(_E)"
+										Icon="{icons:Icon Edit_Regular}"
+										InputGestureText="双击"/>
+									<Separator/>
+									<MenuItem
+										Command="{Binding MoveRuleUpCommand}"
+										Header="上移优先级(_U)"
+										Icon="{icons:Icon ArrowUp_Regular}"
+										InputGestureText="Ctrl+↑"/>
+									<MenuItem
+										Command="{Binding MoveRuleDownCommand}"
+										Header="下移优先级(_W)"
+										Icon="{icons:Icon ArrowDown_Regular}"
+										InputGestureText="Ctrl+↓"/>
+									<Separator/>
+									<MenuItem
+										Command="{Binding DeleteRuleCommand}"
+										Header="删除规则(_D)"
+										Icon="{icons:Icon Delete_Regular}"
+										InputGestureText="Del"/>
+								</ContextMenu>
+							</ListBox.ContextMenu>
+							<ListBox.ItemTemplate>
+								<DataTemplate DataType="{x:Type local:ColorFilterRuleItemViewModel}">
+									<Grid Margin="2,1" MinHeight="24">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto"/>
+											<ColumnDefinition Width="*"/>
+											<ColumnDefinition Width="16"/>
+											<ColumnDefinition Width="Auto" MaxWidth="280"/>
+										</Grid.ColumnDefinitions>
+
+										<CheckBox
+											Grid.Column="0"
+											Margin="0,0,10,0"
+											VerticalAlignment="Center"
+											IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+											Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+										<Border
+											Grid.Column="1"
+											Padding="{Binding PreviewPillPadding}"
+											HorizontalAlignment="Left"
+											VerticalAlignment="Center"
+											Background="{Binding PreviewBackBrush}"
+											CornerRadius="{Binding PreviewCornerRadius}"
+											Opacity="{Binding RowContentOpacity}">
+											<TextBlock
+												FontSize="14"
+												FontWeight="{Binding PreviewFontWeight}"
+												Foreground="{Binding PreviewForeBrush}"
+												Text="{Binding DisplayTitle}"
+												TextTrimming="CharacterEllipsis"/>
+										</Border>
+
+										<TextBlock
+											Grid.Column="3"
+											VerticalAlignment="Center"
+											FontFamily="Consolas, Microsoft YaHei UI"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											Opacity="{Binding RowContentOpacity}"
+											Text="{Binding Expression}"
+											TextTrimming="CharacterEllipsis"
+											ToolTip="{Binding Expression}"/>
+									</Grid>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+
+						<!-- 三段式可执行空状态（当用户删空全部规则时显示） -->
+						<StackPanel
+							Grid.Row="2"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							Visibility="{Binding EmptyRulesVisibility}">
+							<icons:IconView
+								HorizontalAlignment="Center"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Icon="PaintBrush_Regular"/>
 							<TextBlock
-								Margin="0,0,0,5"
-								FontSize="12"
+								Margin="0,8,0,12"
+								HorizontalAlignment="Center"
+								FontSize="14"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="定义颜色："/>
-
-							<Grid Margin="0,0,0,4" IsEnabled="{Binding HasSelectedRule}">
-								<Grid.ColumnDefinitions>
-									<ColumnDefinition Width="*"/>
-									<ColumnDefinition Width="5"/>
-									<ColumnDefinition Width="52"/>
-								</Grid.ColumnDefinitions>
+								Text="当前没有配置任何颜色过滤规则"/>
+							<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
 								<Button
-									Grid.Column="0"
-									Command="{Binding PickSelectedRuleTextColorCommand}"
-									Content="文本(_X)..."
-									MinWidth="0"
-									Padding="6,0"
+									Margin="0,0,8,0"
+									Command="{Binding AddRuleCommand}"
+									Content="新建规则"
 									Style="{StaticResource DesktopToolButtonStyle}"/>
 								<Button
-									Grid.Column="2"
-									Command="{Binding ClearSelectedRuleTextColorCommand}"
-									Content="清除"
-									IsEnabled="{Binding SelectedRuleHasTextColor}"
-									MinWidth="0"
-									Padding="4,0"
+									Command="{Binding ResetDefaultRulesCommand}"
+									Content="恢复默认规则"
 									Style="{StaticResource DesktopToolButtonStyle}"/>
-							</Grid>
-
-							<Grid Margin="0,0,0,5" IsEnabled="{Binding HasSelectedRule}">
-								<Grid.ColumnDefinitions>
-									<ColumnDefinition Width="*"/>
-									<ColumnDefinition Width="5"/>
-									<ColumnDefinition Width="52"/>
-								</Grid.ColumnDefinitions>
-								<Button
-									Grid.Column="0"
-									Command="{Binding PickSelectedRuleBackColorCommand}"
-									Content="背景(_K)..."
-									MinWidth="0"
-									Padding="6,0"
-									Style="{StaticResource DesktopToolButtonStyle}"/>
-								<Button
-									Grid.Column="2"
-									Command="{Binding ClearSelectedRuleBackColorCommand}"
-									Content="清除"
-									IsEnabled="{Binding SelectedRuleHasBackColor}"
-									MinWidth="0"
-									Padding="4,0"
-									Style="{StaticResource DesktopToolButtonStyle}"/>
-							</Grid>
-
-							<CheckBox
-								Margin="0,2,0,8"
-								Content="粗体文本(_B)"
-								IsChecked="{Binding SelectedRuleIsBold}"
-								IsEnabled="{Binding HasSelectedRule}"
-								Style="{StaticResource DesktopCheckBoxStyle}"/>
-
-							<Button
-								Command="{Binding ResetDefaultRulesCommand}"
-								Content="恢复默认规则"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
+							</StackPanel>
 						</StackPanel>
 					</Grid>
-				</Grid>
+				</Border>
 			</Grid>
 
 		</Grid>

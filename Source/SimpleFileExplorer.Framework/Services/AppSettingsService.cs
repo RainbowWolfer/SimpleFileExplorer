@@ -44,6 +44,9 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 			m.ColorFilterRulesInitialized = true;
 		} else if (m.ColorFilterRules.Count > 0) {
 			m.ColorFilterRulesInitialized = true;
+			foreach (ColorFilterRuleModel rule in m.ColorFilterRules) {
+				rule?.NormalizeInPlace();
+			}
 		}
 
 		if (string.IsNullOrWhiteSpace(m.TreeActivePathLineColorHex)) {
@@ -87,14 +90,6 @@ public class AppSettingsModel {
 	public bool ApplyColorFilterToFileList { get; set; } = true;
 
 	public bool ApplyColorFilterToFolderTree { get; set; } = true;
-
-	public bool ColorFilterNameColumnOnly { get; set; } = true;
-
-	public bool ColorFilterRoundedBackground { get; set; } = true;
-
-	public bool ColorFilterFullColumnBackground { get; set; } = false;
-
-	public bool ColorFilterAutoEnsureContrast { get; set; } = true;
 
 	public bool ColorFilterRulesInitialized { get; set; } = false;
 

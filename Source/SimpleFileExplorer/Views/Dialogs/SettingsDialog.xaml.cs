@@ -1,4 +1,5 @@
 using DevExpress.Mvvm;
+using RW.Common.WPF.Helpers;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -22,8 +23,37 @@ public partial class SettingsDialog : UserControl {
 	}
 
 	private void RulesListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e) {
+		DependencyObject? source = e.OriginalSource as DependencyObject;
+		if (ViewHelper.FindVisualParent<CheckBox>(source) is not null) {
+			return;
+		}
+		if (ViewHelper.FindVisualParent<ListBoxItem>(source) is null) {
+			return;
+		}
 		if (DataContext is SettingsDialogViewModel vm && vm.HasSelectedRule) {
 			vm.EditRuleCommand.Execute(null);
+			e.Handled = true;
+		}
+	}
+
+	private void RulesListBox_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (DataContext is not SettingsDialogViewModel vm || !vm.HasSelectedRule) {
+			return;
+		}
+
+		ModifierKeys mods = Keyboard.Modifiers;
+		if (e.Key == Key.Delete && mods == ModifierKeys.None) {
+			vm.DeleteRuleCommand.Execute(null);
+			e.Handled = true;
+		} else if (e.Key == Key.Up && (mods & ModifierKeys.Control) != 0) {
+			if (vm.CanMoveRuleUp) {
+				vm.MoveRuleUpCommand.Execute(null);
+			}
+			e.Handled = true;
+		} else if (e.Key == Key.Down && (mods & ModifierKeys.Control) != 0) {
+			if (vm.CanMoveRuleDown) {
+				vm.MoveRuleDownCommand.Execute(null);
+			}
 			e.Handled = true;
 		}
 	}
@@ -109,25 +139,50 @@ internal sealed class SettingsNavNode : BindableBase {
 }
 
 internal sealed class ColorFilterRuleItemViewModel : BindableBase {
-	private readonly Action onVisualOptionChanged;
-	private Func<(bool RoundedBg, bool FullColBg, bool AutoContrast)>? hostOptionsQuery;
-
 	public bool IsEnabled {
 		get => GetProperty(() => IsEnabled);
-		set => SetProperty(() => IsEnabled, value);
+		set {
+			if (SetProperty(() => IsEnabled, value)) {
+				RaisePropertyChanged(nameof(RowContentOpacity));
+			}
+		}
+	}
+
+	public string Name {
+		get => GetProperty(() => Name) ?? string.Empty;
+		set {
+			if (SetProperty(() => Name, value)) {
+				RaisePropertyChanged(nameof(DisplayTitle));
+			}
+		}
 	}
 
 	public string Expression {
 		get => GetProperty(() => Expression) ?? string.Empty;
-		set => SetProperty(() => Expression, value);
+		set {
+			if (SetProperty(() => Expression, value)) {
+				RaisePropertyChanged(nameof(DisplayTitle));
+			}
+		}
 	}
+
+	public string DisplayTitle {
+		get {
+			if (!string.IsNullOrWhiteSpace(Name)) {
+				return Name.Trim();
+			}
+			CompiledColorFilterExpression compiled = ColorFilterExpressionCompiler.Compile(Expression);
+			return compiled.IsValid ? compiled.HumanSummary : Expression;
+		}
+	}
+
+	public double RowContentOpacity => IsEnabled ? 1.0 : 0.48;
 
 	public string? TextColorHex {
 		get => GetProperty(() => TextColorHex);
 		set {
 			if (SetProperty(() => TextColorHex, value)) {
 				RefreshPreviewProperties();
-				onVisualOptionChanged();
 			}
 		}
 	}
@@ -137,7 +192,6 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 		set {
 			if (SetProperty(() => BackColorHex, value)) {
 				RefreshPreviewProperties();
-				onVisualOptionChanged();
 			}
 		}
 	}
@@ -147,7 +201,6 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 		set {
 			if (SetProperty(() => IsBold, value)) {
 				RefreshPreviewProperties();
-				onVisualOptionChanged();
 			}
 		}
 	}
@@ -177,35 +230,25 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 		private set => SetProperty(() => PreviewPillPadding, value);
 	}
 
-	public HorizontalAlignment PreviewHorizontalAlignment {
-		get => GetProperty(() => PreviewHorizontalAlignment);
-		private set => SetProperty(() => PreviewHorizontalAlignment, value);
-	}
-
-	public ColorFilterRuleItemViewModel(
-		ColorFilterRuleModel source,
-		Func<(bool RoundedBg, bool FullColBg, bool AutoContrast)> hostOptionsQuery,
-		Action onVisualOptionChanged
-	) {
-		this.hostOptionsQuery = hostOptionsQuery;
-		this.onVisualOptionChanged = onVisualOptionChanged;
-		IsEnabled = source.IsEnabled;
-		Expression = source.Expression;
-		SetProperty(() => TextColorHex, source.TextColorHex);
-		SetProperty(() => BackColorHex, source.BackColorHex);
-		SetProperty(() => IsBold, source.IsBold);
+	public ColorFilterRuleItemViewModel(ColorFilterRuleModel source) {
+		ColorFilterRuleModel normalized = source.Clone();
+		IsEnabled = normalized.IsEnabled;
+		SetProperty(() => Name, normalized.Name);
+		SetProperty(() => Expression, normalized.Expression);
+		SetProperty(() => TextColorHex, normalized.TextColorHex);
+		SetProperty(() => BackColorHex, normalized.BackColorHex);
+		SetProperty(() => IsBold, normalized.IsBold);
 		RefreshPreviewProperties();
 	}
 
 	public void RefreshPreviewProperties() {
-		(bool roundedBg, bool fullColBg, bool autoContrast) = hostOptionsQuery?.Invoke() ?? (true, false, true);
 		bool isDark = ThemeManager.Instance.IsDark;
 		bool hasFg = ColorHexHelper.TryParseHexColor(TextColorHex, out Color fg);
 		bool hasBg = ColorHexHelper.TryParseHexColor(BackColorHex, out Color bg);
 
 		Color finalFg;
 		if (hasFg) {
-			finalFg = (!hasBg && autoContrast)
+			finalFg = !hasBg
 				? ColorHexHelper.EnsureReadableOnThemeSurface(fg, isDark)
 				: fg;
 		} else {
@@ -217,19 +260,21 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 			? FileNameColorFilterService.Instance.GetFrozenBrush(bg)
 			: FileNameColorFilterService.Instance.GetFrozenBrush(Color.FromArgb(0, 0, 0, 0));
 		PreviewFontWeight = IsBold ? FontWeights.SemiBold : FontWeights.Normal;
-		PreviewCornerRadius = new CornerRadius(hasBg && roundedBg ? 3.5 : 0.0);
-		PreviewPillPadding = hasBg ? new Thickness(6, 1, 6, 1) : new Thickness(2, 1, 2, 1);
-		PreviewHorizontalAlignment = (hasBg && fullColBg) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+		PreviewCornerRadius = new CornerRadius(hasBg ? 3.5 : 0.0);
+		PreviewPillPadding = hasBg ? new Thickness(6, 1, 6, 1) : new Thickness(0, 1, 0, 1);
 	}
 
 	public ColorFilterRuleModel ToModel() {
-		return new ColorFilterRuleModel {
+		ColorFilterRuleModel model = new() {
 			IsEnabled = IsEnabled,
-			Expression = Expression,
+			Name = Name.Trim(),
+			Expression = Expression.Trim(),
 			TextColorHex = ColorHexHelper.TryParseHexColor(TextColorHex, out _) ? TextColorHex : null,
 			BackColorHex = ColorHexHelper.TryParseHexColor(BackColorHex, out _) ? BackColorHex : null,
 			IsBold = IsBold,
 		};
+		model.NormalizeInPlace();
+		return model;
 	}
 }
 
@@ -248,10 +293,6 @@ internal sealed record SettingsDialogResult(
 	bool EnableColorFilters = true,
 	bool ApplyColorFilterToFileList = true,
 	bool ApplyColorFilterToFolderTree = true,
-	bool ColorFilterNameColumnOnly = true,
-	bool ColorFilterRoundedBackground = true,
-	bool ColorFilterFullColumnBackground = false,
-	bool ColorFilterAutoEnsureContrast = true,
 	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
 	bool ShowTreeActivePathLine = true,
 	string TreeActivePathLineColorHex = "#D946EF",
@@ -273,10 +314,6 @@ internal sealed record SettingsDialogParameter(
 	bool EnableColorFilters = true,
 	bool ApplyColorFilterToFileList = true,
 	bool ApplyColorFilterToFolderTree = true,
-	bool ColorFilterNameColumnOnly = true,
-	bool ColorFilterRoundedBackground = true,
-	bool ColorFilterFullColumnBackground = false,
-	bool ColorFilterAutoEnsureContrast = true,
 	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
 	bool ShowTreeActivePathLine = true,
 	string TreeActivePathLineColorHex = "#D946EF",
@@ -494,38 +531,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		set => SetProperty(() => ApplyColorFilterToFolderTree, value);
 	}
 
-	public bool ColorFilterNameColumnOnly {
-		get => GetProperty(() => ColorFilterNameColumnOnly);
-		set => SetProperty(() => ColorFilterNameColumnOnly, value);
-	}
-
-	public bool ColorFilterRoundedBackground {
-		get => GetProperty(() => ColorFilterRoundedBackground);
-		set {
-			if (SetProperty(() => ColorFilterRoundedBackground, value)) {
-				RefreshAllRulePreviews();
-			}
-		}
-	}
-
-	public bool ColorFilterFullColumnBackground {
-		get => GetProperty(() => ColorFilterFullColumnBackground);
-		set {
-			if (SetProperty(() => ColorFilterFullColumnBackground, value)) {
-				RefreshAllRulePreviews();
-			}
-		}
-	}
-
-	public bool ColorFilterAutoEnsureContrast {
-		get => GetProperty(() => ColorFilterAutoEnsureContrast);
-		set {
-			if (SetProperty(() => ColorFilterAutoEnsureContrast, value)) {
-				RefreshAllRulePreviews();
-			}
-		}
-	}
-
 	public ColorFilterRuleItemViewModel? SelectedColorRule {
 		get => GetProperty(() => SelectedColorRule);
 		set {
@@ -537,6 +542,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public bool HasSelectedRule => SelectedColorRule is not null;
 
+	public Visibility EmptyRulesVisibility => ColorRules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
 	public bool CanMoveRuleUp => SelectedColorRule is not null && ColorRules.IndexOf(SelectedColorRule) > 0;
 
 	public bool CanMoveRuleDown {
@@ -546,22 +553,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			}
 			int idx = ColorRules.IndexOf(SelectedColorRule);
 			return idx >= 0 && idx < ColorRules.Count - 1;
-		}
-	}
-
-	public bool SelectedRuleHasTextColor =>
-		SelectedColorRule is not null && ColorHexHelper.TryParseHexColor(SelectedColorRule.TextColorHex, out _);
-
-	public bool SelectedRuleHasBackColor =>
-		SelectedColorRule is not null && ColorHexHelper.TryParseHexColor(SelectedColorRule.BackColorHex, out _);
-
-	public bool SelectedRuleIsBold {
-		get => SelectedColorRule?.IsBold == true;
-		set {
-			if (SelectedColorRule is not null) {
-				SelectedColorRule.IsBold = value;
-				RaiseSelectedRuleStateChanged();
-			}
 		}
 	}
 
@@ -612,38 +603,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IDelegateCommand MoveRuleUpCommand => field ??= new DelegateCommand(MoveSelectedRuleUp, () => CanMoveRuleUp);
 
 	public IDelegateCommand MoveRuleDownCommand => field ??= new DelegateCommand(MoveSelectedRuleDown, () => CanMoveRuleDown);
-
-	public IDelegateCommand PickSelectedRuleTextColorCommand => field ??= new DelegateCommand(() => {
-		if (SelectedColorRule is null) {
-			return;
-		}
-		ColorPickerDialogParameter param = new("选择规则文本颜色", SelectedColorRule.TextColorHex ?? "#5B8DEF");
-		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
-			SelectedColorRule.TextColorHex = param.ResultHexColor;
-		}
-	});
-
-	public IDelegateCommand ClearSelectedRuleTextColorCommand => field ??= new DelegateCommand(() => {
-		if (SelectedColorRule is not null) {
-			SelectedColorRule.TextColorHex = null;
-		}
-	});
-
-	public IDelegateCommand PickSelectedRuleBackColorCommand => field ??= new DelegateCommand(() => {
-		if (SelectedColorRule is null) {
-			return;
-		}
-		ColorPickerDialogParameter param = new("选择规则背景颜色", SelectedColorRule.BackColorHex ?? "#D94235");
-		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
-			SelectedColorRule.BackColorHex = param.ResultHexColor;
-		}
-	});
-
-	public IDelegateCommand ClearSelectedRuleBackColorCommand => field ??= new DelegateCommand(() => {
-		if (SelectedColorRule is not null) {
-			SelectedColorRule.BackColorHex = null;
-		}
-	});
 
 	public IDelegateCommand ResetDefaultRulesCommand => field ??= new DelegateCommand(() => {
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
@@ -729,12 +688,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		EnableColorFilters = true;
 		ApplyColorFilterToFileList = true;
 		ApplyColorFilterToFolderTree = true;
-		ColorFilterNameColumnOnly = true;
-		ColorFilterRoundedBackground = true;
-		ColorFilterAutoEnsureContrast = true;
 		ShowTreeActivePathLine = true;
 		TreeActivePathLineColorHex = "#D946EF";
 
+		ColorRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyRulesVisibility));
 		RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
 		SelectedCategoryKey = SettingsCategoryKeys.ColorFilters;
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
@@ -750,10 +707,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		base.OnWindowInitialized(window);
 		hostWindow = window;
 		AppSettingsModel saved = AppSettingsService.Instance.Model;
-		window.MinWidth = 780.0;
-		window.MinHeight = 580.0;
-		window.Width = Math.Clamp(saved.SettingsWindowWidth, 780.0, 1440.0);
-		window.Height = Math.Clamp(saved.SettingsWindowHeight, 580.0, 1000.0);
+		window.MinWidth = 760.0;
+		window.MinHeight = 520.0;
+		window.Width = Math.Clamp(saved.SettingsWindowWidth, 760.0, 1440.0);
+		window.Height = Math.Clamp(saved.SettingsWindowHeight, 520.0, 1000.0);
 	}
 
 	public override void OnWindowClosed() {
@@ -784,10 +741,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		EnableColorFilters = Parameter.EnableColorFilters;
 		ApplyColorFilterToFileList = Parameter.ApplyColorFilterToFileList;
 		ApplyColorFilterToFolderTree = Parameter.ApplyColorFilterToFolderTree;
-		ColorFilterNameColumnOnly = Parameter.ColorFilterNameColumnOnly;
-		ColorFilterRoundedBackground = Parameter.ColorFilterRoundedBackground;
-		ColorFilterFullColumnBackground = Parameter.ColorFilterFullColumnBackground;
-		ColorFilterAutoEnsureContrast = Parameter.ColorFilterAutoEnsureContrast;
 		ShowTreeActivePathLine = Parameter.ShowTreeActivePathLine;
 		TreeActivePathLineColorHex = string.IsNullOrWhiteSpace(Parameter.TreeActivePathLineColorHex)
 			? "#D946EF"
@@ -815,11 +768,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	private ColorFilterRuleItemViewModel CreateRuleItemVm(ColorFilterRuleModel model) {
-		return new ColorFilterRuleItemViewModel(
-			model,
-			() => (ColorFilterRoundedBackground, ColorFilterFullColumnBackground, ColorFilterAutoEnsureContrast),
-			RaiseSelectedRuleStateChanged
-		);
+		return new ColorFilterRuleItemViewModel(model);
 	}
 
 	private void AddColorRule() {
@@ -842,6 +791,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ColorFilterRuleDialogParameter param = new(SelectedColorRule.ToModel());
 		if (ColorFilterRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
 			SelectedColorRule.IsEnabled = param.ResultRule.IsEnabled;
+			SelectedColorRule.Name = param.ResultRule.Name;
 			SelectedColorRule.Expression = param.ResultRule.Expression;
 			SelectedColorRule.TextColorHex = param.ResultRule.TextColorHex;
 			SelectedColorRule.BackColorHex = param.ResultRule.BackColorHex;
@@ -901,9 +851,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(HasSelectedRule));
 		RaisePropertyChanged(nameof(CanMoveRuleUp));
 		RaisePropertyChanged(nameof(CanMoveRuleDown));
-		RaisePropertyChanged(nameof(SelectedRuleHasTextColor));
-		RaisePropertyChanged(nameof(SelectedRuleHasBackColor));
-		RaisePropertyChanged(nameof(SelectedRuleIsBold));
 		EditRuleCommand.RaiseCanExecuteChanged();
 		DeleteRuleCommand.RaiseCanExecuteChanged();
 		MoveRuleUpCommand.RaiseCanExecuteChanged();
@@ -1060,10 +1007,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			EnableColorFilters: EnableColorFilters,
 			ApplyColorFilterToFileList: ApplyColorFilterToFileList,
 			ApplyColorFilterToFolderTree: ApplyColorFilterToFolderTree,
-			ColorFilterNameColumnOnly: ColorFilterNameColumnOnly,
-			ColorFilterRoundedBackground: ColorFilterRoundedBackground,
-			ColorFilterFullColumnBackground: ColorFilterFullColumnBackground,
-			ColorFilterAutoEnsureContrast: ColorFilterAutoEnsureContrast,
 			ColorFilterRules: exportedRules,
 			ShowTreeActivePathLine: ShowTreeActivePathLine,
 			TreeActivePathLineColorHex: TreeActivePathLineColorHex,
