@@ -1,0 +1,61 @@
+using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.ViewModels;
+using System.Collections.Generic;
+using System.IO;
+
+namespace SimpleFileExplorer.Services;
+
+public sealed class TabSessionItemModel {
+	public string Path { get; set; } = "此电脑";
+
+	public bool IsLocked { get; set; } = false;
+
+	public FileSortColumn SortColumn { get; set; } = FileSortColumn.Name;
+
+	public bool SortAscending { get; set; } = true;
+}
+
+public sealed class ExplorerSessionModel {
+	public double WindowWidth { get; set; } = 1080.0;
+
+	public double WindowHeight { get; set; } = 680.0;
+
+	public double? WindowLeft { get; set; }
+
+	public double? WindowTop { get; set; }
+
+	public bool IsMaximized { get; set; } = false;
+
+	public double SidebarWidth { get; set; } = 248.0;
+
+	public int ActiveTabIndex { get; set; } = 0;
+
+	public List<TabSessionItemModel> Tabs { get; set; } = [];
+
+	public List<ColumnStateSnapshot> DirectoryColumns { get; set; } = [];
+
+	public List<ColumnStateSnapshot> ThisPcColumns { get; set; } = [];
+
+	public List<ColumnStateSnapshot> SearchResultColumns { get; set; } = [];
+}
+
+/// <summary>
+/// 窗口几何位置、左树宽度、多标签集合与表格列宽的 System.Text.Json 本地会话持久化服务。
+/// </summary>
+public sealed class ExplorerSessionService : JsonSettingsServiceBase<ExplorerSessionModel> {
+	public static ExplorerSessionService Instance { get; }
+
+	static ExplorerSessionService() {
+		Instance = new ExplorerSessionService();
+		Instance.LoadSettings();
+	}
+
+	private ExplorerSessionService() {
+	}
+
+	public override string FilePath => Path.Combine(FolderConfig.DataFolder, "Session.json");
+
+	public override ExplorerSessionModel GetDefaultModel() => new();
+}
