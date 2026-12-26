@@ -1,0 +1,548 @@
+using SimpleFileExplorer.Framework.FileOperations;
+using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Shell;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+
+namespace SimpleFileExplorer.Framework.Services;
+
+public enum TerminalKind : byte {
+	AutoPreferred = 0,
+	WindowsTerminal = 1,
+	PowerShell = 2,
+	CommandPrompt = 3,
+	ElevatedTerminal = 4,
+}
+
+public interface IShellIntegrationService {
+	bool ShowPropertiesDialog(nint ownerHwnd, string targetPath);
+
+	bool ShowOpenWithDialog(nint ownerHwnd, string filePath);
+
+	bool OpenTerminal(string workingDirectory, TerminalKind kind = TerminalKind.AutoPreferred);
+
+	bool RevealInSystemExplorer(string targetPath, bool selectTarget = true);
+
+	bool ShowNativeContextMenu(
+		nint ownerHwnd,
+		IReadOnlyList<string> targetPaths,
+		Point screenPixelPoint,
+		bool isFolderBackground = false,
+		bool includeExtendedVerbs = false
+	);
+
+	bool TryProbeNativeContextMenuCount(
+		IReadOnlyList<string> targetPaths,
+		bool isFolderBackground,
+		out int menuItemCount
+	);
+}
+
+/// <summary>
+/// Windows Shell 系统级集成服务：
+/// 1. 原生 Win32 <c>IContextMenu / IContextMenu2 / IContextMenu3</c> 弹出菜单（支持 7-Zip、Git、VS Code 等第三方自绘菜单扩展）；
+/// 2. <c>SHObjectProperties</c> 原生属性对话框、<c>SHOpenWithDialog</c> 打开方式对话框；
+/// 3. Windows Terminal / PowerShell / CMD / 提权管理员终端启动与系统 Explorer 定位。
+/// </summary>
+public sealed class ShellIntegrationService : IShellIntegrationService {
+	private const uint CmdIdFirst = 1;
+	private const uint CmdIdLast = 0x7FFF;
+
+	public static ShellIntegrationService Instance { get; } = new();
+
+	private ShellIntegrationService() {
+	}
+
+	public bool ShowPropertiesDialog(nint ownerHwnd, string targetPath) {
+		if (string.IsNullOrWhiteSpace(targetPath)) {
+			return false;
+		}
+
+		try {
+			string normalized = ExplorerLocation.NormalizeLocalPath(targetPath);
+			return ShellContextMenuNative.SHObjectProperties(
+				ownerHwnd,
+				ShellContextMenuNative.ShopFilePath,
+				normalized,
+				null
+			);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public bool ShowOpenWithDialog(nint ownerHwnd, string filePath) {
+		if (string.IsNullOrWhiteSpace(filePath)) {
+			return false;
+		}
+
+		try {
+			string normalized = ExplorerLocation.NormalizeLocalPath(filePath);
+			ShellContextMenuNative.OpenAsInfo info = new() {
+				pcszFile = normalized,
+				pcszClass = null,
+				oaifInFlags = ShellContextMenuNative.OaifAllowRegistration
+					| ShellContextMenuNative.OaifRegisterExt
+					| ShellContextMenuNative.OaifExec,
+			};
+			int hr = ShellContextMenuNative.SHOpenWithDialog(ownerHwnd, in info);
+			return hr >= 0;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public bool OpenTerminal(string workingDirectory, TerminalKind kind = TerminalKind.AutoPreferred) {
+		if (string.IsNullOrWhiteSpace(workingDirectory)) {
+			return false;
+		}
+
+		string normalizedDir = ExplorerLocation.NormalizeLocalPath(workingDirectory);
+		if (!Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(normalizedDir))) {
+			return false;
+		}
+
+		string? wtExe = ResolveWindowsTerminalExecutable();
+		TerminalKind effectiveKind = kind == TerminalKind.AutoPreferred
+			? AppSettingsService.Instance.Model.DefaultTerminal
+			: kind;
+		if (effectiveKind == TerminalKind.AutoPreferred) {
+			effectiveKind = TerminalKind.WindowsTerminal;
+		}
+
+		try {
+			switch (effectiveKind) {
+				case TerminalKind.WindowsTerminal:
+					if (wtExe is not null) {
+						// 使用 ArgumentList 规避驱动器根目录（如 D:\）末尾反斜杠转义双引号导致的 wt.exe 解析错误
+						ProcessStartInfo wtPsi = new(wtExe) {
+							WorkingDirectory = normalizedDir,
+							UseShellExecute = false,
+						};
+						wtPsi.ArgumentList.Add("-d");
+						wtPsi.ArgumentList.Add(normalizedDir);
+						_ = Process.Start(wtPsi);
+						return true;
+					}
+					goto case TerminalKind.PowerShell;
+
+				case TerminalKind.PowerShell: {
+					string psExe = ResolvePowerShellExecutable();
+					ProcessStartInfo psPsi = new(psExe) {
+						Arguments = "-NoExit",
+						WorkingDirectory = normalizedDir,
+						UseShellExecute = true,
+					};
+					_ = Process.Start(psPsi);
+					return true;
+				}
+
+				case TerminalKind.CommandPrompt: {
+					ProcessStartInfo cmdPsi = new("cmd.exe") {
+						WorkingDirectory = normalizedDir,
+						UseShellExecute = true,
+					};
+					_ = Process.Start(cmdPsi);
+					return true;
+				}
+
+				case TerminalKind.ElevatedTerminal: {
+					string escapedForSingleQuote = normalizedDir.Replace("'", "''", StringComparison.Ordinal);
+					if (wtExe is not null) {
+						// 提权启动必须走 UseShellExecute=true + Verb="runas"；安全移除盘符根多余反斜杠拼接避免 \"
+						string safeQuotedDir = normalizedDir.EndsWith('\\')
+							? $"\"{normalizedDir}\\\""
+							: $"\"{normalizedDir}\"";
+						ProcessStartInfo wtAdminPsi = new(wtExe) {
+							Arguments = $"-d {safeQuotedDir}",
+							Verb = "runas",
+							UseShellExecute = true,
+						};
+						_ = Process.Start(wtAdminPsi);
+						return true;
+					}
+
+					string psAdminExe = ResolvePowerShellExecutable();
+					ProcessStartInfo psAdminPsi = new(psAdminExe) {
+						Arguments = $"-NoExit -Command \"Set-Location -LiteralPath '{escapedForSingleQuote}'\"",
+						Verb = "runas",
+						UseShellExecute = true,
+					};
+					_ = Process.Start(psAdminPsi);
+					return true;
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
+		return false;
+	}
+
+	public bool RevealInSystemExplorer(string targetPath, bool selectTarget = true) {
+		if (string.IsNullOrWhiteSpace(targetPath)) {
+			return false;
+		}
+
+		try {
+			string normalized = ExplorerLocation.NormalizeLocalPath(targetPath);
+			ProcessStartInfo psi = new("explorer.exe") {
+				UseShellExecute = true,
+			};
+			psi.Arguments = selectTarget
+				? $"/select,\"{normalized}\""
+				: $"\"{normalized}\"";
+			_ = Process.Start(psi);
+			return true;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public bool ShowNativeContextMenu(
+		nint ownerHwnd,
+		IReadOnlyList<string> targetPaths,
+		Point screenPixelPoint,
+		bool isFolderBackground = false,
+		bool includeExtendedVerbs = false
+	) {
+		if (ownerHwnd == 0 || targetPaths is null || targetPaths.Count == 0) {
+			return false;
+		}
+
+		List<nint> allocatedPidls = [];
+		List<object> comObjects = [];
+		nint hMenu = 0;
+		HwndSource? hwndSource = null;
+		HwndSourceHook? hook = null;
+
+		try {
+			if (!TryAcquireShellContextMenu(ownerHwnd, targetPaths, isFolderBackground, allocatedPidls, comObjects, out ShellContextMenuNative.IContextMenu? contextMenu, out string workingDirectory)
+				|| contextMenu is null) {
+				return false;
+			}
+
+			ShellContextMenuNative.IContextMenu2? menu2 = contextMenu as ShellContextMenuNative.IContextMenu2;
+			ShellContextMenuNative.IContextMenu3? menu3 = contextMenu as ShellContextMenuNative.IContextMenu3;
+
+			hMenu = ShellContextMenuNative.CreatePopupMenu();
+			if (hMenu == 0) {
+				return false;
+			}
+
+			uint queryFlags = ShellContextMenuNative.CmfNormal | ShellContextMenuNative.CmfExplore;
+			if (includeExtendedVerbs || (Keyboard.Modifiers & ModifierKeys.Shift) != 0) {
+				queryFlags |= ShellContextMenuNative.CmfExtendedVerbs;
+			}
+
+			int hrQuery = contextMenu.QueryContextMenu(hMenu, 0, CmdIdFirst, CmdIdLast, queryFlags);
+			if (hrQuery < 0) {
+				return false;
+			}
+
+			hwndSource = HwndSource.FromHwnd(ownerHwnd);
+			if (hwndSource is not null && (menu2 is not null || menu3 is not null)) {
+				hook = (nint _, int msg, nint wParam, nint lParam, ref bool handled) => {
+					if (msg is ShellContextMenuNative.WmInitMenuPopup
+						or ShellContextMenuNative.WmDrawItem
+						or ShellContextMenuNative.WmMeasureItem
+						or ShellContextMenuNative.WmMenuChar) {
+						if (menu3 is not null) {
+							int hr3 = menu3.HandleMenuMsg2((uint)msg, wParam, lParam, out nint lResult);
+							if (hr3 >= 0) {
+								if (msg == ShellContextMenuNative.WmMenuChar) {
+									handled = true;
+									return lResult;
+								}
+								if (msg is ShellContextMenuNative.WmDrawItem or ShellContextMenuNative.WmMeasureItem) {
+									handled = true;
+									return 1;
+								}
+								return 0;
+							}
+						}
+
+						if (menu2 is not null && msg != ShellContextMenuNative.WmMenuChar) {
+							int hr2 = menu2.HandleMenuMsg((uint)msg, wParam, lParam);
+							if (hr2 >= 0 && msg is ShellContextMenuNative.WmDrawItem or ShellContextMenuNative.WmMeasureItem) {
+								handled = true;
+								return 1;
+							}
+						}
+					}
+					return 0;
+				};
+				hwndSource.AddHook(hook);
+			}
+
+			int px = (int)Math.Round(screenPixelPoint.X);
+			int py = (int)Math.Round(screenPixelPoint.Y);
+
+			uint selectedCmd = ShellContextMenuNative.TrackPopupMenuEx(
+				hMenu,
+				ShellContextMenuNative.TpmReturnCmd | ShellContextMenuNative.TpmRightButton,
+				px,
+				py,
+				ownerHwnd,
+				0
+			);
+
+			if (hook is not null && hwndSource is not null) {
+				hwndSource.RemoveHook(hook);
+				hook = null;
+			}
+
+			if (selectedCmd < CmdIdFirst || selectedCmd > CmdIdLast) {
+				return true;
+			}
+
+			uint invokeMask = ShellContextMenuNative.CmicMaskUnicode | ShellContextMenuNative.CmicMaskPtInvoke;
+			ModifierKeys mods = Keyboard.Modifiers;
+			if ((mods & ModifierKeys.Shift) != 0) {
+				invokeMask |= ShellContextMenuNative.CmicMaskShiftDown;
+			}
+			if ((mods & ModifierKeys.Control) != 0) {
+				invokeMask |= ShellContextMenuNative.CmicMaskControlDown;
+			}
+
+			nint verbIdPtr = (nint)(selectedCmd - CmdIdFirst);
+			ShellContextMenuNative.CmInvokeCommandInfoEx invokeInfo = new() {
+				cbSize = (uint)Marshal.SizeOf<ShellContextMenuNative.CmInvokeCommandInfoEx>(),
+				fMask = invokeMask,
+				hwnd = ownerHwnd,
+				lpVerb = verbIdPtr,
+				lpVerbW = verbIdPtr,
+				lpDirectory = workingDirectory,
+				lpDirectoryW = workingDirectory,
+				nShow = ShellContextMenuNative.SwShowNormal,
+				ptInvoke = new ShellContextMenuNative.Win32Point(px, py),
+			};
+
+			_ = contextMenu.InvokeCommand(in invokeInfo);
+			return true;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		} finally {
+			if (hook is not null && hwndSource is not null) {
+				try {
+					hwndSource.RemoveHook(hook);
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				}
+			}
+			if (hMenu != 0) {
+				_ = ShellContextMenuNative.DestroyMenu(hMenu);
+			}
+			for (int i = comObjects.Count - 1; i >= 0; i--) {
+				ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+			}
+			foreach (nint pidl in allocatedPidls) {
+				if (pidl != 0) {
+					Marshal.FreeCoTaskMem(pidl);
+				}
+			}
+		}
+	}
+
+	public bool TryProbeNativeContextMenuCount(
+		IReadOnlyList<string> targetPaths,
+		bool isFolderBackground,
+		out int menuItemCount
+	) {
+		menuItemCount = 0;
+		if (targetPaths is null || targetPaths.Count == 0) {
+			return false;
+		}
+
+		List<nint> allocatedPidls = [];
+		List<object> comObjects = [];
+		nint hMenu = 0;
+
+		try {
+			if (!TryAcquireShellContextMenu(0, targetPaths, isFolderBackground, allocatedPidls, comObjects, out ShellContextMenuNative.IContextMenu? contextMenu, out _)
+				|| contextMenu is null) {
+				return false;
+			}
+
+			hMenu = ShellContextMenuNative.CreatePopupMenu();
+			if (hMenu == 0) {
+				return false;
+			}
+
+			int hr = contextMenu.QueryContextMenu(
+				hMenu,
+				0,
+				CmdIdFirst,
+				CmdIdLast,
+				ShellContextMenuNative.CmfNormal | ShellContextMenuNative.CmfExplore
+			);
+			if (hr < 0) {
+				return false;
+			}
+
+			menuItemCount = ShellContextMenuNative.GetMenuItemCount(hMenu);
+			return menuItemCount > 0;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		} finally {
+			if (hMenu != 0) {
+				_ = ShellContextMenuNative.DestroyMenu(hMenu);
+			}
+			for (int i = comObjects.Count - 1; i >= 0; i--) {
+				ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+			}
+			foreach (nint pidl in allocatedPidls) {
+				if (pidl != 0) {
+					Marshal.FreeCoTaskMem(pidl);
+				}
+			}
+		}
+	}
+
+	private static bool TryAcquireShellContextMenu(
+		nint ownerHwnd,
+		IReadOnlyList<string> targetPaths,
+		bool isFolderBackground,
+		List<nint> allocatedPidls,
+		List<object> comObjects,
+		out ShellContextMenuNative.IContextMenu? contextMenu,
+		out string workingDirectory
+	) {
+		contextMenu = null;
+		workingDirectory = string.Empty;
+
+		if (isFolderBackground) {
+			string folderPath = ExplorerLocation.NormalizeLocalPath(targetPaths[0]);
+			workingDirectory = folderPath;
+
+			int hrParse = ShellContextMenuNative.SHParseDisplayName(folderPath, 0, out nint folderPidl, 0, out _);
+			if (hrParse < 0 || folderPidl == 0) {
+				return false;
+			}
+			allocatedPidls.Add(folderPidl);
+
+			int hrDesktop = ShellContextMenuNative.SHGetDesktopFolder(out ShellContextMenuNative.IShellFolder? desktop);
+			if (hrDesktop < 0 || desktop is null) {
+				return false;
+			}
+			comObjects.Add(desktop);
+
+			int hrBind = desktop.BindToObject(folderPidl, 0, in ShellContextMenuNative.IidIShellFolder, out ShellContextMenuNative.IShellFolder? targetFolder);
+			if (hrBind < 0 || targetFolder is null) {
+				return false;
+			}
+			comObjects.Add(targetFolder);
+
+			int hrView = targetFolder.CreateViewObject(ownerHwnd, in ShellContextMenuNative.IidIContextMenu, out contextMenu);
+			if (hrView >= 0 && contextMenu is not null) {
+				comObjects.Add(contextMenu);
+				return true;
+			}
+			return false;
+		}
+
+		string firstNorm = ExplorerLocation.NormalizeLocalPath(targetPaths[0]);
+		workingDirectory = Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(firstNorm))
+			? firstNorm
+			: (Path.GetDirectoryName(firstNorm) ?? firstNorm);
+
+		int hrFirst = ShellContextMenuNative.SHParseDisplayName(firstNorm, 0, out nint firstPidl, 0, out _);
+		if (hrFirst < 0 || firstPidl == 0) {
+			return false;
+		}
+		allocatedPidls.Add(firstPidl);
+
+		int hrParent = ShellContextMenuNative.SHBindToParent(
+			firstPidl,
+			in ShellContextMenuNative.IidIShellFolder,
+			out ShellContextMenuNative.IShellFolder? parentFolder,
+			out nint firstChildPidl
+		);
+		if (hrParent < 0 || parentFolder is null || firstChildPidl == 0) {
+			return false;
+		}
+		comObjects.Add(parentFolder);
+
+		string? firstParentDir = Path.GetDirectoryName(firstNorm);
+		List<nint> childPidls = [firstChildPidl];
+
+		for (int i = 1; i < targetPaths.Count; i++) {
+			string norm = ExplorerLocation.NormalizeLocalPath(targetPaths[i]);
+			// IShellFolder.GetUIObjectOf 要求所有子项位于同一个父文件夹下
+			if (!string.Equals(Path.GetDirectoryName(norm), firstParentDir, StringComparison.OrdinalIgnoreCase)) {
+				continue;
+			}
+			int hrItem = ShellContextMenuNative.SHParseDisplayName(norm, 0, out nint itemPidl, 0, out _);
+			if (hrItem >= 0 && itemPidl != 0) {
+				allocatedPidls.Add(itemPidl);
+				nint relChild = ShellContextMenuNative.ILFindLastID(itemPidl);
+				if (relChild != 0) {
+					childPidls.Add(relChild);
+				}
+			}
+		}
+
+		nint[] childArray = childPidls.ToArray();
+		int hrUiObj = parentFolder.GetUIObjectOf(
+			ownerHwnd,
+			(uint)childArray.Length,
+			childArray,
+			in ShellContextMenuNative.IidIContextMenu,
+			0,
+			out contextMenu
+		);
+
+		if (hrUiObj >= 0 && contextMenu is not null) {
+			comObjects.Add(contextMenu);
+			return true;
+		}
+
+		return false;
+	}
+
+	private static string? ResolveWindowsTerminalExecutable() {
+		string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+		if (!string.IsNullOrEmpty(localAppData)) {
+			string candidate = Path.Combine(localAppData, "Microsoft", "WindowsApps", "wt.exe");
+			if (File.Exists(candidate)) {
+				return candidate;
+			}
+		}
+		return FindExecutableInPath("wt.exe");
+	}
+
+	private static string ResolvePowerShellExecutable() {
+		return FindExecutableInPath("pwsh.exe") ?? "powershell.exe";
+	}
+
+	private static string? FindExecutableInPath(string exeName) {
+		string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+		if (string.IsNullOrEmpty(pathEnv)) {
+			return null;
+		}
+
+		string[] dirs = pathEnv.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+		foreach (string dir in dirs) {
+			try {
+				string candidate = Path.Combine(dir, exeName);
+				if (File.Exists(candidate)) {
+					return candidate;
+				}
+			} catch {
+			}
+		}
+
+		return null;
+	}
+}

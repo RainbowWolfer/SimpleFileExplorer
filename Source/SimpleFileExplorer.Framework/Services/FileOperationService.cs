@@ -1,0 +1,1409 @@
+using SimpleFileExplorer.Framework.FileOperations;
+using SimpleFileExplorer.Framework.FileSystem;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+
+namespace SimpleFileExplorer.Framework.Services;
+
+public interface IFileOperationService {
+	bool CanUndo { get; }
+
+	bool CanRedo { get; }
+
+	string? NextUndoDescription { get; }
+
+	string? NextRedoDescription { get; }
+
+	event Action? UndoHistoryChanged;
+
+	void ClearHistory();
+
+	Task<FileOperationResult> CopyAsync(
+		IReadOnlyList<string> sourcePaths,
+		string destinationFolder,
+		FileOperationContext context = default
+	);
+
+	Task<FileOperationResult> MoveAsync(
+		IReadOnlyList<string> sourcePaths,
+		string destinationFolder,
+		FileOperationContext context = default
+	);
+
+	Task<FileOperationResult> DeleteAsync(
+		IReadOnlyList<string> targetPaths,
+		bool permanent,
+		FileOperationContext context = default
+	);
+
+	Task<FileOperationResult> RenameAsync(
+		string sourcePath,
+		string newName,
+		FileOperationContext context = default
+	);
+
+	Task<FileOperationResult> CreateFolderAsync(
+		string parentDirectory,
+		string? preferredName = null,
+		FileOperationContext context = default
+	);
+
+	Task<FileOperationResult> CreateFileAsync(
+		string parentDirectory,
+		string? preferredName = null,
+		byte[]? initialContent = null,
+		FileOperationContext context = default
+	);
+
+	Task<FileOperationResult> UndoAsync(FileOperationContext context = default);
+
+	Task<FileOperationResult> RedoAsync(FileOperationContext context = default);
+}
+
+/// <summary>
+/// 基于 Windows 原生 <c>IFileOperation</c> COM 接口的文件操作与 50 步撤销/重做事务服务。
+/// 原生支持回收站还原、受保护目录 UAC 提权、同名合并冲突对话框与大文件进度框。
+/// </summary>
+public sealed class FileOperationService : IFileOperationService {
+	private const int MaxUndoDepth = 50;
+
+	public static FileOperationService Instance { get; } = new();
+
+	private readonly object historyGate = new();
+	private readonly LinkedList<IUndoableOperation> undoList = new();
+	private readonly LinkedList<IUndoableOperation> redoList = new();
+
+	public bool CanUndo {
+		get {
+			lock (historyGate) {
+				return undoList.Count > 0;
+			}
+		}
+	}
+
+	public bool CanRedo {
+		get {
+			lock (historyGate) {
+				return redoList.Count > 0;
+			}
+		}
+	}
+
+	public string? NextUndoDescription {
+		get {
+			lock (historyGate) {
+				return undoList.Last?.Value.Description;
+			}
+		}
+	}
+
+	public string? NextRedoDescription {
+		get {
+			lock (historyGate) {
+				return redoList.Last?.Value.Description;
+			}
+		}
+	}
+
+	public event Action? UndoHistoryChanged;
+
+	private FileOperationService() {
+	}
+
+	public void ClearHistory() {
+		lock (historyGate) {
+			undoList.Clear();
+			redoList.Clear();
+		}
+		UndoHistoryChanged?.Invoke();
+	}
+
+	public Task<FileOperationResult> CopyAsync(
+		IReadOnlyList<string> sourcePaths,
+		string destinationFolder,
+		FileOperationContext context = default
+	) {
+		return CopyCoreAsync(sourcePaths, destinationFolder, customNewNames: null, context);
+	}
+
+	private async Task<FileOperationResult> CopyCoreAsync(
+		IReadOnlyList<string> sourcePaths,
+		string destinationFolder,
+		IReadOnlyList<string?>? customNewNames,
+		FileOperationContext context
+	) {
+		if (sourcePaths is null || sourcePaths.Count == 0) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.Copy, "没有待复制的项目");
+		}
+		if (string.IsNullOrWhiteSpace(destinationFolder)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.Copy, "目标目录不能为空");
+		}
+
+		string normDest = ExplorerLocation.NormalizeLocalPath(destinationFolder);
+		List<string> validSources = new(sourcePaths.Count);
+		List<string?> desiredNames = new(sourcePaths.Count);
+		bool allSameParentAsDest = true;
+
+		for (int i = 0; i < sourcePaths.Count; i++) {
+			string raw = sourcePaths[i];
+			if (string.IsNullOrWhiteSpace(raw)) {
+				continue;
+			}
+			string normSrc = ExplorerLocation.NormalizeLocalPath(raw);
+			string extSrc = Win32FileSystemNative.ToExtendedLengthPath(normSrc);
+			bool isDir = Directory.Exists(extSrc);
+			bool isFile = !isDir && File.Exists(extSrc);
+			if (!isDir && !isFile) {
+				continue;
+			}
+
+			if (isDir && IsSameOrSubdirectory(normSrc, normDest)) {
+				return FileOperationResult.CreateInvalid(
+					FileOperationKind.Copy,
+					$"不能将文件夹“{Path.GetFileName(normSrc)}”复制到其自身或其子目录中"
+				);
+			}
+
+			string? srcParent = Path.GetDirectoryName(normSrc);
+			if (srcParent is null || !string.Equals(ExplorerLocation.NormalizeLocalPath(srcParent), normDest, StringComparison.OrdinalIgnoreCase)) {
+				allSameParentAsDest = false;
+			}
+
+			validSources.Add(normSrc);
+			desiredNames.Add(customNewNames is not null && i < customNewNames.Count ? customNewNames[i] : null);
+		}
+
+		if (validSources.Count == 0) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.Copy, "源项目不存在或已失效");
+		}
+
+		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
+			List<object> comObjects = [];
+			try {
+				int hrCreate = ShellFileOperationNative.CoCreateInstance(
+					in ShellFileOperationNative.ClsidFileOperation,
+					0,
+					ShellFileOperationNative.ClsctxInprocServer,
+					in ShellFileOperationNative.IidIFileOperation,
+					out ShellFileOperationNative.IFileOperation? fileOp
+				);
+				if (hrCreate < 0 || fileOp is null) {
+					return BuildFailureResult(FileOperationKind.Copy, hrCreate, "无法初始化 Windows IFileOperation 组件");
+				}
+				comObjects.Add(fileOp);
+
+				if (context.OwnerHwnd != 0 && !context.SilentMode) {
+					_ = fileOp.SetOwnerWindow(context.OwnerHwnd);
+				}
+
+				uint flags = BuildBaseOperationFlags(context, allowRecycle: false, requireDeleteConfirm: false);
+				if (allSameParentAsDest && customNewNames is null) {
+					flags |= ShellFileOperationNative.FofRenameOnCollision | ShellFileOperationNative.FofxPreserveFileExtensions;
+				}
+				_ = fileOp.SetOperationFlags(flags);
+
+				ShellFileOperationNative.IShellItem? destItem = ShellFileOperationNative.TryCreateShellItem(normDest, out int hrDest);
+				if (destItem is null) {
+					return BuildFailureResult(FileOperationKind.Copy, hrDest, $"无法打开目标目录：{normDest}");
+				}
+				comObjects.Add(destItem);
+
+				List<ShellFileOperationNative.SingleItemProgressSink> sinks = new(validSources.Count);
+				for (int i = 0; i < validSources.Count; i++) {
+					string src = validSources[i];
+					ShellFileOperationNative.IShellItem? srcItem = ShellFileOperationNative.TryCreateShellItem(src, out _);
+					if (srcItem is null) {
+						continue;
+					}
+					comObjects.Add(srcItem);
+
+					ShellFileOperationNative.SingleItemProgressSink sink = new(src);
+					int hrQueue = fileOp.CopyItem(srcItem, destItem, desiredNames[i], sink);
+					if (hrQueue >= 0) {
+						sinks.Add(sink);
+					}
+				}
+
+				if (sinks.Count == 0) {
+					return BuildFailureResult(FileOperationKind.Copy, -1, "未能准备待复制项目");
+				}
+
+				int hrPerform = fileOp.PerformOperations();
+				_ = fileOp.GetAnyOperationsAborted(out bool aborted);
+
+				List<string> createdPaths = new(sinks.Count);
+				List<(string SourcePath, string CreatedPath)> pairs = new(sinks.Count);
+				foreach (ShellFileOperationNative.SingleItemProgressSink sink in sinks) {
+					if (!string.IsNullOrEmpty(sink.CreatedFileSystemPath)) {
+						createdPaths.Add(sink.CreatedFileSystemPath);
+						pairs.Add((sink.SourcePath, sink.CreatedFileSystemPath));
+					} else if (sink.ItemHResult >= 0 && hrPerform >= 0 && !aborted) {
+						string fallback = Path.Combine(normDest, Path.GetFileName(sink.SourcePath));
+						if (ExistsOnDisk(fallback)) {
+							createdPaths.Add(fallback);
+							pairs.Add((sink.SourcePath, fallback));
+						}
+					}
+				}
+
+				if (aborted || ShellFileOperationNative.IsCancelledHResult(hrPerform)) {
+					return new FileOperationResult {
+						Kind = FileOperationKind.Copy,
+						Status = FileOperationStatus.Cancelled,
+						AffectedDestinationPaths = createdPaths,
+						AffectedDirectories = [normDest],
+						StatusMessage = "已取消复制操作",
+						HResult = hrPerform,
+					};
+				}
+
+				if (hrPerform < 0 && createdPaths.Count == 0) {
+					return BuildFailureResult(FileOperationKind.Copy, hrPerform, "复制文件失败");
+				}
+
+				if (context.RecordUndo && pairs.Count > 0) {
+					PushUndoOperation(new CopyUndoOperation(pairs, normDest));
+				}
+
+				return new FileOperationResult {
+					Kind = FileOperationKind.Copy,
+					Status = FileOperationStatus.Success,
+					AffectedDestinationPaths = createdPaths,
+					AffectedDirectories = [normDest],
+					StatusMessage = $"已复制 {createdPaths.Count} 个项目",
+					HResult = hrPerform,
+				};
+			} finally {
+				for (int i = comObjects.Count - 1; i >= 0; i--) {
+					ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+				}
+			}
+		}).ConfigureAwait(false);
+
+		return result;
+	}
+
+	public Task<FileOperationResult> MoveAsync(
+		IReadOnlyList<string> sourcePaths,
+		string destinationFolder,
+		FileOperationContext context = default
+	) {
+		return MoveCoreAsync(sourcePaths, destinationFolder, customNewNames: null, context);
+	}
+
+	private async Task<FileOperationResult> MoveCoreAsync(
+		IReadOnlyList<string> sourcePaths,
+		string destinationFolder,
+		IReadOnlyList<string?>? customNewNames,
+		FileOperationContext context
+	) {
+		if (sourcePaths is null || sourcePaths.Count == 0) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.Move, "没有待移动的项目");
+		}
+		if (string.IsNullOrWhiteSpace(destinationFolder)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.Move, "目标目录不能为空");
+		}
+
+		string normDest = ExplorerLocation.NormalizeLocalPath(destinationFolder);
+		List<string> validSources = new(sourcePaths.Count);
+		List<string?> desiredNames = new(sourcePaths.Count);
+		HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase) { normDest };
+
+		for (int i = 0; i < sourcePaths.Count; i++) {
+			string raw = sourcePaths[i];
+			if (string.IsNullOrWhiteSpace(raw)) {
+				continue;
+			}
+
+			string normSrc = ExplorerLocation.NormalizeLocalPath(raw);
+			string extSrc = Win32FileSystemNative.ToExtendedLengthPath(normSrc);
+			bool isDir = Directory.Exists(extSrc);
+			bool isFile = !isDir && File.Exists(extSrc);
+			if (!isDir && !isFile) {
+				continue;
+			}
+
+			string? customName = customNewNames is not null && i < customNewNames.Count ? customNewNames[i] : null;
+			string? srcParent = Path.GetDirectoryName(normSrc);
+			if (srcParent is not null) {
+				string normParent = ExplorerLocation.NormalizeLocalPath(srcParent);
+				bool sameParent = string.Equals(normParent, normDest, StringComparison.OrdinalIgnoreCase);
+				bool sameName = customName is null || string.Equals(customName, Path.GetFileName(normSrc), StringComparison.Ordinal);
+				if (sameParent && sameName) {
+					// 移动到当前原目录属无操作跳过
+					continue;
+				}
+				_ = affectedDirs.Add(normParent);
+			}
+
+			if (isDir && IsSameOrSubdirectory(normSrc, normDest)) {
+				return FileOperationResult.CreateInvalid(
+					FileOperationKind.Move,
+					$"不能将文件夹“{Path.GetFileName(normSrc)}”移动到其自身或其子目录中"
+				);
+			}
+
+			validSources.Add(normSrc);
+			desiredNames.Add(customName);
+		}
+
+		if (validSources.Count == 0) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.Move, "项目已在目标目录中");
+		}
+
+		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
+			List<object> comObjects = [];
+			try {
+				int hrCreate = ShellFileOperationNative.CoCreateInstance(
+					in ShellFileOperationNative.ClsidFileOperation,
+					0,
+					ShellFileOperationNative.ClsctxInprocServer,
+					in ShellFileOperationNative.IidIFileOperation,
+					out ShellFileOperationNative.IFileOperation? fileOp
+				);
+				if (hrCreate < 0 || fileOp is null) {
+					return BuildFailureResult(FileOperationKind.Move, hrCreate, "无法初始化 Windows IFileOperation 组件");
+				}
+				comObjects.Add(fileOp);
+
+				if (context.OwnerHwnd != 0 && !context.SilentMode) {
+					_ = fileOp.SetOwnerWindow(context.OwnerHwnd);
+				}
+
+				uint flags = BuildBaseOperationFlags(context, allowRecycle: false, requireDeleteConfirm: false);
+				_ = fileOp.SetOperationFlags(flags);
+
+				ShellFileOperationNative.IShellItem? destItem = ShellFileOperationNative.TryCreateShellItem(normDest, out int hrDest);
+				if (destItem is null) {
+					return BuildFailureResult(FileOperationKind.Move, hrDest, $"无法打开目标目录：{normDest}");
+				}
+				comObjects.Add(destItem);
+
+				List<ShellFileOperationNative.SingleItemProgressSink> sinks = new(validSources.Count);
+				for (int i = 0; i < validSources.Count; i++) {
+					string src = validSources[i];
+					ShellFileOperationNative.IShellItem? srcItem = ShellFileOperationNative.TryCreateShellItem(src, out _);
+					if (srcItem is null) {
+						continue;
+					}
+					comObjects.Add(srcItem);
+
+					ShellFileOperationNative.SingleItemProgressSink sink = new(src);
+					int hrQueue = fileOp.MoveItem(srcItem, destItem, desiredNames[i], sink);
+					if (hrQueue >= 0) {
+						sinks.Add(sink);
+					}
+				}
+
+				if (sinks.Count == 0) {
+					return BuildFailureResult(FileOperationKind.Move, -1, "未能准备待移动项目");
+				}
+
+				int hrPerform = fileOp.PerformOperations();
+				_ = fileOp.GetAnyOperationsAborted(out bool aborted);
+
+				List<string> movedPaths = new(sinks.Count);
+				List<(string OriginalPath, string MovedPath)> movedPairs = new(sinks.Count);
+				for (int i = 0; i < sinks.Count; i++) {
+					ShellFileOperationNative.SingleItemProgressSink sink = sinks[i];
+					if (!string.IsNullOrEmpty(sink.CreatedFileSystemPath)) {
+						movedPaths.Add(sink.CreatedFileSystemPath);
+						movedPairs.Add((sink.SourcePath, sink.CreatedFileSystemPath));
+					} else if (sink.ItemHResult >= 0 && hrPerform >= 0 && !aborted) {
+						string targetLeaf = desiredNames[i] ?? Path.GetFileName(sink.SourcePath);
+						string fallback = Path.Combine(normDest, targetLeaf);
+						if (ExistsOnDisk(fallback)) {
+							movedPaths.Add(fallback);
+							movedPairs.Add((sink.SourcePath, fallback));
+						}
+					}
+				}
+
+				IReadOnlyList<string> affectedDirList = [.. affectedDirs];
+
+				if (aborted || ShellFileOperationNative.IsCancelledHResult(hrPerform)) {
+					return new FileOperationResult {
+						Kind = FileOperationKind.Move,
+						Status = FileOperationStatus.Cancelled,
+						AffectedDestinationPaths = movedPaths,
+						AffectedDirectories = affectedDirList,
+						StatusMessage = "已取消移动操作",
+						HResult = hrPerform,
+					};
+				}
+
+				if (hrPerform < 0 && movedPaths.Count == 0) {
+					return BuildFailureResult(FileOperationKind.Move, hrPerform, "移动文件失败");
+				}
+
+				if (context.RecordUndo && movedPairs.Count > 0) {
+					PushUndoOperation(new MoveUndoOperation(movedPairs));
+				}
+
+				return new FileOperationResult {
+					Kind = FileOperationKind.Move,
+					Status = FileOperationStatus.Success,
+					AffectedDestinationPaths = movedPaths,
+					AffectedDirectories = affectedDirList,
+					StatusMessage = $"已移动 {movedPaths.Count} 个项目",
+					HResult = hrPerform,
+				};
+			} finally {
+				for (int i = comObjects.Count - 1; i >= 0; i--) {
+					ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+				}
+			}
+		}).ConfigureAwait(false);
+
+		return result;
+	}
+
+	public async Task<FileOperationResult> DeleteAsync(
+		IReadOnlyList<string> targetPaths,
+		bool permanent,
+		FileOperationContext context = default
+	) {
+		FileOperationKind opKind = permanent ? FileOperationKind.PermanentDelete : FileOperationKind.DeleteToRecycleBin;
+		if (targetPaths is null || targetPaths.Count == 0) {
+			return FileOperationResult.CreateNoOp(opKind, "没有待删除的项目");
+		}
+
+		List<string> validTargets = new(targetPaths.Count);
+		HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+
+		foreach (string raw in targetPaths) {
+			if (string.IsNullOrWhiteSpace(raw)) {
+				continue;
+			}
+			string norm = ExplorerLocation.NormalizeLocalPath(raw);
+			if (!ExistsOnDisk(norm)) {
+				continue;
+			}
+			validTargets.Add(norm);
+			string? parent = Path.GetDirectoryName(norm);
+			if (!string.IsNullOrEmpty(parent)) {
+				_ = affectedDirs.Add(ExplorerLocation.NormalizeLocalPath(parent));
+			}
+		}
+
+		if (validTargets.Count == 0) {
+			return FileOperationResult.CreateNoOp(opKind, "目标项目已不存在");
+		}
+
+		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
+			List<object> comObjects = [];
+			try {
+				int hrCreate = ShellFileOperationNative.CoCreateInstance(
+					in ShellFileOperationNative.ClsidFileOperation,
+					0,
+					ShellFileOperationNative.ClsctxInprocServer,
+					in ShellFileOperationNative.IidIFileOperation,
+					out ShellFileOperationNative.IFileOperation? fileOp
+				);
+				if (hrCreate < 0 || fileOp is null) {
+					return BuildFailureResult(opKind, hrCreate, "无法初始化 Windows IFileOperation 组件");
+				}
+				comObjects.Add(fileOp);
+
+				if (context.OwnerHwnd != 0 && !context.SilentMode) {
+					_ = fileOp.SetOwnerWindow(context.OwnerHwnd);
+				}
+
+				uint flags = BuildBaseOperationFlags(
+					context,
+					allowRecycle: !permanent,
+					requireDeleteConfirm: permanent && !context.SilentMode
+				);
+				_ = fileOp.SetOperationFlags(flags);
+
+				List<ShellFileOperationNative.SingleItemProgressSink> sinks = new(validTargets.Count);
+				foreach (string target in validTargets) {
+					ShellFileOperationNative.IShellItem? item = ShellFileOperationNative.TryCreateShellItem(target, out _);
+					if (item is null) {
+						continue;
+					}
+					comObjects.Add(item);
+
+					ShellFileOperationNative.SingleItemProgressSink sink = new(target);
+					int hrQueue = fileOp.DeleteItem(item, sink);
+					if (hrQueue >= 0) {
+						sinks.Add(sink);
+					}
+				}
+
+				if (sinks.Count == 0) {
+					return BuildFailureResult(opKind, -1, "未能准备待删除项目");
+				}
+
+				int hrPerform = fileOp.PerformOperations();
+				_ = fileOp.GetAnyOperationsAborted(out bool aborted);
+
+				List<RecycledItemEntry> recycledItems = [];
+				int deletedCount = 0;
+				foreach (ShellFileOperationNative.SingleItemProgressSink sink in sinks) {
+					if (sink.ItemHResult >= 0 && !ExistsOnDisk(sink.SourcePath)) {
+						deletedCount++;
+						if (!permanent && (!string.IsNullOrEmpty(sink.CreatedParsingName) || !string.IsNullOrEmpty(sink.CreatedFileSystemPath))) {
+							recycledItems.Add(new RecycledItemEntry(
+								OriginalPath: sink.SourcePath,
+								RecycledParsingName: sink.CreatedParsingName,
+								RecycledFileSystemPath: sink.CreatedFileSystemPath
+							));
+						}
+					}
+				}
+
+				IReadOnlyList<string> affectedDirList = [.. affectedDirs];
+
+				if (aborted || ShellFileOperationNative.IsCancelledHResult(hrPerform)) {
+					return new FileOperationResult {
+						Kind = opKind,
+						Status = FileOperationStatus.Cancelled,
+						AffectedDirectories = affectedDirList,
+						StatusMessage = "已取消删除操作",
+						HResult = hrPerform,
+					};
+				}
+
+				if (hrPerform < 0 && deletedCount == 0) {
+					return BuildFailureResult(opKind, hrPerform, "删除项目失败");
+				}
+
+				if (!permanent && context.RecordUndo && recycledItems.Count > 0) {
+					PushUndoOperation(new RecycleDeleteUndoOperation(recycledItems));
+				}
+
+				string verb = permanent ? "永久删除" : "移入回收站";
+				return new FileOperationResult {
+					Kind = opKind,
+					Status = FileOperationStatus.Success,
+					AffectedDirectories = affectedDirList,
+					StatusMessage = $"已{verb} {deletedCount} 个项目",
+					HResult = hrPerform,
+				};
+			} finally {
+				for (int i = comObjects.Count - 1; i >= 0; i--) {
+					ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+				}
+			}
+		}).ConfigureAwait(false);
+
+		return result;
+	}
+
+	public async Task<FileOperationResult> RenameAsync(
+		string sourcePath,
+		string newName,
+		FileOperationContext context = default
+	) {
+		if (string.IsNullOrWhiteSpace(sourcePath)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.Rename, "源路径不能为空");
+		}
+
+		string normSrc = ExplorerLocation.NormalizeLocalPath(sourcePath);
+		if (!ExistsOnDisk(normSrc)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.Rename, "待重命名的项目不存在");
+		}
+
+		string? parentDir = Path.GetDirectoryName(normSrc);
+		if (string.IsNullOrEmpty(parentDir)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.Rename, "根目录驱动器不支持直接重命名路径");
+		}
+
+		string normParent = ExplorerLocation.NormalizeLocalPath(parentDir);
+		string currentName = Path.GetFileName(normSrc);
+		string trimmedName = (newName ?? string.Empty).Trim();
+
+		FileNameValidationResult validation = FileNameValidator.ValidateRename(trimmedName, normParent, currentName);
+		if (!validation.IsValid) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.Rename, validation.ErrorMessage ?? "无效的文件名");
+		}
+		if (validation.IsUnchanged) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.Rename, paths: [normSrc]);
+		}
+
+		string expectedTarget = Path.Combine(normParent, trimmedName);
+
+		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
+			List<object> comObjects = [];
+			try {
+				int hrCreate = ShellFileOperationNative.CoCreateInstance(
+					in ShellFileOperationNative.ClsidFileOperation,
+					0,
+					ShellFileOperationNative.ClsctxInprocServer,
+					in ShellFileOperationNative.IidIFileOperation,
+					out ShellFileOperationNative.IFileOperation? fileOp
+				);
+				if (hrCreate < 0 || fileOp is null) {
+					return BuildFailureResult(FileOperationKind.Rename, hrCreate, "无法初始化 Windows IFileOperation 组件");
+				}
+				comObjects.Add(fileOp);
+
+				if (context.OwnerHwnd != 0 && !context.SilentMode) {
+					_ = fileOp.SetOwnerWindow(context.OwnerHwnd);
+				}
+
+				uint flags = BuildBaseOperationFlags(context, allowRecycle: false, requireDeleteConfirm: false);
+				_ = fileOp.SetOperationFlags(flags);
+
+				ShellFileOperationNative.IShellItem? srcItem = ShellFileOperationNative.TryCreateShellItem(normSrc, out int hrSrc);
+				if (srcItem is null) {
+					return BuildFailureResult(FileOperationKind.Rename, hrSrc, $"无法定位项目：{normSrc}");
+				}
+				comObjects.Add(srcItem);
+
+				ShellFileOperationNative.SingleItemProgressSink sink = new(normSrc);
+				int hrQueue = fileOp.RenameItem(srcItem, trimmedName, sink);
+				if (hrQueue < 0) {
+					return BuildFailureResult(FileOperationKind.Rename, hrQueue, "无法准备重命名操作");
+				}
+
+				int hrPerform = fileOp.PerformOperations();
+				_ = fileOp.GetAnyOperationsAborted(out bool aborted);
+
+				if (aborted || ShellFileOperationNative.IsCancelledHResult(hrPerform)) {
+					return new FileOperationResult {
+						Kind = FileOperationKind.Rename,
+						Status = FileOperationStatus.Cancelled,
+						AffectedDirectories = [normParent],
+						StatusMessage = "已取消重命名",
+						HResult = hrPerform,
+					};
+				}
+
+				string actualTarget = !string.IsNullOrEmpty(sink.CreatedFileSystemPath)
+					? sink.CreatedFileSystemPath
+					: expectedTarget;
+
+				if (hrPerform < 0 || sink.ItemHResult < 0 || !ExistsOnDisk(actualTarget)) {
+					int errHr = sink.ItemHResult < 0 ? sink.ItemHResult : hrPerform;
+					return BuildFailureResult(FileOperationKind.Rename, errHr, $"重命名“{currentName}”失败");
+				}
+
+				if (context.RecordUndo) {
+					PushUndoOperation(new RenameUndoOperation(normSrc, actualTarget));
+				}
+
+				return new FileOperationResult {
+					Kind = FileOperationKind.Rename,
+					Status = FileOperationStatus.Success,
+					AffectedDestinationPaths = [actualTarget],
+					AffectedDirectories = [normParent],
+					StatusMessage = $"已重命名为 {Path.GetFileName(actualTarget)}",
+					HResult = hrPerform,
+				};
+			} finally {
+				for (int i = comObjects.Count - 1; i >= 0; i--) {
+					ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+				}
+			}
+		}).ConfigureAwait(false);
+
+		return result;
+	}
+
+	public async Task<FileOperationResult> CreateFolderAsync(
+		string parentDirectory,
+		string? preferredName = null,
+		FileOperationContext context = default
+	) {
+		if (string.IsNullOrWhiteSpace(parentDirectory)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.CreateFolder, "父目录不能为空");
+		}
+
+		string normParent = ExplorerLocation.NormalizeLocalPath(parentDirectory);
+		if (!Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(normParent))) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.CreateFolder, $"目录不存在：{normParent}");
+		}
+
+		string template = string.IsNullOrWhiteSpace(preferredName) ? "新建文件夹" : preferredName.Trim();
+		string folderName = FileNameValidator.GenerateUniqueName(normParent, template, isDirectory: true);
+		string targetFullPath = Path.Combine(normParent, folderName);
+
+		return await Task.Run(() => {
+			try {
+				string extTarget = Win32FileSystemNative.ToExtendedLengthPath(targetFullPath);
+				_ = Directory.CreateDirectory(extTarget);
+				ShellFileOperationNative.SHChangeNotify(
+					ShellFileOperationNative.ShcneMkdir,
+					ShellFileOperationNative.ShcnfPathW,
+					targetFullPath,
+					null
+				);
+
+				if (context.RecordUndo) {
+					PushUndoOperation(new CreateItemUndoOperation(targetFullPath, isDirectory: true, initialContent: null));
+				}
+
+				return new FileOperationResult {
+					Kind = FileOperationKind.CreateFolder,
+					Status = FileOperationStatus.Success,
+					AffectedDestinationPaths = [targetFullPath],
+					AffectedDirectories = [normParent],
+					StatusMessage = $"已新建文件夹：{folderName}",
+				};
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+				return new FileOperationResult {
+					Kind = FileOperationKind.CreateFolder,
+					Status = FileOperationStatus.Failed,
+					ErrorMessage = $"新建文件夹失败：{ex.Message}",
+				};
+			}
+		}).ConfigureAwait(false);
+	}
+
+	public async Task<FileOperationResult> CreateFileAsync(
+		string parentDirectory,
+		string? preferredName = null,
+		byte[]? initialContent = null,
+		FileOperationContext context = default
+	) {
+		if (string.IsNullOrWhiteSpace(parentDirectory)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.CreateFile, "父目录不能为空");
+		}
+
+		string normParent = ExplorerLocation.NormalizeLocalPath(parentDirectory);
+		if (!Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(normParent))) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.CreateFile, $"目录不存在：{normParent}");
+		}
+
+		string template = string.IsNullOrWhiteSpace(preferredName) ? "新建文本文档.txt" : preferredName.Trim();
+		string fileName = FileNameValidator.GenerateUniqueName(normParent, template, isDirectory: false);
+		string targetFullPath = Path.Combine(normParent, fileName);
+
+		return await Task.Run(() => {
+			try {
+				string extTarget = Win32FileSystemNative.ToExtendedLengthPath(targetFullPath);
+				byte[] payload = initialContent ?? [];
+				using (FileStream fs = new(extTarget, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+					if (payload.Length > 0) {
+						fs.Write(payload, 0, payload.Length);
+					}
+				}
+
+				ShellFileOperationNative.SHChangeNotify(
+					ShellFileOperationNative.ShcneCreate,
+					ShellFileOperationNative.ShcnfPathW,
+					targetFullPath,
+					null
+				);
+
+				if (context.RecordUndo) {
+					PushUndoOperation(new CreateItemUndoOperation(targetFullPath, isDirectory: false, initialContent: payload));
+				}
+
+				return new FileOperationResult {
+					Kind = FileOperationKind.CreateFile,
+					Status = FileOperationStatus.Success,
+					AffectedDestinationPaths = [targetFullPath],
+					AffectedDirectories = [normParent],
+					StatusMessage = $"已新建文件：{fileName}",
+				};
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+				return new FileOperationResult {
+					Kind = FileOperationKind.CreateFile,
+					Status = FileOperationStatus.Failed,
+					ErrorMessage = $"新建文件失败：{ex.Message}",
+				};
+			}
+		}).ConfigureAwait(false);
+	}
+
+	public async Task<FileOperationResult> UndoAsync(FileOperationContext context = default) {
+		IUndoableOperation? op;
+		lock (historyGate) {
+			if (undoList.Last is null) {
+				return FileOperationResult.CreateNoOp(FileOperationKind.Undo, "没有可撤销的文件操作");
+			}
+			op = undoList.Last.Value;
+			undoList.RemoveLast();
+		}
+		UndoHistoryChanged?.Invoke();
+
+		FileOperationContext nonRecording = context with { RecordUndo = false };
+		FileOperationResult result = await op.UndoAsync(this, nonRecording).ConfigureAwait(false);
+		if (result.IsSuccess) {
+			lock (historyGate) {
+				redoList.AddLast(op);
+				while (redoList.Count > MaxUndoDepth) {
+					redoList.RemoveFirst();
+				}
+			}
+			UndoHistoryChanged?.Invoke();
+			return new FileOperationResult {
+				Kind = FileOperationKind.Undo,
+				Status = FileOperationStatus.Success,
+				AffectedDestinationPaths = result.AffectedDestinationPaths,
+				AffectedDirectories = result.AffectedDirectories,
+				StatusMessage = $"已撤销：{op.Description}",
+			};
+		}
+
+		// 若操作被用户取消，放回撤销栈顶
+		if (result.Status == FileOperationStatus.Cancelled) {
+			lock (historyGate) {
+				undoList.AddLast(op);
+			}
+			UndoHistoryChanged?.Invoke();
+		}
+
+		return new FileOperationResult {
+			Kind = FileOperationKind.Undo,
+			Status = result.Status,
+			AffectedDirectories = result.AffectedDirectories,
+			StatusMessage = result.StatusMessage,
+			ErrorMessage = result.ErrorMessage ?? $"撤销“{op.Description}”失败",
+			HResult = result.HResult,
+		};
+	}
+
+	public async Task<FileOperationResult> RedoAsync(FileOperationContext context = default) {
+		IUndoableOperation? op;
+		lock (historyGate) {
+			if (redoList.Last is null) {
+				return FileOperationResult.CreateNoOp(FileOperationKind.Redo, "没有可重做的文件操作");
+			}
+			op = redoList.Last.Value;
+			redoList.RemoveLast();
+		}
+		UndoHistoryChanged?.Invoke();
+
+		FileOperationContext nonRecording = context with { RecordUndo = false };
+		FileOperationResult result = await op.RedoAsync(this, nonRecording).ConfigureAwait(false);
+		if (result.IsSuccess) {
+			lock (historyGate) {
+				undoList.AddLast(op);
+				while (undoList.Count > MaxUndoDepth) {
+					undoList.RemoveFirst();
+				}
+			}
+			UndoHistoryChanged?.Invoke();
+			return new FileOperationResult {
+				Kind = FileOperationKind.Redo,
+				Status = FileOperationStatus.Success,
+				AffectedDestinationPaths = result.AffectedDestinationPaths,
+				AffectedDirectories = result.AffectedDirectories,
+				StatusMessage = $"已重做：{op.Description}",
+			};
+		}
+
+		if (result.Status == FileOperationStatus.Cancelled) {
+			lock (historyGate) {
+				redoList.AddLast(op);
+			}
+			UndoHistoryChanged?.Invoke();
+		}
+
+		return new FileOperationResult {
+			Kind = FileOperationKind.Redo,
+			Status = result.Status,
+			AffectedDirectories = result.AffectedDirectories,
+			StatusMessage = result.StatusMessage,
+			ErrorMessage = result.ErrorMessage ?? $"重做“{op.Description}”失败",
+			HResult = result.HResult,
+		};
+	}
+
+	private void PushUndoOperation(IUndoableOperation operation) {
+		lock (historyGate) {
+			undoList.AddLast(operation);
+			while (undoList.Count > MaxUndoDepth) {
+				undoList.RemoveFirst();
+			}
+			redoList.Clear();
+		}
+		UndoHistoryChanged?.Invoke();
+	}
+
+	private static uint BuildBaseOperationFlags(FileOperationContext context, bool allowRecycle, bool requireDeleteConfirm) {
+		uint flags = ShellFileOperationNative.FofNoConfirmMkdir;
+
+		if (context.SilentMode) {
+			flags |= ShellFileOperationNative.FofSilent
+				| ShellFileOperationNative.FofNoConfirmation
+				| ShellFileOperationNative.FofNoErrorUi;
+		} else {
+			flags |= ShellFileOperationNative.FofxShowElevationPrompt;
+			if (!requireDeleteConfirm) {
+				flags |= ShellFileOperationNative.FofNoConfirmation;
+			}
+			if (allowRecycle) {
+				flags |= ShellFileOperationNative.FofWantNukeWarning;
+			}
+		}
+
+		if (allowRecycle) {
+			flags |= ShellFileOperationNative.FofAllowUndo | ShellFileOperationNative.FofxRecycleOnDelete;
+		}
+
+		return flags;
+	}
+
+	private static bool IsSameOrSubdirectory(string sourceDir, string targetDir) {
+		if (string.Equals(sourceDir, targetDir, StringComparison.OrdinalIgnoreCase)) {
+			return true;
+		}
+		string prefix = sourceDir.EndsWith('\\') ? sourceDir : sourceDir + '\\';
+		return targetDir.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static bool ExistsOnDisk(string normalizedPath) {
+		string ext = Win32FileSystemNative.ToExtendedLengthPath(normalizedPath);
+		return File.Exists(ext) || Directory.Exists(ext);
+	}
+
+	private static FileOperationResult BuildFailureResult(FileOperationKind kind, int hr, string fallbackMessage) {
+		string detail = hr != 0 ? Marshal.GetExceptionForHR(hr)?.Message ?? $"HRESULT 0x{hr:X8}" : fallbackMessage;
+		return new FileOperationResult {
+			Kind = kind,
+			Status = FileOperationStatus.Failed,
+			ErrorMessage = $"{fallbackMessage} ({detail})",
+			HResult = hr,
+		};
+	}
+
+	#region 可逆事务记录
+
+	private interface IUndoableOperation {
+		string Description { get; }
+
+		Task<FileOperationResult> UndoAsync(FileOperationService service, FileOperationContext context);
+
+		Task<FileOperationResult> RedoAsync(FileOperationService service, FileOperationContext context);
+	}
+
+	private sealed class CopyUndoOperation : IUndoableOperation {
+		private readonly List<(string SourcePath, string CreatedPath)> pairs;
+		private readonly string destinationFolder;
+
+		public string Description => pairs.Count == 1
+			? $"复制 {Path.GetFileName(pairs[0].CreatedPath)}"
+			: $"复制 {pairs.Count} 个项目";
+
+		public CopyUndoOperation(List<(string SourcePath, string CreatedPath)> pairs, string destinationFolder) {
+			this.pairs = pairs;
+			this.destinationFolder = destinationFolder;
+		}
+
+		public Task<FileOperationResult> UndoAsync(FileOperationService service, FileOperationContext context) {
+			List<string> toRemove = new(pairs.Count);
+			foreach ((string _, string created) in pairs) {
+				if (ExistsOnDisk(created)) {
+					toRemove.Add(created);
+				}
+			}
+			return service.DeleteAsync(toRemove, permanent: false, context);
+		}
+
+		public async Task<FileOperationResult> RedoAsync(FileOperationService service, FileOperationContext context) {
+			List<string> sources = new(pairs.Count);
+			List<string?> targetNames = new(pairs.Count);
+			foreach ((string src, string created) in pairs) {
+				if (ExistsOnDisk(src)) {
+					sources.Add(src);
+					targetNames.Add(Path.GetFileName(created));
+				}
+			}
+
+			FileOperationResult res = await service.CopyCoreAsync(sources, destinationFolder, targetNames, context).ConfigureAwait(false);
+			if (res.IsSuccess && res.AffectedDestinationPaths.Count == sources.Count) {
+				for (int i = 0; i < sources.Count; i++) {
+					pairs[i] = (sources[i], res.AffectedDestinationPaths[i]);
+				}
+			}
+			return res;
+		}
+	}
+
+	private sealed class MoveUndoOperation : IUndoableOperation {
+		private readonly List<(string OriginalPath, string MovedPath)> pairs;
+
+		public string Description => pairs.Count == 1
+			? $"移动 {Path.GetFileName(pairs[0].OriginalPath)}"
+			: $"移动 {pairs.Count} 个项目";
+
+		public MoveUndoOperation(List<(string OriginalPath, string MovedPath)> pairs) {
+			this.pairs = pairs;
+		}
+
+		public async Task<FileOperationResult> UndoAsync(FileOperationService service, FileOperationContext context) {
+			List<string> restored = new(pairs.Count);
+			HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+
+			foreach ((string origPath, string movedPath) in pairs) {
+				string? origParent = Path.GetDirectoryName(origPath);
+				string? movedParent = Path.GetDirectoryName(movedPath);
+				if (string.IsNullOrEmpty(origParent) || !ExistsOnDisk(movedPath)) {
+					continue;
+				}
+				_ = affectedDirs.Add(ExplorerLocation.NormalizeLocalPath(origParent));
+				if (!string.IsNullOrEmpty(movedParent)) {
+					_ = affectedDirs.Add(ExplorerLocation.NormalizeLocalPath(movedParent));
+				}
+
+				string origName = Path.GetFileName(origPath);
+				FileOperationResult step = await service.MoveCoreAsync([movedPath], origParent, [origName], context).ConfigureAwait(false);
+				if (!step.IsSuccess) {
+					return step;
+				}
+				foreach (string p in step.AffectedDestinationPaths) {
+					restored.Add(p);
+				}
+			}
+
+			return new FileOperationResult {
+				Kind = FileOperationKind.Move,
+				Status = FileOperationStatus.Success,
+				AffectedDestinationPaths = restored,
+				AffectedDirectories = [.. affectedDirs],
+			};
+		}
+
+		public async Task<FileOperationResult> RedoAsync(FileOperationService service, FileOperationContext context) {
+			List<string> movedAgain = new(pairs.Count);
+			HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+
+			for (int i = 0; i < pairs.Count; i++) {
+				(string origPath, string movedPath) = pairs[i];
+				string? targetParent = Path.GetDirectoryName(movedPath);
+				string? origParent = Path.GetDirectoryName(origPath);
+				if (string.IsNullOrEmpty(targetParent) || !ExistsOnDisk(origPath)) {
+					continue;
+				}
+				_ = affectedDirs.Add(ExplorerLocation.NormalizeLocalPath(targetParent));
+				if (!string.IsNullOrEmpty(origParent)) {
+					_ = affectedDirs.Add(ExplorerLocation.NormalizeLocalPath(origParent));
+				}
+
+				string desiredName = Path.GetFileName(movedPath);
+				FileOperationResult step = await service.MoveCoreAsync([origPath], targetParent, [desiredName], context).ConfigureAwait(false);
+				if (!step.IsSuccess) {
+					return step;
+				}
+				if (step.AffectedDestinationPaths.Count > 0) {
+					string actualMoved = step.AffectedDestinationPaths[0];
+					pairs[i] = (origPath, actualMoved);
+					movedAgain.Add(actualMoved);
+				}
+			}
+
+			return new FileOperationResult {
+				Kind = FileOperationKind.Move,
+				Status = FileOperationStatus.Success,
+				AffectedDestinationPaths = movedAgain,
+				AffectedDirectories = [.. affectedDirs],
+			};
+		}
+	}
+
+	private sealed class RenameUndoOperation : IUndoableOperation {
+		private string oldFullPath;
+		private string newFullPath;
+
+		public string Description => $"重命名 {Path.GetFileName(oldFullPath)} -> {Path.GetFileName(newFullPath)}";
+
+		public RenameUndoOperation(string oldFullPath, string newFullPath) {
+			this.oldFullPath = oldFullPath;
+			this.newFullPath = newFullPath;
+		}
+
+		public Task<FileOperationResult> UndoAsync(FileOperationService service, FileOperationContext context) {
+			string oldLeaf = Path.GetFileName(oldFullPath);
+			return service.RenameAsync(newFullPath, oldLeaf, context);
+		}
+
+		public async Task<FileOperationResult> RedoAsync(FileOperationService service, FileOperationContext context) {
+			string newLeaf = Path.GetFileName(newFullPath);
+			FileOperationResult res = await service.RenameAsync(oldFullPath, newLeaf, context).ConfigureAwait(false);
+			if (res.IsSuccess && res.AffectedDestinationPaths.Count > 0) {
+				newFullPath = res.AffectedDestinationPaths[0];
+			}
+			return res;
+		}
+	}
+
+	private sealed class CreateItemUndoOperation : IUndoableOperation {
+		private readonly string targetFullPath;
+		private readonly bool isDirectory;
+		private readonly byte[]? initialContent;
+
+		public string Description => isDirectory
+			? $"新建文件夹 {Path.GetFileName(targetFullPath)}"
+			: $"新建文件 {Path.GetFileName(targetFullPath)}";
+
+		public CreateItemUndoOperation(string targetFullPath, bool isDirectory, byte[]? initialContent) {
+			this.targetFullPath = targetFullPath;
+			this.isDirectory = isDirectory;
+			this.initialContent = initialContent;
+		}
+
+		public Task<FileOperationResult> UndoAsync(FileOperationService service, FileOperationContext context) {
+			if (!ExistsOnDisk(targetFullPath)) {
+				string? parent = Path.GetDirectoryName(targetFullPath);
+				return Task.FromResult(new FileOperationResult {
+					Kind = FileOperationKind.DeleteToRecycleBin,
+					Status = FileOperationStatus.NoOp,
+					AffectedDirectories = parent is not null ? [ExplorerLocation.NormalizeLocalPath(parent)] : [],
+				});
+			}
+			// 移入回收站，确保即便用户已在刚新建的文件夹中放入数据也绝不会永久丢失
+			return service.DeleteAsync([targetFullPath], permanent: false, context);
+		}
+
+		public Task<FileOperationResult> RedoAsync(FileOperationService service, FileOperationContext context) {
+			string? parent = Path.GetDirectoryName(targetFullPath);
+			if (string.IsNullOrEmpty(parent)) {
+				return Task.FromResult(FileOperationResult.CreateInvalid(FileOperationKind.Redo, "目标父目录无效"));
+			}
+			string leaf = Path.GetFileName(targetFullPath);
+			return isDirectory
+				? service.CreateFolderAsync(parent, leaf, context)
+				: service.CreateFileAsync(parent, leaf, initialContent, context);
+		}
+	}
+
+	private readonly record struct RecycledItemEntry(
+		string OriginalPath,
+		string? RecycledParsingName,
+		string? RecycledFileSystemPath
+	);
+
+	private sealed class RecycleDeleteUndoOperation : IUndoableOperation {
+		private List<RecycledItemEntry> entries;
+
+		public string Description => entries.Count == 1
+			? $"删除 {Path.GetFileName(entries[0].OriginalPath)}"
+			: $"删除 {entries.Count} 个项目";
+
+		public RecycleDeleteUndoOperation(List<RecycledItemEntry> entries) {
+			this.entries = entries;
+		}
+
+		public Task<FileOperationResult> UndoAsync(FileOperationService service, FileOperationContext context) {
+			return ShellFileOperationNative.RunOnStaAsync(() => {
+				List<object> comObjects = [];
+				List<string> restoredPaths = new(entries.Count);
+				HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+
+				try {
+					int hrCreate = ShellFileOperationNative.CoCreateInstance(
+						in ShellFileOperationNative.ClsidFileOperation,
+						0,
+						ShellFileOperationNative.ClsctxInprocServer,
+						in ShellFileOperationNative.IidIFileOperation,
+						out ShellFileOperationNative.IFileOperation? fileOp
+					);
+					if (hrCreate < 0 || fileOp is null) {
+						return BuildFailureResult(FileOperationKind.Undo, hrCreate, "无法初始化 Windows IFileOperation 组件");
+					}
+					comObjects.Add(fileOp);
+
+					if (context.OwnerHwnd != 0 && !context.SilentMode) {
+						_ = fileOp.SetOwnerWindow(context.OwnerHwnd);
+					}
+					_ = fileOp.SetOperationFlags(BuildBaseOperationFlags(context, allowRecycle: false, requireDeleteConfirm: false));
+
+					List<(RecycledItemEntry Entry, ShellFileOperationNative.SingleItemProgressSink Sink)> queued = new(entries.Count);
+					foreach (RecycledItemEntry item in entries) {
+						string? origParent = Path.GetDirectoryName(item.OriginalPath);
+						if (string.IsNullOrEmpty(origParent)) {
+							continue;
+						}
+						string normParent = ExplorerLocation.NormalizeLocalPath(origParent);
+						if (!Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(normParent))) {
+							_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(normParent));
+						}
+						_ = affectedDirs.Add(normParent);
+
+						ShellFileOperationNative.IShellItem? recycledItem = null;
+						if (!string.IsNullOrEmpty(item.RecycledParsingName)) {
+							recycledItem = ShellFileOperationNative.TryCreateShellItem(item.RecycledParsingName, out _);
+						}
+						if (recycledItem is null && !string.IsNullOrEmpty(item.RecycledFileSystemPath)) {
+							recycledItem = ShellFileOperationNative.TryCreateShellItem(item.RecycledFileSystemPath, out _);
+						}
+						if (recycledItem is null) {
+							continue;
+						}
+						comObjects.Add(recycledItem);
+
+						ShellFileOperationNative.IShellItem? parentItem = ShellFileOperationNative.TryCreateShellItem(normParent, out _);
+						if (parentItem is null) {
+							continue;
+						}
+						comObjects.Add(parentItem);
+
+						ShellFileOperationNative.SingleItemProgressSink sink = new(item.OriginalPath);
+						string origLeaf = Path.GetFileName(item.OriginalPath);
+						int hrQueue = fileOp.MoveItem(recycledItem, parentItem, origLeaf, sink);
+						if (hrQueue >= 0) {
+							queued.Add((item, sink));
+						}
+					}
+
+					if (queued.Count == 0) {
+						return FileOperationResult.CreateInvalid(FileOperationKind.Undo, "回收站中未找到待还原项目（可能已被清空）");
+					}
+
+					int hrPerform = fileOp.PerformOperations();
+					_ = fileOp.GetAnyOperationsAborted(out bool aborted);
+
+					foreach ((RecycledItemEntry rec, ShellFileOperationNative.SingleItemProgressSink sink) in queued) {
+						string restored = !string.IsNullOrEmpty(sink.CreatedFileSystemPath)
+							? sink.CreatedFileSystemPath
+							: rec.OriginalPath;
+						if (ExistsOnDisk(restored)) {
+							restoredPaths.Add(restored);
+							CleanupCompanionRecycleMetadataFile(rec.RecycledFileSystemPath);
+						}
+					}
+
+					if (aborted || ShellFileOperationNative.IsCancelledHResult(hrPerform)) {
+						return new FileOperationResult {
+							Kind = FileOperationKind.Undo,
+							Status = FileOperationStatus.Cancelled,
+							AffectedDestinationPaths = restoredPaths,
+							AffectedDirectories = [.. affectedDirs],
+							HResult = hrPerform,
+						};
+					}
+
+					if (restoredPaths.Count == 0) {
+						return BuildFailureResult(FileOperationKind.Undo, hrPerform, "从回收站还原失败");
+					}
+
+					return new FileOperationResult {
+						Kind = FileOperationKind.Undo,
+						Status = FileOperationStatus.Success,
+						AffectedDestinationPaths = restoredPaths,
+						AffectedDirectories = [.. affectedDirs],
+					};
+				} finally {
+					for (int i = comObjects.Count - 1; i >= 0; i--) {
+						ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+					}
+				}
+			});
+		}
+
+		public async Task<FileOperationResult> RedoAsync(FileOperationService service, FileOperationContext context) {
+			List<string> toDeleteAgain = new(entries.Count);
+			foreach (RecycledItemEntry entry in entries) {
+				if (ExistsOnDisk(entry.OriginalPath)) {
+					toDeleteAgain.Add(entry.OriginalPath);
+				}
+			}
+
+			// 重新删除到回收站并同步捕获新的回收站句柄，以便再次 Undo 仍能工作
+			FileOperationContext captureCtx = context with { RecordUndo = false };
+			FileOperationResult res = await ShellFileOperationNative.RunOnStaAsync(() => {
+				List<object> comObjects = [];
+				try {
+					int hrCreate = ShellFileOperationNative.CoCreateInstance(
+						in ShellFileOperationNative.ClsidFileOperation,
+						0,
+						ShellFileOperationNative.ClsctxInprocServer,
+						in ShellFileOperationNative.IidIFileOperation,
+						out ShellFileOperationNative.IFileOperation? fileOp
+					);
+					if (hrCreate < 0 || fileOp is null) {
+						return BuildFailureResult(FileOperationKind.DeleteToRecycleBin, hrCreate, "无法初始化 IFileOperation");
+					}
+					comObjects.Add(fileOp);
+
+					if (captureCtx.OwnerHwnd != 0 && !captureCtx.SilentMode) {
+						_ = fileOp.SetOwnerWindow(captureCtx.OwnerHwnd);
+					}
+					_ = fileOp.SetOperationFlags(BuildBaseOperationFlags(captureCtx, allowRecycle: true, requireDeleteConfirm: false));
+
+					List<ShellFileOperationNative.SingleItemProgressSink> sinks = new(toDeleteAgain.Count);
+					HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+
+					foreach (string target in toDeleteAgain) {
+						string? parent = Path.GetDirectoryName(target);
+						if (!string.IsNullOrEmpty(parent)) {
+							_ = affectedDirs.Add(ExplorerLocation.NormalizeLocalPath(parent));
+						}
+						ShellFileOperationNative.IShellItem? item = ShellFileOperationNative.TryCreateShellItem(target, out _);
+						if (item is null) {
+							continue;
+						}
+						comObjects.Add(item);
+
+						ShellFileOperationNative.SingleItemProgressSink sink = new(target);
+						if (fileOp.DeleteItem(item, sink) >= 0) {
+							sinks.Add(sink);
+						}
+					}
+
+					int hrPerform = fileOp.PerformOperations();
+					_ = fileOp.GetAnyOperationsAborted(out bool aborted);
+
+					List<RecycledItemEntry> updatedRecycled = [];
+					foreach (ShellFileOperationNative.SingleItemProgressSink sink in sinks) {
+						if (sink.ItemHResult >= 0 && !ExistsOnDisk(sink.SourcePath)) {
+							updatedRecycled.Add(new RecycledItemEntry(
+								OriginalPath: sink.SourcePath,
+								RecycledParsingName: sink.CreatedParsingName,
+								RecycledFileSystemPath: sink.CreatedFileSystemPath
+							));
+						}
+					}
+
+					if (updatedRecycled.Count > 0) {
+						entries = updatedRecycled;
+					}
+
+					if (aborted || ShellFileOperationNative.IsCancelledHResult(hrPerform)) {
+						return new FileOperationResult {
+							Kind = FileOperationKind.DeleteToRecycleBin,
+							Status = FileOperationStatus.Cancelled,
+							AffectedDirectories = [.. affectedDirs],
+							HResult = hrPerform,
+						};
+					}
+
+					return new FileOperationResult {
+						Kind = FileOperationKind.DeleteToRecycleBin,
+						Status = updatedRecycled.Count > 0 ? FileOperationStatus.Success : FileOperationStatus.Failed,
+						AffectedDirectories = [.. affectedDirs],
+						HResult = hrPerform,
+					};
+				} finally {
+					for (int i = comObjects.Count - 1; i >= 0; i--) {
+						ShellFileOperationNative.SafeReleaseCom(comObjects[i]);
+					}
+				}
+			}).ConfigureAwait(false);
+
+			return res;
+		}
+
+		private static void CleanupCompanionRecycleMetadataFile(string? recycledDataPath) {
+			if (string.IsNullOrEmpty(recycledDataPath)) {
+				return;
+			}
+			try {
+				string? dir = Path.GetDirectoryName(recycledDataPath);
+				string leaf = Path.GetFileName(recycledDataPath);
+				if (!string.IsNullOrEmpty(dir) && leaf.StartsWith("$R", StringComparison.OrdinalIgnoreCase)) {
+					string metaFile = Path.Combine(dir, "$I" + leaf[2..]);
+					string extMeta = Win32FileSystemNative.ToExtendedLengthPath(metaFile);
+					if (File.Exists(extMeta)) {
+						File.Delete(extMeta);
+					}
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+	}
+
+	#endregion
+}
