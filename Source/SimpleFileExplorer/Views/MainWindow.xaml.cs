@@ -79,6 +79,9 @@ public partial class MainWindow : WindowBase {
 		FileDetailsView.ViewportOrLayoutChanged += SyncRenameOverlayPosition;
 		FileDetailsView.FilesDropped += ScheduleIncomingFileDrop;
 		FileDetailsView.ContextMenuRequested += OnDetailsContextMenuRequested;
+		FileDetailsView.CalculateFolderSizesRequested += () => _ = this.viewModel.CalculateAllFolderSizesInActiveTabAsync();
+		FileDetailsView.ClearCurrentFolderSizeCacheRequested += this.viewModel.ClearCurrentDirectoryFolderSizeCache;
+		FileDetailsView.ClearAllFolderSizeCacheRequested += this.viewModel.ClearAllFolderSizeCache;
 		FileDetailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
 				this.viewModel.RefreshCommand.Execute(null);
@@ -238,6 +241,12 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
+		if (!ctrl && shift && !alt && actualKey == Key.F5) {
+			_ = viewModel.CalculateAllFolderSizesInActiveTabAsync();
+			e.Handled = true;
+			return;
+		}
+
 		// 若当前键盘焦点在 TextBox 等输入控件中（使用 ViewHelper.FindVisualParent 兼容 ContentElement），不拦截文本编辑快捷键
 		if (Keyboard.FocusedElement is DependencyObject focusedObj
 			&& ViewHelper.FindVisualParent<TextBoxBase>(focusedObj) is not null) {
@@ -245,11 +254,17 @@ public partial class MainWindow : WindowBase {
 		}
 
 		// ==================== M4/M6 文件操作与过滤退出快捷键（仅在非文本输入框焦点时生效） ====================
-		if (mods == ModifierKeys.None && actualKey == Key.Escape && viewModel.HasActiveFilterOrSearch) {
-			if (viewModel.IsSearchRunning) {
-				viewModel.StopActiveSearch();
-			} else if (FileDetailsView.SelectedCount == 0) {
-				viewModel.ClearFilterOrExitSearch();
+		if (mods == ModifierKeys.None && actualKey == Key.Escape) {
+			if (viewModel.StopActiveFolderSizeCalculation()) {
+				e.Handled = true;
+				return;
+			}
+			if (viewModel.HasActiveFilterOrSearch) {
+				if (viewModel.IsSearchRunning) {
+					viewModel.StopActiveSearch();
+				} else if (FileDetailsView.SelectedCount == 0) {
+					viewModel.ClearFilterOrExitSearch();
+				}
 			}
 		}
 

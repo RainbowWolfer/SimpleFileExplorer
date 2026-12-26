@@ -139,9 +139,27 @@ internal static class ExplorerContextMenuBuilder {
 			}
 		}
 
-		// 4. 开发者路径/名称多格式复制子菜单
+		// 4. 开发者路径/名称多格式复制子菜单与文件夹大小计算
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildCopyPathSubmenu(vm, selected));
+
+		List<string> selectedFolderPaths = [];
+		foreach (FileEntry item in selected) {
+			if (item.Kind == FileEntryKind.Directory && !string.IsNullOrWhiteSpace(item.FullPath)) {
+				selectedFolderPaths.Add(item.FullPath);
+			}
+		}
+		if (selectedFolderPaths.Count > 0) {
+			string calcLabel = selectedFolderPaths.Count == 1
+				? "计算此文件夹大小"
+				: $"计算所选 {selectedFolderPaths.Count} 个文件夹大小";
+			_ = menu.Items.Add(CreateActionItem(
+				calcLabel,
+				null,
+				IconNameEnum.Calculator_Regular,
+				() => _ = vm.CalculateSelectedOrSpecificFoldersAsync(selectedFolderPaths)
+			));
+		}
 
 		// 5. 重命名 / 删除
 		if (canMutateSelected) {
@@ -219,6 +237,14 @@ internal static class ExplorerContextMenuBuilder {
 		bool isLocalDir = vm.CanModifyCurrentDirectory && !string.IsNullOrEmpty(localDir);
 
 		_ = menu.Items.Add(CreateActionItem("刷新", "F5", IconNameEnum.ArrowClockwise_Regular, () => vm.RefreshCommand.Execute(null)));
+		if (vm.CurrentLocation.Kind != LocationKind.ThisPc) {
+			_ = menu.Items.Add(CreateActionItem(
+				"计算文件夹大小",
+				"Shift+F5",
+				IconNameEnum.Calculator_Regular,
+				() => _ = vm.CalculateAllFolderSizesInActiveTabAsync()
+			));
+		}
 
 		if (isLocalDir && localDir is not null) {
 			ClipboardInspectionResult clip = ExplorerClipboardService.Instance.InspectClipboard();
@@ -410,6 +436,12 @@ internal static class ExplorerContextMenuBuilder {
 			));
 
 			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"计算此文件夹大小",
+				null,
+				IconNameEnum.Calculator_Regular,
+				() => _ = vm.CalculateSelectedOrSpecificFoldersAsync([nodePath])
+			));
 			_ = menu.Items.Add(CreateActionItem(
 				"复制完整路径",
 				null,

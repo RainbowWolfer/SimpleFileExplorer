@@ -15,8 +15,10 @@ namespace SimpleFileExplorer.ViewModels;
 public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private CancellationTokenSource? loadCts;
 	private CancellationTokenSource? searchCts;
+	private CancellationTokenSource? folderSizeCts;
 	private long navigationVersion;
 	private long searchVersion;
+	private long folderSizeVersion;
 	private ExplorerLocation currentLocation;
 	private string title = string.Empty;
 	private string addressText = string.Empty;
@@ -80,6 +82,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool IsSearchRunning { get; internal set; }
 
+	public bool IsCalculatingFolderSizes { get; internal set; }
+
 	public string? SearchRootPath { get; internal set; }
 
 	public string FilterOrSearchStatusBadge { get; internal set; } = string.Empty;
@@ -134,8 +138,11 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public long CurrentSearchVersion => Interlocked.Read(ref searchVersion);
 
+	public long CurrentFolderSizeVersion => Interlocked.Read(ref folderSizeVersion);
+
 	public (long Version, CancellationToken Token) BeginNewNavigationScope() {
 		CancelActiveSearch();
+		CancelFolderSizeCalculation();
 		long version = Interlocked.Increment(ref navigationVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, next);
@@ -179,6 +186,36 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		IsSearchRunning = false;
 	}
 
+	public (long Version, CancellationToken Token) BeginNewFolderSizeScope() {
+		long version = Interlocked.Increment(ref folderSizeVersion);
+		CancellationTokenSource next = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref folderSizeCts, next);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsCalculatingFolderSizes = true;
+		return (version, next.Token);
+	}
+
+	public void CancelFolderSizeCalculation() {
+		_ = Interlocked.Increment(ref folderSizeVersion);
+		CancellationTokenSource? prev = Interlocked.Exchange(ref folderSizeCts, null);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsCalculatingFolderSizes = false;
+	}
+
 	public static IconNameEnum ResolveLocationIcon(ExplorerLocation location) {
 		return location.Kind switch {
 			LocationKind.ThisPc => IconNameEnum.Desktop_Regular,
@@ -191,6 +228,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public void Dispose() {
 		CancelActiveSearch();
+		CancelFolderSizeCalculation();
 		loadCts?.Cancel();
 		loadCts?.Dispose();
 		loadCts = null;

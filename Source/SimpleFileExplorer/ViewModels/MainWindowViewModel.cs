@@ -305,6 +305,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
 		ExplorerWindowManager.Instance.WindowsChanged += OnWindowsChanged;
 		FileOperationService.Instance.UndoHistoryChanged += OnUndoHistoryChanged;
+		FolderSizeService.Instance.CacheUpdated += OnFolderSizeOrDisplaySettingsChanged;
+		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrDisplaySettingsChanged;
 	}
 
 	public static MainWindowViewModel CreateForInitialSession(string? startupCliPath) {
@@ -373,6 +375,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
 		ExplorerWindowManager.Instance.WindowsChanged -= OnWindowsChanged;
 		FileOperationService.Instance.UndoHistoryChanged -= OnUndoHistoryChanged;
+		FolderSizeService.Instance.CacheUpdated -= OnFolderSizeOrDisplaySettingsChanged;
+		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
 	}
 
 	private async Task InitializeWorkspaceAsync() {
@@ -784,8 +788,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		FileEntry[] entries = result.Entries;
-		if (tab.SortOptions.Column == FileSortColumn.Type && entries.Length > 1) {
-			Array.Sort(entries, new FileEntryComparer(tab.SortOptions, e => FileIconService.Instance.GetTypeDescription(in e)));
+		if (tab.SortOptions.Column is FileSortColumn.Type or FileSortColumn.Size && entries.Length > 1) {
+			Array.Sort(entries, CreateEntryComparer(tab.SortOptions));
 		}
 
 		tab.IsErrorState = false;
@@ -832,6 +836,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			if (!string.IsNullOrEmpty(autoInlineRenamePath)) {
 				RequestInlineRenameForPath?.Invoke(autoInlineRenamePath);
+			}
+		}
+
+		if (settings.AutoCalculateFolderSizes && ShouldAutoCalculateLocation(targetLocation)) {
+			List<string> uncachedDirs = CollectDirectoryPaths(entries, onlyUncached: true);
+			if (uncachedDirs.Count > 0) {
+				_ = CalculateFolderSizesForTabCoreAsync(tab, uncachedDirs, isSilentAutoRun: true);
 			}
 		}
 	}
@@ -907,7 +918,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		SortOptions = nextSort;
 		SaveTabsAndColumnsToSession();
 
-		FileEntryComparer comparer = new(nextSort, e => FileIconService.Instance.GetTypeDescription(in e));
+		FileEntryComparer comparer = CreateEntryComparer(nextSort);
 		if (activeTab.UnfilteredEntries.Length > 1 && !ReferenceEquals(activeTab.UnfilteredEntries, activeTab.Entries)) {
 			Array.Sort(activeTab.UnfilteredEntries, comparer);
 		}
@@ -1169,19 +1180,263 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		FileSelectionStats stats = activeTab.SelectionModel.ComputeStats(activeTab.Entries);
+		FileSelectionStats stats = activeTab.SelectionModel.ComputeStats(
+			activeTab.Entries,
+			static dirPath => FolderSizeService.Instance.TryGetCachedMetrics(dirPath, out FolderSizeMetrics m) ? m.TotalBytes : -1L
+		);
 		if (activeTab.CurrentLocation.Kind == LocationKind.ThisPc) {
 			SelectionSummaryText = $"已选择 {stats.SelectedCount} 个驱动器";
 			return;
 		}
 
+		FileSizeUnitMode unitMode = AppSettingsService.Instance.Model.SizeUnitMode;
 		if (stats.SelectedFileCount > 0 && stats.SelectedDirectoryCount > 0) {
-			SelectionSummaryText = $"已选择 {stats.SelectedCount} 项 ({stats.SelectedDirectoryCount} 文件夹, {stats.SelectedFileCount} 文件 · {FileFormatHelper.FormatSize(stats.TotalSelectedFileBytes)})";
+			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
+			SelectionSummaryText = $"已选择 {stats.SelectedCount} 项 ({stats.SelectedDirectoryCount} 文件夹, {stats.SelectedFileCount} 文件 · {sizePart})";
 		} else if (stats.SelectedFileCount > 0) {
-			SelectionSummaryText = $"已选择 {stats.SelectedFileCount} 个文件 ({FileFormatHelper.FormatSize(stats.TotalSelectedFileBytes)})";
+			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalSelectedFileBytes, unitMode);
+			SelectionSummaryText = $"已选择 {stats.SelectedFileCount} 个文件 ({sizePart})";
+		} else if (stats.CalculatedDirectoryCount > 0) {
+			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
+			SelectionSummaryText = stats.CalculatedDirectoryCount == stats.SelectedDirectoryCount
+				? $"已选择 {stats.SelectedDirectoryCount} 个文件夹 ({sizePart})"
+				: $"已选择 {stats.SelectedDirectoryCount} 个文件夹 (已计 {stats.CalculatedDirectoryCount} 项 · {sizePart})";
 		} else {
 			SelectionSummaryText = $"已选择 {stats.SelectedDirectoryCount} 个文件夹";
 		}
+	}
+
+	private void OnFolderSizeOrDisplaySettingsChanged() {
+		if (isDisposed) {
+			return;
+		}
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(UpdateSelectionSummary);
+			return;
+		}
+		UpdateSelectionSummary();
+	}
+
+	private static long ResolveEffectiveEntrySize(FileEntry entry) {
+		if (entry.Kind == FileEntryKind.Directory) {
+			return FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)
+				? m.TotalBytes
+				: -1L;
+		}
+		return entry.SizeBytes;
+	}
+
+	private static FileEntryComparer CreateEntryComparer(FileSortOptions sortOptions) {
+		return new FileEntryComparer(
+			sortOptions,
+			static e => FileIconService.Instance.GetTypeDescription(in e),
+			ResolveEffectiveEntrySize
+		);
+	}
+
+	public Task CalculateAllFolderSizesInActiveTabAsync() {
+		if (activeTab is null) {
+			return Task.CompletedTask;
+		}
+		if (activeTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+			StatusMetricsText = "“此电脑”视图已直接展示各驱动器容量";
+			return Task.CompletedTask;
+		}
+
+		List<string> dirs = CollectDirectoryPaths(activeTab.Entries, onlyUncached: false);
+		if (dirs.Count == 0) {
+			StatusMetricsText = "当前视图没有需要计算大小的文件夹";
+			return Task.CompletedTask;
+		}
+
+		return CalculateFolderSizesForTabCoreAsync(activeTab, dirs, isSilentAutoRun: false);
+	}
+
+	public async Task CalculateSelectedOrSpecificFoldersAsync(IReadOnlyList<string> folderPaths) {
+		if (folderPaths is null || folderPaths.Count == 0) {
+			return;
+		}
+
+		if (activeTab is not null) {
+			await CalculateFolderSizesForTabCoreAsync(activeTab, folderPaths, isSilentAutoRun: false);
+			return;
+		}
+
+		await FolderSizeService.Instance.CalculateFoldersAsync(folderPaths);
+	}
+
+	public bool StopActiveFolderSizeCalculation() {
+		if (activeTab is null || !activeTab.IsCalculatingFolderSizes) {
+			return false;
+		}
+		activeTab.CancelFolderSizeCalculation();
+		activeTab.StatusMetricsText = "已中止文件夹大小计算";
+		StatusMetricsText = activeTab.StatusMetricsText;
+		return true;
+	}
+
+	public void ClearCurrentDirectoryFolderSizeCache() {
+		if (string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
+			return;
+		}
+		FolderSizeService.Instance.ClearDirectoryChildrenCache(CurrentLocalDirectoryPath);
+		if (activeTab is not null && activeTab.SortOptions.Column == FileSortColumn.Size) {
+			ResortTabEntriesInPlace(activeTab);
+		}
+		StatusMetricsText = "已清除当前目录文件夹大小缓存";
+	}
+
+	public void ClearAllFolderSizeCache() {
+		FolderSizeService.Instance.ClearAllCache();
+		if (activeTab is not null && activeTab.SortOptions.Column == FileSortColumn.Size) {
+			ResortTabEntriesInPlace(activeTab);
+		}
+		StatusMetricsText = "已清除所有文件夹大小缓存";
+	}
+
+	private async Task CalculateFolderSizesForTabCoreAsync(
+		ExplorerTabViewModel tab,
+		IReadOnlyList<string> folderPaths,
+		bool isSilentAutoRun
+	) {
+		List<string> targets = new(folderPaths.Count);
+		HashSet<string> dedup = new(StringComparer.OrdinalIgnoreCase);
+		foreach (string raw in folderPaths) {
+			if (!string.IsNullOrWhiteSpace(raw)) {
+				string norm = ExplorerLocation.NormalizeLocalPath(raw);
+				if (norm.Length > 0 && dedup.Add(norm)) {
+					targets.Add(norm);
+				}
+			}
+		}
+
+		if (targets.Count == 0) {
+			return;
+		}
+
+		(long calcVer, CancellationToken token) = tab.BeginNewFolderSizeScope();
+		Stopwatch sw = Stopwatch.StartNew();
+		int completedFolders = 0;
+
+		if (!isSilentAutoRun) {
+			tab.StatusMetricsText = $"正在计算 {targets.Count} 个文件夹大小... (Esc 中止)";
+			if (ReferenceEquals(tab, activeTab)) {
+				StatusMetricsText = tab.StatusMetricsText;
+			}
+		}
+
+		await FolderSizeService.Instance.CalculateFoldersAsync(
+			targets,
+			(_folderPath, metrics) => {
+				if (!metrics.IsPartialInProgress) {
+					int done = Interlocked.Increment(ref completedFolders);
+					if (!isSilentAutoRun && targets.Count > 1 && (done & 3) == 0) {
+						System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+						if (uiDisp is not null) {
+							_ = uiDisp.BeginInvoke(() => {
+								if (!isDisposed && tab.IsCalculatingFolderSizes && calcVer == tab.CurrentFolderSizeVersion) {
+									tab.StatusMetricsText = $"正在计算文件夹大小 ({done}/{targets.Count})... (Esc 中止)";
+									if (ReferenceEquals(tab, activeTab)) {
+										StatusMetricsText = tab.StatusMetricsText;
+									}
+								}
+							});
+						}
+					}
+				}
+			},
+			token
+		);
+
+		if (isDisposed || calcVer != tab.CurrentFolderSizeVersion) {
+			return;
+		}
+
+		tab.IsCalculatingFolderSizes = false;
+
+		if (tab.SortOptions.Column == FileSortColumn.Size) {
+			ResortTabEntriesInPlace(tab);
+		}
+
+		if (!isSilentAutoRun) {
+			tab.StatusMetricsText = targets.Count == 1
+				? $"已计算“{Path.GetFileName(targets[0]) switch { { Length: > 0 } n => n, _ => targets[0] }}”大小 ({sw.Elapsed.TotalMilliseconds:F0} ms)"
+				: $"已计算 {targets.Count} 个文件夹大小 ({sw.Elapsed.TotalMilliseconds:F0} ms)";
+			if (ReferenceEquals(tab, activeTab)) {
+				StatusMetricsText = tab.StatusMetricsText;
+			}
+		}
+
+		if (ReferenceEquals(tab, activeTab)) {
+			UpdateSelectionSummary();
+		}
+	}
+
+	private void ResortTabEntriesInPlace(ExplorerTabViewModel tab) {
+		FileEntryComparer comparer = CreateEntryComparer(tab.SortOptions);
+		if (tab.UnfilteredEntries.Length > 1 && !ReferenceEquals(tab.UnfilteredEntries, tab.Entries)) {
+			Array.Sort(tab.UnfilteredEntries, comparer);
+		}
+
+		FileEntry[] current = tab.Entries;
+		if (current is null || current.Length <= 1) {
+			return;
+		}
+
+		if (ReferenceEquals(tab, activeTab)) {
+			CaptureOutgoingScrollOffsets();
+		}
+		HashSet<string> selectedPaths = tab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
+
+		FileEntry[] sorted = new FileEntry[current.Length];
+		Array.Copy(current, sorted, current.Length);
+		Array.Sort(sorted, comparer);
+
+		if (ReferenceEquals(tab.UnfilteredEntries, current)) {
+			tab.UnfilteredEntries = sorted;
+		}
+		tab.Entries = sorted;
+		tab.SelectionModel.RestoreByPaths(sorted, selectedPaths, focusedPath);
+
+		if (ReferenceEquals(tab, activeTab)) {
+			CurrentEntries = sorted;
+			ApplyScrollOffsetsRequested?.Invoke(tab.HorizontalScrollOffset, tab.VerticalScrollOffset);
+		}
+	}
+
+	private static List<string> CollectDirectoryPaths(ReadOnlySpan<FileEntry> entries, bool onlyUncached) {
+		List<string> dirs = [];
+		for (int i = 0; i < entries.Length; i++) {
+			ref readonly FileEntry entry = ref entries[i];
+			if (entry.Kind == FileEntryKind.Directory && !string.IsNullOrWhiteSpace(entry.FullPath)) {
+				if (!onlyUncached || !FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out _)) {
+					dirs.Add(entry.FullPath);
+				}
+			}
+		}
+		return dirs;
+	}
+
+	private static bool ShouldAutoCalculateLocation(ExplorerLocation location) {
+		if (location.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(location.Path)) {
+			return false;
+		}
+		if (location.Path.StartsWith(@"\\", StringComparison.Ordinal)) {
+			return false;
+		}
+		try {
+			string? root = Path.GetPathRoot(location.Path);
+			if (!string.IsNullOrEmpty(root)) {
+				DriveInfo di = new(root);
+				if (di.DriveType is DriveType.Network or DriveType.CDRom) {
+					return false;
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		return true;
 	}
 
 	private static int NormalizeEvenFontSize(int rawSize) {
@@ -1971,8 +2226,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		FileEntry[] latestEntries = result.Entries;
-		if (tab.SortOptions.Column == FileSortColumn.Type && latestEntries.Length > 1) {
-			Array.Sort(latestEntries, new FileEntryComparer(tab.SortOptions, e => FileIconService.Instance.GetTypeDescription(in e)));
+		if (tab.SortOptions.Column is FileSortColumn.Type or FileSortColumn.Size && latestEntries.Length > 1) {
+			Array.Sort(latestEntries, CreateEntryComparer(tab.SortOptions));
 		}
 
 		if (!HasVisibleEntryChanges(tab.UnfilteredEntries, latestEntries)) {
@@ -2234,7 +2489,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			finalEntries = collectedMatches.ToArray();
 		}
 		if (finalEntries.Length > 1) {
-			Array.Sort(finalEntries, new FileEntryComparer(tab.SortOptions, e => FileIconService.Instance.GetTypeDescription(in e)));
+			Array.Sort(finalEntries, CreateEntryComparer(tab.SortOptions));
 		}
 
 		HashSet<string> finalKeepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? finalKeepFocus);
@@ -2294,7 +2549,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (wasInSearch && tab.SortOptions.Column == FileSortColumn.ParentPath) {
 			tab.SortOptions = FileSortOptions.Default;
 			if (tab.UnfilteredEntries.Length > 1) {
-				Array.Sort(tab.UnfilteredEntries, new FileEntryComparer(tab.SortOptions, e => FileIconService.Instance.GetTypeDescription(in e)));
+				Array.Sort(tab.UnfilteredEntries, CreateEntryComparer(tab.SortOptions));
 			}
 		}
 

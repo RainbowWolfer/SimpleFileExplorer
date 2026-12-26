@@ -34,6 +34,7 @@ public static class FolderConfig {
 	public static string AppSettingsFilePath => Path.Combine(DataFolder, "AppSettings.json");
 	public static string AppProfilesFilePath => Path.Combine(DataFolder, "AppProfiles.json");
 	public static string QuickAccessFilePath => Path.Combine(DataFolder, "QuickAccess.json");
+	public static string FolderSizeCacheFilePath => Path.Combine(DataFolder, "FolderSizeCache.json");
 
 
 	private static string GetFolderPath(string path) {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
@@ -13,6 +14,30 @@ public enum FileSortColumn : byte {
 	Extension = 5,
 	ParentPath = 6,
 }
+
+public enum FileSizeUnitMode : byte {
+	KbCeiling = 0,
+	Dynamic = 1,
+	DynamicRounded = 2,
+	BytesFormatted = 3,
+	RawBytes = 4,
+	FixedKb = 5,
+	FixedMb = 6,
+	FixedGb = 7,
+	FixedTb = 8,
+}
+
+public enum SizeGraphicStyle : byte {
+	None = 0,
+	MagnitudeBlocks = 1,
+	RelativeBar = 2,
+}
+
+/// <summary>
+/// 对数数量级小方块几何规格（对标并高分屏化 XYplorer 柱形阶梯方块）：
+/// <see cref="FullBlockCount"/> 为完整实心格数（0..7），<see cref="TrailingPartialFillRatio"/> 为末尾空心框格内部填充比例（0 表示无尾格）。
+/// </summary>
+public readonly record struct MagnitudeBlockSpec(int FullBlockCount, double TrailingPartialFillRatio);
 
 public readonly record struct FileSortOptions(
 	FileSortColumn Column = FileSortColumn.Name,
@@ -106,10 +131,16 @@ public static class NaturalSortComparer {
 public sealed class FileEntryComparer : IComparer<FileEntry> {
 	private readonly FileSortOptions options;
 	private readonly Func<FileEntry, string>? typeDescriptionResolver;
+	private readonly Func<FileEntry, long>? effectiveSizeResolver;
 
-	public FileEntryComparer(FileSortOptions options, Func<FileEntry, string>? typeDescriptionResolver = null) {
+	public FileEntryComparer(
+		FileSortOptions options,
+		Func<FileEntry, string>? typeDescriptionResolver = null,
+		Func<FileEntry, long>? effectiveSizeResolver = null
+	) {
 		this.options = options;
 		this.typeDescriptionResolver = typeDescriptionResolver;
+		this.effectiveSizeResolver = effectiveSizeResolver;
 	}
 
 	public int Compare(FileEntry x, FileEntry y) {
@@ -118,11 +149,26 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 			return ((int)x.Kind).CompareTo((int)y.Kind);
 		}
 
+		// 按“大小”排序且对比两个文件夹时：已算出大小的文件夹始终排在未计算（< 0）文件夹之前
+		if (options.Column == FileSortColumn.Size && x.Kind == FileEntryKind.Directory && y.Kind == FileEntryKind.Directory) {
+			long sx = ResolveSize(in x);
+			long sy = ResolveSize(in y);
+			bool xKnown = sx >= 0;
+			bool yKnown = sy >= 0;
+			if (xKnown != yKnown) {
+				return xKnown ? -1 : 1;
+			}
+			if (!xKnown) {
+				int nameOrder = NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
+				return options.Ascending ? nameOrder : -nameOrder;
+			}
+		}
+
 		int raw = options.Column switch {
 			FileSortColumn.Name => NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan()),
 			FileSortColumn.ModifiedTime => x.ModifiedTime.CompareTo(y.ModifiedTime),
 			FileSortColumn.CreatedTime => x.CreatedTime.CompareTo(y.CreatedTime),
-			FileSortColumn.Size => x.SizeBytes.CompareTo(y.SizeBytes),
+			FileSortColumn.Size => ResolveSize(in x).CompareTo(ResolveSize(in y)),
 			FileSortColumn.Extension => NaturalSortComparer.CompareNatural(x.Extension.AsSpan(), y.Extension.AsSpan()),
 			FileSortColumn.Type => CompareType(x, y),
 			FileSortColumn.ParentPath => NaturalSortComparer.CompareNatural(
@@ -141,6 +187,13 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 		}
 
 		return options.Ascending ? raw : -raw;
+	}
+
+	private long ResolveSize(in FileEntry entry) {
+		if (effectiveSizeResolver is not null) {
+			return effectiveSizeResolver(entry);
+		}
+		return entry.SizeBytes;
 	}
 
 	private int CompareType(FileEntry x, FileEntry y) {
@@ -186,5 +239,106 @@ public static class FileFormatHelper {
 			return string.Empty;
 		}
 		return dateTime.ToString("yyyy/MM/dd HH:mm:ss");
+	}
+
+	public static string FormatSizeByMode(long bytes, FileSizeUnitMode mode) {
+		if (bytes < 0) {
+			return string.Empty;
+		}
+
+		switch (mode) {
+			case FileSizeUnitMode.KbCeiling: {
+				if (bytes == 0) {
+					return "0 KB";
+				}
+				long kb = (bytes + 1023L) / 1024L;
+				return $"{kb.ToString("N0", CultureInfo.InvariantCulture)} KB";
+			}
+
+			case FileSizeUnitMode.Dynamic:
+				return FormatSize(bytes);
+
+			case FileSizeUnitMode.DynamicRounded: {
+				if (bytes == 0) {
+					return "0 B";
+				}
+				if (bytes < 1024) {
+					return $"{bytes} B";
+				}
+				double val = bytes;
+				int unitIndex = 0;
+				while (val >= 1024.0 && unitIndex < SizeUnits.Length - 1) {
+					val /= 1024.0;
+					unitIndex++;
+				}
+				long rounded = (long)Math.Round(val, MidpointRounding.AwayFromZero);
+				return $"{rounded.ToString("N0", CultureInfo.InvariantCulture)} {SizeUnits[unitIndex]}";
+			}
+
+			case FileSizeUnitMode.BytesFormatted:
+				return $"{bytes.ToString("N0", CultureInfo.InvariantCulture)} B";
+
+			case FileSizeUnitMode.RawBytes:
+				return bytes.ToString(CultureInfo.InvariantCulture);
+
+			case FileSizeUnitMode.FixedKb:
+				return FormatFixedUnit(bytes / 1024.0, "KB");
+
+			case FileSizeUnitMode.FixedMb:
+				return FormatFixedUnit(bytes / (1024.0 * 1024.0), "MB");
+
+			case FileSizeUnitMode.FixedGb:
+				return FormatFixedUnit(bytes / (1024.0 * 1024.0 * 1024.0), "GB");
+
+			case FileSizeUnitMode.FixedTb:
+				return FormatFixedUnit(bytes / (1024.0 * 1024.0 * 1024.0 * 1024.0), "TB");
+
+			default:
+				return FormatSize(bytes);
+		}
+	}
+
+	private static string FormatFixedUnit(double valueInUnit, string suffix) {
+		if (valueInUnit <= 0.0) {
+			return $"0 {suffix}";
+		}
+		if (valueInUnit >= 100.0) {
+			return $"{Math.Round(valueInUnit).ToString("N0", CultureInfo.InvariantCulture)} {suffix}";
+		}
+		if (valueInUnit >= 10.0) {
+			return $"{valueInUnit.ToString("F1", CultureInfo.InvariantCulture)} {suffix}";
+		}
+		return $"{valueInUnit.ToString("F2", CultureInfo.InvariantCulture)} {suffix}";
+	}
+
+	/// <summary>
+	/// 计算二进制数量级阶梯小方块规格（对标并高分屏化 XYplorer 大小柱形块，按 2^10 = 1024 倍进位，最多 5 格）：
+	/// - 0 B：0 格（空文件/空目录一眼辨识）；
+	/// - 1..1023 B（&lt; 1 KB）：0 实心格 + 1 空心框部分填充格（即便单位设为 KB 向上取整显示 1 KB，也能一眼看出不足 1 KB）；
+	/// - 1 KB .. &lt; 1 MB（KB 级）：1 实心格 + 1 对数比例填充框格；
+	/// - 1 MB .. &lt; 1 GB（MB 级）：2 实心格 + 1 对数比例填充框格；
+	/// - 1 GB .. &lt; 1 TB（GB 级）：3 实心格 + 1 对数比例填充框格；
+	/// - 1 TB .. &lt; 1 PB（TB 级）：4 实心格 + 1 对数比例填充框格；
+	/// - &gt;= 1 PB：5 实心格满格。
+	/// </summary>
+	public static MagnitudeBlockSpec ComputeMagnitudeBlockSpec(long bytes) {
+		if (bytes <= 0) {
+			return new MagnitudeBlockSpec(0, 0.0);
+		}
+
+		const int maxBlocks = 5;
+		if (bytes < 1024L) {
+			double subKbRatio = Math.Log2(Math.Max(2L, bytes)) / 10.0;
+			return new MagnitudeBlockSpec(0, Math.Clamp(subKbRatio, 0.16, 0.94));
+		}
+
+		double tierValue = Math.Log2(bytes) / 10.0;
+		int fullBlocks = (int)Math.Floor(tierValue);
+		if (fullBlocks >= maxBlocks) {
+			return new MagnitudeBlockSpec(maxBlocks, 0.0);
+		}
+
+		double frac = tierValue - fullBlocks;
+		return new MagnitudeBlockSpec(fullBlocks, Math.Clamp(frac, 0.14, 0.96));
 	}
 }

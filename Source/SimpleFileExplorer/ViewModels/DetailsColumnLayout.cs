@@ -105,9 +105,9 @@ public sealed class DetailsColumnLayout {
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Size,
 				Header = "大小",
-				DefaultWidth = 84.0,
-				Width = 84.0,
-				MinWidth = 64.0,
+				DefaultWidth = 164.0,
+				Width = 164.0,
+				MinWidth = 76.0,
 				IsRightAligned = true,
 				CanHide = true,
 				SortColumn = FileSortColumn.Size,
@@ -241,9 +241,9 @@ public sealed class DetailsColumnLayout {
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Size,
 				Header = "大小",
-				DefaultWidth = 84.0,
-				Width = 84.0,
-				MinWidth = 64.0,
+				DefaultWidth = 164.0,
+				Width = 164.0,
+				MinWidth = 76.0,
 				IsRightAligned = true,
 				CanHide = true,
 				SortColumn = FileSortColumn.Size,
@@ -338,21 +338,29 @@ public sealed class DetailsColumnLayout {
 		IReadOnlyList<ColumnStateSnapshot>? pcSnap,
 		IReadOnlyList<ColumnStateSnapshot>? searchSnap = null
 	) {
-		ApplyToList(directoryColumns, dirSnap);
-		ApplyToList(thisPcColumns, pcSnap);
-		ApplyToList(searchResultColumns, searchSnap);
+		ApplyToList(directoryColumns, dirSnap, migrateLegacyNarrowSizeColumn: true);
+		ApplyToList(thisPcColumns, pcSnap, migrateLegacyNarrowSizeColumn: false);
+		ApplyToList(searchResultColumns, searchSnap, migrateLegacyNarrowSizeColumn: true);
 		RebuildVisible();
 		LayoutChanged?.Invoke();
 	}
 
-	private static void ApplyToList(List<DetailsColumnDefinition> target, IReadOnlyList<ColumnStateSnapshot>? snapshots) {
+	private static void ApplyToList(
+		List<DetailsColumnDefinition> target,
+		IReadOnlyList<ColumnStateSnapshot>? snapshots,
+		bool migrateLegacyNarrowSizeColumn
+	) {
 		if (snapshots is null || snapshots.Count == 0) {
 			return;
 		}
 		foreach (ColumnStateSnapshot snap in snapshots) {
 			foreach (DetailsColumnDefinition col in target) {
 				if (col.Kind == snap.Kind) {
-					if (snap.Width >= col.MinWidth && snap.Width <= 2000.0) {
+					if (migrateLegacyNarrowSizeColumn
+						&& col.Kind == DetailsColumnKind.Size
+						&& Math.Abs(snap.Width - 84.0) < 0.5) {
+						col.Width = col.DefaultWidth;
+					} else if (snap.Width >= col.MinWidth && snap.Width <= 2000.0) {
 						col.Width = Math.Round(snap.Width);
 					}
 					if (col.CanHide) {

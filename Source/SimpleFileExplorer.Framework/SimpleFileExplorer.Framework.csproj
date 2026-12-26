@@ -19,6 +19,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="SimpleFileExplorer.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\SimpleFileExplorer.Resources\SimpleFileExplorer.Resources.csproj" />
 		<ProjectReference Include="..\SimpleFileExplorer.Shared\SimpleFileExplorer.Shared.csproj" />
 		<ProjectReference Include="..\SimpleFileExplorer.Strings\SimpleFileExplorer.Strings.csproj" />

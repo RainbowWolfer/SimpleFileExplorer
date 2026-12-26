@@ -36,6 +36,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private const double CellHorizontalPadding = 8.0;
 	private const double RowIconSize = 16.0;
 	private const double MarqueeStartThreshold = 4.0;
+	private const double SizeGraphicZoneWidth = 36.0;
+	private const double SizeGraphicTextGap = 6.0;
+	private const double SizeBlockWidth = 6.0;
+	private const double SizeBlockHeight = 8.0;
+	private const double SizeBlockGap = 1.0;
 
 	public static readonly DependencyProperty EntriesProperty = DependencyProperty.Register(
 		nameof(Entries),
@@ -137,6 +142,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private readonly StringBuilder typeAheadBuffer = new();
 	private long lastTypeAheadTick;
 	private double touchScaleAccumulator = 1.0;
+	private long cachedMaxEntryBytes;
 
 	private ExplorerPalette cachedPalette;
 	private DetailsPaletteBrushes? paletteBrushes;
@@ -235,6 +241,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	public event Action<DetailsContextMenuRequest>? ContextMenuRequested;
 
+	public event Action? CalculateFolderSizesRequested;
+
+	public event Action? ClearCurrentFolderSizeCacheRequested;
+
+	public event Action? ClearAllFolderSizeCacheRequested;
+
 	public ExplorerDetailsView() {
 		Focusable = true;
 		AllowDrop = true;
@@ -252,10 +264,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
 		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
 		ExplorerClipboardService.Instance.CutPathsChanged += OnClipboardCutPathsChanged;
+		FolderSizeService.Instance.CacheUpdated += OnFolderSizeOrSettingsUpdated;
+		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrSettingsUpdated;
 
 		FontFamily family = TextBlock.GetFontFamily(this);
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+		RecomputeMaxEntryBytes();
 		InvalidateVisual();
 	}
 
@@ -263,7 +278,25 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		ExplorerClipboardService.Instance.CutPathsChanged -= OnClipboardCutPathsChanged;
+		FolderSizeService.Instance.CacheUpdated -= OnFolderSizeOrSettingsUpdated;
+		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrSettingsUpdated;
 		StopAutoScrollTimer();
+	}
+
+	private void OnFolderSizeOrSettingsUpdated() {
+		if (!Dispatcher.CheckAccess()) {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, OnFolderSizeOrSettingsUpdatedOnUi);
+			return;
+		}
+		OnFolderSizeOrSettingsUpdatedOnUi();
+	}
+
+	private void OnFolderSizeOrSettingsUpdatedOnUi() {
+		RecomputeMaxEntryBytes();
+		if (hoverRowIndex >= 0) {
+			UpdateHoverTooltip(hoverRowIndex);
+		}
+		InvalidateVisual();
 	}
 
 	private void OnClipboardCutPathsChanged() {
@@ -300,9 +333,36 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private static void OnEntriesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerDetailsView view) {
 			view.hoverRowIndex = -1;
+			view.RecomputeMaxEntryBytes();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
 		}
+	}
+
+	private void RecomputeMaxEntryBytes() {
+		FileEntry[] items = Entries;
+		if (items is null || items.Length == 0) {
+			cachedMaxEntryBytes = 0;
+			return;
+		}
+
+		long maxVal = 0;
+		bool checkDirCache = FolderSizeService.Instance.CachedCount > 0;
+		for (int i = 0; i < items.Length; i++) {
+			ref readonly FileEntry entry = ref items[i];
+			long b = -1;
+			if (entry.Kind == FileEntryKind.Directory) {
+				if (checkDirCache && FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)) {
+					b = m.TotalBytes;
+				}
+			} else {
+				b = entry.SizeBytes;
+			}
+			if (b > maxVal) {
+				maxVal = b;
+			}
+		}
+		cachedMaxEntryBytes = maxVal;
 	}
 
 	private static void OnRowFontSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
@@ -646,21 +706,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			case DetailsColumnKind.Size: {
-				string sizeText = entry.Kind == FileEntryKind.Directory
-					? string.Empty
-					: FileFormatHelper.FormatSize(entry.SizeBytes);
-				if (sizeText.Length > 0) {
-					DrawAlignedSingleLineText(
-						dc,
-						sizeText,
-						cachedTypeface,
-						metaFontSize,
-						brushes.TextSecondary,
-						cellRect,
-						rightAligned: true,
-						pixelsPerDip
-					);
-				}
+				DrawSizeCell(dc, brushes, in entry, cellRect, metaFontSize, pixelsPerDip);
 				break;
 			}
 
@@ -1001,12 +1047,35 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		int rowIdx = HitTestRowIndex(pos.Y);
 		if (rowIdx != hoverRowIndex) {
 			hoverRowIndex = rowIdx;
-			FileEntry[] items = Entries;
-			ToolTip = rowIdx >= 0 && items is not null && rowIdx < items.Length
-				? items[rowIdx].Name
-				: null;
+			UpdateHoverTooltip(rowIdx);
 			InvalidateVisual();
 		}
+	}
+
+	private void UpdateHoverTooltip(int rowIdx) {
+		FileEntry[] items = Entries;
+		if (rowIdx < 0 || items is null || rowIdx >= items.Length) {
+			ToolTip = null;
+			return;
+		}
+
+		ref readonly FileEntry entry = ref items[rowIdx];
+		if (entry.Kind == FileEntryKind.Directory) {
+			if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)) {
+				string prefix = m.IsPartialInProgress ? "正在计算: ~" : "大小: ";
+				ToolTip = $"{entry.Name}\n{prefix}{FileFormatHelper.FormatSize(m.TotalBytes)} ({m.TotalBytes:N0} 字节)\n包含: {m.FileCount:N0} 个文件，{m.SubdirectoryCount:N0} 个子文件夹";
+			} else {
+				ToolTip = entry.Name;
+			}
+			return;
+		}
+
+		if (entry.Kind == FileEntryKind.File && entry.SizeBytes >= 0) {
+			ToolTip = $"{entry.Name}\n大小: {FileFormatHelper.FormatSize(entry.SizeBytes)} ({entry.SizeBytes:N0} 字节)";
+			return;
+		}
+
+		ToolTip = entry.Name;
 	}
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
@@ -1298,7 +1367,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		Point pos = e.GetPosition(this);
 
 		if (pos.Y <= HeaderHeight && ColumnLayout is not null) {
-			OpenHeaderContextMenu(ColumnLayout);
+			int hdrIdx = HitTestHeaderColumnIndex(pos.X);
+			IReadOnlyList<DetailsColumnDefinition> visCols = ColumnLayout.VisibleColumns;
+			if (!ColumnLayout.IsThisPcMode
+				&& hdrIdx >= 0
+				&& hdrIdx < visCols.Count
+				&& visCols[hdrIdx].Kind == DetailsColumnKind.Size) {
+				OpenSizeColumnContextMenu(ColumnLayout);
+			} else {
+				OpenHeaderContextMenu(ColumnLayout);
+			}
 			e.Handled = true;
 			return;
 		}
@@ -1499,6 +1577,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		ContextMenu menu = new() {
 			PlacementTarget = this,
 		};
+		PopulateColumnVisibilityItems(menu.Items, layout);
+		menu.IsOpen = true;
+	}
+
+	private static void PopulateColumnVisibilityItems(ItemCollection items, DetailsColumnLayout layout) {
 		foreach (DetailsColumnDefinition col in layout.ActiveAllColumns) {
 			MenuItem item = new() {
 				Header = new TextBlock { Text = col.Header, FontSize = 12.0 },
@@ -1509,18 +1592,176 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			};
 			DetailsColumnKind targetKind = col.Kind;
 			item.Click += (_, _) => layout.ToggleColumnVisibility(targetKind);
-			_ = menu.Items.Add(item);
+			_ = items.Add(item);
 		}
 
-		_ = menu.Items.Add(new Separator());
+		_ = items.Add(new Separator());
 		MenuItem resetItem = new() {
 			Header = new TextBlock { Text = "还原默认列宽与显隐", FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.ArrowClockwise_Regular, FontSize = 16.0 },
 		};
 		resetItem.Click += (_, _) => layout.ResetCurrentColumnWidths();
-		_ = menu.Items.Add(resetItem);
+		_ = items.Add(resetItem);
+	}
+
+	private void OpenSizeColumnContextMenu(DetailsColumnLayout layout) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		ContextMenu menu = new() {
+			PlacementTarget = this,
+		};
+
+		// 1. 文件夹大小计算与缓存开关
+		MenuItem calcNowItem = CreateSizeMenuActionItem(
+			"计算当前视图文件夹大小",
+			"Shift+F5",
+			IconNameEnum.Calculator_Regular,
+			() => CalculateFolderSizesRequested?.Invoke()
+		);
+		calcNowItem.IsEnabled = !layout.IsThisPcMode && ItemCount > 0;
+		_ = menu.Items.Add(calcNowItem);
+
+		_ = menu.Items.Add(CreateSizeMenuToggleItem(
+			"自动计算文件夹大小",
+			settings.AutoCalculateFolderSizes,
+			() => {
+				settings.AutoCalculateFolderSizes = !settings.AutoCalculateFolderSizes;
+				AppSettingsService.Instance.SaveAndNotify();
+				if (settings.AutoCalculateFolderSizes) {
+					CalculateFolderSizesRequested?.Invoke();
+				}
+			}
+		));
+
+		_ = menu.Items.Add(CreateSizeMenuToggleItem(
+			"缓存文件夹大小",
+			settings.CacheFolderSizes,
+			() => {
+				settings.CacheFolderSizes = !settings.CacheFolderSizes;
+				FolderSizeService.Instance.SyncPersistencePolicy();
+				AppSettingsService.Instance.SaveAndNotify();
+			}
+		));
+
+		_ = menu.Items.Add(CreateSizeMenuToggleItem(
+			"显示文件夹内文件数量 [N]",
+			settings.ShowFolderFileCount,
+			() => {
+				settings.ShowFolderFileCount = !settings.ShowFolderFileCount;
+				AppSettingsService.Instance.SaveAndNotify();
+			}
+		));
+
+		// 2. 缓存清理操作
+		_ = menu.Items.Add(new Separator());
+		MenuItem clearCurItem = CreateSizeMenuActionItem(
+			"清除当前目录大小缓存",
+			null,
+			null,
+			() => ClearCurrentFolderSizeCacheRequested?.Invoke()
+		);
+		clearCurItem.IsEnabled = !string.IsNullOrEmpty(CurrentDirectoryPath);
+		_ = menu.Items.Add(clearCurItem);
+
+		int totalCached = FolderSizeService.Instance.CachedCount;
+		string clearAllTitle = totalCached > 0
+			? $"清除所有文件夹大小缓存 ({totalCached:N0})"
+			: "清除所有文件夹大小缓存";
+		MenuItem clearAllItem = CreateSizeMenuActionItem(
+			clearAllTitle,
+			null,
+			IconNameEnum.Delete_Regular,
+			() => ClearAllFolderSizeCacheRequested?.Invoke()
+		);
+		clearAllItem.IsEnabled = totalCached > 0;
+		_ = menu.Items.Add(clearAllItem);
+
+		// 3. 大小单位选择区
+		_ = menu.Items.Add(new Separator());
+		void AddUnitChoice(ItemCollection targetItems, string label, FileSizeUnitMode mode) {
+			bool active = settings.SizeUnitMode == mode;
+			MenuItem unitItem = new() {
+				Header = new TextBlock { Text = label, FontSize = 12.0 },
+				Icon = active ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+			};
+			unitItem.Click += (_, _) => {
+				if (settings.SizeUnitMode != mode) {
+					settings.SizeUnitMode = mode;
+					AppSettingsService.Instance.SaveAndNotify();
+				}
+			};
+			_ = targetItems.Add(unitItem);
+		}
+
+		AddUnitChoice(menu.Items, "KB (向上取整)", FileSizeUnitMode.KbCeiling);
+		AddUnitChoice(menu.Items, "动态自适应 (B / KB / MB / GB)", FileSizeUnitMode.Dynamic);
+		AddUnitChoice(menu.Items, "动态取整 (无小数)", FileSizeUnitMode.DynamicRounded);
+		AddUnitChoice(menu.Items, "字节 (千分位)", FileSizeUnitMode.BytesFormatted);
+		AddUnitChoice(menu.Items, "原始字节数", FileSizeUnitMode.RawBytes);
+
+		bool isFixedSubActive = settings.SizeUnitMode is FileSizeUnitMode.FixedKb
+			or FileSizeUnitMode.FixedMb
+			or FileSizeUnitMode.FixedGb
+			or FileSizeUnitMode.FixedTb;
+		MenuItem fixedUnitSubmenu = new() {
+			Header = new TextBlock { Text = "固定单位", FontSize = 12.0 },
+			Icon = isFixedSubActive ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+		};
+		AddUnitChoice(fixedUnitSubmenu.Items, "KB", FileSizeUnitMode.FixedKb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "MB", FileSizeUnitMode.FixedMb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "GB", FileSizeUnitMode.FixedGb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "TB", FileSizeUnitMode.FixedTb);
+		_ = menu.Items.Add(fixedUnitSubmenu);
+
+		// 4. 右侧图形可视化样式区
+		_ = menu.Items.Add(new Separator());
+		void AddGraphicChoice(string label, SizeGraphicStyle style) {
+			bool active = settings.SizeGraphicStyle == style;
+			MenuItem gItem = new() {
+				Header = new TextBlock { Text = label, FontSize = 12.0 },
+				Icon = active ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+			};
+			gItem.Click += (_, _) => {
+				if (settings.SizeGraphicStyle != style) {
+					settings.SizeGraphicStyle = style;
+					AppSettingsService.Instance.SaveAndNotify();
+				}
+			};
+			_ = menu.Items.Add(gItem);
+		}
+
+		AddGraphicChoice("无图形", SizeGraphicStyle.None);
+		AddGraphicChoice("数量级小方块", SizeGraphicStyle.MagnitudeBlocks);
+		AddGraphicChoice("当前目录占比条", SizeGraphicStyle.RelativeBar);
+
+		// 5. 表格列显隐与还原
+		_ = menu.Items.Add(new Separator());
+		MenuItem columnsSubmenu = new() {
+			Header = new TextBlock { Text = "表格列显示与还原", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.DocumentTable_Regular, FontSize = 16.0 },
+		};
+		PopulateColumnVisibilityItems(columnsSubmenu.Items, layout);
+		_ = menu.Items.Add(columnsSubmenu);
 
 		menu.IsOpen = true;
+	}
+
+	private static MenuItem CreateSizeMenuActionItem(string title, string? gesture, IconNameEnum? icon, Action onClick) {
+		MenuItem item = new() {
+			Header = new TextBlock { Text = title, FontSize = 12.0 },
+			InputGestureText = gesture ?? string.Empty,
+			Icon = icon is IconNameEnum ic ? new IconView { Icon = ic, FontSize = 16.0 } : null,
+		};
+		item.Click += (_, _) => onClick();
+		return item;
+	}
+
+	private static MenuItem CreateSizeMenuToggleItem(string title, bool isChecked, Action onToggle) {
+		MenuItem item = new() {
+			Header = new TextBlock { Text = title, FontSize = 12.0 },
+			Icon = isChecked ? new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 } : null,
+		};
+		item.Click += (_, _) => onToggle();
+		return item;
 	}
 
 	private void AutoFitColumnWidth(DetailsColumnDefinition col) {
@@ -1543,7 +1784,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				DetailsColumnKind.RowNumber => MeasureSingleLineWidth((i + 1).ToString(CultureInfo.InvariantCulture), cachedTypeface, 12.0, pixelsPerDip) + 20.0,
 				DetailsColumnKind.Name => MeasureSingleLineWidth(entry.Name, cachedTypeface, RowFontSize, pixelsPerDip) + RowIconSize + 30.0,
 				DetailsColumnKind.Type => MeasureSingleLineWidth(FileIconService.Instance.GetTypeDescription(in entry), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
-				DetailsColumnKind.Size => MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.SizeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.Size => MeasureSizeCellAutoFitWidth(in entry, pixelsPerDip),
 				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ModifiedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.ModifiedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.CreatedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.CreatedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
@@ -1556,6 +1797,235 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		ColumnLayout.SetColumnWidth(col.Kind, Math.Min(640.0, maxW));
+	}
+
+	private double MeasureSizeCellAutoFitWidth(in FileEntry entry, double pixelsPerDip) {
+		if (entry.Kind == FileEntryKind.Drive || ColumnLayout?.IsThisPcMode == true) {
+			return MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.SizeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0;
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		double graphicExtra = settings.SizeGraphicStyle != SizeGraphicStyle.None
+			? (SizeGraphicZoneWidth + SizeGraphicTextGap)
+			: 0.0;
+
+		if (entry.Kind == FileEntryKind.Directory) {
+			if (!FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)) {
+				return 0.0;
+			}
+			string sizeText = (m.IsPartialInProgress ? "~" : string.Empty) + FileFormatHelper.FormatSizeByMode(m.TotalBytes, settings.SizeUnitMode);
+			double w = MeasureSingleLineWidth(sizeText, cachedTypeface, 12.0, pixelsPerDip) + graphicExtra + 22.0;
+			if (settings.ShowFolderFileCount) {
+				string countText = $"[{m.FileCount:N0}]";
+				w += MeasureSingleLineWidth(countText, cachedTypeface, 12.0, pixelsPerDip) + 8.0;
+			}
+			return w;
+		}
+
+		string fileSizeText = FileFormatHelper.FormatSizeByMode(entry.SizeBytes, settings.SizeUnitMode);
+		return MeasureSingleLineWidth(fileSizeText, cachedTypeface, 12.0, pixelsPerDip) + graphicExtra + 22.0;
+	}
+
+	private void DrawSizeCell(
+		DrawingContext dc,
+		DetailsPaletteBrushes brushes,
+		in FileEntry entry,
+		Rect cellRect,
+		double fontSize,
+		double pixelsPerDip
+	) {
+		// “此电脑”驱动器总大小列始终使用自适应容量单位（GB / TB），不附加小方块
+		if (entry.Kind == FileEntryKind.Drive || ColumnLayout?.IsThisPcMode == true) {
+			if (entry.SizeBytes >= 0) {
+				DrawAlignedSingleLineText(
+					dc,
+					FileFormatHelper.FormatSize(entry.SizeBytes),
+					cachedTypeface,
+					fontSize,
+					brushes.TextSecondary,
+					cellRect,
+					rightAligned: true,
+					pixelsPerDip
+				);
+			}
+			return;
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		bool isDirectory = entry.Kind == FileEntryKind.Directory;
+		long sizeBytes;
+		FolderSizeMetrics dirMetrics = default;
+
+		if (isDirectory) {
+			if (!FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out dirMetrics)) {
+				return;
+			}
+			sizeBytes = dirMetrics.TotalBytes;
+		} else {
+			sizeBytes = entry.SizeBytes;
+			if (sizeBytes < 0) {
+				return;
+			}
+		}
+
+		SizeGraphicStyle graphicStyle = settings.SizeGraphicStyle;
+		bool showGraphicSlot = graphicStyle != SizeGraphicStyle.None && cellRect.Width >= 100.0;
+
+		double rightEdge = cellRect.Right - CellHorizontalPadding;
+		double textRight = showGraphicSlot
+			? (rightEdge - SizeGraphicZoneWidth - SizeGraphicTextGap)
+			: rightEdge;
+		double textLeftLimit = cellRect.X + CellHorizontalPadding;
+		double availTextWidth = textRight - textLeftLimit;
+
+		if (availTextWidth > 6.0) {
+			string rawSizeStr = FileFormatHelper.FormatSizeByMode(sizeBytes, settings.SizeUnitMode);
+			string sizeText = (isDirectory && dirMetrics.IsPartialInProgress) ? ("~" + rawSizeStr) : rawSizeStr;
+			Brush sizeBrush = (isDirectory && dirMetrics.IsPartialInProgress) ? brushes.Accent : brushes.TextSecondary;
+
+			FormattedText sizeFt = new(
+				sizeText,
+				CultureInfo.CurrentUICulture,
+				FlowDirection.LeftToRight,
+				cachedTypeface,
+				fontSize,
+				sizeBrush,
+				pixelsPerDip
+			) {
+				MaxTextWidth = availTextWidth,
+				MaxTextHeight = cellRect.Height,
+				MaxLineCount = 1,
+				Trimming = TextTrimming.CharacterEllipsis,
+				TextAlignment = TextAlignment.Right,
+			};
+
+			double sizeY = cellRect.Y + ((cellRect.Height - sizeFt.Height) * 0.5);
+			dc.DrawText(sizeFt, new Point(textLeftLimit, sizeY));
+
+			// 左侧文件总数 [N]：紧贴大小数字左侧 6px 右对齐，灰暗色区分，宽度不足时自动优雅避让
+			if (isDirectory && settings.ShowFolderFileCount) {
+				FormattedText unclippedSizeFt = new(
+					sizeText,
+					CultureInfo.CurrentUICulture,
+					FlowDirection.LeftToRight,
+					cachedTypeface,
+					fontSize,
+					sizeBrush,
+					pixelsPerDip
+				);
+				double actualSizeWidth = Math.Min(availTextWidth, unclippedSizeFt.WidthIncludingTrailingWhitespace);
+				double countRight = textRight - actualSizeWidth - 6.0;
+				double countAvailWidth = countRight - textLeftLimit;
+
+				if (countAvailWidth >= 18.0) {
+					string countText = $"[{dirMetrics.FileCount.ToString("N0", CultureInfo.InvariantCulture)}]";
+					FormattedText countFt = new(
+						countText,
+						CultureInfo.CurrentUICulture,
+						FlowDirection.LeftToRight,
+						cachedTypeface,
+						fontSize,
+						brushes.TextMuted,
+						pixelsPerDip
+					) {
+						MaxTextWidth = countAvailWidth,
+						MaxTextHeight = cellRect.Height,
+						MaxLineCount = 1,
+						Trimming = TextTrimming.CharacterEllipsis,
+						TextAlignment = TextAlignment.Right,
+					};
+					double countY = cellRect.Y + ((cellRect.Height - countFt.Height) * 0.5);
+					dc.DrawText(countFt, new Point(textLeftLimit, countY));
+				}
+			}
+		}
+
+		if (!showGraphicSlot || sizeBytes <= 0) {
+			return;
+		}
+
+		double graphicLeft = rightEdge - SizeGraphicZoneWidth;
+		if (graphicStyle == SizeGraphicStyle.MagnitudeBlocks) {
+			DrawMagnitudeBlocks(dc, brushes, sizeBytes, isDirectory, graphicLeft, cellRect.Y, cellRect.Height, pixelsPerDip);
+		} else if (graphicStyle == SizeGraphicStyle.RelativeBar) {
+			DrawRelativeSizeBar(dc, brushes, sizeBytes, isDirectory, graphicLeft, cellRect.Y, cellRect.Height);
+		}
+	}
+
+	private static void DrawMagnitudeBlocks(
+		DrawingContext dc,
+		DetailsPaletteBrushes brushes,
+		long sizeBytes,
+		bool isDirectory,
+		double slotLeft,
+		double rowY,
+		double rowHeight,
+		double pixelsPerDip
+	) {
+		MagnitudeBlockSpec spec = FileFormatHelper.ComputeMagnitudeBlockSpec(sizeBytes);
+		if (spec.FullBlockCount <= 0 && spec.TrailingPartialFillRatio <= 0.0) {
+			return;
+		}
+
+		double invDpi = pixelsPerDip > 0.0 ? (1.0 / pixelsPerDip) : 1.0;
+		double halfPx = 0.5 * invDpi;
+		double snappedY = Math.Round((rowY + ((rowHeight - SizeBlockHeight) * 0.5)) * pixelsPerDip) * invDpi;
+		double step = SizeBlockWidth + SizeBlockGap;
+
+		Brush solidBrush = isDirectory ? brushes.FolderBlockSolid : brushes.FileBlockSolid;
+		Brush partialFillBrush = isDirectory ? brushes.FolderBlockPartialFill : brushes.FileBlockPartialFill;
+		Pen outlinePen = isDirectory ? brushes.FolderBlockOutlinePen : brushes.FileBlockOutlinePen;
+
+		for (int i = 0; i < spec.FullBlockCount; i++) {
+			double bx = Math.Round((slotLeft + (i * step)) * pixelsPerDip) * invDpi;
+			dc.DrawRectangle(solidBrush, null, new Rect(bx, snappedY, SizeBlockWidth, SizeBlockHeight));
+		}
+
+		if (spec.TrailingPartialFillRatio > 0.0) {
+			double tx = Math.Round((slotLeft + (spec.FullBlockCount * step)) * pixelsPerDip) * invDpi;
+			double fillW = Math.Clamp(
+				Math.Round((SizeBlockWidth - (2.0 * invDpi)) * spec.TrailingPartialFillRatio * pixelsPerDip) * invDpi,
+				invDpi,
+				Math.Max(invDpi, SizeBlockWidth - (2.0 * invDpi))
+			);
+			double innerH = Math.Max(invDpi, SizeBlockHeight - (2.0 * invDpi));
+			dc.DrawRectangle(partialFillBrush, null, new Rect(tx + invDpi, snappedY + invDpi, fillW, innerH));
+
+			Rect crispBorderRect = new(
+				tx + halfPx,
+				snappedY + halfPx,
+				Math.Max(invDpi, SizeBlockWidth - invDpi),
+				Math.Max(invDpi, SizeBlockHeight - invDpi)
+			);
+			dc.DrawRectangle(null, outlinePen, crispBorderRect);
+		}
+	}
+
+	private void DrawRelativeSizeBar(
+		DrawingContext dc,
+		DetailsPaletteBrushes brushes,
+		long sizeBytes,
+		bool isDirectory,
+		double slotLeft,
+		double rowY,
+		double rowHeight
+	) {
+		const double barHeight = 6.0;
+		double barWidth = SizeGraphicZoneWidth - 2.0;
+		double barY = rowY + ((rowHeight - barHeight) * 0.5);
+
+		Rect trackRect = new(slotLeft, barY, barWidth, barHeight);
+		dc.DrawRoundedRectangle(brushes.CapacityTrack, null, trackRect, 2.0, 2.0);
+
+		long denom = cachedMaxEntryBytes;
+		if (denom <= 0 || sizeBytes <= 0) {
+			return;
+		}
+
+		double ratio = Math.Clamp((double)sizeBytes / denom, 0.0, 1.0);
+		double fillW = Math.Max(2.0, barWidth * ratio);
+		Brush fillBrush = isDirectory ? brushes.FolderBlockSolid : brushes.FileBlockSolid;
+		dc.DrawRoundedRectangle(fillBrush, null, new Rect(slotLeft, barY, fillW, barHeight), 2.0, 2.0);
 	}
 
 	private static double MeasureSingleLineWidth(string text, Typeface typeface, double fontSize, double pixelsPerDip) {
@@ -1890,6 +2360,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush CapacityTrack { get; }
 		public SolidColorBrush DangerText { get; }
 		public SolidColorBrush WarningIcon { get; }
+		public SolidColorBrush FolderBlockSolid { get; }
+		public SolidColorBrush FolderBlockPartialFill { get; }
+		public SolidColorBrush FileBlockSolid { get; }
+		public SolidColorBrush FileBlockPartialFill { get; }
 
 		private readonly SolidColorBrush folderTint;
 		private readonly SolidColorBrush driveTint;
@@ -1906,6 +2380,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		public Pen FocusOutlinePen { get; }
 		public Pen MarqueeBorderPen { get; }
 		public Pen DropTargetPen { get; }
+		public Pen FolderBlockOutlinePen { get; }
+		public Pen FileBlockOutlinePen { get; }
 
 		public DetailsPaletteBrushes(ExplorerPalette p, bool isDark) {
 			Surface = CreateFrozen(p.Surface);
@@ -1924,6 +2400,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			DangerText = CreateFrozen(isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38));
 			WarningIcon = CreateFrozen(isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6));
 
+			FolderBlockSolid = CreateFrozen(isDark ? Color.FromRgb(186, 141, 56) : Color.FromRgb(202, 138, 26));
+			FolderBlockPartialFill = CreateFrozen(isDark ? Color.FromRgb(120, 91, 38) : Color.FromRgb(238, 198, 118));
+			FileBlockSolid = CreateFrozen(isDark ? Color.FromRgb(36, 128, 212) : Color.FromRgb(37, 99, 235));
+			FileBlockPartialFill = CreateFrozen(isDark ? Color.FromRgb(23, 84, 142) : Color.FromRgb(147, 197, 253));
+
 			folderTint = CreateFrozen(p.FolderIcon);
 			driveTint = CreateFrozen(p.Accent);
 			codeTint = CreateFrozen(isDark ? Color.FromRgb(56, 189, 248) : Color.FromRgb(2, 132, 199));
@@ -1939,6 +2420,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			FocusOutlinePen = CreateFrozenPen(Color.FromArgb(140, p.Accent.R, p.Accent.G, p.Accent.B), 1.0);
 			MarqueeBorderPen = CreateFrozenPen(p.SelectionMarqueeStroke, 1.0);
 			DropTargetPen = CreateFrozenPen(p.Accent, 1.5);
+			FolderBlockOutlinePen = CreateFrozenPen(isDark ? Color.FromRgb(218, 168, 72) : Color.FromRgb(180, 116, 16), 1.0);
+			FileBlockOutlinePen = CreateFrozenPen(isDark ? Color.FromRgb(64, 162, 248) : Color.FromRgb(29, 78, 216), 1.0);
 		}
 
 		public Brush GetIconTintBrush(FileIconTintKind kind) {

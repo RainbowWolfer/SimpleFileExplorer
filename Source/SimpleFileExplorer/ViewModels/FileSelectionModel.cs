@@ -8,7 +8,9 @@ public readonly record struct FileSelectionStats(
 	int SelectedCount,
 	int SelectedDirectoryCount,
 	int SelectedFileCount,
-	long TotalSelectedFileBytes
+	long TotalSelectedFileBytes,
+	int CalculatedDirectoryCount = 0,
+	long TotalKnownBytes = 0
 );
 
 /// <summary>
@@ -267,14 +269,16 @@ public sealed class FileSelectionModel {
 		return list;
 	}
 
-	public FileSelectionStats ComputeStats(ReadOnlySpan<FileEntry> entries) {
+	public FileSelectionStats ComputeStats(ReadOnlySpan<FileEntry> entries, Func<string, long>? directorySizeLookup = null) {
 		if (SelectedCount == 0) {
 			return default;
 		}
 
 		int dirCount = 0;
+		int calcDirCount = 0;
 		int fileCount = 0;
-		long totalBytes = 0;
+		long fileBytes = 0;
+		long totalKnownBytes = 0;
 		int limit = Math.Min(count, entries.Length);
 
 		for (int i = 0; i < limit; i++) {
@@ -284,14 +288,29 @@ public sealed class FileSelectionModel {
 			FileEntry entry = entries[i];
 			if (entry.IsDirectoryLike) {
 				dirCount++;
+				if (entry.Kind == FileEntryKind.Directory && directorySizeLookup is not null) {
+					long dirBytes = directorySizeLookup(entry.FullPath);
+					if (dirBytes >= 0) {
+						calcDirCount++;
+						totalKnownBytes += dirBytes;
+					}
+				}
 			} else {
 				fileCount++;
 				if (entry.SizeBytes > 0) {
-					totalBytes += entry.SizeBytes;
+					fileBytes += entry.SizeBytes;
+					totalKnownBytes += entry.SizeBytes;
 				}
 			}
 		}
 
-		return new FileSelectionStats(SelectedCount, dirCount, fileCount, totalBytes);
+		return new FileSelectionStats(
+			SelectedCount,
+			dirCount,
+			fileCount,
+			fileBytes,
+			calcDirCount,
+			totalKnownBytes
+		);
 	}
 }
