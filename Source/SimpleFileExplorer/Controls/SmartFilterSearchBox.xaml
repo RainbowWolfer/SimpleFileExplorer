@@ -1,0 +1,104 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Controls.SmartFilterSearchBox"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	Height="28"
+	d:DesignWidth="248"
+	Focusable="False"
+	SnapsToDevicePixels="True"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<Border
+		x:Name="OuterBorder"
+		Background="{DynamicResource Brush.Surface.Input}"
+		BorderBrush="{DynamicResource Brush.Border.Default}"
+		BorderThickness="1"
+		CornerRadius="4">
+		<DockPanel>
+			<!-- 左侧模式切换按钮：实时过滤本目录 (Filter) <-> 递归搜索子目录 (Search) -->
+			<Button
+				x:Name="ModeToggleButton"
+				Width="26"
+				Height="24"
+				Margin="2,0,0,0"
+				VerticalAlignment="Center"
+				Click="ModeToggleButton_Click"
+				DockPanel.Dock="Left"
+				Style="{StaticResource ExplorerIconButtonStyle}">
+				<icons:IconView
+					x:Name="ModeIcon"
+					FontSize="14"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					Icon="Filter_Regular"/>
+			</Button>
+
+			<!-- 右侧停止搜索或一键清空按钮 -->
+			<StackPanel
+				Margin="0,0,2,0"
+				VerticalAlignment="Center"
+				DockPanel.Dock="Right"
+				Orientation="Horizontal">
+				<Button
+					x:Name="StopSearchButton"
+					Width="24"
+					Height="24"
+					Click="StopSearchButton_Click"
+					Style="{StaticResource ExplorerIconButtonStyle}"
+					ToolTip="停止递归搜索 (Esc)"
+					Visibility="Collapsed">
+					<icons:IconView
+						FontSize="14"
+						Foreground="{DynamicResource Brush.Danger}"
+						Icon="Stop_Regular"/>
+				</Button>
+				<Button
+					x:Name="ClearQueryButton"
+					Width="24"
+					Height="24"
+					Click="ClearQueryButton_Click"
+					Style="{StaticResource ExplorerIconButtonStyle}"
+					ToolTip="清空过滤/退出搜索结果 (Esc)"
+					Visibility="Collapsed">
+					<icons:IconView
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						Icon="Dismiss_Regular"/>
+				</Button>
+			</StackPanel>
+
+			<Grid>
+				<TextBlock
+					x:Name="WatermarkText"
+					Margin="4,0,4,0"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					IsHitTestVisible="False"
+					Text="实时过滤 (Ctrl+Shift+F)..."
+					TextTrimming="CharacterEllipsis"/>
+
+				<TextBox
+					x:Name="QueryTextBox"
+					Padding="4,0"
+					VerticalContentAlignment="Center"
+					Background="Transparent"
+					BorderThickness="0"
+					CaretBrush="{DynamicResource Brush.Text.Primary}"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Primary}"
+					GotKeyboardFocus="QueryTextBox_GotKeyboardFocus"
+					LostKeyboardFocus="QueryTextBox_LostKeyboardFocus"
+					MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+					PreviewKeyDown="QueryTextBox_PreviewKeyDown"
+					SelectionBrush="{DynamicResource Brush.Accent}"
+					TextChanged="QueryTextBox_TextChanged"/>
+			</Grid>
+		</DockPanel>
+	</Border>
+
+</UserControl>

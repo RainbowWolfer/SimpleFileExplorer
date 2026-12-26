@@ -1,0 +1,141 @@
+using SimpleFileExplorer.Framework.FileSystem;
+using System;
+using System.Collections.Generic;
+
+namespace SimpleFileExplorer.ViewModels;
+
+public readonly record struct NavigationHistoryEntry(
+	ExplorerLocation Location,
+	string? FocusedItemPath = null,
+	double VerticalOffset = 0.0
+);
+
+/// <summary>
+/// 每标签页独立的前进/后退历史导航栈：
+/// 记录每次离开目录时的焦点文件路径与纵向像素滚动位置，后退/前进时精确还原浏览现场，并支持跨多步跳转。
+/// </summary>
+public sealed class TabNavigationHistory {
+	private const int MaxStackCapacity = 128;
+
+	private readonly List<NavigationHistoryEntry> backStack = [];
+	private readonly List<NavigationHistoryEntry> forwardStack = [];
+
+	public bool CanGoBack => backStack.Count > 0;
+
+	public bool CanGoForward => forwardStack.Count > 0;
+
+	public IReadOnlyList<NavigationHistoryEntry> BackStack => backStack;
+
+	public IReadOnlyList<NavigationHistoryEntry> ForwardStack => forwardStack;
+
+	public event Action? HistoryChanged;
+
+	public void RecordBeforeNavigate(NavigationHistoryEntry currentSnapshot, ExplorerLocation destination) {
+		if (currentSnapshot.Location == destination) {
+			return;
+		}
+
+		if (backStack.Count > 0 && backStack[^1].Location == currentSnapshot.Location) {
+			backStack[^1] = currentSnapshot;
+		} else {
+			if (backStack.Count >= MaxStackCapacity) {
+				backStack.RemoveAt(0);
+			}
+			backStack.Add(currentSnapshot);
+		}
+
+		forwardStack.Clear();
+		HistoryChanged?.Invoke();
+	}
+
+	public bool TryGoBack(NavigationHistoryEntry currentSnapshot, out NavigationHistoryEntry target) {
+		if (backStack.Count == 0) {
+			target = default;
+			return false;
+		}
+
+		target = backStack[^1];
+		backStack.RemoveAt(backStack.Count - 1);
+		PushForward(currentSnapshot);
+		HistoryChanged?.Invoke();
+		return true;
+	}
+
+	public bool TryGoForward(NavigationHistoryEntry currentSnapshot, out NavigationHistoryEntry target) {
+		if (forwardStack.Count == 0) {
+			target = default;
+			return false;
+		}
+
+		target = forwardStack[^1];
+		forwardStack.RemoveAt(forwardStack.Count - 1);
+		PushBack(currentSnapshot);
+		HistoryChanged?.Invoke();
+		return true;
+	}
+
+	/// <summary>
+	/// 跳转到后退栈中的指定索引（0 为最早，backStack.Count - 1 为最近一步），中间跨越项顺序压入前进栈。
+	/// </summary>
+	public bool TryJumpToBackIndex(int backIndex, NavigationHistoryEntry currentSnapshot, out NavigationHistoryEntry target) {
+		if ((uint)backIndex >= (uint)backStack.Count) {
+			target = default;
+			return false;
+		}
+
+		PushForward(currentSnapshot);
+		for (int i = backStack.Count - 1; i > backIndex; i--) {
+			PushForward(backStack[i]);
+			backStack.RemoveAt(i);
+		}
+
+		target = backStack[backIndex];
+		backStack.RemoveAt(backIndex);
+		HistoryChanged?.Invoke();
+		return true;
+	}
+
+	/// <summary>
+	/// 跳转到前进栈中的指定索引（forwardStack.Count - 1 为最近下一步，0 为最远一步），中间跨越项顺序压入后退栈。
+	/// </summary>
+	public bool TryJumpToForwardIndex(int forwardIndex, NavigationHistoryEntry currentSnapshot, out NavigationHistoryEntry target) {
+		if ((uint)forwardIndex >= (uint)forwardStack.Count) {
+			target = default;
+			return false;
+		}
+
+		PushBack(currentSnapshot);
+		for (int i = forwardStack.Count - 1; i > forwardIndex; i--) {
+			PushBack(forwardStack[i]);
+			forwardStack.RemoveAt(i);
+		}
+
+		target = forwardStack[forwardIndex];
+		forwardStack.RemoveAt(forwardIndex);
+		HistoryChanged?.Invoke();
+		return true;
+	}
+
+	public void Clear() {
+		if (backStack.Count == 0 && forwardStack.Count == 0) {
+			return;
+		}
+		backStack.Clear();
+		forwardStack.Clear();
+		HistoryChanged?.Invoke();
+	}
+
+	private void PushBack(NavigationHistoryEntry entry) {
+		if (backStack.Count >= MaxStackCapacity) {
+			backStack.RemoveAt(0);
+		}
+		backStack.Add(entry);
+	}
+
+	private void PushForward(NavigationHistoryEntry entry) {
+		if (forwardStack.Count >= MaxStackCapacity) {
+			forwardStack.RemoveAt(0);
+		}
+		forwardStack.Add(entry);
+	}
+}

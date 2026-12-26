@@ -1,0 +1,1972 @@
+using RW.Icons;
+using SimpleFileExplorer.Framework.FileOperations;
+using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.ViewModels;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace SimpleFileExplorer.Controls;
+
+public readonly record struct DetailsContextMenuRequest(
+	bool IsBlankArea,
+	Point LocalPoint,
+	Point ScreenPixelPoint,
+	bool PreferNativeShellMenu
+);
+
+/// <summary>
+/// 自研像素级滚动虚拟化详细信息文件列表控件：
+/// 1. 顶部固定列头条 + 下方像素级虚拟化行视口（10 万文件仅绘制屏幕内 ~25 行，零 DataGridRow/Cell 容器开销）；
+/// 2. 支持 1-based 行号列、“此电脑”磁盘容量进度条列、列宽拖拽与双击自适应、右键列显隐菜单与正反排序；
+/// 3. 内置文档坐标级无漂移虚线框选（Marquee Selection + 边缘自动平滑滚屏）、完整键盘流（方向键/翻页/全选/回车/退格/首字母快跳）与 Surface 触控惯性滚动。
+/// </summary>
+public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
+	public const double HeaderHeight = 30.0;
+	private const double ColumnDividerHitRadius = 6.0;
+	private const double CellHorizontalPadding = 8.0;
+	private const double RowIconSize = 16.0;
+	private const double MarqueeStartThreshold = 4.0;
+
+	public static readonly DependencyProperty EntriesProperty = DependencyProperty.Register(
+		nameof(Entries),
+		typeof(FileEntry[]),
+		typeof(ExplorerDetailsView),
+		new PropertyMetadata(Array.Empty<FileEntry>(), OnEntriesChanged)
+	);
+
+	public static readonly DependencyProperty ColumnLayoutProperty = DependencyProperty.Register(
+		nameof(ColumnLayout),
+		typeof(DetailsColumnLayout),
+		typeof(ExplorerDetailsView),
+		new PropertyMetadata(null, OnColumnLayoutChanged)
+	);
+
+	public static readonly DependencyProperty SelectionModelProperty = DependencyProperty.Register(
+		nameof(SelectionModel),
+		typeof(FileSelectionModel),
+		typeof(ExplorerDetailsView),
+		new PropertyMetadata(null, OnSelectionModelChanged)
+	);
+
+	public static readonly DependencyProperty SortOptionsProperty = DependencyProperty.Register(
+		nameof(SortOptions),
+		typeof(FileSortOptions),
+		typeof(ExplorerDetailsView),
+		new FrameworkPropertyMetadata(FileSortOptions.Default, FrameworkPropertyMetadataOptions.AffectsRender)
+	);
+
+	public static readonly DependencyProperty EmptyMessageProperty = DependencyProperty.Register(
+		nameof(EmptyMessage),
+		typeof(string),
+		typeof(ExplorerDetailsView),
+		new FrameworkPropertyMetadata("此文件夹为空", FrameworkPropertyMetadataOptions.AffectsRender)
+	);
+
+	public static readonly DependencyProperty IsErrorStateProperty = DependencyProperty.Register(
+		nameof(IsErrorState),
+		typeof(bool),
+		typeof(ExplorerDetailsView),
+		new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender)
+	);
+
+	public static readonly DependencyProperty RowFontSizeProperty = DependencyProperty.Register(
+		nameof(RowFontSize),
+		typeof(int),
+		typeof(ExplorerDetailsView),
+		new FrameworkPropertyMetadata(14, FrameworkPropertyMetadataOptions.AffectsRender, OnRowFontSizeChanged)
+	);
+
+	public static readonly DependencyProperty CurrentDirectoryPathProperty = DependencyProperty.Register(
+		nameof(CurrentDirectoryPath),
+		typeof(string),
+		typeof(ExplorerDetailsView),
+		new PropertyMetadata(null)
+	);
+
+	public static readonly DependencyProperty SearchBaseDirectoryPathProperty = DependencyProperty.Register(
+		nameof(SearchBaseDirectoryPath),
+		typeof(string),
+		typeof(ExplorerDetailsView),
+		new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender)
+	);
+
+	private ScrollViewer? scrollOwner;
+	private bool canVerticallyScroll;
+	private bool canHorizontallyScroll;
+	private double verticalOffset;
+	private double horizontalOffset;
+	private Size extent;
+	private Size viewport;
+
+	private int hoverRowIndex = -1;
+	private int hoverHeaderIndex = -1;
+
+	// 列分隔线拖拽状态
+	private bool isResizingColumn;
+	private DetailsColumnKind resizingColumnKind;
+	private double resizeStartScreenX;
+	private double resizeInitialWidth;
+
+	// 点击延迟单选（保留多选以便直接拖拽多个已选文件）、触屏安全拖拽源与虚线框选状态
+	private int pendingDeferredSingleSelectIndex = -1;
+	private int editingRowIndex = -1;
+	private bool isFileDragCandidate;
+	private Point fileDragStartPoint;
+	private bool isDropViewportActive;
+	private int dropTargetRowIndex = -1;
+	private bool isMarqueeCandidate;
+	private bool isMarqueeDragging;
+	private bool marqueeInvertBaseline;
+	private bool[] marqueeBaseline = [];
+	private Point marqueeMouseDownScreen;
+	private Point marqueeStartDoc;
+	private Point marqueeCurrentScreen;
+	private DispatcherTimer? autoScrollTimer;
+
+	// 首字母快速跳项缓冲
+	private readonly StringBuilder typeAheadBuffer = new();
+	private long lastTypeAheadTick;
+	private double touchScaleAccumulator = 1.0;
+
+	private ExplorerPalette cachedPalette;
+	private DetailsPaletteBrushes? paletteBrushes;
+	private Typeface cachedTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+	private Typeface cachedSemiBoldTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+
+	public FileEntry[] Entries {
+		get => (FileEntry[])GetValue(EntriesProperty);
+		set => SetValue(EntriesProperty, value);
+	}
+
+	public DetailsColumnLayout? ColumnLayout {
+		get => (DetailsColumnLayout?)GetValue(ColumnLayoutProperty);
+		set => SetValue(ColumnLayoutProperty, value);
+	}
+
+	public FileSelectionModel? SelectionModel {
+		get => (FileSelectionModel?)GetValue(SelectionModelProperty);
+		set => SetValue(SelectionModelProperty, value);
+	}
+
+	public FileSortOptions SortOptions {
+		get => (FileSortOptions)GetValue(SortOptionsProperty);
+		set => SetValue(SortOptionsProperty, value);
+	}
+
+	public string EmptyMessage {
+		get => (string)GetValue(EmptyMessageProperty);
+		set => SetValue(EmptyMessageProperty, value);
+	}
+
+	public bool IsErrorState {
+		get => (bool)GetValue(IsErrorStateProperty);
+		set => SetValue(IsErrorStateProperty, value);
+	}
+
+	public int RowFontSize {
+		get => (int)GetValue(RowFontSizeProperty);
+		set => SetValue(RowFontSizeProperty, value);
+	}
+
+	public string? CurrentDirectoryPath {
+		get => (string?)GetValue(CurrentDirectoryPathProperty);
+		set => SetValue(CurrentDirectoryPathProperty, value);
+	}
+
+	public string? SearchBaseDirectoryPath {
+		get => (string?)GetValue(SearchBaseDirectoryPathProperty);
+		set => SetValue(SearchBaseDirectoryPathProperty, value);
+	}
+
+	public int EditingRowIndex {
+		get => editingRowIndex;
+		set {
+			if (editingRowIndex != value) {
+				editingRowIndex = value;
+				InvalidateVisual();
+			}
+		}
+	}
+
+	public double RowHeight => Math.Max(26.0, RowFontSize + 14.0);
+
+	public int ItemCount => Entries?.Length ?? 0;
+
+	public int SelectedCount => SelectionModel?.SelectedCount ?? 0;
+
+	public bool IsPointerInteracting => isResizingColumn || isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate;
+
+	public string? FocusedItemPath {
+		get {
+			FileSelectionModel? sel = SelectionModel;
+			FileEntry[] items = Entries;
+			if (sel is null || items is null || (uint)sel.FocusedIndex >= (uint)items.Length) {
+				return null;
+			}
+			return items[sel.FocusedIndex].FullPath;
+		}
+	}
+
+	public event Action<FileEntry>? ItemActivated;
+
+	public event Action<ExplorerLocation>? OpenInNewTabRequested;
+
+	public event Action? NavigateUpRequested;
+
+	public event Action<FileSortColumn>? SortColumnClicked;
+
+	public event Action<int>? FontZoomStepRequested;
+
+	public event Action? ViewportOrLayoutChanged;
+
+	public event Action<FileDropRequest>? FilesDropped;
+
+	public event Action<DragDropEffects>? DragOutCompleted;
+
+	public event Action<DetailsContextMenuRequest>? ContextMenuRequested;
+
+	public ExplorerDetailsView() {
+		Focusable = true;
+		AllowDrop = true;
+		FocusVisualStyle = null;
+		IsManipulationEnabled = true;
+		SnapsToDevicePixels = true;
+		UseLayoutRounding = true;
+		ClipToBounds = true;
+
+		Loaded += OnLoaded;
+		Unloaded += OnUnloaded;
+	}
+
+	private void OnLoaded(object sender, RoutedEventArgs e) {
+		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
+		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
+		ExplorerClipboardService.Instance.CutPathsChanged += OnClipboardCutPathsChanged;
+
+		FontFamily family = TextBlock.GetFontFamily(this);
+		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+		InvalidateVisual();
+	}
+
+	private void OnUnloaded(object sender, RoutedEventArgs e) {
+		ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
+		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
+		ExplorerClipboardService.Instance.CutPathsChanged -= OnClipboardCutPathsChanged;
+		StopAutoScrollTimer();
+	}
+
+	private void OnClipboardCutPathsChanged() {
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
+	}
+
+	private void OnThemeChanged() {
+		paletteBrushes = null;
+		InvalidateVisual();
+	}
+
+	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
+		FileEntry[] items = Entries;
+		if (items is null || items.Length == 0 || RenderSize.Height <= HeaderHeight) {
+			return;
+		}
+
+		double rh = RowHeight;
+		double bodyHeight = Math.Max(0.0, RenderSize.Height - HeaderHeight);
+		int first = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
+		int last = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
+
+		for (int i = first; i <= last; i++) {
+			string rowPath = items[i].FullPath;
+			for (int k = 0; k < loadedPaths.Count; k++) {
+				if (string.Equals(rowPath, loadedPaths[k], StringComparison.OrdinalIgnoreCase)) {
+					InvalidateVisual();
+					return;
+				}
+			}
+		}
+	}
+
+	private static void OnEntriesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is ExplorerDetailsView view) {
+			view.hoverRowIndex = -1;
+			view.UpdateScrollMetrics();
+			view.InvalidateVisual();
+		}
+	}
+
+	private static void OnRowFontSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is ExplorerDetailsView view) {
+			view.UpdateScrollMetrics();
+			view.InvalidateVisual();
+		}
+	}
+
+	private static void OnColumnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is not ExplorerDetailsView view) {
+			return;
+		}
+		if (e.OldValue is DetailsColumnLayout oldLayout) {
+			oldLayout.LayoutChanged -= view.OnLayoutOrSelectionChanged;
+		}
+		if (e.NewValue is DetailsColumnLayout newLayout) {
+			newLayout.LayoutChanged += view.OnLayoutOrSelectionChanged;
+		}
+		view.UpdateScrollMetrics();
+		view.InvalidateVisual();
+	}
+
+	private static void OnSelectionModelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is not ExplorerDetailsView view) {
+			return;
+		}
+		if (e.OldValue is FileSelectionModel oldSel) {
+			oldSel.SelectionChanged -= view.OnLayoutOrSelectionChanged;
+		}
+		if (e.NewValue is FileSelectionModel newSel) {
+			newSel.SelectionChanged += view.OnLayoutOrSelectionChanged;
+		}
+		view.InvalidateVisual();
+	}
+
+	private void OnLayoutOrSelectionChanged() {
+		UpdateScrollMetrics();
+		InvalidateVisual();
+		ViewportOrLayoutChanged?.Invoke();
+	}
+
+	public bool TryGetNameCellTextBounds(int rowIndex, out Rect textBounds) {
+		textBounds = default;
+		FileEntry[] items = Entries;
+		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+		if (items is null || (uint)rowIndex >= (uint)items.Length || cols.Count == 0) {
+			return false;
+		}
+
+		double rh = RowHeight;
+		double rowY = HeaderHeight + (rowIndex * rh) - verticalOffset;
+		double colX = -horizontalOffset;
+
+		for (int i = 0; i < cols.Count; i++) {
+			DetailsColumnDefinition col = cols[i];
+			if (col.Kind == DetailsColumnKind.Name) {
+				double textLeft = colX + CellHorizontalPadding + RowIconSize + 8.0;
+				double textRight = colX + col.Width - CellHorizontalPadding;
+				double width = Math.Max(64.0, textRight - textLeft);
+				textBounds = new Rect(textLeft, rowY, width, rh);
+				return true;
+			}
+			colX += col.Width;
+		}
+
+		return false;
+	}
+
+	public void ScrollToTop() {
+		SetVerticalOffset(0.0);
+	}
+
+	public (double Horizontal, double Vertical) GetScrollOffsets() => (horizontalOffset, verticalOffset);
+
+	public void SetScrollOffsets(double horizontal, double vertical) {
+		SetHorizontalOffset(horizontal);
+		SetVerticalOffset(vertical);
+	}
+
+	public void ScrollRowIntoView(int rowIndex) {
+		FileEntry[] items = Entries;
+		if (items is null || (uint)rowIndex >= (uint)items.Length) {
+			return;
+		}
+
+		double rh = RowHeight;
+		double bodyHeight = Math.Max(0.0, viewport.Height);
+		if (bodyHeight <= 0) {
+			return;
+		}
+
+		double rowTop = rowIndex * rh;
+		double rowBottom = rowTop + rh;
+		if (rowTop < verticalOffset) {
+			SetVerticalOffset(rowTop);
+		} else if (rowBottom > verticalOffset + bodyHeight) {
+			SetVerticalOffset(rowBottom - bodyHeight);
+		}
+	}
+
+	protected override Size MeasureOverride(Size availableSize) {
+		double w = double.IsInfinity(availableSize.Width) ? 800.0 : availableSize.Width;
+		double h = double.IsInfinity(availableSize.Height) ? 500.0 : availableSize.Height;
+		UpdateViewportAndExtent(new Size(w, h));
+		return new Size(w, h);
+	}
+
+	protected override Size ArrangeOverride(Size finalSize) {
+		UpdateViewportAndExtent(finalSize);
+		return finalSize;
+	}
+
+	private void UpdateScrollMetrics() {
+		UpdateViewportAndExtent(RenderSize);
+	}
+
+	private void UpdateViewportAndExtent(Size controlSize) {
+		double bodyHeight = Math.Max(0.0, controlSize.Height - HeaderHeight);
+		double totalRowsHeight = Math.Max(0.0, ItemCount * RowHeight);
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+
+		Size newViewport = new(Math.Max(0.0, controlSize.Width), bodyHeight);
+		Size newExtent = new(Math.Max(newViewport.Width, totalColsWidth), totalRowsHeight);
+
+		bool changed = newViewport != viewport || newExtent != extent;
+		viewport = newViewport;
+		extent = newExtent;
+
+		double maxV = Math.Max(0.0, extent.Height - viewport.Height);
+		if (verticalOffset > maxV) {
+			verticalOffset = maxV;
+			changed = true;
+		}
+
+		double maxH = Math.Max(0.0, extent.Width - viewport.Width);
+		if (horizontalOffset > maxH) {
+			horizontalOffset = maxH;
+			changed = true;
+		}
+
+		if (changed) {
+			scrollOwner?.InvalidateScrollInfo();
+			ViewportOrLayoutChanged?.Invoke();
+		}
+	}
+
+	protected override void OnRender(DrawingContext dc) {
+		DetailsPaletteBrushes brushes = EnsurePaletteBrushes();
+		Rect fullRect = new(RenderSize);
+		if (fullRect.Width <= 0 || fullRect.Height <= 0) {
+			return;
+		}
+
+		dc.DrawRectangle(brushes.Surface, null, fullRect);
+
+		DetailsColumnLayout? layout = ColumnLayout;
+		IReadOnlyList<DetailsColumnDefinition> cols = layout?.VisibleColumns ?? [];
+		FileEntry[] items = Entries ?? [];
+		FileSelectionModel? sel = SelectionModel;
+		double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+		double bodyHeight = Math.Max(0.0, fullRect.Height - HeaderHeight);
+
+		// ==================== 1. 行内容区（严格裁剪在 HeaderHeight 下方） ====================
+		if (bodyHeight > 0) {
+			Rect bodyClipRect = new(0.0, HeaderHeight, fullRect.Width, bodyHeight);
+			dc.PushClip(new RectangleGeometry(bodyClipRect));
+
+			if (items.Length == 0) {
+				DrawEmptyOrErrorOverlay(dc, brushes, bodyClipRect, pixelsPerDip);
+			} else {
+				double rh = RowHeight;
+				int firstRow = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
+				int lastRow = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
+				double rowSpanWidth = Math.Max(fullRect.Width, layout?.TotalVisibleWidth ?? fullRect.Width);
+				bool hasFocus = IsKeyboardFocusWithin;
+				double primaryFontSize = Math.Max(12, RowFontSize);
+				const double metaFontSize = 12.0;
+
+				for (int rowIndex = firstRow; rowIndex <= lastRow; rowIndex++) {
+					ref readonly FileEntry entry = ref items[rowIndex];
+					double rowY = HeaderHeight + (rowIndex * rh) - verticalOffset;
+					Rect rowBgRect = new(-horizontalOffset, rowY, rowSpanWidth, rh);
+
+					bool isSelected = sel is not null && sel.IsSelected(rowIndex);
+					bool isFocused = sel is not null && sel.FocusedIndex == rowIndex;
+					bool isHovered = rowIndex == hoverRowIndex;
+					bool isDropRow = isDropViewportActive && rowIndex == dropTargetRowIndex;
+					bool isPendingCut = ExplorerClipboardService.Instance.IsPendingCut(entry.FullPath);
+
+					if (isDropRow) {
+						dc.DrawRectangle(brushes.DropTargetFill, null, rowBgRect);
+					} else if (isSelected) {
+						dc.DrawRectangle(hasFocus ? brushes.RowSelected : brushes.RowSelectedInactive, null, rowBgRect);
+					} else if (isHovered) {
+						dc.DrawRectangle(brushes.RowHover, null, rowBgRect);
+					} else if ((rowIndex & 1) == 1) {
+						dc.DrawRectangle(brushes.RowAlternate, null, rowBgRect);
+					}
+
+					if (isDropRow) {
+						Rect dropOutline = new(1.0, rowY + 1.0, Math.Max(1.0, fullRect.Width - 2.0), Math.Max(1.0, rh - 2.0));
+						dc.DrawRoundedRectangle(null, brushes.DropTargetPen, dropOutline, 3.0, 3.0);
+					} else if (hasFocus && isFocused) {
+						Rect focusRect = new(0.5, rowY + 0.5, Math.Max(1.0, fullRect.Width - 1.0), Math.Max(1.0, rh - 1.0));
+						dc.DrawRectangle(null, brushes.FocusOutlinePen, focusRect);
+					}
+
+					if (isPendingCut) {
+						dc.PushOpacity(0.45);
+					}
+
+					double colX = -horizontalOffset;
+					for (int c = 0; c < cols.Count; c++) {
+						DetailsColumnDefinition col = cols[c];
+						double colW = col.Width;
+						if (colX + colW >= 0 && colX <= fullRect.Width) {
+							Rect cellRect = new(colX, rowY, colW, rh);
+							DrawCell(dc, brushes, in entry, rowIndex, col, cellRect, isSelected, primaryFontSize, metaFontSize, pixelsPerDip);
+						}
+						colX += colW;
+					}
+
+					if (isPendingCut) {
+						dc.Pop();
+					}
+				}
+			}
+
+			// 虚线框选浮层矩形
+			if (isMarqueeDragging) {
+				Rect marqueeRect = GetCurrentMarqueeScreenRect();
+				if (marqueeRect.Width > 1.0 && marqueeRect.Height > 1.0) {
+					dc.DrawRectangle(brushes.MarqueeFill, brushes.MarqueeBorderPen, marqueeRect);
+				}
+			}
+
+			// 整个当前目录作为 OLE 拖入目标时的内描边高亮
+			if (isDropViewportActive && dropTargetRowIndex < 0) {
+				Rect viewportDropRect = new(1.0, HeaderHeight + 1.0, Math.Max(1.0, fullRect.Width - 2.0), Math.Max(1.0, bodyHeight - 2.0));
+				dc.DrawRoundedRectangle(null, brushes.DropTargetPen, viewportDropRect, 3.0, 3.0);
+			}
+
+			dc.Pop();
+		}
+
+		// ==================== 2. 顶部固定列头条 ====================
+		DrawColumnHeaderStrip(dc, brushes, cols, fullRect.Width, pixelsPerDip);
+	}
+
+	private void DrawCell(
+		DrawingContext dc,
+		DetailsPaletteBrushes brushes,
+		in FileEntry entry,
+		int rowIndex,
+		DetailsColumnDefinition col,
+		Rect cellRect,
+		bool isSelected,
+		double primaryFontSize,
+		double metaFontSize,
+		double pixelsPerDip
+	) {
+		switch (col.Kind) {
+			case DetailsColumnKind.RowNumber: {
+				string numText = (rowIndex + 1).ToString(CultureInfo.InvariantCulture);
+				DrawAlignedSingleLineText(
+					dc,
+					numText,
+					cachedTypeface,
+					metaFontSize,
+					brushes.TextMuted,
+					cellRect,
+					rightAligned: true,
+					pixelsPerDip
+				);
+				break;
+			}
+
+			case DetailsColumnKind.Name: {
+				double x = cellRect.X + CellHorizontalPadding;
+				double iconY = cellRect.Y + ((cellRect.Height - RowIconSize) * 0.5);
+				Rect iconRect = new(x, iconY, RowIconSize, RowIconSize);
+
+				FileIconVisual visual = FileIconService.Instance.ResolveVisual(in entry, autoQueueNativeIcon: true);
+				if (entry.IsHidden) {
+					dc.PushOpacity(0.58);
+				}
+
+				if (visual.NativeIcon is not null) {
+					dc.DrawImage(visual.NativeIcon, iconRect);
+				} else {
+					Brush iconBrush = brushes.GetIconTintBrush(visual.TintKind);
+					IconLibrary.Draw(dc, visual.FallbackIcon, iconBrush, iconRect);
+				}
+
+				double textLeft = x + RowIconSize + 8.0;
+				double availWidth = (cellRect.Right - CellHorizontalPadding) - textLeft;
+				if (availWidth > 6.0 && rowIndex != editingRowIndex) {
+					Brush nameBrush = entry.IsOverlongPath
+						? brushes.DangerText
+						: (isSelected ? brushes.TextPrimary : brushes.TextPrimary);
+
+					FormattedText ft = new(
+						entry.Name,
+						CultureInfo.CurrentUICulture,
+						FlowDirection.LeftToRight,
+						cachedTypeface,
+						primaryFontSize,
+						nameBrush,
+						pixelsPerDip
+					) {
+						MaxTextWidth = availWidth,
+						MaxTextHeight = cellRect.Height,
+						MaxLineCount = 1,
+						Trimming = TextTrimming.CharacterEllipsis,
+					};
+
+					double textY = cellRect.Y + ((cellRect.Height - ft.Height) * 0.5);
+					dc.DrawText(ft, new Point(textLeft, textY));
+				}
+
+				if (entry.IsHidden) {
+					dc.Pop();
+				}
+				break;
+			}
+
+			case DetailsColumnKind.Type: {
+				string typeDesc = FileIconService.Instance.GetTypeDescription(in entry);
+				DrawAlignedSingleLineText(
+					dc,
+					typeDesc,
+					cachedTypeface,
+					metaFontSize,
+					brushes.TextSecondary,
+					cellRect,
+					rightAligned: false,
+					pixelsPerDip
+				);
+				break;
+			}
+
+			case DetailsColumnKind.Size: {
+				string sizeText = entry.Kind == FileEntryKind.Directory
+					? string.Empty
+					: FileFormatHelper.FormatSize(entry.SizeBytes);
+				if (sizeText.Length > 0) {
+					DrawAlignedSingleLineText(
+						dc,
+						sizeText,
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: true,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.DriveFreeSpace: {
+				if (entry.Kind == FileEntryKind.Drive && entry.IsDriveOnline && entry.DriveFreeBytes >= 0) {
+					string freeText = FileFormatHelper.FormatSize(entry.DriveFreeBytes);
+					DrawAlignedSingleLineText(
+						dc,
+						freeText,
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: true,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.DriveUsageBar: {
+				if (entry.Kind == FileEntryKind.Drive && entry.IsDriveOnline && entry.SizeBytes > 0) {
+					DrawDriveCapacityBar(dc, brushes, entry.DriveUsedRatio, cellRect, metaFontSize, pixelsPerDip);
+				} else if (entry.Kind == FileEntryKind.Drive && !entry.IsDriveOnline) {
+					DrawAlignedSingleLineText(
+						dc,
+						"未连接",
+						cachedTypeface,
+						metaFontSize,
+						brushes.WarningIcon,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.ModifiedTime: {
+				string modText = FileFormatHelper.FormatDateTime(entry.ModifiedTime);
+				if (modText.Length > 0) {
+					DrawAlignedSingleLineText(
+						dc,
+						modText,
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.CreatedTime: {
+				string createdText = FileFormatHelper.FormatDateTime(entry.CreatedTime);
+				if (createdText.Length > 0) {
+					DrawAlignedSingleLineText(
+						dc,
+						createdText,
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.ParentPath: {
+				string relDir = FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath);
+				if (relDir.Length > 0) {
+					DrawAlignedSingleLineText(
+						dc,
+						relDir,
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+		}
+	}
+
+	private static string FormatParentDirectoryForDisplay(string fullPath, string? searchBaseDir) {
+		string? parent = Path.GetDirectoryName(fullPath);
+		if (string.IsNullOrEmpty(parent)) {
+			return string.Empty;
+		}
+
+		if (!string.IsNullOrEmpty(searchBaseDir)) {
+			if (string.Equals(parent, searchBaseDir, StringComparison.OrdinalIgnoreCase)) {
+				return @".\";
+			}
+			string prefix = searchBaseDir.EndsWith('\\') ? searchBaseDir : searchBaseDir + '\\';
+			if (parent.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
+				return parent[prefix.Length..];
+			}
+		}
+
+		return parent;
+	}
+
+	private void DrawDriveCapacityBar(
+		DrawingContext dc,
+		DetailsPaletteBrushes brushes,
+		double ratio,
+		Rect cellRect,
+		double fontSize,
+		double pixelsPerDip
+	) {
+		const double pctTextSlot = 48.0;
+		const double barHeight = 8.0;
+
+		double barLeft = cellRect.X + CellHorizontalPadding;
+		double barWidth = cellRect.Width - (CellHorizontalPadding * 2.0) - pctTextSlot;
+		if (barWidth > 16.0) {
+			double barY = cellRect.Y + ((cellRect.Height - barHeight) * 0.5);
+			Rect trackRect = new(barLeft, barY, barWidth, barHeight);
+			dc.DrawRoundedRectangle(brushes.CapacityTrack, null, trackRect, 4.0, 4.0);
+
+			double fillW = Math.Max(0.0, barWidth * ratio);
+			if (fillW >= 2.0) {
+				Brush fillBrush = ratio >= 0.90
+					? brushes.DangerText
+					: (ratio >= 0.75 ? brushes.WarningIcon : brushes.Accent);
+				dc.DrawRoundedRectangle(fillBrush, null, new Rect(barLeft, barY, fillW, barHeight), 4.0, 4.0);
+			}
+		}
+
+		string pctString = $"{ratio * 100.0:F1}%";
+		Rect textRect = new(Math.Max(cellRect.X, cellRect.Right - pctTextSlot - CellHorizontalPadding), cellRect.Y, pctTextSlot + CellHorizontalPadding, cellRect.Height);
+		DrawAlignedSingleLineText(dc, pctString, cachedTypeface, fontSize, brushes.TextSecondary, textRect, rightAligned: true, pixelsPerDip);
+	}
+
+	private void DrawEmptyOrErrorOverlay(DrawingContext dc, DetailsPaletteBrushes brushes, Rect bodyRect, double pixelsPerDip) {
+		if (string.IsNullOrEmpty(EmptyMessage)) {
+			return;
+		}
+
+		Brush fg = IsErrorState ? brushes.DangerText : brushes.TextMuted;
+		FormattedText ft = new(
+			EmptyMessage,
+			CultureInfo.CurrentUICulture,
+			FlowDirection.LeftToRight,
+			cachedTypeface,
+			14.0,
+			fg,
+			pixelsPerDip
+		) {
+			MaxTextWidth = Math.Max(80.0, bodyRect.Width - 48.0),
+			TextAlignment = TextAlignment.Center,
+		};
+
+		double x = (bodyRect.Width - ft.WidthIncludingTrailingWhitespace) * 0.5;
+		double y = bodyRect.Y + Math.Max(24.0, (bodyRect.Height - ft.Height) * 0.36);
+		dc.DrawText(ft, new Point(Math.Max(16.0, x), y));
+	}
+
+	private void DrawColumnHeaderStrip(
+		DrawingContext dc,
+		DetailsPaletteBrushes brushes,
+		IReadOnlyList<DetailsColumnDefinition> cols,
+		double controlWidth,
+		double pixelsPerDip
+	) {
+		Rect headerStripRect = new(0.0, 0.0, controlWidth, HeaderHeight);
+		dc.DrawRectangle(brushes.HeaderBackground, null, headerStripRect);
+
+		double x = -horizontalOffset;
+		FileSortOptions sort = SortOptions;
+
+		for (int i = 0; i < cols.Count; i++) {
+			DetailsColumnDefinition col = cols[i];
+			double w = col.Width;
+			Rect colRect = new(x, 0.0, w, HeaderHeight);
+
+			if (x + w >= 0 && x <= controlWidth) {
+				if (i == hoverHeaderIndex && col.SortColumn is not null) {
+					dc.DrawRectangle(brushes.RowHover, null, colRect);
+				}
+
+				bool isSortedCol = col.SortColumn is not null && col.SortColumn.Value == sort.Column;
+				double rightReserve = isSortedCol ? 18.0 : 0.0;
+				Rect labelRect = new(colRect.X, colRect.Y, Math.Max(0.0, colRect.Width - rightReserve), colRect.Height);
+
+				DrawAlignedSingleLineText(
+					dc,
+					col.Header,
+					cachedSemiBoldTypeface,
+					12.0,
+					isSortedCol ? brushes.TextPrimary : brushes.TextSecondary,
+					labelRect,
+					rightAligned: col.IsRightAligned,
+					pixelsPerDip
+				);
+
+				if (isSortedCol && colRect.Width >= 32.0) {
+					IconNameEnum sortChevron = sort.Ascending
+						? IconNameEnum.ChevronUp_Regular
+						: IconNameEnum.ChevronDown_Regular;
+					Rect arrowRect = new(colRect.Right - 18.0, (HeaderHeight - 12.0) * 0.5, 12.0, 12.0);
+					IconLibrary.Draw(dc, sortChevron, brushes.Accent, arrowRect);
+				}
+
+				double dividerX = Math.Floor(colRect.Right) - 0.5;
+				dc.DrawLine(brushes.HeaderDividerPen, new Point(dividerX, 6.0), new Point(dividerX, HeaderHeight - 6.0));
+			}
+
+			x += w;
+		}
+
+		double bottomY = HeaderHeight - 0.5;
+		dc.DrawLine(brushes.HeaderBottomBorderPen, new Point(0.0, bottomY), new Point(controlWidth, bottomY));
+	}
+
+	private static void DrawAlignedSingleLineText(
+		DrawingContext dc,
+		string text,
+		Typeface typeface,
+		double fontSize,
+		Brush foreground,
+		Rect cellRect,
+		bool rightAligned,
+		double pixelsPerDip
+	) {
+		double availWidth = cellRect.Width - (CellHorizontalPadding * 2.0);
+		if (availWidth <= 4.0 || string.IsNullOrEmpty(text)) {
+			return;
+		}
+
+		FormattedText ft = new(
+			text,
+			CultureInfo.CurrentUICulture,
+			FlowDirection.LeftToRight,
+			typeface,
+			fontSize,
+			foreground,
+			pixelsPerDip
+		) {
+			MaxTextWidth = availWidth,
+			MaxTextHeight = cellRect.Height,
+			MaxLineCount = 1,
+			Trimming = TextTrimming.CharacterEllipsis,
+			TextAlignment = rightAligned ? TextAlignment.Right : TextAlignment.Left,
+		};
+
+		double x = cellRect.X + CellHorizontalPadding;
+		double y = cellRect.Y + ((cellRect.Height - ft.Height) * 0.5);
+		dc.DrawText(ft, new Point(x, y));
+	}
+
+	#region Mouse & Marquee Interaction
+
+	protected override void OnMouseMove(MouseEventArgs e) {
+		base.OnMouseMove(e);
+		Point pos = e.GetPosition(this);
+
+		if (isResizingColumn) {
+			double delta = pos.X - resizeStartScreenX;
+			ColumnLayout?.SetColumnWidth(resizingColumnKind, resizeInitialWidth + delta);
+			return;
+		}
+
+		if (isFileDragCandidate) {
+			if (e.LeftButton != MouseButtonState.Pressed) {
+				isFileDragCandidate = false;
+			} else if (Math.Abs(pos.X - fileDragStartPoint.X) >= ExplorerDropHelper.TouchSafeDragThresholdDip
+				|| Math.Abs(pos.Y - fileDragStartPoint.Y) >= ExplorerDropHelper.TouchSafeDragThresholdDip) {
+				isFileDragCandidate = false;
+				pendingDeferredSingleSelectIndex = -1;
+				TryStartNativeOleDragOut();
+				return;
+			}
+		}
+
+		if (isMarqueeCandidate || isMarqueeDragging) {
+			if (e.LeftButton != MouseButtonState.Pressed) {
+				FinishMarqueeDrag();
+				return;
+			}
+
+			if (!isMarqueeDragging) {
+				Vector diff = pos - marqueeMouseDownScreen;
+				if (Math.Abs(diff.X) >= MarqueeStartThreshold || Math.Abs(diff.Y) >= MarqueeStartThreshold) {
+					isMarqueeDragging = true;
+					pendingDeferredSingleSelectIndex = -1;
+				}
+			}
+
+			if (isMarqueeDragging) {
+				marqueeCurrentScreen = pos;
+				UpdateMarqueeSelectionFromScreenPoint(pos);
+				UpdateAutoScrollTimer(pos);
+				InvalidateVisual();
+			}
+			return;
+		}
+
+		// 更新鼠标指针（列头分隔线热区 SizeWE）与悬停高亮
+		if (pos.Y <= HeaderHeight) {
+			if (hoverRowIndex != -1) {
+				hoverRowIndex = -1;
+				InvalidateVisual();
+			}
+
+			if (TryHitColumnDivider(pos.X, out _)) {
+				Cursor = Cursors.SizeWE;
+				if (hoverHeaderIndex != -1) {
+					hoverHeaderIndex = -1;
+					InvalidateVisual();
+				}
+			} else {
+				Cursor = Cursors.Arrow;
+				int hdrIdx = HitTestHeaderColumnIndex(pos.X);
+				if (hdrIdx != hoverHeaderIndex) {
+					hoverHeaderIndex = hdrIdx;
+					InvalidateVisual();
+				}
+			}
+			ToolTip = null;
+			return;
+		}
+
+		Cursor = Cursors.Arrow;
+		if (hoverHeaderIndex != -1) {
+			hoverHeaderIndex = -1;
+			InvalidateVisual();
+		}
+
+		int rowIdx = HitTestRowIndex(pos.Y);
+		if (rowIdx != hoverRowIndex) {
+			hoverRowIndex = rowIdx;
+			FileEntry[] items = Entries;
+			ToolTip = rowIdx >= 0 && items is not null && rowIdx < items.Length
+				? items[rowIdx].Name
+				: null;
+			InvalidateVisual();
+		}
+	}
+
+	protected override void OnMouseLeave(MouseEventArgs e) {
+		base.OnMouseLeave(e);
+		if (!isResizingColumn && !isMarqueeDragging) {
+			Cursor = Cursors.Arrow;
+			if (hoverRowIndex != -1 || hoverHeaderIndex != -1) {
+				hoverRowIndex = -1;
+				hoverHeaderIndex = -1;
+				InvalidateVisual();
+			}
+		}
+	}
+
+	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
+		base.OnMouseLeftButtonDown(e);
+		_ = Focus();
+		Point pos = e.GetPosition(this);
+		pendingDeferredSingleSelectIndex = -1;
+
+		// 1. 顶部列头交互：拖拽调宽 / 双击自适应列宽 / 点击排序
+		if (pos.Y <= HeaderHeight) {
+			if (TryHitColumnDivider(pos.X, out DetailsColumnDefinition? dividerCol) && dividerCol is not null) {
+				if (e.ClickCount == 2) {
+					AutoFitColumnWidth(dividerCol);
+					e.Handled = true;
+					return;
+				}
+				isResizingColumn = true;
+				resizingColumnKind = dividerCol.Kind;
+				resizeStartScreenX = pos.X;
+				resizeInitialWidth = dividerCol.Width;
+				_ = CaptureMouse();
+				e.Handled = true;
+				return;
+			}
+
+			int hdrIdx = HitTestHeaderColumnIndex(pos.X);
+			IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+			if (hdrIdx >= 0 && hdrIdx < cols.Count && cols[hdrIdx].SortColumn is FileSortColumn sortCol) {
+				SortColumnClicked?.Invoke(sortCol);
+				e.Handled = true;
+			}
+			return;
+		}
+
+		// 2. 内容区交互
+		FileSelectionModel? sel = SelectionModel;
+		FileEntry[] items = Entries;
+		if (sel is null || items is null) {
+			return;
+		}
+
+		ModifierKeys mods = Keyboard.Modifiers;
+		bool ctrl = (mods & ModifierKeys.Control) != 0;
+		bool shift = (mods & ModifierKeys.Shift) != 0;
+		bool alt = (mods & ModifierKeys.Alt) != 0;
+
+		int hitRow = HitTestRowIndex(pos.Y);
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+		bool isPastRightEdge = (pos.X + horizontalOffset) > totalColsWidth;
+
+		// 按住 Alt 任意位置拖拽、点击空白行下方、或点击列最右侧空白区：启动虚线框选候选（触控点击不抢占鼠标捕获，留给原生惯性滑动）
+		if (alt || hitRow < 0 || isPastRightEdge) {
+			// 注意：严格遵循用户 XYplorer 习惯（CEA_ListDoubleClickOnWhite=0），空白处双击不返回上级
+			if (!ctrl && !shift) {
+				sel.ClearSelection(keepFocus: true);
+			}
+			if (e.StylusDevice is null) {
+				BeginMarqueeCandidate(pos, invertBaseline: ctrl);
+				e.Handled = true;
+			}
+			return;
+		}
+
+		// 命中具体行
+		if (e.ClickCount == 2 && !ctrl && !shift) {
+			sel.SelectSingle(hitRow);
+			ItemActivated?.Invoke(items[hitRow]);
+			e.Handled = true;
+			return;
+		}
+
+		if (shift) {
+			sel.SelectRangeTo(hitRow, keepExisting: ctrl);
+		} else if (ctrl) {
+			sel.ToggleAt(hitRow);
+		} else {
+			if (sel.IsSelected(hitRow) && sel.SelectedCount > 1) {
+				// 保留多选至 MouseUp（方便直接拖走多个已选文件）
+				pendingDeferredSingleSelectIndex = hitRow;
+				sel.MoveFocusOnly(hitRow);
+			} else {
+				sel.SelectSingle(hitRow);
+			}
+		}
+
+		if (e.StylusDevice is null && !string.IsNullOrEmpty(CurrentDirectoryPath) && sel.IsSelected(hitRow)) {
+			isFileDragCandidate = true;
+			fileDragStartPoint = pos;
+		}
+
+		e.Handled = e.StylusDevice is null;
+	}
+
+	protected override void OnManipulationStarting(ManipulationStartingEventArgs e) {
+		e.ManipulationContainer = this;
+		e.Mode = ManipulationModes.Translate | ManipulationModes.Scale;
+		touchScaleAccumulator = 1.0;
+		pendingDeferredSingleSelectIndex = -1;
+		isFileDragCandidate = false;
+		e.Handled = true;
+	}
+
+	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
+		double scaleFactor = (e.DeltaManipulation.Scale.X + e.DeltaManipulation.Scale.Y) * 0.5;
+		if (Math.Abs(scaleFactor - 1.0) > 0.005) {
+			touchScaleAccumulator *= scaleFactor;
+			if (touchScaleAccumulator >= 1.16) {
+				touchScaleAccumulator = 1.0;
+				FontZoomStepRequested?.Invoke(1);
+			} else if (touchScaleAccumulator <= 0.86) {
+				touchScaleAccumulator = 1.0;
+				FontZoomStepRequested?.Invoke(-1);
+			}
+		}
+
+		Vector t = e.DeltaManipulation.Translation;
+		if (Math.Abs(t.Y) > 0.01) {
+			SetVerticalOffset(verticalOffset - t.Y);
+		}
+		if (Math.Abs(t.X) > 0.01) {
+			SetHorizontalOffset(horizontalOffset - t.X);
+		}
+		e.Handled = true;
+	}
+
+	protected override void OnManipulationInertiaStarting(ManipulationInertiaStartingEventArgs e) {
+		e.TranslationBehavior.DesiredDeceleration = 10.0 * 96.0 / (1000.0 * 1000.0);
+		e.Handled = true;
+	}
+
+	protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) {
+		base.OnMouseLeftButtonUp(e);
+		isFileDragCandidate = false;
+
+		if (isResizingColumn) {
+			isResizingColumn = false;
+			ReleaseMouseCapture();
+			e.Handled = true;
+			return;
+		}
+
+		if (isMarqueeCandidate || isMarqueeDragging) {
+			FinishMarqueeDrag();
+			e.Handled = true;
+			return;
+		}
+
+		if (pendingDeferredSingleSelectIndex >= 0) {
+			SelectionModel?.SelectSingle(pendingDeferredSingleSelectIndex);
+			pendingDeferredSingleSelectIndex = -1;
+			e.Handled = true;
+		}
+	}
+
+	protected override void OnLostMouseCapture(MouseEventArgs e) {
+		base.OnLostMouseCapture(e);
+		isResizingColumn = false;
+		isFileDragCandidate = false;
+		if (isMarqueeCandidate || isMarqueeDragging) {
+			FinishMarqueeDrag();
+		}
+	}
+
+	private void TryStartNativeOleDragOut() {
+		FileSelectionModel? sel = SelectionModel;
+		FileEntry[] items = Entries;
+		if (sel is null || items is null || sel.SelectedCount == 0 || string.IsNullOrEmpty(CurrentDirectoryPath)) {
+			return;
+		}
+
+		List<FileEntry> selectedEntries = sel.GetSelectedEntries(items);
+		List<string> filePaths = new(selectedEntries.Count);
+		foreach (FileEntry entry in selectedEntries) {
+			if (!string.IsNullOrWhiteSpace(entry.FullPath) && entry.Kind != FileEntryKind.Drive) {
+				filePaths.Add(entry.FullPath);
+			}
+		}
+
+		if (filePaths.Count == 0) {
+			return;
+		}
+
+		DataObject dataObj = new(DataFormats.FileDrop, filePaths.ToArray());
+		DragDropEffects finalEffect = DragDrop.DoDragDrop(
+			this,
+			dataObj,
+			DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link
+		);
+		DragOutCompleted?.Invoke(finalEffect);
+	}
+
+	protected override void OnDragEnter(DragEventArgs e) {
+		base.OnDragEnter(e);
+		EvaluateIncomingDrag(e);
+	}
+
+	protected override void OnDragOver(DragEventArgs e) {
+		base.OnDragOver(e);
+		EvaluateIncomingDrag(e);
+	}
+
+	protected override void OnDragLeave(DragEventArgs e) {
+		base.OnDragLeave(e);
+		ClearIncomingDropHighlight();
+	}
+
+	protected override void OnDrop(DragEventArgs e) {
+		base.OnDrop(e);
+		Point pos = e.GetPosition(this);
+		(string? targetDir, _) = ResolveDropTargetDirectoryAtPoint(pos);
+		DragDropEffects resolved = ExplorerDropHelper.ResolveDropEffect(
+			e.Data,
+			e.KeyStates,
+			e.AllowedEffects,
+			targetDir,
+			out List<string> sourcePaths
+		);
+
+		ClearIncomingDropHighlight();
+		e.Effects = resolved;
+		e.Handled = true;
+
+		if (resolved is DragDropEffects.Copy or DragDropEffects.Move
+			&& !string.IsNullOrEmpty(targetDir)
+			&& sourcePaths.Count > 0) {
+			FilesDropped?.Invoke(new FileDropRequest(
+				SourcePaths: sourcePaths,
+				TargetDirectory: targetDir,
+				IsMove: resolved == DragDropEffects.Move
+			));
+		}
+	}
+
+	private void EvaluateIncomingDrag(DragEventArgs e) {
+		Point pos = e.GetPosition(this);
+		(string? targetDir, int candidateRowIndex) = ResolveDropTargetDirectoryAtPoint(pos);
+		DragDropEffects resolved = ExplorerDropHelper.ResolveDropEffect(
+			e.Data,
+			e.KeyStates,
+			e.AllowedEffects,
+			targetDir,
+			out _
+		);
+
+		bool nextActive = resolved != DragDropEffects.None;
+		int nextRow = nextActive ? candidateRowIndex : -1;
+		if (nextActive != isDropViewportActive || nextRow != dropTargetRowIndex) {
+			isDropViewportActive = nextActive;
+			dropTargetRowIndex = nextRow;
+			InvalidateVisual();
+		}
+
+		e.Effects = resolved;
+		e.Handled = true;
+	}
+
+	private (string? TargetDirectory, int HighlightRowIndex) ResolveDropTargetDirectoryAtPoint(Point pos) {
+		FileEntry[] items = Entries;
+		int hitRow = HitTestRowIndex(pos.Y);
+		if (items is not null && (uint)hitRow < (uint)items.Length && items[hitRow].Kind == FileEntryKind.Directory) {
+			return (items[hitRow].FullPath, hitRow);
+		}
+		return (CurrentDirectoryPath, -1);
+	}
+
+	private void ClearIncomingDropHighlight() {
+		if (isDropViewportActive || dropTargetRowIndex != -1) {
+			isDropViewportActive = false;
+			dropTargetRowIndex = -1;
+			InvalidateVisual();
+		}
+	}
+
+	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
+		base.OnMouseRightButtonUp(e);
+		_ = Focus();
+		Point pos = e.GetPosition(this);
+
+		if (pos.Y <= HeaderHeight && ColumnLayout is not null) {
+			OpenHeaderContextMenu(ColumnLayout);
+			e.Handled = true;
+			return;
+		}
+
+		int hitRow = HitTestRowIndex(pos.Y);
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+		bool isPastRightEdge = (pos.X + horizontalOffset) > totalColsWidth;
+		bool isBlankArea = hitRow < 0 || isPastRightEdge;
+
+		FileSelectionModel? sel = SelectionModel;
+		if (!isBlankArea) {
+			if (sel is not null) {
+				if (!sel.IsSelected(hitRow)) {
+					sel.SelectSingle(hitRow);
+				} else {
+					sel.MoveFocusOnly(hitRow);
+				}
+			}
+		} else {
+			sel?.ClearSelection(keepFocus: true);
+		}
+
+		bool shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		Point screenPixels = SafePointToScreenPixels(pos);
+		ContextMenuRequested?.Invoke(new DetailsContextMenuRequest(
+			IsBlankArea: isBlankArea,
+			LocalPoint: pos,
+			ScreenPixelPoint: screenPixels,
+			PreferNativeShellMenu: shiftHeld
+		));
+		e.Handled = true;
+	}
+
+	private Point SafePointToScreenPixels(Point localPoint) {
+		try {
+			return PointToScreen(localPoint);
+		} catch {
+			return localPoint;
+		}
+	}
+
+	protected override void OnMouseUp(MouseButtonEventArgs e) {
+		base.OnMouseUp(e);
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+
+		Point pos = e.GetPosition(this);
+		if (pos.Y <= HeaderHeight) {
+			return;
+		}
+
+		int hitRow = HitTestRowIndex(pos.Y);
+		FileEntry[] items = Entries;
+		if (items is not null && (uint)hitRow < (uint)items.Length && items[hitRow].IsDirectoryLike) {
+			OpenInNewTabRequested?.Invoke(items[hitRow].ToLocation());
+			e.Handled = true;
+		}
+	}
+
+	private void BeginMarqueeCandidate(Point screenPos, bool invertBaseline) {
+		FileSelectionModel? sel = SelectionModel;
+		if (sel is null) {
+			return;
+		}
+
+		isMarqueeCandidate = true;
+		isMarqueeDragging = false;
+		marqueeInvertBaseline = invertBaseline;
+		marqueeBaseline = invertBaseline ? sel.CaptureBaselineSnapshot() : [];
+		marqueeMouseDownScreen = screenPos;
+		marqueeCurrentScreen = screenPos;
+		marqueeStartDoc = ScreenToDocumentPoint(screenPos);
+		_ = CaptureMouse();
+	}
+
+	private void UpdateMarqueeSelectionFromScreenPoint(Point currentScreenPos) {
+		FileSelectionModel? sel = SelectionModel;
+		if (sel is null || ItemCount == 0) {
+			return;
+		}
+
+		Point curDoc = ScreenToDocumentPoint(currentScreenPos);
+		double docTop = Math.Min(marqueeStartDoc.Y, curDoc.Y);
+		double docBottom = Math.Max(marqueeStartDoc.Y, curDoc.Y);
+
+		double rh = RowHeight;
+		double totalRowsHeight = ItemCount * rh;
+
+		if (docBottom < 0.0 || docTop >= totalRowsHeight) {
+			sel.ApplyMarqueeRange(-1, -1, marqueeInvertBaseline, marqueeBaseline);
+			return;
+		}
+
+		int firstHit = Math.Max(0, (int)Math.Floor(docTop / rh));
+		int lastHit = Math.Min(ItemCount - 1, (int)Math.Floor(Math.Max(0.0, docBottom - 0.01) / rh));
+		int focusIdx = curDoc.Y >= marqueeStartDoc.Y ? lastHit : firstHit;
+
+		sel.ApplyMarqueeRange(firstHit, lastHit, marqueeInvertBaseline, marqueeBaseline, focusIdx);
+	}
+
+	private Rect GetCurrentMarqueeScreenRect() {
+		double startScreenX = marqueeStartDoc.X - horizontalOffset;
+		double startScreenY = marqueeStartDoc.Y - verticalOffset + HeaderHeight;
+
+		double left = Math.Min(startScreenX, marqueeCurrentScreen.X);
+		double right = Math.Max(startScreenX, marqueeCurrentScreen.X);
+		double top = Math.Max(HeaderHeight, Math.Min(startScreenY, marqueeCurrentScreen.Y));
+		double bottom = Math.Min(RenderSize.Height, Math.Max(startScreenY, marqueeCurrentScreen.Y));
+
+		return new Rect(left, top, Math.Max(0.0, right - left), Math.Max(0.0, bottom - top));
+	}
+
+	private Point ScreenToDocumentPoint(Point screenPoint) {
+		return new Point(
+			screenPoint.X + horizontalOffset,
+			(screenPoint.Y - HeaderHeight) + verticalOffset
+		);
+	}
+
+	private void UpdateAutoScrollTimer(Point pos) {
+		bool needVerticalScroll = pos.Y < HeaderHeight || pos.Y > RenderSize.Height;
+		bool needHorizontalScroll = pos.X < 0 || pos.X > RenderSize.Width;
+
+		if (!needVerticalScroll && !needHorizontalScroll) {
+			StopAutoScrollTimer();
+			return;
+		}
+
+		if (autoScrollTimer is null) {
+			autoScrollTimer = new DispatcherTimer(DispatcherPriority.Render) {
+				Interval = TimeSpan.FromMilliseconds(16),
+			};
+			autoScrollTimer.Tick += OnAutoScrollTick;
+		}
+
+		if (!autoScrollTimer.IsEnabled) {
+			autoScrollTimer.Start();
+		}
+	}
+
+	private void OnAutoScrollTick(object? sender, EventArgs e) {
+		if (!isMarqueeDragging) {
+			StopAutoScrollTimer();
+			return;
+		}
+
+		double dy = 0.0;
+		if (marqueeCurrentScreen.Y < HeaderHeight) {
+			double dist = Math.Min(120.0, HeaderHeight - marqueeCurrentScreen.Y);
+			dy = -Math.Max(6.0, dist * 0.35);
+		} else if (marqueeCurrentScreen.Y > RenderSize.Height) {
+			double dist = Math.Min(120.0, marqueeCurrentScreen.Y - RenderSize.Height);
+			dy = Math.Max(6.0, dist * 0.35);
+		}
+
+		double dx = 0.0;
+		if (marqueeCurrentScreen.X < 0) {
+			dx = -Math.Max(6.0, Math.Min(100.0, -marqueeCurrentScreen.X) * 0.3);
+		} else if (marqueeCurrentScreen.X > RenderSize.Width) {
+			dx = Math.Max(6.0, Math.Min(100.0, marqueeCurrentScreen.X - RenderSize.Width) * 0.3);
+		}
+
+		if (Math.Abs(dy) > 0.1) {
+			SetVerticalOffset(verticalOffset + dy);
+		}
+		if (Math.Abs(dx) > 0.1) {
+			SetHorizontalOffset(horizontalOffset + dx);
+		}
+
+		UpdateMarqueeSelectionFromScreenPoint(marqueeCurrentScreen);
+		InvalidateVisual();
+	}
+
+	private void StopAutoScrollTimer() {
+		if (autoScrollTimer is not null) {
+			autoScrollTimer.Stop();
+			autoScrollTimer.Tick -= OnAutoScrollTick;
+			autoScrollTimer = null;
+		}
+	}
+
+	private void FinishMarqueeDrag() {
+		StopAutoScrollTimer();
+		isMarqueeCandidate = false;
+		bool wasDragging = isMarqueeDragging;
+		isMarqueeDragging = false;
+		marqueeBaseline = [];
+		if (IsMouseCaptured) {
+			ReleaseMouseCapture();
+		}
+		if (wasDragging) {
+			InvalidateVisual();
+		}
+	}
+
+	private void OpenHeaderContextMenu(DetailsColumnLayout layout) {
+		ContextMenu menu = new() {
+			PlacementTarget = this,
+		};
+		foreach (DetailsColumnDefinition col in layout.ActiveAllColumns) {
+			MenuItem item = new() {
+				Header = new TextBlock { Text = col.Header, FontSize = 12.0 },
+				IsEnabled = col.CanHide,
+				Icon = col.IsVisible
+					? new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 }
+					: null,
+			};
+			DetailsColumnKind targetKind = col.Kind;
+			item.Click += (_, _) => layout.ToggleColumnVisibility(targetKind);
+			_ = menu.Items.Add(item);
+		}
+
+		_ = menu.Items.Add(new Separator());
+		MenuItem resetItem = new() {
+			Header = new TextBlock { Text = "还原默认列宽与显隐", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.ArrowClockwise_Regular, FontSize = 16.0 },
+		};
+		resetItem.Click += (_, _) => layout.ResetCurrentColumnWidths();
+		_ = menu.Items.Add(resetItem);
+
+		menu.IsOpen = true;
+	}
+
+	private void AutoFitColumnWidth(DetailsColumnDefinition col) {
+		FileEntry[] items = Entries;
+		if (items is null || items.Length == 0 || ColumnLayout is null) {
+			return;
+		}
+
+		double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+		double maxW = MeasureSingleLineWidth(col.Header, cachedSemiBoldTypeface, 12.0, pixelsPerDip) + 32.0;
+
+		double rh = RowHeight;
+		double bodyHeight = Math.Max(rh, RenderSize.Height - HeaderHeight);
+		int first = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
+		int last = Math.Min(items.Length - 1, Math.Max(first + 60, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh)));
+
+		for (int i = first; i <= last; i++) {
+			ref readonly FileEntry entry = ref items[i];
+			double candidate = col.Kind switch {
+				DetailsColumnKind.RowNumber => MeasureSingleLineWidth((i + 1).ToString(CultureInfo.InvariantCulture), cachedTypeface, 12.0, pixelsPerDip) + 20.0,
+				DetailsColumnKind.Name => MeasureSingleLineWidth(entry.Name, cachedTypeface, RowFontSize, pixelsPerDip) + RowIconSize + 30.0,
+				DetailsColumnKind.Type => MeasureSingleLineWidth(FileIconService.Instance.GetTypeDescription(in entry), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.Size => MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.SizeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.ModifiedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.ModifiedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.CreatedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.CreatedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.ParentPath => MeasureSingleLineWidth(FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				_ => col.DefaultWidth,
+			};
+			if (candidate > maxW) {
+				maxW = candidate;
+			}
+		}
+
+		ColumnLayout.SetColumnWidth(col.Kind, Math.Min(640.0, maxW));
+	}
+
+	private static double MeasureSingleLineWidth(string text, Typeface typeface, double fontSize, double pixelsPerDip) {
+		if (string.IsNullOrEmpty(text)) {
+			return 0.0;
+		}
+		FormattedText ft = new(
+			text,
+			CultureInfo.CurrentUICulture,
+			FlowDirection.LeftToRight,
+			typeface,
+			fontSize,
+			Brushes.Black,
+			pixelsPerDip
+		);
+		return ft.WidthIncludingTrailingWhitespace;
+	}
+
+	#endregion
+
+	#region Keyboard Navigation & Type-Ahead
+
+	protected override void OnKeyDown(KeyEventArgs e) {
+		base.OnKeyDown(e);
+		FileSelectionModel? sel = SelectionModel;
+		FileEntry[] items = Entries;
+		if (sel is null || items is null) {
+			return;
+		}
+
+		ModifierKeys mods = Keyboard.Modifiers;
+		bool ctrl = (mods & ModifierKeys.Control) != 0;
+		bool shift = (mods & ModifierKeys.Shift) != 0;
+
+		if (ctrl && !shift && e.Key == Key.A) {
+			sel.SelectAll();
+			e.Handled = true;
+			return;
+		}
+
+		if (e.Key == Key.Escape) {
+			sel.ClearSelection(keepFocus: true);
+			e.Handled = true;
+			return;
+		}
+
+		if (e.Key == Key.Back && mods == ModifierKeys.None) {
+			NavigateUpRequested?.Invoke();
+			e.Handled = true;
+			return;
+		}
+
+		// 键盘菜单键（Apps）或 Shift+F10 打开当前焦点项或空白区右键菜单
+		if (e.Key == Key.Apps || (shift && !ctrl && (e.Key == Key.F10 || e.SystemKey == Key.F10))) {
+			bool hasSelectedFocus = sel.SelectedCount > 0 && (uint)sel.FocusedIndex < (uint)items.Length;
+			Point localAnchor;
+			if (hasSelectedFocus) {
+				ScrollRowIntoView(sel.FocusedIndex);
+				localAnchor = TryGetNameCellTextBounds(sel.FocusedIndex, out Rect cellBounds)
+					? new Point(Math.Clamp(cellBounds.Left + 24.0, 8.0, Math.Max(8.0, RenderSize.Width - 16.0)), Math.Clamp(cellBounds.Bottom - 2.0, HeaderHeight + 4.0, Math.Max(HeaderHeight + 4.0, RenderSize.Height - 4.0)))
+					: new Point(36.0, HeaderHeight + 24.0);
+			} else {
+				localAnchor = new Point(36.0, HeaderHeight + 24.0);
+			}
+
+			ContextMenuRequested?.Invoke(new DetailsContextMenuRequest(
+				IsBlankArea: !hasSelectedFocus,
+				LocalPoint: localAnchor,
+				ScreenPixelPoint: SafePointToScreenPixels(localAnchor),
+				PreferNativeShellMenu: false
+			));
+			e.Handled = true;
+			return;
+		}
+
+		if (items.Length == 0) {
+			return;
+		}
+
+		int pageRows = Math.Max(1, (int)Math.Floor(Math.Max(RowHeight, RenderSize.Height - HeaderHeight) / RowHeight) - 1);
+		int cur = sel.FocusedIndex >= 0 && sel.FocusedIndex < items.Length ? sel.FocusedIndex : 0;
+		int target = -1;
+
+		switch (e.Key) {
+			case Key.Down:
+				target = sel.FocusedIndex < 0 ? 0 : Math.Min(items.Length - 1, cur + 1);
+				break;
+			case Key.Up:
+				target = sel.FocusedIndex < 0 ? 0 : Math.Max(0, cur - 1);
+				break;
+			case Key.Home:
+				target = 0;
+				break;
+			case Key.End:
+				target = items.Length - 1;
+				break;
+			case Key.PageDown:
+				target = Math.Min(items.Length - 1, cur + pageRows);
+				break;
+			case Key.PageUp:
+				target = Math.Max(0, cur - pageRows);
+				break;
+			case Key.Space:
+				if (ctrl) {
+					sel.ToggleAt(cur);
+				} else if (!sel.IsSelected(cur)) {
+					sel.SelectSingle(cur);
+				}
+				e.Handled = true;
+				return;
+			case Key.Enter:
+				if ((uint)cur < (uint)items.Length) {
+					if (ctrl && items[cur].IsDirectoryLike) {
+						OpenInNewTabRequested?.Invoke(items[cur].ToLocation());
+					} else {
+						ItemActivated?.Invoke(items[cur]);
+					}
+					e.Handled = true;
+				}
+				return;
+		}
+
+		if (target >= 0) {
+			if (shift) {
+				sel.SelectRangeTo(target, keepExisting: ctrl);
+			} else if (ctrl) {
+				sel.MoveFocusOnly(target);
+			} else {
+				sel.SelectSingle(target);
+			}
+			ScrollRowIntoView(target);
+			e.Handled = true;
+		}
+	}
+
+	protected override void OnTextInput(TextCompositionEventArgs e) {
+		base.OnTextInput(e);
+		if (string.IsNullOrEmpty(e.Text) || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) {
+			return;
+		}
+
+		char firstChar = e.Text[0];
+		if (char.IsControl(firstChar)) {
+			return;
+		}
+
+		FileEntry[] items = Entries;
+		FileSelectionModel? sel = SelectionModel;
+		if (items is null || items.Length == 0 || sel is null) {
+			return;
+		}
+
+		long nowTick = Environment.TickCount64;
+		if (nowTick - lastTypeAheadTick > 650) {
+			_ = typeAheadBuffer.Clear();
+		}
+		lastTypeAheadTick = nowTick;
+		_ = typeAheadBuffer.Append(e.Text);
+		string prefix = typeAheadBuffer.ToString();
+
+		int startSearch = prefix.Length == 1 && sel.FocusedIndex >= 0
+			? (sel.FocusedIndex + 1) % items.Length
+			: Math.Max(0, sel.FocusedIndex);
+
+		for (int offset = 0; offset < items.Length; offset++) {
+			int idx = (startSearch + offset) % items.Length;
+			if (items[idx].Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
+				sel.SelectSingle(idx);
+				ScrollRowIntoView(idx);
+				e.Handled = true;
+				return;
+			}
+		}
+	}
+
+	#endregion
+
+	#region Hit Testing
+
+	public int HitTestRowIndex(double screenY) {
+		if (screenY <= HeaderHeight || screenY > RenderSize.Height) {
+			return -1;
+		}
+		double docY = (screenY - HeaderHeight) + verticalOffset;
+		int idx = (int)Math.Floor(docY / RowHeight);
+		return idx >= 0 && idx < ItemCount ? idx : -1;
+	}
+
+	private int HitTestHeaderColumnIndex(double screenX) {
+		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+		double x = -horizontalOffset;
+		for (int i = 0; i < cols.Count; i++) {
+			double right = x + cols[i].Width;
+			if (screenX >= x && screenX < right) {
+				return i;
+			}
+			x = right;
+		}
+		return -1;
+	}
+
+	private bool TryHitColumnDivider(double screenX, out DetailsColumnDefinition? column) {
+		column = null;
+		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+		double x = -horizontalOffset;
+		for (int i = 0; i < cols.Count; i++) {
+			x += cols[i].Width;
+			if (Math.Abs(screenX - x) <= ColumnDividerHitRadius) {
+				column = cols[i];
+				return true;
+			}
+		}
+		return false;
+	}
+
+	#endregion
+
+	#region IScrollInfo
+
+	public bool CanVerticallyScroll {
+		get => canVerticallyScroll;
+		set => canVerticallyScroll = value;
+	}
+
+	public bool CanHorizontallyScroll {
+		get => canHorizontallyScroll;
+		set => canHorizontallyScroll = value;
+	}
+
+	public double ExtentWidth => extent.Width;
+
+	public double ExtentHeight => extent.Height;
+
+	public double ViewportWidth => viewport.Width;
+
+	public double ViewportHeight => viewport.Height;
+
+	public double HorizontalOffset => horizontalOffset;
+
+	public double VerticalOffset => verticalOffset;
+
+	public ScrollViewer? ScrollOwner {
+		get => scrollOwner;
+		set => scrollOwner = value;
+	}
+
+	public void LineUp() => SetVerticalOffset(verticalOffset - RowHeight);
+
+	public void LineDown() => SetVerticalOffset(verticalOffset + RowHeight);
+
+	public void LineLeft() => SetHorizontalOffset(horizontalOffset - 24.0);
+
+	public void LineRight() => SetHorizontalOffset(horizontalOffset + 24.0);
+
+	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(RowHeight, viewport.Height - RowHeight));
+
+	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(RowHeight, viewport.Height - RowHeight));
+
+	public void PageLeft() => SetHorizontalOffset(horizontalOffset - viewport.Width);
+
+	public void PageRight() => SetHorizontalOffset(horizontalOffset + viewport.Width);
+
+	public void MouseWheelUp() {
+		if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) {
+			MouseWheelLeft();
+			return;
+		}
+		SetVerticalOffset(verticalOffset - (RowHeight * 3.0));
+	}
+
+	public void MouseWheelDown() {
+		if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) {
+			MouseWheelRight();
+			return;
+		}
+		SetVerticalOffset(verticalOffset + (RowHeight * 3.0));
+	}
+
+	public void MouseWheelLeft() => SetHorizontalOffset(horizontalOffset - 64.0);
+
+	public void MouseWheelRight() => SetHorizontalOffset(horizontalOffset + 64.0);
+
+	public void SetHorizontalOffset(double offset) {
+		double max = Math.Max(0.0, extent.Width - viewport.Width);
+		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
+		if (Math.Abs(clamped - horizontalOffset) > 0.01) {
+			horizontalOffset = clamped;
+			scrollOwner?.InvalidateScrollInfo();
+			InvalidateVisual();
+			ViewportOrLayoutChanged?.Invoke();
+		}
+	}
+
+	public void SetVerticalOffset(double offset) {
+		double max = Math.Max(0.0, extent.Height - viewport.Height);
+		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
+		if (Math.Abs(clamped - verticalOffset) > 0.01) {
+			verticalOffset = clamped;
+			scrollOwner?.InvalidateScrollInfo();
+			InvalidateVisual();
+			ViewportOrLayoutChanged?.Invoke();
+		}
+	}
+
+	public Rect MakeVisible(Visual visual, Rect rectangle) => rectangle;
+
+	#endregion
+
+	private DetailsPaletteBrushes EnsurePaletteBrushes() {
+		ExplorerPalette p = ThemeManager.Instance.Palette;
+		if (paletteBrushes is not null && p == cachedPalette) {
+			return paletteBrushes;
+		}
+		cachedPalette = p;
+		paletteBrushes = new DetailsPaletteBrushes(p, ThemeManager.Instance.IsDark);
+		return paletteBrushes;
+	}
+
+	private sealed class DetailsPaletteBrushes {
+		public SolidColorBrush Surface { get; }
+		public SolidColorBrush RowAlternate { get; }
+		public SolidColorBrush HeaderBackground { get; }
+		public SolidColorBrush RowHover { get; }
+		public SolidColorBrush RowSelected { get; }
+		public SolidColorBrush RowSelectedInactive { get; }
+		public SolidColorBrush MarqueeFill { get; }
+		public SolidColorBrush DropTargetFill { get; }
+		public SolidColorBrush TextPrimary { get; }
+		public SolidColorBrush TextSecondary { get; }
+		public SolidColorBrush TextMuted { get; }
+		public SolidColorBrush Accent { get; }
+		public SolidColorBrush CapacityTrack { get; }
+		public SolidColorBrush DangerText { get; }
+		public SolidColorBrush WarningIcon { get; }
+
+		private readonly SolidColorBrush folderTint;
+		private readonly SolidColorBrush driveTint;
+		private readonly SolidColorBrush codeTint;
+		private readonly SolidColorBrush configTint;
+		private readonly SolidColorBrush dataTint;
+		private readonly SolidColorBrush documentTint;
+		private readonly SolidColorBrush archiveTint;
+		private readonly SolidColorBrush mediaTint;
+		private readonly SolidColorBrush executableTint;
+
+		public Pen HeaderDividerPen { get; }
+		public Pen HeaderBottomBorderPen { get; }
+		public Pen FocusOutlinePen { get; }
+		public Pen MarqueeBorderPen { get; }
+		public Pen DropTargetPen { get; }
+
+		public DetailsPaletteBrushes(ExplorerPalette p, bool isDark) {
+			Surface = CreateFrozen(p.Surface);
+			RowAlternate = CreateFrozen(p.RowAlternate);
+			HeaderBackground = CreateFrozen(p.HeaderBackground);
+			RowHover = CreateFrozen(p.RowHover);
+			RowSelected = CreateFrozen(p.RowSelected);
+			RowSelectedInactive = CreateFrozen(p.RowSelectedInactive);
+			MarqueeFill = CreateFrozen(p.SelectionMarqueeFill);
+			DropTargetFill = CreateFrozen(Color.FromArgb((byte)(isDark ? 64 : 44), p.Accent.R, p.Accent.G, p.Accent.B));
+			TextPrimary = CreateFrozen(p.TextPrimary);
+			TextSecondary = CreateFrozen(p.TextSecondary);
+			TextMuted = CreateFrozen(p.TextMuted);
+			Accent = CreateFrozen(p.Accent);
+			CapacityTrack = CreateFrozen(isDark ? Color.FromRgb(45, 50, 61) : Color.FromRgb(226, 230, 237));
+			DangerText = CreateFrozen(isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38));
+			WarningIcon = CreateFrozen(isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6));
+
+			folderTint = CreateFrozen(p.FolderIcon);
+			driveTint = CreateFrozen(p.Accent);
+			codeTint = CreateFrozen(isDark ? Color.FromRgb(56, 189, 248) : Color.FromRgb(2, 132, 199));
+			configTint = CreateFrozen(isDark ? Color.FromRgb(148, 163, 184) : Color.FromRgb(100, 116, 139));
+			dataTint = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61));
+			documentTint = CreateFrozen(isDark ? Color.FromRgb(147, 197, 253) : Color.FromRgb(37, 99, 235));
+			archiveTint = CreateFrozen(isDark ? Color.FromRgb(251, 146, 60) : Color.FromRgb(194, 65, 12));
+			mediaTint = CreateFrozen(isDark ? Color.FromRgb(244, 114, 182) : Color.FromRgb(190, 24, 93));
+			executableTint = CreateFrozen(isDark ? Color.FromRgb(192, 132, 252) : Color.FromRgb(126, 34, 206));
+
+			HeaderDividerPen = CreateFrozenPen(p.GridBorder, 1.0);
+			HeaderBottomBorderPen = CreateFrozenPen(p.GridBorder, 1.0);
+			FocusOutlinePen = CreateFrozenPen(Color.FromArgb(140, p.Accent.R, p.Accent.G, p.Accent.B), 1.0);
+			MarqueeBorderPen = CreateFrozenPen(p.SelectionMarqueeStroke, 1.0);
+			DropTargetPen = CreateFrozenPen(p.Accent, 1.5);
+		}
+
+		public Brush GetIconTintBrush(FileIconTintKind kind) {
+			return kind switch {
+				FileIconTintKind.Folder => folderTint,
+				FileIconTintKind.Drive => driveTint,
+				FileIconTintKind.Code => codeTint,
+				FileIconTintKind.Config => configTint,
+				FileIconTintKind.Data => dataTint,
+				FileIconTintKind.Document => documentTint,
+				FileIconTintKind.Archive => archiveTint,
+				FileIconTintKind.Media => mediaTint,
+				FileIconTintKind.Executable => executableTint,
+				FileIconTintKind.Warning => WarningIcon,
+				_ => TextSecondary,
+			};
+		}
+
+		private static SolidColorBrush CreateFrozen(Color color) {
+			SolidColorBrush brush = new(color);
+			brush.Freeze();
+			return brush;
+		}
+
+		private static Pen CreateFrozenPen(Color color, double thickness) {
+			Pen pen = new(CreateFrozen(color), thickness);
+			pen.Freeze();
+			return pen;
+		}
+	}
+}

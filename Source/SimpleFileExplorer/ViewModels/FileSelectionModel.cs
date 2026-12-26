@@ -1,0 +1,297 @@
+using SimpleFileExplorer.Framework.FileSystem;
+using System;
+using System.Collections.Generic;
+
+namespace SimpleFileExplorer.ViewModels;
+
+public readonly record struct FileSelectionStats(
+	int SelectedCount,
+	int SelectedDirectoryCount,
+	int SelectedFileCount,
+	long TotalSelectedFileBytes
+);
+
+/// <summary>
+/// 面向 10 万级文件列表的连续布尔数组选择状态机：
+/// O(1) 查询单行选中态，支持单选、Ctrl 切换、Shift 区间选、Ctrl+A 全选、虚线框选实时差分，以及排序/刷新后的跨帧路径还原。
+/// </summary>
+public sealed class FileSelectionModel {
+	private bool[] flags = [];
+	private int count;
+
+	public int ItemCount => count;
+
+	public int SelectedCount { get; private set; }
+
+	public int FocusedIndex { get; private set; } = -1;
+
+	public int AnchorIndex { get; private set; } = -1;
+
+	public event Action? SelectionChanged;
+
+	public void Reset(int newItemCount, int initialSelectedIndex = -1) {
+		count = Math.Max(0, newItemCount);
+		if (flags.Length < count) {
+			flags = new bool[Math.Max(count, 256)];
+		} else if (count > 0) {
+			Array.Clear(flags, 0, count);
+		}
+
+		SelectedCount = 0;
+		if (initialSelectedIndex >= 0 && initialSelectedIndex < count) {
+			flags[initialSelectedIndex] = true;
+			SelectedCount = 1;
+			FocusedIndex = initialSelectedIndex;
+			AnchorIndex = initialSelectedIndex;
+		} else {
+			FocusedIndex = count > 0 ? 0 : -1;
+			AnchorIndex = FocusedIndex;
+		}
+
+		SelectionChanged?.Invoke();
+	}
+
+	public bool IsSelected(int index) {
+		return (uint)index < (uint)count && flags[index];
+	}
+
+	public void SelectSingle(int index) {
+		if ((uint)index >= (uint)count) {
+			ClearSelection();
+			return;
+		}
+
+		bool alreadyOnlyThis = SelectedCount == 1 && flags[index] && FocusedIndex == index;
+		if (alreadyOnlyThis) {
+			AnchorIndex = index;
+			return;
+		}
+
+		Array.Clear(flags, 0, count);
+		flags[index] = true;
+		SelectedCount = 1;
+		FocusedIndex = index;
+		AnchorIndex = index;
+		SelectionChanged?.Invoke();
+	}
+
+	public void MoveFocusOnly(int index) {
+		if ((uint)index >= (uint)count || FocusedIndex == index) {
+			return;
+		}
+		FocusedIndex = index;
+		SelectionChanged?.Invoke();
+	}
+
+	public void ToggleAt(int index) {
+		if ((uint)index >= (uint)count) {
+			return;
+		}
+
+		if (flags[index]) {
+			flags[index] = false;
+			SelectedCount = Math.Max(0, SelectedCount - 1);
+		} else {
+			flags[index] = true;
+			SelectedCount++;
+		}
+
+		FocusedIndex = index;
+		AnchorIndex = index;
+		SelectionChanged?.Invoke();
+	}
+
+	public void SelectRangeTo(int targetIndex, bool keepExisting) {
+		if (count == 0) {
+			return;
+		}
+
+		int clampedTarget = Math.Clamp(targetIndex, 0, count - 1);
+		int anchor = AnchorIndex >= 0 && AnchorIndex < count ? AnchorIndex : clampedTarget;
+
+		if (!keepExisting) {
+			Array.Clear(flags, 0, count);
+			SelectedCount = 0;
+		}
+
+		int lo = Math.Min(anchor, clampedTarget);
+		int hi = Math.Max(anchor, clampedTarget);
+		for (int i = lo; i <= hi; i++) {
+			if (!flags[i]) {
+				flags[i] = true;
+				SelectedCount++;
+			}
+		}
+
+		AnchorIndex = anchor;
+		FocusedIndex = clampedTarget;
+		SelectionChanged?.Invoke();
+	}
+
+	public void SelectAll() {
+		if (count == 0 || SelectedCount == count) {
+			return;
+		}
+		Array.Fill(flags, true, 0, count);
+		SelectedCount = count;
+		if (FocusedIndex < 0) {
+			FocusedIndex = 0;
+		}
+		SelectionChanged?.Invoke();
+	}
+
+	public void ClearSelection(bool keepFocus = true) {
+		if (SelectedCount == 0 && (keepFocus || FocusedIndex == -1)) {
+			return;
+		}
+		if (count > 0) {
+			Array.Clear(flags, 0, count);
+		}
+		SelectedCount = 0;
+		if (!keepFocus) {
+			FocusedIndex = -1;
+			AnchorIndex = -1;
+		}
+		SelectionChanged?.Invoke();
+	}
+
+	public bool[] CaptureBaselineSnapshot() {
+		if (count == 0) {
+			return [];
+		}
+		bool[] snap = new bool[count];
+		Array.Copy(flags, 0, snap, 0, count);
+		return snap;
+	}
+
+	/// <summary>
+	/// 应用虚线框选区间：无修饰键时仅选中 [firstHit..lastHit]；按住 Ctrl 时在快照基础上反转框中区间。
+	/// </summary>
+	public void ApplyMarqueeRange(
+		int firstHitIndex,
+		int lastHitIndex,
+		bool invertBaseline,
+		ReadOnlySpan<bool> baseline,
+		int focusCandidateIndex = -1
+	) {
+		if (count == 0) {
+			return;
+		}
+
+		bool hasHit = firstHitIndex >= 0 && lastHitIndex >= firstHitIndex && firstHitIndex < count;
+		int lo = hasHit ? Math.Max(0, firstHitIndex) : 0;
+		int hi = hasHit ? Math.Min(count - 1, lastHitIndex) : -1;
+
+		int newSelectedCount = 0;
+		bool anyChanged = false;
+
+		for (int i = 0; i < count; i++) {
+			bool inBox = hasHit && i >= lo && i <= hi;
+			bool baseVal = invertBaseline && i < baseline.Length && baseline[i];
+			bool nextVal = invertBaseline ? (inBox ? !baseVal : baseVal) : inBox;
+
+			if (flags[i] != nextVal) {
+				flags[i] = nextVal;
+				anyChanged = true;
+			}
+			if (nextVal) {
+				newSelectedCount++;
+			}
+		}
+
+		SelectedCount = newSelectedCount;
+		if (focusCandidateIndex >= 0 && focusCandidateIndex < count && FocusedIndex != focusCandidateIndex) {
+			FocusedIndex = focusCandidateIndex;
+			anyChanged = true;
+		}
+
+		if (anyChanged) {
+			SelectionChanged?.Invoke();
+		}
+	}
+
+	public HashSet<string> CaptureSelectedPaths(ReadOnlySpan<FileEntry> entries, out string? focusedPath) {
+		focusedPath = (uint)FocusedIndex < (uint)entries.Length ? entries[FocusedIndex].FullPath : null;
+		HashSet<string> set = new(SelectedCount, StringComparer.OrdinalIgnoreCase);
+		int limit = Math.Min(count, entries.Length);
+		for (int i = 0; i < limit; i++) {
+			if (flags[i]) {
+				_ = set.Add(entries[i].FullPath);
+			}
+		}
+		return set;
+	}
+
+	public void RestoreByPaths(ReadOnlySpan<FileEntry> entries, HashSet<string>? selectedPaths, string? preferredFocusedPath) {
+		count = entries.Length;
+		if (flags.Length < count) {
+			flags = new bool[Math.Max(count, 256)];
+		} else if (count > 0) {
+			Array.Clear(flags, 0, count);
+		}
+
+		SelectedCount = 0;
+		int nextFocus = -1;
+
+		for (int i = 0; i < count; i++) {
+			string path = entries[i].FullPath;
+			if (selectedPaths is not null && selectedPaths.Contains(path)) {
+				flags[i] = true;
+				SelectedCount++;
+				if (nextFocus < 0) {
+					nextFocus = i;
+				}
+			}
+			if (preferredFocusedPath is not null && string.Equals(path, preferredFocusedPath, StringComparison.OrdinalIgnoreCase)) {
+				nextFocus = i;
+			}
+		}
+
+		if (nextFocus < 0 && count > 0) {
+			nextFocus = 0;
+		}
+
+		FocusedIndex = nextFocus;
+		AnchorIndex = nextFocus;
+		SelectionChanged?.Invoke();
+	}
+
+	public List<FileEntry> GetSelectedEntries(ReadOnlySpan<FileEntry> entries) {
+		List<FileEntry> list = new(SelectedCount);
+		int limit = Math.Min(count, entries.Length);
+		for (int i = 0; i < limit; i++) {
+			if (flags[i]) {
+				list.Add(entries[i]);
+			}
+		}
+		return list;
+	}
+
+	public FileSelectionStats ComputeStats(ReadOnlySpan<FileEntry> entries) {
+		if (SelectedCount == 0) {
+			return default;
+		}
+
+		int dirCount = 0;
+		int fileCount = 0;
+		long totalBytes = 0;
+		int limit = Math.Min(count, entries.Length);
+
+		for (int i = 0; i < limit; i++) {
+			if (!flags[i]) {
+				continue;
+			}
+			FileEntry entry = entries[i];
+			if (entry.IsDirectoryLike) {
+				dirCount++;
+			} else {
+				fileCount++;
+				if (entry.SizeBytes > 0) {
+					totalBytes += entry.SizeBytes;
+				}
+			}
+		}
+
+		return new FileSelectionStats(SelectedCount, dirCount, fileCount, totalBytes);
+	}
+}

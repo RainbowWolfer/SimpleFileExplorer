@@ -1,0 +1,198 @@
+using DevExpress.Mvvm;
+using RW.Icons;
+using SimpleFileExplorer.Framework.FileSystem;
+using System;
+using System.Collections.Generic;
+using System.Threading;
+
+namespace SimpleFileExplorer.ViewModels;
+
+/// <summary>
+/// 单个资源管理器标签页的完整独立会话模型：
+/// 各自维护当前位置、智能页签标题、锁定态、前进/后退历史栈、目录条目快照、选择状态、排序方式与双向像素滚动偏移。
+/// 切换标签页时零磁盘 IO 秒切并 1:1 还原现场。
+/// </summary>
+public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
+	private CancellationTokenSource? loadCts;
+	private CancellationTokenSource? searchCts;
+	private long navigationVersion;
+	private long searchVersion;
+	private ExplorerLocation currentLocation;
+	private string title = string.Empty;
+	private string addressText = string.Empty;
+	private IconNameEnum tabIcon = IconNameEnum.Desktop_Regular;
+	private bool isActive;
+	private bool isLocked;
+	private bool isLoading;
+
+	public Guid Id { get; } = Guid.NewGuid();
+
+	public TabNavigationHistory History { get; } = new();
+
+	public FileSelectionModel SelectionModel { get; } = new();
+
+	public ExplorerLocation CurrentLocation {
+		get => currentLocation;
+		private set => SetProperty(ref currentLocation, value, nameof(CurrentLocation));
+	}
+
+	public string Title {
+		get => title;
+		private set => SetProperty(ref title, value, nameof(Title));
+	}
+
+	public string AddressText {
+		get => addressText;
+		private set => SetProperty(ref addressText, value, nameof(AddressText));
+	}
+
+	public IconNameEnum TabIcon {
+		get => tabIcon;
+		private set => SetProperty(ref tabIcon, value, nameof(TabIcon));
+	}
+
+	public bool IsActive {
+		get => isActive;
+		internal set => SetProperty(ref isActive, value, nameof(IsActive));
+	}
+
+	public bool IsLocked {
+		get => isLocked;
+		set => SetProperty(ref isLocked, value, nameof(IsLocked));
+	}
+
+	public bool IsLoading {
+		get => isLoading;
+		internal set => SetProperty(ref isLoading, value, nameof(IsLoading));
+	}
+
+	public FileEntry[] Entries { get; internal set; } = [];
+
+	public FileEntry[] UnfilteredEntries { get; internal set; } = [];
+
+	public List<FileEntry> SearchBuffer { get; } = [];
+
+	public string FilterOrSearchQuery { get; internal set; } = string.Empty;
+
+	public bool IsRecursiveSearchMode { get; internal set; }
+
+	public bool IsShowingSearchResults { get; internal set; }
+
+	public bool IsSearchRunning { get; internal set; }
+
+	public string? SearchRootPath { get; internal set; }
+
+	public string FilterOrSearchStatusBadge { get; internal set; } = string.Empty;
+
+	public string UnfilteredEmptyMessage { get; internal set; } = "此文件夹为空";
+
+	public FileSortOptions SortOptions { get; internal set; } = FileSortOptions.Default;
+
+	public double VerticalScrollOffset { get; internal set; }
+
+	public double HorizontalScrollOffset { get; internal set; }
+
+	public string EmptyMessage { get; internal set; } = "正在加载...";
+
+	public bool IsErrorState { get; internal set; }
+
+	public string StatusSummaryText { get; internal set; } = "正在加载...";
+
+	public string StatusMetricsText { get; internal set; } = string.Empty;
+
+	public bool HasLoadedOnce { get; internal set; }
+
+	public ExplorerTabViewModel(ExplorerLocation initialLocation, bool isLocked = false, FileSortOptions? sortOptions = null) {
+		this.isLocked = isLocked;
+		if (sortOptions is not null) {
+			SortOptions = sortOptions.Value;
+		}
+		ApplyLocationMetadata(initialLocation);
+	}
+
+	public void ApplyLocationMetadata(ExplorerLocation location) {
+		CurrentLocation = location;
+		Title = location.GetSmartTabTitle();
+		AddressText = location.AddressText;
+		TabIcon = ResolveLocationIcon(location);
+	}
+
+	public string? GetFocusedItemPath() {
+		int idx = SelectionModel.FocusedIndex;
+		return (uint)idx < (uint)Entries.Length ? Entries[idx].FullPath : null;
+	}
+
+	public NavigationHistoryEntry CaptureHistorySnapshot() {
+		return new NavigationHistoryEntry(
+			Location: CurrentLocation,
+			FocusedItemPath: GetFocusedItemPath(),
+			VerticalOffset: VerticalScrollOffset
+		);
+	}
+
+	public long CurrentNavigationVersion => Interlocked.Read(ref navigationVersion);
+
+	public long CurrentSearchVersion => Interlocked.Read(ref searchVersion);
+
+	public (long Version, CancellationToken Token) BeginNewNavigationScope() {
+		CancelActiveSearch();
+		long version = Interlocked.Increment(ref navigationVersion);
+		CancellationTokenSource next = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, next);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		return (version, next.Token);
+	}
+
+	public (long Version, CancellationToken Token) BeginNewSearchScope() {
+		long version = Interlocked.Increment(ref searchVersion);
+		CancellationTokenSource next = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref searchCts, next);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		return (version, next.Token);
+	}
+
+	public void CancelActiveSearch() {
+		_ = Interlocked.Increment(ref searchVersion);
+		CancellationTokenSource? prev = Interlocked.Exchange(ref searchCts, null);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsSearchRunning = false;
+	}
+
+	public static IconNameEnum ResolveLocationIcon(ExplorerLocation location) {
+		return location.Kind switch {
+			LocationKind.ThisPc => IconNameEnum.Desktop_Regular,
+			LocationKind.QuickAccess => IconNameEnum.Star_Regular,
+			LocationKind.LocalPath when location.Path.StartsWith(@"\\", StringComparison.Ordinal) => IconNameEnum.FolderGlobe_Regular,
+			LocationKind.LocalPath when location.IsDriveRoot => IconNameEnum.HardDrive_Regular,
+			_ => IconNameEnum.Folder_Regular,
+		};
+	}
+
+	public void Dispose() {
+		CancelActiveSearch();
+		loadCts?.Cancel();
+		loadCts?.Dispose();
+		loadCts = null;
+	}
+}
