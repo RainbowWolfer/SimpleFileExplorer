@@ -576,6 +576,184 @@
 				</StackPanel>
 			</ScrollViewer>
 
+			<!-- 页面 2.5：常规 -> NTFS 秒级索引 (M12 UIPI 安全双进程 MFT / USN 引擎) -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageNtfsIndexVisibility}">
+				<StackPanel>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="DatabaseLightning_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="NTFS 秒级索引"/>
+					</StackPanel>
+					<TextBlock
+						Margin="0,4,0,12"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="采用 UIPI 安全双进程架构：主窗口保持普通用户权限（确保桌面、微信、浏览器拖入文件 100% 畅通），通过独立后台提权守护直读本地 NTFS 卷 $MFT 并监听 USN 增量日志，实现文件夹大小 0ms 免扫直显与全盘百万级文件毫秒搜索。未开启或非 NTFS 卷自动无感回退。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="索引开关与守护进程策略"/>
+					<CheckBox
+						Content="启用本地 NTFS 卷秒级索引（文件夹大小免按 Shift+F5 直显 + 毫秒级全盘搜索）(_M)"
+						IsChecked="{Binding EnableNtfsMftIndex}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<StackPanel Margin="24,2,0,0" IsEnabled="{Binding EnableNtfsMftIndex}">
+						<CheckBox
+							Content="启动软件时若后台索引守护未运行则自动请求拉起 (UAC)(_A)"
+							IsChecked="{Binding AutoLaunchNtfsIndexerOnStartup}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<CheckBox
+							Content="关闭所有窗口后保持后台索引守护常驻（下次打开秒连，免重复 UAC 弹窗）(_K)"
+							IsChecked="{Binding KeepNtfsIndexerResident}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+					</StackPanel>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="后台索引守护运行状态与控制"/>
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,6,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="DatabaseLightning_Regular">
+							<icons:IconView.Style>
+								<Style TargetType="icons:IconView">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsNtfsDaemonConnected}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</icons:IconView.Style>
+						</icons:IconView>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="{Binding NtfsDaemonStatusText}"
+							TextWrapping="Wrap">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsNtfsDaemonConnected}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
+					</StackPanel>
+
+					<StackPanel Orientation="Horizontal">
+						<Button
+							Margin="0,0,8,0"
+							Command="{Binding StartOrConnectNtfsDaemonCommand}"
+							Content="启动并连接索引引擎 (UAC)"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+						<Button
+							Margin="0,0,8,0"
+							Command="{Binding RebuildNtfsIndexCommand}"
+							Content="立即重建全部卷索引"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+						<Button
+							Margin="0,0,8,0"
+							Command="{Binding StopNtfsDaemonCommand}"
+							Content="停止后台索引进程"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+						<Button
+							Command="{Binding RefreshNtfsStatusCommand}"
+							Content="刷新状态"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</StackPanel>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="已索引本地 NTFS 卷明细"/>
+					<Border
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<StackPanel>
+							<Border
+								Padding="10,6"
+								Background="{DynamicResource Brush.Surface.Toolbar}"
+								BorderBrush="{DynamicResource Brush.Border.Subtle}"
+								BorderThickness="0,0,0,1"
+								CornerRadius="3,3,0,0">
+								<Grid>
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="64"/>
+										<ColumnDefinition Width="96"/>
+										<ColumnDefinition Width="104"/>
+										<ColumnDefinition Width="96"/>
+										<ColumnDefinition Width="84"/>
+										<ColumnDefinition Width="*"/>
+									</Grid.ColumnDefinitions>
+									<TextBlock Grid.Column="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" Text="卷盘符"/>
+									<TextBlock Grid.Column="1" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" Text="索引状态"/>
+									<TextBlock Grid.Column="2" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Right" Text="文件总数"/>
+									<TextBlock Grid.Column="3" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Right" Text="目录总数"/>
+									<TextBlock Grid.Column="4" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Right" Text="MFT 耗时"/>
+									<TextBlock Grid.Column="5" Margin="16,0,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" Text="增量同步机制"/>
+								</Grid>
+							</Border>
+
+							<ItemsControl ItemsSource="{Binding NtfsVolumes}">
+								<ItemsControl.ItemTemplate>
+									<DataTemplate DataType="{x:Type local:NtfsVolumeRowViewModel}">
+										<Border
+											Padding="10,6"
+											BorderBrush="{DynamicResource Brush.Border.Subtle}"
+											BorderThickness="0,0,0,1">
+											<Grid>
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="64"/>
+													<ColumnDefinition Width="96"/>
+													<ColumnDefinition Width="104"/>
+													<ColumnDefinition Width="96"/>
+													<ColumnDefinition Width="84"/>
+													<ColumnDefinition Width="*"/>
+												</Grid.ColumnDefinitions>
+												<TextBlock Grid.Column="0" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" Text="{Binding DriveRoot}"/>
+												<TextBlock Grid.Column="1" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis"/>
+												<TextBlock Grid.Column="2" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" HorizontalAlignment="Right" Text="{Binding FileCountText}"/>
+												<TextBlock Grid.Column="3" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Right" Text="{Binding DirectoryCountText}"/>
+												<TextBlock Grid.Column="4" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Right" Text="{Binding ScanDurationText}"/>
+												<TextBlock Grid.Column="5" Margin="16,0,0,0" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding UsnStateText}" TextTrimming="CharacterEllipsis"/>
+											</Grid>
+										</Border>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+
+							<TextBlock
+								Padding="12,18"
+								HorizontalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="尚未连接后台提权索引守护进程（点击上方“启动并连接索引引擎 (UAC)”即可开启）"
+								Visibility="{Binding NtfsEmptyVolumesVisibility}"/>
+						</StackPanel>
+					</Border>
+				</StackPanel>
+			</ScrollViewer>
+
 			<!-- 页面 3：常规 -> 文件操作与安全 -->
 			<ScrollViewer
 				HorizontalScrollBarVisibility="Disabled"

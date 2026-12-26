@@ -109,6 +109,7 @@ public partial class MainWindow : WindowBase {
 		FileDetailsView.FilesDropped += ScheduleIncomingFileDrop;
 		FileDetailsView.ContextMenuRequested += OnDetailsContextMenuRequested;
 		FileDetailsView.CalculateFolderSizesRequested += () => _ = this.viewModel.CalculateAllFolderSizesInActiveTabAsync();
+		FileDetailsView.ManageNtfsIndexRequested += () => this.viewModel.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.NtfsIndex);
 		FileDetailsView.ClearCurrentFolderSizeCacheRequested += this.viewModel.ClearCurrentDirectoryFolderSizeCache;
 		FileDetailsView.ClearAllFolderSizeCacheRequested += this.viewModel.ClearAllFolderSizeCache;
 		FileDetailsView.CalculateAllHashesRequested += () => _ = this.viewModel.CalculateAllFileHashesInActiveTabAsync();

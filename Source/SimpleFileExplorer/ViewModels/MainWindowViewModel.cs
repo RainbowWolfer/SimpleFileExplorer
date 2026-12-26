@@ -4,6 +4,7 @@ using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
@@ -169,6 +170,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (SetProperty(() => CurrentLocation, value)) {
 				RaisePropertyChanged(nameof(CurrentLocalDirectoryPath));
 				RaisePropertyChanged(nameof(CanModifyCurrentDirectory));
+				RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
+				RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
 				NewFolderCommand.RaiseCanExecuteChanged();
 				NewTextFileCommand.RaiseCanExecuteChanged();
 				OpenInVsCodeCommand.RaiseCanExecuteChanged();
@@ -193,6 +196,23 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public bool HasGitRepository => CurrentGitSnapshot.IsRepository;
 
 	public string GitStatusBarText => CurrentGitSnapshot.StatusBarText;
+
+	public bool IsNtfsIndexActiveOnCurrentVolume =>
+		AppSettingsService.Instance.Model.EnableNtfsMftIndex
+		&& NtfsIndexClientService.Instance.IsLocalVolumeReady(CurrentLocalDirectoryPath);
+
+	public string NtfsIndexStatusTooltip {
+		get {
+			NtfsIndexerStatusSnapshot st = NtfsIndexClientService.Instance.LatestStatus;
+			return st.IsConnected
+				? $"NTFS MFT / USN 秒级索引已就绪 (PID {st.DaemonPid} · {st.TotalIndexedFiles:N0} 文件) · 文件夹大小 0ms 秒显，点击管理配置"
+				: "管理 NTFS MFT / USN 秒级索引引擎";
+		}
+	}
+
+	public IDelegateCommand OpenNtfsIndexSettingsCommand => field ??= new DelegateCommand(() => {
+		ShowSettingsAtCategory(SettingsCategoryKeys.NtfsIndex);
+	});
 
 	public bool IsGitWorkingTreeDirty => CurrentGitSnapshot.TotalChangedCount > 0;
 
@@ -502,6 +522,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileOperationService.Instance.UndoHistoryChanged += OnUndoHistoryChanged;
 		FolderSizeService.Instance.CacheUpdated += OnFolderSizeOrDisplaySettingsChanged;
 		FileExtendedMetadataService.Instance.MetadataUpdated += OnExtendedMetadataUpdated;
+		NtfsIndexClientService.Instance.IndexOrStatusChanged += OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrDisplaySettingsChanged;
 	}
 
@@ -577,10 +598,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileOperationService.Instance.UndoHistoryChanged -= OnUndoHistoryChanged;
 		FolderSizeService.Instance.CacheUpdated -= OnFolderSizeOrDisplaySettingsChanged;
 		FileExtendedMetadataService.Instance.MetadataUpdated -= OnExtendedMetadataUpdated;
+		NtfsIndexClientService.Instance.IndexOrStatusChanged -= OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
 	}
 
 	private async Task InitializeWorkspaceAsync() {
+		if (AppSettingsService.Instance.Model.EnableNtfsMftIndex) {
+			_ = EnsureNtfsIndexerConnectedOnStartupAsync();
+		}
 		await TreeController.InitializeDrivesAsync();
 		if (activeTab is not null) {
 			if (activeTab.HasLoadedOnce) {
@@ -1053,12 +1078,100 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(entries, token);
 		}
 
-		if (settings.AutoCalculateFolderSizes && ShouldAutoCalculateLocation(targetLocation)) {
+		if (settings.EnableNtfsMftIndex && targetLocation.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(targetLocation.Path)) {
+			_ = PopulateTabFolderSizesFromMftOrFallbackAsync(tab, targetLocation, entries, settings, token);
+		} else if (settings.AutoCalculateFolderSizes && ShouldAutoCalculateLocation(targetLocation)) {
 			List<string> uncachedDirs = CollectDirectoryPaths(entries, onlyUncached: true);
 			if (uncachedDirs.Count > 0) {
 				_ = CalculateFolderSizesForTabCoreAsync(tab, uncachedDirs, isSilentAutoRun: true);
 			}
 		}
+	}
+
+	private async Task EnsureNtfsIndexerConnectedOnStartupAsync() {
+		try {
+			AppSettingsModel s = AppSettingsService.Instance.Model;
+			if (!s.EnableNtfsMftIndex) {
+				return;
+			}
+			bool connected = await NtfsIndexClientService.Instance.StartOrConnectDaemonAsync(allowUacPrompt: s.AutoLaunchNtfsIndexerOnStartup);
+			if (connected && !isDisposed && activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath) {
+				_ = await NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(activeTab.CurrentLocation.Path);
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private async Task PopulateTabFolderSizesFromMftOrFallbackAsync(
+		ExplorerTabViewModel tab,
+		ExplorerLocation location,
+		FileEntry[] entries,
+		AppSettingsModel settings,
+		CancellationToken token
+	) {
+		try {
+			bool fromMft = await NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(location.Path, token);
+			if (token.IsCancellationRequested || isDisposed) {
+				return;
+			}
+
+			if (fromMft) {
+				if (tab.SortOptions.Column == FileSortColumn.Size) {
+					System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+					if (uiDisp is not null && !uiDisp.CheckAccess()) {
+						_ = uiDisp.BeginInvoke(() => {
+							if (!isDisposed) {
+								ResortTabEntriesInPlace(tab);
+							}
+						});
+					} else {
+						ResortTabEntriesInPlace(tab);
+					}
+				}
+				return;
+			}
+
+			// 未连接索引守护或非本地 NTFS 卷（如网络盘 / exFAT 移动盘）时，无感自动回退至既有策略
+			if (settings.AutoCalculateFolderSizes && ShouldAutoCalculateLocation(location)) {
+				List<string> uncachedDirs = CollectDirectoryPaths(entries, onlyUncached: true);
+				if (uncachedDirs.Count > 0) {
+					await CalculateFolderSizesForTabCoreAsync(tab, uncachedDirs, isSilentAutoRun: true);
+				}
+			}
+		} catch (OperationCanceledException) {
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private void OnNtfsIndexOrStatusChanged() {
+		if (isDisposed) {
+			return;
+		}
+
+		void SyncOnUi() {
+			if (isDisposed) {
+				return;
+			}
+			RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
+			RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
+
+			if (AppSettingsService.Instance.Model.EnableNtfsMftIndex
+				&& activeTab is not null
+				&& !activeTab.IsShowingSearchResults
+				&& activeTab.CurrentLocation.Kind == LocationKind.LocalPath
+				&& !string.IsNullOrEmpty(activeTab.CurrentLocation.Path)) {
+				_ = NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(activeTab.CurrentLocation.Path);
+			}
+		}
+
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(SyncOnUi);
+			return;
+		}
+		SyncOnUi();
 	}
 
 	public void SubmitAddressInput(string? rawInput) {
@@ -2878,6 +2991,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (batch.HasStructuralChange) {
 			_ = TreeController.RefreshDirectoryNodeIfLoadedAsync(batch.WatchedDirectory);
 		}
+
+		if (settings.EnableNtfsMftIndex && tab.CurrentLocation.Kind == LocationKind.LocalPath) {
+			_ = NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(tab.CurrentLocation.Path);
+		}
 	}
 
 	private static bool HasVisibleEntryChanges(FileEntry[] previous, FileEntry[] latest) {
@@ -3021,6 +3138,46 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			BatchFlushIntervalMs: 100,
 			BatchFlushCountThreshold: 128
 		);
+
+		// M12 极速通道：优先查询本地已就绪的 NTFS MFT 内存索引（百万级文件单次毫秒级返回，未就绪或非 NTFS 盘 0 阻塞自动回退）
+		if (settings.EnableNtfsMftIndex) {
+			NtfsInstantSearchResult mftSearch = await NtfsIndexClientService.Instance.TryInstantSearchAsync(
+				rootDir,
+				trimmed,
+				searchOptions,
+				searchToken
+			);
+
+			if (mftSearch.Handled) {
+				if (isDisposed || searchVer != tab.CurrentSearchVersion || !tab.IsShowingSearchResults) {
+					return;
+				}
+
+				tab.IsSearchRunning = false;
+				FileEntry[] mftEntries = mftSearch.Matches;
+				if (mftEntries.Length > 1) {
+					Array.Sort(mftEntries, CreateEntryComparer(tab.SortOptions));
+				}
+
+				tab.SearchBuffer.Clear();
+				tab.SearchBuffer.AddRange(mftEntries);
+				tab.Entries = mftEntries;
+				tab.SelectionModel.Reset(mftEntries.Length, initialSelectedIndex: mftEntries.Length > 0 ? 0 : -1);
+				tab.EmptyMessage = $"在“{Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir }}”及其子目录中未找到匹配“{trimmed}”的项目";
+				tab.FilterOrSearchStatusBadge = mftSearch.ReachedResultCap
+					? $"MFT 秒搜: 前 {mftEntries.Length:N0} 项 (已达上限 · {mftSearch.ElapsedMilliseconds:F1} ms)"
+					: $"MFT 秒搜: {mftEntries.Length:N0} 项 (全盘索引 · {mftSearch.ElapsedMilliseconds:F1} ms)";
+
+				if (ReferenceEquals(tab, activeTab)) {
+					IsSearchRunning = false;
+					EmptyMessage = tab.EmptyMessage;
+					CurrentEntries = mftEntries;
+					FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
+					UpdateSelectionSummary();
+				}
+				return;
+			}
+		}
 
 		List<FileEntry> collectedMatches = [];
 		object collectGate = new();
@@ -3502,6 +3659,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		model.ShowTreeActivePathLine = updated.ShowTreeActivePathLine;
 		model.TreeActivePathLineColorHex = updated.TreeActivePathLineColorHex;
+		bool ntfsEnabledJustTurnedOn = !model.EnableNtfsMftIndex && updated.EnableNtfsMftIndex;
+		model.EnableNtfsMftIndex = updated.EnableNtfsMftIndex;
+		model.AutoLaunchNtfsIndexerOnStartup = updated.AutoLaunchNtfsIndexerOnStartup;
+		model.KeepNtfsIndexerResident = updated.KeepNtfsIndexerResident;
 		model.LastSettingsCategoryKey = updated.LastCategoryKey;
 
 		if (cachePolicyChanged) {
@@ -3512,7 +3673,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThemeManager.Instance.SetTheme(model.Theme);
 		ListFontSize = model.ListFontSize;
 		ShowHiddenItems = model.ShowHiddenItems;
+		RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
+		RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
 		AppSettingsService.Instance.SaveAndNotify();
+
+		if (ntfsEnabledJustTurnedOn) {
+			_ = EnsureNtfsIndexerConnectedOnStartupAsync();
+		} else if (model.EnableNtfsMftIndex && activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath) {
+			_ = NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(activeTab.CurrentLocation.Path);
+		}
 
 		if (model.EnableColorFilters
 			&& FileNameColorFilterService.Instance.HasActiveFolderStructureRule(model)
@@ -3689,9 +3858,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = AboutDialog.ShowDialog(this);
 	}
 
-	public IDelegateCommand ShowSettingsCommand => field ??= new DelegateCommand(ShowSettings);
+	public IDelegateCommand ShowSettingsCommand => field ??= new DelegateCommand(() => ShowSettingsAtCategory(null));
 
-	private void ShowSettings() {
+	public void ShowSettingsAtCategory(string? categoryOverride = null) {
 		AppSettingsModel cur = AppSettingsService.Instance.Model;
 		List<ColorFilterRuleModel> clonedRules = new(cur.ColorFilterRules.Count);
 		foreach (ColorFilterRuleModel r in cur.ColorFilterRules) {
@@ -3716,7 +3885,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ColorFilterRules: clonedRules,
 			ShowTreeActivePathLine: cur.ShowTreeActivePathLine,
 			TreeActivePathLineColorHex: cur.TreeActivePathLineColorHex,
-			InitialCategoryKey: cur.LastSettingsCategoryKey,
+			EnableNtfsMftIndex: cur.EnableNtfsMftIndex,
+			AutoLaunchNtfsIndexerOnStartup: cur.AutoLaunchNtfsIndexerOnStartup,
+			KeepNtfsIndexerResident: cur.KeepNtfsIndexerResident,
+			InitialCategoryKey: !string.IsNullOrWhiteSpace(categoryOverride) ? categoryOverride : cur.LastSettingsCategoryKey,
 			ApplyCallback: ApplyUpdatedSettings
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {

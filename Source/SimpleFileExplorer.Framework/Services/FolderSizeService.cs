@@ -57,6 +57,8 @@ public interface IFolderSizeService {
 	void SyncPersistencePolicy();
 
 	void InvalidateAffectedPathsAndAncestors(IEnumerable<string> modifiedPaths);
+
+	void InjectIndexedMetricsBatch(IReadOnlyDictionary<string, FolderSizeMetrics> indexedBatch);
 }
 
 /// <summary>
@@ -125,7 +127,7 @@ public sealed class FolderSizeService : IFolderSizeService {
 		Action<string, FolderSizeMetrics>? onFolderUpdated = null,
 		CancellationToken cancellationToken = default
 	) {
-		if (folderPaths is null || folderPaths.Count == 0) {
+		if (folderPaths is null || folderPaths.Count == 0 || cancellationToken.IsCancellationRequested) {
 			return;
 		}
 
@@ -141,8 +143,29 @@ public sealed class FolderSizeService : IFolderSizeService {
 			}
 		}
 
-		if (normalizedTargets.Count == 0) {
+		if (normalizedTargets.Count == 0 || cancellationToken.IsCancellationRequested) {
 			return;
+		}
+
+		// M12 极速通道：若后台 NTFS MFT 索引守护在线且覆盖所请求卷，直接 < 0.5ms 批量返回，无需爬盘
+		if (AppSettingsService.Instance.Model.EnableNtfsMftIndex) {
+			try {
+				bool allFromMft = await NtfsIndexClientService.Instance
+					.TryPopulateSpecificFolderSizesAsync(normalizedTargets, cancellationToken)
+					.ConfigureAwait(false);
+				if (allFromMft) {
+					if (onFolderUpdated is not null) {
+						foreach (string dir in normalizedTargets) {
+							if (cache.TryGetValue(dir, out FolderSizeMetrics m)) {
+								onFolderUpdated(dir, m);
+							}
+						}
+					}
+					return;
+				}
+			} catch (OperationCanceledException) {
+				return;
+			}
 		}
 
 		ParallelOptions parallelOptions = new() {
@@ -286,6 +309,31 @@ public sealed class FolderSizeService : IFolderSizeService {
 
 		if (removedAny) {
 			SchedulePersistToDisk();
+			CacheUpdated?.Invoke();
+		}
+	}
+
+	public void InjectIndexedMetricsBatch(IReadOnlyDictionary<string, FolderSizeMetrics> indexedBatch) {
+		if (indexedBatch is null || indexedBatch.Count == 0) {
+			return;
+		}
+
+		bool anyChanged = false;
+		foreach (KeyValuePair<string, FolderSizeMetrics> kv in indexedBatch) {
+			if (string.IsNullOrWhiteSpace(kv.Key)) {
+				continue;
+			}
+			string norm = ExplorerLocation.NormalizeLocalPath(kv.Key);
+			if (!cache.TryGetValue(norm, out FolderSizeMetrics prev)
+				|| prev.TotalBytes != kv.Value.TotalBytes
+				|| prev.FileCount != kv.Value.FileCount
+				|| prev.SubdirectoryCount != kv.Value.SubdirectoryCount) {
+				cache[norm] = kv.Value;
+				anyChanged = true;
+			}
+		}
+
+		if (anyChanged) {
 			CacheUpdated?.Invoke();
 		}
 	}

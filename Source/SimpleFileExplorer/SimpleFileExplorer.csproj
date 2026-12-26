@@ -3,6 +3,7 @@
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
 		<UseWPF>true</UseWPF>
+		<StartupObject>SimpleFileExplorer.Program</StartupObject>
 
 		<ApplicationManifest>Properties\app.manifest</ApplicationManifest>
 

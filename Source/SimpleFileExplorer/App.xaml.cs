@@ -50,6 +50,15 @@ public partial class App : ApplicationBase {
 
 	protected override void BeforeTotalShutdown() {
 		AppArgsService.OnPipeArgsHandled -= OnPipeArgsHandled;
+		try {
+			if (!AppSettingsService.Instance.Model.KeepNtfsIndexerResident
+				&& NtfsIndexClientService.Instance.LatestStatus.IsConnected) {
+				_ = NtfsIndexClientService.Instance.StopDaemonAsync().GetAwaiter().GetResult();
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		NtfsIndexClientService.Instance.Dispose();
 #if DEBUG
 		StopMcpProbes();
 #endif

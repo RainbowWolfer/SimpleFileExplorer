@@ -91,6 +91,34 @@
 					<StackPanel
 						VerticalAlignment="Center"
 						Orientation="Horizontal"
+						Visibility="{Binding IsNtfsIndexActiveOnCurrentVolume, Converter={StaticResource BooleanToVisibilityConverter}}">
+						<Button
+							Height="22"
+							Padding="6,0"
+							Command="{Binding OpenNtfsIndexSettingsCommand}"
+							Style="{StaticResource ExplorerPillButtonStyle}"
+							ToolTip="{Binding NtfsIndexStatusTooltip}">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,4,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									Icon="DatabaseLightning_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									FontWeight="SemiBold"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									Text="MFT"/>
+							</StackPanel>
+						</Button>
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+					</StackPanel>
+
+					<StackPanel
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
 						Visibility="{Binding HasGitRepository, Converter={StaticResource BooleanToVisibilityConverter}}">
 						<icons:IconView
 							Margin="0,0,5,0"

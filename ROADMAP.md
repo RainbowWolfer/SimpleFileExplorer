@@ -112,8 +112,8 @@
 - **顶栏可自定义快捷工具槽**：自动向上嗅探 `.slnx / .sln` 支持一键用 Visual Studio 打开当前解决方案、一键无黑框用 VS Code 打开当前目录，并支持带 `{dir} / {file} / {sln}` 占位符的自定义外部工具（`QuickToolEditDialog`）。
 - **标签组工作区快照（Tab Workspaces）**：顶栏 `BookmarkMultiple` 菜单与 `Ctrl+Shift+S` 支持将整组打开标签页（含锁定态与各自排序列）一键命名保存、覆盖更新与秒切还原。
 
-### M12 — 本地 NTFS MFT / USN Journal 秒级索引引擎
-- **UIPI 安全双进程架构**：主窗口保持**普通用户权限运行**（确保外部桌面、微信、浏览器向本软件拖拽文件 100% 畅通不被 Windows UIPI 拦截），通过独立轻量提权索引器经本地安全命名管道提供本地 NTFS 卷的 MFT 目录树快照与 USN Journal 实时增量流；未开启索引或非 NTFS 卷时自动无感回退至 `Shift+F5` Win32 扫描。
+### M12（✅ 已完成）— 本地 NTFS MFT / USN Journal 秒级索引引擎
+- **UIPI 安全双进程架构（`NtfsIndexerDaemonHost` + `NtfsIndexClientService`）**：主窗口保持**普通用户权限（`asInvoker` / Medium Integrity）运行**（确保外部桌面、微信、浏览器向本软件拖拽文件 100% 畅通不被 Windows UIPI 拦截）；通过单二进制 `--ntfs-indexer-daemon` 无窗口提权守护子进程直读本地 NTFS 卷 `$MFT` 物理簇区间（支持 USA 扇区还原、`$ATTRIBUTE_LIST` 扩展记录与 8.3 短名去重）并实时消费 `USN Change Journal` 增量日志，经显式 SDDL（用户 SID + `S:(ML;;NW;;;ME)` Medium 强制完整性标签）安全命名管道向主窗口提供毫秒级 RPC 查询；未开启索引、取消 UAC 或访问非 NTFS / 网络卷时自动 0 阻塞无感回退至 `Shift+F5` 与 `FindFirstFileExW` 扫描。
 - **两大终极体验**：
-  1. **所有本地 NTFS 文件夹大小免按 `Shift+F5`，进入目录即 0ms 秒显**；
-  2. **全盘百万级文件毫秒级瞬时搜索**。
+  1. **所有本地已索引 NTFS 文件夹大小免按 `Shift+F5`，进入目录即 0ms 秒显并随 USN 文件变动实时更新**；
+  2. **全盘百万级文件毫秒级瞬时搜索（`MFT 秒搜`）**，并在配置中心提供完整的 `NTFS 秒级索引` 状态监控、一键启停与重建面板。

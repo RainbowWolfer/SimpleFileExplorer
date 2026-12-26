@@ -3,12 +3,14 @@ using RW.Common.WPF.Helpers;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -62,10 +64,21 @@ public partial class SettingsDialog : UserControl {
 internal static class SettingsCategoryKeys {
 	public const string TreeAndList = "TreeAndList";
 	public const string SizeAndSort = "SizeAndSort";
+	public const string NtfsIndex = "NtfsIndex";
 	public const string FileOperations = "FileOperations";
 	public const string Terminal = "Terminal";
 	public const string ThemeAndFont = "ThemeAndFont";
 	public const string ColorFilters = "ColorFilters";
+}
+
+internal sealed class NtfsVolumeRowViewModel {
+	public required string DriveRoot { get; init; }
+	public required string StatusText { get; init; }
+	public required string FileCountText { get; init; }
+	public required string DirectoryCountText { get; init; }
+	public required string ScanDurationText { get; init; }
+	public required string UsnStateText { get; init; }
+	public required bool IsReady { get; init; }
 }
 
 internal sealed record SettingChoiceItem<TValue>(TValue Value, string Label);
@@ -296,6 +309,9 @@ internal sealed record SettingsDialogResult(
 	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
 	bool ShowTreeActivePathLine = true,
 	string TreeActivePathLineColorHex = "#D946EF",
+	bool EnableNtfsMftIndex = false,
+	bool AutoLaunchNtfsIndexerOnStartup = true,
+	bool KeepNtfsIndexerResident = true,
 	string LastCategoryKey = SettingsCategoryKeys.ColorFilters
 );
 
@@ -317,6 +333,9 @@ internal sealed record SettingsDialogParameter(
 	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
 	bool ShowTreeActivePathLine = true,
 	string TreeActivePathLineColorHex = "#D946EF",
+	bool EnableNtfsMftIndex = false,
+	bool AutoLaunchNtfsIndexerOnStartup = true,
+	bool KeepNtfsIndexerResident = true,
 	string InitialCategoryKey = SettingsCategoryKeys.ColorFilters,
 	Action<SettingsDialogResult>? ApplyCallback = null
 ) {
@@ -394,6 +413,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public ObservableCollection<ColorFilterRuleItemViewModel> ColorRules { get; } = [];
 
+	public ObservableCollection<NtfsVolumeRowViewModel> NtfsVolumes { get; } = [];
+
 	public string SearchFilterText {
 		get => GetProperty(() => SearchFilterText) ?? string.Empty;
 		set {
@@ -420,6 +441,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public Visibility PageTreeAndListVisibility => SelectedCategoryKey == SettingsCategoryKeys.TreeAndList ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageSizeAndSortVisibility => SelectedCategoryKey == SettingsCategoryKeys.SizeAndSort ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageNtfsIndexVisibility => SelectedCategoryKey == SettingsCategoryKeys.NtfsIndex ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageFileOperationsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FileOperations ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageTerminalVisibility => SelectedCategoryKey == SettingsCategoryKeys.Terminal ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
@@ -512,6 +534,171 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				: Color.FromRgb(217, 70, 239);
 			return FileNameColorFilterService.Instance.GetFrozenBrush(c);
 		}
+	}
+
+	// ==================== M12 NTFS 秒级索引配置与实时守护状态 ====================
+
+	public bool EnableNtfsMftIndex {
+		get => GetProperty(() => EnableNtfsMftIndex);
+		set => SetProperty(() => EnableNtfsMftIndex, value);
+	}
+
+	public bool AutoLaunchNtfsIndexerOnStartup {
+		get => GetProperty(() => AutoLaunchNtfsIndexerOnStartup);
+		set => SetProperty(() => AutoLaunchNtfsIndexerOnStartup, value);
+	}
+
+	public bool KeepNtfsIndexerResident {
+		get => GetProperty(() => KeepNtfsIndexerResident);
+		set => SetProperty(() => KeepNtfsIndexerResident, value);
+	}
+
+	public bool IsNtfsDaemonConnected {
+		get => GetProperty(() => IsNtfsDaemonConnected);
+		private set {
+			if (SetProperty(() => IsNtfsDaemonConnected, value)) {
+				RaisePropertyChanged(nameof(CanStartNtfsDaemon));
+				RaisePropertyChanged(nameof(CanControlRunningNtfsDaemon));
+				RaisePropertyChanged(nameof(NtfsEmptyVolumesVisibility));
+				StartOrConnectNtfsDaemonCommand.RaiseCanExecuteChanged();
+				StopNtfsDaemonCommand.RaiseCanExecuteChanged();
+				RebuildNtfsIndexCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool IsNtfsOperationBusy {
+		get => GetProperty(() => IsNtfsOperationBusy);
+		private set {
+			if (SetProperty(() => IsNtfsOperationBusy, value)) {
+				RaisePropertyChanged(nameof(CanStartNtfsDaemon));
+				RaisePropertyChanged(nameof(CanControlRunningNtfsDaemon));
+				StartOrConnectNtfsDaemonCommand.RaiseCanExecuteChanged();
+				StopNtfsDaemonCommand.RaiseCanExecuteChanged();
+				RebuildNtfsIndexCommand.RaiseCanExecuteChanged();
+				RefreshNtfsStatusCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool CanStartNtfsDaemon => !IsNtfsDaemonConnected && !IsNtfsOperationBusy;
+
+	public bool CanControlRunningNtfsDaemon => IsNtfsDaemonConnected && !IsNtfsOperationBusy;
+
+	public string NtfsDaemonStatusText {
+		get => GetProperty(() => NtfsDaemonStatusText) ?? "未运行（当前使用常规 Win32 扫描回退）";
+		private set => SetProperty(() => NtfsDaemonStatusText, value);
+	}
+
+	public Visibility NtfsEmptyVolumesVisibility => NtfsVolumes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public IDelegateCommand StartOrConnectNtfsDaemonCommand => field ??= new DelegateCommand(
+		() => _ = StartOrConnectNtfsDaemonCoreAsync(),
+		() => CanStartNtfsDaemon
+	);
+
+	public IDelegateCommand StopNtfsDaemonCommand => field ??= new DelegateCommand(
+		() => _ = StopNtfsDaemonCoreAsync(),
+		() => CanControlRunningNtfsDaemon
+	);
+
+	public IDelegateCommand RebuildNtfsIndexCommand => field ??= new DelegateCommand(
+		() => _ = RebuildNtfsIndexCoreAsync(),
+		() => CanControlRunningNtfsDaemon
+	);
+
+	public IDelegateCommand RefreshNtfsStatusCommand => field ??= new DelegateCommand(
+		() => _ = QueryAndPopulateNtfsStatusAsync(),
+		() => !IsNtfsOperationBusy
+	);
+
+	private async Task StartOrConnectNtfsDaemonCoreAsync() {
+		if (IsNtfsOperationBusy) {
+			return;
+		}
+		IsNtfsOperationBusy = true;
+		NtfsDaemonStatusText = "正在连接或请求启动提权索引守护进程 (UAC)...";
+		try {
+			EnableNtfsMftIndex = true;
+			AppSettingsService.Instance.Model.EnableNtfsMftIndex = true;
+			AppSettingsService.Instance.Model.KeepNtfsIndexerResident = KeepNtfsIndexerResident;
+			bool ok = await NtfsIndexClientService.Instance.StartOrConnectDaemonAsync(allowUacPrompt: true);
+			await QueryAndPopulateNtfsStatusAsync();
+			if (!ok && !IsNtfsDaemonConnected) {
+				NtfsDaemonStatusText = "未能启动提权索引守护进程（可能已取消 UAC，当前自动回退至常规 Win32 扫描）";
+			}
+		} finally {
+			IsNtfsOperationBusy = false;
+		}
+	}
+
+	private async Task StopNtfsDaemonCoreAsync() {
+		if (IsNtfsOperationBusy) {
+			return;
+		}
+		IsNtfsOperationBusy = true;
+		try {
+			_ = await NtfsIndexClientService.Instance.StopDaemonAsync();
+			await QueryAndPopulateNtfsStatusAsync();
+		} finally {
+			IsNtfsOperationBusy = false;
+		}
+	}
+
+	private async Task RebuildNtfsIndexCoreAsync() {
+		if (IsNtfsOperationBusy) {
+			return;
+		}
+		IsNtfsOperationBusy = true;
+		NtfsDaemonStatusText = "正在后台重新扫描本地 NTFS 卷 $MFT...";
+		try {
+			_ = await NtfsIndexClientService.Instance.RebuildAllVolumesAsync();
+			await Task.Delay(350);
+			await QueryAndPopulateNtfsStatusAsync();
+		} finally {
+			IsNtfsOperationBusy = false;
+		}
+	}
+
+	private async Task QueryAndPopulateNtfsStatusAsync() {
+		NtfsIndexerStatusSnapshot snap = await NtfsIndexClientService.Instance.RefreshStatusAsync();
+		ApplyNtfsStatusSnapshotOnUi(snap);
+	}
+
+	private void OnNtfsServiceStatusChanged() {
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(() => ApplyNtfsStatusSnapshotOnUi(NtfsIndexClientService.Instance.LatestStatus));
+			return;
+		}
+		ApplyNtfsStatusSnapshotOnUi(NtfsIndexClientService.Instance.LatestStatus);
+	}
+
+	private void ApplyNtfsStatusSnapshotOnUi(NtfsIndexerStatusSnapshot snap) {
+		NtfsVolumes.Clear();
+		if (!snap.IsConnected) {
+			IsNtfsDaemonConnected = false;
+			NtfsDaemonStatusText = "后台索引进程未运行（当前使用常规 Win32 扫描回退）";
+			RaisePropertyChanged(nameof(NtfsEmptyVolumesVisibility));
+			return;
+		}
+
+		IsNtfsDaemonConnected = true;
+		string memText = FileFormatHelper.FormatSize(snap.MemoryWorkingSetBytes);
+		NtfsDaemonStatusText = $"已连接后台提权索引器 (PID {snap.DaemonPid} · {snap.ReadyVolumeCount}/{snap.Volumes.Count} 卷就绪 · {snap.TotalIndexedFiles:N0} 文件 / {snap.TotalIndexedDirectories:N0} 目录 · 内存 {memText})";
+
+		foreach (NtfsVolumeStatusItem v in snap.Volumes) {
+			NtfsVolumes.Add(new NtfsVolumeRowViewModel {
+				DriveRoot = v.DriveRoot,
+				StatusText = v.IsReady ? "已就绪" : v.StatusDetail,
+				FileCountText = $"{v.FileCount:N0}",
+				DirectoryCountText = $"{v.DirectoryCount:N0}",
+				ScanDurationText = $"{v.InitialScanMilliseconds:F0} ms",
+				UsnStateText = v.IsUsnJournalActive ? "USN 实时增量" : "仅静态快照",
+				IsReady = v.IsReady,
+			});
+		}
+		RaisePropertyChanged(nameof(NtfsEmptyVolumesVisibility));
 	}
 
 	// ==================== 颜色过滤器核心选项与有序规则列表 ====================
@@ -645,6 +832,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				SearchKeywords = "文件夹大小 Shift+F5 数量级小方块 占比条 单位 KB MB GB 缓存 文件数 size unit cache",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.NtfsIndex,
+				GroupKey = "General",
+				Title = "NTFS 秒级索引",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.DatabaseLightning_Regular,
+				SearchKeywords = "NTFS MFT USN Journal 秒级索引 全盘搜索 0ms 文件夹大小 提权 UIPI Everything WizTree index",
+			}),
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FileOperations,
 				GroupKey = "General",
 				Title = "文件操作与安全",
@@ -706,6 +901,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public override void OnWindowInitialized(Window window) {
 		base.OnWindowInitialized(window);
 		hostWindow = window;
+		NtfsIndexClientService.Instance.BeginStatusObservation();
+		NtfsIndexClientService.Instance.IndexOrStatusChanged += OnNtfsServiceStatusChanged;
+		_ = QueryAndPopulateNtfsStatusAsync();
 		AppSettingsModel saved = AppSettingsService.Instance.Model;
 		window.MinWidth = 760.0;
 		window.MinHeight = 520.0;
@@ -714,6 +912,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	public override void OnWindowClosed() {
+		NtfsIndexClientService.Instance.IndexOrStatusChanged -= OnNtfsServiceStatusChanged;
+		NtfsIndexClientService.Instance.EndStatusObservation();
 		base.OnWindowClosed();
 		PersistDialogGeometryQuietly();
 	}
@@ -745,6 +945,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		TreeActivePathLineColorHex = string.IsNullOrWhiteSpace(Parameter.TreeActivePathLineColorHex)
 			? "#D946EF"
 			: Parameter.TreeActivePathLineColorHex;
+
+		EnableNtfsMftIndex = Parameter.EnableNtfsMftIndex;
+		AutoLaunchNtfsIndexerOnStartup = Parameter.AutoLaunchNtfsIndexerOnStartup;
+		KeepNtfsIndexerResident = Parameter.KeepNtfsIndexerResident;
 
 		IReadOnlyList<ColorFilterRuleModel> sourceRules = Parameter.ColorFilterRules is { Count: > 0 }
 			? Parameter.ColorFilterRules
@@ -980,6 +1184,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private void RaisePageVisibilityNotifications() {
 		RaisePropertyChanged(nameof(PageTreeAndListVisibility));
 		RaisePropertyChanged(nameof(PageSizeAndSortVisibility));
+		RaisePropertyChanged(nameof(PageNtfsIndexVisibility));
 		RaisePropertyChanged(nameof(PageFileOperationsVisibility));
 		RaisePropertyChanged(nameof(PageTerminalVisibility));
 		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
@@ -1010,6 +1215,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ColorFilterRules: exportedRules,
 			ShowTreeActivePathLine: ShowTreeActivePathLine,
 			TreeActivePathLineColorHex: TreeActivePathLineColorHex,
+			EnableNtfsMftIndex: EnableNtfsMftIndex,
+			AutoLaunchNtfsIndexerOnStartup: AutoLaunchNtfsIndexerOnStartup,
+			KeepNtfsIndexerResident: KeepNtfsIndexerResident,
 			LastCategoryKey: SelectedCategoryKey
 		);
 	}

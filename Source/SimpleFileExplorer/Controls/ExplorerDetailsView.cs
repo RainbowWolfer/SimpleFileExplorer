@@ -261,6 +261,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	public event Action? ClearAllFolderSizeCacheRequested;
 
+	public event Action? ManageNtfsIndexRequested;
+
 	public event Action? CalculateAllHashesRequested;
 
 	public event Action? CalculateSelectedHashesRequested;
@@ -1823,6 +1825,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		calcNowItem.IsEnabled = !layout.IsThisPcMode && ItemCount > 0;
 		_ = menu.Items.Add(calcNowItem);
 
+		string mftMenuTitle = NtfsIndexClientService.Instance.IsLocalVolumeReady(CurrentDirectoryPath)
+			? "NTFS 秒级索引已就绪 (管理配置...)"
+			: "启用 NTFS 秒级索引 (免按 Shift+F5)...";
+		_ = menu.Items.Add(CreateSizeMenuActionItem(
+			mftMenuTitle,
+			null,
+			IconNameEnum.DatabaseLightning_Regular,
+			() => ManageNtfsIndexRequested?.Invoke()
+		));
+
 		_ = menu.Items.Add(CreateSizeMenuToggleItem(
 			"自动计算文件夹大小",
 			settings.AutoCalculateFolderSizes,
@@ -2217,25 +2229,22 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				double countRight = textRight - actualSizeWidth - 6.0;
 				double countAvailWidth = countRight - textLeftLimit;
 
-				if (countAvailWidth >= 18.0) {
-					string countText = $"[{dirMetrics.FileCount.ToString("N0", CultureInfo.InvariantCulture)}]";
-					FormattedText countFt = new(
-						countText,
-						CultureInfo.CurrentUICulture,
-						FlowDirection.LeftToRight,
+				if (countAvailWidth >= 20.0) {
+					string fullCountText = $"[{dirMetrics.FileCount.ToString("N0", CultureInfo.InvariantCulture)}]";
+					FormattedText? chosenCountFt = CreateFittingFolderCountText(
+						fullCountText,
+						dirMetrics.FileCount,
+						countAvailWidth,
 						cachedTypeface,
 						fontSize,
 						brushes.TextMuted,
 						pixelsPerDip
-					) {
-						MaxTextWidth = countAvailWidth,
-						MaxTextHeight = cellRect.Height,
-						MaxLineCount = 1,
-						Trimming = TextTrimming.CharacterEllipsis,
-						TextAlignment = TextAlignment.Right,
-					};
-					double countY = cellRect.Y + ((cellRect.Height - countFt.Height) * 0.5);
-					dc.DrawText(countFt, new Point(textLeftLimit, countY));
+					);
+					if (chosenCountFt is not null) {
+						double countX = countRight - chosenCountFt.WidthIncludingTrailingWhitespace;
+						double countY = cellRect.Y + ((cellRect.Height - chosenCountFt.Height) * 0.5);
+						dc.DrawText(chosenCountFt, new Point(countX, countY));
+					}
 				}
 			}
 		}
@@ -2250,6 +2259,51 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		} else if (graphicStyle == SizeGraphicStyle.RelativeBar) {
 			DrawRelativeSizeBar(dc, brushes, sizeBytes, isDirectory, graphicLeft, cellRect.Y, cellRect.Height);
 		}
+	}
+
+	private static FormattedText? CreateFittingFolderCountText(
+		string fullCountText,
+		long fileCount,
+		double maxWidth,
+		Typeface typeface,
+		double fontSize,
+		Brush brush,
+		double pixelsPerDip
+	) {
+		FormattedText fullFt = new(
+			fullCountText,
+			CultureInfo.InvariantCulture,
+			FlowDirection.LeftToRight,
+			typeface,
+			fontSize,
+			brush,
+			pixelsPerDip
+		);
+		if (fullFt.WidthIncludingTrailingWhitespace <= maxWidth) {
+			return fullFt;
+		}
+
+		if (fileCount >= 1_000L) {
+			string compactText = fileCount >= 1_000_000L
+				? $"[{(fileCount / 1_000_000.0).ToString("0.#", CultureInfo.InvariantCulture)}M]"
+				: (fileCount >= 10_000L
+					? $"[{(fileCount / 1_000.0).ToString("0", CultureInfo.InvariantCulture)}k]"
+					: $"[{(fileCount / 1_000.0).ToString("0.#", CultureInfo.InvariantCulture)}k]");
+			FormattedText compactFt = new(
+				compactText,
+				CultureInfo.InvariantCulture,
+				FlowDirection.LeftToRight,
+				typeface,
+				fontSize,
+				brush,
+				pixelsPerDip
+			);
+			if (compactFt.WidthIncludingTrailingWhitespace <= maxWidth) {
+				return compactFt;
+			}
+		}
+
+		return null;
 	}
 
 	private static void DrawMagnitudeBlocks(

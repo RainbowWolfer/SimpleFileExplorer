@@ -118,6 +118,14 @@ public class AppSettingsModel {
 
 	public List<TabWorkspaceSnapshotModel> SavedTabWorkspaces { get; set; } = [];
 
+	// ==================== M12 本地 NTFS MFT / USN 双进程秒级索引 ====================
+
+	public bool EnableNtfsMftIndex { get; set; } = false;
+
+	public bool AutoLaunchNtfsIndexerOnStartup { get; set; } = true;
+
+	public bool KeepNtfsIndexerResident { get; set; } = true;
+
 	// ==================== 配置中心窗口记忆状态 ====================
 
 	public string LastSettingsCategoryKey { get; set; } = "ColorFilters";
