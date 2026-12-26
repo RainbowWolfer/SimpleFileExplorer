@@ -1,0 +1,272 @@
+using SimpleFileExplorer.Framework.FileOperations;
+using SimpleFileExplorer.Framework.Services;
+using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using Xunit;
+
+namespace SimpleFileExplorer.Tests;
+
+public sealed class FileOperationsAndClipboardTests {
+	[Fact]
+	public void FileNameValidator_ValidatesIllegalCharsReservedNamesOverlongWarningAndSelectionCycling() {
+		// 非法字符与保留设备名拦截
+		FileNameValidationResult invalidChars = FileNameValidator.ValidateRename("bad:name.txt", @"D:\Work");
+		Assert.False(invalidChars.IsValid);
+
+		FileNameValidationResult trailingDot = FileNameValidator.ValidateRename("trailing.", @"D:\Work");
+		Assert.False(trailingDot.IsValid);
+
+		FileNameValidationResult reservedDevice = FileNameValidator.ValidateRename("con.txt", @"D:\Work");
+		Assert.False(reservedDevice.IsValid);
+
+		// >= 260 字符超长路径实时预警（允许通过但标记 IsOverlongPath）
+		string deepParent = @"D:\" + new string('a', 245);
+		FileNameValidationResult overlong = FileNameValidator.ValidateRename("long_document_name.txt", deepParent);
+		Assert.True(overlong.IsValid);
+		Assert.True(overlong.IsOverlongPath);
+		Assert.True(overlong.FullPathLength >= 260);
+
+		// F2 智能选区与连续按 F2 三段循环（主文件名 -> 全名 -> 扩展名 -> 主文件名）
+		(int s0, int l0) = FileNameValidator.GetInitialSelectionRange("archive.tar.gz", isDirectory: false);
+		Assert.Equal(0, s0);
+		Assert.Equal(11, l0); // "archive.tar"
+
+		(int s1, int l1) = FileNameValidator.GetNextCycledSelectionRange("archive.tar.gz", isDirectory: false, s0, l0);
+		Assert.Equal((0, 14), (s1, l1)); // 全选
+
+		(int s2, int l2) = FileNameValidator.GetNextCycledSelectionRange("archive.tar.gz", isDirectory: false, s1, l1);
+		Assert.Equal((12, 2), (s2, l2)); // "gz"
+
+		(int s3, int l3) = FileNameValidator.GetNextCycledSelectionRange("archive.tar.gz", isDirectory: false, s2, l2);
+		Assert.Equal((0, 11), (s3, l3)); // 回到主文件名
+
+		// 单点隐藏配置文件与带点目录默认全选
+		Assert.Equal((0, 10), FileNameValidator.GetInitialSelectionRange(".gitignore", isDirectory: false));
+		Assert.Equal((0, 6), FileNameValidator.GetInitialSelectionRange("v2.0.1", isDirectory: true));
+	}
+
+	[Fact]
+	public async Task FileOperationService_CreateRenameCaseOnlyCopyCollisionMoveAndUndoRedo_WorksEndToEnd() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_M4_Ops_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		FileOperationService svc = FileOperationService.Instance;
+		svc.ClearHistory();
+		FileOperationContext ctx = FileOperationContext.HeadlessSilent;
+
+		try {
+			// 1. 连续新建文件夹自动递增防重名，并验证撤销/重做
+			FileOperationResult dir1 = await svc.CreateFolderAsync(sandbox, "新建文件夹", ctx);
+			FileOperationResult dir2 = await svc.CreateFolderAsync(sandbox, "新建文件夹", ctx);
+			Assert.True(dir1.IsSuccess);
+			Assert.True(dir2.IsSuccess);
+			string folder1Path = dir1.AffectedDestinationPaths[0];
+			string folder2Path = dir2.AffectedDestinationPaths[0];
+			Assert.Equal("新建文件夹", Path.GetFileName(folder1Path));
+			Assert.Equal("新建文件夹 (2)", Path.GetFileName(folder2Path));
+
+			FileOperationResult undoDir2 = await svc.UndoAsync(ctx);
+			Assert.True(undoDir2.IsSuccess);
+			Assert.False(Directory.Exists(folder2Path));
+
+			FileOperationResult redoDir2 = await svc.RedoAsync(ctx);
+			Assert.True(redoDir2.IsSuccess);
+			Assert.True(Directory.Exists(folder2Path));
+
+			// 2. 新建文件 + NTFS 仅大小写变更重命名（readme.md -> README.md）+ 撤销重做
+			byte[] helloBytes = Encoding.UTF8.GetBytes("Hello SimpleFileExplorer M4");
+			FileOperationResult createdFile = await svc.CreateFileAsync(sandbox, "readme.md", helloBytes, ctx);
+			Assert.True(createdFile.IsSuccess);
+			string lowerPath = createdFile.AffectedDestinationPaths[0];
+
+			FileOperationResult caseRenamed = await svc.RenameAsync(lowerPath, "README.md", ctx);
+			Assert.True(caseRenamed.IsSuccess);
+			string[] actualFilesAfterCaseRename = Directory.GetFiles(sandbox);
+			Assert.Single(actualFilesAfterCaseRename);
+			Assert.Equal("README.md", Path.GetFileName(actualFilesAfterCaseRename[0]));
+
+			FileOperationResult undoCaseRename = await svc.UndoAsync(ctx);
+			Assert.True(undoCaseRename.IsSuccess);
+			Assert.Equal("readme.md", Path.GetFileName(Directory.GetFiles(sandbox)[0]));
+
+			FileOperationResult redoCaseRename = await svc.RedoAsync(ctx);
+			Assert.True(redoCaseRename.IsSuccess);
+			string upperPath = Directory.GetFiles(sandbox)[0];
+			Assert.Equal("README.md", Path.GetFileName(upperPath));
+
+			// 3. 同目录内复制自动冲突改名（FOF_RENAMEONCOLLISION）与撤销清理
+			FileOperationResult sameDirCopy = await svc.CopyAsync([upperPath], sandbox, ctx);
+			Assert.True(sameDirCopy.IsSuccess);
+			Assert.Single(sameDirCopy.AffectedDestinationPaths);
+			string copiedDuplicatePath = sameDirCopy.AffectedDestinationPaths[0];
+			Assert.NotEqual(upperPath, copiedDuplicatePath, StringComparer.OrdinalIgnoreCase);
+			Assert.True(File.Exists(copiedDuplicatePath));
+
+			FileOperationResult undoCopy = await svc.UndoAsync(ctx);
+			Assert.True(undoCopy.IsSuccess);
+			Assert.False(File.Exists(copiedDuplicatePath));
+			Assert.True(File.Exists(upperPath));
+
+			// 4. 禁止将文件夹移动到其自身的子目录中
+			string subChild = Path.Combine(folder1Path, "Nested");
+			_ = Directory.CreateDirectory(subChild);
+			FileOperationResult illegalSelfMove = await svc.MoveAsync([folder1Path], subChild, ctx);
+			Assert.Equal(FileOperationStatus.InvalidTarget, illegalSelfMove.Status);
+
+			// 5. 合法移动文件到子目录 + 撤销移回原处 + 重做再次移入
+			FileOperationResult moveRes = await svc.MoveAsync([upperPath], folder1Path, ctx);
+			Assert.True(moveRes.IsSuccess);
+			string movedFilePath = Path.Combine(folder1Path, "README.md");
+			Assert.True(File.Exists(movedFilePath));
+			Assert.False(File.Exists(upperPath));
+
+			FileOperationResult undoMove = await svc.UndoAsync(ctx);
+			Assert.True(undoMove.IsSuccess);
+			Assert.True(File.Exists(upperPath));
+			Assert.False(File.Exists(movedFilePath));
+
+			FileOperationResult redoMove = await svc.RedoAsync(ctx);
+			Assert.True(redoMove.IsSuccess);
+			Assert.True(File.Exists(movedFilePath));
+		} finally {
+			svc.ClearHistory();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public async Task FileOperationService_DeleteToRecycleBin_UndoRestoresAndCleanupLeavesZeroResidue() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_M4_Recycle_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		string victimFile = Path.Combine(sandbox, "recycle_roundtrip.txt");
+		const string expectedPayload = "RecycleBin-Restore-Verification-2026";
+		await File.WriteAllTextAsync(victimFile, expectedPayload, Encoding.UTF8);
+
+		FileOperationService svc = FileOperationService.Instance;
+		svc.ClearHistory();
+		FileOperationContext ctx = FileOperationContext.HeadlessSilent;
+
+		try {
+			// 1. 删除至回收站
+			FileOperationResult delRes = await svc.DeleteAsync([victimFile], permanent: false, ctx);
+			Assert.True(delRes.IsSuccess);
+			Assert.False(File.Exists(victimFile));
+			Assert.True(svc.CanUndo);
+
+			// 2. Ctrl+Z 撤销：直接从 Windows 回收站原位还原文件并校验内容零损
+			FileOperationResult undoRes = await svc.UndoAsync(ctx);
+			Assert.True(undoRes.IsSuccess);
+			Assert.True(File.Exists(victimFile));
+			Assert.Equal(expectedPayload, await File.ReadAllTextAsync(victimFile, Encoding.UTF8));
+
+			// 3. Ctrl+Y 重做：再次移入回收站
+			FileOperationResult redoRes = await svc.RedoAsync(ctx);
+			Assert.True(redoRes.IsSuccess);
+			Assert.False(File.Exists(victimFile));
+
+			// 4. 再次撤销还原并在 finally 中走直接物理清理，保证不向开发机回收站留任何测试残余
+			FileOperationResult finalRestore = await svc.UndoAsync(ctx);
+			Assert.True(finalRestore.IsSuccess);
+			Assert.True(File.Exists(victimFile));
+		} finally {
+			svc.ClearHistory();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public async Task ExplorerClipboardAndDropHelper_InspectsDataObjectAndResolvesDropEffects() {
+		TaskCompletionSource<bool> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		Thread staThread = new(() => {
+			try {
+				RunClipboardAndDropAssertionsOnSta();
+				tcs.SetResult(true);
+			} catch (Exception ex) {
+				tcs.SetException(ex);
+			}
+		}) {
+			IsBackground = true,
+		};
+		staThread.SetApartmentState(ApartmentState.STA);
+		staThread.Start();
+		_ = await tcs.Task;
+	}
+
+	private static void RunClipboardAndDropAssertionsOnSta() {
+		string tempDir = Path.GetTempPath().TrimEnd('\\');
+		string sampleFile = typeof(FileOperationsAndClipboardTests).Assembly.Location;
+
+		StringCollection files = [sampleFile];
+		DataObject copyData = ExplorerClipboardService.BuildFileDropDataObject(files, isCut: false);
+		ClipboardInspectionResult copyInspect = ExplorerClipboardService.InspectDataObject(copyData);
+		Assert.Equal(ClipboardPayloadKind.FileDrop, copyInspect.Kind);
+		Assert.False(copyInspect.IsMoveEffect);
+		Assert.Single(copyInspect.FilePaths);
+
+		DataObject cutData = ExplorerClipboardService.BuildFileDropDataObject(files, isCut: true);
+		ClipboardInspectionResult cutInspect = ExplorerClipboardService.InspectDataObject(cutData);
+		Assert.Equal(ClipboardPayloadKind.FileDrop, cutInspect.Kind);
+		Assert.True(cutInspect.IsMoveEffect);
+
+		// 纯文本路径智能识别（带引号有效路径识别为 NavigableTextPath，多行普通代码文本不误触发）
+		DataObject textPathData = new(DataFormats.UnicodeText, $"\"{sampleFile}\"");
+		ClipboardInspectionResult pathInspect = ExplorerClipboardService.InspectDataObject(textPathData);
+		Assert.Equal(ClipboardPayloadKind.NavigableTextPath, pathInspect.Kind);
+		Assert.Equal(sampleFile, pathInspect.NavigableTextPath, ignoreCase: true);
+
+		DataObject multiLineCode = new(DataFormats.UnicodeText, "int x = 1;\nint y = 2;");
+		Assert.Equal(ClipboardPayloadKind.None, ExplorerClipboardService.InspectDataObject(multiLineCode).Kind);
+
+		// OLE 拖拽修饰键与防自拖判定
+		string? sampleParent = Path.GetDirectoryName(sampleFile);
+		Assert.NotNull(sampleParent);
+
+		// 拖到原所在目录且未按 Ctrl（默认同卷 Move）-> 判定为 None 防误触
+		DragDropEffects sameFolderMove = ExplorerDropHelper.ResolveDropEffect(
+			copyData,
+			DragDropKeyStates.LeftMouseButton,
+			DragDropEffects.Copy | DragDropEffects.Move,
+			sampleParent,
+			out _
+		);
+		Assert.Equal(DragDropEffects.None, sameFolderMove);
+
+		// 拖到原所在目录并按住 Ctrl -> 允许同目录复制副本
+		DragDropEffects sameFolderCtrlCopy = ExplorerDropHelper.ResolveDropEffect(
+			copyData,
+			DragDropKeyStates.LeftMouseButton | DragDropKeyStates.ControlKey,
+			DragDropEffects.Copy | DragDropEffects.Move,
+			sampleParent,
+			out _
+		);
+		Assert.Equal(DragDropEffects.Copy, sameFolderCtrlCopy);
+
+		// 同卷拖到不同目录 -> 默认 Move
+		if (!string.Equals(sampleParent, tempDir, StringComparison.OrdinalIgnoreCase)
+			&& string.Equals(Path.GetPathRoot(sampleParent), Path.GetPathRoot(tempDir), StringComparison.OrdinalIgnoreCase)) {
+			DragDropEffects sameVolDifferentFolder = ExplorerDropHelper.ResolveDropEffect(
+				copyData,
+				DragDropKeyStates.LeftMouseButton,
+				DragDropEffects.Copy | DragDropEffects.Move,
+				tempDir,
+				out _
+			);
+			Assert.Equal(DragDropEffects.Move, sameVolDifferentFolder);
+		}
+	}
+}
