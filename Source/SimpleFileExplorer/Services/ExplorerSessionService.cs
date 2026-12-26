@@ -30,6 +30,10 @@ public sealed class ExplorerSessionModel {
 
 	public double SidebarWidth { get; set; } = 248.0;
 
+	public bool IsPreviewPaneOpen { get; set; } = false;
+
+	public double PreviewPaneWidth { get; set; } = 360.0;
+
 	public int ActiveTabIndex { get; set; } = 0;
 
 	public List<TabSessionItemModel> Tabs { get; set; } = [];

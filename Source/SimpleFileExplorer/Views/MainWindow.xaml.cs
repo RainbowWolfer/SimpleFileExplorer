@@ -32,6 +32,7 @@ public partial class MainWindow : WindowBase {
 	private DispatcherTimer? tabDragHoverSwitchTimer;
 	private ExplorerTabViewModel? pendingDragSwitchTab;
 	private Border? highlightedDropTabBorder;
+	private double rememberedPreviewPaneWidth = 360.0;
 
 	public MainWindow() : this(new MainWindowViewModel(), restoreWindowPlacement: false) {
 	}
@@ -54,6 +55,8 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.RequestInlineRenameForPath += BeginInlineRenameForFullPath;
 		this.viewModel.CancelInlineRenameRequested += () => RenameOverlay.CancelEdit(returnFocusToList: false);
 		this.viewModel.ActiveTabIndexChanged += ScrollTabIndexIntoView;
+		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneColumnLayout;
+		ApplyPreviewPaneColumnLayout(this.viewModel.IsPreviewPaneOpen);
 		Loaded += (_, _) => {
 			if (this.viewModel.ActiveTab is not null) {
 				int idx = this.viewModel.Tabs.IndexOf(this.viewModel.ActiveTab);
@@ -125,6 +128,9 @@ public partial class MainWindow : WindowBase {
 		if (session.SidebarWidth >= 168.0 && session.SidebarWidth <= 520.0) {
 			SidebarColumn.Width = new GridLength(session.SidebarWidth);
 		}
+		if (session.PreviewPaneWidth >= 220.0 && session.PreviewPaneWidth <= 720.0) {
+			rememberedPreviewPaneWidth = session.PreviewPaneWidth;
+		}
 
 		Rect workArea = SystemParameters.WorkArea;
 		if (session.WindowWidth >= MinWidth && session.WindowHeight >= MinHeight) {
@@ -156,14 +162,36 @@ public partial class MainWindow : WindowBase {
 		if (ExplorerWindowManager.Instance.WindowCount <= 1) {
 			bool isMax = WindowState == WindowState.Maximized;
 			Rect bounds = isMax && !RestoreBounds.IsEmpty ? RestoreBounds : new Rect(Left, Top, ActualWidth, ActualHeight);
+			double previewWidthToSave = viewModel.IsPreviewPaneOpen && PreviewPaneColumn.ActualWidth >= 220.0
+				? PreviewPaneColumn.ActualWidth
+				: rememberedPreviewPaneWidth;
 			viewModel.SaveFullWindowSession(
 				bounds.Left,
 				bounds.Top,
 				bounds.Width,
 				bounds.Height,
 				isMax,
-				SidebarColumn.ActualWidth
+				SidebarColumn.ActualWidth,
+				previewWidthToSave
 			);
+		}
+	}
+
+	private void ApplyPreviewPaneColumnLayout(bool isOpen) {
+		if (isOpen) {
+			double targetWidth = Math.Clamp(rememberedPreviewPaneWidth, 220.0, 680.0);
+			PreviewSplitterColumn.Width = GridLength.Auto;
+			PreviewPaneColumn.MinWidth = 220.0;
+			PreviewPaneColumn.MaxWidth = 720.0;
+			PreviewPaneColumn.Width = new GridLength(targetWidth);
+		} else {
+			if (PreviewPaneColumn.ActualWidth >= 220.0) {
+				rememberedPreviewPaneWidth = PreviewPaneColumn.ActualWidth;
+			}
+			PreviewPaneColumn.MinWidth = 0.0;
+			PreviewPaneColumn.MaxWidth = double.PositiveInfinity;
+			PreviewPaneColumn.Width = new GridLength(0.0);
+			PreviewSplitterColumn.Width = new GridLength(0.0);
 		}
 	}
 
@@ -182,6 +210,13 @@ public partial class MainWindow : WindowBase {
 			|| (!ctrl && !shift && alt && actualKey == Key.D)
 			|| (mods == ModifierKeys.None && actualKey == Key.F4)) {
 			AddressBar.EnterEditMode();
+			e.Handled = true;
+			return;
+		}
+
+		// Alt+P 随时开关右侧内联预览面板（与 Windows 资源管理器热键一致）
+		if (!ctrl && !shift && alt && actualKey == Key.P) {
+			viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen;
 			e.Handled = true;
 			return;
 		}
@@ -270,6 +305,12 @@ public partial class MainWindow : WindowBase {
 
 		if (mods == ModifierKeys.None && actualKey == Key.F2) {
 			viewModel.RequestRenameSelectedEntry();
+			e.Handled = true;
+			return;
+		}
+
+		if (mods == ModifierKeys.None && actualKey == Key.F3) {
+			viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen;
 			e.Handled = true;
 			return;
 		}

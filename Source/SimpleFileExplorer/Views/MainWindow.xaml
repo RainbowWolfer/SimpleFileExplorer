@@ -242,6 +242,23 @@
 							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<Button
+								Command="{Binding TogglePreviewPaneCommand}"
+								ToolTip="{Binding PreviewToggleTooltip}">
+								<Button.Style>
+									<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsPreviewPaneOpen}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+								<icons:IconView FontSize="16" Icon="PanelRight_Regular"/>
+							</Button>
+							<Button
+								Margin="2,0,0,0"
 								Command="{Binding ToggleHiddenItemsCommand}"
 								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="{Binding HiddenToggleTooltip}">
@@ -504,30 +521,68 @@
 					</Grid>
 				</Border>
 
-				<!-- 中央自绘像素级虚拟化详细信息表格 + 原位 F2 内联重命名浮层 -->
+				<!-- 中央自绘像素级虚拟化详细信息表格 + 原位 F2 内联重命名浮层 + 可调宽右侧内联预览面板 (M9) -->
 				<Grid>
-					<ScrollViewer
-						CanContentScroll="True"
-						Focusable="False"
-						HorizontalScrollBarVisibility="Auto"
-						PanningMode="None"
-						Stylus.IsFlicksEnabled="False"
-						VerticalScrollBarVisibility="Auto">
-						<controls:ExplorerDetailsView
-							x:Name="FileDetailsView"
-							ColumnLayout="{Binding ColumnLayout}"
-							CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
-							EmptyMessage="{Binding EmptyMessage}"
-							Entries="{Binding CurrentEntries}"
-							IsErrorState="{Binding IsErrorState}"
-							PreviewMouseWheel="FileDetailsView_PreviewMouseWheel"
-							RowFontSize="{Binding ListFontSize}"
-							SearchBaseDirectoryPath="{Binding CurrentSearchRootPath}"
-							SelectionModel="{Binding ActiveSelectionModel}"
-							SortOptions="{Binding SortOptions}"/>
-					</ScrollViewer>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" MinWidth="240"/>
+						<ColumnDefinition x:Name="PreviewSplitterColumn" Width="0"/>
+						<ColumnDefinition x:Name="PreviewPaneColumn" Width="0"/>
+					</Grid.ColumnDefinitions>
 
-					<controls:InlineRenameOverlay x:Name="RenameOverlay"/>
+					<Grid Grid.Column="0">
+						<ScrollViewer
+							CanContentScroll="True"
+							Focusable="False"
+							HorizontalScrollBarVisibility="Auto"
+							PanningMode="None"
+							Stylus.IsFlicksEnabled="False"
+							VerticalScrollBarVisibility="Auto">
+							<controls:ExplorerDetailsView
+								x:Name="FileDetailsView"
+								ColumnLayout="{Binding ColumnLayout}"
+								CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
+								EmptyMessage="{Binding EmptyMessage}"
+								Entries="{Binding CurrentEntries}"
+								IsErrorState="{Binding IsErrorState}"
+								PreviewMouseWheel="FileDetailsView_PreviewMouseWheel"
+								RowFontSize="{Binding ListFontSize}"
+								SearchBaseDirectoryPath="{Binding CurrentSearchRootPath}"
+								SelectionModel="{Binding ActiveSelectionModel}"
+								SortOptions="{Binding SortOptions}"/>
+						</ScrollViewer>
+
+						<controls:InlineRenameOverlay x:Name="RenameOverlay"/>
+					</Grid>
+
+					<!-- 预览面板拖拽调宽分隔条（触屏安全 6px 透明命中热区，视觉 1px 细线） -->
+					<GridSplitter
+						x:Name="PreviewGridSplitter"
+						Grid.Column="1"
+						Width="6"
+						HorizontalAlignment="Center"
+						VerticalAlignment="Stretch"
+						Background="Transparent"
+						FocusVisualStyle="{x:Null}"
+						ResizeBehavior="PreviousAndNext"
+						ShowsPreview="False"
+						Visibility="{Binding PreviewPane.PaneVisibility}">
+						<GridSplitter.Template>
+							<ControlTemplate TargetType="GridSplitter">
+								<Grid Background="Transparent">
+									<Border
+										Width="1"
+										HorizontalAlignment="Center"
+										Background="{DynamicResource Brush.Border.Default}"/>
+								</Grid>
+							</ControlTemplate>
+						</GridSplitter.Template>
+					</GridSplitter>
+
+					<controls:FilePreviewPane
+						x:Name="RightPreviewPane"
+						Grid.Column="2"
+						DataContext="{Binding PreviewPane}"
+						Visibility="{Binding PaneVisibility}"/>
 				</Grid>
 			</DockPanel>
 		</Grid>

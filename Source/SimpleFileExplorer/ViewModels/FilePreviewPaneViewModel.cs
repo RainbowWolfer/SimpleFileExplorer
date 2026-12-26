@@ -1,0 +1,422 @@
+using DevExpress.Mvvm;
+using RW.Icons;
+using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace SimpleFileExplorer.ViewModels;
+
+internal sealed class MarkdownBlockItemViewModel {
+	public MarkdownPreviewBlock Block { get; }
+
+	public string Text => Block.Text;
+
+	public Visibility H1Visibility => Block.Kind == MarkdownBlockKind.Heading1 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility H2Visibility => Block.Kind == MarkdownBlockKind.Heading2 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility H3Visibility => Block.Kind == MarkdownBlockKind.Heading3 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ParagraphVisibility => Block.Kind is MarkdownBlockKind.Paragraph or MarkdownBlockKind.BulletItem ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility QuoteVisibility => Block.Kind == MarkdownBlockKind.Quote ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility CodeVisibility => Block.Kind == MarkdownBlockKind.CodeBlock ? Visibility.Visible : Visibility.Collapsed;
+
+	public MarkdownBlockItemViewModel(MarkdownPreviewBlock block) {
+		Block = block;
+	}
+}
+
+internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
+	private CancellationTokenSource? loadCts;
+	private FileEntry? pendingOrCurrentEntry;
+	private bool hasPendingEntry;
+	private Action? requestCloseCallback;
+
+	public event Action<TabularPreviewData?>? TabularDataChanged;
+
+	public event Action? ResetImageTransformRequested;
+
+	public bool IsOpen {
+		get => GetProperty(() => IsOpen);
+		set {
+			if (SetProperty(() => IsOpen, value)) {
+				RaisePropertyChanged(nameof(PaneVisibility));
+				if (value) {
+					if (hasPendingEntry && pendingOrCurrentEntry is FileEntry entry) {
+						_ = LoadEntryPreviewAsync(entry);
+					}
+				} else {
+					CancelActiveLoad();
+				}
+			}
+		}
+	}
+
+	public Visibility PaneVisibility => IsOpen ? Visibility.Visible : Visibility.Collapsed;
+
+	public FilePreviewKind ActiveKind {
+		get => GetProperty(() => ActiveKind);
+		private set {
+			if (SetProperty(() => ActiveKind, value)) {
+				RaiseModeVisibilities();
+			}
+		}
+	}
+
+	public bool ShowRawSourceOverride {
+		get => GetProperty(() => ShowRawSourceOverride);
+		set {
+			if (SetProperty(() => ShowRawSourceOverride, value)) {
+				RaisePropertyChanged(nameof(RawToggleButtonLabel));
+				RaisePropertyChanged(nameof(RawToggleButtonIcon));
+				RaiseModeVisibilities();
+			}
+		}
+	}
+
+	public IconNameEnum HeaderIcon {
+		get => GetProperty(() => HeaderIcon);
+		private set => SetProperty(() => HeaderIcon, value);
+	}
+
+	public SolidColorBrush HeaderIconBrush {
+		get => GetProperty(() => HeaderIconBrush);
+		private set => SetProperty(() => HeaderIconBrush, value);
+	}
+
+	public string HeaderTitle {
+		get => GetProperty(() => HeaderTitle) ?? "预览";
+		private set => SetProperty(() => HeaderTitle, value);
+	}
+
+	public string SubtitleMeta {
+		get => GetProperty(() => SubtitleMeta) ?? string.Empty;
+		private set {
+			if (SetProperty(() => SubtitleMeta, value)) {
+				RaisePropertyChanged(nameof(SubtitleVisibility));
+			}
+		}
+	}
+
+	public Visibility SubtitleVisibility =>
+		string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Collapsed : Visibility.Visible;
+
+	public string LineNumbersGutter {
+		get => GetProperty(() => LineNumbersGutter) ?? string.Empty;
+		private set => SetProperty(() => LineNumbersGutter, value);
+	}
+
+	public string RawTextContent {
+		get => GetProperty(() => RawTextContent) ?? string.Empty;
+		private set => SetProperty(() => RawTextContent, value);
+	}
+
+	public IReadOnlyList<MarkdownBlockItemViewModel> MarkdownItems {
+		get => GetProperty(() => MarkdownItems) ?? [];
+		private set => SetProperty(() => MarkdownItems, value);
+	}
+
+	public BitmapSource? PreviewBitmap {
+		get => GetProperty(() => PreviewBitmap);
+		private set => SetProperty(() => PreviewBitmap, value);
+	}
+
+	public double ImageZoomScale {
+		get => GetProperty(() => ImageZoomScale);
+		set {
+			double clamped = Math.Clamp(value, 0.1, 8.0);
+			if (SetProperty(() => ImageZoomScale, clamped)) {
+				RaisePropertyChanged(nameof(ImageZoomPercentText));
+			}
+		}
+	}
+
+	public bool IsImageFitMode {
+		get => GetProperty(() => IsImageFitMode);
+		set {
+			if (SetProperty(() => IsImageFitMode, value)) {
+				RaisePropertyChanged(nameof(ImageZoomPercentText));
+			}
+		}
+	}
+
+	public string ImageZoomPercentText => IsImageFitMode
+		? "适应"
+		: $"{Math.Round(ImageZoomScale * 100.0):0}%";
+
+	public IReadOnlyList<PreviewKeyValueItem> KeyValueProperties {
+		get => GetProperty(() => KeyValueProperties) ?? [];
+		private set => SetProperty(() => KeyValueProperties, value);
+	}
+
+	public IReadOnlyList<string> ReferencedAssemblies {
+		get => GetProperty(() => ReferencedAssemblies) ?? [];
+		private set {
+			if (SetProperty(() => ReferencedAssemblies, value)) {
+				RaisePropertyChanged(nameof(ReferencedAssembliesHeader));
+				RaisePropertyChanged(nameof(ReferencedAssembliesVisibility));
+			}
+		}
+	}
+
+	public string ReferencedAssembliesHeader => $"引用的程序集 ({ReferencedAssemblies.Count})";
+
+	public Visibility ReferencedAssembliesVisibility =>
+		ReferencedAssemblies.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public string ErrorText {
+		get => GetProperty(() => ErrorText) ?? string.Empty;
+		private set => SetProperty(() => ErrorText, value);
+	}
+
+	// ==================== 各视图层显隐计算 ====================
+
+	public Visibility EmptySelectionVisibility => ActiveKind == FilePreviewKind.None ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility TextCodeViewVisibility =>
+		(ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.BinaryHex
+			|| (ShowRawSourceOverride && ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv))
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility MarkdownViewVisibility =>
+		(ActiveKind == FilePreviewKind.Markdown && !ShowRawSourceOverride)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility CsvTableViewVisibility =>
+		(ActiveKind == FilePreviewKind.TabularCsv && !ShowRawSourceOverride)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility ImageViewVisibility => ActiveKind == FilePreviewKind.Image ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility KeyValueInspectorVisibility =>
+		ActiveKind is FilePreviewKind.PeAssembly or FilePreviewKind.DirectoryOrDrive
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility ErrorViewVisibility => ActiveKind == FilePreviewKind.Error ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility RawToggleVisibility =>
+		ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility CopyTextButtonVisibility =>
+		ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.BinaryHex
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility ImageToolbarVisibility => ActiveKind == FilePreviewKind.Image ? Visibility.Visible : Visibility.Collapsed;
+
+	public string RawToggleButtonLabel {
+		get {
+			if (ShowRawSourceOverride) {
+				return ActiveKind == FilePreviewKind.TabularCsv ? "表格" : "排版";
+			}
+			return "源码";
+		}
+	}
+
+	public IconNameEnum RawToggleButtonIcon => ShowRawSourceOverride
+		? (ActiveKind == FilePreviewKind.TabularCsv ? IconNameEnum.Table_Regular : IconNameEnum.DocumentText_Regular)
+		: IconNameEnum.Code_Regular;
+
+	// ==================== 命令 ====================
+
+	public IDelegateCommand ToggleRawSourceCommand => field ??= new DelegateCommand(() => {
+		ShowRawSourceOverride = !ShowRawSourceOverride;
+	});
+
+	public IDelegateCommand CopyPreviewTextCommand => field ??= new DelegateCommand(() => {
+		if (!string.IsNullOrEmpty(RawTextContent)) {
+			_ = ExplorerClipboardService.Instance.SetPlainText(RawTextContent);
+		}
+	});
+
+	public IDelegateCommand FitImageCommand => field ??= new DelegateCommand(() => {
+		IsImageFitMode = true;
+		ImageZoomScale = 1.0;
+		ResetImageTransformRequested?.Invoke();
+	});
+
+	public IDelegateCommand ActualSizeImageCommand => field ??= new DelegateCommand(() => {
+		IsImageFitMode = false;
+		ImageZoomScale = 1.0;
+		ResetImageTransformRequested?.Invoke();
+	});
+
+	public IDelegateCommand ClosePaneCommand => field ??= new DelegateCommand(() => {
+		if (requestCloseCallback is not null) {
+			requestCloseCallback();
+		} else {
+			IsOpen = false;
+		}
+	});
+
+	public FilePreviewPaneViewModel() {
+		HeaderIcon = IconNameEnum.Eye_Regular;
+		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(Color.FromRgb(156, 163, 175));
+		HeaderTitle = "预览";
+		ImageZoomScale = 1.0;
+		IsImageFitMode = true;
+		ActiveKind = FilePreviewKind.None;
+	}
+
+	public void AttachCloseHandler(Action onCloseRequested) {
+		requestCloseCallback = onCloseRequested;
+	}
+
+	public void UpdateTargetEntry(FileEntry? focusedOrSelectedEntry) {
+		if (focusedOrSelectedEntry is null) {
+			hasPendingEntry = false;
+			pendingOrCurrentEntry = null;
+			CancelActiveLoad();
+			ResetToEmptyState();
+			return;
+		}
+
+		FileEntry entry = focusedOrSelectedEntry.Value;
+		if (hasPendingEntry
+			&& pendingOrCurrentEntry is FileEntry prev
+			&& string.Equals(prev.FullPath, entry.FullPath, StringComparison.OrdinalIgnoreCase)
+			&& prev.ModifiedTime == entry.ModifiedTime
+			&& prev.SizeBytes == entry.SizeBytes
+			&& ActiveKind != FilePreviewKind.None) {
+			return;
+		}
+
+		hasPendingEntry = true;
+		pendingOrCurrentEntry = entry;
+
+		if (IsOpen) {
+			_ = LoadEntryPreviewAsync(entry);
+		}
+	}
+
+	public async Task LoadEntryPreviewAsync(FileEntry entry) {
+		CancellationTokenSource cts = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
+		if (prev is not null) {
+			await prev.CancelAsync();
+			prev.Dispose();
+		}
+
+		UpdateHeaderIconForEntry(in entry);
+		HeaderTitle = string.IsNullOrEmpty(entry.Name) ? entry.FullPath : entry.Name;
+
+		try {
+			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPreviewAsync(entry, cts.Token);
+			if (cts.Token.IsCancellationRequested) {
+				return;
+			}
+			ApplySnapshot(snap);
+		} catch (OperationCanceledException) {
+		}
+	}
+
+	private void ApplySnapshot(FilePreviewSnapshot snap) {
+		ShowRawSourceOverride = false;
+		HeaderTitle = string.IsNullOrEmpty(snap.FileName) ? snap.FullPath : snap.FileName;
+		SubtitleMeta = snap.SubtitleMeta;
+		LineNumbersGutter = snap.LineNumbersGutter;
+		RawTextContent = snap.RawTextContent;
+		ErrorText = snap.ErrorMessage ?? string.Empty;
+
+		if (snap.MarkdownBlocks.Count > 0) {
+			List<MarkdownBlockItemViewModel> mdVms = new(snap.MarkdownBlocks.Count);
+			foreach (MarkdownPreviewBlock b in snap.MarkdownBlocks) {
+				mdVms.Add(new MarkdownBlockItemViewModel(b));
+			}
+			MarkdownItems = mdVms;
+		} else {
+			MarkdownItems = [];
+		}
+
+		if (snap.ImageData is not null) {
+			PreviewBitmap = snap.ImageData.Bitmap;
+			IsImageFitMode = true;
+			ImageZoomScale = 1.0;
+			ResetImageTransformRequested?.Invoke();
+		} else {
+			PreviewBitmap = null;
+		}
+
+		if (snap.PeData is not null) {
+			KeyValueProperties = snap.PeData.Properties;
+			ReferencedAssemblies = snap.PeData.ReferencedAssemblies;
+		} else if (snap.SummaryItems.Count > 0) {
+			KeyValueProperties = snap.SummaryItems;
+			ReferencedAssemblies = [];
+		} else {
+			KeyValueProperties = [];
+			ReferencedAssemblies = [];
+		}
+
+		ActiveKind = snap.Kind;
+		TabularDataChanged?.Invoke(snap.TabularData);
+		RaisePropertyChanged(nameof(RawToggleButtonLabel));
+		RaisePropertyChanged(nameof(RawToggleButtonIcon));
+	}
+
+	private void ResetToEmptyState() {
+		HeaderIcon = IconNameEnum.Eye_Regular;
+		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
+			ThemeManager.Instance.IsDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(102, 112, 133)
+		);
+		HeaderTitle = "预览面板";
+		SubtitleMeta = string.Empty;
+		LineNumbersGutter = string.Empty;
+		RawTextContent = string.Empty;
+		MarkdownItems = [];
+		PreviewBitmap = null;
+		KeyValueProperties = [];
+		ReferencedAssemblies = [];
+		ErrorText = string.Empty;
+		ActiveKind = FilePreviewKind.None;
+		TabularDataChanged?.Invoke(null);
+	}
+
+	private void UpdateHeaderIconForEntry(in FileEntry entry) {
+		bool isDark = ThemeManager.Instance.IsDark;
+		FileIconVisual visual = FileIconService.Instance.ResolveVisual(in entry, autoQueueNativeIcon: false);
+		HeaderIcon = visual.FallbackIcon;
+		Color tint = visual.TintKind switch {
+			FileIconTintKind.Folder => isDark ? Color.FromRgb(245, 176, 65) : Color.FromRgb(217, 138, 0),
+			FileIconTintKind.Drive or FileIconTintKind.Code => isDark ? Color.FromRgb(96, 165, 250) : Color.FromRgb(37, 99, 235),
+			FileIconTintKind.Executable => isDark ? Color.FromRgb(224, 126, 141) : Color.FromRgb(190, 24, 93),
+			FileIconTintKind.Media => isDark ? Color.FromRgb(249, 115, 22) : Color.FromRgb(194, 65, 12),
+			_ => isDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(71, 84, 103),
+		};
+		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(tint);
+	}
+
+	private void RaiseModeVisibilities() {
+		RaisePropertyChanged(nameof(EmptySelectionVisibility));
+		RaisePropertyChanged(nameof(TextCodeViewVisibility));
+		RaisePropertyChanged(nameof(MarkdownViewVisibility));
+		RaisePropertyChanged(nameof(CsvTableViewVisibility));
+		RaisePropertyChanged(nameof(ImageViewVisibility));
+		RaisePropertyChanged(nameof(KeyValueInspectorVisibility));
+		RaisePropertyChanged(nameof(ErrorViewVisibility));
+		RaisePropertyChanged(nameof(RawToggleVisibility));
+		RaisePropertyChanged(nameof(CopyTextButtonVisibility));
+		RaisePropertyChanged(nameof(ImageToolbarVisibility));
+	}
+
+	private void CancelActiveLoad() {
+		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, null);
+		if (prev is not null) {
+			prev.Cancel();
+			prev.Dispose();
+		}
+	}
+
+	public void Dispose() {
+		CancelActiveLoad();
+	}
+}

@@ -1,0 +1,1196 @@
+using SimpleFileExplorer.Framework.FileSystem;
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
+
+namespace SimpleFileExplorer.Framework.Services;
+
+public enum FilePreviewKind : byte {
+	None = 0,
+	DirectoryOrDrive = 1,
+	PlainText = 2,
+	Markdown = 3,
+	TabularCsv = 4,
+	Image = 5,
+	PeAssembly = 6,
+	BinaryHex = 7,
+	Error = 8,
+}
+
+public enum MarkdownBlockKind : byte {
+	Heading1 = 0,
+	Heading2 = 1,
+	Heading3 = 2,
+	Paragraph = 3,
+	BulletItem = 4,
+	Quote = 5,
+	CodeBlock = 6,
+}
+
+public sealed record MarkdownPreviewBlock(
+	MarkdownBlockKind Kind,
+	string Text,
+	string? LanguageTag = null
+);
+
+public sealed record PreviewKeyValueItem(
+	string Key,
+	string Value
+);
+
+public sealed record TabularPreviewData(
+	IReadOnlyList<string> Headers,
+	IReadOnlyList<IReadOnlyList<string>> Rows,
+	int TotalParsedRows,
+	bool IsTruncated
+);
+
+public sealed record PeAssemblyPreviewData(
+	string ArchitectureSummary,
+	string SubsystemSummary,
+	bool IsManagedDotNet,
+	string? TargetFramework,
+	string? AssemblyFullName,
+	string? MetadataRuntimeVersion,
+	IReadOnlyList<PreviewKeyValueItem> Properties,
+	IReadOnlyList<string> ReferencedAssemblies
+);
+
+public sealed record ImagePreviewData(
+	BitmapSource Bitmap,
+	int NaturalWidth,
+	int NaturalHeight,
+	int BitsPerPixel,
+	string PixelFormatLabel
+);
+
+public sealed class FilePreviewSnapshot {
+	public required FilePreviewKind Kind { get; init; }
+
+	public required string FullPath { get; init; }
+
+	public required string FileName { get; init; }
+
+	public string SubtitleMeta { get; init; } = string.Empty;
+
+	public string EncodingLabel { get; init; } = string.Empty;
+
+	public string LineEndingLabel { get; init; } = string.Empty;
+
+	public bool IsTruncated { get; init; }
+
+	public string LineNumbersGutter { get; init; } = string.Empty;
+
+	public string RawTextContent { get; init; } = string.Empty;
+
+	public IReadOnlyList<MarkdownPreviewBlock> MarkdownBlocks { get; init; } = [];
+
+	public TabularPreviewData? TabularData { get; init; }
+
+	public ImagePreviewData? ImageData { get; init; }
+
+	public PeAssemblyPreviewData? PeData { get; init; }
+
+	public IReadOnlyList<PreviewKeyValueItem> SummaryItems { get; init; } = [];
+
+	public string? ErrorMessage { get; init; }
+}
+
+public interface IFilePreviewService {
+	Task<FilePreviewSnapshot> BuildPreviewAsync(
+		FileEntry entry,
+		CancellationToken cancellationToken = default
+	);
+}
+
+/// <summary>
+/// 零句柄滞留、全后台流式截取的文件内联预览服务：
+/// 所有文件一律以 <c>FileShare.ReadWrite | FileShare.Delete</c> 打开并在毫秒内读入内存立即释放句柄，绝不锁死正在预览的文件。
+/// </summary>
+public sealed class FilePreviewService : IFilePreviewService {
+	private const int MaxTextPreviewBytes = 65536;
+	private const int MaxTextPreviewLines = 500;
+	private const int MaxCsvPreviewRows = 80;
+	private const int MaxCsvColumns = 16;
+	private const long MaxImageFileBytes = 48L * 1024L * 1024L;
+	private const int BinaryHexPreviewBytes = 512;
+
+	private static readonly FrozenSet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ico", ".tif", ".tiff", ".wdp", ".jfif",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> PeExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".exe", ".dll", ".sys", ".ocx", ".winmd", ".scr",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> MarkdownExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".md", ".markdown", ".mdx",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> CsvExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".csv", ".tsv",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> KnownTextExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".txt", ".log", ".json", ".jsonc", ".jsonl", ".xml", ".xaml", ".config", ".csproj", ".props", ".targets",
+		".sln", ".slnx", ".editorconfig", ".gitignore", ".gitattributes", ".yml", ".yaml", ".toml", ".ini", ".cfg",
+		".inf", ".reg", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".sh", ".bash", ".cs", ".csx", ".fs", ".vb",
+		".cpp", ".c", ".cc", ".cxx", ".h", ".hpp", ".rs", ".go", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx",
+		".jsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".less", ".sql", ".graphql", ".proto",
+		".java", ".kt", ".kts", ".swift", ".dart", ".lua", ".php", ".rb", ".pl", ".r", ".iss", ".manifest",
+		".env", ".dockerfile", ".makefile", ".cmake", ".svg",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	public static FilePreviewService Instance { get; } = new();
+
+	static FilePreviewService() {
+		Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+	}
+
+	private FilePreviewService() {
+	}
+
+	public Task<FilePreviewSnapshot> BuildPreviewAsync(
+		FileEntry entry,
+		CancellationToken cancellationToken = default
+	) {
+		return Task.Run(() => BuildPreviewCore(entry, cancellationToken), cancellationToken);
+	}
+
+	private static FilePreviewSnapshot BuildPreviewCore(FileEntry entry, CancellationToken cancellationToken) {
+		cancellationToken.ThrowIfCancellationRequested();
+
+		if (entry.Kind is FileEntryKind.Directory or FileEntryKind.Drive) {
+			return BuildDirectoryOrDriveSummary(in entry);
+		}
+
+		if (string.IsNullOrWhiteSpace(entry.FullPath)) {
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.None,
+				FullPath = string.Empty,
+				FileName = entry.Name,
+			};
+		}
+
+		string normPath = ExplorerLocation.NormalizeLocalPath(entry.FullPath);
+		string extPath = Win32FileSystemNative.ToExtendedLengthPath(normPath);
+		if (!File.Exists(extPath)) {
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Error,
+				FullPath = normPath,
+				FileName = entry.Name,
+				ErrorMessage = "文件已不存在或无法访问",
+			};
+		}
+
+		string ext = entry.Extension ?? Path.GetExtension(entry.Name) ?? string.Empty;
+
+		try {
+			if (PeExtensions.Contains(ext)) {
+				FilePreviewSnapshot? peSnap = TryBuildPeAssemblyPreview(normPath, extPath, in entry, cancellationToken);
+				if (peSnap is not null) {
+					return peSnap;
+				}
+			}
+
+			if (ImageExtensions.Contains(ext)) {
+				return BuildImagePreview(normPath, extPath, in entry, cancellationToken);
+			}
+
+			return BuildTextOrBinaryPreview(normPath, extPath, ext, in entry, cancellationToken);
+		} catch (OperationCanceledException) {
+			throw;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Error,
+				FullPath = normPath,
+				FileName = entry.Name,
+				ErrorMessage = $"无法预览此文件：{ex.Message}",
+			};
+		}
+	}
+
+	private static FilePreviewSnapshot BuildDirectoryOrDriveSummary(in FileEntry entry) {
+		List<PreviewKeyValueItem> props = [];
+
+		if (entry.Kind == FileEntryKind.Drive) {
+			props.Add(new PreviewKeyValueItem("路径", entry.FullPath));
+			props.Add(new PreviewKeyValueItem("卷类型", entry.DriveFormat is { Length: > 0 } fmt ? fmt : entry.DriveKind.ToString()));
+			if (entry.SizeBytes > 0) {
+				props.Add(new PreviewKeyValueItem("总容量", FileFormatHelper.FormatSize(entry.SizeBytes)));
+				if (entry.DriveFreeBytes >= 0) {
+					props.Add(new PreviewKeyValueItem("可用空间", FileFormatHelper.FormatSize(entry.DriveFreeBytes)));
+				}
+			}
+		} else {
+			props.Add(new PreviewKeyValueItem("完整路径", entry.FullPath));
+			if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics metrics)) {
+				props.Add(new PreviewKeyValueItem("已计算大小", FileFormatHelper.FormatSize(metrics.TotalBytes)));
+				props.Add(new PreviewKeyValueItem("包含内容", $"{metrics.FileCount:N0} 个文件，{metrics.SubdirectoryCount:N0} 个子目录"));
+			}
+			if (entry.ModifiedTime.Year > 1970) {
+				props.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+			}
+			if (entry.CreatedTime.Year > 1970) {
+				props.Add(new PreviewKeyValueItem("创建时间", FileFormatHelper.FormatDateTime(entry.CreatedTime)));
+			}
+			props.Add(new PreviewKeyValueItem("属性", FormatFileAttributes(entry.Attributes)));
+		}
+
+		return new FilePreviewSnapshot {
+			Kind = FilePreviewKind.DirectoryOrDrive,
+			FullPath = entry.FullPath,
+			FileName = entry.Name,
+			SubtitleMeta = entry.Kind == FileEntryKind.Drive ? "磁盘卷" : "文件夹摘要",
+			SummaryItems = props,
+		};
+	}
+
+	private static FilePreviewSnapshot BuildImagePreview(
+		string normPath,
+		string extPath,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		byte[] bytes;
+		long totalLength;
+		using (FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+			totalLength = fs.Length;
+			if (totalLength <= 0) {
+				return new FilePreviewSnapshot {
+					Kind = FilePreviewKind.Error,
+					FullPath = normPath,
+					FileName = entry.Name,
+					ErrorMessage = "图像文件为空 (0 字节)",
+				};
+			}
+			if (totalLength > MaxImageFileBytes) {
+				return new FilePreviewSnapshot {
+					Kind = FilePreviewKind.Error,
+					FullPath = normPath,
+					FileName = entry.Name,
+					ErrorMessage = $"图像体积过大 ({FileFormatHelper.FormatSize(totalLength)})，已跳过内联解码",
+				};
+			}
+
+			bytes = new byte[(int)totalLength];
+			int offset = 0;
+			while (offset < bytes.Length) {
+				cancellationToken.ThrowIfCancellationRequested();
+				int read = fs.Read(bytes, offset, bytes.Length - offset);
+				if (read <= 0) {
+					break;
+				}
+				offset += read;
+			}
+		}
+
+		cancellationToken.ThrowIfCancellationRequested();
+
+		int naturalW;
+		int naturalH;
+		int bpp;
+		string formatLabel;
+		using (MemoryStream probeMs = new(bytes, writable: false)) {
+			BitmapDecoder decoder = BitmapDecoder.Create(probeMs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+			BitmapFrame frame = decoder.Frames[0];
+			naturalW = frame.PixelWidth;
+			naturalH = frame.PixelHeight;
+			bpp = frame.Format.BitsPerPixel;
+			formatLabel = $"{bpp}-bit {frame.Format}";
+		}
+
+		BitmapImage bmp = new();
+		using (MemoryStream decodeMs = new(bytes, writable: false)) {
+			bmp.BeginInit();
+			bmp.CacheOption = BitmapCacheOption.OnLoad;
+			bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+			if (naturalW > 1920) {
+				bmp.DecodePixelWidth = 1600;
+			}
+			bmp.StreamSource = decodeMs;
+			bmp.EndInit();
+			bmp.Freeze();
+		}
+
+		string sizeLabel = FileFormatHelper.FormatSize(totalLength);
+		return new FilePreviewSnapshot {
+			Kind = FilePreviewKind.Image,
+			FullPath = normPath,
+			FileName = entry.Name,
+			SubtitleMeta = $"{naturalW} × {naturalH}  ·  {bpp}-bit  ·  {sizeLabel}",
+			ImageData = new ImagePreviewData(
+				Bitmap: bmp,
+				NaturalWidth: naturalW,
+				NaturalHeight: naturalH,
+				BitsPerPixel: bpp,
+				PixelFormatLabel: formatLabel
+			),
+		};
+	}
+
+	private static FilePreviewSnapshot? TryBuildPeAssemblyPreview(
+		string normPath,
+		string extPath,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		long fileLength;
+		string archSummary;
+		string subsysSummary;
+		bool isManaged = false;
+		string? targetFramework = null;
+		string? asmFullName = null;
+		string? metadataVersion = null;
+		List<string> referencedAssemblies = [];
+
+		using (FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+			fileLength = fs.Length;
+			if (fileLength < 64) {
+				return null;
+			}
+
+			int b0 = fs.ReadByte();
+			int b1 = fs.ReadByte();
+			if (b0 != 'M' || b1 != 'Z') {
+				return null;
+			}
+			fs.Position = 0;
+
+			using PEReader peReader = new(fs, PEStreamOptions.LeaveOpen);
+			PEHeaders headers = peReader.PEHeaders;
+			Machine machine = headers.CoffHeader.Machine;
+			CorHeader? corHeader = headers.CorHeader;
+
+			isManaged = corHeader is not null && peReader.HasMetadata;
+			archSummary = FormatPeArchitecture(machine, corHeader);
+			subsysSummary = headers.PEHeader is { } peHdr
+				? FormatSubsystem(peHdr.Subsystem)
+				: "COFF 对象 / 库";
+
+			cancellationToken.ThrowIfCancellationRequested();
+
+			if (isManaged) {
+				MetadataReader mr = peReader.GetMetadataReader();
+				metadataVersion = mr.MetadataVersion;
+
+				if (mr.IsAssembly) {
+					AssemblyDefinition asmDef = mr.GetAssemblyDefinition();
+					AssemblyName asmName = asmDef.GetAssemblyName();
+					asmFullName = $"{asmName.Name}  (v{asmName.Version})";
+				}
+
+				targetFramework = TryReadTargetFrameworkAttribute(mr);
+
+				foreach (AssemblyReferenceHandle refHandle in mr.AssemblyReferences) {
+					AssemblyReference asmRef = mr.GetAssemblyReference(refHandle);
+					string refName = mr.GetString(asmRef.Name);
+					referencedAssemblies.Add($"{refName} ({asmRef.Version})");
+				}
+				referencedAssemblies.Sort(StringComparer.OrdinalIgnoreCase);
+			}
+		}
+
+		List<PreviewKeyValueItem> props = [
+			new PreviewKeyValueItem("目标架构", archSummary),
+			new PreviewKeyValueItem("运行时类型", isManaged ? ".NET 托管程序集 (Managed)" : "原生二进制 (Native PE)"),
+			new PreviewKeyValueItem("子系统", subsysSummary),
+		];
+
+		if (!string.IsNullOrEmpty(targetFramework)) {
+			props.Add(new PreviewKeyValueItem("TargetFramework", FormatFriendlyTargetFramework(targetFramework)));
+		}
+		if (!string.IsNullOrEmpty(asmFullName)) {
+			props.Add(new PreviewKeyValueItem("程序集标识", asmFullName));
+		}
+		if (!string.IsNullOrEmpty(metadataVersion)) {
+			props.Add(new PreviewKeyValueItem("CLR 元数据", metadataVersion));
+		}
+
+		try {
+			FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(normPath);
+			AddIfNonEmpty(props, "产品名称", fvi.ProductName);
+			AddIfNonEmpty(props, "文件说明", fvi.FileDescription);
+			AddIfNonEmpty(props, "文件版本", fvi.FileVersion);
+			AddIfNonEmpty(props, "产品版本", fvi.ProductVersion);
+			AddIfNonEmpty(props, "公司 / 作者", fvi.CompanyName);
+			AddIfNonEmpty(props, "版权信息", fvi.LegalCopyright);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
+		props.Add(new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(fileLength)));
+		if (entry.ModifiedTime.Year > 1970) {
+			props.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+		}
+
+		string shortMeta = !string.IsNullOrEmpty(targetFramework)
+			? $"{archSummary}  ·  {FormatFriendlyTargetFramework(targetFramework)}"
+			: $"{archSummary}  ·  {subsysSummary}";
+
+		return new FilePreviewSnapshot {
+			Kind = FilePreviewKind.PeAssembly,
+			FullPath = normPath,
+			FileName = entry.Name,
+			SubtitleMeta = shortMeta,
+			PeData = new PeAssemblyPreviewData(
+				ArchitectureSummary: archSummary,
+				SubsystemSummary: subsysSummary,
+				IsManagedDotNet: isManaged,
+				TargetFramework: targetFramework,
+				AssemblyFullName: asmFullName,
+				MetadataRuntimeVersion: metadataVersion,
+				Properties: props,
+				ReferencedAssemblies: referencedAssemblies
+			),
+		};
+	}
+
+	private static string FormatPeArchitecture(Machine machine, CorHeader? corHeader) {
+		if (corHeader is not null) {
+			CorFlags flags = corHeader.Flags;
+			bool ilOnly = (flags & CorFlags.ILOnly) != 0;
+			bool req32 = (flags & CorFlags.Requires32Bit) != 0;
+			bool pref32 = (flags & CorFlags.Prefers32Bit) != 0;
+
+			if (machine == Machine.Amd64) {
+				return ilOnly ? ".NET x64" : ".NET x64 (ReadyToRun / Mixed)";
+			}
+			if (machine == Machine.Arm64) {
+				return ilOnly ? ".NET ARM64" : ".NET ARM64 (ReadyToRun / Mixed)";
+			}
+			if (machine == Machine.I386) {
+				if (req32) {
+					return pref32 ? ".NET AnyCPU (首选 32 位)" : ".NET x86 (32-bit)";
+				}
+				return ilOnly ? ".NET AnyCPU" : ".NET Mixed (x86/IL)";
+			}
+		}
+
+		return machine switch {
+			Machine.Amd64 => "x64 (AMD64)",
+			Machine.Arm64 => "ARM64",
+			Machine.I386 => "x86 (32-bit)",
+			Machine.ArmThumb2 or Machine.Arm => "ARM32",
+			_ => machine.ToString(),
+		};
+	}
+
+	private static string FormatSubsystem(Subsystem subsys) {
+		return subsys switch {
+			Subsystem.WindowsGui => "Windows 图形界面 (GUI)",
+			Subsystem.WindowsCui => "Windows 控制台 (Console)",
+			Subsystem.Native or Subsystem.NativeWindows => "Windows 内核驱动 (Native)",
+			Subsystem.EfiApplication => "UEFI 应用程序",
+			_ => subsys.ToString(),
+		};
+	}
+
+	private static string? TryReadTargetFrameworkAttribute(MetadataReader mr) {
+		foreach (CustomAttributeHandle caHandle in mr.CustomAttributes) {
+			CustomAttribute ca = mr.GetCustomAttribute(caHandle);
+			if (!IsTargetFrameworkAttributeConstructor(mr, ca.Constructor)) {
+				continue;
+			}
+
+			BlobReader blob = mr.GetBlobReader(ca.Value);
+			if (blob.Length < 4 || blob.ReadUInt16() != 0x0001) {
+				continue;
+			}
+
+			string? frameworkName = blob.ReadSerializedString();
+			if (!string.IsNullOrWhiteSpace(frameworkName)) {
+				return frameworkName;
+			}
+		}
+		return null;
+	}
+
+	private static bool IsTargetFrameworkAttributeConstructor(MetadataReader mr, EntityHandle ctorHandle) {
+		if (ctorHandle.Kind == HandleKind.MemberReference) {
+			MemberReference memberRef = mr.GetMemberReference((MemberReferenceHandle)ctorHandle);
+			if (memberRef.Parent.Kind == HandleKind.TypeReference) {
+				TypeReference typeRef = mr.GetTypeReference((TypeReferenceHandle)memberRef.Parent);
+				return mr.StringComparer.Equals(typeRef.Name, "TargetFrameworkAttribute")
+					&& mr.StringComparer.Equals(typeRef.Namespace, "System.Runtime.Versioning");
+			}
+		}
+		return false;
+	}
+
+	private static string FormatFriendlyTargetFramework(string rawFramework) {
+		// ".NETCoreApp,Version=v10.0" -> ".NET 10.0"
+		const string netCorePrefix = ".NETCoreApp,Version=v";
+		if (rawFramework.StartsWith(netCorePrefix, StringComparison.OrdinalIgnoreCase)) {
+			string ver = rawFramework[netCorePrefix.Length..];
+			if (double.TryParse(ver, NumberStyles.Float, CultureInfo.InvariantCulture, out double major) && major >= 5.0) {
+				return $".NET {ver}";
+			}
+			return $".NET Core {ver}";
+		}
+
+		const string netFwPrefix = ".NETFramework,Version=v";
+		if (rawFramework.StartsWith(netFwPrefix, StringComparison.OrdinalIgnoreCase)) {
+			return $".NET Framework {rawFramework[netFwPrefix.Length..]}";
+		}
+
+		const string netStdPrefix = ".NETStandard,Version=v";
+		if (rawFramework.StartsWith(netStdPrefix, StringComparison.OrdinalIgnoreCase)) {
+			return $".NET Standard {rawFramework[netStdPrefix.Length..]}";
+		}
+
+		return rawFramework;
+	}
+
+	private static void AddIfNonEmpty(List<PreviewKeyValueItem> target, string key, string? value) {
+		if (!string.IsNullOrWhiteSpace(value)) {
+			target.Add(new PreviewKeyValueItem(key, value.Trim()));
+		}
+	}
+
+	private static FilePreviewSnapshot BuildTextOrBinaryPreview(
+		string normPath,
+		string extPath,
+		string ext,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		byte[] buffer;
+		long totalFileBytes;
+		bool truncatedByBytes;
+
+		using (FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+			totalFileBytes = fs.Length;
+			if (totalFileBytes == 0) {
+				return new FilePreviewSnapshot {
+					Kind = FilePreviewKind.PlainText,
+					FullPath = normPath,
+					FileName = entry.Name,
+					EncodingLabel = "UTF-8",
+					LineEndingLabel = "空文件",
+					SubtitleMeta = "0 字节空文件",
+					LineNumbersGutter = "1",
+					RawTextContent = string.Empty,
+				};
+			}
+
+			int toRead = (int)Math.Min(totalFileBytes, MaxTextPreviewBytes);
+			truncatedByBytes = totalFileBytes > toRead;
+			buffer = new byte[toRead];
+			int offset = 0;
+			while (offset < toRead) {
+				cancellationToken.ThrowIfCancellationRequested();
+				int n = fs.Read(buffer, offset, toRead - offset);
+				if (n <= 0) {
+					break;
+				}
+				offset += n;
+			}
+			if (offset < buffer.Length) {
+				Array.Resize(ref buffer, offset);
+			}
+		}
+
+		cancellationToken.ThrowIfCancellationRequested();
+
+		bool forceTextHint = KnownTextExtensions.Contains(ext) || MarkdownExtensions.Contains(ext) || CsvExtensions.Contains(ext);
+		if (!TrySniffAndDecodeText(buffer, truncatedByBytes, forceTextHint, out string decodedText, out string encodingLabel)) {
+			return BuildBinaryHexPreview(normPath, in entry, buffer, totalFileBytes);
+		}
+
+		string lineEndingLabel = SniffLineEndingStyle(decodedText);
+		BuildBoundedLinesAndGutter(decodedText, out string clampedText, out string gutterText, out int shownLineCount, out bool truncatedByLines);
+		bool isTruncated = truncatedByBytes || truncatedByLines;
+
+		string meta = $"{encodingLabel}  ·  {lineEndingLabel}  ·  {FileFormatHelper.FormatSize(totalFileBytes)}";
+		if (isTruncated) {
+			meta += $"（前 {shownLineCount} 行速览）";
+		}
+
+		if (CsvExtensions.Contains(ext)) {
+			char delimiter = ext.Equals(".tsv", StringComparison.OrdinalIgnoreCase)
+				? '\t'
+				: SniffCsvDelimiter(decodedText);
+			TabularPreviewData table = ParseDelimitedTable(decodedText, delimiter, isTruncated);
+			if (table.Headers.Count >= 2 && table.Rows.Count > 0) {
+				return new FilePreviewSnapshot {
+					Kind = FilePreviewKind.TabularCsv,
+					FullPath = normPath,
+					FileName = entry.Name,
+					SubtitleMeta = meta,
+					EncodingLabel = encodingLabel,
+					LineEndingLabel = lineEndingLabel,
+					IsTruncated = isTruncated,
+					LineNumbersGutter = gutterText,
+					RawTextContent = clampedText,
+					TabularData = table,
+				};
+			}
+		}
+
+		if (MarkdownExtensions.Contains(ext)) {
+			IReadOnlyList<MarkdownPreviewBlock> blocks = ParseMarkdownBlocks(clampedText);
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Markdown,
+				FullPath = normPath,
+				FileName = entry.Name,
+				SubtitleMeta = meta,
+				EncodingLabel = encodingLabel,
+				LineEndingLabel = lineEndingLabel,
+				IsTruncated = isTruncated,
+				LineNumbersGutter = gutterText,
+				RawTextContent = clampedText,
+				MarkdownBlocks = blocks,
+			};
+		}
+
+		return new FilePreviewSnapshot {
+			Kind = FilePreviewKind.PlainText,
+			FullPath = normPath,
+			FileName = entry.Name,
+			SubtitleMeta = meta,
+			EncodingLabel = encodingLabel,
+			LineEndingLabel = lineEndingLabel,
+			IsTruncated = isTruncated,
+			LineNumbersGutter = gutterText,
+			RawTextContent = clampedText,
+		};
+	}
+
+	internal static bool TrySniffAndDecodeText(
+		byte[] bytes,
+		bool isTruncatedSlice,
+		bool forceTextIfNoNullBytes,
+		out string decoded,
+		out string encodingLabel
+	) {
+		decoded = string.Empty;
+		encodingLabel = string.Empty;
+
+		if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
+			int validLen = isTruncatedSlice ? TrimIncompleteUtf8Tail(bytes, 3, bytes.Length - 3) : (bytes.Length - 3);
+			decoded = Encoding.UTF8.GetString(bytes, 3, validLen);
+			encodingLabel = "UTF-8 BOM";
+			return true;
+		}
+
+		if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00) {
+			int evenLen = ((bytes.Length - 4) / 4) * 4;
+			decoded = Encoding.UTF32.GetString(bytes, 4, evenLen);
+			encodingLabel = "UTF-32 LE";
+			return true;
+		}
+
+		if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+			int evenLen = ((bytes.Length - 2) / 2) * 2;
+			decoded = Encoding.Unicode.GetString(bytes, 2, evenLen);
+			encodingLabel = "UTF-16 LE";
+			return true;
+		}
+
+		if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+			int evenLen = ((bytes.Length - 2) / 2) * 2;
+			decoded = Encoding.BigEndianUnicode.GetString(bytes, 2, evenLen);
+			encodingLabel = "UTF-16 BE";
+			return true;
+		}
+
+		// 检查前 8 KB 空字节分布，区分无 BOM UTF-16 与纯二进制文件
+		int sampleLen = Math.Min(bytes.Length, 8192);
+		int evenNulls = 0;
+		int oddNulls = 0;
+		for (int i = 0; i < sampleLen; i++) {
+			if (bytes[i] == 0) {
+				if ((i & 1) == 0) {
+					evenNulls++;
+				} else {
+					oddNulls++;
+				}
+			}
+		}
+
+		if (oddNulls > sampleLen / 5 && evenNulls == 0) {
+			int evenLen = (bytes.Length / 2) * 2;
+			decoded = Encoding.Unicode.GetString(bytes, 0, evenLen);
+			encodingLabel = "UTF-16 LE (无 BOM)";
+			return true;
+		}
+		if (evenNulls > sampleLen / 5 && oddNulls == 0) {
+			int evenLen = (bytes.Length / 2) * 2;
+			decoded = Encoding.BigEndianUnicode.GetString(bytes, 0, evenLen);
+			encodingLabel = "UTF-16 BE (无 BOM)";
+			return true;
+		}
+
+		if (evenNulls + oddNulls > 0) {
+			return false;
+		}
+
+		// 严格校验无 BOM UTF-8（若因 64 KB 截断切在多字节码点中间，先裁剪末尾残缺字节）
+		int utf8ValidLen = isTruncatedSlice ? TrimIncompleteUtf8Tail(bytes, 0, bytes.Length) : bytes.Length;
+		try {
+			UTF8Encoding strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+			decoded = strictUtf8.GetString(bytes, 0, utf8ValidLen);
+			if (!HasExcessiveControlChars(decoded) || forceTextIfNoNullBytes) {
+				encodingLabel = "UTF-8";
+				return true;
+			}
+		} catch (DecoderFallbackException) {
+		}
+
+		// 回退至 GB18030（兼容 GBK / GB2312 中文无 BOM 源码、CSV 与旧日志）
+		try {
+			Encoding gb18030 = Encoding.GetEncoding("GB18030");
+			int gbLen = isTruncatedSlice && bytes.Length > 1 && bytes[^1] >= 0x81 ? bytes.Length - 1 : bytes.Length;
+			string gbCandidate = gb18030.GetString(bytes, 0, gbLen);
+			if (!HasExcessiveControlChars(gbCandidate) || forceTextIfNoNullBytes) {
+				decoded = gbCandidate;
+				encodingLabel = "GB18030";
+				return true;
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
+		return false;
+	}
+
+	private static int TrimIncompleteUtf8Tail(byte[] bytes, int startOffset, int count) {
+		if (count <= 0) {
+			return 0;
+		}
+
+		int end = startOffset + count;
+		int idx = end - 1;
+		int continuationBytes = 0;
+		while (idx >= startOffset && continuationBytes < 3 && (bytes[idx] & 0xC0) == 0x80) {
+			continuationBytes++;
+			idx--;
+		}
+
+		if (idx < startOffset) {
+			return count;
+		}
+
+		byte lead = bytes[idx];
+		int expectedSeqLen;
+		if ((lead & 0x80) == 0x00) {
+			expectedSeqLen = 1;
+		} else if ((lead & 0xE0) == 0xC0) {
+			expectedSeqLen = 2;
+		} else if ((lead & 0xF0) == 0xE0) {
+			expectedSeqLen = 3;
+		} else if ((lead & 0xF8) == 0xF0) {
+			expectedSeqLen = 4;
+		} else {
+			return count;
+		}
+
+		int actualSeqLen = continuationBytes + 1;
+		if (actualSeqLen < expectedSeqLen) {
+			return idx - startOffset;
+		}
+		return count;
+	}
+
+	private static bool HasExcessiveControlChars(string sample) {
+		int checkLen = Math.Min(sample.Length, 4096);
+		if (checkLen == 0) {
+			return false;
+		}
+
+		int weirdCtrl = 0;
+		for (int i = 0; i < checkLen; i++) {
+			char c = sample[i];
+			if (c < 32 && c is not ('\r' or '\n' or '\t' or '\f' or '\b')) {
+				weirdCtrl++;
+			}
+		}
+		return (weirdCtrl * 20) > checkLen;
+	}
+
+	internal static string SniffLineEndingStyle(string text) {
+		int crlf = 0;
+		int loneLf = 0;
+		int loneCr = 0;
+
+		for (int i = 0; i < text.Length; i++) {
+			char c = text[i];
+			if (c == '\r') {
+				if (i + 1 < text.Length && text[i + 1] == '\n') {
+					crlf++;
+					i++;
+				} else {
+					loneCr++;
+				}
+			} else if (c == '\n') {
+				loneLf++;
+			}
+		}
+
+		if (crlf > 0 && loneLf == 0 && loneCr == 0) {
+			return "CRLF";
+		}
+		if (loneLf > 0 && crlf == 0 && loneCr == 0) {
+			return "LF";
+		}
+		if (loneCr > 0 && crlf == 0 && loneLf == 0) {
+			return "CR";
+		}
+		if (crlf == 0 && loneLf == 0 && loneCr == 0) {
+			return "单行";
+		}
+		return "混合行尾";
+	}
+
+	private static void BuildBoundedLinesAndGutter(
+		string rawText,
+		out string boundedContent,
+		out string gutterNumbers,
+		out int lineCount,
+		out bool truncatedByLines
+	) {
+		StringBuilder textBuilder = new(Math.Min(rawText.Length, 32768));
+		StringBuilder gutterBuilder = new(2048);
+
+		using StringReader reader = new(rawText);
+		lineCount = 0;
+		truncatedByLines = false;
+
+		string? line;
+		while ((line = reader.ReadLine()) is not null) {
+			if (lineCount >= MaxTextPreviewLines) {
+				truncatedByLines = true;
+				break;
+			}
+			lineCount++;
+			if (lineCount > 1) {
+				_ = textBuilder.AppendLine();
+				_ = gutterBuilder.AppendLine();
+			}
+			// 展开 Tab 为 4 空格，保证等宽代码预览缩进与行号基线严格对齐
+			_ = textBuilder.Append(line.Replace("\t", "    ", StringComparison.Ordinal));
+			_ = gutterBuilder.Append(lineCount.ToString(CultureInfo.InvariantCulture));
+		}
+
+		if (lineCount == 0) {
+			lineCount = 1;
+			_ = gutterBuilder.Append('1');
+		}
+
+		boundedContent = textBuilder.ToString();
+		gutterNumbers = gutterBuilder.ToString();
+	}
+
+	private static char SniffCsvDelimiter(string text) {
+		int firstBreak = text.IndexOfAny(['\r', '\n']);
+		ReadOnlySpan<char> firstLine = firstBreak >= 0 ? text.AsSpan(0, firstBreak) : text.AsSpan();
+		int commas = 0;
+		int semicolons = 0;
+		int tabs = 0;
+		bool inQuotes = false;
+
+		for (int i = 0; i < firstLine.Length; i++) {
+			char c = firstLine[i];
+			if (c == '"') {
+				inQuotes = !inQuotes;
+			} else if (!inQuotes) {
+				if (c == ',') {
+					commas++;
+				} else if (c == ';') {
+					semicolons++;
+				} else if (c == '\t') {
+					tabs++;
+				}
+			}
+		}
+
+		if (tabs > commas && tabs >= semicolons) {
+			return '\t';
+		}
+		if (semicolons > commas) {
+			return ';';
+		}
+		return ',';
+	}
+
+	internal static TabularPreviewData ParseDelimitedTable(string text, char delimiter, bool outerTruncated) {
+		List<List<string>> rawRows = [];
+		List<string> currentRow = [];
+		StringBuilder cell = new();
+		bool inQuotes = false;
+		bool hitRowLimit = false;
+
+		for (int i = 0; i < text.Length; i++) {
+			char c = text[i];
+			if (inQuotes) {
+				if (c == '"') {
+					if (i + 1 < text.Length && text[i + 1] == '"') {
+						_ = cell.Append('"');
+						i++;
+					} else {
+						inQuotes = false;
+					}
+				} else {
+					_ = cell.Append(c);
+				}
+			} else {
+				if (c == '"' && cell.Length == 0) {
+					inQuotes = true;
+				} else if (c == delimiter) {
+					if (currentRow.Count < MaxCsvColumns) {
+						currentRow.Add(cell.ToString());
+					}
+					_ = cell.Clear();
+				} else if (c is '\r' or '\n') {
+					if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') {
+						i++;
+					}
+					if (currentRow.Count < MaxCsvColumns) {
+						currentRow.Add(cell.ToString());
+					}
+					_ = cell.Clear();
+
+					if (currentRow.Count > 1 || (currentRow.Count == 1 && currentRow[0].Length > 0)) {
+						rawRows.Add(currentRow);
+						currentRow = [];
+						if (rawRows.Count > MaxCsvPreviewRows) {
+							hitRowLimit = true;
+							break;
+						}
+					} else {
+						currentRow.Clear();
+					}
+				} else {
+					_ = cell.Append(c);
+				}
+			}
+		}
+
+		if (!hitRowLimit && (cell.Length > 0 || currentRow.Count > 0)) {
+			if (currentRow.Count < MaxCsvColumns) {
+				currentRow.Add(cell.ToString());
+			}
+			if (currentRow.Count > 1 || (currentRow.Count == 1 && currentRow[0].Length > 0)) {
+				rawRows.Add(currentRow);
+			}
+		}
+
+		if (rawRows.Count == 0) {
+			return new TabularPreviewData([], [], 0, outerTruncated);
+		}
+
+		int colCount = 0;
+		for (int r = 0; r < rawRows.Count; r++) {
+			if (rawRows[r].Count > colCount) {
+				colCount = rawRows[r].Count;
+			}
+		}
+		colCount = Math.Min(colCount, MaxCsvColumns);
+
+		List<string> headers = new(colCount);
+		List<string> firstRow = rawRows[0];
+		for (int c = 0; c < colCount; c++) {
+			string h = c < firstRow.Count && !string.IsNullOrWhiteSpace(firstRow[c])
+				? firstRow[c].Trim()
+				: $"列 {c + 1}";
+			headers.Add(h);
+		}
+
+		List<IReadOnlyList<string>> bodyRows = new(Math.Max(0, rawRows.Count - 1));
+		for (int r = 1; r < rawRows.Count; r++) {
+			List<string> src = rawRows[r];
+			string[] padded = new string[colCount];
+			for (int c = 0; c < colCount; c++) {
+				padded[c] = c < src.Count ? src[c].Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal) : string.Empty;
+			}
+			bodyRows.Add(padded);
+		}
+
+		return new TabularPreviewData(headers, bodyRows, bodyRows.Count, outerTruncated || hitRowLimit);
+	}
+
+	internal static IReadOnlyList<MarkdownPreviewBlock> ParseMarkdownBlocks(string markdownText) {
+		List<MarkdownPreviewBlock> blocks = [];
+		using StringReader reader = new(markdownText);
+
+		bool inFence = false;
+		string? fenceLang = null;
+		StringBuilder codeBuilder = new();
+		StringBuilder paragraphBuilder = new();
+
+		void FlushParagraph() {
+			if (paragraphBuilder.Length > 0) {
+				blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.Paragraph, StripInlineMarkdownNoise(paragraphBuilder.ToString())));
+				_ = paragraphBuilder.Clear();
+			}
+		}
+
+		string? line;
+		while ((line = reader.ReadLine()) is not null) {
+			string trimmed = line.TrimStart();
+			if (trimmed.StartsWith("```", StringComparison.Ordinal)) {
+				FlushParagraph();
+				if (!inFence) {
+					inFence = true;
+					fenceLang = trimmed[3..].Trim();
+					_ = codeBuilder.Clear();
+				} else {
+					blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.CodeBlock, codeBuilder.ToString().TrimEnd('\r', '\n'), fenceLang));
+					inFence = false;
+					fenceLang = null;
+					_ = codeBuilder.Clear();
+				}
+				continue;
+			}
+
+			if (inFence) {
+				if (codeBuilder.Length > 0) {
+					_ = codeBuilder.AppendLine();
+				}
+				_ = codeBuilder.Append(line.Replace("\t", "    ", StringComparison.Ordinal));
+				continue;
+			}
+
+			if (string.IsNullOrWhiteSpace(trimmed)) {
+				FlushParagraph();
+				continue;
+			}
+
+			if (trimmed.StartsWith("# ", StringComparison.Ordinal)) {
+				FlushParagraph();
+				blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.Heading1, StripInlineMarkdownNoise(trimmed[2..].Trim())));
+				continue;
+			}
+			if (trimmed.StartsWith("## ", StringComparison.Ordinal)) {
+				FlushParagraph();
+				blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.Heading2, StripInlineMarkdownNoise(trimmed[3..].Trim())));
+				continue;
+			}
+			if (trimmed.StartsWith("### ", StringComparison.Ordinal) || trimmed.StartsWith("#### ", StringComparison.Ordinal)) {
+				FlushParagraph();
+				int hashEnd = trimmed.IndexOf(' ');
+				string headingBody = hashEnd > 0 ? trimmed[(hashEnd + 1)..].Trim() : trimmed.TrimStart('#').Trim();
+				blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.Heading3, StripInlineMarkdownNoise(headingBody)));
+				continue;
+			}
+			if (trimmed.StartsWith("> ", StringComparison.Ordinal) || trimmed == ">") {
+				FlushParagraph();
+				string quoteText = trimmed.Length > 2 ? trimmed[2..].Trim() : string.Empty;
+				if (quoteText.Length > 0) {
+					blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.Quote, StripInlineMarkdownNoise(quoteText)));
+				}
+				continue;
+			}
+			if (trimmed.StartsWith("- ", StringComparison.Ordinal)
+				|| trimmed.StartsWith("* ", StringComparison.Ordinal)
+				|| trimmed.StartsWith("+ ", StringComparison.Ordinal)) {
+				FlushParagraph();
+				blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.BulletItem, "•  " + StripInlineMarkdownNoise(trimmed[2..].Trim())));
+				continue;
+			}
+
+			if (paragraphBuilder.Length > 0) {
+				_ = paragraphBuilder.Append(' ');
+			}
+			_ = paragraphBuilder.Append(trimmed);
+		}
+
+		if (inFence && codeBuilder.Length > 0) {
+			blocks.Add(new MarkdownPreviewBlock(MarkdownBlockKind.CodeBlock, codeBuilder.ToString().TrimEnd('\r', '\n'), fenceLang));
+		}
+		FlushParagraph();
+		return blocks;
+	}
+
+	private static string StripInlineMarkdownNoise(string raw) {
+		if (string.IsNullOrEmpty(raw)) {
+			return string.Empty;
+		}
+		return raw
+			.Replace("**", string.Empty, StringComparison.Ordinal)
+			.Replace("__", string.Empty, StringComparison.Ordinal)
+			.Replace("`", string.Empty, StringComparison.Ordinal);
+	}
+
+	private static FilePreviewSnapshot BuildBinaryHexPreview(
+		string normPath,
+		in FileEntry entry,
+		byte[] buffer,
+		long totalBytes
+	) {
+		int len = Math.Min(buffer.Length, BinaryHexPreviewBytes);
+		StringBuilder hexSb = new(len * 4);
+		StringBuilder gutterSb = new(256);
+
+		for (int offset = 0; offset < len; offset += 16) {
+			if (offset > 0) {
+				_ = hexSb.AppendLine();
+				_ = gutterSb.AppendLine();
+			}
+			_ = gutterSb.Append(offset.ToString("X4", CultureInfo.InvariantCulture));
+
+			int rowCount = Math.Min(16, len - offset);
+			for (int b = 0; b < 16; b++) {
+				if (b < rowCount) {
+					_ = hexSb.Append(buffer[offset + b].ToString("X2", CultureInfo.InvariantCulture)).Append(' ');
+				} else {
+					_ = hexSb.Append("   ");
+				}
+				if (b == 7) {
+					_ = hexSb.Append(' ');
+				}
+			}
+
+			_ = hexSb.Append(" |");
+			for (int b = 0; b < rowCount; b++) {
+				byte val = buffer[offset + b];
+				_ = hexSb.Append(val is >= 32 and <= 126 ? (char)val : '.');
+			}
+			_ = hexSb.Append('|');
+		}
+
+		return new FilePreviewSnapshot {
+			Kind = FilePreviewKind.BinaryHex,
+			FullPath = normPath,
+			FileName = entry.Name,
+			SubtitleMeta = $"二进制文件  ·  {FileFormatHelper.FormatSize(totalBytes)}（前 {len} 字节十六进制速览）",
+			LineNumbersGutter = gutterSb.ToString(),
+			RawTextContent = hexSb.ToString(),
+		};
+	}
+
+	private static string FormatFileAttributes(FileAttributes attrs) {
+		List<string> flags = [];
+		if ((attrs & FileAttributes.ReadOnly) != 0) {
+			flags.Add("只读");
+		}
+		if ((attrs & FileAttributes.Hidden) != 0) {
+			flags.Add("隐藏");
+		}
+		if ((attrs & FileAttributes.System) != 0) {
+			flags.Add("系统");
+		}
+		if ((attrs & FileAttributes.ReparsePoint) != 0) {
+			flags.Add("符号链接 / Junction");
+		}
+		if ((attrs & FileAttributes.Compressed) != 0) {
+			flags.Add("NTFS 压缩");
+		}
+		if ((attrs & FileAttributes.Encrypted) != 0) {
+			flags.Add("EFS 加密");
+		}
+		return flags.Count > 0 ? string.Join(" · ", flags) : "常规";
+	}
+}

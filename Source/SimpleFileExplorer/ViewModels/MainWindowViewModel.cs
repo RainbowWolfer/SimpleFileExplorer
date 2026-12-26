@@ -52,6 +52,31 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
 
+	public FilePreviewPaneViewModel PreviewPane { get; } = new();
+
+	public event Action<bool>? PreviewPaneOpenStateChanged;
+
+	public bool IsPreviewPaneOpen {
+		get => PreviewPane.IsOpen;
+		set {
+			if (PreviewPane.IsOpen != value) {
+				PreviewPane.IsOpen = value;
+				RaisePropertyChanged(nameof(IsPreviewPaneOpen));
+				RaisePropertyChanged(nameof(PreviewToggleTooltip));
+				PreviewPaneOpenStateChanged?.Invoke(value);
+				SaveTabsAndColumnsToSession();
+			}
+		}
+	}
+
+	public string PreviewToggleTooltip => IsPreviewPaneOpen
+		? "关闭右侧预览面板 (F3 / Alt+P)"
+		: "开启右侧预览面板 (F3 / Alt+P)";
+
+	public IDelegateCommand TogglePreviewPaneCommand => field ??= new DelegateCommand(() => {
+		IsPreviewPaneOpen = !IsPreviewPaneOpen;
+	});
+
 	public ObservableCollection<ExplorerTabViewModel> Tabs { get; } = [];
 
 	public ExplorerTabViewModel? ActiveTab => activeTab;
@@ -278,6 +303,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		ColumnLayout.ApplySnapshots(session.DirectoryColumns, session.ThisPcColumns, session.SearchResultColumns);
 		ColumnLayout.LayoutChanged += OnColumnLayoutChanged;
+		PreviewPane.AttachCloseHandler(() => IsPreviewPaneOpen = false);
+		if (autoPersistSession && session.IsPreviewPaneOpen) {
+			PreviewPane.IsOpen = true;
+		}
 
 		CurrentEntries = [];
 		ActiveSelectionModel = fallbackSelectionModel;
@@ -371,6 +400,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		directoryWatcher.Dispose();
 		TreeController.Dispose();
+		PreviewPane.Dispose();
 		ColumnLayout.LayoutChanged -= OnColumnLayoutChanged;
 		DetachActiveTabSubscriptions(activeTab);
 		foreach (ExplorerTabViewModel tab in Tabs) {
@@ -1145,6 +1175,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		session.ActiveTabIndex = activeIdx;
+		session.IsPreviewPaneOpen = PreviewPane.IsOpen;
 		(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
 		session.DirectoryColumns = dirCols;
 		session.ThisPcColumns = pcCols;
@@ -1152,7 +1183,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerSessionService.Instance.SaveSettings();
 	}
 
-	public void SaveFullWindowSession(double left, double top, double width, double height, bool isMaximized, double sidebarWidth) {
+	public void SaveFullWindowSession(
+		double left,
+		double top,
+		double width,
+		double height,
+		bool isMaximized,
+		double sidebarWidth,
+		double previewPaneWidth = 0
+	) {
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
 		if (width >= 400 && height >= 300) {
 			session.WindowWidth = Math.Round(width);
@@ -1165,6 +1204,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		session.IsMaximized = isMaximized;
 		if (sidebarWidth >= 140 && sidebarWidth <= 600) {
 			session.SidebarWidth = Math.Round(sidebarWidth);
+		}
+		if (previewPaneWidth >= 220 && previewPaneWidth <= 760) {
+			session.PreviewPaneWidth = Math.Round(previewPaneWidth);
 		}
 		SaveTabsAndColumnsToSession(force: true);
 	}
@@ -1186,6 +1228,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void UpdateSelectionSummary() {
+		SyncFocusedEntryToPreviewPane();
+
 		if (activeTab is null || activeTab.SelectionModel.SelectedCount == 0) {
 			SelectionSummaryText = string.Empty;
 			return;
@@ -1215,6 +1259,22 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		} else {
 			SelectionSummaryText = $"已选择 {stats.SelectedDirectoryCount} 个文件夹";
 		}
+	}
+
+	private void SyncFocusedEntryToPreviewPane() {
+		if (activeTab is null || activeTab.SelectionModel.SelectedCount == 0 || activeTab.Entries.Length == 0) {
+			PreviewPane.UpdateTargetEntry(null);
+			return;
+		}
+
+		int focused = activeTab.SelectionModel.FocusedIndex;
+		if ((uint)focused < (uint)activeTab.Entries.Length && activeTab.SelectionModel.IsSelected(focused)) {
+			PreviewPane.UpdateTargetEntry(activeTab.Entries[focused]);
+			return;
+		}
+
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		PreviewPane.UpdateTargetEntry(selected.Count > 0 ? selected[0] : null);
 	}
 
 	private void OnFolderSizeOrDisplaySettingsChanged() {
