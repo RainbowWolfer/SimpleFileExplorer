@@ -309,6 +309,12 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
+		if (ctrl && shift && !alt && actualKey == Key.T) {
+			_ = viewModel.RestoreLastClosedTab();
+			e.Handled = true;
+			return;
+		}
+
 		if (ctrl && shift && !alt && actualKey == Key.Tab) {
 			viewModel.SwitchRelativeTab(-1);
 			e.Handled = true;
@@ -570,6 +576,16 @@ public partial class MainWindow : WindowBase {
 		};
 
 		_ = menu.Items.Add(CreateMenuItem("新建标签页", "Ctrl+T", IconNameEnum.Add_Regular, () => viewModel.NewTabCommand.Execute(null)));
+		MenuItem restoreClosedItem = CreateMenuItem(
+			viewModel.NextClosedTabTitle is { Length: > 0 } lastClosed
+				? $"恢复关闭的标签页 ({lastClosed})"
+				: "恢复关闭的标签页",
+			"Ctrl+Shift+T",
+			IconNameEnum.ArrowCounterclockwise_Regular,
+			() => _ = viewModel.RestoreLastClosedTab()
+		);
+		restoreClosedItem.IsEnabled = viewModel.CanRestoreClosedTab;
+		_ = menu.Items.Add(restoreClosedItem);
 		_ = menu.Items.Add(CreateMenuItem("复制标签页", null, IconNameEnum.Copy_Regular, () => viewModel.DuplicateTab(tab)));
 		_ = menu.Items.Add(CreateMenuItem(
 			tab.IsLocked ? "解锁标签页" : "锁定标签页（防误关）",
@@ -630,6 +646,18 @@ public partial class MainWindow : WindowBase {
 			};
 			item.Click += (_, _) => viewModel.ActivateTab(captured);
 			_ = menu.Items.Add(item);
+		}
+
+		if (viewModel.CanRestoreClosedTab) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateMenuItem(
+				viewModel.NextClosedTabTitle is { Length: > 0 } closedTitle
+					? $"恢复关闭的标签页 ({closedTitle})"
+					: "恢复关闭的标签页",
+				"Ctrl+Shift+T",
+				IconNameEnum.ArrowCounterclockwise_Regular,
+				() => _ = viewModel.RestoreLastClosedTab()
+			));
 		}
 
 		menu.IsOpen = true;

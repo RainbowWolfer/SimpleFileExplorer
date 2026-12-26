@@ -306,14 +306,27 @@ internal static class ExplorerContextMenuBuilder {
 		if (isLocalDir && localDir is not null) {
 			ClipboardInspectionResult clip = ExplorerClipboardService.Instance.InspectClipboard();
 			bool canPasteFiles = clip.Kind == ClipboardPayloadKind.FileDrop && clip.FilePaths.Count > 0;
+			bool canPasteDirect = clip.Kind is ClipboardPayloadKind.ImageBitmap or ClipboardPayloadKind.PlainTextContent;
+
+			string pasteTitle = clip.Kind switch {
+				ClipboardPayloadKind.FileDrop when clip.IsMoveEffect => "粘贴（移动）",
+				ClipboardPayloadKind.ImageBitmap => "粘贴剪贴板图像为 PNG",
+				ClipboardPayloadKind.PlainTextContent => "粘贴剪贴板文本为 TXT",
+				_ => "粘贴",
+			};
+			IconNameEnum pasteIcon = clip.Kind switch {
+				ClipboardPayloadKind.ImageBitmap => IconNameEnum.Image_Regular,
+				ClipboardPayloadKind.PlainTextContent => IconNameEnum.DocumentText_Regular,
+				_ => IconNameEnum.ClipboardPaste_Regular,
+			};
 
 			MenuItem pasteItem = CreateActionItem(
-				clip.IsMoveEffect ? "粘贴（移动）" : "粘贴",
+				pasteTitle,
 				"Ctrl+V",
-				IconNameEnum.ClipboardPaste_Regular,
+				pasteIcon,
 				() => _ = vm.PasteOrSmartJumpFromClipboardAsync()
 			);
-			pasteItem.IsEnabled = canPasteFiles;
+			pasteItem.IsEnabled = canPasteFiles || canPasteDirect;
 			_ = menu.Items.Add(pasteItem);
 
 			if (vm.CanUndoFileOperation) {
@@ -486,6 +499,35 @@ internal static class ExplorerContextMenuBuilder {
 			));
 
 			bool isPinned = QuickAccessService.Instance.IsPinned(nodePath);
+			if (node.Kind == FolderTreeNodeKind.QuickAccessPin) {
+				int pinIdx = QuickAccessService.Instance.IndexOf(nodePath);
+				int pinTotal = QuickAccessService.Instance.GetItems().Count;
+				_ = menu.Items.Add(CreateActionItem(
+					"重命名快速访问别名...",
+					null,
+					IconNameEnum.Rename_Regular,
+					() => vm.PromptRenameQuickAccessPin(nodePath, node.Title)
+				));
+
+				MenuItem moveUpItem = CreateActionItem(
+					"在快速访问中上移",
+					null,
+					IconNameEnum.ArrowUp_Regular,
+					() => vm.MoveQuickAccessPinRelative(nodePath, -1)
+				);
+				moveUpItem.IsEnabled = pinIdx > 0;
+				_ = menu.Items.Add(moveUpItem);
+
+				MenuItem moveDownItem = CreateActionItem(
+					"在快速访问中下移",
+					null,
+					IconNameEnum.ArrowDown_Regular,
+					() => vm.MoveQuickAccessPinRelative(nodePath, 1)
+				);
+				moveDownItem.IsEnabled = pinIdx >= 0 && pinIdx < pinTotal - 1;
+				_ = menu.Items.Add(moveDownItem);
+			}
+
 			_ = menu.Items.Add(CreateActionItem(
 				isPinned ? "从快速访问取消固定" : "固定到快速访问",
 				null,

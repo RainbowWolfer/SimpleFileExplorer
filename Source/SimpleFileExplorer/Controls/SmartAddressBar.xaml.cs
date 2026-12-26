@@ -5,6 +5,8 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -35,6 +37,8 @@ public partial class SmartAddressBar : UserControl {
 	);
 
 	private bool isEditing;
+	private bool suppressAutoCompleteOnTextChange;
+	private CancellationTokenSource? autoCompleteCts;
 
 	public ExplorerLocation Location {
 		get => (ExplorerLocation)GetValue(LocationProperty);
@@ -62,7 +66,9 @@ public partial class SmartAddressBar : UserControl {
 		}
 
 		isEditing = true;
+		suppressAutoCompleteOnTextChange = true;
 		AddressTextBox.Text = Location.AddressText;
+		suppressAutoCompleteOnTextChange = false;
 		BreadcrumbScroller.Visibility = Visibility.Collapsed;
 		AddressTextBox.Visibility = Visibility.Visible;
 		OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Accent");
@@ -75,10 +81,12 @@ public partial class SmartAddressBar : UserControl {
 
 	public void ExitEditMode() {
 		if (!isEditing) {
+			CloseAutoCompletePopup();
 			return;
 		}
 
 		isEditing = false;
+		CloseAutoCompletePopup();
 		AddressTextBox.Visibility = Visibility.Collapsed;
 		BreadcrumbScroller.Visibility = Visibility.Visible;
 		OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Border.Default");
@@ -242,16 +250,131 @@ public partial class SmartAddressBar : UserControl {
 		}
 	}
 
+	private void AddressTextBox_TextChanged(object sender, TextChangedEventArgs e) {
+		if (!isEditing || suppressAutoCompleteOnTextChange) {
+			return;
+		}
+		_ = RefreshAutoCompleteSuggestionsAsync(AddressTextBox.Text, forceShowRecentsWhenUnchanged: false);
+	}
+
 	private void AddressTextBox_PreviewKeyDown(object sender, KeyEventArgs e) {
-		if (e.Key == Key.Enter) {
-			string submitted = AddressTextBox.Text;
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+
+		if (actualKey == Key.Down) {
+			if (!AutoCompletePopup.IsOpen || AutoCompleteListBox.Items.Count == 0) {
+				bool showRecent = string.Equals(AddressTextBox.Text, Location.AddressText, StringComparison.OrdinalIgnoreCase);
+				_ = RefreshAutoCompleteSuggestionsAsync(showRecent ? string.Empty : AddressTextBox.Text, forceShowRecentsWhenUnchanged: true);
+			} else {
+				int next = AutoCompleteListBox.SelectedIndex + 1;
+				if (next >= AutoCompleteListBox.Items.Count) {
+					next = 0;
+				}
+				AutoCompleteListBox.SelectedIndex = next;
+				AutoCompleteListBox.ScrollIntoView(AutoCompleteListBox.SelectedItem);
+			}
+			e.Handled = true;
+			return;
+		}
+
+		if (actualKey == Key.Up) {
+			if (AutoCompletePopup.IsOpen && AutoCompleteListBox.Items.Count > 0) {
+				int prev = AutoCompleteListBox.SelectedIndex <= 0
+					? (AutoCompleteListBox.Items.Count - 1)
+					: (AutoCompleteListBox.SelectedIndex - 1);
+				AutoCompleteListBox.SelectedIndex = prev;
+				AutoCompleteListBox.ScrollIntoView(AutoCompleteListBox.SelectedItem);
+				e.Handled = true;
+				return;
+			}
+		}
+
+		if (actualKey == Key.Tab && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift)) == 0) {
+			if (AutoCompletePopup.IsOpen && AutoCompleteListBox.Items.Count > 0) {
+				int targetIdx = AutoCompleteListBox.SelectedIndex >= 0 ? AutoCompleteListBox.SelectedIndex : 0;
+				if (AutoCompleteListBox.Items[targetIdx] is AddressSuggestionItem suggestion) {
+					suppressAutoCompleteOnTextChange = true;
+					AddressTextBox.Text = suggestion.CompletionText;
+					AddressTextBox.CaretIndex = AddressTextBox.Text.Length;
+					suppressAutoCompleteOnTextChange = false;
+					_ = RefreshAutoCompleteSuggestionsAsync(AddressTextBox.Text, forceShowRecentsWhenUnchanged: false);
+					e.Handled = true;
+					return;
+				}
+			}
+		}
+
+		if (actualKey == Key.Enter) {
+			string submitted = (AutoCompletePopup.IsOpen && AutoCompleteListBox.SelectedItem is AddressSuggestionItem chosen)
+				? chosen.FullPath
+				: AddressTextBox.Text;
 			ExitEditMode();
 			AddressSubmitted?.Invoke(submitted);
 			e.Handled = true;
-		} else if (e.Key == Key.Escape) {
-			ExitEditMode();
+			return;
+		}
+
+		if (actualKey == Key.Escape) {
+			if (AutoCompletePopup.IsOpen) {
+				CloseAutoCompletePopup();
+			} else {
+				ExitEditMode();
+			}
 			e.Handled = true;
 		}
+	}
+
+	private void SuggestionRow_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		if (sender is FrameworkElement { DataContext: AddressSuggestionItem item }) {
+			ExitEditMode();
+			AddressSubmitted?.Invoke(item.FullPath);
+			e.Handled = true;
+		}
+	}
+
+	private async Task RefreshAutoCompleteSuggestionsAsync(string queryText, bool forceShowRecentsWhenUnchanged) {
+		_ = forceShowRecentsWhenUnchanged;
+		autoCompleteCts?.Cancel();
+		autoCompleteCts?.Dispose();
+		CancellationTokenSource cts = new();
+		autoCompleteCts = cts;
+		CancellationToken token = cts.Token;
+
+		try {
+			bool showHidden = AppSettingsService.Instance.Model.ShowHiddenItems;
+			IReadOnlyList<AddressSuggestionItem> items = await AddressAutoCompleteService.Instance.QuerySuggestionsAsync(
+				queryText,
+				includeHidden: showHidden,
+				maxResults: 14,
+				cancellationToken: token
+			);
+
+			if (token.IsCancellationRequested || !isEditing) {
+				return;
+			}
+
+			if (items.Count == 0) {
+				CloseAutoCompletePopup();
+				return;
+			}
+
+			AutoCompleteListBox.ItemsSource = items;
+			AutoCompleteListBox.SelectedIndex = -1;
+			AutoCompletePopup.IsOpen = true;
+		} catch (OperationCanceledException) {
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private void CloseAutoCompletePopup() {
+		autoCompleteCts?.Cancel();
+		autoCompleteCts?.Dispose();
+		autoCompleteCts = null;
+		if (AutoCompletePopup.IsOpen) {
+			AutoCompletePopup.IsOpen = false;
+		}
+		AutoCompleteListBox.SelectedIndex = -1;
+		AutoCompleteListBox.ItemsSource = null;
 	}
 
 	private void AddressTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {

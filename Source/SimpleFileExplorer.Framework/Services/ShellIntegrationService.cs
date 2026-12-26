@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Shell;
@@ -41,6 +42,19 @@ public interface IShellIntegrationService {
 		IReadOnlyList<string> targetPaths,
 		bool isFolderBackground,
 		out int menuItemCount
+	);
+
+	bool IsFolderContextMenuRegistered(string? classesRootSubKeyOverride = null);
+
+	bool RegisterFolderContextMenu(
+		out string? errorMessage,
+		string? executablePathOverride = null,
+		string? classesRootSubKeyOverride = null
+	);
+
+	bool UnregisterFolderContextMenu(
+		out string? errorMessage,
+		string? classesRootSubKeyOverride = null
 	);
 }
 
@@ -544,5 +558,111 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		}
 
 		return null;
+	}
+
+	private const string DefaultHkcuClassesSubKey = @"Software\Classes";
+	private const string ShellVerbKeyName = "SimpleFileExplorer";
+	private const string ContextMenuVerbTitle = "使用 Simple File Explorer 打开";
+
+	private static readonly string[] ContextMenuTargetSubPaths = [
+		@"Directory\shell\" + ShellVerbKeyName,
+		@"Directory\Background\shell\" + ShellVerbKeyName,
+		@"Drive\shell\" + ShellVerbKeyName,
+	];
+
+	public bool IsFolderContextMenuRegistered(string? classesRootSubKeyOverride = null) {
+		string baseSubKey = string.IsNullOrWhiteSpace(classesRootSubKeyOverride)
+			? DefaultHkcuClassesSubKey
+			: classesRootSubKeyOverride.Trim('\\');
+
+		try {
+			string commandKeyPath = $@"{baseSubKey}\{ContextMenuTargetSubPaths[0]}\command";
+			using RegistryKey? cmdKey = Registry.CurrentUser.OpenSubKey(commandKeyPath, writable: false);
+			string? val = cmdKey?.GetValue(null) as string;
+			return !string.IsNullOrWhiteSpace(val);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public bool RegisterFolderContextMenu(
+		out string? errorMessage,
+		string? executablePathOverride = null,
+		string? classesRootSubKeyOverride = null
+	) {
+		errorMessage = null;
+		string? exePath = string.IsNullOrWhiteSpace(executablePathOverride)
+			? Environment.ProcessPath
+			: executablePathOverride;
+
+		if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) {
+			errorMessage = "未能定位当前程序可执行文件路径";
+			return false;
+		}
+
+		string baseSubKey = string.IsNullOrWhiteSpace(classesRootSubKeyOverride)
+			? DefaultHkcuClassesSubKey
+			: classesRootSubKeyOverride.Trim('\\');
+
+		string iconValue = $"\"{exePath}\",0";
+		string commandValue = $"\"{exePath}\" \"%V\"";
+
+		try {
+			foreach (string relVerbPath in ContextMenuTargetSubPaths) {
+				string fullVerbPath = $@"{baseSubKey}\{relVerbPath}";
+				using RegistryKey verbKey = Registry.CurrentUser.CreateSubKey(fullVerbPath, writable: true);
+				verbKey.SetValue(null, ContextMenuVerbTitle, RegistryValueKind.String);
+				verbKey.SetValue("Icon", iconValue, RegistryValueKind.String);
+
+				using RegistryKey cmdKey = verbKey.CreateSubKey("command", writable: true);
+				cmdKey.SetValue(null, commandValue, RegistryValueKind.String);
+			}
+
+			if (string.IsNullOrWhiteSpace(classesRootSubKeyOverride)) {
+				NotifyShellAssociationChangedQuietly();
+			}
+			return true;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			errorMessage = $"注册系统文件夹右键菜单失败：{ex.Message}";
+			return false;
+		}
+	}
+
+	public bool UnregisterFolderContextMenu(
+		out string? errorMessage,
+		string? classesRootSubKeyOverride = null
+	) {
+		errorMessage = null;
+		string baseSubKey = string.IsNullOrWhiteSpace(classesRootSubKeyOverride)
+			? DefaultHkcuClassesSubKey
+			: classesRootSubKeyOverride.Trim('\\');
+
+		try {
+			foreach (string relVerbPath in ContextMenuTargetSubPaths) {
+				string fullVerbPath = $@"{baseSubKey}\{relVerbPath}";
+				Registry.CurrentUser.DeleteSubKeyTree(fullVerbPath, throwOnMissingSubKey: false);
+			}
+
+			if (string.IsNullOrWhiteSpace(classesRootSubKeyOverride)) {
+				NotifyShellAssociationChangedQuietly();
+			}
+			return true;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			errorMessage = $"移除系统文件夹右键菜单失败：{ex.Message}";
+			return false;
+		}
+	}
+
+	private static void NotifyShellAssociationChangedQuietly() {
+		try {
+			const int ShcneAssocChanged = 0x08000000;
+			const uint ShcnfIdList = 0x0000;
+			ShellFileOperationNative.SHChangeNotify(ShcneAssocChanged, ShcnfIdList, null, null);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
 	}
 }

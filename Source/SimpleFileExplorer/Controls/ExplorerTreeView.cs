@@ -53,6 +53,11 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private int hoverIndex = -1;
 	private int dropTargetIndex = -1;
+	private FolderTreeNode? pendingQuickAccessDragNode;
+	private Point quickAccessMouseDownPoint;
+	private bool isReorderingQuickAccess;
+	private double quickAccessInsertLineY = -1.0;
+	private int quickAccessInsertSlot = -1;
 	private DispatcherTimer? dragHoverExpandTimer;
 	private FolderTreeNode? pendingDragExpandNode;
 	private ExplorerPalette cachedPalette;
@@ -384,6 +389,13 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				dc.DrawText(ft, new Point(x, textY));
 			}
 		}
+
+		if (isReorderingQuickAccess && quickAccessInsertLineY >= 0.0 && quickAccessInsertLineY <= fullRect.Height) {
+			double lineLeft = BaseLeftPadding + IndentStep;
+			double lineRight = Math.Max(lineLeft + 24.0, fullRect.Width - 8.0);
+			dc.DrawLine(brushes.DropTargetPen, new Point(lineLeft, quickAccessInsertLineY), new Point(lineRight, quickAccessInsertLineY));
+			dc.DrawEllipse(brushes.DriveIcon, null, new Point(lineLeft, quickAccessInsertLineY), 2.5, 2.5);
+		}
 	}
 
 	private static double GetChevronCenterX(int depth) {
@@ -464,6 +476,22 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	protected override void OnMouseMove(MouseEventArgs e) {
 		base.OnMouseMove(e);
 		Point pos = e.GetPosition(this);
+
+		if (pendingQuickAccessDragNode is not null && e.LeftButton == MouseButtonState.Pressed) {
+			if (!isReorderingQuickAccess && Math.Abs(pos.Y - quickAccessMouseDownPoint.Y) >= 10.0) {
+				isReorderingQuickAccess = true;
+				_ = CaptureMouse();
+			}
+
+			if (isReorderingQuickAccess) {
+				UpdateQuickAccessReorderIndicator(pos.Y);
+				e.Handled = true;
+				return;
+			}
+		} else if (pendingQuickAccessDragNode is not null && e.LeftButton != MouseButtonState.Pressed) {
+			CancelQuickAccessReorder();
+		}
+
 		int idx = HitTestRowIndex(pos.Y);
 		if (idx != hoverIndex) {
 			hoverIndex = idx;
@@ -522,9 +550,94 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		if (node.Kind == FolderTreeNodeKind.QuickAccessPin && e.ClickCount == 1) {
+			pendingQuickAccessDragNode = node;
+			quickAccessMouseDownPoint = pos;
+			isReorderingQuickAccess = false;
+			quickAccessInsertSlot = -1;
+			quickAccessInsertLineY = -1.0;
+		}
+
 		ctrl.SelectNode(node, scrollIntoView: false);
 		NavigateRequested?.Invoke(node.Location);
 		e.Handled = true;
+	}
+
+	protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) {
+		base.OnMouseLeftButtonUp(e);
+		if (pendingQuickAccessDragNode is null) {
+			return;
+		}
+
+		FolderTreeNode draggedNode = pendingQuickAccessDragNode;
+		bool wasReordering = isReorderingQuickAccess;
+		int insertSlot = quickAccessInsertSlot;
+		CancelQuickAccessReorder();
+
+		if (wasReordering && insertSlot >= 0 && draggedNode.Location.Kind == LocationKind.LocalPath) {
+			int fromIdx = QuickAccessService.Instance.IndexOf(draggedNode.Location.Path);
+			if (fromIdx >= 0) {
+				int targetIdx = insertSlot > fromIdx ? (insertSlot - 1) : insertSlot;
+				_ = QuickAccessService.Instance.MoveItem(fromIdx, targetIdx);
+			}
+			e.Handled = true;
+		}
+	}
+
+	protected override void OnLostMouseCapture(MouseEventArgs e) {
+		base.OnLostMouseCapture(e);
+		if (isReorderingQuickAccess) {
+			CancelQuickAccessReorder();
+		}
+	}
+
+	private void UpdateQuickAccessReorderIndicator(double localY) {
+		FolderTreeController? ctrl = Controller;
+		if (ctrl is null) {
+			return;
+		}
+
+		int firstPinRow = -1;
+		int lastPinRow = -1;
+		for (int i = 0; i < ctrl.VisibleNodes.Count; i++) {
+			if (ctrl.VisibleNodes[i].Kind == FolderTreeNodeKind.QuickAccessPin) {
+				if (firstPinRow < 0) {
+					firstPinRow = i;
+				}
+				lastPinRow = i;
+			}
+		}
+
+		if (firstPinRow < 0) {
+			quickAccessInsertSlot = -1;
+			quickAccessInsertLineY = -1.0;
+			InvalidateVisual();
+			return;
+		}
+
+		int pinCount = (lastPinRow - firstPinRow) + 1;
+		double contentY = localY + verticalOffset;
+		double firstPinTop = firstPinRow * RowHeight;
+		int slot = (int)Math.Round((contentY - firstPinTop) / RowHeight);
+		slot = Math.Clamp(slot, 0, pinCount);
+
+		quickAccessInsertSlot = slot;
+		quickAccessInsertLineY = Math.Floor(((firstPinRow + slot) * RowHeight) - verticalOffset) + 0.5;
+		InvalidateVisual();
+	}
+
+	private void CancelQuickAccessReorder() {
+		bool wasActive = isReorderingQuickAccess;
+		pendingQuickAccessDragNode = null;
+		isReorderingQuickAccess = false;
+		quickAccessInsertSlot = -1;
+		quickAccessInsertLineY = -1.0;
+		if (IsMouseCaptured) {
+			ReleaseMouseCapture();
+		}
+		if (wasActive) {
+			InvalidateVisual();
+		}
 	}
 
 	protected override void OnMouseUp(MouseButtonEventArgs e) {

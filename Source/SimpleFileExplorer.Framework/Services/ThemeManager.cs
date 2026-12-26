@@ -39,10 +39,18 @@ public readonly record struct ExplorerPalette(
 /// 3. 暴露结构体快照供自绘虚拟化列表零分配取色。
 /// </summary>
 public sealed class ThemeManager : INotifyPropertyChanged {
-	public static ThemeManager Instance { get; } = new();
+	private static readonly Uri DarkUri;
+	private static readonly Uri LightUri;
 
-	private static readonly Uri DarkUri = new("pack://application:,,,/SimpleFileExplorer.Framework;component/Resources/Themes/Dark.xaml", UriKind.Absolute);
-	private static readonly Uri LightUri = new("pack://application:,,,/SimpleFileExplorer.Framework;component/Resources/Themes/Light.xaml", UriKind.Absolute);
+	public static ThemeManager Instance { get; }
+
+	static ThemeManager() {
+		// 确保在无 Application 实例的单元测试宿主中提前完成 WPF pack:// URI 协议注册
+		_ = System.IO.Packaging.PackUriHelper.UriSchemePack;
+		DarkUri = new Uri("pack://application:,,,/SimpleFileExplorer.Framework;component/Resources/Themes/Dark.xaml", UriKind.Absolute);
+		LightUri = new Uri("pack://application:,,,/SimpleFileExplorer.Framework;component/Resources/Themes/Light.xaml", UriKind.Absolute);
+		Instance = new ThemeManager();
+	}
 
 	public static readonly ExplorerPalette DarkPalette = new(
 		Surface: Color.FromRgb(24, 26, 31),

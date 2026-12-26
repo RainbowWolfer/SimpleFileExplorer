@@ -67,9 +67,14 @@ internal static class SettingsCategoryKeys {
 	public const string NtfsIndex = "NtfsIndex";
 	public const string FileOperations = "FileOperations";
 	public const string Terminal = "Terminal";
+	public const string KeyboardShortcuts = "KeyboardShortcuts";
 	public const string ThemeAndFont = "ThemeAndFont";
 	public const string ColorFilters = "ColorFilters";
 }
+
+internal sealed record ShortcutItemViewModel(string Keys, string Description);
+
+internal sealed record ShortcutGroupViewModel(string GroupTitle, IReadOnlyList<ShortcutItemViewModel> Items);
 
 internal sealed class NtfsVolumeRowViewModel {
 	public required string DriveRoot { get; init; }
@@ -382,6 +387,49 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.None, "无图形"),
 	];
 
+	private static readonly IReadOnlyList<ShortcutGroupViewModel> BuiltInShortcutGroups = [
+		new ShortcutGroupViewModel("导航与地址栏", [
+			new ShortcutItemViewModel("Alt+Left / 鼠标侧键后退", "后退至上一浏览目录并还原焦点与滚动位置"),
+			new ShortcutItemViewModel("Alt+Right / 鼠标侧键前进", "前进至下一浏览目录"),
+			new ShortcutItemViewModel("Alt+Up", "返回上一级父目录并自动选中刚才退出的子文件夹"),
+			new ShortcutItemViewModel("Ctrl+L / Alt+D / F4", "切入地址栏明文编辑态（支持 Up/Down 选择建议与 Tab 连续路径补全）"),
+			new ShortcutItemViewModel("F5 / Ctrl+R", "刷新当前目录与左侧目录树"),
+			new ShortcutItemViewModel("直接输入字母/数字", "在文件列表或缩略图内按前缀快速跳项"),
+		]),
+		new ShortcutGroupViewModel("多标签、工作区与多窗口", [
+			new ShortcutItemViewModel("Ctrl+T / 中键点击文件夹", "新建标签页（或在后台新标签打开目标文件夹）"),
+			new ShortcutItemViewModel("Ctrl+W / 中键点击标签", "关闭当前标签页（关闭最后一个标签自动回到“此电脑”）"),
+			new ShortcutItemViewModel("Ctrl+Shift+T", "按顺序恢复最近关闭的标签页（含浏览历史与原插入位置）"),
+			new ShortcutItemViewModel("Ctrl+Tab / Ctrl+Shift+Tab", "向后 / 向前循环切换标签页"),
+			new ShortcutItemViewModel("Ctrl+1 .. Ctrl+9", "直接切换到第 1 ~ 9 个标签页"),
+			new ShortcutItemViewModel("Ctrl+Shift+S", "将当前整组打开标签保存为命名工作区快照"),
+			new ShortcutItemViewModel("Ctrl+N", "在同进程新建独立资源管理器窗口（方便双窗并排对拷）"),
+		]),
+		new ShortcutGroupViewModel("文件操作与智能剪贴板", [
+			new ShortcutItemViewModel("F2", "单选原位重命名（仅选主文件名）；多选自动打开可视化批量重命名器"),
+			new ShortcutItemViewModel("Ctrl+M", "打开多选可视化批量重命名对话框"),
+			new ShortcutItemViewModel("Ctrl+Shift+N", "在当前目录新建文件夹并立即进入内联重命名"),
+			new ShortcutItemViewModel("Ctrl+C / Ctrl+X", "复制 / 剪切所选文件或文件夹（待剪切项半透明标记）"),
+			new ShortcutItemViewModel("Ctrl+V", "粘贴文件；若剪贴板为路径则智能跳转；若为截图/纯文本则直存为 PNG/TXT 文件"),
+			new ShortcutItemViewModel("Ctrl+Shift+C", "将所选项目（或当前目录）完整路径复制为纯文本"),
+			new ShortcutItemViewModel("Delete / Shift+Delete", "移入系统回收站 / 永久删除"),
+			new ShortcutItemViewModel("Ctrl+Z / Ctrl+Y", "撤销 / 重做最近一次文件操作（含批量重命名与剪贴板直存文件）"),
+			new ShortcutItemViewModel("Alt+Enter", "打开所选项目（或当前目录）的 Windows 原生属性窗口"),
+			new ShortcutItemViewModel("Shift+右键", "直接弹出完整原生 Win32 系统扩展右键菜单（7-Zip / Git 等）"),
+		]),
+		new ShortcutGroupViewModel("视图、预览、搜索与诊断", [
+			new ShortcutItemViewModel("F3 / Alt+P", "开关右侧零锁内联预览面板（文本/代码/Markdown/CSV/图像/PE 程序集）"),
+			new ShortcutItemViewModel("Ctrl+Shift+1 / Ctrl+Shift+2", "切换详细信息表格视图 / 高帧率缩略图网格视图"),
+			new ShortcutItemViewModel("Ctrl+滚轮 / 双指捏合", "无级缩放表格偶数字号阶梯或缩略图卡片尺寸"),
+			new ShortcutItemViewModel("Ctrl+Shift+F", "激活当前目录毫秒级实时过滤框"),
+			new ShortcutItemViewModel("Ctrl+F", "激活递归子目录搜索（已索引 NTFS 卷自动启用全盘毫秒 MFT 秒搜）"),
+			new ShortcutItemViewModel("Shift+F5", "按需计算当前目录全部文件夹大小"),
+			new ShortcutItemViewModel("Ctrl+Shift+H", "按需计算当前目录文件 XXH3 / SHA-256 哈希值并开启哈希列"),
+			new ShortcutItemViewModel("Ctrl+Shift+B", "一键开关“开发者清爽模式”（隐藏 bin / obj / .git / node_modules 等构建噪音）"),
+			new ShortcutItemViewModel("Ctrl+,", "打开配置中心"),
+		]),
+	];
+
 	private readonly List<(string GroupKey, string GroupTitle, IconNameEnum GroupIcon, SettingsNavNode Leaf)> allNavLeaves;
 	private readonly HashSet<string> collapsedGroupKeys = new(StringComparer.Ordinal);
 	private readonly DialogCommand applyDialogCommand;
@@ -408,6 +456,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> SizeUnitOptions => BuiltInSizeUnitOptions;
 
 	public IReadOnlyList<SettingChoiceItem<SizeGraphicStyle>> SizeGraphicOptions => BuiltInSizeGraphicOptions;
+
+	public IReadOnlyList<ShortcutGroupViewModel> ShortcutGroups => BuiltInShortcutGroups;
 
 	public ObservableCollection<SettingsNavNode> VisibleNavigationNodes { get; } = [];
 
@@ -444,6 +494,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility PageNtfsIndexVisibility => SelectedCategoryKey == SettingsCategoryKeys.NtfsIndex ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageFileOperationsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FileOperations ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageTerminalVisibility => SelectedCategoryKey == SettingsCategoryKeys.Terminal ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageKeyboardShortcutsVisibility => SelectedCategoryKey == SettingsCategoryKeys.KeyboardShortcuts ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
 
@@ -477,6 +528,51 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public TerminalKind SelectedTerminal {
 		get => GetProperty(() => SelectedTerminal);
 		set => SetProperty(() => SelectedTerminal, value);
+	}
+
+	public bool IsFolderContextMenuRegistered {
+		get => GetProperty(() => IsFolderContextMenuRegistered);
+		private set {
+			if (SetProperty(() => IsFolderContextMenuRegistered, value)) {
+				RegisterFolderContextMenuCommand.RaiseCanExecuteChanged();
+				UnregisterFolderContextMenuCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public string FolderContextMenuStatusText {
+		get => GetProperty(() => FolderContextMenuStatusText) ?? "未注册系统文件夹右键菜单（纯绿色便携运行）";
+		private set => SetProperty(() => FolderContextMenuStatusText, value);
+	}
+
+	public IDelegateCommand RegisterFolderContextMenuCommand => field ??= new DelegateCommand(
+		() => {
+			if (ShellIntegrationService.Instance.RegisterFolderContextMenu(out string? err)) {
+				RefreshFolderContextMenuRegistrationState();
+			} else if (!string.IsNullOrEmpty(err)) {
+				FolderContextMenuStatusText = err;
+			}
+		},
+		() => !IsFolderContextMenuRegistered
+	);
+
+	public IDelegateCommand UnregisterFolderContextMenuCommand => field ??= new DelegateCommand(
+		() => {
+			if (ShellIntegrationService.Instance.UnregisterFolderContextMenu(out string? err)) {
+				RefreshFolderContextMenuRegistrationState();
+			} else if (!string.IsNullOrEmpty(err)) {
+				FolderContextMenuStatusText = err;
+			}
+		},
+		() => IsFolderContextMenuRegistered
+	);
+
+	private void RefreshFolderContextMenuRegistrationState() {
+		bool registered = ShellIntegrationService.Instance.IsFolderContextMenuRegistered();
+		IsFolderContextMenuRegistered = registered;
+		FolderContextMenuStatusText = registered
+			? "已注册到当前用户系统右键菜单（在文件夹、目录空白处或磁盘上右键可直接选择“使用 Simple File Explorer 打开”）"
+			: "未注册系统文件夹右键菜单（纯绿色便携运行，零系统注册表改动）";
 	}
 
 	public FileSizeUnitMode SelectedSizeUnitMode {
@@ -853,7 +949,15 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "终端与系统集成",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.WindowConsole_Regular,
-				SearchKeywords = "终端 命令行 Windows Terminal PowerShell CMD wt",
+				SearchKeywords = "终端 命令行 Windows Terminal PowerShell CMD wt 系统右键菜单 注册 HKCU",
+			}),
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.KeyboardShortcuts,
+				GroupKey = "General",
+				Title = "快捷键速查",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.Keyboard_Regular,
+				SearchKeywords = "快捷键 热键 键位 键盘 恢复关闭标签 速查 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
 			}),
 			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ThemeAndFont,
@@ -890,6 +994,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
 		SelectedCategoryKey = SettingsCategoryKeys.ColorFilters;
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
+		RefreshFolderContextMenuRegistrationState();
 	}
 
 	protected override IEnumerable<DialogCommand> GetDialogCommands() {
@@ -1187,6 +1292,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(PageNtfsIndexVisibility));
 		RaisePropertyChanged(nameof(PageFileOperationsVisibility));
 		RaisePropertyChanged(nameof(PageTerminalVisibility));
+		RaisePropertyChanged(nameof(PageKeyboardShortcutsVisibility));
 		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
 		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
 	}

@@ -223,14 +223,17 @@ public sealed class FileOperationsAndClipboardTests {
 		Assert.Equal(ClipboardPayloadKind.FileDrop, cutInspect.Kind);
 		Assert.True(cutInspect.IsMoveEffect);
 
-		// 纯文本路径智能识别（带引号有效路径识别为 NavigableTextPath，多行普通代码文本不误触发）
+		// 纯文本路径智能识别（带引号有效路径识别为 NavigableTextPath，多行普通代码文本识别为 PlainTextContent 直存文件，空白文本为 None）
 		DataObject textPathData = new(DataFormats.UnicodeText, $"\"{sampleFile}\"");
 		ClipboardInspectionResult pathInspect = ExplorerClipboardService.InspectDataObject(textPathData);
 		Assert.Equal(ClipboardPayloadKind.NavigableTextPath, pathInspect.Kind);
 		Assert.Equal(sampleFile, pathInspect.NavigableTextPath, ignoreCase: true);
 
 		DataObject multiLineCode = new(DataFormats.UnicodeText, "int x = 1;\nint y = 2;");
-		Assert.Equal(ClipboardPayloadKind.None, ExplorerClipboardService.InspectDataObject(multiLineCode).Kind);
+		Assert.Equal(ClipboardPayloadKind.PlainTextContent, ExplorerClipboardService.InspectDataObject(multiLineCode).Kind);
+
+		DataObject whitespaceOnly = new(DataFormats.UnicodeText, "   \r\n  ");
+		Assert.Equal(ClipboardPayloadKind.None, ExplorerClipboardService.InspectDataObject(whitespaceOnly).Kind);
 
 		// OLE 拖拽修饰键与防自拖判定
 		string? sampleParent = Path.GetDirectoryName(sampleFile);

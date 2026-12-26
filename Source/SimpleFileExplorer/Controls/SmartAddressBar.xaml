@@ -7,6 +7,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Controls"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
 	Height="28"
 	d:DesignWidth="520"
@@ -160,7 +161,114 @@
 					MaxLength="{x:Static shared:InputLimits.FullPath}"
 					PreviewKeyDown="AddressTextBox_PreviewKeyDown"
 					SelectionBrush="{DynamicResource Brush.Accent}"
+					TextChanged="AddressTextBox_TextChanged"
 					Visibility="Collapsed"/>
+
+				<!-- 编辑态：异步路径自动补全与最近访问目录浮层（Focusable=False 零焦点抢占） -->
+				<Popup
+					x:Name="AutoCompletePopup"
+					AllowsTransparency="True"
+					Focusable="False"
+					Placement="Bottom"
+					PlacementTarget="{Binding ElementName=OuterBorder}"
+					PopupAnimation="Fade"
+					StaysOpen="True"
+					VerticalOffset="3">
+					<Border
+						Width="{Binding ActualWidth, ElementName=OuterBorder}"
+						MaxHeight="244"
+						Padding="3"
+						Background="{DynamicResource Brush.Surface.Popup}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="6"
+						SnapsToDevicePixels="True">
+						<ListBox
+							x:Name="AutoCompleteListBox"
+							Background="Transparent"
+							BorderThickness="0"
+							Focusable="False"
+							ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+							ScrollViewer.PanningMode="VerticalOnly"
+							ScrollViewer.VerticalScrollBarVisibility="Auto"
+							Stylus.IsFlicksEnabled="False">
+							<ListBox.ItemContainerStyle>
+								<Style TargetType="ListBoxItem">
+									<Setter Property="Focusable" Value="False"/>
+									<Setter Property="Padding" Value="8,4"/>
+									<Setter Property="Margin" Value="0,1"/>
+									<Setter Property="Background" Value="Transparent"/>
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+									<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="ListBoxItem">
+												<Border
+													x:Name="ItemBd"
+													Padding="{TemplateBinding Padding}"
+													Background="{TemplateBinding Background}"
+													CornerRadius="4"
+													SnapsToDevicePixels="True">
+													<ContentPresenter VerticalAlignment="Center"/>
+												</Border>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+													</Trigger>
+													<Trigger Property="IsSelected" Value="True">
+														<Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+													</Trigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
+								</Style>
+							</ListBox.ItemContainerStyle>
+							<ListBox.ItemTemplate>
+								<DataTemplate DataType="{x:Type services:AddressSuggestionItem}">
+									<Grid Background="Transparent" PreviewMouseLeftButtonUp="SuggestionRow_PreviewMouseLeftButtonUp">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto"/>
+											<ColumnDefinition Width="*"/>
+											<ColumnDefinition Width="Auto"/>
+										</Grid.ColumnDefinitions>
+										<icons:IconView
+											Grid.Column="0"
+											Margin="0,0,7,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Icon="{Binding Icon}">
+											<icons:IconView.Style>
+												<Style TargetType="icons:IconView">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Folder}"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding IsRecentHistory}" Value="True">
+															<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</icons:IconView.Style>
+										</icons:IconView>
+										<TextBlock
+											Grid.Column="1"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding DisplayPath}"
+											TextTrimming="CharacterEllipsis"/>
+										<TextBlock
+											Grid.Column="2"
+											Margin="8,0,0,0"
+											VerticalAlignment="Center"
+											FontSize="10"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											Text="{Binding BadgeText}"/>
+									</Grid>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+					</Border>
+				</Popup>
 			</Grid>
 		</DockPanel>
 	</Border>

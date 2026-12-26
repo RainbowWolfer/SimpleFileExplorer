@@ -225,8 +225,8 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：2 个分组头 + 7 个子页 = 9 个节点
-		Assert.Equal(9, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：2 个分组头 + 8 个子页 = 10 个节点
+		Assert.Equal(10, vm.VisibleNavigationNodes.Count);
 
 		// 切换到“大小与排序”（General 组第 2 个子项，索引 1）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
@@ -234,7 +234,7 @@ public sealed class FilterSearchAndSettingsTests {
 		SettingsNavNode leaf0 = vm.VisibleNavigationNodes[1];
 		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[2];
 		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[3];
-		SettingsNavNode leaf4 = vm.VisibleNavigationNodes[5];
+		SettingsNavNode leafLast = vm.VisibleNavigationNodes[6];
 
 		Assert.True(generalGroup.IsGroupHeader);
 		Assert.True(generalGroup.IsExpanded);
@@ -252,7 +252,7 @@ public sealed class FilterSearchAndSettingsTests {
 
 		Assert.False(leaf2.IsTreeTopLineActive);
 		Assert.False(leaf2.IsLastInGroup);
-		Assert.True(leaf4.IsLastInGroup);
+		Assert.True(leafLast.IsLastInGroup);
 
 		// 折叠 General 组后仅剩 General 头 + Appearance 组（1 头 + 2 子项）= 4 节点，且 General 头仍保留 ContainsSelectedChild 提示
 		vm.ToggleGroupExpandCommand.Execute("General");

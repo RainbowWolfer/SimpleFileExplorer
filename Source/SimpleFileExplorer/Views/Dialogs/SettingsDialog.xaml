@@ -819,7 +819,7 @@
 						Margin="0,4,0,12"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="配置右键菜单“在此处打开终端”默认拉起的命令行宿主程序。"
+						Text="配置右键菜单“在此处打开终端”默认拉起的命令行宿主程序，以及当前用户 Windows 文件夹右键菜单集成（无需管理员权限）。"
 						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
@@ -840,6 +840,145 @@
 							SelectedValuePath="Value"
 							Style="{StaticResource DesktopComboBoxStyle}"/>
 					</StackPanel>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 系统文件夹右键菜单集成（当前用户 HKCU · 免提权）"/>
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,6,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="FolderOpen_Regular">
+							<icons:IconView.Style>
+								<Style TargetType="icons:IconView">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsFolderContextMenuRegistered}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</icons:IconView.Style>
+						</icons:IconView>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="{Binding FolderContextMenuStatusText}"
+							TextWrapping="Wrap">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsFolderContextMenuRegistered}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
+					</StackPanel>
+
+					<StackPanel Orientation="Horizontal">
+						<Button
+							Margin="0,0,8,0"
+							Command="{Binding RegisterFolderContextMenuCommand}"
+							Content="注册“使用 Simple File Explorer 打开”到系统右键菜单"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+						<Button
+							Command="{Binding UnregisterFolderContextMenuCommand}"
+							Content="移除系统右键菜单项"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</StackPanel>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 4B：常规 -> 快捷键速查 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageKeyboardShortcutsVisibility}">
+				<StackPanel>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="Keyboard_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="快捷键速查"/>
+					</StackPanel>
+					<TextBlock
+						Margin="0,4,0,12"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="全键盘高频操作速查一览（文本编辑与重命名状态下自动避让常规输入热键）。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<ItemsControl ItemsSource="{Binding ShortcutGroups}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:ShortcutGroupViewModel}">
+								<StackPanel Margin="0,0,0,8">
+									<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{Binding GroupTitle}"/>
+									<Border
+										Background="{DynamicResource Brush.Surface.Input}"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										BorderThickness="1"
+										CornerRadius="4"
+										SnapsToDevicePixels="True">
+										<ItemsControl ItemsSource="{Binding Items}">
+											<ItemsControl.ItemTemplate>
+												<DataTemplate DataType="{x:Type local:ShortcutItemViewModel}">
+													<Border
+														Padding="10,5"
+														BorderBrush="{DynamicResource Brush.Border.Subtle}"
+														BorderThickness="0,0,0,1">
+														<Grid>
+															<Grid.ColumnDefinitions>
+																<ColumnDefinition Width="220"/>
+																<ColumnDefinition Width="*"/>
+															</Grid.ColumnDefinitions>
+															<Border
+																Grid.Column="0"
+																Padding="6,2"
+																HorizontalAlignment="Left"
+																VerticalAlignment="Center"
+																Background="{DynamicResource Brush.Surface.Toolbar}"
+																BorderBrush="{DynamicResource Brush.Border.Default}"
+																BorderThickness="1"
+																CornerRadius="3">
+																<TextBlock
+																	FontFamily="Consolas"
+																	FontSize="12"
+																	FontWeight="SemiBold"
+																	Foreground="{DynamicResource Brush.Text.Primary}"
+																	Text="{Binding Keys}"/>
+															</Border>
+															<TextBlock
+																Grid.Column="1"
+																VerticalAlignment="Center"
+																FontSize="12"
+																Foreground="{DynamicResource Brush.Text.Secondary}"
+																Text="{Binding Description}"
+																TextWrapping="Wrap"/>
+														</Grid>
+													</Border>
+												</DataTemplate>
+											</ItemsControl.ItemTemplate>
+										</ItemsControl>
+									</Border>
+								</StackPanel>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
 				</StackPanel>
 			</ScrollViewer>
 

@@ -30,6 +30,14 @@ public interface IQuickAccessService {
 
 	bool Unpin(string localPath);
 
+	bool Rename(string localPath, string newTitle);
+
+	bool MoveItem(int fromIndex, int toIndex);
+
+	bool MoveRelative(string localPath, int delta);
+
+	int IndexOf(string localPath);
+
 	bool IsPinned(string localPath);
 
 	event Action? Changed;
@@ -87,6 +95,73 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 		SaveSettings();
 		Changed?.Invoke();
 		return true;
+	}
+
+	public int IndexOf(string localPath) {
+		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
+		if (normalized.Length == 0) {
+			return -1;
+		}
+		for (int i = 0; i < Model.Items.Count; i++) {
+			if (string.Equals(Model.Items[i].Path, normalized, StringComparison.OrdinalIgnoreCase)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	public bool Rename(string localPath, string newTitle) {
+		if (string.IsNullOrWhiteSpace(newTitle)) {
+			return false;
+		}
+		int idx = IndexOf(localPath);
+		if (idx < 0) {
+			return false;
+		}
+
+		string trimmed = newTitle.Trim();
+		if (string.Equals(Model.Items[idx].Title, trimmed, StringComparison.Ordinal)) {
+			return true;
+		}
+
+		Model.Items[idx].Title = trimmed;
+		SaveSettings();
+		Changed?.Invoke();
+		return true;
+	}
+
+	public bool MoveItem(int fromIndex, int toIndex) {
+		int count = Model.Items.Count;
+		if ((uint)fromIndex >= (uint)count || count <= 1) {
+			return false;
+		}
+
+		int clampedTarget = Math.Clamp(toIndex, 0, count - 1);
+		if (fromIndex == clampedTarget) {
+			return false;
+		}
+
+		QuickAccessItemModel moving = Model.Items[fromIndex];
+		Model.Items.RemoveAt(fromIndex);
+		Model.Items.Insert(clampedTarget, moving);
+		SaveSettings();
+		Changed?.Invoke();
+		return true;
+	}
+
+	public bool MoveRelative(string localPath, int delta) {
+		if (delta == 0) {
+			return false;
+		}
+		int idx = IndexOf(localPath);
+		if (idx < 0) {
+			return false;
+		}
+		int target = idx + delta;
+		if (target < 0 || target >= Model.Items.Count) {
+			return false;
+		}
+		return MoveItem(idx, target);
 	}
 
 	public bool Unpin(string localPath) {

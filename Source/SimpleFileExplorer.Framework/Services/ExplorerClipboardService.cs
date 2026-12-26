@@ -3,8 +3,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Windows;
+using System.Windows.Media.Imaging;
 
 namespace SimpleFileExplorer.Framework.Services;
 
@@ -12,13 +15,16 @@ public enum ClipboardPayloadKind : byte {
 	None = 0,
 	FileDrop = 1,
 	NavigableTextPath = 2,
+	ImageBitmap = 3,
+	PlainTextContent = 4,
 }
 
 public readonly record struct ClipboardInspectionResult(
 	ClipboardPayloadKind Kind,
 	IReadOnlyList<string> FilePaths,
 	bool IsMoveEffect,
-	string? NavigableTextPath
+	string? NavigableTextPath,
+	string? RawTextContent = null
 );
 
 public interface IExplorerClipboardService {
@@ -37,6 +43,8 @@ public interface IExplorerClipboardService {
 	bool SetPlainText(string text);
 
 	ClipboardInspectionResult InspectClipboard();
+
+	bool TryExtractDirectPasteFilePayload(out string suggestedFileName, out byte[] fileBytes);
 }
 
 /// <summary>
@@ -159,6 +167,18 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		}
 	}
 
+	public bool TryExtractDirectPasteFilePayload(out string suggestedFileName, out byte[] fileBytes) {
+		suggestedFileName = string.Empty;
+		fileBytes = [];
+		try {
+			IDataObject? dataObject = Clipboard.GetDataObject();
+			return TryExtractDirectPasteFilePayloadFromDataObject(dataObject, DateTime.Now, out suggestedFileName, out fileBytes);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
 	public static DataObject BuildFileDropDataObject(StringCollection dropCollection, bool isCut) {
 		DataObject dataObj = new();
 		dataObj.SetFileDropList(dropCollection);
@@ -199,8 +219,9 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		}
 
 		// 优先级 2：若非文件剪贴板，检查是否为可直接智能跳转的文本路径
+		string? rawText = null;
 		if (dataObject.GetDataPresent(DataFormats.UnicodeText) || dataObject.GetDataPresent(DataFormats.Text)) {
-			string? rawText = (dataObject.GetData(DataFormats.UnicodeText) ?? dataObject.GetData(DataFormats.Text)) as string;
+			rawText = (dataObject.GetData(DataFormats.UnicodeText) ?? dataObject.GetData(DataFormats.Text)) as string;
 			if (TryExtractNavigablePathFromText(rawText, out string? validPath)) {
 				return new ClipboardInspectionResult(
 					ClipboardPayloadKind.NavigableTextPath,
@@ -211,7 +232,117 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 			}
 		}
 
+		// 优先级 3：检查剪贴板截图 / 图像位图（Ctrl+V 可直接落盘为无损 PNG）
+		if (HasImageInDataObject(dataObject)) {
+			return new ClipboardInspectionResult(
+				ClipboardPayloadKind.ImageBitmap,
+				[],
+				IsMoveEffect: false,
+				NavigableTextPath: null
+			);
+		}
+
+		// 优先级 4：非路径纯文本（代码片段、报错堆栈、笔记等，Ctrl+V 可直接落盘为 UTF-8 .txt 文件）
+		if (!string.IsNullOrWhiteSpace(rawText)) {
+			return new ClipboardInspectionResult(
+				ClipboardPayloadKind.PlainTextContent,
+				[],
+				IsMoveEffect: false,
+				NavigableTextPath: null,
+				RawTextContent: rawText
+			);
+		}
+
 		return new ClipboardInspectionResult(ClipboardPayloadKind.None, [], IsMoveEffect: false, NavigableTextPath: null);
+	}
+
+	public static bool HasImageInDataObject(IDataObject? dataObject) {
+		if (dataObject is null) {
+			return false;
+		}
+		try {
+			return dataObject.GetDataPresent("PNG")
+				|| dataObject.GetDataPresent(DataFormats.Bitmap)
+				|| dataObject.GetDataPresent(DataFormats.Dib);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public static bool TryExtractDirectPasteFilePayloadFromDataObject(
+		IDataObject? dataObject,
+		DateTime timestamp,
+		out string suggestedFileName,
+		out byte[] fileBytes
+	) {
+		suggestedFileName = string.Empty;
+		fileBytes = [];
+		if (dataObject is null) {
+			return false;
+		}
+
+		ClipboardInspectionResult inspected = InspectDataObject(dataObject);
+		string stamp = timestamp.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+
+		if (inspected.Kind == ClipboardPayloadKind.ImageBitmap) {
+			// 优先直取原始 PNG 字节流（零重编码损耗，保留透明通道）
+			try {
+				if (dataObject.GetDataPresent("PNG")) {
+					object? pngRaw = dataObject.GetData("PNG");
+					if (pngRaw is Stream pngStream) {
+						if (pngStream.CanSeek) {
+							_ = pngStream.Seek(0, SeekOrigin.Begin);
+						}
+						using MemoryStream ms = new();
+						pngStream.CopyTo(ms);
+						byte[] extracted = ms.ToArray();
+						if (extracted.Length >= 8) {
+							suggestedFileName = $"Clipboard_{stamp}.png";
+							fileBytes = extracted;
+							return true;
+						}
+					} else if (pngRaw is byte[] pngArr && pngArr.Length >= 8) {
+						suggestedFileName = $"Clipboard_{stamp}.png";
+						fileBytes = pngArr;
+						return true;
+					}
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+
+			try {
+				BitmapSource? bmp = dataObject.GetData(DataFormats.Bitmap) as BitmapSource;
+				if (bmp is null && ReferenceEquals(dataObject, Clipboard.GetDataObject()) && Clipboard.ContainsImage()) {
+					bmp = Clipboard.GetImage();
+				}
+				if (bmp is not null) {
+					PngBitmapEncoder encoder = new();
+					encoder.Frames.Add(BitmapFrame.Create(bmp));
+					using MemoryStream ms = new();
+					encoder.Save(ms);
+					byte[] encoded = ms.ToArray();
+					if (encoded.Length > 0) {
+						suggestedFileName = $"Clipboard_{stamp}.png";
+						fileBytes = encoded;
+						return true;
+					}
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+			return false;
+		}
+
+		if (inspected.Kind == ClipboardPayloadKind.PlainTextContent && !string.IsNullOrEmpty(inspected.RawTextContent)) {
+			UTF8Encoding utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+			suggestedFileName = $"Clipboard_{stamp}.txt";
+			fileBytes = utf8NoBom.GetBytes(inspected.RawTextContent);
+			return fileBytes.Length > 0;
+		}
+
+		return false;
 	}
 
 	public static bool ReadIsMoveDropEffect(IDataObject dataObject) {

@@ -33,7 +33,10 @@ internal enum PathCopyFormat : byte {
 internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private static readonly int[] EvenFontSizeLadder = [12, 14, 16, 18, 20, 24];
 
+	private const int MaxClosedTabSnapshots = 32;
+
 	private readonly FileSelectionModel fallbackSelectionModel = new();
+	private readonly List<ClosedTabSnapshot> closedTabsStack = [];
 	private readonly ActiveDirectoryWatchController directoryWatcher;
 	private readonly bool autoPersistSession;
 	private ExplorerTabViewModel? activeTab;
@@ -708,6 +711,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		// 关闭最后一个标签页时绝不退出窗口，自动重置回“此电脑”（原生替代 XYplorer Close last tab 脚本）
 		if (Tabs.Count == 1) {
+			if (tab.CurrentLocation.Kind != LocationKind.ThisPc || tab.History.CanGoBack) {
+				CaptureOutgoingScrollOffsets();
+				PushClosedTabSnapshot(tab, 0);
+			}
 			tab.History.Clear();
 			UpdateNavigationCommandStates();
 			_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: true);
@@ -717,6 +724,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		int idx = Tabs.IndexOf(tab);
 		bool wasActive = ReferenceEquals(tab, activeTab);
+		if (wasActive) {
+			CaptureOutgoingScrollOffsets();
+		}
+		PushClosedTabSnapshot(tab, idx);
 		if (wasActive) {
 			DetachActiveTabSubscriptions(tab);
 			activeTab = null;
@@ -778,6 +789,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		foreach (ExplorerTabViewModel victim in toClose) {
+			int victimIdx = Tabs.IndexOf(victim);
+			PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count);
 			_ = Tabs.Remove(victim);
 			victim.Dispose();
 		}
@@ -807,15 +820,89 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		bool activeRemoved = activeTab is not null && toClose.Contains(activeTab);
 		if (activeRemoved) {
+			CaptureOutgoingScrollOffsets();
 			ActivateTabCore(pivotTab, triggerLoadIfNeeded: true, syncTree: true);
 		}
 
 		foreach (ExplorerTabViewModel victim in toClose) {
+			int victimIdx = Tabs.IndexOf(victim);
+			PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count);
 			_ = Tabs.Remove(victim);
 			victim.Dispose();
 		}
 
 		SaveTabsAndColumnsToSession();
+	}
+
+	public bool CanRestoreClosedTab => closedTabsStack.Count > 0;
+
+	public string? NextClosedTabTitle => closedTabsStack.Count > 0
+		? closedTabsStack[^1].Location.DisplayName
+		: null;
+
+	private void PushClosedTabSnapshot(ExplorerTabViewModel victim, int originalIndex) {
+		List<NavigationHistoryEntry> backCopy = new(victim.History.BackStack.Count);
+		foreach (NavigationHistoryEntry item in victim.History.BackStack) {
+			backCopy.Add(item);
+		}
+
+		List<NavigationHistoryEntry> fwdCopy = new(victim.History.ForwardStack.Count);
+		foreach (NavigationHistoryEntry item in victim.History.ForwardStack) {
+			fwdCopy.Add(item);
+		}
+
+		if (closedTabsStack.Count >= MaxClosedTabSnapshots) {
+			closedTabsStack.RemoveAt(0);
+		}
+
+		closedTabsStack.Add(new ClosedTabSnapshot(
+			Location: victim.CurrentLocation,
+			IsLocked: victim.IsLocked,
+			SortOptions: victim.SortOptions,
+			ViewMode: victim.ViewMode,
+			OriginalIndex: Math.Max(0, originalIndex),
+			FocusedItemPath: victim.GetFocusedItemPath(),
+			VerticalScrollOffset: victim.VerticalScrollOffset,
+			BackHistory: backCopy,
+			ForwardHistory: fwdCopy
+		));
+
+		RaisePropertyChanged(nameof(CanRestoreClosedTab));
+		RaisePropertyChanged(nameof(NextClosedTabTitle));
+		RestoreLastClosedTabCommand.RaiseCanExecuteChanged();
+	}
+
+	public ExplorerTabViewModel? RestoreLastClosedTab() {
+		if (closedTabsStack.Count == 0) {
+			StatusMetricsText = "没有可恢复的已关闭标签页";
+			return null;
+		}
+
+		ClosedTabSnapshot snap = closedTabsStack[^1];
+		closedTabsStack.RemoveAt(closedTabsStack.Count - 1);
+		RaisePropertyChanged(nameof(CanRestoreClosedTab));
+		RaisePropertyChanged(nameof(NextClosedTabTitle));
+		RestoreLastClosedTabCommand.RaiseCanExecuteChanged();
+
+		int insertIdx = Math.Clamp(snap.OriginalIndex, 0, Tabs.Count);
+		ExplorerTabViewModel restored = new(snap.Location, snap.IsLocked, snap.SortOptions, snap.ViewMode);
+		restored.History.RestoreStacks(snap.BackHistory, snap.ForwardHistory);
+
+		Tabs.Insert(insertIdx, restored);
+		ActivateTabCore(restored, triggerLoadIfNeeded: false, syncTree: false);
+		UpdateNavigationCommandStates();
+		_ = NavigateTabAsync(
+			restored,
+			snap.Location,
+			recordHistory: false,
+			selectChildFullPath: snap.FocusedItemPath,
+			restoreVerticalOffset: snap.VerticalScrollOffset,
+			syncTree: true
+		);
+
+		SaveTabsAndColumnsToSession();
+		StatusMetricsText = $"已恢复标签页: {snap.Location.AddressText}";
+		return restored;
 	}
 
 	public void MoveTabToNewWindow(ExplorerTabViewModel? tab) {
@@ -1013,6 +1100,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				SyncActiveTabStateToWorkspace(tab, syncTree);
 			}
 			return;
+		}
+
+		if (targetLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(targetLocation.Path)) {
+			AddressAutoCompleteService.Instance.RecordVisitedDirectory(targetLocation.Path);
 		}
 
 		FileEntry[] entries = result.Entries;
@@ -2369,6 +2460,48 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		if (payload.Kind is ClipboardPayloadKind.ImageBitmap or ClipboardPayloadKind.PlainTextContent) {
+			if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
+				StatusMetricsText = "当前虚拟视图不支持保存剪贴板文件";
+				return;
+			}
+
+			if (!ExplorerClipboardService.Instance.TryExtractDirectPasteFilePayload(out string suggestedName, out byte[] fileBytes)) {
+				StatusMetricsText = "无法读取剪贴板图像或文本内容";
+				return;
+			}
+
+			FileOperationResult createResult = await FileOperationService.Instance.CreateFileAsync(
+				CurrentLocalDirectoryPath,
+				suggestedName,
+				fileBytes,
+				BuildFileOperationContext()
+			);
+			if (!createResult.IsSuccess) {
+				if (!string.IsNullOrEmpty(createResult.ErrorMessage)) {
+					StatusMetricsText = createResult.ErrorMessage;
+					if (QueryOwnerHwnd is not null) {
+						MessageBoxService.ShowError(createResult.ErrorMessage);
+					}
+				}
+				return;
+			}
+
+			string savedLeaf = createResult.AffectedDestinationPaths.Count > 0
+				? Path.GetFileName(createResult.AffectedDestinationPaths[0])
+				: suggestedName;
+			string kindLabel = payload.Kind == ClipboardPayloadKind.ImageBitmap ? "截图图像" : "文本内容";
+			FileOperationResult displayResult = new() {
+				Kind = createResult.Kind,
+				Status = createResult.Status,
+				AffectedDestinationPaths = createResult.AffectedDestinationPaths,
+				AffectedDirectories = createResult.AffectedDirectories,
+				StatusMessage = $"已将剪贴板{kindLabel}保存为: {savedLeaf}",
+			};
+			await RefreshAfterFileOperationAsync(displayResult, refreshTree: false);
+			return;
+		}
+
 		if (payload.Kind != ClipboardPayloadKind.FileDrop || payload.FilePaths.Count == 0) {
 			return;
 		}
@@ -2710,6 +2843,41 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		// 若当前正打开“快速访问”虚拟视图，同步刷新列表
 		if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+			_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+		}
+	}
+
+	public void PromptRenameQuickAccessPin(string directoryPath, string currentTitle) {
+		if (string.IsNullOrWhiteSpace(directoryPath)) {
+			return;
+		}
+
+		TextPromptDialogParameter param = new(
+			DialogTitle: "重命名快速访问项",
+			PromptLabel: $"设置“{directoryPath}”在左侧快速访问栏中的显示别名：",
+			InitialText: string.IsNullOrWhiteSpace(currentTitle) ? Path.GetFileName(directoryPath) : currentTitle,
+			ConfirmButtonText: "确定"
+		);
+
+		if (!TextPromptDialog.ShowOKCancel(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
+			return;
+		}
+
+		if (QuickAccessService.Instance.Rename(directoryPath, param.ResultText)) {
+			StatusMetricsText = $"已更新快速访问别名: {param.ResultText.Trim()}";
+			if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+				_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+			}
+		}
+	}
+
+	public void MoveQuickAccessPinRelative(string directoryPath, int delta) {
+		if (string.IsNullOrWhiteSpace(directoryPath)) {
+			return;
+		}
+		if (QuickAccessService.Instance.MoveRelative(directoryPath, delta)
+			&& activeTab is not null
+			&& activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
 			_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 		}
 	}
@@ -3738,6 +3906,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand CloseActiveTabCommand =>
 		field ??= new DelegateCommand(() => CloseTab(activeTab));
+
+	public IDelegateCommand RestoreLastClosedTabCommand =>
+		field ??= new DelegateCommand(() => _ = RestoreLastClosedTab(), () => CanRestoreClosedTab);
 
 	public IDelegateCommand GoBackCommand =>
 		field ??= new DelegateCommand(GoBack, () => CanGoBack);

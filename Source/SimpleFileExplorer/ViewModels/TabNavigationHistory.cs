@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Generic;
@@ -8,6 +9,18 @@ public readonly record struct NavigationHistoryEntry(
 	ExplorerLocation Location,
 	string? FocusedItemPath = null,
 	double VerticalOffset = 0.0
+);
+
+public sealed record ClosedTabSnapshot(
+	ExplorerLocation Location,
+	bool IsLocked,
+	FileSortOptions SortOptions,
+	ExplorerViewMode ViewMode,
+	int OriginalIndex,
+	string? FocusedItemPath,
+	double VerticalScrollOffset,
+	IReadOnlyList<NavigationHistoryEntry> BackHistory,
+	IReadOnlyList<NavigationHistoryEntry> ForwardHistory
 );
 
 /// <summary>
@@ -122,6 +135,27 @@ public sealed class TabNavigationHistory {
 		}
 		backStack.Clear();
 		forwardStack.Clear();
+		HistoryChanged?.Invoke();
+	}
+
+	public void RestoreStacks(
+		IReadOnlyList<NavigationHistoryEntry>? savedBack,
+		IReadOnlyList<NavigationHistoryEntry>? savedForward = null
+	) {
+		backStack.Clear();
+		forwardStack.Clear();
+		if (savedBack is not null) {
+			int start = Math.Max(0, savedBack.Count - MaxStackCapacity);
+			for (int i = start; i < savedBack.Count; i++) {
+				backStack.Add(savedBack[i]);
+			}
+		}
+		if (savedForward is not null) {
+			int start = Math.Max(0, savedForward.Count - MaxStackCapacity);
+			for (int i = start; i < savedForward.Count; i++) {
+				forwardStack.Add(savedForward[i]);
+			}
+		}
 		HistoryChanged?.Invoke();
 	}
 

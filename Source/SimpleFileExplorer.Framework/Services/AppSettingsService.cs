@@ -126,6 +126,10 @@ public class AppSettingsModel {
 
 	public bool KeepNtfsIndexerResident { get; set; } = true;
 
+	// ==================== M13 地址栏最近访问目录历史 ====================
+
+	public List<string> RecentVisitedDirectories { get; set; } = [];
+
 	// ==================== 配置中心窗口记忆状态 ====================
 
 	public string LastSettingsCategoryKey { get; set; } = "ColorFilters";
