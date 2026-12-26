@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace SimpleFileExplorer.Views.Dialogs;
@@ -18,7 +19,13 @@ internal sealed record SettingsDialogResult(
 	bool ShowHiddenItems,
 	bool ShowProtectedSystemFiles,
 	bool ConfirmDragDrop,
-	TerminalKind DefaultTerminal
+	TerminalKind DefaultTerminal,
+	bool EnableColorFilters = true,
+	bool HighlightFolderStructure = true,
+	bool HighlightSpecialAttributes = true,
+	bool HighlightByExtension = true,
+	bool HighlightRecentModified = false,
+	TreePathLineStyle TreeActivePathLine = TreePathLineStyle.Magenta
 );
 
 internal sealed record SettingsDialogParameter(
@@ -27,12 +34,52 @@ internal sealed record SettingsDialogParameter(
 	bool ShowHiddenItems,
 	bool ShowProtectedSystemFiles,
 	bool ConfirmDragDrop,
-	TerminalKind DefaultTerminal
+	TerminalKind DefaultTerminal,
+	bool EnableColorFilters = true,
+	bool HighlightFolderStructure = true,
+	bool HighlightSpecialAttributes = true,
+	bool HighlightByExtension = true,
+	bool HighlightRecentModified = false,
+	TreePathLineStyle TreeActivePathLine = TreePathLineStyle.Magenta
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
 
 internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<SettingsDialogParameter> {
+	public int ActiveTabIndex {
+		get => GetProperty(() => ActiveTabIndex);
+		set {
+			if (SetProperty(() => ActiveTabIndex, value)) {
+				RaisePropertyChanged(nameof(IsGeneralTab));
+				RaisePropertyChanged(nameof(IsColorAndTreeTab));
+				RaisePropertyChanged(nameof(GeneralTabVisibility));
+				RaisePropertyChanged(nameof(ColorAndTreeTabVisibility));
+			}
+		}
+	}
+
+	public bool IsGeneralTab {
+		get => ActiveTabIndex == 0;
+		set {
+			if (value) {
+				ActiveTabIndex = 0;
+			}
+		}
+	}
+
+	public bool IsColorAndTreeTab {
+		get => ActiveTabIndex == 1;
+		set {
+			if (value) {
+				ActiveTabIndex = 1;
+			}
+		}
+	}
+
+	public Visibility GeneralTabVisibility => ActiveTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ColorAndTreeTabVisibility => ActiveTabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+
 	public AppTheme SelectedTheme {
 		get => GetProperty(() => SelectedTheme);
 		set {
@@ -80,6 +127,69 @@ internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<Settings
 				RaisePropertyChanged(nameof(IsTerminalWindowsTerminal));
 				RaisePropertyChanged(nameof(IsTerminalPowerShell));
 				RaisePropertyChanged(nameof(IsTerminalCmd));
+			}
+		}
+	}
+
+	public bool EnableColorFilters {
+		get => GetProperty(() => EnableColorFilters);
+		set => SetProperty(() => EnableColorFilters, value);
+	}
+
+	public bool HighlightFolderStructure {
+		get => GetProperty(() => HighlightFolderStructure);
+		set => SetProperty(() => HighlightFolderStructure, value);
+	}
+
+	public bool HighlightSpecialAttributes {
+		get => GetProperty(() => HighlightSpecialAttributes);
+		set => SetProperty(() => HighlightSpecialAttributes, value);
+	}
+
+	public bool HighlightByExtension {
+		get => GetProperty(() => HighlightByExtension);
+		set => SetProperty(() => HighlightByExtension, value);
+	}
+
+	public bool HighlightRecentModified {
+		get => GetProperty(() => HighlightRecentModified);
+		set => SetProperty(() => HighlightRecentModified, value);
+	}
+
+	public TreePathLineStyle SelectedTreePathLine {
+		get => GetProperty(() => SelectedTreePathLine);
+		set {
+			if (SetProperty(() => SelectedTreePathLine, value)) {
+				RaisePropertyChanged(nameof(IsTreeLineMagenta));
+				RaisePropertyChanged(nameof(IsTreeLineAccent));
+				RaisePropertyChanged(nameof(IsTreeLineNone));
+			}
+		}
+	}
+
+	public bool IsTreeLineMagenta {
+		get => SelectedTreePathLine == TreePathLineStyle.Magenta;
+		set {
+			if (value) {
+				SelectedTreePathLine = TreePathLineStyle.Magenta;
+			}
+		}
+	}
+
+	public bool IsTreeLineAccent {
+		get => SelectedTreePathLine == TreePathLineStyle.AccentBlue;
+		set {
+			if (value) {
+				SelectedTreePathLine = TreePathLineStyle.AccentBlue;
+			}
+		}
+	}
+
+	public bool IsTreeLineNone {
+		get => SelectedTreePathLine == TreePathLineStyle.None;
+		set {
+			if (value) {
+				SelectedTreePathLine = TreePathLineStyle.None;
 			}
 		}
 	}
@@ -196,9 +306,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<Settings
 		DialogTitle = "选项设置";
 		ConfirmDialogCommand.Content = "保存";
 		CancelDialogCommand.Content = "取消";
+		ActiveTabIndex = 0;
 		SelectedFontSize = 14;
 		SelectedTheme = AppTheme.Dark;
 		SelectedTerminal = TerminalKind.WindowsTerminal;
+		EnableColorFilters = true;
+		HighlightFolderStructure = true;
+		HighlightSpecialAttributes = true;
+		HighlightByExtension = true;
+		HighlightRecentModified = false;
+		SelectedTreePathLine = TreePathLineStyle.Magenta;
 	}
 
 	protected override void OnInitialized() {
@@ -214,6 +331,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<Settings
 		SelectedTerminal = Parameter.DefaultTerminal == TerminalKind.AutoPreferred
 			? TerminalKind.WindowsTerminal
 			: Parameter.DefaultTerminal;
+		EnableColorFilters = Parameter.EnableColorFilters;
+		HighlightFolderStructure = Parameter.HighlightFolderStructure;
+		HighlightSpecialAttributes = Parameter.HighlightSpecialAttributes;
+		HighlightByExtension = Parameter.HighlightByExtension;
+		HighlightRecentModified = Parameter.HighlightRecentModified;
+		SelectedTreePathLine = Parameter.TreeActivePathLine;
 	}
 
 	protected override bool OnConfirmed() {
@@ -224,7 +347,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModelOkCancel<Settings
 				ShowHiddenItems: ShowHiddenItems,
 				ShowProtectedSystemFiles: ShowProtectedSystemFiles,
 				ConfirmDragDrop: ConfirmDragDrop,
-				DefaultTerminal: SelectedTerminal
+				DefaultTerminal: SelectedTerminal,
+				EnableColorFilters: EnableColorFilters,
+				HighlightFolderStructure: HighlightFolderStructure,
+				HighlightSpecialAttributes: HighlightSpecialAttributes,
+				HighlightByExtension: HighlightByExtension,
+				HighlightRecentModified: HighlightRecentModified,
+				TreeActivePathLine: SelectedTreePathLine
 			);
 		}
 		return true;

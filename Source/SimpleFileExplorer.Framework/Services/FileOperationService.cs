@@ -266,7 +266,7 @@ public sealed class FileOperationService : IFileOperationService {
 				}
 
 				if (createdPaths.Count > 0) {
-					FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors([normDest]);
+					InvalidateDirectoryCaches([normDest]);
 				}
 				if (context.RecordUndo && pairs.Count > 0) {
 					PushUndoOperation(new CopyUndoOperation(pairs, normDest));
@@ -444,7 +444,7 @@ public sealed class FileOperationService : IFileOperationService {
 				}
 
 				if (movedPaths.Count > 0) {
-					FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors([.. affectedDirList, .. validSources]);
+					InvalidateDirectoryCaches([.. affectedDirList, .. validSources]);
 				}
 				if (context.RecordUndo && movedPairs.Count > 0) {
 					PushUndoOperation(new MoveUndoOperation(movedPairs));
@@ -580,7 +580,7 @@ public sealed class FileOperationService : IFileOperationService {
 				}
 
 				if (deletedCount > 0) {
-					FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors([.. affectedDirList, .. validTargets]);
+					InvalidateDirectoryCaches([.. affectedDirList, .. validTargets]);
 				}
 				if (!permanent && context.RecordUndo && recycledItems.Count > 0) {
 					PushUndoOperation(new RecycleDeleteUndoOperation(recycledItems));
@@ -693,7 +693,7 @@ public sealed class FileOperationService : IFileOperationService {
 					return BuildFailureResult(FileOperationKind.Rename, errHr, $"重命名“{currentName}”失败");
 				}
 
-				FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors([normSrc, actualTarget, normParent]);
+				InvalidateDirectoryCaches([normSrc, actualTarget, normParent]);
 				if (context.RecordUndo) {
 					PushUndoOperation(new RenameUndoOperation(normSrc, actualTarget));
 				}
@@ -745,7 +745,7 @@ public sealed class FileOperationService : IFileOperationService {
 					null
 				);
 
-				FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors([normParent]);
+				InvalidateDirectoryCaches([normParent]);
 				if (context.RecordUndo) {
 					PushUndoOperation(new CreateItemUndoOperation(targetFullPath, isDirectory: true, initialContent: null));
 				}
@@ -804,7 +804,7 @@ public sealed class FileOperationService : IFileOperationService {
 					null
 				);
 
-				FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors([normParent]);
+				InvalidateDirectoryCaches([normParent]);
 				if (context.RecordUndo) {
 					PushUndoOperation(new CreateItemUndoOperation(targetFullPath, isDirectory: false, initialContent: payload));
 				}
@@ -841,7 +841,7 @@ public sealed class FileOperationService : IFileOperationService {
 		FileOperationContext nonRecording = context with { RecordUndo = false };
 		FileOperationResult result = await op.UndoAsync(this, nonRecording).ConfigureAwait(false);
 		if (result.IsSuccess) {
-			FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors(result.AffectedDirectories);
+			InvalidateDirectoryCaches(result.AffectedDirectories);
 			lock (historyGate) {
 				redoList.AddLast(op);
 				while (redoList.Count > MaxUndoDepth) {
@@ -890,7 +890,7 @@ public sealed class FileOperationService : IFileOperationService {
 		FileOperationContext nonRecording = context with { RecordUndo = false };
 		FileOperationResult result = await op.RedoAsync(this, nonRecording).ConfigureAwait(false);
 		if (result.IsSuccess) {
-			FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors(result.AffectedDirectories);
+			InvalidateDirectoryCaches(result.AffectedDirectories);
 			lock (historyGate) {
 				undoList.AddLast(op);
 				while (undoList.Count > MaxUndoDepth) {
@@ -922,6 +922,11 @@ public sealed class FileOperationService : IFileOperationService {
 			ErrorMessage = result.ErrorMessage ?? $"重做“{op.Description}”失败",
 			HResult = result.HResult,
 		};
+	}
+
+	private static void InvalidateDirectoryCaches(IEnumerable<string> modifiedPaths) {
+		FolderSizeService.Instance.InvalidateAffectedPathsAndAncestors(modifiedPaths);
+		FileNameColorFilterService.Instance.InvalidateAffectedPathsAndAncestors(modifiedPaths);
 	}
 
 	private void PushUndoOperation(IUndoableOperation operation) {

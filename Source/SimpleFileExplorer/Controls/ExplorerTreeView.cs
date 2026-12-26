@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -91,6 +92,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private void OnLoaded(object sender, RoutedEventArgs e) {
 		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
+		AppSettingsService.Instance.SettingsChanged += OnSettingsChanged;
 		FontFamily family = TextBlock.GetFontFamily(this);
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -99,7 +101,16 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private void OnUnloaded(object sender, RoutedEventArgs e) {
 		ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
+		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
 		StopDragHoverExpandTimer();
+	}
+
+	private void OnSettingsChanged() {
+		if (!Dispatcher.CheckAccess()) {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
+			return;
+		}
+		InvalidateVisual();
 	}
 
 	private void OnThemeChanged() {
@@ -214,15 +225,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		int firstIndex = Math.Max(0, (int)Math.Floor(verticalOffset / RowHeight));
 		int lastIndex = Math.Min(nodes.Count - 1, (int)Math.Ceiling((verticalOffset + fullRect.Height) / RowHeight));
 
-		// 收集当前选中节点的祖先链，用于绘制高亮分支竖线（致敬 XYplorer 路径树参考线）
-		HashSet<FolderTreeNode>? activeAncestors = null;
-		FolderTreeNode? curAncestor = ctrl.SelectedNode?.Parent;
-		while (curAncestor is not null) {
-			activeAncestors ??= [];
-			_ = activeAncestors.Add(curAncestor);
-			curAncestor = curAncestor.Parent;
-		}
-
+		// 1. 先绘制可见行的悬停 / 选中 / 拖拽胶囊底色，避免遮断上层连续路径追踪线
 		for (int i = firstIndex; i <= lastIndex; i++) {
 			FolderTreeNode node = nodes[i];
 			double y = (i * RowHeight) - verticalOffset;
@@ -240,22 +243,49 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				dc.DrawRoundedRectangle(brushes.RowHover, null, rowPillRect, 4.0, 4.0);
 			}
 
-			// 绘制缩进层级细线（Depth >= 2 时显示父级树枝引导线）
+			// 绘制常规非激活层级细线（严格在父节点的最后一个子节点中心收尾，不向下悬空溢出）
 			if (node.Depth >= 2) {
+				FolderTreeNode childInBranch = node;
 				FolderTreeNode? walk = node.Parent;
 				while (walk is not null && walk.Depth >= 1) {
-					double guideX = Math.Floor(BaseLeftPadding + (walk.Depth * IndentStep) + (ChevronSlotWidth * 0.5)) + 0.5;
-					Pen guidePen = activeAncestors is not null && activeAncestors.Contains(walk)
-						? brushes.ActiveBranchPen
-						: brushes.GuideLinePen;
-					dc.DrawLine(guidePen, new Point(guideX, y), new Point(guideX, y + RowHeight));
+					bool isDirectParent = ReferenceEquals(walk, node.Parent);
+					bool hasMoreSiblingsBelow = walk.Children.Count > 0 && !ReferenceEquals(walk.Children[^1], childInBranch);
+					double guideX = GetChevronCenterX(walk.Depth);
+
+					if (isDirectParent) {
+						double endY = hasMoreSiblingsBelow ? (y + RowHeight) : (y + (RowHeight * 0.5));
+						dc.DrawLine(brushes.GuideLinePen, new Point(guideX, y), new Point(guideX, endY));
+					} else if (hasMoreSiblingsBelow) {
+						dc.DrawLine(brushes.GuideLinePen, new Point(guideX, y), new Point(guideX, y + RowHeight));
+					}
+
+					childInBranch = walk;
 					walk = walk.Parent;
 				}
 			}
+		}
+
+		// 2. 绘制当前激活路径 L 型阶梯彩色追踪线（从根分区沿各级父节点精确折入当前选中目录，不越过目标节点）
+		TreePathLineStyle pathLineStyle = AppSettingsService.Instance.Model.TreeActivePathLine;
+		if (pathLineStyle != TreePathLineStyle.None && ctrl.SelectedNode is not null) {
+			Pen trackPen = pathLineStyle == TreePathLineStyle.Magenta
+				? brushes.ActivePathMagentaPen
+				: brushes.ActivePathAccentPen;
+			Brush trackDotBrush = pathLineStyle == TreePathLineStyle.Magenta
+				? brushes.ActivePathMagentaBrush
+				: brushes.DriveIcon;
+			DrawActiveBranchTrackingLine(dc, nodes, ctrl.SelectedNode, trackPen, trackDotBrush, fullRect.Height);
+		}
+
+		// 3. 绘制可见行的箭头、语义图标与节点标题文本
+		for (int i = firstIndex; i <= lastIndex; i++) {
+			FolderTreeNode node = nodes[i];
+			double y = (i * RowHeight) - verticalOffset;
+			bool isSelected = ReferenceEquals(node, ctrl.SelectedNode);
 
 			double x = BaseLeftPadding + (node.Depth * IndentStep);
 
-			// 1. 展开/折叠箭头（12px 偶数网格）
+			// 展开/折叠箭头（12px 偶数网格）
 			if (node.CanExpand) {
 				IconNameEnum chevron = node.IsExpanded ? IconNameEnum.ChevronDown_Regular : IconNameEnum.ChevronRight_Regular;
 				Rect chevronRect = new(x + 3.0, y + ((RowHeight - 12.0) * 0.5), 12.0, 12.0);
@@ -263,7 +293,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 			x += ChevronSlotWidth;
 
-			// 2. 节点语义图标（16px 偶数网格）
+			// 节点语义图标（16px 偶数网格）
 			IconNameEnum nodeIcon = node.Icon;
 			if (node.Kind == FolderTreeNodeKind.Directory && node.IsExpanded && nodeIcon == IconNameEnum.Folder_Regular) {
 				nodeIcon = IconNameEnum.FolderOpen_Regular;
@@ -278,11 +308,11 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			IconLibrary.Draw(dc, nodeIcon, iconBrush, iconRect);
 			x += IconSize + 6.0;
 
-			// 3. 节点标题文本（14px 偶数字号，根节点 SemiBold，普通目录 Normal）
+			// 节点标题文本（14px 偶数字号，根节点或当前选中节点 SemiBold）
 			double availTextWidth = fullRect.Width - x - 8.0;
 			if (availTextWidth > 8.0) {
 				bool isSectionRoot = node.Kind is FolderTreeNodeKind.QuickAccessRoot or FolderTreeNodeKind.ThisPcRoot;
-				Typeface tf = isSectionRoot ? cachedSemiBoldTypeface : cachedTypeface;
+				Typeface tf = (isSectionRoot || isSelected) ? cachedSemiBoldTypeface : cachedTypeface;
 				Brush textBrush = isSelected
 					? brushes.TextPrimary
 					: (node.IsLoading ? brushes.TextMuted : (isSectionRoot ? brushes.TextSecondary : brushes.TextPrimary));
@@ -305,6 +335,81 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 				double textY = y + ((RowHeight - ft.Height) * 0.5);
 				dc.DrawText(ft, new Point(x, textY));
+			}
+		}
+	}
+
+	private static double GetChevronCenterX(int depth) {
+		return Math.Floor(BaseLeftPadding + (depth * IndentStep) + (ChevronSlotWidth * 0.5)) + 0.5;
+	}
+
+	private void DrawActiveBranchTrackingLine(
+		DrawingContext dc,
+		IReadOnlyList<FolderTreeNode> visibleNodes,
+		FolderTreeNode selectedNode,
+		Pen trackPen,
+		Brush trackDotBrush,
+		double viewportHeight
+	) {
+		List<FolderTreeNode> chain = new(8);
+		FolderTreeNode? walk = selectedNode;
+		while (walk is not null) {
+			chain.Add(walk);
+			walk = walk.Parent;
+		}
+		if (chain.Count < 2) {
+			return;
+		}
+		chain.Reverse();
+
+		// 单次线性扫描找出激活祖先链在当前展开列表中的行号（chain 天然按树先序递增）
+		Span<int> rowIndices = chain.Count <= 32 ? stackalloc int[chain.Count] : new int[chain.Count];
+		rowIndices.Fill(-1);
+
+		int matchCursor = 0;
+		for (int i = 0; i < visibleNodes.Count && matchCursor < chain.Count; i++) {
+			if (ReferenceEquals(visibleNodes[i], chain[matchCursor])) {
+				rowIndices[matchCursor] = i;
+				matchCursor++;
+			}
+		}
+
+		int deepestVisible = matchCursor - 1;
+		if (deepestVisible < 1) {
+			return;
+		}
+
+		for (int step = 0; step < deepestVisible; step++) {
+			FolderTreeNode parentNode = chain[step];
+			FolderTreeNode childNode = chain[step + 1];
+			int parentRow = rowIndices[step];
+			int childRow = rowIndices[step + 1];
+			if (parentRow < 0 || childRow < 0) {
+				break;
+			}
+
+			double trunkX = GetChevronCenterX(parentNode.Depth);
+			double yStart = ((parentRow * RowHeight) - verticalOffset) + RowHeight - 5.0;
+			double yEnd = Math.Floor(((childRow * RowHeight) - verticalOffset) + (RowHeight * 0.5)) + 0.5;
+
+			double childChevronLeft = BaseLeftPadding + (childNode.Depth * IndentStep);
+			double xEnd = childNode.CanExpand
+				? (childChevronLeft + 1.5)
+				: (childChevronLeft + ChevronSlotWidth - 3.5);
+
+			if (yEnd >= -RowHeight && yStart <= viewportHeight + RowHeight) {
+				double clampedY0 = Math.Clamp(yStart, -2.0, viewportHeight + 2.0);
+				double clampedY1 = Math.Clamp(yEnd, -2.0, viewportHeight + 2.0);
+				if (clampedY1 > clampedY0) {
+					dc.DrawLine(trackPen, new Point(trunkX, clampedY0), new Point(trunkX, clampedY1));
+				}
+
+				if (yEnd >= -2.0 && yEnd <= viewportHeight + 2.0 && xEnd > trunkX) {
+					dc.DrawLine(trackPen, new Point(trunkX, yEnd), new Point(xEnd, yEnd));
+					if (step + 1 == deepestVisible && !childNode.CanExpand) {
+						dc.DrawEllipse(trackDotBrush, null, new Point(xEnd, yEnd), 2.0, 2.0);
+					}
+				}
 			}
 		}
 	}
@@ -655,7 +760,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		Color sidebarBg = ThemeManager.Instance.IsDark
 			? Color.FromRgb(20, 22, 27)
 			: Color.FromRgb(246, 247, 249);
-		paletteBrushes = new TreePaletteBrushes(p, sidebarBg);
+		paletteBrushes = new TreePaletteBrushes(p, sidebarBg, ThemeManager.Instance.IsDark);
 		return paletteBrushes;
 	}
 
@@ -748,11 +853,13 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush FolderIcon { get; }
 		public SolidColorBrush DriveIcon { get; }
 		public SolidColorBrush WarningIcon { get; }
+		public SolidColorBrush ActivePathMagentaBrush { get; }
 		public Pen GuideLinePen { get; }
-		public Pen ActiveBranchPen { get; }
+		public Pen ActivePathMagentaPen { get; }
+		public Pen ActivePathAccentPen { get; }
 		public Pen DropTargetPen { get; }
 
-		public TreePaletteBrushes(ExplorerPalette p, Color sidebarColor) {
+		public TreePaletteBrushes(ExplorerPalette p, Color sidebarColor, bool isDark) {
 			SidebarBackground = CreateFrozen(sidebarColor);
 			RowHover = CreateFrozen(p.RowHover);
 			RowSelected = CreateFrozen(p.RowSelected);
@@ -765,12 +872,20 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			DriveIcon = CreateFrozen(p.Accent);
 			WarningIcon = CreateFrozen(Color.FromRgb(245, 158, 11));
 
+			Color magentaColor = isDark
+				? Color.FromRgb(217, 70, 239)
+				: Color.FromRgb(192, 38, 211);
+			ActivePathMagentaBrush = CreateFrozen(magentaColor);
+
 			GuideLinePen = new Pen(CreateFrozen(p.GridBorder), 1.0);
 			GuideLinePen.Freeze();
 
-			Color activeGuideColor = Color.FromArgb(150, p.Accent.R, p.Accent.G, p.Accent.B);
-			ActiveBranchPen = new Pen(CreateFrozen(activeGuideColor), 1.0);
-			ActiveBranchPen.Freeze();
+			ActivePathMagentaPen = new Pen(ActivePathMagentaBrush, 1.5);
+			ActivePathMagentaPen.Freeze();
+
+			Color accentLineColor = Color.FromArgb(220, p.Accent.R, p.Accent.G, p.Accent.B);
+			ActivePathAccentPen = new Pen(CreateFrozen(accentLineColor), 1.5);
+			ActivePathAccentPen.Freeze();
 
 			DropTargetPen = new Pen(CreateFrozen(p.Accent), 1.5);
 			DropTargetPen.Freeze();

@@ -58,4 +58,16 @@ public class AppSettingsModel {
 	public bool CacheFolderSizes { get; set; } = true;
 
 	public bool ShowFolderFileCount { get; set; } = true;
+
+	public bool EnableColorFilters { get; set; } = true;
+
+	public bool HighlightFolderStructure { get; set; } = true;
+
+	public bool HighlightSpecialAttributes { get; set; } = true;
+
+	public bool HighlightByExtension { get; set; } = true;
+
+	public bool HighlightRecentModified { get; set; } = false;
+
+	public TreePathLineStyle TreeActivePathLine { get; set; } = TreePathLineStyle.Magenta;
 }

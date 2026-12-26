@@ -839,6 +839,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
+		if (settings.EnableColorFilters && settings.HighlightFolderStructure && ShouldAutoCalculateLocation(targetLocation)) {
+			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(entries, token);
+		}
+
 		if (settings.AutoCalculateFolderSizes && ShouldAutoCalculateLocation(targetLocation)) {
 			List<string> uncachedDirs = CollectDirectoryPaths(entries, onlyUncached: true);
 			if (uncachedDirs.Count > 0) {
@@ -2274,6 +2278,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		UpdateSelectionSummary();
 		ApplyScrollOffsetsRequested?.Invoke(keepH, keepV);
 
+		if (settings.EnableColorFilters && settings.HighlightFolderStructure && ShouldAutoCalculateLocation(tab.CurrentLocation)) {
+			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(latestEntries);
+		}
+
 		if (batch.HasStructuralChange) {
 			_ = TreeController.RefreshDirectoryNodeIfLoadedAsync(batch.WatchedDirectory);
 		}
@@ -2601,11 +2609,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ShowProtectedSystemFiles = updated.ShowProtectedSystemFiles;
 		model.ConfirmDragDrop = updated.ConfirmDragDrop;
 		model.DefaultTerminal = updated.DefaultTerminal;
-		AppSettingsService.Instance.SaveSettings();
+		model.EnableColorFilters = updated.EnableColorFilters;
+		model.HighlightFolderStructure = updated.HighlightFolderStructure;
+		model.HighlightSpecialAttributes = updated.HighlightSpecialAttributes;
+		model.HighlightByExtension = updated.HighlightByExtension;
+		model.HighlightRecentModified = updated.HighlightRecentModified;
+		model.TreeActivePathLine = updated.TreeActivePathLine;
+		AppSettingsService.Instance.SaveAndNotify();
 
 		ThemeManager.Instance.SetTheme(model.Theme);
 		ListFontSize = model.ListFontSize;
 		ShowHiddenItems = model.ShowHiddenItems;
+
+		if (model.EnableColorFilters
+			&& model.HighlightFolderStructure
+			&& activeTab is not null
+			&& ShouldAutoCalculateLocation(activeTab.CurrentLocation)) {
+			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(activeTab.UnfilteredEntries);
+		}
 
 		if (visibilityFlagsChanged) {
 			_ = TreeController.RefreshDrivesAndExpandedAsync();
@@ -2785,7 +2806,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ShowHiddenItems: cur.ShowHiddenItems,
 			ShowProtectedSystemFiles: cur.ShowProtectedSystemFiles,
 			ConfirmDragDrop: cur.ConfirmDragDrop,
-			DefaultTerminal: cur.DefaultTerminal
+			DefaultTerminal: cur.DefaultTerminal,
+			EnableColorFilters: cur.EnableColorFilters,
+			HighlightFolderStructure: cur.HighlightFolderStructure,
+			HighlightSpecialAttributes: cur.HighlightSpecialAttributes,
+			HighlightByExtension: cur.HighlightByExtension,
+			HighlightRecentModified: cur.HighlightRecentModified,
+			TreeActivePathLine: cur.TreeActivePathLine
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
