@@ -1,0 +1,23 @@
+---
+description: NuGet 铁规则：禁止改源/推送，改库后只提示用户手动 pack 与提交
+alwaysApply: true
+---
+
+# NuGet 铁规则（永远遵守）
+
+- 无论如何，都不要修改 NuGet 源配置（如 nuget.config、NuGet.Config、源 URL、凭证、feed 设置等），也不要自己推送任何包到 NuGet（包括 nuget push、dotnet nuget push、以及任何等效的上传/发布命令）。只允许读取这些配置与包信息。
+- 允许跨工作区/项目修改引用库的源代码；但修改完成后，绝对不要自己打包生成 .nupkg，也不要提交/推送到 NuGet。
+- 正确流程：修改源代码后，明确提示用户已完成哪些改动，然后引导用户手动编译、生成 nupkg，再由用户手动提交到 NuGet。
+- 禁止示例：dotnet pack / nuget pack 后推送；修改 nuget.config 添加/删除源；代用脚本或 CI 命令完成推包。
+- 允许示例：读取 nuget.config；查看已安装包；修改库项目源码；告知用户需手动执行的 pack/push 步骤。
+
+## 双端同步（修改本规则时必做）
+
+本规则与 Cursor 用户规则「NuGet 铁规则：禁止操作源与推送」保持同步。修改时请遵循 skill `sync-nuget-iron-rule`。
+
+当用户要求修改本 NuGet 铁规则时：
+
+1. 先用 `cursor_dialog`（item=rule, scope=user, action=list）按标题「NuGet 铁规则：禁止操作源与推送」找到本规则；若存在则 `update` 其 content（及必要时 title）。
+2. 若项目内存在 `.cursor/rules/nuget-iron-rule.mdc`，同步更新其正文（保留 YAML frontmatter）。
+3. 两处只要「存在」就必须一起改；缺一处则只改存在的那一处，并告知用户另一处缺失。
+4. 「铁规则」条目实质内容必须两边一致；本「双端同步」小节两边都保留（措辞可按端适配）。

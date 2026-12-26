@@ -1,0 +1,138 @@
+---
+description: RW 系列内部库本地源码路径映射与结构速查，始终生效
+alwaysApply: true
+---
+
+# RW 系列内部库速查
+
+本规则提供 RW 系列内部 NuGet 包的**本地源码路径**与**代码结构概览**。
+详细的 API 用法（扩展方法、DI 接口等）见 `csharp-syntax.mdc` 的「RW.Common.Helpers 扩展方法」
+与「优先使用内部库」章节。
+
+> **核心原则**：当需要查找 RW 系列库中的类型、方法时，必须先到对应源码目录搜索，
+> 找到真实存在的 API 后再写代码，不要凭空编造 API 签名。
+
+---
+
+## 基础路径
+
+```
+LIBS_ROOT       = C:\Users\RainbowWolfer\source\repos\
+RW_COMMON_ROOT  = {LIBS_ROOT}RW.Common\
+RW_ICONS_ROOT   = {LIBS_ROOT}RW.Icons\
+```
+
+- 内部库总目录：`{LIBS_ROOT}`
+- RW 基础库同一 Git 仓库：`{RW_COMMON_ROOT}`
+- 图标库独立仓库：`{RW_ICONS_ROOT}`
+- 本模板通过根目录 `nuget.config` 的 PrivateNuget（`./Nugets`）引用已打包的 `.nupkg`，**禁止**再添加其它内部包名
+
+---
+
+## 库路径映射
+
+| NuGet 包 | .csproj 路径 | 目标框架 |
+|---|---|---|
+| `RW.Common` | `{RW_COMMON_ROOT}RW.Common\RW.Common.csproj` | `netstandard2.0;netstandard2.1` |
+| `RW.Common.WPF` | `{RW_COMMON_ROOT}RW.Common.WPF\RW.Common.WPF.csproj` | `net472` ～ `net10.0-windows` |
+| `RW.Base.WPF` | `{RW_COMMON_ROOT}RW.Base.WPF\RW.Base.WPF.csproj` | `net472` ～ `net10.0-windows` |
+| `RW.Icons` | `{RW_ICONS_ROOT}Icons\RW.Icons\RW.Icons.csproj` | `net472;net48;net481;net7.0-windows;net8.0-windows` |
+
+```xml
+<!-- ✅ 正确：本模板只用这些内部包 -->
+<PackageReference Include="RW.Common" />
+<PackageReference Include="RW.Common.WPF" />
+<PackageReference Include="RW.Base.WPF" />
+<PackageReference Include="RW.Icons" />
+```
+
+```csharp
+using RW.Common.Helpers;
+using RW.Common.WPF.Helpers;
+using RW.Base.WPF;
+using RW.Base.WPF.Events;
+using RW.Base.WPF.Extensions;
+using RW.Icons;
+```
+
+```xml
+xmlns:core="RW.Base.WPF"
+xmlns:wpf="RW.Common.WPF"
+```
+
+> **多框架含义**：
+> - `RW.Common` 的 API 受限于 netstandard2.0
+> - WPF 相关库（`RW.Common.WPF`、`RW.Base.WPF`）同时面向 .NET Framework 4.7.2 到 .NET 10
+
+### 搜索示例
+
+```powershell
+Grep pattern="class ClassName" path="{RW_COMMON_ROOT}"
+Grep pattern="public static.*this" path="{RW_COMMON_ROOT}RW.Common\Helpers\"
+Glob glob_pattern="**/*.cs" target_directory="{RW_COMMON_ROOT}RW.Common\"
+```
+
+---
+
+## 各库结构速查
+
+### RW.Common — 核心基础库
+
+| 目录 | 命名空间 | 关键类型 |
+|---|---|---|
+| `Attributes\` | `RW.Common.Attributes` | `TooltipAttribute`, `EnumDisplayAttribute`, `InitializeAttribute` |
+| `Comparers\` | `RW.Common.Comparers` | `FilePathStringComparer` |
+| `Data\` | `RW.Common.Data` | `Vector2`, `Vector2F`, `Vector2Int` |
+| `Data\Tables\` | `RW.Common.Data.Tables` | 表结构数据 |
+| `Events\` | `RW.Common.Events` | `AsyncEvent`, `TypedEvent` |
+| `Helpers\` | `RW.Common.Helpers` | `StringHelper`, `FileHelper`, `DirectoryHelper`, `NumberHelper`, `CollectionHelper`, `ReflectionHelper` 等 |
+| `Interfaces\` | `RW.Common.Interfaces` | `IEnumDisplayHandler`, `IReadonlyMatrix` |
+| `Models\` | `RW.Common.Models` | `BindableBaseEx`, `BindObject`, `BindModelBase`, `EnumItem`, `VersionStruct` |
+| `Utilities\` | `RW.Common.Utilities` | `EnumDisplayManagerBase`, `PathValidator`, `AssignUtility`, `DisposeAction`, `CompensatingTimer`, `RunLimiter` |
+
+### RW.Common.WPF — WPF 扩展库
+
+| 目录 | 命名空间 | 说明 |
+|---|---|---|
+| `Controls\` | `RW.Common.WPF.Controls` | 通用 WPF 控件（含 `TitleContent`、`DataGridExtended`） |
+| `Converters\` | `RW.Common.WPF.Converters` | 通用值转换器 |
+| `Extensions\` | `RW.Common.WPF.Extensions` | WPF 扩展方法 |
+| `Helpers\` | `RW.Common.WPF.Helpers` | `ViewHelper.GetParent` / `FindVisualParent`（兼容 ContentElement） |
+| `Utilities\Timers\` | `RW.Common.WPF.Utilities.Timers` | 定时器工具 |
+
+### RW.Base.WPF — 应用启动壳
+
+WPF 应用基类与 DI（Autofac）。业务项目继承 `ApplicationBase`。
+
+| 目录 | 命名空间 | 说明 |
+|---|---|---|
+| （根） | `RW.Base.WPF` | `ApplicationBase` |
+| `Configs\` | `RW.Base.WPF.Configs` | `DebugConfig`、库层 `FolderConfig`、`MapperConfig` |
+| `DependencyInjections\` | `RW.Base.WPF.DependencyInjections` | `ISingletonDependency`, `ITransientDependency` |
+| `Interfaces\` | `RW.Base.WPF.Interfaces` | `IAppInitializeAsync`, `IAppInitialize`, `IStartup`, `IAppClosedHandler`, `IApplication`, `IAppManager` |
+| `Extensions\` | `RW.Base.WPF.Extensions` | `IoC`、`IoCInitializer`、`DllLoader`、`DebugLog` |
+| `Events\` | `RW.Base.WPF.Events` | `IEventAggregator`、`EventAggregator` |
+| `ViewModels\` | `RW.Base.WPF.ViewModels` | `AppManager`、`StatusReport` |
+
+### RW.Icons — 矢量图标库（v2.0+）
+
+紧凑二进制 `Icons.bin` + `IconNameEnum` + 单节点零 `Viewbox` 的 `<icons:IconView/>`（默认 `24px`，`{icons:Icon}` 菜单扩展默认 `16px`）。Fluent 图标使用 `*_Regular` / `*_Filled` / `*_Color` / `*_Light` 后缀，自有图标无后缀；需要 `ImageSource` 时用 `IconNameEnum.Xxx.ToIcon()` 或 `.GetImageSource()`。
+
+---
+
+## 常用 Using 指令速查
+
+```csharp
+using RW.Common.Helpers;
+using RW.Common.Models;
+using RW.Common.Utilities;
+using RW.Common.WPF.Helpers;
+using RW.Common.WPF.Converters;
+using RW.Common.WPF.Extensions;
+using RW.Base.WPF;
+using RW.Base.WPF.DependencyInjections;
+using RW.Base.WPF.Interfaces;
+using RW.Base.WPF.Extensions;
+using RW.Base.WPF.Events;
+using RW.Icons;
+```

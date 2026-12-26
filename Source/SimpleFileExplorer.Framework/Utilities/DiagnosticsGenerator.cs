@@ -1,0 +1,110 @@
+﻿using SimpleFileExplorer.Framework.Configs;
+using Newtonsoft.Json;
+using RW.Base.WPF.Extensions;
+using RW.Base.WPF.Interfaces;
+using RW.Base.WPF.Models;
+using RW.Common.WPF.Helpers;
+using RW.Common.WPF.Utilities;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Threading.Tasks;
+
+namespace SimpleFileExplorer.Framework.Utilities;
+
+/// <summary> 诊断信息生成类，用于生成应用程序的诊断信息压缩包 </summary>
+public class DiagnosticsGenerator(IApplication application) {
+	public int MaxLogDays { get; } = 30;
+
+	public async Task GenerateDiagnostics(string zipFilePath) {
+		Stopwatch stopwatch = Stopwatch.StartNew();
+
+		try {
+			await Task.Run(() => {
+				Dictionary<string, PathConfig> folders = new() {
+					[FolderConfig.DataFolder] = new PathConfig(IgnoreDateCutOff: true),
+					[FolderConfig.LoggingFolder] = new PathConfig(),
+					[FolderConfig.DebugFolder] = new PathConfig(),
+				};
+
+				CreateDiagnosticsZip(zipFilePath, stopwatch, folders);
+
+				_ = zipFilePath.ShowInExplorerWithMessage();
+			});
+
+		} catch (Exception ex) {
+			DebugLog.LogHandledException(ex, "GenerateDiagnostics");
+			_ = DispatcherHelper.AppDispatcher.BeginInvoke(() => {
+				NativeMessageBoxService.Error("生成诊断信息发生错误", ex);
+			});
+		} finally {
+			stopwatch.Stop();
+			Debug.WriteLine(stopwatch.ElapsedMilliseconds);
+		}
+
+	}
+
+	private void CreateDiagnosticsZip(
+		string zipPath,
+		Stopwatch stopwatch,
+		Dictionary<string, PathConfig> folders
+	) {
+		// 确保目标文件不存在
+		if (File.Exists(zipPath)) {
+			File.Delete(zipPath);
+		}
+
+		using FileStream zipToOpen = new(zipPath, FileMode.CreateNew);
+		using ZipArchive archive = new(zipToOpen, ZipArchiveMode.Create);
+
+		DateTime cutoff = DateTime.Now.AddDays(-Math.Abs(MaxLogDays));
+
+		foreach (KeyValuePair<string, PathConfig> folder in folders) {
+			string path = folder.Key;
+			PathConfig config = folder.Value;
+
+			if (!Directory.Exists(path)) {
+				continue;
+			}
+
+			foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)) {
+				try {
+					if (!config.IgnoreDateCutOff) {
+						DateTime lastWrite = File.GetLastWriteTime(file);
+						if (lastWrite < cutoff) {
+							continue;
+						}
+					}
+
+					string parentFolder = Path.GetDirectoryName(path);
+					string parentParentFolder = Path.GetDirectoryName(parentFolder);
+
+					// 保持相对路径
+					string relativePath = Path.GetRelativePath(parentParentFolder, file);
+					string entryName = relativePath.Replace('\\', '/'); // Zip 内部统一用 /
+
+					ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+
+					using Stream entryStream = entry.Open();
+					using FileStream fileStream = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // 允许别人写
+
+					fileStream.CopyTo(entryStream);
+				} catch (Exception ex) {
+					DebugLog.LogHandledException(ex, "CreateDiagnosticsZip");
+				}
+			}
+		}
+
+		AppDiagnosticsModel model = AppDiagnosticsModel.Create(application, stopwatch.ElapsedMilliseconds);
+
+		string json = JsonConvert.SerializeObject(model, Formatting.Indented);
+
+		ZipArchiveEntry jsonEntry = archive.CreateEntry("AppDiagnostics.json");
+		using StreamWriter writer = new(jsonEntry.Open());
+		writer.Write(json);
+	}
+
+	private record class PathConfig(bool IgnoreDateCutOff = false);
+}

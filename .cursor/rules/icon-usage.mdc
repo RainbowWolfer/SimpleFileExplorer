@@ -1,0 +1,56 @@
+---
+description: 图标使用规范（RW.Icons 2.0 矢量图标库），编辑 .xaml 或 .cs 时按需加载
+alwaysApply: false
+globs: "**/*.xaml", "**/*.cs"
+---
+
+# 图标使用规范（RW.Icons v2.0+）
+
+## 核心原则
+
+1. 统一使用 `RW.Icons` 库提供的 `IconNameEnum` 与 `<icons:IconView>` 控件，**禁止**手写 Unicode 字符（`\uExxx` / `&#xE600;`）、**禁止**使用 `Segoe Fluent Icons` / `Segoe MDL2 Assets` 等系统字体图标、**禁止**引入 `iconfont.ttf` 或旧 `IconText` / `IconEnumExtension`。
+2. **枚举与默认尺寸约定**：
+   - Fluent 图标统一带风格后缀：`*_Regular`（默认线框）、`*_Filled`（实心）、`*_Color`（多图层渐变彩色）、`*_Light`（极细）；自有自定义图标（如 `WhileLoop`、`Wait`、`Hardware`、`Check1`、`DeviceOnline`）保持无后缀原名。
+   - `<icons:IconView/>` 默认 `FontSize="24"` 居中 + `IconSize="Auto"` 自动命中原生 24px 像素网格。
+   - 菜单项 `{icons:Icon ...}` 标记扩展默认 `FontSize="16"`（自动命中 16px 锐利网格，不撑大菜单项）。
+3. **禁止**对 `IconLibrary.GetGeometry(...)` 使用 `<Path Stretch="Uniform"/>` 或 `<Viewbox><Path .../></Viewbox>`，避免破坏光学留白与 Visual Tree 性能。
+4. 找不到合适图标时，先选用语义最接近的已有枚举并在注释标注 `TODO`，提醒用户通过 `RW.Icons.Studio` 补充 SVG 后更新包版本。
+
+## XAML 写法
+
+引入命名空间：`xmlns:icons="http://schemas.rainbowwolfer.com/icons"`（或 `xmlns:icons="RW.Icons"`，**无需**在 `App.xaml` 合并任何资源字典）。
+
+- **常规单色 / 渐变彩色图标（首选）**：
+  ```xml
+  <!-- 默认 24px、水平垂直居中、IconSize=Auto 自动命中 24px 原生网格 -->
+  <icons:IconView Icon="Home_Regular" />
+  <icons:IconView Icon="Search_Regular" FontSize="20" Foreground="#1677FF" />
+  <icons:IconView Icon="Calendar_Color" FontSize="28" />
+  <!-- 彩色/渐变图标强制按单色着色 -->
+  <icons:IconView Icon="Calendar_Color" ColorMode="Mono" Foreground="Gray" />
+  ```
+- **菜单项 `MenuItem.Icon`**（一行 `{icons:Icon ...}`，默认 16px）：
+  ```xml
+  <MenuItem Header="新建" Icon="{icons:Icon Add_Regular}" />
+  <MenuItem Header="删除" Icon="{icons:Icon Delete_Regular, Foreground=#DC2626}" />
+  <MenuItem Header="日程" Icon="{icons:Icon Calendar_Color}" />
+  ```
+- **仅当控件只接受 `ImageSource` 时**（默认 24px 网格）：
+  ```xml
+  <Image Source="{icons:IconImage Icon=Home_Color}" Width="24" Height="24" />
+  ```
+
+## C# 写法
+
+```csharp
+using RW.Icons;
+
+// 1. ViewModel 推荐直接暴露 IconNameEnum，由 XAML 绑定到 <icons:IconView Icon="{Binding ...}"/>
+public IconNameEnum StatusIcon => IsOnline ? IconNameEnum.DeviceOnline : IconNameEnum.DeviceOffline;
+
+// 2. 必须提供 ImageSource 时（已 Freeze 且完整保留 ViewBox 留白）
+public ImageSource? ModuleIcon => IconNameEnum.Settings_Regular.ToIcon();
+
+// 3. 在 OnRender 中直接零分配绘制
+IconLibrary.Draw(drawingContext, IconNameEnum.Hardware, Foreground, bounds);
+```

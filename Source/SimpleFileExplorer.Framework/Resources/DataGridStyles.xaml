@@ -1,0 +1,36 @@
+﻿<ResourceDictionary
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:helpers="clr-namespace:SimpleFileExplorer.Framework.Helpers"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons">
+
+	<!--
+		列头统一右键：清理排序 / 还原列宽（自动列宽代码保留但菜单隐藏）。
+		x:Shared=False：每张表 FindResource 得到独立实例，避免多表共用 PlacementTarget。
+		DataGridEx 会在 Loaded 时把本菜单包进 ColumnHeaderStyle；未设 ColumnHeaderStyle 的裸 DataGrid 走下面隐式列头样式。
+	-->
+	<ContextMenu x:Key="DataGridColumnHeaderContextMenu" x:Shared="False">
+		<MenuItem
+			Command="{x:Static helpers:DataGridHeaderMenuCommands.ClearSortCommand}"
+			CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+			Header="清理排序"
+			Icon="{icons:Icon ArrowSort_Regular}"/>
+		<MenuItem
+			Command="{x:Static helpers:DataGridHeaderMenuCommands.RestoreColumnWidthsCommand}"
+			CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+			Header="还原列宽"
+			Icon="{icons:Icon ArrowReset_Regular}"/>
+		<MenuItem
+			Command="{x:Static helpers:DataGridHeaderMenuCommands.AutoSizeColumnsCommand}"
+			CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+			Header="自动列宽"
+			Icon="{icons:Icon TableResizeColumn_Regular}"
+			Visibility="Collapsed"/>
+	</ContextMenu>
+
+	<!-- 只补 ContextMenu，不改 Template；主题默认列头外观仍走 DefaultStyle -->
+	<Style TargetType="DataGridColumnHeader">
+		<Setter Property="ContextMenu" Value="{StaticResource DataGridColumnHeaderContextMenu}"/>
+	</Style>
+
+</ResourceDictionary>

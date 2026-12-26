@@ -1,0 +1,21 @@
+<Solution>
+  <Folder Name="/Source/">
+    <Project Path="Source/SimpleFileExplorer.Framework/SimpleFileExplorer.Framework.csproj" />
+    <Project Path="Source/SimpleFileExplorer.Resources/SimpleFileExplorer.Resources.csproj" />
+    <Project Path="Source/SimpleFileExplorer.Shared/SimpleFileExplorer.Shared.csproj" />
+    <Project Path="Source/SimpleFileExplorer.Strings/SimpleFileExplorer.Strings.csproj" />
+    <Project Path="Source/SimpleFileExplorer/SimpleFileExplorer.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Source/SimpleFileExplorer.Tests/SimpleFileExplorer.Tests.csproj" />
+  </Folder>
+  <Folder Name="/_SolutionItems/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="AGENTS.md" />
+    <File Path="README.md" />
+    <File Path="ROADMAP.md" />
+    <File Path="Source/Directory.Build.props" />
+  </Folder>
+</Solution>

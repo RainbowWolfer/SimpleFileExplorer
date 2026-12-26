@@ -1,0 +1,573 @@
+---
+description: WPF MVVM 核心行为约束（项目结构、命名、ViewModel、属性、命令、服务、DI、对话框、输入限长、Framework 基类、点击源向上遍历等），始终生效
+alwaysApply: true
+---
+
+# WPF 客户端核心规范
+
+## 项目结构
+
+### 主项目
+
+```
+SimpleFileExplorer/
+├── Views/         # 视图层
+│   ├── MainWindow.xaml
+│   ├── AppSplashScreen.xaml
+│   └── Dialogs/
+├── ViewModels/    # 视图模型层
+│   └── MainWindowViewModel.cs
+└── App.xaml
+```
+
+### Framework 项目
+
+```
+SimpleFileExplorer.Framework/
+├── Configs/           Controls/         Converters/       Services/
+├── ViewModelServices/ ViewModels/       Helpers/          MarkupExtensions/
+├── Mappers/           Utilities/        Interfaces/       Resources/
+├── Models/            # Menus / Plots / TableModels 等 Framework 基类
+└── Startup.cs
+```
+
+### 模块目录
+
+```
+SimpleFileExplorer.<模块名>/
+├── AppModule.cs
+├── Views/        ├── <模块名>MainView.xaml   └── Dialogs/
+└── ViewModels/
+```
+
+## View / ViewModel 命名约定
+
+以功能名称 `Xxx`（不含 View 后缀）为前缀：
+
+| 文件类型 | 命名格式 |
+|---|---|
+| View 文件 | `XxxView.xaml` |
+| ViewModel 文件 | `XxxViewModel.cs` |
+| 对话框 View | `XxxDialog.xaml` |
+| 对话框 ViewModel | `XxxDialogViewModel.cs` |
+
+**严禁**将 View 文件名中的 `View` 后缀保留到 ViewModel 文件名中：
+
+| ❌ 错误 | ✅ 正确 |
+|---|---|
+| `AlarmLogViewViewModel.cs` | `AlarmLogViewModel.cs` |
+| `MainConsoleMainViewViewModel.cs` | `MainConsoleMainViewModel.cs` |
+
+**推导规则**：从 `{Name}View.xaml` 推导 ViewModel 时，取 `{Name}` 再加 `ViewModel.cs`。
+
+## ViewModel 继承
+
+| 场景 | 基类 |
+|---|---|
+| 普通页面 | `ViewModelBaseEx` |
+| 对话框（自定义按钮） | `DialogViewModel<TParameter>` |
+| 对话框（仅确定） | `DialogViewModelOk<TParameter>` |
+| 对话框（确定/取消） | `DialogViewModelOkCancel<TParameter>` |
+
+`UserControlStyle` 与 `ViewModelBaseEx` 强相关，使用其中一个必须搭配另一个。
+
+```csharp
+// 普通页面
+internal class XxxViewModel : ViewModelBaseEx
+{
+    protected override void LoadedOnce()
+    {
+        // 首次加载初始化
+    }
+}
+
+// 对话框
+internal class XxxDialogViewModel : DialogViewModelOkCancel<XxxDialogParameter>
+{
+    protected override void OnInitialized()
+    {
+        // Parameter 和 ParentViewModel 已就绪
+    }
+
+    protected override bool Validate(out string message)
+    {
+        message = string.Empty;
+        return true;
+    }
+
+    protected override bool OnConfirmed()
+    {
+        return true;
+    }
+}
+```
+
+### 初始化与主构造函数
+
+继承 `ViewModelBase` / `ViewModelBaseEx` 时，**必须优先使用 Primary Constructor** 注入依赖。
+
+主构造函数没有函数体。当构造阶段还有默认值赋值、事件订阅、集合填充等初始化逻辑时，**禁止**因此退回传统构造函数并手工 `_field = param`；应 override `OnInitializeInRuntime`，把这些逻辑放进去（该方法由基类构造流程调用，时机等同于原构造函数体）：
+
+```csharp
+internal class XxxViewModel(
+    IXxxService xxxService,
+    IYyyService yyyService
+) : ViewModelBaseEx
+{
+    protected override void OnInitializeInRuntime()
+    {
+        base.OnInitializeInRuntime();
+
+        // 原传统构造函数中「除依赖字段赋值外」的初始化逻辑放这里
+    }
+}
+```
+
+| 时机 | 方法 | 用途 |
+|---|---|---|
+| 构造阶段（基类构造内） | `OnInitializeInRuntime` | 依赖就绪后的同步初始化；支撑主构造函数写法 |
+| 视图首次加载 | `LoadedOnce` | 依赖 View 已就绪的逻辑 |
+| 对话框 Parameter 就绪 | `OnInitialized`（Dialog） | 对话框专用，勿与 `OnInitializeInRuntime` 混淆 |
+
+## TypedUIObjectService 行为规则
+
+**TypedUIObjectService（及任何继承 ServiceBase 的类）是 ViewModel 服务，不是容器服务。**
+
+核心规则（详见 `reference-typed-ui-object-service` skill）：
+
+- **禁止构造函数注入**（会报错，未在 AutoFac 注册）
+- **必须在 XAML 中通过 `<dxmvvm:Interaction.Behaviors>` 注册**，使用 `Name` 或 `x:Name`
+- **必须使用 `.As<T>()` 转换类型**（这是与其它 ViewModel 服务的核心区别）
+- 单个实例可省略 Name：`GetService<ITypedUIObjectService>().As<Grid>()`
+- 多个实例需指定 Name：`GetService<ITypedUIObjectService>(nameof(Grid1Service)).As<Grid>()`
+
+```xml
+<!-- XAML 注册 -->
+<dxmvvm:Interaction.Behaviors>
+    <f:TypedUIObjectService Name="Grid1Service"/>
+</dxmvvm:Interaction.Behaviors>
+
+<!-- 命名的元素 -->
+<DataGrid x:Name="DataGrid1"/>
+```
+
+```csharp
+// ❌ 错误：不要通过构造函数注入 TypedUIObjectService
+internal class XxxViewModel(TypedUIObjectService typedUIObjectService) : ViewModelBaseEx
+{
+    private void Export()
+    {
+        var dataGrid = typedUIObjectService.GetControl<DataGrid>("DataGrid1");
+    }
+}
+
+// ✅ 正确
+internal class XxxViewModel : ViewModelBaseEx
+{
+    public IUIObjectService<Grid> Grid1Service => GetService<ITypedUIObjectService>(nameof(Grid1Service)).As<Grid>();
+
+    private void Export()
+    {
+        Grid grid = Grid1Service.Object;
+        grid.Visibility = Visibility.Collapsed;
+    }
+}
+```
+
+## ViewModel 服务 vs 容器服务
+
+| 类型 | 注册方式 | 获取方式 | 是否需要 .As<T>() |
+|---|---|---|---|
+| 容器服务（`ISingletonDependency`） | AutoFac 自动，构造函数注入 | 构造函数参数 | ❌ |
+| ViewModel 服务（`ServiceBase`） | XAML `<dxmvvm:Interaction.Behaviors>` | `GetService<IService>(nameof(Name))` | ❌ |
+| **TypedUIObjectService** | XAML `<dxmvvm:Interaction.Behaviors>` | `GetService<ITypedUIObjectService>(nameof(Name))` | ✅ **必需** |
+
+## MVVM 属性定义
+
+**禁止使用 `ref` 传参或 `field` 关键字定义绑定属性**，必须用 DevExpress 的 `GetProperty`/`SetProperty`：
+
+```csharp
+// ✅ 正确
+public string TitleName
+{
+    get => GetProperty(() => TitleName);
+    set => SetProperty(() => TitleName, value);
+}
+
+// ❌ 错误
+public string TitleName
+{
+    get => GetValue<string>();
+    set => SetValue(ref _titleName, value);
+}
+
+// ❌ 错误：field 关键字仅用于 Command 懒加载，不用于需要变更通知的 MVVM 属性
+public string TitleName
+{
+    get => field;
+    set => field = value;
+}
+```
+
+## Command 写法
+
+使用 `field ??= new ...` 懒加载，handler 与定义共置，禁止分离到文件底部：
+
+```csharp
+internal class XxxViewModel : ViewModelBaseEx
+{
+    public IDelegateCommand DoSomethingCommand => field ??= new DelegateCommand(DoSomething, CanDoSomething);
+    private void DoSomething() { }
+    private bool CanDoSomething() => SelectedItem is not null;
+
+    // 异步命令
+    public IDelegateCommand SaveCommand => field ??= new AsyncCommand(Save);
+    private async Task Save() { await SaveAsync(); }
+}
+```
+
+## DependencyProperty 模板
+
+```csharp
+public static readonly DependencyProperty XxxProperty =
+    DependencyProperty.Register(nameof(Xxx), typeof(string), typeof(MyControl), new PropertyMetadata(default(string)));
+
+public string Xxx
+{
+    get => (string)GetValue(XxxProperty);
+    set => SetValue(XxxProperty, value);
+}
+```
+
+## AppModule 注册
+
+每个功能模块项目根目录放一个 `AppModule`，实现 Framework 的 `IAppModule`。
+`AppModuleService` 在启动时扫描并实例化；**视图必须在** `MainWindowViewModel.LoadedOnce` **里调用 `Initialize()` 创建**，禁止在属性初始化器或构造函数中 `new` 视图。
+
+`IAppModule` 核心成员：`Order`、`Key`、`DisplayName`、`Description`、`Content`、`IsEnabled`、`IconSource`、`Initialize()`。
+项目若需要更多元数据（如 `FullName`、`EnglishFullName`、权限、徽章），**必须加到 `IAppModule` 上并同步所有实现**，不要只写在某个 `AppModule` 类上却期望被 Shell 使用。
+
+```csharp
+namespace SimpleFileExplorer.<模块名>;
+
+public class AppModule : IAppModule
+{
+    public string Key => "Xxx";
+    public int Order => 1;
+    public string DisplayName => "XXX";
+    public string Description => "模块功能描述";
+    public ContentControl Content { get; private set; }
+    public bool IsEnabled => true;
+    public ImageSource IconSource => IconNameEnum.Settings_Regular.ToIcon();
+
+    public void Initialize()
+    {
+        Content = new <模块名>MainView();
+    }
+}
+```
+
+| 约束 | 说明 |
+|---|---|
+| **禁止**构造函数注入 | `AppModule` 由 `Activator` 创建，不是容器服务 |
+| **禁止**属性初始化器创建 View | `Content = new XxxView()` 必须写在 `Initialize()` |
+| `Key` | 全部模块中唯一；有 `ConstKeys` 时用常量，否则用模块名字符串 |
+| `Order` | 值越小导航越靠前 |
+| `IsEnabled` | `false` 时仍会被扫描，但不调用 `Initialize()` |
+| `IconSource` | 用 `IconNameEnum.Xxx.ToIcon()`，禁止 `BitmapImage` 拼 PNG 路径 |
+
+主窗口初始化（已在模板 `MainWindowViewModel.LoadedOnce` 中）：
+
+```csharp
+foreach (IAppModule module in moduleService.Modules.Where(m => m.IsEnabled).OrderBy(m => m.Order))
+{
+    module.Initialize();
+}
+```
+
+导航、选中项、内容区切换由具体项目自己做，不要往模板主窗口里加 `CurrentView` / `SelectedNavItem` 等壳代码。完整新建步骤见 `add-module` skill。
+
+## 主窗口关闭
+
+用户点关闭时 **必须** 走 `IApplication.TotalShutdown()`，**禁止**只让窗口 Close，也 **禁止** `Application.Current.Shutdown()`。
+否则 Pipe / Mutex 不会释放，`IAppClosedHandler` 也不会被调用。
+
+模板已在 `MainWindowViewModel.Window_Closing` 中实现：
+
+```csharp
+private void Window_Closing(object? sender, CancelEventArgs e)
+{
+    if (appManager.IsShuttingDown)
+    {
+        return;
+    }
+
+    if (!MessageBoxService.ShowOkCancelQuestion($"确定退出 {AppConfig.AppDisplayName}？"))
+    {
+        e.Cancel = true;
+        return;
+    }
+
+    // 拦住普通 Close，改走完整关停
+    e.Cancel = true;
+    application.TotalShutdown();
+}
+```
+
+`IAppManager.IsShuttingDown` 为 true 时直接放行：`TotalShutdown` 内部会再次关窗，避免二次弹窗。
+
+## 应用启动基类
+
+`App` 继承 `ApplicationBase`，通过 `GetMainWindow()` 返回主窗口；`IStartup.Initialize` 接收 `IApplication`、`ContainerBuilder` 和已扫描类型列表。**禁止**再实现已删除的 `IDependencyRegistrar`（已并入 `IStartup`）。
+
+小工具若不需要 Autofac / DllLoader / 模块初始化，可覆写：
+
+```csharp
+protected override bool EnableContainer => false;
+```
+
+关闭容器后的完整代码与规范改造见 `convert-to-containerless` skill（需用户点名触发）。
+
+```xml
+<!-- App.xaml -->
+<core:ApplicationBase x:Class="SimpleFileExplorer.App" xmlns:core="RW.Base.WPF" ...>
+```
+
+```csharp
+// App.xaml.cs
+public partial class App : ApplicationBase
+{
+    protected override Window GetMainWindow() => new MainWindow();
+}
+
+// Framework/Startup.cs
+internal class Startup : IStartup
+{
+    int IStartup.Priority { get; } = int.MaxValue;
+
+    void IStartup.Initialize(IApplication application, ContainerBuilder builder, IReadOnlyList<Type> types)
+    {
+        // 容器 Build 前的同步初始化；可向 builder 注册依赖
+        FolderConfig.Initialize();
+        // 自定义服务注册
+    }
+}
+```
+
+事件发布 / 订阅：
+
+```csharp
+using RW.Base.WPF.Events;
+using RW.Base.WPF.Extensions;
+
+IoC.EventAggregator.GetEvent<MyEvent>().Publish(...);
+// 或构造函数注入 IEventAggregator（命名空间 RW.Base.WPF.Events）
+```
+
+## AutoFac 依赖注入
+
+### 生命周期接口
+
+| 接口 | 用途 |
+|---|---|
+| `ISingletonDependency` | 单例服务 |
+| `IAppInitializeAsync` | 异步启动初始化 |
+| `IAppInitialize` | 同步启动初始化 |
+| `IAppClosedHandler` | 应用关闭时清理（已实现 `ISingletonDependency`，**仅**在 `TotalShutdown` 关窗前按 Priority 调用） |
+
+```csharp
+// 单例服务
+internal class XxxService(ILogger<XxxService> logger) : IXxxService, ISingletonDependency
+{
+}
+
+// 带异步初始化的单例
+internal class XxxService(IStatusReport statusReport) : IXxxService, IAppInitializeAsync
+{
+    string IAppInitializeAsync.Description { get; } = "初始化 Xxx";
+    int IPriority.Priority { get; } = IntPriority.Normal;
+
+    async Task IAppInitializeAsync.AppInitializeAsync(IStatusReport statusReport)
+    {
+        // 初始化逻辑
+    }
+}
+
+// 关闭清理（签名含 AppCloseParameter，禁止无参 AppClosed()）
+internal class XxxService : IXxxService, IAppClosedHandler
+{
+    int IAppClosedHandler.Priority { get; } = IntPriority.Normal;
+    string IAppClosedHandler.Description { get; } = "关闭 Xxx";
+
+    void IAppClosedHandler.AppClosed(AppCloseParameter parameter)
+    {
+        // parameter.IsAppInitialized 表示主窗口是否已完成初始化
+    }
+}
+```
+
+### 注入方式
+
+优先使用 Primary Constructor。ViewModel 若有构造阶段初始化逻辑，放到 `OnInitializeInRuntime`（见「初始化与主构造函数」），不要为此改用传统构造函数：
+
+```csharp
+internal class XxxViewModel(IConfigService configService) : ViewModelBaseEx
+{
+    // 直接使用 configService
+}
+```
+
+## IDialogService
+
+```csharp
+// 使用 DevExpress MVVM 消息服务
+internal class XxxViewModel(IMessageBoxService messageBoxService) : ViewModelBaseEx
+{
+    private void ShowWarning()
+    {
+        messageBoxService.Show("操作成功", "提示", MessageButton.OK, MessageIcon.Information);
+    }
+}
+```
+
+复杂对话框用 `add-dialog` skill：XAML 注册 `f:DialogService`，ViewModel 取 `IDialogServiceEx`，基类用 `DialogViewModelOkCancel<T>`（或 Ok / 自定义按钮的 `DialogViewModel<T>`）。
+
+## LoadingStatus
+
+异步加载统一用 `LoadingStatus`，禁止自建 `IsBusy`/`HasError`：
+
+```csharp
+internal class XxxViewModel : ViewModelBaseEx
+{
+    public LoadingStatus LoadingStatus { get; } = new();
+
+    public IDelegateCommand LoadCommand => field ??= new AsyncCommand(Load);
+    private async Task Load()
+    {
+        try
+        {
+            LoadingStatus.Initialize("读取文件...");
+            await DoStuff();
+            LoadingStatus.Done();
+        }
+        catch (OperationCanceledException)
+        {
+            LoadingStatus.Reset();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            LoadingStatus.Error(ex.Message);
+        }
+    }
+}
+```
+
+XAML 中用 `<f:LoadingCover LoadingStatus="{Binding LoadingStatus}" RefreshCommand="{Binding LoadCommand}"/>` 绑定。API 详情见 `reference-loading-status` skill。
+
+## Framework 常用控件 / 模型基类
+
+模板已在 `SimpleFileExplorer.Framework` 提供常用扩展基类。**必须**优先使用，禁止业务侧平行再包一层或直接用底层类型顶替：
+
+| 场景 | **必须**使用 | **禁止**直接用 |
+|---|---|---|
+| 普通配置表格、数据库记录 | `SimpleFileExplorer.Framework.Controls.DataGridEx` | 裸 `DataGrid` / 平行继承 `DataGridExtended` |
+| 从点击源/焦点向上找父节点 | `ViewHelper.GetParent` / `FindVisualParent` | `VisualTreeHelper.GetParent(OriginalSource)` |
+
+从点击源向上遍历见 `reference-wpf-parent-walk`。
+
+## 文件对话框服务
+
+**禁止** `Microsoft.Win32.OpenFileDialog` / `SaveFileDialog`，用 DevExpress 服务：
+
+```xml
+<!-- XAML 注册 -->
+<dxmvvm:Interaction.Behaviors>
+    <dxmvvm:OpenFileDialogService Name="OpenFileDialog"/>
+    <dxmvvm:SaveFileDialogService Name="SaveFileDialog"/>
+</dxmvvm:Interaction.Behaviors>
+```
+
+```csharp
+// ViewModel 使用
+public IOpenFileDialogService OpenFileDialog => GetService<IOpenFileDialogService>(nameof(OpenFileDialog));
+public ISaveFileDialogService SaveFileDialog => GetService<ISaveFileDialogService>(nameof(SaveFileDialog));
+
+private void OpenFile()
+{
+    if (OpenFileDialog.ShowDialog(OnFileOpen))
+    {
+        // 文件已选择
+    }
+}
+
+private void OnFileOpen(CancelEventArgs args, IFileInfo fileInfo)
+{
+    string filePath = fileInfo.GetFullName();
+}
+```
+
+## 文件夹选择
+
+**必须使用** `DirectoryPickHelper.PickFolder`，禁止 WinForms `FolderBrowserDialog`：
+
+```csharp
+using RW.Common.WPF.Helpers;
+
+if (DirectoryPickHelper.PickFolder("选择文件夹", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), out string path))
+{
+    FolderPath = path;
+}
+
+if (DirectoryPickHelper.PickFolder(out string path))
+{
+    FolderPath = path;
+}
+```
+
+## 从点击源向上遍历父节点
+
+**强制遵守：** 从 `e.OriginalSource` / `Keyboard.FocusedElement` / `Mouse.DirectlyOver` 向上遍历时，**禁止**直接 `VisualTreeHelper.GetParent`。点击 `TextBlock` 会落到内部 `Run`（ContentElement，不是 Visual），会抛 `InvalidOperationException`。一律用 `RW.Common.WPF.Helpers.ViewHelper.GetParent`；找指定类型祖先用 `FindVisualParent`（内部已走 `GetParent`）。仅当当前节点**确定**是 `Visual` / `UIElement` / `this`（控件自身）时，才允许 `VisualTreeHelper.GetParent`。
+
+**禁止**在宿主 Framework 再复制一份 GetParent。不要用 `try/catch` 吞异常代替正确遍历，也不要用 `IsHitTestVisible="False"` 关掉标签命中来规避。
+
+完整写法见 `reference-wpf-parent-walk` skill。
+
+## 输入框长度限制
+
+**强制遵守：** 用户能打字的控件都必须**显式**写 `MaxLength`，禁止省略。用 `{x:Static shared:InputLimits.Xxx}`，禁止写裸数字。
+
+| 常量 | 值 | 何时用 |
+|---|---|---|
+| `InputLimits.Path` | 100 | 会变成文件名、文件夹名、路径一部分的名称 |
+| `InputLimits.Text` | 250 | 显示名、描述、备注 |
+
+完整路径**不要手输**，用 `DirectoryPickHelper.PickFolder`；展示用 `TextBlock` 或只读 `TextBox`，不要用 `MaxLength` 去卡系统路径长度（长路径远超 260）。
+
+```xml
+<TextBox MaxLength="{x:Static shared:InputLimits.Path}"
+         Text="{Binding FolderName, UpdateSourceTrigger=PropertyChanged}"/>
+<TextBox MaxLength="{x:Static shared:InputLimits.Text}"
+         Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"/>
+```
+
+XAML 细则见 `wpf-xaml.mdc`。
+
+## 数据映射
+
+使用 Mapster：
+
+```csharp
+using SimpleFileExplorer.Shared;
+
+var dto = model.Adapt<XxxDto>();
+var model = dto.Adapt<XxxModel>();
+```
+
+## 资源引用
+
+```csharp
+var icon = ImageResources.Icon_XXX_PNG;
+var text = AppStrings.Xxx_Title;
+var color = CustomColors.AccentColor;
+```

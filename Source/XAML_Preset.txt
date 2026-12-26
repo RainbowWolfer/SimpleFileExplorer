@@ -1,0 +1,26 @@
+-------------- Dialog --------------
+xmlns:f="SimpleFileExplorer.Framework"
+xmlns:res="SimpleFileExplorer.Resources"
+xmlns:wpf="RW.Common.WPF"
+xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+xmlns:s="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
+xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
+d:DataContext="{d:DesignInstance Type=local:DialogViewModel}"
+Style="{StaticResource DialogStyle.Base}"
+-------------- Dialog --------------
+
+
+-------------- View --------------
+xmlns:f="SimpleFileExplorer.Framework"
+xmlns:res="SimpleFileExplorer.Resources"
+xmlns:wpf="RW.Common.WPF"
+xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+xmlns:s="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
+xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
+xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+d:DataContext="{d:DesignInstance Type=local:ViewModel}"
+Style="{DynamicResource UserControlStyle}"
+d:DesignHeight="450"
+d:DesignWidth="800"
+-------------- View --------------

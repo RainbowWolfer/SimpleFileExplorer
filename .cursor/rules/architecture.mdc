@@ -1,0 +1,34 @@
+---
+description: WPF 项目整体架构约定，始终生效
+alwaysApply: true
+---
+
+# SimpleFileExplorer 项目架构
+
+## 项目信息
+- 技术栈：`.NET 10.0-windows`、WPF、`RW.Base.WPF`（`ApplicationBase`，无容器极速启动模式 `EnableContainer = false`、`PreMainWindowDelayMilliseconds = 0`）、`DevExpressMvvm`、`RW.Icons 2.0`
+- 服务分层：无 Autofac 容器；业务服务采用 `IXxxService` + `XxxService.Instance` 静态单例，ViewModel 服务继续通过 `<dxmvvm:Interaction.Behaviors>` 与 `GetService<T>()` 获取
+- 多窗口管理：`ExplorerWindowManager.Instance`（单进程多窗口 + 命名管道外部路径投递，关闭最后一窗触发 `TotalShutdown()`）
+- 主题系统：`ThemeManager.Instance` + `Resources/Themes/Dark.xaml` & `Light.xaml`（深色 / 浅色 / 跟随系统热切换 + Win11 原生沉浸标题栏）
+- 持久化：`System.Text.Json`（`JsonSettingsServiceBase<T>`，第一期不引入 FreeSql / SQLite）
+- 事件总线：`RW.Base.WPF.Events.EventAggregator.Current`
+- 日志：`DebugLog`（`RW.Base.WPF`），不放 `NLog.config`
+- 路线图：详见根目录 `ROADMAP.md`
+
+## 解决方案结构
+
+| 目录 | 说明 |
+|------|------|
+| `Source/SimpleFileExplorer/` | 主应用程序项目（窗口管理、主工作区视图与 ViewModel） |
+| `Source/SimpleFileExplorer.Framework/` | 框架层（主题、VFS 契约、文件系统服务、设置持久化、基础控件） |
+| `Source/SimpleFileExplorer.Resources/` | 资源项目（品牌图标与静态图像） |
+| `Source/SimpleFileExplorer.Strings/` | 本地化字符串资源 |
+| `Source/SimpleFileExplorer.Shared/` | 共享常量与输入限长 |
+
+## 修改后自动编译校验
+
+修改 C# / XAML 代码后，主动运行编译命令检查，确保 **0 Warnings, 0 Errors**：
+
+```powershell
+dotnet build SimpleFileExplorer.slnx
+```

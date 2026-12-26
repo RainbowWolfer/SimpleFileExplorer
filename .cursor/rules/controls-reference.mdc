@@ -1,0 +1,110 @@
+---
+description: Framework 可复用控件参考（HorizontalIconText）及 RW.Common.WPF 常用控件（TitleContent）。编辑 .xaml 文件时按需加载
+alwaysApply: false
+globs: "**/*.xaml"
+---
+
+# 可复用控件参考
+
+> 独立矢量图标请直接使用 `RW.Icons` 的 `<icons:IconView>`（默认 `24px`，菜单扩展 `{icons:Icon}` 默认 `16px`，详见 `icon-usage.mdc`）。
+
+## HorizontalIconText — 水平图标+文本组合控件
+
+**命名空间**：`SimpleFileExplorer.Framework.Controls`
+**继承**：`Control`
+**文件**：`Source/SimpleFileExplorer.Framework/Controls/HorizontalIconText.cs`
+
+水平排列的图标+文本组合控件，内部使用 `DockPanel` 排布 `icons:IconView` + 间距 + `TextBlock`。支持背景、圆角、边框等装饰，适用于标签、徽章、按钮内容等场景。
+
+### 关键属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `IconName` | `RW.Icons.IconNameEnum` | `Empty` | 图标名称；设为非 Empty 值自动显示图标 |
+| `ShowIcon` | `bool`（只读） | `false` | 由 IconName 自动计算，非 Empty 时为 true |
+| `Text` | `string` | `""` | 显示文本 |
+| `IconSize` | `double` | `16` | 图标大小（映射到 `icons:IconView` 的 `FontSize`） |
+| `Spacing` | `double` | `4` | 图标与文本间距 |
+| `IconForeground` | `Brush` | `null` | 图标颜色 |
+| `CornerRadius` | `CornerRadius` | `0` | 外边框圆角 |
+| `TextAlignment` | `TextAlignment` | `Left` | 文本对齐方式（继承自 TextBlock） |
+
+### 使用示例
+
+```xml
+<!-- 基础用法：纯文本 -->
+<f:HorizontalIconText Text="HELLO WORLD"/>
+
+<!-- 带图标 -->
+<f:HorizontalIconText
+    IconName="AirplaneTakeOff_Regular"
+    Text="HELLO WORLD"/>
+
+<!-- 带背景、圆角、自定义颜色 -->
+<f:HorizontalIconText
+    Margin="20,0"
+    Padding="8"
+    Background="Orange"
+    CornerRadius="8"
+    Foreground="#57FF00"
+    IconForeground="#0088C7"
+    IconName="AirplaneTakeOff_Regular"
+    IconSize="16"
+    Text="HELLO WORLD"/>
+
+<!-- 文本右对齐 -->
+<f:HorizontalIconText
+    Width="200"
+    HorizontalAlignment="Left"
+    IconForeground="Red"
+    IconName="AirplaneTakeOff_Regular"
+    IconSize="16"
+    Text="HELLO WORLD"
+    TextAlignment="Right"/>
+```
+
+### Template 结构
+
+```
+Border (Background, CornerRadius, Padding)
+  └── DockPanel
+        ├── icons:IconView (FontSize=IconSize, Foreground=IconForeground, Icon=IconName)
+        ├── Border (Width=Spacing)  ← 间距
+        └── TextBlock (Text, TextAlignment)
+```
+
+---
+
+## TitleContent — 带标题的表单容器
+
+**命名空间**：`RW.Common.WPF.Controls`（外部 NuGet 包，XAML 前缀 `wpf:`）
+**继承**：`ContentControl`
+**使用前缀**：`xmlns:wpf="RW.Common.WPF"`
+
+为表单输入控件添加标题标签的容器，标题可放置在内容上方（Top）或左侧（Left），自动处理布局和对齐。
+
+### 关键属性
+
+| 属性 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `Title` | `object` | `null` | 标题内容（通常为字符串） |
+| `TitleWidth` | `double` | `NaN` | 标题宽度（Left 模式下生效） |
+| `TitleHorizontalAlignment` | `HorizontalAlignment` | `Left` | 标题水平对齐 |
+| `TitleVerticalAlignment` | `VerticalAlignment` | `Top` | 标题垂直对齐 |
+| `Placement` | `TitlePlacementType` | `Top` | 标题位置：`Top`（上方）或 `Left`（左侧） |
+| `TopTitlePadding` | `Thickness` | `(7,2,0,1)` | Top 模式下标题内边距 |
+| `LeftTitlePadding` | `Thickness` | `(0,0,6,0)` | Left 模式下标题内边距 |
+
+### 使用示例
+
+```xml
+<!-- 基础用法：标题在上方 -->
+<wpf:TitleContent Title="请输入。。。">
+    <TextBox MaxLength="{x:Static shared:InputLimits.Text}"/>
+</wpf:TitleContent>
+
+<!-- 标题在左侧 + 固定宽度；会用于路径的名称用 Path -->
+<wpf:TitleContent Title="名称" Placement="Left" TitleWidth="80">
+    <TextBox MaxLength="{x:Static shared:InputLimits.Path}"/>
+</wpf:TitleContent>
+```

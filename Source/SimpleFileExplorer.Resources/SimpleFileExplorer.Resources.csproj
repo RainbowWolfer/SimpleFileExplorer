@@ -1,0 +1,55 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<UseWPF>true</UseWPF>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="Images\ImageResources.cs">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>ImageResources.tt</DependentUpon>
+		</None>
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\SimpleFileExplorer.Strings\SimpleFileExplorer.Strings.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Resource Include="Images\*.ico" />
+		<Resource Include="Images\*.png" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Update="Images\ImageResources.tt">
+			<Generator>TextTemplatingFileGenerator</Generator>
+			<LastGenOutput>ImageResources.cs</LastGenOutput>
+		</None>
+		<None Update="Images\Images.tt">
+			<Generator>TextTemplatingFileGenerator</Generator>
+			<LastGenOutput>Images.xaml</LastGenOutput>
+		</None>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Update="Images\ImageResources.cs">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>ImageResources.tt</DependentUpon>
+		</Compile>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Page Update="Images\Images.xaml">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>Images.tt</DependentUpon>
+		</Page>
+	</ItemGroup>
+
+</Project>

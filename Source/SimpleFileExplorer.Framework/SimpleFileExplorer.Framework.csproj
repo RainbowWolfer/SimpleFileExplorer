@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<UseWPF>true</UseWPF>
+		<NoWarn>NU1701</NoWarn>
+		<UseWindowsForms>true</UseWindowsForms>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="RW.Common" Version="$(RW_Common_Version)" />
+		<PackageReference Include="RW.Common.WPF" Version="$(RW_Common_Version)" />
+		<PackageReference Include="RW.Base.WPF" Version="$(RW_Common_Version)" />
+		<PackageReference Include="RW.Icons" Version="$(RW_Icons_Version)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="DevExpressMvvm" Version="24.1.6" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\SimpleFileExplorer.Resources\SimpleFileExplorer.Resources.csproj" />
+		<ProjectReference Include="..\SimpleFileExplorer.Shared\SimpleFileExplorer.Shared.csproj" />
+		<ProjectReference Include="..\SimpleFileExplorer.Strings\SimpleFileExplorer.Strings.csproj" />
+	</ItemGroup>
+
+</Project>
