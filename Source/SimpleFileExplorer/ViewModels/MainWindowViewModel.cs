@@ -48,6 +48,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx BatchRenameDialog => GetService<IDialogServiceEx>(nameof(BatchRenameDialog));
 
+	public IDialogServiceEx TextPromptDialog => GetService<IDialogServiceEx>(nameof(TextPromptDialog));
+
+	public IDialogServiceEx QuickToolEditDialog => GetService<IDialogServiceEx>(nameof(QuickToolEditDialog));
+
 	public FolderTreeController TreeController { get; } = new();
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
@@ -91,9 +95,87 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(CanModifyCurrentDirectory));
 				NewFolderCommand.RaiseCanExecuteChanged();
 				NewTextFileCommand.RaiseCanExecuteChanged();
+				OpenInVsCodeCommand.RaiseCanExecuteChanged();
+				RefreshDeveloperAndGitContext();
 			}
 		}
 	}
+
+	private CancellationTokenSource? gitStatusCts;
+
+	public GitRepositorySnapshot CurrentGitSnapshot {
+		get => GetProperty(() => CurrentGitSnapshot) ?? GitRepositorySnapshot.NotARepository;
+		private set {
+			if (SetProperty(() => CurrentGitSnapshot, value)) {
+				RaisePropertyChanged(nameof(HasGitRepository));
+				RaisePropertyChanged(nameof(GitStatusBarText));
+				RaisePropertyChanged(nameof(IsGitWorkingTreeDirty));
+			}
+		}
+	}
+
+	public bool HasGitRepository => CurrentGitSnapshot.IsRepository;
+
+	public string GitStatusBarText => CurrentGitSnapshot.StatusBarText;
+
+	public bool IsGitWorkingTreeDirty => CurrentGitSnapshot.TotalChangedCount > 0;
+
+	public bool IsDevCleanModeEnabled {
+		get => GetProperty(() => IsDevCleanModeEnabled);
+		set {
+			if (SetProperty(() => IsDevCleanModeEnabled, value)) {
+				RaisePropertyChanged(nameof(DevCleanModeTooltip));
+				AppSettingsService.Instance.Model.DevCleanHideBuildNoise = value;
+				AppSettingsService.Instance.SaveSettings();
+				ReapplyDevCleanModeToAllTabs();
+			}
+		}
+	}
+
+	public string DevCleanModeTooltip => IsDevCleanModeEnabled
+		? "开发者清爽模式已开启：正在隐藏 bin / obj / .vs / node_modules 等构建噪音 (Ctrl+Shift+B)"
+		: "开启开发者清爽模式：一键隐藏 bin / obj / .vs / node_modules 等构建噪音 (Ctrl+Shift+B)";
+
+	public string? DetectedSolutionPath {
+		get => GetProperty(() => DetectedSolutionPath);
+		private set {
+			if (SetProperty(() => DetectedSolutionPath, value)) {
+				RaisePropertyChanged(nameof(CanOpenNearestSolution));
+				RaisePropertyChanged(nameof(OpenSolutionTooltip));
+				OpenNearestSolutionCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool CanOpenNearestSolution => !string.IsNullOrEmpty(DetectedSolutionPath);
+
+	public string OpenSolutionTooltip => !string.IsNullOrEmpty(DetectedSolutionPath)
+		? $"用 Visual Studio 打开 {Path.GetFileName(DetectedSolutionPath)}"
+		: "当前目录及上两级目录未检测到 .slnx / .sln 解决方案";
+
+	public IDelegateCommand ToggleDevCleanModeCommand => field ??= new DelegateCommand(() => {
+		IsDevCleanModeEnabled = !IsDevCleanModeEnabled;
+	});
+
+	public IDelegateCommand OpenNearestSolutionCommand => field ??= new DelegateCommand(() => {
+		if (!string.IsNullOrEmpty(DetectedSolutionPath)) {
+			if (DeveloperQuickToolsService.Instance.OpenSolutionInVisualStudio(DetectedSolutionPath)) {
+				StatusMetricsText = $"正在打开解决方案: {Path.GetFileName(DetectedSolutionPath)}";
+			} else {
+				StatusMetricsText = $"无法打开解决方案: {DetectedSolutionPath}";
+			}
+		}
+	}, () => CanOpenNearestSolution);
+
+	public IDelegateCommand OpenInVsCodeCommand => field ??= new DelegateCommand(() => {
+		if (!string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
+			if (DeveloperQuickToolsService.Instance.OpenDirectoryInVsCode(CurrentLocalDirectoryPath)) {
+				StatusMetricsText = $"已在 VS Code 中打开: {CurrentLocalDirectoryPath}";
+			} else {
+				StatusMetricsText = "无法启动 VS Code (未检测到 Code.exe 或 PATH 中的 code)";
+			}
+		}
+	}, () => CanModifyCurrentDirectory);
 
 	public string? CurrentLocalDirectoryPath => CurrentLocation.Kind == LocationKind.LocalPath ? CurrentLocation.Path : null;
 
@@ -315,6 +397,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		IsErrorState = false;
 		ListFontSize = NormalizeEvenFontSize(settings.ListFontSize);
 		ShowHiddenItems = settings.ShowHiddenItems;
+		SetProperty(() => IsDevCleanModeEnabled, settings.DevCleanHideBuildNoise);
+		CurrentGitSnapshot = GitRepositorySnapshot.NotARepository;
 		StatusSummaryText = "正在加载...";
 		SelectionSummaryText = string.Empty;
 		StatusMetricsText = string.Empty;
@@ -401,6 +485,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		directoryWatcher.Dispose();
 		TreeController.Dispose();
 		PreviewPane.Dispose();
+		gitStatusCts?.Cancel();
+		gitStatusCts?.Dispose();
+		gitStatusCts = null;
 		ColumnLayout.LayoutChanged -= OnColumnLayoutChanged;
 		DetachActiveTabSubscriptions(activeTab);
 		foreach (ExplorerTabViewModel tab in Tabs) {
@@ -828,25 +915,28 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		tab.IsErrorState = false;
 		tab.UnfilteredEmptyMessage = targetLocation.Kind == LocationKind.ThisPc ? "未检测到可用驱动器" : "此文件夹为空";
-		tab.EmptyMessage = tab.UnfilteredEmptyMessage;
 		tab.UnfilteredEntries = entries;
-		tab.Entries = entries;
+		FileEntry[] visibleEntries = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
+		tab.Entries = visibleEntries;
+		tab.EmptyMessage = (visibleEntries.Length == 0 && hiddenNoiseCount > 0)
+			? $"已隐藏 {hiddenNoiseCount} 项构建噪音（点击顶栏扫帚按钮或按 Ctrl+Shift+B 可恢复显示）"
+			: tab.UnfilteredEmptyMessage;
 
-		int targetSelectIndex = FindEntryIndexByFullPath(entries, selectChildFullPath);
+		int targetSelectIndex = FindEntryIndexByFullPath(visibleEntries, selectChildFullPath);
 		if (multiSelectPaths is not null && multiSelectPaths.Count > 0) {
 			HashSet<string> targetSet = new(multiSelectPaths, StringComparer.OrdinalIgnoreCase);
 			string? primaryFocus = selectChildFullPath ?? multiSelectPaths[0];
-			tab.SelectionModel.RestoreByPaths(entries, targetSet, primaryFocus);
+			tab.SelectionModel.RestoreByPaths(visibleEntries, targetSet, primaryFocus);
 			targetSelectIndex = tab.SelectionModel.FocusedIndex;
 		} else if (targetSelectIndex >= 0) {
-			tab.SelectionModel.Reset(entries.Length, initialSelectedIndex: targetSelectIndex);
-		} else if (fallbackSelectIndex >= 0 && entries.Length > 0) {
-			int clampedFallback = Math.Min(fallbackSelectIndex, entries.Length - 1);
-			tab.SelectionModel.Reset(entries.Length, initialSelectedIndex: clampedFallback);
+			tab.SelectionModel.Reset(visibleEntries.Length, initialSelectedIndex: targetSelectIndex);
+		} else if (fallbackSelectIndex >= 0 && visibleEntries.Length > 0) {
+			int clampedFallback = Math.Min(fallbackSelectIndex, visibleEntries.Length - 1);
+			tab.SelectionModel.Reset(visibleEntries.Length, initialSelectedIndex: clampedFallback);
 			targetSelectIndex = clampedFallback;
 		} else {
-			int defaultSelect = entries.Length > 0 ? 0 : -1;
-			tab.SelectionModel.Reset(entries.Length, initialSelectedIndex: defaultSelect);
+			int defaultSelect = visibleEntries.Length > 0 ? 0 : -1;
+			tab.SelectionModel.Reset(visibleEntries.Length, initialSelectedIndex: defaultSelect);
 		}
 
 		tab.HorizontalScrollOffset = 0.0;
@@ -859,7 +949,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 				? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 				: string.Empty;
-			tab.StatusSummaryText = $"{entries.Length} 个项目{freePart}";
+			string cleanPart = hiddenNoiseCount > 0 ? $" · 已隐 {hiddenNoiseCount} 项构建噪音" : string.Empty;
+			tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
 			tab.StatusMetricsText = statusMetricsOverride ?? $"{result.ElapsedMilliseconds:F2} ms";
 		}
 
@@ -2430,12 +2521,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		tab.UnfilteredEntries = latestEntries;
-		FileEntry[] visibleEntries = latestEntries;
+		FileEntry[] visibleEntries = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
 		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
 			FileQueryMatcher matcher = new(tab.FilterOrSearchQuery);
 			if (!matcher.IsEmpty) {
-				visibleEntries = FilterEntriesWithMatcher(latestEntries, matcher);
-				tab.FilterOrSearchStatusBadge = $"过滤: {visibleEntries.Length} / {latestEntries.Length} 项";
+				tab.FilterOrSearchStatusBadge = $"过滤: {visibleEntries.Length} / {latestEntries.Length - hiddenNoiseCount} 项";
 			}
 		}
 
@@ -2443,13 +2533,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 			? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 			: string.Empty;
-		tab.StatusSummaryText = $"{latestEntries.Length} 个项目{freePart}";
+		string cleanPart = hiddenNoiseCount > 0 ? $" · 已隐 {hiddenNoiseCount} 项构建噪音" : string.Empty;
+		tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
 		tab.SelectionModel.RestoreByPaths(visibleEntries, selectedPaths, focusedPath);
 
 		CurrentEntries = visibleEntries;
 		FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 		StatusSummaryText = tab.StatusSummaryText;
 		UpdateSelectionSummary();
+		RefreshGitStatusAsync();
 		ApplyScrollOffsetsRequested?.Invoke(keepH, keepV);
 
 		if (settings.EnableColorFilters
@@ -2532,15 +2624,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		HashSet<string> prevSelected = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? prevFocus);
 
 		FileQueryMatcher matcher = new(query);
+		FileEntry[] filtered = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
+		tab.Entries = filtered;
 		if (matcher.IsEmpty) {
-			tab.Entries = tab.UnfilteredEntries;
-			tab.EmptyMessage = tab.UnfilteredEmptyMessage;
+			tab.EmptyMessage = (filtered.Length == 0 && hiddenNoiseCount > 0)
+				? $"已隐藏 {hiddenNoiseCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
+				: tab.UnfilteredEmptyMessage;
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		} else {
-			FileEntry[] filtered = FilterEntriesWithMatcher(tab.UnfilteredEntries, matcher);
-			tab.Entries = filtered;
 			tab.EmptyMessage = $"当前目录下没有匹配“{matcher.RawQuery}”的项目（按 Ctrl+Enter 可递归搜索子目录）";
-			tab.FilterOrSearchStatusBadge = $"过滤: {filtered.Length} / {tab.UnfilteredEntries.Length} 项";
+			tab.FilterOrSearchStatusBadge = $"过滤: {filtered.Length} / {Math.Max(0, tab.UnfilteredEntries.Length - hiddenNoiseCount)} 项";
 		}
 
 		if (prevSelected.Count > 0) {
@@ -2739,14 +2832,292 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		HashSet<string> prevSelected = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? prevFocus);
-		tab.Entries = tab.UnfilteredEntries;
-		tab.EmptyMessage = tab.UnfilteredEmptyMessage;
+		FileEntry[] visibleAfterClear = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
+		tab.Entries = visibleAfterClear;
+		tab.EmptyMessage = (visibleAfterClear.Length == 0 && hiddenNoiseCount > 0)
+			? $"已隐藏 {hiddenNoiseCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
+			: tab.UnfilteredEmptyMessage;
 		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
 		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
 			tab.SelectionModel.SelectSingle(Math.Clamp(tab.SelectionModel.FocusedIndex, 0, tab.Entries.Length - 1));
 		}
 
 		SyncActiveTabStateToWorkspace(tab, syncTree: false);
+	}
+
+	private FileEntry[] ComputeLocalVisibleEntries(ExplorerTabViewModel tab, out int hiddenBuildNoiseCount) {
+		hiddenBuildNoiseCount = 0;
+		FileEntry[] baseEntries = tab.UnfilteredEntries;
+		if (IsDevCleanModeEnabled && tab.CurrentLocation.Kind == LocationKind.LocalPath && baseEntries.Length > 0) {
+			List<FileEntry> clean = new(baseEntries.Length);
+			for (int i = 0; i < baseEntries.Length; i++) {
+				if (DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in baseEntries[i])) {
+					hiddenBuildNoiseCount++;
+				} else {
+					clean.Add(baseEntries[i]);
+				}
+			}
+			if (hiddenBuildNoiseCount > 0) {
+				baseEntries = clean.ToArray();
+			}
+		}
+
+		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
+			FileQueryMatcher matcher = new(tab.FilterOrSearchQuery);
+			if (!matcher.IsEmpty) {
+				return FilterEntriesWithMatcher(baseEntries, matcher);
+			}
+		}
+
+		return baseEntries;
+	}
+
+	private void ReapplyDevCleanModeToAllTabs() {
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (!tab.HasLoadedOnce || tab.IsShowingSearchResults || tab.CurrentLocation.Kind != LocationKind.LocalPath) {
+				continue;
+			}
+
+			HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
+			FileEntry[] visible = ComputeLocalVisibleEntries(tab, out int hiddenCount);
+			tab.Entries = visible;
+			tab.EmptyMessage = (visible.Length == 0 && hiddenCount > 0)
+				? $"已隐藏 {hiddenCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
+				: tab.UnfilteredEmptyMessage;
+
+			string cleanPart = hiddenCount > 0 ? $" · 已隐 {hiddenCount} 项构建噪音" : string.Empty;
+			tab.StatusSummaryText = $"{visible.Length} 个项目{cleanPart}";
+			tab.SelectionModel.RestoreByPaths(visible, keepSel, keepFocus);
+			if (tab.SelectionModel.SelectedCount == 0 && visible.Length > 0) {
+				tab.SelectionModel.SelectSingle(0);
+			}
+		}
+
+		if (activeTab is not null) {
+			SyncActiveTabStateToWorkspace(activeTab, syncTree: false);
+		}
+		StatusMetricsText = IsDevCleanModeEnabled ? "已开启开发者清爽模式" : "已恢复显示全部构建目录";
+	}
+
+	private void RefreshDeveloperAndGitContext() {
+		DetectedSolutionPath = DeveloperQuickToolsService.Instance.FindNearestSolutionFile(CurrentLocalDirectoryPath);
+		RefreshGitStatusAsync();
+	}
+
+	public void RefreshGitStatusAsync() {
+		string? localDir = CurrentLocalDirectoryPath;
+		CancellationTokenSource nextCts = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref gitStatusCts, nextCts);
+		if (prev is not null) {
+			prev.Cancel();
+			prev.Dispose();
+		}
+
+		if (!GitStatusService.Instance.TryDiscoverRepositoryFast(localDir, out string repoRoot, out string branchName, out bool isDetached)) {
+			CurrentGitSnapshot = GitRepositorySnapshot.NotARepository;
+			return;
+		}
+
+		if (!CurrentGitSnapshot.IsRepository || !string.Equals(CurrentGitSnapshot.RepositoryRoot, repoRoot, StringComparison.OrdinalIgnoreCase)) {
+			CurrentGitSnapshot = new GitRepositorySnapshot(
+				isRepository: true,
+				repositoryRoot: repoRoot,
+				branchName: branchName,
+				isDetachedHead: isDetached,
+				modifiedCount: 0,
+				addedCount: 0,
+				deletedCount: 0,
+				untrackedCount: 0,
+				conflictedCount: 0,
+				badgesByPath: []
+			);
+		}
+
+		CancellationToken token = nextCts.Token;
+		_ = Task.Run(async () => {
+			try {
+				GitRepositorySnapshot snap = await GitStatusService.Instance.QueryRepositoryStatusAsync(localDir, token);
+				if (token.IsCancellationRequested || isDisposed) {
+					return;
+				}
+				System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+				if (uiDisp is not null && !uiDisp.CheckAccess()) {
+					_ = uiDisp.BeginInvoke(() => {
+						if (!token.IsCancellationRequested && !isDisposed) {
+							CurrentGitSnapshot = snap;
+						}
+					});
+				} else {
+					CurrentGitSnapshot = snap;
+				}
+			} catch (OperationCanceledException) {
+			}
+		}, token);
+	}
+
+	// ==================== M11 标签组工作区快照与自定义快捷外部工具管理 ====================
+
+	public TabWorkspaceSnapshotModel CaptureCurrentTabWorkspaceSnapshot(string workspaceName) {
+		List<WorkspaceTabEntryModel> savedTabs = new(Tabs.Count);
+		int activeIdx = 0;
+
+		for (int i = 0; i < Tabs.Count; i++) {
+			ExplorerTabViewModel t = Tabs[i];
+			if (ReferenceEquals(t, activeTab)) {
+				activeIdx = i;
+			}
+			savedTabs.Add(new WorkspaceTabEntryModel {
+				Path = t.CurrentLocation.AddressText,
+				IsLocked = t.IsLocked,
+				SortColumn = t.SortOptions.Column,
+				SortAscending = t.SortOptions.Ascending,
+			});
+		}
+
+		return new TabWorkspaceSnapshotModel {
+			Name = workspaceName.Trim(),
+			ActiveTabIndex = activeIdx,
+			Tabs = savedTabs,
+		};
+	}
+
+	public void PromptSaveCurrentWorkspace() {
+		string suggestedName = activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath
+			? $"{Path.GetFileName(activeTab.CurrentLocation.Path) switch { { Length: > 0 } n => n, _ => activeTab.Title }} 工作区"
+			: $"工作区 ({Tabs.Count} 个标签)";
+
+		TextPromptDialogParameter param = new(
+			DialogTitle: "保存标签组工作区快照",
+			PromptLabel: $"将当前打开的 {Tabs.Count} 个标签页保存为命名工作区快照（若同名已存在则自动更新）：",
+			InitialText: suggestedName,
+			ConfirmButtonText: "保存快照"
+		);
+
+		if (!TextPromptDialog.ShowOKCancel(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
+			return;
+		}
+
+		SaveOrUpdateWorkspaceSnapshot(param.ResultText);
+	}
+
+	public void SaveOrUpdateWorkspaceSnapshot(string workspaceName) {
+		TabWorkspaceSnapshotModel snap = CaptureCurrentTabWorkspaceSnapshot(workspaceName);
+		List<TabWorkspaceSnapshotModel> list = AppSettingsService.Instance.Model.SavedTabWorkspaces;
+
+		int existingIdx = -1;
+		for (int i = 0; i < list.Count; i++) {
+			if (string.Equals(list[i].Name, snap.Name, StringComparison.OrdinalIgnoreCase)) {
+				existingIdx = i;
+				break;
+			}
+		}
+
+		if (existingIdx >= 0) {
+			list[existingIdx] = snap;
+		} else {
+			list.Add(snap);
+		}
+
+		AppSettingsService.Instance.SaveAndNotify();
+		StatusMetricsText = $"已保存工作区快照: {snap.Name} ({snap.Tabs.Count} 个标签)";
+	}
+
+	public void DeleteWorkspaceSnapshot(TabWorkspaceSnapshotModel workspace) {
+		if (workspace is null) {
+			return;
+		}
+		List<TabWorkspaceSnapshotModel> list = AppSettingsService.Instance.Model.SavedTabWorkspaces;
+		for (int i = list.Count - 1; i >= 0; i--) {
+			if (string.Equals(list[i].Name, workspace.Name, StringComparison.OrdinalIgnoreCase)) {
+				list.RemoveAt(i);
+			}
+		}
+		AppSettingsService.Instance.SaveAndNotify();
+		StatusMetricsText = $"已删除工作区快照: {workspace.Name}";
+	}
+
+	public async Task RestoreTabWorkspaceAsync(TabWorkspaceSnapshotModel workspace) {
+		if (workspace is null || workspace.Tabs.Count == 0) {
+			return;
+		}
+
+		CancelInlineRenameRequested?.Invoke();
+		suppressSessionAutoSave = true;
+
+		List<ExplorerTabViewModel> oldTabs = [.. Tabs];
+		DetachActiveTabSubscriptions(activeTab);
+		activeTab = null;
+		Tabs.Clear();
+		foreach (ExplorerTabViewModel old in oldTabs) {
+			old.Dispose();
+		}
+
+		foreach (WorkspaceTabEntryModel entry in workspace.Tabs) {
+			ExplorerLocation loc = ResolveInputToDirectoryLocation(entry.Path, out _);
+			FileSortOptions sort = new(entry.SortColumn, entry.SortAscending, FoldersFirst: true);
+			Tabs.Add(new ExplorerTabViewModel(loc, entry.IsLocked, sort));
+		}
+
+		if (Tabs.Count == 0) {
+			Tabs.Add(new ExplorerTabViewModel(ExplorerLocation.ThisPc));
+		}
+
+		int targetIdx = Math.Clamp(workspace.ActiveTabIndex, 0, Tabs.Count - 1);
+		suppressSessionAutoSave = false;
+
+		ExplorerTabViewModel targetTab = Tabs[targetIdx];
+		ActivateTabCore(targetTab, triggerLoadIfNeeded: false, syncTree: false);
+		SaveTabsAndColumnsToSession();
+		await NavigateTabAsync(targetTab, targetTab.CurrentLocation, recordHistory: false, syncTree: true);
+		StatusMetricsText = $"已切换至工作区: {workspace.Name} ({Tabs.Count} 个标签)";
+	}
+
+	public void LaunchCustomQuickTool(CustomQuickToolModel tool) {
+		string? selectedPath = activeTab?.GetFocusedItemPath();
+		if (DeveloperQuickToolsService.Instance.LaunchCustomTool(
+			tool,
+			CurrentLocalDirectoryPath,
+			selectedPath,
+			DetectedSolutionPath,
+			out string? err)) {
+			StatusMetricsText = $"已启动外部工具: {tool.Name}";
+		} else if (!string.IsNullOrEmpty(err)) {
+			StatusMetricsText = err;
+			if (QueryOwnerHwnd is not null) {
+				MessageBoxService.ShowError(err);
+			}
+		}
+	}
+
+	public void PromptAddOrEditCustomQuickTool(CustomQuickToolModel? existing = null) {
+		QuickToolEditDialogParameter param = new(existing?.Clone());
+		if (!QuickToolEditDialog.ShowOKCancel(this, param) || param.ResultTool is null) {
+			return;
+		}
+
+		List<CustomQuickToolModel> list = AppSettingsService.Instance.Model.CustomQuickTools;
+		if (existing is not null) {
+			int idx = list.IndexOf(existing);
+			if (idx >= 0) {
+				list[idx] = param.ResultTool;
+			} else {
+				list.Add(param.ResultTool);
+			}
+		} else {
+			list.Add(param.ResultTool);
+		}
+
+		AppSettingsService.Instance.SaveAndNotify();
+		StatusMetricsText = $"已保存外部快捷工具: {param.ResultTool.Name}";
+	}
+
+	public void DeleteCustomQuickTool(CustomQuickToolModel tool) {
+		if (tool is null) {
+			return;
+		}
+		_ = AppSettingsService.Instance.Model.CustomQuickTools.Remove(tool);
+		AppSettingsService.Instance.SaveAndNotify();
+		StatusMetricsText = $"已移除快捷工具: {tool.Name}";
 	}
 
 	public void HandleStatusFilterBadgeAction() {

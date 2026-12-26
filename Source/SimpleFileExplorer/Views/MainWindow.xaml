@@ -65,6 +65,8 @@
 		<f:DialogService x:Name="SettingsDialog" ContentType="{x:Type dialogs:SettingsDialog}"/>
 		<f:DialogService x:Name="FileLockDialog" ContentType="{x:Type dialogs:FileLockDialog}"/>
 		<f:DialogService x:Name="BatchRenameDialog" ContentType="{x:Type dialogs:BatchRenameDialog}"/>
+		<f:DialogService x:Name="TextPromptDialog" ContentType="{x:Type dialogs:TextPromptDialog}"/>
+		<f:DialogService x:Name="QuickToolEditDialog" ContentType="{x:Type dialogs:QuickToolEditDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
 		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
@@ -86,6 +88,44 @@
 			DockPanel.Dock="Bottom">
 			<DockPanel>
 				<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+					<StackPanel
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Visibility="{Binding HasGitRepository, Converter={StaticResource BooleanToVisibilityConverter}}">
+						<icons:IconView
+							Margin="0,0,5,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Icon="Branch_Regular">
+							<icons:IconView.Style>
+								<Style TargetType="icons:IconView">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsGitWorkingTreeDirty}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</icons:IconView.Style>
+						</icons:IconView>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="{Binding GitStatusBarText}">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsGitWorkingTreeDirty}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+					</StackPanel>
+
 					<TextBlock
 						VerticalAlignment="Center"
 						FontSize="12"
@@ -240,6 +280,14 @@
 								ToolTip="查看所有打开的标签页">
 								<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
 							</Button>
+							<Button
+								x:Name="WorkspacesDropdownButton"
+								Margin="2,0,0,0"
+								Click="WorkspacesDropdownButton_Click"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="标签组工作区快照 (Ctrl+Shift+S 保存当前标签组)">
+								<icons:IconView FontSize="16" Icon="BookmarkMultiple_Regular"/>
+							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<Button
 								Command="{Binding TogglePreviewPaneCommand}"
@@ -256,6 +304,23 @@
 									</Style>
 								</Button.Style>
 								<icons:IconView FontSize="16" Icon="PanelRight_Regular"/>
+							</Button>
+							<Button
+								Margin="2,0,0,0"
+								Command="{Binding ToggleDevCleanModeCommand}"
+								ToolTip="{Binding DevCleanModeTooltip}">
+								<Button.Style>
+									<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsDevCleanModeEnabled}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+								<icons:IconView FontSize="16" Icon="Broom_Regular"/>
 							</Button>
 							<Button
 								Margin="2,0,0,0"
@@ -501,6 +566,26 @@
 								ToolTip="{Binding RedoOperationTooltip}">
 								<icons:IconView FontSize="16" Icon="ArrowRedo_Regular"/>
 							</Button>
+							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<Button
+								Command="{Binding OpenNearestSolutionCommand}"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="{Binding OpenSolutionTooltip}">
+								<icons:IconView FontSize="16" Icon="CodeBlock_Regular"/>
+							</Button>
+							<Button
+								Command="{Binding OpenInVsCodeCommand}"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="用 VS Code 打开当前目录">
+								<icons:IconView FontSize="16" Icon="Code_Regular"/>
+							</Button>
+							<Button
+								x:Name="CustomQuickToolsButton"
+								Click="CustomQuickToolsButton_Click"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="自定义外部快捷工具">
+								<icons:IconView FontSize="16" Icon="Apps_Regular"/>
+							</Button>
 						</StackPanel>
 
 						<controls:SmartAddressBar
@@ -543,6 +628,7 @@
 								CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
 								EmptyMessage="{Binding EmptyMessage}"
 								Entries="{Binding CurrentEntries}"
+								GitSnapshot="{Binding CurrentGitSnapshot}"
 								IsErrorState="{Binding IsErrorState}"
 								PreviewMouseWheel="FileDetailsView_PreviewMouseWheel"
 								RowFontSize="{Binding ListFontSize}"

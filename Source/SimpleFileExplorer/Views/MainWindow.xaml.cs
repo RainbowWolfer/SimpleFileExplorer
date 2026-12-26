@@ -4,6 +4,7 @@ using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Services;
 using SimpleFileExplorer.ViewModels;
 using System;
@@ -331,6 +332,14 @@ public partial class MainWindow : WindowBase {
 					viewModel.CopySelectedPathsAsText();
 					e.Handled = true;
 					return;
+				case Key.B:
+					viewModel.IsDevCleanModeEnabled = !viewModel.IsDevCleanModeEnabled;
+					e.Handled = true;
+					return;
+				case Key.S:
+					viewModel.PromptSaveCurrentWorkspace();
+					e.Handled = true;
+					return;
 			}
 		}
 
@@ -564,6 +573,112 @@ public partial class MainWindow : WindowBase {
 			};
 			item.Click += (_, _) => viewModel.ActivateTab(captured);
 			_ = menu.Items.Add(item);
+		}
+
+		menu.IsOpen = true;
+	}
+
+	private void WorkspacesDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = WorkspacesDropdownButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		_ = menu.Items.Add(CreateMenuItem(
+			"保存当前标签组为工作区...",
+			"Ctrl+Shift+S",
+			IconNameEnum.BookmarkAdd_Regular,
+			viewModel.PromptSaveCurrentWorkspace
+		));
+
+		List<TabWorkspaceSnapshotModel> savedList = AppSettingsService.Instance.Model.SavedTabWorkspaces;
+		if (savedList.Count > 0) {
+			_ = menu.Items.Add(new Separator());
+			foreach (TabWorkspaceSnapshotModel ws in savedList) {
+				TabWorkspaceSnapshotModel captured = ws;
+				MenuItem wsItem = CreateMenuItem(
+					captured.Name,
+					$"{captured.Tabs.Count} 标签",
+					IconNameEnum.Bookmark_Regular,
+					() => _ = viewModel.RestoreTabWorkspaceAsync(captured)
+				);
+				_ = menu.Items.Add(wsItem);
+			}
+
+			_ = menu.Items.Add(new Separator());
+			MenuItem manageMenu = new() {
+				Header = new TextBlock { Text = "更新或删除工作区", FontSize = 12.0 },
+			};
+			foreach (TabWorkspaceSnapshotModel ws in savedList) {
+				TabWorkspaceSnapshotModel captured = ws;
+				_ = manageMenu.Items.Add(CreateMenuItem(
+					$"用当前标签覆盖“{captured.Name}”",
+					null,
+					IconNameEnum.ArrowClockwise_Regular,
+					() => viewModel.SaveOrUpdateWorkspaceSnapshot(captured.Name)
+				));
+				_ = manageMenu.Items.Add(CreateMenuItem(
+					$"删除“{captured.Name}”",
+					null,
+					IconNameEnum.Delete_Regular,
+					() => viewModel.DeleteWorkspaceSnapshot(captured)
+				));
+			}
+			_ = menu.Items.Add(manageMenu);
+		}
+
+		menu.IsOpen = true;
+	}
+
+	private void CustomQuickToolsButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = CustomQuickToolsButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		List<CustomQuickToolModel> tools = AppSettingsService.Instance.Model.CustomQuickTools;
+		if (tools.Count > 0) {
+			foreach (CustomQuickToolModel tool in tools) {
+				CustomQuickToolModel captured = tool;
+				MenuItem runItem = CreateMenuItem(
+					captured.Name,
+					null,
+					IconNameEnum.Apps_Regular,
+					() => viewModel.LaunchCustomQuickTool(captured)
+				);
+				runItem.ToolTip = $"{captured.ExecutablePath} {captured.ArgumentsTemplate}";
+				_ = menu.Items.Add(runItem);
+			}
+			_ = menu.Items.Add(new Separator());
+		}
+
+		_ = menu.Items.Add(CreateMenuItem(
+			"添加快捷外部工具...",
+			null,
+			IconNameEnum.Add_Regular,
+			() => viewModel.PromptAddOrEditCustomQuickTool(existing: null)
+		));
+
+		if (tools.Count > 0) {
+			MenuItem manageSub = new() {
+				Header = new TextBlock { Text = "编辑或移除工具", FontSize = 12.0 },
+			};
+			foreach (CustomQuickToolModel tool in tools) {
+				CustomQuickToolModel captured = tool;
+				_ = manageSub.Items.Add(CreateMenuItem(
+					$"编辑“{captured.Name}”...",
+					null,
+					IconNameEnum.Edit_Regular,
+					() => viewModel.PromptAddOrEditCustomQuickTool(captured)
+				));
+				_ = manageSub.Items.Add(CreateMenuItem(
+					$"移除“{captured.Name}”",
+					null,
+					IconNameEnum.Delete_Regular,
+					() => viewModel.DeleteCustomQuickTool(captured)
+				));
+			}
+			_ = menu.Items.Add(manageSub);
 		}
 
 		menu.IsOpen = true;

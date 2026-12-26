@@ -100,6 +100,14 @@ public class AppSettingsModel {
 
 	public string TreeActivePathLineColorHex { get; set; } = "#D946EF";
 
+	// ==================== M11 开发者清爽过滤、自定义快捷工具与标签组快照 ====================
+
+	public bool DevCleanHideBuildNoise { get; set; } = false;
+
+	public List<CustomQuickToolModel> CustomQuickTools { get; set; } = [];
+
+	public List<TabWorkspaceSnapshotModel> SavedTabWorkspaces { get; set; } = [];
+
 	// ==================== 配置中心窗口记忆状态 ====================
 
 	public string LastSettingsCategoryKey { get; set; } = "ColorFilters";

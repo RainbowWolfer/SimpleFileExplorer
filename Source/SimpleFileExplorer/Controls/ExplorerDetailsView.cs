@@ -106,6 +106,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender)
 	);
 
+	public static readonly DependencyProperty GitSnapshotProperty = DependencyProperty.Register(
+		nameof(GitSnapshot),
+		typeof(GitRepositorySnapshot),
+		typeof(ExplorerDetailsView),
+		new FrameworkPropertyMetadata(GitRepositorySnapshot.NotARepository, FrameworkPropertyMetadataOptions.AffectsRender)
+	);
+
 	private ScrollViewer? scrollOwner;
 	private bool canVerticallyScroll;
 	private bool canHorizontallyScroll;
@@ -147,6 +154,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	private ExplorerPalette cachedPalette;
 	private DetailsPaletteBrushes? paletteBrushes;
+	private static readonly Typeface CachedMonoTypeface = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 	private Typeface cachedTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 	private Typeface cachedSemiBoldTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
@@ -193,6 +201,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	public string? SearchBaseDirectoryPath {
 		get => (string?)GetValue(SearchBaseDirectoryPathProperty);
 		set => SetValue(SearchBaseDirectoryPathProperty, value);
+	}
+
+	public GitRepositorySnapshot GitSnapshot {
+		get => (GitRepositorySnapshot)GetValue(GitSnapshotProperty);
+		set => SetValue(GitSnapshotProperty, value);
 	}
 
 	public int EditingRowIndex {
@@ -681,6 +694,14 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						? cachedSemiBoldTypeface
 						: cachedTypeface;
 
+					GitRepositorySnapshot? gitSnap = GitSnapshot;
+					GitEntryBadgeKind gitBadge = GitEntryBadgeKind.None;
+					bool hasGitBadge = gitSnap is not null
+						&& gitSnap.IsRepository
+						&& gitSnap.TryGetBadge(entry.FullPath, out gitBadge);
+					double reservedGitWidth = (hasGitBadge && availWidth > 36.0) ? 18.0 : 0.0;
+					double maxNameWidth = Math.Max(6.0, availWidth - reservedGitWidth);
+
 					FormattedText ft = new(
 						entry.Name,
 						CultureInfo.CurrentUICulture,
@@ -690,7 +711,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						nameBrush,
 						pixelsPerDip
 					) {
-						MaxTextWidth = availWidth,
+						MaxTextWidth = maxNameWidth,
 						MaxTextHeight = cellRect.Height,
 						MaxLineCount = 1,
 						Trimming = TextTrimming.CharacterEllipsis,
@@ -699,12 +720,35 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					double textY = cellRect.Y + ((cellRect.Height - ft.Height) * 0.5);
 
 					if (rowColorStyle.BackgroundBrush is SolidColorBrush bgBrush) {
-						double actualW = Math.Min(availWidth, ft.WidthIncludingTrailingWhitespace);
+						double actualW = Math.Min(maxNameWidth, ft.WidthIncludingTrailingWhitespace);
 						Rect pillRect = new(textLeft - 5.0, textY - 1.0, Math.Max(8.0, actualW + 10.0), ft.Height + 2.0);
 						dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
 					}
 
 					dc.DrawText(ft, new Point(textLeft, textY));
+
+					if (reservedGitWidth > 0.0) {
+						(string badgeSymbol, Brush badgeBrush) = gitBadge switch {
+							GitEntryBadgeKind.Modified => ("M", brushes.GitModified),
+							GitEntryBadgeKind.Added => ("+", brushes.GitAdded),
+							GitEntryBadgeKind.Deleted => ("D", brushes.GitDeleted),
+							GitEntryBadgeKind.Conflicted => ("!", brushes.GitDeleted),
+							_ => ("?", brushes.GitUntracked),
+						};
+
+						FormattedText badgeFt = new(
+							badgeSymbol,
+							CultureInfo.InvariantCulture,
+							FlowDirection.LeftToRight,
+							CachedMonoTypeface,
+							metaFontSize,
+							badgeBrush,
+							pixelsPerDip
+						);
+						double badgeX = (cellRect.Right - CellHorizontalPadding) - badgeFt.WidthIncludingTrailingWhitespace;
+						double badgeY = cellRect.Y + ((cellRect.Height - badgeFt.Height) * 0.5);
+						dc.DrawText(badgeFt, new Point(badgeX, badgeY));
+					}
 				}
 
 				if (entry.IsHidden) {
@@ -2388,6 +2432,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush FolderBlockPartialFill { get; }
 		public SolidColorBrush FileBlockSolid { get; }
 		public SolidColorBrush FileBlockPartialFill { get; }
+		public SolidColorBrush GitModified { get; }
+		public SolidColorBrush GitAdded { get; }
+		public SolidColorBrush GitUntracked { get; }
+		public SolidColorBrush GitDeleted { get; }
 
 		private readonly SolidColorBrush folderTint;
 		private readonly SolidColorBrush driveTint;
@@ -2428,6 +2476,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			FolderBlockPartialFill = CreateFrozen(isDark ? Color.FromRgb(120, 91, 38) : Color.FromRgb(238, 198, 118));
 			FileBlockSolid = CreateFrozen(isDark ? Color.FromRgb(36, 128, 212) : Color.FromRgb(37, 99, 235));
 			FileBlockPartialFill = CreateFrozen(isDark ? Color.FromRgb(23, 84, 142) : Color.FromRgb(147, 197, 253));
+
+			GitModified = CreateFrozen(isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(180, 83, 9));
+			GitAdded = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61));
+			GitUntracked = CreateFrozen(isDark ? Color.FromRgb(96, 165, 250) : Color.FromRgb(37, 99, 235));
+			GitDeleted = CreateFrozen(isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38));
 
 			folderTint = CreateFrozen(p.FolderIcon);
 			driveTint = CreateFrozen(p.Accent);
