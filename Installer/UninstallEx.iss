@@ -1,104 +1,156 @@
-
 [Code]
 // 全局变量，用于记录用户是否选择删除配置数据
 var
   ShouldDeleteAppData: Boolean;
-  
-  function PromptUninstallOptions(): Boolean;
+
+const
+  SHCNE_ASSOCCHANGED = $08000000;
+  SHCNF_IDLIST = $0000;
+
+procedure SHChangeNotify(wEventId: Integer; uFlags: Cardinal; dwItem1: Integer; dwItem2: Integer);
+external 'SHChangeNotify@shell32.dll stdcall';
+
+function IsAppProcessRunning(): Boolean;
 var
-  CustomForm: TForm;
-  ProcessRunning: Boolean;
+  ResultCode, I: Integer;
+  Output: TExecOutput;
+  Prefix: String;
+begin
+  Result := False;
+  // /FO CSV 避免长进程名在表格模式下被截断到 25 字符，并按精确映像名匹配（同时覆盖主窗口与 --ntfs-indexer-daemon 后台守护）
+  Prefix := '"' + Lowercase('{#MyAppExeName}') + '",';
+  if ExecAndCaptureOutput(ExpandConstant('{sys}\tasklist.exe'),
+    '/NH /FO CSV /FI "IMAGENAME eq {#MyAppExeName}"', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) and (ResultCode = 0) then
+  begin
+    for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+    begin
+      if Pos(Prefix, Lowercase(Trim(Output.StdOut[I]))) = 1 then
+      begin
+        Result := True;
+        exit;
+      end;
+    end;
+  end;
+end;
+
+procedure ForceStopAppProcess();
+var
   ResultCode: Integer;
-  InfoLabel: TLabel;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName} /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(400);
+end;
+
+procedure CleanupUserShellContextMenu();
+var
+  RemovedAny: Boolean;
+begin
+  // 清理应用内通过 ShellIntegrationService 注册的当前用户文件夹/目录背景/驱动器右键菜单项
+  RemovedAny := False;
+  if RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\SimpleFileExplorer') then
+    RemovedAny := True;
+  if RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\SimpleFileExplorer') then
+    RemovedAny := True;
+  if RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Drive\shell\SimpleFileExplorer') then
+    RemovedAny := True;
+
+  if RemovedAny then
+  begin
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
+  end;
+end;
+
+function PromptUninstallOptions(): Boolean;
+var
+  CustomForm: TSetupForm;
+  ProcessRunning, HasAppData: Boolean;
+  InfoLabel: TNewStaticText;
   KeepDataCheck: TNewCheckBox;
   BtnUninstall, BtnCancel: TNewButton;
-  TempLabel: TLabel;
+  BtnWidth, BtnHeight, MarginX: Integer;
 begin
-	// MsgBox('Current Language: ' + ActiveLanguage + #13#10 + 'Raw CM: ' + ExpandConstant('{cm:UninstallWizardTitle}'), mbInformation, MB_OK);
+  // 静默卸载（/SILENT 或 /VERYSILENT）不弹模态窗，自动保留用户数据并在需要时静默结束进程
+  if UninstallSilent then
+  begin
+    if IsAppProcessRunning() then
+    begin
+      ForceStopAppProcess();
+    end;
+    ShouldDeleteAppData := False;
+    Result := True;
+    exit;
+  end;
+
   Result := False;
   ShouldDeleteAppData := False;
-  // 检测进程是否运行
-  ProcessRunning := False;
-  Exec(ExpandConstant('{cmd}'), '/c tasklist | find /I "{#MyAppExeName}"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  if ResultCode = 0 then ProcessRunning := True;
-  CustomForm := TForm.Create(nil);
+  ProcessRunning := IsAppProcessRunning();
+  HasAppData := DirExists(ExpandConstant('{#MyAppDataDir}'));
+
+  // CreateCustomForm 内部自动按当前 DPI 缩放窗口尺寸，传参保持 100% DPI 基准整数值
+  CustomForm := CreateCustomForm(480, 210, False, True);
   try
-    CustomForm.ClientWidth := 500;
-    CustomForm.ClientHeight := 270;
     CustomForm.Caption := ExpandConstant('{cm:UninstallWizardTitle}');
     CustomForm.Position := poScreenCenter;
-    CustomForm.BorderStyle := bsDialog;
-    InfoLabel := TLabel.Create(CustomForm);
+
+    MarginX := ScaleX(20);
+
+    InfoLabel := TNewStaticText.Create(CustomForm);
     InfoLabel.Parent := CustomForm;
-    InfoLabel.Left := 25;
-    InfoLabel.Top := 20;
+    InfoLabel.Left := MarginX;
+    InfoLabel.Top := ScaleY(18);
     InfoLabel.AutoSize := False;
-    InfoLabel.Width := 450;
-    InfoLabel.Height := 145;
+    InfoLabel.Width := CustomForm.ClientWidth - (MarginX * 2);
+    InfoLabel.Height := ScaleY(105);
     InfoLabel.WordWrap := True;
     if ProcessRunning then
       InfoLabel.Caption := ExpandConstant('{cm:UninstallProcessRunning}')
     else
       InfoLabel.Caption := ExpandConstant('{cm:UninstallPreparing}');
-    // 复选框
+
     KeepDataCheck := TNewCheckBox.Create(CustomForm);
     KeepDataCheck.Parent := CustomForm;
-    KeepDataCheck.Left := 25;
-    KeepDataCheck.Top := 175;
-    KeepDataCheck.Width := 450;
+    KeepDataCheck.Left := MarginX;
+    KeepDataCheck.Top := ScaleY(130);
+    KeepDataCheck.Width := CustomForm.ClientWidth - (MarginX * 2);
+    KeepDataCheck.Height := ScaleY(24);
     KeepDataCheck.Caption := ExpandConstant('{cm:KeepUserData}');
     KeepDataCheck.Checked := True;
+    KeepDataCheck.Visible := HasAppData;
 
-    // 按钮
-    // --- 先创建按钮并赋值文字 ---
-    
-    BtnUninstall := TNewButton.Create(CustomForm);
-    BtnUninstall.Parent := CustomForm;
-    BtnUninstall.Caption := ExpandConstant('{cm:ContinueUninstall}');
-    BtnUninstall.ModalResult := mrOk;
-    BtnUninstall.Top := CustomForm.ClientHeight - 45;
-    
+    BtnWidth := CustomForm.CalculateButtonWidth([
+      ExpandConstant('{cm:ContinueUninstall}'),
+      ExpandConstant('{cm:UninstallCancel}')
+    ]);
+    BtnHeight := ScaleY(26);
+
     BtnCancel := TNewButton.Create(CustomForm);
     BtnCancel.Parent := CustomForm;
     BtnCancel.Caption := ExpandConstant('{cm:UninstallCancel}');
     BtnCancel.ModalResult := mrCancel;
-    BtnCancel.Top := CustomForm.ClientHeight - 45;
+    BtnCancel.Cancel := True;
+    BtnCancel.Width := BtnWidth;
+    BtnCancel.Height := BtnHeight;
+    BtnCancel.Left := CustomForm.ClientWidth - MarginX - BtnWidth;
+    BtnCancel.Top := CustomForm.ClientHeight - ScaleY(16) - BtnHeight;
 
-    // --- 创建隐藏的 Label 作为尺子 ---
-    TempLabel := TLabel.Create(CustomForm);
-    TempLabel.Parent := CustomForm;
-    TempLabel.AutoSize := True;
-    TempLabel.Visible := False; // 必须隐藏，不让用户看到
+    BtnUninstall := TNewButton.Create(CustomForm);
+    BtnUninstall.Parent := CustomForm;
+    BtnUninstall.Caption := ExpandConstant('{cm:ContinueUninstall}');
+    BtnUninstall.ModalResult := mrOk;
+    BtnUninstall.Default := True;
+    BtnUninstall.Width := BtnWidth;
+    BtnUninstall.Height := BtnHeight;
+    BtnUninstall.Left := BtnCancel.Left - ScaleX(10) - BtnWidth;
+    BtnUninstall.Top := BtnCancel.Top;
 
-    // --- 动态计算宽度 ---
-    
-    // 测算取消按钮
-    TempLabel.Caption := BtnCancel.Caption;
-    BtnCancel.Width := TempLabel.Width + 30; // 标签自动撑开后的宽度 + 左右各15px内边距
-    if BtnCancel.Width < 85 then BtnCancel.Width := 85; // 保底宽度
-    
-    // 测算卸载按钮
-    TempLabel.Caption := BtnUninstall.Caption;
-    BtnUninstall.Width := TempLabel.Width + 30; // 标签自动撑开后的宽度 + 左右各15px内边距
-    if BtnUninstall.Width < 90 then BtnUninstall.Width := 90; // 保底宽度
-    
-    // --- 动态计算位置 (从右向左排版) ---
-    
-    // 最右侧留白 10 像素
-    BtnCancel.Left := CustomForm.ClientWidth - BtnCancel.Width - 10;
-    
-    // 卸载按钮放在取消按钮的左边，中间留白 10 像素
-    BtnUninstall.Left := BtnCancel.Left - BtnUninstall.Width - 10;
-	
-	
     if CustomForm.ShowModal() = mrOk then
     begin
       if ProcessRunning then
       begin
-        Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName} /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-        Sleep(500);
+        ForceStopAppProcess();
       end;
-      ShouldDeleteAppData := not KeepDataCheck.Checked;
+      ShouldDeleteAppData := HasAppData and (not KeepDataCheck.Checked);
       Result := True;
     end;
   finally
@@ -106,21 +158,21 @@ begin
   end;
 end;
 
-// 关键修改：把自定义窗口放在这里
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
   begin
-    // 显示自定义卸载选项窗口
     if not PromptUninstallOptions() then
     begin
-      // 用户点击了取消，中止卸载
       Abort;
     end;
   end
   else if CurUninstallStep = usPostUninstall then
   begin
-    // 卸载完成后清理配置数据
+    // 无条件清理 HKCU 系统文件夹右键菜单项，避免卸载后残留死链菜单
+    CleanupUserShellContextMenu();
+
+    // 仅删除应用自身数据目录，不删除上层 RainbowWolfer 厂商共享目录
     if ShouldDeleteAppData then
     begin
       DelTree(ExpandConstant('{#MyAppDataDir}'), True, True, True);

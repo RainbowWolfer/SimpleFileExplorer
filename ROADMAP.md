@@ -133,14 +133,17 @@
 - **配置中心「快捷键速查」页**：在配置中心「常规 → 快捷键速查」内置高密度分组键帽速查表，并接入顶部实时搜索过滤。
 
 ### M14（✅ 已完成）— 压缩包免解压内联直读浏览 VFS（Archive VFS Provider）
-- 基于第一期预留的 `ExplorerLocation` + `IFileSystemProvider` 契约挂载压缩包虚拟文件系统（支持 `.zip / .tar / .tar.gz / .tgz / .7z`），双击压缩包直接在当前标签页像普通文件夹一样分层进入浏览、面包屑导航、`F3` 右侧免落盘预览包内文本/图片，以及复制或拖拽包内条目到外部目录直接按需解压。
+- 基于第一期预留的 `ExplorerLocation` + `IFileSystemProvider` 契约挂载 `ArchiveFileSystemProvider`（支持 `.zip / .7z / .rar / .tar / .tar.gz / .tgz / .tar.bz2 / .tbz2 / .tar.xz / .txz`，内置 `.NET 10` 原生 `ZipArchive / TarReader` 与 `SharpCompress` 混合路由及 ANSI/CP936 老旧中文文件名自动回退解码）：双击压缩包直接在当前标签页像普通文件夹一样分层进入浏览、自底向上即时汇总包内子文件夹体积、面包屑导航、`Ctrl+F` 包内毫秒级内存过滤、`F3` 右侧免落盘流式预览，以及 `Ctrl+C -> Ctrl+V` 复制或原生 OLE 拖拽包内条目到外部目录直接按需解压（内置 Zip-Slip 越界路径防御）。
 
 ### M15（✅ 已完成）— 右侧预览面板进阶格式扩展（JSON 结构化、字体样张与 PDF 速览）
-- 在 `M9` 零锁预览面板基础上扩展：`.json` 语法美化与结构速览、`.ttf / .otf` 字体多字号中英数瀑布流样张预览、以及 `.pdf` 文档页面渲染与翻页速览。
+- 在 `M9` 零锁预览面板基础上扩展三大高频专业预览器（全程无临时锁文件句柄）：
+  - **`.json / .jsonc` 结构化大纲与美化速览**：基于 `JsonDocument`（支持 `//` 注释与尾随逗号容错）提取根节点类型、顶层键/元素摘要及免转义中文的缩进美化源码，支持一键切换原始文本；
+  - **`.ttf / .otf / .ttc` 字体多字号瀑布流样张**：自研大端序 OpenType SFNT `name / head / maxp` 表解析器提取中英文字体族名、子族、版本与字形总数，结合 `XXH3` 内容寻址副本渲染 `12 / 14 / 18 / 24 / 28 px` 偶数字号中英数代码对照瀑布流（对原字体文件 100% 零文件锁）；
+  - **`.pdf` 原生 Direct2D 多页文档速览**：调用 Windows 10/11 系统内置 `Windows.Data.Pdf.PdfDocument`（零第三方重型 Native PDF 依赖）在内存流上按需高清渲染页面，支持 `< 1 / N >` 翻页、滚轮缩放、拖拽平移与 Surface 双指捏合缩放。
 
 ### M16（✅ 已完成）— 基于 MFT + XXH3 的极速重复文件查杀与目录空间占用下钻分析
-- **三阶段极速重复文件扫描器**：按「同字节大小初筛（可直接复用 MFT 索引）→ 首尾 4 KB 快速指纹 → 全量 `XXH3-64` 哈希」三级漏斗秒扫目录重复文件，支持按修改时间/路径规则一键智能勾选冗余副本并安全移入系统回收站。
-- **目录空间占用下钻分析**：直观展示当前目录各级子文件夹与大文件的容量占比条与快速下钻清理入口。
+- **三阶段极速重复文件扫描器（`StorageAnalysisService` + `StorageAnalysisDialog`，`Ctrl+Shift+D`）**：按「同字节大小初筛（已索引本地 NTFS 卷直接复用 `M12` 内存 MFT 索引免磁盘枚举）→ 首尾各 4 KB `XXH3-64` 边缘快速指纹淘汰 → 多核并行流式全量 `XXH3-64` 哈希」三级漏斗秒扫目录重复文件，默认可选跳过 `.git / bin / obj / node_modules` 构建目录，支持「保留最早 / 保留最新 / 保留最短路径」一键智能勾选（硬性保底每组至少保留 1 份防误删清零）并调用原生 `IFileOperation` 安全移入系统回收站（完整接入 `Ctrl+Z` 撤销栈）。
+- **目录空间占用下钻分析**：同窗切换展示当前目录各级子文件夹与文件的容量占比条、递归文件计数及子树前 100 大文件排行榜，支持双击或点击「下钻」层层深入，或一键「定位」在主窗口高亮选中目标项。
 
-### M17（⏳ 待实施）— 安装包现代化审计、README 文档与工程发行闭环
-- 升级并审计 `Installer/Installer_SimpleFileExplorer.iss` 与 `UninstallEx.iss`（Inno Setup 零警告、卸载自动清理 `HKCU` 右键菜单项与可选用户数据、`ISCC` 实编验收），同步更新 `README.md` 完整架构与特性说明及一键发布打包脚本。
+### M17（✅ 已完成）— 安装包现代化审计、README 文档与工程发行闭环
+- 全面升级并审计 `Installer/Installer_SimpleFileExplorer.iss`、`UninstallEx.iss`、`CodeDependencies.iss` 与 `Build Installer.bat`：对齐 Inno Setup 7 零警告标准（支持 `x64 / ARM64` 双架构编译参数、`.NET 10.0.16 Desktop Runtime` 在线校验与可选离线 `dontcopy nocompression` 按需极速解包、高 DPI/深色模式友好的 `CreateCustomForm` 自定义卸载向导、`/VERYSILENT` 静默卸载防阻塞、`/FO CSV` 精确进程检测同步关闭主窗口与 `--ntfs-indexer-daemon` 后台守护、卸载后自动无残留清理 `HKCU` 系统右键菜单注册表项与可选 `LocalAppData` 用户数据），通过 `Release` 零探针核验与 `ISCC` 零警告实编验收，并同步完善 `README.md` 工程与特性全貌文档。
