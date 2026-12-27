@@ -840,27 +840,40 @@
 						</TextBlock>
 					</StackPanel>
 
-					<StackPanel Orientation="Horizontal">
+					<WrapPanel>
 						<Button
-							Margin="0,0,8,0"
+							Margin="0,0,8,6"
 							Command="{Binding StartOrConnectNtfsDaemonCommand}"
-							Content="启动并连接索引引擎 (UAC)"
-							Style="{StaticResource DesktopToolButtonStyle}"/>
+							Content="启动并连接索引引擎 (UAC)">
+							<Button.Style>
+								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsNtfsDaemonConnected}" Value="False">
+											<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="#FFFFFF"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+						</Button>
 						<Button
-							Margin="0,0,8,0"
+							Margin="0,0,8,6"
 							Command="{Binding RebuildNtfsIndexCommand}"
 							Content="立即重建全部卷索引"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 						<Button
-							Margin="0,0,8,0"
+							Margin="0,0,8,6"
 							Command="{Binding StopNtfsDaemonCommand}"
 							Content="停止后台索引进程"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 						<Button
+							Margin="0,0,0,6"
 							Command="{Binding RefreshNtfsStatusCommand}"
 							Content="刷新状态"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
-					</StackPanel>
+					</WrapPanel>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="已索引本地 NTFS 卷明细"/>
 					<Border
@@ -1612,6 +1625,7 @@
 							TextTrimming="CharacterEllipsis"/>
 						<Button
 							Grid.Column="2"
+							MinWidth="136"
 							Command="{Binding EditDefaultDirectoryViewCommand}"
 							Content="编辑默认..."
 							Style="{StaticResource DesktopToolButtonStyle}"/>
@@ -1640,6 +1654,7 @@
 							TextTrimming="CharacterEllipsis"/>
 						<Button
 							Grid.Column="2"
+							MinWidth="136"
 							Command="{Binding EditDefaultThisPcViewCommand}"
 							Content="编辑此电脑默认..."
 							Style="{StaticResource DesktopToolButtonStyle}"/>
@@ -2081,36 +2096,83 @@
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<DockPanel Margin="0,12,0,10">
+					<WrapPanel Margin="0,12,0,10" VerticalAlignment="Center">
+						<Button
+							Margin="0,0,6,6"
+							Command="{Binding ApplyUltraCompactPresetCommand}"
+							Content="极简超紧凑">
+							<Button.Style>
+								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsUltraCompactPreset}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+						</Button>
+						<Button
+							Margin="0,0,6,6"
+							Command="{Binding ApplyCompactPresetCommand}"
+							Content="紧凑 (默认)">
+							<Button.Style>
+								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsCompactPreset}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+						</Button>
+						<Button
+							Margin="0,0,6,6"
+							Command="{Binding ApplyStandardPresetCommand}"
+							Content="标准舒适">
+							<Button.Style>
+								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsStandardPreset}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+						</Button>
+						<Button
+							Margin="0,0,10,6"
+							Command="{Binding ApplyTouchSpaciousPresetCommand}"
+							Content="触屏宽松">
+							<Button.Style>
+								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsTouchSpaciousPreset}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+						</Button>
 						<TextBlock
+							Margin="0,0,0,6"
 							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Text="{Binding CurrentUiDensityPresetLabel}"/>
-						<StackPanel Orientation="Horizontal">
-							<Button
-								Margin="0,0,6,0"
-								Command="{Binding ApplyUltraCompactPresetCommand}"
-								Content="极简超紧凑"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-							<Button
-								Margin="0,0,6,0"
-								Command="{Binding ApplyCompactPresetCommand}"
-								Content="紧凑 (默认)"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-							<Button
-								Margin="0,0,6,0"
-								Command="{Binding ApplyStandardPresetCommand}"
-								Content="标准舒适"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-							<Button
-								Command="{Binding ApplyTouchSpaciousPresetCommand}"
-								Content="触屏宽松"
-								Style="{StaticResource DesktopToolButtonStyle}"/>
-						</StackPanel>
-					</DockPanel>
+					</WrapPanel>
 
 					<ItemsControl Focusable="False" ItemsSource="{Binding SpacingFieldGroups}">
 						<ItemsControl.ItemTemplate>
@@ -2139,13 +2201,13 @@
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.ItemTemplate>
 											<DataTemplate DataType="{x:Type local:SpacingNumberFieldViewModel}">
-												<Grid Margin="0,0,10,6">
+												<Grid Margin="0,0,12,6" ToolTip="{Binding UnitHint}">
 													<Grid.ColumnDefinitions>
-														<ColumnDefinition Width="112"/>
-														<ColumnDefinition Width="26"/>
-														<ColumnDefinition Width="52"/>
-														<ColumnDefinition Width="26"/>
-														<ColumnDefinition Width="*"/>
+														<ColumnDefinition Width="102"/>
+														<ColumnDefinition Width="24"/>
+														<ColumnDefinition Width="48"/>
+														<ColumnDefinition Width="24"/>
+														<ColumnDefinition Width="22"/>
 													</Grid.ColumnDefinitions>
 
 													<TextBlock
@@ -2159,8 +2221,42 @@
 													<Button
 														Grid.Column="1"
 														Command="{Binding DecrementCommand}"
-														Style="{StaticResource NumericStepButtonStyle}"
 														ToolTip="减小 1 px">
+														<Button.Style>
+															<Style TargetType="Button">
+																<Setter Property="Width" Value="24"/>
+																<Setter Property="Height" Value="24"/>
+																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+																<Setter Property="BorderThickness" Value="1,1,0,1"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+																<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+																<Setter Property="Template">
+																	<Setter.Value>
+																		<ControlTemplate TargetType="Button">
+																			<Border
+																				x:Name="StepBd"
+																				Background="{TemplateBinding Background}"
+																				BorderBrush="{TemplateBinding BorderBrush}"
+																				BorderThickness="{TemplateBinding BorderThickness}"
+																				CornerRadius="3,0,0,3"
+																				SnapsToDevicePixels="True">
+																				<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+																			</Border>
+																			<ControlTemplate.Triggers>
+																				<Trigger Property="IsMouseOver" Value="True">
+																					<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+																				</Trigger>
+																				<Trigger Property="IsPressed" Value="True">
+																					<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+																				</Trigger>
+																			</ControlTemplate.Triggers>
+																		</ControlTemplate>
+																	</Setter.Value>
+																</Setter>
+															</Style>
+														</Button.Style>
 														<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
 													</Button>
 
@@ -2169,17 +2265,82 @@
 														Height="24"
 														Padding="4,0"
 														HorizontalContentAlignment="Center"
+														VerticalContentAlignment="Center"
+														Background="{DynamicResource Brush.Surface.Input}"
+														BorderBrush="{DynamicResource Brush.Border.Default}"
+														BorderThickness="1"
+														CaretBrush="{DynamicResource Brush.Text.Primary}"
+														FocusVisualStyle="{x:Null}"
 														FontFamily="Consolas, Microsoft YaHei UI"
 														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Primary}"
 														MaxLength="{x:Static shared:InputLimits.Text}"
-														Style="{StaticResource DesktopTextBoxStyle}"
-														Text="{Binding TextValue, UpdateSourceTrigger=PropertyChanged}"/>
+														SelectionBrush="{DynamicResource Brush.Accent}"
+														Text="{Binding TextValue, UpdateSourceTrigger=PropertyChanged}">
+														<TextBox.Template>
+															<ControlTemplate TargetType="TextBox">
+																<Border
+																	x:Name="Bd"
+																	Background="{TemplateBinding Background}"
+																	BorderBrush="{TemplateBinding BorderBrush}"
+																	BorderThickness="{TemplateBinding BorderThickness}"
+																	CornerRadius="0"
+																	SnapsToDevicePixels="True">
+																	<ScrollViewer
+																		x:Name="PART_ContentHost"
+																		Margin="0"
+																		Focusable="False"
+																		HorizontalScrollBarVisibility="Hidden"
+																		VerticalScrollBarVisibility="Hidden"/>
+																</Border>
+																<ControlTemplate.Triggers>
+																	<Trigger Property="IsKeyboardFocused" Value="True">
+																		<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																	</Trigger>
+																</ControlTemplate.Triggers>
+															</ControlTemplate>
+														</TextBox.Template>
+													</TextBox>
 
 													<Button
 														Grid.Column="3"
 														Command="{Binding IncrementCommand}"
-														Style="{StaticResource NumericStepButtonStyle}"
 														ToolTip="增大 1 px">
+														<Button.Style>
+															<Style TargetType="Button">
+																<Setter Property="Width" Value="24"/>
+																<Setter Property="Height" Value="24"/>
+																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+																<Setter Property="BorderThickness" Value="0,1,1,1"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+																<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+																<Setter Property="Template">
+																	<Setter.Value>
+																		<ControlTemplate TargetType="Button">
+																			<Border
+																				x:Name="StepBd"
+																				Background="{TemplateBinding Background}"
+																				BorderBrush="{TemplateBinding BorderBrush}"
+																				BorderThickness="{TemplateBinding BorderThickness}"
+																				CornerRadius="0,3,3,0"
+																				SnapsToDevicePixels="True">
+																				<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+																			</Border>
+																			<ControlTemplate.Triggers>
+																				<Trigger Property="IsMouseOver" Value="True">
+																					<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+																				</Trigger>
+																				<Trigger Property="IsPressed" Value="True">
+																					<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+																				</Trigger>
+																			</ControlTemplate.Triggers>
+																		</ControlTemplate>
+																	</Setter.Value>
+																</Setter>
+															</Style>
+														</Button.Style>
 														<icons:IconView FontSize="12" Icon="Add_Regular"/>
 													</Button>
 
@@ -2189,8 +2350,7 @@
 														VerticalAlignment="Center"
 														FontSize="10"
 														Foreground="{DynamicResource Brush.Text.Muted}"
-														Text="{Binding UnitHint}"
-														TextTrimming="CharacterEllipsis"
+														Text="{Binding ShortUnitLabel}"
 														ToolTip="{Binding UnitHint}"/>
 												</Grid>
 											</DataTemplate>

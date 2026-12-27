@@ -1656,15 +1656,15 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			Accent = CreateFrozen(p.Accent);
 
 			// 对齐图 5 高对比剩余容量底轨（深色模式下保持清晰灰白轨道，浅色模式保持浅锌灰轨道）
-			CapacityTrackFill = CreateFrozen(isDark ? Color.FromRgb(218, 222, 228) : Color.FromRgb(228, 232, 238));
-			CapacityNormalFill = CreateFrozen(isDark ? Color.FromRgb(14, 112, 196) : Color.FromRgb(0, 103, 192));
+			CapacityTrackFill = CreateFrozen(isDark ? Color.FromRgb(38, 43, 52) : Color.FromRgb(228, 232, 238));
+			CapacityNormalFill = CreateFrozen(isDark ? Color.FromRgb(59, 130, 246) : Color.FromRgb(37, 99, 235));
 			CapacityCriticalFill = CreateFrozen(isDark ? Color.FromRgb(204, 48, 38) : Color.FromRgb(196, 43, 28));
 			NetworkOnlineBadge = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(22, 163, 74));
 			WarningIcon = CreateFrozen(isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6));
 
 			RowSeparatorPen = CreateFrozenPen(Color.FromArgb((byte)(isDark ? 36 : 28), 148, 163, 184), 1.0);
 			CardBorderPen = CreateFrozenPen(p.GridBorder, 1.0);
-			CapacityTrackBorderPen = CreateFrozenPen(isDark ? Color.FromRgb(120, 128, 140) : Color.FromRgb(192, 198, 208), 1.0);
+			CapacityTrackBorderPen = CreateFrozenPen(isDark ? Color.FromRgb(64, 71, 84) : Color.FromRgb(192, 198, 208), 1.0);
 			SelectedOutlinePen = CreateFrozenPen(Color.FromArgb((byte)(isDark ? 190 : 170), p.Accent.R, p.Accent.G, p.Accent.B), 1.0);
 			FocusOutlinePen = CreateFrozenPen(Color.FromArgb(140, p.Accent.R, p.Accent.G, p.Accent.B), 1.0);
 			MarqueeBorderPen = CreateFrozenPen(p.SelectionMarqueeStroke, 1.0);

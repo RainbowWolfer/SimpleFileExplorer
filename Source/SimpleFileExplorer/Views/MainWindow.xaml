@@ -81,7 +81,7 @@
 	</dxmvvm:Interaction.Behaviors>
 
 	<DockPanel Background="{DynamicResource Brush.Surface}">
-		<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度） -->
+		<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度，两列防窄窗撞车） -->
 		<Border
 			Height="{Binding UiStatusBarHeight}"
 			Padding="{Binding UiStatusBarPadding}"
@@ -89,8 +89,69 @@
 			BorderBrush="{DynamicResource Brush.Border.Subtle}"
 			BorderThickness="0,1,0,0"
 			DockPanel.Dock="Bottom">
-			<DockPanel>
-				<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+			<Grid>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*"/>
+					<ColumnDefinition Width="Auto"/>
+				</Grid.ColumnDefinitions>
+
+				<Grid Grid.Column="0" Margin="0,0,12,0">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="*" MinWidth="48"/>
+						<ColumnDefinition Width="Auto"/>
+						<ColumnDefinition Width="Auto"/>
+					</Grid.ColumnDefinitions>
+
+					<TextBlock
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="{Binding StatusSummaryText}"
+						TextTrimming="CharacterEllipsis"
+						ToolTip="{Binding StatusSummaryText}"/>
+
+					<StackPanel
+						Grid.Column="1"
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Visibility="{Binding HasSelectionSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Text="{Binding SelectionSummaryText}"/>
+					</StackPanel>
+
+					<StackPanel
+						Grid.Column="2"
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Visibility="{Binding HasFilterOrSearchBadge, Converter={StaticResource BooleanToVisibilityConverter}}">
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Warning}"
+							Text="{Binding FilterOrSearchBadgeText}"/>
+						<Button
+							Height="22"
+							Margin="6,0,0,0"
+							Padding="6,0"
+							Command="{Binding StatusFilterActionCommand}"
+							Style="{StaticResource ExplorerPillButtonStyle}"
+							ToolTip="清空当前过滤条件或停止/退出递归搜索 (Esc)">
+							<TextBlock
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Text="{Binding StatusFilterActionLabel}"/>
+						</Button>
+					</StackPanel>
+				</Grid>
+
+				<StackPanel Grid.Column="1" Orientation="Horizontal">
 					<StackPanel
 						VerticalAlignment="Center"
 						Orientation="Horizontal"
@@ -192,18 +253,17 @@
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Tertiary}"
 						Text="{Binding ViewSizeStatusText}"/>
-					<Border Style="{StaticResource Separator.Horizontal}"/>
-					<TextBlock
+					<StackPanel
 						VerticalAlignment="Center"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Tertiary}"
-						Text="{Binding OpenWindowCount, StringFormat='{}窗口: {0}'}"/>
-					<Border Style="{StaticResource Separator.Horizontal}"/>
-					<TextBlock
-						VerticalAlignment="Center"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Tertiary}"
-						Text="{Binding CurrentThemeLabel}"/>
+						Orientation="Horizontal"
+						Visibility="{Binding MultiWindowCountVisibility}">
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Tertiary}"
+							Text="{Binding OpenWindowCount, StringFormat='{}窗口: {0}'}"/>
+					</StackPanel>
 
 					<!-- 最右下角角落：仅在管理员提权运行时显示克制盾牌角标（不占用窗口标题栏） -->
 					<StackPanel
@@ -226,50 +286,7 @@
 							Text="管理员"/>
 					</StackPanel>
 				</StackPanel>
-
-				<StackPanel Orientation="Horizontal">
-					<TextBlock
-						VerticalAlignment="Center"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="{Binding StatusSummaryText}"/>
-					<Border
-						Style="{StaticResource Separator.Horizontal}"
-						Visibility="{Binding HasSelectionSummary, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-					<TextBlock
-						VerticalAlignment="Center"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Accent.Text}"
-						Text="{Binding SelectionSummaryText}"
-						Visibility="{Binding HasSelectionSummary, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-					<Border
-						Style="{StaticResource Separator.Horizontal}"
-						Visibility="{Binding HasFilterOrSearchBadge, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-					<StackPanel
-						VerticalAlignment="Center"
-						Orientation="Horizontal"
-						Visibility="{Binding HasFilterOrSearchBadge, Converter={StaticResource BooleanToVisibilityConverter}}">
-						<TextBlock
-							VerticalAlignment="Center"
-							FontSize="12"
-							FontWeight="SemiBold"
-							Foreground="{DynamicResource Brush.Warning}"
-							Text="{Binding FilterOrSearchBadgeText}"/>
-						<Button
-							Height="22"
-							Margin="6,0,0,0"
-							Padding="6,0"
-							Command="{Binding StatusFilterActionCommand}"
-							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="清空当前过滤条件或停止/退出递归搜索 (Esc)">
-							<TextBlock
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Accent.Text}"
-								Text="{Binding StatusFilterActionLabel}"/>
-						</Button>
-					</StackPanel>
-				</StackPanel>
-			</DockPanel>
+			</Grid>
 		</Border>
 
 		<!-- 主体双列分区：左侧扁平虚拟化目录树 + 右侧单栏多标签与自绘虚拟化表格 -->
@@ -336,36 +353,55 @@
 						VerticalAlignment="Bottom"
 						Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<DockPanel Margin="6,4,8,0">
-						<!-- 右侧所有标签下拉与全局工具按钮 -->
+					<DockPanel Margin="6,0,8,1">
+						<!-- 右侧固定：4 组高频全局操作（视图拆分 / 预览面板 / 设置 / 更多工具） -->
 						<StackPanel
-							Margin="4,0,0,3"
+							Margin="4,0,0,0"
 							VerticalAlignment="Center"
 							DockPanel.Dock="Right"
 							Orientation="Horizontal">
-							<Button
-								x:Name="AllTabsDropdownButton"
-								Click="AllTabsDropdownButton_Click"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="查看所有打开的标签页">
-								<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
-							</Button>
-							<Button
-								x:Name="WorkspacesDropdownButton"
-								Margin="2,0,0,0"
-								Click="WorkspacesDropdownButton_Click"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="标签组工作区快照 (Ctrl+Shift+S 保存当前标签组)">
-								<icons:IconView FontSize="16" Icon="BookmarkMultiple_Regular"/>
-							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<!-- 共享边视图拆分按钮组 -->
 							<StackPanel Orientation="Horizontal">
 								<Button
 									x:Name="ViewModeToggleButton"
+									Width="{Binding UiTabStripButtonSize}"
+									Height="{Binding UiTabStripButtonSize}"
 									Command="{Binding ToggleViewModeCommand}"
 									ToolTip="{Binding ViewModeToggleTooltip}">
 									<Button.Style>
-										<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+										<Style TargetType="Button">
+											<Setter Property="Padding" Value="0"/>
+											<Setter Property="Background" Value="Transparent"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+											<Setter Property="BorderBrush" Value="Transparent"/>
+											<Setter Property="BorderThickness" Value="1"/>
+											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+											<Setter Property="Template">
+												<Setter.Value>
+													<ControlTemplate TargetType="Button">
+														<Border
+															x:Name="PART_Border"
+															Padding="{TemplateBinding Padding}"
+															Background="{TemplateBinding Background}"
+															BorderBrush="{TemplateBinding BorderBrush}"
+															BorderThickness="{TemplateBinding BorderThickness}"
+															CornerRadius="4,0,0,4"
+															SnapsToDevicePixels="True">
+															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+														</Border>
+														<ControlTemplate.Triggers>
+															<Trigger Property="IsMouseOver" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+															</Trigger>
+															<Trigger Property="IsPressed" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+															</Trigger>
+														</ControlTemplate.Triggers>
+													</ControlTemplate>
+												</Setter.Value>
+											</Setter>
 											<Style.Triggers>
 												<DataTrigger Binding="{Binding HasMatchedFolderViewRule}" Value="True">
 													<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
@@ -392,15 +428,58 @@
 								</Button>
 								<Button
 									x:Name="ViewOptionsDropdownButton"
-									Width="18"
-									Height="28"
+									Width="22"
+									Height="{Binding UiTabStripButtonSize}"
 									Click="ViewOptionsDropdownButton_Click"
-									Style="{StaticResource ExplorerIconButtonStyle}"
 									ToolTip="视图模式、分组依据与文件夹视图规则菜单">
-									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+									<Button.Style>
+										<Style TargetType="Button">
+											<Setter Property="Padding" Value="0"/>
+											<Setter Property="Background" Value="Transparent"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+											<Setter Property="BorderBrush" Value="Transparent"/>
+											<Setter Property="BorderThickness" Value="0,1,1,1"/>
+											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+											<Setter Property="Template">
+												<Setter.Value>
+													<ControlTemplate TargetType="Button">
+														<Border
+															x:Name="PART_Border"
+															Padding="{TemplateBinding Padding}"
+															Background="{TemplateBinding Background}"
+															BorderBrush="{TemplateBinding BorderBrush}"
+															BorderThickness="{TemplateBinding BorderThickness}"
+															CornerRadius="0,4,4,0"
+															SnapsToDevicePixels="True">
+															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+														</Border>
+														<ControlTemplate.Triggers>
+															<Trigger Property="IsMouseOver" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+															</Trigger>
+															<Trigger Property="IsPressed" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+															</Trigger>
+														</ControlTemplate.Triggers>
+													</ControlTemplate>
+												</Setter.Value>
+											</Setter>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding HasMatchedFolderViewRule}" Value="True">
+													<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+													<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</Button.Style>
+									<icons:IconView FontSize="12" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>
 							<Button
+								Width="{Binding UiTabStripButtonSize}"
+								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Command="{Binding TogglePreviewPaneCommand}"
 								ToolTip="{Binding PreviewToggleTooltip}">
@@ -418,58 +497,8 @@
 								<icons:IconView FontSize="16" Icon="PanelRight_Regular"/>
 							</Button>
 							<Button
-								Margin="2,0,0,0"
-								Command="{Binding OpenStorageAnalysisCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="空间占用下钻与极速重复文件查杀 (Ctrl+Shift+D)">
-								<icons:IconView FontSize="16" Icon="DataPie_Regular"/>
-							</Button>
-							<Button
-								Margin="2,0,0,0"
-								Command="{Binding ToggleDevCleanModeCommand}"
-								ToolTip="{Binding DevCleanModeTooltip}">
-								<Button.Style>
-									<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
-										<Style.Triggers>
-											<DataTrigger Binding="{Binding IsDevCleanModeEnabled}" Value="True">
-												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
-												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-											</DataTrigger>
-										</Style.Triggers>
-									</Style>
-								</Button.Style>
-								<icons:IconView FontSize="16" Icon="Broom_Regular"/>
-							</Button>
-							<Button
-								Margin="2,0,0,0"
-								Command="{Binding ToggleHiddenItemsCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="{Binding HiddenToggleTooltip}">
-								<icons:IconView FontSize="16" Icon="{Binding HiddenToggleIcon}"/>
-							</Button>
-							<Button
-								Margin="2,0,0,0"
-								Command="{Binding NewWindowCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="新建窗口 (Ctrl+N)">
-								<icons:IconView FontSize="16" Icon="WindowNew_Regular"/>
-							</Button>
-							<Button
-								Margin="2,0,0,0"
-								Command="{Binding CycleThemeCommand}"
-								Style="{StaticResource ExplorerPillButtonStyle}"
-								ToolTip="切换深色 / 浅色 / 跟随系统主题">
-								<StackPanel Orientation="Horizontal">
-									<icons:IconView FontSize="16" Icon="DarkTheme_Regular"/>
-									<TextBlock
-										Margin="6,0,0,0"
-										VerticalAlignment="Center"
-										FontSize="12"
-										Text="{Binding CurrentThemeLabel}"/>
-								</StackPanel>
-							</Button>
-							<Button
+								Width="{Binding UiTabStripButtonSize}"
+								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Command="{Binding ShowSettingsCommand}"
 								Style="{StaticResource ExplorerIconButtonStyle}"
@@ -477,135 +506,152 @@
 								<icons:IconView FontSize="16" Icon="Settings_Regular"/>
 							</Button>
 							<Button
+								x:Name="MoreToolbarButton"
+								Width="{Binding UiTabStripButtonSize}"
+								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
-								Command="{Binding ShowAboutCommand}"
+								Click="MoreToolbarButton_Click"
 								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="关于 Simple File Explorer">
-								<icons:IconView FontSize="16" Icon="Info_Regular"/>
+								ToolTip="更多工具、主题与窗口操作">
+								<icons:IconView FontSize="16" Icon="MoreHorizontal_Regular"/>
 							</Button>
 						</StackPanel>
 
-						<!-- 标签列表横向滚动容器 + 紧随其后的 "+" 新建按钮 -->
+						<!-- 固定标签控制组：永不随标签滚动隐藏 -->
+						<StackPanel
+							Margin="2,0,0,0"
+							VerticalAlignment="Center"
+							DockPanel.Dock="Right"
+							Orientation="Horizontal">
+							<Button
+								Width="{Binding UiTabStripButtonSize}"
+								Height="{Binding UiTabStripButtonSize}"
+								Command="{Binding NewTabCommand}"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="新建标签页 (Ctrl+T)">
+								<icons:IconView FontSize="14" Icon="Add_Regular"/>
+							</Button>
+							<Button
+								x:Name="AllTabsDropdownButton"
+								Width="{Binding UiTabStripButtonSize}"
+								Height="{Binding UiTabStripButtonSize}"
+								Margin="2,0,0,0"
+								Click="AllTabsDropdownButton_Click"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="查看所有打开的标签页">
+								<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
+							</Button>
+						</StackPanel>
+
+						<!-- 标签列表横向滚动容器 -->
 						<ScrollViewer
 							x:Name="TabStripScroller"
+							Margin="0,4,0,0"
 							Focusable="False"
 							HorizontalScrollBarVisibility="Hidden"
 							PanningMode="HorizontalOnly"
 							PreviewMouseWheel="TabStripScroller_PreviewMouseWheel"
 							Stylus.IsFlicksEnabled="False"
 							VerticalScrollBarVisibility="Disabled">
-							<StackPanel Orientation="Horizontal">
-								<ItemsControl
-									x:Name="TabsItemsControl"
-									Focusable="False"
-									ItemsSource="{Binding Tabs}">
-									<ItemsControl.ItemsPanel>
-										<ItemsPanelTemplate>
-											<StackPanel Orientation="Horizontal"/>
-										</ItemsPanelTemplate>
-									</ItemsControl.ItemsPanel>
-									<ItemsControl.ItemTemplate>
-										<DataTemplate DataType="{x:Type vms:ExplorerTabViewModel}">
-											<Border
-												x:Name="TabCardBorder"
-												MinWidth="118"
-												MaxWidth="228"
-												Padding="{Binding Data.UiTabItemPadding, Source={StaticResource ViewModelProxy}}"
-												AllowDrop="True"
-												BorderBrush="{DynamicResource Brush.Border.Subtle}"
-												BorderThickness="1,1,1,0"
-												CornerRadius="6,6,0,0"
-												DragEnter="TabCard_DragEnter"
-												DragLeave="TabCard_DragLeave"
-												DragOver="TabCard_DragOver"
-												Drop="TabCard_Drop"
-												MouseLeftButtonDown="TabCard_MouseLeftButtonDown"
-												MouseLeftButtonUp="TabCard_MouseLeftButtonUp"
-												MouseMove="TabCard_MouseMove"
-												MouseRightButtonUp="TabCard_MouseRightButtonUp"
-												MouseUp="TabCard_MouseUp"
-												Tag="{Binding}"
-												ToolTip="{Binding AddressText}">
-												<Border.Style>
-													<Style TargetType="Border">
-														<Setter Property="Background" Value="{DynamicResource Brush.Surface.TabInactive}"/>
-														<Setter Property="Margin" Value="{Binding Data.UiTabInactiveMargin, Source={StaticResource ViewModelProxy}}"/>
-														<Style.Triggers>
-															<Trigger Property="IsMouseOver" Value="True">
-																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-															</Trigger>
-															<DataTrigger Binding="{Binding IsActive}" Value="True">
-																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
-																<Setter Property="Margin" Value="{Binding Data.UiTabActiveMargin, Source={StaticResource ViewModelProxy}}"/>
-															</DataTrigger>
-														</Style.Triggers>
-													</Style>
-												</Border.Style>
+							<ItemsControl
+								x:Name="TabsItemsControl"
+								Focusable="False"
+								ItemsSource="{Binding Tabs}">
+								<ItemsControl.ItemsPanel>
+									<ItemsPanelTemplate>
+										<StackPanel Orientation="Horizontal"/>
+									</ItemsPanelTemplate>
+								</ItemsControl.ItemsPanel>
+								<ItemsControl.ItemTemplate>
+									<DataTemplate DataType="{x:Type vms:ExplorerTabViewModel}">
+										<Border
+											x:Name="TabCardBorder"
+											MinWidth="118"
+											MaxWidth="228"
+											Padding="{Binding Data.UiTabItemPadding, Source={StaticResource ViewModelProxy}}"
+											AllowDrop="True"
+											BorderBrush="{DynamicResource Brush.Border.Subtle}"
+											BorderThickness="1,1,1,0"
+											CornerRadius="6,6,0,0"
+											DragEnter="TabCard_DragEnter"
+											DragLeave="TabCard_DragLeave"
+											DragOver="TabCard_DragOver"
+											Drop="TabCard_Drop"
+											MouseLeftButtonDown="TabCard_MouseLeftButtonDown"
+											MouseLeftButtonUp="TabCard_MouseLeftButtonUp"
+											MouseMove="TabCard_MouseMove"
+											MouseRightButtonUp="TabCard_MouseRightButtonUp"
+											MouseUp="TabCard_MouseUp"
+											Tag="{Binding}"
+											ToolTip="{Binding AddressText}">
+											<Border.Style>
+												<Style TargetType="Border">
+													<Setter Property="Background" Value="{DynamicResource Brush.Surface.TabInactive}"/>
+													<Setter Property="Margin" Value="{Binding Data.UiTabInactiveMargin, Source={StaticResource ViewModelProxy}}"/>
+													<Style.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+														</Trigger>
+														<DataTrigger Binding="{Binding IsActive}" Value="True">
+															<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+															<Setter Property="Margin" Value="{Binding Data.UiTabActiveMargin, Source={StaticResource ViewModelProxy}}"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</Border.Style>
 
-												<DockPanel VerticalAlignment="Center">
-													<!-- 右侧：锁定图标 或 关闭按钮 -->
-													<Grid
-														Width="20"
-														Height="20"
-														Margin="6,0,0,0"
-														DockPanel.Dock="Right">
-														<icons:IconView
-															x:Name="LockedBadge"
-															FontSize="12"
-															Foreground="{DynamicResource Brush.Accent.Text}"
-															Icon="LockClosed_Regular"
-															ToolTip="标签页已锁定（右键可解锁）"
-															Visibility="Collapsed"/>
-														<Button
-															x:Name="CloseTabBtn"
-															Command="{Binding Data.CloseTabCommand, Source={StaticResource ViewModelProxy}}"
-															CommandParameter="{Binding}"
-															Style="{StaticResource TabCloseButtonStyle}"
-															ToolTip="关闭标签页 (Ctrl+W / 中键)">
-															<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
-														</Button>
-													</Grid>
-
+											<DockPanel VerticalAlignment="Center">
+												<!-- 右侧：锁定图标 或 关闭按钮 -->
+												<Grid
+													Width="20"
+													Height="20"
+													Margin="6,0,0,0"
+													DockPanel.Dock="Right">
 													<icons:IconView
-														FontSize="16"
-														Foreground="{DynamicResource Brush.Folder}"
-														Icon="{Binding TabIcon}"/>
-
-													<TextBlock
-														x:Name="TabTitleText"
-														Margin="8,0,0,0"
-														VerticalAlignment="Center"
+														x:Name="LockedBadge"
 														FontSize="12"
-														Foreground="{DynamicResource Brush.Text.Secondary}"
-														Text="{Binding Title}"
-														TextTrimming="CharacterEllipsis"/>
-												</DockPanel>
-											</Border>
-											<DataTemplate.Triggers>
-												<DataTrigger Binding="{Binding IsActive}" Value="True">
-													<Setter TargetName="TabTitleText" Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-													<Setter TargetName="TabTitleText" Property="FontWeight" Value="SemiBold"/>
-												</DataTrigger>
-												<DataTrigger Binding="{Binding IsLocked}" Value="True">
-													<Setter TargetName="LockedBadge" Property="Visibility" Value="Visible"/>
-													<Setter TargetName="CloseTabBtn" Property="Visibility" Value="Collapsed"/>
-												</DataTrigger>
-											</DataTemplate.Triggers>
-										</DataTemplate>
-									</ItemsControl.ItemTemplate>
-								</ItemsControl>
+														Foreground="{DynamicResource Brush.Accent.Text}"
+														Icon="LockClosed_Regular"
+														ToolTip="标签页已锁定（右键可解锁）"
+														Visibility="Collapsed"/>
+													<Button
+														x:Name="CloseTabBtn"
+														Command="{Binding Data.CloseTabCommand, Source={StaticResource ViewModelProxy}}"
+														CommandParameter="{Binding}"
+														Style="{StaticResource TabCloseButtonStyle}"
+														ToolTip="关闭标签页 (Ctrl+W / 中键)">
+														<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+													</Button>
+												</Grid>
 
-								<Button
-									Width="26"
-									Height="26"
-									Margin="2,0,0,2"
-									VerticalAlignment="Bottom"
-									Command="{Binding NewTabCommand}"
-									Style="{StaticResource ExplorerIconButtonStyle}"
-									ToolTip="新建标签页 (Ctrl+T)">
-									<icons:IconView FontSize="14" Icon="Add_Regular"/>
-								</Button>
-							</StackPanel>
+												<icons:IconView
+													FontSize="16"
+													Foreground="{DynamicResource Brush.Folder}"
+													Icon="{Binding TabIcon}"/>
+
+												<TextBlock
+													x:Name="TabTitleText"
+													Margin="8,0,0,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Secondary}"
+													Text="{Binding Title}"
+													TextTrimming="CharacterEllipsis"/>
+											</DockPanel>
+										</Border>
+										<DataTemplate.Triggers>
+											<DataTrigger Binding="{Binding IsActive}" Value="True">
+												<Setter TargetName="TabTitleText" Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+												<Setter TargetName="TabTitleText" Property="FontWeight" Value="SemiBold"/>
+											</DataTrigger>
+											<DataTrigger Binding="{Binding IsLocked}" Value="True">
+												<Setter TargetName="LockedBadge" Property="Visibility" Value="Visible"/>
+												<Setter TargetName="CloseTabBtn" Property="Visibility" Value="Collapsed"/>
+											</DataTrigger>
+										</DataTemplate.Triggers>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
 						</ScrollViewer>
 					</DockPanel>
 				</Grid>
@@ -628,7 +674,7 @@
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto"/>
 							<ColumnDefinition Width="*"/>
-							<ColumnDefinition Width="244"/>
+							<ColumnDefinition x:Name="FilterBoxColumn" Width="220"/>
 						</Grid.ColumnDefinitions>
 
 						<StackPanel
@@ -640,7 +686,6 @@
 								x:Name="BackButton"
 								Command="{Binding GoBackCommand}"
 								MouseRightButtonUp="BackButton_MouseRightButtonUp"
-								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="后退 (Alt+Left / 鼠标后退键，右键查看后退历史)">
 								<icons:IconView FontSize="16" Icon="ArrowLeft_Regular"/>
 							</Button>
@@ -648,67 +693,31 @@
 								x:Name="ForwardButton"
 								Command="{Binding GoForwardCommand}"
 								MouseRightButtonUp="ForwardButton_MouseRightButtonUp"
-								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="前进 (Alt+Right / 鼠标前进键，右键查看前进历史)">
 								<icons:IconView FontSize="16" Icon="ArrowRight_Regular"/>
 							</Button>
 							<Button
 								Command="{Binding GoUpCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="返回上级 (Alt+Up / Backspace)">
 								<icons:IconView FontSize="16" Icon="ArrowUp_Regular"/>
 							</Button>
 							<Button
 								Command="{Binding RefreshCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="刷新 (F5)">
 								<icons:IconView FontSize="16" Icon="ArrowClockwise_Regular"/>
 							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<Button
-								Command="{Binding NewFolderCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="新建文件夹 (Ctrl+Shift+N)">
+								x:Name="NewItemDropdownButton"
+								Click="NewItemDropdownButton_Click"
+								IsEnabled="{Binding CanModifyCurrentDirectory}"
+								ToolTip="新建文件夹或文件模板 (Ctrl+Shift+N)">
 								<icons:IconView FontSize="16" Icon="FolderAdd_Regular"/>
 							</Button>
 							<Button
-								x:Name="NewFileButton"
-								Click="NewFileButton_Click"
-								IsEnabled="{Binding CanModifyCurrentDirectory}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="新建文件（右键或左键选择模板）">
-								<icons:IconView FontSize="16" Icon="DocumentAdd_Regular"/>
-							</Button>
-							<Button
-								Command="{Binding UndoFileOperationCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="{Binding UndoOperationTooltip}">
-								<icons:IconView FontSize="16" Icon="ArrowUndo_Regular"/>
-							</Button>
-							<Button
-								Command="{Binding RedoFileOperationCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="{Binding RedoOperationTooltip}">
-								<icons:IconView FontSize="16" Icon="ArrowRedo_Regular"/>
-							</Button>
-							<Border Style="{StaticResource Separator.Horizontal}"/>
-							<Button
-								Command="{Binding OpenNearestSolutionCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="{Binding OpenSolutionTooltip}">
-								<icons:IconView FontSize="16" Icon="CodeBlock_Regular"/>
-							</Button>
-							<Button
-								Command="{Binding OpenInVsCodeCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="用 VS Code 打开当前目录">
-								<icons:IconView FontSize="16" Icon="Code_Regular"/>
-							</Button>
-							<Button
-								x:Name="CustomQuickToolsButton"
-								Click="CustomQuickToolsButton_Click"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="自定义外部快捷工具">
+								x:Name="DevAndEditToolsButton"
+								Click="DevAndEditToolsButton_Click"
+								ToolTip="撤销 / 重做 / 开发者与自定义外部工具">
 								<icons:IconView FontSize="16" Icon="Apps_Regular"/>
 							</Button>
 						</StackPanel>
@@ -717,6 +726,7 @@
 							x:Name="AddressBar"
 							Grid.Column="1"
 							Height="{Binding UiAddressBarHeight}"
+							MinWidth="160"
 							Margin="0,0,6,0"
 							VerticalAlignment="Center"
 							Location="{Binding CurrentLocation}"/>
@@ -755,7 +765,7 @@
 								x:Name="FileDetailsView"
 								ColumnLayout="{Binding ColumnLayout}"
 								CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
-								EmptyMessage="{Binding EmptyMessage}"
+								EmptyMessage=""
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
 								GroupSections="{Binding CurrentGroupSections}"
@@ -780,7 +790,7 @@
 								x:Name="FileThumbnailsView"
 								CardSize="{Binding ThumbnailCardSize}"
 								CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
-								EmptyMessage="{Binding EmptyMessage}"
+								EmptyMessage=""
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
 								GroupSections="{Binding CurrentGroupSections}"
@@ -800,12 +810,68 @@
 							<controls:ExplorerThisPcView
 								x:Name="FileThisPcView"
 								DisplayMode="{Binding CurrentViewMode}"
-								EmptyMessage="{Binding EmptyMessage}"
+								EmptyMessage=""
 								Entries="{Binding CurrentEntries}"
 								GroupSections="{Binding CurrentGroupSections}"
 								IsErrorState="{Binding IsErrorState}"
 								SelectionModel="{Binding ActiveSelectionModel}"/>
 						</ScrollViewer>
+
+						<!-- 三段式可执行空状态 / 错误恢复浮层 -->
+						<StackPanel
+							x:Name="EmptyOrErrorOverlay"
+							MaxWidth="420"
+							Margin="24"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							Visibility="{Binding EmptyOverlayVisibility}">
+							<icons:IconView
+								HorizontalAlignment="Center"
+								FontSize="24"
+								Icon="{Binding EmptyOverlayIcon}">
+								<icons:IconView.Style>
+									<Style TargetType="icons:IconView">
+										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsEmptyOverlayError}" Value="True">
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</icons:IconView.Style>
+							</icons:IconView>
+							<TextBlock
+								Margin="0,10,0,14"
+								HorizontalAlignment="Center"
+								FontSize="14"
+								Text="{Binding EmptyMessage}"
+								TextAlignment="Center"
+								TextWrapping="Wrap">
+								<TextBlock.Style>
+									<Style TargetType="TextBlock">
+										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsEmptyOverlayError}" Value="True">
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</TextBlock.Style>
+							</TextBlock>
+							<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+								<Button
+									Command="{Binding EmptyPrimaryActionCommand}"
+									Content="{Binding EmptyPrimaryActionLabel}"
+									Style="{StaticResource DesktopToolButtonStyle}"
+									Visibility="{Binding EmptyPrimaryActionVisibility}"/>
+								<Button
+									Margin="8,0,0,0"
+									Command="{Binding EmptySecondaryActionCommand}"
+									Content="{Binding EmptySecondaryActionLabel}"
+									Style="{StaticResource DesktopToolButtonStyle}"
+									Visibility="{Binding EmptySecondaryActionVisibility}"/>
+							</StackPanel>
+						</StackPanel>
 
 						<controls:InlineRenameOverlay x:Name="RenameOverlay"/>
 					</Grid>

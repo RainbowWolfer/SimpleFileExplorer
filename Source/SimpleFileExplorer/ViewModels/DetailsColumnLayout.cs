@@ -77,8 +77,8 @@ public sealed class DetailsColumnLayout {
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Name,
 				Header = "名称",
-				DefaultWidth = 246.0,
-				Width = 246.0,
+				DefaultWidth = 210.0,
+				Width = 210.0,
 				MinWidth = 120.0,
 				IsRightAligned = false,
 				CanHide = false,

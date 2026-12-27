@@ -208,7 +208,7 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 				return xHas ? -1 : 1;
 			}
 			if (!xHas) {
-				int fallbackName = NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
+				int fallbackName = ComparePrimaryIdentity(in x, in y);
 				return options.Ascending ? fallbackName : -fallbackName;
 			}
 			int cmpTxt = NaturalSortComparer.CompareNatural(sx.AsSpan(), sy.AsSpan());
@@ -218,22 +218,19 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 		}
 
 		int raw = options.Column switch {
-			FileSortColumn.Name => NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan()),
+			FileSortColumn.Name => ComparePrimaryIdentity(in x, in y),
 			FileSortColumn.ModifiedTime => x.ModifiedTime.CompareTo(y.ModifiedTime),
 			FileSortColumn.CreatedTime => x.CreatedTime.CompareTo(y.CreatedTime),
 			FileSortColumn.Size => ResolveSize(in x).CompareTo(ResolveSize(in y)),
 			FileSortColumn.DriveFreeSpace => x.DriveFreeBytes.CompareTo(y.DriveFreeBytes),
 			FileSortColumn.Extension => NaturalSortComparer.CompareNatural(x.Extension.AsSpan(), y.Extension.AsSpan()),
 			FileSortColumn.Type => CompareType(x, y),
-			FileSortColumn.ParentPath => NaturalSortComparer.CompareNatural(
-				Path.GetDirectoryName(x.FullPath.AsSpan()),
-				Path.GetDirectoryName(y.FullPath.AsSpan())
-			),
-			_ => NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan()),
+			FileSortColumn.ParentPath => CompareParentPath(in x, in y),
+			_ => ComparePrimaryIdentity(in x, in y),
 		};
 
 		if (raw == 0 && options.Column != FileSortColumn.Name) {
-			raw = NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
+			raw = ComparePrimaryIdentity(in x, in y);
 		}
 
 		if (raw == 0) {
@@ -241,6 +238,32 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 		}
 
 		return options.Ascending ? raw : -raw;
+	}
+
+	/// <summary>
+	/// 主标识比较：对于“此电脑”中的驱动器条目，统一按盘符根路径（C:\ -&gt; D:\ -&gt; E:\ -&gt; F:\ -&gt; Z:\）自然排序，
+	/// 避免被卷标首字母（如 HDD1 排在 Windows 11 C: 前面）打乱盘符顺序；普通文件与文件夹按显示名称自然排序。
+	/// </summary>
+	private static int ComparePrimaryIdentity(in FileEntry x, in FileEntry y) {
+		if (x.Kind == FileEntryKind.Drive && y.Kind == FileEntryKind.Drive) {
+			int byRoot = NaturalSortComparer.CompareNatural(x.FullPath.AsSpan(), y.FullPath.AsSpan());
+			if (byRoot != 0) {
+				return byRoot;
+			}
+		}
+		return NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
+	}
+
+	private int CompareParentPath(in FileEntry x, in FileEntry y) {
+		if (textMetadataResolver is not null) {
+			string px = textMetadataResolver(x) ?? string.Empty;
+			string py = textMetadataResolver(y) ?? string.Empty;
+			return NaturalSortComparer.CompareNatural(px.AsSpan(), py.AsSpan());
+		}
+		return NaturalSortComparer.CompareNatural(
+			Path.GetDirectoryName(x.FullPath.AsSpan()),
+			Path.GetDirectoryName(y.FullPath.AsSpan())
+		);
 	}
 
 	private long ResolveSize(in FileEntry entry) {
@@ -251,6 +274,16 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 	}
 
 	private int CompareType(FileEntry x, FileEntry y) {
+		if (x.Kind == FileEntryKind.Drive && y.Kind == FileEntryKind.Drive) {
+			int byFs = NaturalSortComparer.CompareNatural(x.DriveFormat.AsSpan(), y.DriveFormat.AsSpan());
+			if (byFs != 0) {
+				return byFs;
+			}
+			int byDriveKind = x.DriveKind.CompareTo(y.DriveKind);
+			if (byDriveKind != 0) {
+				return byDriveKind;
+			}
+		}
 		if (typeDescriptionResolver is not null) {
 			string tx = typeDescriptionResolver(x);
 			string ty = typeDescriptionResolver(y);

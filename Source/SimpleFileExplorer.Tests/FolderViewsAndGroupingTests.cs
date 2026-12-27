@@ -4,6 +4,7 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace SimpleFileExplorer.Tests;
@@ -247,5 +248,135 @@ public sealed class FolderViewsAndGroupingTests {
 		Assert.Equal(3, sel.SelectedCount);
 		Assert.False(sel.IsSelected(0));
 		Assert.True(sel.IsSelected(2));
+	}
+
+	[Fact]
+	public void DriveSorting_SortsByDriveLetterAndFileSystemInsteadOfVolumeLabelPrefix() {
+		FileEntry[] drives = [
+			new FileEntry("HDD1 (F:)", @"F:\", string.Empty, FileEntryKind.Drive, FileAttributes.Directory, 5_460_000_000_000L, default, default, 1_460_000_000_000L, DriveKind.Fixed, "NTFS", true),
+			new FileEntry("HDD_L (H:)", @"H:\", string.Empty, FileEntryKind.Drive, FileAttributes.Directory, 899_000_000_000L, default, default, 51_400_000_000L, DriveKind.Fixed, "NTFS", true),
+			new FileEntry("Wolfer (Z:)", @"Z:\", string.Empty, FileEntryKind.Drive, FileAttributes.Directory, 403_000_000_000L, default, default, 247_000_000_000L, DriveKind.Network, "NTFS", true),
+			new FileEntry("SSD1 (D:)", @"D:\", string.Empty, FileEntryKind.Drive, FileAttributes.Directory, 1_860_000_000_000L, default, default, 312_000_000_000L, DriveKind.Fixed, "NTFS", true),
+			new FileEntry("Windows 11 (C:)", @"C:\", string.Empty, FileEntryKind.Drive, FileAttributes.Directory, 1_860_000_000_000L, default, default, 262_000_000_000L, DriveKind.Fixed, "NTFS", true),
+			new FileEntry("SSD2 (E:)", @"E:\", string.Empty, FileEntryKind.Drive, FileAttributes.Directory, 1_820_000_000_000L, default, default, 438_000_000_000L, DriveKind.Fixed, "exFAT", true),
+		];
+
+		// 1) 按“盘符 / 名称”递增 + 按驱动器类型分组：组内必须严格按盘符 C: -> D: -> E: -> F: -> H:，而非卷标首字母 H -> S -> W
+		FileEntryComparer ascNameCmp = new(new FileSortOptions(FileSortColumn.Name, Ascending: true, FoldersFirst: true));
+		FileEntryGroupSection[] ascGroups = FileGroupingEngine.SortAndGroupInPlace(
+			drives,
+			FileGroupOptions.CreateDefaultFor(FileGroupBy.DriveType),
+			ascNameCmp,
+			collapsedGroupKeys: null,
+			DateTime.Now
+		);
+
+		Assert.Equal(2, ascGroups.Length);
+		Assert.Equal("设备和驱动器", ascGroups[0].Title);
+		Assert.Equal(5, ascGroups[0].Count);
+		Assert.Equal(@"C:\", drives[0].FullPath);
+		Assert.Equal(@"D:\", drives[1].FullPath);
+		Assert.Equal(@"E:\", drives[2].FullPath);
+		Assert.Equal(@"F:\", drives[3].FullPath);
+		Assert.Equal(@"H:\", drives[4].FullPath);
+		Assert.Equal("网络位置", ascGroups[1].Title);
+		Assert.Equal(@"Z:\", drives[5].FullPath);
+
+		// 2) 按“盘符 / 名称”递减：组内按 H: -> F: -> E: -> D: -> C:
+		FileEntryComparer descNameCmp = new(new FileSortOptions(FileSortColumn.Name, Ascending: false, FoldersFirst: true));
+		_ = FileGroupingEngine.SortAndGroupInPlace(
+			drives,
+			FileGroupOptions.CreateDefaultFor(FileGroupBy.DriveType),
+			descNameCmp,
+			collapsedGroupKeys: null,
+			DateTime.Now
+		);
+		Assert.Equal(@"H:\", drives[0].FullPath);
+		Assert.Equal(@"F:\", drives[1].FullPath);
+		Assert.Equal(@"E:\", drives[2].FullPath);
+		Assert.Equal(@"D:\", drives[3].FullPath);
+		Assert.Equal(@"C:\", drives[4].FullPath);
+
+		// 3) 按“文件系统”递增：exFAT (E:) 排在 NTFS 之前，且相同 NTFS 内部按 C: -> D: -> F: -> H: 稳定决胜
+		FileEntryComparer fsCmp = new(new FileSortOptions(FileSortColumn.Type, Ascending: true, FoldersFirst: true));
+		_ = FileGroupingEngine.SortAndGroupInPlace(
+			drives,
+			FileGroupOptions.CreateDefaultFor(FileGroupBy.DriveType),
+			fsCmp,
+			collapsedGroupKeys: null,
+			DateTime.Now
+		);
+		Assert.Equal(@"E:\", drives[0].FullPath);
+		Assert.Equal(@"C:\", drives[1].FullPath);
+		Assert.Equal(@"D:\", drives[2].FullPath);
+		Assert.Equal(@"F:\", drives[3].FullPath);
+		Assert.Equal(@"H:\", drives[4].FullPath);
+	}
+
+	[Fact]
+	public async Task RefreshActiveTabAsync_PreservesExactSelectionAcrossRepeatedRefreshesInGroupedView() {
+		string sandbox = Path.Combine(Path.GetTempPath(), $"SfeGroupedRefresh_{Guid.NewGuid():N}");
+		_ = Directory.CreateDirectory(sandbox);
+
+		try {
+			// 构造按名称排序为 alpha.txt(小) -> beta.bin(大) -> delta.bin(大) -> gamma.txt(小)，
+			// 启用“按大小分级”分组后，tab.Entries 顺序变为 大文件(beta, delta) -> 微小文件(alpha, gamma)，与原始枚举顺序发生错位置换。
+			string alpha = Path.Combine(sandbox, "alpha.txt");
+			string beta = Path.Combine(sandbox, "beta.bin");
+			string delta = Path.Combine(sandbox, "delta.bin");
+			string gamma = Path.Combine(sandbox, "gamma.txt");
+
+			File.WriteAllBytes(alpha, new byte[128]);
+			File.WriteAllBytes(beta, new byte[2 * 1024 * 1024]);
+			File.WriteAllBytes(delta, new byte[3 * 1024 * 1024]);
+			File.WriteAllBytes(gamma, new byte[256]);
+
+			using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(sandbox);
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false);
+			vm.SetGrouping(FileGroupBy.Size, ascendingOverride: false);
+
+			// 在分组后的列表中定位 beta.bin（在分组后位于索引 0，而在未分组原始数组中位于索引 1）
+			int betaGroupedIndex = -1;
+			int gammaGroupedIndex = -1;
+			for (int i = 0; i < vm.CurrentEntries.Length; i++) {
+				if (string.Equals(vm.CurrentEntries[i].FullPath, beta, StringComparison.OrdinalIgnoreCase)) {
+					betaGroupedIndex = i;
+				} else if (string.Equals(vm.CurrentEntries[i].FullPath, gamma, StringComparison.OrdinalIgnoreCase)) {
+					gammaGroupedIndex = i;
+				}
+			}
+			Assert.True(betaGroupedIndex >= 0);
+			Assert.True(gammaGroupedIndex >= 0);
+
+			// 1) 单选连续按 4 次 F5 刷新：选中项必须始终死锁在 beta.bin，绝不跳变到其他项
+			vm.ActiveSelectionModel.SelectSingle(betaGroupedIndex);
+			for (int round = 0; round < 4; round++) {
+				await vm.RefreshActiveTabAsync();
+				Assert.Equal(1, vm.ActiveSelectionModel.SelectedCount);
+				int focused = vm.ActiveSelectionModel.FocusedIndex;
+				Assert.True(vm.ActiveSelectionModel.IsSelected(focused));
+				Assert.Equal(beta, vm.CurrentEntries[focused].FullPath, ignoreCase: true);
+			}
+
+			// 2) 多选（beta.bin + gamma.txt）连续按 F5 刷新：两项多选及焦点项完整保留
+			vm.ActiveSelectionModel.SelectSingle(betaGroupedIndex);
+			vm.ActiveSelectionModel.ToggleAt(gammaGroupedIndex);
+			await vm.RefreshActiveTabAsync();
+			Assert.Equal(2, vm.ActiveSelectionModel.SelectedCount);
+			List<FileEntry> multiAfterRefresh = vm.ActiveSelectionModel.GetSelectedEntries(vm.CurrentEntries);
+			Assert.Contains(multiAfterRefresh, e => string.Equals(e.FullPath, beta, StringComparison.OrdinalIgnoreCase));
+			Assert.Contains(multiAfterRefresh, e => string.Equals(e.FullPath, gamma, StringComparison.OrdinalIgnoreCase));
+			Assert.Equal(gamma, vm.CurrentEntries[vm.ActiveSelectionModel.FocusedIndex].FullPath, ignoreCase: true);
+
+			// 3) 点击空白处清空选中后按 F5 刷新：保持未选中状态，不无故跳选第 0 项
+			vm.ActiveSelectionModel.ClearSelection(keepFocus: false);
+			await vm.RefreshActiveTabAsync();
+			Assert.Equal(0, vm.ActiveSelectionModel.SelectedCount);
+		} finally {
+			try {
+				Directory.Delete(sandbox, recursive: true);
+			} catch {
+			}
+		}
 	}
 }

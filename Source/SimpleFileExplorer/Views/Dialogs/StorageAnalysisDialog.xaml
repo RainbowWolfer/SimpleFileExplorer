@@ -393,10 +393,9 @@
 						VirtualizingPanel.IsVirtualizing="True"
 						VirtualizingPanel.VirtualizationMode="Recycling">
 						<ListBox.ItemContainerStyle>
-							<Style TargetType="ListBoxItem">
+							<Style BasedOn="{StaticResource DesktopListBoxItemStyle}" TargetType="ListBoxItem">
 								<Setter Property="Padding" Value="10,3"/>
 								<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-								<Setter Property="Background" Value="Transparent"/>
 								<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
 								<Setter Property="BorderThickness" Value="0,0,0,1"/>
 							</Style>
@@ -515,10 +514,9 @@
 						VirtualizingPanel.IsVirtualizing="True"
 						VirtualizingPanel.VirtualizationMode="Recycling">
 						<ListBox.ItemContainerStyle>
-							<Style TargetType="ListBoxItem">
+							<Style BasedOn="{StaticResource DesktopListBoxItemStyle}" TargetType="ListBoxItem">
 								<Setter Property="Padding" Value="0"/>
 								<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-								<Setter Property="Background" Value="Transparent"/>
 								<Setter Property="BorderThickness" Value="0"/>
 							</Style>
 						</ListBox.ItemContainerStyle>

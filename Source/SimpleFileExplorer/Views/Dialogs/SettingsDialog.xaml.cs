@@ -158,6 +158,8 @@ internal sealed class SpacingNumberFieldViewModel : BindableBase {
 
 	public string UnitHint { get; }
 
+	public string ShortUnitLabel => "px";
+
 	public string TextValue {
 		get => GetProperty(() => TextValue) ?? "0";
 		set {
@@ -336,7 +338,7 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 		}
 	}
 
-	public double RowContentOpacity => IsEnabled ? 1.0 : 0.48;
+	public double RowContentOpacity => IsEnabled ? 1.0 : 0.62;
 
 	public string? TextColorHex {
 		get => GetProperty(() => TextColorHex);
@@ -408,9 +410,14 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 
 		Color finalFg;
 		if (hasFg) {
-			finalFg = !hasBg
-				? ColorHexHelper.EnsureReadableOnThemeSurface(fg, isDark)
-				: fg;
+			if (hasBg && !isDark && fg.R >= 240 && fg.G >= 240 && fg.B >= 240
+				&& ((0.299 * bg.R) + (0.587 * bg.G) + (0.114 * bg.B)) >= 150.0) {
+				finalFg = Color.FromRgb(20, 48, 28);
+			} else {
+				finalFg = !hasBg
+					? ColorHexHelper.EnsureReadableOnThemeSurface(fg, isDark)
+					: fg;
+			}
 		} else {
 			finalFg = isDark ? Color.FromRgb(243, 244, 246) : Color.FromRgb(17, 24, 39);
 		}
@@ -451,7 +458,7 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 		}
 	}
 
-	public double RowContentOpacity => IsEnabled ? 1.0 : 0.48;
+	public double RowContentOpacity => IsEnabled ? 1.0 : 0.62;
 
 	public string Pattern => model.Pattern;
 
@@ -890,6 +897,22 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		_ => "当前状态：自定义数值",
 	};
 
+	public bool IsUltraCompactPreset => editingUiSpacing.Preset == UiDensityPreset.UltraCompact;
+
+	public bool IsCompactPreset => editingUiSpacing.Preset == UiDensityPreset.Compact;
+
+	public bool IsStandardPreset => editingUiSpacing.Preset == UiDensityPreset.Standard;
+
+	public bool IsTouchSpaciousPreset => editingUiSpacing.Preset == UiDensityPreset.TouchSpacious;
+
+	private void RaiseUiDensityPresetPropertiesChanged() {
+		RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+		RaisePropertyChanged(nameof(IsUltraCompactPreset));
+		RaisePropertyChanged(nameof(IsCompactPreset));
+		RaisePropertyChanged(nameof(IsStandardPreset));
+		RaisePropertyChanged(nameof(IsTouchSpaciousPreset));
+	}
+
 	public IDelegateCommand ApplyUltraCompactPresetCommand => field ??= new DelegateCommand(() => ApplySpacingPreset(UiDensityPreset.UltraCompact));
 
 	public IDelegateCommand ApplyCompactPresetCommand => field ??= new DelegateCommand(() => ApplySpacingPreset(UiDensityPreset.Compact));
@@ -903,7 +926,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		foreach (SpacingNumberFieldViewModel f in allSpacingFields) {
 			f.SyncFromModel();
 		}
-		RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+		RaiseUiDensityPresetPropertiesChanged();
 	}
 
 	private void InitializeSpacingFieldGroups() {
@@ -912,7 +935,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SpacingNumberFieldViewModel Field(string label, string hint, Func<UiSpacingSettingsModel, int> g, Action<UiSpacingSettingsModel, int> s) {
 			SpacingNumberFieldViewModel vm = new(label, hint, editingUiSpacing, g, s, () => {
 				editingUiSpacing.Preset = UiDensityPreset.Custom;
-				RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+				RaiseUiDensityPresetPropertiesChanged();
 			});
 			allSpacingFields.Add(vm);
 			return vm;
@@ -1802,7 +1825,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		foreach (SpacingNumberFieldViewModel f in allSpacingFields) {
 			f.SyncFromModel();
 		}
-		RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+		RaiseUiDensityPresetPropertiesChanged();
 
 		ShowQuickAccessInTree = Parameter.ShowQuickAccessInTree;
 		ShowRecycleBinInTree = Parameter.ShowRecycleBinInTree;

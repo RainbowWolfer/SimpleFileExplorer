@@ -185,6 +185,8 @@ public partial class MainWindow : WindowBase {
 		FilterSearchBox.FocusResultsListRequested += () => _ = ActiveItemsView.Focus();
 
 		Closing += MainWindow_Closing;
+		SizeChanged += MainWindow_SizeChanged;
+		UpdateResponsiveChromeAndPanes();
 	}
 
 	private void ApplySavedWindowPlacement() {
@@ -242,15 +244,37 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
+	private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e) {
+		UpdateResponsiveChromeAndPanes();
+	}
+
+	private void UpdateResponsiveChromeAndPanes() {
+		if (FilterBoxColumn is not null) {
+			FilterBoxColumn.Width = new GridLength(ActualWidth > 0 && ActualWidth < 860.0 ? 156.0 : 220.0);
+		}
+		if (viewModel.IsPreviewPaneOpen && ActualWidth > 0) {
+			ApplyPreviewPaneColumnLayout(isOpen: true);
+		}
+	}
+
 	private void ApplyPreviewPaneColumnLayout(bool isOpen) {
 		if (isOpen) {
-			double targetWidth = Math.Clamp(rememberedPreviewPaneWidth, 220.0, 680.0);
+			double windowW = ActualWidth > 0 ? ActualWidth : (Width > 0 ? Width : 1080.0);
+			double sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value;
+			if (windowW < 860.0 && sidebarW > 180.0 && (windowW - sidebarW) < 520.0) {
+				sidebarW = Math.Max(168.0, windowW - 520.0);
+				SidebarColumn.Width = new GridLength(sidebarW);
+			}
+			double rightAreaW = Math.Max(300.0, windowW - sidebarW - 20.0);
+			double maxPreview = Math.Max(180.0, Math.Min(720.0, rightAreaW - 250.0));
+			double minPreview = Math.Min(220.0, maxPreview);
+			double targetWidth = Math.Clamp(rememberedPreviewPaneWidth, minPreview, maxPreview);
 			PreviewSplitterColumn.Width = GridLength.Auto;
-			PreviewPaneColumn.MinWidth = 220.0;
-			PreviewPaneColumn.MaxWidth = 720.0;
+			PreviewPaneColumn.MinWidth = minPreview;
+			PreviewPaneColumn.MaxWidth = maxPreview;
 			PreviewPaneColumn.Width = new GridLength(targetWidth);
 		} else {
-			if (PreviewPaneColumn.ActualWidth >= 220.0) {
+			if (PreviewPaneColumn.ActualWidth >= 180.0) {
 				rememberedPreviewPaneWidth = PreviewPaneColumn.ActualWidth;
 			}
 			PreviewPaneColumn.MinWidth = 0.0;
@@ -691,13 +715,68 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
-	private void WorkspacesDropdownButton_Click(object sender, RoutedEventArgs e) {
+	private void MoreToolbarButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
-			PlacementTarget = WorkspacesDropdownButton,
+			PlacementTarget = MoreToolbarButton,
 			Placement = PlacementMode.Bottom,
 		};
 
+		MenuItem workspacesSub = new() {
+			Header = new TextBlock { Text = "标签组工作区快照", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.BookmarkMultiple_Regular, FontSize = 16.0 },
+		};
+		PopulateWorkspacesMenuItems(workspacesSub.Items);
+		_ = menu.Items.Add(workspacesSub);
+
+		MenuItem hiddenItem = CreateMenuItem(
+			"显示隐藏项目",
+			null,
+			viewModel.ShowHiddenItems ? IconNameEnum.Checkmark_Regular : viewModel.HiddenToggleIcon,
+			() => viewModel.ToggleHiddenItemsCommand.Execute(null)
+		);
+		_ = menu.Items.Add(hiddenItem);
+
+		MenuItem devCleanItem = CreateMenuItem(
+			"开发者清爽模式（隐藏构建噪音）",
+			"Ctrl+Shift+B",
+			viewModel.IsDevCleanModeEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.Broom_Regular,
+			() => viewModel.ToggleDevCleanModeCommand.Execute(null)
+		);
+		_ = menu.Items.Add(devCleanItem);
+
+		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
+			"空间占用下钻与重复文件查杀...",
+			"Ctrl+Shift+D",
+			IconNameEnum.DataPie_Regular,
+			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"新建窗口",
+			"Ctrl+N",
+			IconNameEnum.WindowNew_Regular,
+			() => viewModel.NewWindowCommand.Execute(null)
+		));
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			$"切换主题（当前：{viewModel.CurrentThemeLabel}）",
+			null,
+			IconNameEnum.DarkTheme_Regular,
+			() => viewModel.CycleThemeCommand.Execute(null)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"关于 Simple File Explorer...",
+			null,
+			IconNameEnum.Info_Regular,
+			() => viewModel.ShowAboutCommand.Execute(null)
+		));
+
+		menu.IsOpen = true;
+	}
+
+	private void PopulateWorkspacesMenuItems(ItemCollection items) {
+		_ = items.Add(CreateMenuItem(
 			"保存当前标签组为工作区...",
 			"Ctrl+Shift+S",
 			IconNameEnum.BookmarkAdd_Regular,
@@ -706,7 +785,7 @@ public partial class MainWindow : WindowBase {
 
 		List<TabWorkspaceSnapshotModel> savedList = AppSettingsService.Instance.Model.SavedTabWorkspaces;
 		if (savedList.Count > 0) {
-			_ = menu.Items.Add(new Separator());
+			_ = items.Add(new Separator());
 			foreach (TabWorkspaceSnapshotModel ws in savedList) {
 				TabWorkspaceSnapshotModel captured = ws;
 				MenuItem wsItem = CreateMenuItem(
@@ -715,10 +794,10 @@ public partial class MainWindow : WindowBase {
 					IconNameEnum.Bookmark_Regular,
 					() => _ = viewModel.RestoreTabWorkspaceAsync(captured)
 				);
-				_ = menu.Items.Add(wsItem);
+				_ = items.Add(wsItem);
 			}
 
-			_ = menu.Items.Add(new Separator());
+			_ = items.Add(new Separator());
 			MenuItem manageMenu = new() {
 				Header = new TextBlock { Text = "更新或删除工作区", FontSize = 12.0 },
 			};
@@ -737,10 +816,8 @@ public partial class MainWindow : WindowBase {
 					() => viewModel.DeleteWorkspaceSnapshot(captured)
 				));
 			}
-			_ = menu.Items.Add(manageMenu);
+			_ = items.Add(manageMenu);
 		}
-
-		menu.IsOpen = true;
 	}
 
 	private void ViewOptionsDropdownButton_Click(object sender, RoutedEventArgs e) {
@@ -748,11 +825,52 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
-	private void CustomQuickToolsButton_Click(object sender, RoutedEventArgs e) {
+	private void DevAndEditToolsButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
-			PlacementTarget = CustomQuickToolsButton,
+			PlacementTarget = DevAndEditToolsButton,
 			Placement = PlacementMode.Bottom,
 		};
+
+		MenuItem undoItem = CreateMenuItem(
+			viewModel.UndoOperationTooltip,
+			"Ctrl+Z",
+			IconNameEnum.ArrowUndo_Regular,
+			() => viewModel.UndoFileOperationCommand.Execute(null)
+		);
+		undoItem.IsEnabled = viewModel.CanUndoFileOperation;
+		_ = menu.Items.Add(undoItem);
+
+		MenuItem redoItem = CreateMenuItem(
+			viewModel.RedoOperationTooltip,
+			"Ctrl+Y",
+			IconNameEnum.ArrowRedo_Regular,
+			() => viewModel.RedoFileOperationCommand.Execute(null)
+		);
+		redoItem.IsEnabled = viewModel.CanRedoFileOperation;
+		_ = menu.Items.Add(redoItem);
+
+		_ = menu.Items.Add(new Separator());
+
+		MenuItem slnItem = CreateMenuItem(
+			"用 Visual Studio 打开解决方案",
+			null,
+			IconNameEnum.CodeBlock_Regular,
+			() => viewModel.OpenNearestSolutionCommand.Execute(null)
+		);
+		slnItem.IsEnabled = viewModel.OpenNearestSolutionCommand.CanExecute(null);
+		slnItem.ToolTip = viewModel.OpenSolutionTooltip;
+		_ = menu.Items.Add(slnItem);
+
+		MenuItem vsCodeItem = CreateMenuItem(
+			"用 VS Code 打开当前目录",
+			null,
+			IconNameEnum.Code_Regular,
+			() => viewModel.OpenInVsCodeCommand.Execute(null)
+		);
+		vsCodeItem.IsEnabled = viewModel.OpenInVsCodeCommand.CanExecute(null);
+		_ = menu.Items.Add(vsCodeItem);
+
+		_ = menu.Items.Add(new Separator());
 
 		List<CustomQuickToolModel> tools = AppSettingsService.Instance.Model.CustomQuickTools;
 		if (tools.Count > 0) {
@@ -959,16 +1077,18 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void NewFileButton_Click(object sender, RoutedEventArgs e) {
+	private void NewItemDropdownButton_Click(object sender, RoutedEventArgs e) {
 		if (!viewModel.CanModifyCurrentDirectory) {
 			return;
 		}
 
 		ContextMenu menu = new() {
-			PlacementTarget = NewFileButton,
+			PlacementTarget = NewItemDropdownButton,
 			Placement = PlacementMode.Bottom,
 		};
 
+		_ = menu.Items.Add(CreateMenuItem("文件夹", "Ctrl+Shift+N", IconNameEnum.FolderAdd_Regular, () => _ = viewModel.CreateNewFolderInCurrentTabAsync()));
+		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem("文本文档 (.txt)", null, IconNameEnum.DocumentText_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建文本文档.txt")));
 		_ = menu.Items.Add(CreateMenuItem("Markdown 文档 (.md)", null, IconNameEnum.Notebook_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建笔记.md")));
 		_ = menu.Items.Add(CreateMenuItem("JSON 配置文件 (.json)", null, IconNameEnum.Braces_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建配置.json")));

@@ -184,18 +184,6 @@ internal static class ExplorerContextMenuBuilder {
 					pinned ? IconNameEnum.StarOff_Regular : IconNameEnum.Star_Regular,
 					() => vm.ToggleQuickAccessPin(primary.FullPath, isVirtualQuickAccess ? primary.Name : null)
 				));
-				_ = menu.Items.Add(CreateActionItem(
-					"空间占用下钻分析...",
-					"Ctrl+Shift+D",
-					IconNameEnum.DataPie_Regular,
-					() => vm.ShowStorageAnalysis(primary.FullPath, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
-				));
-				_ = menu.Items.Add(CreateActionItem(
-					"查找重复文件...",
-					null,
-					IconNameEnum.CopySelect_Regular,
-					() => vm.ShowStorageAnalysis(primary.FullPath, Views.Dialogs.StorageAnalysisInitialTab.DuplicateFinder)
-				));
 			}
 		}
 
@@ -218,9 +206,25 @@ internal static class ExplorerContextMenuBuilder {
 			}
 		}
 
-		// 4. 开发者路径/名称多格式复制子菜单与文件夹大小计算
+		// 4. 开发者路径/名称多格式复制子菜单 + 收敛的“分析与诊断”子菜单
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildCopyPathSubmenu(vm, selected));
+
+		MenuItem analysisSub = CreateSubmenuHeader("分析与诊断", IconNameEnum.DataPie_Regular);
+		if (!string.IsNullOrEmpty(terminalDir) && Directory.Exists(terminalDir) && isSingle && isPrimaryDirLike) {
+			_ = analysisSub.Items.Add(CreateActionItem(
+				"空间占用下钻分析...",
+				"Ctrl+Shift+D",
+				IconNameEnum.DataPie_Regular,
+				() => vm.ShowStorageAnalysis(primary.FullPath, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
+			));
+			_ = analysisSub.Items.Add(CreateActionItem(
+				"查找重复文件...",
+				null,
+				IconNameEnum.CopySelect_Regular,
+				() => vm.ShowStorageAnalysis(primary.FullPath, Views.Dialogs.StorageAnalysisInitialTab.DuplicateFinder)
+			));
+		}
 
 		List<string> selectedFolderPaths = [];
 		foreach (FileEntry item in selected) {
@@ -232,7 +236,7 @@ internal static class ExplorerContextMenuBuilder {
 			string calcLabel = selectedFolderPaths.Count == 1
 				? "计算此文件夹大小"
 				: $"计算所选 {selectedFolderPaths.Count} 个文件夹大小";
-			_ = menu.Items.Add(CreateActionItem(
+			_ = analysisSub.Items.Add(CreateActionItem(
 				calcLabel,
 				null,
 				IconNameEnum.Calculator_Regular,
@@ -256,14 +260,14 @@ internal static class ExplorerContextMenuBuilder {
 			string hashLabel = selectedFileCount == 1
 				? $"计算文件哈希 ({algoShort})"
 				: $"计算所选 {selectedFileCount} 个文件哈希 ({algoShort})";
-			_ = menu.Items.Add(CreateActionItem(
+			_ = analysisSub.Items.Add(CreateActionItem(
 				hashLabel,
 				null,
 				IconNameEnum.Fingerprint_Regular,
 				() => _ = vm.CalculateSelectedFileHashesAsync()
 			));
 			if (anyCachedHash) {
-				_ = menu.Items.Add(CreateActionItem(
+				_ = analysisSub.Items.Add(CreateActionItem(
 					$"复制 {algoShort} 哈希值",
 					null,
 					IconNameEnum.Copy_Regular,
@@ -280,7 +284,10 @@ internal static class ExplorerContextMenuBuilder {
 				}
 			}
 			if (lockCheckTargets.Count > 0) {
-				_ = menu.Items.Add(CreateActionItem(
+				if (analysisSub.Items.Count > 0) {
+					_ = analysisSub.Items.Add(new Separator());
+				}
+				_ = analysisSub.Items.Add(CreateActionItem(
 					"查看文件占用...",
 					null,
 					IconNameEnum.LockClosed_Regular,
@@ -289,7 +296,11 @@ internal static class ExplorerContextMenuBuilder {
 			}
 		}
 
-		// 5. 重命名 / 批量重命名 / 删除
+		if (analysisSub.Items.Count > 0) {
+			_ = menu.Items.Add(analysisSub);
+		}
+
+		// 5. 重命名 / 批量重命名 | 安全隔离 | 删除 / 永久删除...
 		if (canMutateSelected) {
 			_ = menu.Items.Add(new Separator());
 			if (isSingle) {
@@ -304,6 +315,7 @@ internal static class ExplorerContextMenuBuilder {
 				));
 			}
 
+			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
 				"删除（移入回收站）",
 				"Delete",
@@ -311,10 +323,11 @@ internal static class ExplorerContextMenuBuilder {
 				() => _ = vm.DeleteSelectionAsync(permanent: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"永久删除",
+				"永久删除...",
 				"Shift+Delete",
 				IconNameEnum.Delete_Regular,
-				() => _ = vm.DeleteSelectionAsync(permanent: true)
+				() => _ = vm.DeleteSelectionAsync(permanent: true),
+				isDestructiveAction: true
 			));
 		}
 
@@ -1041,6 +1054,12 @@ internal static class ExplorerContextMenuBuilder {
 			AddGroupItem("文件系统（NTFS / exFAT）", FileGroupBy.Type);
 			AddGroupItem("总容量", FileGroupBy.Size);
 			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
+		} else if (vm.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			AddGroupItem("删除日期（今天 / 昨天 / 上周...）", FileGroupBy.ModifiedTime);
+			AddGroupItem("原所在文件夹", FileGroupBy.ParentDirectory);
+			AddGroupItem("类型", FileGroupBy.Type);
+			AddGroupItem("大小分级", FileGroupBy.Size);
+			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
 		} else {
 			AddGroupItem("修改日期（今天 / 昨天 / 上周...）", FileGroupBy.ModifiedTime);
 			AddGroupItem("创建日期", FileGroupBy.CreatedTime);
@@ -1152,10 +1171,16 @@ internal static class ExplorerContextMenuBuilder {
 		}
 
 		if (isThisPc) {
-			AddSortColItem("名称 / 盘符", FileSortColumn.Name);
+			AddSortColItem("盘符 (C: → Z:)", FileSortColumn.Name);
 			AddSortColItem("文件系统", FileSortColumn.Type);
 			AddSortColItem("总大小", FileSortColumn.Size);
 			AddSortColItem("可用空间", FileSortColumn.DriveFreeSpace);
+		} else if (vm.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			AddSortColItem("名称", FileSortColumn.Name);
+			AddSortColItem("原位置", FileSortColumn.ParentPath);
+			AddSortColItem("删除日期", FileSortColumn.ModifiedTime);
+			AddSortColItem("大小", FileSortColumn.Size);
+			AddSortColItem("类型", FileSortColumn.Type);
 		} else {
 			AddSortColItem("名称", FileSortColumn.Name);
 			AddSortColItem("类型", FileSortColumn.Type);
@@ -1176,15 +1201,23 @@ internal static class ExplorerContextMenuBuilder {
 			}
 		}
 
+		(string ascLabel, string descLabel) = currentSort.Column switch {
+			FileSortColumn.Size or FileSortColumn.DriveFreeSpace or FileSortColumn.ImageDimensions or FileSortColumn.MediaDuration
+				=> ("递增 (小 → 大)", "递减 (大 → 小)"),
+			FileSortColumn.ModifiedTime or FileSortColumn.CreatedTime
+				=> ("递增 (旧 → 新)", "递减 (新 → 旧)"),
+			_ => isThisPc ? ("递增 (C → Z)", "递减 (Z → C)") : ("递增 (A → Z)", "递减 (Z → A)"),
+		};
+
 		_ = root.Items.Add(new Separator());
 		_ = root.Items.Add(CreateActionItem(
-			"递增 (A → Z)",
+			ascLabel,
 			null,
 			currentSort.Ascending ? IconNameEnum.Checkmark_Regular : IconNameEnum.ArrowSortUp_Regular,
 			() => vm.SetExplicitSort(currentSort.Column, ascending: true)
 		));
 		_ = root.Items.Add(CreateActionItem(
-			"递减 (Z → A)",
+			descLabel,
 			null,
 			!currentSort.Ascending ? IconNameEnum.Checkmark_Regular : IconNameEnum.ArrowSortDown_Regular,
 			() => vm.SetExplicitSort(currentSort.Column, ascending: false)
@@ -1215,16 +1248,30 @@ internal static class ExplorerContextMenuBuilder {
 		string? gesture,
 		IconNameEnum? icon,
 		Action onClick,
-		bool isPrimaryAction = false
+		bool isPrimaryAction = false,
+		bool isDestructiveAction = false
 	) {
+		System.Windows.Media.Brush? dangerBrush = isDestructiveAction
+			? Application.Current?.TryFindResource("Brush.Danger") as System.Windows.Media.Brush
+			: null;
+		TextBlock headerText = new() {
+			Text = title,
+			FontSize = 12.0,
+			FontWeight = isPrimaryAction ? FontWeights.SemiBold : FontWeights.Normal,
+		};
+		if (dangerBrush is not null) {
+			headerText.Foreground = dangerBrush;
+		}
+		IconView? iconView = icon is IconNameEnum ic
+			? new IconView { Icon = ic, FontSize = 16.0 }
+			: null;
+		if (iconView is not null && dangerBrush is not null) {
+			iconView.Foreground = dangerBrush;
+		}
 		MenuItem item = new() {
-			Header = new TextBlock {
-				Text = title,
-				FontSize = 12.0,
-				FontWeight = isPrimaryAction ? FontWeights.SemiBold : FontWeights.Normal,
-			},
+			Header = headerText,
 			InputGestureText = gesture ?? string.Empty,
-			Icon = icon is IconNameEnum ic ? new IconView { Icon = ic, FontSize = 16.0 } : null,
+			Icon = iconView,
 		};
 		item.Click += (_, _) => onClick();
 		return item;
