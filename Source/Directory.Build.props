@@ -3,7 +3,8 @@
 	<!-- See https://aka.ms/dotnet/msbuild/customize for more details on customizing your build -->
 	<PropertyGroup>
 		<DefaultTargetFramework>net10.0</DefaultTargetFramework>
-		<TargetFramework>$(DefaultTargetFramework)-windows</TargetFramework>
+		<TargetFramework>$(DefaultTargetFramework)-windows10.0.19041.0</TargetFramework>
+		<SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-windows'))">10.0.19041.0</SupportedOSPlatformVersion>
 
 		<LangVersion>14</LangVersion>
 		<Nullable>annotations</Nullable>

@@ -119,6 +119,40 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		private set => SetProperty(() => MarkdownItems, value);
 	}
 
+	public StructuredJsonPreviewData? JsonData {
+		get => GetProperty(() => JsonData);
+		private set => SetProperty(() => JsonData, value);
+	}
+
+	public FontSpecimenPreviewData? FontData {
+		get => GetProperty(() => FontData);
+		private set => SetProperty(() => FontData, value);
+	}
+
+	public int PdfCurrentPage {
+		get => GetProperty(() => PdfCurrentPage);
+		private set {
+			if (SetProperty(() => PdfCurrentPage, value)) {
+				RaisePdfNavigationProperties();
+			}
+		}
+	}
+
+	public int PdfPageCount {
+		get => GetProperty(() => PdfPageCount);
+		private set {
+			if (SetProperty(() => PdfPageCount, value)) {
+				RaisePdfNavigationProperties();
+			}
+		}
+	}
+
+	public string PdfPageIndicatorText => PdfPageCount > 0 ? $"{PdfCurrentPage} / {PdfPageCount}" : string.Empty;
+
+	public bool CanGoPreviousPdfPage => ActiveKind == FilePreviewKind.PdfDocument && PdfCurrentPage > 1;
+
+	public bool CanGoNextPdfPage => ActiveKind == FilePreviewKind.PdfDocument && PdfCurrentPage < PdfPageCount;
+
 	public BitmapSource? PreviewBitmap {
 		get => GetProperty(() => PreviewBitmap);
 		private set => SetProperty(() => PreviewBitmap, value);
@@ -178,7 +212,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public Visibility TextCodeViewVisibility =>
 		(ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.BinaryHex
-			|| (ShowRawSourceOverride && ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv))
+			|| (ShowRawSourceOverride && ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.StructuredJson))
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -192,7 +226,20 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
-	public Visibility ImageViewVisibility => ActiveKind == FilePreviewKind.Image ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility StructuredJsonViewVisibility =>
+		(ActiveKind == FilePreviewKind.StructuredJson && !ShowRawSourceOverride)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility FontSpecimenViewVisibility =>
+		ActiveKind == FilePreviewKind.FontSpecimen
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility ImageViewVisibility =>
+		ActiveKind is FilePreviewKind.Image or FilePreviewKind.PdfDocument
+			? Visibility.Visible
+			: Visibility.Collapsed;
 
 	public Visibility KeyValueInspectorVisibility =>
 		ActiveKind is FilePreviewKind.PeAssembly or FilePreviewKind.DirectoryOrDrive
@@ -202,28 +249,44 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public Visibility ErrorViewVisibility => ActiveKind == FilePreviewKind.Error ? Visibility.Visible : Visibility.Collapsed;
 
 	public Visibility RawToggleVisibility =>
-		ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv
+		ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.StructuredJson
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
 	public Visibility CopyTextButtonVisibility =>
-		ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.BinaryHex
+		ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.BinaryHex or FilePreviewKind.StructuredJson
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
-	public Visibility ImageToolbarVisibility => ActiveKind == FilePreviewKind.Image ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ImageToolbarVisibility =>
+		ActiveKind is FilePreviewKind.Image or FilePreviewKind.PdfDocument
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility PdfPagerVisibility =>
+		ActiveKind == FilePreviewKind.PdfDocument && PdfPageCount > 1
+			? Visibility.Visible
+			: Visibility.Collapsed;
 
 	public string RawToggleButtonLabel {
 		get {
 			if (ShowRawSourceOverride) {
-				return ActiveKind == FilePreviewKind.TabularCsv ? "表格" : "排版";
+				return ActiveKind switch {
+					FilePreviewKind.TabularCsv => "表格",
+					FilePreviewKind.StructuredJson => "结构",
+					_ => "排版",
+				};
 			}
 			return "源码";
 		}
 	}
 
 	public IconNameEnum RawToggleButtonIcon => ShowRawSourceOverride
-		? (ActiveKind == FilePreviewKind.TabularCsv ? IconNameEnum.Table_Regular : IconNameEnum.DocumentText_Regular)
+		? (ActiveKind switch {
+			FilePreviewKind.TabularCsv => IconNameEnum.Table_Regular,
+			FilePreviewKind.StructuredJson => IconNameEnum.Braces_Regular,
+			_ => IconNameEnum.DocumentText_Regular,
+		})
 		: IconNameEnum.Code_Regular;
 
 	// ==================== 命令 ====================
@@ -233,10 +296,23 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	});
 
 	public IDelegateCommand CopyPreviewTextCommand => field ??= new DelegateCommand(() => {
-		if (!string.IsNullOrEmpty(RawTextContent)) {
-			_ = ExplorerClipboardService.Instance.SetPlainText(RawTextContent);
+		string toCopy = (ActiveKind == FilePreviewKind.StructuredJson && !ShowRawSourceOverride && JsonData is not null)
+			? JsonData.PrettyFormattedJson
+			: RawTextContent;
+		if (!string.IsNullOrEmpty(toCopy)) {
+			_ = ExplorerClipboardService.Instance.SetPlainText(toCopy);
 		}
 	});
+
+	public IDelegateCommand PreviousPdfPageCommand => field ??= new DelegateCommand(
+		() => _ = ChangePdfPageAsync(PdfCurrentPage - 1),
+		() => CanGoPreviousPdfPage
+	);
+
+	public IDelegateCommand NextPdfPageCommand => field ??= new DelegateCommand(
+		() => _ = ChangePdfPageAsync(PdfCurrentPage + 1),
+		() => CanGoNextPdfPage
+	);
 
 	public IDelegateCommand FitImageCommand => field ??= new DelegateCommand(() => {
 		IsImageFitMode = true;
@@ -337,6 +413,16 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			MarkdownItems = [];
 		}
 
+		JsonData = snap.JsonData;
+		FontData = snap.FontData;
+		if (snap.PdfData is not null) {
+			PdfPageCount = snap.PdfData.PageCount;
+			PdfCurrentPage = snap.PdfData.CurrentPageNumber;
+		} else {
+			PdfPageCount = 0;
+			PdfCurrentPage = 0;
+		}
+
 		if (snap.ImageData is not null) {
 			PreviewBitmap = snap.ImageData.Bitmap;
 			IsImageFitMode = true;
@@ -358,6 +444,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 
 		ActiveKind = snap.Kind;
+		RaisePdfNavigationProperties();
 		TabularDataChanged?.Invoke(snap.TabularData);
 		RaisePropertyChanged(nameof(RawToggleButtonLabel));
 		RaisePropertyChanged(nameof(RawToggleButtonIcon));
@@ -373,6 +460,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		LineNumbersGutter = string.Empty;
 		RawTextContent = string.Empty;
 		MarkdownItems = [];
+		JsonData = null;
+		FontData = null;
+		PdfPageCount = 0;
+		PdfCurrentPage = 0;
 		PreviewBitmap = null;
 		KeyValueProperties = [];
 		ReferencedAssemblies = [];
@@ -395,17 +486,51 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(tint);
 	}
 
+	private async Task ChangePdfPageAsync(int targetPage) {
+		if (pendingOrCurrentEntry is not FileEntry entry || targetPage < 1 || targetPage > PdfPageCount) {
+			return;
+		}
+
+		CancellationTokenSource cts = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
+		if (prev is not null) {
+			await prev.CancelAsync();
+			prev.Dispose();
+		}
+
+		try {
+			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPdfPagePreviewAsync(entry, targetPage, cts.Token);
+			if (cts.Token.IsCancellationRequested) {
+				return;
+			}
+			ApplySnapshot(snap);
+		} catch (OperationCanceledException) {
+		}
+	}
+
+	private void RaisePdfNavigationProperties() {
+		RaisePropertyChanged(nameof(PdfPageIndicatorText));
+		RaisePropertyChanged(nameof(CanGoPreviousPdfPage));
+		RaisePropertyChanged(nameof(CanGoNextPdfPage));
+		RaisePropertyChanged(nameof(PdfPagerVisibility));
+		PreviousPdfPageCommand.RaiseCanExecuteChanged();
+		NextPdfPageCommand.RaiseCanExecuteChanged();
+	}
+
 	private void RaiseModeVisibilities() {
 		RaisePropertyChanged(nameof(EmptySelectionVisibility));
 		RaisePropertyChanged(nameof(TextCodeViewVisibility));
 		RaisePropertyChanged(nameof(MarkdownViewVisibility));
 		RaisePropertyChanged(nameof(CsvTableViewVisibility));
+		RaisePropertyChanged(nameof(StructuredJsonViewVisibility));
+		RaisePropertyChanged(nameof(FontSpecimenViewVisibility));
 		RaisePropertyChanged(nameof(ImageViewVisibility));
 		RaisePropertyChanged(nameof(KeyValueInspectorVisibility));
 		RaisePropertyChanged(nameof(ErrorViewVisibility));
 		RaisePropertyChanged(nameof(RawToggleVisibility));
 		RaisePropertyChanged(nameof(CopyTextButtonVisibility));
 		RaisePropertyChanged(nameof(ImageToolbarVisibility));
+		RaisePropertyChanged(nameof(PdfPagerVisibility));
 	}
 
 	private void CancelActiveLoad() {

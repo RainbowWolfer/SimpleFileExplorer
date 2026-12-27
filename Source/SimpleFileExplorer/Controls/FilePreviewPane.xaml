@@ -5,6 +5,7 @@
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	d:DataContext="{d:DesignInstance Type=vms:FilePreviewPaneViewModel}"
 	d:DesignHeight="520"
@@ -67,7 +68,38 @@
 						<icons:IconView FontSize="14" Icon="Copy_Regular"/>
 					</Button>
 
-					<!-- 图像缩放工具栏 -->
+					<!-- PDF 多页翻页导航组 -->
+					<StackPanel
+						Margin="0,0,6,0"
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Visibility="{Binding PdfPagerVisibility}">
+						<Button
+							Width="24"
+							Height="24"
+							Command="{Binding PreviousPdfPageCommand}"
+							Style="{StaticResource ExplorerIconButtonStyle}"
+							ToolTip="上一页">
+							<icons:IconView FontSize="12" Icon="ChevronLeft_Regular"/>
+						</Button>
+						<TextBlock
+							Margin="4,0"
+							VerticalAlignment="Center"
+							FontFamily="Consolas"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding PdfPageIndicatorText}"/>
+						<Button
+							Width="24"
+							Height="24"
+							Command="{Binding NextPdfPageCommand}"
+							Style="{StaticResource ExplorerIconButtonStyle}"
+							ToolTip="下一页">
+							<icons:IconView FontSize="12" Icon="ChevronRight_Regular"/>
+						</Button>
+					</StackPanel>
+
+					<!-- 图像 / PDF 缩放工具栏 -->
 					<StackPanel
 						VerticalAlignment="Center"
 						Orientation="Horizontal"
@@ -166,7 +198,7 @@
 					HorizontalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Muted}"
-					Text="代码 · Markdown · CSV · 图片 · .NET / PE 程序集"
+					Text="代码 · JSON · Markdown · CSV · 图片 · PDF · 字体 · PE 程序集"
 					TextAlignment="Center"
 					TextWrapping="Wrap"/>
 			</StackPanel>
@@ -322,6 +354,217 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding CsvTableViewVisibility}">
 				<Grid x:Name="CsvTableHostGrid" Margin="0"/>
+			</ScrollViewer>
+
+			<!-- D2. JSON 结构化大纲与自动美化速览 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding StructuredJsonViewVisibility}">
+				<StackPanel Margin="12,10,12,16">
+					<TextBlock
+						Margin="0,0,0,6"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="结构大纲（键值与类型速览）"/>
+					<Border
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<ItemsControl ItemsSource="{Binding JsonData.OutlineNodes}">
+							<ItemsControl.ItemTemplate>
+								<DataTemplate DataType="{x:Type services:JsonOutlineNode}">
+									<Border
+										Padding="8,4"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
+										BorderThickness="0,0,0,1">
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="Auto"/>
+												<ColumnDefinition Width="Auto"/>
+												<ColumnDefinition Width="Auto"/>
+												<ColumnDefinition Width="*"/>
+											</Grid.ColumnDefinitions>
+											<Border Grid.Column="0" Width="{Binding IndentWidth}"/>
+											<TextBlock
+												Grid.Column="1"
+												VerticalAlignment="Center"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												FontWeight="SemiBold"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												Text="{Binding KeyOrIndex}"/>
+											<Border
+												Grid.Column="2"
+												Margin="6,0"
+												Padding="4,1"
+												VerticalAlignment="Center"
+												Background="{DynamicResource Brush.Surface.Toolbar}"
+												BorderBrush="{DynamicResource Brush.Border.Subtle}"
+												BorderThickness="1"
+												CornerRadius="2">
+												<TextBlock
+													FontFamily="Consolas"
+													FontSize="10"
+													Foreground="{DynamicResource Brush.Accent.Text}"
+													Text="{Binding TypeBadge}"/>
+											</Border>
+											<TextBlock
+												Grid.Column="3"
+												VerticalAlignment="Center"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Text="{Binding ValueSummary}"
+												TextTrimming="CharacterEllipsis"
+												ToolTip="{Binding ValueSummary}"/>
+										</Grid>
+									</Border>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</Border>
+
+					<TextBlock
+						Margin="0,14,0,6"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="格式化 JSON（自动解码 Unicode 转义）"/>
+					<Border
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<TextBox
+							Padding="10,8"
+							AcceptsReturn="True"
+							Background="Transparent"
+							BorderThickness="0"
+							CaretBrush="{DynamicResource Brush.Text.Primary}"
+							FocusVisualStyle="{x:Null}"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							HorizontalScrollBarVisibility="Auto"
+							IsReadOnly="True"
+							IsReadOnlyCaretVisible="False"
+							SelectionBrush="{DynamicResource Brush.Accent}"
+							Text="{Binding JsonData.PrettyFormattedJson, Mode=OneWay}"
+							TextWrapping="NoWrap"/>
+					</Border>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- D3. 字体文件 (.ttf / .otf / .ttc) 零锁多字号瀑布流样张预览 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding FontSpecimenViewVisibility}">
+				<StackPanel Margin="12,10,12,16">
+					<ItemsControl ItemsSource="{Binding FontData.Properties}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate>
+								<Border
+									Padding="0,4"
+									BorderBrush="{DynamicResource Brush.Border.Subtle}"
+									BorderThickness="0,0,0,1">
+									<Grid>
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="92"/>
+											<ColumnDefinition Width="*"/>
+										</Grid.ColumnDefinitions>
+										<TextBlock
+											Grid.Column="0"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											Text="{Binding Key}"/>
+										<TextBlock
+											Grid.Column="1"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding Value}"
+											TextWrapping="Wrap"/>
+									</Grid>
+								</Border>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+
+					<TextBlock
+						Margin="0,14,0,6"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="字符集速览"/>
+					<Border
+						Padding="10,8"
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4">
+						<StackPanel>
+							<TextBlock
+								Margin="0,0,0,4"
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="16"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+								TextWrapping="Wrap"/>
+							<TextBlock
+								Margin="0,0,0,4"
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="16"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="abcdefghijklmnopqrstuvwxyz"
+								TextWrapping="Wrap"/>
+							<TextBlock
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="16"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="0123456789  !@#$%^&amp;*()_+-=[]{};':&quot;,./&lt;&gt;?"
+								TextWrapping="Wrap"/>
+						</StackPanel>
+					</Border>
+
+					<TextBlock
+						Margin="0,14,0,6"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="偶数字号阶梯瀑布流样张 (12 / 16 / 20 / 24 / 28 px)"/>
+					<Border
+						Padding="10,8"
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4">
+						<StackPanel>
+							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="12 px"/>
+							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · The quick brown fox jumps over 0123456789" TextWrapping="Wrap"/>
+
+							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="16 px"/>
+							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="16" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · The quick brown fox 0123456789" TextWrapping="Wrap"/>
+
+							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="20 px"/>
+							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="20" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · Quick brown fox 2026" TextWrapping="Wrap"/>
+
+							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="24 px"/>
+							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="24" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · Quick Fox 128" TextWrapping="Wrap"/>
+
+							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="28 px"/>
+							<TextBlock FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="28" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 · ABCxyz 0123" TextWrapping="Wrap"/>
+						</StackPanel>
+					</Border>
+				</StackPanel>
 			</ScrollViewer>
 
 			<!-- E. 图像预览画布（支持滚轮缩放、拖拽平移与 Surface 双指捏合缩放） -->

@@ -25,6 +25,9 @@ public enum FilePreviewKind : byte {
 	PeAssembly = 6,
 	BinaryHex = 7,
 	Error = 8,
+	StructuredJson = 9,
+	FontSpecimen = 10,
+	PdfDocument = 11,
 }
 
 public enum MarkdownBlockKind : byte {
@@ -101,6 +104,12 @@ public sealed class FilePreviewSnapshot {
 
 	public PeAssemblyPreviewData? PeData { get; init; }
 
+	public StructuredJsonPreviewData? JsonData { get; init; }
+
+	public FontSpecimenPreviewData? FontData { get; init; }
+
+	public PdfDocumentPreviewData? PdfData { get; init; }
+
 	public IReadOnlyList<PreviewKeyValueItem> SummaryItems { get; init; } = [];
 
 	public string? ErrorMessage { get; init; }
@@ -109,6 +118,12 @@ public sealed class FilePreviewSnapshot {
 public interface IFilePreviewService {
 	Task<FilePreviewSnapshot> BuildPreviewAsync(
 		FileEntry entry,
+		CancellationToken cancellationToken = default
+	);
+
+	Task<FilePreviewSnapshot> BuildPdfPagePreviewAsync(
+		FileEntry entry,
+		int pageNumber,
 		CancellationToken cancellationToken = default
 	);
 }
@@ -141,6 +156,18 @@ public sealed class FilePreviewService : IFilePreviewService {
 		".csv", ".tsv",
 	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+	private static readonly FrozenSet<string> JsonExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".json", ".jsonc", ".geojson", ".webmanifest", ".har",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> FontExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".ttf", ".otf", ".ttc",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> PdfExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".pdf",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
 	private static readonly FrozenSet<string> KnownTextExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
 		".txt", ".log", ".json", ".jsonc", ".jsonl", ".xml", ".xaml", ".config", ".csproj", ".props", ".targets",
 		".sln", ".slnx", ".editorconfig", ".gitignore", ".gitattributes", ".yml", ".yaml", ".toml", ".ini", ".cfg",
@@ -164,10 +191,22 @@ public sealed class FilePreviewService : IFilePreviewService {
 		FileEntry entry,
 		CancellationToken cancellationToken = default
 	) {
-		return Task.Run(() => BuildPreviewCore(entry, cancellationToken), cancellationToken);
+		return Task.Run(() => BuildPreviewCoreAsync(entry, pdfPageNumber: 1, cancellationToken), cancellationToken);
 	}
 
-	private static FilePreviewSnapshot BuildPreviewCore(FileEntry entry, CancellationToken cancellationToken) {
+	public Task<FilePreviewSnapshot> BuildPdfPagePreviewAsync(
+		FileEntry entry,
+		int pageNumber,
+		CancellationToken cancellationToken = default
+	) {
+		return Task.Run(() => BuildPreviewCoreAsync(entry, Math.Max(1, pageNumber), cancellationToken), cancellationToken);
+	}
+
+	private static async Task<FilePreviewSnapshot> BuildPreviewCoreAsync(
+		FileEntry entry,
+		int pdfPageNumber,
+		CancellationToken cancellationToken
+	) {
 		cancellationToken.ThrowIfCancellationRequested();
 
 		if (entry.Kind is FileEntryKind.Directory or FileEntryKind.Drive) {
@@ -185,7 +224,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		string ext = entry.Extension ?? Path.GetExtension(entry.Name) ?? string.Empty;
 
 		if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archivePath, out string archiveInner)) {
-			return BuildArchiveEntryPreview(archivePath, archiveInner, ext, in entry, cancellationToken);
+			return await BuildArchiveEntryPreviewAsync(archivePath, archiveInner, ext, pdfPageNumber, entry, cancellationToken).ConfigureAwait(false);
 		}
 
 		string normPath = ExplorerLocation.NormalizeLocalPath(entry.FullPath);
@@ -200,6 +239,32 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		try {
+			if (PdfExtensions.Contains(ext)) {
+				byte[]? pdfBytes = ReadZeroLockWholeFileBounded(extPath, MaxImageFileBytes, out long pdfTotalLen, out string? pdfSizeErr, cancellationToken);
+				if (pdfBytes is null) {
+					return new FilePreviewSnapshot {
+						Kind = FilePreviewKind.Error,
+						FullPath = normPath,
+						FileName = entry.Name,
+						ErrorMessage = pdfSizeErr ?? "无法读取 PDF 文件",
+					};
+				}
+				return await FilePreviewAdvancedDecoders.BuildPdfDocumentPreviewAsync(normPath, pdfBytes, pdfTotalLen, pdfPageNumber, entry, cancellationToken).ConfigureAwait(false);
+			}
+
+			if (FontExtensions.Contains(ext)) {
+				byte[]? fontBytes = ReadZeroLockWholeFileBounded(extPath, MaxImageFileBytes, out long fontTotalLen, out string? fontSizeErr, cancellationToken);
+				if (fontBytes is null) {
+					return new FilePreviewSnapshot {
+						Kind = FilePreviewKind.Error,
+						FullPath = normPath,
+						FileName = entry.Name,
+						ErrorMessage = fontSizeErr ?? "无法读取字体文件",
+					};
+				}
+				return FilePreviewAdvancedDecoders.BuildFontSpecimenPreview(normPath, ext, fontBytes, fontTotalLen, in entry, cancellationToken);
+			}
+
 			if (PeExtensions.Contains(ext)) {
 				FilePreviewSnapshot? peSnap = TryBuildPeAssemblyPreview(normPath, extPath, in entry, cancellationToken);
 				if (peSnap is not null) {
@@ -225,16 +290,52 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 	}
 
-	private static FilePreviewSnapshot BuildArchiveEntryPreview(
+	private static byte[]? ReadZeroLockWholeFileBounded(
+		string extPath,
+		long maxAllowedBytes,
+		out long totalLength,
+		out string? sizeErrorMessage,
+		CancellationToken cancellationToken
+	) {
+		sizeErrorMessage = null;
+		using FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		totalLength = fs.Length;
+		if (totalLength <= 0) {
+			sizeErrorMessage = "文件为空 (0 字节)";
+			return null;
+		}
+		if (totalLength > maxAllowedBytes) {
+			sizeErrorMessage = $"文件体积过大 ({FileFormatHelper.FormatSize(totalLength)})，已跳过内联渲染";
+			return null;
+		}
+
+		byte[] bytes = new byte[(int)totalLength];
+		int offset = 0;
+		while (offset < bytes.Length) {
+			cancellationToken.ThrowIfCancellationRequested();
+			int read = fs.Read(bytes, offset, bytes.Length - offset);
+			if (read <= 0) {
+				break;
+			}
+			offset += read;
+		}
+		return bytes;
+	}
+
+	private static async Task<FilePreviewSnapshot> BuildArchiveEntryPreviewAsync(
 		string archivePath,
 		string innerPath,
 		string ext,
-		in FileEntry entry,
+		int pdfPageNumber,
+		FileEntry entry,
 		CancellationToken cancellationToken
 	) {
 		string virtualFullPath = entry.FullPath;
-		bool isLargeBinaryKind = ImageExtensions.Contains(ext) || PeExtensions.Contains(ext);
-		int readCap = isLargeBinaryKind ? (int)MaxImageFileBytes : MaxTextPreviewBytes;
+		bool isLargeBinaryKind = ImageExtensions.Contains(ext)
+			|| PeExtensions.Contains(ext)
+			|| FontExtensions.Contains(ext)
+			|| PdfExtensions.Contains(ext);
+		int readCap = isLargeBinaryKind ? (int)MaxImageFileBytes : (JsonExtensions.Contains(ext) ? 524288 : MaxTextPreviewBytes);
 
 		byte[]? bytes = ArchiveFileSystemProvider.Instance.ReadEntryHeadBytes(
 			archivePath,
@@ -256,6 +357,30 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		try {
+			if (PdfExtensions.Contains(ext)) {
+				if (truncated) {
+					return new FilePreviewSnapshot {
+						Kind = FilePreviewKind.Error,
+						FullPath = virtualFullPath,
+						FileName = entry.Name,
+						ErrorMessage = $"压缩包内 PDF 体积过大 ({FileFormatHelper.FormatSize(uncompressedBytes)})，已跳过内联渲染",
+					};
+				}
+				return await FilePreviewAdvancedDecoders.BuildPdfDocumentPreviewAsync(virtualFullPath, bytes, bytes.Length, pdfPageNumber, entry, cancellationToken).ConfigureAwait(false);
+			}
+
+			if (FontExtensions.Contains(ext)) {
+				if (truncated) {
+					return new FilePreviewSnapshot {
+						Kind = FilePreviewKind.Error,
+						FullPath = virtualFullPath,
+						FileName = entry.Name,
+						ErrorMessage = $"压缩包内字体体积过大 ({FileFormatHelper.FormatSize(uncompressedBytes)})，已跳过样张预览",
+					};
+				}
+				return FilePreviewAdvancedDecoders.BuildFontSpecimenPreview(virtualFullPath, ext, bytes, bytes.Length, in entry, cancellationToken);
+			}
+
 			if (PeExtensions.Contains(ext) && !truncated && bytes.Length >= 64) {
 				using MemoryStream peMs = new(bytes, writable: false);
 				FilePreviewSnapshot? peSnap = TryBuildPeAssemblyPreviewFromStream(
@@ -700,7 +825,8 @@ public sealed class FilePreviewService : IFilePreviewService {
 				};
 			}
 
-			int toRead = (int)Math.Min(totalFileBytes, MaxTextPreviewBytes);
+			int maxRead = JsonExtensions.Contains(ext) ? 524288 : MaxTextPreviewBytes;
+			int toRead = (int)Math.Min(totalFileBytes, maxRead);
 			truncatedByBytes = totalFileBytes > toRead;
 			buffer = new byte[toRead];
 			int offset = 0;
@@ -775,6 +901,25 @@ public sealed class FilePreviewService : IFilePreviewService {
 					LineNumbersGutter = gutterText,
 					RawTextContent = clampedText,
 					TabularData = table,
+				};
+			}
+		}
+
+		if (JsonExtensions.Contains(ext)) {
+			StructuredJsonPreviewData? jsonData = FilePreviewAdvancedDecoders.TryParseStructuredJson(decodedText, truncatedByBytes);
+			if (jsonData is not null) {
+				string jsonMeta = $"{jsonData.RootKindSummary}  ·  {encodingLabel}  ·  {FileFormatHelper.FormatSize(totalFileBytes)}";
+				return new FilePreviewSnapshot {
+					Kind = FilePreviewKind.StructuredJson,
+					FullPath = normPath,
+					FileName = entry.Name,
+					SubtitleMeta = jsonMeta,
+					EncodingLabel = encodingLabel,
+					LineEndingLabel = lineEndingLabel,
+					IsTruncated = isTruncated,
+					LineNumbersGutter = gutterText,
+					RawTextContent = clampedText,
+					JsonData = jsonData,
 				};
 			}
 		}
