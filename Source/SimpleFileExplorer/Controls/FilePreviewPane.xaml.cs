@@ -1,4 +1,5 @@
 using FlyleafLib;
+using FlyleafLib.Controls.WPF;
 using FlyleafLib.MediaFramework.MediaStream;
 using FlyleafLib.MediaPlayer;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -15,6 +16,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -25,6 +27,7 @@ public partial class FilePreviewPane : UserControl {
 	private bool isPanningImage;
 	private Point lastPanMousePoint;
 
+	private FlyleafHost? mediaFlyleafHost;
 	private Player? mediaPlayer;
 	private FileStream? activeMediaStream;
 	private MediaPreviewData? activeMediaData;
@@ -34,7 +37,13 @@ public partial class FilePreviewPane : UserControl {
 	private bool pendingPlayAfterSeek;
 	private bool mediaDisposed;
 	private Window? hookedSurfaceWindow;
+	private Window? hookedOverlayWindow;
+	private Window? lastKnownHostWindow;
 	private readonly DispatcherTimer mediaProgressTimer;
+
+	public event EventHandler<KeyEventArgs>? ForwardedMediaHostKeyDown;
+
+	public event Action? FocusReturnRequested;
 
 	public FilePreviewPane() {
 		InitializeComponent();
@@ -48,11 +57,22 @@ public partial class FilePreviewPane : UserControl {
 		};
 
 		DataContextChanged += OnDataContextChanged;
+		Loaded += OnPaneLoaded;
 		IsVisibleChanged += OnPaneIsVisibleChanged;
 		SizeChanged += OnPaneSizeChanged;
 		Unloaded += OnPaneUnloaded;
-		MediaFlyleafHost.SurfaceCreated += MediaFlyleafHost_SurfaceOrOverlayCreated;
-		MediaFlyleafHost.OverlayCreated += MediaFlyleafHost_SurfaceOrOverlayCreated;
+	}
+
+	private void OnPaneLoaded(object sender, RoutedEventArgs e) {
+		if (Window.GetWindow(this) is { } hostWindow) {
+			lastKnownHostWindow = hostWindow;
+		}
+		if (mediaFlyleafHost is not null) {
+			AttachSurfaceHooks();
+			if (IsVisible && activeMediaData is { IsVideo: true, IsArchiveEntry: false } && string.IsNullOrEmpty(attachedVm?.MediaPlaybackError)) {
+				ShowMediaSurface();
+			}
+		}
 	}
 
 	private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) {
@@ -98,7 +118,7 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnPaneSizeChanged(object sender, SizeChangedEventArgs e) {
-		if (MediaFlyleafHost.Visibility == Visibility.Visible && mediaPlayer is not null && !IsPlayerPlaying(mediaPlayer)) {
+		if (mediaFlyleafHost is { Visibility: Visibility.Visible } && mediaPlayer is not null && !IsPlayerPlaying(mediaPlayer)) {
 			mediaPlayer.RequestRender();
 		}
 	}
@@ -108,36 +128,149 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void MediaFlyleafHost_SurfaceOrOverlayCreated(object? sender, EventArgs e) {
+		if (mediaDisposed || !IsLoaded) {
+			return;
+		}
 		AttachSurfaceHooks();
+		ReclaimFocusFromMediaHostIfNeeded();
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			if (!mediaDisposed) {
+				ReclaimFocusFromMediaHostIfNeeded();
+			}
+		});
+		if (IsVisible && activeMediaData is { IsVideo: true, IsArchiveEntry: false } && string.IsNullOrEmpty(attachedVm?.MediaPlaybackError)) {
+			ShowMediaSurface();
+			if (mediaPlayer is not null && !IsPlayerPlaying(mediaPlayer)) {
+				try {
+					mediaPlayer.RequestRender();
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				}
+			}
+		}
+	}
+
+	private void MediaFlyleafHost_Loaded(object sender, RoutedEventArgs e) {
+		if (mediaDisposed) {
+			return;
+		}
+		AttachSurfaceHooks();
+		ReclaimFocusFromMediaHostIfNeeded();
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			if (!mediaDisposed) {
+				ReclaimFocusFromMediaHostIfNeeded();
+			}
+		});
 		if (IsVisible && activeMediaData is { IsVideo: true, IsArchiveEntry: false } && string.IsNullOrEmpty(attachedVm?.MediaPlaybackError)) {
 			ShowMediaSurface();
 		}
 	}
 
 	private void AttachSurfaceHooks() {
-		Window? currentSurface = MediaFlyleafHost.Surface;
-		if (ReferenceEquals(hookedSurfaceWindow, currentSurface)) {
+		if (mediaFlyleafHost is null) {
 			return;
 		}
-		if (hookedSurfaceWindow is not null) {
-			hookedSurfaceWindow.MouseLeftButtonDown -= MediaSurface_MouseLeftButtonDown;
-			hookedSurfaceWindow = null;
+		if ((Window.GetWindow(this) ?? mediaFlyleafHost.Owner) is { } detectedHost) {
+			lastKnownHostWindow = detectedHost;
 		}
-		if (currentSurface is not null) {
-			hookedSurfaceWindow = currentSurface;
-			hookedSurfaceWindow.MouseLeftButtonDown += MediaSurface_MouseLeftButtonDown;
+
+		Window? currentSurface = mediaFlyleafHost.Surface;
+		if (!ReferenceEquals(hookedSurfaceWindow, currentSurface)) {
+			if (hookedSurfaceWindow is not null) {
+				hookedSurfaceWindow.MouseLeftButtonDown -= MediaSurface_MouseLeftButtonDown;
+				hookedSurfaceWindow.PreviewKeyDown -= MediaHostWindow_PreviewKeyDown;
+				hookedSurfaceWindow.IsVisibleChanged -= MediaHostWindow_IsVisibleChanged;
+				hookedSurfaceWindow.GotKeyboardFocus -= MediaHostWindow_FocusStolen;
+				hookedSurfaceWindow.Activated -= MediaHostWindow_FocusStolen;
+				hookedSurfaceWindow = null;
+			}
+			if (currentSurface is not null) {
+				hookedSurfaceWindow = currentSurface;
+				TryDisableShowActivated(hookedSurfaceWindow);
+				hookedSurfaceWindow.MouseLeftButtonDown += MediaSurface_MouseLeftButtonDown;
+				hookedSurfaceWindow.PreviewKeyDown += MediaHostWindow_PreviewKeyDown;
+				hookedSurfaceWindow.IsVisibleChanged += MediaHostWindow_IsVisibleChanged;
+				hookedSurfaceWindow.GotKeyboardFocus += MediaHostWindow_FocusStolen;
+				hookedSurfaceWindow.Activated += MediaHostWindow_FocusStolen;
+			}
 		}
+
+		Window? currentOverlay = mediaFlyleafHost.Overlay;
+		if (ReferenceEquals(currentOverlay, currentSurface)) {
+			currentOverlay = null;
+		}
+		if (!ReferenceEquals(hookedOverlayWindow, currentOverlay)) {
+			if (hookedOverlayWindow is not null) {
+				hookedOverlayWindow.PreviewKeyDown -= MediaHostWindow_PreviewKeyDown;
+				hookedOverlayWindow.IsVisibleChanged -= MediaHostWindow_IsVisibleChanged;
+				hookedOverlayWindow.GotKeyboardFocus -= MediaHostWindow_FocusStolen;
+				hookedOverlayWindow.Activated -= MediaHostWindow_FocusStolen;
+				hookedOverlayWindow = null;
+			}
+			if (currentOverlay is not null) {
+				hookedOverlayWindow = currentOverlay;
+				TryDisableShowActivated(hookedOverlayWindow);
+				hookedOverlayWindow.PreviewKeyDown += MediaHostWindow_PreviewKeyDown;
+				hookedOverlayWindow.IsVisibleChanged += MediaHostWindow_IsVisibleChanged;
+				hookedOverlayWindow.GotKeyboardFocus += MediaHostWindow_FocusStolen;
+				hookedOverlayWindow.Activated += MediaHostWindow_FocusStolen;
+			}
+		}
+	}
+
+	private static void TryDisableShowActivated(Window window) {
+		try {
+			window.ShowActivated = false;
+			window.Focusable = false;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private void MediaHostWindow_FocusStolen(object? sender, EventArgs e) {
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			if (!mediaDisposed) {
+				ReclaimFocusFromMediaHostIfNeeded();
+			}
+		});
 	}
 
 	private void DetachSurfaceHooks() {
 		if (hookedSurfaceWindow is not null) {
 			hookedSurfaceWindow.MouseLeftButtonDown -= MediaSurface_MouseLeftButtonDown;
+			hookedSurfaceWindow.PreviewKeyDown -= MediaHostWindow_PreviewKeyDown;
+			hookedSurfaceWindow.IsVisibleChanged -= MediaHostWindow_IsVisibleChanged;
+			hookedSurfaceWindow.GotKeyboardFocus -= MediaHostWindow_FocusStolen;
+			hookedSurfaceWindow.Activated -= MediaHostWindow_FocusStolen;
 			hookedSurfaceWindow = null;
 		}
+		if (hookedOverlayWindow is not null) {
+			hookedOverlayWindow.PreviewKeyDown -= MediaHostWindow_PreviewKeyDown;
+			hookedOverlayWindow.IsVisibleChanged -= MediaHostWindow_IsVisibleChanged;
+			hookedOverlayWindow.GotKeyboardFocus -= MediaHostWindow_FocusStolen;
+			hookedOverlayWindow.Activated -= MediaHostWindow_FocusStolen;
+			hookedOverlayWindow = null;
+		}
+	}
+
+	private void MediaHostWindow_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
+		if (sender is Window { IsVisible: false }) {
+			ReclaimFocusFromMediaHostIfNeeded();
+		}
+	}
+
+	private void MediaHostWindow_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None) {
+			ToggleMediaPlayPause();
+			e.Handled = true;
+			return;
+		}
+		ForwardedMediaHostKeyDown?.Invoke(this, e);
 	}
 
 	private void MediaSurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
 		ToggleMediaPlayPause();
+		ReclaimFocusFromMediaHostIfNeeded();
 		e.Handled = true;
 	}
 
@@ -147,19 +280,37 @@ public partial class FilePreviewPane : UserControl {
 		}
 		mediaDisposed = true;
 		mediaLoadToken++;
+		isScrubbingSeek = false;
 		mediaProgressTimer.Stop();
 		pendingLoopPlay = false;
 		pendingPlayAfterSeek = false;
 		activeMediaData = null;
 
-		ReclaimFocusFromMediaHostIfNeeded();
+		Window? hostWindow = ResolveHostWindow();
+		ReclaimFocusFromMediaHostIfNeeded(hostWindow);
 		DetachSurfaceHooks();
-		HideMediaSurface();
+		HideMediaSurface(hostWindow);
+
+		FlyleafHost? host = mediaFlyleafHost;
+		mediaFlyleafHost = null;
+		if (host is not null) {
+			host.SurfaceCreated -= MediaFlyleafHost_SurfaceOrOverlayCreated;
+			host.OverlayCreated -= MediaFlyleafHost_SurfaceOrOverlayCreated;
+			host.Loaded -= MediaFlyleafHost_Loaded;
+			try {
+				host.Player = null;
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+			MediaHostContainer.Child = null;
+		}
 
 		Player? player = mediaPlayer;
 		mediaPlayer = null;
-		MediaFlyleafHost.Player = null;
 		if (player is not null) {
+			player.OpenCompleted -= OnMediaPlayerOpenCompleted;
+			player.PropertyChanged -= OnMediaPlayerPropertyChanged;
+			player.SeekResultCompleted -= OnMediaPlayerSeekResultCompleted;
 			try {
 				player.Stop();
 			} catch (Exception ex) {
@@ -172,7 +323,16 @@ public partial class FilePreviewPane : UserControl {
 			}
 		}
 
+		if (host is not null && Engine.Config is not null) {
+			try {
+				host.Dispose();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+
 		DisposeActiveMediaStream();
+		lastKnownHostWindow = null;
 	}
 
 	private void DisposeActiveMediaStream() {
@@ -187,38 +347,67 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private Player? EnsureMediaPlayer() {
+	private FlyleafHost? EnsureMediaFlyleafHost() {
+		if (mediaDisposed || Engine.Config is null) {
+			return null;
+		}
+		if (mediaFlyleafHost is not null) {
+			AttachSurfaceHooks();
+			return mediaFlyleafHost;
+		}
+
+		FlyleafHost host = new() {
+			AttachedDragMove = AttachedDragMoveOptions.None,
+			DetachedDragMove = AvailableWindows.None,
+			KeyBindings = AvailableWindows.None,
+			ToggleFullScreenOnDoubleClick = AvailableWindows.None,
+			Visibility = Visibility.Collapsed,
+		};
+		host.SurfaceCreated += MediaFlyleafHost_SurfaceOrOverlayCreated;
+		host.OverlayCreated += MediaFlyleafHost_SurfaceOrOverlayCreated;
+		host.Loaded += MediaFlyleafHost_Loaded;
+		mediaFlyleafHost = host;
+		MediaHostContainer.Child = host;
+		AttachSurfaceHooks();
+		return host;
+	}
+
+	private Player? EnsureMediaPlayer(bool requireVideoHost) {
 		if (mediaDisposed) {
 			return null;
 		}
-		if (mediaPlayer is not null) {
-			AttachSurfaceHooks();
-			return mediaPlayer;
-		}
-
-		if (!FlyleafMediaEngine.EnsureStarted()) {
+		if (!FlyleafMediaEngine.EnsureStarted() || Engine.Config is null) {
 			return null;
 		}
 
-		Config config = new();
-		config.Playback.AutoPlay = false;
-		config.Playback.SeekAccurate = false;
+		if (mediaPlayer is null) {
+			Config config = new();
+			config.Playback.AutoPlay = false;
+			config.Playback.SeekAccurate = false;
 
-		Player player = new(config) {
-			Stats = false,
-			LoopPlayback = attachedVm?.IsMediaLoopEnabled == true,
-		};
-		player.Audio.Volume = Math.Clamp(attachedVm?.MediaVolume ?? 80, 0, 100);
-		player.Audio.Mute = attachedVm?.IsMediaMuted == true;
+			Player player = new(config) {
+				Stats = false,
+				LoopPlayback = attachedVm?.IsMediaLoopEnabled == true,
+			};
+			player.Audio.Volume = Math.Clamp(attachedVm?.MediaVolume ?? 80, 0, 100);
+			player.Audio.Mute = attachedVm?.IsMediaMuted == true;
 
-		player.OpenCompleted += OnMediaPlayerOpenCompleted;
-		player.PropertyChanged += OnMediaPlayerPropertyChanged;
-		player.SeekResultCompleted += OnMediaPlayerSeekResultCompleted;
+			player.OpenCompleted += OnMediaPlayerOpenCompleted;
+			player.PropertyChanged += OnMediaPlayerPropertyChanged;
+			player.SeekResultCompleted += OnMediaPlayerSeekResultCompleted;
 
-		mediaPlayer = player;
-		MediaFlyleafHost.Player = player;
-		AttachSurfaceHooks();
-		return player;
+			mediaPlayer = player;
+		}
+
+		if (requireVideoHost) {
+			FlyleafHost? host = EnsureMediaFlyleafHost();
+			if (host is not null && !ReferenceEquals(host.Player, mediaPlayer)) {
+				host.Player = mediaPlayer;
+			}
+			AttachSurfaceHooks();
+		}
+
+		return mediaPlayer;
 	}
 
 	private void OnMediaDataChanged(MediaPreviewData? data) {
@@ -250,7 +439,7 @@ public partial class FilePreviewPane : UserControl {
 			return;
 		}
 
-		Player? player = EnsureMediaPlayer();
+		Player? player = EnsureMediaPlayer(requireVideoHost: data.IsVideo);
 		if (player is null) {
 			HideMediaSurface();
 			attachedVm.IsMediaLoading = false;
@@ -327,7 +516,7 @@ public partial class FilePreviewPane : UserControl {
 	private void OnMediaPlayerOpenCompleted(object? sender, OpenCompletedArgs e) {
 		int capturedToken = mediaLoadToken;
 		_ = Dispatcher.BeginInvoke(() => {
-			if (mediaDisposed || capturedToken != mediaLoadToken || attachedVm is null || mediaPlayer is null || activeMediaData is null) {
+			if (mediaDisposed || capturedToken != mediaLoadToken || attachedVm is null || mediaPlayer is null || !ReferenceEquals(sender, mediaPlayer) || activeMediaData is null) {
 				return;
 			}
 
@@ -438,7 +627,7 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnMediaPlayerPropertyChanged(object? sender, PropertyChangedEventArgs e) {
-		if (mediaDisposed || mediaPlayer is null || e.PropertyName != nameof(Player.Status)) {
+		if (mediaDisposed || mediaPlayer is null || !ReferenceEquals(sender, mediaPlayer) || e.PropertyName != nameof(Player.Status)) {
 			return;
 		}
 		Player player = mediaPlayer;
@@ -472,12 +661,12 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnMediaPlayerSeekResultCompleted(object? sender, FlyleafSeekResult e) {
-		if ((!pendingLoopPlay && !pendingPlayAfterSeek) || mediaDisposed || mediaPlayer is null) {
+		if ((!pendingLoopPlay && !pendingPlayAfterSeek) || mediaDisposed || mediaPlayer is null || !ReferenceEquals(sender, mediaPlayer)) {
 			return;
 		}
 		int capturedToken = mediaLoadToken;
 		_ = Dispatcher.BeginInvoke(() => {
-			if (mediaDisposed || capturedToken != mediaLoadToken || mediaPlayer is null || attachedVm is null || (!pendingLoopPlay && !pendingPlayAfterSeek)) {
+			if (mediaDisposed || capturedToken != mediaLoadToken || mediaPlayer is null || !ReferenceEquals(sender, mediaPlayer) || attachedVm is null || (!pendingLoopPlay && !pendingPlayAfterSeek)) {
 				return;
 			}
 			bool shouldPlay = (pendingLoopPlay && attachedVm.IsMediaLoopEnabled) || pendingPlayAfterSeek;
@@ -510,6 +699,7 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void StopPlayerKeepingData(int token) {
+		isScrubbingSeek = false;
 		mediaProgressTimer.Stop();
 		pendingLoopPlay = false;
 		pendingPlayAfterSeek = false;
@@ -525,6 +715,7 @@ public partial class FilePreviewPane : UserControl {
 
 	private void StopAndHideMedia() {
 		mediaLoadToken++;
+		isScrubbingSeek = false;
 		pendingLoopPlay = false;
 		pendingPlayAfterSeek = false;
 		mediaProgressTimer.Stop();
@@ -546,6 +737,7 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void PauseAndHideMediaSurface() {
+		isScrubbingSeek = false;
 		pendingLoopPlay = false;
 		pendingPlayAfterSeek = false;
 		mediaProgressTimer.Stop();
@@ -563,48 +755,85 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void ShowMediaSurface() {
-		if (!IsVisible || activeMediaData is not { IsVideo: true, IsArchiveEntry: false }) {
+		if (!IsLoaded || !IsVisible || activeMediaData is not { IsVideo: true, IsArchiveEntry: false } || mediaFlyleafHost is null) {
 			return;
 		}
-		MediaFlyleafHost.Visibility = Visibility.Visible;
+		Window? hostWindow = Window.GetWindow(this) ?? mediaFlyleafHost.Owner;
+		if (hostWindow is not null) {
+			lastKnownHostWindow = hostWindow;
+		}
+		IInputElement? prevFocus = hostWindow is not null ? FocusManager.GetFocusedElement(hostWindow) : null;
+		MediaHostContainer.Visibility = Visibility.Visible;
+		mediaFlyleafHost.Visibility = Visibility.Visible;
 		try {
-			if (MediaFlyleafHost.Surface is { IsVisible: false } surface) {
+			bool shownAny = false;
+			if (mediaFlyleafHost.Surface is { IsVisible: false } surface) {
+				TryDisableShowActivated(surface);
 				surface.Show();
+				shownAny = true;
 			}
-			if (MediaFlyleafHost.Overlay is { IsVisible: false } overlay && !ReferenceEquals(overlay, MediaFlyleafHost.Surface)) {
+			if (mediaFlyleafHost.Overlay is { IsVisible: false } overlay && !ReferenceEquals(overlay, mediaFlyleafHost.Surface)) {
+				TryDisableShowActivated(overlay);
 				overlay.Show();
+				shownAny = true;
 			}
-			MediaFlyleafHost.InvalidateMeasure();
-			MediaFlyleafHost.InvalidateVisual();
+			if (shownAny) {
+				ReclaimFocusFromMediaHostIfNeeded(hostWindow, prevFocus);
+			}
+			mediaFlyleafHost.InvalidateMeasure();
+			mediaFlyleafHost.InvalidateVisual();
+			if (mediaPlayer is not null && !IsPlayerPlaying(mediaPlayer)) {
+				mediaPlayer.RequestRender();
+			}
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
 	}
 
-	private void HideMediaSurface() {
+	private void HideMediaSurface(Window? hostOverride = null) {
 		try {
-			ReclaimFocusFromMediaHostIfNeeded();
-			MediaFlyleafHost.Overlay?.Hide();
-			MediaFlyleafHost.Surface?.Hide();
-			MediaFlyleafHost.Visibility = Visibility.Collapsed;
+			ReclaimFocusFromMediaHostIfNeeded(hostOverride);
+			if (mediaFlyleafHost is not null) {
+				mediaFlyleafHost.Overlay?.Hide();
+				mediaFlyleafHost.Surface?.Hide();
+				mediaFlyleafHost.Visibility = Visibility.Collapsed;
+			}
+			MediaHostContainer.Visibility = Visibility.Collapsed;
+			ReclaimFocusFromMediaHostIfNeeded(hostOverride);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
 	}
 
-	private void ReclaimFocusFromMediaHostIfNeeded() {
-		Window? hostWindow = Window.GetWindow(this) ?? MediaFlyleafHost.Owner;
-		if (hostWindow is null) {
+	private Window? ResolveHostWindow() =>
+		Window.GetWindow(this) ?? mediaFlyleafHost?.Owner ?? lastKnownHostWindow;
+
+	private void ReclaimFocusFromMediaHostIfNeeded(Window? hostOverride = null, IInputElement? preferredFocus = null) {
+		Window? hostWindow = hostOverride ?? ResolveHostWindow();
+		if (hostWindow is null || !hostWindow.IsVisible) {
 			return;
 		}
 		nint focusedHwnd = GetFocus();
-		nint surfaceHwnd = MediaFlyleafHost.SurfaceHandle;
-		nint overlayHwnd = MediaFlyleafHost.OverlayHandle;
-		bool hostOwnsFocus = focusedHwnd != nint.Zero
+		nint surfaceHwnd = mediaFlyleafHost?.SurfaceHandle ?? nint.Zero;
+		nint overlayHwnd = mediaFlyleafHost?.OverlayHandle ?? nint.Zero;
+		bool hostOwnsWin32Focus = focusedHwnd != nint.Zero
 			&& ((surfaceHwnd != nint.Zero && (focusedHwnd == surfaceHwnd || IsChild(surfaceHwnd, focusedHwnd)))
 				|| (overlayHwnd != nint.Zero && (focusedHwnd == overlayHwnd || IsChild(overlayHwnd, focusedHwnd))));
-		if (hostOwnsFocus || MediaFlyleafHost.Surface?.IsKeyboardFocusWithin == true) {
-			_ = hostWindow.Focus();
+		bool hostOwnsWpfFocus = mediaFlyleafHost?.Surface?.IsKeyboardFocusWithin == true
+			|| mediaFlyleafHost?.Overlay?.IsKeyboardFocusWithin == true;
+		bool nullFocusOnActiveHost = focusedHwnd == nint.Zero && hostWindow.IsActive;
+		if (hostOwnsWin32Focus || hostOwnsWpfFocus || nullFocusOnActiveHost) {
+			if (PresentationSource.FromVisual(hostWindow) is HwndSource { IsDisposed: false } source && source.Handle != nint.Zero) {
+				_ = SetFocus(source.Handle);
+			}
+			UIElement? restoreTarget = (preferredFocus ?? FocusManager.GetFocusedElement(hostWindow)) as UIElement;
+			if (restoreTarget is not null and not Window && restoreTarget.IsVisible && restoreTarget.Focusable) {
+				_ = Keyboard.Focus(restoreTarget);
+			} else if (FocusReturnRequested is not null) {
+				FocusReturnRequested.Invoke();
+			} else {
+				_ = hostWindow.Focus();
+			}
 		}
 	}
 
@@ -672,21 +901,37 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void MediaSeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
 		isScrubbingSeek = true;
 	}
 
 	private void MediaSeekSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		if (!isScrubbingSeek) {
+			return;
+		}
 		CommitSeekFromSlider();
 		isScrubbingSeek = false;
 	}
 
 	private void MediaSeekSlider_DragStarted(object sender, DragStartedEventArgs e) {
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
 		isScrubbingSeek = true;
 	}
 
 	private void MediaSeekSlider_DragCompleted(object sender, DragCompletedEventArgs e) {
+		if (!isScrubbingSeek) {
+			return;
+		}
 		CommitSeekFromSlider();
 		isScrubbingSeek = false;
+	}
+
+	private void MediaSeekSlider_LostMouseCapture(object sender, MouseEventArgs e) {
+		if (isScrubbingSeek && Mouse.LeftButton != MouseButtonState.Pressed) {
+			isScrubbingSeek = false;
+		}
 	}
 
 	private void MediaSeekSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
@@ -715,6 +960,9 @@ public partial class FilePreviewPane : UserControl {
 
 	[DllImport("user32.dll")]
 	private static extern nint GetFocus();
+
+	[DllImport("user32.dll")]
+	private static extern nint SetFocus(nint hWnd);
 
 	[DllImport("user32.dll")]
 	private static extern bool IsChild(nint hWndParent, nint hWnd);

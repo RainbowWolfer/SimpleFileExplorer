@@ -3,7 +3,6 @@
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-	xmlns:fl="clr-namespace:FlyleafLib.Controls.WPF;assembly=FlyleafLib"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
@@ -787,12 +786,10 @@
 					Background="#0D0F14"
 					ClipToBounds="True"
 					Visibility="{Binding MediaVideoStageVisibility}">
-					<fl:FlyleafHost
-						x:Name="MediaFlyleafHost"
-						AttachedDragMove="None"
-						DetachedDragMove="None"
-						KeyBindings="None"
-						ToggleFullScreenOnDoubleClick="None"
+					<!-- 仅在首次预览视频且 Flyleaf 引擎启动后动态挂载 FlyleafHost，避免未初始化即析构触发 0xc000041d 闪退 -->
+					<Border
+						x:Name="MediaHostContainer"
+						Background="Transparent"
 						Visibility="Collapsed"/>
 
 					<!-- 初始封面 / 压缩包占位 / 错误回退层（非活动 HWND，无 airspace 冲突） -->
@@ -990,6 +987,7 @@
 								VerticalAlignment="Center"
 								Maximum="{Binding MediaSeekMaximum}"
 								Minimum="0"
+								LostMouseCapture="MediaSeekSlider_LostMouseCapture"
 								PreviewMouseLeftButtonDown="MediaSeekSlider_PreviewMouseLeftButtonDown"
 								PreviewMouseLeftButtonUp="MediaSeekSlider_PreviewMouseLeftButtonUp"
 								SmallChange="1"

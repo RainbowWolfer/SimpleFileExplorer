@@ -193,6 +193,12 @@ public partial class MainWindow : WindowBase {
 		FilterSearchBox.StopSearchRequested += this.viewModel.StopActiveSearch;
 		FilterSearchBox.ClearRequested += this.viewModel.ClearFilterOrExitSearch;
 		FilterSearchBox.FocusResultsListRequested += () => _ = ActiveItemsView.Focus();
+		RightPreviewPane.ForwardedMediaHostKeyDown += (_, args) => MainWindow_PreviewKeyDown(this, args);
+		RightPreviewPane.FocusReturnRequested += () => {
+			if (!AddressBar.IsEditing && !RenameOverlay.IsEditing) {
+				_ = ActiveItemsView.Focus();
+			}
+		};
 
 		Closing += MainWindow_Closing;
 		SizeChanged += MainWindow_SizeChanged;

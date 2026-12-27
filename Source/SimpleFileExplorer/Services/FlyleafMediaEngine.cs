@@ -50,15 +50,19 @@ internal static class FlyleafMediaEngine {
 					LogOutput = ":debug",
 					LogLevel = LogLevel.Debug,
 					FFmpegLogLevel = Flyleaf.FFmpeg.LogLevel.Warning,
+#else
+					LogOutput = string.Empty,
+					LogLevel = LogLevel.Quiet,
+					FFmpegLogLevel = Flyleaf.FFmpeg.LogLevel.Quiet,
 #endif
 					PluginsPath = ":Plugins",
 					FFmpegPath = ":FFmpeg",
 					UIRefresh = false,
 				};
 				Engine.Start(config);
-				available = true;
-				lastError = null;
-				return true;
+				available = Engine.Config is not null;
+				lastError = available ? null : "媒体引擎配置初始化失败，请使用外部播放器打开";
+				return available;
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				available = false;

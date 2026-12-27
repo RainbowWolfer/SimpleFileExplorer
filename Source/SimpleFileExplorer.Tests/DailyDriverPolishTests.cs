@@ -763,4 +763,32 @@ public sealed class DailyDriverPolishTests {
 			throw new Xunit.Sdk.XunitException($"STA assertion failed: {failure}");
 		}
 	}
+
+	[Fact]
+	public void FilePreviewPane_CreatesNoFlyleafHostUntilVideoPreview_AndKeepsEngineIdle() {
+		string xamlPath = FindRepoRelativeFile("Source", "SimpleFileExplorer", "Controls", "FilePreviewPane.xaml");
+		string xamlText = File.ReadAllText(xamlPath);
+		System.Xml.Linq.XDocument xamlDoc = System.Xml.Linq.XDocument.Parse(xamlText);
+		Assert.DoesNotContain(xamlDoc.Descendants(), static e => e.Name.LocalName == "FlyleafHost");
+		Assert.Contains("MediaHostContainer", xamlText, StringComparison.Ordinal);
+		Assert.Contains("LostMouseCapture=\"MediaSeekSlider_LostMouseCapture\"", xamlText, StringComparison.Ordinal);
+
+		// 确认未主动预览音视频时，Flyleaf 引擎配置保持未初始化（真实关窗零闪退由真机实测覆盖，避免在单测宿主创建死 Dispatcher 的 Application.Current）
+		string csPath = FindRepoRelativeFile("Source", "SimpleFileExplorer", "Controls", "FilePreviewPane.xaml.cs");
+		string csText = File.ReadAllText(csPath);
+		Assert.Contains("private FlyleafHost? mediaFlyleafHost;", csText, StringComparison.Ordinal);
+		Assert.Contains("if (host is not null && Engine.Config is not null)", csText, StringComparison.Ordinal);
+		Assert.Contains("MediaSeekSlider_LostMouseCapture", csText, StringComparison.Ordinal);
+		Assert.Contains("hookedOverlayWindow", csText, StringComparison.Ordinal);
+		Assert.Null(FlyleafLib.Engine.Config);
+	}
+
+	private static string FindRepoRelativeFile(params string[] segments) {
+		DirectoryInfo? dir = new(AppContext.BaseDirectory);
+		while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "SimpleFileExplorer.slnx"))) {
+			dir = dir.Parent;
+		}
+		Assert.NotNull(dir);
+		return Path.Combine([dir!.FullName, .. segments]);
+	}
 }
