@@ -16,11 +16,13 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private CancellationTokenSource? loadCts;
 	private CancellationTokenSource? searchCts;
 	private CancellationTokenSource? branchCts;
+	private CancellationTokenSource? branchComputeCts;
 	private CancellationTokenSource? folderSizeCts;
 	private CancellationTokenSource? hashCalcCts;
 	private long navigationVersion;
 	private long searchVersion;
 	private long branchVersion;
+	private long branchComputeVersion;
 	private long folderSizeVersion;
 	private long hashCalcVersion;
 	private ExplorerLocation currentLocation;
@@ -82,9 +84,17 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public List<FileEntry> BranchRawBuffer { get; } = [];
 
+	public object BranchSyncLock { get; } = new();
+
 	public bool IsBranchViewActive { get; internal set; }
 
 	public bool IsBranchScanning { get; internal set; }
+
+	public bool IsBranchProcessing { get; internal set; }
+
+	public int BranchDiscoveredCount { get; internal set; }
+
+	public string BranchCurrentDirectoryText { get; internal set; } = string.Empty;
 
 	public bool BranchScanWasCancelled { get; internal set; }
 
@@ -209,11 +219,13 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public long CurrentBranchVersion => Interlocked.Read(ref branchVersion);
 
+	public long CurrentBranchComputeVersion => Interlocked.Read(ref branchComputeVersion);
+
 	public long CurrentFolderSizeVersion => Interlocked.Read(ref folderSizeVersion);
 
 	public (long Version, CancellationToken Token) BeginNewNavigationScope() {
 		CancelActiveSearch();
-		CancelActiveBranchScan();
+		CancelAllBranchWork();
 		CancelFolderSizeCalculation();
 		CancelHashCalculation();
 		long version = Interlocked.Increment(ref navigationVersion);
@@ -260,6 +272,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	}
 
 	public (long Version, CancellationToken Token) BeginNewBranchScope() {
+		CancelActiveBranchCompute();
 		long version = Interlocked.Increment(ref branchVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, next);
@@ -272,12 +285,17 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 			}
 		}
 		IsBranchScanning = true;
+		IsBranchProcessing = false;
 		BranchScanWasCancelled = false;
+		BranchDiscoveredCount = 0;
+		BranchCurrentDirectoryText = string.Empty;
 		return (version, next.Token);
 	}
 
-	public void CancelActiveBranchScan() {
-		_ = Interlocked.Increment(ref branchVersion);
+	/// <summary>
+	/// 仅停止后台目录扫描，保留当前 <see cref="CurrentBranchVersion"/> 与已收集条目，供紧随其后的最终树序/分组定稿使用。
+	/// </summary>
+	public void StopActiveBranchScanOnly() {
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, null);
 		if (prev is not null) {
 			try {
@@ -288,6 +306,56 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 			}
 		}
 		IsBranchScanning = false;
+	}
+
+	public void CancelActiveBranchScan() {
+		CancelAllBranchWork();
+	}
+
+	public void CancelAllBranchWork() {
+		_ = Interlocked.Increment(ref branchVersion);
+		CancelActiveBranchCompute();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, null);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsBranchScanning = false;
+		IsBranchProcessing = false;
+	}
+
+	public (long Version, CancellationToken Token) BeginNewBranchComputeScope() {
+		long version = Interlocked.Increment(ref branchComputeVersion);
+		CancellationTokenSource next = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref branchComputeCts, next);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsBranchProcessing = true;
+		return (version, next.Token);
+	}
+
+	public void CancelActiveBranchCompute() {
+		_ = Interlocked.Increment(ref branchComputeVersion);
+		CancellationTokenSource? prev = Interlocked.Exchange(ref branchComputeCts, null);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsBranchProcessing = false;
 	}
 
 	public (long Version, CancellationToken Token) BeginNewFolderSizeScope() {
@@ -370,7 +438,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public void Dispose() {
 		CancelActiveSearch();
-		CancelActiveBranchScan();
+		CancelAllBranchWork();
 		CancelFolderSizeCalculation();
 		CancelHashCalculation();
 		loadCts?.Cancel();

@@ -1088,14 +1088,27 @@
 									</Button>
 								</StackPanel>
 
-								<!-- 左侧图标 + 状态徽章 + 标题 + 摘要信息 -->
+								<!-- 左侧图标 + 圆形加载进度环 + 状态徽章 + 标题 + 摘要信息 -->
 								<DockPanel VerticalAlignment="Center" LastChildFill="True">
+									<f:CircleProgressBar
+										x:Name="BannerBranchSpinner"
+										Width="16"
+										Height="16"
+										Margin="0,0,7,0"
+										VerticalAlignment="Center"
+										ArcThickness="2"
+										DockPanel.Dock="Left"
+										Foreground="{DynamicResource Brush.Banner.Branch.Text}"
+										IsIndeterminate="{Binding IsBranchBusy}"
+										Visibility="{Binding BranchBannerSpinnerVisibility}"/>
+
 									<icons:IconView
 										Margin="0,0,7,0"
 										VerticalAlignment="Center"
 										DockPanel.Dock="Left"
 										FontSize="16"
-										Icon="{Binding ContextBannerIcon}">
+										Icon="{Binding ContextBannerIcon}"
+										Visibility="{Binding ContextBannerStaticIconVisibility}">
 										<icons:IconView.Style>
 											<Style TargetType="icons:IconView">
 												<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.Text}"/>
@@ -1273,7 +1286,7 @@
 								SelectionModel="{Binding ActiveSelectionModel}"/>
 						</ScrollViewer>
 
-						<!-- 三段式可执行空状态 / 错误恢复浮层 -->
+						<!-- 三段式可执行空状态 / 加载 / 错误恢复浮层 -->
 						<StackPanel
 							x:Name="EmptyOrErrorOverlay"
 							MaxWidth="420"
@@ -1281,10 +1294,20 @@
 							HorizontalAlignment="Center"
 							VerticalAlignment="Center"
 							Visibility="{Binding EmptyOverlayVisibility}">
+							<f:CircleProgressBar
+								x:Name="EmptyOverlaySpinner"
+								Width="28"
+								Height="28"
+								HorizontalAlignment="Center"
+								ArcThickness="3"
+								Foreground="{DynamicResource Brush.Accent.Primary}"
+								IsIndeterminate="{Binding IsEmptyOverlayLoading}"
+								Visibility="{Binding EmptyOverlaySpinnerVisibility}"/>
 							<icons:IconView
 								HorizontalAlignment="Center"
 								FontSize="24"
-								Icon="{Binding EmptyOverlayIcon}">
+								Icon="{Binding EmptyOverlayIcon}"
+								Visibility="{Binding EmptyOverlayStaticIconVisibility}">
 								<icons:IconView.Style>
 									<Style TargetType="icons:IconView">
 										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>

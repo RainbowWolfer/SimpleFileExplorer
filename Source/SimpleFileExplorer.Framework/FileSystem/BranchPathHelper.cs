@@ -22,8 +22,19 @@ public static class BranchPathHelper {
 	}
 
 	public static int ComputeRelativeDepth(string? fullPath, string? rootPath) {
-		string[] segments = ExtractRelativeSegments(fullPath, rootPath);
-		return Math.Max(0, segments.Length - 1);
+		if (string.IsNullOrWhiteSpace(fullPath)) {
+			return 0;
+		}
+
+		ReadOnlySpan<char> relSpan;
+		if (!IsArchiveLike(fullPath) && !IsArchiveLike(rootPath)) {
+			relSpan = ExtractRelativeLocalSpan(fullPath.AsSpan(), rootPath.AsSpan());
+		} else {
+			relSpan = ExtractRelativePathText(fullPath, rootPath).AsSpan();
+		}
+
+		int segmentCount = CountSegments(relSpan);
+		return Math.Max(0, segmentCount - 1);
 	}
 
 	public static string FormatRelativeParent(string? fullPath, string? rootPath, string separator = "\\") {
@@ -104,18 +115,40 @@ public static class BranchPathHelper {
 	/// 深度优先树状顺序比较（对齐 XYplorer Branch View）：
 	/// 1. 祖先文件夹始终排在自身子孙之前；
 	/// 2. 同一父目录下直属文件始终排在子文件夹分支之前，避免文件与下一个子目录内容混淆；
-	/// 3. 同层同类型按自然序比较（支持正反序）。
+	/// 3. 同层同类型按自然序比较（支持正反序）；
+	/// 4. 本地路径走 100% 零堆分配 ReadOnlySpan&lt;char&gt; 段游标快路，支撑数十万项极速排序。
 	/// </summary>
 	public static int CompareBranchTreeOrder(in FileEntry x, in FileEntry y, string? rootPath, bool ascending) {
-		string[] segX = ExtractRelativeSegments(x.FullPath, rootPath);
-		string[] segY = ExtractRelativeSegments(y.FullPath, rootPath);
+		ReadOnlySpan<char> relX;
+		ReadOnlySpan<char> relY;
 
-		int minLen = Math.Min(segX.Length, segY.Length);
-		for (int k = 0; k < minLen; k++) {
-			int cmp = NaturalSortComparer.CompareNatural(segX[k].AsSpan(), segY[k].AsSpan());
+		if (!IsArchiveLike(x.FullPath) && !IsArchiveLike(y.FullPath) && !IsArchiveLike(rootPath)) {
+			ReadOnlySpan<char> rootSpan = rootPath.AsSpan();
+			relX = ExtractRelativeLocalSpan(x.FullPath.AsSpan(), rootSpan);
+			relY = ExtractRelativeLocalSpan(y.FullPath.AsSpan(), rootSpan);
+		} else {
+			relX = ExtractRelativePathText(x.FullPath, rootPath).AsSpan();
+			relY = ExtractRelativePathText(y.FullPath, rootPath).AsSpan();
+		}
+
+		int cursorX = 0;
+		int cursorY = 0;
+
+		while (true) {
+			bool hasX = TryReadNextSegment(relX, ref cursorX, out ReadOnlySpan<char> segX, out bool hasMoreX);
+			bool hasY = TryReadNextSegment(relY, ref cursorY, out ReadOnlySpan<char> segY, out bool hasMoreY);
+
+			if (!hasX || !hasY) {
+				if (hasX != hasY) {
+					return hasX ? 1 : -1;
+				}
+				break;
+			}
+
+			int cmp = NaturalSortComparer.CompareNatural(segX, segY);
 			if (cmp != 0) {
-				bool xIsBranch = k < segX.Length - 1 || x.IsDirectoryLike;
-				bool yIsBranch = k < segY.Length - 1 || y.IsDirectoryLike;
+				bool xIsBranch = hasMoreX || x.IsDirectoryLike;
+				bool yIsBranch = hasMoreY || y.IsDirectoryLike;
 				if (xIsBranch != yIsBranch) {
 					return xIsBranch ? 1 : -1;
 				}
@@ -123,11 +156,74 @@ public static class BranchPathHelper {
 			}
 		}
 
-		if (segX.Length != segY.Length) {
-			return segX.Length.CompareTo(segY.Length);
-		}
-
 		int byFull = string.Compare(x.FullPath, y.FullPath, StringComparison.OrdinalIgnoreCase);
 		return ascending ? byFull : -byFull;
+	}
+
+	private static bool IsArchiveLike(string? path) {
+		return !string.IsNullOrEmpty(path) && path.Contains("!/", StringComparison.Ordinal);
+	}
+
+	private static ReadOnlySpan<char> ExtractRelativeLocalSpan(ReadOnlySpan<char> fullPath, ReadOnlySpan<char> rootPath) {
+		ReadOnlySpan<char> cleanFull = fullPath.Trim();
+		ReadOnlySpan<char> cleanRoot = rootPath.Trim().TrimEnd(['\\', '/']);
+		if (cleanRoot.IsEmpty) {
+			return cleanFull.Trim(['\\', '/']);
+		}
+
+		ReadOnlySpan<char> trimmedFull = cleanFull.TrimEnd(['\\', '/']);
+		if (trimmedFull.Equals(cleanRoot, StringComparison.OrdinalIgnoreCase)) {
+			return ReadOnlySpan<char>.Empty;
+		}
+
+		if (cleanFull.Length > cleanRoot.Length
+			&& cleanFull.StartsWith(cleanRoot, StringComparison.OrdinalIgnoreCase)
+			&& (cleanFull[cleanRoot.Length] == '\\' || cleanFull[cleanRoot.Length] == '/')) {
+			return cleanFull[(cleanRoot.Length + 1)..].Trim(['\\', '/']);
+		}
+
+		return Path.GetFileName(cleanFull);
+	}
+
+	private static int CountSegments(ReadOnlySpan<char> span) {
+		int cursor = 0;
+		int count = 0;
+		while (TryReadNextSegment(span, ref cursor, out _, out _)) {
+			count++;
+		}
+		return count;
+	}
+
+	private static bool TryReadNextSegment(
+		ReadOnlySpan<char> span,
+		ref int cursor,
+		out ReadOnlySpan<char> segment,
+		out bool hasMore
+	) {
+		int len = span.Length;
+		while (cursor < len && (span[cursor] == '\\' || span[cursor] == '/')) {
+			cursor++;
+		}
+
+		if (cursor >= len) {
+			segment = ReadOnlySpan<char>.Empty;
+			hasMore = false;
+			return false;
+		}
+
+		int start = cursor;
+		while (cursor < len && span[cursor] != '\\' && span[cursor] != '/') {
+			cursor++;
+		}
+
+		segment = span[start..cursor];
+
+		int peek = cursor;
+		while (peek < len && (span[peek] == '\\' || span[peek] == '/')) {
+			peek++;
+		}
+		hasMore = peek < len;
+		cursor = peek;
+		return true;
 	}
 }

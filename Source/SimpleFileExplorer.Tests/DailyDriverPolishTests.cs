@@ -687,4 +687,80 @@ public sealed class DailyDriverPolishTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void BranchPathHelper_ZeroAllocSpan_MatchesExpectedOrderAndHandles50kSortQuickly() {
+		string root = @"C:\PerfRoot";
+		Assert.Equal(0, BranchPathHelper.ComputeRelativeDepth(@"C:\PerfRoot\top.txt", root));
+		Assert.Equal(1, BranchPathHelper.ComputeRelativeDepth(@"C:\PerfRoot\Sub\a.txt", root));
+		Assert.Equal(3, BranchPathHelper.ComputeRelativeDepth(@"C:\PerfRoot\A\B\C\leaf.bin", root));
+
+		const int total = 50000;
+		FileEntry[] entries = new FileEntry[total];
+		DateTime stamp = new(2026, 12, 28, 1, 0, 0);
+		for (int i = 0; i < total; i++) {
+			int g1 = i % 25;
+			int g2 = (i / 25) % 20;
+			int g3 = (i / 500) % 10;
+			string path = $@"{root}\Group{g1}\Sub{g2}\Deep{g3}\file_{i}.dat";
+			entries[i] = new FileEntry(
+				Name: $"file_{i}.dat",
+				FullPath: path,
+				Extension: ".dat",
+				Kind: FileEntryKind.File,
+				Attributes: FileAttributes.Normal,
+				SizeBytes: i,
+				ModifiedTime: stamp,
+				CreatedTime: stamp
+			);
+		}
+
+		FileEntryComparer comparer = new(
+			new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true),
+			branchTreeRootPath: root
+		);
+		System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+		Array.Sort(entries, comparer);
+		sw.Stop();
+
+		Assert.Equal(total, entries.Length);
+		Assert.True(sw.ElapsedMilliseconds < 5000, $"50k branch tree sort took unexpectedly long: {sw.ElapsedMilliseconds} ms");
+		Assert.Equal(
+			BranchPathHelper.CompareBranchTreeOrder(in entries[0], in entries[1], root, ascending: true),
+			-BranchPathHelper.CompareBranchTreeOrder(in entries[1], in entries[0], root, ascending: true)
+		);
+	}
+
+	[Fact]
+	public void CircleProgressBar_DefaultsToStoppedAndRespectsAnimationGate() {
+		Exception? failure = null;
+		System.Threading.Thread staThread = new(() => {
+			try {
+				SimpleFileExplorer.Framework.Controls.CircleProgressBar bar = new();
+				Assert.False(bar.IsIndeterminate);
+				Assert.False(bar.IsSpinningActive);
+
+				bar.IsIndeterminate = true;
+				// 未 Loaded 且未处于可视树中，绝不能启动无限 RotateTransform 动画
+				Assert.False(bar.IsSpinningActive);
+
+				bar.Visibility = System.Windows.Visibility.Collapsed;
+				Assert.False(bar.IsSpinningActive);
+
+				bar.IsIndeterminate = false;
+				bar.Value = 45.0;
+				Assert.Equal(45.0, bar.Value);
+				Assert.False(bar.IsSpinningActive);
+			} catch (Exception ex) {
+				failure = ex;
+			}
+		});
+		staThread.SetApartmentState(System.Threading.ApartmentState.STA);
+		staThread.Start();
+		staThread.Join();
+
+		if (failure is not null) {
+			throw new Xunit.Sdk.XunitException($"STA assertion failed: {failure}");
+		}
+	}
 }

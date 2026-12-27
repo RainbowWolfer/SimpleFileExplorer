@@ -351,6 +351,34 @@ public sealed class FileSelectionModel {
 		SelectionChanged?.Invoke();
 	}
 
+	/// <summary>
+	/// 直接应用后台线程预计算的选中索引与焦点索引，避免在 UI 线程遍历数十万条目做路径哈希查找。
+	/// </summary>
+	public void RestoreByIndices(int newItemCount, int[] selectedIndices, int focusedIndex) {
+		count = Math.Max(0, newItemCount);
+		if (flags.Length < count) {
+			flags = new bool[Math.Max(count, 256)];
+		} else if (count > 0) {
+			Array.Clear(flags, 0, count);
+		}
+
+		SelectedCount = 0;
+		for (int i = 0; i < selectedIndices.Length; i++) {
+			int idx = selectedIndices[i];
+			if ((uint)idx < (uint)count && !flags[idx]) {
+				flags[idx] = true;
+				SelectedCount++;
+			}
+		}
+
+		int nextFocus = (uint)focusedIndex < (uint)count
+			? focusedIndex
+			: (count > 0 ? 0 : -1);
+		FocusedIndex = nextFocus;
+		AnchorIndex = nextFocus;
+		SelectionChanged?.Invoke();
+	}
+
 	public List<FileEntry> GetSelectedEntries(ReadOnlySpan<FileEntry> entries) {
 		List<FileEntry> list = new(SelectedCount);
 		int limit = Math.Min(count, entries.Length);

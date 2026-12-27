@@ -17,8 +17,8 @@ public readonly record struct BranchViewOptions(
 	bool IncludeHidden = false,
 	bool IncludeProtectedSystem = false,
 	bool IncludeArchives = false,
-	int BatchFlushIntervalMs = 80,
-	int BatchFlushCountThreshold = 256
+	int BatchFlushIntervalMs = 100,
+	int BatchFlushCountThreshold = 2048
 );
 
 public sealed class BranchViewProgressBatch {
@@ -29,6 +29,8 @@ public sealed class BranchViewProgressBatch {
 	public required int ScannedDirectoryCount { get; init; }
 
 	public required double ElapsedMilliseconds { get; init; }
+
+	public string? CurrentDirectoryPath { get; init; }
 }
 
 public sealed class BranchViewSummary {
@@ -193,6 +195,7 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 		int pendingDirectories = 1;
 		int scannedDirectories = 0;
 		int emittedTotal = 0;
+		string latestDirectoryPath = normalizedRoot;
 
 		using ManualResetEventSlim workWakeEvent = new(initialState: true);
 
@@ -206,14 +209,26 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 					while (reader.TryRead(out FileEntry item)) {
 						buffer.Add(item);
 						long now = Environment.TickCount64;
-						if (buffer.Count >= flushCountThreshold || (now - lastFlushTick) >= flushIntervalMs) {
-							FlushBuffer(buffer, ref emittedTotal, Volatile.Read(ref scannedDirectories), sw, onProgressBatch);
+						int effectiveThreshold = emittedTotal == 0 ? Math.Min(256, flushCountThreshold) : flushCountThreshold;
+						if (buffer.Count >= effectiveThreshold || (now - lastFlushTick) >= flushIntervalMs) {
+							FlushBuffer(buffer, ref emittedTotal, Volatile.Read(ref scannedDirectories), Volatile.Read(ref latestDirectoryPath), sw, onProgressBatch);
 							lastFlushTick = now;
+							if (cancellationToken.IsCancellationRequested) {
+								break;
+							}
 						}
 					}
 
+					if (cancellationToken.IsCancellationRequested) {
+						// 取消后立即排空剩余缓冲（避免丢掉已扫描条目，同时防止继续拖慢响应）
+						while (reader.TryRead(out FileEntry rem)) {
+							buffer.Add(rem);
+						}
+						break;
+					}
+
 					if (buffer.Count > 0 && (Environment.TickCount64 - lastFlushTick) >= flushIntervalMs) {
-						FlushBuffer(buffer, ref emittedTotal, Volatile.Read(ref scannedDirectories), sw, onProgressBatch);
+						FlushBuffer(buffer, ref emittedTotal, Volatile.Read(ref scannedDirectories), Volatile.Read(ref latestDirectoryPath), sw, onProgressBatch);
 						lastFlushTick = Environment.TickCount64;
 					}
 				}
@@ -222,7 +237,7 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 			}
 
 			if (buffer.Count > 0) {
-				FlushBuffer(buffer, ref emittedTotal, Volatile.Read(ref scannedDirectories), sw, onProgressBatch);
+				FlushBuffer(buffer, ref emittedTotal, Volatile.Read(ref scannedDirectories), Volatile.Read(ref latestDirectoryPath), sw, onProgressBatch);
 			}
 		}, CancellationToken.None);
 
@@ -235,6 +250,7 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 				while (!cancellationToken.IsCancellationRequested) {
 					if (dirQueue.TryDequeue(out (string DirPath, int Depth) current)) {
 						try {
+							Volatile.Write(ref latestDirectoryPath, current.DirPath);
 							localChildDirs.Clear();
 							if (options.IncludeArchives) {
 								localArchives.Clear();
@@ -349,6 +365,7 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 		List<FileEntry> buffer,
 		ref int emittedTotal,
 		int scannedDirs,
+		string? currentDirectoryPath,
 		Stopwatch sw,
 		Action<BranchViewProgressBatch> onProgressBatch
 	) {
@@ -365,6 +382,7 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 			TotalEntriesSoFar = emittedTotal,
 			ScannedDirectoryCount = scannedDirs,
 			ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			CurrentDirectoryPath = currentDirectoryPath,
 		});
 	}
 
