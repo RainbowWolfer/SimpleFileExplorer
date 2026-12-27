@@ -992,6 +992,23 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	}
 
 	private static string FormatParentDirectoryForDisplay(string fullPath, string? searchBaseDir) {
+		if (ExplorerLocation.TryParseArchiveVirtualPath(fullPath, out _, out string innerPath)) {
+			int slash = innerPath.LastIndexOf('/');
+			string parentInner = slash > 0 ? innerPath[..slash] : string.Empty;
+			if (!string.IsNullOrEmpty(searchBaseDir)
+				&& ExplorerLocation.TryParseArchiveVirtualPath(searchBaseDir, out _, out string baseInner)
+				&& baseInner.Length > 0) {
+				if (string.Equals(parentInner, baseInner, StringComparison.OrdinalIgnoreCase)) {
+					return @".\";
+				}
+				string basePrefix = baseInner + "/";
+				if (parentInner.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase)) {
+					return parentInner[basePrefix.Length..].Replace('/', '\\');
+				}
+			}
+			return parentInner.Length == 0 ? @".\" : parentInner.Replace('/', '\\');
+		}
+
 		string? parent = Path.GetDirectoryName(fullPath);
 		if (string.IsNullOrEmpty(parent)) {
 			return string.Empty;
@@ -1460,10 +1477,39 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		List<FileEntry> selectedEntries = sel.GetSelectedEntries(items);
 		List<string> filePaths = new(selectedEntries.Count);
+		string? archiveDragSource = null;
+		List<string>? archiveInnerSelections = null;
+
 		foreach (FileEntry entry in selectedEntries) {
-			if (!string.IsNullOrWhiteSpace(entry.FullPath) && entry.Kind != FileEntryKind.Drive) {
+			if (string.IsNullOrWhiteSpace(entry.FullPath) || entry.Kind == FileEntryKind.Drive) {
+				continue;
+			}
+			if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archFile, out string archInner)) {
+				archiveDragSource ??= archFile;
+				archiveInnerSelections ??= [];
+				if (archInner.Length > 0) {
+					archiveInnerSelections.Add(archInner);
+				}
+			} else {
 				filePaths.Add(entry.FullPath);
 			}
+		}
+
+		DragDropEffects allowed = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
+		if (!string.IsNullOrEmpty(archiveDragSource) && archiveInnerSelections is { Count: > 0 }) {
+			string? curInner = null;
+			if (ExplorerLocation.TryParseArchiveVirtualPath(CurrentDirectoryPath, out _, out string parsedCurInner)) {
+				curInner = parsedCurInner;
+			}
+			_ = ArchiveFileSystemProvider.Instance.StageEntriesToTempForDragDrop(
+				archiveDragSource,
+				archiveInnerSelections,
+				curInner,
+				out IReadOnlyList<string> staged
+			);
+			filePaths.Clear();
+			filePaths.AddRange(staged);
+			allowed = DragDropEffects.Copy;
 		}
 
 		if (filePaths.Count == 0) {
@@ -1474,7 +1520,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		DragDropEffects finalEffect = DragDrop.DoDragDrop(
 			this,
 			dataObj,
-			DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link
+			allowed
 		);
 		DragOutCompleted?.Invoke(finalEffect);
 	}

@@ -132,7 +132,7 @@
 - **Windows 系统文件夹右键菜单无提权一键开关**：基于 `HKCU\Software\Classes` 免管理员 UAC 一键注册/移除文件夹、目录背景与驱动器右键「使用 Simple File Explorer 打开」。
 - **配置中心「快捷键速查」页**：在配置中心「常规 → 快捷键速查」内置高密度分组键帽速查表，并接入顶部实时搜索过滤。
 
-### M14（⏳ 待实施）— 压缩包免解压内联直读浏览 VFS（Archive VFS Provider）
+### M14（✅ 已完成）— 压缩包免解压内联直读浏览 VFS（Archive VFS Provider）
 - 基于第一期预留的 `ExplorerLocation` + `IFileSystemProvider` 契约挂载压缩包虚拟文件系统（支持 `.zip / .tar / .tar.gz / .tgz / .7z`），双击压缩包直接在当前标签页像普通文件夹一样分层进入浏览、面包屑导航、`F3` 右侧免落盘预览包内文本/图片，以及复制或拖拽包内条目到外部目录直接按需解压。
 
 ### M15（⏳ 待实施）— 右侧预览面板进阶格式扩展（JSON 结构化、字体样张与 PDF 速览）

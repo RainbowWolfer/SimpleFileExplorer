@@ -114,7 +114,8 @@ public partial class SmartAddressBar : UserControl {
 
 		for (int i = 0; i < rawSegments.Count; i++) {
 			ExplorerBreadcrumbSegment seg = rawSegments[i];
-			bool canHaveSubfolders = seg.Location.Kind is LocationKind.ThisPc or LocationKind.LocalPath;
+			bool canHaveSubfolders = seg.Location.Kind is LocationKind.ThisPc or LocationKind.LocalPath
+				|| seg.Location.IsArchiveLocation;
 			viewItems.Add(new BreadcrumbViewItem(
 				Label: seg.Label,
 				ToolTip: seg.Location.AddressText,

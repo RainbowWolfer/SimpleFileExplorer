@@ -1150,10 +1150,39 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		List<FileEntry> selectedEntries = sel.GetSelectedEntries(items);
 		List<string> filePaths = new(selectedEntries.Count);
+		string? archiveDragSource = null;
+		List<string>? archiveInnerSelections = null;
+
 		foreach (FileEntry entry in selectedEntries) {
-			if (!string.IsNullOrWhiteSpace(entry.FullPath) && entry.Kind != FileEntryKind.Drive) {
+			if (string.IsNullOrWhiteSpace(entry.FullPath) || entry.Kind == FileEntryKind.Drive) {
+				continue;
+			}
+			if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archFile, out string archInner)) {
+				archiveDragSource ??= archFile;
+				archiveInnerSelections ??= [];
+				if (archInner.Length > 0) {
+					archiveInnerSelections.Add(archInner);
+				}
+			} else {
 				filePaths.Add(entry.FullPath);
 			}
+		}
+
+		DragDropEffects allowed = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
+		if (!string.IsNullOrEmpty(archiveDragSource) && archiveInnerSelections is { Count: > 0 }) {
+			string? curInner = null;
+			if (ExplorerLocation.TryParseArchiveVirtualPath(CurrentDirectoryPath, out _, out string parsedCurInner)) {
+				curInner = parsedCurInner;
+			}
+			_ = ArchiveFileSystemProvider.Instance.StageEntriesToTempForDragDrop(
+				archiveDragSource,
+				archiveInnerSelections,
+				curInner,
+				out IReadOnlyList<string> staged
+			);
+			filePaths.Clear();
+			filePaths.AddRange(staged);
+			allowed = DragDropEffects.Copy;
 		}
 
 		if (filePaths.Count == 0) {
@@ -1164,7 +1193,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		DragDropEffects finalEffect = DragDrop.DoDragDrop(
 			this,
 			dataObj,
-			DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link
+			allowed
 		);
 		DragOutCompleted?.Invoke(finalEffect);
 	}

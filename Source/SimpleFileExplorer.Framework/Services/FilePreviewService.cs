@@ -182,6 +182,12 @@ public sealed class FilePreviewService : IFilePreviewService {
 			};
 		}
 
+		string ext = entry.Extension ?? Path.GetExtension(entry.Name) ?? string.Empty;
+
+		if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archivePath, out string archiveInner)) {
+			return BuildArchiveEntryPreview(archivePath, archiveInner, ext, in entry, cancellationToken);
+		}
+
 		string normPath = ExplorerLocation.NormalizeLocalPath(entry.FullPath);
 		string extPath = Win32FileSystemNative.ToExtendedLengthPath(normPath);
 		if (!File.Exists(extPath)) {
@@ -192,8 +198,6 @@ public sealed class FilePreviewService : IFilePreviewService {
 				ErrorMessage = "文件已不存在或无法访问",
 			};
 		}
-
-		string ext = entry.Extension ?? Path.GetExtension(entry.Name) ?? string.Empty;
 
 		try {
 			if (PeExtensions.Contains(ext)) {
@@ -217,6 +221,86 @@ public sealed class FilePreviewService : IFilePreviewService {
 				FullPath = normPath,
 				FileName = entry.Name,
 				ErrorMessage = $"无法预览此文件：{ex.Message}",
+			};
+		}
+	}
+
+	private static FilePreviewSnapshot BuildArchiveEntryPreview(
+		string archivePath,
+		string innerPath,
+		string ext,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		string virtualFullPath = entry.FullPath;
+		bool isLargeBinaryKind = ImageExtensions.Contains(ext) || PeExtensions.Contains(ext);
+		int readCap = isLargeBinaryKind ? (int)MaxImageFileBytes : MaxTextPreviewBytes;
+
+		byte[]? bytes = ArchiveFileSystemProvider.Instance.ReadEntryHeadBytes(
+			archivePath,
+			innerPath,
+			readCap,
+			out long uncompressedBytes,
+			out bool truncated,
+			out string? readErr,
+			cancellationToken
+		);
+
+		if (bytes is null) {
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Error,
+				FullPath = virtualFullPath,
+				FileName = entry.Name,
+				ErrorMessage = readErr ?? "无法读取压缩包条目内容",
+			};
+		}
+
+		try {
+			if (PeExtensions.Contains(ext) && !truncated && bytes.Length >= 64) {
+				using MemoryStream peMs = new(bytes, writable: false);
+				FilePreviewSnapshot? peSnap = TryBuildPeAssemblyPreviewFromStream(
+					virtualFullPath,
+					localVersionInfoPath: null,
+					peMs,
+					bytes.Length,
+					in entry,
+					cancellationToken
+				);
+				if (peSnap is not null) {
+					return peSnap;
+				}
+			}
+
+			if (ImageExtensions.Contains(ext)) {
+				if (truncated) {
+					return new FilePreviewSnapshot {
+						Kind = FilePreviewKind.Error,
+						FullPath = virtualFullPath,
+						FileName = entry.Name,
+						ErrorMessage = $"压缩包内图像体积过大 ({FileFormatHelper.FormatSize(uncompressedBytes)})，已跳过内联解码",
+					};
+				}
+				return BuildImagePreviewFromBytes(virtualFullPath, bytes, bytes.Length, in entry, cancellationToken);
+			}
+
+			return BuildTextOrBinaryPreviewFromBuffer(
+				virtualFullPath,
+				ext,
+				bytes,
+				Math.Max(uncompressedBytes, bytes.Length),
+				truncated,
+				in entry,
+				cancellationToken
+			);
+		} catch (OperationCanceledException) {
+			throw;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Error,
+				FullPath = virtualFullPath,
+				FileName = entry.Name,
+				ErrorMessage = $"无法预览压缩包内文件：{ex.Message}",
 			};
 		}
 	}
@@ -296,6 +380,25 @@ public sealed class FilePreviewService : IFilePreviewService {
 			}
 		}
 
+		return BuildImagePreviewFromBytes(normPath, bytes, totalLength, in entry, cancellationToken);
+	}
+
+	private static FilePreviewSnapshot BuildImagePreviewFromBytes(
+		string displayFullPath,
+		byte[] bytes,
+		long totalLength,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		if (bytes.Length == 0) {
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Error,
+				FullPath = displayFullPath,
+				FileName = entry.Name,
+				ErrorMessage = "图像文件为空 (0 字节)",
+			};
+		}
+
 		cancellationToken.ThrowIfCancellationRequested();
 
 		int naturalW;
@@ -327,7 +430,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		string sizeLabel = FileFormatHelper.FormatSize(totalLength);
 		return new FilePreviewSnapshot {
 			Kind = FilePreviewKind.Image,
-			FullPath = normPath,
+			FullPath = displayFullPath,
 			FileName = entry.Name,
 			SubtitleMeta = $"{naturalW} × {naturalH}  ·  {bpp}-bit  ·  {sizeLabel}",
 			ImageData = new ImagePreviewData(
@@ -346,7 +449,18 @@ public sealed class FilePreviewService : IFilePreviewService {
 		in FileEntry entry,
 		CancellationToken cancellationToken
 	) {
-		long fileLength;
+		using FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		return TryBuildPeAssemblyPreviewFromStream(normPath, normPath, fs, fs.Length, in entry, cancellationToken);
+	}
+
+	private static FilePreviewSnapshot? TryBuildPeAssemblyPreviewFromStream(
+		string displayFullPath,
+		string? localVersionInfoPath,
+		Stream peStream,
+		long fileLength,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
 		string archSummary;
 		string subsysSummary;
 		bool isManaged = false;
@@ -355,20 +469,19 @@ public sealed class FilePreviewService : IFilePreviewService {
 		string? metadataVersion = null;
 		List<string> referencedAssemblies = [];
 
-		using (FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
-			fileLength = fs.Length;
+		{
 			if (fileLength < 64) {
 				return null;
 			}
 
-			int b0 = fs.ReadByte();
-			int b1 = fs.ReadByte();
+			int b0 = peStream.ReadByte();
+			int b1 = peStream.ReadByte();
 			if (b0 != 'M' || b1 != 'Z') {
 				return null;
 			}
-			fs.Position = 0;
+			peStream.Position = 0;
 
-			using PEReader peReader = new(fs, PEStreamOptions.LeaveOpen);
+			using PEReader peReader = new(peStream, PEStreamOptions.LeaveOpen);
 			PEHeaders headers = peReader.PEHeaders;
 			Machine machine = headers.CoffHeader.Machine;
 			CorHeader? corHeader = headers.CorHeader;
@@ -418,16 +531,18 @@ public sealed class FilePreviewService : IFilePreviewService {
 			props.Add(new PreviewKeyValueItem("CLR 元数据", metadataVersion));
 		}
 
-		try {
-			FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(normPath);
-			AddIfNonEmpty(props, "产品名称", fvi.ProductName);
-			AddIfNonEmpty(props, "文件说明", fvi.FileDescription);
-			AddIfNonEmpty(props, "文件版本", fvi.FileVersion);
-			AddIfNonEmpty(props, "产品版本", fvi.ProductVersion);
-			AddIfNonEmpty(props, "公司 / 作者", fvi.CompanyName);
-			AddIfNonEmpty(props, "版权信息", fvi.LegalCopyright);
-		} catch (Exception ex) {
-			Debug.WriteLine(ex);
+		if (!string.IsNullOrEmpty(localVersionInfoPath)) {
+			try {
+				FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(localVersionInfoPath);
+				AddIfNonEmpty(props, "产品名称", fvi.ProductName);
+				AddIfNonEmpty(props, "文件说明", fvi.FileDescription);
+				AddIfNonEmpty(props, "文件版本", fvi.FileVersion);
+				AddIfNonEmpty(props, "产品版本", fvi.ProductVersion);
+				AddIfNonEmpty(props, "公司 / 作者", fvi.CompanyName);
+				AddIfNonEmpty(props, "版权信息", fvi.LegalCopyright);
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
 		}
 
 		props.Add(new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(fileLength)));
@@ -441,7 +556,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 		return new FilePreviewSnapshot {
 			Kind = FilePreviewKind.PeAssembly,
-			FullPath = normPath,
+			FullPath = displayFullPath,
 			FileName = entry.Name,
 			SubtitleMeta = shortMeta,
 			PeData = new PeAssemblyPreviewData(
@@ -600,6 +715,31 @@ public sealed class FilePreviewService : IFilePreviewService {
 			if (offset < buffer.Length) {
 				Array.Resize(ref buffer, offset);
 			}
+		}
+
+		return BuildTextOrBinaryPreviewFromBuffer(normPath, ext, buffer, totalFileBytes, truncatedByBytes, in entry, cancellationToken);
+	}
+
+	private static FilePreviewSnapshot BuildTextOrBinaryPreviewFromBuffer(
+		string normPath,
+		string ext,
+		byte[] buffer,
+		long totalFileBytes,
+		bool truncatedByBytes,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		if (buffer.Length == 0) {
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.PlainText,
+				FullPath = normPath,
+				FileName = entry.Name,
+				EncodingLabel = "UTF-8",
+				LineEndingLabel = "空文件",
+				SubtitleMeta = "0 字节空文件",
+				LineNumbersGutter = "1",
+				RawTextContent = string.Empty,
+			};
 		}
 
 		cancellationToken.ThrowIfCancellationRequested();

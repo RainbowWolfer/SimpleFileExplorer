@@ -248,6 +248,31 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		int natH = 0;
 		BitmapSource? decoded = null;
 
+		if (ExplorerLocation.TryParseArchiveVirtualPath(req.FullPath, out string archFile, out string archInner)) {
+			if (IsRasterImageExtension(req.Extension) && req.SizeBytes <= MaxMemoryBufferedImageBytes) {
+				byte[]? archBytes = ArchiveFileSystemProvider.Instance.ReadEntryHeadBytes(
+					archFile,
+					archInner,
+					(int)MaxMemoryBufferedImageBytes,
+					out _,
+					out bool archTruncated,
+					out _
+				);
+				if (archBytes is not null && !archTruncated && archBytes.Length > 0) {
+					try {
+						using MemoryStream archMs = new(archBytes, writable: false);
+						decoded = DecodeBitmapFromStream(archMs, req.DecodeBucketPx, ref natW, ref natH);
+					} catch (Exception ex) {
+						Debug.WriteLine(ex);
+					}
+				}
+			}
+
+			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH);
+			EnqueueUiNotification(req.FullPath);
+			return;
+		}
+
 		if (IsRasterImageExtension(req.Extension)) {
 			_ = TryReadImageDimensionsFast(req.FullPath, req.Extension, out natW, out natH);
 			decoded = TryDecodeWicThumbnailZeroLock(req.FullPath, req.SizeBytes, req.DecodeBucketPx, ref natW, ref natH);

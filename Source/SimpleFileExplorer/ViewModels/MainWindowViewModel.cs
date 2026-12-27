@@ -1277,9 +1277,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (parsed.Kind == LocationKind.LocalPath) {
-			// 若用户输入/粘贴的是具体文件路径，自动打开其所在目录并直接定位选中该文件
 			string extPath = @"\\?\" + parsed.Path;
 			if (File.Exists(extPath) && !Directory.Exists(extPath)) {
+				// 若用户输入的是受支持压缩包文件路径，直接以内联压缩包 VFS 进入
+				if (ArchiveFileSystemProvider.IsSupportedArchiveFile(parsed.Path)) {
+					_ = NavigateActiveTabAsync(
+						ExplorerLocation.CreateArchive(parsed.Path),
+						recordHistory: true,
+						selectChildFullPath: null,
+						syncTree: true
+					);
+					return;
+				}
+
 				string? parentDir = Path.GetDirectoryName(parsed.Path);
 				if (!string.IsNullOrEmpty(parentDir)) {
 					_ = NavigateActiveTabAsync(
@@ -1306,14 +1316,155 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archFile, out string innerFile)) {
+			_ = OpenArchiveEntryExternallyOrNestedAsync(archFile, innerFile, entry.Name);
+			return;
+		}
+
+		if (ArchiveFileSystemProvider.IsSupportedArchiveFile(entry.FullPath)) {
+			_ = NavigateActiveTabAsync(
+				ExplorerLocation.CreateArchive(entry.FullPath),
+				recordHistory: true,
+				selectChildFullPath: null,
+				syncTree: true
+			);
+			return;
+		}
+
+		OpenLocalFileExternally(entry.FullPath, entry.Name);
+	}
+
+	public void OpenLocalFileExternally(string fullPath, string? displayName = null) {
 		try {
-			ProcessStartInfo psi = new(entry.FullPath) {
+			ProcessStartInfo psi = new(fullPath) {
 				UseShellExecute = true,
 			};
 			_ = Process.Start(psi);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			MessageBoxService.ShowError($"无法打开文件：{entry.Name}\n{ex.Message}");
+			MessageBoxService.ShowError($"无法打开文件：{displayName ?? Path.GetFileName(fullPath)}\n{ex.Message}");
+		}
+	}
+
+	private async Task OpenArchiveEntryExternallyOrNestedAsync(string archivePath, string innerPath, string entryName) {
+		StatusMetricsText = $"正在从压缩包提取“{entryName}”...";
+		string? stagedPath = await ArchiveFileSystemProvider.Instance.ExtractSingleFileForExternalOpenAsync(archivePath, innerPath);
+		if (string.IsNullOrEmpty(stagedPath)) {
+			StatusMetricsText = $"无法从压缩包提取“{entryName}”";
+			return;
+		}
+
+		if (ArchiveFileSystemProvider.IsSupportedArchiveFile(stagedPath)) {
+			await NavigateActiveTabAsync(ExplorerLocation.CreateArchive(stagedPath), recordHistory: true, syncTree: false);
+			return;
+		}
+
+		StatusMetricsText = $"已在外部关联程序中打开临时副本：{entryName}";
+		OpenLocalFileExternally(stagedPath, entryName);
+	}
+
+	public async Task ExtractArchiveToSiblingAsync(string archiveLocalPath, bool intoNamedSubfolder) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		string? hostDir = Path.GetDirectoryName(normArchive);
+		if (string.IsNullOrEmpty(hostDir)) {
+			return;
+		}
+
+		string targetDir = intoNamedSubfolder
+			? Path.Combine(hostDir, ArchiveFileSystemProvider.StripArchiveExtension(Path.GetFileName(normArchive)))
+			: hostDir;
+
+		StatusMetricsText = $"正在解压“{Path.GetFileName(normArchive)}”到 {targetDir} ...";
+		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+			normArchive,
+			selectedInnerPaths: null,
+			destinationDirectory: targetDir,
+			baseInnerFolderToStrip: null
+		);
+
+		if (!res.IsSuccess) {
+			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
+				MessageBoxService.ShowError(res.ErrorMessage);
+			}
+			return;
+		}
+
+		string refreshDir = intoNamedSubfolder ? hostDir : targetDir;
+		IReadOnlyList<string> toSelect = intoNamedSubfolder ? [targetDir] : res.CreatedTopLevelPaths;
+		await RefreshAffectedDirectoriesAsync(
+			[refreshDir, targetDir],
+			preferredSelectionPaths: toSelect,
+			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+		);
+	}
+
+	public async Task ExtractSelectedArchiveEntriesAsync(string? explicitDestinationDirectory = null) {
+		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+			return;
+		}
+
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<string> inners = [];
+		foreach (FileEntry item in selected) {
+			if (ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out string inner) && inner.Length > 0) {
+				inners.Add(inner);
+			}
+		}
+
+		string archivePath = activeTab.CurrentLocation.Path;
+		string? defaultDir = Path.GetDirectoryName(archivePath);
+		string? targetDir = explicitDestinationDirectory;
+
+		if (string.IsNullOrWhiteSpace(targetDir)) {
+			Microsoft.Win32.OpenFolderDialog dlg = new() {
+				Title = inners.Count > 0 ? $"选择解压 {inners.Count} 个所选项目的目标文件夹" : "选择解压全部内容的目标文件夹",
+				InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
+			};
+			if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FolderName)) {
+				return;
+			}
+			targetDir = dlg.FolderName;
+		}
+
+		string baseStrip = inners.Count > 0 ? activeTab.CurrentLocation.Query : string.Empty;
+		StatusMetricsText = $"正在从压缩包解压到 {targetDir} ...";
+		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+			archivePath,
+			selectedInnerPaths: inners.Count > 0 ? inners : null,
+			destinationDirectory: targetDir,
+			baseInnerFolderToStrip: baseStrip
+		);
+
+		if (!res.IsSuccess) {
+			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
+				MessageBoxService.ShowError(res.ErrorMessage);
+			}
+			return;
+		}
+
+		await RefreshAffectedDirectoriesAsync(
+			[targetDir],
+			preferredSelectionPaths: res.CreatedTopLevelPaths,
+			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+		);
+	}
+
+	public void ExitCurrentArchiveToHostDirectory() {
+		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+			return;
+		}
+		string archivePath = activeTab.CurrentLocation.Path;
+		string? hostDir = Path.GetDirectoryName(archivePath);
+		if (!string.IsNullOrEmpty(hostDir)) {
+			_ = NavigateTabAsync(
+				activeTab,
+				ExplorerLocation.FromLocalPath(hostDir),
+				recordHistory: true,
+				selectChildFullPath: archivePath,
+				syncTree: true
+			);
 		}
 	}
 
@@ -2392,6 +2543,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void CopySelectionToClipboard() {
+		if (activeTab is not null && activeTab.CurrentLocation.IsArchiveLocation) {
+			List<FileEntry> archSelected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+			List<string> inners = [];
+			foreach (FileEntry item in archSelected) {
+				if (ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out string inner) && inner.Length > 0) {
+					inners.Add(inner);
+				}
+			}
+			if (inners.Count > 0 && ExplorerClipboardService.Instance.SetArchiveEntriesClipboard(
+				activeTab.CurrentLocation.Path,
+				activeTab.CurrentLocation.Query,
+				inners
+			)) {
+				StatusMetricsText = $"已复制压缩包内 {inners.Count} 个项目（切至任意本地目录按 Ctrl+V 即可解压）";
+			}
+			return;
+		}
+
 		List<FileEntry> selected = GetSelectedOperableEntries();
 		if (selected.Count == 0) {
 			return;
@@ -2453,6 +2622,36 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public async Task PasteOrSmartJumpFromClipboardAsync() {
 		ClipboardInspectionResult payload = ExplorerClipboardService.Instance.InspectClipboard();
+
+		if (payload.Kind == ClipboardPayloadKind.ArchiveEntries && payload.ArchivePayload is not null) {
+			if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
+				StatusMetricsText = "当前虚拟视图不支持解压粘贴";
+				return;
+			}
+
+			ArchiveClipboardPayload arch = payload.ArchivePayload;
+			StatusMetricsText = $"正在从“{Path.GetFileName(arch.ArchiveLocalPath)}”解压 {arch.SelectedInnerPaths.Count} 个所选项目...";
+			ArchiveExtractResult extractRes = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+				arch.ArchiveLocalPath,
+				arch.SelectedInnerPaths,
+				CurrentLocalDirectoryPath,
+				baseInnerFolderToStrip: arch.BaseInnerFolder
+			);
+			if (!extractRes.IsSuccess) {
+				StatusMetricsText = extractRes.ErrorMessage ?? "解压粘贴失败";
+				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(extractRes.ErrorMessage)) {
+					MessageBoxService.ShowError(extractRes.ErrorMessage);
+				}
+				return;
+			}
+
+			await RefreshAffectedDirectoriesAsync(
+				[CurrentLocalDirectoryPath],
+				preferredSelectionPaths: extractRes.CreatedTopLevelPaths,
+				statusMetricsOverride: $"已从压缩包解压 {extractRes.ExtractedFileCount:N0} 个文件"
+			);
+			return;
+		}
 
 		if (payload.Kind == ClipboardPayloadKind.NavigableTextPath && !string.IsNullOrEmpty(payload.NavigableTextPath)) {
 			SubmitAddressInput(payload.NavigableTextPath);
@@ -3269,8 +3468,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (tab.CurrentLocation.Kind != LocationKind.LocalPath || string.IsNullOrEmpty(tab.CurrentLocation.Path)) {
-			StatusMetricsText = "请先进入具体磁盘或文件夹后再执行递归搜索";
+		if (!tab.CurrentLocation.IsArchiveLocation
+			&& (tab.CurrentLocation.Kind != LocationKind.LocalPath || string.IsNullOrEmpty(tab.CurrentLocation.Path))) {
+			StatusMetricsText = "请先进入具体磁盘、文件夹或压缩包后再执行递归搜索";
 			return;
 		}
 
@@ -3278,7 +3478,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		directoryWatcher.StopWatching();
 
 		(long searchVer, CancellationToken searchToken) = tab.BeginNewSearchScope();
-		string rootDir = tab.CurrentLocation.Path;
+		string rootDir = tab.CurrentLocation.IsArchiveLocation ? tab.CurrentLocation.AddressText : tab.CurrentLocation.Path;
 		FileQueryMatcher matcher = new(trimmed);
 
 		tab.IsRecursiveSearchMode = true;
@@ -3296,6 +3496,51 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (ReferenceEquals(tab, activeTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree: false);
+		}
+
+		// M14 压缩包内内存目录树毫秒秒搜
+		if (tab.CurrentLocation.IsArchiveLocation) {
+			Stopwatch archSw = Stopwatch.StartNew();
+			ExplorerLocation archScope = tab.CurrentLocation;
+			(bool ok, FileEntry[] archHits, bool archCap) = await Task.Run(() => {
+				bool handled = ArchiveFileSystemProvider.Instance.TrySearchSubtree(
+					archScope,
+					matcher,
+					maxResults: 50000,
+					searchToken,
+					out FileEntry[] found,
+					out bool cap,
+					out _
+				);
+				return (handled, found, cap);
+			}, searchToken);
+
+			if (isDisposed || searchVer != tab.CurrentSearchVersion || !tab.IsShowingSearchResults) {
+				return;
+			}
+
+			tab.IsSearchRunning = false;
+			if (ok && archHits.Length > 1) {
+				Array.Sort(archHits, CreateEntryComparer(tab.SortOptions));
+			}
+
+			tab.SearchBuffer.Clear();
+			tab.SearchBuffer.AddRange(archHits);
+			tab.Entries = archHits;
+			tab.SelectionModel.Reset(archHits.Length, initialSelectedIndex: archHits.Length > 0 ? 0 : -1);
+			tab.EmptyMessage = $"在压缩包“{archScope.DisplayName}”中未找到匹配“{trimmed}”的项目";
+			tab.FilterOrSearchStatusBadge = archCap
+				? $"包内搜索: 前 {archHits.Length:N0} 项 (已达上限 · {archSw.Elapsed.TotalMilliseconds:F1} ms)"
+				: $"包内搜索: {archHits.Length:N0} 项 ({archSw.Elapsed.TotalMilliseconds:F1} ms)";
+
+			if (ReferenceEquals(tab, activeTab)) {
+				IsSearchRunning = false;
+				EmptyMessage = tab.EmptyMessage;
+				CurrentEntries = archHits;
+				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
+				UpdateSelectionSummary();
+			}
+			return;
 		}
 
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
@@ -3783,6 +4028,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archFile, out string innerPath)) {
+			int slash = innerPath.LastIndexOf('/');
+			string parentInner = slash > 0 ? innerPath[..slash] : string.Empty;
+			ExplorerLocation archFolderLoc = ExplorerLocation.CreateArchive(archFile, parentInner);
+			if (inNewTab) {
+				_ = OpenNewTab(archFolderLoc, activate: true, selectChildFullPath: entry.FullPath);
+			} else if (activeTab is not null) {
+				_ = NavigateTabAsync(activeTab, archFolderLoc, recordHistory: true, selectChildFullPath: entry.FullPath, syncTree: false);
+			}
+			return;
+		}
+
 		string? parentDir = Path.GetDirectoryName(entry.FullPath);
 		if (string.IsNullOrEmpty(parentDir)) {
 			return;
@@ -3960,7 +4217,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerLocation previous = activeTab.CurrentLocation;
 		ExplorerLocation? parent = previous.GetParent();
 		if (parent is not null) {
-			string? childPathToFocus = previous.Kind == LocationKind.LocalPath ? previous.Path : null;
+			string? childPathToFocus = previous.Kind == LocationKind.LocalPath
+				? previous.Path
+				: (previous.IsArchiveLocation
+					? (string.IsNullOrEmpty(previous.Query) ? previous.Path : previous.AddressText)
+					: null);
 			_ = NavigateTabAsync(activeTab, parent.Value, recordHistory: true, selectChildFullPath: childPathToFocus, syncTree: true);
 		}
 	}

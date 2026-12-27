@@ -39,6 +39,7 @@ public sealed class FileSystemService : IFileSystemService {
 
 	private FileSystemService() {
 		RegisterProvider(LocalFileSystemProvider.Instance);
+		RegisterProvider(ArchiveFileSystemProvider.Instance);
 	}
 
 	public void RegisterProvider(IFileSystemProvider provider) {

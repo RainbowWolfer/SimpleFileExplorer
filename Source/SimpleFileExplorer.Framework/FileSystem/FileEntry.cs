@@ -66,7 +66,12 @@ public readonly record struct FileEntry(
 			? Math.Clamp((double)(SizeBytes - DriveFreeBytes) / SizeBytes, 0.0, 1.0)
 			: 0.0;
 
-	public ExplorerLocation ToLocation() => ExplorerLocation.FromLocalPath(FullPath);
+	public ExplorerLocation ToLocation() {
+		if (ExplorerLocation.TryParseArchiveVirtualPath(FullPath, out string archiveFile, out string archiveInner)) {
+			return ExplorerLocation.CreateArchive(archiveFile, archiveInner);
+		}
+		return ExplorerLocation.FromLocalPath(FullPath);
+	}
 
 	public static string ExtractNormalizedExtension(string fileName) {
 		if (string.IsNullOrEmpty(fileName)) {

@@ -1,0 +1,1109 @@
+using SharpCompress.Archives;
+using SharpCompress.Common;
+using SharpCompress.Readers;
+using SimpleFileExplorer.Framework.Services;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Formats.Tar;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SimpleFileExplorer.Framework.FileSystem;
+
+/// <summary>
+/// 压缩包免解压内联直读虚拟文件系统提供者（M14 · <c>archive://</c>）：
+/// 1. 双引擎混合读取：<c>.zip / .nupkg</c> 走 .NET 10 原生 <see cref="ZipArchive"/> 仅读末尾中央目录（毫秒级，零解压开销）；
+///    <c>.tar / .tar.gz / .tgz</c> 走原生 <see cref="TarReader"/>；<c>.7z / .rar / .tar.bz2 / .tbz2 / .tar.xz / .txz / .tar.zst / .tzst</c> 走纯托管 SharpCompress；
+/// 2. 自动兼容 UTF-8 与本地 OEM/ANSI 代码页（如 GB18030/CP936），消除历史中文压缩包文件名乱码；
+/// 3. 内存 LRU 目录树缓存 + 自底向上自动汇总包内各子目录真实解压大小与文件数；
+/// 4. 支持右侧预览栏零落盘内存流直读、毫秒级包内递归搜索，以及带 Zip-Slip 路径逃逸防护的按需流式解压与临时打开。
+/// </summary>
+public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
+	private const int MaxCachedCatalogs = 16;
+
+	public static ArchiveFileSystemProvider Instance { get; } = new();
+
+	private static readonly Encoding LegacyFallbackEncoding;
+	private readonly object cacheGate = new();
+	private readonly List<CachedCatalogSlot> catalogCache = new(MaxCachedCatalogs);
+	private readonly object tempStagingGate = new();
+	private readonly HashSet<string> stagedTempDirectories = new(StringComparer.OrdinalIgnoreCase);
+
+	static ArchiveFileSystemProvider() {
+		Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+		Encoding resolved;
+		try {
+			int ansiCp = CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
+			resolved = ansiCp > 0 ? Encoding.GetEncoding(ansiCp) : Encoding.GetEncoding(936);
+		} catch {
+			resolved = Encoding.UTF8;
+		}
+		LegacyFallbackEncoding = resolved;
+	}
+
+	private ArchiveFileSystemProvider() {
+	}
+
+	public string Scheme => ExplorerLocation.SchemeArchive;
+
+	public bool CanHandle(ExplorerLocation location) => location.IsArchiveLocation;
+
+	public static bool IsSupportedArchiveFile(string? filePathOrName) {
+		if (string.IsNullOrWhiteSpace(filePathOrName)) {
+			return false;
+		}
+
+		ReadOnlySpan<char> span = filePathOrName.AsSpan().Trim();
+		return span.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".rar", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tbz2", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tar.bz2", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".txz", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tzst", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".tar.zst", StringComparison.OrdinalIgnoreCase)
+			|| span.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase);
+	}
+
+	public static string StripArchiveExtension(string archiveFileName) {
+		if (string.IsNullOrWhiteSpace(archiveFileName)) {
+			return "Extracted";
+		}
+
+		string[] compoundSuffixes = [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst"];
+		foreach (string compound in compoundSuffixes) {
+			if (archiveFileName.EndsWith(compound, StringComparison.OrdinalIgnoreCase) && archiveFileName.Length > compound.Length) {
+				return archiveFileName[..^compound.Length];
+			}
+		}
+
+		string stem = Path.GetFileNameWithoutExtension(archiveFileName);
+		return string.IsNullOrWhiteSpace(stem) ? archiveFileName : stem;
+	}
+
+	public Task<DirectoryLoadResult> LoadDirectoryAsync(
+		ExplorerLocation location,
+		DirectoryLoadOptions options,
+		CancellationToken cancellationToken = default
+	) {
+		return Task.Run(() => LoadDirectoryCore(location, options, cancellationToken), cancellationToken);
+	}
+
+	public Task<IReadOnlyList<FileEntry>> LoadChildDirectoriesAsync(
+		ExplorerLocation location,
+		bool includeHidden = false,
+		bool includeProtectedSystem = false,
+		int timeoutMilliseconds = 4000,
+		CancellationToken cancellationToken = default
+	) {
+		_ = includeHidden;
+		_ = includeProtectedSystem;
+		_ = timeoutMilliseconds;
+		return Task.Run<IReadOnlyList<FileEntry>>(() => {
+			if (!TryGetOrBuildCatalog(location.Path, cancellationToken, out ArchiveCatalog? catalog, out _, out _) || catalog is null) {
+				return [];
+			}
+
+			string normDir = ExplorerLocation.NormalizeArchiveInnerPath(location.Query);
+			if (!catalog.Directories.TryGetValue(normDir, out ArchiveDirNode? dirNode)) {
+				return [];
+			}
+
+			List<FileEntry> subDirs = new(dirNode.ChildDirectories.Count);
+			foreach (ArchiveDirNode childDir in dirNode.ChildDirectories) {
+				subDirs.Add(childDir.ToFileEntry(location.Path));
+			}
+
+			FileEntryComparer dirComparer = new(FileSortOptions.Default);
+			subDirs.Sort(dirComparer);
+			return subDirs;
+		}, cancellationToken);
+	}
+
+	private DirectoryLoadResult LoadDirectoryCore(
+		ExplorerLocation location,
+		DirectoryLoadOptions options,
+		CancellationToken cancellationToken
+	) {
+		Stopwatch sw = Stopwatch.StartNew();
+		if (!TryGetOrBuildCatalog(location.Path, cancellationToken, out ArchiveCatalog? catalog, out DirectoryLoadStatus errStatus, out string? errMsg)
+			|| catalog is null) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = errStatus,
+				ErrorMessage = errMsg,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
+
+		string normInner = ExplorerLocation.NormalizeArchiveInnerPath(location.Query);
+		if (!catalog.Directories.TryGetValue(normInner, out ArchiveDirNode? dirNode)) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.NotFound,
+				ErrorMessage = $"压缩包内不存在目录：{normInner}",
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
+
+		List<FileEntry> items = new(dirNode.ChildDirectories.Count + dirNode.ChildFiles.Count);
+		Dictionary<string, FolderSizeMetrics> dirMetricsBatch = new(dirNode.ChildDirectories.Count + 1, StringComparer.OrdinalIgnoreCase);
+
+		string selfVirtualKey = ExplorerLocation.FormatArchiveVirtualPath(location.Path, normInner);
+		dirMetricsBatch[selfVirtualKey] = new FolderSizeMetrics(
+			TotalBytes: dirNode.RecursiveBytes,
+			FileCount: dirNode.RecursiveFileCount,
+			SubdirectoryCount: dirNode.RecursiveDirCount,
+			ComputedUtcTicks: DateTime.UtcNow.Ticks
+		);
+
+		foreach (ArchiveDirNode childDir in dirNode.ChildDirectories) {
+			FileEntry entry = childDir.ToFileEntry(location.Path);
+			items.Add(entry);
+			dirMetricsBatch[entry.FullPath] = new FolderSizeMetrics(
+				TotalBytes: childDir.RecursiveBytes,
+				FileCount: childDir.RecursiveFileCount,
+				SubdirectoryCount: childDir.RecursiveDirCount,
+				ComputedUtcTicks: DateTime.UtcNow.Ticks
+			);
+		}
+
+		long directFileBytes = 0;
+		foreach (ArchiveFileNode childFile in dirNode.ChildFiles) {
+			items.Add(childFile.ToFileEntry(location.Path));
+			directFileBytes += Math.Max(0L, childFile.UncompressedSize);
+		}
+
+		if (dirMetricsBatch.Count > 0) {
+			FolderSizeService.Instance.InjectIndexedMetricsBatch(dirMetricsBatch);
+		}
+
+		FileEntry[] arr = items.ToArray();
+		if (arr.Length > 1) {
+			FileEntryComparer comparer = new(
+				options.Sort,
+				static e => FileIconService.Instance.GetTypeDescription(in e),
+				static e => e.SizeBytes
+			);
+			Array.Sort(arr, comparer);
+		}
+
+		return new DirectoryLoadResult {
+			Location = location,
+			Status = DirectoryLoadStatus.Success,
+			Entries = arr,
+			DirectoryCount = dirNode.ChildDirectories.Count,
+			FileCount = dirNode.ChildFiles.Count,
+			TotalFileBytes = directFileBytes,
+			ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+		};
+	}
+
+	public bool TrySearchSubtree(
+		ExplorerLocation rootLocation,
+		FileQueryMatcher matcher,
+		int maxResults,
+		CancellationToken cancellationToken,
+		out FileEntry[] matches,
+		out bool reachedCap,
+		out int scannedDirectoryCount
+	) {
+		matches = [];
+		reachedCap = false;
+		scannedDirectoryCount = 0;
+
+		if (!rootLocation.IsArchiveLocation || matcher.IsEmpty) {
+			return false;
+		}
+
+		if (!TryGetOrBuildCatalog(rootLocation.Path, cancellationToken, out ArchiveCatalog? catalog, out _, out _) || catalog is null) {
+			return false;
+		}
+
+		string scopePrefix = ExplorerLocation.NormalizeArchiveInnerPath(rootLocation.Query);
+		string childPrefix = scopePrefix.Length == 0 ? string.Empty : (scopePrefix + "/");
+		int cap = Math.Clamp(maxResults, 1, 50_000);
+		List<FileEntry> hits = new(Math.Min(cap, 256));
+
+		foreach (KeyValuePair<string, ArchiveDirNode> kv in catalog.Directories) {
+			cancellationToken.ThrowIfCancellationRequested();
+			string dirPath = kv.Key;
+			if (scopePrefix.Length > 0
+				&& !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)
+				&& !dirPath.StartsWith(childPrefix, StringComparison.OrdinalIgnoreCase)) {
+				continue;
+			}
+
+			scannedDirectoryCount++;
+			ArchiveDirNode dir = kv.Value;
+
+			if (dirPath.Length > 0 && !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)) {
+				if (matcher.IsMatch(dir.Name.AsSpan())) {
+					hits.Add(dir.ToFileEntry(rootLocation.Path));
+					if (hits.Count >= cap) {
+						reachedCap = true;
+						break;
+					}
+				}
+			}
+
+			foreach (ArchiveFileNode file in dir.ChildFiles) {
+				if (matcher.IsMatch(file.Name.AsSpan())) {
+					hits.Add(file.ToFileEntry(rootLocation.Path));
+					if (hits.Count >= cap) {
+						reachedCap = true;
+						break;
+					}
+				}
+			}
+
+			if (reachedCap) {
+				break;
+			}
+		}
+
+		matches = hits.ToArray();
+		return true;
+	}
+
+	public byte[]? ReadEntryHeadBytes(
+		string archiveLocalPath,
+		string innerRelativePath,
+		int maxBytesToRead,
+		out long totalUncompressedBytes,
+		out bool isTruncated,
+		out string? errorMessage,
+		CancellationToken cancellationToken = default
+	) {
+		totalUncompressedBytes = 0;
+		isTruncated = false;
+		errorMessage = null;
+
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		string normInner = ExplorerLocation.NormalizeArchiveInnerPath(innerRelativePath);
+		if (normArchive.Length == 0 || normInner.Length == 0) {
+			errorMessage = "无效的压缩包条目路径";
+			return null;
+		}
+
+		string extArchive = Win32FileSystemNative.ToExtendedLengthPath(normArchive);
+		if (!File.Exists(extArchive)) {
+			errorMessage = "压缩包文件不存在或已被移动";
+			return null;
+		}
+
+		try {
+			ArchiveEngineKind engine = DetectEngineKind(normArchive);
+			using FileStream fs = new(extArchive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+			if (engine == ArchiveEngineKind.NativeZip) {
+				using ZipArchive zip = new(fs, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: LegacyFallbackEncoding);
+				foreach (ZipArchiveEntry ze in zip.Entries) {
+					cancellationToken.ThrowIfCancellationRequested();
+					string zeInner = ExplorerLocation.NormalizeArchiveInnerPath(ze.FullName);
+					if (string.Equals(zeInner, normInner, StringComparison.OrdinalIgnoreCase)) {
+						totalUncompressedBytes = ze.Length;
+						using Stream es = ze.Open();
+						return ReadBoundedStream(es, maxBytesToRead, ze.Length, out isTruncated, cancellationToken);
+					}
+				}
+				errorMessage = "压缩包中未找到目标条目";
+				return null;
+			}
+
+			if (engine == ArchiveEngineKind.NativeTar) {
+				using Stream tarInput = OpenTarDecompressionStream(fs, normArchive);
+				using TarReader tr = new(tarInput, leaveOpen: false);
+				TarEntry? te;
+				while ((te = tr.GetNextEntry(copyData: false)) is not null) {
+					cancellationToken.ThrowIfCancellationRequested();
+					string teInner = ExplorerLocation.NormalizeArchiveInnerPath(te.Name);
+					if (string.Equals(teInner, normInner, StringComparison.OrdinalIgnoreCase)) {
+						totalUncompressedBytes = te.Length;
+						if (te.DataStream is null) {
+							return [];
+						}
+						return ReadBoundedStream(te.DataStream, maxBytesToRead, te.Length, out isTruncated, cancellationToken);
+					}
+				}
+				errorMessage = "归档包中未找到目标条目";
+				return null;
+			}
+
+			ReaderOptions readerOpts = CreateSharpCompressReaderOptions();
+			if (engine == ArchiveEngineKind.SharpCompressArchive) {
+				using IArchive archive = ArchiveFactory.OpenArchive(fs, readerOpts);
+				foreach (IArchiveEntry ae in archive.Entries) {
+					cancellationToken.ThrowIfCancellationRequested();
+					if (ae.IsDirectory) {
+						continue;
+					}
+					string aeInner = ExplorerLocation.NormalizeArchiveInnerPath(ae.Key);
+					if (string.Equals(aeInner, normInner, StringComparison.OrdinalIgnoreCase)) {
+						if (ae.IsEncrypted) {
+							errorMessage = "此条目受密码加密保护，无法直接内联预览";
+							return null;
+						}
+						totalUncompressedBytes = ae.Size;
+						using Stream es = ae.OpenEntryStream();
+						return ReadBoundedStream(es, maxBytesToRead, ae.Size, out isTruncated, cancellationToken);
+					}
+				}
+			} else {
+				using IReader reader = ReaderFactory.OpenReader(fs, readerOpts);
+				while (reader.MoveToNextEntry()) {
+					cancellationToken.ThrowIfCancellationRequested();
+					if (reader.Entry.IsDirectory) {
+						continue;
+					}
+					string reInner = ExplorerLocation.NormalizeArchiveInnerPath(reader.Entry.Key);
+					if (string.Equals(reInner, normInner, StringComparison.OrdinalIgnoreCase)) {
+						if (reader.Entry.IsEncrypted) {
+							errorMessage = "此条目受密码加密保护，无法直接内联预览";
+							return null;
+						}
+						totalUncompressedBytes = reader.Entry.Size;
+						using EntryStream es = reader.OpenEntryStream();
+						return ReadBoundedStream(es, maxBytesToRead, reader.Entry.Size, out isTruncated, cancellationToken);
+					}
+				}
+			}
+
+			errorMessage = "压缩包中未找到目标条目";
+			return null;
+		} catch (OperationCanceledException) {
+			throw;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			errorMessage = $"读取压缩包条目失败：{ex.Message}";
+			return null;
+		}
+	}
+
+	public Task<ArchiveExtractResult> ExtractItemsToDirectoryAsync(
+		string archiveLocalPath,
+		IReadOnlyList<string>? selectedInnerPaths,
+		string destinationDirectory,
+		string? baseInnerFolderToStrip = null,
+		CancellationToken cancellationToken = default
+	) {
+		return Task.Run(
+			() => ExtractItemsToDirectoryCore(archiveLocalPath, selectedInnerPaths, destinationDirectory, baseInnerFolderToStrip, cancellationToken),
+			cancellationToken
+		);
+	}
+
+	public async Task<string?> ExtractSingleFileForExternalOpenAsync(
+		string archiveLocalPath,
+		string innerRelativePath,
+		CancellationToken cancellationToken = default
+	) {
+		string normInner = ExplorerLocation.NormalizeArchiveInnerPath(innerRelativePath);
+		if (normInner.Length == 0) {
+			return null;
+		}
+
+		string sessionRoot = Path.Combine(
+			Path.GetTempPath(),
+			"SimpleFileExplorer",
+			"ArchiveOpen",
+			$"P{Environment.ProcessId}_{Guid.NewGuid().ToString("N")[..8]}"
+		);
+		RegisterTempDirectory(sessionRoot);
+		_ = Directory.CreateDirectory(sessionRoot);
+
+		string? parentInner = null;
+		int lastSlash = normInner.LastIndexOf('/');
+		if (lastSlash > 0) {
+			parentInner = normInner[..lastSlash];
+		}
+
+		ArchiveExtractResult res = await ExtractItemsToDirectoryAsync(
+			archiveLocalPath,
+			[normInner],
+			sessionRoot,
+			baseInnerFolderToStrip: parentInner,
+			cancellationToken: cancellationToken
+		).ConfigureAwait(false);
+
+		if (!res.IsSuccess || res.CreatedTopLevelPaths.Count == 0) {
+			return null;
+		}
+		return res.CreatedTopLevelPaths[0];
+	}
+
+	public string? StageEntriesToTempForDragDrop(
+		string archiveLocalPath,
+		IReadOnlyList<string> selectedInnerPaths,
+		string? currentInnerFolder,
+		out IReadOnlyList<string> stagedFilePaths
+	) {
+		stagedFilePaths = [];
+		if (selectedInnerPaths is null || selectedInnerPaths.Count == 0) {
+			return null;
+		}
+
+		string stageDir = Path.Combine(
+			Path.GetTempPath(),
+			"SimpleFileExplorer",
+			"DragOut",
+			$"P{Environment.ProcessId}_{Guid.NewGuid().ToString("N")[..8]}"
+		);
+		RegisterTempDirectory(stageDir);
+		_ = Directory.CreateDirectory(stageDir);
+
+		ArchiveExtractResult res = ExtractItemsToDirectoryCore(
+			archiveLocalPath,
+			selectedInnerPaths,
+			stageDir,
+			baseInnerFolderToStrip: currentInnerFolder,
+			cancellationToken: CancellationToken.None
+		);
+
+		if (!res.IsSuccess || res.CreatedTopLevelPaths.Count == 0) {
+			return null;
+		}
+
+		stagedFilePaths = res.CreatedTopLevelPaths;
+		return stageDir;
+	}
+
+	public void CleanupStagedTempDirectories() {
+		List<string> snapshot;
+		lock (tempStagingGate) {
+			snapshot = [.. stagedTempDirectories];
+			stagedTempDirectories.Clear();
+		}
+
+		foreach (string dir in snapshot) {
+			try {
+				if (Directory.Exists(dir)) {
+					Directory.Delete(dir, recursive: true);
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+	}
+
+	private void RegisterTempDirectory(string dir) {
+		lock (tempStagingGate) {
+			_ = stagedTempDirectories.Add(dir);
+		}
+	}
+
+	private static ArchiveExtractResult ExtractItemsToDirectoryCore(
+		string archiveLocalPath,
+		IReadOnlyList<string>? selectedInnerPaths,
+		string destinationDirectory,
+		string? baseInnerFolderToStrip,
+		CancellationToken cancellationToken
+	) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		string normDest = ExplorerLocation.NormalizeLocalPath(destinationDirectory);
+		if (normArchive.Length == 0 || normDest.Length == 0) {
+			return ArchiveExtractResult.Fail("源压缩包或目标目录路径无效");
+		}
+
+		string extArchive = Win32FileSystemNative.ToExtendedLengthPath(normArchive);
+		if (!File.Exists(extArchive)) {
+			return ArchiveExtractResult.Fail($"压缩包不存在：{normArchive}");
+		}
+
+		_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(normDest));
+		string destRootWithSep = normDest.EndsWith('\\') ? normDest : (normDest + "\\");
+
+		bool extractAll = selectedInnerPaths is null || selectedInnerPaths.Count == 0;
+		List<string> normalizedFilters = [];
+		if (!extractAll && selectedInnerPaths is not null) {
+			foreach (string raw in selectedInnerPaths) {
+				string clean = ExplorerLocation.NormalizeArchiveInnerPath(raw);
+				if (clean.Length > 0) {
+					normalizedFilters.Add(clean);
+				}
+			}
+			if (normalizedFilters.Count == 0) {
+				extractAll = true;
+			}
+		}
+
+		string stripPrefix = ExplorerLocation.NormalizeArchiveInnerPath(baseInnerFolderToStrip);
+		string stripWithSlash = stripPrefix.Length > 0 ? (stripPrefix + "/") : string.Empty;
+
+		HashSet<string> topLevelCreated = new(StringComparer.OrdinalIgnoreCase);
+		int extractedFileCount = 0;
+
+		bool MatchesSelection(string entryInner) {
+			if (extractAll) {
+				return true;
+			}
+			foreach (string f in normalizedFilters) {
+				if (string.Equals(entryInner, f, StringComparison.OrdinalIgnoreCase)
+					|| entryInner.StartsWith(f + "/", StringComparison.OrdinalIgnoreCase)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		bool TryMapSafeDestination(string entryInner, out string fullDestPath) {
+			fullDestPath = string.Empty;
+			string relativeInner = entryInner;
+			if (stripWithSlash.Length > 0 && relativeInner.StartsWith(stripWithSlash, StringComparison.OrdinalIgnoreCase)) {
+				relativeInner = relativeInner[stripWithSlash.Length..];
+			}
+			if (relativeInner.Length == 0) {
+				return false;
+			}
+
+			string winRel = relativeInner.Replace('/', '\\');
+			string candidate = Path.GetFullPath(Path.Combine(normDest, winRel));
+			if (!candidate.StartsWith(destRootWithSep, StringComparison.OrdinalIgnoreCase)) {
+				// 严格阻断 Zip-Slip (../) 目录逃逸
+				return false;
+			}
+
+			fullDestPath = candidate;
+			int firstSep = relativeInner.IndexOf('/');
+			string topLeaf = firstSep > 0 ? relativeInner[..firstSep] : relativeInner;
+			_ = topLevelCreated.Add(Path.Combine(normDest, topLeaf));
+			return true;
+		}
+
+		try {
+			ArchiveEngineKind engine = DetectEngineKind(normArchive);
+			using FileStream fs = new(extArchive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+			if (engine == ArchiveEngineKind.NativeZip) {
+				using ZipArchive zip = new(fs, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: LegacyFallbackEncoding);
+				foreach (ZipArchiveEntry ze in zip.Entries) {
+					cancellationToken.ThrowIfCancellationRequested();
+					bool isDir = ze.FullName.EndsWith('/') || ze.FullName.EndsWith('\\');
+					string inner = ExplorerLocation.NormalizeArchiveInnerPath(ze.FullName);
+					if (inner.Length == 0 || !MatchesSelection(inner)) {
+						continue;
+					}
+					if (!TryMapSafeDestination(inner, out string targetPath)) {
+						continue;
+					}
+
+					if (isDir) {
+						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
+					} else {
+						using Stream srcStream = ze.Open();
+						WriteStreamToFile(srcStream, targetPath, ze.LastWriteTime.LocalDateTime, cancellationToken);
+						extractedFileCount++;
+					}
+				}
+			} else if (engine == ArchiveEngineKind.NativeTar) {
+				using Stream tarInput = OpenTarDecompressionStream(fs, normArchive);
+				using TarReader tr = new(tarInput, leaveOpen: false);
+				TarEntry? te;
+				while ((te = tr.GetNextEntry(copyData: false)) is not null) {
+					cancellationToken.ThrowIfCancellationRequested();
+					bool isDir = te.EntryType == TarEntryType.Directory;
+					string inner = ExplorerLocation.NormalizeArchiveInnerPath(te.Name);
+					if (inner.Length == 0 || !MatchesSelection(inner)) {
+						continue;
+					}
+					if (!TryMapSafeDestination(inner, out string targetPath)) {
+						continue;
+					}
+
+					if (isDir) {
+						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
+					} else if (te.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile) {
+						WriteStreamToFile(te.DataStream, targetPath, te.ModificationTime.LocalDateTime, cancellationToken);
+						extractedFileCount++;
+					}
+				}
+			} else if (engine == ArchiveEngineKind.SharpCompressArchive) {
+				using IArchive archive = ArchiveFactory.OpenArchive(fs, CreateSharpCompressReaderOptions());
+				using IReader reader = archive.ExtractAllEntries();
+				while (reader.MoveToNextEntry()) {
+					cancellationToken.ThrowIfCancellationRequested();
+					IEntry entry = reader.Entry;
+					string inner = ExplorerLocation.NormalizeArchiveInnerPath(entry.Key);
+					if (inner.Length == 0 || !MatchesSelection(inner)) {
+						continue;
+					}
+					if (entry.IsEncrypted) {
+						return ArchiveExtractResult.Fail("此压缩包受密码保护，请右键选择使用外部解压工具打开");
+					}
+					if (!TryMapSafeDestination(inner, out string targetPath)) {
+						continue;
+					}
+
+					if (entry.IsDirectory) {
+						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
+					} else {
+						using EntryStream es = reader.OpenEntryStream();
+						WriteStreamToFile(es, targetPath, entry.LastModifiedTime, cancellationToken);
+						extractedFileCount++;
+					}
+				}
+			} else {
+				using IReader reader = ReaderFactory.OpenReader(fs, CreateSharpCompressReaderOptions());
+				while (reader.MoveToNextEntry()) {
+					cancellationToken.ThrowIfCancellationRequested();
+					IEntry entry = reader.Entry;
+					string inner = ExplorerLocation.NormalizeArchiveInnerPath(entry.Key);
+					if (inner.Length == 0 || !MatchesSelection(inner)) {
+						continue;
+					}
+					if (entry.IsEncrypted) {
+						return ArchiveExtractResult.Fail("此压缩包受密码保护，请右键选择使用外部解压工具打开");
+					}
+					if (!TryMapSafeDestination(inner, out string targetPath)) {
+						continue;
+					}
+
+					if (entry.IsDirectory) {
+						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
+					} else {
+						using EntryStream es = reader.OpenEntryStream();
+						WriteStreamToFile(es, targetPath, entry.LastModifiedTime, cancellationToken);
+						extractedFileCount++;
+					}
+				}
+			}
+
+			return new ArchiveExtractResult(
+				IsSuccess: true,
+				ExtractedFileCount: extractedFileCount,
+				DestinationDirectory: normDest,
+				CreatedTopLevelPaths: [.. topLevelCreated],
+				ErrorMessage: null
+			);
+		} catch (OperationCanceledException) {
+			return ArchiveExtractResult.Fail("已取消解压操作");
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return ArchiveExtractResult.Fail($"解压失败：{ex.Message}");
+		}
+	}
+
+	private static void WriteStreamToFile(
+		Stream? source,
+		string targetLocalPath,
+		DateTime? modifiedLocalTime,
+		CancellationToken cancellationToken
+	) {
+		string extTarget = Win32FileSystemNative.ToExtendedLengthPath(targetLocalPath);
+		string? parentDir = Path.GetDirectoryName(extTarget);
+		if (!string.IsNullOrEmpty(parentDir)) {
+			_ = Directory.CreateDirectory(parentDir);
+		}
+
+		using (FileStream outFs = new(extTarget, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 65536)) {
+			if (source is not null) {
+				byte[] buf = new byte[65536];
+				int read;
+				while ((read = source.Read(buf, 0, buf.Length)) > 0) {
+					cancellationToken.ThrowIfCancellationRequested();
+					outFs.Write(buf, 0, read);
+				}
+			}
+		}
+
+		if (modifiedLocalTime is DateTime dt && dt.Year >= 1980 && dt.Year <= 2100) {
+			try {
+				File.SetLastWriteTime(extTarget, dt);
+			} catch {
+			}
+		}
+	}
+
+	private static byte[] ReadBoundedStream(
+		Stream stream,
+		int maxBytes,
+		long knownLength,
+		out bool isTruncated,
+		CancellationToken cancellationToken
+	) {
+		int cap = Math.Max(1, maxBytes);
+		int initialCap = knownLength > 0 ? (int)Math.Min(knownLength, Math.Min(cap, 262144)) : Math.Min(cap, 65536);
+		using MemoryStream ms = new(initialCap);
+		byte[] chunk = new byte[32768];
+		int remaining = cap;
+
+		while (remaining > 0) {
+			cancellationToken.ThrowIfCancellationRequested();
+			int n = stream.Read(chunk, 0, Math.Min(chunk.Length, remaining));
+			if (n <= 0) {
+				isTruncated = false;
+				return ms.ToArray();
+			}
+			ms.Write(chunk, 0, n);
+			remaining -= n;
+		}
+
+		// 再试探读 1 字节判断是否被截断
+		int probe = stream.Read(chunk, 0, 1);
+		isTruncated = probe > 0 || (knownLength > cap);
+		return ms.ToArray();
+	}
+
+	private bool TryGetOrBuildCatalog(
+		string archiveLocalPath,
+		CancellationToken cancellationToken,
+		out ArchiveCatalog? catalog,
+		out DirectoryLoadStatus failStatus,
+		out string? errorMessage
+	) {
+		catalog = null;
+		failStatus = DirectoryLoadStatus.Error;
+		errorMessage = null;
+
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		if (normArchive.Length == 0) {
+			failStatus = DirectoryLoadStatus.NotFound;
+			errorMessage = "压缩包路径为空";
+			return false;
+		}
+
+		string extArchive = Win32FileSystemNative.ToExtendedLengthPath(normArchive);
+		FileInfo fi = new(extArchive);
+		if (!fi.Exists) {
+			failStatus = DirectoryLoadStatus.NotFound;
+			errorMessage = $"未找到压缩包：{normArchive}";
+			return false;
+		}
+
+		long modTicks = fi.LastWriteTimeUtc.Ticks;
+		long fileSize = fi.Length;
+
+		lock (cacheGate) {
+			for (int i = 0; i < catalogCache.Count; i++) {
+				CachedCatalogSlot slot = catalogCache[i];
+				if (string.Equals(slot.ArchivePath, normArchive, StringComparison.OrdinalIgnoreCase)
+					&& slot.ModifiedUtcTicks == modTicks
+					&& slot.ArchiveFileBytes == fileSize) {
+					if (i > 0) {
+						catalogCache.RemoveAt(i);
+						catalogCache.Insert(0, slot);
+					}
+					catalog = slot.Catalog;
+					failStatus = DirectoryLoadStatus.Success;
+					return true;
+				}
+			}
+		}
+
+		try {
+			ArchiveCatalog built = BuildCatalogFromDisk(normArchive, extArchive, fi.LastWriteTime, cancellationToken);
+			lock (cacheGate) {
+				catalogCache.RemoveAll(s => string.Equals(s.ArchivePath, normArchive, StringComparison.OrdinalIgnoreCase));
+				if (catalogCache.Count >= MaxCachedCatalogs) {
+					catalogCache.RemoveAt(catalogCache.Count - 1);
+				}
+				catalogCache.Insert(0, new CachedCatalogSlot(normArchive, modTicks, fileSize, built));
+			}
+
+			catalog = built;
+			failStatus = DirectoryLoadStatus.Success;
+			return true;
+		} catch (OperationCanceledException) {
+			failStatus = DirectoryLoadStatus.Cancelled;
+			errorMessage = "已取消读取压缩包";
+			return false;
+		} catch (UnauthorizedAccessException ex) {
+			Debug.WriteLine(ex);
+			failStatus = DirectoryLoadStatus.AccessDenied;
+			errorMessage = $"无权限读取压缩包：{ex.Message}";
+			return false;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			bool encryptedHint = ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase)
+				|| ex.Message.Contains("crypt", StringComparison.OrdinalIgnoreCase);
+			failStatus = encryptedHint ? DirectoryLoadStatus.AccessDenied : DirectoryLoadStatus.Error;
+			errorMessage = encryptedHint
+				? "此压缩包受密码保护，请右键选择“使用外部默认程序打开”"
+				: $"无法解析压缩包结构：{ex.Message}";
+			return false;
+		}
+	}
+
+	private static ArchiveCatalog BuildCatalogFromDisk(
+		string normArchive,
+		string extArchive,
+		DateTime archiveFallbackTime,
+		CancellationToken cancellationToken
+	) {
+		ArchiveCatalog catalog = new(archiveFallbackTime);
+		ArchiveEngineKind engine = DetectEngineKind(normArchive);
+
+		using FileStream fs = new(extArchive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		if (engine == ArchiveEngineKind.NativeZip) {
+			using ZipArchive zip = new(fs, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: LegacyFallbackEncoding);
+			foreach (ZipArchiveEntry ze in zip.Entries) {
+				cancellationToken.ThrowIfCancellationRequested();
+				bool isDir = ze.FullName.EndsWith('/') || ze.FullName.EndsWith('\\');
+				string inner = ExplorerLocation.NormalizeArchiveInnerPath(ze.FullName);
+				if (inner.Length == 0) {
+					continue;
+				}
+				DateTime modTime = ze.LastWriteTime.Year >= 1980 ? ze.LastWriteTime.LocalDateTime : archiveFallbackTime;
+				if (isDir) {
+					_ = catalog.EnsureDirectory(inner, modTime);
+				} else {
+					catalog.AddFile(inner, ze.Length, modTime, isEncrypted: ze.IsEncrypted);
+				}
+			}
+		} else if (engine == ArchiveEngineKind.NativeTar) {
+			using Stream tarInput = OpenTarDecompressionStream(fs, normArchive);
+			using TarReader tr = new(tarInput, leaveOpen: false);
+			TarEntry? te;
+			while ((te = tr.GetNextEntry(copyData: false)) is not null) {
+				cancellationToken.ThrowIfCancellationRequested();
+				string inner = ExplorerLocation.NormalizeArchiveInnerPath(te.Name);
+				if (inner.Length == 0) {
+					continue;
+				}
+				DateTime modTime = te.ModificationTime.Year >= 1971 ? te.ModificationTime.LocalDateTime : archiveFallbackTime;
+				if (te.EntryType == TarEntryType.Directory) {
+					_ = catalog.EnsureDirectory(inner, modTime);
+				} else if (te.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.SymbolicLink or TarEntryType.HardLink) {
+					catalog.AddFile(inner, te.Length, modTime, isEncrypted: false);
+				}
+			}
+		} else if (engine == ArchiveEngineKind.SharpCompressArchive) {
+			using IArchive archive = ArchiveFactory.OpenArchive(fs, CreateSharpCompressReaderOptions());
+			foreach (IArchiveEntry ae in archive.Entries) {
+				cancellationToken.ThrowIfCancellationRequested();
+				string inner = ExplorerLocation.NormalizeArchiveInnerPath(ae.Key);
+				if (inner.Length == 0) {
+					continue;
+				}
+				DateTime modTime = ae.LastModifiedTime ?? archiveFallbackTime;
+				if (ae.IsDirectory) {
+					_ = catalog.EnsureDirectory(inner, modTime);
+				} else {
+					catalog.AddFile(inner, ae.Size, modTime, ae.IsEncrypted);
+				}
+			}
+		} else {
+			using IReader reader = ReaderFactory.OpenReader(fs, CreateSharpCompressReaderOptions());
+			while (reader.MoveToNextEntry()) {
+				cancellationToken.ThrowIfCancellationRequested();
+				IEntry re = reader.Entry;
+				string inner = ExplorerLocation.NormalizeArchiveInnerPath(re.Key);
+				if (inner.Length == 0) {
+					continue;
+				}
+				DateTime modTime = re.LastModifiedTime ?? archiveFallbackTime;
+				if (re.IsDirectory) {
+					_ = catalog.EnsureDirectory(inner, modTime);
+				} else {
+					catalog.AddFile(inner, re.Size, modTime, re.IsEncrypted);
+				}
+			}
+		}
+
+		catalog.FinalizeDirectoryRollups();
+		return catalog;
+	}
+
+	private static ReaderOptions CreateSharpCompressReaderOptions() {
+		ArchiveEncoding archEnc = new() {
+			Default = LegacyFallbackEncoding,
+		};
+		return new ReaderOptions {
+			ArchiveEncoding = archEnc,
+			LeaveStreamOpen = false,
+		};
+	}
+
+	private static Stream OpenTarDecompressionStream(FileStream rawFs, string normArchivePath) {
+		if (normArchivePath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
+			|| normArchivePath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase)) {
+			return new GZipStream(rawFs, CompressionMode.Decompress, leaveOpen: false);
+		}
+		return rawFs;
+	}
+
+	private static ArchiveEngineKind DetectEngineKind(string normArchivePath) {
+		if (normArchivePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+			|| normArchivePath.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)) {
+			return ArchiveEngineKind.NativeZip;
+		}
+		if (normArchivePath.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)
+			|| normArchivePath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
+			|| normArchivePath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase)) {
+			return ArchiveEngineKind.NativeTar;
+		}
+		if (normArchivePath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
+			|| normArchivePath.EndsWith(".rar", StringComparison.OrdinalIgnoreCase)) {
+			return ArchiveEngineKind.SharpCompressArchive;
+		}
+		return ArchiveEngineKind.SharpCompressReader;
+	}
+
+	private enum ArchiveEngineKind : byte {
+		NativeZip = 0,
+		NativeTar = 1,
+		SharpCompressArchive = 2,
+		SharpCompressReader = 3,
+	}
+
+	private sealed record CachedCatalogSlot(
+		string ArchivePath,
+		long ModifiedUtcTicks,
+		long ArchiveFileBytes,
+		ArchiveCatalog Catalog
+	);
+
+	private sealed class ArchiveCatalog {
+		private readonly DateTime defaultTimestamp;
+
+		public Dictionary<string, ArchiveDirNode> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+		public ArchiveCatalog(DateTime defaultTimestamp) {
+			this.defaultTimestamp = defaultTimestamp;
+			Directories[string.Empty] = new ArchiveDirNode(string.Empty, string.Empty, defaultTimestamp, depth: 0);
+		}
+
+		public ArchiveDirNode EnsureDirectory(string normalizedInnerDir, DateTime modifiedTime) {
+			if (Directories.TryGetValue(normalizedInnerDir, out ArchiveDirNode? existing)) {
+				return existing;
+			}
+
+			int slash = normalizedInnerDir.LastIndexOf('/');
+			string parentInner = slash > 0 ? normalizedInnerDir[..slash] : string.Empty;
+			string leafName = slash > 0 ? normalizedInnerDir[(slash + 1)..] : normalizedInnerDir;
+
+			ArchiveDirNode parentNode = EnsureDirectory(parentInner, defaultTimestamp);
+			ArchiveDirNode created = new(leafName, normalizedInnerDir, modifiedTime, parentNode.Depth + 1);
+			Directories[normalizedInnerDir] = created;
+			parentNode.ChildDirectories.Add(created);
+			return created;
+		}
+
+		public void AddFile(string normalizedInnerFile, long uncompressedBytes, DateTime modifiedTime, bool isEncrypted) {
+			int slash = normalizedInnerFile.LastIndexOf('/');
+			string parentInner = slash > 0 ? normalizedInnerFile[..slash] : string.Empty;
+			string fileName = slash > 0 ? normalizedInnerFile[(slash + 1)..] : normalizedInnerFile;
+			if (fileName.Length == 0) {
+				return;
+			}
+
+			ArchiveDirNode parentNode = EnsureDirectory(parentInner, defaultTimestamp);
+			if (parentNode.ChildFileNameSet.Add(fileName)) {
+				parentNode.ChildFiles.Add(new ArchiveFileNode(
+					Name: fileName,
+					InnerPath: normalizedInnerFile,
+					UncompressedSize: Math.Max(0L, uncompressedBytes),
+					ModifiedTime: modifiedTime,
+					IsEncrypted: isEncrypted
+				));
+			}
+		}
+
+		public void FinalizeDirectoryRollups() {
+			List<ArchiveDirNode> allDirs = [.. Directories.Values];
+			allDirs.Sort(static (a, b) => b.Depth.CompareTo(a.Depth));
+
+			foreach (ArchiveDirNode dir in allDirs) {
+				long totalBytes = 0;
+				long fileCount = dir.ChildFiles.Count;
+				long dirCount = dir.ChildDirectories.Count;
+
+				foreach (ArchiveFileNode f in dir.ChildFiles) {
+					totalBytes += f.UncompressedSize;
+				}
+				foreach (ArchiveDirNode sub in dir.ChildDirectories) {
+					totalBytes += sub.RecursiveBytes;
+					fileCount += sub.RecursiveFileCount;
+					dirCount += sub.RecursiveDirCount;
+				}
+
+				dir.RecursiveBytes = totalBytes;
+				dir.RecursiveFileCount = fileCount;
+				dir.RecursiveDirCount = dirCount;
+			}
+		}
+	}
+
+	private sealed class ArchiveDirNode {
+		public string Name { get; }
+		public string InnerPath { get; }
+		public DateTime ModifiedTime { get; }
+		public int Depth { get; }
+		public List<ArchiveDirNode> ChildDirectories { get; } = [];
+		public List<ArchiveFileNode> ChildFiles { get; } = [];
+		public HashSet<string> ChildFileNameSet { get; } = new(StringComparer.OrdinalIgnoreCase);
+		public long RecursiveBytes { get; set; }
+		public long RecursiveFileCount { get; set; }
+		public long RecursiveDirCount { get; set; }
+
+		public ArchiveDirNode(string name, string innerPath, DateTime modifiedTime, int depth) {
+			Name = name;
+			InnerPath = innerPath;
+			ModifiedTime = modifiedTime;
+			Depth = depth;
+		}
+
+		public FileEntry ToFileEntry(string archiveLocalPath) {
+			return new FileEntry(
+				Name: Name,
+				FullPath: ExplorerLocation.FormatArchiveVirtualPath(archiveLocalPath, InnerPath),
+				Extension: string.Empty,
+				Kind: FileEntryKind.Directory,
+				Attributes: FileAttributes.Directory | FileAttributes.ReadOnly,
+				SizeBytes: RecursiveBytes,
+				ModifiedTime: ModifiedTime,
+				CreatedTime: ModifiedTime
+			);
+		}
+	}
+
+	private sealed record ArchiveFileNode(
+		string Name,
+		string InnerPath,
+		long UncompressedSize,
+		DateTime ModifiedTime,
+		bool IsEncrypted
+	) {
+		public FileEntry ToFileEntry(string archiveLocalPath) {
+			FileAttributes attrs = FileAttributes.ReadOnly | FileAttributes.Archive;
+			if (IsEncrypted) {
+				attrs |= FileAttributes.Encrypted;
+			}
+			return new FileEntry(
+				Name: Name,
+				FullPath: ExplorerLocation.FormatArchiveVirtualPath(archiveLocalPath, InnerPath),
+				Extension: FileEntry.ExtractNormalizedExtension(Name),
+				Kind: FileEntryKind.File,
+				Attributes: attrs,
+				SizeBytes: UncompressedSize,
+				ModifiedTime: ModifiedTime,
+				CreatedTime: ModifiedTime
+			);
+		}
+	}
+}
+
+public sealed record ArchiveExtractResult(
+	bool IsSuccess,
+	int ExtractedFileCount,
+	string DestinationDirectory,
+	IReadOnlyList<string> CreatedTopLevelPaths,
+	string? ErrorMessage
+) {
+	public static ArchiveExtractResult Fail(string message) => new(
+		IsSuccess: false,
+		ExtractedFileCount: 0,
+		DestinationDirectory: string.Empty,
+		CreatedTopLevelPaths: [],
+		ErrorMessage: message
+	);
+}

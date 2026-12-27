@@ -17,14 +17,22 @@ public enum ClipboardPayloadKind : byte {
 	NavigableTextPath = 2,
 	ImageBitmap = 3,
 	PlainTextContent = 4,
+	ArchiveEntries = 5,
 }
+
+public sealed record ArchiveClipboardPayload(
+	string ArchiveLocalPath,
+	string BaseInnerFolder,
+	IReadOnlyList<string> SelectedInnerPaths
+);
 
 public readonly record struct ClipboardInspectionResult(
 	ClipboardPayloadKind Kind,
 	IReadOnlyList<string> FilePaths,
 	bool IsMoveEffect,
 	string? NavigableTextPath,
-	string? RawTextContent = null
+	string? RawTextContent = null,
+	ArchiveClipboardPayload? ArchivePayload = null
 );
 
 public interface IExplorerClipboardService {
@@ -40,6 +48,8 @@ public interface IExplorerClipboardService {
 
 	bool SetFileClipboard(IReadOnlyList<string> paths, bool isCut);
 
+	bool SetArchiveEntriesClipboard(string archiveLocalPath, string? baseInnerFolder, IReadOnlyList<string> innerRelativePaths);
+
 	bool SetPlainText(string text);
 
 	ClipboardInspectionResult InspectClipboard();
@@ -52,6 +62,7 @@ public interface IExplorerClipboardService {
 /// </summary>
 public sealed class ExplorerClipboardService : IExplorerClipboardService {
 	public const string PreferredDropEffectFormat = "Preferred DropEffect";
+	public const string ArchiveEntriesClipboardFormat = "SimpleFileExplorer.ArchiveEntries.v1";
 	private const uint DropEffectCopy = 1;
 	private const uint DropEffectMove = 2;
 	private const uint DropEffectLink = 4;
@@ -157,6 +168,73 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		}
 	}
 
+	public bool SetArchiveEntriesClipboard(
+		string archiveLocalPath,
+		string? baseInnerFolder,
+		IReadOnlyList<string> innerRelativePaths
+	) {
+		if (string.IsNullOrWhiteSpace(archiveLocalPath) || innerRelativePaths is null || innerRelativePaths.Count == 0) {
+			return false;
+		}
+
+		DataObject? dataObj = BuildArchiveEntriesDataObject(archiveLocalPath, baseInnerFolder, innerRelativePaths);
+		if (dataObj is null) {
+			return false;
+		}
+
+		ClearPendingCut();
+		try {
+			Clipboard.SetDataObject(dataObj, copy: true);
+			return true;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public static DataObject? BuildArchiveEntriesDataObject(
+		string archiveLocalPath,
+		string? baseInnerFolder,
+		IReadOnlyList<string> innerRelativePaths
+	) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		if (normArchive.Length == 0 || innerRelativePaths is null || innerRelativePaths.Count == 0) {
+			return null;
+		}
+
+		string normBase = ExplorerLocation.NormalizeArchiveInnerPath(baseInnerFolder);
+		List<string> validInners = new(innerRelativePaths.Count);
+		StringBuilder textLines = new();
+
+		foreach (string raw in innerRelativePaths) {
+			string clean = ExplorerLocation.NormalizeArchiveInnerPath(raw);
+			if (clean.Length > 0) {
+				validInners.Add(clean);
+				if (textLines.Length > 0) {
+					_ = textLines.AppendLine();
+				}
+				_ = textLines.Append(ExplorerLocation.FormatArchiveVirtualPath(normArchive, clean));
+			}
+		}
+
+		if (validInners.Count == 0) {
+			return null;
+		}
+
+		// 紧凑行协议：第 1 行压缩包路径，第 2 行基准子目录，后续每行一个包内相对路径
+		StringBuilder serialized = new();
+		_ = serialized.AppendLine(normArchive);
+		_ = serialized.AppendLine(normBase);
+		foreach (string inner in validInners) {
+			_ = serialized.AppendLine(inner);
+		}
+
+		DataObject obj = new();
+		obj.SetData(ArchiveEntriesClipboardFormat, serialized.ToString());
+		obj.SetData(DataFormats.UnicodeText, textLines.ToString());
+		return obj;
+	}
+
 	public ClipboardInspectionResult InspectClipboard() {
 		try {
 			IDataObject? dataObject = Clipboard.GetDataObject();
@@ -192,6 +270,21 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 	public static ClipboardInspectionResult InspectDataObject(IDataObject? dataObject) {
 		if (dataObject is null) {
 			return new ClipboardInspectionResult(ClipboardPayloadKind.None, [], IsMoveEffect: false, NavigableTextPath: null);
+		}
+
+		// 优先级 0：压缩包内复制的待按需解压条目
+		if (dataObject.GetDataPresent(ArchiveEntriesClipboardFormat)) {
+			string? serialized = dataObject.GetData(ArchiveEntriesClipboardFormat) as string;
+			if (TryParseArchiveClipboardPayload(serialized, out ArchiveClipboardPayload? archPayload) && archPayload is not null) {
+				return new ClipboardInspectionResult(
+					ClipboardPayloadKind.ArchiveEntries,
+					[],
+					IsMoveEffect: false,
+					NavigableTextPath: null,
+					RawTextContent: null,
+					ArchivePayload: archPayload
+				);
+			}
 		}
 
 		// 优先级 1：检查 CF_HDROP 文件列表（复制/剪切粘贴文件）
@@ -406,6 +499,39 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		}
 
 		return false;
+	}
+
+	private static bool TryParseArchiveClipboardPayload(string? serialized, out ArchiveClipboardPayload? payload) {
+		payload = null;
+		if (string.IsNullOrWhiteSpace(serialized)) {
+			return false;
+		}
+
+		string[] lines = serialized.Split(["\r\n", "\n"], StringSplitOptions.None);
+		if (lines.Length < 3) {
+			return false;
+		}
+
+		string normArchive = ExplorerLocation.NormalizeLocalPath(lines[0]);
+		if (normArchive.Length == 0) {
+			return false;
+		}
+
+		string normBase = ExplorerLocation.NormalizeArchiveInnerPath(lines[1]);
+		List<string> inners = [];
+		for (int i = 2; i < lines.Length; i++) {
+			string item = ExplorerLocation.NormalizeArchiveInnerPath(lines[i]);
+			if (item.Length > 0) {
+				inners.Add(item);
+			}
+		}
+
+		if (inners.Count == 0) {
+			return false;
+		}
+
+		payload = new ArchiveClipboardPayload(normArchive, normBase, inners);
+		return true;
 	}
 
 	private bool AllMatchPendingCut(IReadOnlyList<string> paths) {

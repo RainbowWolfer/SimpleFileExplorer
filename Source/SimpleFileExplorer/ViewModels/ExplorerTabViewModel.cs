@@ -262,6 +262,9 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	}
 
 	public static IconNameEnum ResolveLocationIcon(ExplorerLocation location) {
+		if (location.IsArchiveLocation) {
+			return IconNameEnum.FolderZip_Regular;
+		}
 		return location.Kind switch {
 			LocationKind.ThisPc => IconNameEnum.Desktop_Regular,
 			LocationKind.QuickAccess => IconNameEnum.Star_Regular,

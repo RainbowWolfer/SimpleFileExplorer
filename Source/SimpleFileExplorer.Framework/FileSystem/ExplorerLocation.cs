@@ -22,6 +22,8 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public const string SchemeQuickAccess = "quick-access";
 	public const string SchemeLocal = "local";
 	public const string SchemeSearch = "search";
+	public const string SchemeArchive = "archive";
+	public const string ArchiveInnerSeparator = "!/";
 
 	private readonly string? scheme;
 	private readonly string? path;
@@ -73,6 +75,83 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		);
 	}
 
+	public static ExplorerLocation CreateArchive(string archiveLocalPath, string? innerRelativePath = null) {
+		string normArchive = NormalizeLocalPath(archiveLocalPath);
+		string normInner = NormalizeArchiveInnerPath(innerRelativePath);
+		return new ExplorerLocation(LocationKind.Custom, SchemeArchive, normArchive, normInner);
+	}
+
+	public bool IsArchiveLocation =>
+		Kind == LocationKind.Custom && string.Equals(Scheme, SchemeArchive, StringComparison.OrdinalIgnoreCase);
+
+	public static string NormalizeArchiveInnerPath(string? rawInner) {
+		if (string.IsNullOrWhiteSpace(rawInner)) {
+			return string.Empty;
+		}
+
+		string normalized = rawInner.Trim().Replace('\\', '/').Trim('/');
+		if (normalized.Length == 0) {
+			return string.Empty;
+		}
+
+		string[] parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+		List<string> safeParts = new(parts.Length);
+		foreach (string part in parts) {
+			if (part == ".") {
+				continue;
+			}
+			if (part == "..") {
+				if (safeParts.Count > 0) {
+					safeParts.RemoveAt(safeParts.Count - 1);
+				}
+				continue;
+			}
+			safeParts.Add(part);
+		}
+
+		return safeParts.Count == 0 ? string.Empty : string.Join('/', safeParts);
+	}
+
+	public static string FormatArchiveVirtualPath(string archiveLocalPath, string? innerRelativePath) {
+		string normArchive = NormalizeLocalPath(archiveLocalPath);
+		string normInner = NormalizeArchiveInnerPath(innerRelativePath);
+		return normInner.Length == 0
+			? $"{SchemeArchive}://{normArchive}"
+			: $"{SchemeArchive}://{normArchive}{ArchiveInnerSeparator}{normInner}";
+	}
+
+	public static bool TryParseArchiveVirtualPath(
+		string? rawText,
+		out string archiveLocalPath,
+		out string innerRelativePath
+	) {
+		archiveLocalPath = string.Empty;
+		innerRelativePath = string.Empty;
+		if (string.IsNullOrWhiteSpace(rawText)) {
+			return false;
+		}
+
+		string trimmed = rawText.Trim().Trim('"').Trim();
+		const string prefix = "archive://";
+		if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
+			return false;
+		}
+
+		string body = trimmed[prefix.Length..];
+		int sepIdx = body.IndexOf(ArchiveInnerSeparator, StringComparison.Ordinal);
+		string rawArchive = sepIdx >= 0 ? body[..sepIdx] : body;
+		string rawInner = sepIdx >= 0 ? body[(sepIdx + ArchiveInnerSeparator.Length)..] : string.Empty;
+
+		string normArchive = NormalizeLocalPath(rawArchive);
+		if (!IsPlausibleWindowsPath(normArchive)) {
+			return false;
+		}
+
+		archiveLocalPath = normArchive;
+		innerRelativePath = NormalizeArchiveInnerPath(rawInner);
+		return true;
+	}
+
 	public static bool TryParse(string? rawInput, out ExplorerLocation location) {
 		location = ThisPc;
 		if (string.IsNullOrWhiteSpace(rawInput)) {
@@ -96,6 +175,12 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 
 		// 展开 %APPDATA%、%USERPROFILE% 等环境变量
 		string expanded = Environment.ExpandEnvironmentVariables(trimmed);
+
+		// 支持 archive://<本地压缩包路径>!/<包内相对路径>
+		if (TryParseArchiveVirtualPath(expanded, out string archiveFile, out string archiveInner)) {
+			location = CreateArchive(archiveFile, archiveInner);
+			return true;
+		}
 
 		// 支持 file:/// URI
 		if (expanded.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
@@ -183,6 +268,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		LocationKind.QuickAccess => "快速访问",
 		LocationKind.LocalPath => Path,
 		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"search://{Query}" : $"{Path} [搜索: {Query}]",
+		LocationKind.Custom when IsArchiveLocation => FormatArchiveVirtualPath(Path, Query),
 		LocationKind.Custom => $"{Scheme}://{Path}",
 		_ => "此电脑",
 	};
@@ -205,6 +291,13 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 					}
 					int lastSep = Path.LastIndexOf('\\');
 					return lastSep >= 0 && lastSep < Path.Length - 1 ? Path[(lastSep + 1)..] : Path;
+				case LocationKind.Custom when IsArchiveLocation:
+					if (!string.IsNullOrEmpty(Query)) {
+						int slash = Query.LastIndexOf('/');
+						return slash >= 0 && slash < Query.Length - 1 ? Query[(slash + 1)..] : Query;
+					}
+					int archSep = Path.LastIndexOf('\\');
+					return archSep >= 0 && archSep < Path.Length - 1 ? Path[(archSep + 1)..] : Path;
 				default:
 					return AddressText;
 			}
@@ -215,6 +308,17 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	/// 生成贴合多仓库开发习惯的紧凑标签页标题：&lt;drive&gt;: &lt;parent&gt;/&lt;folder&gt;（例如 "D: repos/adp-pro"、"Z: /"）。
 	/// </summary>
 	public string GetSmartTabTitle() {
+		if (IsArchiveLocation) {
+			int archSep = Path.LastIndexOf('\\');
+			string archiveLeaf = archSep >= 0 && archSep < Path.Length - 1 ? Path[(archSep + 1)..] : Path;
+			if (string.IsNullOrEmpty(Query)) {
+				return archiveLeaf;
+			}
+			int innerSep = Query.LastIndexOf('/');
+			string innerLeaf = innerSep >= 0 && innerSep < Query.Length - 1 ? Query[(innerSep + 1)..] : Query;
+			return $"{archiveLeaf}: {innerLeaf}";
+		}
+
 		if (Kind != LocationKind.LocalPath) {
 			return DisplayName;
 		}
@@ -253,6 +357,23 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	}
 
 	public ExplorerLocation? GetParent() {
+		if (IsArchiveLocation) {
+			if (!string.IsNullOrEmpty(Query)) {
+				int slash = Query.LastIndexOf('/');
+				string parentInner = slash > 0 ? Query[..slash] : string.Empty;
+				return CreateArchive(Path, parentInner);
+			}
+			int hostSlash = Path.LastIndexOf('\\');
+			if (hostSlash < 0) {
+				return ThisPc;
+			}
+			if (hostSlash == 2 && Path.Length > 3 && Path[1] == ':') {
+				return FromLocalPath(Path[..3]);
+			}
+			string hostParent = Path[..hostSlash];
+			return hostParent.Length == 0 ? ThisPc : FromLocalPath(hostParent);
+		}
+
 		if (Kind != LocationKind.LocalPath) {
 			return null;
 		}
@@ -279,6 +400,32 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 
 		if (Kind == LocationKind.QuickAccess) {
 			return [new ExplorerBreadcrumbSegment("快速访问", QuickAccess)];
+		}
+
+		if (IsArchiveLocation) {
+			int hostSlash = Path.LastIndexOf('\\');
+			if (hostSlash >= 0) {
+				string hostParent = (hostSlash == 2 && Path.Length > 3 && Path[1] == ':')
+					? Path[..3]
+					: Path[..hostSlash];
+				if (hostParent.Length > 0) {
+					IReadOnlyList<ExplorerBreadcrumbSegment> parentCrumbs = FromLocalPath(hostParent).GetBreadcrumbs();
+					segments = [.. parentCrumbs];
+				}
+			}
+
+			string archiveName = hostSlash >= 0 && hostSlash < Path.Length - 1 ? Path[(hostSlash + 1)..] : Path;
+			segments.Add(new ExplorerBreadcrumbSegment(archiveName, CreateArchive(Path, string.Empty)));
+
+			if (!string.IsNullOrEmpty(Query)) {
+				string[] innerParts = Query.Split('/', StringSplitOptions.RemoveEmptyEntries);
+				string runningInner = string.Empty;
+				foreach (string part in innerParts) {
+					runningInner = runningInner.Length == 0 ? part : $"{runningInner}/{part}";
+					segments.Add(new ExplorerBreadcrumbSegment(part, CreateArchive(Path, runningInner)));
+				}
+			}
+			return segments;
 		}
 
 		if (Kind != LocationKind.LocalPath) {

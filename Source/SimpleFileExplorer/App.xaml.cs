@@ -59,6 +59,7 @@ public partial class App : ApplicationBase {
 			Debug.WriteLine(ex);
 		}
 		NtfsIndexClientService.Instance.Dispose();
+		SimpleFileExplorer.Framework.FileSystem.ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
 #if DEBUG
 		StopMcpProbes();
 #endif

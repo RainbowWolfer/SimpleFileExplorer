@@ -43,18 +43,80 @@ internal static class ExplorerContextMenuBuilder {
 
 		bool isSingle = selected.Count == 1;
 		bool isPrimaryDirLike = primary.IsDirectoryLike;
+		bool isInArchive = tab.CurrentLocation.IsArchiveLocation;
+		bool isPrimarySupportedArchive = !isInArchive && !isPrimaryDirLike && ArchiveFileSystemProvider.IsSupportedArchiveFile(primary.FullPath);
 		bool isVirtualQuickAccess = tab.CurrentLocation.Kind == LocationKind.QuickAccess;
 		bool canMutateSelected = tab.CurrentLocation.Kind == LocationKind.LocalPath && primary.Kind != FileEntryKind.Drive;
 
-		// 1. 打开 / 新标签 / 新窗口 / 打开方式
+		// 1. 打开 / 压缩包内联浏览 / 新标签 / 新窗口 / 打开方式
+		string openTitle = isPrimarySupportedArchive
+			? "浏览压缩包内容"
+			: (isSingle ? "打开" : $"打开“{primary.Name}”");
+		IconNameEnum openIcon = isPrimarySupportedArchive
+			? IconNameEnum.FolderZip_Regular
+			: (isPrimaryDirLike ? IconNameEnum.FolderOpen_Regular : IconNameEnum.Open_Regular);
 		MenuItem openItem = CreateActionItem(
-			isSingle ? "打开" : $"打开“{primary.Name}”",
+			openTitle,
 			"Enter",
-			isPrimaryDirLike ? IconNameEnum.FolderOpen_Regular : IconNameEnum.Open_Regular,
+			openIcon,
 			() => vm.ActivateItem(primary),
 			isPrimaryAction: true
 		);
 		_ = menu.Items.Add(openItem);
+
+		if (isSingle && isPrimarySupportedArchive) {
+			ExplorerLocation archLoc = ExplorerLocation.CreateArchive(primary.FullPath);
+			string stemName = ArchiveFileSystemProvider.StripArchiveExtension(primary.Name);
+			_ = menu.Items.Add(CreateActionItem(
+				"在新标签页浏览压缩包",
+				null,
+				IconNameEnum.TabDesktopNewPage_Regular,
+				() => _ = vm.OpenNewTab(archLoc, activate: true)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				$"解压到“{stemName}\\”",
+				null,
+				IconNameEnum.FolderArrowRight_Regular,
+				() => _ = vm.ExtractArchiveToSiblingAsync(primary.FullPath, intoNamedSubfolder: true)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"解压到当前文件夹",
+				null,
+				IconNameEnum.FolderOpen_Regular,
+				() => _ = vm.ExtractArchiveToSiblingAsync(primary.FullPath, intoNamedSubfolder: false)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"使用外部关联程序打开",
+				null,
+				IconNameEnum.Open_Regular,
+				() => vm.OpenLocalFileExternally(primary.FullPath, primary.Name)
+			));
+		}
+
+		if (isInArchive) {
+			_ = menu.Items.Add(CreateActionItem(
+				isSingle ? "解压所选项目到..." : $"解压所选 {selected.Count} 个项目到...",
+				null,
+				IconNameEnum.FolderArrowRight_Regular,
+				() => _ = vm.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
+			));
+			string? hostParent = Path.GetDirectoryName(tab.CurrentLocation.Path);
+			if (!string.IsNullOrEmpty(hostParent)) {
+				_ = menu.Items.Add(CreateActionItem(
+					"解压所选项目到压缩包所在目录",
+					null,
+					IconNameEnum.FolderOpen_Regular,
+					() => _ = vm.ExtractSelectedArchiveEntriesAsync(hostParent)
+				));
+			}
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"复制（可在任意本地目录 Ctrl+V 解压）",
+				"Ctrl+C",
+				IconNameEnum.Copy_Regular,
+				vm.CopySelectionToClipboard
+			));
+		}
 
 		if (tab.IsShowingSearchResults && !string.IsNullOrWhiteSpace(primary.FullPath)) {
 			_ = menu.Items.Add(CreateActionItem(
@@ -85,7 +147,7 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.WindowNew_Regular,
 				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(targetLoc.AddressText)
 			));
-		} else if (isSingle && !isPrimaryDirLike && !string.IsNullOrEmpty(primary.FullPath)) {
+		} else if (isSingle && !isPrimaryDirLike && !isInArchive && !string.IsNullOrEmpty(primary.FullPath)) {
 			_ = menu.Items.Add(CreateActionItem(
 				"打开方式...",
 				null,
@@ -94,10 +156,10 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
-		// 2. 终端与快速访问固定
-		string? terminalDir = isPrimaryDirLike
-			? primary.FullPath
-			: Path.GetDirectoryName(primary.FullPath);
+		// 2. 终端与快速访问固定（仅对真实本地文件系统路径开启）
+		string? terminalDir = isInArchive
+			? null
+			: (isPrimaryDirLike ? primary.FullPath : Path.GetDirectoryName(primary.FullPath));
 
 		if (!string.IsNullOrEmpty(terminalDir) && Directory.Exists(terminalDir)) {
 			_ = menu.Items.Add(new Separator());
@@ -247,7 +309,7 @@ internal static class ExplorerContextMenuBuilder {
 			}
 		}
 
-		if (allSelectedPaths.Count > 0) {
+		if (!isInArchive && allSelectedPaths.Count > 0) {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
 				"在系统资源管理器中定位",
@@ -306,15 +368,18 @@ internal static class ExplorerContextMenuBuilder {
 		if (isLocalDir && localDir is not null) {
 			ClipboardInspectionResult clip = ExplorerClipboardService.Instance.InspectClipboard();
 			bool canPasteFiles = clip.Kind == ClipboardPayloadKind.FileDrop && clip.FilePaths.Count > 0;
+			bool canPasteArchive = clip.Kind == ClipboardPayloadKind.ArchiveEntries && clip.ArchivePayload is not null;
 			bool canPasteDirect = clip.Kind is ClipboardPayloadKind.ImageBitmap or ClipboardPayloadKind.PlainTextContent;
 
 			string pasteTitle = clip.Kind switch {
+				ClipboardPayloadKind.ArchiveEntries => "粘贴并解压自压缩包",
 				ClipboardPayloadKind.FileDrop when clip.IsMoveEffect => "粘贴（移动）",
 				ClipboardPayloadKind.ImageBitmap => "粘贴剪贴板图像为 PNG",
 				ClipboardPayloadKind.PlainTextContent => "粘贴剪贴板文本为 TXT",
 				_ => "粘贴",
 			};
 			IconNameEnum pasteIcon = clip.Kind switch {
+				ClipboardPayloadKind.ArchiveEntries => IconNameEnum.FolderZip_Regular,
 				ClipboardPayloadKind.ImageBitmap => IconNameEnum.Image_Regular,
 				ClipboardPayloadKind.PlainTextContent => IconNameEnum.DocumentText_Regular,
 				_ => IconNameEnum.ClipboardPaste_Regular,
@@ -326,7 +391,7 @@ internal static class ExplorerContextMenuBuilder {
 				pasteIcon,
 				() => _ = vm.PasteOrSmartJumpFromClipboardAsync()
 			);
-			pasteItem.IsEnabled = canPasteFiles || canPasteDirect;
+			pasteItem.IsEnabled = canPasteFiles || canPasteArchive || canPasteDirect;
 			_ = menu.Items.Add(pasteItem);
 
 			if (vm.CanUndoFileOperation) {
@@ -363,6 +428,30 @@ internal static class ExplorerContextMenuBuilder {
 					() => vm.ToggleQuickAccessPin(localDir)
 				));
 			}
+		}
+
+		if (vm.CurrentLocation.IsArchiveLocation) {
+			string archFile = vm.CurrentLocation.Path;
+			string stem = ArchiveFileSystemProvider.StripArchiveExtension(Path.GetFileName(archFile));
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"解压全部内容到...",
+				null,
+				IconNameEnum.FolderArrowRight_Regular,
+				() => _ = vm.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				$"解压全部到“{stem}\\”（压缩包同级）",
+				null,
+				IconNameEnum.FolderZip_Regular,
+				() => _ = vm.ExtractArchiveToSiblingAsync(archFile, intoNamedSubfolder: true)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"退出压缩包并返回所在目录",
+				null,
+				IconNameEnum.ArrowUp_Regular,
+				vm.ExitCurrentArchiveToHostDirectory
+			));
 		}
 
 		_ = menu.Items.Add(new Separator());
