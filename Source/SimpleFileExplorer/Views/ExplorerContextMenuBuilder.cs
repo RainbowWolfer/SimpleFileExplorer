@@ -483,6 +483,8 @@ internal static class ExplorerContextMenuBuilder {
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildViewModeSubmenu(vm));
 		_ = menu.Items.Add(BuildSortBySubmenu(vm));
+		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
+		_ = menu.Items.Add(BuildFolderViewRulesSubmenu(vm));
 		_ = menu.Items.Add(CreateActionItem(
 			"显示隐藏项目",
 			null,
@@ -765,48 +767,236 @@ internal static class ExplorerContextMenuBuilder {
 		return root;
 	}
 
+	public static ContextMenu BuildTopToolbarViewMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+
+		PopulateViewModeChoiceItems(menu.Items, vm);
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
+		_ = menu.Items.Add(BuildSortBySubmenu(vm));
+		_ = menu.Items.Add(new Separator());
+		PopulateFolderViewRuleItems(menu.Items, vm);
+		return menu;
+	}
+
 	private static MenuItem BuildViewModeSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("视图布局", vm.IsThumbnailsView ? IconNameEnum.Grid_Regular : IconNameEnum.AppsListDetail_Regular);
-		_ = root.Items.Add(CreateActionItem(
+		MenuItem root = CreateSubmenuHeader("视图布局", vm.ViewModeButtonIcon);
+		PopulateViewModeChoiceItems(root.Items, vm);
+		return root;
+	}
+
+	private static void PopulateViewModeChoiceItems(ItemCollection items, MainWindowViewModel vm) {
+		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
+		ExplorerViewMode curMode = vm.CurrentViewMode;
+
+		if (isThisPc) {
+			_ = items.Add(CreateActionItem(
+				"横向宽容量条",
+				null,
+				curMode == ExplorerViewMode.ThisPcContentBars ? IconNameEnum.Checkmark_Regular : IconNameEnum.HardDrive_Regular,
+				() => vm.SetViewMode(ExplorerViewMode.ThisPcContentBars)
+			));
+			_ = items.Add(CreateActionItem(
+				"多列紧凑磁贴",
+				null,
+				curMode == ExplorerViewMode.ThisPcTiles ? IconNameEnum.Checkmark_Regular : IconNameEnum.Apps_Regular,
+				() => vm.SetViewMode(ExplorerViewMode.ThisPcTiles)
+			));
+			_ = items.Add(CreateActionItem(
+				"详细信息表格",
+				"Ctrl+Shift+1",
+				curMode == ExplorerViewMode.Details ? IconNameEnum.Checkmark_Regular : IconNameEnum.AppsListDetail_Regular,
+				() => vm.SetViewMode(ExplorerViewMode.Details)
+			));
+			_ = items.Add(CreateActionItem(
+				"缩略图卡片",
+				"Ctrl+Shift+2",
+				curMode == ExplorerViewMode.Thumbnails ? IconNameEnum.Checkmark_Regular : IconNameEnum.Grid_Regular,
+				() => vm.SetViewMode(ExplorerViewMode.Thumbnails)
+			));
+			return;
+		}
+
+		_ = items.Add(CreateActionItem(
 			"详细信息表格",
 			"Ctrl+Shift+1",
-			!vm.IsThumbnailsView ? IconNameEnum.Checkmark_Regular : IconNameEnum.AppsListDetail_Regular,
+			curMode == ExplorerViewMode.Details ? IconNameEnum.Checkmark_Regular : IconNameEnum.AppsListDetail_Regular,
 			() => vm.SetViewMode(ExplorerViewMode.Details)
 		));
-		_ = root.Items.Add(CreateActionItem(
-			"缩略图网格",
-			"Ctrl+Shift+2",
-			vm.IsThumbnailsView ? IconNameEnum.Checkmark_Regular : IconNameEnum.Grid_Regular,
-			() => vm.SetViewMode(ExplorerViewMode.Thumbnails)
-		));
+
+		int curThumbSize = vm.ThumbnailCardSize;
+		bool isThumbs = curMode == ExplorerViewMode.Thumbnails;
+
+		void AddThumbPreset(string label, string? gesture, int sizePx, int matchLo, int matchHi) {
+			bool active = isThumbs && curThumbSize >= matchLo && curThumbSize <= matchHi;
+			_ = items.Add(CreateActionItem(
+				label,
+				gesture,
+				active ? IconNameEnum.Checkmark_Regular : IconNameEnum.Grid_Regular,
+				() => vm.SetThumbnailPresetSize(sizePx)
+			));
+		}
+
+		AddThumbPreset("小缩略图 (96 px)", null, 96, 96, 119);
+		AddThumbPreset("标准缩略图 (144 px)", "Ctrl+Shift+2", 144, 120, 176);
+		AddThumbPreset("大缩略图 (208 px)", null, 208, 177, 244);
+		AddThumbPreset("最大缩略图 (280 px)", null, 280, 245, 280);
+	}
+
+	private static MenuItem BuildGroupBySubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("分组依据", IconNameEnum.GroupList_Regular);
+		FileGroupOptions curGroup = vm.GroupOptions;
+		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
+
+		void AddGroupItem(string label, FileGroupBy groupBy) {
+			IconNameEnum? check = curGroup.GroupBy == groupBy ? IconNameEnum.Checkmark_Regular : null;
+			_ = root.Items.Add(CreateActionItem(label, null, check, () => vm.SetGrouping(groupBy)));
+		}
+
+		AddGroupItem("无（不分组）", FileGroupBy.None);
+		_ = root.Items.Add(new Separator());
+
+		if (isThisPc) {
+			AddGroupItem("驱动器类型（设备和驱动器 / 网络位置）", FileGroupBy.DriveType);
+			AddGroupItem("文件系统（NTFS / exFAT）", FileGroupBy.Type);
+			AddGroupItem("总容量", FileGroupBy.Size);
+			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
+		} else {
+			AddGroupItem("修改日期（今天 / 昨天 / 上周...）", FileGroupBy.ModifiedTime);
+			AddGroupItem("创建日期", FileGroupBy.CreatedTime);
+			AddGroupItem("类型", FileGroupBy.Type);
+			AddGroupItem("大小分级", FileGroupBy.Size);
+			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
+			if (vm.IsShowingSearchResults) {
+				AddGroupItem("所在文件夹", FileGroupBy.ParentDirectory);
+			}
+		}
+
+		if (curGroup.IsGrouped) {
+			_ = root.Items.Add(new Separator());
+			_ = root.Items.Add(CreateActionItem(
+				"分组递增 (升序)",
+				null,
+				curGroup.Ascending ? IconNameEnum.Checkmark_Regular : IconNameEnum.ArrowSortUp_Regular,
+				() => vm.SetGrouping(curGroup.GroupBy, ascendingOverride: true)
+			));
+			_ = root.Items.Add(CreateActionItem(
+				"分组递减 (降序)",
+				null,
+				!curGroup.Ascending ? IconNameEnum.Checkmark_Regular : IconNameEnum.ArrowSortDown_Regular,
+				() => vm.SetGrouping(curGroup.GroupBy, ascendingOverride: false)
+			));
+
+			_ = root.Items.Add(new Separator());
+			_ = root.Items.Add(CreateActionItem("展开所有分组", null, null, () => vm.SetAllGroupsCollapsed(false)));
+			_ = root.Items.Add(CreateActionItem("折叠所有分组", null, null, () => vm.SetAllGroupsCollapsed(true)));
+		}
+
 		return root;
+	}
+
+	private static MenuItem BuildFolderViewRulesSubmenu(MainWindowViewModel vm) {
+		IconNameEnum icon = vm.HasMatchedFolderViewRule ? IconNameEnum.Bookmark_Filled : IconNameEnum.Bookmark_Regular;
+		MenuItem root = CreateSubmenuHeader("文件夹视图规则", icon);
+		PopulateFolderViewRuleItems(root.Items, vm);
+		return root;
+	}
+
+	private static void PopulateFolderViewRuleItems(ItemCollection items, MainWindowViewModel vm) {
+		bool rulesEnabled = AppSettingsService.Instance.Model.EnableFolderViewRules;
+		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
+
+		_ = items.Add(CreateActionItem(
+			"启用文件夹视图规则自动匹配",
+			null,
+			rulesEnabled ? IconNameEnum.Checkmark_Regular : null,
+			vm.ToggleFolderViewRulesMasterSwitch
+		));
+
+		_ = items.Add(new Separator());
+		_ = items.Add(CreateActionItem(
+			vm.HasMatchedFolderViewRule ? "覆盖保存当前目录视图规则" : "保存为当前目录专属视图",
+			"Ctrl+Shift+V",
+			IconNameEnum.Save_Regular,
+			vm.SaveCurrentViewAsFolderRule,
+			isPrimaryAction: true
+		));
+		_ = items.Add(CreateActionItem(
+			"编辑当前目录视图规则（路径/通配/子目录）...",
+			null,
+			IconNameEnum.Edit_Regular,
+			vm.PromptEditCurrentFolderViewRule
+		));
+
+		MenuItem revertItem = CreateActionItem(
+			"还原当前文件夹视图",
+			null,
+			IconNameEnum.ArrowCounterclockwise_Regular,
+			vm.RevertCurrentFolderViewToProfile
+		);
+		revertItem.IsEnabled = vm.ActiveTab?.HasAdHocViewTweaks == true;
+		_ = items.Add(revertItem);
+
+		if (vm.HasMatchedFolderViewRule) {
+			_ = items.Add(CreateActionItem(
+				$"移除专属规则“{vm.ActiveTab?.MatchedFolderViewRuleTitle}”",
+				null,
+				IconNameEnum.Delete_Regular,
+				vm.RemoveCurrentMatchedFolderRule
+			));
+		}
+
+		_ = items.Add(new Separator());
+		_ = items.Add(CreateActionItem(
+			isThisPc ? "将当前视图设为“此电脑”默认" : "将当前视图与列宽设为全局默认",
+			null,
+			IconNameEnum.CheckmarkCircle_Regular,
+			vm.SaveCurrentViewAsGlobalDefault
+		));
+		_ = items.Add(CreateActionItem(
+			"管理所有文件夹视图...",
+			null,
+			IconNameEnum.Options_Regular,
+			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.FolderViews)
+		));
 	}
 
 	private static MenuItem BuildSortBySubmenu(MainWindowViewModel vm) {
 		MenuItem root = CreateSubmenuHeader("排序方式", IconNameEnum.ArrowSort_Regular);
 		FileSortOptions currentSort = vm.SortOptions;
+		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
 
 		void AddSortColItem(string label, FileSortColumn col) {
 			IconNameEnum? check = currentSort.Column == col ? IconNameEnum.Checkmark_Regular : null;
 			_ = root.Items.Add(CreateActionItem(label, null, check, () => vm.SetExplicitSort(col, currentSort.Ascending)));
 		}
 
-		AddSortColItem("名称", FileSortColumn.Name);
-		AddSortColItem("类型", FileSortColumn.Type);
-		AddSortColItem("大小", FileSortColumn.Size);
-		AddSortColItem("修改日期", FileSortColumn.ModifiedTime);
-		AddSortColItem("创建日期", FileSortColumn.CreatedTime);
-		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.ImageDimensions)) {
-			AddSortColItem("尺寸 / 比例", FileSortColumn.ImageDimensions);
-		}
-		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.MediaInfo)) {
-			AddSortColItem("时长 / 码率", FileSortColumn.MediaDuration);
-		}
-		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileVersion)) {
-			AddSortColItem("文件版本", FileSortColumn.FileVersion);
-		}
-		if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileHash)) {
-			AddSortColItem(DetailsColumnLayout.FormatHashColumnHeader(AppSettingsService.Instance.Model.PreferredHashAlgorithm), FileSortColumn.FileHash);
+		if (isThisPc) {
+			AddSortColItem("名称 / 盘符", FileSortColumn.Name);
+			AddSortColItem("文件系统", FileSortColumn.Type);
+			AddSortColItem("总大小", FileSortColumn.Size);
+			AddSortColItem("可用空间", FileSortColumn.DriveFreeSpace);
+		} else {
+			AddSortColItem("名称", FileSortColumn.Name);
+			AddSortColItem("类型", FileSortColumn.Type);
+			AddSortColItem("大小", FileSortColumn.Size);
+			AddSortColItem("修改日期", FileSortColumn.ModifiedTime);
+			AddSortColItem("创建日期", FileSortColumn.CreatedTime);
+			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.ImageDimensions)) {
+				AddSortColItem("尺寸 / 比例", FileSortColumn.ImageDimensions);
+			}
+			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.MediaInfo)) {
+				AddSortColItem("时长 / 码率", FileSortColumn.MediaDuration);
+			}
+			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileVersion)) {
+				AddSortColItem("文件版本", FileSortColumn.FileVersion);
+			}
+			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileHash)) {
+				AddSortColItem(DetailsColumnLayout.FormatHashColumnHeader(AppSettingsService.Instance.Model.PreferredHashAlgorithm), FileSortColumn.FileHash);
+			}
 		}
 
 		_ = root.Items.Add(new Separator());

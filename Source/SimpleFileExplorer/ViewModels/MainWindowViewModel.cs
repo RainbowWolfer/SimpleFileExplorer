@@ -42,6 +42,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private ExplorerTabViewModel? activeTab;
 	private DirectoryChangeBatch? deferredWatchBatch;
 	private bool suppressSessionAutoSave;
+	private bool suppressColumnMutationTracking;
 	private bool isDisposed;
 
 	public IDialogServiceEx AboutDialog => GetService<IDialogServiceEx>(nameof(AboutDialog));
@@ -58,6 +59,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx StorageAnalysisDialog => GetService<IDialogServiceEx>(nameof(StorageAnalysisDialog));
 
+	public IDialogServiceEx FolderViewRuleDialog => GetService<IDialogServiceEx>(nameof(FolderViewRuleDialog));
+
 	public FolderTreeController TreeController { get; } = new();
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
@@ -73,8 +76,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => CurrentViewMode, value)) {
 				RaisePropertyChanged(nameof(IsThumbnailsView));
+				RaisePropertyChanged(nameof(IsThisPcSpecialView));
 				RaisePropertyChanged(nameof(DetailsViewVisibility));
 				RaisePropertyChanged(nameof(ThumbnailsViewVisibility));
+				RaisePropertyChanged(nameof(ThisPcViewVisibility));
+				RaisePropertyChanged(nameof(ViewModeButtonIcon));
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
 			}
@@ -83,36 +89,102 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool IsThumbnailsView => CurrentViewMode == ExplorerViewMode.Thumbnails;
 
-	public Visibility DetailsViewVisibility => IsThumbnailsView ? Visibility.Collapsed : Visibility.Visible;
+	public bool IsThisPcSpecialView =>
+		CurrentViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles;
 
-	public Visibility ThumbnailsViewVisibility => IsThumbnailsView ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility DetailsViewVisibility => CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
 
-	public string ViewModeToggleTooltip => IsThumbnailsView
-		? "当前：缩略图网格视图 · 点击切回详细信息表格 (Ctrl+Shift+1 / Ctrl+Shift+2)"
-		: "切换为缩略图网格视图 (Ctrl+Shift+2，Ctrl+滚轮无级缩放卡片)";
+	public Visibility ThumbnailsViewVisibility => CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ThisPcViewVisibility => IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
+
+	public IconNameEnum ViewModeButtonIcon => CurrentViewMode switch {
+		ExplorerViewMode.Thumbnails => IconNameEnum.Grid_Regular,
+		ExplorerViewMode.ThisPcContentBars => IconNameEnum.HardDrive_Regular,
+		ExplorerViewMode.ThisPcTiles => IconNameEnum.Apps_Regular,
+		_ => IconNameEnum.AppsListDetail_Regular,
+	};
+
+	public bool HasMatchedFolderViewRule => !string.IsNullOrEmpty(activeTab?.MatchedFolderViewRuleId);
+
+	public bool CanRevertOrRemoveFolderView =>
+		activeTab is not null && (activeTab.HasAdHocViewTweaks || !string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId));
+
+	public string ActiveFolderViewRuleStatusText {
+		get {
+			if (activeTab is null) {
+				return "默认视图";
+			}
+			if (!string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleTitle)) {
+				return $"当前命中规则: {activeTab.MatchedFolderViewRuleTitle}";
+			}
+			return activeTab.CurrentLocation.Kind == LocationKind.ThisPc
+				? "当前使用: 此电脑默认视图"
+				: "当前使用: 全局默认文件夹视图";
+		}
+	}
+
+	public string ViewModeToggleTooltip {
+		get {
+			string modeName = CurrentViewMode switch {
+				ExplorerViewMode.Thumbnails => $"缩略图网格 ({ThumbnailCardSize}px)",
+				ExplorerViewMode.ThisPcContentBars => "此电脑横向宽容量条",
+				ExplorerViewMode.ThisPcTiles => "此电脑多列磁贴",
+				_ => "详细信息表格",
+			};
+			string grpPart = GroupOptions.IsGrouped
+				? $" · 按{FileGroupOptions.GetDisplayLabel(GroupOptions.GroupBy, CurrentLocation.Kind == LocationKind.ThisPc)}分组"
+				: string.Empty;
+			string rulePart = HasMatchedFolderViewRule
+				? $" · [专属规则: {activeTab?.MatchedFolderViewRuleTitle}]"
+				: string.Empty;
+			return $"当前：{modeName}{grpPart}{rulePart} · 左键快切视图，右侧箭头打开分组与文件夹视图菜单";
+		}
+	}
 
 	public int ThumbnailCardSize {
 		get => GetProperty(() => ThumbnailCardSize);
 		private set {
 			if (SetProperty(() => ThumbnailCardSize, value)) {
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
+				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
 			}
 		}
 	}
 
-	public string ViewSizeStatusText => IsThumbnailsView
-		? $"缩略图: {ThumbnailCardSize}px"
-		: $"字号: {ListFontSize}px";
+	public string ViewSizeStatusText => CurrentViewMode switch {
+		ExplorerViewMode.Thumbnails => $"缩略图: {ThumbnailCardSize}px",
+		ExplorerViewMode.ThisPcContentBars => "视图: 宽容量条",
+		ExplorerViewMode.ThisPcTiles => "视图: 磁贴",
+		_ => $"字号: {ListFontSize}px",
+	};
 
 	public IDelegateCommand ToggleViewModeCommand => field ??= new DelegateCommand(() => {
-		SetViewMode(IsThumbnailsView ? ExplorerViewMode.Details : ExplorerViewMode.Thumbnails);
+		if (CurrentLocation.Kind == LocationKind.ThisPc) {
+			ExplorerViewMode nextPcMode = CurrentViewMode switch {
+				ExplorerViewMode.ThisPcContentBars => ExplorerViewMode.ThisPcTiles,
+				ExplorerViewMode.ThisPcTiles => ExplorerViewMode.Details,
+				_ => ExplorerViewMode.ThisPcContentBars,
+			};
+			SetViewMode(nextPcMode);
+		} else {
+			SetViewMode(IsThumbnailsView ? ExplorerViewMode.Details : ExplorerViewMode.Thumbnails);
+		}
 	});
 
 	public void SetViewMode(ExplorerViewMode nextMode) {
+		if (CurrentLocation.Kind != LocationKind.ThisPc
+			&& nextMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
+			nextMode = ExplorerViewMode.Details;
+		}
+
 		if (activeTab is not null) {
 			activeTab.ViewMode = nextMode;
 			activeTab.HorizontalScrollOffset = 0.0;
 			activeTab.VerticalScrollOffset = 0.0;
+			activeTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
 		}
 		if (CurrentViewMode == nextMode) {
 			return;
@@ -128,6 +200,22 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		SaveTabsAndColumnsToSession();
 	}
 
+	public void SetThumbnailPresetSize(int targetCardSize) {
+		int clamped = Math.Clamp(targetCardSize, 96, 280);
+		ThumbnailCardSize = clamped;
+		if (activeTab is not null) {
+			activeTab.ThumbnailCardSize = clamped;
+			activeTab.HasAdHocViewTweaks = true;
+		}
+		if (CurrentViewMode != ExplorerViewMode.Thumbnails) {
+			SetViewMode(ExplorerViewMode.Thumbnails);
+		} else {
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+			SaveTabsAndColumnsToSession();
+		}
+	}
+
 	public void AdjustThumbnailCardSizeDelta(int pixelDelta) {
 		if (pixelDelta == 0) {
 			return;
@@ -138,8 +226,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		ThumbnailCardSize = nextSize;
-		AppSettingsService.Instance.Model.ThumbnailCardSize = nextSize;
-		AppSettingsService.Instance.SaveSettings();
+		if (activeTab is not null) {
+			activeTab.ThumbnailCardSize = nextSize;
+			activeTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+		}
+		SaveTabsAndColumnsToSession();
 	}
 
 	public bool IsPreviewPaneOpen {
@@ -331,6 +424,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set => SetProperty(() => CurrentEntries, value);
 	}
 
+	public FileEntryGroupSection[] CurrentGroupSections {
+		get => GetProperty(() => CurrentGroupSections) ?? [];
+		private set => SetProperty(() => CurrentGroupSections, value);
+	}
+
+	public FileGroupOptions GroupOptions {
+		get => GetProperty(() => GroupOptions);
+		private set {
+			if (SetProperty(() => GroupOptions, value)) {
+				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+			}
+		}
+	}
+
 	public FileSelectionModel ActiveSelectionModel {
 		get => GetProperty(() => ActiveSelectionModel);
 		private set => SetProperty(() => ActiveSelectionModel, value);
@@ -484,7 +591,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
 
-		ColumnLayout.ApplySnapshots(session.DirectoryColumns, session.ThisPcColumns, session.SearchResultColumns);
+		// 首次升级迁移：若全局默认目录列布局尚未记录快照但旧版会话保存了自定义列宽，将其平滑继承为默认目录列布局
+		if (settings.DefaultDirectoryView.Columns.Count == 0 && session.DirectoryColumns.Count > 0) {
+			settings.DefaultDirectoryView.Columns = FolderViewProfileService.CloneColumnSnapshots(session.DirectoryColumns);
+		}
+		if (settings.DefaultThisPcView.Columns.Count == 0 && session.ThisPcColumns.Count > 0) {
+			settings.DefaultThisPcView.Columns = FolderViewProfileService.CloneColumnSnapshots(session.ThisPcColumns);
+		}
+
+		suppressColumnMutationTracking = true;
+		ColumnLayout.ApplySnapshots(
+			settings.DefaultDirectoryView.Columns.Count > 0 ? settings.DefaultDirectoryView.Columns : session.DirectoryColumns,
+			settings.DefaultThisPcView.Columns.Count > 0 ? settings.DefaultThisPcView.Columns : session.ThisPcColumns,
+			session.SearchResultColumns
+		);
+		suppressColumnMutationTracking = false;
 		ColumnLayout.LayoutChanged += OnColumnLayoutChanged;
 		PreviewPane.AttachCloseHandler(() => IsPreviewPaneOpen = false);
 		if (autoPersistSession && session.IsPreviewPaneOpen) {
@@ -492,12 +613,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		CurrentEntries = [];
+		CurrentGroupSections = [];
 		ActiveSelectionModel = fallbackSelectionModel;
 		SortOptions = FileSortOptions.Default;
+		GroupOptions = FileGroupOptions.None;
 		EmptyMessage = "正在加载...";
 		IsErrorState = false;
-		ListFontSize = NormalizeEvenFontSize(settings.ListFontSize);
-		ThumbnailCardSize = Math.Clamp(settings.ThumbnailCardSize, 96, 280);
+		ListFontSize = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
+		ThumbnailCardSize = Math.Clamp(settings.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
 		ColumnLayout.SyncHashColumnHeader(settings.PreferredHashAlgorithm);
 		ShowHiddenItems = settings.ShowHiddenItems;
 		SetProperty(() => IsDevCleanModeEnabled, settings.DevCleanHideBuildNoise);
@@ -538,7 +661,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		foreach (TabSessionItemModel saved in session.Tabs) {
 			ExplorerLocation loc = ResolveInputToDirectoryLocation(saved.Path, out _);
 			FileSortOptions sort = new(saved.SortColumn, saved.SortAscending, FoldersFirst: true);
-			restoredTabs.Add(new ExplorerTabViewModel(loc, saved.IsLocked, sort, saved.ViewMode));
+			ExplorerTabViewModel restoredTab = new(loc, saved.IsLocked, sort, saved.ViewMode) {
+				GroupOptions = new FileGroupOptions(saved.GroupBy, saved.GroupAscending),
+				ThumbnailCardSize = Math.Clamp(saved.ThumbnailCardSize > 0 ? saved.ThumbnailCardSize : 144, 96, 280),
+				ListFontSize = NormalizeEvenFontSize(saved.ListFontSize > 0 ? saved.ListFontSize : 14),
+			};
+			restoredTabs.Add(restoredTab);
 		}
 
 		int activeIdx = session.ActiveTabIndex;
@@ -648,9 +776,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int? insertIndex = null,
 		FileSortOptions? sortOptions = null,
 		string? selectChildFullPath = null,
-		ExplorerViewMode viewMode = ExplorerViewMode.Details
+		ExplorerViewMode? viewMode = null
 	) {
-		ExplorerTabViewModel created = new(location, isLocked: false, sortOptions: sortOptions, viewMode: viewMode);
+		ExplorerTabViewModel created = new(location, isLocked: false);
+		if (sortOptions is not null || viewMode is not null) {
+			ApplyResolvedFolderViewProfileToTab(created, location, allowVisualFilter: true);
+			if (sortOptions is not null) {
+				created.SortOptions = sortOptions.Value;
+			}
+			if (viewMode is not null) {
+				created.ViewMode = viewMode.Value;
+			}
+		}
 		if (insertIndex is int idx && idx >= 0 && idx <= Tabs.Count) {
 			Tabs.Insert(idx, created);
 		} else {
@@ -752,14 +889,23 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		int idx = Tabs.IndexOf(sourceTab);
 		int insertPos = idx >= 0 ? idx + 1 : Tabs.Count;
-		_ = OpenNewTab(
+		ExplorerTabViewModel dup = OpenNewTab(
 			sourceTab.CurrentLocation,
-			activate: true,
+			activate: false,
 			insertIndex: insertPos,
 			sortOptions: sourceTab.SortOptions,
 			selectChildFullPath: sourceTab.GetFocusedItemPath(),
 			viewMode: sourceTab.ViewMode
 		);
+		dup.GroupOptions = sourceTab.GroupOptions;
+		dup.ThumbnailCardSize = sourceTab.ThumbnailCardSize;
+		dup.ListFontSize = sourceTab.ListFontSize;
+		dup.DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots);
+		dup.ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots);
+		dup.MatchedFolderViewRuleId = sourceTab.MatchedFolderViewRuleId;
+		dup.MatchedFolderViewRuleTitle = sourceTab.MatchedFolderViewRuleTitle;
+		dup.LastProfileLocation = sourceTab.CurrentLocation;
+		ActivateTab(dup);
 	}
 
 	public void ToggleTabLock(ExplorerTabViewModel? tab) {
@@ -866,7 +1012,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			FocusedItemPath: victim.GetFocusedItemPath(),
 			VerticalScrollOffset: victim.VerticalScrollOffset,
 			BackHistory: backCopy,
-			ForwardHistory: fwdCopy
+			ForwardHistory: fwdCopy,
+			GroupOptions: victim.GroupOptions,
+			ThumbnailCardSize: victim.ThumbnailCardSize,
+			ListFontSize: victim.ListFontSize
 		));
 
 		RaisePropertyChanged(nameof(CanRestoreClosedTab));
@@ -887,7 +1036,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RestoreLastClosedTabCommand.RaiseCanExecuteChanged();
 
 		int insertIdx = Math.Clamp(snap.OriginalIndex, 0, Tabs.Count);
-		ExplorerTabViewModel restored = new(snap.Location, snap.IsLocked, snap.SortOptions, snap.ViewMode);
+		ExplorerTabViewModel restored = new(snap.Location, snap.IsLocked, snap.SortOptions, snap.ViewMode) {
+			GroupOptions = snap.GroupOptions,
+			ThumbnailCardSize = Math.Clamp(snap.ThumbnailCardSize, 96, 280),
+			ListFontSize = NormalizeEvenFontSize(snap.ListFontSize),
+			LastProfileLocation = snap.Location,
+		};
+		ResolvedFolderViewProfile matched = FolderViewProfileService.Instance.ResolveProfile(snap.Location);
+		restored.MatchedFolderViewRuleId = matched.MatchedRule?.Id;
+		restored.MatchedFolderViewRuleTitle = matched.MatchedRule?.GetDisplayTitle();
 		restored.History.RestoreStacks(snap.BackHistory, snap.ForwardHistory);
 
 		Tabs.Insert(insertIdx, restored);
@@ -1007,7 +1164,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				targetLocation,
 				activate: true,
 				insertIndex: insertIdx,
-				sortOptions: activeTab.SortOptions,
 				selectChildFullPath: selectChildFullPath
 			);
 			return Task.CompletedTask;
@@ -1047,10 +1203,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		(long navVersion, CancellationToken token) = tab.BeginNewNavigationScope();
 
+		bool isLocationChanging = tab.LastProfileLocation is null || tab.LastProfileLocation.Value != targetLocation;
+
 		tab.IsShowingSearchResults = false;
 		tab.IsRecursiveSearchMode = false;
-		tab.FilterOrSearchQuery = string.Empty;
-		tab.FilterOrSearchStatusBadge = string.Empty;
+		if (isLocationChanging) {
+			tab.FilterOrSearchQuery = string.Empty;
+			tab.FilterOrSearchStatusBadge = string.Empty;
+			tab.CollapsedGroupKeys.Clear();
+			ApplyResolvedFolderViewProfileToTab(tab, targetLocation, allowVisualFilter: true);
+		}
 		tab.SearchRootPath = null;
 		tab.SearchBuffer.Clear();
 		if (tab.SortOptions.Column == FileSortColumn.ParentPath) {
@@ -1089,6 +1251,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (!result.IsSuccess) {
 			tab.UnfilteredEntries = [];
 			tab.Entries = [];
+			tab.GroupSections = [];
 			tab.SelectionModel.Reset(0);
 			tab.IsErrorState = true;
 			tab.UnfilteredEmptyMessage = result.ErrorMessage ?? $"加载失败 ({result.Status})";
@@ -1117,10 +1280,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.UnfilteredEmptyMessage = targetLocation.Kind == LocationKind.ThisPc ? "未检测到可用驱动器" : "此文件夹为空";
 		tab.UnfilteredEntries = entries;
 		FileEntry[] visibleEntries = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
-		tab.Entries = visibleEntries;
+		ApplyGroupingToTabEntries(tab, visibleEntries);
+		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
+			FileQueryMatcher initMatcher = new(tab.FilterOrSearchQuery);
+			if (!initMatcher.IsEmpty) {
+				tab.FilterOrSearchStatusBadge = $"过滤: {visibleEntries.Length} / {Math.Max(0, entries.Length - hiddenNoiseCount)} 项";
+			}
+		}
 		tab.EmptyMessage = (visibleEntries.Length == 0 && hiddenNoiseCount > 0)
 			? $"已隐藏 {hiddenNoiseCount} 项构建噪音（点击顶栏扫帚按钮或按 Ctrl+Shift+B 可恢复显示）"
-			: tab.UnfilteredEmptyMessage;
+			: (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery) && visibleEntries.Length == 0
+				? $"当前目录下没有匹配“{tab.FilterOrSearchQuery}”的项目"
+				: tab.UnfilteredEmptyMessage);
 
 		int targetSelectIndex = FindEntryIndexByFullPath(visibleEntries, selectChildFullPath);
 		if (multiSelectPaths is not null && multiSelectPaths.Count > 0) {
@@ -1486,7 +1657,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileSortOptions nextSort = new(column, Ascending: ascending, FoldersFirst: true);
 		activeTab.SortOptions = nextSort;
+		activeTab.HasAdHocViewTweaks = true;
 		SortOptions = nextSort;
+		TryAutoSaveActiveTabRule();
+		RaiseFolderViewRuleStatusChanged();
 		SaveTabsAndColumnsToSession();
 
 		FileEntryComparer comparer = CreateEntryComparer(nextSort);
@@ -1495,7 +1669,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		FileEntry[] current = activeTab.Entries;
-		if (current is null || current.Length <= 1) {
+		if (current is null || current.Length == 0) {
 			return;
 		}
 
@@ -1503,14 +1677,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileEntry[] sorted = new FileEntry[current.Length];
 		Array.Copy(current, sorted, current.Length);
-		Array.Sort(sorted, comparer);
+		if (!activeTab.GroupOptions.IsGrouped && sorted.Length > 1) {
+			Array.Sort(sorted, comparer);
+		}
 
 		if (ReferenceEquals(activeTab.UnfilteredEntries, current)) {
 			activeTab.UnfilteredEntries = sorted;
 		}
-		activeTab.Entries = sorted;
-		CurrentEntries = sorted;
-		activeTab.SelectionModel.RestoreByPaths(sorted, selectedPaths, focusedPath);
+		ApplyGroupingToTabEntries(activeTab, sorted);
+		CurrentEntries = activeTab.Entries;
+		CurrentGroupSections = activeTab.GroupSections;
+		activeTab.SelectionModel.RestoreByPaths(activeTab.Entries, selectedPaths, focusedPath);
 
 		if (activeTab.SelectionModel.FocusedIndex >= 0) {
 			ScrollRowIntoViewRequested?.Invoke(activeTab.SelectionModel.FocusedIndex);
@@ -1589,7 +1766,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		DetailsColumnMode colMode = tab.IsShowingSearchResults
 			? DetailsColumnMode.SearchResults
 			: (tab.CurrentLocation.Kind == LocationKind.ThisPc ? DetailsColumnMode.ThisPc : DetailsColumnMode.NormalDirectory);
+
+		suppressColumnMutationTracking = true;
+		ColumnLayout.ApplySnapshots(
+			tab.DirectoryColumnSnapshots.Count > 0 ? tab.DirectoryColumnSnapshots : AppSettingsService.Instance.Model.DefaultDirectoryView.Columns,
+			tab.ThisPcColumnSnapshots.Count > 0 ? tab.ThisPcColumnSnapshots : AppSettingsService.Instance.Model.DefaultThisPcView.Columns,
+			null
+		);
 		ColumnLayout.SetColumnMode(colMode);
+		suppressColumnMutationTracking = false;
+
+		ListFontSize = NormalizeEvenFontSize(tab.ListFontSize > 0 ? tab.ListFontSize : 14);
+		ThumbnailCardSize = Math.Clamp(tab.ThumbnailCardSize > 0 ? tab.ThumbnailCardSize : 144, 96, 280);
+		GroupOptions = tab.GroupOptions;
 		CurrentViewMode = tab.ViewMode;
 
 		ActiveQueryText = tab.FilterOrSearchQuery;
@@ -1604,8 +1793,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		EmptyMessage = tab.EmptyMessage;
 		ActiveSelectionModel = tab.SelectionModel;
 		CurrentEntries = tab.Entries;
+		CurrentGroupSections = tab.GroupSections;
 		StatusSummaryText = tab.StatusSummaryText;
 		StatusMetricsText = tab.StatusMetricsText;
+		RaiseFolderViewRuleStatusChanged();
 
 		UpdateNavigationCommandStates();
 		UpdateSelectionSummary();
@@ -1680,6 +1871,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void OnColumnLayoutChanged() {
+		if (!suppressColumnMutationTracking && activeTab is not null && !activeTab.IsShowingSearchResults) {
+			(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
+			activeTab.DirectoryColumnSnapshots = dirCols;
+			activeTab.ThisPcColumnSnapshots = pcCols;
+			activeTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+		}
 		SaveTabsAndColumnsToSession();
 	}
 
@@ -1703,6 +1902,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				SortColumn = t.SortOptions.Column,
 				SortAscending = t.SortOptions.Ascending,
 				ViewMode = t.ViewMode,
+				GroupBy = t.GroupOptions.GroupBy,
+				GroupAscending = t.GroupOptions.Ascending,
+				ThumbnailCardSize = t.ThumbnailCardSize,
+				ListFontSize = t.ListFontSize,
 			});
 		}
 
@@ -1755,9 +1958,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		ListFontSize = nextSize;
+		if (activeTab is not null) {
+			activeTab.ListFontSize = nextSize;
+			activeTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+		}
 		RaisePropertyChanged(nameof(ViewSizeStatusText));
-		AppSettingsService.Instance.Model.ListFontSize = nextSize;
-		AppSettingsService.Instance.SaveSettings();
+		SaveTabsAndColumnsToSession();
 	}
 
 	private void UpdateSelectionSummary() {
@@ -2234,16 +2442,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileEntry[] sorted = new FileEntry[current.Length];
 		Array.Copy(current, sorted, current.Length);
-		Array.Sort(sorted, comparer);
+		if (!tab.GroupOptions.IsGrouped) {
+			Array.Sort(sorted, comparer);
+		}
 
 		if (ReferenceEquals(tab.UnfilteredEntries, current)) {
 			tab.UnfilteredEntries = sorted;
 		}
-		tab.Entries = sorted;
-		tab.SelectionModel.RestoreByPaths(sorted, selectedPaths, focusedPath);
+		ApplyGroupingToTabEntries(tab, sorted);
+		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
 
 		if (ReferenceEquals(tab, activeTab)) {
-			CurrentEntries = sorted;
+			CurrentEntries = tab.Entries;
+			CurrentGroupSections = tab.GroupSections;
 			ApplyScrollOffsetsRequested?.Invoke(tab.HorizontalScrollOffset, tab.VerticalScrollOffset);
 		}
 	}
@@ -3335,15 +3546,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		tab.Entries = visibleEntries;
+		ApplyGroupingToTabEntries(tab, visibleEntries);
 		string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 			? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 			: string.Empty;
 		string cleanPart = hiddenNoiseCount > 0 ? $" · 已隐 {hiddenNoiseCount} 项构建噪音" : string.Empty;
 		tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
-		tab.SelectionModel.RestoreByPaths(visibleEntries, selectedPaths, focusedPath);
+		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
 
-		CurrentEntries = visibleEntries;
+		CurrentEntries = tab.Entries;
+		CurrentGroupSections = tab.GroupSections;
 		FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 		StatusSummaryText = tab.StatusSummaryText;
 		UpdateSelectionSummary();
@@ -3435,7 +3647,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileQueryMatcher matcher = new(query);
 		FileEntry[] filtered = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
-		tab.Entries = filtered;
+		ApplyGroupingToTabEntries(tab, filtered);
 		if (matcher.IsEmpty) {
 			tab.EmptyMessage = (filtered.Length == 0 && hiddenNoiseCount > 0)
 				? $"已隐藏 {hiddenNoiseCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
@@ -3490,6 +3702,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.SearchRootPath = rootDir;
 		tab.SearchBuffer.Clear();
 		tab.Entries = [];
+		tab.GroupSections = [];
 		tab.SelectionModel.Reset(0);
 		tab.HorizontalScrollOffset = 0.0;
 		tab.VerticalScrollOffset = 0.0;
@@ -3528,8 +3741,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 			tab.SearchBuffer.Clear();
 			tab.SearchBuffer.AddRange(archHits);
-			tab.Entries = archHits;
-			tab.SelectionModel.Reset(archHits.Length, initialSelectedIndex: archHits.Length > 0 ? 0 : -1);
+			ApplyGroupingToTabEntries(tab, archHits);
+			tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 			tab.EmptyMessage = $"在压缩包“{archScope.DisplayName}”中未找到匹配“{trimmed}”的项目";
 			tab.FilterOrSearchStatusBadge = archCap
 				? $"包内搜索: 前 {archHits.Length:N0} 项 (已达上限 · {archSw.Elapsed.TotalMilliseconds:F1} ms)"
@@ -3538,7 +3751,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (ReferenceEquals(tab, activeTab)) {
 				IsSearchRunning = false;
 				EmptyMessage = tab.EmptyMessage;
-				CurrentEntries = archHits;
+				CurrentEntries = tab.Entries;
+				CurrentGroupSections = tab.GroupSections;
 				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 				UpdateSelectionSummary();
 			}
@@ -3576,8 +3790,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 				tab.SearchBuffer.Clear();
 				tab.SearchBuffer.AddRange(mftEntries);
-				tab.Entries = mftEntries;
-				tab.SelectionModel.Reset(mftEntries.Length, initialSelectedIndex: mftEntries.Length > 0 ? 0 : -1);
+				ApplyGroupingToTabEntries(tab, mftEntries);
+				tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 				tab.EmptyMessage = $"在“{Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir }}”及其子目录中未找到匹配“{trimmed}”的项目";
 				tab.FilterOrSearchStatusBadge = mftSearch.ReachedResultCap
 					? $"MFT 秒搜: 前 {mftEntries.Length:N0} 项 (已达上限 · {mftSearch.ElapsedMilliseconds:F1} ms)"
@@ -3586,7 +3800,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				if (ReferenceEquals(tab, activeTab)) {
 					IsSearchRunning = false;
 					EmptyMessage = tab.EmptyMessage;
-					CurrentEntries = mftEntries;
+					CurrentEntries = tab.Entries;
+					CurrentGroupSections = tab.GroupSections;
 					FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 					UpdateSelectionSummary();
 				}
@@ -3613,17 +3828,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
 
-			tab.Entries = snapshot;
-			if (wasEmptyBefore && snapshot.Length > 0) {
-				tab.SelectionModel.Reset(snapshot.Length, initialSelectedIndex: 0);
+			ApplyGroupingToTabEntries(tab, snapshot);
+			if (wasEmptyBefore && tab.Entries.Length > 0) {
+				tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: 0);
 			} else {
-				tab.SelectionModel.RestoreByPaths(snapshot, keepSel, keepFocus);
+				tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
 			}
 
 			tab.FilterOrSearchStatusBadge = $"正在搜索: {progress.TotalMatchedSoFar} 项 ({progress.ScannedDirectoryCount} 目录)";
 
 			if (ReferenceEquals(tab, activeTab)) {
-				CurrentEntries = snapshot;
+				CurrentEntries = tab.Entries;
+				CurrentGroupSections = tab.GroupSections;
 				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 				UpdateSelectionSummary();
 			}
@@ -3667,11 +3883,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		HashSet<string> finalKeepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? finalKeepFocus);
-		tab.Entries = finalEntries;
+		ApplyGroupingToTabEntries(tab, finalEntries);
 		if (finalKeepSel.Count > 0) {
-			tab.SelectionModel.RestoreByPaths(finalEntries, finalKeepSel, finalKeepFocus);
+			tab.SelectionModel.RestoreByPaths(tab.Entries, finalKeepSel, finalKeepFocus);
 		} else {
-			tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: finalEntries.Length > 0 ? 0 : -1);
+			tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 		}
 
 		tab.EmptyMessage = summary.WasCancelled
@@ -3687,7 +3903,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (ReferenceEquals(tab, activeTab)) {
 			IsSearchRunning = false;
 			EmptyMessage = tab.EmptyMessage;
-			CurrentEntries = finalEntries;
+			CurrentEntries = tab.Entries;
+			CurrentGroupSections = tab.GroupSections;
 			FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 			UpdateSelectionSummary();
 		}
@@ -3729,7 +3946,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		HashSet<string> prevSelected = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? prevFocus);
 		FileEntry[] visibleAfterClear = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
-		tab.Entries = visibleAfterClear;
+		ApplyGroupingToTabEntries(tab, visibleAfterClear);
 		tab.EmptyMessage = (visibleAfterClear.Length == 0 && hiddenNoiseCount > 0)
 			? $"已隐藏 {hiddenNoiseCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
 			: tab.UnfilteredEmptyMessage;
@@ -3776,7 +3993,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 			HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
 			FileEntry[] visible = ComputeLocalVisibleEntries(tab, out int hiddenCount);
-			tab.Entries = visible;
+			ApplyGroupingToTabEntries(tab, visible);
 			tab.EmptyMessage = (visible.Length == 0 && hiddenCount > 0)
 				? $"已隐藏 {hiddenCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
 				: tab.UnfilteredEmptyMessage;
@@ -4090,6 +4307,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.EnableNtfsMftIndex = updated.EnableNtfsMftIndex;
 		model.AutoLaunchNtfsIndexerOnStartup = updated.AutoLaunchNtfsIndexerOnStartup;
 		model.KeepNtfsIndexerResident = updated.KeepNtfsIndexerResident;
+		model.EnableFolderViewRules = updated.EnableFolderViewRules;
+		if (updated.DefaultDirectoryView is not null) {
+			model.DefaultDirectoryView = updated.DefaultDirectoryView.Clone();
+			model.DefaultDirectoryView.NormalizeInPlace(isThisPc: false);
+		}
+		if (updated.DefaultThisPcView is not null) {
+			model.DefaultThisPcView = updated.DefaultThisPcView.Clone();
+			model.DefaultThisPcView.NormalizeInPlace(isThisPc: true);
+		}
+		if (updated.FolderViewRules is not null) {
+			model.FolderViewRules = new List<FolderViewRuleModel>(updated.FolderViewRules.Count);
+			foreach (FolderViewRuleModel r in updated.FolderViewRules) {
+				model.FolderViewRules.Add(r.Clone());
+			}
+		}
 		model.LastSettingsCategoryKey = updated.LastCategoryKey;
 
 		if (cachePolicyChanged) {
@@ -4098,11 +4330,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileNameColorFilterService.Instance.InvalidateCompiledRules();
 		ThemeManager.Instance.SetTheme(model.Theme);
-		ListFontSize = model.ListFontSize;
 		ShowHiddenItems = model.ShowHiddenItems;
 		RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
 		RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
 		AppSettingsService.Instance.SaveAndNotify();
+		ReapplyFolderViewProfilesAcrossOpenTabs();
 
 		if (ntfsEnabledJustTurnedOn) {
 			_ = EnsureNtfsIndexerConnectedOnStartupAsync();
@@ -4354,9 +4586,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			clonedRules.Add(r.Clone());
 		}
 
+		List<FolderViewRuleModel> clonedFolderViews = new(cur.FolderViewRules.Count);
+		foreach (FolderViewRuleModel fv in cur.FolderViewRules) {
+			clonedFolderViews.Add(fv.Clone());
+		}
+
+		(List<ColumnStateSnapshot> liveDirCols, List<ColumnStateSnapshot> _) = ColumnLayout.ExportSnapshots();
+
 		SettingsDialogParameter param = new(
 			Theme: cur.Theme,
-			ListFontSize: ListFontSize,
+			ListFontSize: cur.ListFontSize,
 			ShowHiddenItems: cur.ShowHiddenItems,
 			ShowProtectedSystemFiles: cur.ShowProtectedSystemFiles,
 			ConfirmDragDrop: cur.ConfirmDragDrop,
@@ -4376,7 +4615,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			AutoLaunchNtfsIndexerOnStartup: cur.AutoLaunchNtfsIndexerOnStartup,
 			KeepNtfsIndexerResident: cur.KeepNtfsIndexerResident,
 			InitialCategoryKey: !string.IsNullOrWhiteSpace(categoryOverride) ? categoryOverride : cur.LastSettingsCategoryKey,
-			ApplyCallback: ApplyUpdatedSettings
+			ApplyCallback: ApplyUpdatedSettings,
+			EnableFolderViewRules: cur.EnableFolderViewRules,
+			DefaultDirectoryView: cur.DefaultDirectoryView.Clone(),
+			DefaultThisPcView: cur.DefaultThisPcView.Clone(),
+			FolderViewRules: clonedFolderViews,
+			LiveWindowDirectoryColumns: liveDirCols
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
@@ -4397,6 +4641,370 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand RedoFileOperationCommand =>
 		field ??= new DelegateCommand(() => _ = RedoLastFileOperationAsync(), () => CanRedoFileOperation);
+
+	#endregion
+
+	#region M18 ~ M20 文件夹视图规则、全视图分组与此电脑视图控制
+
+	private void ApplyGroupingToTabEntries(ExplorerTabViewModel tab, FileEntry[] entries) {
+		if (entries is null || entries.Length == 0) {
+			tab.Entries = [];
+			tab.GroupSections = [];
+			return;
+		}
+
+		if (!tab.GroupOptions.IsGrouped) {
+			tab.Entries = entries;
+			tab.GroupSections = [];
+			return;
+		}
+
+		FileEntry[] copy = new FileEntry[entries.Length];
+		Array.Copy(entries, copy, entries.Length);
+		FileEntryGroupSection[] sections = FileGroupingEngine.SortAndGroupInPlace(
+			copy,
+			tab.GroupOptions,
+			CreateEntryComparer(tab.SortOptions),
+			tab.CollapsedGroupKeys,
+			DateTime.Now,
+			static e => FileIconService.Instance.GetTypeDescription(in e),
+			tab.SearchRootPath
+		);
+		tab.Entries = copy;
+		tab.GroupSections = sections;
+	}
+
+	private void ApplyResolvedFolderViewProfileToTab(
+		ExplorerTabViewModel tab,
+		ExplorerLocation targetLocation,
+		bool allowVisualFilter
+	) {
+		ResolvedFolderViewProfile resolved = FolderViewProfileService.Instance.ResolveProfile(targetLocation);
+		tab.LastProfileLocation = targetLocation;
+		tab.MatchedFolderViewRuleId = resolved.MatchedRule?.Id;
+		tab.MatchedFolderViewRuleTitle = resolved.MatchedRule?.GetDisplayTitle();
+		tab.HasAdHocViewTweaks = false;
+
+		tab.ViewMode = resolved.ViewMode;
+		tab.ListFontSize = NormalizeEvenFontSize(resolved.ListFontSize);
+		tab.ThumbnailCardSize = Math.Clamp(resolved.ThumbnailCardSize, 96, 280);
+		tab.SortOptions = resolved.SortOptions;
+		tab.GroupOptions = resolved.GroupOptions;
+
+		if (resolved.IsThisPcLocation) {
+			tab.ThisPcColumnSnapshots = resolved.Columns.Count > 0
+				? FolderViewProfileService.CloneColumnSnapshots(resolved.Columns)
+				: DetailsColumnLayout.CreateFactoryThisPcSnapshots();
+		} else {
+			tab.DirectoryColumnSnapshots = resolved.Columns.Count > 0
+				? FolderViewProfileService.CloneColumnSnapshots(resolved.Columns)
+				: DetailsColumnLayout.CreateFactoryDirectorySnapshots();
+		}
+
+		if (allowVisualFilter && !string.IsNullOrWhiteSpace(resolved.VisualFilter)) {
+			tab.FilterOrSearchQuery = resolved.VisualFilter;
+		}
+	}
+
+	public void SetGrouping(FileGroupBy groupBy, bool? ascendingOverride = null) {
+		if (activeTab is null) {
+			return;
+		}
+		CancelInlineRenameRequested?.Invoke();
+
+		FileGroupOptions nextGroup;
+		if (groupBy == FileGroupBy.None) {
+			nextGroup = FileGroupOptions.None;
+		} else if (ascendingOverride is bool explicitAsc) {
+			nextGroup = new FileGroupOptions(groupBy, explicitAsc);
+		} else if (activeTab.GroupOptions.GroupBy == groupBy) {
+			nextGroup = new FileGroupOptions(groupBy, !activeTab.GroupOptions.Ascending);
+		} else {
+			nextGroup = FileGroupOptions.CreateDefaultFor(groupBy);
+		}
+
+		activeTab.GroupOptions = nextGroup;
+		activeTab.CollapsedGroupKeys.Clear();
+		activeTab.HasAdHocViewTweaks = true;
+		GroupOptions = nextGroup;
+
+		TryAutoSaveActiveTabRule();
+		RaiseFolderViewRuleStatusChanged();
+		SaveTabsAndColumnsToSession();
+		ResortAndRegroupActiveTab();
+	}
+
+	public void ToggleGroupCollapsed(string? groupKey) {
+		if (activeTab is null || string.IsNullOrEmpty(groupKey) || activeTab.GroupSections.Length == 0) {
+			return;
+		}
+
+		if (!activeTab.CollapsedGroupKeys.Remove(groupKey)) {
+			_ = activeTab.CollapsedGroupKeys.Add(groupKey);
+		}
+
+		FileEntryGroupSection[] updated = new FileEntryGroupSection[activeTab.GroupSections.Length];
+		for (int i = 0; i < activeTab.GroupSections.Length; i++) {
+			FileEntryGroupSection sec = activeTab.GroupSections[i];
+			updated[i] = sec with { IsCollapsed = activeTab.CollapsedGroupKeys.Contains(sec.Key) };
+		}
+		activeTab.GroupSections = updated;
+		CurrentGroupSections = updated;
+	}
+
+	public void SetAllGroupsCollapsed(bool collapseAll) {
+		if (activeTab is null || activeTab.GroupSections.Length == 0) {
+			return;
+		}
+
+		activeTab.CollapsedGroupKeys.Clear();
+		if (collapseAll) {
+			for (int i = 0; i < activeTab.GroupSections.Length; i++) {
+				_ = activeTab.CollapsedGroupKeys.Add(activeTab.GroupSections[i].Key);
+			}
+		}
+
+		FileEntryGroupSection[] updated = new FileEntryGroupSection[activeTab.GroupSections.Length];
+		for (int i = 0; i < activeTab.GroupSections.Length; i++) {
+			FileEntryGroupSection sec = activeTab.GroupSections[i];
+			updated[i] = sec with { IsCollapsed = collapseAll };
+		}
+		activeTab.GroupSections = updated;
+		CurrentGroupSections = updated;
+	}
+
+	private void ResortAndRegroupActiveTab() {
+		if (activeTab is null) {
+			return;
+		}
+
+		FileEntry[] current = activeTab.Entries;
+		if (current is null || current.Length == 0) {
+			activeTab.GroupSections = [];
+			CurrentGroupSections = [];
+			return;
+		}
+
+		HashSet<string> selectedPaths = activeTab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
+		FileEntry[] copy = new FileEntry[current.Length];
+		Array.Copy(current, copy, current.Length);
+		if (!activeTab.GroupOptions.IsGrouped && copy.Length > 1) {
+			Array.Sort(copy, CreateEntryComparer(activeTab.SortOptions));
+		}
+
+		ApplyGroupingToTabEntries(activeTab, copy);
+		CurrentEntries = activeTab.Entries;
+		CurrentGroupSections = activeTab.GroupSections;
+		activeTab.SelectionModel.RestoreByPaths(activeTab.Entries, selectedPaths, focusedPath);
+	}
+
+	private CurrentFolderViewSnapshot CaptureCurrentTabViewSnapshot(ExplorerTabViewModel tab) {
+		bool isThisPc = tab.CurrentLocation.Kind == LocationKind.ThisPc;
+		List<ColumnStateSnapshot> cols;
+		if (ReferenceEquals(tab, activeTab) && !tab.IsShowingSearchResults) {
+			(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
+			cols = isThisPc ? pcCols : dirCols;
+		} else {
+			cols = isThisPc ? tab.ThisPcColumnSnapshots : tab.DirectoryColumnSnapshots;
+		}
+
+		string visFilter = (!tab.IsShowingSearchResults && !tab.IsRecursiveSearchMode)
+			? tab.FilterOrSearchQuery
+			: string.Empty;
+
+		return new CurrentFolderViewSnapshot(
+			ViewMode: tab.ViewMode,
+			ListFontSize: tab.ListFontSize,
+			ThumbnailCardSize: tab.ThumbnailCardSize,
+			SortOptions: tab.SortOptions,
+			GroupOptions: tab.GroupOptions,
+			Columns: cols,
+			VisualFilter: visFilter
+		);
+	}
+
+	private void TryAutoSaveActiveTabRule() {
+		if (activeTab is null || string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId)) {
+			return;
+		}
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
+		_ = FolderViewProfileService.Instance.TryAutoSaveMatchedRule(activeTab.MatchedFolderViewRuleId, in snap);
+	}
+
+	public void SaveCurrentViewAsFolderRule() {
+		if (activeTab is null) {
+			return;
+		}
+
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
+		FolderViewRuleModel saved = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(
+			activeTab.CurrentLocation,
+			in snap
+		);
+		activeTab.MatchedFolderViewRuleId = saved.Id;
+		activeTab.MatchedFolderViewRuleTitle = saved.GetDisplayTitle();
+		activeTab.HasAdHocViewTweaks = false;
+		RaiseFolderViewRuleStatusChanged();
+		StatusMetricsText = $"已保存当前文件夹视图规则：{saved.Pattern} ({saved.GetAppliedSummary()})";
+	}
+
+	public void PromptEditCurrentFolderViewRule() {
+		if (activeTab is null) {
+			return;
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		FolderViewRuleModel? existing = null;
+		if (!string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId)) {
+			foreach (FolderViewRuleModel r in settings.FolderViewRules) {
+				if (string.Equals(r.Id, activeTab.MatchedFolderViewRuleId, StringComparison.Ordinal)) {
+					existing = r.Clone();
+					break;
+				}
+			}
+		}
+
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
+		if (existing is null) {
+			existing = new FolderViewRuleModel {
+				Id = Guid.NewGuid().ToString("N"),
+				IsEnabled = true,
+				Name = activeTab.CurrentLocation.DisplayName,
+				Pattern = FolderViewProfileService.GetCanonicalPatternForLocation(activeTab.CurrentLocation),
+				IncludeSubfolders = false,
+				AutoSaveChanges = false,
+				ApplyViewModeAndSize = true,
+				ViewMode = snap.ViewMode,
+				ListFontSize = snap.ListFontSize,
+				ThumbnailCardSize = snap.ThumbnailCardSize,
+				ApplySortAndGroup = true,
+				SortColumn = snap.SortOptions.Column,
+				SortAscending = snap.SortOptions.Ascending,
+				GroupBy = snap.GroupOptions.GroupBy,
+				GroupAscending = snap.GroupOptions.Ascending,
+				ApplyColumnLayout = snap.ViewMode == ExplorerViewMode.Details,
+				Columns = FolderViewProfileService.CloneColumnSnapshots(snap.Columns),
+				ApplyVisualFilter = !string.IsNullOrWhiteSpace(snap.VisualFilter),
+				VisualFilter = snap.VisualFilter,
+			};
+		}
+
+		FolderViewRuleDialogParameter param = new(
+			EditKind: FolderViewEditKind.CustomRule,
+			ExistingRule: existing,
+			LiveWindowColumns: snap.Columns
+		);
+
+		if (!FolderViewRuleDialog.ShowOKCancel(this, param) || param.ResultRule is null) {
+			return;
+		}
+
+		FolderViewRuleModel updated = param.ResultRule;
+		int replaceIdx = -1;
+		for (int i = 0; i < settings.FolderViewRules.Count; i++) {
+			if (string.Equals(settings.FolderViewRules[i].Id, updated.Id, StringComparison.Ordinal)) {
+				replaceIdx = i;
+				break;
+			}
+		}
+
+		if (replaceIdx >= 0) {
+			settings.FolderViewRules[replaceIdx] = updated;
+		} else {
+			settings.FolderViewRules.Insert(0, updated);
+		}
+
+		AppSettingsService.Instance.SaveAndNotify();
+		ReapplyFolderViewProfilesAcrossOpenTabs();
+		StatusMetricsText = $"已更新文件夹视图规则：{updated.Pattern}";
+	}
+
+	public void SaveCurrentViewAsGlobalDefault() {
+		if (activeTab is null) {
+			return;
+		}
+
+		bool isThisPc = activeTab.CurrentLocation.Kind == LocationKind.ThisPc;
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
+		FolderViewProfileService.Instance.SaveAsGlobalDefault(isThisPc, in snap);
+
+		// 将当前视图同步应用至未命中专属规则的其他同类型标签页
+		ReapplyFolderViewProfilesAcrossOpenTabs(preserveActiveIfMatchedRule: true);
+		StatusMetricsText = isThisPc
+			? "已将当前布局与分组保存为“此电脑”默认视图"
+			: "已将当前布局、列宽与分组保存为全局默认文件夹视图";
+	}
+
+	public void RevertCurrentFolderViewToProfile() {
+		if (activeTab is null) {
+			return;
+		}
+
+		ApplyResolvedFolderViewProfileToTab(activeTab, activeTab.CurrentLocation, allowVisualFilter: true);
+		FileEntry[] visible = ComputeLocalVisibleEntries(activeTab, out _);
+		if (!activeTab.GroupOptions.IsGrouped && visible.Length > 1) {
+			Array.Sort(visible, CreateEntryComparer(activeTab.SortOptions));
+		}
+		ApplyGroupingToTabEntries(activeTab, visible);
+		SyncActiveTabStateToWorkspace(activeTab, syncTree: false);
+		SaveTabsAndColumnsToSession();
+		StatusMetricsText = "已还原为当前目录关联的视图配置";
+	}
+
+	public void RemoveCurrentMatchedFolderRule() {
+		if (activeTab is null || string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId)) {
+			return;
+		}
+
+		string removedTitle = activeTab.MatchedFolderViewRuleTitle ?? activeTab.MatchedFolderViewRuleId;
+		if (FolderViewProfileService.Instance.RemoveRuleById(activeTab.MatchedFolderViewRuleId)) {
+			ReapplyFolderViewProfilesAcrossOpenTabs();
+			StatusMetricsText = $"已移除专属视图规则“{removedTitle}”并恢复默认视图";
+		}
+	}
+
+	public void ToggleFolderViewRulesMasterSwitch() {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		settings.EnableFolderViewRules = !settings.EnableFolderViewRules;
+		AppSettingsService.Instance.SaveAndNotify();
+		ReapplyFolderViewProfilesAcrossOpenTabs();
+		StatusMetricsText = settings.EnableFolderViewRules
+			? "已启用文件夹视图规则自动匹配"
+			: "已暂停特定文件夹视图规则（统一使用默认视图）";
+	}
+
+	private void ReapplyFolderViewProfilesAcrossOpenTabs(bool preserveActiveIfMatchedRule = false) {
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.IsShowingSearchResults) {
+				continue;
+			}
+			if (preserveActiveIfMatchedRule && ReferenceEquals(tab, activeTab) && !string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)) {
+				continue;
+			}
+			ApplyResolvedFolderViewProfileToTab(tab, tab.CurrentLocation, allowVisualFilter: false);
+			if (tab.HasLoadedOnce && tab.UnfilteredEntries.Length > 0) {
+				HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
+				FileEntry[] visible = ComputeLocalVisibleEntries(tab, out _);
+				if (!tab.GroupOptions.IsGrouped && visible.Length > 1) {
+					Array.Sort(visible, CreateEntryComparer(tab.SortOptions));
+				}
+				ApplyGroupingToTabEntries(tab, visible);
+				tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
+			}
+		}
+
+		if (activeTab is not null) {
+			SyncActiveTabStateToWorkspace(activeTab, syncTree: false);
+		}
+		SaveTabsAndColumnsToSession();
+	}
+
+	private void RaiseFolderViewRuleStatusChanged() {
+		RaisePropertyChanged(nameof(HasMatchedFolderViewRule));
+		RaisePropertyChanged(nameof(CanRevertOrRemoveFolderView));
+		RaisePropertyChanged(nameof(ActiveFolderViewRuleStatusText));
+		RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+	}
 
 	#endregion
 }

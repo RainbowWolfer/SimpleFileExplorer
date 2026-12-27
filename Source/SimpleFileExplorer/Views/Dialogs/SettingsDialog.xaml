@@ -21,6 +21,7 @@
 	<dxmvvm:Interaction.Behaviors>
 		<f:DialogService Name="ColorPickerDialog" ContentType="{x:Type local:ColorPickerDialog}"/>
 		<f:DialogService Name="ColorFilterRuleDialog" ContentType="{x:Type local:ColorFilterRuleDialog}"/>
+		<f:DialogService Name="FolderViewRuleDialog" ContentType="{x:Type local:FolderViewRuleDialog}"/>
 	</dxmvvm:Interaction.Behaviors>
 
 	<UserControl.Resources>
@@ -1368,6 +1369,351 @@
 									Content="恢复默认规则"
 									Style="{StaticResource DesktopToolButtonStyle}"/>
 							</StackPanel>
+						</StackPanel>
+					</Grid>
+				</Border>
+			</Grid>
+
+			<!-- 页面 1.5：常规 -> 文件夹视图 (默认视图基准 + 按路径/通配/正则的专属视图规则) -->
+			<Grid Visibility="{Binding PageFolderViewsVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+				</Grid.RowDefinitions>
+
+				<!-- 1. 页面标题与理念说明 -->
+				<StackPanel Grid.Row="0">
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="AppsListDetail_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="文件夹视图规则"/>
+					</StackPanel>
+					<TextBlock
+						Margin="0,4,0,10"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="管理全局默认文件夹视图与针对特定路径、通配符或正则表达式的专属视图（如把图片/视频目录自动设为最大缩略图与日期分组）。未命中任何规则的目录自动使用下方默认视图。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+				</StackPanel>
+
+				<!-- 2. 默认视图双基准与总开关 -->
+				<StackPanel Grid.Row="1" Margin="0,10,0,10">
+					<Grid Margin="0,0,0,6">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="126"/>
+							<ColumnDefinition Width="*"/>
+							<ColumnDefinition Width="Auto"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="全局默认文件夹视图:"/>
+						<TextBlock
+							Grid.Column="1"
+							Margin="0,0,10,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding DefaultDirectoryViewSummary}"
+							TextTrimming="CharacterEllipsis"/>
+						<Button
+							Grid.Column="2"
+							Command="{Binding EditDefaultDirectoryViewCommand}"
+							Content="编辑默认..."
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</Grid>
+
+					<Grid Margin="0,0,0,10">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="126"/>
+							<ColumnDefinition Width="*"/>
+							<ColumnDefinition Width="Auto"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="“此电脑”默认视图:"/>
+						<TextBlock
+							Grid.Column="1"
+							Margin="0,0,10,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding DefaultThisPcViewSummary}"
+							TextTrimming="CharacterEllipsis"/>
+						<Button
+							Grid.Column="2"
+							Command="{Binding EditDefaultThisPcViewCommand}"
+							Content="编辑此电脑默认..."
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</Grid>
+
+					<CheckBox
+						Content="启用特定文件夹视图规则自动匹配（按 精确路径 &gt; 更深层子目录 / 通配 &gt; 正则 &gt; 默认视图 优先级生效）(_F)"
+						IsChecked="{Binding EnableFolderViewRules}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+				</StackPanel>
+
+				<!-- 3. 一体式顶部静默工具条 + 全宽双栏视图规则列表 -->
+				<Border
+					Grid.Row="2"
+					Background="{DynamicResource Brush.Surface.Input}"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					BorderThickness="1"
+					CornerRadius="4"
+					IsEnabled="{Binding EnableFolderViewRules}"
+					SnapsToDevicePixels="True">
+					<Grid>
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="1"/>
+							<RowDefinition Height="*"/>
+						</Grid.RowDefinitions>
+
+						<Border
+							Grid.Row="0"
+							Padding="6,4"
+							Background="{DynamicResource Brush.Surface.Toolbar}"
+							CornerRadius="3,3,0,0">
+							<StackPanel Orientation="Horizontal">
+								<Button
+									Command="{Binding AddFolderViewRuleCommand}"
+									Style="{StaticResource QuietRuleToolbarButtonStyle}"
+									ToolTip="新建一条文件夹视图规则">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,5,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Accent.Text}"
+											Icon="Add_Regular"/>
+										<AccessText VerticalAlignment="Center" Text="新建(_N)"/>
+									</StackPanel>
+								</Button>
+
+								<Button
+									Command="{Binding EditFolderViewRuleCommand}"
+									IsEnabled="{Binding HasSelectedFolderViewRule}"
+									Style="{StaticResource QuietRuleToolbarButtonStyle}"
+									ToolTip="编辑选中的视图规则 (双击行)">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,5,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											Icon="Edit_Regular"/>
+										<AccessText VerticalAlignment="Center" Text="编辑(_E)"/>
+									</StackPanel>
+								</Button>
+
+								<Button
+									Command="{Binding DeleteFolderViewRuleCommand}"
+									IsEnabled="{Binding HasSelectedFolderViewRule}"
+									Style="{StaticResource QuietRuleToolbarButtonStyle}"
+									ToolTip="删除选中的视图规则 (Delete)">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,5,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											Icon="Delete_Regular"/>
+										<AccessText VerticalAlignment="Center" Text="删除(_D)"/>
+									</StackPanel>
+								</Button>
+
+								<Border
+									Width="1"
+									Height="14"
+									Margin="4,0,6,0"
+									VerticalAlignment="Center"
+									Background="{DynamicResource Brush.Border.Default}"/>
+
+								<Button
+									Command="{Binding MoveFolderViewRuleUpCommand}"
+									IsEnabled="{Binding CanMoveFolderViewRuleUp}"
+									Style="{StaticResource QuietRuleToolbarButtonStyle}"
+									ToolTip="上移同级规则顺序 (Ctrl+↑)">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,4,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											Icon="ArrowUp_Regular"/>
+										<AccessText VerticalAlignment="Center" Text="上移(_U)"/>
+									</StackPanel>
+								</Button>
+
+								<Button
+									Command="{Binding MoveFolderViewRuleDownCommand}"
+									IsEnabled="{Binding CanMoveFolderViewRuleDown}"
+									Style="{StaticResource QuietRuleToolbarButtonStyle}"
+									ToolTip="下移同级规则顺序 (Ctrl+↓)">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,4,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											Icon="ArrowDown_Regular"/>
+										<AccessText VerticalAlignment="Center" Text="下移(_W)"/>
+									</StackPanel>
+								</Button>
+							</StackPanel>
+						</Border>
+
+						<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+						<ListBox
+							x:Name="FolderViewRulesListBox"
+							Grid.Row="2"
+							Padding="3"
+							Background="Transparent"
+							BorderThickness="0"
+							ItemsSource="{Binding FolderViewRules}"
+							MouseDoubleClick="FolderViewRulesListBox_MouseDoubleClick"
+							PreviewKeyDown="FolderViewRulesListBox_PreviewKeyDown"
+							SelectedItem="{Binding SelectedFolderViewRule}"
+							Style="{StaticResource DesktopListBoxStyle}">
+							<ListBox.ContextMenu>
+								<ContextMenu>
+									<MenuItem
+										Command="{Binding AddFolderViewRuleCommand}"
+										Header="新建视图规则(_N)"
+										Icon="{icons:Icon Add_Regular}"/>
+									<MenuItem
+										Command="{Binding EditFolderViewRuleCommand}"
+										Header="编辑视图规则(_E)"
+										Icon="{icons:Icon Edit_Regular}"
+										InputGestureText="双击"/>
+									<Separator/>
+									<MenuItem
+										Command="{Binding MoveFolderViewRuleUpCommand}"
+										Header="上移(_U)"
+										Icon="{icons:Icon ArrowUp_Regular}"
+										InputGestureText="Ctrl+↑"/>
+									<MenuItem
+										Command="{Binding MoveFolderViewRuleDownCommand}"
+										Header="下移(_W)"
+										Icon="{icons:Icon ArrowDown_Regular}"
+										InputGestureText="Ctrl+↓"/>
+									<Separator/>
+									<MenuItem
+										Command="{Binding DeleteFolderViewRuleCommand}"
+										Header="删除规则(_D)"
+										Icon="{icons:Icon Delete_Regular}"
+										InputGestureText="Del"/>
+								</ContextMenu>
+							</ListBox.ContextMenu>
+							<ListBox.ItemTemplate>
+								<DataTemplate DataType="{x:Type local:FolderViewRuleItemViewModel}">
+									<Grid Margin="2,2" MinHeight="26">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto"/>
+											<ColumnDefinition Width="Auto"/>
+											<ColumnDefinition Width="*"/>
+											<ColumnDefinition Width="16"/>
+											<ColumnDefinition Width="Auto" MaxWidth="260"/>
+										</Grid.ColumnDefinitions>
+
+										<CheckBox
+											Grid.Column="0"
+											Margin="0,0,8,0"
+											VerticalAlignment="Center"
+											IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+											Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+										<icons:IconView
+											Grid.Column="1"
+											Margin="0,0,7,0"
+											VerticalAlignment="Center"
+											FontSize="16"
+											Foreground="{DynamicResource Brush.Folder}"
+											Icon="{Binding ModeIcon}"
+											Opacity="{Binding RowContentOpacity}"/>
+
+										<StackPanel
+											Grid.Column="2"
+											VerticalAlignment="Center"
+											Opacity="{Binding RowContentOpacity}">
+											<TextBlock
+												FontSize="12"
+												FontWeight="SemiBold"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												Text="{Binding HeaderTitle}"
+												TextTrimming="CharacterEllipsis"
+												ToolTip="{Binding Pattern}"/>
+											<TextBlock
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding SubPatternText}"
+												TextTrimming="CharacterEllipsis"
+												Visibility="{Binding SubPatternVisibility}"/>
+										</StackPanel>
+
+										<TextBlock
+											Grid.Column="4"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Accent.Text}"
+											Opacity="{Binding RowContentOpacity}"
+											Text="{Binding AppliedSummary}"
+											TextTrimming="CharacterEllipsis"
+											ToolTip="{Binding AppliedSummary}"/>
+									</Grid>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+
+						<!-- 三段式可执行空状态 -->
+						<StackPanel
+							Grid.Row="2"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							Visibility="{Binding EmptyFolderViewRulesVisibility}">
+							<icons:IconView
+								HorizontalAlignment="Center"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Icon="AppsListDetail_Regular"/>
+							<TextBlock
+								Margin="0,8,0,4"
+								HorizontalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="当前尚未添加特定目录的专属视图规则"/>
+							<TextBlock
+								Margin="0,0,0,12"
+								HorizontalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="你也可以在任意文件夹调好缩略图或列宽后按 Ctrl+Shift+V 一键保存"/>
+							<Button
+								HorizontalAlignment="Center"
+								Command="{Binding AddFolderViewRuleCommand}"
+								Content="新建文件夹视图规则..."
+								Style="{StaticResource DesktopToolButtonStyle}"/>
 						</StackPanel>
 					</Grid>
 				</Border>

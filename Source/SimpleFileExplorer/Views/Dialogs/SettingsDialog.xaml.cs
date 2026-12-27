@@ -59,10 +59,47 @@ public partial class SettingsDialog : UserControl {
 			e.Handled = true;
 		}
 	}
+
+	private void FolderViewRulesListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e) {
+		DependencyObject? source = e.OriginalSource as DependencyObject;
+		if (ViewHelper.FindVisualParent<CheckBox>(source) is not null) {
+			return;
+		}
+		if (ViewHelper.FindVisualParent<ListBoxItem>(source) is null) {
+			return;
+		}
+		if (DataContext is SettingsDialogViewModel vm && vm.HasSelectedFolderViewRule) {
+			vm.EditFolderViewRuleCommand.Execute(null);
+			e.Handled = true;
+		}
+	}
+
+	private void FolderViewRulesListBox_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (DataContext is not SettingsDialogViewModel vm || !vm.HasSelectedFolderViewRule) {
+			return;
+		}
+
+		ModifierKeys mods = Keyboard.Modifiers;
+		if (e.Key == Key.Delete && mods == ModifierKeys.None) {
+			vm.DeleteFolderViewRuleCommand.Execute(null);
+			e.Handled = true;
+		} else if (e.Key == Key.Up && (mods & ModifierKeys.Control) != 0) {
+			if (vm.CanMoveFolderViewRuleUp) {
+				vm.MoveFolderViewRuleUpCommand.Execute(null);
+			}
+			e.Handled = true;
+		} else if (e.Key == Key.Down && (mods & ModifierKeys.Control) != 0) {
+			if (vm.CanMoveFolderViewRuleDown) {
+				vm.MoveFolderViewRuleDownCommand.Execute(null);
+			}
+			e.Handled = true;
+		}
+	}
 }
 
 internal static class SettingsCategoryKeys {
 	public const string TreeAndList = "TreeAndList";
+	public const string FolderViews = "FolderViews";
 	public const string SizeAndSort = "SizeAndSort";
 	public const string NtfsIndex = "NtfsIndex";
 	public const string FileOperations = "FileOperations";
@@ -296,6 +333,75 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 	}
 }
 
+internal sealed class FolderViewRuleItemViewModel : BindableBase {
+	private FolderViewRuleModel model;
+
+	public bool IsEnabled {
+		get => GetProperty(() => IsEnabled);
+		set {
+			if (SetProperty(() => IsEnabled, value)) {
+				model.IsEnabled = value;
+				RaisePropertyChanged(nameof(RowContentOpacity));
+			}
+		}
+	}
+
+	public double RowContentOpacity => IsEnabled ? 1.0 : 0.48;
+
+	public string Pattern => model.Pattern;
+
+	public IconNameEnum ModeIcon => model.ApplyViewModeAndSize
+		? (model.ViewMode switch {
+			ExplorerViewMode.Thumbnails => IconNameEnum.Grid_Regular,
+			ExplorerViewMode.ThisPcContentBars => IconNameEnum.HardDrive_Regular,
+			ExplorerViewMode.ThisPcTiles => IconNameEnum.Apps_Regular,
+			_ => IconNameEnum.AppsListDetail_Regular,
+		})
+		: IconNameEnum.Folder_Regular;
+
+	public string HeaderTitle {
+		get {
+			string suffix = model.IncludeSubfolders && !model.Pattern.Contains('*') ? "  [含子文件夹]" : string.Empty;
+			return (!string.IsNullOrWhiteSpace(model.Name) ? model.Name : model.Pattern) + suffix;
+		}
+	}
+
+	public string SubPatternText => model.Pattern;
+
+	public Visibility SubPatternVisibility =>
+		!string.IsNullOrWhiteSpace(model.Name) && !string.Equals(model.Name, model.Pattern, StringComparison.OrdinalIgnoreCase)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public string AppliedSummary => model.GetAppliedSummary();
+
+	public FolderViewRuleItemViewModel(FolderViewRuleModel source) {
+		model = source.Clone();
+		model.NormalizeInPlace();
+		SetProperty(() => IsEnabled, model.IsEnabled);
+	}
+
+	public void UpdateFromModel(FolderViewRuleModel updated) {
+		model = updated.Clone();
+		model.NormalizeInPlace();
+		SetProperty(() => IsEnabled, model.IsEnabled);
+		RaisePropertyChanged(nameof(RowContentOpacity));
+		RaisePropertyChanged(nameof(Pattern));
+		RaisePropertyChanged(nameof(ModeIcon));
+		RaisePropertyChanged(nameof(HeaderTitle));
+		RaisePropertyChanged(nameof(SubPatternText));
+		RaisePropertyChanged(nameof(SubPatternVisibility));
+		RaisePropertyChanged(nameof(AppliedSummary));
+	}
+
+	public FolderViewRuleModel ToModel() {
+		FolderViewRuleModel copy = model.Clone();
+		copy.IsEnabled = IsEnabled;
+		copy.NormalizeInPlace();
+		return copy;
+	}
+}
+
 internal sealed record SettingsDialogResult(
 	AppTheme Theme,
 	int ListFontSize,
@@ -317,7 +423,11 @@ internal sealed record SettingsDialogResult(
 	bool EnableNtfsMftIndex = false,
 	bool AutoLaunchNtfsIndexerOnStartup = true,
 	bool KeepNtfsIndexerResident = true,
-	string LastCategoryKey = SettingsCategoryKeys.ColorFilters
+	string LastCategoryKey = SettingsCategoryKeys.ColorFilters,
+	bool EnableFolderViewRules = true,
+	DefaultFolderViewModel? DefaultDirectoryView = null,
+	DefaultFolderViewModel? DefaultThisPcView = null,
+	IReadOnlyList<FolderViewRuleModel>? FolderViewRules = null
 );
 
 internal sealed record SettingsDialogParameter(
@@ -342,7 +452,12 @@ internal sealed record SettingsDialogParameter(
 	bool AutoLaunchNtfsIndexerOnStartup = true,
 	bool KeepNtfsIndexerResident = true,
 	string InitialCategoryKey = SettingsCategoryKeys.ColorFilters,
-	Action<SettingsDialogResult>? ApplyCallback = null
+	Action<SettingsDialogResult>? ApplyCallback = null,
+	bool EnableFolderViewRules = true,
+	DefaultFolderViewModel? DefaultDirectoryView = null,
+	DefaultFolderViewModel? DefaultThisPcView = null,
+	IReadOnlyList<FolderViewRuleModel>? FolderViewRules = null,
+	IReadOnlyList<ColumnStateSnapshot>? LiveWindowDirectoryColumns = null
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -418,8 +533,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			new ShortcutItemViewModel("Shift+右键", "直接弹出完整原生 Win32 系统扩展右键菜单（7-Zip / Git 等）"),
 		]),
 		new ShortcutGroupViewModel("视图、预览、搜索与诊断", [
-			new ShortcutItemViewModel("F3 / Alt+P", "开关右侧零锁内联预览面板（文本/代码/Markdown/CSV/图像/PE 程序集）"),
+			new ShortcutItemViewModel("F3 / Alt+P", "开关右侧零锁内联预览面板（文本/代码/Markdown/CSV/图像/字体/PDF/PE 程序集）"),
 			new ShortcutItemViewModel("Ctrl+Shift+1 / Ctrl+Shift+2", "切换详细信息表格视图 / 高帧率缩略图网格视图"),
+			new ShortcutItemViewModel("Ctrl+Shift+V", "将当前视图模式、分组与列宽一键保存为当前目录专属视图规则"),
 			new ShortcutItemViewModel("Ctrl+滚轮 / 双指捏合", "无级缩放表格偶数字号阶梯或缩略图卡片尺寸"),
 			new ShortcutItemViewModel("Ctrl+Shift+F", "激活当前目录毫秒级实时过滤框"),
 			new ShortcutItemViewModel("Ctrl+F", "激活递归子目录搜索（已索引 NTFS 卷自动启用全盘毫秒 MFT 秒搜）"),
@@ -442,6 +558,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public IDialogServiceEx ColorFilterRuleDialog => GetService<IDialogServiceEx>(nameof(ColorFilterRuleDialog));
 
+	public IDialogServiceEx FolderViewRuleDialog => GetService<IDialogServiceEx>(nameof(FolderViewRuleDialog));
+
 	public override DialogWindowParameter DialogWindowParameter { get; } = new(
 		WindowStartupLocation: WindowStartupLocation.CenterOwner,
 		ResizeMode: ResizeMode.CanResize,
@@ -463,6 +581,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public ObservableCollection<SettingsNavNode> VisibleNavigationNodes { get; } = [];
 
 	public ObservableCollection<ColorFilterRuleItemViewModel> ColorRules { get; } = [];
+
+	public ObservableCollection<FolderViewRuleItemViewModel> FolderViewRules { get; } = [];
 
 	public ObservableCollection<NtfsVolumeRowViewModel> NtfsVolumes { get; } = [];
 
@@ -491,6 +611,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	public Visibility PageTreeAndListVisibility => SelectedCategoryKey == SettingsCategoryKeys.TreeAndList ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageFolderViewsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FolderViews ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageSizeAndSortVisibility => SelectedCategoryKey == SettingsCategoryKeys.SizeAndSort ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageNtfsIndexVisibility => SelectedCategoryKey == SettingsCategoryKeys.NtfsIndex ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageFileOperationsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FileOperations ? Visibility.Visible : Visibility.Collapsed;
@@ -892,6 +1013,161 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
 	});
 
+	// ==================== M18 文件夹视图默认基准与规则管理 ====================
+
+	private DefaultFolderViewModel editingDefaultDirectoryView = DefaultFolderViewModel.CreateDirectoryDefault();
+	private DefaultFolderViewModel editingDefaultThisPcView = DefaultFolderViewModel.CreateThisPcDefault();
+
+	public bool EnableFolderViewRules {
+		get => GetProperty(() => EnableFolderViewRules);
+		set => SetProperty(() => EnableFolderViewRules, value);
+	}
+
+	public string DefaultDirectoryViewSummary => FormatDefaultProfileSummary(editingDefaultDirectoryView, isThisPc: false);
+
+	public string DefaultThisPcViewSummary => FormatDefaultProfileSummary(editingDefaultThisPcView, isThisPc: true);
+
+	public FolderViewRuleItemViewModel? SelectedFolderViewRule {
+		get => GetProperty(() => SelectedFolderViewRule);
+		set {
+			if (SetProperty(() => SelectedFolderViewRule, value)) {
+				RaiseFolderViewRuleSelectionStateChanged();
+			}
+		}
+	}
+
+	public bool HasSelectedFolderViewRule => SelectedFolderViewRule is not null;
+
+	public Visibility EmptyFolderViewRulesVisibility => FolderViewRules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public bool CanMoveFolderViewRuleUp =>
+		SelectedFolderViewRule is not null && FolderViewRules.IndexOf(SelectedFolderViewRule) > 0;
+
+	public bool CanMoveFolderViewRuleDown {
+		get {
+			if (SelectedFolderViewRule is null) {
+				return false;
+			}
+			int idx = FolderViewRules.IndexOf(SelectedFolderViewRule);
+			return idx >= 0 && idx < FolderViewRules.Count - 1;
+		}
+	}
+
+	public IDelegateCommand EditDefaultDirectoryViewCommand => field ??= new DelegateCommand(() => {
+		FolderViewRuleDialogParameter param = new(
+			EditKind: FolderViewEditKind.DefaultDirectoryProfile,
+			ExistingDefaultProfile: editingDefaultDirectoryView.Clone(),
+			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
+		);
+		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultDefaultProfile is not null) {
+			editingDefaultDirectoryView = param.ResultDefaultProfile;
+			SelectedFontSize = editingDefaultDirectoryView.ListFontSize;
+			RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
+		}
+	});
+
+	public IDelegateCommand EditDefaultThisPcViewCommand => field ??= new DelegateCommand(() => {
+		FolderViewRuleDialogParameter param = new(
+			EditKind: FolderViewEditKind.DefaultThisPcProfile,
+			ExistingDefaultProfile: editingDefaultThisPcView.Clone()
+		);
+		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultDefaultProfile is not null) {
+			editingDefaultThisPcView = param.ResultDefaultProfile;
+			RaisePropertyChanged(nameof(DefaultThisPcViewSummary));
+		}
+	});
+
+	public IDelegateCommand AddFolderViewRuleCommand => field ??= new DelegateCommand(() => {
+		FolderViewRuleDialogParameter param = new(
+			EditKind: FolderViewEditKind.CustomRule,
+			ExistingRule: null,
+			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
+		);
+		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+			FolderViewRuleItemViewModel vmItem = new(param.ResultRule);
+			int insertIdx = SelectedFolderViewRule is not null
+				? (FolderViewRules.IndexOf(SelectedFolderViewRule) + 1)
+				: FolderViewRules.Count;
+			FolderViewRules.Insert(Math.Clamp(insertIdx, 0, FolderViewRules.Count), vmItem);
+			SelectedFolderViewRule = vmItem;
+		}
+	});
+
+	public IDelegateCommand EditFolderViewRuleCommand => field ??= new DelegateCommand(() => {
+		if (SelectedFolderViewRule is null) {
+			return;
+		}
+		FolderViewRuleDialogParameter param = new(
+			EditKind: FolderViewEditKind.CustomRule,
+			ExistingRule: SelectedFolderViewRule.ToModel(),
+			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
+		);
+		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+			SelectedFolderViewRule.UpdateFromModel(param.ResultRule);
+			RaiseFolderViewRuleSelectionStateChanged();
+		}
+	}, () => HasSelectedFolderViewRule);
+
+	public IDelegateCommand DeleteFolderViewRuleCommand => field ??= new DelegateCommand(() => {
+		if (SelectedFolderViewRule is null) {
+			return;
+		}
+		int idx = FolderViewRules.IndexOf(SelectedFolderViewRule);
+		if (idx >= 0) {
+			FolderViewRules.RemoveAt(idx);
+			SelectedFolderViewRule = FolderViewRules.Count > 0
+				? FolderViewRules[Math.Min(idx, FolderViewRules.Count - 1)]
+				: null;
+		}
+	}, () => HasSelectedFolderViewRule);
+
+	public IDelegateCommand MoveFolderViewRuleUpCommand => field ??= new DelegateCommand(() => {
+		if (SelectedFolderViewRule is null) {
+			return;
+		}
+		int idx = FolderViewRules.IndexOf(SelectedFolderViewRule);
+		if (idx > 0) {
+			FolderViewRules.Move(idx, idx - 1);
+			RaiseFolderViewRuleSelectionStateChanged();
+		}
+	}, () => CanMoveFolderViewRuleUp);
+
+	public IDelegateCommand MoveFolderViewRuleDownCommand => field ??= new DelegateCommand(() => {
+		if (SelectedFolderViewRule is null) {
+			return;
+		}
+		int idx = FolderViewRules.IndexOf(SelectedFolderViewRule);
+		if (idx >= 0 && idx < FolderViewRules.Count - 1) {
+			FolderViewRules.Move(idx, idx + 1);
+			RaiseFolderViewRuleSelectionStateChanged();
+		}
+	}, () => CanMoveFolderViewRuleDown);
+
+	private static string FormatDefaultProfileSummary(DefaultFolderViewModel profile, bool isThisPc) {
+		string mode = profile.ViewMode switch {
+			ExplorerViewMode.Thumbnails => $"缩略图网格 ({profile.ThumbnailCardSize} px)",
+			ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
+			ExplorerViewMode.ThisPcTiles => "多列紧凑磁贴",
+			_ => $"详细信息表格 ({profile.ListFontSize} px)",
+		};
+		string grp = profile.GroupBy != FileGroupBy.None
+			? $"按{FileGroupOptions.GetDisplayLabel(profile.GroupBy, isThisPc)}分组"
+			: "不分组";
+		string dirArrow = profile.SortAscending ? "↑" : "↓";
+		string sortName = FolderViewRuleModel.GetSortColumnShortName(profile.SortColumn);
+		return $"{mode} · {grp} · 排序:{sortName}{dirArrow}";
+	}
+
+	private void RaiseFolderViewRuleSelectionStateChanged() {
+		RaisePropertyChanged(nameof(HasSelectedFolderViewRule));
+		RaisePropertyChanged(nameof(CanMoveFolderViewRuleUp));
+		RaisePropertyChanged(nameof(CanMoveFolderViewRuleDown));
+		EditFolderViewRuleCommand.RaiseCanExecuteChanged();
+		DeleteFolderViewRuleCommand.RaiseCanExecuteChanged();
+		MoveFolderViewRuleUpCommand.RaiseCanExecuteChanged();
+		MoveFolderViewRuleDownCommand.RaiseCanExecuteChanged();
+	}
+
 	public IDelegateCommand ApplyCommand { get; }
 
 	public IDelegateCommand ConfirmCommand { get; }
@@ -919,6 +1195,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
 				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 hidden system tree line",
+			}),
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.FolderViews,
+				GroupKey = "General",
+				Title = "文件夹视图",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.AppsListDetail_Regular,
+				SearchKeywords = "文件夹视图 默认视图 列宽 列顺序 缩略图 分组 此电脑 路径规则 通配符 XYplorer folder view default group",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.SizeAndSort,
@@ -990,8 +1274,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFolderTree = true;
 		ShowTreeActivePathLine = true;
 		TreeActivePathLineColorHex = "#D946EF";
+		EnableFolderViewRules = true;
 
 		ColorRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyRulesVisibility));
+		FolderViewRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyFolderViewRulesVisibility));
 		RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
 		SelectedCategoryKey = SettingsCategoryKeys.ColorFilters;
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
@@ -1055,6 +1341,22 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		EnableNtfsMftIndex = Parameter.EnableNtfsMftIndex;
 		AutoLaunchNtfsIndexerOnStartup = Parameter.AutoLaunchNtfsIndexerOnStartup;
 		KeepNtfsIndexerResident = Parameter.KeepNtfsIndexerResident;
+
+		EnableFolderViewRules = Parameter.EnableFolderViewRules;
+		editingDefaultDirectoryView = Parameter.DefaultDirectoryView?.Clone()
+			?? AppSettingsService.Instance.Model.DefaultDirectoryView.Clone();
+		editingDefaultThisPcView = Parameter.DefaultThisPcView?.Clone()
+			?? AppSettingsService.Instance.Model.DefaultThisPcView.Clone();
+		RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
+		RaisePropertyChanged(nameof(DefaultThisPcViewSummary));
+
+		FolderViewRules.Clear();
+		IReadOnlyList<FolderViewRuleModel> srcFvRules = Parameter.FolderViewRules
+			?? AppSettingsService.Instance.Model.FolderViewRules;
+		foreach (FolderViewRuleModel fv in srcFvRules) {
+			FolderViewRules.Add(new FolderViewRuleItemViewModel(fv));
+		}
+		SelectedFolderViewRule = FolderViewRules.Count > 0 ? FolderViewRules[0] : null;
 
 		IReadOnlyList<ColorFilterRuleModel> sourceRules = Parameter.ColorFilterRules is { Count: > 0 }
 			? Parameter.ColorFilterRules
@@ -1289,6 +1591,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	private void RaisePageVisibilityNotifications() {
 		RaisePropertyChanged(nameof(PageTreeAndListVisibility));
+		RaisePropertyChanged(nameof(PageFolderViewsVisibility));
 		RaisePropertyChanged(nameof(PageSizeAndSortVisibility));
 		RaisePropertyChanged(nameof(PageNtfsIndexVisibility));
 		RaisePropertyChanged(nameof(PageFileOperationsVisibility));
@@ -1304,6 +1607,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			exportedRules.Add(item.ToModel());
 		}
 
+		List<FolderViewRuleModel> exportedFolderViews = new(FolderViewRules.Count);
+		foreach (FolderViewRuleItemViewModel fvItem in FolderViewRules) {
+			exportedFolderViews.Add(fvItem.ToModel());
+		}
+
+		// 若用户在“主题与字体”页改了默认字号，同步写回常规目录默认视图字号
+		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
+
 		return new SettingsDialogResult(
 			Theme: SelectedTheme,
 			ListFontSize: SelectedFontSize,
@@ -1314,7 +1625,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			SizeUnitMode: SelectedSizeUnitMode,
 			SizeGraphicStyle: SelectedSizeGraphicStyle,
 			ShowFolderFileCount: ShowFolderFileCount,
-			CacheFolderSizes: CacheFolderSizes,
+			CacheFolderSizes: ShowFolderFileCount ? CacheFolderSizes : CacheFolderSizes,
 			AutoCalculateFolderSizes: AutoCalculateFolderSizes,
 			EnableColorFilters: EnableColorFilters,
 			ApplyColorFilterToFileList: ApplyColorFilterToFileList,
@@ -1325,7 +1636,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			EnableNtfsMftIndex: EnableNtfsMftIndex,
 			AutoLaunchNtfsIndexerOnStartup: AutoLaunchNtfsIndexerOnStartup,
 			KeepNtfsIndexerResident: KeepNtfsIndexerResident,
-			LastCategoryKey: SelectedCategoryKey
+			LastCategoryKey: SelectedCategoryKey,
+			EnableFolderViewRules: EnableFolderViewRules,
+			DefaultDirectoryView: editingDefaultDirectoryView.Clone(),
+			DefaultThisPcView: editingDefaultThisPcView.Clone(),
+			FolderViewRules: exportedFolderViews
 		);
 	}
 

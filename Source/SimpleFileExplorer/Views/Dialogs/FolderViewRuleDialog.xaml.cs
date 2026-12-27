@@ -1,0 +1,503 @@
+using DevExpress.Mvvm;
+using Microsoft.Win32;
+using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.ViewModels;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace SimpleFileExplorer.Views.Dialogs;
+
+public partial class FolderViewRuleDialog : UserControl {
+	public FolderViewRuleDialog() {
+		InitializeComponent();
+		DataContext = new FolderViewRuleDialogViewModel();
+	}
+}
+
+internal enum FolderViewEditKind : byte {
+	CustomRule = 0,
+	DefaultDirectoryProfile = 1,
+	DefaultThisPcProfile = 2,
+}
+
+internal sealed record FolderViewRuleDialogParameter(
+	FolderViewEditKind EditKind = FolderViewEditKind.CustomRule,
+	FolderViewRuleModel? ExistingRule = null,
+	DefaultFolderViewModel? ExistingDefaultProfile = null,
+	string? SuggestedPattern = null,
+	IReadOnlyList<ColumnStateSnapshot>? LiveWindowColumns = null
+) {
+	public FolderViewRuleModel? ResultRule { get; set; }
+
+	public DefaultFolderViewModel? ResultDefaultProfile { get; set; }
+}
+
+internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<FolderViewRuleDialogParameter> {
+	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> DirectoryViewModes = [
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息表格"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图网格"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ThisPcOrRuleViewModes = [
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息表格"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图网格"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcContentBars, "此电脑宽容量条 (图5)"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcTiles, "此电脑多列磁贴"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> FontSizeChoices = [
+		new SettingChoiceItem<int>(12, "12 px（紧凑）"),
+		new SettingChoiceItem<int>(14, "14 px（标准）"),
+		new SettingChoiceItem<int>(16, "16 px（中大）"),
+		new SettingChoiceItem<int>(18, "18 px"),
+		new SettingChoiceItem<int>(20, "20 px"),
+		new SettingChoiceItem<int>(24, "24 px"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<FileSortColumn>> BuiltInSortColumns = [
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Name, "名称"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ModifiedTime, "修改日期"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.CreatedTime, "创建日期"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Type, "类型 / 文件系统"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Size, "大小 / 总容量"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.DriveFreeSpace, "可用空间（此电脑）"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ImageDimensions, "尺寸 / 比例"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.MediaDuration, "时长 / 码率"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> DirectoryGroupOptions = [
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "无（不分组）"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, "修改日期"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, "创建日期"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, "类型"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Size, "大小分级"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, "名称首字母"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> ThisPcAndAllGroupOptions = [
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "无（不分组）"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.DriveType, "驱动器类型（此电脑）"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, "修改日期"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, "创建日期"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, "类型 / 文件系统"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Size, "大小 / 总容量"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, "名称首字母"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<bool>> BuiltInDirectionOptions = [
+		new SettingChoiceItem<bool>(true, "递增 (升序 ↑)"),
+		new SettingChoiceItem<bool>(false, "递减 (降序 ↓)"),
+	];
+
+	private FolderViewEditKind editKind = FolderViewEditKind.CustomRule;
+	private string editingRuleId = Guid.NewGuid().ToString("N");
+	private bool editingRuleIsEnabled = true;
+	private int storedThumbnailSize = 208;
+	private int storedListFontSize = 14;
+	private List<ColumnStateSnapshot> capturedColumns = [];
+
+	public IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ViewModeOptions =>
+		editKind == FolderViewEditKind.DefaultDirectoryProfile ? DirectoryViewModes : ThisPcOrRuleViewModes;
+
+	public IReadOnlyList<SettingChoiceItem<FileSortColumn>> SortColumnOptions => BuiltInSortColumns;
+
+	public IReadOnlyList<SettingChoiceItem<FileGroupBy>> GroupByOptions =>
+		editKind == FolderViewEditKind.DefaultDirectoryProfile ? DirectoryGroupOptions : ThisPcAndAllGroupOptions;
+
+	public IReadOnlyList<SettingChoiceItem<bool>> DirectionOptions => BuiltInDirectionOptions;
+
+	public Visibility RulePatternSectionVisibility =>
+		editKind == FolderViewEditKind.CustomRule ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility DefaultProfileHintVisibility =>
+		editKind == FolderViewEditKind.CustomRule ? Visibility.Collapsed : Visibility.Visible;
+
+	public bool CanToggleOverrideSwitches => editKind == FolderViewEditKind.CustomRule;
+
+	public string DefaultProfileDescription => editKind == FolderViewEditKind.DefaultThisPcProfile
+		? "设置进入“此电脑”时的默认视图样式、驱动器分组与排序基准。"
+		: "设置所有未命中特定规则的普通文件夹的全局默认视图、列宽顺序与排序/分组基准。";
+
+	public string OverridesSectionHeader => editKind == FolderViewEditKind.CustomRule
+		? "已勾选覆盖的视图分项（未勾选项自动继承全局默认视图）"
+		: "全局默认视图参数";
+
+	public string Pattern {
+		get => GetProperty(() => Pattern) ?? string.Empty;
+		set => SetProperty(() => Pattern, value);
+	}
+
+	public string RuleName {
+		get => GetProperty(() => RuleName) ?? string.Empty;
+		set => SetProperty(() => RuleName, value);
+	}
+
+	public bool IncludeSubfolders {
+		get => GetProperty(() => IncludeSubfolders);
+		set => SetProperty(() => IncludeSubfolders, value);
+	}
+
+	public bool MatchCase {
+		get => GetProperty(() => MatchCase);
+		set => SetProperty(() => MatchCase, value);
+	}
+
+	public bool AutoSaveChanges {
+		get => GetProperty(() => AutoSaveChanges);
+		set => SetProperty(() => AutoSaveChanges, value);
+	}
+
+	public bool ApplyViewModeAndSize {
+		get => GetProperty(() => ApplyViewModeAndSize);
+		set => SetProperty(() => ApplyViewModeAndSize, value);
+	}
+
+	public ExplorerViewMode SelectedViewMode {
+		get => GetProperty(() => SelectedViewMode);
+		set {
+			if (SetProperty(() => SelectedViewMode, value)) {
+				RaisePropertyChanged(nameof(SecondarySizeLabel));
+				RaisePropertyChanged(nameof(SecondarySizeVisibility));
+				RaisePropertyChanged(nameof(ActiveSizeChoices));
+				RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
+			}
+		}
+	}
+
+	public string SecondarySizeLabel => SelectedViewMode == ExplorerViewMode.Thumbnails ? "卡片尺寸:" : "表格字号:";
+
+	public Visibility SecondarySizeVisibility =>
+		SelectedViewMode is ExplorerViewMode.Details or ExplorerViewMode.Thumbnails
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public IReadOnlyList<SettingChoiceItem<int>> ActiveSizeChoices {
+		get {
+			if (SelectedViewMode != ExplorerViewMode.Thumbnails) {
+				return FontSizeChoices;
+			}
+			List<SettingChoiceItem<int>> list = [
+				new SettingChoiceItem<int>(96, "小缩略图 (96 px)"),
+				new SettingChoiceItem<int>(144, "标准缩略图 (144 px)"),
+				new SettingChoiceItem<int>(208, "大缩略图 (208 px)"),
+				new SettingChoiceItem<int>(280, "最大缩略图 (280 px)"),
+			];
+			bool hasExact = false;
+			foreach (SettingChoiceItem<int> item in list) {
+				if (item.Value == storedThumbnailSize) {
+					hasExact = true;
+					break;
+				}
+			}
+			if (!hasExact && storedThumbnailSize is >= 96 and <= 280) {
+				list.Add(new SettingChoiceItem<int>(storedThumbnailSize, $"当前自定义 ({storedThumbnailSize} px)"));
+			}
+			return list;
+		}
+	}
+
+	public int SelectedSecondarySizeValue {
+		get => SelectedViewMode == ExplorerViewMode.Thumbnails ? storedThumbnailSize : storedListFontSize;
+		set {
+			if (SelectedViewMode == ExplorerViewMode.Thumbnails) {
+				storedThumbnailSize = Math.Clamp(value, 96, 280);
+			} else {
+				storedListFontSize = Math.Clamp(value, 12, 24) & ~1;
+			}
+			RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
+		}
+	}
+
+	public bool ApplySortAndGroup {
+		get => GetProperty(() => ApplySortAndGroup);
+		set => SetProperty(() => ApplySortAndGroup, value);
+	}
+
+	public FileSortColumn SelectedSortColumn {
+		get => GetProperty(() => SelectedSortColumn);
+		set => SetProperty(() => SelectedSortColumn, value);
+	}
+
+	public bool SortAscending {
+		get => GetProperty(() => SortAscending);
+		set => SetProperty(() => SortAscending, value);
+	}
+
+	public FileGroupBy SelectedGroupBy {
+		get => GetProperty(() => SelectedGroupBy);
+		set {
+			if (SetProperty(() => SelectedGroupBy, value)) {
+				RaisePropertyChanged(nameof(HasGroupingSelected));
+				// 新切换到日期或大小分组时自动提供最自然的递减顺序（今天 -> 昨天 -> 更早）
+				if (value is FileGroupBy.ModifiedTime or FileGroupBy.CreatedTime or FileGroupBy.Size) {
+					GroupAscending = false;
+				} else if (value != FileGroupBy.None) {
+					GroupAscending = true;
+				}
+			}
+		}
+	}
+
+	public bool HasGroupingSelected => SelectedGroupBy != FileGroupBy.None;
+
+	public bool GroupAscending {
+		get => GetProperty(() => GroupAscending);
+		set => SetProperty(() => GroupAscending, value);
+	}
+
+	public bool ApplyColumnLayout {
+		get => GetProperty(() => ApplyColumnLayout);
+		set => SetProperty(() => ApplyColumnLayout, value);
+	}
+
+	public bool ApplyVisualFilter {
+		get => GetProperty(() => ApplyVisualFilter);
+		set => SetProperty(() => ApplyVisualFilter, value);
+	}
+
+	public string VisualFilter {
+		get => GetProperty(() => VisualFilter) ?? string.Empty;
+		set => SetProperty(() => VisualFilter, value);
+	}
+
+	public Visibility CanCaptureLiveColumnsVisibility =>
+		Parameter?.LiveWindowColumns is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+
+	public string ColumnLayoutSummaryText {
+		get {
+			if (capturedColumns.Count == 0) {
+				return "当前使用出厂标准列宽与顺序（可在主窗口表格调好列宽/列序后捕获）";
+			}
+			int vis = 0;
+			List<string> firstFew = new(4);
+			foreach (ColumnStateSnapshot c in capturedColumns) {
+				if (c.IsVisible) {
+					vis++;
+					if (firstFew.Count < 4) {
+						firstFew.Add(FolderViewRuleModel.GetColumnDisplayTitle(c.Kind));
+					}
+				}
+			}
+			return $"已记录 {vis} 个可见列的顺序与宽度 ({string.Join(" → ", firstFew)}{(vis > 4 ? " ..." : string.Empty)})";
+		}
+	}
+
+	public IDelegateCommand BrowseFolderCommand => field ??= new DelegateCommand(() => {
+		OpenFolderDialog dlg = new() {
+			Title = "选择应用此视图规则的目标文件夹",
+		};
+		string trimmed = Pattern.Trim();
+		if (!string.IsNullOrEmpty(trimmed) && !trimmed.Contains('*') && Directory.Exists(trimmed)) {
+			dlg.InitialDirectory = trimmed;
+		}
+		if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			Pattern = dlg.FolderName;
+			if (string.IsNullOrWhiteSpace(RuleName)) {
+				string leaf = Path.GetFileName(dlg.FolderName.TrimEnd('\\'));
+				RuleName = string.IsNullOrEmpty(leaf) ? dlg.FolderName : leaf;
+			}
+		}
+	});
+
+	public IDelegateCommand CaptureLiveColumnsCommand => field ??= new DelegateCommand(() => {
+		if (Parameter?.LiveWindowColumns is { Count: > 0 } live) {
+			capturedColumns = FolderViewProfileService.CloneColumnSnapshots(live);
+			ApplyColumnLayout = true;
+			RaisePropertyChanged(nameof(ColumnLayoutSummaryText));
+		}
+	});
+
+	public FolderViewRuleDialogViewModel() {
+		DialogTitle = "编辑文件夹视图规则";
+		ConfirmDialogCommand.Content = "确定";
+		CancelDialogCommand.Content = "取消";
+		ApplyViewModeAndSize = true;
+		ApplySortAndGroup = true;
+		SortAscending = true;
+		GroupAscending = true;
+	}
+
+	protected override void OnInitialized() {
+		if (Parameter is null) {
+			return;
+		}
+
+		editKind = Parameter.EditKind;
+		RaisePropertyChanged(nameof(ViewModeOptions));
+		RaisePropertyChanged(nameof(GroupByOptions));
+		RaisePropertyChanged(nameof(RulePatternSectionVisibility));
+		RaisePropertyChanged(nameof(DefaultProfileHintVisibility));
+		RaisePropertyChanged(nameof(CanToggleOverrideSwitches));
+		RaisePropertyChanged(nameof(DefaultProfileDescription));
+		RaisePropertyChanged(nameof(OverridesSectionHeader));
+		RaisePropertyChanged(nameof(CanCaptureLiveColumnsVisibility));
+
+		if (editKind is FolderViewEditKind.DefaultDirectoryProfile or FolderViewEditKind.DefaultThisPcProfile) {
+			bool isThisPc = editKind == FolderViewEditKind.DefaultThisPcProfile;
+			DialogTitle = isThisPc ? "编辑“此电脑”默认视图" : "编辑全局默认文件夹视图";
+			DefaultFolderViewModel src = Parameter.ExistingDefaultProfile?.Clone()
+				?? (isThisPc ? DefaultFolderViewModel.CreateThisPcDefault() : DefaultFolderViewModel.CreateDirectoryDefault());
+
+			ApplyViewModeAndSize = true;
+			ApplySortAndGroup = true;
+			ApplyColumnLayout = true;
+			storedListFontSize = src.ListFontSize;
+			storedThumbnailSize = src.ThumbnailCardSize;
+			SelectedViewMode = src.ViewMode;
+			SelectedSortColumn = src.SortColumn;
+			SortAscending = src.SortAscending;
+			SetProperty(() => SelectedGroupBy, src.GroupBy);
+			RaisePropertyChanged(nameof(HasGroupingSelected));
+			GroupAscending = src.GroupAscending;
+			capturedColumns = src.Columns.Count > 0
+				? FolderViewProfileService.CloneColumnSnapshots(src.Columns)
+				: (isThisPc ? DetailsColumnLayout.CreateFactoryThisPcSnapshots() : DetailsColumnLayout.CreateFactoryDirectorySnapshots());
+			RaisePropertyChanged(nameof(ActiveSizeChoices));
+			RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
+			RaisePropertyChanged(nameof(ColumnLayoutSummaryText));
+			return;
+		}
+
+		if (Parameter.ExistingRule is FolderViewRuleModel existing) {
+			DialogTitle = "编辑文件夹视图规则";
+			editingRuleId = existing.Id;
+			editingRuleIsEnabled = existing.IsEnabled;
+			RuleName = existing.Name;
+			Pattern = existing.Pattern;
+			IncludeSubfolders = existing.IncludeSubfolders;
+			MatchCase = existing.MatchCase;
+			AutoSaveChanges = existing.AutoSaveChanges;
+			ApplyViewModeAndSize = existing.ApplyViewModeAndSize;
+			storedListFontSize = existing.ListFontSize;
+			storedThumbnailSize = existing.ThumbnailCardSize;
+			SelectedViewMode = existing.ViewMode;
+			ApplySortAndGroup = existing.ApplySortAndGroup;
+			SelectedSortColumn = existing.SortColumn;
+			SortAscending = existing.SortAscending;
+			SetProperty(() => SelectedGroupBy, existing.GroupBy);
+			RaisePropertyChanged(nameof(HasGroupingSelected));
+			GroupAscending = existing.GroupAscending;
+			ApplyColumnLayout = existing.ApplyColumnLayout;
+			capturedColumns = existing.Columns.Count > 0
+				? FolderViewProfileService.CloneColumnSnapshots(existing.Columns)
+				: (Parameter.LiveWindowColumns is { Count: > 0 } live
+					? FolderViewProfileService.CloneColumnSnapshots(live)
+					: DetailsColumnLayout.CreateFactoryDirectorySnapshots());
+			ApplyVisualFilter = existing.ApplyVisualFilter;
+			VisualFilter = existing.VisualFilter;
+		} else {
+			DialogTitle = "新建文件夹视图规则";
+			editingRuleId = Guid.NewGuid().ToString("N");
+			editingRuleIsEnabled = true;
+			Pattern = Parameter.SuggestedPattern ?? string.Empty;
+			IncludeSubfolders = true;
+			MatchCase = false;
+			AutoSaveChanges = false;
+			ApplyViewModeAndSize = true;
+			storedListFontSize = 14;
+			storedThumbnailSize = 280;
+			SelectedViewMode = ExplorerViewMode.Thumbnails;
+			ApplySortAndGroup = true;
+			SelectedSortColumn = FileSortColumn.ModifiedTime;
+			SortAscending = false;
+			SetProperty(() => SelectedGroupBy, FileGroupBy.None);
+			RaisePropertyChanged(nameof(HasGroupingSelected));
+			GroupAscending = false;
+			ApplyColumnLayout = false;
+			capturedColumns = Parameter.LiveWindowColumns is { Count: > 0 } liveCols
+				? FolderViewProfileService.CloneColumnSnapshots(liveCols)
+				: DetailsColumnLayout.CreateFactoryDirectorySnapshots();
+			ApplyVisualFilter = false;
+			VisualFilter = string.Empty;
+		}
+
+		RaisePropertyChanged(nameof(ActiveSizeChoices));
+		RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
+		RaisePropertyChanged(nameof(ColumnLayoutSummaryText));
+	}
+
+	protected override bool Validate(out string message) {
+		if (editKind == FolderViewEditKind.CustomRule) {
+			if (string.IsNullOrWhiteSpace(Pattern)) {
+				message = "请填写要匹配的文件夹路径、通配符或正则表达式。";
+				return false;
+			}
+			string trimmed = Pattern.Trim();
+			if (trimmed.StartsWith("regex:", StringComparison.OrdinalIgnoreCase)) {
+				string rxBody = trimmed[6..].Trim();
+				if (rxBody.Length == 0) {
+					message = "regex: 后方的正则表达式不能为空。";
+					return false;
+				}
+				try {
+					_ = new System.Text.RegularExpressions.Regex(rxBody);
+				} catch (Exception ex) {
+					System.Diagnostics.Debug.WriteLine(ex);
+					message = $"正则表达式语法无效：{ex.Message}";
+					return false;
+				}
+			}
+			if (!ApplyViewModeAndSize && !ApplySortAndGroup && !ApplyColumnLayout && !ApplyVisualFilter) {
+				message = "请至少勾选一项要覆盖的视图设置。";
+				return false;
+			}
+		}
+
+		message = string.Empty;
+		return true;
+	}
+
+	protected override bool OnConfirmed() {
+		if (Parameter is null) {
+			return true;
+		}
+
+		if (editKind is FolderViewEditKind.DefaultDirectoryProfile or FolderViewEditKind.DefaultThisPcProfile) {
+			bool isThisPc = editKind == FolderViewEditKind.DefaultThisPcProfile;
+			DefaultFolderViewModel def = new() {
+				ViewMode = SelectedViewMode,
+				ListFontSize = storedListFontSize,
+				ThumbnailCardSize = storedThumbnailSize,
+				SortColumn = SelectedSortColumn,
+				SortAscending = SortAscending,
+				GroupBy = SelectedGroupBy,
+				GroupAscending = GroupAscending,
+				Columns = FolderViewProfileService.CloneColumnSnapshots(capturedColumns),
+			};
+			def.NormalizeInPlace(isThisPc);
+			Parameter.ResultDefaultProfile = def;
+			return true;
+		}
+
+		FolderViewRuleModel rule = new() {
+			Id = editingRuleId,
+			IsEnabled = editingRuleIsEnabled,
+			Name = RuleName.Trim(),
+			Pattern = Pattern.Trim(),
+			IncludeSubfolders = IncludeSubfolders,
+			MatchCase = MatchCase,
+			AutoSaveChanges = AutoSaveChanges,
+			ApplyViewModeAndSize = ApplyViewModeAndSize,
+			ViewMode = SelectedViewMode,
+			ListFontSize = storedListFontSize,
+			ThumbnailCardSize = storedThumbnailSize,
+			ApplySortAndGroup = ApplySortAndGroup,
+			SortColumn = SelectedSortColumn,
+			SortAscending = SortAscending,
+			GroupBy = SelectedGroupBy,
+			GroupAscending = GroupAscending,
+			ApplyColumnLayout = ApplyColumnLayout,
+			Columns = ApplyColumnLayout ? FolderViewProfileService.CloneColumnSnapshots(capturedColumns) : [],
+			ApplyVisualFilter = ApplyVisualFilter,
+			VisualFilter = VisualFilter.Trim(),
+		};
+		rule.NormalizeInPlace();
+		Parameter.ResultRule = rule;
+		return true;
+	}
+}

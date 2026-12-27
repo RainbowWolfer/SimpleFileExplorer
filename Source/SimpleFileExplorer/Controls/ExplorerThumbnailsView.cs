@@ -81,6 +81,25 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		new FrameworkPropertyMetadata(GitRepositorySnapshot.NotARepository, FrameworkPropertyMetadataOptions.AffectsRender)
 	);
 
+	public static readonly DependencyProperty GroupSectionsProperty = DependencyProperty.Register(
+		nameof(GroupSections),
+		typeof(FileEntryGroupSection[]),
+		typeof(ExplorerThumbnailsView),
+		new PropertyMetadata(Array.Empty<FileEntryGroupSection>(), OnGroupSectionsChanged)
+	);
+
+	private readonly record struct ThumbGroupMetric(
+		int GroupIndex,
+		double HeaderTop,
+		double HeaderBottom,
+		double CardsTop,
+		double CardsBottom,
+		int StartIndex,
+		int Count,
+		int RowCount,
+		bool IsCollapsed
+	);
+
 	private static readonly Typeface CachedMonoTypeface = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
 	private ScrollViewer? scrollOwner;
@@ -91,6 +110,11 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private Size viewport;
 
 	private int hoverIndex = -1;
+	private int hoverGroupIndex = -1;
+	private ThumbGroupMetric[] groupMetrics = [];
+	private int groupMetricsCachedCols = -1;
+	private double groupMetricsCachedCardHeight = -1.0;
+	private double groupedTotalExtentHeight;
 	private int editingRowIndex = -1;
 	private int pendingDeferredSingleSelectIndex = -1;
 	private bool isFileDragCandidate;
@@ -152,6 +176,11 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		set => SetValue(GitSnapshotProperty, value);
 	}
 
+	public FileEntryGroupSection[] GroupSections {
+		get => (FileEntryGroupSection[])GetValue(GroupSectionsProperty);
+		set => SetValue(GroupSectionsProperty, value);
+	}
+
 	public int EditingRowIndex {
 		get => editingRowIndex;
 		set {
@@ -183,6 +212,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	public event Action<DragDropEffects>? DragOutCompleted;
 
 	public event Action<DetailsContextMenuRequest>? ContextMenuRequested;
+
+	public event Action<string>? GroupToggleCollapseRequested;
+
+	public event Action<bool>? AllGroupsCollapseStateRequested;
 
 	public ExplorerThumbnailsView() {
 		Focusable = true;
@@ -257,6 +290,18 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private static void OnEntriesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerThumbnailsView view) {
 			view.hoverIndex = -1;
+			view.hoverGroupIndex = -1;
+			view.InvalidateGroupMetricsCache();
+			view.UpdateScrollMetrics();
+			view.InvalidateVisual();
+		}
+	}
+
+	private static void OnGroupSectionsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is ExplorerThumbnailsView view) {
+			view.hoverIndex = -1;
+			view.hoverGroupIndex = -1;
+			view.InvalidateGroupMetricsCache();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
 		}
@@ -264,10 +309,69 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private static void OnCardSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerThumbnailsView view) {
+			view.InvalidateGroupMetricsCache();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
 			view.ViewportOrLayoutChanged?.Invoke();
 		}
+	}
+
+	private bool HasActiveGroups => GroupSections is { Length: > 0 };
+
+	private void InvalidateGroupMetricsCache() {
+		groupMetricsCachedCols = -1;
+		groupMetricsCachedCardHeight = -1.0;
+	}
+
+	private void EnsureGroupMetrics(in GridMetrics gm) {
+		FileEntryGroupSection[] sections = GroupSections;
+		if (sections is null || sections.Length == 0) {
+			groupMetrics = [];
+			groupMetricsCachedCols = gm.Columns;
+			groupMetricsCachedCardHeight = gm.CardHeight;
+			groupedTotalExtentHeight = 0.0;
+			return;
+		}
+
+		if (groupMetrics.Length == sections.Length
+			&& groupMetricsCachedCols == gm.Columns
+			&& Math.Abs(groupMetricsCachedCardHeight - gm.CardHeight) < 0.01) {
+			return;
+		}
+
+		ThumbGroupMetric[] metrics = new ThumbGroupMetric[sections.Length];
+		double curY = 6.0;
+		for (int i = 0; i < sections.Length; i++) {
+			ref readonly FileEntryGroupSection sec = ref sections[i];
+			double hdrTop = curY;
+			double hdrBottom = hdrTop + ExplorerGroupHeaderRenderer.GroupHeaderHeight;
+			int rows = (!sec.IsCollapsed && sec.Count > 0)
+				? ((sec.Count + gm.Columns - 1) / gm.Columns)
+				: 0;
+			double cardsTop = rows > 0 ? (hdrBottom + 4.0) : hdrBottom;
+			double cardsHeight = rows > 0
+				? ((rows * gm.CardHeight) + ((rows - 1) * CardGap))
+				: 0.0;
+			double cardsBottom = cardsTop + cardsHeight;
+
+			metrics[i] = new ThumbGroupMetric(
+				GroupIndex: i,
+				HeaderTop: hdrTop,
+				HeaderBottom: hdrBottom,
+				CardsTop: cardsTop,
+				CardsBottom: cardsBottom,
+				StartIndex: sec.StartIndex,
+				Count: sec.Count,
+				RowCount: rows,
+				IsCollapsed: sec.IsCollapsed
+			);
+			curY = cardsBottom + (sec.IsCollapsed ? 4.0 : 12.0);
+		}
+
+		groupMetrics = metrics;
+		groupMetricsCachedCols = gm.Columns;
+		groupMetricsCachedCardHeight = gm.CardHeight;
+		groupedTotalExtentHeight = curY + OuterPadding;
 	}
 
 	private static void OnSelectionModelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
@@ -326,6 +430,30 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (totalCount <= 0 || viewHeight <= 0.0) {
 			return (0, -1);
 		}
+		if (HasActiveGroups) {
+			EnsureGroupMetrics(in gm);
+			if (groupMetrics.Length > 0) {
+				double vTop = verticalOffset;
+				double vBottom = verticalOffset + viewHeight;
+				int first = totalCount;
+				int last = -1;
+				for (int g = 0; g < groupMetrics.Length; g++) {
+					ref readonly ThumbGroupMetric m = ref groupMetrics[g];
+					if (m.IsCollapsed || m.Count <= 0 || m.CardsBottom < vTop || m.CardsTop > vBottom) {
+						continue;
+					}
+					if (m.StartIndex < first) {
+						first = m.StartIndex;
+					}
+					int gEnd = m.StartIndex + m.Count - 1;
+					if (gEnd > last) {
+						last = gEnd;
+					}
+				}
+				return first <= last ? (Math.Max(0, first), Math.Min(totalCount - 1, last)) : (0, -1);
+			}
+		}
+
 		int totalRows = (totalCount + gm.Columns - 1) / gm.Columns;
 		int firstRow = Math.Max(0, (int)Math.Floor((verticalOffset - OuterPadding) / gm.RowStride));
 		int lastRow = Math.Min(totalRows - 1, (int)Math.Floor(((verticalOffset + viewHeight) - OuterPadding) / gm.RowStride));
@@ -334,12 +462,51 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		return (firstIdx, lastIdx);
 	}
 
+	private bool TryGetCardDocumentRect(in GridMetrics gm, int index, out Rect docRect) {
+		if (!HasActiveGroups) {
+			int row = index / gm.Columns;
+			int col = index % gm.Columns;
+			double x = OuterPadding + (col * gm.ColStride);
+			double y = OuterPadding + (row * gm.RowStride);
+			docRect = new Rect(x, y, gm.CardWidth, gm.CardHeight);
+			return true;
+		}
+
+		EnsureGroupMetrics(in gm);
+		int lo = 0;
+		int hi = groupMetrics.Length - 1;
+		while (lo <= hi) {
+			int mid = (lo + hi) >> 1;
+			ref readonly ThumbGroupMetric m = ref groupMetrics[mid];
+			if (index < m.StartIndex) {
+				hi = mid - 1;
+			} else if (index >= m.StartIndex + m.Count) {
+				lo = mid + 1;
+			} else {
+				if (m.IsCollapsed) {
+					docRect = new Rect(OuterPadding, m.HeaderTop, gm.CardWidth, gm.CardHeight);
+					return false;
+				}
+				int local = index - m.StartIndex;
+				int localRow = local / gm.Columns;
+				int localCol = local % gm.Columns;
+				docRect = new Rect(
+					OuterPadding + (localCol * gm.ColStride),
+					m.CardsTop + (localRow * gm.RowStride),
+					gm.CardWidth,
+					gm.CardHeight
+				);
+				return true;
+			}
+		}
+
+		docRect = default;
+		return false;
+	}
+
 	private Rect GetCardDocumentRect(in GridMetrics gm, int index) {
-		int row = index / gm.Columns;
-		int col = index % gm.Columns;
-		double x = OuterPadding + (col * gm.ColStride);
-		double y = OuterPadding + (row * gm.RowStride);
-		return new Rect(x, y, gm.CardWidth, gm.CardHeight);
+		_ = TryGetCardDocumentRect(in gm, index, out Rect doc);
+		return doc;
 	}
 
 	private Rect GetCardScreenRect(in GridMetrics gm, int index) {
@@ -355,7 +522,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		GridMetrics gm = ComputeGridMetrics(RenderSize.Width);
-		Rect cardRect = GetCardScreenRect(in gm, itemIndex);
+		if (!TryGetCardDocumentRect(in gm, itemIndex, out Rect doc)) {
+			return false;
+		}
+		Rect cardRect = new(doc.X, doc.Y - verticalOffset, doc.Width, doc.Height);
 		double labelTop = cardRect.Y + 6.0 + gm.PreviewHeight + 4.0;
 		textBounds = new Rect(cardRect.X + 4.0, labelTop, Math.Max(72.0, cardRect.Width - 8.0), Math.Max(26.0, gm.LabelZoneHeight));
 		return true;
@@ -374,7 +544,19 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		GridMetrics gm = ComputeGridMetrics(Math.Max(MinCardSize, viewport.Width));
-		Rect docRect = GetCardDocumentRect(in gm, itemIndex);
+		if (HasActiveGroups && !TryGetCardDocumentRect(in gm, itemIndex, out _)) {
+			FileEntryGroupSection[] secs = GroupSections;
+			for (int i = 0; i < secs.Length; i++) {
+				if (itemIndex >= secs[i].StartIndex && itemIndex < secs[i].EndIndexExclusive && secs[i].IsCollapsed) {
+					GroupToggleCollapseRequested?.Invoke(secs[i].Key);
+					break;
+				}
+			}
+		}
+
+		if (!TryGetCardDocumentRect(in gm, itemIndex, out Rect docRect)) {
+			return;
+		}
 		double topMargin = docRect.Top - OuterPadding;
 		double bottomMargin = docRect.Bottom + OuterPadding;
 
@@ -406,10 +588,16 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private void UpdateScrollMetricsCore(Size viewSize) {
 		GridMetrics gm = ComputeGridMetrics(viewSize.Width);
 		int count = ItemCount;
-		int totalRows = count > 0 ? ((count + gm.Columns - 1) / gm.Columns) : 0;
-		double totalH = totalRows > 0
-			? ((OuterPadding * 2.0) + (totalRows * gm.CardHeight) + ((totalRows - 1) * CardGap))
-			: viewSize.Height;
+		double totalH;
+		if (HasActiveGroups && count > 0) {
+			EnsureGroupMetrics(in gm);
+			totalH = groupedTotalExtentHeight;
+		} else {
+			int totalRows = count > 0 ? ((count + gm.Columns - 1) / gm.Columns) : 0;
+			totalH = totalRows > 0
+				? ((OuterPadding * 2.0) + (totalRows * gm.CardHeight) + ((totalRows - 1) * CardGap))
+				: viewSize.Height;
+		}
 
 		Size nextViewport = new(Math.Max(0.0, viewSize.Width), Math.Max(0.0, viewSize.Height));
 		Size nextExtent = new(nextViewport.Width, Math.Max(nextViewport.Height, totalH));
@@ -451,7 +639,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		GridMetrics gm = ComputeGridMetrics(size.Width);
-		(int firstIdx, int lastIdx) = GetVisibleItemRange(in gm, items.Length, size.Height);
 		FileSelectionModel? sel = SelectionModel;
 		bool controlFocused = IsKeyboardFocusWithin;
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
@@ -460,27 +647,104 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		DateTime nowLocal = DateTime.Now;
 		int targetDecodeEdgePx = (int)Math.Ceiling(Math.Max(gm.CardWidth, gm.PreviewHeight) * Math.Max(1.0, pixelsPerDip));
 
-		for (int i = firstIdx; i <= lastIdx; i++) {
-			Rect cardRect = GetCardScreenRect(in gm, i);
-			if (cardRect.Bottom < 0.0 || cardRect.Top > size.Height) {
-				continue;
+		if (!HasActiveGroups) {
+			(int firstIdx, int lastIdx) = GetVisibleItemRange(in gm, items.Length, size.Height);
+			for (int i = firstIdx; i <= lastIdx; i++) {
+				Rect cardRect = GetCardScreenRect(in gm, i);
+				if (cardRect.Bottom < 0.0 || cardRect.Top > size.Height) {
+					continue;
+				}
+				DrawSingleCard(
+					dc,
+					brushes,
+					in gm,
+					i,
+					in items[i],
+					cardRect,
+					sel,
+					controlFocused,
+					useColorFilter,
+					isDarkTheme,
+					nowLocal,
+					settings,
+					targetDecodeEdgePx,
+					pixelsPerDip
+				);
 			}
-			DrawSingleCard(
-				dc,
-				brushes,
-				in gm,
-				i,
-				in items[i],
-				cardRect,
-				sel,
-				controlFocused,
-				useColorFilter,
-				isDarkTheme,
-				nowLocal,
-				settings,
-				targetDecodeEdgePx,
-				pixelsPerDip
-			);
+		} else {
+			EnsureGroupMetrics(in gm);
+			FileEntryGroupSection[] sections = GroupSections;
+			double vTop = verticalOffset;
+			double vBottom = verticalOffset + size.Height;
+
+			for (int g = 0; g < groupMetrics.Length && g < sections.Length; g++) {
+				ref readonly ThumbGroupMetric m = ref groupMetrics[g];
+				if (m.CardsBottom < vTop && m.HeaderBottom < vTop) {
+					continue;
+				}
+				if (m.HeaderTop > vBottom) {
+					break;
+				}
+
+				if (m.HeaderBottom >= vTop && m.HeaderTop <= vBottom) {
+					Rect hdrRect = new(4.0, m.HeaderTop - verticalOffset, Math.Max(32.0, size.Width - 8.0), ExplorerGroupHeaderRenderer.GroupHeaderHeight);
+					bool grpHovered = g == hoverGroupIndex;
+					ExplorerGroupHeaderRenderer.DrawGroupHeader(
+						dc,
+						hdrRect,
+						in sections[g],
+						grpHovered,
+						cachedSemiBoldTypeface,
+						cachedTypeface,
+						brushes.RowHover,
+						grpHovered ? brushes.Accent : brushes.TextPrimary,
+						brushes.TextMuted,
+						grpHovered ? brushes.TextPrimary : brushes.TextSecondary,
+						brushes.SubtleBorderPen,
+						pixelsPerDip
+					);
+				}
+
+				if (!m.IsCollapsed && m.Count > 0 && m.CardsBottom >= vTop && m.CardsTop <= vBottom) {
+					int firstLocalRow = Math.Max(0, (int)Math.Floor((vTop - m.CardsTop) / gm.RowStride));
+					int lastLocalRow = Math.Min(m.RowCount - 1, (int)Math.Floor((vBottom - m.CardsTop) / gm.RowStride));
+					int startLocal = firstLocalRow * gm.Columns;
+					int endLocal = Math.Min(m.Count - 1, ((lastLocalRow + 1) * gm.Columns) - 1);
+
+					for (int local = startLocal; local <= endLocal; local++) {
+						int idx = m.StartIndex + local;
+						if ((uint)idx >= (uint)items.Length) {
+							break;
+						}
+						int lr = local / gm.Columns;
+						int lc = local % gm.Columns;
+						Rect cardRect = new(
+							OuterPadding + (lc * gm.ColStride),
+							(m.CardsTop + (lr * gm.RowStride)) - verticalOffset,
+							gm.CardWidth,
+							gm.CardHeight
+						);
+						if (cardRect.Bottom >= 0.0 && cardRect.Top <= size.Height) {
+							DrawSingleCard(
+								dc,
+								brushes,
+								in gm,
+								idx,
+								in items[idx],
+								cardRect,
+								sel,
+								controlFocused,
+								useColorFilter,
+								isDarkTheme,
+								nowLocal,
+								settings,
+								targetDecodeEdgePx,
+								pixelsPerDip
+							);
+						}
+					}
+				}
+			}
 		}
 
 		if (isMarqueeDragging) {
@@ -728,38 +992,78 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	}
 
 	public int HitTestCardIndex(Point screenPos) {
+		HitTestBodyPoint(screenPos, out int cardIdx, out _);
+		return cardIdx;
+	}
+
+	private void HitTestBodyPoint(Point screenPos, out int hitCardIndex, out int hitGroupIndex) {
+		hitCardIndex = -1;
+		hitGroupIndex = -1;
 		FileEntry[] items = Entries;
 		if (items is null || items.Length == 0 || screenPos.X < 0 || screenPos.Y < 0 || screenPos.X > RenderSize.Width || screenPos.Y > RenderSize.Height) {
-			return -1;
+			return;
 		}
 
 		GridMetrics gm = ComputeGridMetrics(RenderSize.Width);
-		double docX = screenPos.X - OuterPadding;
-		double docY = (screenPos.Y + verticalOffset) - OuterPadding;
-		if (docX < 0.0 || docY < 0.0) {
-			return -1;
+		if (!HasActiveGroups) {
+			double docX = screenPos.X - OuterPadding;
+			double docY = (screenPos.Y + verticalOffset) - OuterPadding;
+			if (docX < 0.0 || docY < 0.0) {
+				return;
+			}
+
+			int col = (int)Math.Floor(docX / gm.ColStride);
+			if (col < 0 || col >= gm.Columns || (docX - (col * gm.ColStride)) > gm.CardWidth) {
+				return;
+			}
+
+			int row = (int)Math.Floor(docY / gm.RowStride);
+			if (row < 0 || (docY - (row * gm.RowStride)) > gm.CardHeight) {
+				return;
+			}
+
+			int idx = (row * gm.Columns) + col;
+			if ((uint)idx < (uint)items.Length) {
+				hitCardIndex = idx;
+			}
+			return;
 		}
 
-		int col = (int)Math.Floor(docX / gm.ColStride);
-		if (col < 0 || col >= gm.Columns) {
-			return -1;
+		EnsureGroupMetrics(in gm);
+		double rawDocY = screenPos.Y + verticalOffset;
+		for (int g = 0; g < groupMetrics.Length; g++) {
+			ref readonly ThumbGroupMetric m = ref groupMetrics[g];
+			if (rawDocY < m.HeaderTop) {
+				return;
+			}
+			if (rawDocY <= m.HeaderBottom) {
+				hitGroupIndex = g;
+				return;
+			}
+			if (!m.IsCollapsed && m.Count > 0 && rawDocY >= m.CardsTop && rawDocY <= m.CardsBottom) {
+				double docX = screenPos.X - OuterPadding;
+				if (docX < 0.0) {
+					return;
+				}
+				int col = (int)Math.Floor(docX / gm.ColStride);
+				if (col < 0 || col >= gm.Columns || (docX - (col * gm.ColStride)) > gm.CardWidth) {
+					return;
+				}
+				double localY = rawDocY - m.CardsTop;
+				int row = (int)Math.Floor(localY / gm.RowStride);
+				if (row < 0 || row >= m.RowCount || (localY - (row * gm.RowStride)) > gm.CardHeight) {
+					return;
+				}
+				int localIdx = (row * gm.Columns) + col;
+				if ((uint)localIdx < (uint)m.Count) {
+					int fullIdx = m.StartIndex + localIdx;
+					if ((uint)fullIdx < (uint)items.Length) {
+						hitCardIndex = fullIdx;
+					}
+				}
+				return;
+			}
 		}
-		double inColX = docX - (col * gm.ColStride);
-		if (inColX > gm.CardWidth) {
-			return -1;
-		}
-
-		int row = (int)Math.Floor(docY / gm.RowStride);
-		if (row < 0) {
-			return -1;
-		}
-		double inRowY = docY - (row * gm.RowStride);
-		if (inRowY > gm.CardHeight) {
-			return -1;
-		}
-
-		int idx = (row * gm.Columns) + col;
-		return (uint)idx < (uint)items.Length ? idx : -1;
 	}
 
 	#region Mouse, Pinch Scaling, 2D Marquee & OLE Drag-Drop
@@ -847,9 +1151,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		int hit = HitTestCardIndex(pos);
-		if (hit != hoverIndex) {
+		HitTestBodyPoint(pos, out int hit, out int hitGroup);
+		if (hit != hoverIndex || hitGroup != hoverGroupIndex) {
 			hoverIndex = hit;
+			hoverGroupIndex = hitGroup;
 			UpdateHoverTooltip(hit);
 			InvalidateVisual();
 		}
@@ -874,8 +1179,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
 		base.OnMouseLeave(e);
-		if (!isMarqueeDragging && hoverIndex != -1) {
+		if (!isMarqueeDragging && (hoverIndex != -1 || hoverGroupIndex != -1)) {
 			hoverIndex = -1;
+			hoverGroupIndex = -1;
 			InvalidateVisual();
 		}
 	}
@@ -897,7 +1203,17 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		bool shift = (mods & ModifierKeys.Shift) != 0;
 		bool alt = (mods & ModifierKeys.Alt) != 0;
 
-		int hitIdx = HitTestCardIndex(pos);
+		HitTestBodyPoint(pos, out int hitIdx, out int hitGroup);
+		if (!alt && hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
+			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
+			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X - 4.0) || e.ClickCount >= 2) {
+				GroupToggleCollapseRequested?.Invoke(groupSec.Key);
+			} else {
+				sel.SelectContiguousGroup(groupSec.StartIndex, groupSec.Count, appendOrToggle: ctrl);
+			}
+			e.Handled = true;
+			return;
+		}
 		if (alt || hitIdx < 0) {
 			if (!ctrl && !shift) {
 				sel.ClearSelection(keepFocus: true);
@@ -966,7 +1282,18 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		base.OnMouseRightButtonUp(e);
 		_ = Focus();
 		Point pos = e.GetPosition(this);
-		int hitIdx = HitTestCardIndex(pos);
+		HitTestBodyPoint(pos, out int hitIdx, out int hitGroup);
+		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
+			ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
+				this,
+				in GroupSections[hitGroup],
+				SelectionModel,
+				key => GroupToggleCollapseRequested?.Invoke(key),
+				collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
+			);
+			e.Handled = true;
+			return;
+		}
 		bool isBlank = hitIdx < 0;
 
 		FileSelectionModel? sel = SelectionModel;
@@ -1049,25 +1376,64 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		);
 
 		GridMetrics gm = ComputeGridMetrics(RenderSize.Width);
-		int firstRow = Math.Max(0, (int)Math.Floor((boxDoc.Top - OuterPadding) / gm.RowStride));
-		int totalRows = (count + gm.Columns - 1) / gm.Columns;
-		int lastRow = Math.Min(totalRows - 1, (int)Math.Floor((boxDoc.Bottom - OuterPadding) / gm.RowStride));
-
 		int firstHit = -1;
 		int lastHit = -1;
-		for (int r = firstRow; r <= lastRow; r++) {
-			for (int c = 0; c < gm.Columns; c++) {
-				int idx = (r * gm.Columns) + c;
-				if (idx >= count) {
-					break;
-				}
-				Rect cardDoc = GetCardDocumentRect(in gm, idx);
-				if (boxDoc.IntersectsWith(cardDoc)) {
-					marqueeHitMask[idx] = true;
-					if (firstHit < 0) {
-						firstHit = idx;
+
+		if (!HasActiveGroups) {
+			int firstRow = Math.Max(0, (int)Math.Floor((boxDoc.Top - OuterPadding) / gm.RowStride));
+			int totalRows = (count + gm.Columns - 1) / gm.Columns;
+			int lastRow = Math.Min(totalRows - 1, (int)Math.Floor((boxDoc.Bottom - OuterPadding) / gm.RowStride));
+
+			for (int r = firstRow; r <= lastRow; r++) {
+				for (int c = 0; c < gm.Columns; c++) {
+					int idx = (r * gm.Columns) + c;
+					if (idx >= count) {
+						break;
 					}
-					lastHit = idx;
+					Rect cardDoc = GetCardDocumentRect(in gm, idx);
+					if (boxDoc.IntersectsWith(cardDoc)) {
+						marqueeHitMask[idx] = true;
+						if (firstHit < 0) {
+							firstHit = idx;
+						}
+						lastHit = idx;
+					}
+				}
+			}
+		} else {
+			EnsureGroupMetrics(in gm);
+			for (int g = 0; g < groupMetrics.Length; g++) {
+				ref readonly ThumbGroupMetric m = ref groupMetrics[g];
+				if (m.IsCollapsed || m.Count <= 0 || boxDoc.Bottom < m.CardsTop || boxDoc.Top > m.CardsBottom) {
+					continue;
+				}
+
+				int firstLocalRow = Math.Max(0, (int)Math.Floor((boxDoc.Top - m.CardsTop) / gm.RowStride));
+				int lastLocalRow = Math.Min(m.RowCount - 1, (int)Math.Floor((boxDoc.Bottom - m.CardsTop) / gm.RowStride));
+				for (int lr = firstLocalRow; lr <= lastLocalRow; lr++) {
+					for (int lc = 0; lc < gm.Columns; lc++) {
+						int local = (lr * gm.Columns) + lc;
+						if (local >= m.Count) {
+							break;
+						}
+						int idx = m.StartIndex + local;
+						if ((uint)idx >= (uint)count) {
+							break;
+						}
+						Rect cardDoc = new(
+							OuterPadding + (lc * gm.ColStride),
+							m.CardsTop + (lr * gm.RowStride),
+							gm.CardWidth,
+							gm.CardHeight
+						);
+						if (boxDoc.IntersectsWith(cardDoc)) {
+							marqueeHitMask[idx] = true;
+							if (firstHit < 0) {
+								firstHit = idx;
+							}
+							lastHit = idx;
+						}
+					}
 				}
 			}
 		}
@@ -1349,28 +1715,28 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		switch (e.Key) {
 			case Key.Right:
-				target = sel.FocusedIndex < 0 ? 0 : Math.Min(items.Length - 1, cur + 1);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleCardIndex(in gm) : StepHorizontalVisibleCard(in gm, cur, 1);
 				break;
 			case Key.Left:
-				target = sel.FocusedIndex < 0 ? 0 : Math.Max(0, cur - 1);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleCardIndex(in gm) : StepHorizontalVisibleCard(in gm, cur, -1);
 				break;
 			case Key.Down:
-				target = sel.FocusedIndex < 0 ? 0 : Math.Min(items.Length - 1, cur + gm.Columns);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleCardIndex(in gm) : StepVerticalVisibleCard(in gm, cur, 1);
 				break;
 			case Key.Up:
-				target = sel.FocusedIndex < 0 ? 0 : Math.Max(0, cur - gm.Columns);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleCardIndex(in gm) : StepVerticalVisibleCard(in gm, cur, -1);
 				break;
 			case Key.Home:
-				target = 0;
+				target = FindFirstVisibleCardIndex(in gm);
 				break;
 			case Key.End:
-				target = items.Length - 1;
+				target = FindLastVisibleCardIndex(in gm);
 				break;
 			case Key.PageDown:
-				target = Math.Min(items.Length - 1, cur + pageStep);
+				target = StepVerticalRowsVisibleCard(in gm, cur, pageRows);
 				break;
 			case Key.PageUp:
-				target = Math.Max(0, cur - pageStep);
+				target = StepVerticalRowsVisibleCard(in gm, cur, -pageRows);
 				break;
 			case Key.Space:
 				if (ctrl) {
@@ -1441,6 +1807,123 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				return;
 			}
 		}
+	}
+
+	private int FindFirstVisibleCardIndex(in GridMetrics gm) {
+		int total = ItemCount;
+		if (total <= 0) {
+			return -1;
+		}
+		if (!HasActiveGroups) {
+			return 0;
+		}
+		EnsureGroupMetrics(in gm);
+		for (int g = 0; g < groupMetrics.Length; g++) {
+			if (!groupMetrics[g].IsCollapsed && groupMetrics[g].Count > 0) {
+				return groupMetrics[g].StartIndex;
+			}
+		}
+		return 0;
+	}
+
+	private int FindLastVisibleCardIndex(in GridMetrics gm) {
+		int total = ItemCount;
+		if (total <= 0) {
+			return -1;
+		}
+		if (!HasActiveGroups) {
+			return total - 1;
+		}
+		EnsureGroupMetrics(in gm);
+		for (int g = groupMetrics.Length - 1; g >= 0; g--) {
+			if (!groupMetrics[g].IsCollapsed && groupMetrics[g].Count > 0) {
+				return (groupMetrics[g].StartIndex + groupMetrics[g].Count) - 1;
+			}
+		}
+		return total - 1;
+	}
+
+	private int StepHorizontalVisibleCard(in GridMetrics gm, int cur, int dir) {
+		int total = ItemCount;
+		if (total <= 0) {
+			return -1;
+		}
+		if (!HasActiveGroups) {
+			return Math.Clamp(cur + dir, 0, total - 1);
+		}
+		EnsureGroupMetrics(in gm);
+		int probe = cur + dir;
+		while ((uint)probe < (uint)total) {
+			if (TryGetCardDocumentRect(in gm, probe, out _)) {
+				return probe;
+			}
+			probe += dir;
+		}
+		return cur;
+	}
+
+	private int StepVerticalVisibleCard(in GridMetrics gm, int cur, int rowDir) {
+		int total = ItemCount;
+		if (total <= 0) {
+			return -1;
+		}
+		if (!HasActiveGroups) {
+			return Math.Clamp(cur + (rowDir * gm.Columns), 0, total - 1);
+		}
+
+		EnsureGroupMetrics(in gm);
+		int curGroup = -1;
+		for (int g = 0; g < groupMetrics.Length; g++) {
+			ref readonly ThumbGroupMetric m = ref groupMetrics[g];
+			if (cur >= m.StartIndex && cur < m.StartIndex + m.Count) {
+				curGroup = g;
+				break;
+			}
+		}
+
+		if (curGroup < 0) {
+			return FindFirstVisibleCardIndex(in gm);
+		}
+
+		ref readonly ThumbGroupMetric curM = ref groupMetrics[curGroup];
+		int local = Math.Max(0, cur - curM.StartIndex);
+		int curCol = local % gm.Columns;
+		int curLocalRow = local / gm.Columns;
+
+		if (!curM.IsCollapsed) {
+			int nextLocalRow = curLocalRow + rowDir;
+			if (nextLocalRow >= 0 && nextLocalRow < curM.RowCount) {
+				int nextLocal = Math.Min(curM.Count - 1, (nextLocalRow * gm.Columns) + curCol);
+				return curM.StartIndex + nextLocal;
+			}
+		}
+
+		for (int g = curGroup + rowDir; g >= 0 && g < groupMetrics.Length; g += rowDir) {
+			ref readonly ThumbGroupMetric targetM = ref groupMetrics[g];
+			if (targetM.IsCollapsed || targetM.Count <= 0) {
+				continue;
+			}
+
+			int targetLocalRow = rowDir > 0 ? 0 : (targetM.RowCount - 1);
+			int targetLocal = Math.Min(targetM.Count - 1, (targetLocalRow * gm.Columns) + curCol);
+			return targetM.StartIndex + targetLocal;
+		}
+
+		return cur;
+	}
+
+	private int StepVerticalRowsVisibleCard(in GridMetrics gm, int cur, int rowDelta) {
+		int dir = rowDelta >= 0 ? 1 : -1;
+		int count = Math.Abs(rowDelta);
+		int idx = cur;
+		for (int i = 0; i < count; i++) {
+			int next = StepVerticalVisibleCard(in gm, idx, dir);
+			if (next == idx) {
+				break;
+			}
+			idx = next;
+		}
+		return idx;
 	}
 
 	#endregion

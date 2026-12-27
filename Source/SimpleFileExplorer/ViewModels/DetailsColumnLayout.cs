@@ -5,22 +5,6 @@ using System.Collections.Generic;
 
 namespace SimpleFileExplorer.ViewModels;
 
-public enum DetailsColumnKind : byte {
-	RowNumber = 0,
-	Name = 1,
-	Type = 2,
-	Size = 3,
-	ModifiedTime = 4,
-	CreatedTime = 5,
-	DriveFreeSpace = 6,
-	DriveUsageBar = 7,
-	ParentPath = 8,
-	ImageDimensions = 9,
-	MediaInfo = 10,
-	FileVersion = 11,
-	FileHash = 12,
-}
-
 public enum DetailsColumnMode : byte {
 	NormalDirectory = 0,
 	ThisPc = 1,
@@ -48,8 +32,6 @@ public sealed class DetailsColumnDefinition {
 
 	public FileSortColumn? SortColumn { get; init; }
 }
-
-public sealed record ColumnStateSnapshot(DetailsColumnKind Kind, double Width, bool IsVisible);
 
 /// <summary>
 /// 详细信息表格列配置模型：
@@ -238,7 +220,7 @@ public sealed class DetailsColumnLayout {
 				MinWidth = 72.0,
 				IsRightAligned = true,
 				CanHide = true,
-				SortColumn = null,
+				SortColumn = FileSortColumn.DriveFreeSpace,
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveUsageBar,
@@ -455,12 +437,142 @@ public sealed class DetailsColumnLayout {
 	}
 
 	public void ResetCurrentColumnWidths() {
-		foreach (DetailsColumnDefinition col in ActiveAllColumns) {
-			col.Width = col.DefaultWidth;
-			col.IsVisible = col.DefaultIsVisible;
-		}
+		ResetColumnsToFactory(Mode);
 		RebuildVisible();
 		LayoutChanged?.Invoke();
+	}
+
+	public bool MoveVisibleColumn(DetailsColumnKind sourceKind, int targetVisibleInsertIndex) {
+		if (visibleColumns.Count <= 1) {
+			return false;
+		}
+
+		int fromVisIdx = -1;
+		for (int i = 0; i < visibleColumns.Count; i++) {
+			if (visibleColumns[i].Kind == sourceKind) {
+				fromVisIdx = i;
+				break;
+			}
+		}
+
+		if (fromVisIdx < 0) {
+			return false;
+		}
+
+		int clampedInsert = Math.Clamp(targetVisibleInsertIndex, 0, visibleColumns.Count);
+		if (clampedInsert == fromVisIdx || clampedInsert == fromVisIdx + 1) {
+			return false;
+		}
+
+		List<DetailsColumnDefinition> activeList = GetMutableList(Mode);
+		DetailsColumnDefinition movingCol = visibleColumns[fromVisIdx];
+		int oldFullIndex = activeList.IndexOf(movingCol);
+		if (oldFullIndex < 0) {
+			return false;
+		}
+
+		activeList.RemoveAt(oldFullIndex);
+		if (clampedInsert >= visibleColumns.Count) {
+			DetailsColumnDefinition lastVis = visibleColumns[^1];
+			int anchorIdx = activeList.IndexOf(lastVis);
+			activeList.Insert(anchorIdx + 1, movingCol);
+		} else {
+			DetailsColumnDefinition beforeVis = visibleColumns[clampedInsert];
+			int anchorIdx = activeList.IndexOf(beforeVis);
+			activeList.Insert(Math.Max(0, anchorIdx), movingCol);
+		}
+
+		RebuildVisible();
+		LayoutChanged?.Invoke();
+		return true;
+	}
+
+	private List<DetailsColumnDefinition> GetMutableList(DetailsColumnMode mode) {
+		return mode switch {
+			DetailsColumnMode.ThisPc => thisPcColumns,
+			DetailsColumnMode.SearchResults => searchResultColumns,
+			_ => directoryColumns,
+		};
+	}
+
+	private static readonly DetailsColumnKind[] FactoryDirectoryOrder = [
+		DetailsColumnKind.RowNumber,
+		DetailsColumnKind.Name,
+		DetailsColumnKind.Type,
+		DetailsColumnKind.Size,
+		DetailsColumnKind.ModifiedTime,
+		DetailsColumnKind.CreatedTime,
+		DetailsColumnKind.ImageDimensions,
+		DetailsColumnKind.MediaInfo,
+		DetailsColumnKind.FileVersion,
+		DetailsColumnKind.FileHash,
+	];
+
+	private static readonly DetailsColumnKind[] FactoryThisPcOrder = [
+		DetailsColumnKind.RowNumber,
+		DetailsColumnKind.Name,
+		DetailsColumnKind.Type,
+		DetailsColumnKind.Size,
+		DetailsColumnKind.DriveFreeSpace,
+		DetailsColumnKind.DriveUsageBar,
+	];
+
+	private static readonly DetailsColumnKind[] FactorySearchOrder = [
+		DetailsColumnKind.RowNumber,
+		DetailsColumnKind.Name,
+		DetailsColumnKind.ParentPath,
+		DetailsColumnKind.Type,
+		DetailsColumnKind.Size,
+		DetailsColumnKind.ModifiedTime,
+		DetailsColumnKind.ImageDimensions,
+		DetailsColumnKind.MediaInfo,
+		DetailsColumnKind.FileVersion,
+		DetailsColumnKind.FileHash,
+	];
+
+	private void ResetColumnsToFactory(DetailsColumnMode targetMode) {
+		List<DetailsColumnDefinition> list = GetMutableList(targetMode);
+		DetailsColumnKind[] order = targetMode switch {
+			DetailsColumnMode.ThisPc => FactoryThisPcOrder,
+			DetailsColumnMode.SearchResults => FactorySearchOrder,
+			_ => FactoryDirectoryOrder,
+		};
+
+		Dictionary<DetailsColumnKind, DetailsColumnDefinition> byKind = new(list.Count);
+		foreach (DetailsColumnDefinition col in list) {
+			col.Width = col.DefaultWidth;
+			col.IsVisible = col.DefaultIsVisible;
+			byKind[col.Kind] = col;
+		}
+
+		list.Clear();
+		foreach (DetailsColumnKind kind in order) {
+			if (byKind.Remove(kind, out DetailsColumnDefinition? found)) {
+				list.Add(found);
+			}
+		}
+		foreach (DetailsColumnDefinition leftover in byKind.Values) {
+			list.Add(leftover);
+		}
+	}
+
+	public List<ColumnStateSnapshot> ExportActiveModeSnapshots() {
+		IReadOnlyList<DetailsColumnDefinition> cols = ActiveAllColumns;
+		List<ColumnStateSnapshot> snap = new(cols.Count);
+		foreach (DetailsColumnDefinition col in cols) {
+			snap.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
+		}
+		return snap;
+	}
+
+	public static List<ColumnStateSnapshot> CreateFactoryDirectorySnapshots() {
+		DetailsColumnLayout temp = new();
+		return temp.ExportSnapshots().DirectoryCols;
+	}
+
+	public static List<ColumnStateSnapshot> CreateFactoryThisPcSnapshots() {
+		DetailsColumnLayout temp = new();
+		return temp.ExportSnapshots().ThisPcCols;
 	}
 
 	public (List<ColumnStateSnapshot> DirectoryCols, List<ColumnStateSnapshot> ThisPcCols) ExportSnapshots() {
@@ -505,23 +617,43 @@ public sealed class DetailsColumnLayout {
 		if (snapshots is null || snapshots.Count == 0) {
 			return;
 		}
+
+		Dictionary<DetailsColumnKind, DetailsColumnDefinition> remaining = new(target.Count);
+		foreach (DetailsColumnDefinition col in target) {
+			remaining[col.Kind] = col;
+		}
+
+		List<DetailsColumnDefinition> reordered = new(target.Count);
 		foreach (ColumnStateSnapshot snap in snapshots) {
-			foreach (DetailsColumnDefinition col in target) {
-				if (col.Kind == snap.Kind) {
-					if (migrateLegacyNarrowSizeColumn
-						&& col.Kind == DetailsColumnKind.Size
-						&& Math.Abs(snap.Width - 84.0) < 0.5) {
-						col.Width = col.DefaultWidth;
-					} else if (snap.Width >= col.MinWidth && snap.Width <= 2000.0) {
-						col.Width = Math.Round(snap.Width);
-					}
-					if (col.CanHide) {
-						col.IsVisible = snap.IsVisible;
-					}
-					break;
+			if (!remaining.Remove(snap.Kind, out DetailsColumnDefinition? col)) {
+				continue;
+			}
+
+			if (migrateLegacyNarrowSizeColumn
+				&& col.Kind == DetailsColumnKind.Size
+				&& Math.Abs(snap.Width - 84.0) < 0.5) {
+				col.Width = col.DefaultWidth;
+			} else if (snap.Width >= col.MinWidth && snap.Width <= 2000.0) {
+				col.Width = Math.Round(snap.Width);
+			}
+
+			if (col.CanHide) {
+				col.IsVisible = snap.IsVisible;
+			}
+			reordered.Add(col);
+		}
+
+		// 旧版快照未涵盖的新增扩展列按原相对顺序追加在末尾
+		if (remaining.Count > 0) {
+			foreach (DetailsColumnDefinition orig in target) {
+				if (remaining.ContainsKey(orig.Kind)) {
+					reordered.Add(orig);
 				}
 			}
 		}
+
+		target.Clear();
+		target.AddRange(reordered);
 	}
 
 	private void RebuildVisible() {

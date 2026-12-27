@@ -225,16 +225,16 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：2 个分组头 + 8 个子页 = 10 个节点
-		Assert.Equal(10, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：2 个分组头 + 9 个子页 = 11 个节点
+		Assert.Equal(11, vm.VisibleNavigationNodes.Count);
 
-		// 切换到“大小与排序”（General 组第 2 个子项，索引 1）
+		// 切换到“大小与排序”（General 组第 3 个子项，可见索引 3）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
 		SettingsNavNode generalGroup = vm.VisibleNavigationNodes[0];
 		SettingsNavNode leaf0 = vm.VisibleNavigationNodes[1];
-		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[2];
-		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[3];
-		SettingsNavNode leafLast = vm.VisibleNavigationNodes[6];
+		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[3];
+		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[4];
+		SettingsNavNode leafLast = vm.VisibleNavigationNodes[7];
 
 		Assert.True(generalGroup.IsGroupHeader);
 		Assert.True(generalGroup.IsExpanded);

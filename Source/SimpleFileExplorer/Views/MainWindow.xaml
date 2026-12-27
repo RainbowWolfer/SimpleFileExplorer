@@ -1,4 +1,4 @@
-﻿<f:WindowBase
+<f:WindowBase
 	x:Class="SimpleFileExplorer.Views.MainWindow"
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -68,6 +68,7 @@
 		<f:DialogService x:Name="TextPromptDialog" ContentType="{x:Type dialogs:TextPromptDialog}"/>
 		<f:DialogService x:Name="QuickToolEditDialog" ContentType="{x:Type dialogs:QuickToolEditDialog}"/>
 		<f:DialogService x:Name="StorageAnalysisDialog" ContentType="{x:Type dialogs:StorageAnalysisDialog}"/>
+		<f:DialogService x:Name="FolderViewRuleDialog" ContentType="{x:Type dialogs:FolderViewRuleDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
 		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
@@ -318,23 +319,47 @@
 								<icons:IconView FontSize="16" Icon="BookmarkMultiple_Regular"/>
 							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
-							<Button
-								x:Name="ViewModeToggleButton"
-								Command="{Binding ToggleViewModeCommand}"
-								ToolTip="{Binding ViewModeToggleTooltip}">
-								<Button.Style>
-									<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
-										<Style.Triggers>
-											<DataTrigger Binding="{Binding IsThumbnailsView}" Value="True">
-												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
-												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-											</DataTrigger>
-										</Style.Triggers>
-									</Style>
-								</Button.Style>
-								<icons:IconView FontSize="16" Icon="Grid_Regular"/>
-							</Button>
+							<StackPanel Orientation="Horizontal">
+								<Button
+									x:Name="ViewModeToggleButton"
+									Command="{Binding ToggleViewModeCommand}"
+									ToolTip="{Binding ViewModeToggleTooltip}">
+									<Button.Style>
+										<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding HasMatchedFolderViewRule}" Value="True">
+													<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+													<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</Button.Style>
+									<Grid Width="20" Height="20">
+										<icons:IconView
+											HorizontalAlignment="Center"
+											VerticalAlignment="Center"
+											FontSize="16"
+											Icon="{Binding ViewModeButtonIcon}"/>
+										<Ellipse
+											Width="5"
+											Height="5"
+											HorizontalAlignment="Right"
+											VerticalAlignment="Top"
+											Fill="{DynamicResource Brush.Accent}"
+											Visibility="{Binding HasMatchedFolderViewRule, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+									</Grid>
+								</Button>
+								<Button
+									x:Name="ViewOptionsDropdownButton"
+									Width="18"
+									Height="28"
+									Click="ViewOptionsDropdownButton_Click"
+									Style="{StaticResource ExplorerIconButtonStyle}"
+									ToolTip="视图模式、分组依据与文件夹视图规则菜单">
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+							</StackPanel>
 							<Button
 								Margin="2,0,0,0"
 								Command="{Binding TogglePreviewPaneCommand}"
@@ -685,6 +710,7 @@
 								EmptyMessage="{Binding EmptyMessage}"
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
+								GroupSections="{Binding CurrentGroupSections}"
 								IsErrorState="{Binding IsErrorState}"
 								PreviewMouseWheel="FileDetailsView_PreviewMouseWheel"
 								RowFontSize="{Binding ListFontSize}"
@@ -709,6 +735,26 @@
 								EmptyMessage="{Binding EmptyMessage}"
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
+								GroupSections="{Binding CurrentGroupSections}"
+								IsErrorState="{Binding IsErrorState}"
+								SelectionModel="{Binding ActiveSelectionModel}"/>
+						</ScrollViewer>
+
+						<ScrollViewer
+							x:Name="ThisPcScrollViewer"
+							CanContentScroll="True"
+							Focusable="False"
+							HorizontalScrollBarVisibility="Disabled"
+							PanningMode="None"
+							Stylus.IsFlicksEnabled="False"
+							VerticalScrollBarVisibility="Auto"
+							Visibility="{Binding ThisPcViewVisibility}">
+							<controls:ExplorerThisPcView
+								x:Name="FileThisPcView"
+								DisplayMode="{Binding CurrentViewMode}"
+								EmptyMessage="{Binding EmptyMessage}"
+								Entries="{Binding CurrentEntries}"
+								GroupSections="{Binding CurrentGroupSections}"
 								IsErrorState="{Binding IsErrorState}"
 								SelectionModel="{Binding ActiveSelectionModel}"/>
 						</ScrollViewer>

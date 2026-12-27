@@ -8,6 +8,8 @@ namespace SimpleFileExplorer.Framework.FileSystem;
 public enum ExplorerViewMode : byte {
 	Details = 0,
 	Thumbnails = 1,
+	ThisPcContentBars = 2,
+	ThisPcTiles = 3,
 }
 
 public enum FileSortColumn : byte {
@@ -22,6 +24,7 @@ public enum FileSortColumn : byte {
 	MediaDuration = 8,
 	FileVersion = 9,
 	FileHash = 10,
+	DriveFreeSpace = 11,
 }
 
 public enum FileSizeUnitMode : byte {
@@ -219,6 +222,7 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 			FileSortColumn.ModifiedTime => x.ModifiedTime.CompareTo(y.ModifiedTime),
 			FileSortColumn.CreatedTime => x.CreatedTime.CompareTo(y.CreatedTime),
 			FileSortColumn.Size => ResolveSize(in x).CompareTo(ResolveSize(in y)),
+			FileSortColumn.DriveFreeSpace => x.DriveFreeBytes.CompareTo(y.DriveFreeBytes),
 			FileSortColumn.Extension => NaturalSortComparer.CompareNatural(x.Extension.AsSpan(), y.Extension.AsSpan()),
 			FileSortColumn.Type => CompareType(x, y),
 			FileSortColumn.ParentPath => NaturalSortComparer.CompareNatural(

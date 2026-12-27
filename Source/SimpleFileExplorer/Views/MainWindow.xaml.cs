@@ -47,23 +47,30 @@ public partial class MainWindow : WindowBase {
 			ApplySavedWindowPlacement();
 		}
 
-		this.viewModel.QueryCurrentScrollOffsets = () => this.viewModel.IsThumbnailsView
-			? FileThumbnailsView.GetScrollOffsets()
-			: FileDetailsView.GetScrollOffsets();
+		this.viewModel.QueryCurrentScrollOffsets = () => this.viewModel.IsThisPcSpecialView
+			? FileThisPcView.GetScrollOffsets()
+			: (this.viewModel.IsThumbnailsView
+				? FileThumbnailsView.GetScrollOffsets()
+				: FileDetailsView.GetScrollOffsets());
 		this.viewModel.QueryOwnerHwnd = () => new WindowInteropHelper(this).Handle;
 		this.viewModel.QueryIsUserInteracting = () => RenameOverlay.IsEditing
 			|| FileDetailsView.IsPointerInteracting
-			|| FileThumbnailsView.IsPointerInteracting;
+			|| FileThumbnailsView.IsPointerInteracting
+			|| FileThisPcView.IsPointerInteracting;
 		this.viewModel.ConfirmFileDropCallback = ConfirmIncomingFileDrop;
 		this.viewModel.ApplyScrollOffsetsRequested += (h, v) => {
-			if (this.viewModel.IsThumbnailsView) {
+			if (this.viewModel.IsThisPcSpecialView) {
+				FileThisPcView.SetScrollOffsets(h, v);
+			} else if (this.viewModel.IsThumbnailsView) {
 				FileThumbnailsView.SetScrollOffsets(h, v);
 			} else {
 				FileDetailsView.SetScrollOffsets(h, v);
 			}
 		};
 		this.viewModel.ScrollRowIntoViewRequested += idx => {
-			if (this.viewModel.IsThumbnailsView) {
+			if (this.viewModel.IsThisPcSpecialView) {
+				FileThisPcView.ScrollRowIntoView(idx);
+			} else if (this.viewModel.IsThumbnailsView) {
 				FileThumbnailsView.ScrollRowIntoView(idx);
 			} else {
 				FileDetailsView.ScrollRowIntoView(idx);
@@ -75,7 +82,9 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneColumnLayout;
 		this.viewModel.ActiveViewModeChanged += mode => {
 			_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
-				if (mode == ExplorerViewMode.Thumbnails) {
+				if (mode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
+					_ = FileThisPcView.Focus();
+				} else if (mode == ExplorerViewMode.Thumbnails) {
 					_ = FileThumbnailsView.Focus();
 				} else {
 					_ = FileDetailsView.Focus();
@@ -116,6 +125,8 @@ public partial class MainWindow : WindowBase {
 		FileDetailsView.CalculateSelectedHashesRequested += () => _ = this.viewModel.CalculateSelectedFileHashesAsync();
 		FileDetailsView.CopySelectedHashesRequested += this.viewModel.CopySelectedFileHashesToClipboard;
 		FileDetailsView.ClearHashCacheRequested += this.viewModel.ClearAllFileHashCache;
+		FileDetailsView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
+		FileDetailsView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
 		FileDetailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
 				this.viewModel.RefreshCommand.Execute(null);
@@ -129,11 +140,20 @@ public partial class MainWindow : WindowBase {
 		FileThumbnailsView.ViewportOrLayoutChanged += SyncRenameOverlayPosition;
 		FileThumbnailsView.FilesDropped += ScheduleIncomingFileDrop;
 		FileThumbnailsView.ContextMenuRequested += OnDetailsContextMenuRequested;
+		FileThumbnailsView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
+		FileThumbnailsView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
 		FileThumbnailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
 				this.viewModel.RefreshCommand.Execute(null);
 			}
 		};
+
+		FileThisPcView.ItemActivated += this.viewModel.ActivateItem;
+		FileThisPcView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FileThisPcView.FilesDropped += ScheduleIncomingFileDrop;
+		FileThisPcView.ContextMenuRequested += OnDetailsContextMenuRequested;
+		FileThisPcView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
+		FileThisPcView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
 
 		RenameOverlay.RenameCommitted += (src, newName) => _ = this.viewModel.CommitInlineRenameAsync(src, newName);
 		RenameOverlay.EditEnded += returnFocus => {
@@ -405,6 +425,10 @@ public partial class MainWindow : WindowBase {
 					return;
 				case Key.D:
 					viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown);
+					e.Handled = true;
+					return;
+				case Key.V:
+					viewModel.SaveCurrentViewAsFolderRule();
 					e.Handled = true;
 					return;
 			}
@@ -719,6 +743,11 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
+	private void ViewOptionsDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(ViewOptionsDropdownButton, viewModel);
+		menu.IsOpen = true;
+	}
+
 	private void CustomQuickToolsButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
 			PlacementTarget = CustomQuickToolsButton,
@@ -839,7 +868,9 @@ public partial class MainWindow : WindowBase {
 
 	#region M4 原位重命名锚定、新建文件模板菜单、标签栏 OLE 拖拽与二次确认
 
-	private FrameworkElement ActiveItemsView => viewModel.IsThumbnailsView ? FileThumbnailsView : FileDetailsView;
+	private FrameworkElement ActiveItemsView => viewModel.IsThisPcSpecialView
+		? FileThisPcView
+		: (viewModel.IsThumbnailsView ? FileThumbnailsView : FileDetailsView);
 
 	private void BeginInlineRenameForFullPath(string targetFullPath) {
 		if (string.IsNullOrEmpty(targetFullPath)) {

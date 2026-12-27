@@ -130,6 +130,58 @@ public sealed class FileSelectionModel {
 		SelectionChanged?.Invoke();
 	}
 
+	/// <summary>
+	/// 选中单个分组对应的连续条目切片（普通单击仅选该组；按住 Ctrl 时追加选中该组；若按住 Ctrl 且该组已全选则取消该组选中）。
+	/// </summary>
+	public void SelectContiguousGroup(int startIndex, int groupCount, bool appendOrToggle) {
+		if (count == 0 || groupCount <= 0) {
+			return;
+		}
+
+		int lo = Math.Clamp(startIndex, 0, count - 1);
+		int hi = Math.Clamp(startIndex + groupCount - 1, lo, count - 1);
+
+		if (!appendOrToggle) {
+			Array.Clear(flags, 0, count);
+			for (int i = lo; i <= hi; i++) {
+				flags[i] = true;
+			}
+			SelectedCount = (hi - lo) + 1;
+			AnchorIndex = lo;
+			FocusedIndex = lo;
+			SelectionChanged?.Invoke();
+			return;
+		}
+
+		bool allAlreadySelected = true;
+		for (int i = lo; i <= hi; i++) {
+			if (!flags[i]) {
+				allAlreadySelected = false;
+				break;
+			}
+		}
+
+		if (allAlreadySelected) {
+			for (int i = lo; i <= hi; i++) {
+				if (flags[i]) {
+					flags[i] = false;
+					SelectedCount = Math.Max(0, SelectedCount - 1);
+				}
+			}
+		} else {
+			for (int i = lo; i <= hi; i++) {
+				if (!flags[i]) {
+					flags[i] = true;
+					SelectedCount++;
+				}
+			}
+		}
+
+		AnchorIndex = lo;
+		FocusedIndex = lo;
+		SelectionChanged?.Invoke();
+	}
+
 	public void SelectAll() {
 		if (count == 0 || SelectedCount == count) {
 			return;

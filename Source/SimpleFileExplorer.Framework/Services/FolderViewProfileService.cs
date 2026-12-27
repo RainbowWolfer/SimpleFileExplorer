@@ -1,0 +1,853 @@
+using SimpleFileExplorer.Framework.FileSystem;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SimpleFileExplorer.Framework.Services;
+
+/// <summary>
+/// 全局基准默认视图模型（分别维护「常规目录默认视图」与「此电脑默认视图」）。
+/// </summary>
+public sealed class DefaultFolderViewModel {
+	public ExplorerViewMode ViewMode { get; set; } = ExplorerViewMode.Details;
+
+	public int ListFontSize { get; set; } = 14;
+
+	public int ThumbnailCardSize { get; set; } = 144;
+
+	public FileSortColumn SortColumn { get; set; } = FileSortColumn.Name;
+
+	public bool SortAscending { get; set; } = true;
+
+	public FileGroupBy GroupBy { get; set; } = FileGroupBy.None;
+
+	public bool GroupAscending { get; set; } = true;
+
+	public List<ColumnStateSnapshot> Columns { get; set; } = [];
+
+	public void NormalizeInPlace(bool isThisPc) {
+		if (ListFontSize < 10 || ListFontSize > 28 || (ListFontSize & 1) != 0) {
+			ListFontSize = 14;
+		}
+		ThumbnailCardSize = Math.Clamp(ThumbnailCardSize, 96, 280);
+
+		if (!isThisPc && ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
+			ViewMode = ExplorerViewMode.Details;
+		}
+		if (!isThisPc && GroupBy == FileGroupBy.DriveType) {
+			GroupBy = FileGroupBy.None;
+		}
+		Columns ??= [];
+	}
+
+	public DefaultFolderViewModel Clone() {
+		List<ColumnStateSnapshot> colsCopy = new(Columns.Count);
+		foreach (ColumnStateSnapshot col in Columns) {
+			colsCopy.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
+		}
+
+		return new DefaultFolderViewModel {
+			ViewMode = ViewMode,
+			ListFontSize = ListFontSize,
+			ThumbnailCardSize = ThumbnailCardSize,
+			SortColumn = SortColumn,
+			SortAscending = SortAscending,
+			GroupBy = GroupBy,
+			GroupAscending = GroupAscending,
+			Columns = colsCopy,
+		};
+	}
+
+	public static DefaultFolderViewModel CreateDirectoryDefault() {
+		return new DefaultFolderViewModel {
+			ViewMode = ExplorerViewMode.Details,
+			ListFontSize = 14,
+			ThumbnailCardSize = 144,
+			SortColumn = FileSortColumn.Name,
+			SortAscending = true,
+			GroupBy = FileGroupBy.None,
+			GroupAscending = true,
+			Columns = [],
+		};
+	}
+
+	public static DefaultFolderViewModel CreateThisPcDefault() {
+		return new DefaultFolderViewModel {
+			ViewMode = ExplorerViewMode.ThisPcContentBars,
+			ListFontSize = 14,
+			ThumbnailCardSize = 144,
+			SortColumn = FileSortColumn.Name,
+			SortAscending = true,
+			GroupBy = FileGroupBy.DriveType,
+			GroupAscending = true,
+			Columns = [],
+		};
+	}
+}
+
+/// <summary>
+/// 针对特定路径、通配符或正则表达式的文件夹视图规则模型。
+/// 支持分项勾选覆盖（未勾选项自动继承全局默认视图）与可选“自动保存更改”。
+/// </summary>
+public sealed class FolderViewRuleModel {
+	public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+	public bool IsEnabled { get; set; } = true;
+
+	public string Name { get; set; } = string.Empty;
+
+	/// <summary>
+	/// 匹配表达式：支持精确路径、分号分隔多路径/通配符（如 <c>F:\Collection\Patreon\*; *\Screenshots*</c>）或 <c>regex:...</c>。
+	/// </summary>
+	public string Pattern { get; set; } = string.Empty;
+
+	public bool MatchCase { get; set; } = false;
+
+	public bool IncludeSubfolders { get; set; } = false;
+
+	public bool AutoSaveChanges { get; set; } = false;
+
+	// 1. 视图模式与尺寸
+	public bool ApplyViewModeAndSize { get; set; } = true;
+
+	public ExplorerViewMode ViewMode { get; set; } = ExplorerViewMode.Details;
+
+	public int ThumbnailCardSize { get; set; } = 208;
+
+	public int ListFontSize { get; set; } = 14;
+
+	// 2. 排序与分组
+	public bool ApplySortAndGroup { get; set; } = true;
+
+	public FileSortColumn SortColumn { get; set; } = FileSortColumn.Name;
+
+	public bool SortAscending { get; set; } = true;
+
+	public FileGroupBy GroupBy { get; set; } = FileGroupBy.None;
+
+	public bool GroupAscending { get; set; } = true;
+
+	// 3. 表格列布局（顺序、宽度、显隐）
+	public bool ApplyColumnLayout { get; set; } = false;
+
+	public List<ColumnStateSnapshot> Columns { get; set; } = [];
+
+	// 4. 默认可视过滤词（进入目录自动填入实时过滤框）
+	public bool ApplyVisualFilter { get; set; } = false;
+
+	public string VisualFilter { get; set; } = string.Empty;
+
+	public void NormalizeInPlace() {
+		if (string.IsNullOrWhiteSpace(Id)) {
+			Id = Guid.NewGuid().ToString("N");
+		}
+		Name = (Name ?? string.Empty).Trim();
+		Pattern = (Pattern ?? string.Empty).Trim();
+		VisualFilter = (VisualFilter ?? string.Empty).Trim();
+		if (ListFontSize < 10 || ListFontSize > 28 || (ListFontSize & 1) != 0) {
+			ListFontSize = 14;
+		}
+		ThumbnailCardSize = Math.Clamp(ThumbnailCardSize, 96, 280);
+		Columns ??= [];
+	}
+
+	public FolderViewRuleModel Clone() {
+		List<ColumnStateSnapshot> colsCopy = new(Columns.Count);
+		foreach (ColumnStateSnapshot col in Columns) {
+			colsCopy.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
+		}
+
+		return new FolderViewRuleModel {
+			Id = Id,
+			IsEnabled = IsEnabled,
+			Name = Name,
+			Pattern = Pattern,
+			MatchCase = MatchCase,
+			IncludeSubfolders = IncludeSubfolders,
+			AutoSaveChanges = AutoSaveChanges,
+			ApplyViewModeAndSize = ApplyViewModeAndSize,
+			ViewMode = ViewMode,
+			ThumbnailCardSize = ThumbnailCardSize,
+			ListFontSize = ListFontSize,
+			ApplySortAndGroup = ApplySortAndGroup,
+			SortColumn = SortColumn,
+			SortAscending = SortAscending,
+			GroupBy = GroupBy,
+			GroupAscending = GroupAscending,
+			ApplyColumnLayout = ApplyColumnLayout,
+			Columns = colsCopy,
+			ApplyVisualFilter = ApplyVisualFilter,
+			VisualFilter = VisualFilter,
+		};
+	}
+
+	public string GetDisplayTitle() {
+		if (!string.IsNullOrWhiteSpace(Name)) {
+			return Name;
+		}
+		return string.IsNullOrWhiteSpace(Pattern) ? "未命名规则" : Pattern;
+	}
+
+	public string GetAppliedSummary() {
+		List<string> parts = new(4);
+
+		if (ApplyViewModeAndSize) {
+			string modeText = ViewMode switch {
+				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailCardSize}px)",
+				ExplorerViewMode.ThisPcContentBars => "此电脑宽容量条",
+				ExplorerViewMode.ThisPcTiles => "此电脑磁贴",
+				_ => $"表格 ({ListFontSize}px)",
+			};
+			parts.Add(modeText);
+		}
+
+		if (ApplySortAndGroup) {
+			string sortDir = SortAscending ? "↑" : "↓";
+			string sortCol = GetSortColumnShortName(SortColumn);
+			if (GroupBy != FileGroupBy.None) {
+				string grpName = FileGroupOptions.GetDisplayLabel(GroupBy, ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles);
+				parts.Add($"按{grpName}分组 · {sortCol}{sortDir}");
+			} else {
+				parts.Add($"排序:{sortCol}{sortDir}");
+			}
+		}
+
+		if (ApplyColumnLayout) {
+			int visCount = 0;
+			foreach (ColumnStateSnapshot c in Columns) {
+				if (c.IsVisible) {
+					visCount++;
+				}
+			}
+			parts.Add(visCount > 0 ? $"列布局 ({visCount}列)" : "自定义列布局");
+		}
+
+		if (ApplyVisualFilter && !string.IsNullOrWhiteSpace(VisualFilter)) {
+			parts.Add($"过滤:{VisualFilter}");
+		}
+
+		if (AutoSaveChanges) {
+			parts.Add("自动保存");
+		}
+
+		return parts.Count > 0 ? string.Join(" · ", parts) : "继承默认视图";
+	}
+
+	public static string GetSortColumnShortName(FileSortColumn col) {
+		return col switch {
+			FileSortColumn.Name => "名称",
+			FileSortColumn.ModifiedTime => "修改时间",
+			FileSortColumn.CreatedTime => "创建时间",
+			FileSortColumn.Type => "类型",
+			FileSortColumn.Size => "大小",
+			FileSortColumn.Extension => "扩展名",
+			FileSortColumn.ParentPath => "路径",
+			FileSortColumn.ImageDimensions => "尺寸",
+			FileSortColumn.MediaDuration => "时长",
+			FileSortColumn.FileVersion => "版本",
+			FileSortColumn.FileHash => "哈希",
+			FileSortColumn.DriveFreeSpace => "可用空间",
+			_ => "名称",
+		};
+	}
+
+	public static string GetColumnDisplayTitle(DetailsColumnKind kind) {
+		return kind switch {
+			DetailsColumnKind.RowNumber => "#",
+			DetailsColumnKind.Name => "名称",
+			DetailsColumnKind.Type => "类型",
+			DetailsColumnKind.Size => "大小",
+			DetailsColumnKind.ModifiedTime => "修改时间",
+			DetailsColumnKind.CreatedTime => "创建时间",
+			DetailsColumnKind.DriveFreeSpace => "可用空间",
+			DetailsColumnKind.DriveUsageBar => "空间占用",
+			DetailsColumnKind.ParentPath => "所在路径",
+			DetailsColumnKind.ImageDimensions => "分辨率",
+			DetailsColumnKind.MediaInfo => "音视频时长",
+			DetailsColumnKind.FileVersion => "产品版本",
+			DetailsColumnKind.FileHash => "文件校验",
+			_ => kind.ToString(),
+		};
+	}
+}
+
+public enum FolderRuleMatchTier : byte {
+	None = 0,
+	Regex = 1,
+	PathOrWildcard = 2,
+	ExactPath = 3,
+}
+
+public readonly record struct FolderRuleMatchRank(
+	FolderRuleMatchTier Tier,
+	int AnchoredLiteralPrefixLength,
+	int TotalLiteralLength,
+	bool IsConcreteAncestorRule
+) : IComparable<FolderRuleMatchRank> {
+	public bool IsMatch => Tier != FolderRuleMatchTier.None;
+
+	public int CompareTo(FolderRuleMatchRank other) {
+		int tierCmp = ((int)Tier).CompareTo((int)other.Tier);
+		if (tierCmp != 0) {
+			return tierCmp;
+		}
+		int anchorCmp = AnchoredLiteralPrefixLength.CompareTo(other.AnchoredLiteralPrefixLength);
+		if (anchorCmp != 0) {
+			return anchorCmp;
+		}
+		int litCmp = TotalLiteralLength.CompareTo(other.TotalLiteralLength);
+		if (litCmp != 0) {
+			return litCmp;
+		}
+		return IsConcreteAncestorRule.CompareTo(other.IsConcreteAncestorRule);
+	}
+}
+
+public sealed class ResolvedFolderViewProfile {
+	public required bool IsThisPcLocation { get; init; }
+
+	public required ExplorerViewMode ViewMode { get; init; }
+
+	public required int ListFontSize { get; init; }
+
+	public required int ThumbnailCardSize { get; init; }
+
+	public required FileSortOptions SortOptions { get; init; }
+
+	public required FileGroupOptions GroupOptions { get; init; }
+
+	public required IReadOnlyList<ColumnStateSnapshot> Columns { get; init; }
+
+	public required string VisualFilter { get; init; }
+
+	public FolderViewRuleModel? MatchedRule { get; init; }
+
+	public bool HasMatchedRule => MatchedRule is not null;
+}
+
+public readonly record struct CurrentFolderViewSnapshot(
+	ExplorerViewMode ViewMode,
+	int ListFontSize,
+	int ThumbnailCardSize,
+	FileSortOptions SortOptions,
+	FileGroupOptions GroupOptions,
+	IReadOnlyList<ColumnStateSnapshot> Columns,
+	string VisualFilter = ""
+);
+
+public interface IFolderViewProfileService {
+	ResolvedFolderViewProfile ResolveProfile(ExplorerLocation location, AppSettingsModel? settingsOverride = null);
+
+	FolderRuleMatchRank EvaluateRuleMatch(FolderViewRuleModel rule, ExplorerLocation location);
+
+	void SaveAsGlobalDefault(bool isThisPc, in CurrentFolderViewSnapshot snapshot, AppSettingsModel? settingsOverride = null);
+
+	FolderViewRuleModel SaveOrUpdateRuleForLocation(
+		ExplorerLocation location,
+		in CurrentFolderViewSnapshot snapshot,
+		bool includeSubfolders = false,
+		bool autoSaveChanges = false,
+		AppSettingsModel? settingsOverride = null
+	);
+
+	bool TryAutoSaveMatchedRule(
+		string? matchedRuleId,
+		in CurrentFolderViewSnapshot snapshot,
+		AppSettingsModel? settingsOverride = null
+	);
+
+	bool RemoveRuleById(string ruleId, AppSettingsModel? settingsOverride = null);
+}
+
+/// <summary>
+/// 文件夹视图规则解析、智能精确度匹配与分项继承服务：
+/// 优先级：精确路径 &gt; 更深层子路径 / 更长固定前缀通配 &gt; 非锚定通配 &gt; 正则表达式 &gt; 全局默认视图（同级按列表先后顺序）。
+/// </summary>
+public sealed class FolderViewProfileService : IFolderViewProfileService {
+	public static FolderViewProfileService Instance { get; } = new();
+
+	private FolderViewProfileService() {
+	}
+
+	public ResolvedFolderViewProfile ResolveProfile(ExplorerLocation location, AppSettingsModel? settingsOverride = null) {
+		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
+		bool isThisPc = location.Kind == LocationKind.ThisPc;
+		DefaultFolderViewModel baseDefault = isThisPc
+			? settings.DefaultThisPcView
+			: settings.DefaultDirectoryView;
+
+		ExplorerViewMode viewMode = baseDefault.ViewMode;
+		int listFontSize = baseDefault.ListFontSize;
+		int thumbSize = baseDefault.ThumbnailCardSize;
+		FileSortOptions sort = new(baseDefault.SortColumn, baseDefault.SortAscending, FoldersFirst: true);
+		FileGroupOptions group = new(baseDefault.GroupBy, baseDefault.GroupAscending);
+		IReadOnlyList<ColumnStateSnapshot> cols = baseDefault.Columns;
+		string visualFilter = string.Empty;
+		FolderViewRuleModel? bestRule = null;
+
+		if (settings.EnableFolderViewRules && settings.FolderViewRules.Count > 0) {
+			FolderRuleMatchRank bestRank = default;
+			for (int i = 0; i < settings.FolderViewRules.Count; i++) {
+				FolderViewRuleModel candidate = settings.FolderViewRules[i];
+				if (candidate is null || !candidate.IsEnabled || string.IsNullOrWhiteSpace(candidate.Pattern)) {
+					continue;
+				}
+
+				FolderRuleMatchRank rank = EvaluateRuleMatch(candidate, location);
+				if (!rank.IsMatch) {
+					continue;
+				}
+
+				if (bestRule is null || rank.CompareTo(bestRank) > 0) {
+					bestRule = candidate;
+					bestRank = rank;
+				}
+			}
+		}
+
+		if (bestRule is not null) {
+			if (bestRule.ApplyViewModeAndSize) {
+				ExplorerViewMode ruleMode = bestRule.ViewMode;
+				if (!isThisPc && ruleMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
+					ruleMode = ExplorerViewMode.Details;
+				}
+				viewMode = ruleMode;
+				listFontSize = bestRule.ListFontSize;
+				thumbSize = bestRule.ThumbnailCardSize;
+			}
+
+			if (bestRule.ApplySortAndGroup) {
+				sort = new FileSortOptions(bestRule.SortColumn, bestRule.SortAscending, FoldersFirst: true);
+				FileGroupBy grpBy = (!isThisPc && bestRule.GroupBy == FileGroupBy.DriveType)
+					? FileGroupBy.None
+					: bestRule.GroupBy;
+				group = new FileGroupOptions(grpBy, bestRule.GroupAscending);
+			}
+
+			if (bestRule.ApplyColumnLayout && bestRule.Columns is { Count: > 0 }) {
+				cols = bestRule.Columns;
+			}
+
+			if (bestRule.ApplyVisualFilter && !string.IsNullOrWhiteSpace(bestRule.VisualFilter)) {
+				visualFilter = bestRule.VisualFilter.Trim();
+			}
+		}
+
+		if (!isThisPc && viewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
+			viewMode = ExplorerViewMode.Details;
+		}
+
+		return new ResolvedFolderViewProfile {
+			IsThisPcLocation = isThisPc,
+			ViewMode = viewMode,
+			ListFontSize = Math.Clamp(listFontSize, 10, 28),
+			ThumbnailCardSize = Math.Clamp(thumbSize, 96, 280),
+			SortOptions = sort,
+			GroupOptions = group,
+			Columns = CloneColumnSnapshots(cols),
+			VisualFilter = visualFilter,
+			MatchedRule = bestRule,
+		};
+	}
+
+	public FolderRuleMatchRank EvaluateRuleMatch(FolderViewRuleModel rule, ExplorerLocation location) {
+		if (rule is null || string.IsNullOrWhiteSpace(rule.Pattern)) {
+			return default;
+		}
+
+		string rawPattern = rule.Pattern.Trim();
+		List<string> candidateTargets = BuildCandidateTargetStrings(location);
+		if (candidateTargets.Count == 0) {
+			return default;
+		}
+
+		// 1. 正则表达式（regex: 前缀，整段作为单个正则不按分号切分）
+		if (rawPattern.StartsWith("regex:", StringComparison.OrdinalIgnoreCase)) {
+			string regexBody = rawPattern[6..].Trim();
+			if (regexBody.Length == 0) {
+				return default;
+			}
+
+			try {
+				RegexOptions opts = RegexOptions.CultureInvariant;
+				if (!rule.MatchCase) {
+					opts |= RegexOptions.IgnoreCase;
+				}
+				for (int i = 0; i < candidateTargets.Count; i++) {
+					if (Regex.IsMatch(candidateTargets[i], regexBody, opts, TimeSpan.FromMilliseconds(50))) {
+						return new FolderRuleMatchRank(
+							Tier: FolderRuleMatchTier.Regex,
+							AnchoredLiteralPrefixLength: 0,
+							TotalLiteralLength: regexBody.Length,
+							IsConcreteAncestorRule: false
+						);
+					}
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+			return default;
+		}
+
+		// 2. 分号分隔的多路径或通配符子句，取命中精确度最高的子句
+		StringComparison strCmp = rule.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+		string[] clauses = rawPattern.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+		FolderRuleMatchRank bestClauseRank = default;
+
+		for (int c = 0; c < clauses.Length; c++) {
+			string clause = clauses[c].Trim().Trim('"').Trim();
+			if (clause.Length == 0) {
+				continue;
+			}
+
+			string expanded = Environment.ExpandEnvironmentVariables(clause);
+			bool hasWildcard = expanded.IndexOfAny(['*', '?']) >= 0;
+
+			if (hasWildcard) {
+				string normGlob = NormalizeSlashes(expanded);
+				FolderRuleMatchRank globRank = TryMatchGlobClause(normGlob, candidateTargets, rule.MatchCase);
+				if (globRank.IsMatch && globRank.CompareTo(bestClauseRank) > 0) {
+					bestClauseRank = globRank;
+				}
+			} else {
+				string canonicalRulePath = CanonicalizePathForComparison(expanded);
+				for (int t = 0; t < candidateTargets.Count; t++) {
+					string canonicalTarget = CanonicalizePathForComparison(candidateTargets[t]);
+					if (string.Equals(canonicalTarget, canonicalRulePath, strCmp)) {
+						FolderRuleMatchRank exactRank = new(
+							Tier: FolderRuleMatchTier.ExactPath,
+							AnchoredLiteralPrefixLength: canonicalRulePath.Length,
+							TotalLiteralLength: canonicalRulePath.Length,
+							IsConcreteAncestorRule: true
+						);
+						if (exactRank.CompareTo(bestClauseRank) > 0) {
+							bestClauseRank = exactRank;
+						}
+					} else if (rule.IncludeSubfolders && IsStrictDescendantPath(canonicalTarget, canonicalRulePath, strCmp)) {
+						FolderRuleMatchRank subRank = new(
+							Tier: FolderRuleMatchTier.PathOrWildcard,
+							AnchoredLiteralPrefixLength: canonicalRulePath.Length,
+							TotalLiteralLength: canonicalRulePath.Length,
+							IsConcreteAncestorRule: true
+						);
+						if (subRank.CompareTo(bestClauseRank) > 0) {
+							bestClauseRank = subRank;
+						}
+					}
+				}
+			}
+		}
+
+		return bestClauseRank;
+	}
+
+	public void SaveAsGlobalDefault(
+		bool isThisPc,
+		in CurrentFolderViewSnapshot snapshot,
+		AppSettingsModel? settingsOverride = null
+	) {
+		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
+		DefaultFolderViewModel target = isThisPc ? settings.DefaultThisPcView : settings.DefaultDirectoryView;
+
+		target.ViewMode = snapshot.ViewMode;
+		target.ListFontSize = snapshot.ListFontSize;
+		target.ThumbnailCardSize = snapshot.ThumbnailCardSize;
+		target.SortColumn = snapshot.SortOptions.Column;
+		target.SortAscending = snapshot.SortOptions.Ascending;
+		target.GroupBy = snapshot.GroupOptions.GroupBy;
+		target.GroupAscending = snapshot.GroupOptions.Ascending;
+		if (snapshot.Columns is { Count: > 0 }) {
+			target.Columns = CloneColumnSnapshots(snapshot.Columns);
+		}
+		target.NormalizeInPlace(isThisPc);
+
+		if (!isThisPc) {
+			settings.ListFontSize = target.ListFontSize;
+			settings.ThumbnailCardSize = target.ThumbnailCardSize;
+		}
+
+		if (settingsOverride is null) {
+			AppSettingsService.Instance.SaveAndNotify();
+		}
+	}
+
+	public FolderViewRuleModel SaveOrUpdateRuleForLocation(
+		ExplorerLocation location,
+		in CurrentFolderViewSnapshot snapshot,
+		bool includeSubfolders = false,
+		bool autoSaveChanges = false,
+		AppSettingsModel? settingsOverride = null
+	) {
+		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
+		string canonicalPattern = GetCanonicalPatternForLocation(location);
+
+		FolderViewRuleModel? existingExact = null;
+		for (int i = 0; i < settings.FolderViewRules.Count; i++) {
+			FolderViewRuleModel r = settings.FolderViewRules[i];
+			if (r is not null && string.Equals(
+				CanonicalizePathForComparison(Environment.ExpandEnvironmentVariables(r.Pattern)),
+				CanonicalizePathForComparison(canonicalPattern),
+				StringComparison.OrdinalIgnoreCase)) {
+				existingExact = r;
+				break;
+			}
+		}
+
+		bool isDetailsMode = snapshot.ViewMode == ExplorerViewMode.Details;
+		if (existingExact is null) {
+			existingExact = new FolderViewRuleModel {
+				Id = Guid.NewGuid().ToString("N"),
+				IsEnabled = true,
+				Name = location.DisplayName,
+				Pattern = canonicalPattern,
+				IncludeSubfolders = includeSubfolders,
+				AutoSaveChanges = autoSaveChanges,
+				ApplyViewModeAndSize = true,
+				ApplySortAndGroup = true,
+				// 缩略图/宽条规则默认不锁死表格列宽，使其切回表格时动态继承全局默认列宽
+				ApplyColumnLayout = isDetailsMode,
+				ApplyVisualFilter = !string.IsNullOrWhiteSpace(snapshot.VisualFilter),
+			};
+			settings.FolderViewRules.Insert(0, existingExact);
+		}
+
+		existingExact.IsEnabled = true;
+		existingExact.ViewMode = snapshot.ViewMode;
+		existingExact.ListFontSize = snapshot.ListFontSize;
+		existingExact.ThumbnailCardSize = snapshot.ThumbnailCardSize;
+		existingExact.SortColumn = snapshot.SortOptions.Column;
+		existingExact.SortAscending = snapshot.SortOptions.Ascending;
+		existingExact.GroupBy = snapshot.GroupOptions.GroupBy;
+		existingExact.GroupAscending = snapshot.GroupOptions.Ascending;
+		if (isDetailsMode || existingExact.ApplyColumnLayout) {
+			existingExact.ApplyColumnLayout = true;
+			existingExact.Columns = CloneColumnSnapshots(snapshot.Columns);
+		}
+		if (!string.IsNullOrWhiteSpace(snapshot.VisualFilter)) {
+			existingExact.ApplyVisualFilter = true;
+			existingExact.VisualFilter = snapshot.VisualFilter.Trim();
+		}
+		existingExact.NormalizeInPlace();
+
+		if (settingsOverride is null) {
+			AppSettingsService.Instance.SaveAndNotify();
+		}
+		return existingExact;
+	}
+
+	public bool TryAutoSaveMatchedRule(
+		string? matchedRuleId,
+		in CurrentFolderViewSnapshot snapshot,
+		AppSettingsModel? settingsOverride = null
+	) {
+		if (string.IsNullOrWhiteSpace(matchedRuleId)) {
+			return false;
+		}
+
+		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
+		if (!settings.EnableFolderViewRules) {
+			return false;
+		}
+
+		FolderViewRuleModel? target = null;
+		for (int i = 0; i < settings.FolderViewRules.Count; i++) {
+			FolderViewRuleModel r = settings.FolderViewRules[i];
+			if (r is not null && r.IsEnabled && string.Equals(r.Id, matchedRuleId, StringComparison.Ordinal)) {
+				target = r;
+				break;
+			}
+		}
+
+		if (target is null || !target.AutoSaveChanges) {
+			return false;
+		}
+
+		if (target.ApplyViewModeAndSize) {
+			target.ViewMode = snapshot.ViewMode;
+			target.ListFontSize = snapshot.ListFontSize;
+			target.ThumbnailCardSize = snapshot.ThumbnailCardSize;
+		}
+		if (target.ApplySortAndGroup) {
+			target.SortColumn = snapshot.SortOptions.Column;
+			target.SortAscending = snapshot.SortOptions.Ascending;
+			target.GroupBy = snapshot.GroupOptions.GroupBy;
+			target.GroupAscending = snapshot.GroupOptions.Ascending;
+		}
+		if (target.ApplyColumnLayout && snapshot.ViewMode == ExplorerViewMode.Details && snapshot.Columns.Count > 0) {
+			target.Columns = CloneColumnSnapshots(snapshot.Columns);
+		}
+		target.NormalizeInPlace();
+
+		if (settingsOverride is null) {
+			AppSettingsService.Instance.SaveSettings();
+		}
+		return true;
+	}
+
+	public bool RemoveRuleById(string ruleId, AppSettingsModel? settingsOverride = null) {
+		if (string.IsNullOrWhiteSpace(ruleId)) {
+			return false;
+		}
+
+		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
+		for (int i = settings.FolderViewRules.Count - 1; i >= 0; i--) {
+			if (string.Equals(settings.FolderViewRules[i]?.Id, ruleId, StringComparison.Ordinal)) {
+				settings.FolderViewRules.RemoveAt(i);
+				if (settingsOverride is null) {
+					AppSettingsService.Instance.SaveAndNotify();
+				}
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static string GetCanonicalPatternForLocation(ExplorerLocation location) {
+		if (location.IsArchiveLocation) {
+			return location.AddressText;
+		}
+		return location.Kind switch {
+			LocationKind.ThisPc => "此电脑",
+			LocationKind.QuickAccess => "快速访问",
+			_ => CanonicalizePathForComparison(location.Path),
+		};
+	}
+
+	public static List<ColumnStateSnapshot> CloneColumnSnapshots(IReadOnlyList<ColumnStateSnapshot>? source) {
+		if (source is null || source.Count == 0) {
+			return [];
+		}
+		List<ColumnStateSnapshot> copy = new(source.Count);
+		for (int i = 0; i < source.Count; i++) {
+			ColumnStateSnapshot item = source[i];
+			copy.Add(new ColumnStateSnapshot(item.Kind, item.Width, item.IsVisible));
+		}
+		return copy;
+	}
+
+	private static List<string> BuildCandidateTargetStrings(ExplorerLocation location) {
+		List<string> list = new(3);
+		if (location.IsArchiveLocation) {
+			if (!string.IsNullOrWhiteSpace(location.AddressText)) {
+				list.Add(location.AddressText);
+				list.Add(NormalizeSlashes(location.AddressText));
+			}
+			if (!string.IsNullOrWhiteSpace(location.Path)) {
+				string combined = string.IsNullOrEmpty(location.Query)
+					? location.Path
+					: location.Path + "\\" + NormalizeSlashes(location.Query);
+				list.Add(combined);
+			}
+			return list;
+		}
+
+		switch (location.Kind) {
+			case LocationKind.ThisPc:
+				list.Add("此电脑");
+				list.Add("ThisPC");
+				break;
+
+			case LocationKind.QuickAccess:
+				list.Add("快速访问");
+				list.Add("QuickAccess");
+				break;
+
+			default:
+				if (!string.IsNullOrWhiteSpace(location.Path)) {
+					list.Add(CanonicalizePathForComparison(location.Path));
+				}
+				break;
+		}
+		return list;
+	}
+
+	private static string NormalizeSlashes(string text) {
+		return text.Replace('/', '\\');
+	}
+
+	private static string CanonicalizePathForComparison(string raw) {
+		if (string.IsNullOrWhiteSpace(raw)) {
+			return string.Empty;
+		}
+
+		string norm = NormalizeSlashes(raw.Trim());
+		if (norm.Length == 3 && char.IsLetter(norm[0]) && norm[1] == ':' && norm[2] == '\\') {
+			return norm;
+		}
+		return norm.TrimEnd('\\');
+	}
+
+	private static bool IsStrictDescendantPath(string targetCanonical, string ancestorCanonical, StringComparison cmp) {
+		if (string.IsNullOrEmpty(targetCanonical) || string.IsNullOrEmpty(ancestorCanonical)) {
+			return false;
+		}
+
+		if (ancestorCanonical.EndsWith('\\')) {
+			return targetCanonical.Length > ancestorCanonical.Length
+				&& targetCanonical.StartsWith(ancestorCanonical, cmp);
+		}
+
+		return targetCanonical.Length > ancestorCanonical.Length + 1
+			&& targetCanonical[ancestorCanonical.Length] == '\\'
+			&& targetCanonical.StartsWith(ancestorCanonical, cmp);
+	}
+
+	private static FolderRuleMatchRank TryMatchGlobClause(
+		string normalizedGlob,
+		List<string> candidateTargets,
+		bool matchCase
+	) {
+		if (string.IsNullOrEmpty(normalizedGlob)) {
+			return default;
+		}
+
+		// 计算固定锚定前缀长度与非通配字面量总长度（用于如 Patreon\Odd Eyres\* 优先于 Patreon\* 及 *\Screenshots*）
+		int firstWildcard = normalizedGlob.IndexOfAny(['*', '?']);
+		int anchoredPrefixLen = firstWildcard < 0 ? normalizedGlob.Length : firstWildcard;
+		int totalLiterals = 0;
+		for (int i = 0; i < normalizedGlob.Length; i++) {
+			char ch = normalizedGlob[i];
+			if (ch is not '*' and not '?') {
+				totalLiterals++;
+			}
+		}
+
+		StringBuilder rx = new(normalizedGlob.Length * 2 + 4);
+		_ = rx.Append('^');
+		for (int i = 0; i < normalizedGlob.Length; i++) {
+			char ch = normalizedGlob[i];
+			if (ch == '*') {
+				_ = rx.Append(".*");
+			} else if (ch == '?') {
+				_ = rx.Append(@"[^\\]");
+			} else {
+				_ = rx.Append(Regex.Escape(ch.ToString()));
+			}
+		}
+		_ = rx.Append('$');
+
+		RegexOptions opts = RegexOptions.CultureInvariant;
+		if (!matchCase) {
+			opts |= RegexOptions.IgnoreCase;
+		}
+
+		string patternText = rx.ToString();
+		for (int t = 0; t < candidateTargets.Count; t++) {
+			string target = candidateTargets[t];
+			// 同时测试无尾斜杠与带尾斜杠形态，让 F:\Patreon\* 既能命中子目录 F:\Patreon\Sub，也能按用户预期友好匹配
+			if (Regex.IsMatch(target, patternText, opts)
+				|| (!target.EndsWith('\\') && Regex.IsMatch(target + "\\", patternText, opts))) {
+				return new FolderRuleMatchRank(
+					Tier: FolderRuleMatchTier.PathOrWildcard,
+					AnchoredLiteralPrefixLength: anchoredPrefixLen,
+					TotalLiteralLength: totalLiterals,
+					IsConcreteAncestorRule: false
+				);
+			}
+		}
+
+		return default;
+	}
+}

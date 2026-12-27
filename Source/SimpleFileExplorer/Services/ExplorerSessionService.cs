@@ -17,6 +17,14 @@ public sealed class TabSessionItemModel {
 	public bool SortAscending { get; set; } = true;
 
 	public ExplorerViewMode ViewMode { get; set; } = ExplorerViewMode.Details;
+
+	public FileGroupBy GroupBy { get; set; } = FileGroupBy.None;
+
+	public bool GroupAscending { get; set; } = true;
+
+	public int ThumbnailCardSize { get; set; } = 144;
+
+	public int ListFontSize { get; set; } = 14;
 }
 
 public sealed class ExplorerSessionModel {

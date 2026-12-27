@@ -56,6 +56,20 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		if (m.ThumbnailCardSize < 96 || m.ThumbnailCardSize > 280) {
 			m.ThumbnailCardSize = 144;
 		}
+
+		m.DefaultDirectoryView ??= DefaultFolderViewModel.CreateDirectoryDefault();
+		m.DefaultThisPcView ??= DefaultFolderViewModel.CreateThisPcDefault();
+		if (!m.FolderViewDefaultsInitialized) {
+			m.DefaultDirectoryView.ListFontSize = m.ListFontSize;
+			m.DefaultDirectoryView.ThumbnailCardSize = m.ThumbnailCardSize;
+			m.FolderViewDefaultsInitialized = true;
+		}
+		m.DefaultDirectoryView.NormalizeInPlace(isThisPc: false);
+		m.DefaultThisPcView.NormalizeInPlace(isThisPc: true);
+		m.FolderViewRules ??= [];
+		foreach (FolderViewRuleModel rule in m.FolderViewRules) {
+			rule?.NormalizeInPlace();
+		}
 	}
 
 	public void SaveAndNotify() {
@@ -129,6 +143,18 @@ public class AppSettingsModel {
 	// ==================== M13 地址栏最近访问目录历史 ====================
 
 	public List<string> RecentVisitedDirectories { get; set; } = [];
+
+	// ==================== M18 文件夹视图默认基准与路径/通配规则引擎 ====================
+
+	public bool EnableFolderViewRules { get; set; } = true;
+
+	public bool FolderViewDefaultsInitialized { get; set; } = false;
+
+	public DefaultFolderViewModel DefaultDirectoryView { get; set; } = DefaultFolderViewModel.CreateDirectoryDefault();
+
+	public DefaultFolderViewModel DefaultThisPcView { get; set; } = DefaultFolderViewModel.CreateThisPcDefault();
+
+	public List<FolderViewRuleModel> FolderViewRules { get; set; } = [];
 
 	// ==================== 配置中心窗口记忆状态 ====================
 

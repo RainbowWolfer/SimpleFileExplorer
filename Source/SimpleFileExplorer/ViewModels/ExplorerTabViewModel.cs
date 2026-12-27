@@ -72,6 +72,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public FileEntry[] Entries { get; internal set; } = [];
 
+	public FileEntryGroupSection[] GroupSections { get; internal set; } = [];
+
 	public FileEntry[] UnfilteredEntries { get; internal set; } = [];
 
 	public List<FileEntry> SearchBuffer { get; } = [];
@@ -90,6 +92,14 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public ExplorerViewMode ViewMode { get; internal set; } = ExplorerViewMode.Details;
 
+	public int ThumbnailCardSize { get; internal set; } = 144;
+
+	public int ListFontSize { get; internal set; } = 14;
+
+	public List<ColumnStateSnapshot> DirectoryColumnSnapshots { get; internal set; } = [];
+
+	public List<ColumnStateSnapshot> ThisPcColumnSnapshots { get; internal set; } = [];
+
 	public string? SearchRootPath { get; internal set; }
 
 	public string FilterOrSearchStatusBadge { get; internal set; } = string.Empty;
@@ -97,6 +107,18 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public string UnfilteredEmptyMessage { get; internal set; } = "此文件夹为空";
 
 	public FileSortOptions SortOptions { get; internal set; } = FileSortOptions.Default;
+
+	public FileGroupOptions GroupOptions { get; internal set; } = FileGroupOptions.None;
+
+	public HashSet<string> CollapsedGroupKeys { get; } = new(StringComparer.Ordinal);
+
+	public ExplorerLocation? LastProfileLocation { get; internal set; }
+
+	public string? MatchedFolderViewRuleId { get; internal set; }
+
+	public string? MatchedFolderViewRuleTitle { get; internal set; }
+
+	public bool HasAdHocViewTweaks { get; internal set; }
 
 	public double VerticalScrollOffset { get; internal set; }
 

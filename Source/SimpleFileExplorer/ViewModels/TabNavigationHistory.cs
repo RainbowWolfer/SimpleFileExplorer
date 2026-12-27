@@ -20,7 +20,10 @@ public sealed record ClosedTabSnapshot(
 	string? FocusedItemPath,
 	double VerticalScrollOffset,
 	IReadOnlyList<NavigationHistoryEntry> BackHistory,
-	IReadOnlyList<NavigationHistoryEntry> ForwardHistory
+	IReadOnlyList<NavigationHistoryEntry> ForwardHistory,
+	FileGroupOptions GroupOptions = default,
+	int ThumbnailCardSize = 144,
+	int ListFontSize = 14
 );
 
 /// <summary>

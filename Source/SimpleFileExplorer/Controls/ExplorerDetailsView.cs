@@ -113,6 +113,24 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		new FrameworkPropertyMetadata(GitRepositorySnapshot.NotARepository, FrameworkPropertyMetadataOptions.AffectsRender)
 	);
 
+	public static readonly DependencyProperty GroupSectionsProperty = DependencyProperty.Register(
+		nameof(GroupSections),
+		typeof(FileEntryGroupSection[]),
+		typeof(ExplorerDetailsView),
+		new PropertyMetadata(Array.Empty<FileEntryGroupSection>(), OnGroupSectionsChanged)
+	);
+
+	private readonly record struct DetailsGroupMetric(
+		int GroupIndex,
+		double HeaderTop,
+		double HeaderBottom,
+		double RowsTop,
+		double RowsBottom,
+		int StartIndex,
+		int Count,
+		bool IsCollapsed
+	);
+
 	private ScrollViewer? scrollOwner;
 	private bool canVerticallyScroll;
 	private bool canHorizontallyScroll;
@@ -122,13 +140,22 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private Size viewport;
 
 	private int hoverRowIndex = -1;
+	private int hoverGroupIndex = -1;
 	private int hoverHeaderIndex = -1;
+	private DetailsGroupMetric[] groupMetrics = [];
+	private double groupedTotalBodyHeight;
+	private bool[] marqueeHitMask = [];
 
-	// 列分隔线拖拽状态
+	// 列分隔线拖拽调宽与列头拖拽换位状态
 	private bool isResizingColumn;
 	private DetailsColumnKind resizingColumnKind;
 	private double resizeStartScreenX;
 	private double resizeInitialWidth;
+	private int headerPressColIndex = -1;
+	private Point headerPressStartPoint;
+	private bool isReorderingColumn;
+	private int reorderInsertVisIndex = -1;
+	private double reorderGhostScreenX;
 
 	// 点击延迟单选（保留多选以便直接拖拽多个已选文件）、触屏安全拖拽源与虚线框选状态
 	private int pendingDeferredSingleSelectIndex = -1;
@@ -208,6 +235,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		set => SetValue(GitSnapshotProperty, value);
 	}
 
+	public FileEntryGroupSection[] GroupSections {
+		get => (FileEntryGroupSection[])GetValue(GroupSectionsProperty);
+		set => SetValue(GroupSectionsProperty, value);
+	}
+
 	public int EditingRowIndex {
 		get => editingRowIndex;
 		set {
@@ -224,7 +256,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	public int SelectedCount => SelectionModel?.SelectedCount ?? 0;
 
-	public bool IsPointerInteracting => isResizingColumn || isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate;
+	public bool IsPointerInteracting => isResizingColumn || isReorderingColumn || headerPressColIndex >= 0 || isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate;
 
 	public string? FocusedItemPath {
 		get {
@@ -270,6 +302,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	public event Action? CopySelectedHashesRequested;
 
 	public event Action? ClearHashCacheRequested;
+
+	public event Action<string>? GroupToggleCollapseRequested;
+
+	public event Action<bool>? AllGroupsCollapseStateRequested;
 
 	public ExplorerDetailsView() {
 		Focusable = true;
@@ -344,8 +380,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		double rh = RowHeight;
 		double bodyHeight = Math.Max(0.0, RenderSize.Height - HeaderHeight);
-		int first = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
-		int last = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
+		int first = 0;
+		int last = items.Length - 1;
+		if (!HasActiveGroups) {
+			first = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
+			last = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
+		}
 
 		for (int i = first; i <= last; i++) {
 			string rowPath = items[i].FullPath;
@@ -361,9 +401,128 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private static void OnEntriesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerDetailsView view) {
 			view.hoverRowIndex = -1;
+			view.hoverGroupIndex = -1;
 			view.RecomputeMaxEntryBytes();
+			view.RebuildGroupMetrics();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
+		}
+	}
+
+	private static void OnGroupSectionsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is ExplorerDetailsView view) {
+			view.hoverRowIndex = -1;
+			view.hoverGroupIndex = -1;
+			view.RebuildGroupMetrics();
+			view.UpdateScrollMetrics();
+			view.InvalidateVisual();
+		}
+	}
+
+	private bool HasActiveGroups => GroupSections is { Length: > 0 };
+
+	private void RebuildGroupMetrics() {
+		FileEntryGroupSection[] sections = GroupSections;
+		if (sections is null || sections.Length == 0) {
+			groupMetrics = [];
+			groupedTotalBodyHeight = Math.Max(0.0, ItemCount * RowHeight);
+			return;
+		}
+
+		double rh = RowHeight;
+		DetailsGroupMetric[] metrics = new DetailsGroupMetric[sections.Length];
+		double curY = 0.0;
+		for (int i = 0; i < sections.Length; i++) {
+			ref readonly FileEntryGroupSection sec = ref sections[i];
+			double hdrTop = curY;
+			double hdrBottom = hdrTop + ExplorerGroupHeaderRenderer.GroupHeaderHeight;
+			double rowsTop = hdrBottom;
+			double rowsHeight = sec.IsCollapsed ? 0.0 : (sec.Count * rh);
+			double rowsBottom = rowsTop + rowsHeight;
+			metrics[i] = new DetailsGroupMetric(
+				GroupIndex: i,
+				HeaderTop: hdrTop,
+				HeaderBottom: hdrBottom,
+				RowsTop: rowsTop,
+				RowsBottom: rowsBottom,
+				StartIndex: sec.StartIndex,
+				Count: sec.Count,
+				IsCollapsed: sec.IsCollapsed
+			);
+			curY = rowsBottom + (sec.IsCollapsed ? 2.0 : 6.0);
+		}
+		groupMetrics = metrics;
+		groupedTotalBodyHeight = Math.Max(0.0, curY);
+	}
+
+	private bool TryGetRowDocumentTop(int rowIndex, out double docTop) {
+		int total = ItemCount;
+		if ((uint)rowIndex >= (uint)total) {
+			docTop = 0.0;
+			return false;
+		}
+
+		double rh = RowHeight;
+		if (!HasActiveGroups || groupMetrics.Length == 0) {
+			docTop = rowIndex * rh;
+			return true;
+		}
+
+		int lo = 0;
+		int hi = groupMetrics.Length - 1;
+		while (lo <= hi) {
+			int mid = (lo + hi) >> 1;
+			ref readonly DetailsGroupMetric gm = ref groupMetrics[mid];
+			if (rowIndex < gm.StartIndex) {
+				hi = mid - 1;
+			} else if (rowIndex >= gm.StartIndex + gm.Count) {
+				lo = mid + 1;
+			} else {
+				if (gm.IsCollapsed) {
+					docTop = gm.HeaderTop;
+					return false;
+				}
+				docTop = gm.RowsTop + ((rowIndex - gm.StartIndex) * rh);
+				return true;
+			}
+		}
+
+		docTop = rowIndex * rh;
+		return true;
+	}
+
+	private void HitTestBodyDocumentY(double docY, out int hitRowIndex, out int hitGroupIndex) {
+		hitRowIndex = -1;
+		hitGroupIndex = -1;
+		if (docY < 0.0 || ItemCount == 0) {
+			return;
+		}
+
+		double rh = RowHeight;
+		if (!HasActiveGroups || groupMetrics.Length == 0) {
+			int idx = (int)Math.Floor(docY / rh);
+			if ((uint)idx < (uint)ItemCount) {
+				hitRowIndex = idx;
+			}
+			return;
+		}
+
+		for (int i = 0; i < groupMetrics.Length; i++) {
+			ref readonly DetailsGroupMetric gm = ref groupMetrics[i];
+			if (docY < gm.HeaderTop) {
+				return;
+			}
+			if (docY < gm.HeaderBottom) {
+				hitGroupIndex = i;
+				return;
+			}
+			if (!gm.IsCollapsed && docY < gm.RowsBottom) {
+				int localIdx = (int)Math.Floor((docY - gm.RowsTop) / rh);
+				if ((uint)localIdx < (uint)gm.Count) {
+					hitRowIndex = gm.StartIndex + localIdx;
+				}
+				return;
+			}
 		}
 	}
 
@@ -395,6 +554,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	private static void OnRowFontSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerDetailsView view) {
+			view.RebuildGroupMetrics();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
 		}
@@ -442,7 +602,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		double rh = RowHeight;
-		double rowY = HeaderHeight + (rowIndex * rh) - verticalOffset;
+		if (!TryGetRowDocumentTop(rowIndex, out double docTop)) {
+			return false;
+		}
+		double rowY = HeaderHeight + docTop - verticalOffset;
 		double colX = -horizontalOffset;
 
 		for (int i = 0; i < cols.Count; i++) {
@@ -483,7 +646,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		double rowTop = rowIndex * rh;
+		if (HasActiveGroups && !TryGetRowDocumentTop(rowIndex, out _)) {
+			FileEntryGroupSection[] secs = GroupSections;
+			for (int i = 0; i < secs.Length; i++) {
+				if (rowIndex >= secs[i].StartIndex && rowIndex < secs[i].EndIndexExclusive && secs[i].IsCollapsed) {
+					GroupToggleCollapseRequested?.Invoke(secs[i].Key);
+					break;
+				}
+			}
+		}
+
+		if (!TryGetRowDocumentTop(rowIndex, out double rowTop)) {
+			return;
+		}
 		double rowBottom = rowTop + rh;
 		if (rowTop < verticalOffset) {
 			SetVerticalOffset(rowTop);
@@ -510,7 +685,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	private void UpdateViewportAndExtent(Size controlSize) {
 		double bodyHeight = Math.Max(0.0, controlSize.Height - HeaderHeight);
-		double totalRowsHeight = Math.Max(0.0, ItemCount * RowHeight);
+		double totalRowsHeight = HasActiveGroups && groupMetrics.Length > 0
+			? groupedTotalBodyHeight
+			: Math.Max(0.0, ItemCount * RowHeight);
 		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
 
 		Size newViewport = new(Math.Max(0.0, controlSize.Width), bodyHeight);
@@ -563,8 +740,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				DrawEmptyOrErrorOverlay(dc, brushes, bodyClipRect, pixelsPerDip);
 			} else {
 				double rh = RowHeight;
-				int firstRow = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
-				int lastRow = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
 				double rowSpanWidth = Math.Max(fullRect.Width, layout?.TotalVisibleWidth ?? fullRect.Width);
 				bool hasFocus = IsKeyboardFocusWithin;
 				double primaryFontSize = Math.Max(12, RowFontSize);
@@ -574,9 +749,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				bool applyListColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFileList;
 				DateTime nowLocal = DateTime.Now;
 
-				for (int rowIndex = firstRow; rowIndex <= lastRow; rowIndex++) {
+				void DrawSingleRowAt(int rowIndex, double rowY) {
 					ref readonly FileEntry entry = ref items[rowIndex];
-					double rowY = HeaderHeight + (rowIndex * rh) - verticalOffset;
 					Rect rowBgRect = new(-horizontalOffset, rowY, rowSpanWidth, rh);
 
 					bool isSelected = sel is not null && sel.IsSelected(rowIndex);
@@ -624,6 +798,65 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 					if (isPendingCut) {
 						dc.Pop();
+					}
+				}
+
+				if (!HasActiveGroups || groupMetrics.Length == 0) {
+					int firstRow = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
+					int lastRow = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
+					for (int rowIndex = firstRow; rowIndex <= lastRow; rowIndex++) {
+						double rowY = HeaderHeight + (rowIndex * rh) - verticalOffset;
+						DrawSingleRowAt(rowIndex, rowY);
+					}
+				} else {
+					FileEntryGroupSection[] sections = GroupSections;
+					double viewDocTop = verticalOffset;
+					double viewDocBottom = verticalOffset + bodyHeight;
+
+					for (int g = 0; g < groupMetrics.Length && g < sections.Length; g++) {
+						ref readonly DetailsGroupMetric gm = ref groupMetrics[g];
+						if (gm.RowsBottom < viewDocTop && gm.HeaderBottom < viewDocTop) {
+							continue;
+						}
+						if (gm.HeaderTop > viewDocBottom) {
+							break;
+						}
+
+						if (gm.HeaderBottom >= viewDocTop && gm.HeaderTop <= viewDocBottom) {
+							Rect hdrRect = new(
+								0.0,
+								HeaderHeight + gm.HeaderTop - verticalOffset,
+								fullRect.Width,
+								ExplorerGroupHeaderRenderer.GroupHeaderHeight
+							);
+							bool grpHovered = g == hoverGroupIndex;
+							ExplorerGroupHeaderRenderer.DrawGroupHeader(
+								dc,
+								hdrRect,
+								in sections[g],
+								grpHovered,
+								cachedSemiBoldTypeface,
+								cachedTypeface,
+								brushes.RowHover,
+								grpHovered ? brushes.Accent : brushes.TextPrimary,
+								brushes.TextMuted,
+								grpHovered ? brushes.TextPrimary : brushes.TextSecondary,
+								brushes.HeaderDividerPen,
+								pixelsPerDip
+							);
+						}
+
+						if (!gm.IsCollapsed && gm.Count > 0 && gm.RowsBottom >= viewDocTop && gm.RowsTop <= viewDocBottom) {
+							int firstLocal = Math.Max(0, (int)Math.Floor((viewDocTop - gm.RowsTop) / rh));
+							int lastLocal = Math.Min(gm.Count - 1, (int)Math.Ceiling((viewDocBottom - gm.RowsTop) / rh));
+							for (int local = firstLocal; local <= lastLocal; local++) {
+								int entryIdx = gm.StartIndex + local;
+								if ((uint)entryIdx < (uint)items.Length) {
+									double rowY = HeaderHeight + gm.RowsTop + (local * rh) - verticalOffset;
+									DrawSingleRowAt(entryIdx, rowY);
+								}
+							}
+						}
 					}
 				}
 			}
@@ -1138,6 +1371,35 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		double bottomY = HeaderHeight - 0.5;
 		dc.DrawLine(brushes.HeaderBottomBorderPen, new Point(0.0, bottomY), new Point(controlWidth, bottomY));
+
+		if (isReorderingColumn && (uint)headerPressColIndex < (uint)cols.Count) {
+			DetailsColumnDefinition draggingCol = cols[headerPressColIndex];
+			double insertX = -horizontalOffset;
+			int clampedIns = Math.Clamp(reorderInsertVisIndex, 0, cols.Count);
+			for (int i = 0; i < clampedIns; i++) {
+				insertX += cols[i].Width;
+			}
+			if (insertX >= 0.0 && insertX <= controlWidth) {
+				dc.DrawRectangle(brushes.Accent, null, new Rect(insertX - 1.0, 2.0, 2.0, HeaderHeight - 4.0));
+			}
+
+			double ghostW = Math.Clamp(draggingCol.Width, 64.0, 180.0);
+			double ghostLeft = Math.Clamp(reorderGhostScreenX - (ghostW * 0.5), 2.0, Math.Max(2.0, controlWidth - ghostW - 2.0));
+			Rect ghostRect = new(ghostLeft, 3.0, ghostW, HeaderHeight - 6.0);
+			dc.PushOpacity(0.88);
+			dc.DrawRoundedRectangle(brushes.RowSelected, brushes.DropTargetPen, ghostRect, 4.0, 4.0);
+			DrawAlignedSingleLineText(
+				dc,
+				draggingCol.Header,
+				cachedSemiBoldTypeface,
+				12.0,
+				brushes.TextPrimary,
+				ghostRect,
+				rightAligned: false,
+				pixelsPerDip
+			);
+			dc.Pop();
+		}
 	}
 
 	private static void DrawAlignedSingleLineText(
@@ -1188,6 +1450,31 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		if (headerPressColIndex >= 0) {
+			if (e.LeftButton != MouseButtonState.Pressed) {
+				headerPressColIndex = -1;
+				isReorderingColumn = false;
+				reorderInsertVisIndex = -1;
+				if (IsMouseCaptured) {
+					ReleaseMouseCapture();
+				}
+				InvalidateVisual();
+				return;
+			}
+
+			if (!isReorderingColumn && Math.Abs(pos.X - headerPressStartPoint.X) >= 8.0) {
+				isReorderingColumn = true;
+			}
+
+			if (isReorderingColumn) {
+				Cursor = Cursors.SizeAll;
+				reorderGhostScreenX = pos.X;
+				reorderInsertVisIndex = ComputeColumnReorderInsertIndex(pos.X);
+				InvalidateVisual();
+			}
+			return;
+		}
+
 		if (isFileDragCandidate) {
 			if (e.LeftButton != MouseButtonState.Pressed) {
 				isFileDragCandidate = false;
@@ -1225,8 +1512,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		// 更新鼠标指针（列头分隔线热区 SizeWE）与悬停高亮
 		if (pos.Y <= HeaderHeight) {
-			if (hoverRowIndex != -1) {
+			if (hoverRowIndex != -1 || hoverGroupIndex != -1) {
 				hoverRowIndex = -1;
+				hoverGroupIndex = -1;
 				InvalidateVisual();
 			}
 
@@ -1254,9 +1542,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			InvalidateVisual();
 		}
 
-		int rowIdx = HitTestRowIndex(pos.Y);
-		if (rowIdx != hoverRowIndex) {
+		HitTestBodyDocumentY((pos.Y - HeaderHeight) + verticalOffset, out int rowIdx, out int grpIdx);
+		if (rowIdx != hoverRowIndex || grpIdx != hoverGroupIndex) {
 			hoverRowIndex = rowIdx;
+			hoverGroupIndex = grpIdx;
 			UpdateHoverTooltip(rowIdx);
 			InvalidateVisual();
 		}
@@ -1297,10 +1586,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
 		base.OnMouseLeave(e);
-		if (!isResizingColumn && !isMarqueeDragging) {
+		if (!isResizingColumn && !isReorderingColumn && headerPressColIndex < 0 && !isMarqueeDragging) {
 			Cursor = Cursors.Arrow;
-			if (hoverRowIndex != -1 || hoverHeaderIndex != -1) {
+			if (hoverRowIndex != -1 || hoverGroupIndex != -1 || hoverHeaderIndex != -1) {
 				hoverRowIndex = -1;
+				hoverGroupIndex = -1;
 				hoverHeaderIndex = -1;
 				InvalidateVisual();
 			}
@@ -1313,7 +1603,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		Point pos = e.GetPosition(this);
 		pendingDeferredSingleSelectIndex = -1;
 
-		// 1. 顶部列头交互：拖拽调宽 / 双击自适应列宽 / 点击排序
+		// 1. 顶部列头交互：拖拽调宽 / 双击自适应列宽 / 点击排序 / 横向拖拽调整列左右顺序
 		if (pos.Y <= HeaderHeight) {
 			if (TryHitColumnDivider(pos.X, out DetailsColumnDefinition? dividerCol) && dividerCol is not null) {
 				if (e.ClickCount == 2) {
@@ -1332,14 +1622,18 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 			int hdrIdx = HitTestHeaderColumnIndex(pos.X);
 			IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
-			if (hdrIdx >= 0 && hdrIdx < cols.Count && cols[hdrIdx].SortColumn is FileSortColumn sortCol) {
-				SortColumnClicked?.Invoke(sortCol);
+			if (hdrIdx >= 0 && hdrIdx < cols.Count) {
+				headerPressColIndex = hdrIdx;
+				headerPressStartPoint = pos;
+				isReorderingColumn = false;
+				reorderInsertVisIndex = -1;
+				_ = CaptureMouse();
 				e.Handled = true;
 			}
 			return;
 		}
 
-		// 2. 内容区交互
+		// 2. 内容区交互（先检测分组标题头：左侧箭头或双击折叠，单击标题全选本组）
 		FileSelectionModel? sel = SelectionModel;
 		FileEntry[] items = Entries;
 		if (sel is null || items is null) {
@@ -1351,7 +1645,17 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		bool shift = (mods & ModifierKeys.Shift) != 0;
 		bool alt = (mods & ModifierKeys.Alt) != 0;
 
-		int hitRow = HitTestRowIndex(pos.Y);
+		HitTestBodyDocumentY((pos.Y - HeaderHeight) + verticalOffset, out int hitRow, out int hitGroup);
+		if (!alt && hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
+			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
+			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X) || e.ClickCount >= 2) {
+				GroupToggleCollapseRequested?.Invoke(groupSec.Key);
+			} else {
+				sel.SelectContiguousGroup(groupSec.StartIndex, groupSec.Count, appendOrToggle: ctrl);
+			}
+			e.Handled = true;
+			return;
+		}
 		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
 		bool isPastRightEdge = (pos.X + horizontalOffset) > totalColsWidth;
 
@@ -1446,6 +1750,33 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		if (headerPressColIndex >= 0) {
+			int pressedCol = headerPressColIndex;
+			bool wasReordering = isReorderingColumn;
+			int insertIdx = reorderInsertVisIndex;
+			headerPressColIndex = -1;
+			isReorderingColumn = false;
+			reorderInsertVisIndex = -1;
+			Cursor = Cursors.Arrow;
+			if (IsMouseCaptured) {
+				ReleaseMouseCapture();
+			}
+			InvalidateVisual();
+
+			IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+			if ((uint)pressedCol < (uint)cols.Count) {
+				if (wasReordering) {
+					if (insertIdx >= 0) {
+						_ = ColumnLayout?.MoveVisibleColumn(cols[pressedCol].Kind, insertIdx);
+					}
+				} else if (cols[pressedCol].SortColumn is FileSortColumn sortCol) {
+					SortColumnClicked?.Invoke(sortCol);
+				}
+			}
+			e.Handled = true;
+			return;
+		}
+
 		if (isMarqueeCandidate || isMarqueeDragging) {
 			FinishMarqueeDrag();
 			e.Handled = true;
@@ -1462,6 +1793,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	protected override void OnLostMouseCapture(MouseEventArgs e) {
 		base.OnLostMouseCapture(e);
 		isResizingColumn = false;
+		headerPressColIndex = -1;
+		if (isReorderingColumn) {
+			isReorderingColumn = false;
+			reorderInsertVisIndex = -1;
+			Cursor = Cursors.Arrow;
+			InvalidateVisual();
+		}
 		isFileDragCandidate = false;
 		if (isMarqueeCandidate || isMarqueeDragging) {
 			FinishMarqueeDrag();
@@ -1632,7 +1970,18 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		int hitRow = HitTestRowIndex(pos.Y);
+		HitTestBodyDocumentY((pos.Y - HeaderHeight) + verticalOffset, out int hitRow, out int hitGroup);
+		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
+			ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
+				this,
+				in GroupSections[hitGroup],
+				SelectionModel,
+				key => GroupToggleCollapseRequested?.Invoke(key),
+				collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
+			);
+			e.Handled = true;
+			return;
+		}
 		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
 		bool isPastRightEdge = (pos.X + horizontalOffset) > totalColsWidth;
 		bool isBlankArea = hitRow < 0 || isPastRightEdge;
@@ -1715,18 +2064,51 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		double docBottom = Math.Max(marqueeStartDoc.Y, curDoc.Y);
 
 		double rh = RowHeight;
-		double totalRowsHeight = ItemCount * rh;
+		if (!HasActiveGroups || groupMetrics.Length == 0) {
+			double totalRowsHeight = ItemCount * rh;
+			if (docBottom < 0.0 || docTop >= totalRowsHeight) {
+				sel.ApplyMarqueeRange(-1, -1, marqueeInvertBaseline, marqueeBaseline);
+				return;
+			}
 
-		if (docBottom < 0.0 || docTop >= totalRowsHeight) {
-			sel.ApplyMarqueeRange(-1, -1, marqueeInvertBaseline, marqueeBaseline);
+			int firstHit = Math.Max(0, (int)Math.Floor(docTop / rh));
+			int lastHit = Math.Min(ItemCount - 1, (int)Math.Floor(Math.Max(0.0, docBottom - 0.01) / rh));
+			int focusIdx = curDoc.Y >= marqueeStartDoc.Y ? lastHit : firstHit;
+			sel.ApplyMarqueeRange(firstHit, lastHit, marqueeInvertBaseline, marqueeBaseline, focusIdx);
 			return;
 		}
 
-		int firstHit = Math.Max(0, (int)Math.Floor(docTop / rh));
-		int lastHit = Math.Min(ItemCount - 1, (int)Math.Floor(Math.Max(0.0, docBottom - 0.01) / rh));
-		int focusIdx = curDoc.Y >= marqueeStartDoc.Y ? lastHit : firstHit;
+		int totalCount = ItemCount;
+		if (marqueeHitMask.Length < totalCount) {
+			marqueeHitMask = new bool[Math.Max(totalCount, 256)];
+		} else {
+			Array.Clear(marqueeHitMask, 0, totalCount);
+		}
 
-		sel.ApplyMarqueeRange(firstHit, lastHit, marqueeInvertBaseline, marqueeBaseline, focusIdx);
+		int firstGroupHit = -1;
+		int lastGroupHit = -1;
+		for (int g = 0; g < groupMetrics.Length; g++) {
+			ref readonly DetailsGroupMetric gm = ref groupMetrics[g];
+			if (gm.IsCollapsed || gm.Count <= 0 || docBottom < gm.RowsTop || docTop >= gm.RowsBottom) {
+				continue;
+			}
+
+			int firstLocal = Math.Max(0, (int)Math.Floor((docTop - gm.RowsTop) / rh));
+			int lastLocal = Math.Min(gm.Count - 1, (int)Math.Floor(Math.Max(0.0, (docBottom - gm.RowsTop) - 0.01) / rh));
+			for (int local = firstLocal; local <= lastLocal; local++) {
+				int idx = gm.StartIndex + local;
+				if ((uint)idx < (uint)totalCount) {
+					marqueeHitMask[idx] = true;
+					if (firstGroupHit < 0) {
+						firstGroupHit = idx;
+					}
+					lastGroupHit = idx;
+				}
+			}
+		}
+
+		int groupedFocus = curDoc.Y >= marqueeStartDoc.Y ? lastGroupHit : firstGroupHit;
+		sel.ApplyMarqueeMask(marqueeHitMask.AsSpan(0, totalCount), marqueeInvertBaseline, marqueeBaseline, groupedFocus);
 	}
 
 	private Rect GetCurrentMarqueeScreenRect() {
@@ -2511,22 +2893,22 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		switch (e.Key) {
 			case Key.Down:
-				target = sel.FocusedIndex < 0 ? 0 : Math.Min(items.Length - 1, cur + 1);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleEntryIndex() : StepVisibleEntryIndex(cur, 1);
 				break;
 			case Key.Up:
-				target = sel.FocusedIndex < 0 ? 0 : Math.Max(0, cur - 1);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleEntryIndex() : StepVisibleEntryIndex(cur, -1);
 				break;
 			case Key.Home:
-				target = 0;
+				target = FindFirstVisibleEntryIndex();
 				break;
 			case Key.End:
-				target = items.Length - 1;
+				target = FindLastVisibleEntryIndex();
 				break;
 			case Key.PageDown:
-				target = Math.Min(items.Length - 1, cur + pageRows);
+				target = StepVisibleEntryIndex(cur, pageRows);
 				break;
 			case Key.PageUp:
-				target = Math.Max(0, cur - pageRows);
+				target = StepVisibleEntryIndex(cur, -pageRows);
 				break;
 			case Key.Space:
 				if (ctrl) {
@@ -2610,8 +2992,91 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return -1;
 		}
 		double docY = (screenY - HeaderHeight) + verticalOffset;
-		int idx = (int)Math.Floor(docY / RowHeight);
-		return idx >= 0 && idx < ItemCount ? idx : -1;
+		HitTestBodyDocumentY(docY, out int hitRow, out _);
+		return hitRow;
+	}
+
+	private int ComputeColumnReorderInsertIndex(double screenX) {
+		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+		if (cols.Count == 0) {
+			return -1;
+		}
+
+		double x = -horizontalOffset;
+		for (int i = 0; i < cols.Count; i++) {
+			double mid = x + (cols[i].Width * 0.5);
+			if (screenX < mid) {
+				return i;
+			}
+			x += cols[i].Width;
+		}
+		return cols.Count;
+	}
+
+	private bool IsEntryHiddenByCollapsedGroup(int entryIndex) {
+		if (!HasActiveGroups || groupMetrics.Length == 0) {
+			return false;
+		}
+		for (int i = 0; i < groupMetrics.Length; i++) {
+			ref readonly DetailsGroupMetric gm = ref groupMetrics[i];
+			if (entryIndex >= gm.StartIndex && entryIndex < gm.StartIndex + gm.Count) {
+				return gm.IsCollapsed;
+			}
+		}
+		return false;
+	}
+
+	private int FindFirstVisibleEntryIndex() {
+		int total = ItemCount;
+		for (int i = 0; i < total; i++) {
+			if (!IsEntryHiddenByCollapsedGroup(i)) {
+				return i;
+			}
+		}
+		return total > 0 ? 0 : -1;
+	}
+
+	private int FindLastVisibleEntryIndex() {
+		int total = ItemCount;
+		for (int i = total - 1; i >= 0; i--) {
+			if (!IsEntryHiddenByCollapsedGroup(i)) {
+				return i;
+			}
+		}
+		return total > 0 ? total - 1 : -1;
+	}
+
+	private int StepVisibleEntryIndex(int currentIndex, int deltaSteps) {
+		int total = ItemCount;
+		if (total <= 0) {
+			return -1;
+		}
+		if (!HasActiveGroups || groupMetrics.Length == 0) {
+			return Math.Clamp(currentIndex + deltaSteps, 0, total - 1);
+		}
+
+		int dir = deltaSteps >= 0 ? 1 : -1;
+		int remaining = Math.Abs(deltaSteps);
+		int best = Math.Clamp(currentIndex, 0, total - 1);
+		if (IsEntryHiddenByCollapsedGroup(best)) {
+			int firstVis = FindFirstVisibleEntryIndex();
+			if (firstVis >= 0) {
+				best = firstVis;
+			}
+		}
+
+		int probe = best;
+		while (remaining > 0) {
+			probe += dir;
+			if ((uint)probe >= (uint)total) {
+				break;
+			}
+			if (!IsEntryHiddenByCollapsedGroup(probe)) {
+				best = probe;
+				remaining--;
+			}
+		}
+		return best;
 	}
 
 	private int HitTestHeaderColumnIndex(double screenX) {
