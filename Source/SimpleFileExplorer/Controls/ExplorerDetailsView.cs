@@ -1189,8 +1189,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			case DetailsColumnKind.ParentPath: {
-				string relDir = FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath, omitRootPlaceholder: IsBranchTreeIndentEnabled);
+				string relDir = FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath);
 				if (relDir.Length > 0) {
+					bool hasDotSlashPrefix = relDir.StartsWith("./", StringComparison.Ordinal);
 					DrawAlignedSingleLineText(
 						dc,
 						relDir,
@@ -1199,7 +1200,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						secondaryColBrush,
 						cellRect,
 						rightAligned: false,
-						pixelsPerDip
+						pixelsPerDip,
+						mutedPrefixLength: hasDotSlashPrefix ? 2 : 0,
+						mutedPrefixBrush: hasDotSlashPrefix ? brushes.TextMuted : null
 					);
 				}
 				break;
@@ -1321,21 +1324,18 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private static string FormatParentDirectoryForDisplay(string fullPath, string? searchBaseDir, bool omitRootPlaceholder = false) {
+	private static string FormatParentDirectoryForDisplay(string fullPath, string? searchBaseDir) {
 		if (RecycleBinService.Instance.TryGetMetadata(fullPath, out RecycleBinEntryMetadata rbMeta)) {
 			return rbMeta.OriginalDirectory;
 		}
 		if (!string.IsNullOrEmpty(searchBaseDir)) {
-			string relParent = BranchPathHelper.FormatRelativeParent(fullPath, searchBaseDir, "\\");
-			if (relParent.Length == 0) {
-				return omitRootPlaceholder ? string.Empty : @".\";
-			}
-			return relParent;
+			string relParent = BranchPathHelper.FormatRelativeParent(fullPath, searchBaseDir, "/");
+			return relParent.Length == 0 ? "./" : "./" + relParent;
 		}
 		if (ExplorerLocation.TryParseArchiveVirtualPath(fullPath, out _, out string innerPath)) {
 			int slash = innerPath.LastIndexOf('/');
 			string parentInner = slash > 0 ? innerPath[..slash] : string.Empty;
-			return parentInner.Length == 0 ? (omitRootPlaceholder ? string.Empty : @".\") : parentInner.Replace('/', '\\');
+			return parentInner.Length == 0 ? "./" : "./" + parentInner;
 		}
 
 		return Path.GetDirectoryName(fullPath) ?? string.Empty;
@@ -1491,7 +1491,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		Brush foreground,
 		Rect cellRect,
 		bool rightAligned,
-		double pixelsPerDip
+		double pixelsPerDip,
+		int mutedPrefixLength = 0,
+		Brush? mutedPrefixBrush = null
 	) {
 		double availWidth = cellRect.Width - (CellHorizontalPadding * 2.0);
 		if (availWidth <= 4.0 || string.IsNullOrEmpty(text)) {
@@ -1513,6 +1515,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			Trimming = TextTrimming.CharacterEllipsis,
 			TextAlignment = rightAligned ? TextAlignment.Right : TextAlignment.Left,
 		};
+
+		if (mutedPrefixLength > 0 && mutedPrefixBrush is not null && mutedPrefixLength <= text.Length) {
+			ft.SetForegroundBrush(mutedPrefixBrush, 0, mutedPrefixLength);
+		}
 
 		double x = cellRect.X + CellHorizontalPadding;
 		double y = cellRect.Y + ((cellRect.Height - ft.Height) * 0.5);
@@ -2585,7 +2591,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ModifiedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.ModifiedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.CreatedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.CreatedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
-				DetailsColumnKind.ParentPath => MeasureSingleLineWidth(FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath, omitRootPlaceholder: IsBranchTreeIndentEnabled), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.ParentPath => MeasureSingleLineWidth(FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ImageDimensions => MeasureSingleLineWidth(
 					FileExtendedMetadataService.Instance.QueryMetadata(in entry, true, false, false, autoQueue: false).DimensionsText,
 					cachedTypeface,

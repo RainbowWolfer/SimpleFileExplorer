@@ -895,8 +895,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (segments.Length == 0) {
 			return string.Empty;
 		}
-		string rel = string.Join("\\", segments);
-		return rel.Length <= 48 ? rel : "…" + rel[^47..];
+		string rel = string.Join("/", segments);
+		return rel.Length <= 48 ? "./" + rel : "…/" + rel[^46..];
 	}
 
 	private async Task ScheduleBranchViewRecomputeAsync(
