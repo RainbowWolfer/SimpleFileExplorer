@@ -15,10 +15,12 @@ namespace SimpleFileExplorer.ViewModels;
 public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private CancellationTokenSource? loadCts;
 	private CancellationTokenSource? searchCts;
+	private CancellationTokenSource? branchCts;
 	private CancellationTokenSource? folderSizeCts;
 	private CancellationTokenSource? hashCalcCts;
 	private long navigationVersion;
 	private long searchVersion;
+	private long branchVersion;
 	private long folderSizeVersion;
 	private long hashCalcVersion;
 	private ExplorerLocation currentLocation;
@@ -77,6 +79,34 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public FileEntry[] UnfilteredEntries { get; internal set; } = [];
 
 	public List<FileEntry> SearchBuffer { get; } = [];
+
+	public List<FileEntry> BranchRawBuffer { get; } = [];
+
+	public bool IsBranchViewActive { get; internal set; }
+
+	public bool IsBranchScanning { get; internal set; }
+
+	public bool BranchScanWasCancelled { get; internal set; }
+
+	public bool BranchUsedMftFastPath { get; internal set; }
+
+	public bool BranchIncludeFolders { get; internal set; } = true;
+
+	public bool BranchIncludeFoldersUserOverride { get; internal set; }
+
+	public int BranchMaxDepth { get; internal set; }
+
+	public bool BranchIncludeArchives { get; internal set; }
+
+	public int BranchScannedDirectoryCount { get; internal set; }
+
+	public double BranchElapsedMilliseconds { get; internal set; }
+
+	public ExplorerLocation? BranchRootLocation { get; internal set; }
+
+	public FileSortOptions? PreBranchSortOptions { get; internal set; }
+
+	public FileGroupOptions? PreBranchGroupOptions { get; internal set; }
 
 	public string FilterOrSearchQuery { get; internal set; } = string.Empty;
 
@@ -150,9 +180,14 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public void ApplyLocationMetadata(ExplorerLocation location) {
 		CurrentLocation = location;
-		Title = location.GetSmartTabTitle();
+		RefreshTabTitle();
 		AddressText = location.AddressText;
 		TabIcon = ResolveLocationIcon(location);
+	}
+
+	public void RefreshTabTitle() {
+		string baseTitle = CurrentLocation.GetSmartTabTitle();
+		Title = IsBranchViewActive ? $"展开: {baseTitle}" : baseTitle;
 	}
 
 	public string? GetFocusedItemPath() {
@@ -172,10 +207,13 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public long CurrentSearchVersion => Interlocked.Read(ref searchVersion);
 
+	public long CurrentBranchVersion => Interlocked.Read(ref branchVersion);
+
 	public long CurrentFolderSizeVersion => Interlocked.Read(ref folderSizeVersion);
 
 	public (long Version, CancellationToken Token) BeginNewNavigationScope() {
 		CancelActiveSearch();
+		CancelActiveBranchScan();
 		CancelFolderSizeCalculation();
 		CancelHashCalculation();
 		long version = Interlocked.Increment(ref navigationVersion);
@@ -219,6 +257,37 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 			}
 		}
 		IsSearchRunning = false;
+	}
+
+	public (long Version, CancellationToken Token) BeginNewBranchScope() {
+		long version = Interlocked.Increment(ref branchVersion);
+		CancellationTokenSource next = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, next);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsBranchScanning = true;
+		BranchScanWasCancelled = false;
+		return (version, next.Token);
+	}
+
+	public void CancelActiveBranchScan() {
+		_ = Interlocked.Increment(ref branchVersion);
+		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, null);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			} finally {
+				prev.Dispose();
+			}
+		}
+		IsBranchScanning = false;
 	}
 
 	public (long Version, CancellationToken Token) BeginNewFolderSizeScope() {
@@ -301,6 +370,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public void Dispose() {
 		CancelActiveSearch();
+		CancelActiveBranchScan();
 		CancelFolderSizeCalculation();
 		CancelHashCalculation();
 		loadCts?.Cancel();

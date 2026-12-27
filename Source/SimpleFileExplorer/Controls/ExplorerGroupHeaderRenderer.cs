@@ -16,9 +16,12 @@ namespace SimpleFileExplorer.Controls;
 internal static class ExplorerGroupHeaderRenderer {
 	public const double GroupHeaderHeight = 32.0;
 	public const double ChevronHitZoneWidth = 32.0;
+	public const double DepthIndentStep = 14.0;
+	public const int MaxVisualDepth = 6;
 
-	public static bool IsChevronHit(double localXInHeader) {
-		return localXInHeader >= 0.0 && localXInHeader <= ChevronHitZoneWidth;
+	public static bool IsChevronHit(double localXInHeader, int depth = 0) {
+		double indent = Math.Min(Math.Max(0, depth), MaxVisualDepth) * DepthIndentStep;
+		return localXInHeader >= indent && localXInHeader <= indent + ChevronHitZoneWidth;
 	}
 
 	public static void DrawGroupHeader(
@@ -49,8 +52,17 @@ internal static class ExplorerGroupHeaderRenderer {
 			dc.DrawRoundedRectangle(hoverBackground, null, hoverRect, 4.0, 4.0);
 		}
 
+		int clampedDepth = Math.Min(Math.Max(0, section.Depth), MaxVisualDepth);
+		double indent = clampedDepth * DepthIndentStep;
+		if (clampedDepth > 0) {
+			for (int d = 0; d < clampedDepth; d++) {
+				double gx = Math.Floor(headerRect.X + 12.0 + (d * DepthIndentStep)) + 0.5;
+				dc.DrawLine(trailingLinePen, new Point(gx, headerRect.Y + 4.0), new Point(gx, headerRect.Bottom - 4.0));
+			}
+		}
+
 		const double chevronGlyphSize = 14.0;
-		double chevronX = headerRect.X + 9.0;
+		double chevronX = headerRect.X + indent + 9.0;
 		double chevronY = headerRect.Y + ((headerRect.Height - chevronGlyphSize) * 0.5);
 		IconNameEnum chevronIcon = section.IsCollapsed
 			? IconNameEnum.ChevronRight_Regular
@@ -62,8 +74,8 @@ internal static class ExplorerGroupHeaderRenderer {
 			new Rect(chevronX, chevronY, chevronGlyphSize, chevronGlyphSize)
 		);
 
-		double titleLeft = headerRect.X + ChevronHitZoneWidth;
-		double maxTitleW = Math.Max(24.0, headerRect.Width - ChevronHitZoneWidth - 64.0);
+		double titleLeft = headerRect.X + indent + ChevronHitZoneWidth;
+		double maxTitleW = Math.Max(24.0, headerRect.Width - indent - ChevronHitZoneWidth - 64.0);
 
 		FormattedText titleFt = new(
 			section.Title,

@@ -53,7 +53,8 @@ public readonly record struct FileEntryGroupSection(
 	string Title,
 	int StartIndex,
 	int Count,
-	bool IsCollapsed
+	bool IsCollapsed,
+	int Depth = 0
 ) {
 	public int EndIndexExclusive => StartIndex + Count;
 }
@@ -68,7 +69,8 @@ public static class FileGroupingEngine {
 		bool PinFolderGroupFirst,
 		int OrderRank,
 		string Key,
-		string Title
+		string Title,
+		int Depth = 0
 	);
 
 	public static FileEntryGroupSection[] SortAndGroupInPlace(
@@ -166,7 +168,8 @@ public static class FileGroupingEngine {
 				Title: segTitle,
 				StartIndex: segStart,
 				Count: segEnd - segStart,
-				IsCollapsed: collapsed
+				IsCollapsed: collapsed,
+				Depth: sortedBuckets[segStart].Depth
 			));
 			segStart = segEnd;
 		}
@@ -346,25 +349,29 @@ public static class FileGroupingEngine {
 	}
 
 	private static BucketDescriptor ComputeParentDirectoryBucket(string fullPath, string? searchRootPath) {
-		string parent = Services.RecycleBinService.Instance.TryGetMetadata(fullPath, out Services.RecycleBinEntryMetadata rbMeta)
-			? rbMeta.OriginalDirectory
-			: (Path.GetDirectoryName(fullPath) ?? string.Empty);
-		if (string.IsNullOrEmpty(parent)) {
-			return new BucketDescriptor(false, 0, "dir:root", "根目录");
-		}
-
-		string displayTitle = parent;
-		if (!string.IsNullOrWhiteSpace(searchRootPath)) {
-			string normRoot = searchRootPath.TrimEnd('\\', '/');
-			string normParent = parent.TrimEnd('\\', '/');
-			if (string.Equals(normParent, normRoot, StringComparison.OrdinalIgnoreCase)) {
-				displayTitle = ". (当前搜索根目录)";
-			} else if (normParent.StartsWith(normRoot + "\\", StringComparison.OrdinalIgnoreCase)) {
-				displayTitle = normParent[(normRoot.Length + 1)..];
+		if (Services.RecycleBinService.Instance.TryGetMetadata(fullPath, out Services.RecycleBinEntryMetadata rbMeta)) {
+			string origDir = rbMeta.OriginalDirectory;
+			if (string.IsNullOrEmpty(origDir)) {
+				return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0);
 			}
+			return new BucketDescriptor(false, 10, "dir:" + origDir.ToUpperInvariant(), origDir, Depth: 0);
 		}
 
-		return new BucketDescriptor(false, 10, "dir:" + parent.ToUpperInvariant(), displayTitle);
+		if (!string.IsNullOrWhiteSpace(searchRootPath)) {
+			string[] relParentSegs = BranchPathHelper.ExtractRelativeParentSegments(fullPath, searchRootPath);
+			if (relParentSegs.Length == 0) {
+				return new BucketDescriptor(false, 0, "dir:.", "当前目录", Depth: 0);
+			}
+			string relKey = string.Join('/', relParentSegs).ToUpperInvariant();
+			string relTitle = string.Join(" › ", relParentSegs);
+			return new BucketDescriptor(false, 10, "dir:" + relKey, relTitle, Depth: Math.Min(relParentSegs.Length, 6));
+		}
+
+		string parent = Path.GetDirectoryName(fullPath) ?? string.Empty;
+		if (string.IsNullOrEmpty(parent)) {
+			return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0);
+		}
+		return new BucketDescriptor(false, 10, "dir:" + parent.ToUpperInvariant(), parent, Depth: 0);
 	}
 
 	private static BucketDescriptor ComputeDriveTypeBucket(in FileEntry entry) {

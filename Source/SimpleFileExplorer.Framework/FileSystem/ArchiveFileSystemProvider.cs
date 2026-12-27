@@ -344,6 +344,77 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		return true;
 	}
 
+	public bool TryEnumerateBranchEntries(
+		ExplorerLocation rootLocation,
+		int maxDepth,
+		CancellationToken cancellationToken,
+		out FileEntry[] entries,
+		out int scannedDirectoryCount
+	) {
+		entries = [];
+		scannedDirectoryCount = 0;
+
+		if (!rootLocation.IsArchiveLocation) {
+			return false;
+		}
+
+		if (!TryGetOrBuildCatalog(rootLocation.Path, cancellationToken, out ArchiveCatalog? catalog, out _, out _) || catalog is null) {
+			return false;
+		}
+
+		string scopePrefix = ExplorerLocation.NormalizeArchiveInnerPath(rootLocation.Query);
+		string childPrefix = scopePrefix.Length == 0 ? string.Empty : (scopePrefix + "/");
+		List<FileEntry> collected = new(256);
+
+		foreach (KeyValuePair<string, ArchiveDirNode> kv in catalog.Directories) {
+			cancellationToken.ThrowIfCancellationRequested();
+			string dirPath = kv.Key;
+			if (scopePrefix.Length > 0
+				&& !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)
+				&& !dirPath.StartsWith(childPrefix, StringComparison.OrdinalIgnoreCase)) {
+				continue;
+			}
+
+			int dirRelativeDepth = 0;
+			if (dirPath.Length > 0 && !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)) {
+				string relDir = scopePrefix.Length == 0 ? dirPath : dirPath[childPrefix.Length..];
+				dirRelativeDepth = CountPathSegments(relDir);
+				if (maxDepth > 0 && dirRelativeDepth > maxDepth) {
+					continue;
+				}
+				scannedDirectoryCount++;
+				collected.Add(kv.Value.ToFileEntry(rootLocation.Path));
+			} else {
+				scannedDirectoryCount++;
+			}
+
+			int fileRelativeDepth = dirRelativeDepth + 1;
+			if (maxDepth > 0 && fileRelativeDepth > maxDepth) {
+				continue;
+			}
+
+			foreach (ArchiveFileNode file in kv.Value.ChildFiles) {
+				collected.Add(file.ToFileEntry(rootLocation.Path));
+			}
+		}
+
+		entries = collected.ToArray();
+		return true;
+	}
+
+	private static int CountPathSegments(string relativePath) {
+		if (string.IsNullOrEmpty(relativePath)) {
+			return 0;
+		}
+		int count = 1;
+		for (int i = 0; i < relativePath.Length; i++) {
+			if (relativePath[i] == '/') {
+				count++;
+			}
+		}
+		return count;
+	}
+
 	public byte[]? ReadEntryHeadBytes(
 		string archiveLocalPath,
 		string innerRelativePath,

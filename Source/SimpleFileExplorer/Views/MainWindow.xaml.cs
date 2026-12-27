@@ -508,7 +508,7 @@ public partial class MainWindow : WindowBase {
 
 		// ==================== M4/M6 文件操作与过滤退出快捷键（仅在非文本输入框焦点时生效） ====================
 		if (mods == ModifierKeys.None && actualKey == Key.Escape) {
-			if (viewModel.StopActiveFolderSizeCalculation() || viewModel.StopActiveHashCalculation()) {
+			if (viewModel.StopActiveBranchScan() || viewModel.StopActiveFolderSizeCalculation() || viewModel.StopActiveHashCalculation()) {
 				e.Handled = true;
 				return;
 			}
@@ -607,11 +607,24 @@ public partial class MainWindow : WindowBase {
 					_ = viewModel.ShowBatchRenameForSelectionAsync();
 					e.Handled = true;
 					return;
+				case Key.B:
+					if (viewModel.ToggleBranchViewCommand.CanExecute(null)) {
+						viewModel.ToggleBranchViewCommand.Execute(null);
+					}
+					e.Handled = true;
+					return;
 			}
 		}
 
 		if (!ctrl && !shift && alt) {
 			switch (actualKey) {
+				case Key.D4:
+				case Key.NumPad4:
+					if (viewModel.ToggleBranchViewCommand.CanExecute(null)) {
+						viewModel.ToggleBranchViewCommand.Execute(null);
+					}
+					e.Handled = true;
+					return;
 				case Key.Enter:
 					viewModel.ShowPropertiesForSelectedOrCurrent();
 					e.Handled = true;

@@ -1333,7 +1333,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		HitTestBodyPoint(pos, out int hitIdx, out int hitGroup);
 		if (!alt && hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
 			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
-			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X - 4.0) || e.ClickCount >= 2) {
+			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X - 4.0, groupSec.Depth) || e.ClickCount >= 2) {
 				GroupToggleCollapseRequested?.Invoke(groupSec.Key);
 			} else {
 				sel.SelectContiguousGroup(groupSec.StartIndex, groupSec.Count, appendOrToggle: ctrl);

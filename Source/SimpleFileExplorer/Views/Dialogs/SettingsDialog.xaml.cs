@@ -690,6 +690,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new ShortcutGroupViewModel("视图、预览、搜索与诊断", [
 			new ShortcutItemViewModel("F3 / Alt+P", "开关右侧零锁内联预览面板（文本/代码/Markdown/CSV/图像/字体/PDF/PE 程序集）"),
 			new ShortcutItemViewModel("Ctrl+Shift+1 / Ctrl+Shift+2", "切换详细信息表格视图 / 高帧率缩略图网格视图"),
+			new ShortcutItemViewModel("Ctrl+B / Alt+4", "开关当前目录展开视图（Branch View：树状缩进列表 / 按子目录分组缩略图）"),
 			new ShortcutItemViewModel("Ctrl+Shift+V", "将当前视图模式、分组与列宽一键保存为当前目录专属视图规则"),
 			new ShortcutItemViewModel("Ctrl+滚轮 / 双指捏合", "无级缩放表格偶数字号阶梯或缩略图卡片尺寸"),
 			new ShortcutItemViewModel("Ctrl+Shift+F", "激活当前目录毫秒级实时过滤框"),

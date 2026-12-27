@@ -10,6 +10,7 @@ public enum DetailsColumnMode : byte {
 	ThisPc = 1,
 	SearchResults = 2,
 	RecycleBin = 3,
+	BranchView = 4,
 }
 
 public sealed class DetailsColumnDefinition {
@@ -43,6 +44,7 @@ public sealed class DetailsColumnLayout {
 	private readonly List<DetailsColumnDefinition> thisPcColumns;
 	private readonly List<DetailsColumnDefinition> searchResultColumns;
 	private readonly List<DetailsColumnDefinition> recycleBinColumns;
+	private readonly List<DetailsColumnDefinition> branchViewColumns;
 	private readonly List<DetailsColumnDefinition> visibleColumns = [];
 
 	public DetailsColumnMode Mode { get; private set; } = DetailsColumnMode.NormalDirectory;
@@ -53,6 +55,7 @@ public sealed class DetailsColumnLayout {
 		DetailsColumnMode.ThisPc => thisPcColumns,
 		DetailsColumnMode.SearchResults => searchResultColumns,
 		DetailsColumnMode.RecycleBin => recycleBinColumns,
+		DetailsColumnMode.BranchView => branchViewColumns,
 		_ => directoryColumns,
 	};
 
@@ -420,6 +423,129 @@ public sealed class DetailsColumnLayout {
 				IsRightAligned = false,
 				CanHide = true,
 				SortColumn = FileSortColumn.CreatedTime,
+			},
+		];
+
+		branchViewColumns = [
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.RowNumber,
+				Header = "#",
+				DefaultWidth = 46.0,
+				Width = 46.0,
+				MinWidth = 38.0,
+				IsRightAligned = true,
+				CanHide = true,
+				SortColumn = null,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.ParentPath,
+				Header = "路径",
+				DefaultWidth = 180.0,
+				Width = 180.0,
+				MinWidth = 88.0,
+				IsRightAligned = false,
+				CanHide = false,
+				SortColumn = FileSortColumn.ParentPath,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.Name,
+				Header = "名称",
+				DefaultWidth = 260.0,
+				Width = 260.0,
+				MinWidth = 140.0,
+				IsRightAligned = false,
+				CanHide = false,
+				SortColumn = FileSortColumn.Name,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.Type,
+				Header = "类型",
+				DefaultWidth = 112.0,
+				Width = 112.0,
+				MinWidth = 72.0,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.Type,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.Size,
+				Header = "大小",
+				DefaultWidth = 152.0,
+				Width = 152.0,
+				MinWidth = 76.0,
+				IsRightAligned = true,
+				CanHide = true,
+				SortColumn = FileSortColumn.Size,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.ModifiedTime,
+				Header = "修改日期",
+				DefaultWidth = 142.0,
+				Width = 142.0,
+				MinWidth = 96.0,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.ModifiedTime,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.CreatedTime,
+				Header = "创建日期",
+				DefaultWidth = 142.0,
+				Width = 142.0,
+				MinWidth = 96.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.CreatedTime,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.ImageDimensions,
+				Header = "尺寸 / 比例",
+				DefaultWidth = 136.0,
+				Width = 136.0,
+				MinWidth = 84.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.ImageDimensions,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.MediaInfo,
+				Header = "时长 / 码率",
+				DefaultWidth = 136.0,
+				Width = 136.0,
+				MinWidth = 84.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.MediaDuration,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.FileVersion,
+				Header = "文件版本",
+				DefaultWidth = 116.0,
+				Width = 116.0,
+				MinWidth = 76.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.FileVersion,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.FileHash,
+				Header = FormatHashColumnHeader(AppSettingsService.Instance.Model.PreferredHashAlgorithm),
+				DefaultWidth = 168.0,
+				Width = 168.0,
+				MinWidth = 104.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.FileHash,
 			},
 		];
 

@@ -113,6 +113,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender)
 	);
 
+	public static readonly DependencyProperty IsBranchTreeIndentEnabledProperty = DependencyProperty.Register(
+		nameof(IsBranchTreeIndentEnabled),
+		typeof(bool),
+		typeof(ExplorerDetailsView),
+		new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender)
+	);
+
 	public static readonly DependencyProperty GitSnapshotProperty = DependencyProperty.Register(
 		nameof(GitSnapshot),
 		typeof(GitRepositorySnapshot),
@@ -243,6 +250,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	public string? SearchBaseDirectoryPath {
 		get => (string?)GetValue(SearchBaseDirectoryPathProperty);
 		set => SetValue(SearchBaseDirectoryPathProperty, value);
+	}
+
+	public bool IsBranchTreeIndentEnabled {
+		get => (bool)GetValue(IsBranchTreeIndentEnabledProperty);
+		set => SetValue(IsBranchTreeIndentEnabledProperty, value);
+	}
+
+	private double GetBranchNameIndent(in FileEntry entry) {
+		if (!IsBranchTreeIndentEnabled || string.IsNullOrEmpty(SearchBaseDirectoryPath)) {
+			return 0.0;
+		}
+		int depth = BranchPathHelper.ComputeRelativeDepth(entry.FullPath, SearchBaseDirectoryPath);
+		return Math.Min(Math.Max(0, depth), 10) * 14.0;
 	}
 
 	public GitRepositorySnapshot GitSnapshot {
@@ -647,7 +667,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		for (int i = 0; i < cols.Count; i++) {
 			DetailsColumnDefinition col = cols[i];
 			if (col.Kind == DetailsColumnKind.Name) {
-				double textLeft = colX + CellHorizontalPadding + RowIconSize + 8.0;
+				double branchIndent = (uint)rowIndex < (uint)items.Length ? GetBranchNameIndent(in items[rowIndex]) : 0.0;
+				double textLeft = colX + CellHorizontalPadding + branchIndent + RowIconSize + 8.0;
 				double textRight = colX + col.Width - CellHorizontalPadding;
 				double width = Math.Max(64.0, textRight - textLeft);
 				textBounds = new Rect(textLeft, rowY, width, rh);
@@ -950,7 +971,18 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			case DetailsColumnKind.Name: {
-				double x = cellRect.X + CellHorizontalPadding;
+				double branchIndent = GetBranchNameIndent(in entry);
+				if (branchIndent > 0.0) {
+					double maxTickX = cellRect.Right - CellHorizontalPadding - RowIconSize - 4.0;
+					int stepCount = (int)Math.Round(branchIndent / 14.0);
+					for (int d = 0; d < stepCount; d++) {
+						double tickX = Math.Floor(cellRect.X + CellHorizontalPadding + (d * 14.0) + 5.0) + 0.5;
+						if (tickX < maxTickX) {
+							dc.DrawLine(brushes.HeaderDividerPen, new Point(tickX, cellRect.Y), new Point(tickX, cellRect.Bottom));
+						}
+					}
+				}
+				double x = cellRect.X + CellHorizontalPadding + branchIndent;
 				double iconY = cellRect.Y + ((cellRect.Height - RowIconSize) * 0.5);
 				Rect iconRect = new(x, iconY, RowIconSize, RowIconSize);
 
@@ -1157,7 +1189,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			case DetailsColumnKind.ParentPath: {
-				string relDir = FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath);
+				string relDir = FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath, omitRootPlaceholder: IsBranchTreeIndentEnabled);
 				if (relDir.Length > 0) {
 					DrawAlignedSingleLineText(
 						dc,
@@ -1289,43 +1321,24 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private static string FormatParentDirectoryForDisplay(string fullPath, string? searchBaseDir) {
+	private static string FormatParentDirectoryForDisplay(string fullPath, string? searchBaseDir, bool omitRootPlaceholder = false) {
 		if (RecycleBinService.Instance.TryGetMetadata(fullPath, out RecycleBinEntryMetadata rbMeta)) {
 			return rbMeta.OriginalDirectory;
+		}
+		if (!string.IsNullOrEmpty(searchBaseDir)) {
+			string relParent = BranchPathHelper.FormatRelativeParent(fullPath, searchBaseDir, "\\");
+			if (relParent.Length == 0) {
+				return omitRootPlaceholder ? string.Empty : @".\";
+			}
+			return relParent;
 		}
 		if (ExplorerLocation.TryParseArchiveVirtualPath(fullPath, out _, out string innerPath)) {
 			int slash = innerPath.LastIndexOf('/');
 			string parentInner = slash > 0 ? innerPath[..slash] : string.Empty;
-			if (!string.IsNullOrEmpty(searchBaseDir)
-				&& ExplorerLocation.TryParseArchiveVirtualPath(searchBaseDir, out _, out string baseInner)
-				&& baseInner.Length > 0) {
-				if (string.Equals(parentInner, baseInner, StringComparison.OrdinalIgnoreCase)) {
-					return @".\";
-				}
-				string basePrefix = baseInner + "/";
-				if (parentInner.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase)) {
-					return parentInner[basePrefix.Length..].Replace('/', '\\');
-				}
-			}
-			return parentInner.Length == 0 ? @".\" : parentInner.Replace('/', '\\');
+			return parentInner.Length == 0 ? (omitRootPlaceholder ? string.Empty : @".\") : parentInner.Replace('/', '\\');
 		}
 
-		string? parent = Path.GetDirectoryName(fullPath);
-		if (string.IsNullOrEmpty(parent)) {
-			return string.Empty;
-		}
-
-		if (!string.IsNullOrEmpty(searchBaseDir)) {
-			if (string.Equals(parent, searchBaseDir, StringComparison.OrdinalIgnoreCase)) {
-				return @".\";
-			}
-			string prefix = searchBaseDir.EndsWith('\\') ? searchBaseDir : searchBaseDir + '\\';
-			if (parent.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
-				return parent[prefix.Length..];
-			}
-		}
-
-		return parent;
+		return Path.GetDirectoryName(fullPath) ?? string.Empty;
 	}
 
 	private void DrawDriveCapacityBar(
@@ -1717,7 +1730,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		HitTestBodyDocumentY((pos.Y - HeaderHeight) + verticalOffset, out int hitRow, out int hitGroup);
 		if (!alt && hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
 			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
-			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X) || e.ClickCount >= 2) {
+			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X, groupSec.Depth) || e.ClickCount >= 2) {
 				GroupToggleCollapseRequested?.Invoke(groupSec.Key);
 			} else {
 				sel.SelectContiguousGroup(groupSec.StartIndex, groupSec.Count, appendOrToggle: ctrl);
@@ -2566,13 +2579,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			ref readonly FileEntry entry = ref items[i];
 			double candidate = col.Kind switch {
 				DetailsColumnKind.RowNumber => MeasureSingleLineWidth((i + 1).ToString(CultureInfo.InvariantCulture), cachedTypeface, 12.0, pixelsPerDip) + 20.0,
-				DetailsColumnKind.Name => MeasureSingleLineWidth(entry.Name, cachedTypeface, RowFontSize, pixelsPerDip) + RowIconSize + 30.0,
+				DetailsColumnKind.Name => MeasureSingleLineWidth(entry.Name, cachedTypeface, RowFontSize, pixelsPerDip) + RowIconSize + GetBranchNameIndent(in entry) + 30.0,
 				DetailsColumnKind.Type => MeasureSingleLineWidth(FileIconService.Instance.GetTypeDescription(in entry), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.Size => MeasureSizeCellAutoFitWidth(in entry, pixelsPerDip),
 				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ModifiedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.ModifiedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.CreatedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.CreatedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
-				DetailsColumnKind.ParentPath => MeasureSingleLineWidth(FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.ParentPath => MeasureSingleLineWidth(FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath, omitRootPlaceholder: IsBranchTreeIndentEnabled), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ImageDimensions => MeasureSingleLineWidth(
 					FileExtendedMetadataService.Instance.QueryMetadata(in entry, true, false, false, autoQueue: false).DimensionsText,
 					cachedTypeface,

@@ -503,6 +503,26 @@
 								</Button>
 							</StackPanel>
 							<Button
+								x:Name="BranchViewToggleButton"
+								Width="{Binding UiTabStripButtonSize}"
+								Height="{Binding UiTabStripButtonSize}"
+								Margin="2,0,0,0"
+								Command="{Binding ToggleBranchViewCommand}"
+								ToolTip="{Binding BranchToggleTooltip}">
+								<Button.Style>
+									<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsBranchViewActive}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+								<icons:IconView FontSize="16" Icon="Branch_Regular"/>
+							</Button>
+							<Button
 								x:Name="PreviewPaneToggleButton"
 								Width="{Binding UiTabStripButtonSize}"
 								Height="{Binding UiTabStripButtonSize}"
@@ -842,7 +862,42 @@
 											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.RecycleBin.Border}"/>
 											<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
 										</DataTrigger>
+										<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
+										</DataTrigger>
 									</Style.Triggers>
+								</Style>
+								<Style x:Key="BranchBannerActionButtonStyle" BasedOn="{StaticResource ContextBannerActionButtonStyle}" TargetType="Button">
+									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="Button">
+												<Border
+													x:Name="PART_Border"
+													Padding="{TemplateBinding Padding}"
+													Background="{TemplateBinding Background}"
+													BorderBrush="{TemplateBinding BorderBrush}"
+													BorderThickness="{TemplateBinding BorderThickness}"
+													CornerRadius="4"
+													SnapsToDevicePixels="True">
+													<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+												</Border>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
+													</Trigger>
+													<Trigger Property="IsPressed" Value="True">
+														<Setter TargetName="PART_Border" Property="Opacity" Value="0.82"/>
+													</Trigger>
+													<Trigger Property="IsEnabled" Value="False">
+														<Setter Property="Opacity" Value="0.45"/>
+													</Trigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
 								</Style>
 								<Style x:Key="RecycleBinBannerActionButtonStyle" BasedOn="{StaticResource ContextBannerActionButtonStyle}" TargetType="Button">
 									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.RecycleBin.Border}"/>
@@ -884,6 +939,10 @@
 										<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
 											<Setter Property="Background" Value="{DynamicResource Brush.Banner.RecycleBin.Background}"/>
 											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.RecycleBin.Border}"/>
+										</DataTrigger>
+										<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
+											<Setter Property="Background" Value="{DynamicResource Brush.Banner.Branch.Background}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
 										</DataTrigger>
 									</Style.Triggers>
 								</Style>
@@ -956,6 +1015,79 @@
 									</Button>
 								</StackPanel>
 
+								<StackPanel
+									Margin="8,0,0,0"
+									VerticalAlignment="Center"
+									DockPanel.Dock="Right"
+									Orientation="Horizontal"
+									Visibility="{Binding BranchBannerActionsVisibility}">
+									<Button
+										x:Name="BannerBranchFoldersToggleButton"
+										Command="{Binding ToggleBranchIncludeFoldersCommand}"
+										ToolTip="切换显示文件夹与文件 / 仅显示文件">
+										<Button.Style>
+											<Style BasedOn="{StaticResource BranchBannerActionButtonStyle}" TargetType="Button">
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding BranchIncludeFolders}" Value="True">
+														<Setter Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</Button.Style>
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="{Binding BranchIncludeFoldersIcon}"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding BranchIncludeFoldersLabel}"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerBranchDepthButton"
+										Command="{Binding CycleBranchMaxDepthCommand}"
+										Style="{StaticResource BranchBannerActionButtonStyle}"
+										ToolTip="点击循环切换展开深度（全部 / 1层 / 2层 / 3层）">
+										<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding BranchMaxDepthLabel}"/>
+									</Button>
+									<Button
+										x:Name="BannerBranchArchivesToggleButton"
+										Command="{Binding ToggleBranchIncludeArchivesCommand}"
+										ToolTip="同时展开子目录中的压缩包内容（配置持久记忆）"
+										Visibility="{Binding BranchIncludeArchivesVisibility}">
+										<Button.Style>
+											<Style BasedOn="{StaticResource BranchBannerActionButtonStyle}" TargetType="Button">
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding BranchIncludeArchives}" Value="True">
+														<Setter Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</Button.Style>
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="FolderZip_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="含压缩包"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerBranchStopButton"
+										Command="{Binding StopBranchScanCommand}"
+										Style="{StaticResource BranchBannerActionButtonStyle}"
+										ToolTip="停止继续扫描（保留已发现的结果）"
+										Visibility="{Binding BranchStopButtonVisibility}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="Stop_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="停止"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerExitBranchButton"
+										Command="{Binding ToggleBranchViewCommand}"
+										Style="{StaticResource BranchBannerActionButtonStyle}"
+										ToolTip="退出展开视图并返回当前目录 (Ctrl+B / Alt+4)">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowExit_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="退出"/>
+										</StackPanel>
+									</Button>
+								</StackPanel>
+
 								<!-- 左侧图标 + 状态徽章 + 标题 + 摘要信息 -->
 								<DockPanel VerticalAlignment="Center" LastChildFill="True">
 									<icons:IconView
@@ -970,6 +1102,9 @@
 												<Style.Triggers>
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
 														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
 													</DataTrigger>
 												</Style.Triggers>
 											</Style>
@@ -989,6 +1124,9 @@
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
 														<Setter Property="Background" Value="{DynamicResource Brush.Banner.RecycleBin.BadgeBackground}"/>
 													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
+														<Setter Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
+													</DataTrigger>
 												</Style.Triggers>
 											</Style>
 										</Border.Style>
@@ -999,6 +1137,9 @@
 													<Style.Triggers>
 														<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
 															<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+														</DataTrigger>
+														<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
+															<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
 														</DataTrigger>
 													</Style.Triggers>
 												</Style>
@@ -1020,6 +1161,9 @@
 												<Style.Triggers>
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
 														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
 													</DataTrigger>
 												</Style.Triggers>
 											</Style>
@@ -1048,6 +1192,9 @@
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
 														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.SubtleText}"/>
 													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.SubtleText}"/>
+													</DataTrigger>
 												</Style.Triggers>
 											</Style>
 										</TextBlock.Style>
@@ -1075,6 +1222,7 @@
 								GitSnapshot="{Binding CurrentGitSnapshot}"
 								GroupSections="{Binding CurrentGroupSections}"
 								HighlightQuery="{Binding ActiveHighlightFilterQuery}"
+								IsBranchTreeIndentEnabled="{Binding IsDetailsBranchTreeIndentEnabled}"
 								IsErrorState="{Binding IsErrorState}"
 								PreviewMouseWheel="FileDetailsView_PreviewMouseWheel"
 								RowFontSize="{Binding ListFontSize}"

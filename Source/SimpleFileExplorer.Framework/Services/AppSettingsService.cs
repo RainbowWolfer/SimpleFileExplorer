@@ -167,6 +167,8 @@ public class AppSettingsModel {
 
 	public bool DevCleanHideBuildNoise { get; set; } = false;
 
+	public bool BranchViewIncludeArchives { get; set; } = false;
+
 	public List<CustomQuickToolModel> CustomQuickTools { get; set; } = [];
 
 	public List<TabWorkspaceSnapshotModel> SavedTabWorkspaces { get; set; } = [];

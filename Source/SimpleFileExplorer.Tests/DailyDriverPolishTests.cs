@@ -569,4 +569,122 @@ public sealed class DailyDriverPolishTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void BranchPathHelper_ComputesDepthAndTreeOrderMatchingXyplorer() {
+		string root = @"F:\Collection";
+		DateTime now = DateTime.Now;
+		FileEntry[] entries = [
+			new("bunny34.fbx", @"F:\Collection\3D Models\Characters\Bunny\bunny34.fbx", ".fbx", FileEntryKind.File, FileAttributes.Normal, 100, now, now),
+			new("3D Models", @"F:\Collection\3D Models", "", FileEntryKind.Directory, FileAttributes.Directory, -1, now, now),
+			new("wolf.blend", @"F:\Collection\3D Models\wolf.blend", ".blend", FileEntryKind.File, FileAttributes.Normal, 200, now, now),
+			new("Characters", @"F:\Collection\3D Models\Characters", "", FileEntryKind.Directory, FileAttributes.Directory, -1, now, now),
+			new("README.txt", @"F:\Collection\3D Models\Characters\README.txt", ".txt", FileEntryKind.File, FileAttributes.Normal, 10, now, now),
+			new("Bunny", @"F:\Collection\3D Models\Characters\Bunny", "", FileEntryKind.Directory, FileAttributes.Directory, -1, now, now),
+			new("root.txt", @"F:\Collection\root.txt", ".txt", FileEntryKind.File, FileAttributes.Normal, 5, now, now),
+		];
+
+		FileEntryComparer comparer = new(
+			new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true),
+			branchTreeRootPath: root
+		);
+		Array.Sort(entries, comparer);
+
+		// 直属文件优先于同级子目录，祖先目录紧邻其直属文件与子分支
+		Assert.Equal(
+			[
+				"root.txt",
+				"3D Models",
+				"wolf.blend",
+				"Characters",
+				"README.txt",
+				"Bunny",
+				"bunny34.fbx",
+			],
+			Array.ConvertAll(entries, static e => e.Name)
+		);
+		Assert.Equal(0, BranchPathHelper.ComputeRelativeDepth(@"F:\Collection\3D Models", root));
+		Assert.Equal(1, BranchPathHelper.ComputeRelativeDepth(@"F:\Collection\3D Models\wolf.blend", root));
+		Assert.Equal(3, BranchPathHelper.ComputeRelativeDepth(@"F:\Collection\3D Models\Characters\Bunny\bunny34.fbx", root));
+		Assert.Equal(string.Empty, BranchPathHelper.FormatRelativeParent(@"F:\Collection\3D Models", root));
+		Assert.Equal(@"3D Models\Characters\Bunny", BranchPathHelper.FormatRelativeParent(@"F:\Collection\3D Models\Characters\Bunny\bunny34.fbx", root));
+	}
+
+	[Fact]
+	public async Task FileBranchViewService_EnumeratesNestedSubfoldersDepthOptionalArchivesAndTreeGrouping() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_BranchView_" + Guid.NewGuid().ToString("N"));
+		string modelsDir = Path.Combine(sandbox, "3D Models");
+		string charsDir = Path.Combine(modelsDir, "Characters");
+		string bunnyDir = Path.Combine(charsDir, "Bunny");
+		_ = Directory.CreateDirectory(bunnyDir);
+
+		await File.WriteAllTextAsync(Path.Combine(sandbox, "root.txt"), "root");
+		await File.WriteAllTextAsync(Path.Combine(modelsDir, "wolf.txt"), "wolf");
+		await File.WriteAllTextAsync(Path.Combine(charsDir, "readme.txt"), "readme");
+		await File.WriteAllTextAsync(Path.Combine(bunnyDir, "bunny.png"), "png");
+
+		string zipPath = Path.Combine(sandbox, "pack.zip");
+		using (ZipArchive archive = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
+			ZipArchiveEntry inner = archive.CreateEntry("inside/archived_item.txt");
+			using Stream s = inner.Open();
+			byte[] data = Encoding.UTF8.GetBytes("archived");
+			s.Write(data);
+		}
+
+		try {
+			ExplorerLocation rootLoc = ExplorerLocation.FromLocalPath(sandbox);
+
+			// 深度 = 1：仅顶层直接子项（root.txt, pack.zip, 3D Models）
+			List<FileEntry> depth1 = [];
+			_ = await FileBranchViewService.Instance.EnumerateBranchStreamingAsync(
+				rootLoc,
+				new BranchViewOptions(MaxDepth: 1, IncludeArchives: false),
+				b => depth1.AddRange(b.NewEntries)
+			);
+			Assert.Equal(3, depth1.Count);
+			Assert.DoesNotContain(depth1, static e => e.Name == "wolf.txt");
+
+			// 深度 = 全部，不含压缩包内容
+			List<FileEntry> fullNoArch = [];
+			_ = await FileBranchViewService.Instance.EnumerateBranchStreamingAsync(
+				rootLoc,
+				new BranchViewOptions(MaxDepth: 0, IncludeArchives: false),
+				b => fullNoArch.AddRange(b.NewEntries)
+			);
+			Assert.Contains(fullNoArch, static e => e.Name == "bunny.png");
+			Assert.DoesNotContain(fullNoArch, static e => e.Name == "archived_item.txt");
+
+			// 深度 = 全部，含压缩包内容
+			List<FileEntry> fullWithArch = [];
+			_ = await FileBranchViewService.Instance.EnumerateBranchStreamingAsync(
+				rootLoc,
+				new BranchViewOptions(MaxDepth: 0, IncludeArchives: true),
+				b => fullWithArch.AddRange(b.NewEntries)
+			);
+			Assert.Contains(fullWithArch, static e => e.Name == "archived_item.txt" && ExplorerLocation.TryParseArchiveVirtualPath(e.FullPath, out _, out _));
+
+			// 树状分组（仅文件）：Depth 0 / 1 / 2 / 3 与 › 面包屑组标题
+			FileEntry[] filesOnly = fullNoArch.FindAll(static e => !e.IsDirectoryLike).ToArray();
+			FileEntryGroupSection[] sections = FileGroupingEngine.SortAndGroupInPlace(
+				filesOnly,
+				FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory),
+				new FileEntryComparer(FileSortOptions.Default),
+				collapsedGroupKeys: null,
+				nowLocal: DateTime.Now,
+				typeDescriptionResolver: null,
+				searchRootPath: sandbox
+			);
+			Assert.Contains(sections, static s => s.Title == "当前目录" && s.Depth == 0);
+			Assert.Contains(sections, static s => s.Title == "3D Models" && s.Depth == 1);
+			Assert.Contains(sections, static s => s.Title == "3D Models › Characters" && s.Depth == 2);
+			Assert.Contains(sections, static s => s.Title == "3D Models › Characters › Bunny" && s.Depth == 3);
+		} finally {
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

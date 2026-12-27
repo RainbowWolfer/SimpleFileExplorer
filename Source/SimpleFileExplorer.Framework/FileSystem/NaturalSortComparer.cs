@@ -146,22 +146,29 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 	private readonly Func<FileEntry, long>? effectiveSizeResolver;
 	private readonly Func<FileEntry, long>? numericMetadataResolver;
 	private readonly Func<FileEntry, string?>? textMetadataResolver;
+	private readonly string? branchTreeRootPath;
 
 	public FileEntryComparer(
 		FileSortOptions options,
 		Func<FileEntry, string>? typeDescriptionResolver = null,
 		Func<FileEntry, long>? effectiveSizeResolver = null,
 		Func<FileEntry, long>? numericMetadataResolver = null,
-		Func<FileEntry, string?>? textMetadataResolver = null
+		Func<FileEntry, string?>? textMetadataResolver = null,
+		string? branchTreeRootPath = null
 	) {
 		this.options = options;
 		this.typeDescriptionResolver = typeDescriptionResolver;
 		this.effectiveSizeResolver = effectiveSizeResolver;
 		this.numericMetadataResolver = numericMetadataResolver;
 		this.textMetadataResolver = textMetadataResolver;
+		this.branchTreeRootPath = branchTreeRootPath;
 	}
 
 	public int Compare(FileEntry x, FileEntry y) {
+		if (!string.IsNullOrEmpty(branchTreeRootPath) && options.Column == FileSortColumn.ParentPath) {
+			return BranchPathHelper.CompareBranchTreeOrder(in x, in y, branchTreeRootPath, options.Ascending);
+		}
+
 		if (options.FoldersFirst && x.Kind != y.Kind) {
 			// 无论升序降序，驱动器与文件夹始终排在普通文件之前
 			return ((int)x.Kind).CompareTo((int)y.Kind);

@@ -34,6 +34,7 @@ public enum ExplorerContextBannerKind : byte {
 	None = 0,
 	Archive = 1,
 	RecycleBin = 2,
+	BranchView = 3,
 }
 
 internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
@@ -92,6 +93,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(ThisPcViewVisibility));
 				RaisePropertyChanged(nameof(ViewModeButtonIcon));
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+				RaisePropertyChanged(nameof(IsDetailsBranchTreeIndentEnabled));
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
 			}
 		}
@@ -192,16 +194,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			activeTab.ViewMode = nextMode;
 			activeTab.HorizontalScrollOffset = 0.0;
 			activeTab.VerticalScrollOffset = 0.0;
-			activeTab.HasAdHocViewTweaks = true;
-			TryAutoSaveActiveTabRule();
-			RaiseFolderViewRuleStatusChanged();
+
+			if (activeTab.IsBranchViewActive) {
+				if (nextMode == ExplorerViewMode.Thumbnails) {
+					activeTab.GroupOptions = FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory);
+					if (!activeTab.BranchIncludeFoldersUserOverride) {
+						activeTab.BranchIncludeFolders = false;
+					}
+				} else if (nextMode == ExplorerViewMode.Details) {
+					activeTab.GroupOptions = FileGroupOptions.None;
+					activeTab.SortOptions = new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true);
+					if (!activeTab.BranchIncludeFoldersUserOverride) {
+						activeTab.BranchIncludeFolders = true;
+					}
+				}
+				RecomputeAndPushBranchViewEntries(activeTab, resetScroll: true, preserveSelection: true);
+			} else {
+				activeTab.HasAdHocViewTweaks = true;
+				TryAutoSaveActiveTabRule();
+				RaiseFolderViewRuleStatusChanged();
+			}
 		}
 		if (CurrentViewMode == nextMode) {
+			if (activeTab?.IsBranchViewActive == true) {
+				RaiseBranchViewProperties();
+			}
 			return;
 		}
 
 		CancelInlineRenameRequested?.Invoke();
 		CurrentViewMode = nextMode;
+		RaiseBranchViewProperties();
 		ApplyScrollOffsetsRequested?.Invoke(0.0, 0.0);
 		if (activeTab is not null && activeTab.SelectionModel.FocusedIndex >= 0) {
 			ScrollRowIntoViewRequested?.Invoke(activeTab.SelectionModel.FocusedIndex);
@@ -367,6 +390,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(ContextBannerVisibility));
 				RaisePropertyChanged(nameof(ArchiveBannerActionsVisibility));
 				RaisePropertyChanged(nameof(RecycleBinBannerActionsVisibility));
+				RaisePropertyChanged(nameof(BranchBannerActionsVisibility));
 				RaisePropertyChanged(nameof(ContextBannerIcon));
 				ExtractCurrentArchiveToSiblingCommand.RaiseCanExecuteChanged();
 				ExtractCurrentArchiveToFolderCommand.RaiseCanExecuteChanged();
@@ -386,10 +410,406 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public Visibility RecycleBinBannerActionsVisibility =>
 		ContextBannerKind == ExplorerContextBannerKind.RecycleBin ? Visibility.Visible : Visibility.Collapsed;
 
-	public IconNameEnum ContextBannerIcon =>
-		ContextBannerKind == ExplorerContextBannerKind.RecycleBin
-			? IconNameEnum.BinRecycleFull_Regular
-			: IconNameEnum.FolderZip_Regular;
+	public Visibility BranchBannerActionsVisibility =>
+		ContextBannerKind == ExplorerContextBannerKind.BranchView ? Visibility.Visible : Visibility.Collapsed;
+
+	public IconNameEnum ContextBannerIcon => ContextBannerKind switch {
+		ExplorerContextBannerKind.RecycleBin => IconNameEnum.BinRecycleFull_Regular,
+		ExplorerContextBannerKind.BranchView => IconNameEnum.Branch_Regular,
+		_ => IconNameEnum.FolderZip_Regular,
+	};
+
+	// ==================== Branch View（展开视图）状态与命令 ====================
+
+	public bool IsBranchViewActive {
+		get => GetProperty(() => IsBranchViewActive);
+		private set {
+			if (SetProperty(() => IsBranchViewActive, value)) {
+				RaiseBranchViewProperties();
+			}
+		}
+	}
+
+	public bool IsBranchScanning {
+		get => GetProperty(() => IsBranchScanning);
+		private set {
+			if (SetProperty(() => IsBranchScanning, value)) {
+				RaisePropertyChanged(nameof(BranchStopButtonVisibility));
+			}
+		}
+	}
+
+	public bool CanToggleBranchView =>
+		CurrentLocation.Kind == LocationKind.LocalPath || CurrentLocation.IsArchiveLocation;
+
+	public bool IsDetailsBranchTreeIndentEnabled =>
+		IsBranchViewActive
+		&& CurrentViewMode == ExplorerViewMode.Details
+		&& SortOptions.Column == FileSortColumn.ParentPath
+		&& !GroupOptions.IsGrouped;
+
+	public bool BranchIncludeFolders {
+		get => GetProperty(() => BranchIncludeFolders);
+		private set {
+			if (SetProperty(() => BranchIncludeFolders, value)) {
+				RaisePropertyChanged(nameof(BranchIncludeFoldersLabel));
+				RaisePropertyChanged(nameof(BranchIncludeFoldersIcon));
+			}
+		}
+	}
+
+	public string BranchIncludeFoldersLabel => BranchIncludeFolders ? "含文件夹" : "仅文件";
+
+	public IconNameEnum BranchIncludeFoldersIcon => BranchIncludeFolders ? IconNameEnum.Folder_Regular : IconNameEnum.Document_Regular;
+
+	public int BranchMaxDepth {
+		get => GetProperty(() => BranchMaxDepth);
+		private set {
+			if (SetProperty(() => BranchMaxDepth, value)) {
+				RaisePropertyChanged(nameof(BranchMaxDepthLabel));
+			}
+		}
+	}
+
+	public string BranchMaxDepthLabel => BranchMaxDepth switch {
+		0 => "深度: 全部",
+		1 => "深度: 1层",
+		2 => "深度: 2层",
+		_ => $"深度: {BranchMaxDepth}层",
+	};
+
+	public bool BranchIncludeArchives {
+		get => GetProperty(() => BranchIncludeArchives);
+		private set => SetProperty(() => BranchIncludeArchives, value);
+	}
+
+	public Visibility BranchIncludeArchivesVisibility =>
+		IsBranchViewActive && CurrentLocation.Kind == LocationKind.LocalPath
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility BranchStopButtonVisibility =>
+		IsBranchViewActive && IsBranchScanning ? Visibility.Visible : Visibility.Collapsed;
+
+	public string BranchToggleTooltip =>
+		IsBranchViewActive
+			? "退出展开视图 (Ctrl+B / Alt+4)"
+			: "展开视图：树状列表 / 分组缩略图查看全部子目录 (Ctrl+B / Alt+4)";
+
+	public IDelegateCommand ToggleBranchViewCommand => field ??= new DelegateCommand(
+		() => {
+			if (activeTab is null) {
+				return;
+			}
+			if (activeTab.IsBranchViewActive) {
+				ExitBranchViewInActiveTab(reloadCurrentDirectory: true);
+			} else {
+				_ = EnterBranchViewInActiveTabAsync();
+			}
+		},
+		() => CanToggleBranchView
+	);
+
+	public IDelegateCommand ToggleBranchIncludeFoldersCommand => field ??= new DelegateCommand(() => {
+		if (activeTab is null || !activeTab.IsBranchViewActive) {
+			return;
+		}
+		activeTab.BranchIncludeFoldersUserOverride = true;
+		activeTab.BranchIncludeFolders = !activeTab.BranchIncludeFolders;
+		BranchIncludeFolders = activeTab.BranchIncludeFolders;
+		RecomputeAndPushBranchViewEntries(activeTab, resetScroll: false, preserveSelection: true);
+	});
+
+	public IDelegateCommand CycleBranchMaxDepthCommand => field ??= new DelegateCommand(() => {
+		if (activeTab is null || !activeTab.IsBranchViewActive) {
+			return;
+		}
+		int nextDepth = activeTab.BranchMaxDepth switch {
+			0 => 1,
+			1 => 2,
+			2 => 3,
+			_ => 0,
+		};
+		activeTab.BranchMaxDepth = nextDepth;
+		BranchMaxDepth = nextDepth;
+		_ = RunBranchScanAsync(activeTab);
+	});
+
+	public IDelegateCommand ToggleBranchIncludeArchivesCommand => field ??= new DelegateCommand(() => {
+		if (activeTab is null || !activeTab.IsBranchViewActive || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+			return;
+		}
+		bool next = !activeTab.BranchIncludeArchives;
+		activeTab.BranchIncludeArchives = next;
+		BranchIncludeArchives = next;
+		AppSettingsService.Instance.Model.BranchViewIncludeArchives = next;
+		AppSettingsService.Instance.SaveSettings();
+		_ = RunBranchScanAsync(activeTab);
+	});
+
+	public IDelegateCommand StopBranchScanCommand => field ??= new DelegateCommand(() => {
+		StopActiveBranchScan();
+	});
+
+	public bool StopActiveBranchScan() {
+		if (activeTab is null || !activeTab.IsBranchScanning) {
+			return false;
+		}
+		activeTab.BranchScanWasCancelled = true;
+		activeTab.CancelActiveBranchScan();
+		IsBranchScanning = false;
+		RefreshContextBanner();
+		return true;
+	}
+
+	private void RaiseBranchViewProperties() {
+		RaisePropertyChanged(nameof(CanToggleBranchView));
+		RaisePropertyChanged(nameof(IsDetailsBranchTreeIndentEnabled));
+		RaisePropertyChanged(nameof(BranchIncludeFoldersLabel));
+		RaisePropertyChanged(nameof(BranchIncludeFoldersIcon));
+		RaisePropertyChanged(nameof(BranchMaxDepthLabel));
+		RaisePropertyChanged(nameof(BranchIncludeArchivesVisibility));
+		RaisePropertyChanged(nameof(BranchStopButtonVisibility));
+		RaisePropertyChanged(nameof(BranchToggleTooltip));
+		ToggleBranchViewCommand.RaiseCanExecuteChanged();
+	}
+
+	public async Task EnterBranchViewInActiveTabAsync() {
+		ExplorerTabViewModel? tab = activeTab;
+		if (tab is null || (tab.CurrentLocation.Kind != LocationKind.LocalPath && !tab.CurrentLocation.IsArchiveLocation)) {
+			return;
+		}
+
+		CancelInlineRenameRequested?.Invoke();
+		tab.CancelActiveSearch();
+		tab.IsShowingSearchResults = false;
+		tab.IsRecursiveSearchMode = false;
+
+		tab.PreBranchSortOptions = tab.SortOptions;
+		tab.PreBranchGroupOptions = tab.GroupOptions;
+		tab.IsBranchViewActive = true;
+		tab.BranchRootLocation = tab.CurrentLocation;
+		tab.SearchRootPath = tab.CurrentLocation.AddressText;
+		tab.BranchIncludeFoldersUserOverride = false;
+		tab.BranchMaxDepth = 0;
+		tab.BranchIncludeArchives = tab.CurrentLocation.Kind == LocationKind.LocalPath
+			&& AppSettingsService.Instance.Model.BranchViewIncludeArchives;
+		tab.CollapsedGroupKeys.Clear();
+
+		if (tab.ViewMode == ExplorerViewMode.Thumbnails) {
+			tab.BranchIncludeFolders = false;
+			tab.GroupOptions = FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory);
+			tab.SortOptions = FileSortOptions.Default;
+		} else {
+			tab.BranchIncludeFolders = true;
+			tab.GroupOptions = FileGroupOptions.None;
+			tab.SortOptions = new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true);
+		}
+
+		tab.RefreshTabTitle();
+		tab.BranchRawBuffer.Clear();
+		tab.UnfilteredEntries = [];
+		tab.Entries = [];
+		tab.GroupSections = [];
+		tab.VerticalScrollOffset = 0.0;
+		tab.HorizontalScrollOffset = 0.0;
+		SyncActiveTabStateToWorkspace(tab, syncTree: false);
+		await RunBranchScanAsync(tab);
+	}
+
+	public void ExitBranchViewInActiveTab(bool reloadCurrentDirectory = true) {
+		ExplorerTabViewModel? tab = activeTab;
+		if (tab is null || !tab.IsBranchViewActive) {
+			return;
+		}
+
+		tab.CancelActiveBranchScan();
+		tab.IsBranchViewActive = false;
+		tab.IsBranchScanning = false;
+		tab.BranchScanWasCancelled = false;
+		tab.BranchUsedMftFastPath = false;
+		tab.BranchRawBuffer.Clear();
+		tab.BranchRootLocation = null;
+		tab.SearchRootPath = null;
+		tab.CollapsedGroupKeys.Clear();
+		if (tab.PreBranchSortOptions is FileSortOptions prevSort) {
+			tab.SortOptions = prevSort;
+		} else if (tab.SortOptions.Column == FileSortColumn.ParentPath) {
+			tab.SortOptions = FileSortOptions.Default;
+		}
+		if (tab.PreBranchGroupOptions is FileGroupOptions prevGroup) {
+			tab.GroupOptions = prevGroup;
+		} else if (tab.GroupOptions.GroupBy == FileGroupBy.ParentDirectory) {
+			tab.GroupOptions = FileGroupOptions.None;
+		}
+		tab.PreBranchSortOptions = null;
+		tab.PreBranchGroupOptions = null;
+		tab.RefreshTabTitle();
+
+		if (reloadCurrentDirectory) {
+			_ = RefreshActiveTabAsync();
+		} else {
+			SyncActiveTabStateToWorkspace(tab, syncTree: false);
+		}
+	}
+
+	private async Task RunBranchScanAsync(ExplorerTabViewModel tab) {
+		(long branchVer, CancellationToken token) = tab.BeginNewBranchScope();
+		ExplorerLocation rootLoc = tab.BranchRootLocation ?? tab.CurrentLocation;
+		tab.SearchRootPath = rootLoc.AddressText;
+		tab.BranchRawBuffer.Clear();
+		tab.BranchScannedDirectoryCount = 0;
+		tab.BranchElapsedMilliseconds = 0.0;
+		tab.BranchUsedMftFastPath = false;
+		tab.UnfilteredEntries = [];
+		tab.Entries = [];
+		tab.GroupSections = [];
+		tab.IsErrorState = false;
+		tab.EmptyMessage = "正在扫描子目录...";
+
+		bool isActive = ReferenceEquals(tab, activeTab);
+		if (isActive) {
+			IsBranchScanning = true;
+			CurrentEntries = [];
+			CurrentGroupSections = [];
+			EmptyMessage = tab.EmptyMessage;
+			RaiseEmptyOverlayPropertiesChanged();
+			RefreshContextBanner();
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		BranchViewOptions options = new(
+			MaxDepth: tab.BranchMaxDepth,
+			IncludeHidden: ShowHiddenItems,
+			IncludeProtectedSystem: settings.ShowProtectedSystemFiles,
+			IncludeArchives: tab.BranchIncludeArchives && rootLoc.Kind == LocationKind.LocalPath,
+			BatchFlushIntervalMs: 80,
+			BatchFlushCountThreshold: 256
+		);
+
+		long lastUiPushTick = Environment.TickCount64;
+		BranchViewSummary summary;
+
+		try {
+			summary = await FileBranchViewService.Instance.EnumerateBranchStreamingAsync(
+				rootLoc,
+				options,
+				batch => {
+					System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+					if (uiDispatcher is null) {
+						return;
+					}
+					_ = uiDispatcher.BeginInvoke(() => {
+						if (isDisposed || branchVer != tab.CurrentBranchVersion || !tab.IsBranchViewActive) {
+							return;
+						}
+						tab.BranchRawBuffer.AddRange(batch.NewEntries);
+						tab.BranchScannedDirectoryCount = batch.ScannedDirectoryCount;
+						tab.BranchElapsedMilliseconds = batch.ElapsedMilliseconds;
+						long now = Environment.TickCount64;
+						if (now - lastUiPushTick >= 180 || tab.Entries.Length == 0) {
+							lastUiPushTick = now;
+							RecomputeAndPushBranchViewEntries(tab, resetScroll: false, preserveSelection: true);
+							if (ReferenceEquals(tab, activeTab)) {
+								RefreshContextBanner();
+							}
+						}
+					});
+				},
+				token
+			);
+		} catch (OperationCanceledException) {
+			summary = new BranchViewSummary {
+				WasCancelled = true,
+				UsedMftFastPath = false,
+				TotalEntries = tab.BranchRawBuffer.Count,
+				ScannedDirectoryCount = tab.BranchScannedDirectoryCount,
+				ElapsedMilliseconds = tab.BranchElapsedMilliseconds,
+			};
+		}
+
+		if (isDisposed || branchVer != tab.CurrentBranchVersion || !tab.IsBranchViewActive) {
+			return;
+		}
+
+		tab.IsBranchScanning = false;
+		tab.BranchScanWasCancelled = summary.WasCancelled;
+		tab.BranchUsedMftFastPath = summary.UsedMftFastPath;
+		tab.BranchScannedDirectoryCount = summary.ScannedDirectoryCount;
+		tab.BranchElapsedMilliseconds = summary.ElapsedMilliseconds;
+		tab.HasLoadedOnce = true;
+
+		RecomputeAndPushBranchViewEntries(tab, resetScroll: false, preserveSelection: true);
+
+		if (ReferenceEquals(tab, activeTab)) {
+			IsBranchScanning = false;
+			RefreshContextBanner();
+		}
+	}
+
+	private void RecomputeAndPushBranchViewEntries(ExplorerTabViewModel tab, bool resetScroll, bool preserveSelection) {
+		HashSet<string>? prevSelected = preserveSelection && tab.Entries.Length > 0
+			? tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out _)
+			: null;
+		string? focusToKeep = preserveSelection && prevSelected is not null ? tab.GetFocusedItemPath() : null;
+
+		FileEntry[] visible = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
+		tab.UnfilteredEntries = tab.BranchRawBuffer.Count > 0 ? tab.BranchRawBuffer.ToArray() : [];
+
+		if (!tab.GroupOptions.IsGrouped && visible.Length > 1) {
+			string? treeRoot = tab.SortOptions.Column == FileSortColumn.ParentPath ? tab.SearchRootPath : null;
+			Array.Sort(visible, CreateEntryComparer(tab.SortOptions, treeRoot));
+		}
+
+		ApplyGroupingToTabEntries(tab, visible);
+
+		if (visible.Length == 0) {
+			if (tab.IsBranchScanning) {
+				tab.EmptyMessage = "正在扫描子目录...";
+			} else if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
+				tab.EmptyMessage = $"展开视图中没有匹配“{tab.FilterOrSearchQuery}”的项目";
+			} else if (hiddenNoiseCount > 0) {
+				tab.EmptyMessage = $"已隐藏 {hiddenNoiseCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）";
+			} else {
+				tab.EmptyMessage = "当前范围内没有可显示的项目";
+			}
+		} else {
+			tab.EmptyMessage = string.Empty;
+		}
+
+		if (prevSelected is not null && prevSelected.Count > 0) {
+			tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, focusToKeep);
+		} else {
+			tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
+		}
+
+		int dirCount = 0;
+		int fileCount = 0;
+		long fileBytes = 0L;
+		for (int i = 0; i < tab.Entries.Length; i++) {
+			if (tab.Entries[i].IsDirectoryLike) {
+				dirCount++;
+			} else {
+				fileCount++;
+				if (tab.Entries[i].SizeBytes > 0) {
+					fileBytes += tab.Entries[i].SizeBytes;
+				}
+			}
+		}
+		tab.StatusSummaryText = tab.BranchIncludeFolders
+			? $"{tab.Entries.Length:N0} 个项目（{dirCount:N0} 个文件夹，{fileCount:N0} 个文件 · {FileFormatHelper.FormatSize(fileBytes)}）"
+			: $"{fileCount:N0} 个文件（共 {FileFormatHelper.FormatSize(fileBytes)}）";
+		tab.StatusMetricsText = $"{tab.BranchElapsedMilliseconds:F0} ms";
+
+		if (resetScroll) {
+			tab.VerticalScrollOffset = 0.0;
+			tab.HorizontalScrollOffset = 0.0;
+		}
+
+		if (ReferenceEquals(tab, activeTab)) {
+			SyncActiveTabStateToWorkspace(tab, syncTree: false);
+		}
+	}
 
 	public string ContextBannerBadgeText {
 		get => GetProperty(() => ContextBannerBadgeText) ?? string.Empty;
@@ -486,6 +906,26 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private int recycleBannerQuerySequence;
 
 	public void RefreshContextBanner() {
+		ExplorerTabViewModel? tab = activeTab;
+		if (tab is not null && tab.IsBranchViewActive) {
+			ContextBannerKind = ExplorerContextBannerKind.BranchView;
+			CanExtractCurrentArchive = false;
+			CanActOnRecycleBinBanner = false;
+			HasContextBannerEncryptedHint = false;
+			ContextBannerBadgeText = "展开视图";
+			ContextBannerTitleText = tab.CurrentLocation.DisplayName;
+			if (tab.IsBranchScanning) {
+				ContextBannerMetaText = $"正在扫描 · 已发现 {tab.BranchRawBuffer.Count:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录（Esc 停止）";
+			} else if (tab.BranchScanWasCancelled) {
+				ContextBannerMetaText = $"已中止 · 共 {tab.BranchRawBuffer.Count:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录";
+			} else {
+				string mftTag = tab.BranchUsedMftFastPath ? " (MFT)" : string.Empty;
+				ContextBannerMetaText = $"共 {tab.BranchRawBuffer.Count:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录 · {tab.BranchElapsedMilliseconds:F0} ms{mftTag}";
+			}
+			ContextBannerTooltip = $"当前处于展开视图（Branch View）：{tab.CurrentLocation.AddressText}";
+			return;
+		}
+
 		ExplorerLocation loc = CurrentLocation;
 		if (loc.IsArchiveLocation) {
 			ContextBannerKind = ExplorerContextBannerKind.Archive;
@@ -878,7 +1318,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public FileSortOptions SortOptions {
 		get => GetProperty(() => SortOptions);
-		private set => SetProperty(() => SortOptions, value);
+		private set {
+			if (SetProperty(() => SortOptions, value)) {
+				RaisePropertyChanged(nameof(IsDetailsBranchTreeIndentEnabled));
+			}
+		}
 	}
 
 	public string EmptyMessage {
@@ -1819,6 +2263,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		tab.IsShowingSearchResults = false;
 		tab.IsRecursiveSearchMode = false;
+		if (tab.IsBranchViewActive) {
+			tab.IsBranchViewActive = false;
+			tab.IsBranchScanning = false;
+			tab.BranchRawBuffer.Clear();
+			tab.BranchRootLocation = null;
+			if (tab.PreBranchSortOptions is FileSortOptions prevSort) {
+				tab.SortOptions = prevSort;
+			}
+			if (tab.PreBranchGroupOptions is FileGroupOptions prevGroup) {
+				tab.GroupOptions = prevGroup;
+			}
+			tab.PreBranchSortOptions = null;
+			tab.PreBranchGroupOptions = null;
+		}
 		if (isLocationChanging) {
 			tab.FilterOrSearchQuery = string.Empty;
 			tab.FilterOrSearchStatusBadge = string.Empty;
@@ -2289,7 +2747,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaiseFolderViewRuleStatusChanged();
 		SaveTabsAndColumnsToSession();
 
-		FileEntryComparer comparer = CreateEntryComparer(nextSort);
+		string? branchTreeRoot = activeTab.IsBranchViewActive
+			&& !activeTab.GroupOptions.IsGrouped
+			&& nextSort.Column == FileSortColumn.ParentPath
+			? activeTab.SearchRootPath
+			: null;
+		FileEntryComparer comparer = CreateEntryComparer(nextSort, branchTreeRoot);
 		if (activeTab.UnfilteredEntries.Length > 1 && !ReferenceEquals(activeTab.UnfilteredEntries, activeTab.Entries)) {
 			Array.Sort(activeTab.UnfilteredEntries, comparer);
 		}
@@ -2391,11 +2854,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		DetailsColumnMode colMode = tab.IsShowingSearchResults
 			? DetailsColumnMode.SearchResults
-			: (tab.CurrentLocation.Kind switch {
-				LocationKind.ThisPc => DetailsColumnMode.ThisPc,
-				LocationKind.RecycleBin => DetailsColumnMode.RecycleBin,
-				_ => DetailsColumnMode.NormalDirectory,
-			});
+			: tab.IsBranchViewActive
+				? DetailsColumnMode.BranchView
+				: (tab.CurrentLocation.Kind switch {
+					LocationKind.ThisPc => DetailsColumnMode.ThisPc,
+					LocationKind.RecycleBin => DetailsColumnMode.RecycleBin,
+					_ => DetailsColumnMode.NormalDirectory,
+				});
 
 		suppressColumnMutationTracking = true;
 		ColumnLayout.ApplySnapshots(
@@ -2415,6 +2880,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		IsRecursiveSearchMode = tab.IsRecursiveSearchMode;
 		IsShowingSearchResults = tab.IsShowingSearchResults;
 		IsSearchRunning = tab.IsSearchRunning;
+		IsBranchViewActive = tab.IsBranchViewActive;
+		IsBranchScanning = tab.IsBranchScanning;
+		BranchIncludeFolders = tab.BranchIncludeFolders;
+		BranchMaxDepth = tab.BranchMaxDepth;
+		BranchIncludeArchives = tab.BranchIncludeArchives;
 		CurrentSearchRootPath = tab.SearchRootPath;
 		FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 
@@ -2427,13 +2897,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		StatusSummaryText = tab.StatusSummaryText;
 		StatusMetricsText = tab.StatusMetricsText;
 		RaiseFolderViewRuleStatusChanged();
+		RaiseBranchViewProperties();
 
 		UpdateNavigationCommandStates();
 		UpdateSelectionSummary();
 		RefreshContextBanner();
 		RaiseEmptyOverlayPropertiesChanged();
 		ApplyScrollOffsetsRequested?.Invoke(tab.HorizontalScrollOffset, tab.VerticalScrollOffset);
-		if (tab.IsShowingSearchResults) {
+		if (tab.IsShowingSearchResults || tab.IsBranchViewActive) {
 			directoryWatcher.StopWatching();
 		} else {
 			directoryWatcher.WatchLocation(tab.CurrentLocation);
@@ -2680,7 +3151,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return entry.SizeBytes;
 	}
 
-	private static FileEntryComparer CreateEntryComparer(FileSortOptions sortOptions) {
+	private static FileEntryComparer CreateEntryComparer(FileSortOptions sortOptions, string? branchTreeRootPath = null) {
 		Func<FileEntry, long>? numericMeta = sortOptions.Column switch {
 			FileSortColumn.ImageDimensions => static e => FileExtendedMetadataService.Instance.QueryMetadata(
 				in e,
@@ -2723,7 +3194,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			static e => FileIconService.Instance.GetTypeDescription(in e),
 			ResolveEffectiveEntrySize,
 			numericMeta,
-			textMeta
+			textMeta,
+			branchTreeRootPath
 		);
 	}
 
@@ -4427,6 +4899,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileQueryMatcher matcher = new(query);
 		FileEntry[] filtered = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
+		if (tab.IsBranchViewActive && !tab.GroupOptions.IsGrouped && tab.SortOptions.Column == FileSortColumn.ParentPath && filtered.Length > 1) {
+			Array.Sort(filtered, CreateEntryComparer(tab.SortOptions, tab.SearchRootPath));
+		}
 		ApplyGroupingToTabEntries(tab, filtered);
 		if (matcher.IsEmpty) {
 			tab.EmptyMessage = (filtered.Length == 0 && hiddenNoiseCount > 0)
@@ -4740,7 +5215,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private FileEntry[] ComputeLocalVisibleEntries(ExplorerTabViewModel tab, out int hiddenBuildNoiseCount) {
 		hiddenBuildNoiseCount = 0;
-		FileEntry[] baseEntries = tab.UnfilteredEntries;
+		FileEntry[] baseEntries = tab.IsBranchViewActive
+			? tab.BranchRawBuffer.ToArray()
+			: tab.UnfilteredEntries;
+		if (tab.IsBranchViewActive && !tab.BranchIncludeFolders && baseEntries.Length > 0) {
+			List<FileEntry> filesOnly = new(baseEntries.Length);
+			for (int i = 0; i < baseEntries.Length; i++) {
+				if (!baseEntries[i].IsDirectoryLike) {
+					filesOnly.Add(baseEntries[i]);
+				}
+			}
+			baseEntries = filesOnly.ToArray();
+		}
 		if (IsDevCleanModeEnabled && tab.CurrentLocation.Kind == LocationKind.LocalPath && baseEntries.Length > 0) {
 			List<FileEntry> clean = new(baseEntries.Length);
 			for (int i = 0; i < baseEntries.Length; i++) {
@@ -5274,6 +5760,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (activeTab is null) {
 			return Task.CompletedTask;
 		}
+		if (activeTab.IsBranchViewActive) {
+			return RunBranchScanAsync(activeTab);
+		}
 		CaptureOutgoingScrollOffsets();
 		CaptureTabSelectionForInPlaceRefresh(activeTab, out string? focusedPath, out List<string>? selectedPaths);
 		double prevVertical = activeTab.VerticalScrollOffset;
@@ -5524,10 +6013,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileEntry[] copy = new FileEntry[entries.Length];
 		Array.Copy(entries, copy, entries.Length);
+		string? branchTreeRoot = tab.IsBranchViewActive
+			&& tab.SortOptions.Column == FileSortColumn.ParentPath
+			? tab.SearchRootPath
+			: null;
 		FileEntryGroupSection[] sections = FileGroupingEngine.SortAndGroupInPlace(
 			copy,
 			tab.GroupOptions,
-			CreateEntryComparer(tab.SortOptions),
+			CreateEntryComparer(tab.SortOptions, branchTreeRoot),
 			tab.CollapsedGroupKeys,
 			DateTime.Now,
 			static e => FileIconService.Instance.GetTypeDescription(in e),
@@ -5652,7 +6145,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileEntry[] copy = new FileEntry[current.Length];
 		Array.Copy(current, copy, current.Length);
 		if (!activeTab.GroupOptions.IsGrouped && copy.Length > 1) {
-			Array.Sort(copy, CreateEntryComparer(activeTab.SortOptions));
+			string? treeRoot = activeTab.IsBranchViewActive && activeTab.SortOptions.Column == FileSortColumn.ParentPath
+				? activeTab.SearchRootPath
+				: null;
+			Array.Sort(copy, CreateEntryComparer(activeTab.SortOptions, treeRoot));
 		}
 
 		ApplyGroupingToTabEntries(activeTab, copy);
