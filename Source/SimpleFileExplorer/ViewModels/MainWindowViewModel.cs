@@ -56,6 +56,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx QuickToolEditDialog => GetService<IDialogServiceEx>(nameof(QuickToolEditDialog));
 
+	public IDialogServiceEx StorageAnalysisDialog => GetService<IDialogServiceEx>(nameof(StorageAnalysisDialog));
+
 	public FolderTreeController TreeController { get; } = new();
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
@@ -4285,6 +4287,59 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public IDelegateCommand ShowAboutCommand => field ??= new DelegateCommand(ShowAbout);
+
+	public IDelegateCommand OpenStorageAnalysisCommand => field ??= new DelegateCommand(
+		() => ShowStorageAnalysis(null, StorageAnalysisInitialTab.SpaceBreakdown)
+	);
+
+	public void ShowStorageAnalysis(
+		string? explicitDirectoryPath,
+		StorageAnalysisInitialTab initialTab = StorageAnalysisInitialTab.SpaceBreakdown
+	) {
+		string? targetDir = explicitDirectoryPath;
+		if (string.IsNullOrWhiteSpace(targetDir)) {
+			targetDir = CurrentLocalDirectoryPath;
+		}
+		if (string.IsNullOrWhiteSpace(targetDir) && activeTab is not null) {
+			List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+			if (selected.Count > 0 && selected[0].IsDirectoryLike && !string.IsNullOrWhiteSpace(selected[0].FullPath)) {
+				targetDir = selected[0].FullPath;
+			}
+		}
+
+		if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir)) {
+			StatusMetricsText = "请先进入或选择一个本地磁盘/文件夹后再打开空间分析器";
+			return;
+		}
+
+		StorageAnalysisDialogParameter param = new(
+			InitialDirectory: targetDir,
+			InitialTab: initialTab,
+			RevealPathInMainWindowCallback: RevealLocalFileOrFolderInNewOrActiveTab
+		);
+
+		_ = StorageAnalysisDialog.ShowDialog(this, param);
+		if (param.AnyFilesDeleted && activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath) {
+			RefreshCommand.Execute(null);
+		}
+	}
+
+	private void RevealLocalFileOrFolderInNewOrActiveTab(string targetFullPath) {
+		if (string.IsNullOrWhiteSpace(targetFullPath)) {
+			return;
+		}
+
+		string norm = ExplorerLocation.NormalizeLocalPath(targetFullPath);
+		if (Directory.Exists(norm)) {
+			_ = OpenNewTab(ExplorerLocation.FromLocalPath(norm), activate: true);
+			return;
+		}
+
+		string? parent = Path.GetDirectoryName(norm);
+		if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent)) {
+			_ = OpenNewTab(ExplorerLocation.FromLocalPath(parent), activate: true, selectChildFullPath: norm);
+		}
+	}
 
 	private void ShowAbout() {
 		_ = AboutDialog.ShowDialog(this);

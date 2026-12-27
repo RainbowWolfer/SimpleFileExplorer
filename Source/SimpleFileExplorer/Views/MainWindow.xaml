@@ -67,6 +67,7 @@
 		<f:DialogService x:Name="BatchRenameDialog" ContentType="{x:Type dialogs:BatchRenameDialog}"/>
 		<f:DialogService x:Name="TextPromptDialog" ContentType="{x:Type dialogs:TextPromptDialog}"/>
 		<f:DialogService x:Name="QuickToolEditDialog" ContentType="{x:Type dialogs:QuickToolEditDialog}"/>
+		<f:DialogService x:Name="StorageAnalysisDialog" ContentType="{x:Type dialogs:StorageAnalysisDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
 		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
@@ -350,6 +351,13 @@
 									</Style>
 								</Button.Style>
 								<icons:IconView FontSize="16" Icon="PanelRight_Regular"/>
+							</Button>
+							<Button
+								Margin="2,0,0,0"
+								Command="{Binding OpenStorageAnalysisCommand}"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="空间占用下钻与极速重复文件查杀 (Ctrl+Shift+D)">
+								<icons:IconView FontSize="16" Icon="DataPie_Regular"/>
 							</Button>
 							<Button
 								Margin="2,0,0,0"

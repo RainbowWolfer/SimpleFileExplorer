@@ -403,6 +403,10 @@ public partial class MainWindow : WindowBase {
 					_ = viewModel.CalculateAllFileHashesInActiveTabAsync();
 					e.Handled = true;
 					return;
+				case Key.D:
+					viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown);
+					e.Handled = true;
+					return;
 			}
 		}
 

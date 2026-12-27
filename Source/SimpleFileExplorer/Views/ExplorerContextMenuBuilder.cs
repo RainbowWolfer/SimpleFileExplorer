@@ -179,6 +179,18 @@ internal static class ExplorerContextMenuBuilder {
 					pinned ? IconNameEnum.StarOff_Regular : IconNameEnum.Star_Regular,
 					() => vm.ToggleQuickAccessPin(primary.FullPath, isVirtualQuickAccess ? primary.Name : null)
 				));
+				_ = menu.Items.Add(CreateActionItem(
+					"空间占用下钻分析...",
+					"Ctrl+Shift+D",
+					IconNameEnum.DataPie_Regular,
+					() => vm.ShowStorageAnalysis(primary.FullPath, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
+				));
+				_ = menu.Items.Add(CreateActionItem(
+					"查找重复文件...",
+					null,
+					IconNameEnum.CopySelect_Regular,
+					() => vm.ShowStorageAnalysis(primary.FullPath, Views.Dialogs.StorageAnalysisInitialTab.DuplicateFinder)
+				));
 			}
 		}
 
@@ -362,6 +374,20 @@ internal static class ExplorerContextMenuBuilder {
 				"Shift+F5",
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateAllFolderSizesInActiveTabAsync()
+			));
+		}
+		if (isLocalDir && localDir is not null) {
+			_ = menu.Items.Add(CreateActionItem(
+				"空间占用下钻分析...",
+				"Ctrl+Shift+D",
+				IconNameEnum.DataPie_Regular,
+				() => vm.ShowStorageAnalysis(localDir, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"查找此目录重复文件...",
+				null,
+				IconNameEnum.CopySelect_Regular,
+				() => vm.ShowStorageAnalysis(localDir, Views.Dialogs.StorageAnalysisInitialTab.DuplicateFinder)
 			));
 		}
 
@@ -630,6 +656,18 @@ internal static class ExplorerContextMenuBuilder {
 				null,
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateSelectedOrSpecificFoldersAsync([nodePath])
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"空间占用下钻分析...",
+				null,
+				IconNameEnum.DataPie_Regular,
+				() => vm.ShowStorageAnalysis(nodePath, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"查找重复文件...",
+				null,
+				IconNameEnum.CopySelect_Regular,
+				() => vm.ShowStorageAnalysis(nodePath, Views.Dialogs.StorageAnalysisInitialTab.DuplicateFinder)
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"查看文件占用...",

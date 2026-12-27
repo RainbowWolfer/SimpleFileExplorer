@@ -425,6 +425,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			new ShortcutItemViewModel("Ctrl+F", "激活递归子目录搜索（已索引 NTFS 卷自动启用全盘毫秒 MFT 秒搜）"),
 			new ShortcutItemViewModel("Shift+F5", "按需计算当前目录全部文件夹大小"),
 			new ShortcutItemViewModel("Ctrl+Shift+H", "按需计算当前目录文件 XXH3 / SHA-256 哈希值并开启哈希列"),
+			new ShortcutItemViewModel("Ctrl+Shift+D", "打开当前目录空间占用下钻与三级漏斗极速重复文件查杀器"),
 			new ShortcutItemViewModel("Ctrl+Shift+B", "一键开关“开发者清爽模式”（隐藏 bin / obj / .git / node_modules 等构建噪音）"),
 			new ShortcutItemViewModel("Ctrl+,", "打开配置中心"),
 		]),
