@@ -42,6 +42,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		new PropertyMetadata(Array.Empty<FileEntry>(), OnEntriesChanged)
 	);
 
+	public static readonly DependencyProperty HighlightQueryProperty = DependencyProperty.Register(
+		nameof(HighlightQuery),
+		typeof(string),
+		typeof(ExplorerThumbnailsView),
+		new PropertyMetadata(string.Empty, OnHighlightQueryChanged)
+	);
+
 	public static readonly DependencyProperty SelectionModelProperty = DependencyProperty.Register(
 		nameof(SelectionModel),
 		typeof(FileSelectionModel),
@@ -135,9 +142,17 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private Point marqueeCurrentScreen;
 	private DispatcherTimer? autoScrollTimer;
 
-	private readonly StringBuilder typeAheadBuffer = new();
-	private long lastTypeAheadTick;
+	private readonly TypeAheadFindController typeAhead = new();
+	private readonly List<TextHighlightSpan> highlightSpanBuffer = [];
+	private FileQueryMatcher highlightMatcher = FileQueryMatcher.Empty;
 	private double pinchCardSizeAccumulator;
+
+	public event Action<string, bool>? TypeAheadStateChanged;
+
+	public string HighlightQuery {
+		get => (string)GetValue(HighlightQueryProperty);
+		set => SetValue(HighlightQueryProperty, value);
+	}
 
 	private ExplorerPalette cachedPalette;
 	private ThumbPaletteBrushes? paletteBrushes;
@@ -231,6 +246,21 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
+		InputMethod.SetIsInputMethodEnabled(this, false);
+		typeAhead.StateChanged += OnTypeAheadStateChanged;
+	}
+
+	private void OnTypeAheadStateChanged() {
+		TypeAheadStateChanged?.Invoke(typeAhead.Query, typeAhead.HasMatch);
+		InvalidateVisual();
+	}
+
+	private static void OnHighlightQueryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is ExplorerThumbnailsView view) {
+			string raw = e.NewValue as string ?? string.Empty;
+			view.highlightMatcher = string.IsNullOrWhiteSpace(raw) ? FileQueryMatcher.Empty : new FileQueryMatcher(raw);
+			view.InvalidateVisual();
+		}
 	}
 
 	private void OnLoaded(object sender, RoutedEventArgs e) {
@@ -256,6 +286,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnSimpleRepaintNeeded;
 		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
 		StopAutoScrollTimer();
+		typeAhead.Clear();
+		typeAhead.Dispose();
 	}
 
 	private void OnThemeChanged() {
@@ -308,6 +340,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private static void OnEntriesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerThumbnailsView view) {
+			view.typeAhead.Clear();
 			view.hoverIndex = -1;
 			view.hoverGroupIndex = -1;
 			view.InvalidateGroupMetricsCache();
@@ -1012,7 +1045,36 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				dc.DrawRoundedRectangle(bgPill, null, pill, 3.0, 3.0);
 			}
 
-			dc.DrawText(nameFt, new Point(cardRect.X + 4.0, labelTop));
+			Point nameOrigin = new(cardRect.X + 4.0, labelTop);
+			if (typeAhead.IsActive && typeAhead.HasMatch && typeAhead.MatchedIndex == index) {
+				TextHighlightRenderer.DrawFormattedTextWithHighlight(
+					dc,
+					nameFt,
+					nameOrigin,
+					entry.Name.Length,
+					typeAhead.MatchedSpan,
+					brushes.HighlightStrongBg,
+					brushes.HighlightStrongText
+				);
+			} else if (!highlightMatcher.IsEmpty) {
+				highlightMatcher.CollectHighlightSpans(entry.Name.AsSpan(), highlightSpanBuffer);
+				if (highlightSpanBuffer.Count > 0) {
+					bool isSelectedCard = SelectionModel?.IsSelected(index) ?? false;
+					TextHighlightRenderer.DrawFormattedTextWithHighlights(
+						dc,
+						nameFt,
+						nameOrigin,
+						entry.Name.Length,
+						highlightSpanBuffer,
+						isSelectedCard ? brushes.HighlightStrongBg : brushes.HighlightSoftBg,
+						isSelectedCard ? brushes.HighlightStrongText : brushes.HighlightSoftText
+					);
+				} else {
+					dc.DrawText(nameFt, nameOrigin);
+				}
+			} else {
+				dc.DrawText(nameFt, nameOrigin);
+			}
 		}
 
 		if (dimmed) {
@@ -1252,6 +1314,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		typeAhead.Clear();
 		_ = Focus();
 		Point pos = e.GetPosition(this);
 		pendingDeferredSingleSelectIndex = -1;
@@ -1733,12 +1796,30 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (e.Key == Key.Escape) {
+			if (typeAhead.IsActive) {
+				typeAhead.Clear();
+				e.Handled = true;
+				return;
+			}
 			sel.ClearSelection(keepFocus: true);
 			e.Handled = true;
 			return;
 		}
 
 		if (e.Key == Key.Back && mods == ModifierKeys.None) {
+			if (typeAhead.IsActive) {
+				TypeAheadMatchResult backRes = typeAhead.HandleBackspace(
+					items.Length,
+					sel.FocusedIndex,
+					idx => items[idx].Name
+				);
+				if (backRes.HasMatch && backRes.MatchedIndex >= 0) {
+					sel.SelectSingle(backRes.MatchedIndex);
+					ScrollRowIntoView(backRes.MatchedIndex);
+				}
+				e.Handled = true;
+				return;
+			}
 			NavigateUpRequested?.Invoke();
 			e.Handled = true;
 			return;
@@ -1823,6 +1904,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (target >= 0) {
+			typeAhead.Clear();
 			if (shift) {
 				sel.SelectRangeTo(target, keepExisting: ctrl);
 			} else if (ctrl) {
@@ -1835,12 +1917,14 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) {
+		base.OnLostKeyboardFocus(e);
+		typeAhead.Clear();
+	}
+
 	protected override void OnTextInput(TextCompositionEventArgs e) {
 		base.OnTextInput(e);
 		if (string.IsNullOrEmpty(e.Text) || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) {
-			return;
-		}
-		if (char.IsControl(e.Text[0])) {
 			return;
 		}
 
@@ -1850,27 +1934,21 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		long nowTick = Environment.TickCount64;
-		if (nowTick - lastTypeAheadTick > 650) {
-			_ = typeAheadBuffer.Clear();
+		TypeAheadMatchResult res = typeAhead.HandleTextInput(
+			e.Text,
+			items.Length,
+			sel.FocusedIndex,
+			idx => items[idx].Name
+		);
+		if (!res.WasHandled) {
+			return;
 		}
-		lastTypeAheadTick = nowTick;
-		_ = typeAheadBuffer.Append(e.Text);
-		string prefix = typeAheadBuffer.ToString();
 
-		int startSearch = prefix.Length == 1 && sel.FocusedIndex >= 0
-			? (sel.FocusedIndex + 1) % items.Length
-			: Math.Max(0, sel.FocusedIndex);
-
-		for (int offset = 0; offset < items.Length; offset++) {
-			int idx = (startSearch + offset) % items.Length;
-			if (items[idx].Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
-				sel.SelectSingle(idx);
-				ScrollRowIntoView(idx);
-				e.Handled = true;
-				return;
-			}
+		if (res.HasMatch && res.MatchedIndex >= 0) {
+			sel.SelectSingle(res.MatchedIndex);
+			ScrollRowIntoView(res.MatchedIndex);
 		}
+		e.Handled = true;
 	}
 
 	private int FindFirstVisibleCardIndex(in GridMetrics gm) {
@@ -2103,6 +2181,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush GitAdded { get; }
 		public SolidColorBrush GitUntracked { get; }
 		public SolidColorBrush GitDeleted { get; }
+		public SolidColorBrush HighlightStrongBg { get; }
+		public SolidColorBrush HighlightStrongText { get; }
+		public SolidColorBrush HighlightSoftBg { get; }
+		public SolidColorBrush HighlightSoftText { get; }
 
 		private readonly SolidColorBrush folderTint;
 		private readonly SolidColorBrush driveTint;
@@ -2146,6 +2228,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			GitAdded = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61));
 			GitUntracked = CreateFrozen(isDark ? Color.FromRgb(96, 165, 250) : Color.FromRgb(37, 99, 235));
 			GitDeleted = CreateFrozen(isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38));
+			HighlightStrongBg = CreateFrozen(isDark ? Color.FromRgb(234, 179, 8) : Color.FromRgb(253, 224, 71));
+			HighlightStrongText = CreateFrozen(Color.FromRgb(17, 24, 39));
+			HighlightSoftBg = CreateFrozen(isDark ? Color.FromRgb(90, 70, 20) : Color.FromRgb(254, 240, 138));
+			HighlightSoftText = CreateFrozen(isDark ? Color.FromRgb(254, 240, 138) : Color.FromRgb(113, 63, 18));
 
 			folderTint = CreateFrozen(p.FolderIcon);
 			driveTint = CreateFrozen(p.Accent);

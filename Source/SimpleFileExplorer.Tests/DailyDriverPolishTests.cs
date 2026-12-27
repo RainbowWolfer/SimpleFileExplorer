@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using RW.Icons;
+using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Converters;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -419,5 +420,80 @@ public sealed class DailyDriverPolishTests {
 			} catch {
 			}
 		}
+	}
+
+	[Fact]
+	public void FileQueryMatcher_CollectHighlightSpans_HandlesAndOrWildcardAndMerging() {
+		List<TextHighlightSpan> spans = [];
+
+		FileQueryMatcher andMatcher = new("main view");
+		andMatcher.CollectHighlightSpans("MainWindowView.cs".AsSpan(), spans);
+		Assert.Equal([new TextHighlightSpan(0, 4), new TextHighlightSpan(10, 4)], spans);
+
+		FileQueryMatcher orMatcher = new("foo;bar");
+		orMatcher.CollectHighlightSpans("foobar_foo.txt".AsSpan(), spans);
+		Assert.Equal([new TextHighlightSpan(0, 6), new TextHighlightSpan(7, 3)], spans);
+
+		FileQueryMatcher wildMatcher = new("*.cs;test_*.md");
+		wildMatcher.CollectHighlightSpans("test_notes.md".AsSpan(), spans);
+		Assert.Equal([new TextHighlightSpan(0, 5), new TextHighlightSpan(10, 3)], spans);
+
+		FileQueryMatcher overlapMatcher = new("ab bc");
+		overlapMatcher.CollectHighlightSpans("abcd".AsSpan(), spans);
+		Assert.Equal([new TextHighlightSpan(0, 3)], spans);
+	}
+
+	[Fact]
+	public void TypeAheadFindController_SupportsPrefixContainsCycleBackspaceAndClear() {
+		string[] items = ["Isal", "KaylaFox", "Kuro", "Noctibus", "Wolfer (Z:)"];
+		using TypeAheadFindController ctrl = new(enableTimer: false);
+
+		// 前缀匹配
+		TypeAheadMatchResult r1 = ctrl.HandleTextInput("k", items.Length, 0, i => items[i]);
+		Assert.True(r1.WasHandled);
+		Assert.True(r1.HasMatch);
+		Assert.Equal(1, r1.MatchedIndex);
+		Assert.Equal(new TextHighlightSpan(0, 1), r1.MatchedSpan);
+
+		// 连按同一首字母循环下一项
+		TypeAheadMatchResult rCycle = ctrl.HandleTextInput("k", items.Length, r1.MatchedIndex, i => items[i]);
+		Assert.True(rCycle.HasMatch);
+		Assert.Equal(2, rCycle.MatchedIndex);
+		Assert.Equal(new TextHighlightSpan(0, 1), rCycle.MatchedSpan);
+
+		// 清除后输入 "ka" -> 命中 KaylaFox (0, 2)
+		ctrl.Clear();
+		_ = ctrl.HandleTextInput("k", items.Length, 0, i => items[i]);
+		TypeAheadMatchResult rKa = ctrl.HandleTextInput("a", items.Length, 1, i => items[i]);
+		Assert.True(rKa.HasMatch);
+		Assert.Equal(1, rKa.MatchedIndex);
+		Assert.Equal(new TextHighlightSpan(0, 2), rKa.MatchedSpan);
+
+		// 退格删一字 -> "k" 仍停留 KaylaFox (0, 1)
+		TypeAheadMatchResult rBack = ctrl.HandleBackspace(items.Length, 1, i => items[i]);
+		Assert.True(rBack.WasHandled);
+		Assert.False(rBack.Cleared);
+		Assert.True(rBack.HasMatch);
+		Assert.Equal(1, rBack.MatchedIndex);
+		Assert.Equal("k", ctrl.Query);
+		Assert.Equal(new TextHighlightSpan(0, 1), rBack.MatchedSpan);
+
+		// 再退格 -> 清空并通知退出
+		TypeAheadMatchResult rClear = ctrl.HandleBackspace(items.Length, 1, i => items[i]);
+		Assert.True(rClear.WasHandled);
+		Assert.True(rClear.Cleared);
+		Assert.False(ctrl.IsActive);
+
+		// 包含匹配回退："fox" -> KaylaFox (5, 3)
+		TypeAheadMatchResult rContains = ctrl.HandleTextInput("fox", items.Length, 0, i => items[i]);
+		Assert.True(rContains.HasMatch);
+		Assert.Equal(1, rContains.MatchedIndex);
+		Assert.Equal(new TextHighlightSpan(5, 3), rContains.MatchedSpan);
+
+		// 无匹配保持活跃并标记 HasMatch = false
+		TypeAheadMatchResult rNone = ctrl.HandleTextInput("zzz", items.Length, 1, i => items[i]);
+		Assert.True(rNone.WasHandled);
+		Assert.False(rNone.HasMatch);
+		Assert.True(ctrl.IsActive);
 	}
 }

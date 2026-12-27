@@ -50,6 +50,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		new PropertyMetadata(Array.Empty<FileEntry>(), OnEntriesChanged)
 	);
 
+	public static readonly DependencyProperty HighlightQueryProperty = DependencyProperty.Register(
+		nameof(HighlightQuery),
+		typeof(string),
+		typeof(ExplorerDetailsView),
+		new PropertyMetadata(string.Empty, OnHighlightQueryChanged)
+	);
+
 	public static readonly DependencyProperty ColumnLayoutProperty = DependencyProperty.Register(
 		nameof(ColumnLayout),
 		typeof(DetailsColumnLayout),
@@ -173,11 +180,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private Point marqueeCurrentScreen;
 	private DispatcherTimer? autoScrollTimer;
 
-	// 首字母快速跳项缓冲
-	private readonly StringBuilder typeAheadBuffer = new();
-	private long lastTypeAheadTick;
+	// 打字跳转与高亮控制器（1.5s 自动消退、前缀优先+包含回退）
+	private readonly TypeAheadFindController typeAhead = new();
+	private readonly List<TextHighlightSpan> highlightSpanBuffer = [];
+	private FileQueryMatcher highlightMatcher = FileQueryMatcher.Empty;
 	private double touchScaleAccumulator = 1.0;
 	private long cachedMaxEntryBytes;
+
+	public event Action<string, bool>? TypeAheadStateChanged;
+
+	public string HighlightQuery {
+		get => (string)GetValue(HighlightQueryProperty);
+		set => SetValue(HighlightQueryProperty, value);
+	}
 
 	private ExplorerPalette cachedPalette;
 	private DetailsPaletteBrushes? paletteBrushes;
@@ -318,6 +333,21 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
+		InputMethod.SetIsInputMethodEnabled(this, false);
+		typeAhead.StateChanged += OnTypeAheadStateChanged;
+	}
+
+	private void OnTypeAheadStateChanged() {
+		TypeAheadStateChanged?.Invoke(typeAhead.Query, typeAhead.HasMatch);
+		InvalidateVisual();
+	}
+
+	private static void OnHighlightQueryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is ExplorerDetailsView view) {
+			string raw = e.NewValue as string ?? string.Empty;
+			view.highlightMatcher = string.IsNullOrWhiteSpace(raw) ? FileQueryMatcher.Empty : new FileQueryMatcher(raw);
+			view.InvalidateVisual();
+		}
 	}
 
 	private void OnLoaded(object sender, RoutedEventArgs e) {
@@ -345,6 +375,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnFolderSizeOrSettingsUpdated;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrSettingsUpdated;
 		StopAutoScrollTimer();
+		typeAhead.Clear();
+		typeAhead.Dispose();
 	}
 
 	private void OnFolderSizeOrSettingsUpdated() {
@@ -403,6 +435,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	private static void OnEntriesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerDetailsView view) {
+			view.typeAhead.Clear();
 			view.hoverRowIndex = -1;
 			view.hoverGroupIndex = -1;
 			view.RecomputeMaxEntryBytes();
@@ -973,7 +1006,36 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
 					}
 
-					dc.DrawText(ft, new Point(textLeft, textY));
+					Point nameOrigin = new(textLeft, textY);
+					if (typeAhead.IsActive && typeAhead.HasMatch && typeAhead.MatchedIndex == rowIndex) {
+						TextHighlightRenderer.DrawFormattedTextWithHighlight(
+							dc,
+							ft,
+							nameOrigin,
+							entry.Name.Length,
+							typeAhead.MatchedSpan,
+							brushes.HighlightStrongBg,
+							brushes.HighlightStrongText
+						);
+					} else if (!highlightMatcher.IsEmpty) {
+						highlightMatcher.CollectHighlightSpans(entry.Name.AsSpan(), highlightSpanBuffer);
+						if (highlightSpanBuffer.Count > 0) {
+							bool isSelectedRow = SelectionModel?.IsSelected(rowIndex) ?? false;
+							TextHighlightRenderer.DrawFormattedTextWithHighlights(
+								dc,
+								ft,
+								nameOrigin,
+								entry.Name.Length,
+								highlightSpanBuffer,
+								isSelectedRow ? brushes.HighlightStrongBg : brushes.HighlightSoftBg,
+								isSelectedRow ? brushes.HighlightStrongText : brushes.HighlightSoftText
+							);
+						} else {
+							dc.DrawText(ft, nameOrigin);
+						}
+					} else {
+						dc.DrawText(ft, nameOrigin);
+					}
 
 					if (reservedGitWidth > 0.0) {
 						(string badgeSymbol, Brush badgeBrush) = gitBadge switch {
@@ -1605,6 +1667,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		typeAhead.Clear();
 		_ = Focus();
 		Point pos = e.GetPosition(this);
 		pendingDeferredSingleSelectIndex = -1;
@@ -2862,12 +2925,31 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (e.Key == Key.Escape) {
+			if (typeAhead.IsActive) {
+				typeAhead.Clear();
+				e.Handled = true;
+				return;
+			}
 			sel.ClearSelection(keepFocus: true);
 			e.Handled = true;
 			return;
 		}
 
 		if (e.Key == Key.Back && mods == ModifierKeys.None) {
+			if (typeAhead.IsActive) {
+				TypeAheadMatchResult backRes = typeAhead.HandleBackspace(
+					items.Length,
+					sel.FocusedIndex,
+					idx => items[idx].Name,
+					idx => !IsEntryHiddenByCollapsedGroup(idx)
+				);
+				if (backRes.HasMatch && backRes.MatchedIndex >= 0) {
+					sel.SelectSingle(backRes.MatchedIndex);
+					ScrollRowIntoView(backRes.MatchedIndex);
+				}
+				e.Handled = true;
+				return;
+			}
 			NavigateUpRequested?.Invoke();
 			e.Handled = true;
 			return;
@@ -2944,6 +3026,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (target >= 0) {
+			typeAhead.Clear();
 			if (shift) {
 				sel.SelectRangeTo(target, keepExisting: ctrl);
 			} else if (ctrl) {
@@ -2956,14 +3039,14 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) {
+		base.OnLostKeyboardFocus(e);
+		typeAhead.Clear();
+	}
+
 	protected override void OnTextInput(TextCompositionEventArgs e) {
 		base.OnTextInput(e);
 		if (string.IsNullOrEmpty(e.Text) || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) {
-			return;
-		}
-
-		char firstChar = e.Text[0];
-		if (char.IsControl(firstChar)) {
 			return;
 		}
 
@@ -2973,27 +3056,22 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		long nowTick = Environment.TickCount64;
-		if (nowTick - lastTypeAheadTick > 650) {
-			_ = typeAheadBuffer.Clear();
+		TypeAheadMatchResult res = typeAhead.HandleTextInput(
+			e.Text,
+			items.Length,
+			sel.FocusedIndex,
+			idx => items[idx].Name,
+			idx => !IsEntryHiddenByCollapsedGroup(idx)
+		);
+		if (!res.WasHandled) {
+			return;
 		}
-		lastTypeAheadTick = nowTick;
-		_ = typeAheadBuffer.Append(e.Text);
-		string prefix = typeAheadBuffer.ToString();
 
-		int startSearch = prefix.Length == 1 && sel.FocusedIndex >= 0
-			? (sel.FocusedIndex + 1) % items.Length
-			: Math.Max(0, sel.FocusedIndex);
-
-		for (int offset = 0; offset < items.Length; offset++) {
-			int idx = (startSearch + offset) % items.Length;
-			if (items[idx].Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
-				sel.SelectSingle(idx);
-				ScrollRowIntoView(idx);
-				e.Handled = true;
-				return;
-			}
+		if (res.HasMatch && res.MatchedIndex >= 0) {
+			sel.SelectSingle(res.MatchedIndex);
+			ScrollRowIntoView(res.MatchedIndex);
 		}
+		e.Handled = true;
 	}
 
 	#endregion
@@ -3246,6 +3324,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush GitAdded { get; }
 		public SolidColorBrush GitUntracked { get; }
 		public SolidColorBrush GitDeleted { get; }
+		public SolidColorBrush HighlightStrongBg { get; }
+		public SolidColorBrush HighlightStrongText { get; }
+		public SolidColorBrush HighlightSoftBg { get; }
+		public SolidColorBrush HighlightSoftText { get; }
 
 		private readonly SolidColorBrush folderTint;
 		private readonly SolidColorBrush driveTint;
@@ -3291,6 +3373,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			GitAdded = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61));
 			GitUntracked = CreateFrozen(isDark ? Color.FromRgb(96, 165, 250) : Color.FromRgb(37, 99, 235));
 			GitDeleted = CreateFrozen(isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38));
+			HighlightStrongBg = CreateFrozen(isDark ? Color.FromRgb(234, 179, 8) : Color.FromRgb(253, 224, 71));
+			HighlightStrongText = CreateFrozen(Color.FromRgb(17, 24, 39));
+			HighlightSoftBg = CreateFrozen(isDark ? Color.FromRgb(90, 70, 20) : Color.FromRgb(254, 240, 138));
+			HighlightSoftText = CreateFrozen(isDark ? Color.FromRgb(254, 240, 138) : Color.FromRgb(113, 63, 18));
 
 			folderTint = CreateFrozen(p.FolderIcon);
 			driveTint = CreateFrozen(p.Accent);

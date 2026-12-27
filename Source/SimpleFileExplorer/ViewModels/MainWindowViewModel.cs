@@ -1020,7 +1020,39 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string ActiveQueryText {
 		get => GetProperty(() => ActiveQueryText) ?? string.Empty;
-		set => SetProperty(() => ActiveQueryText, value);
+		set {
+			if (SetProperty(() => ActiveQueryText, value)) {
+				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
+			}
+		}
+	}
+
+	public string ActiveHighlightFilterQuery => HasActiveFilterOrSearch ? ActiveQueryText : string.Empty;
+
+	public string TypeAheadStatusText {
+		get => GetProperty(() => TypeAheadStatusText) ?? string.Empty;
+		private set {
+			if (SetProperty(() => TypeAheadStatusText, value)) {
+				RaisePropertyChanged(nameof(HasTypeAheadStatus));
+			}
+		}
+	}
+
+	public bool IsTypeAheadNoMatch {
+		get => GetProperty(() => IsTypeAheadNoMatch);
+		private set => SetProperty(() => IsTypeAheadNoMatch, value);
+	}
+
+	public bool HasTypeAheadStatus => !string.IsNullOrEmpty(TypeAheadStatusText);
+
+	public void UpdateTypeAheadStatus(string? query, bool hasMatch) {
+		if (string.IsNullOrEmpty(query)) {
+			IsTypeAheadNoMatch = false;
+			TypeAheadStatusText = string.Empty;
+			return;
+		}
+		IsTypeAheadNoMatch = !hasMatch;
+		TypeAheadStatusText = hasMatch ? $"跳转: {query}" : $"跳转: {query}（无匹配）";
 	}
 
 	public bool IsRecursiveSearchMode {
@@ -1033,6 +1065,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => IsSearchRunning, value)) {
 				RaisePropertyChanged(nameof(HasActiveFilterOrSearch));
+				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(StatusFilterActionLabel));
 				RaiseEmptyOverlayPropertiesChanged();
 			}
@@ -1044,6 +1077,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => IsShowingSearchResults, value)) {
 				RaisePropertyChanged(nameof(HasActiveFilterOrSearch));
+				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(StatusFilterActionLabel));
 				RaiseEmptyOverlayPropertiesChanged();
 			}
@@ -1061,6 +1095,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (SetProperty(() => FilterOrSearchBadgeText, value)) {
 				RaisePropertyChanged(nameof(HasFilterOrSearchBadge));
 				RaisePropertyChanged(nameof(HasActiveFilterOrSearch));
+				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(StatusFilterActionLabel));
 				RaiseEmptyOverlayPropertiesChanged();
 			}

@@ -50,6 +50,11 @@
 	<SolidColorBrush x:Key="Brush.Banner.RecycleBin.SubtleText" Color="#E5A9B3"/>
 	<SolidColorBrush x:Key="Brush.Banner.RecycleBin.BadgeBackground" Color="#571E28"/>
 
+	<SolidColorBrush x:Key="Brush.Highlight.Match.Strong.Background" Color="#EAB308"/>
+	<SolidColorBrush x:Key="Brush.Highlight.Match.Strong.Text" Color="#111827"/>
+	<SolidColorBrush x:Key="Brush.Highlight.Match.Soft.Background" Color="#5A4614"/>
+	<SolidColorBrush x:Key="Brush.Highlight.Match.Soft.Text" Color="#FEF08A"/>
+
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#181A1F"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F3F4F6"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#1E2128"/>

@@ -88,6 +88,11 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	public event Action<TreeContextMenuRequest>? NodeContextMenuRequested;
 
+	private readonly TypeAheadFindController typeAhead = new();
+	private IReadOnlyList<FolderTreeNode>? lastVisibleNodesRef;
+
+	public event Action<string, bool>? TypeAheadStateChanged;
+
 	public ExplorerTreeView() {
 		Focusable = true;
 		AllowDrop = true;
@@ -99,6 +104,13 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
+		InputMethod.SetIsInputMethodEnabled(this, false);
+		typeAhead.StateChanged += OnTypeAheadStateChanged;
+	}
+
+	private void OnTypeAheadStateChanged() {
+		TypeAheadStateChanged?.Invoke(typeAhead.Query, typeAhead.HasMatch);
+		InvalidateVisual();
 	}
 
 	private void OnLoaded(object sender, RoutedEventArgs e) {
@@ -116,6 +128,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnSettingsChanged;
 		StopDragHoverExpandTimer();
+		typeAhead.Clear();
+		typeAhead.Dispose();
 	}
 
 	private void OnSettingsChanged() {
@@ -147,11 +161,18 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			newCtrl.TreeInvalidated += view.OnTreeInvalidated;
 			newCtrl.ScrollNodeIntoViewRequested += view.OnScrollNodeIntoViewRequested;
 		}
+		view.lastVisibleNodesRef = (e.NewValue as FolderTreeController)?.VisibleNodes;
+		view.typeAhead.Clear();
 		view.UpdateScrollMetrics();
 		view.InvalidateVisual();
 	}
 
 	private void OnTreeInvalidated() {
+		IReadOnlyList<FolderTreeNode>? currentNodes = Controller?.VisibleNodes;
+		if (!ReferenceEquals(currentNodes, lastVisibleNodesRef)) {
+			lastVisibleNodesRef = currentNodes;
+			typeAhead.Clear();
+		}
 		UpdateScrollMetrics();
 		InvalidateVisual();
 	}
@@ -409,7 +430,24 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 					dc.DrawRoundedRectangle(bgBrush, null, pillRect, 3.5, 3.5);
 				}
 
-				dc.DrawText(ft, new Point(x, textY));
+				Point labelOrigin = new(x, textY);
+				if (typeAhead.IsActive
+					&& typeAhead.HasMatch
+					&& ReferenceEquals(node, ctrl.SelectedNode)
+					&& typeAhead.MatchedSpan.Start >= 0
+					&& typeAhead.MatchedSpan.Start < node.Title.Length) {
+					TextHighlightRenderer.DrawFormattedTextWithHighlight(
+						dc,
+						ft,
+						labelOrigin,
+						node.Title.Length,
+						typeAhead.MatchedSpan,
+						brushes.HighlightStrongBg,
+						brushes.HighlightStrongText
+					);
+				} else {
+					dc.DrawText(ft, labelOrigin);
+				}
 			}
 		}
 
@@ -538,6 +576,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		typeAhead.Clear();
 		_ = Focus();
 
 		FolderTreeController? ctrl = Controller;
@@ -756,20 +795,42 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 		}
 
+		if (e.Key == Key.Escape && typeAhead.IsActive) {
+			typeAhead.Clear();
+			e.Handled = true;
+			return;
+		}
+
+		if (e.Key == Key.Back && Keyboard.Modifiers == ModifierKeys.None && typeAhead.IsActive) {
+			TypeAheadMatchResult backRes = typeAhead.HandleBackspace(
+				nodes.Count,
+				curIdx,
+				idx => nodes[idx].Title
+			);
+			if (backRes.HasMatch && backRes.MatchedIndex >= 0) {
+				ctrl.SelectNode(nodes[backRes.MatchedIndex], scrollIntoView: true);
+			}
+			e.Handled = true;
+			return;
+		}
+
 		switch (e.Key) {
 			case Key.Down: {
+				typeAhead.Clear();
 				int next = curIdx < 0 ? 0 : Math.Min(nodes.Count - 1, curIdx + 1);
 				ctrl.SelectNode(nodes[next], scrollIntoView: true);
 				e.Handled = true;
 				break;
 			}
 			case Key.Up: {
+				typeAhead.Clear();
 				int prev = curIdx <= 0 ? 0 : curIdx - 1;
 				ctrl.SelectNode(nodes[prev], scrollIntoView: true);
 				e.Handled = true;
 				break;
 			}
 			case Key.Right: {
+				typeAhead.Clear();
 				if (curIdx >= 0) {
 					FolderTreeNode cur = nodes[curIdx];
 					if (cur.CanExpand && !cur.IsExpanded) {
@@ -782,6 +843,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				break;
 			}
 			case Key.Left: {
+				typeAhead.Clear();
 				if (curIdx >= 0) {
 					FolderTreeNode cur = nodes[curIdx];
 					if (cur.IsExpanded) {
@@ -794,6 +856,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				break;
 			}
 			case Key.Enter: {
+				typeAhead.Clear();
 				if (curIdx >= 0) {
 					FolderTreeNode cur = nodes[curIdx];
 					if (cur.Kind == FolderTreeNodeKind.QuickAccessRoot) {
@@ -806,6 +869,47 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				break;
 			}
 		}
+	}
+
+	protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) {
+		base.OnLostKeyboardFocus(e);
+		typeAhead.Clear();
+	}
+
+	protected override void OnTextInput(TextCompositionEventArgs e) {
+		base.OnTextInput(e);
+		if (string.IsNullOrEmpty(e.Text) || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) {
+			return;
+		}
+
+		FolderTreeController? ctrl = Controller;
+		if (ctrl is null || ctrl.VisibleNodes.Count == 0) {
+			return;
+		}
+
+		IReadOnlyList<FolderTreeNode> nodes = ctrl.VisibleNodes;
+		int curIdx = -1;
+		for (int i = 0; i < nodes.Count; i++) {
+			if (ReferenceEquals(nodes[i], ctrl.SelectedNode)) {
+				curIdx = i;
+				break;
+			}
+		}
+
+		TypeAheadMatchResult res = typeAhead.HandleTextInput(
+			e.Text,
+			nodes.Count,
+			curIdx,
+			idx => nodes[idx].Title
+		);
+		if (!res.WasHandled) {
+			return;
+		}
+
+		if (res.HasMatch && res.MatchedIndex >= 0) {
+			ctrl.SelectNode(nodes[res.MatchedIndex], scrollIntoView: true);
+		}
+		e.Handled = true;
 	}
 
 	public int HitTestRowIndex(double localY) {
@@ -1082,6 +1186,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush FolderIcon { get; }
 		public SolidColorBrush DriveIcon { get; }
 		public SolidColorBrush WarningIcon { get; }
+		public SolidColorBrush HighlightStrongBg { get; }
+		public SolidColorBrush HighlightStrongText { get; }
 		public Pen GuideLinePen { get; }
 		public Pen DropTargetPen { get; }
 
@@ -1098,6 +1204,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			FolderIcon = CreateFrozen(p.FolderIcon);
 			DriveIcon = CreateFrozen(p.Accent);
 			WarningIcon = CreateFrozen(Color.FromRgb(245, 158, 11));
+			HighlightStrongBg = CreateFrozen(isDark ? Color.FromRgb(234, 179, 8) : Color.FromRgb(253, 224, 71));
+			HighlightStrongText = CreateFrozen(Color.FromRgb(17, 24, 39));
 
 			GuideLinePen = new Pen(CreateFrozen(p.GridBorder), 1.0);
 			GuideLinePen.Freeze();

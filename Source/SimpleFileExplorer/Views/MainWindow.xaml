@@ -100,6 +100,7 @@
 						<ColumnDefinition Width="*" MinWidth="48"/>
 						<ColumnDefinition Width="Auto"/>
 						<ColumnDefinition Width="Auto"/>
+						<ColumnDefinition Width="Auto"/>
 					</Grid.ColumnDefinitions>
 
 					<TextBlock
@@ -148,6 +149,30 @@
 								Foreground="{DynamicResource Brush.Accent.Text}"
 								Text="{Binding StatusFilterActionLabel}"/>
 						</Button>
+					</StackPanel>
+
+					<StackPanel
+						Grid.Column="3"
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Visibility="{Binding HasTypeAheadStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Text="{Binding TypeAheadStatusText}">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsTypeAheadNoMatch}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
 					</StackPanel>
 				</Grid>
 
@@ -1049,6 +1074,7 @@
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
 								GroupSections="{Binding CurrentGroupSections}"
+								HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 								IsErrorState="{Binding IsErrorState}"
 								PreviewMouseWheel="FileDetailsView_PreviewMouseWheel"
 								RowFontSize="{Binding ListFontSize}"
@@ -1074,6 +1100,7 @@
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
 								GroupSections="{Binding CurrentGroupSections}"
+								HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 								IsErrorState="{Binding IsErrorState}"
 								SelectionModel="{Binding ActiveSelectionModel}"/>
 						</ScrollViewer>
@@ -1093,6 +1120,7 @@
 								EmptyMessage=""
 								Entries="{Binding CurrentEntries}"
 								GroupSections="{Binding CurrentGroupSections}"
+								HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 								IsErrorState="{Binding IsErrorState}"
 								SelectionModel="{Binding ActiveSelectionModel}"/>
 						</ScrollViewer>

@@ -42,6 +42,13 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		new PropertyMetadata(Array.Empty<FileEntry>(), OnLayoutSourceChanged)
 	);
 
+	public static readonly DependencyProperty HighlightQueryProperty = DependencyProperty.Register(
+		nameof(HighlightQuery),
+		typeof(string),
+		typeof(ExplorerThisPcView),
+		new PropertyMetadata(string.Empty, OnHighlightQueryChanged)
+	);
+
 	public static readonly DependencyProperty GroupSectionsProperty = DependencyProperty.Register(
 		nameof(GroupSections),
 		typeof(FileEntryGroupSection[]),
@@ -124,8 +131,16 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	private double cachedTotalHeight;
 	private double cachedMetricsWidth = -1.0;
 
-	private readonly StringBuilder typeAheadBuffer = new();
-	private long lastTypeAheadTick;
+	private readonly TypeAheadFindController typeAhead = new();
+	private readonly List<TextHighlightSpan> highlightSpanBuffer = [];
+	private FileQueryMatcher highlightMatcher = FileQueryMatcher.Empty;
+
+	public event Action<string, bool>? TypeAheadStateChanged;
+
+	public string HighlightQuery {
+		get => (string)GetValue(HighlightQueryProperty);
+		set => SetValue(HighlightQueryProperty, value);
+	}
 
 	private ExplorerPalette cachedPalette;
 	private ThisPcPaletteBrushes? paletteBrushes;
@@ -189,6 +204,21 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
+		InputMethod.SetIsInputMethodEnabled(this, false);
+		typeAhead.StateChanged += OnTypeAheadStateChanged;
+	}
+
+	private void OnTypeAheadStateChanged() {
+		TypeAheadStateChanged?.Invoke(typeAhead.Query, typeAhead.HasMatch);
+		InvalidateVisual();
+	}
+
+	private static void OnHighlightQueryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+		if (d is ExplorerThisPcView view) {
+			string raw = e.NewValue as string ?? string.Empty;
+			view.highlightMatcher = string.IsNullOrWhiteSpace(raw) ? FileQueryMatcher.Empty : new FileQueryMatcher(raw);
+			view.InvalidateVisual();
+		}
 	}
 
 	private static string ResolveSystemOsDriveRoot() {
@@ -224,6 +254,8 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
 		StopAutoScrollTimer();
+		typeAhead.Clear();
+		typeAhead.Dispose();
 	}
 
 	private void OnThemeChanged() {
@@ -253,6 +285,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 	private static void OnLayoutSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerThisPcView view) {
+			view.typeAhead.Clear();
 			view.hoverIndex = -1;
 			view.hoverGroupIndex = -1;
 			view.InvalidateMetricsCache();
@@ -687,7 +720,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		double topLineY = Math.Max(rowRect.Y + 2.0, rowCenterY - 21.0);
 		double barTopY = Math.Min(rowRect.Bottom - 16.0, topLineY + 22.0);
 
-		dc.DrawText(nameFt, new Point(barLeft, topLineY));
+		DrawEntryNameWithHighlight(dc, brushes, index, entry.Name, nameFt, new Point(barLeft, topLineY), isSelected);
 
 		const double barHeight = 14.0;
 		Rect trackRect = new(barLeft, barTopY, barWidth, barHeight);
@@ -807,7 +840,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			MaxLineCount = 1,
 			Trimming = TextTrimming.CharacterEllipsis,
 		};
-		dc.DrawText(nameFt, new Point(contentLeft, cardRect.Y + 8.0));
+		DrawEntryNameWithHighlight(dc, brushes, index, entry.Name, nameFt, new Point(contentLeft, cardRect.Y + 8.0), isSelected);
 
 		Rect trackRect = new(contentLeft, cardRect.Y + 32.0, contentW, 10.0);
 		dc.DrawRoundedRectangle(brushes.CapacityTrackFill, brushes.CapacityTrackBorderPen, trackRect, 2.0, 2.0);
@@ -954,6 +987,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		typeAhead.Clear();
 		_ = Focus();
 		Point pos = e.GetPosition(this);
 		pendingDeferredSingleSelectIndex = -1;
@@ -1325,7 +1359,26 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		}
 
 		if (e.Key == Key.Escape) {
+			if (typeAhead.IsActive) {
+				typeAhead.Clear();
+				e.Handled = true;
+				return;
+			}
 			sel.ClearSelection(keepFocus: true);
+			e.Handled = true;
+			return;
+		}
+
+		if (e.Key == Key.Back && mods == ModifierKeys.None && typeAhead.IsActive) {
+			TypeAheadMatchResult backRes = typeAhead.HandleBackspace(
+				items.Length,
+				sel.FocusedIndex,
+				idx => items[idx].Name
+			);
+			if (backRes.HasMatch && backRes.MatchedIndex >= 0) {
+				sel.SelectSingle(backRes.MatchedIndex);
+				ScrollRowIntoView(backRes.MatchedIndex);
+			}
 			e.Handled = true;
 			return;
 		}
@@ -1400,6 +1453,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		}
 
 		if (target >= 0) {
+			typeAhead.Clear();
 			if (shift) {
 				sel.SelectRangeTo(target, keepExisting: ctrl);
 			} else if (ctrl) {
@@ -1412,9 +1466,55 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	private void DrawEntryNameWithHighlight(
+		DrawingContext dc,
+		ThisPcPaletteBrushes brushes,
+		int index,
+		string name,
+		FormattedText nameFt,
+		Point origin,
+		bool isSelected
+	) {
+		if (typeAhead.IsActive && typeAhead.HasMatch && typeAhead.MatchedIndex == index) {
+			TextHighlightRenderer.DrawFormattedTextWithHighlight(
+				dc,
+				nameFt,
+				origin,
+				name.Length,
+				typeAhead.MatchedSpan,
+				brushes.HighlightStrongBg,
+				brushes.HighlightStrongText
+			);
+			return;
+		}
+
+		if (!highlightMatcher.IsEmpty) {
+			highlightMatcher.CollectHighlightSpans(name.AsSpan(), highlightSpanBuffer);
+			if (highlightSpanBuffer.Count > 0) {
+				TextHighlightRenderer.DrawFormattedTextWithHighlights(
+					dc,
+					nameFt,
+					origin,
+					name.Length,
+					highlightSpanBuffer,
+					isSelected ? brushes.HighlightStrongBg : brushes.HighlightSoftBg,
+					isSelected ? brushes.HighlightStrongText : brushes.HighlightSoftText
+				);
+				return;
+			}
+		}
+
+		dc.DrawText(nameFt, origin);
+	}
+
+	protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) {
+		base.OnLostKeyboardFocus(e);
+		typeAhead.Clear();
+	}
+
 	protected override void OnTextInput(TextCompositionEventArgs e) {
 		base.OnTextInput(e);
-		if (string.IsNullOrEmpty(e.Text) || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0 || char.IsControl(e.Text[0])) {
+		if (string.IsNullOrEmpty(e.Text) || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) {
 			return;
 		}
 
@@ -1424,29 +1524,21 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		long nowTick = Environment.TickCount64;
-		if (nowTick - lastTypeAheadTick > 650) {
-			_ = typeAheadBuffer.Clear();
+		TypeAheadMatchResult res = typeAhead.HandleTextInput(
+			e.Text,
+			items.Length,
+			sel.FocusedIndex,
+			idx => items[idx].Name
+		);
+		if (!res.WasHandled) {
+			return;
 		}
-		lastTypeAheadTick = nowTick;
-		_ = typeAheadBuffer.Append(e.Text);
-		string query = typeAheadBuffer.ToString();
 
-		int start = query.Length == 1 && sel.FocusedIndex >= 0
-			? (sel.FocusedIndex + 1) % items.Length
-			: Math.Max(0, sel.FocusedIndex);
-
-		for (int offset = 0; offset < items.Length; offset++) {
-			int idx = (start + offset) % items.Length;
-			// 支持直接按盘符字母（如 "C" / "Z"）或卷标前缀跳盘
-			if (items[idx].Name.StartsWith(query, StringComparison.OrdinalIgnoreCase)
-				|| (query.Length == 1 && items[idx].FullPath.StartsWith(query, StringComparison.OrdinalIgnoreCase))) {
-				sel.SelectSingle(idx);
-				ScrollRowIntoView(idx);
-				e.Handled = true;
-				return;
-			}
+		if (res.HasMatch && res.MatchedIndex >= 0) {
+			sel.SelectSingle(res.MatchedIndex);
+			ScrollRowIntoView(res.MatchedIndex);
 		}
+		e.Handled = true;
 	}
 
 	private int FindFirstVisibleIndex() {
@@ -1633,6 +1725,10 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		public SolidColorBrush CapacityCriticalFill { get; }
 		public SolidColorBrush NetworkOnlineBadge { get; }
 		public SolidColorBrush WarningIcon { get; }
+		public SolidColorBrush HighlightStrongBg { get; }
+		public SolidColorBrush HighlightStrongText { get; }
+		public SolidColorBrush HighlightSoftBg { get; }
+		public SolidColorBrush HighlightSoftText { get; }
 
 		public Pen RowSeparatorPen { get; }
 		public Pen CardBorderPen { get; }
@@ -1661,6 +1757,10 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			CapacityCriticalFill = CreateFrozen(isDark ? Color.FromRgb(204, 48, 38) : Color.FromRgb(196, 43, 28));
 			NetworkOnlineBadge = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(22, 163, 74));
 			WarningIcon = CreateFrozen(isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6));
+			HighlightStrongBg = CreateFrozen(isDark ? Color.FromRgb(234, 179, 8) : Color.FromRgb(253, 224, 71));
+			HighlightStrongText = CreateFrozen(Color.FromRgb(17, 24, 39));
+			HighlightSoftBg = CreateFrozen(isDark ? Color.FromRgb(90, 70, 20) : Color.FromRgb(254, 240, 138));
+			HighlightSoftText = CreateFrozen(isDark ? Color.FromRgb(254, 240, 138) : Color.FromRgb(113, 63, 18));
 
 			RowSeparatorPen = CreateFrozenPen(Color.FromArgb((byte)(isDark ? 36 : 28), 148, 163, 184), 1.0);
 			CardBorderPen = CreateFrozenPen(p.GridBorder, 1.0);

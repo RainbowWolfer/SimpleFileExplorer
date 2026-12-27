@@ -85,6 +85,7 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneLayout;
 		this.viewModel.PreviewPaneLayoutChanged += () => ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
 		this.viewModel.ActiveViewModeChanged += mode => {
+			this.viewModel.UpdateTypeAheadStatus(string.Empty, hasMatch: false);
 			_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
 				if (mode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
 					_ = FileThisPcView.Focus();
@@ -112,6 +113,7 @@ public partial class MainWindow : WindowBase {
 		FolderTreeView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
 		FolderTreeView.FilesDropped += ScheduleIncomingFileDrop;
 		FolderTreeView.NodeContextMenuRequested += OnTreeNodeContextMenuRequested;
+		FolderTreeView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 
 		FileDetailsView.ItemActivated += this.viewModel.ActivateItem;
 		FileDetailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
@@ -131,6 +133,7 @@ public partial class MainWindow : WindowBase {
 		FileDetailsView.ClearHashCacheRequested += this.viewModel.ClearAllFileHashCache;
 		FileDetailsView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
 		FileDetailsView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
+		FileDetailsView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 		FileDetailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
 				this.viewModel.RefreshCommand.Execute(null);
@@ -146,6 +149,7 @@ public partial class MainWindow : WindowBase {
 		FileThumbnailsView.ContextMenuRequested += OnDetailsContextMenuRequested;
 		FileThumbnailsView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
 		FileThumbnailsView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
+		FileThumbnailsView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 		FileThumbnailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
 				this.viewModel.RefreshCommand.Execute(null);
@@ -158,6 +162,7 @@ public partial class MainWindow : WindowBase {
 		FileThisPcView.ContextMenuRequested += OnDetailsContextMenuRequested;
 		FileThisPcView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
 		FileThisPcView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
+		FileThisPcView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 
 		RenameOverlay.RenameCommitted += (src, newName) => _ = this.viewModel.CommitInlineRenameAsync(src, newName);
 		RenameOverlay.EditEnded += returnFocus => {
