@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
@@ -53,6 +54,10 @@ public partial class SmartAddressBar : UserControl {
 
 	public event Action<string>? PathCopied;
 
+	public event Action<FileDropRequest>? FilesDropped;
+
+	private Button? activeDropSegmentButton;
+
 	public SmartAddressBar() {
 		InitializeComponent();
 		RebuildBreadcrumbVisuals();
@@ -106,7 +111,7 @@ public partial class SmartAddressBar : UserControl {
 		LeadingIcon.Icon = ExplorerTabViewModel.ResolveLocationIcon(loc);
 		LeadingIcon.SetResourceReference(
 			IconView.ForegroundProperty,
-			loc.Kind is LocationKind.ThisPc || loc.IsDriveRoot ? "Brush.Drive" : "Brush.Folder"
+			loc.Kind is LocationKind.ThisPc or LocationKind.RecycleBin || loc.IsDriveRoot ? "Brush.Drive" : "Brush.Folder"
 		);
 
 		IReadOnlyList<ExplorerBreadcrumbSegment> rawSegments = loc.GetBreadcrumbs();
@@ -380,5 +385,100 @@ public partial class SmartAddressBar : UserControl {
 
 	private void AddressTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
 		ExitEditMode();
+	}
+
+	private void SegmentButton_DragEnter(object sender, DragEventArgs e) {
+		EvaluateSegmentIncomingDrag(sender as Button, e);
+	}
+
+	private void SegmentButton_DragOver(object sender, DragEventArgs e) {
+		EvaluateSegmentIncomingDrag(sender as Button, e);
+	}
+
+	private void SegmentButton_DragLeave(object sender, DragEventArgs e) {
+		ClearSegmentDropHighlight();
+	}
+
+	private void SegmentButton_Drop(object sender, DragEventArgs e) {
+		ClearSegmentDropHighlight();
+		if (sender is not Button { Tag: BreadcrumbViewItem seg }) {
+			e.Effects = DragDropEffects.None;
+			e.Handled = true;
+			return;
+		}
+
+		if (seg.Location.Kind == LocationKind.RecycleBin) {
+			DragDropEffects rbEffects = ExplorerDropHelper.ResolveRecycleBinDropEffect(e.Data, e.AllowedEffects, out List<string> rbSources);
+			e.Effects = rbEffects;
+			e.Handled = true;
+			if (rbEffects != DragDropEffects.None && rbSources.Count > 0) {
+				FilesDropped?.Invoke(new FileDropRequest(
+					SourcePaths: rbSources,
+					TargetDirectory: "回收站",
+					IsMove: true,
+					TargetIsRecycleBin: true
+				));
+			}
+			return;
+		}
+
+		string? targetDir = seg.Location.Kind == LocationKind.LocalPath ? seg.Location.Path : null;
+		DragDropEffects resolved = ExplorerDropHelper.ResolveDropEffect(
+			e.Data,
+			e.KeyStates,
+			e.AllowedEffects,
+			targetDir,
+			out List<string> sourcePaths
+		);
+
+		e.Effects = resolved;
+		e.Handled = true;
+
+		if (resolved is DragDropEffects.Copy or DragDropEffects.Move
+			&& !string.IsNullOrEmpty(targetDir)
+			&& sourcePaths.Count > 0) {
+			FilesDropped?.Invoke(new FileDropRequest(
+				SourcePaths: sourcePaths,
+				TargetDirectory: targetDir,
+				IsMove: resolved == DragDropEffects.Move
+			));
+		}
+	}
+
+	private void EvaluateSegmentIncomingDrag(Button? btn, DragEventArgs e) {
+		if (btn is not { Tag: BreadcrumbViewItem seg }) {
+			ClearSegmentDropHighlight();
+			e.Effects = DragDropEffects.None;
+			e.Handled = true;
+			return;
+		}
+
+		DragDropEffects resolved;
+		if (seg.Location.Kind == LocationKind.RecycleBin) {
+			resolved = ExplorerDropHelper.ResolveRecycleBinDropEffect(e.Data, e.AllowedEffects, out _);
+		} else {
+			string? targetDir = seg.Location.Kind == LocationKind.LocalPath ? seg.Location.Path : null;
+			resolved = ExplorerDropHelper.ResolveDropEffect(e.Data, e.KeyStates, e.AllowedEffects, targetDir, out _);
+		}
+
+		if (resolved != DragDropEffects.None) {
+			if (!ReferenceEquals(activeDropSegmentButton, btn)) {
+				ClearSegmentDropHighlight();
+				activeDropSegmentButton = btn;
+				btn.SetResourceReference(BackgroundProperty, "Brush.Surface.Selected");
+			}
+		} else {
+			ClearSegmentDropHighlight();
+		}
+
+		e.Effects = resolved;
+		e.Handled = true;
+	}
+
+	private void ClearSegmentDropHighlight() {
+		if (activeDropSegmentButton is not null) {
+			activeDropSegmentButton.Background = Brushes.Transparent;
+			activeDropSegmentButton = null;
+		}
 	}
 }

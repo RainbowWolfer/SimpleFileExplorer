@@ -9,7 +9,6 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
-	Height="28"
 	d:DesignWidth="520"
 	Focusable="False"
 	SnapsToDevicePixels="True"
@@ -117,7 +116,12 @@
 								<DataTemplate DataType="{x:Type local:BreadcrumbViewItem}">
 									<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 										<Button
+											AllowDrop="True"
 											Click="SegmentButton_Click"
+											DragEnter="SegmentButton_DragEnter"
+											DragLeave="SegmentButton_DragLeave"
+											DragOver="SegmentButton_DragOver"
+											Drop="SegmentButton_Drop"
 											MouseUp="SegmentButton_MouseUp"
 											Style="{StaticResource BreadcrumbSegmentButtonStyle}"
 											Tag="{Binding}"

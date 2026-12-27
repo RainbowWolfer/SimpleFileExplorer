@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -28,8 +29,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	public const int MaxCardSize = 280;
 	public const int DefaultCardSize = 144;
 
-	private const double OuterPadding = 10.0;
-	private const double CardGap = 8.0;
+	private static double OuterPadding => AppSettingsService.Instance.Model.UiSpacing.ThumbnailOuterPadding;
+	private static double CardGap => AppSettingsService.Instance.Model.UiSpacing.ThumbnailCardGap;
+	private static double CardInnerPadding => AppSettingsService.Instance.Model.UiSpacing.ThumbnailCardInnerPadding;
+	private static double TitleTopSpacing => AppSettingsService.Instance.Model.UiSpacing.ThumbnailTitleTopSpacing;
 	private const double MarqueeStartThreshold = 4.0;
 
 	public static readonly DependencyProperty EntriesProperty = DependencyProperty.Register(
@@ -236,7 +239,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded += OnAsyncVisualsUpdated;
 		ExplorerClipboardService.Instance.CutPathsChanged += OnSimpleRepaintNeeded;
 		FileNameColorFilterService.Instance.StructureCacheUpdated += OnSimpleRepaintNeeded;
-		AppSettingsService.Instance.SettingsChanged += OnSimpleRepaintNeeded;
+		AppSettingsService.Instance.SettingsChanged += OnSettingsChanged;
 
 		FontFamily family = TextBlock.GetFontFamily(this);
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
@@ -251,13 +254,29 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded -= OnAsyncVisualsUpdated;
 		ExplorerClipboardService.Instance.CutPathsChanged -= OnSimpleRepaintNeeded;
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnSimpleRepaintNeeded;
-		AppSettingsService.Instance.SettingsChanged -= OnSimpleRepaintNeeded;
+		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
 		StopAutoScrollTimer();
 	}
 
 	private void OnThemeChanged() {
 		paletteBrushes = null;
 		InvalidateVisual();
+	}
+
+	private void OnSettingsChanged() {
+		if (!Dispatcher.CheckAccess()) {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, () => {
+				InvalidateGroupMetricsCache();
+				UpdateScrollMetrics();
+				InvalidateVisual();
+				ViewportOrLayoutChanged?.Invoke();
+			});
+			return;
+		}
+		InvalidateGroupMetricsCache();
+		UpdateScrollMetrics();
+		InvalidateVisual();
+		ViewportOrLayoutChanged?.Invoke();
 	}
 
 	private void OnSimpleRepaintNeeded() {
@@ -405,14 +424,19 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private GridMetrics ComputeGridMetrics(double availableWidth) {
 		double cw = Math.Clamp(CardSize, MinCardSize, MaxCardSize);
-		// 严格遵守正偶数字号阶梯（12 / 14）
 		int labelFont = cw >= 192.0 ? 14 : 12;
 		double previewH = Math.Round(cw * 0.72);
-		double labelZoneH = labelFont == 14 ? 44.0 : 38.0;
-		double ch = previewH + labelZoneH + 12.0;
+		double labelZoneH = labelFont == 14 ? 42.0 : 36.0;
+		double innerPad = CardInnerPadding;
+		double titleTop = TitleTopSpacing;
+		double ch = Math.Max(48.0, previewH + labelZoneH + Math.Max(0.0, innerPad) + Math.Max(0.0, titleTop) + 4.0);
 
-		double innerAvail = Math.Max(cw, availableWidth - (OuterPadding * 2.0));
-		int cols = Math.Max(1, (int)Math.Floor((innerAvail + CardGap) / (cw + CardGap)));
+		double gap = CardGap;
+		double outer = OuterPadding;
+		double colStride = Math.Max(24.0, cw + gap);
+		double rowStride = Math.Max(24.0, ch + gap);
+		double innerAvail = Math.Max(cw, availableWidth - (outer * 2.0));
+		int cols = Math.Max(1, (int)Math.Floor((innerAvail + gap) / colStride));
 
 		return new GridMetrics(
 			Columns: cols,
@@ -421,8 +445,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			PreviewHeight: previewH,
 			LabelZoneHeight: labelZoneH,
 			LabelFontSize: labelFont,
-			RowStride: ch + CardGap,
-			ColStride: cw + CardGap
+			RowStride: rowStride,
+			ColStride: colStride
 		);
 	}
 
@@ -794,37 +818,77 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			dc.PushOpacity(isPendingCut ? 0.48 : 0.62);
 		}
 
-		// 1. 顶部缩略图凹槽区（同心圆角 r = 3px）
+		// 1. 顶部缩略图凹槽区（支持 0px 贴边照片墙及正负内衬配置）
+		double innerPad = CardInnerPadding;
+		double cornerR = innerPad <= 0.0 ? 4.0 : 3.0;
 		Rect previewBoxRect = new(
-			cardRect.X + 5.0,
-			cardRect.Y + 5.0,
-			Math.Max(24.0, cardRect.Width - 10.0),
-			Math.Max(24.0, gm.PreviewHeight)
+			cardRect.X + innerPad,
+			cardRect.Y + innerPad,
+			Math.Max(16.0, cardRect.Width - (innerPad * 2.0)),
+			Math.Max(16.0, gm.PreviewHeight)
 		);
-		dc.DrawRoundedRectangle(brushes.PreviewWell, brushes.PreviewWellBorderPen, previewBoxRect, 3.0, 3.0);
+		dc.DrawRoundedRectangle(brushes.PreviewWell, brushes.PreviewWellBorderPen, previewBoxRect, cornerR, cornerR);
 
+		bool isSearchCtx = string.IsNullOrEmpty(CurrentDirectoryPath);
 		ThumbnailVisualSnapshot thumbSnap = ThumbnailCacheService.Instance.ResolveThumbnail(
 			in entry,
 			targetDecodeEdgePx,
-			autoQueue: true
+			autoQueue: true,
+			isSearchContext: isSearchCtx
 		);
 
 		if (thumbSnap.Thumbnail is not null && thumbSnap.Thumbnail.PixelWidth > 0 && thumbSnap.Thumbnail.PixelHeight > 0) {
-			double maxImgW = Math.Max(16.0, previewBoxRect.Width - 8.0);
-			double maxImgH = Math.Max(16.0, previewBoxRect.Height - 8.0);
-			double scale = Math.Min(maxImgW / thumbSnap.Thumbnail.PixelWidth, maxImgH / thumbSnap.Thumbnail.PixelHeight);
-			// 小图标/小像素图避免过度放大发糊（最多放大至 2x）
-			scale = Math.Min(scale, 2.0);
-			double drawW = Math.Max(8.0, Math.Round(thumbSnap.Thumbnail.PixelWidth * scale));
-			double drawH = Math.Max(8.0, Math.Round(thumbSnap.Thumbnail.PixelHeight * scale));
-			Rect imgDest = new(
-				previewBoxRect.X + ((previewBoxRect.Width - drawW) * 0.5),
-				previewBoxRect.Y + ((previewBoxRect.Height - drawH) * 0.5),
-				drawW,
-				drawH
-			);
-			dc.DrawImage(thumbSnap.Thumbnail, imgDest);
-			dc.DrawRectangle(null, brushes.ImageFramePen, imgDest);
+			double bmpW = thumbSnap.Thumbnail.PixelWidth;
+			double bmpH = thumbSnap.Thumbnail.PixelHeight;
+			ThumbnailStretchMode stretchMode = settings.ThumbnailStretchMode;
+
+			if (stretchMode == ThumbnailStretchMode.UniformToFill) {
+				double scale = Math.Max(previewBoxRect.Width / bmpW, previewBoxRect.Height / bmpH);
+				double drawW = Math.Max(1.0, bmpW * scale);
+				double drawH = Math.Max(1.0, bmpH * scale);
+				Rect imgDest = new(
+					previewBoxRect.X + ((previewBoxRect.Width - drawW) * 0.5),
+					previewBoxRect.Y + ((previewBoxRect.Height - drawH) * 0.5),
+					drawW,
+					drawH
+				);
+				dc.PushClip(new RectangleGeometry(previewBoxRect, cornerR, cornerR));
+				dc.DrawImage(thumbSnap.Thumbnail, imgDest);
+				dc.Pop();
+			} else if (stretchMode == ThumbnailStretchMode.Fill) {
+				dc.PushClip(new RectangleGeometry(previewBoxRect, cornerR, cornerR));
+				dc.DrawImage(thumbSnap.Thumbnail, previewBoxRect);
+				dc.Pop();
+			} else {
+				double fitInset = innerPad <= 0.0 ? 0.0 : 4.0;
+				double maxImgW = Math.Max(12.0, previewBoxRect.Width - (fitInset * 2.0));
+				double maxImgH = Math.Max(12.0, previewBoxRect.Height - (fitInset * 2.0));
+				double scale = Math.Min(maxImgW / bmpW, maxImgH / bmpH);
+				scale = stretchMode == ThumbnailStretchMode.ScaleDown ? Math.Min(scale, 1.0) : Math.Min(scale, 2.5);
+				double drawW = Math.Max(4.0, Math.Round(bmpW * scale));
+				double drawH = Math.Max(4.0, Math.Round(bmpH * scale));
+				Rect imgDest = new(
+					previewBoxRect.X + ((previewBoxRect.Width - drawW) * 0.5),
+					previewBoxRect.Y + ((previewBoxRect.Height - drawH) * 0.5),
+					drawW,
+					drawH
+				);
+				dc.DrawImage(thumbSnap.Thumbnail, imgDest);
+				dc.DrawRectangle(null, brushes.ImageFramePen, imgDest);
+			}
+
+			// 可选：左下角叠加 16px 小文件类型图标
+			if (settings.ShowThumbnailTypeIconOverlay && previewBoxRect.Width >= 56.0) {
+				FileIconVisual overlayVis = FileIconService.Instance.ResolveVisual(in entry);
+				Rect overlayBg = new(previewBoxRect.X + 4.0, previewBoxRect.Bottom - 20.0, 18.0, 18.0);
+				dc.DrawRoundedRectangle(brushes.BadgeBackdrop, null, overlayBg, 3.0, 3.0);
+				Rect overlayGlyph = new(overlayBg.X + 1.0, overlayBg.Y + 1.0, 16.0, 16.0);
+				if (overlayVis.NativeIcon is not null) {
+					dc.DrawImage(overlayVis.NativeIcon, overlayGlyph);
+				} else {
+					IconLibrary.Draw(dc, overlayVis.FallbackIcon, brushes.GetIconTintBrush(overlayVis.TintKind), overlayGlyph);
+				}
+			}
 		} else {
 			FileIconVisual iconVis = FileIconService.Instance.ResolveVisual(in entry);
 			int evenGlyphSize = ((int)Math.Round(Math.Clamp(gm.CardWidth * 0.30, 28.0, 56.0))) & ~1;
@@ -852,7 +916,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		// 2. 图像像素分辨率右下角微角标（10px 正偶数字号，如 "1920×1080"）
-		if (thumbSnap.HasDimensions && previewBoxRect.Width >= 68.0) {
+		if (settings.ShowThumbnailDimensionBadge && thumbSnap.HasDimensions && previewBoxRect.Width >= 68.0) {
 			FormattedText dimFt = new(
 				thumbSnap.DimensionsBadgeText,
 				CultureInfo.InvariantCulture,
@@ -918,8 +982,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				? cachedSemiBoldTypeface
 				: cachedTypeface;
 
-			double labelMaxW = Math.Max(32.0, cardRect.Width - 10.0);
-			double labelTop = previewBoxRect.Bottom + 5.0;
+			double labelMaxW = Math.Max(24.0, cardRect.Width - 8.0);
+			double labelTop = previewBoxRect.Bottom + TitleTopSpacing;
 
 			FormattedText nameFt = new(
 				entry.Name,
@@ -948,7 +1012,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				dc.DrawRoundedRectangle(bgPill, null, pill, 3.0, 3.0);
 			}
 
-			dc.DrawText(nameFt, new Point(cardRect.X + 5.0, labelTop));
+			dc.DrawText(nameFt, new Point(cardRect.X + 4.0, labelTop));
 		}
 
 		if (dimmed) {

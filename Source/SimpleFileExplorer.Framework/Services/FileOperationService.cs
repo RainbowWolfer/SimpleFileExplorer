@@ -586,6 +586,9 @@ public sealed class FileOperationService : IFileOperationService {
 
 				if (deletedCount > 0) {
 					InvalidateDirectoryCaches([.. affectedDirList, .. validTargets]);
+					if (!permanent) {
+						RecycleBinService.Instance.NotifyChanged();
+					}
 				}
 				if (!permanent && context.RecordUndo && recycledItems.Count > 0) {
 					PushUndoOperation(new RecycleDeleteUndoOperation(recycledItems));

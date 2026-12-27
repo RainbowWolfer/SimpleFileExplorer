@@ -290,6 +290,9 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		return location.Kind switch {
 			LocationKind.ThisPc => IconNameEnum.Desktop_Regular,
 			LocationKind.QuickAccess => IconNameEnum.Star_Regular,
+			LocationKind.RecycleBin => Framework.Services.RecycleBinService.Instance.QuerySummary().HasItems
+				? IconNameEnum.BinRecycleFull_Regular
+				: IconNameEnum.BinRecycle_Regular,
 			LocationKind.LocalPath when location.Path.StartsWith(@"\\", StringComparison.Ordinal) => IconNameEnum.FolderGlobe_Regular,
 			LocationKind.LocalPath when location.IsDriveRoot => IconNameEnum.HardDrive_Regular,
 			_ => IconNameEnum.Folder_Regular,

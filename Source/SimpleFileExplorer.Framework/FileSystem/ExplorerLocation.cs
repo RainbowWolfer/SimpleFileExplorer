@@ -9,6 +9,7 @@ public enum LocationKind : byte {
 	LocalPath = 2,
 	Search = 3,
 	Custom = 4,
+	RecycleBin = 5,
 }
 
 public readonly record struct ExplorerBreadcrumbSegment(string Label, ExplorerLocation Location);
@@ -23,6 +24,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public const string SchemeLocal = "local";
 	public const string SchemeSearch = "search";
 	public const string SchemeArchive = "archive";
+	public const string SchemeRecycleBin = "recycle-bin";
 	public const string ArchiveInnerSeparator = "!/";
 
 	private readonly string? scheme;
@@ -40,6 +42,8 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public static ExplorerLocation ThisPc => new(LocationKind.ThisPc, SchemeThisPc, string.Empty, string.Empty);
 
 	public static ExplorerLocation QuickAccess => new(LocationKind.QuickAccess, SchemeQuickAccess, string.Empty, string.Empty);
+
+	public static ExplorerLocation RecycleBin => new(LocationKind.RecycleBin, SchemeRecycleBin, string.Empty, string.Empty);
 
 	private ExplorerLocation(LocationKind kind, string scheme, string path, string query) {
 		Kind = kind;
@@ -173,6 +177,11 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 			return true;
 		}
 
+		if (IsRecycleBinAlias(trimmed)) {
+			location = RecycleBin;
+			return true;
+		}
+
 		// 展开 %APPDATA%、%USERPROFILE% 等环境变量
 		string expanded = Environment.ExpandEnvironmentVariables(trimmed);
 
@@ -266,6 +275,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public string AddressText => Kind switch {
 		LocationKind.ThisPc => "此电脑",
 		LocationKind.QuickAccess => "快速访问",
+		LocationKind.RecycleBin => "回收站",
 		LocationKind.LocalPath => Path,
 		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"search://{Query}" : $"{Path} [搜索: {Query}]",
 		LocationKind.Custom when IsArchiveLocation => FormatArchiveVirtualPath(Path, Query),
@@ -280,6 +290,8 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 					return "此电脑";
 				case LocationKind.QuickAccess:
 					return "快速访问";
+				case LocationKind.RecycleBin:
+					return "回收站";
 				case LocationKind.Search:
 					return $"搜索: {Query}";
 				case LocationKind.LocalPath:
@@ -402,6 +414,10 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 			return [new ExplorerBreadcrumbSegment("快速访问", QuickAccess)];
 		}
 
+		if (Kind == LocationKind.RecycleBin) {
+			return [new ExplorerBreadcrumbSegment("回收站", RecycleBin)];
+		}
+
 		if (IsArchiveLocation) {
 			int hostSlash = Path.LastIndexOf('\\');
 			if (hostSlash >= 0) {
@@ -507,6 +523,14 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 			|| text.Equals("Quick Access", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("quick-access://", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("quick-access", StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static bool IsRecycleBinAlias(string text) {
+		return text.Equals("回收站", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("Recycle Bin", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("recycle-bin://", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("recycle-bin", StringComparison.OrdinalIgnoreCase)
+			|| text.Equals("shell:RecycleBinFolder", StringComparison.OrdinalIgnoreCase);
 	}
 
 	private static bool IsPlausibleWindowsPath(string normalized) {

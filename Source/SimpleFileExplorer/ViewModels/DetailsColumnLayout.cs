@@ -9,6 +9,7 @@ public enum DetailsColumnMode : byte {
 	NormalDirectory = 0,
 	ThisPc = 1,
 	SearchResults = 2,
+	RecycleBin = 3,
 }
 
 public sealed class DetailsColumnDefinition {
@@ -41,6 +42,7 @@ public sealed class DetailsColumnLayout {
 	private readonly List<DetailsColumnDefinition> directoryColumns;
 	private readonly List<DetailsColumnDefinition> thisPcColumns;
 	private readonly List<DetailsColumnDefinition> searchResultColumns;
+	private readonly List<DetailsColumnDefinition> recycleBinColumns;
 	private readonly List<DetailsColumnDefinition> visibleColumns = [];
 
 	public DetailsColumnMode Mode { get; private set; } = DetailsColumnMode.NormalDirectory;
@@ -50,6 +52,7 @@ public sealed class DetailsColumnLayout {
 	public IReadOnlyList<DetailsColumnDefinition> ActiveAllColumns => Mode switch {
 		DetailsColumnMode.ThisPc => thisPcColumns,
 		DetailsColumnMode.SearchResults => searchResultColumns,
+		DetailsColumnMode.RecycleBin => recycleBinColumns,
 		_ => directoryColumns,
 	};
 
@@ -345,6 +348,81 @@ public sealed class DetailsColumnLayout {
 			},
 		];
 
+		recycleBinColumns = [
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.RowNumber,
+				Header = "#",
+				DefaultWidth = 46.0,
+				Width = 46.0,
+				MinWidth = 38.0,
+				IsRightAligned = true,
+				CanHide = true,
+				SortColumn = null,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.Name,
+				Header = "名称",
+				DefaultWidth = 228.0,
+				Width = 228.0,
+				MinWidth = 120.0,
+				IsRightAligned = false,
+				CanHide = false,
+				SortColumn = FileSortColumn.Name,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.ParentPath,
+				Header = "原位置",
+				DefaultWidth = 256.0,
+				Width = 256.0,
+				MinWidth = 100.0,
+				IsRightAligned = false,
+				CanHide = false,
+				SortColumn = FileSortColumn.ParentPath,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.ModifiedTime,
+				Header = "删除日期",
+				DefaultWidth = 148.0,
+				Width = 148.0,
+				MinWidth = 96.0,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.ModifiedTime,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.Size,
+				Header = "大小",
+				DefaultWidth = 140.0,
+				Width = 140.0,
+				MinWidth = 76.0,
+				IsRightAligned = true,
+				CanHide = true,
+				SortColumn = FileSortColumn.Size,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.Type,
+				Header = "类型",
+				DefaultWidth = 120.0,
+				Width = 120.0,
+				MinWidth = 72.0,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.Type,
+			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.CreatedTime,
+				Header = "创建日期",
+				DefaultWidth = 142.0,
+				Width = 142.0,
+				MinWidth = 96.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.CreatedTime,
+			},
+		];
+
 		RebuildVisible();
 	}
 
@@ -491,6 +569,7 @@ public sealed class DetailsColumnLayout {
 		return mode switch {
 			DetailsColumnMode.ThisPc => thisPcColumns,
 			DetailsColumnMode.SearchResults => searchResultColumns,
+			DetailsColumnMode.RecycleBin => recycleBinColumns,
 			_ => directoryColumns,
 		};
 	}
@@ -530,11 +609,22 @@ public sealed class DetailsColumnLayout {
 		DetailsColumnKind.FileHash,
 	];
 
+	private static readonly DetailsColumnKind[] FactoryRecycleBinOrder = [
+		DetailsColumnKind.RowNumber,
+		DetailsColumnKind.Name,
+		DetailsColumnKind.ParentPath,
+		DetailsColumnKind.ModifiedTime,
+		DetailsColumnKind.Size,
+		DetailsColumnKind.Type,
+		DetailsColumnKind.CreatedTime,
+	];
+
 	private void ResetColumnsToFactory(DetailsColumnMode targetMode) {
 		List<DetailsColumnDefinition> list = GetMutableList(targetMode);
 		DetailsColumnKind[] order = targetMode switch {
 			DetailsColumnMode.ThisPc => FactoryThisPcOrder,
 			DetailsColumnMode.SearchResults => FactorySearchOrder,
+			DetailsColumnMode.RecycleBin => FactoryRecycleBinOrder,
 			_ => FactoryDirectoryOrder,
 		};
 

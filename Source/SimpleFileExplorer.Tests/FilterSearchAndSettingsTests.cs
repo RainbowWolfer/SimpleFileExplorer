@@ -225,22 +225,22 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：2 个分组头 + 9 个子页 = 11 个节点
-		Assert.Equal(11, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：2 个分组头 + 11 个子页 = 13 个节点
+		Assert.Equal(13, vm.VisibleNavigationNodes.Count);
 
-		// 切换到“大小与排序”（General 组第 3 个子项，可见索引 3）
+		// 切换到“大小与排序”（General 组第 4 个子项，可见索引 4）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
 		SettingsNavNode generalGroup = vm.VisibleNavigationNodes[0];
 		SettingsNavNode leaf0 = vm.VisibleNavigationNodes[1];
-		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[3];
-		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[4];
-		SettingsNavNode leafLast = vm.VisibleNavigationNodes[7];
+		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[4];
+		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[5];
+		SettingsNavNode leafLast = vm.VisibleNavigationNodes[8];
 
 		Assert.True(generalGroup.IsGroupHeader);
 		Assert.True(generalGroup.IsExpanded);
 		Assert.True(generalGroup.ContainsSelectedChild);
 
-		// L 型激活树状线：第 0 项上下全亮、横支不亮；第 1 项（选中）上竖与横支亮、下竖不亮；末尾项 IsLastInGroup 为 true
+		// L 型激活树状线：第 0 项上下全亮、横支不亮；选中项上竖与横支亮、下竖不亮；末尾项 IsLastInGroup 为 true
 		Assert.True(leaf0.IsTreeTopLineActive);
 		Assert.True(leaf0.IsTreeBottomLineActive);
 		Assert.False(leaf0.IsTreeBranchTickActive);
@@ -254,9 +254,9 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.False(leaf2.IsLastInGroup);
 		Assert.True(leafLast.IsLastInGroup);
 
-		// 折叠 General 组后仅剩 General 头 + Appearance 组（1 头 + 2 子项）= 4 节点，且 General 头仍保留 ContainsSelectedChild 提示
+		// 折叠 General 组后仅剩 General 头 + Appearance 组（1 头 + 3 子项）= 5 节点，且 General 头仍保留 ContainsSelectedChild 提示
 		vm.ToggleGroupExpandCommand.Execute("General");
-		Assert.Equal(4, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(5, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 		Assert.True(vm.VisibleNavigationNodes[0].ContainsSelectedChild);
 
@@ -266,7 +266,7 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.True(vm.VisibleNavigationNodes[0].IsExpanded);
 
 		vm.SearchFilterText = string.Empty;
-		Assert.Equal(4, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(5, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 	}
 }

@@ -1,6 +1,8 @@
 using DevExpress.Mvvm;
+using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.NtfsIndex;
@@ -10,6 +12,9 @@ using SimpleFileExplorer.Framework.ViewModelServices;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -100,14 +105,114 @@ public partial class SettingsDialog : UserControl {
 internal static class SettingsCategoryKeys {
 	public const string TreeAndList = "TreeAndList";
 	public const string FolderViews = "FolderViews";
+	public const string Thumbnails = "Thumbnails";
 	public const string SizeAndSort = "SizeAndSort";
 	public const string NtfsIndex = "NtfsIndex";
 	public const string FileOperations = "FileOperations";
 	public const string Terminal = "Terminal";
 	public const string KeyboardShortcuts = "KeyboardShortcuts";
 	public const string ThemeAndFont = "ThemeAndFont";
+	public const string UiSpacing = "UiSpacing";
 	public const string ColorFilters = "ColorFilters";
 }
+
+internal sealed class SystemTreeEntryItemViewModel : BindableBase {
+	public SystemTreeFolderKind Kind { get; }
+
+	public string Label { get; }
+
+	public IconNameEnum Icon { get; }
+
+	public string PhysicalPathText { get; }
+
+	public bool IsEnabled {
+		get => GetProperty(() => IsEnabled);
+		set => SetProperty(() => IsEnabled, value);
+	}
+
+	public SystemTreeEntryItemViewModel(SystemTreeEntryConfigModel model) {
+		Kind = model.Kind;
+		Label = SystemTreeEntryConfigModel.GetSettingLabel(model.Kind);
+		Icon = SystemTreeEntryConfigModel.GetIcon(model.Kind);
+		PhysicalPathText = SystemTreeEntryConfigModel.TryResolvePhysicalPath(model.Kind) ?? "（当前系统未检测到该目录）";
+		IsEnabled = model.IsEnabled;
+	}
+
+	public SystemTreeEntryConfigModel ToModel() => new() {
+		Kind = Kind,
+		IsEnabled = IsEnabled,
+	};
+}
+
+/// <summary>
+/// 支持自由输入整数（含 0 与负数如 -1、-2、-4，输入单独 "-" 过渡态不报错）的界面边距数值编辑项。
+/// </summary>
+internal sealed class SpacingNumberFieldViewModel : BindableBase {
+	private readonly UiSpacingSettingsModel targetModel;
+	private readonly Func<UiSpacingSettingsModel, int> getter;
+	private readonly Action<UiSpacingSettingsModel, int> setter;
+	private readonly Action onMutated;
+	private bool suppressTextCallback;
+
+	public string Label { get; }
+
+	public string UnitHint { get; }
+
+	public string TextValue {
+		get => GetProperty(() => TextValue) ?? "0";
+		set {
+			if (SetProperty(() => TextValue, value) && !suppressTextCallback) {
+				string trimmed = (value ?? string.Empty).Trim();
+				if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)) {
+					setter(targetModel, parsed);
+					targetModel.NormalizeInPlace();
+					onMutated();
+				}
+			}
+		}
+	}
+
+	public IDelegateCommand DecrementCommand => field ??= new DelegateCommand(() => StepBy(-1));
+
+	public IDelegateCommand IncrementCommand => field ??= new DelegateCommand(() => StepBy(1));
+
+	public SpacingNumberFieldViewModel(
+		string label,
+		string unitHint,
+		UiSpacingSettingsModel targetModel,
+		Func<UiSpacingSettingsModel, int> getter,
+		Action<UiSpacingSettingsModel, int> setter,
+		Action onMutated
+	) {
+		Label = label;
+		UnitHint = unitHint;
+		this.targetModel = targetModel;
+		this.getter = getter;
+		this.setter = setter;
+		this.onMutated = onMutated;
+		SyncFromModel();
+	}
+
+	public void SyncFromModel() {
+		suppressTextCallback = true;
+		TextValue = getter(targetModel).ToString(CultureInfo.InvariantCulture);
+		suppressTextCallback = false;
+	}
+
+	private void StepBy(int delta) {
+		int next = getter(targetModel) + delta;
+		setter(targetModel, next);
+		targetModel.NormalizeInPlace();
+		SyncFromModel();
+		onMutated();
+	}
+}
+
+internal sealed record SpacingFieldGroupViewModel(
+	string GroupTitle,
+	IconNameEnum Icon,
+	IReadOnlyList<SpacingNumberFieldViewModel> Fields
+);
 
 internal sealed record ShortcutItemViewModel(string Keys, string Description);
 
@@ -427,7 +532,20 @@ internal sealed record SettingsDialogResult(
 	bool EnableFolderViewRules = true,
 	DefaultFolderViewModel? DefaultDirectoryView = null,
 	DefaultFolderViewModel? DefaultThisPcView = null,
-	IReadOnlyList<FolderViewRuleModel>? FolderViewRules = null
+	IReadOnlyList<FolderViewRuleModel>? FolderViewRules = null,
+	ThumbnailStretchMode ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill,
+	bool EnableThumbnailDiskCache = true,
+	bool CacheThumbnailsLocalDisk = true,
+	bool CacheThumbnailsRemovableAndNetwork = true,
+	bool CacheThumbnailsSearchResults = true,
+	string CustomThumbnailCacheDirectory = "",
+	bool PreGenerateAllThumbnailsInFolder = true,
+	bool ShowThumbnailDimensionBadge = true,
+	bool ShowThumbnailTypeIconOverlay = false,
+	UiSpacingSettingsModel? UiSpacing = null,
+	bool ShowQuickAccessInTree = true,
+	bool ShowRecycleBinInTree = true,
+	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null
 );
 
 internal sealed record SettingsDialogParameter(
@@ -457,7 +575,20 @@ internal sealed record SettingsDialogParameter(
 	DefaultFolderViewModel? DefaultDirectoryView = null,
 	DefaultFolderViewModel? DefaultThisPcView = null,
 	IReadOnlyList<FolderViewRuleModel>? FolderViewRules = null,
-	IReadOnlyList<ColumnStateSnapshot>? LiveWindowDirectoryColumns = null
+	IReadOnlyList<ColumnStateSnapshot>? LiveWindowDirectoryColumns = null,
+	ThumbnailStretchMode ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill,
+	bool EnableThumbnailDiskCache = true,
+	bool CacheThumbnailsLocalDisk = true,
+	bool CacheThumbnailsRemovableAndNetwork = true,
+	bool CacheThumbnailsSearchResults = true,
+	string CustomThumbnailCacheDirectory = "",
+	bool PreGenerateAllThumbnailsInFolder = true,
+	bool ShowThumbnailDimensionBadge = true,
+	bool ShowThumbnailTypeIconOverlay = false,
+	UiSpacingSettingsModel? UiSpacing = null,
+	bool ShowQuickAccessInTree = true,
+	bool ShowRecycleBinInTree = true,
+	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -501,6 +632,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.RelativeBar, "当前目录占比条"),
 		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.None, "无图形"),
 	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> BuiltInThumbnailStretchOptions = [
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.UniformToFill, "等比裁剪铺满 (StretchToFill · 默认无黑边)"),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Uniform, "等比完整适应 (Uniform · 保留全图留边)"),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Fill, "非等比拉伸铺满 (Fill · 强制填满宽高)"),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.ScaleDown, "仅缩小不放大 (ScaleDown · 小图保持 1:1)"),
+	];
+
+	private readonly UiSpacingSettingsModel editingUiSpacing = UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
+	private readonly List<SpacingNumberFieldViewModel> allSpacingFields = [];
 
 	private static readonly IReadOnlyList<ShortcutGroupViewModel> BuiltInShortcutGroups = [
 		new ShortcutGroupViewModel("导航与地址栏", [
@@ -586,6 +727,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public ObservableCollection<NtfsVolumeRowViewModel> NtfsVolumes { get; } = [];
 
+	public ObservableCollection<SystemTreeEntryItemViewModel> SystemTreeEntries { get; } = [];
+
+	public IReadOnlyList<SpacingFieldGroupViewModel> SpacingFieldGroups { get; private set; } = [];
+
+	public IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> ThumbnailStretchOptions => BuiltInThumbnailStretchOptions;
+
 	public string SearchFilterText {
 		get => GetProperty(() => SearchFilterText) ?? string.Empty;
 		set {
@@ -612,13 +759,263 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public Visibility PageTreeAndListVisibility => SelectedCategoryKey == SettingsCategoryKeys.TreeAndList ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageFolderViewsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FolderViews ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageThumbnailsVisibility => SelectedCategoryKey == SettingsCategoryKeys.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageSizeAndSortVisibility => SelectedCategoryKey == SettingsCategoryKeys.SizeAndSort ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageNtfsIndexVisibility => SelectedCategoryKey == SettingsCategoryKeys.NtfsIndex ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageFileOperationsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FileOperations ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageTerminalVisibility => SelectedCategoryKey == SettingsCategoryKeys.Terminal ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageKeyboardShortcutsVisibility => SelectedCategoryKey == SettingsCategoryKeys.KeyboardShortcuts ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageUiSpacingVisibility => SelectedCategoryKey == SettingsCategoryKeys.UiSpacing ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
+
+	// ==================== M22 缩略图缓存、缩放模式与预生成绑定字段 ====================
+
+	public ThumbnailStretchMode SelectedThumbnailStretchMode {
+		get => GetProperty(() => SelectedThumbnailStretchMode);
+		set => SetProperty(() => SelectedThumbnailStretchMode, value);
+	}
+
+	public bool EnableThumbnailDiskCache {
+		get => GetProperty(() => EnableThumbnailDiskCache);
+		set => SetProperty(() => EnableThumbnailDiskCache, value);
+	}
+
+	public bool CacheThumbnailsLocalDisk {
+		get => GetProperty(() => CacheThumbnailsLocalDisk);
+		set => SetProperty(() => CacheThumbnailsLocalDisk, value);
+	}
+
+	public bool CacheThumbnailsRemovableAndNetwork {
+		get => GetProperty(() => CacheThumbnailsRemovableAndNetwork);
+		set => SetProperty(() => CacheThumbnailsRemovableAndNetwork, value);
+	}
+
+	public bool CacheThumbnailsSearchResults {
+		get => GetProperty(() => CacheThumbnailsSearchResults);
+		set => SetProperty(() => CacheThumbnailsSearchResults, value);
+	}
+
+	public string CustomThumbnailCacheDirectory {
+		get => GetProperty(() => CustomThumbnailCacheDirectory) ?? string.Empty;
+		set {
+			if (SetProperty(() => CustomThumbnailCacheDirectory, value)) {
+				RaisePropertyChanged(nameof(EffectiveThumbnailCacheDirHint));
+				_ = RefreshThumbnailCacheStatsAsync();
+			}
+		}
+	}
+
+	public string EffectiveThumbnailCacheDirHint =>
+		string.IsNullOrWhiteSpace(CustomThumbnailCacheDirectory)
+			? $"默认集中目录：{FolderConfig.DefaultThumbnailCacheFolder}"
+			: $"当前自定义目录：{CustomThumbnailCacheDirectory}";
+
+	public string ThumbnailCacheStatsText {
+		get => GetProperty(() => ThumbnailCacheStatsText) ?? "正在统计磁盘缓存...";
+		private set => SetProperty(() => ThumbnailCacheStatsText, value);
+	}
+
+	public bool PreGenerateAllThumbnailsInFolder {
+		get => GetProperty(() => PreGenerateAllThumbnailsInFolder);
+		set => SetProperty(() => PreGenerateAllThumbnailsInFolder, value);
+	}
+
+	public bool ShowThumbnailDimensionBadge {
+		get => GetProperty(() => ShowThumbnailDimensionBadge);
+		set => SetProperty(() => ShowThumbnailDimensionBadge, value);
+	}
+
+	public bool ShowThumbnailTypeIconOverlay {
+		get => GetProperty(() => ShowThumbnailTypeIconOverlay);
+		set => SetProperty(() => ShowThumbnailTypeIconOverlay, value);
+	}
+
+	public IDelegateCommand BrowseThumbnailCacheDirCommand => field ??= new DelegateCommand(() => {
+		OpenFolderDialog dlg = new() {
+			Title = "选择集中式缩略图磁盘缓存目录",
+		};
+		string curDir = string.IsNullOrWhiteSpace(CustomThumbnailCacheDirectory)
+			? FolderConfig.DefaultThumbnailCacheFolder
+			: CustomThumbnailCacheDirectory;
+		if (Directory.Exists(curDir)) {
+			dlg.InitialDirectory = curDir;
+		}
+		if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			CustomThumbnailCacheDirectory = dlg.FolderName;
+		}
+	});
+
+	public IDelegateCommand ResetThumbnailCacheDirCommand => field ??= new DelegateCommand(() => {
+		CustomThumbnailCacheDirectory = string.Empty;
+	});
+
+	public IDelegateCommand OpenThumbnailCacheDirCommand => field ??= new DelegateCommand(() => {
+		string dir = string.IsNullOrWhiteSpace(CustomThumbnailCacheDirectory)
+			? FolderConfig.DefaultThumbnailCacheFolder
+			: CustomThumbnailCacheDirectory;
+		try {
+			_ = Directory.CreateDirectory(dir);
+			_ = Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	});
+
+	public IDelegateCommand ClearThumbnailDiskCacheCommand => field ??= new DelegateCommand(() => {
+		_ = ClearThumbnailDiskCacheCoreAsync();
+	});
+
+	private async Task RefreshThumbnailCacheStatsAsync() {
+		AppSettingsModel temp = new() { CustomThumbnailCacheDirectory = CustomThumbnailCacheDirectory };
+		ThumbnailDiskCacheStats stats = await ThumbnailCacheService.Instance.QueryDiskCacheStatsAsync(temp);
+		ThumbnailCacheStatsText = $"已缓存 {stats.FileCount:N0} 项 · 占用 {FileFormatHelper.FormatSize(stats.TotalBytes)}";
+	}
+
+	private async Task ClearThumbnailDiskCacheCoreAsync() {
+		AppSettingsModel temp = new() { CustomThumbnailCacheDirectory = CustomThumbnailCacheDirectory };
+		int removed = await ThumbnailCacheService.Instance.ClearDiskCacheAsync(temp);
+		ThumbnailCacheService.Instance.ClearCache();
+		await RefreshThumbnailCacheStatsAsync();
+		ThumbnailCacheStatsText = $"已清理 {removed:N0} 个缓存文件 · 当前占用 0 B";
+	}
+
+	// ==================== M23 界面边距与全局紧凑度预设绑定字段 ====================
+
+	public string CurrentUiDensityPresetLabel => editingUiSpacing.Preset switch {
+		UiDensityPreset.UltraCompact => "当前预设：极简超紧凑",
+		UiDensityPreset.Compact => "当前预设：紧凑（默认推荐）",
+		UiDensityPreset.Standard => "当前预设：标准舒适",
+		UiDensityPreset.TouchSpacious => "当前预设：触屏宽松",
+		_ => "当前状态：自定义数值",
+	};
+
+	public IDelegateCommand ApplyUltraCompactPresetCommand => field ??= new DelegateCommand(() => ApplySpacingPreset(UiDensityPreset.UltraCompact));
+
+	public IDelegateCommand ApplyCompactPresetCommand => field ??= new DelegateCommand(() => ApplySpacingPreset(UiDensityPreset.Compact));
+
+	public IDelegateCommand ApplyStandardPresetCommand => field ??= new DelegateCommand(() => ApplySpacingPreset(UiDensityPreset.Standard));
+
+	public IDelegateCommand ApplyTouchSpaciousPresetCommand => field ??= new DelegateCommand(() => ApplySpacingPreset(UiDensityPreset.TouchSpacious));
+
+	private void ApplySpacingPreset(UiDensityPreset preset) {
+		editingUiSpacing.ApplyPresetInPlace(preset);
+		foreach (SpacingNumberFieldViewModel f in allSpacingFields) {
+			f.SyncFromModel();
+		}
+		RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+	}
+
+	private void InitializeSpacingFieldGroups() {
+		allSpacingFields.Clear();
+
+		SpacingNumberFieldViewModel Field(string label, string hint, Func<UiSpacingSettingsModel, int> g, Action<UiSpacingSettingsModel, int> s) {
+			SpacingNumberFieldViewModel vm = new(label, hint, editingUiSpacing, g, s, () => {
+				editingUiSpacing.Preset = UiDensityPreset.Custom;
+				RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+			});
+			allSpacingFields.Add(vm);
+			return vm;
+		}
+
+		SpacingFieldGroups = [
+			new SpacingFieldGroupViewModel("顶栏标签栏、地址工具栏与状态栏", IconNameEnum.WindowHeaderHorizontal_Regular, [
+				Field("标签栏总高度", "px (默认 32)", m => m.TabStripHeight, (m, v) => m.TabStripHeight = v),
+				Field("标签页水平内边距", "px (可 0)", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
+				Field("标签页横向间距", "px (可 0 / -1)", m => m.TabItemGap, (m, v) => m.TabItemGap = v),
+				Field("地址工具栏高度", "px (默认 34)", m => m.ToolbarHeight, (m, v) => m.ToolbarHeight = v),
+				Field("工具栏左右外边距", "px (可 0)", m => m.ToolbarHorizontalPadding, (m, v) => m.ToolbarHorizontalPadding = v),
+				Field("工具图标按钮尺寸", "px (默认 26)", m => m.ToolbarButtonSize, (m, v) => m.ToolbarButtonSize = v),
+				Field("地址栏/过滤框高度", "px (默认 26)", m => m.AddressBarHeight, (m, v) => m.AddressBarHeight = v),
+				Field("底部状态栏高度", "px (默认 24)", m => m.StatusBarHeight, (m, v) => m.StatusBarHeight = v),
+				Field("状态栏左右内边距", "px (可 0)", m => m.StatusBarHorizontalPadding, (m, v) => m.StatusBarHorizontalPadding = v),
+			]),
+			new SpacingFieldGroupViewModel("左侧目录树", IconNameEnum.FolderList_Regular, [
+				Field("目录树节点行高", "px (默认 24)", m => m.TreeRowHeight, (m, v) => m.TreeRowHeight = v),
+				Field("子级缩进步长", "px (默认 14)", m => m.TreeIndentStep, (m, v) => m.TreeIndentStep = v),
+				Field("树容器上下外边距", "px (可 0)", m => m.TreeOuterVerticalPadding, (m, v) => m.TreeOuterVerticalPadding = v),
+				Field("选中胶囊左右内缩", "px (可 0 贴边)", m => m.TreeRowHorizontalInset, (m, v) => m.TreeRowHorizontalInset = v),
+			]),
+			new SpacingFieldGroupViewModel("详细信息表格", IconNameEnum.AppsListDetail_Regular, [
+				Field("表格列头高度", "px (默认 26)", m => m.DetailsHeaderHeight, (m, v) => m.DetailsHeaderHeight = v),
+				Field("行垂直附加间距", "px (可 0 或负值)", m => m.DetailsRowVerticalPadding, (m, v) => m.DetailsRowVerticalPadding = v),
+				Field("单元格左右内边距", "px (可 0 或负值)", m => m.DetailsCellHorizontalPadding, (m, v) => m.DetailsCellHorizontalPadding = v),
+			]),
+			new SpacingFieldGroupViewModel("缩略图网格", IconNameEnum.Grid_Regular, [
+				Field("网格四周外边距", "px (可 0)", m => m.ThumbnailOuterPadding, (m, v) => m.ThumbnailOuterPadding = v),
+				Field("卡片行列间距", "px (可 0 / -1)", m => m.ThumbnailCardGap, (m, v) => m.ThumbnailCardGap = v),
+				Field("缩略图框内衬边距", "px (0=无边照片墙)", m => m.ThumbnailCardInnerPadding, (m, v) => m.ThumbnailCardInnerPadding = v),
+				Field("文件名顶部间距", "px (可 0 或负值)", m => m.ThumbnailTitleTopSpacing, (m, v) => m.ThumbnailTitleTopSpacing = v),
+			]),
+			new SpacingFieldGroupViewModel("“此电脑”视图", IconNameEnum.HardDrive_Regular, [
+				Field("宽容量条行高", "px (默认 50)", m => m.ThisPcRowHeight, (m, v) => m.ThisPcRowHeight = v),
+				Field("视图四周外边距", "px (可 0)", m => m.ThisPcOuterPadding, (m, v) => m.ThisPcOuterPadding = v),
+				Field("磁贴模式卡片间距", "px (可 0 / -1)", m => m.ThisPcTileGap, (m, v) => m.ThisPcTileGap = v),
+			]),
+		];
+	}
+
+	// ==================== M24 左侧目录树根节点与“此电脑”系统目录列表 ====================
+
+	public bool ShowQuickAccessInTree {
+		get => GetProperty(() => ShowQuickAccessInTree);
+		set => SetProperty(() => ShowQuickAccessInTree, value);
+	}
+
+	public bool ShowRecycleBinInTree {
+		get => GetProperty(() => ShowRecycleBinInTree);
+		set => SetProperty(() => ShowRecycleBinInTree, value);
+	}
+
+	public SystemTreeEntryItemViewModel? SelectedSystemTreeEntry {
+		get => GetProperty(() => SelectedSystemTreeEntry);
+		set {
+			if (SetProperty(() => SelectedSystemTreeEntry, value)) {
+				MoveSystemTreeEntryUpCommand.RaiseCanExecuteChanged();
+				MoveSystemTreeEntryDownCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public IDelegateCommand MoveSystemTreeEntryUpCommand => field ??= new DelegateCommand(() => {
+		if (SelectedSystemTreeEntry is null) {
+			return;
+		}
+		int idx = SystemTreeEntries.IndexOf(SelectedSystemTreeEntry);
+		if (idx > 0) {
+			SystemTreeEntries.Move(idx, idx - 1);
+			MoveSystemTreeEntryUpCommand.RaiseCanExecuteChanged();
+			MoveSystemTreeEntryDownCommand.RaiseCanExecuteChanged();
+		}
+	}, () => SelectedSystemTreeEntry is not null && SystemTreeEntries.IndexOf(SelectedSystemTreeEntry) > 0);
+
+	public IDelegateCommand MoveSystemTreeEntryDownCommand => field ??= new DelegateCommand(() => {
+		if (SelectedSystemTreeEntry is null) {
+			return;
+		}
+		int idx = SystemTreeEntries.IndexOf(SelectedSystemTreeEntry);
+		if (idx >= 0 && idx < SystemTreeEntries.Count - 1) {
+			SystemTreeEntries.Move(idx, idx + 1);
+			MoveSystemTreeEntryUpCommand.RaiseCanExecuteChanged();
+			MoveSystemTreeEntryDownCommand.RaiseCanExecuteChanged();
+		}
+	}, () => {
+		if (SelectedSystemTreeEntry is null) {
+			return false;
+		}
+		int idx = SystemTreeEntries.IndexOf(SelectedSystemTreeEntry);
+		return idx >= 0 && idx < SystemTreeEntries.Count - 1;
+	});
+
+	public IDelegateCommand ResetSystemTreeEntriesCommand => field ??= new DelegateCommand(() => {
+		SystemTreeEntries.Clear();
+		foreach (SystemTreeEntryConfigModel def in SystemTreeEntryConfigModel.CreateDefaultEntries()) {
+			SystemTreeEntries.Add(new SystemTreeEntryItemViewModel(def));
+		}
+		SelectedSystemTreeEntry = SystemTreeEntries.Count > 0 ? SystemTreeEntries[0] : null;
+		ShowQuickAccessInTree = true;
+		ShowRecycleBinInTree = true;
+	});
 
 	// ==================== 各页面绑定字段 ====================
 
@@ -1194,7 +1591,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 hidden system tree line",
+				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 hidden system tree line recycle bin",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -1203,6 +1600,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				IsGroupHeader = false,
 				Icon = IconNameEnum.AppsListDetail_Regular,
 				SearchKeywords = "文件夹视图 默认视图 列宽 列顺序 缩略图 分组 此电脑 路径规则 通配符 XYplorer folder view default group",
+			}),
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.Thumbnails,
+				GroupKey = "General",
+				Title = "缩略图",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.Image_Regular,
+				SearchKeywords = "缩略图 磁盘缓存 一次性生成 预生成 裁剪 StretchToFill UniformToFill Uniform Fill 分辨率 thumbnail cache stretch",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.SizeAndSort,
@@ -1253,6 +1658,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 theme dark light font",
 			}),
 			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.UiSpacing,
+				GroupKey = "Appearance",
+				Title = "界面边距与紧凑度",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.LayoutCellFour_Regular,
+				SearchKeywords = "紧凑度 内边距 外边距 行高 间距 极简 宽松 负数 padding margin spacing density compact row height",
+			}),
+			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ColorFilters,
 				GroupKey = "Appearance",
 				Title = "颜色过滤器",
@@ -1275,6 +1688,19 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowTreeActivePathLine = true;
 		TreeActivePathLineColorHex = "#D946EF";
 		EnableFolderViewRules = true;
+		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
+		EnableThumbnailDiskCache = true;
+		CacheThumbnailsLocalDisk = true;
+		CacheThumbnailsRemovableAndNetwork = true;
+		CacheThumbnailsSearchResults = true;
+		PreGenerateAllThumbnailsInFolder = true;
+		ShowThumbnailDimensionBadge = true;
+		ShowQuickAccessInTree = true;
+		ShowRecycleBinInTree = true;
+		InitializeSpacingFieldGroups();
+		foreach (SystemTreeEntryConfigModel defEntry in SystemTreeEntryConfigModel.CreateDefaultEntries()) {
+			SystemTreeEntries.Add(new SystemTreeEntryItemViewModel(defEntry));
+		}
 
 		ColorRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyRulesVisibility));
 		FolderViewRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyFolderViewRulesVisibility));
@@ -1357,6 +1783,39 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			FolderViewRules.Add(new FolderViewRuleItemViewModel(fv));
 		}
 		SelectedFolderViewRule = FolderViewRules.Count > 0 ? FolderViewRules[0] : null;
+
+		SelectedThumbnailStretchMode = Parameter.ThumbnailStretchMode;
+		EnableThumbnailDiskCache = Parameter.EnableThumbnailDiskCache;
+		CacheThumbnailsLocalDisk = Parameter.CacheThumbnailsLocalDisk;
+		CacheThumbnailsRemovableAndNetwork = Parameter.CacheThumbnailsRemovableAndNetwork;
+		CacheThumbnailsSearchResults = Parameter.CacheThumbnailsSearchResults;
+		CustomThumbnailCacheDirectory = Parameter.CustomThumbnailCacheDirectory ?? string.Empty;
+		PreGenerateAllThumbnailsInFolder = Parameter.PreGenerateAllThumbnailsInFolder;
+		ShowThumbnailDimensionBadge = Parameter.ShowThumbnailDimensionBadge;
+		ShowThumbnailTypeIconOverlay = Parameter.ShowThumbnailTypeIconOverlay;
+		_ = RefreshThumbnailCacheStatsAsync();
+
+		UiSpacingSettingsModel incomingSpacing = Parameter.UiSpacing?.Clone()
+			?? AppSettingsService.Instance.Model.UiSpacing.Clone();
+		incomingSpacing.NormalizeInPlace();
+		CopySpacingIntoEditingModel(incomingSpacing);
+		foreach (SpacingNumberFieldViewModel f in allSpacingFields) {
+			f.SyncFromModel();
+		}
+		RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+
+		ShowQuickAccessInTree = Parameter.ShowQuickAccessInTree;
+		ShowRecycleBinInTree = Parameter.ShowRecycleBinInTree;
+		SystemTreeEntries.Clear();
+		List<SystemTreeEntryConfigModel> srcSysEntries = SystemTreeEntryConfigModel.NormalizeEntries(
+			Parameter.ThisPcSystemFolders is not null
+				? new List<SystemTreeEntryConfigModel>(Parameter.ThisPcSystemFolders)
+				: AppSettingsService.Instance.Model.ThisPcSystemFolders
+		);
+		foreach (SystemTreeEntryConfigModel sysEntry in srcSysEntries) {
+			SystemTreeEntries.Add(new SystemTreeEntryItemViewModel(sysEntry));
+		}
+		SelectedSystemTreeEntry = SystemTreeEntries.Count > 0 ? SystemTreeEntries[0] : null;
 
 		IReadOnlyList<ColorFilterRuleModel> sourceRules = Parameter.ColorFilterRules is { Count: > 0 }
 			? Parameter.ColorFilterRules
@@ -1589,15 +2048,44 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		return false;
 	}
 
+	private void CopySpacingIntoEditingModel(UiSpacingSettingsModel src) {
+		editingUiSpacing.Preset = src.Preset;
+		editingUiSpacing.TabStripHeight = src.TabStripHeight;
+		editingUiSpacing.TabItemHorizontalPadding = src.TabItemHorizontalPadding;
+		editingUiSpacing.TabItemGap = src.TabItemGap;
+		editingUiSpacing.ToolbarHeight = src.ToolbarHeight;
+		editingUiSpacing.ToolbarHorizontalPadding = src.ToolbarHorizontalPadding;
+		editingUiSpacing.ToolbarButtonSize = src.ToolbarButtonSize;
+		editingUiSpacing.AddressBarHeight = src.AddressBarHeight;
+		editingUiSpacing.StatusBarHeight = src.StatusBarHeight;
+		editingUiSpacing.StatusBarHorizontalPadding = src.StatusBarHorizontalPadding;
+		editingUiSpacing.TreeRowHeight = src.TreeRowHeight;
+		editingUiSpacing.TreeIndentStep = src.TreeIndentStep;
+		editingUiSpacing.TreeOuterVerticalPadding = src.TreeOuterVerticalPadding;
+		editingUiSpacing.TreeRowHorizontalInset = src.TreeRowHorizontalInset;
+		editingUiSpacing.DetailsHeaderHeight = src.DetailsHeaderHeight;
+		editingUiSpacing.DetailsRowVerticalPadding = src.DetailsRowVerticalPadding;
+		editingUiSpacing.DetailsCellHorizontalPadding = src.DetailsCellHorizontalPadding;
+		editingUiSpacing.ThumbnailOuterPadding = src.ThumbnailOuterPadding;
+		editingUiSpacing.ThumbnailCardGap = src.ThumbnailCardGap;
+		editingUiSpacing.ThumbnailCardInnerPadding = src.ThumbnailCardInnerPadding;
+		editingUiSpacing.ThumbnailTitleTopSpacing = src.ThumbnailTitleTopSpacing;
+		editingUiSpacing.ThisPcRowHeight = src.ThisPcRowHeight;
+		editingUiSpacing.ThisPcOuterPadding = src.ThisPcOuterPadding;
+		editingUiSpacing.ThisPcTileGap = src.ThisPcTileGap;
+	}
+
 	private void RaisePageVisibilityNotifications() {
 		RaisePropertyChanged(nameof(PageTreeAndListVisibility));
 		RaisePropertyChanged(nameof(PageFolderViewsVisibility));
+		RaisePropertyChanged(nameof(PageThumbnailsVisibility));
 		RaisePropertyChanged(nameof(PageSizeAndSortVisibility));
 		RaisePropertyChanged(nameof(PageNtfsIndexVisibility));
 		RaisePropertyChanged(nameof(PageFileOperationsVisibility));
 		RaisePropertyChanged(nameof(PageTerminalVisibility));
 		RaisePropertyChanged(nameof(PageKeyboardShortcutsVisibility));
 		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
+		RaisePropertyChanged(nameof(PageUiSpacingVisibility));
 		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
 	}
 
@@ -1612,8 +2100,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			exportedFolderViews.Add(fvItem.ToModel());
 		}
 
+		List<SystemTreeEntryConfigModel> exportedSysTree = new(SystemTreeEntries.Count);
+		foreach (SystemTreeEntryItemViewModel sysVm in SystemTreeEntries) {
+			exportedSysTree.Add(sysVm.ToModel());
+		}
+
 		// 若用户在“主题与字体”页改了默认字号，同步写回常规目录默认视图字号
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
+
+		UiSpacingSettingsModel exportedSpacing = editingUiSpacing.Clone();
+		exportedSpacing.NormalizeInPlace();
 
 		return new SettingsDialogResult(
 			Theme: SelectedTheme,
@@ -1625,7 +2121,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			SizeUnitMode: SelectedSizeUnitMode,
 			SizeGraphicStyle: SelectedSizeGraphicStyle,
 			ShowFolderFileCount: ShowFolderFileCount,
-			CacheFolderSizes: ShowFolderFileCount ? CacheFolderSizes : CacheFolderSizes,
+			CacheFolderSizes: CacheFolderSizes,
 			AutoCalculateFolderSizes: AutoCalculateFolderSizes,
 			EnableColorFilters: EnableColorFilters,
 			ApplyColorFilterToFileList: ApplyColorFilterToFileList,
@@ -1640,7 +2136,20 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			EnableFolderViewRules: EnableFolderViewRules,
 			DefaultDirectoryView: editingDefaultDirectoryView.Clone(),
 			DefaultThisPcView: editingDefaultThisPcView.Clone(),
-			FolderViewRules: exportedFolderViews
+			FolderViewRules: exportedFolderViews,
+			ThumbnailStretchMode: SelectedThumbnailStretchMode,
+			EnableThumbnailDiskCache: EnableThumbnailDiskCache,
+			CacheThumbnailsLocalDisk: CacheThumbnailsLocalDisk,
+			CacheThumbnailsRemovableAndNetwork: CacheThumbnailsRemovableAndNetwork,
+			CacheThumbnailsSearchResults: CacheThumbnailsSearchResults,
+			CustomThumbnailCacheDirectory: (CustomThumbnailCacheDirectory ?? string.Empty).Trim(),
+			PreGenerateAllThumbnailsInFolder: PreGenerateAllThumbnailsInFolder,
+			ShowThumbnailDimensionBadge: ShowThumbnailDimensionBadge,
+			ShowThumbnailTypeIconOverlay: ShowThumbnailTypeIconOverlay,
+			UiSpacing: exportedSpacing,
+			ShowQuickAccessInTree: ShowQuickAccessInTree,
+			ShowRecycleBinInTree: ShowRecycleBinInTree,
+			ThisPcSystemFolders: exportedSysTree
 		);
 	}
 

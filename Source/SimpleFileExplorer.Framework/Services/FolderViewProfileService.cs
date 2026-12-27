@@ -711,6 +711,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		return location.Kind switch {
 			LocationKind.ThisPc => "此电脑",
 			LocationKind.QuickAccess => "快速访问",
+			LocationKind.RecycleBin => "回收站",
 			_ => CanonicalizePathForComparison(location.Path),
 		};
 	}
@@ -752,6 +753,12 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			case LocationKind.QuickAccess:
 				list.Add("快速访问");
 				list.Add("QuickAccess");
+				break;
+
+			case LocationKind.RecycleBin:
+				list.Add("回收站");
+				list.Add("RecycleBin");
+				list.Add("Recycle Bin");
 				break;
 
 			default:

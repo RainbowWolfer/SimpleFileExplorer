@@ -346,7 +346,9 @@ public static class FileGroupingEngine {
 	}
 
 	private static BucketDescriptor ComputeParentDirectoryBucket(string fullPath, string? searchRootPath) {
-		string parent = Path.GetDirectoryName(fullPath) ?? string.Empty;
+		string parent = Services.RecycleBinService.Instance.TryGetMetadata(fullPath, out Services.RecycleBinEntryMetadata rbMeta)
+			? rbMeta.OriginalDirectory
+			: (Path.GetDirectoryName(fullPath) ?? string.Empty);
 		if (string.IsNullOrEmpty(parent)) {
 			return new BucketDescriptor(false, 0, "dir:root", "根目录");
 		}

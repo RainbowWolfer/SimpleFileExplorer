@@ -29,6 +29,8 @@ public static class FolderConfig {
 	[Initialize] public static string DataFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Data"));
 	/// <summary> 调试目录 </summary>
 	[Initialize] public static string DebugFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Debug"));
+	/// <summary> 默认集中式缩略图磁盘缓存目录 </summary>
+	public static string DefaultThumbnailCacheFolder => GetFolderPath(Path.Combine(LocalAppFolder, "ThumbnailCache"));
 
 
 	public static string AppSettingsFilePath => Path.Combine(DataFolder, "AppSettings.json");

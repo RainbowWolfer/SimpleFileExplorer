@@ -70,6 +70,12 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		foreach (FolderViewRuleModel rule in m.FolderViewRules) {
 			rule?.NormalizeInPlace();
 		}
+
+		m.UiSpacing ??= UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
+		m.UiSpacing.NormalizeInPlace();
+
+		m.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(m.ThisPcSystemFolders);
+		m.CustomThumbnailCacheDirectory ??= string.Empty;
 	}
 
 	public void SaveAndNotify() {
@@ -118,11 +124,42 @@ public class AppSettingsModel {
 
 	public string TreeActivePathLineColorHex { get; set; } = "#D946EF";
 
-	// ==================== M10 缩略图卡片尺寸与按需哈希校验算法 ====================
+	// ==================== M10 / M22 缩略图卡片尺寸、缩放裁剪模式、集中式磁盘缓存与预生成 ====================
 
 	public int ThumbnailCardSize { get; set; } = 144;
 
+	public ThumbnailStretchMode ThumbnailStretchMode { get; set; } = ThumbnailStretchMode.UniformToFill;
+
+	public bool EnableThumbnailDiskCache { get; set; } = true;
+
+	public bool CacheThumbnailsLocalDisk { get; set; } = true;
+
+	public bool CacheThumbnailsRemovableAndNetwork { get; set; } = true;
+
+	public bool CacheThumbnailsSearchResults { get; set; } = true;
+
+	public string CustomThumbnailCacheDirectory { get; set; } = string.Empty;
+
+	public bool PreGenerateAllThumbnailsInFolder { get; set; } = true;
+
+	public bool ShowThumbnailDimensionBadge { get; set; } = true;
+
+	public bool ShowThumbnailTypeIconOverlay { get; set; } = false;
+
 	public FileHashAlgorithm PreferredHashAlgorithm { get; set; } = FileHashAlgorithm.XxHash3;
+
+	// ==================== M23 软件整体与五大区域内外边距 / 紧凑度配置 ====================
+
+	public UiSpacingSettingsModel UiSpacing { get; set; } = UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
+
+	// ==================== M24 左侧目录树可配置根节点与“此电脑”系统目录列表 ====================
+
+	public bool ShowQuickAccessInTree { get; set; } = true;
+
+	public bool ShowRecycleBinInTree { get; set; } = true;
+
+	/// <summary>注意保持空集合属性初始化器，由 EnsureInitializedDefaults / CreateWithDefaults 规范化填充默认列表。</summary>
+	public List<SystemTreeEntryConfigModel> ThisPcSystemFolders { get; set; } = [];
 
 	// ==================== M11 开发者清爽过滤、自定义快捷工具与标签组快照 ====================
 
@@ -168,6 +205,7 @@ public class AppSettingsModel {
 		return new AppSettingsModel {
 			ColorFilterRulesInitialized = true,
 			ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules(),
+			ThisPcSystemFolders = SystemTreeEntryConfigModel.CreateDefaultEntries(),
 		};
 	}
 }

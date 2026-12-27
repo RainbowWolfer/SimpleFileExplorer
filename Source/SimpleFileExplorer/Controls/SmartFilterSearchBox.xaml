@@ -6,7 +6,6 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
-	Height="28"
 	d:DesignWidth="248"
 	Focusable="False"
 	SnapsToDevicePixels="True"

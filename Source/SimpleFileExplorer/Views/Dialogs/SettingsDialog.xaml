@@ -148,6 +148,44 @@
 				</Setter.Value>
 			</Setter>
 		</Style>
+
+		<!-- 24x24 紧凑数值步进按钮样式（零 MinWidth / Padding，专用于 +/- 1px 步进微调） -->
+		<Style x:Key="NumericStepButtonStyle" TargetType="Button">
+			<Setter Property="Width" Value="24"/>
+			<Setter Property="Height" Value="24"/>
+			<Setter Property="MinWidth" Value="0"/>
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="SnapsToDevicePixels" Value="True"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border
+							x:Name="StepBd"
+							Background="{TemplateBinding Background}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
 	</UserControl.Resources>
 
 	<Grid>
@@ -474,6 +512,147 @@
 							Content="还原默认洋红"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</StackPanel>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树内置根节点与“此电脑”系统入口"/>
+					<CheckBox
+						Content="在目录树顶部显示“快速访问”固定夹根节点(_Q)"
+						IsChecked="{Binding ShowQuickAccessInTree}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
+						Content="在目录树底部显示“回收站”独立根节点（支持原生浏览还原、右键清空与拖入删除）(_R)"
+						IsChecked="{Binding ShowRecycleBinInTree}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<TextBlock
+						Margin="0,8,0,6"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="挂载在“此电脑”磁盘驱动器上方的可展开系统目录（可勾选显隐并调整顺序）："/>
+
+					<Border
+						Height="214"
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4">
+						<Grid>
+							<Grid.RowDefinitions>
+								<RowDefinition Height="32"/>
+								<RowDefinition Height="1"/>
+								<RowDefinition Height="*"/>
+							</Grid.RowDefinitions>
+
+							<Border
+								Grid.Row="0"
+								Padding="6,0"
+								Background="{DynamicResource Brush.Surface.Toolbar}"
+								CornerRadius="3,3,0,0">
+								<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+									<Button
+										Command="{Binding MoveSystemTreeEntryUpCommand}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="上移选中的系统目录">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,4,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="ArrowUp_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="上移(_U)"/>
+										</StackPanel>
+									</Button>
+									<Button
+										Command="{Binding MoveSystemTreeEntryDownCommand}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="下移选中的系统目录">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,4,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="ArrowDown_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="下移(_W)"/>
+										</StackPanel>
+									</Button>
+									<Border
+										Width="1"
+										Height="14"
+										Margin="6,0"
+										VerticalAlignment="Center"
+										Background="{DynamicResource Brush.Border.Default}"/>
+									<Button
+										Command="{Binding ResetSystemTreeEntriesCommand}"
+										Style="{StaticResource QuietRuleToolbarButtonStyle}"
+										ToolTip="恢复默认勾选与排列顺序">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,4,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="ArrowCounterclockwise_Regular"/>
+											<AccessText VerticalAlignment="Center" Text="恢复默认入口"/>
+										</StackPanel>
+									</Button>
+								</StackPanel>
+							</Border>
+
+							<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+							<ListBox
+								Grid.Row="2"
+								Padding="3"
+								Background="Transparent"
+								BorderThickness="0"
+								ItemsSource="{Binding SystemTreeEntries}"
+								SelectedItem="{Binding SelectedSystemTreeEntry}"
+								Style="{StaticResource DesktopListBoxStyle}">
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="{x:Type local:SystemTreeEntryItemViewModel}">
+										<Grid Margin="2,1" MinHeight="22">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="Auto"/>
+												<ColumnDefinition Width="Auto"/>
+												<ColumnDefinition Width="196"/>
+												<ColumnDefinition Width="*"/>
+											</Grid.ColumnDefinitions>
+											<CheckBox
+												Grid.Column="0"
+												Margin="0,0,8,0"
+												VerticalAlignment="Center"
+												IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+												Style="{StaticResource DesktopCheckBoxStyle}"/>
+											<icons:IconView
+												Grid.Column="1"
+												Margin="0,0,7,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Folder}"
+												Icon="{Binding Icon}"/>
+											<TextBlock
+												Grid.Column="2"
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												Text="{Binding Label}"
+												TextTrimming="CharacterEllipsis"/>
+											<TextBlock
+												Grid.Column="3"
+												VerticalAlignment="Center"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding PhysicalPathText}"
+												TextTrimming="CharacterEllipsis"
+												ToolTip="{Binding PhysicalPathText}"/>
+										</Grid>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+						</Grid>
+					</Border>
 				</StackPanel>
 			</ScrollViewer>
 
@@ -1718,6 +1897,311 @@
 					</Grid>
 				</Border>
 			</Grid>
+
+			<!-- 页面 1.6：常规 -> 缩略图 (缩放填充模式、全目录预生成与集中式分片磁盘缓存) -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageThumbnailsVisibility}">
+				<StackPanel>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="Image_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="缩略图"/>
+					</StackPanel>
+					<TextBlock
+						Margin="0,4,0,12"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="配置缩略图的缩放裁剪填充模式、进入目录后台全量预生成以及跨重启零文件锁集中式磁盘缓存。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="缩放填充与叠加角标"/>
+					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="336"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="默认缩放填充模式:"/>
+						<ComboBox
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding ThumbnailStretchOptions}"
+							SelectedValue="{Binding SelectedThumbnailStretchMode}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+					</Grid>
+
+					<CheckBox
+						Content="在缩略图右下角显示原始图像像素尺寸角标 (如 1920×1080)(_D)"
+						IsChecked="{Binding ShowThumbnailDimensionBadge}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
+						Content="在缩略图左下角叠加小文件类型图标(_I)"
+						IsChecked="{Binding ShowThumbnailTypeIconOverlay}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="全目录预生成"/>
+					<CheckBox
+						Content="一次性创建所有缩略图（进入目录时后台低优队列自动预生成全目录缩略图，当前视口可见项始终优先插队）(_O)"
+						IsChecked="{Binding PreGenerateAllThumbnailsInFolder}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="集中式磁盘持久化缓存"/>
+					<CheckBox
+						Content="在磁盘中持久化缓存缩略图（跨重启秒出缩略图与分辨率，绝不向原图片文件夹写入隐藏文件）(_C)"
+						IsChecked="{Binding EnableThumbnailDiskCache}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<StackPanel
+						Margin="24,4,0,0"
+						IsEnabled="{Binding EnableThumbnailDiskCache}">
+						<CheckBox
+							Content="包括本地固定磁盘(_K)"
+							IsChecked="{Binding CacheThumbnailsLocalDisk}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<CheckBox
+							Content="包括可移动媒体与网络位置 (U 盘 / SMB)(_B)"
+							IsChecked="{Binding CacheThumbnailsRemovableAndNetwork}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<CheckBox
+							Content="包括递归搜索结果(_H)"
+							IsChecked="{Binding CacheThumbnailsSearchResults}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+						<Grid Margin="0,8,0,4">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="108"/>
+								<ColumnDefinition Width="*"/>
+								<ColumnDefinition Width="Auto"/>
+								<ColumnDefinition Width="Auto"/>
+							</Grid.ColumnDefinitions>
+							<TextBlock
+								Grid.Column="0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="自定义缓存目录:"/>
+							<TextBox
+								Grid.Column="1"
+								MaxLength="{x:Static shared:InputLimits.Path}"
+								Style="{StaticResource DesktopTextBoxStyle}"
+								Text="{Binding CustomThumbnailCacheDirectory, UpdateSourceTrigger=PropertyChanged}"
+								ToolTip="留空即使用 LocalAppData 下的默认 ThumbnailCache 目录"/>
+							<Button
+								Grid.Column="2"
+								Margin="6,0,0,0"
+								Command="{Binding BrowseThumbnailCacheDirCommand}"
+								Content="浏览..."
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Grid.Column="3"
+								Margin="6,0,0,0"
+								Command="{Binding ResetThumbnailCacheDirCommand}"
+								Content="默认路径"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+						</Grid>
+
+						<TextBlock
+							Margin="108,0,0,10"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding EffectiveThumbnailCacheDirHint}"
+							TextTrimming="CharacterEllipsis"/>
+
+						<DockPanel>
+							<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+								<Button
+									Margin="0,0,6,0"
+									Command="{Binding OpenThumbnailCacheDirCommand}"
+									Content="打开缓存目录"
+									Style="{StaticResource DesktopToolButtonStyle}"/>
+								<Button
+									Command="{Binding ClearThumbnailDiskCacheCommand}"
+									Content="清除磁盘缓存"
+									Style="{StaticResource DesktopToolButtonStyle}"/>
+							</StackPanel>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Text="{Binding ThumbnailCacheStatsText}"/>
+						</DockPanel>
+					</StackPanel>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 6.5：颜色和风格 -> 界面边距与紧凑度 (4 档全局预设 + 五大区域直接整数输入，支持 0 与负数) -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageUiSpacingVisibility}">
+				<StackPanel>
+					<StackPanel Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="LayoutCellFour_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="界面边距与紧凑度"/>
+					</StackPanel>
+					<TextBlock
+						Margin="0,4,0,12"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="一键切换全局密度预设，或在下方直接输入任意整数像素值（支持输入 0 与负数，如 0px 贴边照片墙、-1px 共边、-2px 极致紧凑行高；点击“应用”即可实时预览）。"
+						TextWrapping="Wrap"/>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<DockPanel Margin="0,12,0,10">
+						<TextBlock
+							VerticalAlignment="Center"
+							DockPanel.Dock="Right"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Text="{Binding CurrentUiDensityPresetLabel}"/>
+						<StackPanel Orientation="Horizontal">
+							<Button
+								Margin="0,0,6,0"
+								Command="{Binding ApplyUltraCompactPresetCommand}"
+								Content="极简超紧凑"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Margin="0,0,6,0"
+								Command="{Binding ApplyCompactPresetCommand}"
+								Content="紧凑 (默认)"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Margin="0,0,6,0"
+								Command="{Binding ApplyStandardPresetCommand}"
+								Content="标准舒适"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Command="{Binding ApplyTouchSpaciousPresetCommand}"
+								Content="触屏宽松"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+						</StackPanel>
+					</DockPanel>
+
+					<ItemsControl Focusable="False" ItemsSource="{Binding SpacingFieldGroups}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:SpacingFieldGroupViewModel}">
+								<StackPanel Margin="0,6,0,10">
+									<StackPanel Margin="0,0,0,6" Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,6,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Accent.Text}"
+											Icon="{Binding Icon}"/>
+										<TextBlock
+											VerticalAlignment="Center"
+											FontSize="12"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding GroupTitle}"/>
+									</StackPanel>
+
+									<ItemsControl Focusable="False" ItemsSource="{Binding Fields}">
+										<ItemsControl.ItemsPanel>
+											<ItemsPanelTemplate>
+												<UniformGrid Columns="2"/>
+											</ItemsPanelTemplate>
+										</ItemsControl.ItemsPanel>
+										<ItemsControl.ItemTemplate>
+											<DataTemplate DataType="{x:Type local:SpacingNumberFieldViewModel}">
+												<Grid Margin="0,0,10,6">
+													<Grid.ColumnDefinitions>
+														<ColumnDefinition Width="112"/>
+														<ColumnDefinition Width="26"/>
+														<ColumnDefinition Width="52"/>
+														<ColumnDefinition Width="26"/>
+														<ColumnDefinition Width="*"/>
+													</Grid.ColumnDefinitions>
+
+													<TextBlock
+														Grid.Column="0"
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Primary}"
+														Text="{Binding Label}"
+														TextTrimming="CharacterEllipsis"/>
+
+													<Button
+														Grid.Column="1"
+														Command="{Binding DecrementCommand}"
+														Style="{StaticResource NumericStepButtonStyle}"
+														ToolTip="减小 1 px">
+														<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
+													</Button>
+
+													<TextBox
+														Grid.Column="2"
+														Height="24"
+														Padding="4,0"
+														HorizontalContentAlignment="Center"
+														FontFamily="Consolas, Microsoft YaHei UI"
+														FontSize="12"
+														MaxLength="{x:Static shared:InputLimits.Text}"
+														Style="{StaticResource DesktopTextBoxStyle}"
+														Text="{Binding TextValue, UpdateSourceTrigger=PropertyChanged}"/>
+
+													<Button
+														Grid.Column="3"
+														Command="{Binding IncrementCommand}"
+														Style="{StaticResource NumericStepButtonStyle}"
+														ToolTip="增大 1 px">
+														<icons:IconView FontSize="12" Icon="Add_Regular"/>
+													</Button>
+
+													<TextBlock
+														Grid.Column="4"
+														Margin="5,0,0,0"
+														VerticalAlignment="Center"
+														FontSize="10"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Text="{Binding UnitHint}"
+														TextTrimming="CharacterEllipsis"
+														ToolTip="{Binding UnitHint}"/>
+												</Grid>
+											</DataTemplate>
+										</ItemsControl.ItemTemplate>
+									</ItemsControl>
+								</StackPanel>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+			</ScrollViewer>
 
 		</Grid>
 	</Grid>

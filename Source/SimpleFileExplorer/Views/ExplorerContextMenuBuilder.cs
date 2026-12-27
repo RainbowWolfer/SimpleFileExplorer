@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
@@ -33,6 +34,10 @@ internal static class ExplorerContextMenuBuilder {
 		List<FileEntry> selected = tab.SelectionModel.GetSelectedEntries(tab.Entries);
 		if (selected.Count == 0) {
 			return BuildDetailsBlankAreaMenu(placementTarget, uiDispatcher, vm, screenPixelPoint);
+		}
+
+		if (tab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			return BuildRecycleBinItemMenu(placementTarget, vm, selected);
 		}
 
 		FileEntry primary = selected[0];
@@ -367,6 +372,29 @@ internal static class ExplorerContextMenuBuilder {
 		string? localDir = vm.CurrentLocalDirectoryPath;
 		bool isLocalDir = vm.CanModifyCurrentDirectory && !string.IsNullOrEmpty(localDir);
 
+		if (vm.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			bool hasAnyInTab = vm.CurrentEntries.Length > 0;
+			MenuItem restoreAllItem = CreateActionItem(
+				"还原所有项目",
+				null,
+				IconNameEnum.DeleteArrowBack_Regular,
+				() => _ = vm.RestoreAllRecycleBinItemsAsync(),
+				isPrimaryAction: true
+			);
+			restoreAllItem.IsEnabled = hasAnyInTab;
+			_ = menu.Items.Add(restoreAllItem);
+
+			MenuItem emptyItem = CreateActionItem(
+				"清空回收站...",
+				null,
+				IconNameEnum.Delete_Regular,
+				() => _ = vm.EmptyRecycleBinWithConfirmAsync()
+			);
+			emptyItem.IsEnabled = hasAnyInTab || RecycleBinService.Instance.QuerySummary().HasItems;
+			_ = menu.Items.Add(emptyItem);
+			_ = menu.Items.Add(new Separator());
+		}
+
 		_ = menu.Items.Add(CreateActionItem("刷新", "F5", IconNameEnum.ArrowClockwise_Regular, () => vm.RefreshCommand.Execute(null)));
 		if (vm.CurrentLocation.Kind != LocationKind.ThisPc) {
 			_ = menu.Items.Add(CreateActionItem(
@@ -482,6 +510,15 @@ internal static class ExplorerContextMenuBuilder {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildViewModeSubmenu(vm));
+		if (vm.IsThumbnailsView) {
+			_ = menu.Items.Add(BuildThumbnailStretchSubmenu(vm));
+			_ = menu.Items.Add(CreateActionItem(
+				"立即生成本目录全部缩略图",
+				null,
+				IconNameEnum.Image_Regular,
+				vm.GenerateAllThumbnailsInActiveTab
+			));
+		}
 		_ = menu.Items.Add(BuildSortBySubmenu(vm));
 		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
 		_ = menu.Items.Add(BuildFolderViewRulesSubmenu(vm));
@@ -560,6 +597,55 @@ internal static class ExplorerContextMenuBuilder {
 				null,
 				IconNameEnum.Open_Regular,
 				() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: false)
+			));
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"配置目录树入口...",
+				null,
+				IconNameEnum.Settings_Regular,
+				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.TreeAndList)
+			));
+			return menu;
+		}
+
+		if (node.Kind == FolderTreeNodeKind.RecycleBinRoot) {
+			_ = menu.Items.Add(CreateActionItem(
+				"打开回收站",
+				null,
+				IconNameEnum.BinRecycle_Regular,
+				() => {
+					vm.TreeController.SelectNode(node, scrollIntoView: false);
+					_ = vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: false);
+				},
+				isPrimaryAction: true
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在新标签页中打开",
+				"中键",
+				IconNameEnum.TabDesktopNewPage_Regular,
+				() => _ = vm.OpenNewTab(ExplorerLocation.RecycleBin, activate: true)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在新窗口中打开",
+				null,
+				IconNameEnum.WindowNew_Regular,
+				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(ExplorerLocation.RecycleBin.AddressText)
+			));
+			_ = menu.Items.Add(new Separator());
+			MenuItem emptyBinItem = CreateActionItem(
+				"清空回收站...",
+				null,
+				IconNameEnum.Delete_Regular,
+				() => _ = vm.EmptyRecycleBinWithConfirmAsync()
+			);
+			emptyBinItem.IsEnabled = RecycleBinService.Instance.QuerySummary().HasItems;
+			_ = menu.Items.Add(emptyBinItem);
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"配置目录树入口...",
+				null,
+				IconNameEnum.Settings_Regular,
+				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.TreeAndList)
 			));
 			return menu;
 		}
@@ -774,6 +860,22 @@ internal static class ExplorerContextMenuBuilder {
 		};
 
 		PopulateViewModeChoiceItems(menu.Items, vm);
+		if (vm.CurrentLocation.Kind != LocationKind.ThisPc) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(BuildThumbnailStretchSubmenu(vm));
+			_ = menu.Items.Add(CreateActionItem(
+				"立即生成本目录全部缩略图",
+				null,
+				IconNameEnum.Image_Regular,
+				vm.GenerateAllThumbnailsInActiveTab
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"缩略图与缓存设置...",
+				null,
+				IconNameEnum.Settings_Regular,
+				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.Thumbnails)
+			));
+		}
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
 		_ = menu.Items.Add(BuildSortBySubmenu(vm));
@@ -844,6 +946,81 @@ internal static class ExplorerContextMenuBuilder {
 		AddThumbPreset("标准缩略图 (144 px)", "Ctrl+Shift+2", 144, 120, 176);
 		AddThumbPreset("大缩略图 (208 px)", null, 208, 177, 244);
 		AddThumbPreset("最大缩略图 (280 px)", null, 280, 245, 280);
+	}
+
+	private static MenuItem BuildThumbnailStretchSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("缩略图填充模式", IconNameEnum.Crop_Regular);
+		ThumbnailStretchMode cur = AppSettingsService.Instance.Model.ThumbnailStretchMode;
+
+		void AddStretchOption(string label, ThumbnailStretchMode mode) {
+			_ = root.Items.Add(CreateActionItem(
+				label,
+				null,
+				cur == mode ? IconNameEnum.Checkmark_Regular : null,
+				() => vm.SetThumbnailStretchMode(mode)
+			));
+		}
+
+		AddStretchOption("等比裁剪铺满 (StretchToFill · 默认)", ThumbnailStretchMode.UniformToFill);
+		AddStretchOption("等比完整适应 (Uniform)", ThumbnailStretchMode.Uniform);
+		AddStretchOption("非等比拉伸铺满 (Fill)", ThumbnailStretchMode.Fill);
+		AddStretchOption("仅缩小不放大 (ScaleDown)", ThumbnailStretchMode.ScaleDown);
+		return root;
+	}
+
+	private static ContextMenu BuildRecycleBinItemMenu(
+		UIElement placementTarget,
+		MainWindowViewModel vm,
+		IReadOnlyList<FileEntry> selected
+	) {
+		ContextMenu menu = CreateBasePopupMenu(placementTarget);
+		bool isSingle = selected.Count == 1;
+		FileEntry primary = selected[0];
+
+		_ = menu.Items.Add(CreateActionItem(
+			isSingle ? "还原此项目" : $"还原所选 {selected.Count} 个项目",
+			"Enter",
+			IconNameEnum.DeleteArrowBack_Regular,
+			() => _ = vm.RestoreSelectedRecycleBinItemsAsync(),
+			isPrimaryAction: true
+		));
+
+		if (isSingle && RecycleBinService.Instance.TryGetMetadata(primary.FullPath, out RecycleBinEntryMetadata meta)) {
+			if (!string.IsNullOrEmpty(meta.OriginalDirectory) && Directory.Exists(meta.OriginalDirectory)) {
+				_ = menu.Items.Add(CreateActionItem(
+					"打开原所在文件夹",
+					null,
+					IconNameEnum.FolderOpen_Regular,
+					() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(meta.OriginalDirectory), recordHistory: true, syncTree: true)
+				));
+			}
+			_ = menu.Items.Add(CreateActionItem(
+				"复制原完整路径",
+				null,
+				IconNameEnum.Copy_Regular,
+				() => {
+					if (ExplorerClipboardService.Instance.SetPlainText(meta.OriginalFullPath)) {
+						vm.NotifyPathCopied(meta.OriginalFullPath);
+					}
+				}
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateActionItem(
+			isSingle ? "彻底永久删除" : $"彻底永久删除 {selected.Count} 个项目",
+			"Delete",
+			IconNameEnum.Delete_Regular,
+			() => _ = vm.PermanentDeleteSelectedRecycleBinItemsAsync()
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"清空回收站...",
+			null,
+			IconNameEnum.BinRecycle_Regular,
+			() => _ = vm.EmptyRecycleBinWithConfirmAsync()
+		));
+
+		return menu;
 	}
 
 	private static MenuItem BuildGroupBySubmenu(MainWindowViewModel vm) {

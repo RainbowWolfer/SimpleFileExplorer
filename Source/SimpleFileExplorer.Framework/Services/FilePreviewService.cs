@@ -442,6 +442,16 @@ public sealed class FilePreviewService : IFilePreviewService {
 					props.Add(new PreviewKeyValueItem("可用空间", FileFormatHelper.FormatSize(entry.DriveFreeBytes)));
 				}
 			}
+		} else if (RecycleBinService.Instance.TryGetMetadata(entry.FullPath, out RecycleBinEntryMetadata rbMeta)) {
+			props.Add(new PreviewKeyValueItem("原完整路径", rbMeta.OriginalFullPath));
+			props.Add(new PreviewKeyValueItem("删除前大小", FileFormatHelper.FormatSize(rbMeta.OriginalSizeBytes)));
+			if (rbMeta.DeletedLocalTime.Year > 1970) {
+				props.Add(new PreviewKeyValueItem("删除时间", FileFormatHelper.FormatDateTime(rbMeta.DeletedLocalTime)));
+			}
+			if (entry.CreatedTime.Year > 1970) {
+				props.Add(new PreviewKeyValueItem("创建时间", FileFormatHelper.FormatDateTime(entry.CreatedTime)));
+			}
+			props.Add(new PreviewKeyValueItem("属性", FormatFileAttributes(entry.Attributes)));
 		} else {
 			props.Add(new PreviewKeyValueItem("完整路径", entry.FullPath));
 			if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics metrics)) {

@@ -69,6 +69,7 @@
 		<f:DialogService x:Name="QuickToolEditDialog" ContentType="{x:Type dialogs:QuickToolEditDialog}"/>
 		<f:DialogService x:Name="StorageAnalysisDialog" ContentType="{x:Type dialogs:StorageAnalysisDialog}"/>
 		<f:DialogService x:Name="FolderViewRuleDialog" ContentType="{x:Type dialogs:FolderViewRuleDialog}"/>
+		<f:DialogService x:Name="DragDropConfirmDialog" ContentType="{x:Type dialogs:DragDropConfirmDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
 		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
@@ -80,10 +81,10 @@
 	</dxmvvm:Interaction.Behaviors>
 
 	<DockPanel Background="{DynamicResource Brush.Surface}">
-		<!-- 底部状态栏 -->
+		<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度） -->
 		<Border
-			Height="28"
-			Padding="12,0"
+			Height="{Binding UiStatusBarHeight}"
+			Padding="{Binding UiStatusBarPadding}"
 			Background="{DynamicResource Brush.Surface.StatusBar}"
 			BorderBrush="{DynamicResource Brush.Border.Subtle}"
 			BorderThickness="0,1,0,0"
@@ -156,6 +157,24 @@
 						<Border Style="{StaticResource Separator.Horizontal}"/>
 					</StackPanel>
 
+					<StackPanel
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Visibility="{Binding HasThumbnailPreGenProgress, Converter={StaticResource BooleanToVisibilityConverter}}">
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="Image_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Text="{Binding ThumbnailPreGenStatusText}"/>
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+					</StackPanel>
+
 					<TextBlock
 						VerticalAlignment="Center"
 						FontSize="12"
@@ -185,6 +204,27 @@
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Tertiary}"
 						Text="{Binding CurrentThemeLabel}"/>
+
+					<!-- 最右下角角落：仅在管理员提权运行时显示克制盾牌角标（不占用窗口标题栏） -->
+					<StackPanel
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						ToolTip="当前以管理员 (Administrator) 提权身份运行"
+						Visibility="{Binding IsRunningAsAdministrator, Converter={StaticResource BooleanToVisibilityConverter}}">
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Warning}"
+							Icon="Shield_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Warning}"
+							Text="管理员"/>
+					</StackPanel>
 				</StackPanel>
 
 				<StackPanel Orientation="Horizontal">
@@ -247,7 +287,7 @@
 			<!-- 左侧扁平虚拟化目录树 -->
 			<Border
 				Grid.Column="0"
-				Padding="0,6,0,6"
+				Padding="{Binding UiTreeOuterPadding}"
 				Background="{DynamicResource Brush.Surface.Sidebar}">
 				<ScrollViewer
 					CanContentScroll="True"
@@ -288,7 +328,7 @@
 			<DockPanel Grid.Column="2" Background="{DynamicResource Brush.Surface}">
 				<!-- 现代卡片式多标签栏 -->
 				<Grid
-					Height="36"
+					Height="{Binding UiTabStripHeight}"
 					Background="{DynamicResource Brush.Surface.TabStrip}"
 					DockPanel.Dock="Top">
 					<Border
@@ -468,9 +508,9 @@
 										<DataTemplate DataType="{x:Type vms:ExplorerTabViewModel}">
 											<Border
 												x:Name="TabCardBorder"
-												MinWidth="128"
-												MaxWidth="232"
-												Padding="10,0,6,0"
+												MinWidth="118"
+												MaxWidth="228"
+												Padding="{Binding Data.UiTabItemPadding, Source={StaticResource ViewModelProxy}}"
 												AllowDrop="True"
 												BorderBrush="{DynamicResource Brush.Border.Subtle}"
 												BorderThickness="1,1,1,0"
@@ -489,14 +529,14 @@
 												<Border.Style>
 													<Style TargetType="Border">
 														<Setter Property="Background" Value="{DynamicResource Brush.Surface.TabInactive}"/>
-														<Setter Property="Margin" Value="0,3,3,0"/>
+														<Setter Property="Margin" Value="{Binding Data.UiTabInactiveMargin, Source={StaticResource ViewModelProxy}}"/>
 														<Style.Triggers>
 															<Trigger Property="IsMouseOver" Value="True">
 																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
 															</Trigger>
 															<DataTrigger Binding="{Binding IsActive}" Value="True">
 																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
-																<Setter Property="Margin" Value="0,0,3,-1"/>
+																<Setter Property="Margin" Value="{Binding Data.UiTabActiveMargin, Source={StaticResource ViewModelProxy}}"/>
 															</DataTrigger>
 														</Style.Triggers>
 													</Style>
@@ -572,12 +612,18 @@
 
 				<!-- 导航（后退/前进/上级/刷新）+ 二合一智能面包屑地址栏 + 过滤栏 -->
 				<Border
-					Height="40"
-					Padding="8,0"
+					Height="{Binding UiToolbarHeight}"
+					Padding="{Binding UiToolbarPadding}"
 					Background="{DynamicResource Brush.Surface.Toolbar}"
 					BorderBrush="{DynamicResource Brush.Border.Subtle}"
 					BorderThickness="0,0,0,1"
 					DockPanel.Dock="Top">
+					<Border.Resources>
+						<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+							<Setter Property="Width" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+						</Style>
+					</Border.Resources>
 					<Grid>
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto"/>
@@ -670,13 +716,15 @@
 						<controls:SmartAddressBar
 							x:Name="AddressBar"
 							Grid.Column="1"
-							Margin="0,0,8,0"
+							Height="{Binding UiAddressBarHeight}"
+							Margin="0,0,6,0"
 							VerticalAlignment="Center"
 							Location="{Binding CurrentLocation}"/>
 
 						<controls:SmartFilterSearchBox
 							x:Name="FilterSearchBox"
 							Grid.Column="2"
+							Height="{Binding UiAddressBarHeight}"
 							VerticalAlignment="Center"
 							HasActiveFilterOrSearch="{Binding HasActiveFilterOrSearch}"
 							IsRecursiveSearchMode="{Binding IsRecursiveSearchMode}"

@@ -9,7 +9,8 @@ namespace SimpleFileExplorer.Framework.FileOperations;
 public readonly record struct FileDropRequest(
 	IReadOnlyList<string> SourcePaths,
 	string TargetDirectory,
-	bool IsMove
+	bool IsMove,
+	bool TargetIsRecycleBin = false
 );
 
 /// <summary>
@@ -110,6 +111,37 @@ public static class ExplorerDropHelper {
 		}
 
 		return resolved;
+	}
+
+	public static DragDropEffects ResolveRecycleBinDropEffect(
+		IDataObject? data,
+		DragDropEffects allowedEffects,
+		out List<string> sourcePaths
+	) {
+		sourcePaths = [];
+		if ((allowedEffects & DragDropEffects.Move) == 0 && (allowedEffects & DragDropEffects.Copy) == 0) {
+			return DragDropEffects.None;
+		}
+
+		if (!TryExtractFileDropPaths(data, out List<string> extracted)) {
+			return DragDropEffects.None;
+		}
+
+		List<string> valid = new(extracted.Count);
+		foreach (string src in extracted) {
+			// 禁止把驱动器根目录或已经在 $Recycle.Bin 中的条目再次拖入回收站
+			if (src.Length <= 3 || src.Contains(@"\$Recycle.Bin\", StringComparison.OrdinalIgnoreCase)) {
+				continue;
+			}
+			valid.Add(src);
+		}
+
+		if (valid.Count == 0) {
+			return DragDropEffects.None;
+		}
+
+		sourcePaths = valid;
+		return (allowedEffects & DragDropEffects.Move) != 0 ? DragDropEffects.Move : DragDropEffects.Copy;
 	}
 
 	private static bool AreAllOnSameVolume(IReadOnlyList<string> sources, string targetDirectory) {

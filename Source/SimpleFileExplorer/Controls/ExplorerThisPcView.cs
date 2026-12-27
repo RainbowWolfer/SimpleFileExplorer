@@ -25,12 +25,12 @@ namespace SimpleFileExplorer.Controls;
 /// 4. 完整支持框选、分组全选、键盘导航、首字母跳盘与拖入文件到目标盘符。
 /// </summary>
 public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
-	private const double OuterHorizontalPadding = 14.0;
-	private const double OuterTopPadding = 8.0;
-	private const double ContentBarRowHeight = 58.0;
-	private const double TileCardWidth = 280.0;
-	private const double TileCardHeight = 72.0;
-	private const double TileGap = 10.0;
+	private static double OuterHorizontalPadding => AppSettingsService.Instance.Model.UiSpacing.ThisPcOuterPadding;
+	private static double OuterTopPadding => Math.Max(0.0, AppSettingsService.Instance.Model.UiSpacing.ThisPcOuterPadding * 0.6);
+	private static double ContentBarRowHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveThisPcRowHeight;
+	private const double TileCardWidth = 276.0;
+	private const double TileCardHeight = 68.0;
+	private static double TileGap => AppSettingsService.Instance.Model.UiSpacing.ThisPcTileGap;
 	private const double MarqueeStartThreshold = 4.0;
 
 	private static readonly string SystemOsDriveRoot = ResolveSystemOsDriveRoot();
@@ -233,9 +233,15 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 	private void OnSettingsChanged() {
 		if (!Dispatcher.CheckAccess()) {
-			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, () => {
+				InvalidateMetricsCache();
+				UpdateScrollMetrics();
+				InvalidateVisual();
+			});
 			return;
 		}
+		InvalidateMetricsCache();
+		UpdateScrollMetrics();
 		InvalidateVisual();
 	}
 
@@ -288,14 +294,16 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			);
 		}
 
-		int cols = Math.Max(1, (int)Math.Floor((innerW + TileGap) / (TileCardWidth + TileGap)));
+		double colStride = Math.Max(48.0, TileCardWidth + TileGap);
+		double rowStride = Math.Max(32.0, TileCardHeight + TileGap);
+		int cols = Math.Max(1, (int)Math.Floor((innerW + TileGap) / colStride));
 		return new LayoutMetrics(
 			IsTilesMode: true,
 			Columns: cols,
 			ItemWidth: TileCardWidth,
 			ItemHeight: TileCardHeight,
-			RowStride: TileCardHeight + TileGap,
-			ColStride: TileCardWidth + TileGap
+			RowStride: rowStride,
+			ColStride: colStride
 		);
 	}
 
@@ -675,10 +683,14 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			MaxLineCount = 1,
 			Trimming = TextTrimming.CharacterEllipsis,
 		};
-		dc.DrawText(nameFt, new Point(barLeft, rowRect.Y + 8.0));
+		double rowCenterY = rowRect.Y + (rowRect.Height * 0.5);
+		double topLineY = Math.Max(rowRect.Y + 2.0, rowCenterY - 21.0);
+		double barTopY = Math.Min(rowRect.Bottom - 16.0, topLineY + 22.0);
+
+		dc.DrawText(nameFt, new Point(barLeft, topLineY));
 
 		const double barHeight = 14.0;
-		Rect trackRect = new(barLeft, rowRect.Y + 32.0, barWidth, barHeight);
+		Rect trackRect = new(barLeft, barTopY, barWidth, barHeight);
 		dc.DrawRoundedRectangle(brushes.CapacityTrackFill, brushes.CapacityTrackBorderPen, trackRect, 2.0, 2.0);
 
 		if (entry.IsDriveOnline && entry.SizeBytes > 0) {
@@ -715,7 +727,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 				MaxLineCount = 1,
 				Trimming = TextTrimming.CharacterEllipsis,
 			};
-			dc.DrawText(fsFt, new Point(metaLeft, rowRect.Y + 10.0));
+			dc.DrawText(fsFt, new Point(metaLeft, topLineY + 2.0));
 
 			string capLine = (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0)
 				? $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用，共 {FileFormatHelper.FormatSize(entry.SizeBytes)}"
@@ -734,7 +746,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 				MaxLineCount = 1,
 				Trimming = TextTrimming.CharacterEllipsis,
 			};
-			dc.DrawText(capFt, new Point(metaLeft, rowRect.Y + 30.0));
+			dc.DrawText(capFt, new Point(metaLeft, barTopY - 2.0));
 		}
 
 		if (!entry.IsDriveOnline) {

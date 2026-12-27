@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
@@ -17,6 +18,8 @@ public enum FolderTreeNodeKind : byte {
 	ThisPcRoot = 2,
 	Drive = 3,
 	Directory = 4,
+	SystemSpecialFolder = 5,
+	RecycleBinRoot = 6,
 }
 
 public sealed class FolderTreeNode {
@@ -33,6 +36,8 @@ public sealed class FolderTreeNode {
 	public FolderTreeNode? Parent { get; init; }
 
 	public int Depth { get; init; }
+
+	public SystemTreeFolderKind? SpecialFolderKind { get; init; }
 
 	public FileAttributes Attributes { get; set; } = FileAttributes.Directory;
 
@@ -53,7 +58,7 @@ public sealed class FolderTreeNode {
 
 /// <summary>
 /// 扁平虚拟化目录树状态与异步懒加载控制器：
-/// 1. 维护“快速访问”与“此电脑（驱动器 -> 多级子目录）”两棵子树；
+/// 1. 维护“快速访问（可选显隐）”“此电脑（可配置系统目录 + 驱动器 -> 多级子目录）”“回收站（可选显隐）”三棵顶层节点；
 /// 2. 将当前展开分支实时拍平为连续列表 <see cref="VisibleNodes"/>，供自绘视口 O(1) 索引渲染；
 /// 3. 支持跟随主列表目标路径自动按需逐级加载并定位高亮节点。
 /// </summary>
@@ -63,9 +68,15 @@ public sealed class FolderTreeController : IDisposable {
 	private volatile FolderTreeNode[] visibleNodesSnapshot = [];
 	private CancellationTokenSource? syncCts;
 
+	private bool lastShowQuickAccess;
+	private bool lastShowRecycleBin;
+	private string lastSystemFoldersSignature = string.Empty;
+
 	public FolderTreeNode QuickAccessRoot { get; }
 
 	public FolderTreeNode ThisPcRoot { get; }
+
+	public FolderTreeNode RecycleBinRoot { get; }
 
 	public IReadOnlyList<FolderTreeNode> VisibleNodes => visibleNodesSnapshot;
 
@@ -100,12 +111,32 @@ public sealed class FolderTreeController : IDisposable {
 			ChildrenLoaded = false,
 		};
 
-		rootNodes.Add(QuickAccessRoot);
-		rootNodes.Add(ThisPcRoot);
-		RebuildQuickAccessPins();
+		RecycleBinRoot = new FolderTreeNode {
+			Kind = FolderTreeNodeKind.RecycleBinRoot,
+			Title = "回收站",
+			Location = ExplorerLocation.RecycleBin,
+			Icon = IconNameEnum.BinRecycle_Regular,
+			TintKind = FileIconTintKind.Drive,
+			Depth = 0,
+			CanExpand = false,
+			IsExpanded = false,
+			ChildrenLoaded = true,
+		};
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		lastShowQuickAccess = settings.ShowQuickAccessInTree;
+		lastShowRecycleBin = settings.ShowRecycleBinInTree;
+		lastSystemFoldersSignature = BuildSystemFoldersSignature(settings.ThisPcSystemFolders);
+
+		RebuildRootListLocked(settings);
+		RebuildQuickAccessPinsCore();
 		RebuildVisibleNodes();
 
+		_ = RefreshRecycleBinBadgeAsync();
+
 		QuickAccessService.Instance.Changed += OnQuickAccessChanged;
+		AppSettingsService.Instance.SettingsChanged += OnAppSettingsChanged;
+		RecycleBinService.Instance.Changed += OnRecycleBinChanged;
 	}
 
 	private void OnQuickAccessChanged() {
@@ -117,14 +148,106 @@ public sealed class FolderTreeController : IDisposable {
 		RebuildQuickAccessPins();
 	}
 
+	private void OnAppSettingsChanged() {
+		System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+		if (uiDispatcher is not null && !uiDispatcher.CheckAccess()) {
+			_ = uiDispatcher.BeginInvoke(ApplyTreeStructureSettingsIfChanged);
+			return;
+		}
+		ApplyTreeStructureSettingsIfChanged();
+	}
+
+	private void OnRecycleBinChanged() {
+		_ = RefreshRecycleBinBadgeAsync();
+	}
+
+	public async Task RefreshRecycleBinBadgeAsync() {
+		RecycleBinSummary summary = await Task.Run(() => RecycleBinService.Instance.QuerySummary()).ConfigureAwait(false);
+		IconNameEnum targetIcon = summary.HasItems ? IconNameEnum.BinRecycleFull_Regular : IconNameEnum.BinRecycle_Regular;
+
+		System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+		if (uiDispatcher is not null && !uiDispatcher.CheckAccess()) {
+			_ = uiDispatcher.BeginInvoke(() => {
+				if (RecycleBinRoot.Icon != targetIcon) {
+					RecycleBinRoot.Icon = targetIcon;
+					TreeInvalidated?.Invoke();
+				}
+			});
+			return;
+		}
+
+		if (RecycleBinRoot.Icon != targetIcon) {
+			RecycleBinRoot.Icon = targetIcon;
+			TreeInvalidated?.Invoke();
+		}
+	}
+
+	private void ApplyTreeStructureSettingsIfChanged() {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		string nextSig = BuildSystemFoldersSignature(settings.ThisPcSystemFolders);
+		bool rootsChanged = settings.ShowQuickAccessInTree != lastShowQuickAccess
+			|| settings.ShowRecycleBinInTree != lastShowRecycleBin;
+		bool sysFoldersChanged = !string.Equals(nextSig, lastSystemFoldersSignature, StringComparison.Ordinal);
+
+		if (!rootsChanged && !sysFoldersChanged) {
+			return;
+		}
+
+		lastShowQuickAccess = settings.ShowQuickAccessInTree;
+		lastShowRecycleBin = settings.ShowRecycleBinInTree;
+		lastSystemFoldersSignature = nextSig;
+
+		lock (treeGate) {
+			RebuildRootListLocked(settings);
+			if (sysFoldersChanged && ThisPcRoot.ChildrenLoaded) {
+				RefreshThisPcSystemFolderPrefixLocked(settings);
+			}
+		}
+
+		RebuildVisibleNodes();
+	}
+
+	private void RebuildRootListLocked(AppSettingsModel settings) {
+		rootNodes.Clear();
+		if (settings.ShowQuickAccessInTree) {
+			rootNodes.Add(QuickAccessRoot);
+		}
+		rootNodes.Add(ThisPcRoot);
+		if (settings.ShowRecycleBinInTree) {
+			rootNodes.Add(RecycleBinRoot);
+		}
+	}
+
+	private static string BuildSystemFoldersSignature(IReadOnlyList<SystemTreeEntryConfigModel>? items) {
+		if (items is null || items.Count == 0) {
+			return string.Empty;
+		}
+		Span<char> buf = stackalloc char[items.Count * 3];
+		int pos = 0;
+		for (int i = 0; i < items.Count; i++) {
+			SystemTreeEntryConfigModel item = items[i];
+			buf[pos++] = (char)('A' + (int)item.Kind);
+			buf[pos++] = item.IsEnabled ? '1' : '0';
+			buf[pos++] = ';';
+		}
+		return new string(buf[..pos]);
+	}
+
 	public void Dispose() {
 		QuickAccessService.Instance.Changed -= OnQuickAccessChanged;
+		AppSettingsService.Instance.SettingsChanged -= OnAppSettingsChanged;
+		RecycleBinService.Instance.Changed -= OnRecycleBinChanged;
 		syncCts?.Cancel();
 		syncCts?.Dispose();
 		syncCts = null;
 	}
 
 	public void RebuildQuickAccessPins() {
+		RebuildQuickAccessPinsCore();
+		RebuildVisibleNodes();
+	}
+
+	private void RebuildQuickAccessPinsCore() {
 		IReadOnlyList<QuickAccessItemModel> pins = QuickAccessService.Instance.GetItems();
 		lock (treeGate) {
 			QuickAccessRoot.Children.Clear();
@@ -143,7 +266,6 @@ public sealed class FolderTreeController : IDisposable {
 			}
 			QuickAccessRoot.CanExpand = QuickAccessRoot.Children.Count > 0;
 		}
-		RebuildVisibleNodes();
 	}
 
 	public async Task InitializeDrivesAsync(CancellationToken cancellationToken = default) {
@@ -204,6 +326,7 @@ public sealed class FolderTreeController : IDisposable {
 	public async Task RefreshDrivesAndExpandedAsync(CancellationToken cancellationToken = default) {
 		ExplorerLocation? prevSelectedLoc = SelectedNode?.Location;
 		await LoadNodeChildrenAsync(ThisPcRoot, forceReload: true, cancellationToken);
+		_ = RefreshRecycleBinBadgeAsync();
 		if (prevSelectedLoc is not null) {
 			await SyncToLocationAsync(prevSelectedLoc.Value, scrollIntoView: false);
 		}
@@ -218,25 +341,77 @@ public sealed class FolderTreeController : IDisposable {
 		}
 
 		ExplorerLocation targetLoc = ExplorerLocation.FromLocalPath(localDirectoryPath);
-		IReadOnlyList<ExplorerBreadcrumbSegment> crumbs = targetLoc.GetBreadcrumbs();
-		FolderTreeNode current = ThisPcRoot;
+		List<FolderTreeNode> matchedLoadedNodes = FindAllLoadedMatchingNodes(ThisPcRoot, targetLoc);
+		if (matchedLoadedNodes.Count == 0) {
+			return;
+		}
 
-		for (int i = 1; i < crumbs.Count; i++) {
-			FolderTreeNode? next = FindChildByLocation(current, crumbs[i].Location);
+		foreach (FolderTreeNode current in matchedLoadedNodes) {
+			if (!current.ChildrenLoaded) {
+				if (!current.CanExpand) {
+					current.CanExpand = true;
+					RebuildVisibleNodes();
+				}
+				continue;
+			}
+
+			await RefreshSingleLoadedDirectoryNodeAsync(current, cancellationToken);
+		}
+	}
+
+	private static List<FolderTreeNode> FindAllLoadedMatchingNodes(FolderTreeNode root, ExplorerLocation targetLoc) {
+		List<FolderTreeNode> results = [];
+		string targetPath = targetLoc.Path;
+		if (string.IsNullOrEmpty(targetPath)) {
+			return results;
+		}
+
+		foreach (FolderTreeNode topChild in root.Children) {
+			if (topChild.Location.Kind != LocationKind.LocalPath) {
+				continue;
+			}
+			FolderTreeNode? found = WalkLoadedBranchByPrefix(topChild, targetPath);
+			if (found is not null) {
+				results.Add(found);
+			}
+		}
+
+		return results;
+	}
+
+	private static FolderTreeNode? WalkLoadedBranchByPrefix(FolderTreeNode branchRoot, string targetPath) {
+		string rootPath = branchRoot.Location.Path;
+		if (string.Equals(rootPath, targetPath, StringComparison.OrdinalIgnoreCase)) {
+			return branchRoot;
+		}
+
+		string prefix = rootPath.EndsWith('\\') ? rootPath : rootPath + '\\';
+		if (!targetPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !branchRoot.ChildrenLoaded) {
+			return null;
+		}
+
+		string remaining = targetPath[prefix.Length..];
+		string[] segments = remaining.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+		FolderTreeNode current = branchRoot;
+		string running = rootPath.TrimEnd('\\');
+
+		foreach (string seg in segments) {
+			running = $"{running}\\{seg}";
+			ExplorerLocation nextLoc = ExplorerLocation.FromLocalPath(running);
+			FolderTreeNode? next = FindChildByLocation(current, nextLoc);
 			if (next is null) {
-				return;
+				return null;
+			}
+			if (!string.Equals(running, targetPath, StringComparison.OrdinalIgnoreCase) && !next.ChildrenLoaded) {
+				return null;
 			}
 			current = next;
 		}
 
-		if (!current.ChildrenLoaded) {
-			if (!current.CanExpand) {
-				current.CanExpand = true;
-				RebuildVisibleNodes();
-			}
-			return;
-		}
+		return current;
+	}
 
+	private async Task RefreshSingleLoadedDirectoryNodeAsync(FolderTreeNode current, CancellationToken cancellationToken) {
 		try {
 			AppSettingsModel settings = AppSettingsService.Instance.Model;
 			IReadOnlyList<FileEntry> latestSubDirs = await FileSystemService.Instance.LoadChildDirectoriesAsync(
@@ -325,13 +500,17 @@ public sealed class FolderTreeController : IDisposable {
 				return;
 			}
 
+			if (targetLocation.Kind == LocationKind.RecycleBin) {
+				SelectNode(RecycleBinRoot, scrollIntoView);
+				return;
+			}
+
 			if (targetLocation.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(targetLocation.Path)) {
 				return;
 			}
 
-			// 若当前选中的正好是匹配的快速访问项，保留快速访问高亮即可，避免强制跳走用户视线
+			// 若当前选中的正好是匹配的快速访问或系统快捷目录项，保留当前高亮即可，避免跳走用户视线
 			if (SelectedNode is not null
-				&& SelectedNode.Kind == FolderTreeNodeKind.QuickAccessPin
 				&& SelectedNode.Location == targetLocation) {
 				return;
 			}
@@ -345,40 +524,116 @@ public sealed class FolderTreeController : IDisposable {
 
 			ThisPcRoot.IsExpanded = true;
 
-			IReadOnlyList<ExplorerBreadcrumbSegment> crumbs = targetLocation.GetBreadcrumbs();
-			// crumbs[0] == 此电脑，crumbs[1] == 盘符或 UNC 根，crumbs[2..] == 各级子目录
-			FolderTreeNode current = ThisPcRoot;
-			for (int i = 1; i < crumbs.Count; i++) {
-				token.ThrowIfCancellationRequested();
-				ExplorerLocation segLoc = crumbs[i].Location;
-
-				if (!current.ChildrenLoaded) {
-					await LoadNodeChildrenAsync(current, forceReload: false, token);
-				}
-
-				FolderTreeNode? match = FindChildByLocation(current, segLoc);
-				if (match is null) {
-					// 若目录刚刚新建，或属于隐藏目录（如 AppData / .git，在 ShowHiddenItems=false 时未被常规枚举返回），
-					// 只要目标目录在磁盘上真实存在，就将其按自然序嫁接进当前父节点，保证导航树始终能精确展开到用户显式访问的路径。
-					if (segLoc.Kind == LocationKind.LocalPath && Directory.Exists(segLoc.Path)) {
-						match = InsertOrGetSynthesizedChild(current, segLoc);
-					}
-				}
-
-				if (match is null) {
-					break;
-				}
-
-				current.IsExpanded = true;
-				current = match;
+			// 优先复用用户当前正在浏览的分支（例如用户正在 C:\Users\... 分支内下钻，就继续在盘符分支下展开；
+			// 否则优先命中“此电脑”上方最长前缀匹配的系统目录，如“下载”“用户主目录”）
+			FolderTreeNode? chosenBranchRoot = ResolvePreferredThisPcBranchRoot(targetLocation.Path);
+			if (chosenBranchRoot is null) {
+				return;
 			}
 
+			FolderTreeNode deepest = await ExpandAlongPathFromBranchAsync(chosenBranchRoot, targetLocation.Path, token);
 			RebuildVisibleNodes();
-			SelectNode(current, scrollIntoView);
+			SelectNode(deepest, scrollIntoView);
 		} catch (OperationCanceledException) {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
+	}
+
+	private FolderTreeNode? ResolvePreferredThisPcBranchRoot(string targetPath) {
+		FolderTreeNode? currentTopAncestor = GetThisPcTopChildAncestor(SelectedNode);
+		if (currentTopAncestor is not null && IsSameOrSubPath(currentTopAncestor.Location.Path, targetPath)) {
+			return currentTopAncestor;
+		}
+
+		// 先查找精确或最长前缀匹配的此电脑系统目录（如 下载、文档、用户目录）
+		FolderTreeNode? bestSpecial = null;
+		int bestSpecialLen = -1;
+		FolderTreeNode? matchingDrive = null;
+
+		foreach (FolderTreeNode child in ThisPcRoot.Children) {
+			if (child.Location.Kind != LocationKind.LocalPath || string.IsNullOrEmpty(child.Location.Path)) {
+				continue;
+			}
+
+			if (child.Kind == FolderTreeNodeKind.SystemSpecialFolder) {
+				if (IsSameOrSubPath(child.Location.Path, targetPath) && child.Location.Path.Length > bestSpecialLen) {
+					bestSpecial = child;
+					bestSpecialLen = child.Location.Path.Length;
+				}
+			} else if (child.Kind == FolderTreeNodeKind.Drive) {
+				if (IsSameOrSubPath(child.Location.Path, targetPath)) {
+					matchingDrive = child;
+				}
+			}
+		}
+
+		return bestSpecial ?? matchingDrive;
+	}
+
+	private FolderTreeNode? GetThisPcTopChildAncestor(FolderTreeNode? node) {
+		FolderTreeNode? walk = node;
+		while (walk is not null) {
+			if (ReferenceEquals(walk.Parent, ThisPcRoot)) {
+				return walk;
+			}
+			walk = walk.Parent;
+		}
+		return null;
+	}
+
+	private static bool IsSameOrSubPath(string rootPath, string candidatePath) {
+		if (string.IsNullOrEmpty(rootPath) || string.IsNullOrEmpty(candidatePath)) {
+			return false;
+		}
+		if (string.Equals(rootPath, candidatePath, StringComparison.OrdinalIgnoreCase)) {
+			return true;
+		}
+		string prefix = rootPath.EndsWith('\\') ? rootPath : rootPath + '\\';
+		return candidatePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+	}
+
+	private async Task<FolderTreeNode> ExpandAlongPathFromBranchAsync(
+		FolderTreeNode branchRoot,
+		string targetPath,
+		CancellationToken token
+	) {
+		string rootPath = branchRoot.Location.Path;
+		if (string.Equals(rootPath, targetPath, StringComparison.OrdinalIgnoreCase)) {
+			return branchRoot;
+		}
+
+		string prefix = rootPath.EndsWith('\\') ? rootPath : rootPath + '\\';
+		if (!targetPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
+			return branchRoot;
+		}
+
+		string[] relativeParts = targetPath[prefix.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+		string running = rootPath.TrimEnd('\\');
+		FolderTreeNode current = branchRoot;
+
+		foreach (string part in relativeParts) {
+			token.ThrowIfCancellationRequested();
+			running = $"{running}\\{part}";
+			ExplorerLocation segLoc = ExplorerLocation.FromLocalPath(running);
+
+			if (!current.ChildrenLoaded) {
+				await LoadNodeChildrenAsync(current, forceReload: false, token);
+			}
+
+			FolderTreeNode? match = FindChildByLocation(current, segLoc);
+			if (match is null && Directory.Exists(running)) {
+				match = InsertOrGetSynthesizedChild(current, segLoc);
+			}
+			if (match is null) {
+				break;
+			}
+
+			current.IsExpanded = true;
+			current = match;
+		}
+
+		return current;
 	}
 
 	private async Task LoadNodeChildrenAsync(FolderTreeNode node, bool forceReload, CancellationToken cancellationToken) {
@@ -405,13 +660,34 @@ public sealed class FolderTreeController : IDisposable {
 					return;
 				}
 
-				node.Children.Clear();
+				Dictionary<string, FolderTreeNode> previousExpandedSpecials = new(StringComparer.OrdinalIgnoreCase);
+				Dictionary<string, FolderTreeNode> previousExpandedDrives = new(StringComparer.OrdinalIgnoreCase);
+				foreach (FolderTreeNode oldChild in node.Children) {
+					if (oldChild.Location.Kind == LocationKind.LocalPath && oldChild.ChildrenLoaded) {
+						if (oldChild.Kind == FolderTreeNodeKind.SystemSpecialFolder) {
+							previousExpandedSpecials[oldChild.Location.Path] = oldChild;
+						} else if (oldChild.Kind == FolderTreeNodeKind.Drive) {
+							previousExpandedDrives[oldChild.Location.Path] = oldChild;
+						}
+					}
+				}
+
+				List<FolderTreeNode> nextChildren = BuildThisPcSystemFolderNodes(node, settings, previousExpandedSpecials);
+
 				foreach (FileEntry drive in drivesResult.Entries) {
+					ExplorerLocation driveLoc = drive.ToLocation();
+					if (previousExpandedDrives.TryGetValue(driveLoc.Path, out FolderTreeNode? reusedDrive)) {
+						reusedDrive.Title = drive.Name;
+						reusedDrive.CanExpand = drive.IsDriveOnline && (!reusedDrive.ChildrenLoaded || reusedDrive.Children.Count > 0);
+						nextChildren.Add(reusedDrive);
+						continue;
+					}
+
 					FileIconVisual visual = FileIconService.Instance.ResolveVisual(in drive, autoQueueNativeIcon: false);
-					node.Children.Add(new FolderTreeNode {
+					nextChildren.Add(new FolderTreeNode {
 						Kind = FolderTreeNodeKind.Drive,
 						Title = drive.Name,
-						Location = drive.ToLocation(),
+						Location = driveLoc,
 						Icon = visual.FallbackIcon,
 						TintKind = visual.TintKind,
 						Parent = node,
@@ -420,9 +696,14 @@ public sealed class FolderTreeController : IDisposable {
 						ChildrenLoaded = false,
 					});
 				}
-				node.ChildrenLoaded = true;
-				node.CanExpand = node.Children.Count > 0;
-			} else if (node.Kind is FolderTreeNodeKind.Drive or FolderTreeNodeKind.Directory) {
+
+				lock (treeGate) {
+					node.Children.Clear();
+					node.Children.AddRange(nextChildren);
+					node.ChildrenLoaded = true;
+					node.CanExpand = node.Children.Count > 0;
+				}
+			} else if (node.Kind is FolderTreeNodeKind.Drive or FolderTreeNodeKind.Directory or FolderTreeNodeKind.SystemSpecialFolder) {
 				IReadOnlyList<FileEntry> subDirs = await FileSystemService.Instance.LoadChildDirectoriesAsync(
 					node.Location,
 					includeHidden: settings.ShowHiddenItems,
@@ -448,7 +729,6 @@ public sealed class FolderTreeController : IDisposable {
 						Attributes = dir.Attributes,
 						ModifiedTime = dir.ModifiedTime,
 						CreatedTime = dir.CreatedTime,
-						// 懒加载前乐观显示展开箭头，点开确认无子目录后自动收起箭头
 						CanExpand = true,
 						ChildrenLoaded = false,
 					});
@@ -471,6 +751,97 @@ public sealed class FolderTreeController : IDisposable {
 		} finally {
 			node.IsLoading = false;
 			RebuildVisibleNodes();
+		}
+	}
+
+	private void RefreshThisPcSystemFolderPrefixLocked(AppSettingsModel settings) {
+		Dictionary<string, FolderTreeNode> previousSpecials = new(StringComparer.OrdinalIgnoreCase);
+		List<FolderTreeNode> driveNodes = [];
+		foreach (FolderTreeNode child in ThisPcRoot.Children) {
+			if (child.Kind == FolderTreeNodeKind.SystemSpecialFolder && child.Location.Kind == LocationKind.LocalPath) {
+				previousSpecials[child.Location.Path] = child;
+			} else if (child.Kind == FolderTreeNodeKind.Drive) {
+				driveNodes.Add(child);
+			}
+		}
+
+		List<FolderTreeNode> updatedSpecials = BuildThisPcSystemFolderNodes(ThisPcRoot, settings, previousSpecials);
+		ThisPcRoot.Children.Clear();
+		ThisPcRoot.Children.AddRange(updatedSpecials);
+		ThisPcRoot.Children.AddRange(driveNodes);
+		ThisPcRoot.CanExpand = ThisPcRoot.Children.Count > 0;
+	}
+
+	private static List<FolderTreeNode> BuildThisPcSystemFolderNodes(
+		FolderTreeNode parentNode,
+		AppSettingsModel settings,
+		Dictionary<string, FolderTreeNode> reusableByPath
+	) {
+		List<SystemTreeEntryConfigModel> configured = SystemTreeEntryConfigModel.NormalizeEntries(settings.ThisPcSystemFolders);
+		List<FolderTreeNode> built = new(configured.Count);
+		HashSet<string> addedPaths = new(StringComparer.OrdinalIgnoreCase);
+
+		foreach (SystemTreeEntryConfigModel entry in configured) {
+			if (!entry.IsEnabled) {
+				continue;
+			}
+			string? physicalPath = SystemTreeEntryConfigModel.TryResolvePhysicalPath(entry.Kind);
+			if (string.IsNullOrEmpty(physicalPath) || !addedPaths.Add(physicalPath)) {
+				continue;
+			}
+
+			if (reusableByPath.TryGetValue(physicalPath, out FolderTreeNode? reused)) {
+				reused.Title = SystemTreeEntryConfigModel.GetTreeDisplayTitle(entry.Kind);
+				reused.Icon = SystemTreeEntryConfigModel.GetIcon(entry.Kind);
+				built.Add(reused);
+				continue;
+			}
+
+			FileIconTintKind tint = entry.Kind is SystemTreeFolderKind.Desktop
+				or SystemTreeFolderKind.Downloads
+				or SystemTreeFolderKind.OneDrive
+				? FileIconTintKind.Drive
+				: FileIconTintKind.Folder;
+
+			bool hasSubDirs = ProbeHasSubdirectoriesFast(physicalPath, settings.ShowHiddenItems, settings.ShowProtectedSystemFiles);
+
+			built.Add(new FolderTreeNode {
+				Kind = FolderTreeNodeKind.SystemSpecialFolder,
+				SpecialFolderKind = entry.Kind,
+				Title = SystemTreeEntryConfigModel.GetTreeDisplayTitle(entry.Kind),
+				Location = ExplorerLocation.FromLocalPath(physicalPath),
+				Icon = SystemTreeEntryConfigModel.GetIcon(entry.Kind),
+				TintKind = tint,
+				Parent = parentNode,
+				Depth = parentNode.Depth + 1,
+				CanExpand = hasSubDirs,
+				ChildrenLoaded = !hasSubDirs,
+			});
+		}
+
+		return built;
+	}
+
+	private static bool ProbeHasSubdirectoriesFast(string directoryPath, bool includeHidden, bool includeProtectedSystem) {
+		try {
+			foreach (string sub in Directory.EnumerateDirectories(directoryPath)) {
+				try {
+					FileAttributes attrs = File.GetAttributes(sub);
+					bool isProtSys = (attrs & (FileAttributes.Hidden | FileAttributes.System)) == (FileAttributes.Hidden | FileAttributes.System);
+					if (isProtSys && !includeProtectedSystem) {
+						continue;
+					}
+					if ((attrs & FileAttributes.Hidden) != 0 && !includeHidden) {
+						continue;
+					}
+					return true;
+				} catch {
+					return true;
+				}
+			}
+			return false;
+		} catch {
+			return false;
 		}
 	}
 

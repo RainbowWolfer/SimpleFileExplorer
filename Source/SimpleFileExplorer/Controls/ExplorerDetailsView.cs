@@ -32,9 +32,9 @@ public readonly record struct DetailsContextMenuRequest(
 /// 3. 内置文档坐标级无漂移虚线框选（Marquee Selection + 边缘自动平滑滚屏）、完整键盘流（方向键/翻页/全选/回车/退格/首字母快跳）与 Surface 触控惯性滚动。
 /// </summary>
 public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
-	public const double HeaderHeight = 30.0;
+	public static double HeaderHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveDetailsHeaderHeight;
 	private const double ColumnDividerHitRadius = 6.0;
-	private const double CellHorizontalPadding = 8.0;
+	private static double CellHorizontalPadding => AppSettingsService.Instance.Model.UiSpacing.DetailsCellHorizontalPadding;
 	private const double RowIconSize = 16.0;
 	private const double MarqueeStartThreshold = 4.0;
 	private const double SizeGraphicZoneWidth = 36.0;
@@ -250,7 +250,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	public double RowHeight => Math.Max(26.0, RowFontSize + 14.0);
+	public double RowHeight => AppSettingsService.Instance.Model.UiSpacing.ComputeEffectiveDetailsRowHeight(RowFontSize);
 
 	public int ItemCount => Entries?.Length ?? 0;
 
@@ -356,11 +356,14 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	}
 
 	private void OnFolderSizeOrSettingsUpdatedOnUi() {
+		RebuildGroupMetrics();
+		UpdateScrollMetrics();
 		RecomputeMaxEntryBytes();
 		if (hoverRowIndex >= 0) {
 			UpdateHoverTooltip(hoverRowIndex);
 		}
 		InvalidateVisual();
+		ViewportOrLayoutChanged?.Invoke();
 	}
 
 	private void OnClipboardCutPathsChanged() {
@@ -1225,6 +1228,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	}
 
 	private static string FormatParentDirectoryForDisplay(string fullPath, string? searchBaseDir) {
+		if (RecycleBinService.Instance.TryGetMetadata(fullPath, out RecycleBinEntryMetadata rbMeta)) {
+			return rbMeta.OriginalDirectory;
+		}
 		if (ExplorerLocation.TryParseArchiveVirtualPath(fullPath, out _, out string innerPath)) {
 			int slash = innerPath.LastIndexOf('/');
 			string parentInner = slash > 0 ? innerPath[..slash] : string.Empty;
@@ -2550,6 +2556,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		if (entry.Kind == FileEntryKind.Directory) {
 			if (!FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)) {
+				if (entry.SizeBytes >= 0) {
+					string directDirSize = FileFormatHelper.FormatSizeByMode(entry.SizeBytes, settings.SizeUnitMode);
+					return MeasureSingleLineWidth(directDirSize, cachedTypeface, 12.0, pixelsPerDip) + graphicExtra + 22.0;
+				}
 				return 0.0;
 			}
 			string sizeText = (m.IsPartialInProgress ? "~" : string.Empty) + FileFormatHelper.FormatSizeByMode(m.TotalBytes, settings.SizeUnitMode);
@@ -2597,10 +2607,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		FolderSizeMetrics dirMetrics = default;
 
 		if (isDirectory) {
-			if (!FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out dirMetrics)) {
+			if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out dirMetrics)) {
+				sizeBytes = dirMetrics.TotalBytes;
+			} else if (entry.SizeBytes >= 0) {
+				sizeBytes = entry.SizeBytes;
+			} else {
 				return;
 			}
-			sizeBytes = dirMetrics.TotalBytes;
 		} else {
 			sizeBytes = entry.SizeBytes;
 			if (sizeBytes < 0) {

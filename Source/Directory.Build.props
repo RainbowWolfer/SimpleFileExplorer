@@ -25,6 +25,7 @@
 		<MAX_MCP_WpfVisualTreeInspector_Version>0.21.1</MAX_MCP_WpfVisualTreeInspector_Version>
 
 		<BuildTime>$([System.DateTime]::Now.ToString('yyyyMMdd.HHmm'))</BuildTime>
+		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 		<InformationalVersion>$(Version)-build.$(BuildTime)-$(Configuration)</InformationalVersion>
 	</PropertyGroup>
 

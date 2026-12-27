@@ -61,6 +61,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx FolderViewRuleDialog => GetService<IDialogServiceEx>(nameof(FolderViewRuleDialog));
 
+	public IDialogServiceEx DragDropConfirmDialog => GetService<IDialogServiceEx>(nameof(DragDropConfirmDialog));
+
 	public FolderTreeController TreeController { get; } = new();
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
@@ -196,8 +198,57 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (activeTab is not null && activeTab.SelectionModel.FocusedIndex >= 0) {
 			ScrollRowIntoViewRequested?.Invoke(activeTab.SelectionModel.FocusedIndex);
 		}
+		SyncFolderThumbnailPreGeneration(forceAll: false);
 		ActiveViewModeChanged?.Invoke(nextMode);
 		SaveTabsAndColumnsToSession();
+	}
+
+	public void SetThumbnailStretchMode(ThumbnailStretchMode nextMode) {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.ThumbnailStretchMode == nextMode) {
+			return;
+		}
+		model.ThumbnailStretchMode = nextMode;
+		AppSettingsService.Instance.SaveAndNotify();
+		string label = nextMode switch {
+			ThumbnailStretchMode.UniformToFill => "等比裁剪铺满 (StretchToFill)",
+			ThumbnailStretchMode.Uniform => "等比完整适应 (Uniform)",
+			ThumbnailStretchMode.Fill => "非等比拉伸铺满 (Fill)",
+			ThumbnailStretchMode.ScaleDown => "仅缩小不放大 (ScaleDown)",
+			_ => nextMode.ToString(),
+		};
+		StatusMetricsText = $"已切换缩略图填充模式：{label}";
+	}
+
+	public void GenerateAllThumbnailsInActiveTab() {
+		if (activeTab is null || activeTab.Entries.Length == 0) {
+			StatusMetricsText = "当前目录没有可预生成缩略图的项目";
+			return;
+		}
+		if (CurrentViewMode != ExplorerViewMode.Thumbnails) {
+			SetViewMode(ExplorerViewMode.Thumbnails);
+		}
+		SyncFolderThumbnailPreGeneration(forceAll: true);
+	}
+
+	private void SyncFolderThumbnailPreGeneration(bool forceAll) {
+		if (isDisposed || activeTab is null || activeTab.ViewMode != ExplorerViewMode.Thumbnails || activeTab.Entries.Length == 0) {
+			ThumbnailCacheService.Instance.CancelFolderPreGeneration();
+			return;
+		}
+
+		if (!forceAll && !AppSettingsService.Instance.Model.PreGenerateAllThumbnailsInFolder) {
+			ThumbnailCacheService.Instance.CancelFolderPreGeneration();
+			return;
+		}
+
+		int targetDecodePx = Math.Clamp((int)Math.Round(activeTab.ThumbnailCardSize * 2.0), 256, 512);
+		ThumbnailCacheService.Instance.StartFolderPreGeneration(
+			activeTab.Entries,
+			targetDecodePx,
+			isSearchContext: activeTab.IsShowingSearchResults,
+			forceAll: forceAll
+		);
 	}
 
 	public void SetThumbnailPresetSize(int targetCardSize) {
@@ -260,7 +311,102 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public ExplorerTabViewModel? ActiveTab => activeTab;
 
-	public string TitleName => $"{CurrentTabTitle} - {AppConfig.AppDisplayName}";
+	private static readonly string CachedFullVersionLabel = ResolveFullVersionForTitle();
+
+	private static string ResolveFullVersionForTitle() {
+		try {
+			AppManagerEx? mgr = AppManagerEx.Instance;
+			string? raw = mgr?.FullProductString;
+			if (!string.IsNullOrWhiteSpace(raw)) {
+				int plus = raw.IndexOf('+');
+				return plus > 0 ? raw[..plus] : raw;
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
+		System.Reflection.Assembly asm = typeof(MainWindowViewModel).Assembly;
+		string? infoVer = System.Reflection.CustomAttributeExtensions
+			.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(asm)?.InformationalVersion;
+		if (!string.IsNullOrWhiteSpace(infoVer)) {
+			int plus = infoVer.IndexOf('+');
+			return plus > 0 ? infoVer[..plus] : infoVer;
+		}
+
+		return asm.GetName().Version?.ToString() ?? "0.0.1";
+	}
+
+	public string TitleName => $"{CurrentTabTitle} - {AppConfig.AppDisplayName} - {CachedFullVersionLabel}";
+
+	public bool IsRunningAsAdministrator { get; } = RW.Common.WPF.Helpers.SystemHelper.TryGetIsAdministrator == true;
+
+	public bool HasThumbnailPreGenProgress {
+		get => GetProperty(() => HasThumbnailPreGenProgress);
+		private set => SetProperty(() => HasThumbnailPreGenProgress, value);
+	}
+
+	public string ThumbnailPreGenStatusText {
+		get => GetProperty(() => ThumbnailPreGenStatusText) ?? string.Empty;
+		private set => SetProperty(() => ThumbnailPreGenStatusText, value);
+	}
+
+	// ==================== M23 顶栏、工具栏、状态栏与目录树外框动态紧凑度绑定属性 ====================
+
+	public double UiTabStripHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveTabStripHeight;
+
+	public Thickness UiTabItemPadding {
+		get {
+			int pad = Math.Max(0, AppSettingsService.Instance.Model.UiSpacing.TabItemHorizontalPadding);
+			return new Thickness(pad, 0, Math.Max(2, pad - 2), 0);
+		}
+	}
+
+	public Thickness UiTabInactiveMargin => new(0, 3, AppSettingsService.Instance.Model.UiSpacing.TabItemGap, 0);
+
+	public Thickness UiTabActiveMargin => new(0, 0, AppSettingsService.Instance.Model.UiSpacing.TabItemGap, -1);
+
+	public double UiToolbarHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveToolbarHeight;
+
+	public Thickness UiToolbarPadding {
+		get {
+			int pad = Math.Max(0, AppSettingsService.Instance.Model.UiSpacing.ToolbarHorizontalPadding);
+			return new Thickness(pad, 0, pad, 0);
+		}
+	}
+
+	public double UiToolbarButtonSize => AppSettingsService.Instance.Model.UiSpacing.EffectiveToolbarButtonSize;
+
+	public double UiAddressBarHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveAddressBarHeight;
+
+	public double UiStatusBarHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveStatusBarHeight;
+
+	public Thickness UiStatusBarPadding {
+		get {
+			int pad = Math.Max(0, AppSettingsService.Instance.Model.UiSpacing.StatusBarHorizontalPadding);
+			return new Thickness(pad, 0, pad, 0);
+		}
+	}
+
+	public Thickness UiTreeOuterPadding {
+		get {
+			int pad = Math.Max(0, AppSettingsService.Instance.Model.UiSpacing.TreeOuterVerticalPadding);
+			return new Thickness(0, pad, 0, pad);
+		}
+	}
+
+	private void RaiseUiSpacingPropertiesChanged() {
+		RaisePropertyChanged(nameof(UiTabStripHeight));
+		RaisePropertyChanged(nameof(UiTabItemPadding));
+		RaisePropertyChanged(nameof(UiTabInactiveMargin));
+		RaisePropertyChanged(nameof(UiTabActiveMargin));
+		RaisePropertyChanged(nameof(UiToolbarHeight));
+		RaisePropertyChanged(nameof(UiToolbarPadding));
+		RaisePropertyChanged(nameof(UiToolbarButtonSize));
+		RaisePropertyChanged(nameof(UiAddressBarHeight));
+		RaisePropertyChanged(nameof(UiStatusBarHeight));
+		RaisePropertyChanged(nameof(UiStatusBarPadding));
+		RaisePropertyChanged(nameof(UiTreeOuterPadding));
+	}
 
 	public ExplorerLocation CurrentLocation {
 		get => GetProperty(() => CurrentLocation);
@@ -570,7 +716,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public Func<bool>? QueryIsUserInteracting { get; set; }
 
-	public Func<FileDropRequest, bool>? ConfirmFileDropCallback { get; set; }
+	public Func<FileDropRequest, DragDropConfirmChoice>? ConfirmFileDropCallback { get; set; }
 
 	public event Action<double, double>? ApplyScrollOffsetsRequested;
 
@@ -652,6 +798,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileExtendedMetadataService.Instance.MetadataUpdated += OnExtendedMetadataUpdated;
 		NtfsIndexClientService.Instance.IndexOrStatusChanged += OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrDisplaySettingsChanged;
+		ThumbnailCacheService.Instance.PreGenerationProgressChanged += OnThumbnailPreGenerationProgressChanged;
+		RecycleBinService.Instance.Changed += OnRecycleBinServiceChanged;
 	}
 
 	public static MainWindowViewModel CreateForInitialSession(string? startupCliPath) {
@@ -733,6 +881,46 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileExtendedMetadataService.Instance.MetadataUpdated -= OnExtendedMetadataUpdated;
 		NtfsIndexClientService.Instance.IndexOrStatusChanged -= OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
+		ThumbnailCacheService.Instance.PreGenerationProgressChanged -= OnThumbnailPreGenerationProgressChanged;
+		RecycleBinService.Instance.Changed -= OnRecycleBinServiceChanged;
+	}
+
+	private void OnThumbnailPreGenerationProgressChanged(ThumbnailPreGenProgress progress) {
+		if (isDisposed) {
+			return;
+		}
+		if (progress.IsRunning && progress.TotalCount > 0) {
+			HasThumbnailPreGenProgress = true;
+			ThumbnailPreGenStatusText = $"缩略图 {progress.CompletedCount}/{progress.TotalCount}";
+		} else {
+			HasThumbnailPreGenProgress = false;
+			ThumbnailPreGenStatusText = string.Empty;
+		}
+	}
+
+	private void OnRecycleBinServiceChanged() {
+		if (isDisposed) {
+			return;
+		}
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(RefreshOpenRecycleBinTabs);
+			return;
+		}
+		RefreshOpenRecycleBinTabs();
+	}
+
+	private void RefreshOpenRecycleBinTabs() {
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+				tab.ApplyLocationMetadata(ExplorerLocation.RecycleBin);
+				if (ReferenceEquals(tab, activeTab)) {
+					_ = NavigateTabAsync(tab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
+				} else {
+					tab.HasLoadedOnce = false;
+				}
+			}
+		}
 	}
 
 	private async Task InitializeWorkspaceAsync() {
@@ -1484,6 +1672,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ActivateItem(FileEntry entry) {
+		if (CurrentLocation.Kind == LocationKind.RecycleBin) {
+			bool shouldRestore = MessageBoxService.ShowYesNoQuestion(
+				$"“{entry.Name}”位于回收站中，无法直接打开。\n\n是否将其还原到原位置？\n原路径：{RecycleBinService.Instance.GetOriginalParentDirectory(entry.FullPath)}"
+			);
+			if (shouldRestore) {
+				_ = RestoreRecycleBinPathsAsync([entry.FullPath]);
+			}
+			return;
+		}
+
 		if (entry.IsDirectoryLike) {
 			_ = NavigateActiveTabAsync(entry.ToLocation(), recordHistory: true, selectChildFullPath: null, syncTree: true);
 			return;
@@ -1765,7 +1963,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		DetailsColumnMode colMode = tab.IsShowingSearchResults
 			? DetailsColumnMode.SearchResults
-			: (tab.CurrentLocation.Kind == LocationKind.ThisPc ? DetailsColumnMode.ThisPc : DetailsColumnMode.NormalDirectory);
+			: (tab.CurrentLocation.Kind switch {
+				LocationKind.ThisPc => DetailsColumnMode.ThisPc,
+				LocationKind.RecycleBin => DetailsColumnMode.RecycleBin,
+				_ => DetailsColumnMode.NormalDirectory,
+			});
 
 		suppressColumnMutationTracking = true;
 		ColumnLayout.ApplySnapshots(
@@ -1810,6 +2012,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (syncTree) {
 			_ = TreeController.SyncToLocationAsync(tab.CurrentLocation);
 		}
+		SyncFolderThumbnailPreGeneration(forceAll: false);
 	}
 
 	private void UpdateNavigationCommandStates() {
@@ -2024,9 +2227,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
 		if (uiDisp is not null && !uiDisp.CheckAccess()) {
-			_ = uiDisp.BeginInvoke(UpdateSelectionSummary);
+			_ = uiDisp.BeginInvoke(() => {
+				RaiseUiSpacingPropertiesChanged();
+				UpdateSelectionSummary();
+			});
 			return;
 		}
+		RaiseUiSpacingPropertiesChanged();
 		UpdateSelectionSummary();
 	}
 
@@ -2034,7 +2241,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (entry.Kind == FileEntryKind.Directory) {
 			return FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)
 				? m.TotalBytes
-				: -1L;
+				: entry.SizeBytes;
 		}
 		return entry.SizeBytes;
 	}
@@ -2071,6 +2278,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				AppSettingsService.Instance.Model.PreferredHashAlgorithm,
 				out _
 			),
+			FileSortColumn.ParentPath => static e => RecycleBinService.Instance.TryGetMetadata(e.FullPath, out RecycleBinEntryMetadata rb)
+				? rb.OriginalDirectory
+				: Path.GetDirectoryName(e.FullPath),
 			_ => null,
 		};
 
@@ -2946,7 +3156,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public async Task DeleteSelectionAsync(bool permanent) {
-		if (activeTab is null || !CanModifyCurrentDirectory) {
+		if (activeTab is null) {
+			return;
+		}
+
+		if (activeTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			await PermanentDeleteSelectedRecycleBinItemsAsync();
+			return;
+		}
+
+		if (!CanModifyCurrentDirectory) {
 			return;
 		}
 
@@ -3023,22 +3242,40 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public async Task ExecuteFileDropAsync(FileDropRequest request, bool bypassConfirmation = false) {
-		if (request.SourcePaths is null || request.SourcePaths.Count == 0 || string.IsNullOrWhiteSpace(request.TargetDirectory)) {
+		if (request.SourcePaths is null || request.SourcePaths.Count == 0) {
+			return;
+		}
+		if (!request.TargetIsRecycleBin && string.IsNullOrWhiteSpace(request.TargetDirectory)) {
 			return;
 		}
 
-		if (!bypassConfirmation
-			&& AppSettingsService.Instance.Model.ConfirmDragDrop
-			&& ConfirmFileDropCallback is not null
-			&& !ConfirmFileDropCallback(request)) {
-			StatusMetricsText = "已取消拖拽放置";
-			return;
+		DragDropConfirmChoice effectiveChoice = request.TargetIsRecycleBin
+			? DragDropConfirmChoice.MoveToRecycleBin
+			: (request.IsMove ? DragDropConfirmChoice.Move : DragDropConfirmChoice.Copy);
+
+		if (!bypassConfirmation && AppSettingsService.Instance.Model.ConfirmDragDrop) {
+			if (ConfirmFileDropCallback is not null) {
+				effectiveChoice = ConfirmFileDropCallback(request);
+			} else {
+				effectiveChoice = ShowThemedDragDropConfirmation(request);
+			}
+
+			if (effectiveChoice == DragDropConfirmChoice.Cancel) {
+				StatusMetricsText = "已取消拖拽放置";
+				return;
+			}
 		}
 
 		FileOperationContext ctx = BuildFileOperationContext();
-		FileOperationResult result = request.IsMove
-			? await FileOperationService.Instance.MoveAsync(request.SourcePaths, request.TargetDirectory, ctx)
-			: await FileOperationService.Instance.CopyAsync(request.SourcePaths, request.TargetDirectory, ctx);
+		FileOperationResult result;
+		if (request.TargetIsRecycleBin || effectiveChoice == DragDropConfirmChoice.MoveToRecycleBin) {
+			result = await FileOperationService.Instance.DeleteAsync(request.SourcePaths, permanent: false, ctx);
+		} else {
+			bool executeAsMove = effectiveChoice == DragDropConfirmChoice.Move;
+			result = executeAsMove
+				? await FileOperationService.Instance.MoveAsync(request.SourcePaths, request.TargetDirectory, ctx)
+				: await FileOperationService.Instance.CopyAsync(request.SourcePaths, request.TargetDirectory, ctx);
+		}
 
 		if (!result.IsSuccess) {
 			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
@@ -3051,6 +3288,115 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
+	}
+
+	private DragDropConfirmChoice ShowThemedDragDropConfirmation(FileDropRequest request) {
+		try {
+			DragDropConfirmDialogParameter param = new(request);
+			_ = DragDropConfirmDialog.ShowDialog(this, param);
+			if (param.Choice != DragDropConfirmChoice.Cancel && param.DisableConfirmDragDrop) {
+				AppSettingsService.Instance.Model.ConfirmDragDrop = false;
+				AppSettingsService.Instance.SaveAndNotify();
+			}
+			return param.Choice;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return request.TargetIsRecycleBin
+				? DragDropConfirmChoice.MoveToRecycleBin
+				: (request.IsMove ? DragDropConfirmChoice.Move : DragDropConfirmChoice.Copy);
+		}
+	}
+
+	// ==================== M24 原生“回收站”还原 / 彻底删除 / 清空操作 ====================
+
+	public async Task RestoreSelectedRecycleBinItemsAsync() {
+		if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.RecycleBin) {
+			return;
+		}
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (selected.Count == 0) {
+			return;
+		}
+		List<string> paths = new(selected.Count);
+		foreach (FileEntry e in selected) {
+			paths.Add(e.FullPath);
+		}
+		await RestoreRecycleBinPathsAsync(paths);
+	}
+
+	public async Task RestoreAllRecycleBinItemsAsync() {
+		if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.RecycleBin || activeTab.Entries.Length == 0) {
+			return;
+		}
+		List<string> paths = new(activeTab.Entries.Length);
+		foreach (FileEntry e in activeTab.Entries) {
+			paths.Add(e.FullPath);
+		}
+		await RestoreRecycleBinPathsAsync(paths);
+	}
+
+	private async Task RestoreRecycleBinPathsAsync(IReadOnlyList<string> backingPaths) {
+		RecycleBinOperationResult res = await RecycleBinService.Instance.RestoreItemsAsync(backingPaths);
+		StatusMetricsText = res.StatusMessage;
+		if (!res.IsSuccess && !string.IsNullOrEmpty(res.ErrorMessage)) {
+			MessageBoxService.ShowError(res.ErrorMessage);
+		}
+		if (res.AffectedDirectories.Count > 0) {
+			await RefreshAffectedDirectoriesAsync(res.AffectedDirectories);
+			ExplorerWindowManager.Instance.BroadcastDirectoriesChanged(res.AffectedDirectories, initiator: this);
+		}
+		if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			await NavigateTabAsync(activeTab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
+		}
+	}
+
+	public async Task PermanentDeleteSelectedRecycleBinItemsAsync() {
+		if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.RecycleBin) {
+			return;
+		}
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (selected.Count == 0) {
+			return;
+		}
+
+		string label = selected.Count == 1 ? $"“{selected[0].Name}”" : $"选中的 {selected.Count} 个项目";
+		if (!MessageBoxService.ShowYesNoWarning($"确定要从回收站彻底永久删除 {label} 吗？\n\n此操作不可撤销！")) {
+			return;
+		}
+
+		List<string> paths = new(selected.Count);
+		foreach (FileEntry e in selected) {
+			paths.Add(e.FullPath);
+		}
+
+		RecycleBinOperationResult res = await RecycleBinService.Instance.DeletePermanentlyAsync(paths);
+		StatusMetricsText = res.StatusMessage;
+		if (!res.IsSuccess && !string.IsNullOrEmpty(res.ErrorMessage)) {
+			MessageBoxService.ShowError(res.ErrorMessage);
+		}
+		if (activeTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			await NavigateTabAsync(activeTab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
+		}
+	}
+
+	public async Task EmptyRecycleBinWithConfirmAsync() {
+		RecycleBinSummary summary = RecycleBinService.Instance.QuerySummary();
+		if (!summary.HasItems) {
+			StatusMetricsText = "回收站当前已为空";
+			return;
+		}
+
+		string countHint = summary.ItemCount > 0 ? $"（共 {summary.ItemCount:N0} 个项目，{FileFormatHelper.FormatSize(summary.TotalBytes)}）" : string.Empty;
+		if (!MessageBoxService.ShowYesNoWarning($"确定要永久清空回收站中的所有内容{countHint}吗？\n\n清空后将无法还原！")) {
+			return;
+		}
+
+		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
+		RecycleBinOperationResult res = await RecycleBinService.Instance.EmptyRecycleBinAsync(hwnd, silent: true);
+		StatusMetricsText = res.StatusMessage;
+		if (!res.IsSuccess && !string.IsNullOrEmpty(res.ErrorMessage)) {
+			MessageBoxService.ShowError(res.ErrorMessage);
+		}
 	}
 
 	private async Task RefreshAfterFileOperationAsync(
@@ -4322,6 +4668,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				model.FolderViewRules.Add(r.Clone());
 			}
 		}
+
+		model.ThumbnailStretchMode = updated.ThumbnailStretchMode;
+		model.EnableThumbnailDiskCache = updated.EnableThumbnailDiskCache;
+		model.CacheThumbnailsLocalDisk = updated.CacheThumbnailsLocalDisk;
+		model.CacheThumbnailsRemovableAndNetwork = updated.CacheThumbnailsRemovableAndNetwork;
+		model.CacheThumbnailsSearchResults = updated.CacheThumbnailsSearchResults;
+		model.CustomThumbnailCacheDirectory = updated.CustomThumbnailCacheDirectory ?? string.Empty;
+		model.PreGenerateAllThumbnailsInFolder = updated.PreGenerateAllThumbnailsInFolder;
+		model.ShowThumbnailDimensionBadge = updated.ShowThumbnailDimensionBadge;
+		model.ShowThumbnailTypeIconOverlay = updated.ShowThumbnailTypeIconOverlay;
+
+		if (updated.UiSpacing is not null) {
+			model.UiSpacing = updated.UiSpacing.Clone();
+			model.UiSpacing.NormalizeInPlace();
+		}
+
+		model.ShowQuickAccessInTree = updated.ShowQuickAccessInTree;
+		model.ShowRecycleBinInTree = updated.ShowRecycleBinInTree;
+		if (updated.ThisPcSystemFolders is not null) {
+			model.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(
+				new List<SystemTreeEntryConfigModel>(updated.ThisPcSystemFolders)
+			);
+		}
+
 		model.LastSettingsCategoryKey = updated.LastCategoryKey;
 
 		if (cachePolicyChanged) {
@@ -4334,7 +4704,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
 		RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
 		AppSettingsService.Instance.SaveAndNotify();
+		RaiseUiSpacingPropertiesChanged();
 		ReapplyFolderViewProfilesAcrossOpenTabs();
+		SyncFolderThumbnailPreGeneration(forceAll: false);
 
 		if (ntfsEnabledJustTurnedOn) {
 			_ = EnsureNtfsIndexerConnectedOnStartupAsync();
@@ -4591,6 +4963,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			clonedFolderViews.Add(fv.Clone());
 		}
 
+		List<SystemTreeEntryConfigModel> clonedSysTree = new(cur.ThisPcSystemFolders.Count);
+		foreach (SystemTreeEntryConfigModel st in cur.ThisPcSystemFolders) {
+			clonedSysTree.Add(st.Clone());
+		}
+
 		(List<ColumnStateSnapshot> liveDirCols, List<ColumnStateSnapshot> _) = ColumnLayout.ExportSnapshots();
 
 		SettingsDialogParameter param = new(
@@ -4620,7 +4997,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			DefaultDirectoryView: cur.DefaultDirectoryView.Clone(),
 			DefaultThisPcView: cur.DefaultThisPcView.Clone(),
 			FolderViewRules: clonedFolderViews,
-			LiveWindowDirectoryColumns: liveDirCols
+			LiveWindowDirectoryColumns: liveDirCols,
+			ThumbnailStretchMode: cur.ThumbnailStretchMode,
+			EnableThumbnailDiskCache: cur.EnableThumbnailDiskCache,
+			CacheThumbnailsLocalDisk: cur.CacheThumbnailsLocalDisk,
+			CacheThumbnailsRemovableAndNetwork: cur.CacheThumbnailsRemovableAndNetwork,
+			CacheThumbnailsSearchResults: cur.CacheThumbnailsSearchResults,
+			CustomThumbnailCacheDirectory: cur.CustomThumbnailCacheDirectory,
+			PreGenerateAllThumbnailsInFolder: cur.PreGenerateAllThumbnailsInFolder,
+			ShowThumbnailDimensionBadge: cur.ShowThumbnailDimensionBadge,
+			ShowThumbnailTypeIconOverlay: cur.ShowThumbnailTypeIconOverlay,
+			UiSpacing: cur.UiSpacing.Clone(),
+			ShowQuickAccessInTree: cur.ShowQuickAccessInTree,
+			ShowRecycleBinInTree: cur.ShowRecycleBinInTree,
+			ThisPcSystemFolders: clonedSysTree
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
@@ -4915,7 +5305,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		AppSettingsService.Instance.SaveAndNotify();
+		RaiseUiSpacingPropertiesChanged();
 		ReapplyFolderViewProfilesAcrossOpenTabs();
+		SyncFolderThumbnailPreGeneration(forceAll: false);
 		StatusMetricsText = $"已更新文件夹视图规则：{updated.Pattern}";
 	}
 
@@ -4967,7 +5359,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		settings.EnableFolderViewRules = !settings.EnableFolderViewRules;
 		AppSettingsService.Instance.SaveAndNotify();
+		RaiseUiSpacingPropertiesChanged();
 		ReapplyFolderViewProfilesAcrossOpenTabs();
+		SyncFolderThumbnailPreGeneration(forceAll: false);
 		StatusMetricsText = settings.EnableFolderViewRules
 			? "已启用文件夹视图规则自动匹配"
 			: "已暂停特定文件夹视图规则（统一使用默认视图）";

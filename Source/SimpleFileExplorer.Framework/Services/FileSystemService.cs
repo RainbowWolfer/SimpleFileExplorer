@@ -40,6 +40,7 @@ public sealed class FileSystemService : IFileSystemService {
 	private FileSystemService() {
 		RegisterProvider(LocalFileSystemProvider.Instance);
 		RegisterProvider(ArchiveFileSystemProvider.Instance);
+		RegisterProvider(RecycleBinService.Instance);
 	}
 
 	public void RegisterProvider(IFileSystemProvider provider) {
@@ -50,6 +51,9 @@ public sealed class FileSystemService : IFileSystemService {
 	public IFileSystemProvider? ResolveProvider(ExplorerLocation location) {
 		if (location.Kind is LocationKind.ThisPc or LocationKind.LocalPath) {
 			return LocalFileSystemProvider.Instance;
+		}
+		if (location.Kind == LocationKind.RecycleBin) {
+			return RecycleBinService.Instance;
 		}
 		return providers.TryGetValue(location.Scheme, out IFileSystemProvider? provider) && provider.CanHandle(location)
 			? provider

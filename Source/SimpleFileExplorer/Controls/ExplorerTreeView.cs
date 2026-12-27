@@ -30,11 +30,15 @@ public readonly record struct TreeContextMenuRequest(
 /// 3. 单击箭头切换展开/折叠，单击节点主体触发目录跳转，支持上下左右/回车键盘操作。
 /// </summary>
 public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
-	public const double RowHeight = 28.0;
 	private const double BaseLeftPadding = 6.0;
-	private const double IndentStep = 16.0;
 	private const double ChevronSlotWidth = 18.0;
 	private const double IconSize = 16.0;
+
+	public static double CurrentRowHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveTreeRowHeight;
+
+	private static double CurrentIndentStep => AppSettingsService.Instance.Model.UiSpacing.TreeIndentStep;
+
+	private static double CurrentRowHorizontalInset => AppSettingsService.Instance.Model.UiSpacing.TreeRowHorizontalInset;
 
 	public static readonly DependencyProperty ControllerProperty = DependencyProperty.Register(
 		nameof(Controller),
@@ -116,9 +120,13 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private void OnSettingsChanged() {
 		if (!Dispatcher.CheckAccess()) {
-			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, () => {
+				UpdateScrollMetrics();
+				InvalidateVisual();
+			});
 			return;
 		}
+		UpdateScrollMetrics();
 		InvalidateVisual();
 	}
 
@@ -167,8 +175,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		double rowTop = idx * RowHeight;
-		double rowBottom = rowTop + RowHeight;
+		double rowH = CurrentRowHeight;
+		double rowTop = idx * rowH;
+		double rowBottom = rowTop + rowH;
 		if (rowTop < verticalOffset) {
 			SetVerticalOffset(rowTop);
 		} else if (rowBottom > verticalOffset + viewport.Height && viewport.Height > 0) {
@@ -177,8 +186,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	}
 
 	protected override Size MeasureOverride(Size availableSize) {
+		double rowH = CurrentRowHeight;
 		double w = double.IsInfinity(availableSize.Width) ? 240.0 : availableSize.Width;
-		double h = double.IsInfinity(availableSize.Height) ? (VisibleNodeCount * RowHeight) : availableSize.Height;
+		double h = double.IsInfinity(availableSize.Height) ? (VisibleNodeCount * rowH) : availableSize.Height;
 		UpdateViewportAndExtent(new Size(w, h));
 		return new Size(w, h);
 	}
@@ -193,7 +203,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	}
 
 	private void UpdateViewportAndExtent(Size newViewport) {
-		double totalHeight = Math.Max(0.0, VisibleNodeCount * RowHeight);
+		double totalHeight = Math.Max(0.0, VisibleNodeCount * CurrentRowHeight);
 		Size newExtent = new(Math.Max(0.0, newViewport.Width), totalHeight);
 
 		bool changed = newViewport != viewport || newExtent != extent;
@@ -230,15 +240,20 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		double rowH = CurrentRowHeight;
+		double indentStep = CurrentIndentStep;
+		double pillInset = CurrentRowHorizontalInset;
 		double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-		int firstIndex = Math.Max(0, (int)Math.Floor(verticalOffset / RowHeight));
-		int lastIndex = Math.Min(nodes.Count - 1, (int)Math.Ceiling((verticalOffset + fullRect.Height) / RowHeight));
+		int firstIndex = Math.Max(0, (int)Math.Floor(verticalOffset / rowH));
+		int lastIndex = Math.Min(nodes.Count - 1, (int)Math.Ceiling((verticalOffset + fullRect.Height) / rowH));
 
 		// 1. 先绘制可见行的悬停 / 选中 / 拖拽胶囊底色，避免遮断上层连续路径追踪线
 		for (int i = firstIndex; i <= lastIndex; i++) {
 			FolderTreeNode node = nodes[i];
-			double y = (i * RowHeight) - verticalOffset;
-			Rect rowPillRect = new(4.0, y + 1.0, Math.Max(0.0, fullRect.Width - 8.0), RowHeight - 2.0);
+			double y = (i * rowH) - verticalOffset;
+			double pillLeft = Math.Max(0.0, pillInset);
+			double pillWidth = Math.Max(1.0, fullRect.Width - (pillLeft * 2.0));
+			Rect rowPillRect = new(pillLeft, y + 0.5, pillWidth, Math.Max(1.0, rowH - 1.0));
 
 			bool isSelected = ReferenceEquals(node, ctrl.SelectedNode);
 			bool isHovered = i == hoverIndex;
@@ -253,19 +268,27 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 
 			// 绘制常规非激活层级细线（严格在父节点的最后一个子节点中心收尾，不向下悬空溢出）
-			if (node.Depth >= 2) {
+			if (node.Depth >= 1) {
 				FolderTreeNode childInBranch = node;
 				FolderTreeNode? walk = node.Parent;
-				while (walk is not null && walk.Depth >= 1) {
+				while (walk is not null && walk.Depth >= 0) {
+					if (walk.Depth == 0 && walk.Kind == FolderTreeNodeKind.QuickAccessRoot) {
+						break;
+					}
 					bool isDirectParent = ReferenceEquals(walk, node.Parent);
 					bool hasMoreSiblingsBelow = walk.Children.Count > 0 && !ReferenceEquals(walk.Children[^1], childInBranch);
-					double guideX = GetChevronCenterX(walk.Depth);
+					double guideX = GetChevronCenterX(walk.Depth, indentStep);
 
 					if (isDirectParent) {
-						double endY = hasMoreSiblingsBelow ? (y + RowHeight) : (y + (RowHeight * 0.5));
+						double endY = hasMoreSiblingsBelow ? (y + rowH) : (y + (rowH * 0.5));
 						dc.DrawLine(brushes.GuideLinePen, new Point(guideX, y), new Point(guideX, endY));
+						if (!node.CanExpand) {
+							double armEnd = Math.Max(guideX + 2.0, BaseLeftPadding + (node.Depth * indentStep) + ChevronSlotWidth - 4.0);
+							double midY = Math.Floor(y + (rowH * 0.5)) + 0.5;
+							dc.DrawLine(brushes.GuideLinePen, new Point(guideX, midY), new Point(armEnd, midY));
+						}
 					} else if (hasMoreSiblingsBelow) {
-						dc.DrawLine(brushes.GuideLinePen, new Point(guideX, y), new Point(guideX, y + RowHeight));
+						dc.DrawLine(brushes.GuideLinePen, new Point(guideX, y), new Point(guideX, y + rowH));
 					}
 
 					childInBranch = walk;
@@ -296,15 +319,15 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 		for (int i = firstIndex; i <= lastIndex; i++) {
 			FolderTreeNode node = nodes[i];
-			double y = (i * RowHeight) - verticalOffset;
+			double y = (i * rowH) - verticalOffset;
 			bool isSelected = ReferenceEquals(node, ctrl.SelectedNode);
 
-			double x = BaseLeftPadding + (node.Depth * IndentStep);
+			double x = Math.Max(1.0, BaseLeftPadding + (node.Depth * indentStep));
 
 			// 展开/折叠箭头（12px 偶数网格）
 			if (node.CanExpand) {
 				IconNameEnum chevron = node.IsExpanded ? IconNameEnum.ChevronDown_Regular : IconNameEnum.ChevronRight_Regular;
-				Rect chevronRect = new(x + 3.0, y + ((RowHeight - 12.0) * 0.5), 12.0, 12.0);
+				Rect chevronRect = new(x + 3.0, y + ((rowH - 12.0) * 0.5), 12.0, 12.0);
 				IconLibrary.Draw(dc, chevron, brushes.TextMuted, chevronRect);
 			}
 			x += ChevronSlotWidth;
@@ -320,19 +343,19 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				FileIconTintKind.Warning => brushes.WarningIcon,
 				_ => brushes.TextSecondary,
 			};
-			Rect iconRect = new(x, y + ((RowHeight - IconSize) * 0.5), IconSize, IconSize);
+			Rect iconRect = new(x, y + ((rowH - IconSize) * 0.5), IconSize, IconSize);
 			IconLibrary.Draw(dc, nodeIcon, iconBrush, iconRect);
 			x += IconSize + 6.0;
 
 			// 节点标题文本（14px 偶数字号）
-			double availTextWidth = fullRect.Width - x - 8.0;
+			double availTextWidth = fullRect.Width - x - 6.0;
 			if (availTextWidth > 8.0) {
-				bool isSectionRoot = node.Kind is FolderTreeNodeKind.QuickAccessRoot or FolderTreeNodeKind.ThisPcRoot;
+				bool isSectionRoot = node.Kind is FolderTreeNodeKind.QuickAccessRoot or FolderTreeNodeKind.ThisPcRoot or FolderTreeNodeKind.RecycleBinRoot;
 				ResolvedColorFilterStyle filterStyle = ResolvedColorFilterStyle.None;
 
 				if (applyTreeColorFilter
 					&& !node.IsLoading
-					&& node.Kind is FolderTreeNodeKind.Directory or FolderTreeNodeKind.QuickAccessPin
+					&& node.Kind is FolderTreeNodeKind.Directory or FolderTreeNodeKind.QuickAccessPin or FolderTreeNodeKind.SystemSpecialFolder
 					&& node.Location.Kind == LocationKind.LocalPath
 					&& !string.IsNullOrEmpty(node.Location.Path)) {
 					FileEntry syntheticDirEntry = new(
@@ -374,12 +397,12 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 					pixelsPerDip
 				) {
 					MaxTextWidth = availTextWidth,
-					MaxTextHeight = RowHeight,
+					MaxTextHeight = Math.Max(14.0, rowH),
 					MaxLineCount = 1,
 					Trimming = TextTrimming.CharacterEllipsis,
 				};
 
-				double textY = y + ((RowHeight - ft.Height) * 0.5);
+				double textY = y + ((rowH - ft.Height) * 0.5);
 				if (filterStyle.BackgroundBrush is SolidColorBrush bgBrush) {
 					double pillW = Math.Min(availTextWidth, ft.WidthIncludingTrailingWhitespace + 10.0);
 					Rect pillRect = new(x - 5.0, textY - 1.0, Math.Max(8.0, pillW), ft.Height + 2.0);
@@ -391,15 +414,15 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		if (isReorderingQuickAccess && quickAccessInsertLineY >= 0.0 && quickAccessInsertLineY <= fullRect.Height) {
-			double lineLeft = BaseLeftPadding + IndentStep;
+			double lineLeft = Math.Max(2.0, BaseLeftPadding + indentStep);
 			double lineRight = Math.Max(lineLeft + 24.0, fullRect.Width - 8.0);
 			dc.DrawLine(brushes.DropTargetPen, new Point(lineLeft, quickAccessInsertLineY), new Point(lineRight, quickAccessInsertLineY));
 			dc.DrawEllipse(brushes.DriveIcon, null, new Point(lineLeft, quickAccessInsertLineY), 2.5, 2.5);
 		}
 	}
 
-	private static double GetChevronCenterX(int depth) {
-		return Math.Floor(BaseLeftPadding + (depth * IndentStep) + (ChevronSlotWidth * 0.5)) + 0.5;
+	private static double GetChevronCenterX(int depth, double indentStep) {
+		return Math.Floor(Math.Max(1.0, BaseLeftPadding + (depth * indentStep)) + (ChevronSlotWidth * 0.5)) + 0.5;
 	}
 
 	private void DrawActiveBranchTrackingLine(
@@ -438,6 +461,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		double rowH = CurrentRowHeight;
+		double indentStep = CurrentIndentStep;
+
 		for (int step = 0; step < deepestVisible; step++) {
 			FolderTreeNode parentNode = chain[step];
 			FolderTreeNode childNode = chain[step + 1];
@@ -447,16 +473,16 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				break;
 			}
 
-			double trunkX = GetChevronCenterX(parentNode.Depth);
-			double yStart = ((parentRow * RowHeight) - verticalOffset) + RowHeight - 5.0;
-			double yEnd = Math.Floor(((childRow * RowHeight) - verticalOffset) + (RowHeight * 0.5)) + 0.5;
+			double trunkX = GetChevronCenterX(parentNode.Depth, indentStep);
+			double yStart = ((parentRow * rowH) - verticalOffset) + rowH - 4.0;
+			double yEnd = Math.Floor(((childRow * rowH) - verticalOffset) + (rowH * 0.5)) + 0.5;
 
-			double childChevronLeft = BaseLeftPadding + (childNode.Depth * IndentStep);
+			double childChevronLeft = Math.Max(1.0, BaseLeftPadding + (childNode.Depth * indentStep));
 			double xEnd = childNode.CanExpand
 				? (childChevronLeft + 1.5)
 				: (childChevronLeft + ChevronSlotWidth - 3.5);
 
-			if (yEnd >= -RowHeight && yStart <= viewportHeight + RowHeight) {
+			if (yEnd >= -rowH && yStart <= viewportHeight + rowH) {
 				double clampedY0 = Math.Clamp(yStart, -2.0, viewportHeight + 2.0);
 				double clampedY1 = Math.Clamp(yEnd, -2.0, viewportHeight + 2.0);
 				if (clampedY1 > clampedY0) {
@@ -526,7 +552,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		FolderTreeNode node = ctrl.VisibleNodes[idx];
-		double chevronLeft = BaseLeftPadding + (node.Depth * IndentStep);
+		double chevronLeft = Math.Max(1.0, BaseLeftPadding + (node.Depth * CurrentIndentStep));
 		double chevronRight = chevronLeft + ChevronSlotWidth;
 
 		// 点击展开箭头槽位：仅展开/折叠，不强制切走主列表
@@ -615,14 +641,15 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		double rowH = CurrentRowHeight;
 		int pinCount = (lastPinRow - firstPinRow) + 1;
 		double contentY = localY + verticalOffset;
-		double firstPinTop = firstPinRow * RowHeight;
-		int slot = (int)Math.Round((contentY - firstPinTop) / RowHeight);
+		double firstPinTop = firstPinRow * rowH;
+		int slot = (int)Math.Round((contentY - firstPinTop) / rowH);
 		slot = Math.Clamp(slot, 0, pinCount);
 
 		quickAccessInsertSlot = slot;
-		quickAccessInsertLineY = Math.Floor(((firstPinRow + slot) * RowHeight) - verticalOffset) + 0.5;
+		quickAccessInsertLineY = Math.Floor(((firstPinRow + slot) * rowH) - verticalOffset) + 0.5;
 		InvalidateVisual();
 	}
 
@@ -786,7 +813,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (ctrl is null || localY < 0 || localY > RenderSize.Height) {
 			return -1;
 		}
-		int idx = (int)Math.Floor((localY + verticalOffset) / RowHeight);
+		int idx = (int)Math.Floor((localY + verticalOffset) / CurrentRowHeight);
 		return idx >= 0 && idx < ctrl.VisibleNodes.Count ? idx : -1;
 	}
 
@@ -809,8 +836,33 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		base.OnDrop(e);
 		FolderTreeController? ctrl = Controller;
 		int idx = HitTestRowIndex(e.GetPosition(this).Y);
-		string? targetDir = (ctrl is not null && idx >= 0 && idx < ctrl.VisibleNodes.Count && ctrl.VisibleNodes[idx].Location.Kind == LocationKind.LocalPath)
-			? ctrl.VisibleNodes[idx].Location.Path
+		FolderTreeNode? hitNode = (ctrl is not null && idx >= 0 && idx < ctrl.VisibleNodes.Count)
+			? ctrl.VisibleNodes[idx]
+			: null;
+
+		if (hitNode is not null && hitNode.Kind == FolderTreeNodeKind.RecycleBinRoot) {
+			DragDropEffects recycleResolved = ExplorerDropHelper.ResolveRecycleBinDropEffect(
+				e.Data,
+				e.AllowedEffects,
+				out List<string> recycleSources
+			);
+			ClearTreeDropTarget();
+			e.Effects = recycleResolved;
+			e.Handled = true;
+
+			if (recycleResolved != DragDropEffects.None && recycleSources.Count > 0) {
+				FilesDropped?.Invoke(new FileDropRequest(
+					SourcePaths: recycleSources,
+					TargetDirectory: "回收站",
+					IsMove: true,
+					TargetIsRecycleBin: true
+				));
+			}
+			return;
+		}
+
+		string? targetDir = (hitNode is not null && hitNode.Location.Kind == LocationKind.LocalPath)
+			? hitNode.Location.Path
 			: null;
 
 		DragDropEffects resolved = ExplorerDropHelper.ResolveDropEffect(
@@ -842,6 +894,23 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		FolderTreeNode? hitNode = (ctrl is not null && idx >= 0 && idx < ctrl.VisibleNodes.Count)
 			? ctrl.VisibleNodes[idx]
 			: null;
+
+		if (hitNode is not null && hitNode.Kind == FolderTreeNodeKind.RecycleBinRoot) {
+			StopDragHoverExpandTimer();
+			DragDropEffects recycleResolved = ExplorerDropHelper.ResolveRecycleBinDropEffect(
+				e.Data,
+				e.AllowedEffects,
+				out _
+			);
+			int nextRecycleIdx = recycleResolved != DragDropEffects.None ? idx : -1;
+			if (nextRecycleIdx != dropTargetIndex) {
+				dropTargetIndex = nextRecycleIdx;
+				InvalidateVisual();
+			}
+			e.Effects = recycleResolved;
+			e.Handled = true;
+			return;
+		}
 
 		string? targetDir = hitNode is not null && hitNode.Location.Kind == LocationKind.LocalPath
 			? hitNode.Location.Path
@@ -953,25 +1022,25 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		set => scrollOwner = value;
 	}
 
-	public void LineUp() => SetVerticalOffset(verticalOffset - RowHeight);
+	public void LineUp() => SetVerticalOffset(verticalOffset - CurrentRowHeight);
 
-	public void LineDown() => SetVerticalOffset(verticalOffset + RowHeight);
+	public void LineDown() => SetVerticalOffset(verticalOffset + CurrentRowHeight);
 
 	public void LineLeft() => SetHorizontalOffset(horizontalOffset - 16.0);
 
 	public void LineRight() => SetHorizontalOffset(horizontalOffset + 16.0);
 
-	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(RowHeight, viewport.Height - RowHeight));
+	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(CurrentRowHeight, viewport.Height - CurrentRowHeight));
 
-	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(RowHeight, viewport.Height - RowHeight));
+	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(CurrentRowHeight, viewport.Height - CurrentRowHeight));
 
 	public void PageLeft() => SetHorizontalOffset(horizontalOffset - viewport.Width);
 
 	public void PageRight() => SetHorizontalOffset(horizontalOffset + viewport.Width);
 
-	public void MouseWheelUp() => SetVerticalOffset(verticalOffset - (RowHeight * 3.0));
+	public void MouseWheelUp() => SetVerticalOffset(verticalOffset - (CurrentRowHeight * 3.0));
 
-	public void MouseWheelDown() => SetVerticalOffset(verticalOffset + (RowHeight * 3.0));
+	public void MouseWheelDown() => SetVerticalOffset(verticalOffset + (CurrentRowHeight * 3.0));
 
 	public void MouseWheelLeft() => SetHorizontalOffset(horizontalOffset - 48.0);
 

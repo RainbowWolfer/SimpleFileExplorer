@@ -57,7 +57,6 @@ public partial class MainWindow : WindowBase {
 			|| FileDetailsView.IsPointerInteracting
 			|| FileThumbnailsView.IsPointerInteracting
 			|| FileThisPcView.IsPointerInteracting;
-		this.viewModel.ConfirmFileDropCallback = ConfirmIncomingFileDrop;
 		this.viewModel.ApplyScrollOffsetsRequested += (h, v) => {
 			if (this.viewModel.IsThisPcSpecialView) {
 				FileThisPcView.SetScrollOffsets(h, v);
@@ -172,6 +171,7 @@ public partial class MainWindow : WindowBase {
 				_ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: true);
 			}
 		};
+		AddressBar.FilesDropped += ScheduleIncomingFileDrop;
 		AddressBar.AddressSubmitted += raw => {
 			this.viewModel.SubmitAddressInput(raw);
 			_ = ActiveItemsView.Focus();
@@ -983,27 +983,6 @@ public partial class MainWindow : WindowBase {
 		_ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () => {
 			_ = viewModel.ExecuteFileDropAsync(request);
 		});
-	}
-
-	private bool ConfirmIncomingFileDrop(FileDropRequest request) {
-		string verb = request.IsMove ? "移动" : "复制";
-		string targetLabel = Path.GetFileName(request.TargetDirectory);
-		if (string.IsNullOrEmpty(targetLabel)) {
-			targetLabel = request.TargetDirectory;
-		}
-
-		string itemsSummary = request.SourcePaths.Count == 1
-			? $"“{Path.GetFileName(request.SourcePaths[0])}”"
-			: $"{request.SourcePaths.Count} 个项目";
-
-		MessageBoxResult answer = MessageBox.Show(
-			this,
-			$"确定要将 {itemsSummary} {verb}到“{targetLabel}”吗？\n\n目标路径：{request.TargetDirectory}",
-			$"{verb}确认",
-			MessageBoxButton.OKCancel,
-			MessageBoxImage.Question
-		);
-		return answer == MessageBoxResult.OK;
 	}
 
 	private void TabCard_DragEnter(object sender, DragEventArgs e) {

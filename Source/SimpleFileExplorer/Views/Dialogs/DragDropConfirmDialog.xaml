@@ -1,0 +1,144 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.Dialogs.DragDropConfirmDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	Width="496"
+	Padding="18,14,18,12"
+	d:DataContext="{d:DesignInstance Type=local:DragDropConfirmDialogViewModel}"
+	SnapsToDevicePixels="True"
+	Style="{StaticResource DialogStyle.Base}"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<StackPanel>
+		<!-- 顶部操作主提示 -->
+		<Grid Margin="0,0,0,12">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="Auto"/>
+				<ColumnDefinition Width="*"/>
+			</Grid.ColumnDefinitions>
+
+			<icons:IconView
+				Grid.Column="0"
+				Margin="0,2,10,0"
+				VerticalAlignment="Top"
+				FontSize="20"
+				Foreground="{DynamicResource Brush.Accent.Text}"
+				Icon="{Binding HeaderIcon}"/>
+
+			<StackPanel Grid.Column="1">
+				<TextBlock
+					FontSize="14"
+					FontWeight="SemiBold"
+					Foreground="{DynamicResource Brush.Text.Primary}"
+					Text="{Binding HeadlineText}"
+					TextWrapping="Wrap"/>
+				<TextBlock
+					Margin="0,3,0,0"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="{Binding SubHeadlineText}"
+					TextWrapping="Wrap"/>
+			</StackPanel>
+		</Grid>
+
+		<!-- 源项目摘要列表 -->
+		<TextBlock
+			Margin="0,0,0,4"
+			FontSize="12"
+			FontWeight="SemiBold"
+			Foreground="{DynamicResource Brush.Text.Secondary}"
+			Text="{Binding SourceSectionTitle}"/>
+
+		<Border
+			MaxHeight="152"
+			Margin="0,0,0,10"
+			Padding="8,6"
+			Background="{DynamicResource Brush.Surface.Input}"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			BorderThickness="1"
+			CornerRadius="4">
+			<ScrollViewer
+				Focusable="False"
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto">
+				<StackPanel>
+					<ItemsControl Focusable="False" ItemsSource="{Binding PreviewItems}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:DragDropPreviewRowItem}">
+								<DockPanel Margin="0,2">
+									<icons:IconView
+										Margin="0,0,6,0"
+										VerticalAlignment="Center"
+										DockPanel.Dock="Left"
+										FontSize="14"
+										Foreground="{DynamicResource Brush.Folder}"
+										Icon="{Binding Icon}"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Text.Primary}"
+										Text="{Binding DisplayName}"
+										TextTrimming="CharacterEllipsis"
+										ToolTip="{Binding FullPath}"/>
+								</DockPanel>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+
+					<TextBlock
+						Margin="20,3,0,1"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						Text="{Binding OverflowCountText}"
+						Visibility="{Binding HasOverflowItems, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+				</StackPanel>
+			</ScrollViewer>
+		</Border>
+
+		<!-- 目标位置摘要 -->
+		<TextBlock
+			Margin="0,0,0,4"
+			FontSize="12"
+			FontWeight="SemiBold"
+			Foreground="{DynamicResource Brush.Text.Secondary}"
+			Text="目标位置"/>
+
+		<Border
+			Margin="0,0,0,12"
+			Padding="8,6"
+			Background="{DynamicResource Brush.Surface.Input}"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			BorderThickness="1"
+			CornerRadius="4">
+			<DockPanel>
+				<icons:IconView
+					Margin="0,0,7,0"
+					VerticalAlignment="Center"
+					DockPanel.Dock="Left"
+					FontSize="16"
+					Foreground="{DynamicResource Brush.Accent.Text}"
+					Icon="{Binding TargetIcon}"/>
+				<TextBlock
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Primary}"
+					Text="{Binding TargetDisplayPath}"
+					TextTrimming="CharacterEllipsis"
+					ToolTip="{Binding TargetDisplayPath}"/>
+			</DockPanel>
+		</Border>
+
+		<!-- 底部免打扰开关 -->
+		<CheckBox
+			Content="不再弹出拖拽确认（可在“配置 → 文件操作与安全”中重新开启）(_N)"
+			IsChecked="{Binding DoNotAskAgain}"
+			Style="{StaticResource DesktopCheckBoxStyle}"/>
+	</StackPanel>
+</UserControl>
