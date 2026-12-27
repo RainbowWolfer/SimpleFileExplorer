@@ -367,3 +367,4 @@ FodyWeavers.xsd
 
 Installer/Prerequisites/*.exe
 Installer/Setup Files
+release-artifacts/
