@@ -1,0 +1,48 @@
+name: Feature Request
+description: Suggest a workflow improvement, preview format, or UX enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea that fits Simple File Explorer's fast, keyboard- and touch-friendly workflow? Share it below!
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - File Browsing / Views / Sorting / Grouping
+        - Tabs / Workspaces / Multi-Window
+        - Inline Preview Pane / New Format
+        - Archive Browsing & Extraction
+        - Search / NTFS MFT Indexing
+        - Color Filters / Folder View Rules
+        - Keyboard Shortcuts / Touch / UI Theme
+        - Performance & Memory
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What real-world file management pain point would this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working.
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional Context
+      description: Add any references, comparisons, or screenshots here.

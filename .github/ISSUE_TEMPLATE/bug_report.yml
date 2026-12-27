@@ -1,0 +1,88 @@
+name: Bug Report
+description: Report a crash, rendering glitch, archive parsing error, or indexing issue in Simple File Explorer
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Filling in the details below helps reproduce and fix it quickly.
+        *(If attaching screenshots or paths, please redact any private or sensitive names first.)*
+
+  - type: input
+    id: app-version
+    attributes:
+      label: Simple File Explorer Version
+      description: Which version are you running? (e.g. v0.0.2, or commit hash if built from source)
+      placeholder: "v0.0.2"
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: Windows Version & Architecture
+      description: Your OS version, CPU architecture, and DPI scaling
+      placeholder: "Windows 11 24H2 (x64, 150%) / Surface Pro (ARM64, 225%)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-type
+    attributes:
+      label: Package Type
+      options:
+        - Installer (.exe, framework-dependent)
+        - Portable single-file (.exe, self-contained)
+        - Built from source
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area Involved
+      options:
+        - Tabs / Window / Navigation / Address Bar
+        - File List / Thumbnails / Tree / ScrollBar
+        - Inline Preview Pane (Right / Bottom)
+        - Archive Browsing (zip / 7z / rar / tar)
+        - Recycle Bin / File Operations / Drag & Drop
+        - NTFS MFT / USN Indexer
+        - Color Filters / Folder View Rules / Settings
+        - Installer / Context Menu / Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Step-by-step instructions to reproduce the issue.
+      placeholder: |
+        1. Open Simple File Explorer
+        2. Navigate to '...'
+        3. Press '...'
+        4. Observe error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen instead?
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots / Error Text
+      description: Paste any error messages or screenshots that help clarify the issue.

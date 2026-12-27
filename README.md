@@ -1,115 +1,136 @@
+<div align="center">
+
+<img src="Source/SimpleFileExplorer.Resources/Images/AppIcon.png" alt="Simple File Explorer Logo" width="104" height="104" />
+
 # Simple File Explorer
 
-基于 `.NET 10` 与 `WPF` 从头构建的高性能、高密度、面向开发者与重度桌面用户的 Windows 文件资源管理器。
+**A fast, tabbed Windows file manager with inline previews, archive browsing and optional NTFS MFT indexing.**
+
+*Built with .NET 10 and WPF, designed for snappy daily browsing on desktops and touch devices.*
+
+English | [简体中文](README_zh.md)
+
+[![CI](https://github.com/RainbowWolfer/SimpleFileExplorer/actions/workflows/ci.yml/badge.svg)](https://github.com/RainbowWolfer/SimpleFileExplorer/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/RainbowWolfer/SimpleFileExplorer?include_prereleases&style=flat-square)](https://github.com/RainbowWolfer/SimpleFileExplorer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/RainbowWolfer/SimpleFileExplorer/total?style=flat-square)](https://github.com/RainbowWolfer/SimpleFileExplorer/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D6?style=flat-square&logo=windows)](https://github.com/RainbowWolfer/SimpleFileExplorer/releases)
+[![.NET](https://img.shields.io/badge/.NET-10.0%20WPF-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
+[![License](https://img.shields.io/github/license/RainbowWolfer/SimpleFileExplorer?style=flat-square)](LICENSE)
+
+[Website](https://rainbowwolfer.github.io/SimpleFileExplorer/) · [Download](https://github.com/RainbowWolfer/SimpleFileExplorer/releases/latest) · [Discussions](https://github.com/RainbowWolfer/SimpleFileExplorer/discussions) · [Report a Bug](https://github.com/RainbowWolfer/SimpleFileExplorer/issues/new?template=bug_report.yml) · [Request a Feature](https://github.com/RainbowWolfer/SimpleFileExplorer/issues/new?template=feature_request.yml) · [Changelog](CHANGELOG.md)
+
+</div>
 
 ---
 
-## 核心特性
+## Preview
 
-### 1. 极致轻快与单进程多窗口地基
-- **无容器毫秒级冷启动**：关闭 Autofac IoC 反射扫描与启动闪屏（`EnableContainer = false`），配置与多标签会话采用 `System.Text.Json` 轻量持久化。
-- **单进程多窗口 + 命名管道协同**：外部命令行或系统文件夹右键传入路径时，经命名管道秒速投递至最近活跃窗口新建标签；应用内 `Ctrl+N` 秒开同进程独立窗口（共享图标、缩略图与 MFT 索引缓存，便于双窗并排跨目录拖拽对拷）。
-- **自研像素级虚拟化渲染引擎**：抛弃原生笨重的 `DataGrid` 与嵌套 `TreeView`，自研轻量像素平滑滚动详细信息视图（`ExplorerDetailsView`，支持列头拖拽调宽与左右换位）、二维虚拟化缩略图网格视图（`ExplorerThumbnailsView`）、「此电脑」横向宽容量条/多列磁贴视图（`ExplorerThisPcView`）与扁平懒加载目录树（`ExplorerTreeView`），全视图原生支持**可折叠虚拟化分组**（按修改/创建日期、类型、大小分级、首字母、驱动器类型分组，单击组标题一键全选整组），内置慢速/离线网络盘异步超时熔断隔离。
-- **文件夹视图规则引擎（Folder View Profiles）**：维护「全局默认文件夹视图」与「此电脑默认视图」双基准（临时调列宽/切视图不污染全局默认），支持按精确路径（含子文件夹）、通配符（如 `F:\Collection\Patreon\*; *\Screenshots*`）或正则绑定专属视图（如图片/视频目录自动套用 `280px` 最大缩略图 + 按修改日期分组），按智能精确度优先级自动匹配并支持分项继承。
-- **集中式分片缩略图磁盘缓存与全目录预生成**：缩略图默认采用无黑边**等比裁剪铺满（`UniformToFill` / StretchToFill）**（可快切 `Uniform / Fill / ScaleDown`），进入目录后台双优先级自动预生成全目录缩略图并持久化至 `LocalAppData` 分片缓存（24B 头内联原始分辨率，绝不污染原图目录，跨重启秒开）。
-- **原生内置「回收站」与可配置系统目录树**：左侧目录树在「此电脑」盘符上方挂载可展开子树的系统入口（`用户主目录 / 桌面 / 下载 / 文档 / OneDrive` 等均可勾选显隐与排序），底部内置独立「回收站」节点，支持标签页内原生浏览（`原位置 / 删除日期` 专属列）、安全无覆盖还原、彻底删除、右键清空与拖入删除（配深浅色主题「移动 / 复制 / 取消」防误触拖拽确认弹窗）。
-- **纯自研语义主题、图标与像素级紧凑度定制**：内置 `深色 / 浅色 / 跟随系统` 实时热切换（联动 Windows 11 原生 `DWMWA_USE_IMMERSIVE_DARK_MODE` 沉浸标题栏）、4 档全局紧凑度预设 + 23 项五大区域直接数值边距输入（支持 `0` 与负数）、`RW.Icons 2.0` 锐利矢量图标 + 后台 STA 原生 Shell 图标异步 LRU 缓存，全界面严格遵守正偶数字号阶梯规范（`10 ~ 28 px`）。
+<p align="center">
+  <img src="docs/images/overview-dark.png" alt="Dark theme showing tabs, color-coded file list, active path guide line and Markdown preview pane" width="900" />
+  <br />
+  <sub><b>Tabs, color-coded browsing and Markdown preview</b>: open multiple folders side by side, trace your current folder in the tree, and read files right inside the preview pane (<code>F3</code>).</sub>
+</p>
 
-### 2. UIPI 安全双进程 NTFS MFT / USN 秒级索引引擎
-- **拖拽 100% 畅通的双进程架构**：主窗口始终保持**普通用户权限（`asInvoker` / Medium Integrity）**运行，确保桌面、浏览器、微信、IDE 向本软件拖入文件绝不被 Windows UIPI 安全策略拦截；按需通过单二进制 `--ntfs-indexer-daemon` 无窗口提权守护子进程直读本地 NTFS 卷 `$MFT` 物理簇并实时监听 `USN Change Journal` 增量日志，经显式 SDDL 安全命名管道通信。
-- **文件夹大小 `0ms` 免扫直显 & 全盘毫秒秒搜**：本地已索引 NTFS 卷进入任意目录即刻直显所有子文件夹总大小与 `[N]` 文件计数，全盘数十万至百万级文件毫秒级瞬时搜索；未开启索引或访问非 NTFS / 网络盘时自动无感回退至 `Shift+F5` 按需计算与 `FindFirstFileExW` 流式扫描。
+<p align="center">
+  <img src="docs/images/archive-bottom-preview.png" alt="Inside a ZIP archive with an amber context banner, matching address bar and bottom-docked preview pane" width="900" />
+  <br />
+  <sub><b>Inline archive browsing &amp; bottom-docked preview</b>: step directly into <code>.zip</code>, <code>.7z</code>, <code>.rar</code> and <code>.tar.*</code> archives with a clear read-only banner, quick extract actions, and a toggleable right/bottom preview pane.</sub>
+</p>
 
-### 3. 压缩包免解压内联直读浏览 VFS
-- 原生挂载 `ArchiveFileSystemProvider`（`archive://<path>!/<inner>`），支持 **`.zip / .7z / .rar / .tar / .tar.gz / .tgz / .tar.bz2 / .tbz2 / .tar.xz / .txz`**（自动兼容老旧 ANSI/CP936 中文压缩包文件名）。
-- 双击压缩包直接在当前标签页像普通文件夹一样分层进入、面包屑跳转、自底向上汇总包内子目录大小、`Ctrl+F` 包内 `< 1ms` 过滤、`F3` 右侧免落盘流式预览，以及 `Ctrl+C -> Ctrl+V` 或直接拖拽包内文件到外部目录按需安全解压（内置 Zip-Slip 路径越界防护）。
-
-### 4. 零文件锁右侧内联预览面板（`F3` / `Alt+P`）
-所有预览一律以 `FileShare.ReadWrite | FileShare.Delete` 读入内存后立即释放文件句柄，**绝不锁死正在查看或等待编译覆盖的文件**：
-- **代码 / 文本 / 日志**：自动嗅探 `UTF-8 / UTF-16 / UTF-32 / GB18030` 编码与行尾符，零行高漂移带行号只读速览；
-- **结构化数据**：`.json / .jsonc`（容忍 `//` 注释与尾随逗号）大纲摘要与中文免转义缩进美化、Markdown 排版、`CSV / TSV` 引号感知斑马纹表格（均可一键切换源码）；
-- **图像、字体与多页 PDF**：高清图像缩放平移与像素尺寸角标；`.ttf / .otf / .ttc` OpenType SFNT 表元数据解析与多字号中英数瀑布流样张（`XXH3` 内容寻址零锁渲染）；基于系统原生 Direct2D（`Windows.Data.Pdf`）的 `.pdf` 多页高清翻页速览；
-- **程序集与二进制诊断**：`.exe / .dll` 免反编译直读 PE 架构（`x64 / ARM64 / x86 / AnyCPU`）、子系统、版本资源、`.NET TargetFramework` 与依赖程序集清单；未知二进制回退至十六进制速览。
-
-### 5. 开发者与效率工具箱
-- **SFE 颜色过滤器表达式引擎**：支持通配、正则、`folder:empty|leaf|branch`、`pathlen:>=260`、文件属性、容量区间与相对修改时间的布尔组合着色规则，配三层渐进式可视化规则编辑器与左树激活路径 `L` 型彩色追踪线。
-- **文件占用一键揪凶手 & 可视化批量重命名**：基于 Windows `Restart Manager API` 秒查锁死文件/目录的进程并支持一键结束进程自动重试；多选 `F2` / `Ctrl+M` 打开带实时冲突拦截与 `Ctrl+Z` 整批可逆撤销的批量重命名工作台。
-- **极速重复文件查杀与空间占用下钻（`Ctrl+Shift+D`）**：「同大小初筛（直连 MFT）→ 首尾 4 KB `XXH3-64` 边缘指纹 → 并行全量 `XXH3-64`」三级漏斗极速查重，支持智能保留策略并安全移入系统回收站；同窗集成目录空间占比条与子树前 100 大文件下钻分析。
-- **Git 原生感知与日常顺手细节**：状态栏分支与 `M / + / ? / D / !` 变更标记、`Ctrl+Shift+B` 一键隐藏 `bin / obj / node_modules` 构建噪音、顶栏 VS / VS Code / 自定义外部工具槽、`Ctrl+Shift+S` 标签组快照、`Ctrl+Shift+T` 恢复已关闭标签、地址栏 `Tab` 路径自动补全、剪贴板截图/文本 `Ctrl+V` 直存 `.png / .txt` 文件、动态扩展列（图像尺寸比例、音视频时长码率、PE 版本、`XXH3 / SHA-256` 哈希校验列）及免 UAC `HKCU` 系统文件夹右键菜单开关。
+<p align="center">
+  <img src="docs/images/light-theme.png" alt="Light theme showing structured JSON preview alongside formatted output" width="900" />
+  <br />
+  <sub><b>Light theme &amp; structured JSON preview</b>: switch cleanly between Dark, Light and System themes, and inspect JSON, CSV, code, images, fonts, PDFs and .NET assemblies without locking files on disk.</sub>
+</p>
 
 ---
 
-## 常用快捷键速查
+## Highlights
 
-| 类别 | 快捷键 | 功能说明 |
-| :--- | :--- | :--- |
-| **标签与窗口** | `Ctrl+T` / `Ctrl+W` / `Ctrl+Shift+T` | 新建标签页 / 关闭当前标签页 / 恢复最近关闭的标签页 |
-| | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 循环切换下一个 / 上一个标签页 |
-| | `Ctrl+N` / `Ctrl+Shift+S` | 新建同进程独立窗口 / 保存当前标签组工作区快照 |
-| **导航与地址栏** | `Alt+Left` / `Alt+Right` / `Alt+Up` | 后退 / 前进 / 返回上级目录（自动高亮刚退出的子目录） |
-| | `Ctrl+L` / `Alt+D` / `F4` | 聚焦地址栏明文编辑态（支持 `Tab` 逐级路径自动补全） |
-| | `F5` / `Shift+F5` | 刷新当前视图 / 按需计算并缓存当前目录所有子文件夹大小 |
-| **过滤与搜索** | `Ctrl+Shift+F` / `Ctrl+F` | 当前目录实时过滤 / 递归子目录搜索（已索引卷自动走 MFT 秒搜） |
-| **视图与预览** | `Ctrl+Shift+1` / `Ctrl+Shift+2` | 切换详细信息表格视图 / 虚拟化缩略图网格视图 |
-| | `Ctrl+Shift+V` | 将当前视图模式、分组与列布局一键保存为当前目录专属视图规则 |
-| | `F3` / `Alt+P` | 开合右侧零文件锁内联预览面板 |
-| | `Ctrl + 鼠标滚轮` | 表格偶数字号阶梯缩放 / 缩略图卡片无级缩放 / 预览画布缩放 |
-| | `Ctrl+Shift+B` | 切换「开发者清爽模式」（一键隐藏/恢复构建与版本控制噪音目录） |
-| **文件与工具** | `F2` / `Ctrl+M` | 单项原位重命名（`>= 260` 字符预警）/ 多选可视化批量重命名 |
-| | `Ctrl+Shift+N` | 新建文件夹并立即进入内联重命名 |
-| | `Ctrl+C / X / V` | 复制 / 剪切 / 粘贴（支持剪贴板截图或纯文本直存文件、压缩包内按需解压） |
-| | `Delete` / `Shift+Delete` | 移入系统回收站 / 永久删除（经原生 `IFileOperation` 执行） |
-| | `Ctrl+Z` / `Ctrl+Y` | 撤销 / 重做最近一次应用内文件操作 |
-| | `Ctrl+Shift+D` / `Ctrl+Shift+H` | 打开空间占用下钻与极速重复文件查杀 / 计算选中项 `XXH3 / SHA-256` 哈希 |
-| | `Shift + 右键` / `Ctrl+,` | 直接唤起原生 Win32 系统扩展右键菜单 / 打开配置中心 |
+- **Fast startup & smooth virtualized views**: Opens immediately without heavy IoC containers. Custom virtualized Details, Thumbnails, This PC and Folder Tree views handle huge folders smoothly, with collapsible grouping, network-drive timeouts and multi-tab / multi-window support (`Ctrl+N`, `Ctrl+Shift+T` to restore closed tabs).
+- **Zero-lock inline preview (right or bottom)**: Press `F3` / `Alt+P` to preview code, logs, Markdown, CSV tables, JSON/JSONC outlines, images, fonts, multi-page PDFs and PE/.NET assembly info. Switch between **Right** and **Bottom** dock positions from the preview header, toolbar right-click menu or Settings. Every file is read with shared access and released immediately so nothing gets locked.
+- **Inline archive browsing & Recycle Bin**: Double-click `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz` or `.nupkg` files to browse them like normal folders, with a clear amber context banner, compressed → uncompressed sizes, encrypted-entry hints and one-click extract/exit controls. Recycle Bin gets its own rose banner with **Restore all** and **Empty Recycle Bin...**.
+- **Optional NTFS MFT / USN fast indexing**: Enable the optional companion indexer when you want instant folder sizes and millisecond search across local NTFS drives. The main window stays at standard user integrity so drag-and-drop from browsers, chat apps and editors always works.
+- **Folder view rules & thumbnail disk cache**: Keep clean global defaults while pinning custom view modes, grouping, column widths or thumbnail sizes to specific folders (exact path, wildcard or regex). Thumbnails pre-generate in the background into a single sharded cache in `LocalAppData`.
+- **Practical everyday tools**: Color filter rules for files and folders, multi-select batch rename (`Ctrl+M`) with undo (`Ctrl+Z`), locked-file process finder, fast duplicate finder & disk usage breakdown (`Ctrl+Shift+D`), Git branch/status hints, dev-noise toggle (`Ctrl+Shift+B`), clipboard screenshot/text direct paste (`Ctrl+V`), and Dark / Light / System themes.
 
 ---
 
-## 目录结构
+## Keyboard & Touch Reference
 
-```text
-SimpleFileExplorer/
-├── Source/
-│   ├── SimpleFileExplorer/            # 主程序（单进程多窗口管理、主工作台视图、虚拟化列表/网格/树与业务对话框）
-│   ├── SimpleFileExplorer.Framework/  # 框架层（VFS 契约、本地与压缩包 Provider、MFT/USN 引擎、IFileOperation、零锁预览、空间与查重服务、深浅色主题）
-│   ├── SimpleFileExplorer.Resources/  # 多档位光学定制 AppIcon.ico 与静态资源
-│   ├── SimpleFileExplorer.Strings/    # 多语言字符串资源
-│   ├── SimpleFileExplorer.Shared/     # 共享常量与输入安全限长（InputLimits）
-│   └── SimpleFileExplorer.Tests/      # xUnit 全链路回归测试套件
-├── Installer/                         # Inno Setup 7 安装/卸载脚本（支持 x64 / ARM64 与自动清理右键注册表）
-├── Nugets/                            # 仓库内置本地离线私有 NuGet 依赖包
-└── ROADMAP.md                         # 架构基线与 M1 ~ M24 演进档案
-```
+| Action | Shortcut / Gesture |
+| --- | --- |
+| New tab · Close tab · Restore closed tab | `Ctrl+T` · `Ctrl+W` (or middle-click) · `Ctrl+Shift+T` |
+| Back · Forward · Up one folder | `Alt+Left` · `Alt+Right` · `Alt+Up` |
+| Edit address bar (with `Tab` autocomplete) | `Ctrl+L` / `Alt+D` / `F4` |
+| Live filter · Recursive search | `Ctrl+Shift+F` · `Ctrl+F` |
+| Details view · Thumbnails view | `Ctrl+Shift+1` · `Ctrl+Shift+2` |
+| Toggle inline preview pane | `F3` / `Alt+P` |
+| Rename · Batch rename · New folder | `F2` · `Ctrl+M` · `Ctrl+Shift+N` |
+| Calculate folder sizes · Disk usage & duplicates | `Shift+F5` · `Ctrl+Shift+D` |
+| Toggle dev clean mode (hide build noise) | `Ctrl+Shift+B` |
+| Save folder view rule · Open Settings | `Ctrl+Shift+V` · `Ctrl+,` |
+| Zoom list font or thumbnail size | `Ctrl + Mouse Wheel` |
+| Native Explorer context menu | `Shift + Right-click` |
 
 ---
 
-## 本地构建、测试与安装包编译
+## Download
 
-### 环境要求
-- Windows 10 `19041`（2004）或 Windows 11（`x64` / `ARM64`）
-- `.NET 10.0 SDK`
-- （可选，用于编译安装包）`Inno Setup 7.0+`
+### Requirements
+- Windows 10 (version 19041 or later) or Windows 11, on **x64** or **ARM64**.
 
-### 1. 编译与运行单元测试
+### Which file?
+Every [release](https://github.com/RainbowWolfer/SimpleFileExplorer/releases/latest) includes 4 executables:
+
+1. **x64 or ARM64?** Most PCs are x64 (`Win64`). Pick `ARM64` for Snapdragon laptops and tablets such as Surface Pro 11.
+2. **Installer or Portable?**
+   - **Installer** is a compact framework-dependent setup. If the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) is missing, it downloads and installs it automatically, installs to `C:\Program Files\RainbowWolfer\Simple File Explorer\`, and optionally adds a folder right-click menu entry.
+   - **Portable** is a self-contained single-file `.exe` with the .NET 10 runtime bundled inside. No installation or admin rights needed—run it from any folder or USB drive.
+
+| File | Package |
+| --- | --- |
+| `SimpleFileExplorer_V*_Win64_Installer.exe` | x64 installer, framework-dependent (**recommended for most PCs**) |
+| `SimpleFileExplorer_V*_Win64_Portable.exe` | x64 single-file portable `.exe`, self-contained |
+| `SimpleFileExplorer_V*_ARM64_Installer.exe` | ARM64 installer, framework-dependent (**recommended for Snapdragon / Surface Pro**) |
+| `SimpleFileExplorer_V*_ARM64_Portable.exe` | ARM64 single-file portable `.exe`, self-contained |
+
+> [!NOTE]
+> **Windows SmartScreen**: Simple File Explorer is not signed with a paid commercial code-signing certificate, so Windows may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway**. Every release package is built by GitHub Actions from the public source code, and you can verify downloads against `SHA256SUMS.txt`.
+
+---
+
+## About This Project
+
+- **Why build it**: I wanted a daily-driver Windows file manager that starts immediately, supports real tabs and color rules, previews code/JSON/archives without locking files, and stays smooth on both a desktop PC and a Surface Pro.
+- **How it is developed**: Built and iterated alongside AI coding assistants while I direct the architecture, UX decisions and visual polish under strict `.editorconfig` rules, a zero-warning compiler gate and automated unit tests.
+- **Privacy**: The app is 100% offline with zero telemetry and zero background network requests.
+
+---
+
+## Building from Source
+
+### Prerequisites
+- Windows 10 (19041+) or Windows 11
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- Optional: Visual Studio 2026 or JetBrains Rider
+- Optional, for installers: [Inno Setup 7](https://jrsoftware.org/isinfo.php)
+
 ```powershell
-# Debug 开发构建（零警告门禁）
-dotnet build "SimpleFileExplorer.slnx" -c Debug -p:TreatWarningsAsErrors=true
+git clone https://github.com/RainbowWolfer/SimpleFileExplorer.git
+cd SimpleFileExplorer
 
-# 运行全套单元测试
-dotnet test "Source\SimpleFileExplorer.Tests\SimpleFileExplorer.Tests.csproj" -c Debug -p:TreatWarningsAsErrors=true
+# Local packages in ./Nugets are restored automatically via nuget.config
+dotnet restore SimpleFileExplorer.slnx
+dotnet build SimpleFileExplorer.slnx -c Debug -m:1 -warnaserror
+dotnet test Source/SimpleFileExplorer.Tests/SimpleFileExplorer.Tests.csproj -c Debug -m:1 --no-build
+
+# Build all 4 release packages (Win64 / ARM64 x Installer / Portable)
+powershell -ExecutionPolicy Bypass -File "Scripts\Build Release Matrix.ps1"
 ```
-
-### 2. 构建 Release 产物并生成 Windows 安装包
-```powershell
-# 1) 构建纯净 Release 产物（自动剥离一切调试探针 DLL 与非 Windows runtimes）
-dotnet build "SimpleFileExplorer.slnx" -c Release -p:TreatWarningsAsErrors=true
-
-# 2) 调用 Inno Setup 7 一键打包脚本（产物输出至 Installer\Setup Files\）
-cmd /c ""Installer\Build Installer.bat" --no-pause --arch x64"
-```
-> 若需制作内嵌 `.NET 10 Desktop Runtime` 的纯离线安装包，可按 `Installer\Prerequisites\README.txt` 中的文件名与 SHA-256 指引放入官方运行时安装程序，脚本在编译时会自动启用 `dontcopy nocompression` 按需极速解包。
 
 ---
 
-## 版权信息
+## License
 
-Copyright © 2026 **RainbowWolfer**. All rights reserved.
+Licensed under the [MIT License](LICENSE). Copyright © 2026 **RainbowWolfer**.

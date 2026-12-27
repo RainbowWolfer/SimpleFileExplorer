@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="sfe08_amber_top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="sfe08_amber_low" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="sfe08_cyan_top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="sfe08_azure_low" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 折纸棱镜飞梭：左翼琥珀文件夹 + 右翼双折面湛蓝飞梭，中间构成严格平行 22px 负空间 > 路径箭头 -->
+  <!-- 左翼下半折面（深琥珀立体阴影层） -->
+  <path d="M20 136 H166 L112 208 H44 A24 24 0 0 1 20 184 Z" fill="url(#sfe08_amber_low)"/>
+  <!-- 左翼上半折面（含顶部文件夹标签耳，斜边严格 54:72 对称） -->
+  <path d="M20 60 A24 24 0 0 1 44 36 H86 A18 18 0 0 1 100 43 L112 64 L166 136 H20 Z" fill="url(#sfe08_amber_top)"/>
+
+  <!-- 右翼上半折面（冰青蓝棱镜面，与左翼保持恒定 22px 平行间距） -->
+  <path d="M134 64 H212 A24 24 0 0 1 236 88 V136 H188 Z" fill="url(#sfe08_cyan_top)"/>
+  <!-- 右翼下半折面（深海蓝棱镜面） -->
+  <path d="M188 136 H236 V184 A24 24 0 0 1 212 208 H134 Z" fill="url(#sfe08_azure_low)"/>
+</svg>

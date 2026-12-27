@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rainbowwolfer.github.io/SimpleFileExplorer/sitemap.xml
