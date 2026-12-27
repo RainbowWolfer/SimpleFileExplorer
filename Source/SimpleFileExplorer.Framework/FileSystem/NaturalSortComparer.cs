@@ -335,6 +335,22 @@ public static class FileFormatHelper {
 		return dateTime.ToString("yyyy/MM/dd HH:mm:ss");
 	}
 
+	/// <summary>
+	/// 统一格式化毫秒耗时：≥ 1,000 ms 或整数模式下自动使用千分位逗号（如 <c>18,715 ms</c>）。
+	/// </summary>
+	public static string FormatDurationMs(double milliseconds, bool preserveSmallDecimals = false) {
+		double safe = double.IsNaN(milliseconds) || double.IsInfinity(milliseconds) || milliseconds < 0.0
+			? 0.0
+			: milliseconds;
+		if (safe >= 1000.0 || !preserveSmallDecimals) {
+			return $"{safe.ToString("N0", CultureInfo.InvariantCulture)} ms";
+		}
+		if (safe < 10.0) {
+			return $"{safe.ToString("F2", CultureInfo.InvariantCulture)} ms";
+		}
+		return $"{safe.ToString("F1", CultureInfo.InvariantCulture)} ms";
+	}
+
 	public static string FormatSizeByMode(long bytes, FileSizeUnitMode mode) {
 		if (bytes < 0) {
 			return string.Empty;

@@ -882,4 +882,71 @@ public sealed class DailyDriverPolishTests {
 		Assert.NotNull(dir);
 		return Path.Combine([dir!.FullName, .. segments]);
 	}
+
+	[Fact]
+	public void BranchTreeSorter_MatchesCompareBranchTreeOrderAndHandles100kParallelSort() {
+		string root = @"F:\Collection";
+		DateTime now = new(2026, 12, 28, 3, 0, 0);
+		FileEntry[] sample = [
+			new("bunny34.fbx", @"F:\Collection\3D Models\Characters\Bunny\bunny34.fbx", ".fbx", FileEntryKind.File, FileAttributes.Normal, 100, now, now),
+			new("3D Models", @"F:\Collection\3D Models", "", FileEntryKind.Directory, FileAttributes.Directory, -1, now, now),
+			new("wolf.blend", @"F:\Collection\3D Models\wolf.blend", ".blend", FileEntryKind.File, FileAttributes.Normal, 200, now, now),
+			new("Characters", @"F:\Collection\3D Models\Characters", "", FileEntryKind.Directory, FileAttributes.Directory, -1, now, now),
+			new("README.txt", @"F:\Collection\3D Models\Characters\README.txt", ".txt", FileEntryKind.File, FileAttributes.Normal, 10, now, now),
+			new("Bunny", @"F:\Collection\3D Models\Characters\Bunny", "", FileEntryKind.Directory, FileAttributes.Directory, -1, now, now),
+			new("pack.zip", @"F:\Collection\pack.zip", ".zip", FileEntryKind.File, FileAttributes.Normal, 50, now, now),
+			new("inside.txt", ExplorerLocation.FormatArchiveVirtualPath(@"F:\Collection\pack.zip", "sub/inside.txt"), ".txt", FileEntryKind.File, FileAttributes.Normal, 12, now, now),
+			new("z_root.txt", @"F:\Collection\z_root.txt", ".txt", FileEntryKind.File, FileAttributes.Normal, 5, now, now),
+			new("orphan.dat", @"F:\Collection\Unlisted\Deep\orphan.dat", ".dat", FileEntryKind.File, FileAttributes.Normal, 3, now, now),
+			new("file2.txt", @"F:\Collection\3D Models\file2.txt", ".txt", FileEntryKind.File, FileAttributes.Normal, 2, now, now),
+			new("file10.txt", @"F:\Collection\3D Models\file10.txt", ".txt", FileEntryKind.File, FileAttributes.Normal, 1, now, now),
+		];
+
+		foreach (bool asc in new[] { true, false }) {
+			FileEntry[] expected = (FileEntry[])sample.Clone();
+			FileEntry[] actual = (FileEntry[])sample.Clone();
+
+			Array.Sort(expected, new FileEntryComparer(new FileSortOptions(FileSortColumn.ParentPath, asc, FoldersFirst: true), branchTreeRootPath: root));
+			BranchTreeSorter.SortBranchTreeInPlace(actual, root, asc);
+
+			Assert.Equal(
+				Array.ConvertAll(expected, static e => e.FullPath),
+				Array.ConvertAll(actual, static e => e.FullPath)
+			);
+		}
+
+		// 100,000 项并行树状排序与并行平铺排序吞吐检查
+		const int total = 100_000;
+		FileEntry[] big = new FileEntry[total];
+		for (int i = 0; i < total; i++) {
+			int g1 = i % 40;
+			int g2 = (i / 40) % 25;
+			int g3 = (i / 1000) % 10;
+			string path = $@"C:\BigRoot\G{g1}\S{g2}\D{g3}\item_{i}.bin";
+			big[i] = new FileEntry($"item_{i}.bin", path, ".bin", FileEntryKind.File, FileAttributes.Normal, total - i, now, now);
+		}
+
+		BranchTreeSorter.SortBranchTreeInPlace(big, @"C:\BigRoot", ascending: true);
+		Assert.Equal(total, big.Length);
+
+		FileEntryComparer sizeComparer = new(new FileSortOptions(FileSortColumn.Size, Ascending: true, FoldersFirst: true));
+		BranchTreeSorter.ParallelSortInPlace(big, sizeComparer);
+		Assert.Equal(1, big[0].SizeBytes);
+		Assert.Equal(total, big[^1].SizeBytes);
+
+		using CancellationTokenSource cts = new();
+		cts.Cancel();
+		Assert.Throws<OperationCanceledException>(() => BranchTreeSorter.SortBranchTreeInPlace(big, @"C:\BigRoot", true, cts.Token));
+	}
+
+	[Fact]
+	public void FileFormatHelper_FormatDurationMs_UsesThousandsSeparatorAndPreservesSmallDecimals() {
+		Assert.Equal("0 ms", FileFormatHelper.FormatDurationMs(-5));
+		Assert.Equal("0 ms", FileFormatHelper.FormatDurationMs(0));
+		Assert.Equal("18,715 ms", FileFormatHelper.FormatDurationMs(18715));
+		Assert.Equal("1,240 ms", FileFormatHelper.FormatDurationMs(1240.4, preserveSmallDecimals: true));
+		Assert.Equal("0.22 ms", FileFormatHelper.FormatDurationMs(0.22, preserveSmallDecimals: true));
+		Assert.Equal("12.3 ms", FileFormatHelper.FormatDurationMs(12.34, preserveSmallDecimals: true));
+		Assert.Equal("12 ms", FileFormatHelper.FormatDurationMs(12.34, preserveSmallDecimals: false));
+	}
 }

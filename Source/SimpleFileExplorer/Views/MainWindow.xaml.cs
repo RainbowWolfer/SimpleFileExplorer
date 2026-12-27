@@ -1178,6 +1178,73 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
+	private void BannerBranchOptionsButton_Click(object sender, RoutedEventArgs e) {
+		KeyboardShortcutService ks = KeyboardShortcutService.Instance;
+		string? GestureOrNull(string id) {
+			string text = ks.GetPrimaryDisplayText(id);
+			return string.IsNullOrEmpty(text) ? null : text;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = BannerBranchOptionsButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		bool includeFolders = viewModel.BranchIncludeFolders;
+		_ = menu.Items.Add(CreateMenuItem(
+			"显示文件夹与文件",
+			includeFolders ? null : GestureOrNull(ShortcutActionIds.ViewBranchToggleFolders),
+			includeFolders ? IconNameEnum.Checkmark_Regular : IconNameEnum.Folder_Regular,
+			() => viewModel.SetBranchIncludeFolders(true)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"仅显示文件",
+			includeFolders ? GestureOrNull(ShortcutActionIds.ViewBranchToggleFolders) : null,
+			!includeFolders ? IconNameEnum.Checkmark_Regular : IconNameEnum.Document_Regular,
+			() => viewModel.SetBranchIncludeFolders(false)
+		));
+
+		if (viewModel.CurrentLocation.Kind == LocationKind.LocalPath) {
+			_ = menu.Items.Add(new Separator());
+			bool includeArchives = viewModel.BranchIncludeArchives;
+			_ = menu.Items.Add(CreateMenuItem(
+				"包含压缩包内容（持久记忆）",
+				GestureOrNull(ShortcutActionIds.ViewBranchToggleArchives),
+				includeArchives ? IconNameEnum.Checkmark_Regular : IconNameEnum.FolderZip_Regular,
+				() => viewModel.SetBranchIncludeArchives(!includeArchives)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		(int Depth, string Label)[] depthChoices = [
+			(0, "展开深度：全部子目录"),
+			(1, "展开深度：仅 1 层"),
+			(2, "展开深度：最多 2 层"),
+			(3, "展开深度：最多 3 层"),
+			(5, "展开深度：最多 5 层"),
+		];
+		int curDepth = viewModel.BranchMaxDepth;
+		foreach ((int depth, string label) in depthChoices) {
+			int capturedDepth = depth;
+			_ = menu.Items.Add(CreateMenuItem(
+				label,
+				null,
+				curDepth == capturedDepth ? IconNameEnum.Checkmark_Regular : null,
+				() => viewModel.SetBranchMaxDepth(capturedDepth)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"重新扫描当前展开视图",
+			GestureOrNull(ShortcutActionIds.NavRefresh),
+			IconNameEnum.ArrowClockwise_Regular,
+			() => viewModel.RefreshCommand.Execute(null)
+		));
+
+		menu.IsOpen = true;
+	}
+
 	private void DevAndEditToolsButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
 			PlacementTarget = DevAndEditToolsButton,

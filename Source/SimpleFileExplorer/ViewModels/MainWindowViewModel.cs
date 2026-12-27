@@ -480,6 +480,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (SetProperty(() => BranchIncludeFolders, value)) {
 				RaisePropertyChanged(nameof(BranchIncludeFoldersLabel));
 				RaisePropertyChanged(nameof(BranchIncludeFoldersIcon));
+				RaisePropertyChanged(nameof(BranchOptionsButtonLabel));
 			}
 		}
 	}
@@ -493,6 +494,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => BranchMaxDepth, value)) {
 				RaisePropertyChanged(nameof(BranchMaxDepthLabel));
+				RaisePropertyChanged(nameof(BranchOptionsButtonLabel));
 			}
 		}
 	}
@@ -506,7 +508,28 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool BranchIncludeArchives {
 		get => GetProperty(() => BranchIncludeArchives);
-		private set => SetProperty(() => BranchIncludeArchives, value);
+		private set {
+			if (SetProperty(() => BranchIncludeArchives, value)) {
+				RaisePropertyChanged(nameof(BranchOptionsButtonLabel));
+			}
+		}
+	}
+
+	public string BranchOptionsButtonLabel {
+		get {
+			List<string> tags = [];
+			bool defaultIncludeFolders = CurrentViewMode != ExplorerViewMode.Thumbnails;
+			if (BranchIncludeFolders != defaultIncludeFolders) {
+				tags.Add(BranchIncludeFolders ? "含文件夹" : "仅文件");
+			}
+			if (BranchMaxDepth > 0) {
+				tags.Add($"{BranchMaxDepth}层");
+			}
+			if (BranchIncludeArchives && CurrentLocation.Kind == LocationKind.LocalPath) {
+				tags.Add("含包");
+			}
+			return tags.Count == 0 ? "选项" : $"选项 · {string.Join(" · ", tags)}";
+		}
 	}
 
 	public Visibility BranchIncludeArchivesVisibility =>
@@ -545,11 +568,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (activeTab is null || !activeTab.IsBranchViewActive) {
 			return;
 		}
-		activeTab.BranchIncludeFoldersUserOverride = true;
-		activeTab.BranchIncludeFolders = !activeTab.BranchIncludeFolders;
-		BranchIncludeFolders = activeTab.BranchIncludeFolders;
-		_ = ScheduleBranchViewRecomputeAsync(activeTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !activeTab.IsBranchScanning);
+		SetBranchIncludeFolders(!activeTab.BranchIncludeFolders);
 	});
+
+	public void SetBranchIncludeFolders(bool includeFolders) {
+		if (activeTab is null || !activeTab.IsBranchViewActive) {
+			return;
+		}
+		if (activeTab.BranchIncludeFolders == includeFolders && activeTab.BranchIncludeFoldersUserOverride) {
+			return;
+		}
+		activeTab.BranchIncludeFoldersUserOverride = true;
+		activeTab.BranchIncludeFolders = includeFolders;
+		BranchIncludeFolders = includeFolders;
+		_ = ScheduleBranchViewRecomputeAsync(activeTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !activeTab.IsBranchScanning);
+	}
 
 	public IDelegateCommand CycleBranchMaxDepthCommand => field ??= new DelegateCommand(() => {
 		if (activeTab is null || !activeTab.IsBranchViewActive) {
@@ -559,24 +592,45 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			0 => 1,
 			1 => 2,
 			2 => 3,
+			3 => 5,
 			_ => 0,
 		};
-		activeTab.BranchMaxDepth = nextDepth;
-		BranchMaxDepth = nextDepth;
-		_ = RunBranchScanAsync(activeTab);
+		SetBranchMaxDepth(nextDepth);
 	});
+
+	public void SetBranchMaxDepth(int maxDepth) {
+		if (activeTab is null || !activeTab.IsBranchViewActive) {
+			return;
+		}
+		int clamped = Math.Max(0, maxDepth);
+		if (activeTab.BranchMaxDepth == clamped) {
+			return;
+		}
+		activeTab.BranchMaxDepth = clamped;
+		BranchMaxDepth = clamped;
+		_ = RunBranchScanAsync(activeTab);
+	}
 
 	public IDelegateCommand ToggleBranchIncludeArchivesCommand => field ??= new DelegateCommand(() => {
 		if (activeTab is null || !activeTab.IsBranchViewActive || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
 			return;
 		}
-		bool next = !activeTab.BranchIncludeArchives;
-		activeTab.BranchIncludeArchives = next;
-		BranchIncludeArchives = next;
-		AppSettingsService.Instance.Model.BranchViewIncludeArchives = next;
+		SetBranchIncludeArchives(!activeTab.BranchIncludeArchives);
+	});
+
+	public void SetBranchIncludeArchives(bool includeArchives) {
+		if (activeTab is null || !activeTab.IsBranchViewActive || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+			return;
+		}
+		if (activeTab.BranchIncludeArchives == includeArchives) {
+			return;
+		}
+		activeTab.BranchIncludeArchives = includeArchives;
+		BranchIncludeArchives = includeArchives;
+		AppSettingsService.Instance.Model.BranchViewIncludeArchives = includeArchives;
 		AppSettingsService.Instance.SaveSettings();
 		_ = RunBranchScanAsync(activeTab);
-	});
+	}
 
 	public IDelegateCommand StopBranchScanCommand => field ??= new DelegateCommand(() => {
 		StopActiveBranchScan();
@@ -605,6 +659,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(BranchIncludeFoldersLabel));
 		RaisePropertyChanged(nameof(BranchIncludeFoldersIcon));
 		RaisePropertyChanged(nameof(BranchMaxDepthLabel));
+		RaisePropertyChanged(nameof(BranchOptionsButtonLabel));
 		RaisePropertyChanged(nameof(BranchIncludeArchivesVisibility));
 		RaisePropertyChanged(nameof(BranchStopButtonVisibility));
 		RaisePropertyChanged(nameof(BranchToggleTooltip));
@@ -820,24 +875,27 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 						}
 					}
 
-					long adaptiveIntervalMs = discovered switch {
-						<= 2000 => 180L,
-						<= 15000 => 450L,
-						<= 60000 => 1000L,
-						_ => 1600L,
-					};
-					long prevCompute = Interlocked.Read(ref lastComputeTick);
-					if ((prevCompute == 0 || (now - prevCompute) >= adaptiveIntervalMs)
-						&& !token.IsCancellationRequested
-						&& Interlocked.CompareExchange(ref computeInFlight, 1, 0) == 0) {
-						System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
-						if (uiDispatcher is null) {
-							Volatile.Write(ref computeInFlight, 0);
-						} else {
-							Interlocked.Exchange(ref lastComputeTick, now);
-							_ = uiDispatcher.BeginInvoke(() => {
-								_ = RunCoalescedBranchComputeAsync(tab, branchVer, () => Volatile.Write(ref computeInFlight, 0));
-							});
+					// 超过 10 万项后停止中途重复全量重排（仅保持横幅计数与当前子目录实时刷新），待扫完/停止后一次高速建树定稿
+					if (discovered <= 100000 || tab.Entries.Length == 0) {
+						long adaptiveIntervalMs = discovered switch {
+							<= 2000 => 180L,
+							<= 15000 => 450L,
+							<= 60000 => 1000L,
+							_ => 1800L,
+						};
+						long prevCompute = Interlocked.Read(ref lastComputeTick);
+						if ((prevCompute == 0 || (now - prevCompute) >= adaptiveIntervalMs)
+							&& !token.IsCancellationRequested
+							&& Interlocked.CompareExchange(ref computeInFlight, 1, 0) == 0) {
+							System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+							if (uiDispatcher is null) {
+								Volatile.Write(ref computeInFlight, 0);
+							} else {
+								Interlocked.Exchange(ref lastComputeTick, now);
+								_ = uiDispatcher.BeginInvoke(() => {
+									_ = RunCoalescedBranchComputeAsync(tab, branchVer, () => Volatile.Write(ref computeInFlight, 0));
+								});
+							}
 						}
 					}
 				},
@@ -1001,8 +1059,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				FileEntryGroupSection[] sections;
 				if (!groupOptions.IsGrouped) {
 					if (working.Length > 1) {
-						string? treeRoot = sortOptions.Column == FileSortColumn.ParentPath ? searchRootPath : null;
-						Array.Sort(working, CreateEntryComparer(sortOptions, treeRoot));
+						if (sortOptions.Column == FileSortColumn.ParentPath && !string.IsNullOrEmpty(searchRootPath)) {
+							BranchTreeSorter.SortBranchTreeInPlace(working, searchRootPath, sortOptions.Ascending, computeToken);
+						} else {
+							BranchTreeSorter.ParallelSortInPlace(working, CreateEntryComparer(sortOptions, null), computeToken);
+						}
 					}
 					sections = [];
 				} else {
@@ -1132,7 +1193,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.StatusSummaryText = includeFolders
 			? $"{result.Entries.Length:N0} 个项目（{result.DirectoryCount:N0} 个文件夹，{result.FileCount:N0} 个文件 · {FileFormatHelper.FormatSize(result.FileBytes)}）"
 			: $"{result.FileCount:N0} 个文件（共 {FileFormatHelper.FormatSize(result.FileBytes)}）";
-		tab.StatusMetricsText = $"{tab.BranchElapsedMilliseconds:F0} ms";
+		tab.StatusMetricsText = FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds);
 
 		if (resetScroll) {
 			tab.VerticalScrollOffset = 0.0;
@@ -1274,12 +1335,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					: $" · {tab.BranchCurrentDirectoryText}";
 				ContextBannerMetaText = $"正在扫描 · 已发现 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录{dirHint}（Esc 停止）";
 			} else if (tab.IsBranchProcessing) {
-				ContextBannerMetaText = $"正在整理 {tab.BranchDiscoveredCount:N0} 项排序与分组...";
+				if (tab.Entries.Length > 0 && tab.Entries.Length < tab.BranchDiscoveredCount) {
+					ContextBannerMetaText = $"正在整理 {tab.BranchDiscoveredCount:N0} 项排序与分组（当前预览前 {tab.Entries.Length:N0} 项）...";
+				} else {
+					ContextBannerMetaText = $"正在整理 {tab.BranchDiscoveredCount:N0} 项排序与分组...";
+				}
 			} else if (tab.BranchScanWasCancelled) {
 				ContextBannerMetaText = $"已停止 · 共 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录";
 			} else {
 				string mftTag = tab.BranchUsedMftFastPath ? " (MFT)" : string.Empty;
-				ContextBannerMetaText = $"共 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录 · {tab.BranchElapsedMilliseconds:F0} ms{mftTag}";
+				ContextBannerMetaText = $"共 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录 · {FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds)}{mftTag}";
 			}
 			ContextBannerTooltip = $"当前处于展开视图（Branch View）：{tab.CurrentLocation.AddressText}";
 			return;
@@ -2971,7 +3036,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.UnfilteredEmptyMessage = result.ErrorMessage ?? $"加载失败 ({result.Status})";
 			tab.EmptyMessage = tab.UnfilteredEmptyMessage;
 			tab.StatusSummaryText = tab.EmptyMessage;
-			tab.StatusMetricsText = $"耗时 {result.ElapsedMilliseconds:F1} ms";
+			tab.StatusMetricsText = $"耗时 {FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true)}";
 			tab.VerticalScrollOffset = 0.0;
 			tab.HorizontalScrollOffset = 0.0;
 
@@ -3030,14 +3095,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (targetLocation.Kind == LocationKind.ThisPc) {
 			tab.StatusSummaryText = $"{entries.Length} 个驱动器";
-			tab.StatusMetricsText = statusMetricsOverride ?? $"{result.ElapsedMilliseconds:F1} ms";
+			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		} else {
 			string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 				? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 				: string.Empty;
 			string cleanPart = hiddenNoiseCount > 0 ? $" · 已隐 {hiddenNoiseCount} 项构建噪音" : string.Empty;
 			tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
-			tab.StatusMetricsText = statusMetricsOverride ?? $"{result.ElapsedMilliseconds:F2} ms";
+			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		}
 
 		if (ReferenceEquals(tab, activeTab)) {
@@ -4039,10 +4104,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			FileEntry single = files[0];
 			string? singleHex = FileExtendedMetadataService.Instance.GetCachedHash(in single, algo, out _);
 			tab.StatusMetricsText = !string.IsNullOrEmpty(singleHex)
-				? $"{algoLabel}: {singleHex} ({sw.Elapsed.TotalMilliseconds:F0} ms)"
+				? $"{algoLabel}: {singleHex} ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})"
 				: $"无法读取“{single.Name}”计算哈希";
 		} else {
-			tab.StatusMetricsText = $"已计算 {completedCount} 个文件 {algoLabel} 哈希 ({sw.Elapsed.TotalMilliseconds:F0} ms)";
+			tab.StatusMetricsText = $"已计算 {completedCount} 个文件 {algoLabel} 哈希 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})";
 		}
 
 		if (ReferenceEquals(tab, activeTab)) {
@@ -4176,8 +4241,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (!isSilentAutoRun) {
 			tab.StatusMetricsText = targets.Count == 1
-				? $"已计算“{Path.GetFileName(targets[0]) switch { { Length: > 0 } n => n, _ => targets[0] }}”大小 ({sw.Elapsed.TotalMilliseconds:F0} ms)"
-				: $"已计算 {targets.Count} 个文件夹大小 ({sw.Elapsed.TotalMilliseconds:F0} ms)";
+				? $"已计算“{Path.GetFileName(targets[0]) switch { { Length: > 0 } n => n, _ => targets[0] }}”大小 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})"
+				: $"已计算 {targets.Count} 个文件夹大小 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})";
 			if (ReferenceEquals(tab, activeTab)) {
 				StatusMetricsText = tab.StatusMetricsText;
 			}
@@ -5650,8 +5715,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 			tab.EmptyMessage = $"在压缩包“{archScope.DisplayName}”中未找到匹配“{trimmed}”的项目";
 			tab.FilterOrSearchStatusBadge = archCap
-				? $"包内搜索: 前 {archHits.Length:N0} 项 (已达上限 · {archSw.Elapsed.TotalMilliseconds:F1} ms)"
-				: $"包内搜索: {archHits.Length:N0} 项 ({archSw.Elapsed.TotalMilliseconds:F1} ms)";
+				? $"包内搜索: 前 {archHits.Length:N0} 项 (已达上限 · {FileFormatHelper.FormatDurationMs(archSw.Elapsed.TotalMilliseconds, preserveSmallDecimals: true)})"
+				: $"包内搜索: {archHits.Length:N0} 项 ({FileFormatHelper.FormatDurationMs(archSw.Elapsed.TotalMilliseconds, preserveSmallDecimals: true)})";
 
 			if (ReferenceEquals(tab, activeTab)) {
 				IsSearchRunning = false;
@@ -5699,8 +5764,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 				tab.EmptyMessage = $"在“{Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir }}”及其子目录中未找到匹配“{trimmed}”的项目";
 				tab.FilterOrSearchStatusBadge = mftSearch.ReachedResultCap
-					? $"MFT 秒搜: 前 {mftEntries.Length:N0} 项 (已达上限 · {mftSearch.ElapsedMilliseconds:F1} ms)"
-					: $"MFT 秒搜: {mftEntries.Length:N0} 项 (全盘索引 · {mftSearch.ElapsedMilliseconds:F1} ms)";
+					? $"MFT 秒搜: 前 {mftEntries.Length:N0} 项 (已达上限 · {FileFormatHelper.FormatDurationMs(mftSearch.ElapsedMilliseconds, preserveSmallDecimals: true)})"
+					: $"MFT 秒搜: {mftEntries.Length:N0} 项 (全盘索引 · {FileFormatHelper.FormatDurationMs(mftSearch.ElapsedMilliseconds, preserveSmallDecimals: true)})";
 
 				if (ReferenceEquals(tab, activeTab)) {
 					IsSearchRunning = false;
@@ -5800,10 +5865,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			: $"在“{Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir }}”及其子目录中未找到匹配“{trimmed}”的项目";
 
 		tab.FilterOrSearchStatusBadge = summary.WasCancelled
-			? $"搜索已停止: {finalEntries.Length} 项 ({summary.ScannedDirectoryCount} 目录 · {summary.ElapsedMilliseconds:F0} ms)"
+			? $"搜索已停止: {finalEntries.Length:N0} 项 ({summary.ScannedDirectoryCount:N0} 目录 · {FileFormatHelper.FormatDurationMs(summary.ElapsedMilliseconds)})"
 			: summary.ReachedResultCap
-				? $"搜索结果: 前 {finalEntries.Length} 项 (已达安全上限 · {summary.ElapsedMilliseconds:F0} ms)"
-				: $"搜索结果: {finalEntries.Length} 项 ({summary.ScannedDirectoryCount} 目录 · {summary.ElapsedMilliseconds:F0} ms)";
+				? $"搜索结果: 前 {finalEntries.Length:N0} 项 (已达安全上限 · {FileFormatHelper.FormatDurationMs(summary.ElapsedMilliseconds)})"
+				: $"搜索结果: {finalEntries.Length:N0} 项 ({summary.ScannedDirectoryCount:N0} 目录 · {FileFormatHelper.FormatDurationMs(summary.ElapsedMilliseconds)})";
 
 		if (ReferenceEquals(tab, activeTab)) {
 			IsSearchRunning = false;
