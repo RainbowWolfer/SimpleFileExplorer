@@ -285,7 +285,9 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 
 		try {
 			await Parallel.ForEachAsync(pendingFolders, parallelOptions, (folderPath, token) => {
-				token.ThrowIfCancellationRequested();
+				if (token.IsCancellationRequested) {
+					return ValueTask.CompletedTask;
+				}
 				FolderStructureState probed = ProbeSingleFolderStructure(folderPath);
 				if (probed != FolderStructureState.Unknown) {
 					folderStateCache[ExplorerLocation.NormalizeLocalPath(folderPath)] = probed;

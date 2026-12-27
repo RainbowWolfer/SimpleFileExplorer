@@ -1000,6 +1000,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		BranchComputeResult? result = null;
 		try {
 			result = await Task.Run(() => {
+				if (computeToken.IsCancellationRequested) {
+					return null;
+				}
 				FileEntry[] rawSnapshot;
 				lock (tab.BranchSyncLock) {
 					int rawCount = tab.BranchRawBuffer.Count;
@@ -1060,9 +1063,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				if (!groupOptions.IsGrouped) {
 					if (working.Length > 1) {
 						if (sortOptions.Column == FileSortColumn.ParentPath && !string.IsNullOrEmpty(searchRootPath)) {
-							BranchTreeSorter.SortBranchTreeInPlace(working, searchRootPath, sortOptions.Ascending, computeToken);
+							if (!BranchTreeSorter.SortBranchTreeInPlace(working, searchRootPath, sortOptions.Ascending, computeToken)) {
+								return null;
+							}
 						} else {
-							BranchTreeSorter.ParallelSortInPlace(working, CreateEntryComparer(sortOptions, null), computeToken);
+							if (!BranchTreeSorter.ParallelSortInPlace(working, CreateEntryComparer(sortOptions, null), computeToken)) {
+								return null;
+							}
 						}
 					}
 					sections = [];
@@ -1137,7 +1144,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					SelectedIndices = selectedIndices,
 					FocusedIndex = focusedIndex,
 				};
-			}, computeToken);
+			});
 		} catch (OperationCanceledException) {
 			return;
 		} catch (Exception ex) {
@@ -6041,6 +6048,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		CancellationToken token = nextCts.Token;
 		_ = Task.Run(async () => {
+			if (token.IsCancellationRequested || isDisposed) {
+				return;
+			}
 			try {
 				GitRepositorySnapshot snap = await GitStatusService.Instance.QueryRepositoryStatusAsync(localDir, token);
 				if (token.IsCancellationRequested || isDisposed) {
@@ -6058,7 +6068,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				}
 			} catch (OperationCanceledException) {
 			}
-		}, token);
+		});
 	}
 
 	// ==================== M11 标签组工作区快照与自定义快捷外部工具管理 ====================

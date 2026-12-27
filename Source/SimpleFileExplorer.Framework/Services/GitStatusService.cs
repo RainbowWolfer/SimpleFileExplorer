@@ -229,6 +229,10 @@ public sealed class GitStatusService : IGitStatusService {
 		string? directoryPath,
 		CancellationToken cancellationToken = default
 	) {
+		if (cancellationToken.IsCancellationRequested) {
+			return GitRepositorySnapshot.NotARepository;
+		}
+
 		if (!TryDiscoverRepositoryFast(directoryPath, out string repoRoot, out string branchName, out bool isDetached)) {
 			return GitRepositorySnapshot.NotARepository;
 		}
@@ -248,7 +252,7 @@ public sealed class GitStatusService : IGitStatusService {
 			);
 		}
 
-		return await Task.Run(() => RunGitStatusPorcelainCore(repoRoot, branchName, isDetached, cancellationToken), cancellationToken).ConfigureAwait(false);
+		return await Task.Run(() => RunGitStatusPorcelainCore(repoRoot, branchName, isDetached, cancellationToken)).ConfigureAwait(false);
 	}
 
 	private GitRepositorySnapshot RunGitStatusPorcelainCore(
@@ -257,6 +261,10 @@ public sealed class GitStatusService : IGitStatusService {
 		bool isDetached,
 		CancellationToken cancellationToken
 	) {
+		if (cancellationToken.IsCancellationRequested) {
+			return GitRepositorySnapshot.NotARepository;
+		}
+
 		Dictionary<string, GitEntryBadgeKind> badges = new(StringComparer.OrdinalIgnoreCase);
 		int modified = 0;
 		int added = 0;
@@ -300,7 +308,9 @@ public sealed class GitStatusService : IGitStatusService {
 
 			string rawOut = proc.StandardOutput.ReadToEnd();
 			_ = proc.WaitForExit(GitCommandTimeoutMs);
-			cancellationToken.ThrowIfCancellationRequested();
+			if (cancellationToken.IsCancellationRequested) {
+				return GitRepositorySnapshot.NotARepository;
+			}
 
 			ParsePorcelainNulOutput(
 				rawOut,
@@ -313,7 +323,7 @@ public sealed class GitStatusService : IGitStatusService {
 				out conflicted
 			);
 		} catch (OperationCanceledException) {
-			throw;
+			return GitRepositorySnapshot.NotARepository;
 		} catch (System.ComponentModel.Win32Exception) {
 			// 系统未安装 git CLI 时静默降级为仅显示 .git/HEAD 分支名
 			gitExecutableMissing = true;

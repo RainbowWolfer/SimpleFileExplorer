@@ -53,8 +53,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 
 		try {
 			Task<DirectoryLoadResult> worker = Task.Run(
-				() => EnumerateLocalDirectoryCore(location, options, sw, cancellationToken),
-				cancellationToken
+				() => EnumerateLocalDirectoryCore(location, options, sw, cancellationToken)
 			);
 			return await worker.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), cancellationToken).ConfigureAwait(false);
 		} catch (OperationCanceledException) {
@@ -106,8 +105,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		int timeoutMs = timeoutMilliseconds > 0 ? timeoutMilliseconds : 4000;
 		try {
 			Task<IReadOnlyList<FileEntry>> worker = Task.Run(
-				() => EnumerateChildDirectoriesCore(location.Path, includeHidden, includeProtectedSystem, cancellationToken),
-				cancellationToken
+				() => EnumerateChildDirectoriesCore(location.Path, includeHidden, includeProtectedSystem, cancellationToken)
 			);
 			return await worker.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), cancellationToken).ConfigureAwait(false);
 		} catch (OperationCanceledException) {
@@ -268,6 +266,14 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		Stopwatch sw,
 		CancellationToken cancellationToken
 	) {
+		if (cancellationToken.IsCancellationRequested) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.Cancelled,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
+
 		string basePath = location.Path;
 		string searchPattern = Win32FileSystemNative.ToExtendedSearchPattern(basePath);
 
@@ -324,7 +330,13 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			int iteration = 0;
 			do {
 				if ((++iteration & 1023) == 0) {
-					cancellationToken.ThrowIfCancellationRequested();
+					if (cancellationToken.IsCancellationRequested) {
+						return new DirectoryLoadResult {
+							Location = location,
+							Status = DirectoryLoadStatus.Cancelled,
+							ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+						};
+					}
 				}
 
 				if (IsDotOrDotDot(&findData)) {
@@ -380,7 +392,13 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			_ = Win32FileSystemNative.FindClose(handle);
 		}
 
-		cancellationToken.ThrowIfCancellationRequested();
+		if (cancellationToken.IsCancellationRequested) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.Cancelled,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
 
 		FileEntry[] resultArray = entries.ToArray();
 		Array.Sort(resultArray, new FileEntryComparer(options.Sort));
@@ -412,6 +430,10 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		bool includeProtectedSystem,
 		CancellationToken cancellationToken
 	) {
+		if (cancellationToken.IsCancellationRequested) {
+			return [];
+		}
+
 		string searchPattern = Win32FileSystemNative.ToExtendedSearchPattern(basePath);
 
 		nint handle = Win32FileSystemNative.FindFirstFileExW(
@@ -434,7 +456,9 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			int iteration = 0;
 			do {
 				if ((++iteration & 1023) == 0) {
-					cancellationToken.ThrowIfCancellationRequested();
+					if (cancellationToken.IsCancellationRequested) {
+						return [];
+					}
 				}
 
 				FileAttributes attrs = (FileAttributes)findData.FileAttributes;

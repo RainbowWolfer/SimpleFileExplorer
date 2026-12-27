@@ -44,14 +44,14 @@ public static class BranchTreeSorter {
 		}
 	}
 
-	public static void SortBranchTreeInPlace(
+	public static bool SortBranchTreeInPlace(
 		FileEntry[] entries,
 		string? rootPath,
 		bool ascending,
 		CancellationToken cancellationToken = default
 	) {
 		if (entries is null || entries.Length <= 1) {
-			return;
+			return !cancellationToken.IsCancellationRequested;
 		}
 
 		int total = entries.Length;
@@ -71,7 +71,9 @@ public static class BranchTreeSorter {
 
 		for (int i = 0; i < total; i++) {
 			if ((i & 4095) == 0) {
-				cancellationToken.ThrowIfCancellationRequested();
+				if (cancellationToken.IsCancellationRequested) {
+					return false;
+				}
 			}
 
 			ref readonly FileEntry entry = ref entries[i];
@@ -153,27 +155,37 @@ public static class BranchTreeSorter {
 			}
 		}
 
-		cancellationToken.ThrowIfCancellationRequested();
+		if (cancellationToken.IsCancellationRequested) {
+			return false;
+		}
 
 		// 多核并行排序各目录内部的直属文件与子文件夹分支
 		int nodeCount = allNodes.Count;
 		if (nodeCount >= 64) {
-			ParallelOptions po = new() {
-				CancellationToken = cancellationToken,
-			};
-			_ = Parallel.ForEach(Partitioner.Create(0, nodeCount), po, range => {
+			_ = Parallel.ForEach(Partitioner.Create(0, nodeCount), (range, loopState) => {
 				for (int n = range.Item1; n < range.Item2; n++) {
+					if (cancellationToken.IsCancellationRequested) {
+						loopState.Stop();
+						return;
+					}
 					SortSingleNode(allNodes[n], entries, ascending);
 				}
 			});
+			if (cancellationToken.IsCancellationRequested) {
+				return false;
+			}
 		} else {
 			for (int n = 0; n < nodeCount; n++) {
-				cancellationToken.ThrowIfCancellationRequested();
+				if (cancellationToken.IsCancellationRequested) {
+					return false;
+				}
 				SortSingleNode(allNodes[n], entries, ascending);
 			}
 		}
 
-		cancellationToken.ThrowIfCancellationRequested();
+		if (cancellationToken.IsCancellationRequested) {
+			return false;
+		}
 
 		// 非递归迭代 DFS 展平（杜绝超深目录栈溢出）
 		FileEntry[] output = new FileEntry[total];
@@ -183,7 +195,9 @@ public static class BranchTreeSorter {
 
 		while (stack.Count > 0) {
 			if ((writePos & 4095) == 0) {
-				cancellationToken.ThrowIfCancellationRequested();
+				if (cancellationToken.IsCancellationRequested) {
+					return false;
+				}
 			}
 
 			TreeNode current = stack.Pop();
@@ -207,9 +221,15 @@ public static class BranchTreeSorter {
 			}
 		}
 
+		if (cancellationToken.IsCancellationRequested) {
+			return false;
+		}
+
 		if (writePos == total) {
 			Array.Copy(output, entries, total);
 		}
+
+		return true;
 	}
 
 	private static void AttachFolderIndex(TreeNode node, int entryIndex) {
@@ -350,24 +370,28 @@ public static class BranchTreeSorter {
 	/// <summary>
 	/// 深度受限多核并行归并排序：大数组（≥8,192 项）自动利用多核加速，同时响应取消令牌。
 	/// </summary>
-	public static void ParallelSortInPlace<T>(
+	public static bool ParallelSortInPlace<T>(
 		T[] entries,
 		IComparer<T> comparer,
 		CancellationToken cancellationToken = default
 	) {
 		if (entries is null || entries.Length <= 1) {
-			return;
+			return !cancellationToken.IsCancellationRequested;
+		}
+
+		if (cancellationToken.IsCancellationRequested) {
+			return false;
 		}
 
 		if (entries.Length < ParallelFlatSortThreshold || Environment.ProcessorCount <= 1) {
-			cancellationToken.ThrowIfCancellationRequested();
 			Array.Sort(entries, comparer);
-			return;
+			return !cancellationToken.IsCancellationRequested;
 		}
 
 		T[] scratch = new T[entries.Length];
 		int maxDepth = Math.Clamp((int)Math.Ceiling(Math.Log2(Environment.ProcessorCount)) + 1, 1, 4);
 		ParallelMergeSort(entries, scratch, 0, entries.Length, maxDepth, comparer, cancellationToken);
+		return !cancellationToken.IsCancellationRequested;
 	}
 
 	private static void ParallelMergeSort<T>(
@@ -379,7 +403,9 @@ public static class BranchTreeSorter {
 		IComparer<T> comparer,
 		CancellationToken cancellationToken
 	) {
-		cancellationToken.ThrowIfCancellationRequested();
+		if (cancellationToken.IsCancellationRequested) {
+			return;
+		}
 		int len = right - left;
 		if (len <= SequentialMergeLeafSize) {
 			Array.Sort(array, left, len, comparer);
@@ -389,7 +415,6 @@ public static class BranchTreeSorter {
 		int mid = left + (len >> 1);
 		if (remainingParallelDepth > 0) {
 			Parallel.Invoke(
-				new ParallelOptions { CancellationToken = cancellationToken },
 				() => ParallelMergeSort(array, scratch, left, mid, remainingParallelDepth - 1, comparer, cancellationToken),
 				() => ParallelMergeSort(array, scratch, mid, right, remainingParallelDepth - 1, comparer, cancellationToken)
 			);
@@ -398,7 +423,9 @@ public static class BranchTreeSorter {
 			ParallelMergeSort(array, scratch, mid, right, 0, comparer, cancellationToken);
 		}
 
-		cancellationToken.ThrowIfCancellationRequested();
+		if (cancellationToken.IsCancellationRequested) {
+			return;
+		}
 
 		// 有序衔接快速跳过（零拷贝）
 		if (comparer.Compare(array[mid - 1], array[mid]) <= 0) {

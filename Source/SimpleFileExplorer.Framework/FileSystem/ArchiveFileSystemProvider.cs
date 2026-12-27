@@ -164,7 +164,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		DirectoryLoadOptions options,
 		CancellationToken cancellationToken = default
 	) {
-		return Task.Run(() => LoadDirectoryCore(location, options, cancellationToken), cancellationToken);
+		return Task.Run(() => LoadDirectoryCore(location, options, cancellationToken));
 	}
 
 	public Task<IReadOnlyList<FileEntry>> LoadChildDirectoriesAsync(
@@ -178,6 +178,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		_ = includeProtectedSystem;
 		_ = timeoutMilliseconds;
 		return Task.Run<IReadOnlyList<FileEntry>>(() => {
+			if (cancellationToken.IsCancellationRequested) {
+				return [];
+			}
 			if (!TryGetOrBuildCatalog(location.Path, cancellationToken, out ArchiveCatalog? catalog, out _, out _) || catalog is null) {
 				return [];
 			}
@@ -195,7 +198,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			FileEntryComparer dirComparer = new(FileSortOptions.Default);
 			subDirs.Sort(dirComparer);
 			return subDirs;
-		}, cancellationToken);
+		});
 	}
 
 	private DirectoryLoadResult LoadDirectoryCore(
@@ -204,6 +207,13 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		CancellationToken cancellationToken
 	) {
 		Stopwatch sw = Stopwatch.StartNew();
+		if (cancellationToken.IsCancellationRequested) {
+			return new DirectoryLoadResult {
+				Location = location,
+				Status = DirectoryLoadStatus.Cancelled,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
 		if (!TryGetOrBuildCatalog(location.Path, cancellationToken, out ArchiveCatalog? catalog, out DirectoryLoadStatus errStatus, out string? errMsg)
 			|| catalog is null) {
 			return new DirectoryLoadResult {
@@ -304,7 +314,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		List<FileEntry> hits = new(Math.Min(cap, 256));
 
 		foreach (KeyValuePair<string, ArchiveDirNode> kv in catalog.Directories) {
-			cancellationToken.ThrowIfCancellationRequested();
+			if (cancellationToken.IsCancellationRequested) {
+				return false;
+			}
 			string dirPath = kv.Key;
 			if (scopePrefix.Length > 0
 				&& !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)
@@ -367,7 +379,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		List<FileEntry> collected = new(256);
 
 		foreach (KeyValuePair<string, ArchiveDirNode> kv in catalog.Directories) {
-			cancellationToken.ThrowIfCancellationRequested();
+			if (cancellationToken.IsCancellationRequested) {
+				return false;
+			}
 			string dirPath = kv.Key;
 			if (scopePrefix.Length > 0
 				&& !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)

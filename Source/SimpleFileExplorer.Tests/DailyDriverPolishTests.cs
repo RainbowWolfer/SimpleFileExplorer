@@ -907,7 +907,7 @@ public sealed class DailyDriverPolishTests {
 			FileEntry[] actual = (FileEntry[])sample.Clone();
 
 			Array.Sort(expected, new FileEntryComparer(new FileSortOptions(FileSortColumn.ParentPath, asc, FoldersFirst: true), branchTreeRootPath: root));
-			BranchTreeSorter.SortBranchTreeInPlace(actual, root, asc);
+			Assert.True(BranchTreeSorter.SortBranchTreeInPlace(actual, root, asc));
 
 			Assert.Equal(
 				Array.ConvertAll(expected, static e => e.FullPath),
@@ -926,17 +926,42 @@ public sealed class DailyDriverPolishTests {
 			big[i] = new FileEntry($"item_{i}.bin", path, ".bin", FileEntryKind.File, FileAttributes.Normal, total - i, now, now);
 		}
 
-		BranchTreeSorter.SortBranchTreeInPlace(big, @"C:\BigRoot", ascending: true);
+		Assert.True(BranchTreeSorter.SortBranchTreeInPlace(big, @"C:\BigRoot", ascending: true));
 		Assert.Equal(total, big.Length);
 
 		FileEntryComparer sizeComparer = new(new FileSortOptions(FileSortColumn.Size, Ascending: true, FoldersFirst: true));
-		BranchTreeSorter.ParallelSortInPlace(big, sizeComparer);
+		Assert.True(BranchTreeSorter.ParallelSortInPlace(big, sizeComparer));
 		Assert.Equal(1, big[0].SizeBytes);
 		Assert.Equal(total, big[^1].SizeBytes);
 
 		using CancellationTokenSource cts = new();
 		cts.Cancel();
-		Assert.Throws<OperationCanceledException>(() => BranchTreeSorter.SortBranchTreeInPlace(big, @"C:\BigRoot", true, cts.Token));
+		Assert.False(BranchTreeSorter.SortBranchTreeInPlace(big, @"C:\BigRoot", true, cts.Token));
+		Assert.False(BranchTreeSorter.ParallelSortInPlace(big, sizeComparer, cts.Token));
+	}
+
+	[Fact]
+	public async Task CooperativeCancellation_BackgroundServicesReturnGracefullyWithoutThrowing() {
+		using CancellationTokenSource cts = new();
+		cts.Cancel();
+
+		GitRepositorySnapshot gitSnap = await GitStatusService.Instance.QueryRepositoryStatusAsync(
+			AppContext.BaseDirectory,
+			cts.Token
+		);
+		Assert.False(gitSnap.IsRepository);
+
+		DateTime now = DateTime.Now;
+		FileEntry dummyFile = new("dummy.txt", Path.Combine(AppContext.BaseDirectory, "dummy.txt"), ".txt", FileEntryKind.File, FileAttributes.Normal, 0, now, now);
+		FilePreviewSnapshot previewSnap = await FilePreviewService.Instance.BuildPreviewAsync(dummyFile, cts.Token);
+		Assert.Equal(FilePreviewKind.None, previewSnap.Kind);
+
+		DirectoryLoadResult dirResult = await LocalFileSystemProvider.Instance.LoadDirectoryAsync(
+			ExplorerLocation.FromLocalPath(AppContext.BaseDirectory),
+			DirectoryLoadOptions.Default,
+			cts.Token
+		);
+		Assert.Equal(DirectoryLoadStatus.Cancelled, dirResult.Status);
 	}
 
 	[Fact]

@@ -219,7 +219,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		FileEntry entry,
 		CancellationToken cancellationToken = default
 	) {
-		return Task.Run(() => BuildPreviewCoreAsync(entry, pdfPageNumber: 1, cancellationToken), cancellationToken);
+		return Task.Run(() => BuildPreviewSafeAsync(entry, pdfPageNumber: 1, cancellationToken));
 	}
 
 	public Task<FilePreviewSnapshot> BuildPdfPagePreviewAsync(
@@ -227,7 +227,30 @@ public sealed class FilePreviewService : IFilePreviewService {
 		int pageNumber,
 		CancellationToken cancellationToken = default
 	) {
-		return Task.Run(() => BuildPreviewCoreAsync(entry, Math.Max(1, pageNumber), cancellationToken), cancellationToken);
+		return Task.Run(() => BuildPreviewSafeAsync(entry, Math.Max(1, pageNumber), cancellationToken));
+	}
+
+	private static async Task<FilePreviewSnapshot> BuildPreviewSafeAsync(
+		FileEntry entry,
+		int pdfPageNumber,
+		CancellationToken cancellationToken
+	) {
+		if (cancellationToken.IsCancellationRequested) {
+			return CreateCancelledSnapshot(in entry);
+		}
+		try {
+			return await BuildPreviewCoreAsync(entry, pdfPageNumber, cancellationToken).ConfigureAwait(false);
+		} catch (OperationCanceledException) {
+			return CreateCancelledSnapshot(in entry);
+		}
+	}
+
+	private static FilePreviewSnapshot CreateCancelledSnapshot(in FileEntry entry) {
+		return new FilePreviewSnapshot {
+			Kind = FilePreviewKind.None,
+			FullPath = entry.FullPath,
+			FileName = entry.Name,
+		};
 	}
 
 	private static async Task<FilePreviewSnapshot> BuildPreviewCoreAsync(
