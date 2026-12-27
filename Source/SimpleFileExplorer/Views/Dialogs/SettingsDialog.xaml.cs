@@ -100,6 +100,45 @@ public partial class SettingsDialog : UserControl {
 			e.Handled = true;
 		}
 	}
+
+	private void SettingsDialog_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (DataContext is not SettingsDialogViewModel vm || !vm.IsRecordingShortcut) {
+			return;
+		}
+
+		ModifierKeys mods = Keyboard.Modifiers;
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+
+		if (actualKey == Key.Escape && mods == ModifierKeys.None) {
+			vm.CancelActiveShortcutRecording();
+			e.Handled = true;
+			return;
+		}
+
+		if (ShortcutChord.IsModifierKey(actualKey)) {
+			e.Handled = true;
+			return;
+		}
+
+		if (ShortcutChord.ValidateForBinding(mods, actualKey, out ShortcutChord chord, out string rejectReason)) {
+			vm.CommitRecordedShortcut(chord);
+		} else {
+			vm.SetShortcutValidationError(rejectReason);
+		}
+		e.Handled = true;
+	}
+
+	private void SettingsDialog_PreviewMouseDown(object sender, MouseButtonEventArgs e) {
+		if (DataContext is not SettingsDialogViewModel vm || !vm.IsRecordingShortcut) {
+			return;
+		}
+		DependencyObject? source = e.OriginalSource as DependencyObject;
+		Button? btn = ViewHelper.FindVisualParent<Button>(source);
+		if (btn is not null && string.Equals(btn.Tag as string, "ShortcutSlotButton", StringComparison.Ordinal)) {
+			return;
+		}
+		vm.CancelActiveShortcutRecording();
+	}
 }
 
 internal static class SettingsCategoryKeys {
@@ -216,9 +255,168 @@ internal sealed record SpacingFieldGroupViewModel(
 	IReadOnlyList<SpacingNumberFieldViewModel> Fields
 );
 
-internal sealed record ShortcutItemViewModel(string Keys, string Description);
+internal enum ShortcutFilterMode : byte {
+	All = 0,
+	Modified = 1,
+	Conflicts = 2,
+	Unbound = 3,
+}
 
-internal sealed record ShortcutGroupViewModel(string GroupTitle, IReadOnlyList<ShortcutItemViewModel> Items);
+internal sealed class ShortcutEntryViewModel : BindableBase {
+	private readonly SettingsDialogViewModel owner;
+
+	public ShortcutActionDefinition Definition { get; }
+
+	public string ActionId => Definition.Id;
+
+	public string Category => Definition.Category;
+
+	public string Title => Definition.Title;
+
+	public string Description => Definition.Description;
+
+	public string ScopeBadgeText => Definition.Scope == ShortcutScope.Global ? "全局" : "列表";
+
+	public string DefaultPrimary => KeyboardShortcutService.NormalizeStoredChordText(Definition.DefaultPrimary);
+
+	public string DefaultSecondary => KeyboardShortcutService.NormalizeStoredChordText(Definition.DefaultSecondary);
+
+	public string PrimaryKey {
+		get => GetProperty(() => PrimaryKey) ?? string.Empty;
+		set {
+			if (SetProperty(() => PrimaryKey, value)) {
+				RaisePropertyChanged(nameof(PrimaryDisplayText));
+				RaisePropertyChanged(nameof(HasPrimaryValue));
+				RaisePropertyChanged(nameof(PrimaryClearVisibility));
+				RaisePropertyChanged(nameof(IsModified));
+				RaisePropertyChanged(nameof(ModifiedDotVisibility));
+				RaisePropertyChanged(nameof(ResetVisibility));
+				RaisePropertyChanged(nameof(IsUnbound));
+			}
+		}
+	}
+
+	public string SecondaryKey {
+		get => GetProperty(() => SecondaryKey) ?? string.Empty;
+		set {
+			if (SetProperty(() => SecondaryKey, value)) {
+				RaisePropertyChanged(nameof(SecondaryDisplayText));
+				RaisePropertyChanged(nameof(HasSecondaryValue));
+				RaisePropertyChanged(nameof(SecondaryClearVisibility));
+				RaisePropertyChanged(nameof(IsModified));
+				RaisePropertyChanged(nameof(ModifiedDotVisibility));
+				RaisePropertyChanged(nameof(ResetVisibility));
+				RaisePropertyChanged(nameof(IsUnbound));
+			}
+		}
+	}
+
+	public bool IsRecordingPrimary {
+		get => GetProperty(() => IsRecordingPrimary);
+		set {
+			if (SetProperty(() => IsRecordingPrimary, value)) {
+				RaisePropertyChanged(nameof(PrimaryDisplayText));
+				RaisePropertyChanged(nameof(PrimaryClearVisibility));
+			}
+		}
+	}
+
+	public bool IsRecordingSecondary {
+		get => GetProperty(() => IsRecordingSecondary);
+		set {
+			if (SetProperty(() => IsRecordingSecondary, value)) {
+				RaisePropertyChanged(nameof(SecondaryDisplayText));
+				RaisePropertyChanged(nameof(SecondaryClearVisibility));
+			}
+		}
+	}
+
+	public bool HasPrimaryValue => !string.IsNullOrEmpty(PrimaryKey);
+
+	public bool HasSecondaryValue => !string.IsNullOrEmpty(SecondaryKey);
+
+	public bool IsUnbound => !HasPrimaryValue && !HasSecondaryValue;
+
+	public bool IsModified =>
+		!string.Equals(PrimaryKey, DefaultPrimary, StringComparison.OrdinalIgnoreCase)
+		|| !string.Equals(SecondaryKey, DefaultSecondary, StringComparison.OrdinalIgnoreCase);
+
+	public string PrimaryDisplayText => IsRecordingPrimary ? "按下按键..." : (HasPrimaryValue ? PrimaryKey : "未设置");
+
+	public string SecondaryDisplayText => IsRecordingSecondary ? "按下按键..." : (HasSecondaryValue ? SecondaryKey : "未设置");
+
+	public Visibility PrimaryClearVisibility => HasPrimaryValue && !IsRecordingPrimary ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility SecondaryClearVisibility => HasSecondaryValue && !IsRecordingSecondary ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ModifiedDotVisibility => IsModified ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ResetVisibility => IsModified ? Visibility.Visible : Visibility.Hidden;
+
+	public bool HasPrimaryConflict {
+		get => GetProperty(() => HasPrimaryConflict);
+		set => SetProperty(() => HasPrimaryConflict, value);
+	}
+
+	public bool HasSecondaryConflict {
+		get => GetProperty(() => HasSecondaryConflict);
+		set => SetProperty(() => HasSecondaryConflict, value);
+	}
+
+	public bool HasConflict {
+		get => GetProperty(() => HasConflict);
+		set {
+			if (SetProperty(() => HasConflict, value)) {
+				RaisePropertyChanged(nameof(ConflictVisibility));
+			}
+		}
+	}
+
+	public string ConflictMessage {
+		get => GetProperty(() => ConflictMessage) ?? string.Empty;
+		set => SetProperty(() => ConflictMessage, value);
+	}
+
+	public Visibility ConflictVisibility => HasConflict ? Visibility.Visible : Visibility.Collapsed;
+
+	public IDelegateCommand StartRecordPrimaryCommand => field ??= new DelegateCommand(() => owner.ToggleRecordSlot(this, ShortcutSlot.Primary));
+
+	public IDelegateCommand StartRecordSecondaryCommand => field ??= new DelegateCommand(() => owner.ToggleRecordSlot(this, ShortcutSlot.Secondary));
+
+	public IDelegateCommand ClearPrimaryCommand => field ??= new DelegateCommand(() => owner.ClearShortcutSlot(this, ShortcutSlot.Primary));
+
+	public IDelegateCommand ClearSecondaryCommand => field ??= new DelegateCommand(() => owner.ClearShortcutSlot(this, ShortcutSlot.Secondary));
+
+	public IDelegateCommand ResetDefaultCommand => field ??= new DelegateCommand(() => owner.ResetShortcutToDefault(this));
+
+	public IDelegateCommand ResolveConflictCommand => field ??= new DelegateCommand(() => owner.ResolveConflictsForEntry(this));
+
+	public ShortcutEntryViewModel(SettingsDialogViewModel owner, ShortcutActionDefinition definition, ShortcutBindingModel initial) {
+		this.owner = owner;
+		Definition = definition;
+		PrimaryKey = KeyboardShortcutService.NormalizeStoredChordText(initial.Primary);
+		SecondaryKey = KeyboardShortcutService.NormalizeStoredChordText(initial.Secondary);
+	}
+
+	public ShortcutBindingModel ToBindingModel() => new() {
+		Primary = PrimaryKey,
+		Secondary = SecondaryKey,
+	};
+
+	public bool MatchesSearch(string query) {
+		if (string.IsNullOrWhiteSpace(query)) {
+			return true;
+		}
+		return Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+			|| Description.Contains(query, StringComparison.OrdinalIgnoreCase)
+			|| Category.Contains(query, StringComparison.OrdinalIgnoreCase)
+			|| PrimaryKey.Contains(query, StringComparison.OrdinalIgnoreCase)
+			|| SecondaryKey.Contains(query, StringComparison.OrdinalIgnoreCase)
+			|| ActionId.Contains(query, StringComparison.OrdinalIgnoreCase);
+	}
+}
+
+internal sealed record ShortcutGroupViewModel(string GroupTitle, IReadOnlyList<ShortcutEntryViewModel> Items);
 
 internal sealed class NtfsVolumeRowViewModel {
 	public required string DriveRoot { get; init; }
@@ -553,7 +751,8 @@ internal sealed record SettingsDialogResult(
 	bool ShowQuickAccessInTree = true,
 	bool ShowRecycleBinInTree = true,
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
-	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right
+	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
+	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null
 );
 
 internal sealed record SettingsDialogParameter(
@@ -597,7 +796,8 @@ internal sealed record SettingsDialogParameter(
 	bool ShowQuickAccessInTree = true,
 	bool ShowRecycleBinInTree = true,
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
-	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right
+	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
+	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -657,51 +857,296 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private readonly UiSpacingSettingsModel editingUiSpacing = UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
 	private readonly List<SpacingNumberFieldViewModel> allSpacingFields = [];
 
-	private static readonly IReadOnlyList<ShortcutGroupViewModel> BuiltInShortcutGroups = [
-		new ShortcutGroupViewModel("导航与地址栏", [
-			new ShortcutItemViewModel("Alt+Left / 鼠标侧键后退", "后退至上一浏览目录并还原焦点与滚动位置"),
-			new ShortcutItemViewModel("Alt+Right / 鼠标侧键前进", "前进至下一浏览目录"),
-			new ShortcutItemViewModel("Alt+Up", "返回上一级父目录并自动选中刚才退出的子文件夹"),
-			new ShortcutItemViewModel("Ctrl+L / Alt+D / F4", "切入地址栏明文编辑态（支持 Up/Down 选择建议与 Tab 连续路径补全）"),
-			new ShortcutItemViewModel("F5 / Ctrl+R", "刷新当前目录与左侧目录树"),
-			new ShortcutItemViewModel("直接输入字母/数字", "在文件列表或缩略图内按前缀快速跳项"),
-		]),
-		new ShortcutGroupViewModel("多标签、工作区与多窗口", [
-			new ShortcutItemViewModel("Ctrl+T / 中键点击文件夹", "新建标签页（或在后台新标签打开目标文件夹）"),
-			new ShortcutItemViewModel("Ctrl+W / 中键点击标签", "关闭当前标签页（关闭最后一个标签自动回到“此电脑”）"),
-			new ShortcutItemViewModel("Ctrl+Shift+T", "按顺序恢复最近关闭的标签页（含浏览历史与原插入位置）"),
-			new ShortcutItemViewModel("Ctrl+Tab / Ctrl+Shift+Tab", "向后 / 向前循环切换标签页"),
-			new ShortcutItemViewModel("Ctrl+1 .. Ctrl+9", "直接切换到第 1 ~ 9 个标签页"),
-			new ShortcutItemViewModel("Ctrl+Shift+S", "将当前整组打开标签保存为命名工作区快照"),
-			new ShortcutItemViewModel("Ctrl+N", "在同进程新建独立资源管理器窗口（方便双窗并排对拷）"),
-		]),
-		new ShortcutGroupViewModel("文件操作与智能剪贴板", [
-			new ShortcutItemViewModel("F2", "单选原位重命名（仅选主文件名）；多选自动打开可视化批量重命名器"),
-			new ShortcutItemViewModel("Ctrl+M", "打开多选可视化批量重命名对话框"),
-			new ShortcutItemViewModel("Ctrl+Shift+N", "在当前目录新建文件夹并立即进入内联重命名"),
-			new ShortcutItemViewModel("Ctrl+C / Ctrl+X", "复制 / 剪切所选文件或文件夹（待剪切项半透明标记）"),
-			new ShortcutItemViewModel("Ctrl+V", "粘贴文件；若剪贴板为路径则智能跳转；若为截图/纯文本则直存为 PNG/TXT 文件"),
-			new ShortcutItemViewModel("Ctrl+Shift+C", "将所选项目（或当前目录）完整路径复制为纯文本"),
-			new ShortcutItemViewModel("Delete / Shift+Delete", "移入系统回收站 / 永久删除"),
-			new ShortcutItemViewModel("Ctrl+Z / Ctrl+Y", "撤销 / 重做最近一次文件操作（含批量重命名与剪贴板直存文件）"),
-			new ShortcutItemViewModel("Alt+Enter", "打开所选项目（或当前目录）的 Windows 原生属性窗口"),
-			new ShortcutItemViewModel("Shift+右键", "直接弹出完整原生 Win32 系统扩展右键菜单（7-Zip / Git 等）"),
-		]),
-		new ShortcutGroupViewModel("视图、预览、搜索与诊断", [
-			new ShortcutItemViewModel("F3 / Alt+P", "开关右侧零锁内联预览面板（文本/代码/Markdown/CSV/图像/字体/PDF/PE 程序集）"),
-			new ShortcutItemViewModel("Ctrl+Shift+1 / Ctrl+Shift+2", "切换详细信息表格视图 / 高帧率缩略图网格视图"),
-			new ShortcutItemViewModel("Ctrl+B / Alt+4", "开关当前目录展开视图（Branch View：树状缩进列表 / 按子目录分组缩略图）"),
-			new ShortcutItemViewModel("Ctrl+Shift+V", "将当前视图模式、分组与列宽一键保存为当前目录专属视图规则"),
-			new ShortcutItemViewModel("Ctrl+滚轮 / 双指捏合", "无级缩放表格偶数字号阶梯或缩略图卡片尺寸"),
-			new ShortcutItemViewModel("Ctrl+Shift+F", "激活当前目录毫秒级实时过滤框"),
-			new ShortcutItemViewModel("Ctrl+F", "激活递归子目录搜索（已索引 NTFS 卷自动启用全盘毫秒 MFT 秒搜）"),
-			new ShortcutItemViewModel("Shift+F5", "按需计算当前目录全部文件夹大小"),
-			new ShortcutItemViewModel("Ctrl+Shift+H", "按需计算当前目录文件 XXH3 / SHA-256 哈希值并开启哈希列"),
-			new ShortcutItemViewModel("Ctrl+Shift+D", "打开当前目录空间占用下钻与三级漏斗极速重复文件查杀器"),
-			new ShortcutItemViewModel("Ctrl+Shift+B", "一键开关“开发者清爽模式”（隐藏 bin / obj / .git / node_modules 等构建噪音）"),
-			new ShortcutItemViewModel("Ctrl+,", "打开配置中心"),
-		]),
-	];
+	private readonly List<ShortcutEntryViewModel> allShortcutEntries = [];
+	private ShortcutEntryViewModel? recordingShortcutEntry;
+	private ShortcutSlot recordingShortcutSlot;
+
+	public ObservableCollection<ShortcutGroupViewModel> ShortcutGroups { get; } = [];
+
+	public string ShortcutSearchText {
+		get => GetProperty(() => ShortcutSearchText) ?? string.Empty;
+		set {
+			if (SetProperty(() => ShortcutSearchText, value)) {
+				RaisePropertyChanged(nameof(ShortcutSearchPlaceholderVisibility));
+				RebuildVisibleShortcutGroups();
+			}
+		}
+	}
+
+	public Visibility ShortcutSearchPlaceholderVisibility =>
+		string.IsNullOrEmpty(ShortcutSearchText) ? Visibility.Visible : Visibility.Collapsed;
+
+	public ShortcutFilterMode SelectedShortcutFilterMode {
+		get => GetProperty(() => SelectedShortcutFilterMode);
+		set {
+			if (SetProperty(() => SelectedShortcutFilterMode, value)) {
+				RaisePropertyChanged(nameof(IsShortcutFilterAll));
+				RaisePropertyChanged(nameof(IsShortcutFilterModified));
+				RaisePropertyChanged(nameof(IsShortcutFilterConflicts));
+				RaisePropertyChanged(nameof(IsShortcutFilterUnbound));
+				RebuildVisibleShortcutGroups();
+			}
+		}
+	}
+
+	public bool IsShortcutFilterAll => SelectedShortcutFilterMode == ShortcutFilterMode.All;
+	public bool IsShortcutFilterModified => SelectedShortcutFilterMode == ShortcutFilterMode.Modified;
+	public bool IsShortcutFilterConflicts => SelectedShortcutFilterMode == ShortcutFilterMode.Conflicts;
+	public bool IsShortcutFilterUnbound => SelectedShortcutFilterMode == ShortcutFilterMode.Unbound;
+
+	public string ShortcutValidationMessage {
+		get => GetProperty(() => ShortcutValidationMessage) ?? string.Empty;
+		private set {
+			if (SetProperty(() => ShortcutValidationMessage, value)) {
+				RaisePropertyChanged(nameof(ShortcutValidationVisibility));
+			}
+		}
+	}
+
+	public Visibility ShortcutValidationVisibility =>
+		string.IsNullOrEmpty(ShortcutValidationMessage) ? Visibility.Collapsed : Visibility.Visible;
+
+	public bool IsRecordingShortcut => recordingShortcutEntry is not null;
+
+	public int ShortcutConflictCount {
+		get => GetProperty(() => ShortcutConflictCount);
+		private set {
+			if (SetProperty(() => ShortcutConflictCount, value)) {
+				RaisePropertyChanged(nameof(ShortcutConflictBadgeVisibility));
+			}
+		}
+	}
+
+	public Visibility ShortcutConflictBadgeVisibility =>
+		ShortcutConflictCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public string ShortcutSummaryStatusText {
+		get => GetProperty(() => ShortcutSummaryStatusText) ?? string.Empty;
+		private set => SetProperty(() => ShortcutSummaryStatusText, value);
+	}
+
+	public IDelegateCommand SetShortcutFilterAllCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.All);
+	public IDelegateCommand SetShortcutFilterModifiedCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.Modified);
+	public IDelegateCommand SetShortcutFilterConflictsCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.Conflicts);
+	public IDelegateCommand SetShortcutFilterUnboundCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.Unbound);
+	public IDelegateCommand ClearShortcutSearchCommand => field ??= new DelegateCommand(() => ShortcutSearchText = string.Empty);
+	public IDelegateCommand ResetAllShortcutsCommand => field ??= new DelegateCommand(ResetAllShortcutsToDefault);
+
+	private void InitializeShortcutEntries(IReadOnlyDictionary<string, ShortcutBindingModel>? overrides) {
+		CancelActiveShortcutRecording();
+		allShortcutEntries.Clear();
+		Dictionary<string, ShortcutBindingModel> merged = KeyboardShortcutService.BuildMergedBindings(overrides);
+		foreach (ShortcutActionDefinition def in KeyboardShortcutService.AllDefinitions) {
+			ShortcutBindingModel initial = merged.TryGetValue(def.Id, out ShortcutBindingModel? b) ? b : new ShortcutBindingModel();
+			allShortcutEntries.Add(new ShortcutEntryViewModel(this, def, initial));
+		}
+		RecomputeShortcutConflictsAndStats();
+		RebuildVisibleShortcutGroups();
+	}
+
+	public void ToggleRecordSlot(ShortcutEntryViewModel entry, ShortcutSlot slot) {
+		if (ReferenceEquals(recordingShortcutEntry, entry) && recordingShortcutSlot == slot) {
+			CancelActiveShortcutRecording();
+			return;
+		}
+		CancelActiveShortcutRecording();
+		recordingShortcutEntry = entry;
+		recordingShortcutSlot = slot;
+		ShortcutValidationMessage = string.Empty;
+		if (slot == ShortcutSlot.Primary) {
+			entry.IsRecordingPrimary = true;
+		} else {
+			entry.IsRecordingSecondary = true;
+		}
+		RaisePropertyChanged(nameof(IsRecordingShortcut));
+	}
+
+	public void CancelActiveShortcutRecording() {
+		if (recordingShortcutEntry is not null) {
+			recordingShortcutEntry.IsRecordingPrimary = false;
+			recordingShortcutEntry.IsRecordingSecondary = false;
+			recordingShortcutEntry = null;
+			RaisePropertyChanged(nameof(IsRecordingShortcut));
+		}
+		ShortcutValidationMessage = string.Empty;
+	}
+
+	public void SetShortcutValidationError(string message) {
+		ShortcutValidationMessage = message;
+	}
+
+	public void CommitRecordedShortcut(ShortcutChord chord) {
+		ShortcutEntryViewModel? target = recordingShortcutEntry;
+		if (target is null) {
+			return;
+		}
+		string formatted = chord.ToDisplayString();
+		if (recordingShortcutSlot == ShortcutSlot.Primary) {
+			target.PrimaryKey = formatted;
+		} else {
+			target.SecondaryKey = formatted;
+		}
+		CancelActiveShortcutRecording();
+		RecomputeShortcutConflictsAndStats();
+		RebuildVisibleShortcutGroups();
+	}
+
+	public void ClearShortcutSlot(ShortcutEntryViewModel entry, ShortcutSlot slot) {
+		CancelActiveShortcutRecording();
+		if (slot == ShortcutSlot.Primary) {
+			entry.PrimaryKey = string.Empty;
+		} else {
+			entry.SecondaryKey = string.Empty;
+		}
+		RecomputeShortcutConflictsAndStats();
+		RebuildVisibleShortcutGroups();
+	}
+
+	public void ResetShortcutToDefault(ShortcutEntryViewModel entry) {
+		CancelActiveShortcutRecording();
+		entry.PrimaryKey = entry.DefaultPrimary;
+		entry.SecondaryKey = entry.DefaultSecondary;
+		RecomputeShortcutConflictsAndStats();
+		RebuildVisibleShortcutGroups();
+	}
+
+	public void ResetAllShortcutsToDefault() {
+		CancelActiveShortcutRecording();
+		foreach (ShortcutEntryViewModel entry in allShortcutEntries) {
+			entry.PrimaryKey = entry.DefaultPrimary;
+			entry.SecondaryKey = entry.DefaultSecondary;
+		}
+		RecomputeShortcutConflictsAndStats();
+		RebuildVisibleShortcutGroups();
+	}
+
+	public void ResolveConflictsForEntry(ShortcutEntryViewModel winner) {
+		CancelActiveShortcutRecording();
+		string winP = winner.PrimaryKey;
+		string winS = winner.SecondaryKey;
+
+		foreach (ShortcutEntryViewModel other in allShortcutEntries) {
+			if (ReferenceEquals(other, winner)) {
+				continue;
+			}
+			if (!string.IsNullOrEmpty(winP)) {
+				if (string.Equals(other.PrimaryKey, winP, StringComparison.OrdinalIgnoreCase)) {
+					other.PrimaryKey = string.Empty;
+				}
+				if (string.Equals(other.SecondaryKey, winP, StringComparison.OrdinalIgnoreCase)) {
+					other.SecondaryKey = string.Empty;
+				}
+			}
+			if (!string.IsNullOrEmpty(winS)) {
+				if (string.Equals(other.PrimaryKey, winS, StringComparison.OrdinalIgnoreCase)) {
+					other.PrimaryKey = string.Empty;
+				}
+				if (string.Equals(other.SecondaryKey, winS, StringComparison.OrdinalIgnoreCase)) {
+					other.SecondaryKey = string.Empty;
+				}
+			}
+		}
+
+		RecomputeShortcutConflictsAndStats();
+		RebuildVisibleShortcutGroups();
+	}
+
+	private Dictionary<string, ShortcutBindingModel> CollectEffectiveShortcuts() {
+		Dictionary<string, ShortcutBindingModel> map = new(allShortcutEntries.Count, StringComparer.Ordinal);
+		foreach (ShortcutEntryViewModel item in allShortcutEntries) {
+			map[item.ActionId] = item.ToBindingModel();
+		}
+		return map;
+	}
+
+	private void RecomputeShortcutConflictsAndStats() {
+		Dictionary<string, ShortcutBindingModel> effective = CollectEffectiveShortcuts();
+		Dictionary<string, ShortcutConflictInfo> conflicts = KeyboardShortcutService.FindConflicts(effective);
+
+		int conflictActions = 0;
+		int modifiedActions = 0;
+		int unboundActions = 0;
+
+		foreach (ShortcutEntryViewModel item in allShortcutEntries) {
+			if (item.IsModified) {
+				modifiedActions++;
+			}
+			if (item.IsUnbound) {
+				unboundActions++;
+			}
+
+			bool pConflict = !string.IsNullOrEmpty(item.PrimaryKey) && conflicts.ContainsKey(item.PrimaryKey);
+			bool sConflict = !string.IsNullOrEmpty(item.SecondaryKey) && conflicts.ContainsKey(item.SecondaryKey);
+			item.HasPrimaryConflict = pConflict;
+			item.HasSecondaryConflict = sConflict;
+			item.HasConflict = pConflict || sConflict;
+
+			if (item.HasConflict) {
+				conflictActions++;
+				List<string> peerLabels = [];
+				if (pConflict && conflicts.TryGetValue(item.PrimaryKey, out ShortcutConflictInfo? infoP)) {
+					AppendPeerTitles(peerLabels, infoP, item.ActionId, item.PrimaryKey);
+				}
+				if (sConflict
+					&& !string.Equals(item.SecondaryKey, item.PrimaryKey, StringComparison.OrdinalIgnoreCase)
+					&& conflicts.TryGetValue(item.SecondaryKey, out ShortcutConflictInfo? infoS)) {
+					AppendPeerTitles(peerLabels, infoS, item.ActionId, item.SecondaryKey);
+				}
+				item.ConflictMessage = peerLabels.Count > 0
+					? "冲突：" + string.Join("；", peerLabels)
+					: "存在键位冲突";
+			} else {
+				item.ConflictMessage = string.Empty;
+			}
+		}
+
+		ShortcutConflictCount = conflicts.Count;
+		ShortcutSummaryStatusText = $"共 {allShortcutEntries.Count} 项 · 已修改 {modifiedActions} · 未绑定 {unboundActions}"
+			+ (conflictActions > 0 ? $" · 冲突 {conflictActions}" : string.Empty);
+	}
+
+	private static void AppendPeerTitles(List<string> target, ShortcutConflictInfo info, string selfId, string chordText) {
+		List<string> names = [];
+		for (int i = 0; i < info.ConflictingActionIds.Count; i++) {
+			if (!string.Equals(info.ConflictingActionIds[i], selfId, StringComparison.Ordinal)) {
+				names.Add($"「{info.ConflictingActionTitles[i]}」");
+			}
+		}
+		if (names.Count > 0) {
+			target.Add($"{chordText} 与 {string.Join("、", names)}");
+		}
+	}
+
+	private void RebuildVisibleShortcutGroups() {
+		string query = ShortcutSearchText.Trim();
+		ShortcutFilterMode mode = SelectedShortcutFilterMode;
+
+		Dictionary<string, List<ShortcutEntryViewModel>> grouped = [];
+		List<string> order = [];
+
+		foreach (ShortcutEntryViewModel item in allShortcutEntries) {
+			bool modeOk = mode switch {
+				ShortcutFilterMode.Modified => item.IsModified,
+				ShortcutFilterMode.Conflicts => item.HasConflict,
+				ShortcutFilterMode.Unbound => item.IsUnbound,
+				_ => true,
+			};
+			if (!modeOk || !item.MatchesSearch(query)) {
+				continue;
+			}
+			if (!grouped.TryGetValue(item.Category, out List<ShortcutEntryViewModel>? list)) {
+				list = [];
+				grouped[item.Category] = list;
+				order.Add(item.Category);
+			}
+			list.Add(item);
+		}
+
+		ShortcutGroups.Clear();
+		foreach (string cat in order) {
+			ShortcutGroups.Add(new ShortcutGroupViewModel(cat, grouped[cat]));
+		}
+	}
 
 	private readonly List<(string GroupKey, string GroupTitle, IconNameEnum GroupIcon, SettingsNavNode Leaf)> allNavLeaves;
 	private readonly HashSet<string> collapsedGroupKeys = new(StringComparer.Ordinal);
@@ -738,8 +1183,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> SizeUnitOptions => BuiltInSizeUnitOptions;
 
 	public IReadOnlyList<SettingChoiceItem<SizeGraphicStyle>> SizeGraphicOptions => BuiltInSizeGraphicOptions;
-
-	public IReadOnlyList<ShortcutGroupViewModel> ShortcutGroups => BuiltInShortcutGroups;
 
 	public ObservableCollection<SettingsNavNode> VisibleNavigationNodes { get; } = [];
 
@@ -1683,10 +2126,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.KeyboardShortcuts,
 				GroupKey = "General",
-				Title = "快捷键速查",
+				Title = "快捷键配置",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Keyboard_Regular,
-				SearchKeywords = "快捷键 热键 键位 键盘 恢复关闭标签 速查 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
+				SearchKeywords = "快捷键 热键 键位 键盘 双键位 第一 第二 冲突 录制 重置 恢复关闭标签 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
 			}),
 			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ThemeAndFont,
@@ -1738,6 +2181,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowRecycleBinInTree = true;
 		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
 		InitializeSpacingFieldGroups();
+		InitializeShortcutEntries(AppSettingsService.Instance.Model.CustomShortcuts);
 		foreach (SystemTreeEntryConfigModel defEntry in SystemTreeEntryConfigModel.CreateDefaultEntries()) {
 			SystemTreeEntries.Add(new SystemTreeEntryItemViewModel(defEntry));
 		}
@@ -1801,6 +2245,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFolderTree = Parameter.ApplyColorFilterToFolderTree;
 		ShowTreeActivePathLine = Parameter.ShowTreeActivePathLine;
 		SelectedPreviewPaneDockPosition = Parameter.PreviewPaneDockPosition;
+		InitializeShortcutEntries(Parameter.CustomShortcuts ?? AppSettingsService.Instance.Model.CustomShortcuts);
 		TreeActivePathLineColorHex = string.IsNullOrWhiteSpace(Parameter.TreeActivePathLineColorHex)
 			? "#D946EF"
 			: Parameter.TreeActivePathLineColorHex;
@@ -2191,7 +2636,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ShowQuickAccessInTree: ShowQuickAccessInTree,
 			ShowRecycleBinInTree: ShowRecycleBinInTree,
 			ThisPcSystemFolders: exportedSysTree,
-			PreviewPaneDockPosition: SelectedPreviewPaneDockPosition
+			PreviewPaneDockPosition: SelectedPreviewPaneDockPosition,
+			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(CollectEffectiveShortcuts())
 		);
 	}
 

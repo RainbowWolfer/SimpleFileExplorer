@@ -1300,7 +1300,7 @@
 								Height="28"
 								HorizontalAlignment="Center"
 								ArcThickness="3"
-								Foreground="{DynamicResource Brush.Accent.Primary}"
+								Foreground="{DynamicResource Brush.Accent}"
 								IsIndeterminate="{Binding IsEmptyOverlayLoading}"
 								Visibility="{Binding EmptyOverlaySpinnerVisibility}"/>
 							<icons:IconView

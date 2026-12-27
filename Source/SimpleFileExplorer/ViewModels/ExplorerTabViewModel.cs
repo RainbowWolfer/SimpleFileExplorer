@@ -27,6 +27,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private long hashCalcVersion;
 	private ExplorerLocation currentLocation;
 	private string title = string.Empty;
+	private string? customTitle;
 	private string addressText = string.Empty;
 	private IconNameEnum tabIcon = IconNameEnum.Desktop_Regular;
 	private bool isActive;
@@ -48,6 +49,19 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		get => title;
 		private set => SetProperty(ref title, value, nameof(Title));
 	}
+
+	public string? CustomTitle {
+		get => customTitle;
+		set {
+			string? normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+			if (SetProperty(ref customTitle, normalized, nameof(CustomTitle))) {
+				RaisePropertyChanged(nameof(HasCustomTitle));
+				RefreshTabTitle();
+			}
+		}
+	}
+
+	public bool HasCustomTitle => !string.IsNullOrEmpty(customTitle);
 
 	public string AddressText {
 		get => addressText;
@@ -196,7 +210,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	}
 
 	public void RefreshTabTitle() {
-		string baseTitle = CurrentLocation.GetSmartTabTitle();
+		string baseTitle = HasCustomTitle ? customTitle! : CurrentLocation.GetSmartTabTitle();
 		Title = IsBranchViewActive ? $"展开: {baseTitle}" : baseTitle;
 	}
 

@@ -76,6 +76,7 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 
 		m.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(m.ThisPcSystemFolders);
 		m.CustomThumbnailCacheDirectory ??= string.Empty;
+		m.CustomShortcuts ??= [];
 	}
 
 	public void SaveAndNotify() {
@@ -196,6 +197,11 @@ public class AppSettingsModel {
 	public DefaultFolderViewModel DefaultThisPcView { get; set; } = DefaultFolderViewModel.CreateThisPcDefault();
 
 	public List<FolderViewRuleModel> FolderViewRules { get; set; } = [];
+
+	// ==================== 自定义双槽位全局快捷键覆盖表 ====================
+
+	/// <summary>仅存储与默认不同的覆盖项；<c>""</c> 表示显式清空默认键位。</summary>
+	public Dictionary<string, ShortcutBindingModel> CustomShortcuts { get; set; } = [];
 
 	// ==================== 配置中心窗口记忆状态 ====================
 

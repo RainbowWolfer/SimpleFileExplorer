@@ -25,6 +25,8 @@ public sealed class TabSessionItemModel {
 	public int ThumbnailCardSize { get; set; } = 144;
 
 	public int ListFontSize { get; set; } = 14;
+
+	public string? CustomTitle { get; set; }
 }
 
 public sealed class ExplorerSessionModel {

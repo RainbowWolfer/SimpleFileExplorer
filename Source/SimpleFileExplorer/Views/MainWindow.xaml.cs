@@ -1,6 +1,7 @@
 ﻿using RW.Common.WPF.Helpers;
 using RW.Icons;
 using SimpleFileExplorer.Controls;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
@@ -417,103 +418,13 @@ public partial class MainWindow : WindowBase {
 
 	private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e) {
 		ModifierKeys mods = Keyboard.Modifiers;
-		bool ctrl = (mods & ModifierKeys.Control) != 0;
-		bool shift = (mods & ModifierKeys.Shift) != 0;
-		bool alt = (mods & ModifierKeys.Alt) != 0;
-
 		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
 
-		// 切入地址栏明文编辑（任何位置均生效）
-		if ((ctrl && !shift && !alt && actualKey == Key.L)
-			|| (!ctrl && !shift && alt && actualKey == Key.D)
-			|| (mods == ModifierKeys.None && actualKey == Key.F4)) {
-			AddressBar.EnterEditMode();
-			e.Handled = true;
-			return;
-		}
+		// 若当前键盘焦点在 TextBox 等输入控件中（使用 ViewHelper.FindVisualParent 兼容 ContentElement），仅允许 Global 作用域热键
+		bool isTextInputFocused = Keyboard.FocusedElement is DependencyObject focusedObj
+			&& ViewHelper.FindVisualParent<TextBoxBase>(focusedObj) is not null;
 
-		// Alt+P 随时开关右侧内联预览面板（与 Windows 资源管理器热键一致）
-		if (!ctrl && !shift && alt && actualKey == Key.P) {
-			viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen;
-			e.Handled = true;
-			return;
-		}
-
-		if (ctrl && !shift && !alt) {
-			switch (actualKey) {
-				case Key.F:
-					FilterSearchBox.ActivateBox(recursiveSearchMode: true);
-					e.Handled = true;
-					return;
-				case Key.OemComma:
-					viewModel.ShowSettingsCommand.Execute(null);
-					e.Handled = true;
-					return;
-				case Key.T:
-					viewModel.NewTabCommand.Execute(null);
-					e.Handled = true;
-					return;
-				case Key.W:
-					viewModel.CloseActiveTabCommand.Execute(null);
-					e.Handled = true;
-					return;
-				case Key.N:
-					viewModel.NewWindowCommand.Execute(null);
-					e.Handled = true;
-					return;
-				case Key.R:
-					viewModel.RefreshCommand.Execute(null);
-					e.Handled = true;
-					return;
-				case Key.Tab:
-					viewModel.SwitchRelativeTab(1);
-					e.Handled = true;
-					return;
-				case >= Key.D1 and <= Key.D9:
-					viewModel.ActivateTabByNumberShortcut((actualKey - Key.D1) + 1);
-					e.Handled = true;
-					return;
-			}
-		}
-
-		if (ctrl && shift && !alt && actualKey == Key.F) {
-			FilterSearchBox.ActivateBox(recursiveSearchMode: false);
-			e.Handled = true;
-			return;
-		}
-
-		if (ctrl && shift && !alt && actualKey == Key.T) {
-			_ = viewModel.RestoreLastClosedTab();
-			e.Handled = true;
-			return;
-		}
-
-		if (ctrl && shift && !alt && actualKey == Key.Tab) {
-			viewModel.SwitchRelativeTab(-1);
-			e.Handled = true;
-			return;
-		}
-
-		if (mods == ModifierKeys.None && actualKey == Key.F5) {
-			viewModel.RefreshCommand.Execute(null);
-			e.Handled = true;
-			return;
-		}
-
-		if (!ctrl && shift && !alt && actualKey == Key.F5) {
-			_ = viewModel.CalculateAllFolderSizesInActiveTabAsync();
-			e.Handled = true;
-			return;
-		}
-
-		// 若当前键盘焦点在 TextBox 等输入控件中（使用 ViewHelper.FindVisualParent 兼容 ContentElement），不拦截文本编辑快捷键
-		if (Keyboard.FocusedElement is DependencyObject focusedObj
-			&& ViewHelper.FindVisualParent<TextBoxBase>(focusedObj) is not null) {
-			return;
-		}
-
-		// ==================== M4/M6 文件操作与过滤退出快捷键（仅在非文本输入框焦点时生效） ====================
-		if (mods == ModifierKeys.None && actualKey == Key.Escape) {
+		if (!isTextInputFocused && mods == ModifierKeys.None && actualKey == Key.Escape) {
 			if (viewModel.StopActiveBranchScan() || viewModel.StopActiveFolderSizeCalculation() || viewModel.StopActiveHashCalculation()) {
 				e.Handled = true;
 				return;
@@ -526,134 +437,373 @@ public partial class MainWindow : WindowBase {
 					viewModel.ClearFilterOrExitSearch();
 				}
 			}
-		}
-
-		if (mods == ModifierKeys.None && actualKey == Key.F2) {
-			viewModel.RequestRenameSelectedEntry();
-			e.Handled = true;
 			return;
 		}
 
-		if (mods == ModifierKeys.None && actualKey == Key.F3) {
-			viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen;
-			e.Handled = true;
+		if (KeyboardShortcutService.Instance.TryResolveAction(mods, actualKey, isTextInputFocused, out string actionId)) {
+			if (ExecuteShortcutAction(actionId)) {
+				e.Handled = true;
+			}
 			return;
 		}
 
-		if (!ctrl && !alt && actualKey == Key.Delete) {
-			_ = viewModel.DeleteSelectionAsync(permanent: shift);
+		// 保留 F4 作为地址栏直达兜底（仅在用户未将其另作他用时生效）
+		if (mods == ModifierKeys.None && actualKey == Key.F4) {
+			AddressBar.EnterEditMode();
 			e.Handled = true;
-			return;
 		}
+	}
 
-		if (ctrl && shift && !alt) {
-			switch (actualKey) {
-				case Key.N:
-					_ = viewModel.CreateNewFolderInCurrentTabAsync();
-					e.Handled = true;
-					return;
-				case Key.C:
-					viewModel.CopySelectedPathsAsText();
-					e.Handled = true;
-					return;
-				case Key.B:
-					viewModel.IsDevCleanModeEnabled = !viewModel.IsDevCleanModeEnabled;
-					e.Handled = true;
-					return;
-				case Key.S:
-					viewModel.PromptSaveCurrentWorkspace();
-					e.Handled = true;
-					return;
-				case Key.D1:
-					viewModel.SetViewMode(ExplorerViewMode.Details);
-					e.Handled = true;
-					return;
-				case Key.D2:
-					viewModel.SetViewMode(ExplorerViewMode.Thumbnails);
-					e.Handled = true;
-					return;
-				case Key.H:
-					_ = viewModel.CalculateAllFileHashesInActiveTabAsync();
-					e.Handled = true;
-					return;
-				case Key.D:
-					viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown);
-					e.Handled = true;
-					return;
-				case Key.V:
-					viewModel.SaveCurrentViewAsFolderRule();
-					e.Handled = true;
-					return;
-			}
-		}
+	private bool ExecuteShortcutAction(string actionId) {
+		switch (actionId) {
+			// 1. 导航与地址栏
+			case ShortcutActionIds.NavBack:
+				if (viewModel.CanGoBack) {
+					viewModel.GoBack();
+				}
+				return true;
+			case ShortcutActionIds.NavForward:
+				if (viewModel.CanGoForward) {
+					viewModel.GoForward();
+				}
+				return true;
+			case ShortcutActionIds.NavUp:
+				if (viewModel.CanGoUp) {
+					viewModel.GoUp();
+				}
+				return true;
+			case ShortcutActionIds.NavFocusAddress:
+				AddressBar.EnterEditMode();
+				return true;
+			case ShortcutActionIds.NavRefresh:
+				viewModel.RefreshCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.NavGoThisPc:
+				_ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true);
+				return true;
+			case ShortcutActionIds.NavGoQuickAccess:
+				_ = viewModel.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: true);
+				return true;
+			case ShortcutActionIds.NavGoRecycleBin:
+				_ = viewModel.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true);
+				return true;
+			case ShortcutActionIds.NavGoDesktop:
+				viewModel.NavigateToSystemFolderKind(SystemTreeFolderKind.Desktop);
+				return true;
+			case ShortcutActionIds.NavGoDownloads:
+				viewModel.NavigateToSystemFolderKind(SystemTreeFolderKind.Downloads);
+				return true;
+			case ShortcutActionIds.NavGoDocuments:
+				viewModel.NavigateToSystemFolderKind(SystemTreeFolderKind.Documents);
+				return true;
+			case ShortcutActionIds.NavGoDriveRoot:
+				viewModel.GoToCurrentDriveRoot();
+				return true;
 
-		if (ctrl && !shift && !alt) {
-			switch (actualKey) {
-				case Key.C:
-					viewModel.CopySelectionToClipboard();
-					e.Handled = true;
-					return;
-				case Key.X:
-					viewModel.CutSelectionToClipboard();
-					e.Handled = true;
-					return;
-				case Key.V:
-					_ = viewModel.PasteOrSmartJumpFromClipboardAsync();
-					e.Handled = true;
-					return;
-				case Key.Z:
-					_ = viewModel.UndoLastFileOperationAsync();
-					e.Handled = true;
-					return;
-				case Key.Y:
-					_ = viewModel.RedoLastFileOperationAsync();
-					e.Handled = true;
-					return;
-				case Key.M:
-					_ = viewModel.ShowBatchRenameForSelectionAsync();
-					e.Handled = true;
-					return;
-				case Key.B:
-					if (viewModel.ToggleBranchViewCommand.CanExecute(null)) {
-						viewModel.ToggleBranchViewCommand.Execute(null);
-					}
-					e.Handled = true;
-					return;
-			}
-		}
+			// 2. 多标签、工作区与多窗口
+			case ShortcutActionIds.TabNew:
+				viewModel.NewTabCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.TabClose:
+				viewModel.CloseActiveTabCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.TabRestoreClosed:
+				_ = viewModel.RestoreLastClosedTab();
+				return true;
+			case ShortcutActionIds.TabDuplicate:
+				viewModel.DuplicateTab(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.TabToggleLock:
+				viewModel.ToggleTabLock(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.TabRenameAlias:
+				viewModel.PromptRenameTabAlias(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.TabNext:
+				viewModel.SwitchRelativeTab(1);
+				return true;
+			case ShortcutActionIds.TabPrevious:
+				viewModel.SwitchRelativeTab(-1);
+				return true;
+			case ShortcutActionIds.TabSwitchLastActive:
+				viewModel.ActivateLastActiveTab();
+				return true;
+			case ShortcutActionIds.TabFirst:
+				viewModel.ActivateFirstTab();
+				return true;
+			case ShortcutActionIds.TabLast:
+				viewModel.ActivateLastTab();
+				return true;
+			case ShortcutActionIds.TabMoveLeft:
+				viewModel.MoveTabByDelta(viewModel.ActiveTab, -1);
+				return true;
+			case ShortcutActionIds.TabMoveRight:
+				viewModel.MoveTabByDelta(viewModel.ActiveTab, 1);
+				return true;
+			case ShortcutActionIds.TabCloseOthers:
+				viewModel.CloseOtherTabs(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.TabCloseLeft:
+				viewModel.CloseTabsToLeft(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.TabCloseRight:
+				viewModel.CloseTabsToRight(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.TabCloseAllUnlocked:
+				viewModel.CloseAllUnlockedTabs();
+				return true;
+			case ShortcutActionIds.TabCloseDuplicates:
+				_ = viewModel.CloseDuplicatePathTabs();
+				return true;
+			case ShortcutActionIds.TabMoveToNewWindow:
+				viewModel.MoveTabToNewWindow(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.TabSaveWorkspace:
+				viewModel.PromptSaveCurrentWorkspace();
+				return true;
+			case ShortcutActionIds.WindowNew:
+				viewModel.NewWindowCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.TabActivate1:
+				viewModel.ActivateTabByNumberShortcut(1);
+				return true;
+			case ShortcutActionIds.TabActivate2:
+				viewModel.ActivateTabByNumberShortcut(2);
+				return true;
+			case ShortcutActionIds.TabActivate3:
+				viewModel.ActivateTabByNumberShortcut(3);
+				return true;
+			case ShortcutActionIds.TabActivate4:
+				viewModel.ActivateTabByNumberShortcut(4);
+				return true;
+			case ShortcutActionIds.TabActivate5:
+				viewModel.ActivateTabByNumberShortcut(5);
+				return true;
+			case ShortcutActionIds.TabActivate6:
+				viewModel.ActivateTabByNumberShortcut(6);
+				return true;
+			case ShortcutActionIds.TabActivate7:
+				viewModel.ActivateTabByNumberShortcut(7);
+				return true;
+			case ShortcutActionIds.TabActivate8:
+				viewModel.ActivateTabByNumberShortcut(8);
+				return true;
+			case ShortcutActionIds.TabActivate9:
+				viewModel.ActivateTabByNumberShortcut(9);
+				return true;
 
-		if (!ctrl && !shift && alt) {
-			switch (actualKey) {
-				case Key.D4:
-				case Key.NumPad4:
-					if (viewModel.ToggleBranchViewCommand.CanExecute(null)) {
-						viewModel.ToggleBranchViewCommand.Execute(null);
-					}
-					e.Handled = true;
-					return;
-				case Key.Enter:
-					viewModel.ShowPropertiesForSelectedOrCurrent();
-					e.Handled = true;
-					return;
-				case Key.Left:
-					if (viewModel.CanGoBack) {
-						viewModel.GoBack();
-					}
-					e.Handled = true;
-					return;
-				case Key.Right:
-					if (viewModel.CanGoForward) {
-						viewModel.GoForward();
-					}
-					e.Handled = true;
-					return;
-				case Key.Up:
-					if (viewModel.CanGoUp) {
-						viewModel.GoUp();
-					}
-					e.Handled = true;
-					return;
-			}
+			// 3. 文件与文件夹操作
+			case ShortcutActionIds.FileRename:
+				viewModel.RequestRenameSelectedEntry();
+				return true;
+			case ShortcutActionIds.FileBatchRename:
+				_ = viewModel.ShowBatchRenameForSelectionAsync();
+				return true;
+			case ShortcutActionIds.FileNewFolder:
+				_ = viewModel.CreateNewFolderInCurrentTabAsync();
+				return true;
+			case ShortcutActionIds.FileNewTextFile:
+				_ = viewModel.CreateNewFileInCurrentTabAsync("新建文本文档.txt");
+				return true;
+			case ShortcutActionIds.FileDelete:
+				_ = viewModel.DeleteSelectionAsync(permanent: false);
+				return true;
+			case ShortcutActionIds.FileDeletePermanent:
+				_ = viewModel.DeleteSelectionAsync(permanent: true);
+				return true;
+			case ShortcutActionIds.FileCopy:
+				viewModel.CopySelectionToClipboard();
+				return true;
+			case ShortcutActionIds.FileCut:
+				viewModel.CutSelectionToClipboard();
+				return true;
+			case ShortcutActionIds.FilePaste:
+				_ = viewModel.PasteOrSmartJumpFromClipboardAsync();
+				return true;
+			case ShortcutActionIds.FileUndo:
+				_ = viewModel.UndoLastFileOperationAsync();
+				return true;
+			case ShortcutActionIds.FileRedo:
+				_ = viewModel.RedoLastFileOperationAsync();
+				return true;
+			case ShortcutActionIds.FileSelectAll:
+				viewModel.ActiveSelectionModel.SelectAll();
+				return true;
+			case ShortcutActionIds.FileInvertSelection:
+				viewModel.InvertSelectionInActiveTab();
+				return true;
+			case ShortcutActionIds.FileProperties:
+				viewModel.ShowPropertiesForSelectedOrCurrent();
+				return true;
+			case ShortcutActionIds.FileOpenWith:
+				viewModel.ShowOpenWithForSelected();
+				return true;
+			case ShortcutActionIds.FileRevealInExplorer:
+				viewModel.RevealSelectedOrCurrentInSystemExplorer();
+				return true;
+			case ShortcutActionIds.FileOpenInNewTab:
+				viewModel.OpenSelectedFolderInNewTab();
+				return true;
+
+			// 4. 路径与剪贴板扩展
+			case ShortcutActionIds.PathCopySelected:
+				viewModel.CopySelectedPathsAsText();
+				return true;
+			case ShortcutActionIds.PathCopyCurrentDir:
+				viewModel.CopyCurrentDirectoryPathToClipboard();
+				return true;
+			case ShortcutActionIds.PathCopyForwardSlash:
+				viewModel.CopyFormattedPathsToClipboard(PathCopyFormat.ForwardSlashFullPath);
+				return true;
+			case ShortcutActionIds.PathCopyNameOnly:
+				viewModel.CopyFormattedPathsToClipboard(PathCopyFormat.NameOnly);
+				return true;
+			case ShortcutActionIds.PathCopyStemOnly:
+				viewModel.CopyFormattedPathsToClipboard(PathCopyFormat.StemWithoutExtension);
+				return true;
+			case ShortcutActionIds.PathCopyParentDir:
+				viewModel.CopyFormattedPathsToClipboard(PathCopyFormat.ParentDirectory);
+				return true;
+
+			// 5. 视图、排序、分组与展开视图
+			case ShortcutActionIds.ViewDetails:
+				viewModel.SetViewMode(ExplorerViewMode.Details);
+				return true;
+			case ShortcutActionIds.ViewThumbnails:
+				viewModel.SetViewMode(ExplorerViewMode.Thumbnails);
+				return true;
+			case ShortcutActionIds.ViewCycleMode:
+				viewModel.ToggleViewModeCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.ViewBranchToggle:
+				if (viewModel.ToggleBranchViewCommand.CanExecute(null)) {
+					viewModel.ToggleBranchViewCommand.Execute(null);
+				}
+				return true;
+			case ShortcutActionIds.ViewBranchToggleFolders:
+				if (viewModel.ToggleBranchIncludeFoldersCommand.CanExecute(null)) {
+					viewModel.ToggleBranchIncludeFoldersCommand.Execute(null);
+				}
+				return true;
+			case ShortcutActionIds.ViewBranchCycleDepth:
+				if (viewModel.CycleBranchMaxDepthCommand.CanExecute(null)) {
+					viewModel.CycleBranchMaxDepthCommand.Execute(null);
+				}
+				return true;
+			case ShortcutActionIds.ViewBranchToggleArchives:
+				if (viewModel.ToggleBranchIncludeArchivesCommand.CanExecute(null)) {
+					viewModel.ToggleBranchIncludeArchivesCommand.Execute(null);
+				}
+				return true;
+			case ShortcutActionIds.ViewSortName:
+				viewModel.ToggleSortByColumnFromShortcut(FileSortColumn.Name);
+				return true;
+			case ShortcutActionIds.ViewSortModified:
+				viewModel.ToggleSortByColumnFromShortcut(FileSortColumn.ModifiedTime);
+				return true;
+			case ShortcutActionIds.ViewSortSize:
+				viewModel.ToggleSortByColumnFromShortcut(FileSortColumn.Size);
+				return true;
+			case ShortcutActionIds.ViewSortType:
+				viewModel.ToggleSortByColumnFromShortcut(FileSortColumn.Type);
+				return true;
+			case ShortcutActionIds.ViewGroupNone:
+				viewModel.SetGrouping(FileGroupBy.None);
+				return true;
+			case ShortcutActionIds.ViewGroupModified:
+				viewModel.SetGrouping(FileGroupBy.ModifiedTime);
+				return true;
+			case ShortcutActionIds.ViewGroupType:
+				viewModel.SetGrouping(FileGroupBy.Type);
+				return true;
+			case ShortcutActionIds.ViewGroupSize:
+				viewModel.SetGrouping(FileGroupBy.Size);
+				return true;
+			case ShortcutActionIds.ViewGroupParentDir:
+				viewModel.SetGrouping(FileGroupBy.ParentDirectory);
+				return true;
+			case ShortcutActionIds.ViewGroupsCollapseAll:
+				viewModel.SetAllGroupsCollapsed(collapseAll: true);
+				return true;
+			case ShortcutActionIds.ViewGroupsExpandAll:
+				viewModel.SetAllGroupsCollapsed(collapseAll: false);
+				return true;
+			case ShortcutActionIds.ViewZoomIn:
+				viewModel.ZoomActiveView(1);
+				return true;
+			case ShortcutActionIds.ViewZoomOut:
+				viewModel.ZoomActiveView(-1);
+				return true;
+			case ShortcutActionIds.ViewThumbSmall:
+				viewModel.SetThumbnailSizePreset(96);
+				return true;
+			case ShortcutActionIds.ViewThumbMedium:
+				viewModel.SetThumbnailSizePreset(144);
+				return true;
+			case ShortcutActionIds.ViewThumbLarge:
+				viewModel.SetThumbnailSizePreset(200);
+				return true;
+			case ShortcutActionIds.ViewThumbXLarge:
+				viewModel.SetThumbnailSizePreset(280);
+				return true;
+			case ShortcutActionIds.ViewThumbCycleStretch:
+				viewModel.CycleThumbnailStretchMode();
+				return true;
+			case ShortcutActionIds.ViewSaveFolderRule:
+				viewModel.SaveCurrentViewAsFolderRule();
+				return true;
+			case ShortcutActionIds.ViewRevertFolderRule:
+				viewModel.RevertCurrentFolderViewToProfile();
+				return true;
+
+			// 6. 预览、筛选与搜索
+			case ShortcutActionIds.PreviewToggle:
+				viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen;
+				return true;
+			case ShortcutActionIds.PreviewToggleDock:
+				viewModel.TogglePreviewPaneDockPosition();
+				return true;
+			case ShortcutActionIds.SearchLiveFilter:
+				FilterSearchBox.ActivateBox(recursiveSearchMode: false);
+				return true;
+			case ShortcutActionIds.SearchRecursive:
+				FilterSearchBox.ActivateBox(recursiveSearchMode: true);
+				return true;
+			case ShortcutActionIds.SearchClear:
+				viewModel.ClearFilterOrExitSearch();
+				return true;
+
+			// 7. 工具、外观与诊断
+			case ShortcutActionIds.ToolsCalcFolderSizes:
+				_ = viewModel.CalculateAllFolderSizesInActiveTabAsync();
+				return true;
+			case ShortcutActionIds.ToolsCalcHashes:
+				_ = viewModel.CalculateAllFileHashesInActiveTabAsync();
+				return true;
+			case ShortcutActionIds.ToolsStorageAnalysis:
+				viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown);
+				return true;
+			case ShortcutActionIds.ToolsToggleDevClean:
+				viewModel.IsDevCleanModeEnabled = !viewModel.IsDevCleanModeEnabled;
+				return true;
+			case ShortcutActionIds.ToolsToggleHidden:
+				viewModel.ToggleHiddenItemsCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.ToolsOpenTerminal:
+				viewModel.OpenTabDirectoryInTerminal(viewModel.ActiveTab);
+				return true;
+			case ShortcutActionIds.ToolsToggleQuickAccessPin:
+				viewModel.ToggleCurrentDirectoryQuickAccessPin();
+				return true;
+			case ShortcutActionIds.ToolsCycleTheme:
+				viewModel.CycleThemeCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.ToolsOpenSettings:
+				viewModel.ShowSettingsCommand.Execute(null);
+				return true;
+
+			default:
+				return false;
 		}
 	}
 
@@ -764,32 +914,84 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
+		KeyboardShortcutService ks = KeyboardShortcutService.Instance;
+		string? GestureOrNull(string id) {
+			string text = ks.GetPrimaryDisplayText(id);
+			return string.IsNullOrEmpty(text) ? null : text;
+		}
+
 		ContextMenu menu = new() {
 			PlacementTarget = border,
 			Placement = PlacementMode.Bottom,
 		};
 
-		_ = menu.Items.Add(CreateMenuItem("新建标签页", "Ctrl+T", IconNameEnum.Add_Regular, () => viewModel.NewTabCommand.Execute(null)));
+		int idx = viewModel.Tabs.IndexOf(tab);
+		bool isLocalTab = tab.CurrentLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(tab.CurrentLocation.Path);
+		bool canBranchTab = isLocalTab || tab.CurrentLocation.IsArchiveLocation;
+		bool canOpenExternal = isLocalTab || (tab.CurrentLocation.IsArchiveLocation && !string.IsNullOrWhiteSpace(tab.CurrentLocation.Path));
+
+		_ = menu.Items.Add(CreateMenuItem("新建标签页", GestureOrNull(ShortcutActionIds.TabNew), IconNameEnum.Add_Regular, () => viewModel.NewTabCommand.Execute(null)));
 		MenuItem restoreClosedItem = CreateMenuItem(
 			viewModel.NextClosedTabTitle is { Length: > 0 } lastClosed
 				? $"恢复关闭的标签页 ({lastClosed})"
 				: "恢复关闭的标签页",
-			"Ctrl+Shift+T",
+			GestureOrNull(ShortcutActionIds.TabRestoreClosed),
 			IconNameEnum.ArrowCounterclockwise_Regular,
 			() => _ = viewModel.RestoreLastClosedTab()
 		);
 		restoreClosedItem.IsEnabled = viewModel.CanRestoreClosedTab;
 		_ = menu.Items.Add(restoreClosedItem);
-		_ = menu.Items.Add(CreateMenuItem("复制标签页", null, IconNameEnum.Copy_Regular, () => viewModel.DuplicateTab(tab)));
+		_ = menu.Items.Add(CreateMenuItem("复制标签页", GestureOrNull(ShortcutActionIds.TabDuplicate), IconNameEnum.Copy_Regular, () => viewModel.DuplicateTab(tab)));
+		_ = menu.Items.Add(CreateMenuItem("重命名标签页别名...", GestureOrNull(ShortcutActionIds.TabRenameAlias), IconNameEnum.Rename_Regular, () => viewModel.PromptRenameTabAlias(tab)));
+		if (tab.HasCustomTitle) {
+			_ = menu.Items.Add(CreateMenuItem("恢复默认标签名称", null, IconNameEnum.ArrowUndo_Regular, () => viewModel.ClearTabAlias(tab)));
+		}
 		_ = menu.Items.Add(CreateMenuItem(
 			tab.IsLocked ? "解锁标签页" : "锁定标签页（防误关）",
-			null,
+			GestureOrNull(ShortcutActionIds.TabToggleLock),
 			tab.IsLocked ? IconNameEnum.LockOpen_Regular : IconNameEnum.LockClosed_Regular,
 			() => viewModel.ToggleTabLock(tab)
 		));
-		_ = menu.Items.Add(CreateMenuItem("移至新窗口", null, IconNameEnum.WindowNew_Regular, () => viewModel.MoveTabToNewWindow(tab)));
+		MenuItem branchToggleItem = CreateMenuItem(
+			tab.IsBranchViewActive ? "退出展开视图" : "开启展开视图（Branch View）",
+			GestureOrNull(ShortcutActionIds.ViewBranchToggle),
+			IconNameEnum.Branch_Regular,
+			() => viewModel.ToggleBranchViewForTab(tab)
+		);
+		branchToggleItem.IsEnabled = canBranchTab;
+		_ = menu.Items.Add(branchToggleItem);
 
 		_ = menu.Items.Add(new Separator());
+		MenuItem moveLeftItem = CreateMenuItem("向左移动标签页", GestureOrNull(ShortcutActionIds.TabMoveLeft), IconNameEnum.ArrowLeft_Regular, () => viewModel.MoveTabByDelta(tab, -1));
+		moveLeftItem.IsEnabled = idx > 0;
+		_ = menu.Items.Add(moveLeftItem);
+
+		MenuItem moveRightItem = CreateMenuItem("向右移动标签页", GestureOrNull(ShortcutActionIds.TabMoveRight), IconNameEnum.ArrowRight_Regular, () => viewModel.MoveTabByDelta(tab, 1));
+		moveRightItem.IsEnabled = idx >= 0 && idx < viewModel.Tabs.Count - 1;
+		_ = menu.Items.Add(moveRightItem);
+
+		_ = menu.Items.Add(CreateMenuItem("移至新窗口", GestureOrNull(ShortcutActionIds.TabMoveToNewWindow), IconNameEnum.WindowNew_Regular, () => viewModel.MoveTabToNewWindow(tab)));
+		_ = menu.Items.Add(CreateMenuItem("以此目录新建独立窗口", null, IconNameEnum.Open_Regular, () => viewModel.OpenTabInNewWindowCopy(tab)));
+
+		_ = menu.Items.Add(new Separator());
+		MenuItem openTerminalItem = CreateMenuItem("在默认终端中打开", GestureOrNull(ShortcutActionIds.ToolsOpenTerminal), IconNameEnum.WindowConsole_Regular, () => viewModel.OpenTabDirectoryInTerminal(tab));
+		openTerminalItem.IsEnabled = canOpenExternal;
+		_ = menu.Items.Add(openTerminalItem);
+
+		MenuItem openExplorerItem = CreateMenuItem("在系统资源管理器中打开", GestureOrNull(ShortcutActionIds.FileRevealInExplorer), IconNameEnum.FolderOpen_Regular, () => viewModel.OpenTabDirectoryInSystemExplorer(tab));
+		openExplorerItem.IsEnabled = canOpenExternal;
+		_ = menu.Items.Add(openExplorerItem);
+
+		if (isLocalTab) {
+			bool pinned = QuickAccessService.Instance.IsPinned(tab.CurrentLocation.Path);
+			_ = menu.Items.Add(CreateMenuItem(
+				pinned ? "从快速访问取消固定" : "固定到快速访问",
+				GestureOrNull(ShortcutActionIds.ToolsToggleQuickAccessPin),
+				pinned ? IconNameEnum.PinOff_Regular : IconNameEnum.Pin_Regular,
+				() => viewModel.ToggleQuickAccessPin(tab.CurrentLocation.Path)
+			));
+		}
+
 		_ = menu.Items.Add(CreateMenuItem("复制完整路径", null, IconNameEnum.Copy_Regular, () => {
 			try {
 				Clipboard.SetDataObject(tab.AddressText, copy: true);
@@ -800,18 +1002,27 @@ public partial class MainWindow : WindowBase {
 		}));
 
 		_ = menu.Items.Add(new Separator());
-		MenuItem closeSelf = CreateMenuItem("关闭标签页", "Ctrl+W", IconNameEnum.Dismiss_Regular, () => viewModel.CloseTab(tab));
+		MenuItem closeSelf = CreateMenuItem("关闭标签页", GestureOrNull(ShortcutActionIds.TabClose), IconNameEnum.Dismiss_Regular, () => viewModel.CloseTab(tab));
 		closeSelf.IsEnabled = !tab.IsLocked;
 		_ = menu.Items.Add(closeSelf);
 
-		MenuItem closeOthers = CreateMenuItem("关闭其他标签页", null, null, () => viewModel.CloseOtherTabs(tab));
+		MenuItem closeOthers = CreateMenuItem("关闭其他标签页", GestureOrNull(ShortcutActionIds.TabCloseOthers), null, () => viewModel.CloseOtherTabs(tab));
 		closeOthers.IsEnabled = viewModel.Tabs.Count > 1;
 		_ = menu.Items.Add(closeOthers);
 
-		int idx = viewModel.Tabs.IndexOf(tab);
-		MenuItem closeRight = CreateMenuItem("关闭右侧标签页", null, null, () => viewModel.CloseTabsToRight(tab));
+		MenuItem closeLeft = CreateMenuItem("关闭左侧标签页", GestureOrNull(ShortcutActionIds.TabCloseLeft), null, () => viewModel.CloseTabsToLeft(tab));
+		closeLeft.IsEnabled = idx > 0;
+		_ = menu.Items.Add(closeLeft);
+
+		MenuItem closeRight = CreateMenuItem("关闭右侧标签页", GestureOrNull(ShortcutActionIds.TabCloseRight), null, () => viewModel.CloseTabsToRight(tab));
 		closeRight.IsEnabled = idx >= 0 && idx < viewModel.Tabs.Count - 1;
 		_ = menu.Items.Add(closeRight);
+
+		MenuItem closeDupes = CreateMenuItem("关闭重复路径标签页", GestureOrNull(ShortcutActionIds.TabCloseDuplicates), null, () => _ = viewModel.CloseDuplicatePathTabs());
+		closeDupes.IsEnabled = viewModel.Tabs.Count > 1;
+		_ = menu.Items.Add(closeDupes);
+
+		_ = menu.Items.Add(CreateMenuItem("关闭全部未锁定标签页", GestureOrNull(ShortcutActionIds.TabCloseAllUnlocked), IconNameEnum.DismissSquareMultiple_Regular, viewModel.CloseAllUnlockedTabs));
 
 		menu.IsOpen = true;
 		e.Handled = true;

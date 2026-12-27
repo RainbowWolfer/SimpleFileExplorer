@@ -194,6 +194,22 @@ public sealed class FileSelectionModel {
 		SelectionChanged?.Invoke();
 	}
 
+	public void InvertSelection() {
+		if (count == 0) {
+			return;
+		}
+		int newSelectedCount = 0;
+		for (int i = 0; i < count; i++) {
+			bool next = !flags[i];
+			flags[i] = next;
+			if (next) {
+				newSelectedCount++;
+			}
+		}
+		SelectedCount = newSelectedCount;
+		SelectionChanged?.Invoke();
+	}
+
 	public void ClearSelection(bool keepFocus = true) {
 		if (SelectedCount == 0 && (keepFocus || FocusedIndex == -1)) {
 			return;

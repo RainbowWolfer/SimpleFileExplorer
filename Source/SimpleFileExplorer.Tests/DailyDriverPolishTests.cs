@@ -16,6 +16,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using Xunit;
 
 namespace SimpleFileExplorer.Tests;
@@ -255,9 +256,99 @@ public sealed class DailyDriverPolishTests {
 	[Fact]
 	public void SettingsDialogViewModel_ExposesKeyboardShortcutGroupsAndSearchableShortcutCategory() {
 		SettingsDialogViewModel vm = new();
-		Assert.Equal(4, vm.ShortcutGroups.Count);
+		Assert.Equal(7, vm.ShortcutGroups.Count);
 		vm.SearchFilterText = "Ctrl+Shift+T";
 		Assert.Contains(vm.VisibleNavigationNodes, n => n.Key == SettingsCategoryKeys.KeyboardShortcuts);
+
+		vm.ShortcutSearchText = "展开视图";
+		Assert.NotEmpty(vm.ShortcutGroups);
+		Assert.Contains(vm.ShortcutGroups[0].Items, i => i.ActionId == ShortcutActionIds.ViewBranchToggle);
+	}
+
+	[Fact]
+	public void KeyboardShortcutService_ValidatesChordsResolvesDualSlotsAndDetectsConflicts() {
+		// 1. 解析与规范格式化
+		Assert.True(ShortcutChord.TryParse("ctrl+shift+f", out ShortcutChord c1));
+		Assert.Equal("Ctrl+Shift+F", c1.ToDisplayString());
+		Assert.True(ShortcutChord.TryParse("Alt+NumPad4", out ShortcutChord c2));
+		Assert.Equal("Alt+4", c2.ToDisplayString());
+
+		// 2. 无修饰纯字母/数字/标点单键必须被拒绝，功能键与修饰组合放行
+		Assert.False(ShortcutChord.ValidateForBinding(ModifierKeys.None, Key.V, out _, out string reason));
+		Assert.NotEmpty(reason);
+		Assert.False(ShortcutChord.ValidateForBinding(ModifierKeys.Shift, Key.A, out _, out _));
+		Assert.False(ShortcutChord.ValidateForBinding(ModifierKeys.None, Key.Escape, out _, out _));
+		Assert.True(ShortcutChord.ValidateForBinding(ModifierKeys.None, Key.F6, out ShortcutChord f6, out _));
+		Assert.Equal("F6", f6.ToDisplayString());
+		Assert.True(ShortcutChord.ValidateForBinding(ModifierKeys.None, Key.Space, out _, out _));
+
+		// 3. 双槽位默认 + 覆盖项往返 + 冲突检测
+		Dictionary<string, ShortcutBindingModel> merged = KeyboardShortcutService.BuildMergedBindings(null);
+		Assert.Equal("Ctrl+B", merged[ShortcutActionIds.ViewBranchToggle].Primary);
+		Assert.Equal("Alt+4", merged[ShortcutActionIds.ViewBranchToggle].Secondary);
+		Assert.Empty(KeyboardShortcutService.FindConflicts(merged));
+
+		// 制造冲突并验证 FindConflicts
+		merged[ShortcutActionIds.TabDuplicate].Primary = "Ctrl+B";
+		Dictionary<string, ShortcutConflictInfo> conflicts = KeyboardShortcutService.FindConflicts(merged);
+		Assert.True(conflicts.ContainsKey("Ctrl+B"));
+		Assert.Equal(2, conflicts["Ctrl+B"].ConflictingActionIds.Count);
+
+		// 验证 BuildOverridesDictionary 仅持久化差异项与显式清空 ""
+		merged[ShortcutActionIds.TabClose].Primary = "";
+		Dictionary<string, ShortcutBindingModel> overrides = KeyboardShortcutService.BuildOverridesDictionary(merged);
+		Assert.Equal("Ctrl+B", overrides[ShortcutActionIds.TabDuplicate].Primary);
+		Assert.Equal("", overrides[ShortcutActionIds.TabClose].Primary);
+		Assert.False(overrides.ContainsKey(ShortcutActionIds.FileRename));
+
+		// 4. 作用域隔离验证（Global 在输入框内生效，WorkspaceOnly 让路）
+		KeyboardShortcutService svc = KeyboardShortcutService.Instance;
+		Assert.True(svc.TryResolveAction(ModifierKeys.Control, Key.T, isTextInputFocused: true, out string tabNewId));
+		Assert.Equal(ShortcutActionIds.TabNew, tabNewId);
+		Assert.False(svc.TryResolveAction(ModifierKeys.Control, Key.B, isTextInputFocused: true, out _));
+		Assert.True(svc.TryResolveAction(ModifierKeys.Alt, Key.NumPad4, isTextInputFocused: false, out string branchId));
+		Assert.Equal(ShortcutActionIds.ViewBranchToggle, branchId);
+	}
+
+	[Fact]
+	public void MainWindowViewModel_SupportsExtendedTabOperationsAndCustomAlias() {
+		using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab("此电脑");
+		ExplorerTabViewModel tabA = vm.ActiveTab!;
+		ExplorerTabViewModel tabB = vm.OpenNewTab(ExplorerLocation.QuickAccess, activate: true);
+		ExplorerTabViewModel tabC = vm.OpenNewTab(ExplorerLocation.ThisPc, activate: true);
+		tabA.CustomTitle = "主工作区";
+		Assert.Equal("主工作区", tabA.Title);
+		Assert.True(tabA.HasCustomTitle);
+
+		// MRU 往返上一活跃标签
+		vm.ActivateLastActiveTab();
+		Assert.Same(tabB, vm.ActiveTab);
+
+		// 首末与左右移动
+		vm.ActivateFirstTab();
+		Assert.Same(vm.Tabs[0], vm.ActiveTab);
+		vm.ActivateLastTab();
+		Assert.Same(vm.Tabs[^1], vm.ActiveTab);
+
+		int idxBeforeMove = vm.Tabs.IndexOf(tabC);
+		vm.MoveTabByDelta(tabC, -1);
+		Assert.Equal(idxBeforeMove - 1, vm.Tabs.IndexOf(tabC));
+
+		// 关闭重复路径标签（锁定 tabA 后应优先保护 tabA，关闭未锁定的 tabC）
+		tabA.IsLocked = true;
+		int closedDupes = vm.CloseDuplicatePathTabs();
+		Assert.True(closedDupes >= 1);
+		Assert.Contains(tabA, vm.Tabs);
+		Assert.DoesNotContain(tabC, vm.Tabs);
+
+		// 恢复别名并验证 ClearTabAlias
+		vm.ClearTabAlias(tabA);
+		Assert.False(tabA.HasCustomTitle);
+
+		// 关闭全部未锁定（锁住 tabA 后仅剩 tabA）
+		vm.CloseAllUnlockedTabs();
+		Assert.Single(vm.Tabs);
+		Assert.Same(tabA, vm.Tabs[0]);
 	}
 
 	[Fact]

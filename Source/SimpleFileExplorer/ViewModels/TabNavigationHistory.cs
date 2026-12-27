@@ -23,7 +23,8 @@ public sealed record ClosedTabSnapshot(
 	IReadOnlyList<NavigationHistoryEntry> ForwardHistory,
 	FileGroupOptions GroupOptions = default,
 	int ThumbnailCardSize = 144,
-	int ListFontSize = 14
+	int ListFontSize = 14,
+	string? CustomTitle = null
 );
 
 /// <summary>
