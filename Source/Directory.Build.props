@@ -21,6 +21,8 @@
 		<RW_Common_Version>1.0.56</RW_Common_Version>
 		<RW_Icons_Version>2.0.0</RW_Icons_Version>
 		<SharpCompress_Version>0.50.12</SharpCompress_Version>
+		<FlyleafLib_Version>3.12.11</FlyleafLib_Version>
+		<Flyleaf_FFmpeg_ABI_Version>9.1.0</Flyleaf_FFmpeg_ABI_Version>
 		<MAX_MCP_WpfProbe_Version>0.1.0</MAX_MCP_WpfProbe_Version>
 		<MAX_MCP_WpfVisualTreeInspector_Version>0.21.1</MAX_MCP_WpfVisualTreeInspector_Version>
 

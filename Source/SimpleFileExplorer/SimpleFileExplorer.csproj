@@ -24,6 +24,12 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\SimpleFileExplorer.Framework\SimpleFileExplorer.Framework.csproj" />
+		<ProjectReference Include="..\SimpleFileExplorer.Redist\SimpleFileExplorer.Redist.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="FlyleafLib" Version="$(FlyleafLib_Version)" />
+		<PackageReference Include="Flyleaf.FFmpeg.ABI" Version="$(Flyleaf_FFmpeg_ABI_Version)" />
 	</ItemGroup>
 
 	<!-- 仅在 Debug 下引入双 WPF MCP 进程内自托管探针，Release 零残留 -->

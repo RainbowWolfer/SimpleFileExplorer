@@ -238,6 +238,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void MainWindow_Closing(object? sender, CancelEventArgs e) {
+		RightPreviewPane.DisposeMediaResources();
 		// 关闭最后一个窗口前将完整几何尺寸、左树宽度、列宽及全部打开标签页落盘保存
 		if (ExplorerWindowManager.Instance.WindowCount <= 1) {
 			bool isMax = WindowState == WindowState.Maximized;

@@ -130,6 +130,7 @@ Name: "uninstshortcut"; Description: "{cm:CreateUninstallShortcut}"; GroupDescri
 [InstallDelete]
 ; 覆盖升级前清理旧版运行库、卫星资源与主程序，避免误删 unins000.exe
 Type: filesandordirs; Name: "{app}\runtimes"
+Type: filesandordirs; Name: "{app}\FFmpeg"
 Type: filesandordirs; Name: "{app}\en"
 Type: filesandordirs; Name: "{app}\zh"
 Type: filesandordirs; Name: "{app}\zh-Hans"

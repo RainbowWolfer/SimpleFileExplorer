@@ -1,10 +1,22 @@
+using FlyleafLib;
+using FlyleafLib.MediaFramework.MediaStream;
+using FlyleafLib.MediaPlayer;
+using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Services;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace SimpleFileExplorer.Controls;
 
@@ -13,23 +25,699 @@ public partial class FilePreviewPane : UserControl {
 	private bool isPanningImage;
 	private Point lastPanMousePoint;
 
+	private Player? mediaPlayer;
+	private FileStream? activeMediaStream;
+	private MediaPreviewData? activeMediaData;
+	private int mediaLoadToken;
+	private bool isScrubbingSeek;
+	private bool pendingLoopPlay;
+	private bool pendingPlayAfterSeek;
+	private bool mediaDisposed;
+	private Window? hookedSurfaceWindow;
+	private readonly DispatcherTimer mediaProgressTimer;
+
 	public FilePreviewPane() {
 		InitializeComponent();
+		mediaProgressTimer = new DispatcherTimer(
+			TimeSpan.FromMilliseconds(100),
+			DispatcherPriority.Normal,
+			OnMediaProgressTick,
+			Dispatcher
+		) {
+			IsEnabled = false,
+		};
+
 		DataContextChanged += OnDataContextChanged;
+		IsVisibleChanged += OnPaneIsVisibleChanged;
+		SizeChanged += OnPaneSizeChanged;
+		Unloaded += OnPaneUnloaded;
+		MediaFlyleafHost.SurfaceCreated += MediaFlyleafHost_SurfaceOrOverlayCreated;
+		MediaFlyleafHost.OverlayCreated += MediaFlyleafHost_SurfaceOrOverlayCreated;
 	}
 
 	private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (attachedVm is not null) {
 			attachedVm.TabularDataChanged -= RebuildCsvTableVisual;
 			attachedVm.ResetImageTransformRequested -= ResetImageTransforms;
+			attachedVm.MediaDataChanged -= OnMediaDataChanged;
+			attachedVm.MediaStopRequested -= StopAndHideMedia;
+			attachedVm.PropertyChanged -= OnAttachedVmPropertyChanged;
 		}
 
 		attachedVm = e.NewValue as FilePreviewPaneViewModel;
 		if (attachedVm is not null) {
 			attachedVm.TabularDataChanged += RebuildCsvTableVisual;
 			attachedVm.ResetImageTransformRequested += ResetImageTransforms;
+			attachedVm.MediaDataChanged += OnMediaDataChanged;
+			attachedVm.MediaStopRequested += StopAndHideMedia;
+			attachedVm.PropertyChanged += OnAttachedVmPropertyChanged;
 		}
 	}
+
+	private void OnAttachedVmPropertyChanged(object? sender, PropertyChangedEventArgs e) {
+		if (e.PropertyName == nameof(FilePreviewPaneViewModel.DockPosition)) {
+			if (IsVisible && activeMediaData is { IsVideo: true, IsArchiveEntry: false } && string.IsNullOrEmpty(attachedVm?.MediaPlaybackError)) {
+				_ = Dispatcher.BeginInvoke(() => {
+					if (IsVisible && activeMediaData is { IsVideo: true, IsArchiveEntry: false } && string.IsNullOrEmpty(attachedVm?.MediaPlaybackError)) {
+						ShowMediaSurface();
+					}
+				}, DispatcherPriority.Loaded);
+			}
+		}
+	}
+
+	private void OnPaneIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
+		if (!IsVisible) {
+			PauseAndHideMediaSurface();
+		} else if (activeMediaData is { IsVideo: true, IsArchiveEntry: false }
+			&& attachedVm is { IsOpen: true } vm
+			&& string.IsNullOrEmpty(vm.MediaPlaybackError)
+			&& mediaPlayer is not null) {
+			ShowMediaSurface();
+		}
+	}
+
+	private void OnPaneSizeChanged(object sender, SizeChangedEventArgs e) {
+		if (MediaFlyleafHost.Visibility == Visibility.Visible && mediaPlayer is not null && !IsPlayerPlaying(mediaPlayer)) {
+			mediaPlayer.RequestRender();
+		}
+	}
+
+	private void OnPaneUnloaded(object sender, RoutedEventArgs e) {
+		PauseAndHideMediaSurface();
+	}
+
+	private void MediaFlyleafHost_SurfaceOrOverlayCreated(object? sender, EventArgs e) {
+		AttachSurfaceHooks();
+		if (IsVisible && activeMediaData is { IsVideo: true, IsArchiveEntry: false } && string.IsNullOrEmpty(attachedVm?.MediaPlaybackError)) {
+			ShowMediaSurface();
+		}
+	}
+
+	private void AttachSurfaceHooks() {
+		Window? currentSurface = MediaFlyleafHost.Surface;
+		if (ReferenceEquals(hookedSurfaceWindow, currentSurface)) {
+			return;
+		}
+		if (hookedSurfaceWindow is not null) {
+			hookedSurfaceWindow.MouseLeftButtonDown -= MediaSurface_MouseLeftButtonDown;
+			hookedSurfaceWindow = null;
+		}
+		if (currentSurface is not null) {
+			hookedSurfaceWindow = currentSurface;
+			hookedSurfaceWindow.MouseLeftButtonDown += MediaSurface_MouseLeftButtonDown;
+		}
+	}
+
+	private void DetachSurfaceHooks() {
+		if (hookedSurfaceWindow is not null) {
+			hookedSurfaceWindow.MouseLeftButtonDown -= MediaSurface_MouseLeftButtonDown;
+			hookedSurfaceWindow = null;
+		}
+	}
+
+	private void MediaSurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
+		ToggleMediaPlayPause();
+		e.Handled = true;
+	}
+
+	public void DisposeMediaResources() {
+		if (mediaDisposed) {
+			return;
+		}
+		mediaDisposed = true;
+		mediaLoadToken++;
+		mediaProgressTimer.Stop();
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
+		activeMediaData = null;
+
+		ReclaimFocusFromMediaHostIfNeeded();
+		DetachSurfaceHooks();
+		HideMediaSurface();
+
+		Player? player = mediaPlayer;
+		mediaPlayer = null;
+		MediaFlyleafHost.Player = null;
+		if (player is not null) {
+			try {
+				player.Stop();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+			try {
+				player.Dispose();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+
+		DisposeActiveMediaStream();
+	}
+
+	private void DisposeActiveMediaStream() {
+		FileStream? fs = activeMediaStream;
+		activeMediaStream = null;
+		if (fs is not null) {
+			try {
+				fs.Dispose();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+	}
+
+	private Player? EnsureMediaPlayer() {
+		if (mediaDisposed) {
+			return null;
+		}
+		if (mediaPlayer is not null) {
+			AttachSurfaceHooks();
+			return mediaPlayer;
+		}
+
+		if (!FlyleafMediaEngine.EnsureStarted()) {
+			return null;
+		}
+
+		Config config = new();
+		config.Playback.AutoPlay = false;
+		config.Playback.SeekAccurate = false;
+
+		Player player = new(config) {
+			Stats = false,
+			LoopPlayback = attachedVm?.IsMediaLoopEnabled == true,
+		};
+		player.Audio.Volume = Math.Clamp(attachedVm?.MediaVolume ?? 80, 0, 100);
+		player.Audio.Mute = attachedVm?.IsMediaMuted == true;
+
+		player.OpenCompleted += OnMediaPlayerOpenCompleted;
+		player.PropertyChanged += OnMediaPlayerPropertyChanged;
+		player.SeekResultCompleted += OnMediaPlayerSeekResultCompleted;
+
+		mediaPlayer = player;
+		MediaFlyleafHost.Player = player;
+		AttachSurfaceHooks();
+		return player;
+	}
+
+	private void OnMediaDataChanged(MediaPreviewData? data) {
+		if (data is null) {
+			StopAndHideMedia();
+			return;
+		}
+
+		activeMediaData = data;
+		int token = ++mediaLoadToken;
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
+		mediaProgressTimer.Stop();
+
+		if (attachedVm is null) {
+			return;
+		}
+
+		if (data.IsArchiveEntry) {
+			StopPlayerKeepingData(token);
+			HideMediaSurface();
+			attachedVm.IsMediaLoading = false;
+			attachedVm.IsMediaPlaying = false;
+			return;
+		}
+
+		if (!IsVisible || !attachedVm.IsOpen) {
+			HideMediaSurface();
+			return;
+		}
+
+		Player? player = EnsureMediaPlayer();
+		if (player is null) {
+			HideMediaSurface();
+			attachedVm.IsMediaLoading = false;
+			attachedVm.IsMediaPlaying = false;
+			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? "媒体引擎不可用，请使用外部播放器打开";
+			return;
+		}
+
+		try {
+			player.Stop();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		DisposeActiveMediaStream();
+
+		if (!data.IsVideo) {
+			HideMediaSurface();
+		}
+
+		FileStream stream;
+		try {
+			string openPath = data.MediaPath;
+			if (openPath.Length >= 248 && !openPath.StartsWith(@"\\?\", StringComparison.Ordinal)) {
+				openPath = openPath.StartsWith(@"\\", StringComparison.Ordinal)
+					? (@"\\?\UNC\" + openPath[2..])
+					: (@"\\?\" + openPath);
+			}
+			stream = new FileStream(
+				openPath,
+				FileMode.Open,
+				FileAccess.Read,
+				FileShare.ReadWrite | FileShare.Delete,
+				bufferSize: 65536,
+				FileOptions.RandomAccess
+			);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			HideMediaSurface();
+			attachedVm.IsMediaLoading = false;
+			attachedVm.IsMediaPlaying = false;
+			attachedVm.MediaPlaybackError = $"无法打开媒体文件：{ex.Message}";
+			return;
+		}
+
+		if (token != mediaLoadToken || mediaDisposed) {
+			stream.Dispose();
+			return;
+		}
+
+		activeMediaStream = stream;
+		player.LoopPlayback = attachedVm.IsMediaLoopEnabled;
+		player.Audio.Volume = Math.Clamp(attachedVm.MediaVolume, 0, 100);
+		player.Audio.Mute = attachedVm.IsMediaMuted;
+		attachedVm.IsMediaLoading = true;
+		attachedVm.IsMediaPlaying = false;
+		attachedVm.MediaPlaybackError = null;
+		attachedVm.MediaPositionSeconds = 0.0;
+
+		if (data.IsVideo) {
+			ShowMediaSurface();
+		} else {
+			HideMediaSurface();
+		}
+
+		player.OpenAsync(
+			stream,
+			defaultPlaylistItem: true,
+			defaultVideo: data.IsVideo,
+			defaultAudio: true,
+			defaultSubtitles: false
+		);
+	}
+
+	private void OnMediaPlayerOpenCompleted(object? sender, OpenCompletedArgs e) {
+		int capturedToken = mediaLoadToken;
+		_ = Dispatcher.BeginInvoke(() => {
+			if (mediaDisposed || capturedToken != mediaLoadToken || attachedVm is null || mediaPlayer is null || activeMediaData is null) {
+				return;
+			}
+
+			attachedVm.IsMediaLoading = false;
+			if (!string.IsNullOrWhiteSpace(e.Error)) {
+				HideMediaSurface();
+				attachedVm.IsMediaPlaying = false;
+				attachedVm.MediaPlaybackError = $"无法解码此媒体文件：{e.Error}";
+				return;
+			}
+
+			double durationSec = mediaPlayer.Duration > 0
+				? (mediaPlayer.Duration / (double)TimeSpan.TicksPerSecond)
+				: (activeMediaData.Duration100Ns > 0 ? TimeSpan.FromTicks(activeMediaData.Duration100Ns).TotalSeconds : 0.0);
+			attachedVm.MediaDurationSeconds = durationSec;
+			attachedVm.MediaPositionSeconds = 0.0;
+			attachedVm.IsMediaPlaying = IsPlayerPlaying(mediaPlayer);
+
+			ApplyEnrichedMediaMetadata(mediaPlayer, activeMediaData, durationSec);
+
+			if (activeMediaData.IsVideo && IsVisible && attachedVm.IsOpen) {
+				ShowMediaSurface();
+				try {
+					mediaPlayer.Seek(0, forward: false);
+					mediaPlayer.RequestRender();
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				}
+			} else {
+				HideMediaSurface();
+			}
+		});
+	}
+
+	private void ApplyEnrichedMediaMetadata(Player player, MediaPreviewData data, double durationSec) {
+		if (attachedVm is null) {
+			return;
+		}
+
+		VideoStream? vStream = player.Video.Stream;
+		AudioStream? aStream = player.Audio.Stream;
+
+		int width = vStream is { Width: > 0 } ? (int)vStream.Width : data.VideoWidth;
+		int height = vStream is { Height: > 0 } ? (int)vStream.Height : data.VideoHeight;
+		double fps = vStream is { FPS: > 0 } ? vStream.FPS : 0.0;
+		string vCodec = vStream?.Codec?.ToUpperInvariant() ?? string.Empty;
+		string aCodec = aStream?.Codec?.ToUpperInvariant() ?? string.Empty;
+		int sampleRate = aStream is { SampleRate: > 0 } ? aStream.SampleRate : player.Audio.SampleRate;
+		int channels = aStream is { Channels: > 0 } ? aStream.Channels : 0;
+
+		double bitrateKbps = 0.0;
+		if (player.Video.BitRate > 0) {
+			bitrateKbps = player.Video.BitRate;
+		} else if (data.BitrateBps > 0) {
+			bitrateKbps = data.BitrateBps / 1000.0;
+		} else if (durationSec >= 0.2 && data.FileSizeBytes > 0) {
+			bitrateKbps = (data.FileSizeBytes * 8.0) / (durationSec * 1000.0);
+		}
+
+		string rateText = bitrateKbps >= 2500.0
+			? $"{bitrateKbps / 1000.0:F1} Mbps"
+			: (bitrateKbps > 0 ? $"{Math.Round(bitrateKbps):F0} kbps" : string.Empty);
+
+		List<string> subtitleParts = [];
+		if (data.IsVideo && width > 0 && height > 0) {
+			subtitleParts.Add($"{width}×{height}");
+		}
+		if (data.IsVideo && fps > 0.0) {
+			subtitleParts.Add($"{fps:0.##}fps");
+		}
+		if (data.IsVideo && !string.IsNullOrEmpty(vCodec)) {
+			subtitleParts.Add(string.IsNullOrEmpty(aCodec) ? vCodec : $"{vCodec}/{aCodec}");
+		} else if (!data.IsVideo && !string.IsNullOrEmpty(aCodec)) {
+			subtitleParts.Add(aCodec);
+		}
+		subtitleParts.Add(FileFormatHelper.FormatSize(data.FileSizeBytes));
+
+		List<PreviewKeyValueItem> props = [
+			new PreviewKeyValueItem("格式", data.ContainerLabel),
+			new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(data.FileSizeBytes)),
+		];
+		if (data.IsVideo && width > 0 && height > 0) {
+			props.Add(new PreviewKeyValueItem("分辨率", FileExtendedMetadataService.FormatDimensionsWithAspectRatio(width, height)));
+		}
+		if (data.IsVideo && !string.IsNullOrEmpty(vCodec)) {
+			props.Add(new PreviewKeyValueItem("视频编码", fps > 0.0 ? $"{vCodec} ({fps:0.##} fps)" : vCodec));
+		}
+		if (!string.IsNullOrEmpty(aCodec)) {
+			props.Add(new PreviewKeyValueItem("音频编码", aCodec));
+		}
+		if (sampleRate > 0) {
+			string chLabel = channels switch {
+				1 => "单声道",
+				2 => "立体声",
+				> 2 => $"{channels} 声道",
+				_ => string.Empty,
+			};
+			props.Add(new PreviewKeyValueItem("采样率", string.IsNullOrEmpty(chLabel) ? $"{sampleRate:N0} Hz" : $"{sampleRate:N0} Hz · {chLabel}"));
+		}
+		if (durationSec > 0.0) {
+			props.Add(new PreviewKeyValueItem("时长", FormatDurationClock(durationSec)));
+		}
+		if (!string.IsNullOrEmpty(rateText)) {
+			props.Add(new PreviewKeyValueItem("码率", rateText));
+		}
+
+		attachedVm.UpdateMediaMetadataFromPlayer(string.Join(" · ", subtitleParts), props);
+	}
+
+	private void OnMediaPlayerPropertyChanged(object? sender, PropertyChangedEventArgs e) {
+		if (mediaDisposed || mediaPlayer is null || e.PropertyName != nameof(Player.Status)) {
+			return;
+		}
+		Player player = mediaPlayer;
+		int capturedToken = mediaLoadToken;
+		_ = Dispatcher.BeginInvoke(() => {
+			if (mediaDisposed || capturedToken != mediaLoadToken || attachedVm is null || !ReferenceEquals(mediaPlayer, player)) {
+				return;
+			}
+			bool playing = IsPlayerPlaying(player);
+			attachedVm.IsMediaPlaying = playing;
+			if (playing) {
+				if (!mediaProgressTimer.IsEnabled) {
+					mediaProgressTimer.Start();
+				}
+			} else {
+				mediaProgressTimer.Stop();
+			}
+
+			if (player.Status == Status.Ended) {
+				if (attachedVm.IsMediaLoopEnabled && IsVisible && attachedVm.IsOpen) {
+					pendingLoopPlay = true;
+					player.Seek(0, forward: false);
+				} else {
+					attachedVm.IsMediaPlaying = false;
+					if (attachedVm.MediaDurationSeconds > 0.0) {
+						attachedVm.MediaPositionSeconds = attachedVm.MediaDurationSeconds;
+					}
+				}
+			}
+		});
+	}
+
+	private void OnMediaPlayerSeekResultCompleted(object? sender, FlyleafSeekResult e) {
+		if ((!pendingLoopPlay && !pendingPlayAfterSeek) || mediaDisposed || mediaPlayer is null) {
+			return;
+		}
+		int capturedToken = mediaLoadToken;
+		_ = Dispatcher.BeginInvoke(() => {
+			if (mediaDisposed || capturedToken != mediaLoadToken || mediaPlayer is null || attachedVm is null || (!pendingLoopPlay && !pendingPlayAfterSeek)) {
+				return;
+			}
+			bool shouldPlay = (pendingLoopPlay && attachedVm.IsMediaLoopEnabled) || pendingPlayAfterSeek;
+			pendingLoopPlay = false;
+			pendingPlayAfterSeek = false;
+			if (!e.Cancelled && shouldPlay && IsVisible && attachedVm.IsOpen) {
+				mediaPlayer.Play();
+				attachedVm.IsMediaPlaying = true;
+				mediaProgressTimer.Start();
+			}
+		});
+	}
+
+	private void OnMediaProgressTick(object? sender, EventArgs e) {
+		if (mediaPlayer is null || attachedVm is null) {
+			mediaProgressTimer.Stop();
+			return;
+		}
+		bool playing = IsPlayerPlaying(mediaPlayer);
+		attachedVm.IsMediaPlaying = playing;
+		if (!isScrubbingSeek) {
+			double curSec = Math.Max(0.0, mediaPlayer.CurTime / (double)TimeSpan.TicksPerSecond);
+			attachedVm.MediaPositionSeconds = attachedVm.MediaDurationSeconds > 0.0
+				? Math.Min(curSec, attachedVm.MediaDurationSeconds)
+				: curSec;
+		}
+		if (!playing) {
+			mediaProgressTimer.Stop();
+		}
+	}
+
+	private void StopPlayerKeepingData(int token) {
+		mediaProgressTimer.Stop();
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
+		if (token == mediaLoadToken && mediaPlayer is not null) {
+			try {
+				mediaPlayer.Stop();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+		DisposeActiveMediaStream();
+	}
+
+	private void StopAndHideMedia() {
+		mediaLoadToken++;
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
+		mediaProgressTimer.Stop();
+		activeMediaData = null;
+
+		if (mediaPlayer is not null) {
+			try {
+				mediaPlayer.Stop();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+		DisposeActiveMediaStream();
+		HideMediaSurface();
+		if (attachedVm is not null) {
+			attachedVm.IsMediaPlaying = false;
+			attachedVm.IsMediaLoading = false;
+		}
+	}
+
+	private void PauseAndHideMediaSurface() {
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
+		mediaProgressTimer.Stop();
+		if (mediaPlayer is not null && IsPlayerPlaying(mediaPlayer)) {
+			try {
+				mediaPlayer.Pause();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+		if (attachedVm is not null) {
+			attachedVm.IsMediaPlaying = false;
+		}
+		HideMediaSurface();
+	}
+
+	private void ShowMediaSurface() {
+		if (!IsVisible || activeMediaData is not { IsVideo: true, IsArchiveEntry: false }) {
+			return;
+		}
+		MediaFlyleafHost.Visibility = Visibility.Visible;
+		try {
+			if (MediaFlyleafHost.Surface is { IsVisible: false } surface) {
+				surface.Show();
+			}
+			if (MediaFlyleafHost.Overlay is { IsVisible: false } overlay && !ReferenceEquals(overlay, MediaFlyleafHost.Surface)) {
+				overlay.Show();
+			}
+			MediaFlyleafHost.InvalidateMeasure();
+			MediaFlyleafHost.InvalidateVisual();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private void HideMediaSurface() {
+		try {
+			ReclaimFocusFromMediaHostIfNeeded();
+			MediaFlyleafHost.Overlay?.Hide();
+			MediaFlyleafHost.Surface?.Hide();
+			MediaFlyleafHost.Visibility = Visibility.Collapsed;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private void ReclaimFocusFromMediaHostIfNeeded() {
+		Window? hostWindow = Window.GetWindow(this) ?? MediaFlyleafHost.Owner;
+		if (hostWindow is null) {
+			return;
+		}
+		nint focusedHwnd = GetFocus();
+		nint surfaceHwnd = MediaFlyleafHost.SurfaceHandle;
+		nint overlayHwnd = MediaFlyleafHost.OverlayHandle;
+		bool hostOwnsFocus = focusedHwnd != nint.Zero
+			&& ((surfaceHwnd != nint.Zero && (focusedHwnd == surfaceHwnd || IsChild(surfaceHwnd, focusedHwnd)))
+				|| (overlayHwnd != nint.Zero && (focusedHwnd == overlayHwnd || IsChild(overlayHwnd, focusedHwnd))));
+		if (hostOwnsFocus || MediaFlyleafHost.Surface?.IsKeyboardFocusWithin == true) {
+			_ = hostWindow.Focus();
+		}
+	}
+
+	private void ToggleMediaPlayPause() {
+		if (mediaPlayer is null || attachedVm is null || activeMediaData is null || activeMediaData.IsArchiveEntry) {
+			return;
+		}
+		pendingLoopPlay = false;
+		pendingPlayAfterSeek = false;
+		if (IsPlayerPlaying(mediaPlayer)) {
+			mediaPlayer.Pause();
+			attachedVm.IsMediaPlaying = false;
+			mediaProgressTimer.Stop();
+		} else {
+			if (mediaPlayer.Status == Status.Ended) {
+				pendingPlayAfterSeek = true;
+				mediaPlayer.Seek(0, forward: false);
+				return;
+			}
+			mediaPlayer.Play();
+			attachedVm.IsMediaPlaying = true;
+			mediaProgressTimer.Start();
+		}
+	}
+
+	private void MediaPlayPauseButton_Click(object sender, RoutedEventArgs e) {
+		ToggleMediaPlayPause();
+	}
+
+	private void MediaLoopButton_Click(object sender, RoutedEventArgs e) {
+		if (attachedVm is null) {
+			return;
+		}
+		bool next = !attachedVm.IsMediaLoopEnabled;
+		attachedVm.IsMediaLoopEnabled = next;
+		if (mediaPlayer is not null) {
+			mediaPlayer.LoopPlayback = next;
+		}
+	}
+
+	private void MediaMuteButton_Click(object sender, RoutedEventArgs e) {
+		if (attachedVm is null) {
+			return;
+		}
+		bool next = !attachedVm.IsMediaMuted;
+		attachedVm.IsMediaMuted = next;
+		if (mediaPlayer is not null) {
+			mediaPlayer.Audio.Mute = next;
+		}
+	}
+
+	private void MediaVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+		if (attachedVm is null) {
+			return;
+		}
+		int vol = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+		attachedVm.MediaVolume = vol;
+		if (mediaPlayer is not null) {
+			mediaPlayer.Audio.Volume = vol;
+			if (vol > 0 && mediaPlayer.Audio.Mute && attachedVm.IsMediaMuted) {
+				attachedVm.IsMediaMuted = false;
+				mediaPlayer.Audio.Mute = false;
+			}
+		}
+	}
+
+	private void MediaSeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
+		isScrubbingSeek = true;
+	}
+
+	private void MediaSeekSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		CommitSeekFromSlider();
+		isScrubbingSeek = false;
+	}
+
+	private void MediaSeekSlider_DragStarted(object sender, DragStartedEventArgs e) {
+		isScrubbingSeek = true;
+	}
+
+	private void MediaSeekSlider_DragCompleted(object sender, DragCompletedEventArgs e) {
+		CommitSeekFromSlider();
+		isScrubbingSeek = false;
+	}
+
+	private void MediaSeekSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+		if (isScrubbingSeek && attachedVm is not null) {
+			attachedVm.MediaPositionSeconds = e.NewValue;
+		}
+	}
+
+	private void CommitSeekFromSlider() {
+		if (mediaPlayer is null || attachedVm is null || attachedVm.MediaDurationSeconds <= 0.0) {
+			return;
+		}
+		int targetMs = (int)Math.Clamp(Math.Round(MediaSeekSlider.Value * 1000.0), 0.0, attachedVm.MediaDurationSeconds * 1000.0);
+		attachedVm.MediaPositionSeconds = targetMs / 1000.0;
+		mediaPlayer.Seek(targetMs, forward: false);
+	}
+
+	private static bool IsPlayerPlaying(Player player) => player.IsPlaying || player.Status == Status.Playing;
+
+	private static string FormatDurationClock(double seconds) {
+		TimeSpan ts = TimeSpan.FromSeconds(Math.Max(0.0, seconds));
+		return ts.TotalHours >= 1.0
+			? $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+			: $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+	}
+
+	[DllImport("user32.dll")]
+	private static extern nint GetFocus();
+
+	[DllImport("user32.dll")]
+	private static extern bool IsChild(nint hWndParent, nint hWnd);
 
 	private void ResetImageTransforms() {
 		if (attachedVm is not null) {

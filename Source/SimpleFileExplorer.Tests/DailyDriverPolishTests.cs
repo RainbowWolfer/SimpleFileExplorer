@@ -496,4 +496,77 @@ public sealed class DailyDriverPolishTests {
 		Assert.False(rNone.HasMatch);
 		Assert.True(ctrl.IsActive);
 	}
+
+	[Fact]
+	public async Task FilePreviewService_RoutesVideoAudioAndArchiveMediaWithoutHexOrFileLock() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_MediaPreview_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		byte[] fakeMediaPayload = new byte[128];
+		fakeMediaPayload[4] = (byte)'f';
+		fakeMediaPayload[5] = (byte)'t';
+		fakeMediaPayload[6] = (byte)'y';
+		fakeMediaPayload[7] = (byte)'p';
+
+		try {
+			foreach (string videoExt in new[] { ".mp4", ".webm", ".mkv", ".mov", ".avi" }) {
+				string path = Path.Combine(sandbox, "clip" + videoExt);
+				await File.WriteAllBytesAsync(path, fakeMediaPayload);
+				FileEntry entry = new("clip" + videoExt, path, videoExt, FileEntryKind.File, FileAttributes.Normal, fakeMediaPayload.Length, DateTime.Now, DateTime.Now);
+				FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPreviewAsync(entry);
+				Assert.Equal(FilePreviewKind.MediaVideo, snap.Kind);
+				Assert.NotNull(snap.MediaData);
+				Assert.True(snap.MediaData!.IsVideo);
+				Assert.False(snap.MediaData.IsArchiveEntry);
+				// 验证零文件锁：预览完成后可立即删除
+				File.Delete(path);
+				Assert.False(File.Exists(path));
+			}
+
+			foreach (string audioExt in new[] { ".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a" }) {
+				string path = Path.Combine(sandbox, "track" + audioExt);
+				await File.WriteAllBytesAsync(path, fakeMediaPayload);
+				FileEntry entry = new("track" + audioExt, path, audioExt, FileEntryKind.File, FileAttributes.Normal, fakeMediaPayload.Length, DateTime.Now, DateTime.Now);
+				FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPreviewAsync(entry);
+				Assert.Equal(FilePreviewKind.MediaAudio, snap.Kind);
+				Assert.NotNull(snap.MediaData);
+				Assert.False(snap.MediaData!.IsVideo);
+				Assert.False(snap.MediaData.IsArchiveEntry);
+				File.Delete(path);
+				Assert.False(File.Exists(path));
+			}
+
+			string zipPath = Path.Combine(sandbox, "media.zip");
+			using (ZipArchive archive = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
+				ZipArchiveEntry mp4Entry = archive.CreateEntry("demo.mp4");
+				using (Stream s = mp4Entry.Open()) {
+					s.Write(fakeMediaPayload);
+				}
+				ZipArchiveEntry mp3Entry = archive.CreateEntry("song.mp3");
+				using (Stream s = mp3Entry.Open()) {
+					s.Write(fakeMediaPayload);
+				}
+			}
+
+			string vVideoPath = ExplorerLocation.FormatArchiveVirtualPath(zipPath, "demo.mp4");
+			FileEntry vVideoEntry = new("demo.mp4", vVideoPath, ".mp4", FileEntryKind.File, FileAttributes.Normal, fakeMediaPayload.Length, DateTime.Now, DateTime.Now);
+			FilePreviewSnapshot vVideoSnap = await FilePreviewService.Instance.BuildPreviewAsync(vVideoEntry);
+			Assert.Equal(FilePreviewKind.MediaVideo, vVideoSnap.Kind);
+			Assert.NotNull(vVideoSnap.MediaData);
+			Assert.True(vVideoSnap.MediaData!.IsArchiveEntry);
+
+			string vAudioPath = ExplorerLocation.FormatArchiveVirtualPath(zipPath, "song.mp3");
+			FileEntry vAudioEntry = new("song.mp3", vAudioPath, ".mp3", FileEntryKind.File, FileAttributes.Normal, fakeMediaPayload.Length, DateTime.Now, DateTime.Now);
+			FilePreviewSnapshot vAudioSnap = await FilePreviewService.Instance.BuildPreviewAsync(vAudioEntry);
+			Assert.Equal(FilePreviewKind.MediaAudio, vAudioSnap.Kind);
+			Assert.NotNull(vAudioSnap.MediaData);
+			Assert.True(vAudioSnap.MediaData!.IsArchiveEntry);
+		} finally {
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

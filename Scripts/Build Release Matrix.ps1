@@ -9,6 +9,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Get-PeMachineHex([string]$FilePath) {
 	$stream = [System.IO.File]::OpenRead($FilePath)
@@ -32,6 +33,18 @@ function Assert-CleanReleaseOutput([string]$DirPath, [string]$ExeFilePath, [stri
 	$probeDlls = @(Get-ChildItem -Path $DirPath -Include "MAX.MCP.*", "WpfVisualTreeMcp.*", "WpfBuddy.*" -Recurse -File -ErrorAction SilentlyContinue)
 	if ($probeDlls.Count -gt 0) {
 		throw "Debug MCP probe residue leaked into Release output ($DirPath): $(($probeDlls | ForEach-Object { $_.Name }) -join ', ')"
+	}
+
+	$ffmpegDir = Join-Path $DirPath "FFmpeg"
+	$ffmpegDlls = @(Get-ChildItem -Path $ffmpegDir -Filter "*.dll" -File -ErrorAction SilentlyContinue)
+	if ($ffmpegDlls.Count -lt 7) {
+		throw "Expected at least 7 FFmpeg DLLs in $ffmpegDir, found $($ffmpegDlls.Count)."
+	}
+	foreach ($dll in $ffmpegDlls) {
+		$dllMachine = Get-PeMachineHex $dll.FullName
+		if ($dllMachine -ne $ExpectedMachine) {
+			throw "FFmpeg DLL architecture mismatch for $($dll.FullName): expected $ExpectedMachine, actual $dllMachine"
+		}
 	}
 }
 
@@ -226,6 +239,7 @@ foreach ($a in $architectures) {
 		-f $tfm `
 		-r $a.Rid `
 		-p:Version=$Version `
+		-p:TargetFFmpegRid=$($a.Rid) `
 		-p:SelfContained=false `
 		-p:PublishSingleFile=false `
 		-p:PublishReadyToRun=true `
@@ -268,6 +282,7 @@ foreach ($a in $architectures) {
 		-f $tfm `
 		-r $a.Rid `
 		-p:Version=$Version `
+		-p:TargetFFmpegRid=$($a.Rid) `
 		-p:SelfContained=true `
 		-p:PublishSingleFile=true `
 		-p:PublishReadyToRun=true `
@@ -284,9 +299,12 @@ foreach ($a in $architectures) {
 	$portableSourceExe = Join-Path $scDir "SimpleFileExplorer.exe"
 	Assert-CleanReleaseOutput -DirPath $scDir -ExeFilePath $portableSourceExe -ExpectedMachine $a.ExpectedMachine
 
-	$portableName = "SimpleFileExplorer_V$($Version)_$($a.ArchTag)_Portable.exe"
+	$portableName = "SimpleFileExplorer_V$($Version)_$($a.ArchTag)_Portable.zip"
 	$finalPortable = Join-Path $resolvedOutDir $portableName
-	Copy-Item -Path $portableSourceExe -Destination $finalPortable -Force
+	if (Test-Path $finalPortable) {
+		Remove-Item $finalPortable -Force
+	}
+	[System.IO.Compression.ZipFile]::CreateFromDirectory($scDir, $finalPortable, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
 	foreach ($pkg in @(
 		@{ Name = $installerName; Path = $finalInstaller; FormatKey = "Installer" },
@@ -333,9 +351,9 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('## Download')
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine('> **Installer (`.exe`)**: Lightweight framework-dependent setup. Automatically installs the matching **.NET 10 Desktop Runtime** if missing, and adds Start Menu and optional desktop shortcuts.')
-[void]$sb.AppendLine('> **Portable (`.exe`)**: Self-contained single-file executable with the .NET 10 runtime built in. Zero installation required - drop it anywhere and run.')
+[void]$sb.AppendLine('> **Portable (`.zip`)**: Self-contained package with the .NET 10 runtime and FFmpeg libraries built in. Zero installation required - extract anywhere and run.')
 [void]$sb.AppendLine('')
-[void]$sb.AppendLine('| Architecture | Installer (Framework-dependent) | Portable Single-File (Self-contained) |')
+[void]$sb.AppendLine('| Architecture | Installer (Framework-dependent) | Portable (Self-contained `.zip`) |')
 [void]$sb.AppendLine('| :--- | :--- | :--- |')
 
 foreach ($row in $architectures) {

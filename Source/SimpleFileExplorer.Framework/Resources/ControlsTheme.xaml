@@ -904,4 +904,86 @@
 		</Setter>
 	</Style>
 
+	<!-- 8. 音视频预览栏紧凑进度与音量滑块样式 -->
+	<Style x:Key="ExplorerMediaSliderThumbStyle" TargetType="{x:Type Thumb}">
+		<Setter Property="Width" Value="12"/>
+		<Setter Property="Height" Value="12"/>
+		<Setter Property="Focusable" Value="False"/>
+		<Setter Property="OverridesDefaultStyle" Value="True"/>
+		<Setter Property="Cursor" Value="Hand"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type Thumb}">
+					<Ellipse
+						x:Name="ThumbCircle"
+						Fill="{DynamicResource Brush.Accent}"
+						Stroke="{DynamicResource Brush.Surface.Toolbar}"
+						StrokeThickness="1.5"/>
+					<ControlTemplate.Triggers>
+						<Trigger Property="IsMouseOver" Value="True">
+							<Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource Brush.Accent.Hover}"/>
+						</Trigger>
+						<Trigger Property="IsDragging" Value="True">
+							<Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource Brush.Accent.Hover}"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
+	<Style x:Key="ExplorerMediaSliderStyle" TargetType="{x:Type Slider}">
+		<Setter Property="Height" Value="20"/>
+		<Setter Property="Background" Value="Transparent"/>
+		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+		<Setter Property="IsMoveToPointEnabled" Value="True"/>
+		<Setter Property="SnapsToDevicePixels" Value="True"/>
+		<Setter Property="Stylus.IsFlicksEnabled" Value="False"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="{x:Type Slider}">
+					<Grid VerticalAlignment="Center" Background="Transparent">
+						<Border
+							Height="4"
+							VerticalAlignment="Center"
+							Background="{DynamicResource Brush.Border.Default}"
+							CornerRadius="2"/>
+						<Track x:Name="PART_Track" VerticalAlignment="Center">
+							<Track.DecreaseRepeatButton>
+								<RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+									<RepeatButton.Template>
+										<ControlTemplate TargetType="{x:Type RepeatButton}">
+											<Border
+												Height="4"
+												VerticalAlignment="Center"
+												Background="{DynamicResource Brush.Accent}"
+												CornerRadius="2"/>
+										</ControlTemplate>
+									</RepeatButton.Template>
+								</RepeatButton>
+							</Track.DecreaseRepeatButton>
+							<Track.IncreaseRepeatButton>
+								<RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+									<RepeatButton.Template>
+										<ControlTemplate TargetType="{x:Type RepeatButton}">
+											<Border Height="16" Background="Transparent"/>
+										</ControlTemplate>
+									</RepeatButton.Template>
+								</RepeatButton>
+							</Track.IncreaseRepeatButton>
+							<Track.Thumb>
+								<Thumb Style="{StaticResource ExplorerMediaSliderThumbStyle}"/>
+							</Track.Thumb>
+						</Track>
+					</Grid>
+					<ControlTemplate.Triggers>
+						<Trigger Property="IsEnabled" Value="False">
+							<Setter Property="Opacity" Value="0.45"/>
+						</Trigger>
+					</ControlTemplate.Triggers>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
+	</Style>
+
 </ResourceDictionary>

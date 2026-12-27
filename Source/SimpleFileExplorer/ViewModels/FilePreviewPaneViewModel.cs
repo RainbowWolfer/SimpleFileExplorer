@@ -5,6 +5,7 @@ using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -41,6 +42,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public event Action? ResetImageTransformRequested;
 
+	public event Action<MediaPreviewData?>? MediaDataChanged;
+
+	public event Action? MediaStopRequested;
+
 	public PreviewPaneDockPosition DockPosition {
 		get => GetProperty(() => DockPosition);
 		set {
@@ -69,6 +74,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 					}
 				} else {
 					CancelActiveLoad();
+					MediaStopRequested?.Invoke();
 				}
 			}
 		}
@@ -225,6 +231,151 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		private set => SetProperty(() => ErrorText, value);
 	}
 
+	public MediaPreviewData? MediaData {
+		get => GetProperty(() => MediaData);
+		private set {
+			if (SetProperty(() => MediaData, value)) {
+				RaisePropertyChanged(nameof(MediaPosterBitmap));
+				RaisePropertyChanged(nameof(MediaProperties));
+				RaisePropertyChanged(nameof(MediaContainerLabel));
+				RaisePropertyChanged(nameof(IsMediaArchiveEntry));
+				RaiseModeVisibilities();
+			}
+		}
+	}
+
+	public BitmapSource? MediaPosterBitmap => MediaData?.PosterBitmap;
+
+	public IReadOnlyList<PreviewKeyValueItem> MediaProperties => MediaData?.Properties ?? [];
+
+	public string MediaContainerLabel => MediaData?.ContainerLabel ?? string.Empty;
+
+	public bool IsMediaArchiveEntry => MediaData?.IsArchiveEntry == true;
+
+	public bool IsMediaLoading {
+		get => GetProperty(() => IsMediaLoading);
+		set {
+			if (SetProperty(() => IsMediaLoading, value)) {
+				RaisePropertyChanged(nameof(MediaVideoStatusVisibility));
+				RaisePropertyChanged(nameof(MediaVideoStatusText));
+			}
+		}
+	}
+
+	public bool IsMediaPlaying {
+		get => GetProperty(() => IsMediaPlaying);
+		set {
+			if (SetProperty(() => IsMediaPlaying, value)) {
+				RaisePropertyChanged(nameof(MediaPlayPauseIcon));
+				RaisePropertyChanged(nameof(MediaPlayPauseTooltip));
+			}
+		}
+	}
+
+	public bool IsMediaMuted {
+		get => GetProperty(() => IsMediaMuted);
+		set {
+			if (SetProperty(() => IsMediaMuted, value)) {
+				RaisePropertyChanged(nameof(MediaMuteIcon));
+				RaisePropertyChanged(nameof(MediaMuteTooltip));
+			}
+		}
+	}
+
+	public bool IsMediaLoopEnabled {
+		get => GetProperty(() => IsMediaLoopEnabled);
+		set {
+			if (SetProperty(() => IsMediaLoopEnabled, value)) {
+				RaisePropertyChanged(nameof(MediaLoopTooltip));
+			}
+		}
+	}
+
+	public int MediaVolume {
+		get => GetProperty(() => MediaVolume);
+		set {
+			int clamped = Math.Clamp(value, 0, 100);
+			if (SetProperty(() => MediaVolume, clamped)) {
+				RaisePropertyChanged(nameof(MediaMuteIcon));
+				RaisePropertyChanged(nameof(MediaMuteTooltip));
+			}
+		}
+	}
+
+	public double MediaDurationSeconds {
+		get => GetProperty(() => MediaDurationSeconds);
+		set {
+			double safe = double.IsFinite(value) && value > 0 ? value : 0.0;
+			if (SetProperty(() => MediaDurationSeconds, safe)) {
+				RaisePropertyChanged(nameof(MediaSeekMaximum));
+				RaisePropertyChanged(nameof(MediaTimeText));
+			}
+		}
+	}
+
+	public double MediaSeekMaximum => MediaDurationSeconds > 0.0 ? MediaDurationSeconds : 1.0;
+
+	public double MediaPositionSeconds {
+		get => GetProperty(() => MediaPositionSeconds);
+		set {
+			double safe = double.IsFinite(value) && value > 0 ? value : 0.0;
+			if (SetProperty(() => MediaPositionSeconds, safe)) {
+				RaisePropertyChanged(nameof(MediaTimeText));
+			}
+		}
+	}
+
+	public string MediaTimeText => $"{FormatClockSeconds(MediaPositionSeconds)} / {FormatClockSeconds(MediaDurationSeconds)}";
+
+	public string? MediaPlaybackError {
+		get => GetProperty(() => MediaPlaybackError);
+		set {
+			if (SetProperty(() => MediaPlaybackError, value)) {
+				RaisePropertyChanged(nameof(MediaVideoStatusVisibility));
+				RaisePropertyChanged(nameof(MediaVideoStatusText));
+				RaisePropertyChanged(nameof(MediaAudioStatusVisibility));
+				RaisePropertyChanged(nameof(MediaAudioStatusText));
+				RaiseModeVisibilities();
+			}
+		}
+	}
+
+	public string MediaVideoStatusText {
+		get {
+			if (!string.IsNullOrEmpty(MediaPlaybackError)) {
+				return MediaPlaybackError;
+			}
+			if (IsMediaArchiveEntry) {
+				return "压缩包内视频暂不支持内联播放，请解压后预览";
+			}
+			return IsMediaLoading ? "正在加载视频..." : string.Empty;
+		}
+	}
+
+	public string MediaAudioStatusText {
+		get {
+			if (!string.IsNullOrEmpty(MediaPlaybackError)) {
+				return MediaPlaybackError;
+			}
+			if (IsMediaArchiveEntry) {
+				return "压缩包内音频暂不支持内联播放，请解压后预览";
+			}
+			return IsMediaLoading ? "正在加载音频..." : string.Empty;
+		}
+	}
+
+	public IconNameEnum MediaPlayPauseIcon => IsMediaPlaying ? IconNameEnum.Pause_Filled : IconNameEnum.Play_Filled;
+
+	public string MediaPlayPauseTooltip => IsMediaPlaying ? "暂停" : "播放";
+
+	public IconNameEnum MediaMuteIcon => (IsMediaMuted || MediaVolume <= 0)
+		? IconNameEnum.SpeakerOff_Regular
+		: (MediaVolume < 50 ? IconNameEnum.Speaker1_Regular : IconNameEnum.Speaker2_Regular);
+
+	public string MediaMuteTooltip => IsMediaMuted ? "取消静音" : "静音";
+
+	public string MediaLoopTooltip => IsMediaLoopEnabled ? "关闭循环播放" : "开启循环播放";
+
 	// ==================== 各视图层显隐计算 ====================
 
 	public Visibility EmptySelectionVisibility => ActiveKind == FilePreviewKind.None ? Visibility.Visible : Visibility.Collapsed;
@@ -266,6 +417,46 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			: Visibility.Collapsed;
 
 	public Visibility ErrorViewVisibility => ActiveKind == FilePreviewKind.Error ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility MediaViewVisibility =>
+		ActiveKind is FilePreviewKind.MediaVideo or FilePreviewKind.MediaAudio
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility MediaVideoStageVisibility =>
+		ActiveKind == FilePreviewKind.MediaVideo
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility MediaAudioStageVisibility =>
+		ActiveKind == FilePreviewKind.MediaAudio
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility MediaControlsVisibility =>
+		ActiveKind is FilePreviewKind.MediaVideo or FilePreviewKind.MediaAudio
+		&& !IsMediaArchiveEntry
+		&& string.IsNullOrEmpty(MediaPlaybackError)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility MediaVideoStatusVisibility =>
+		ActiveKind == FilePreviewKind.MediaVideo
+		&& (IsMediaArchiveEntry || !string.IsNullOrEmpty(MediaPlaybackError) || IsMediaLoading)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility MediaAudioStatusVisibility =>
+		ActiveKind == FilePreviewKind.MediaAudio
+		&& (IsMediaArchiveEntry || !string.IsNullOrEmpty(MediaPlaybackError) || IsMediaLoading)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility OpenExternalMediaButtonVisibility =>
+		ActiveKind is FilePreviewKind.MediaVideo or FilePreviewKind.MediaAudio
+		&& !IsMediaArchiveEntry
+			? Visibility.Visible
+			: Visibility.Collapsed;
 
 	public Visibility RawToggleVisibility =>
 		ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.StructuredJson
@@ -363,13 +554,47 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	});
 
+	public IDelegateCommand OpenExternalMediaCommand => field ??= new DelegateCommand(() => {
+		MediaPreviewData? media = MediaData;
+		if (media is null || media.IsArchiveEntry || string.IsNullOrWhiteSpace(media.MediaPath)) {
+			return;
+		}
+		try {
+			_ = Process.Start(new ProcessStartInfo(media.MediaPath) {
+				UseShellExecute = true,
+			});
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	});
+
 	public FilePreviewPaneViewModel() {
 		HeaderIcon = IconNameEnum.Eye_Regular;
 		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(Color.FromRgb(156, 163, 175));
 		HeaderTitle = "预览";
 		ImageZoomScale = 1.0;
 		IsImageFitMode = true;
+		MediaVolume = 80;
 		ActiveKind = FilePreviewKind.None;
+	}
+
+	public void UpdateMediaMetadataFromPlayer(string? enrichedSubtitle, IReadOnlyList<PreviewKeyValueItem>? enrichedProperties) {
+		if (!string.IsNullOrWhiteSpace(enrichedSubtitle)) {
+			SubtitleMeta = enrichedSubtitle;
+		}
+		if (enrichedProperties is not null && enrichedProperties.Count > 0 && MediaData is not null) {
+			MediaData = MediaData with { Properties = enrichedProperties };
+		}
+	}
+
+	private static string FormatClockSeconds(double seconds) {
+		if (!double.IsFinite(seconds) || seconds < 0.0) {
+			seconds = 0.0;
+		}
+		TimeSpan ts = TimeSpan.FromSeconds(seconds);
+		return ts.TotalHours >= 1.0
+			? $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+			: $"{ts.Minutes:D2}:{ts.Seconds:D2}";
 	}
 
 	public void AttachCloseHandler(Action onCloseRequested) {
@@ -476,9 +701,25 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			ReferencedAssemblies = [];
 		}
 
+		MediaPlaybackError = null;
+		IsMediaPlaying = false;
+		MediaPositionSeconds = 0.0;
+		if (snap.MediaData is not null) {
+			MediaData = snap.MediaData;
+			MediaDurationSeconds = snap.MediaData.Duration100Ns > 0
+				? TimeSpan.FromTicks(snap.MediaData.Duration100Ns).TotalSeconds
+				: 0.0;
+			IsMediaLoading = !snap.MediaData.IsArchiveEntry;
+		} else {
+			MediaData = null;
+			MediaDurationSeconds = 0.0;
+			IsMediaLoading = false;
+		}
+
 		ActiveKind = snap.Kind;
 		RaisePdfNavigationProperties();
 		TabularDataChanged?.Invoke(snap.TabularData);
+		MediaDataChanged?.Invoke(snap.MediaData);
 		RaisePropertyChanged(nameof(RawToggleButtonLabel));
 		RaisePropertyChanged(nameof(RawToggleButtonIcon));
 	}
@@ -501,8 +742,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		KeyValueProperties = [];
 		ReferencedAssemblies = [];
 		ErrorText = string.Empty;
+		MediaPlaybackError = null;
+		IsMediaLoading = false;
+		IsMediaPlaying = false;
+		MediaPositionSeconds = 0.0;
+		MediaDurationSeconds = 0.0;
+		MediaData = null;
 		ActiveKind = FilePreviewKind.None;
 		TabularDataChanged?.Invoke(null);
+		MediaStopRequested?.Invoke();
 	}
 
 	private void UpdateHeaderIconForEntry(in FileEntry entry) {
@@ -564,6 +812,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(CopyTextButtonVisibility));
 		RaisePropertyChanged(nameof(ImageToolbarVisibility));
 		RaisePropertyChanged(nameof(PdfPagerVisibility));
+		RaisePropertyChanged(nameof(MediaViewVisibility));
+		RaisePropertyChanged(nameof(MediaVideoStageVisibility));
+		RaisePropertyChanged(nameof(MediaAudioStageVisibility));
+		RaisePropertyChanged(nameof(MediaControlsVisibility));
+		RaisePropertyChanged(nameof(MediaVideoStatusVisibility));
+		RaisePropertyChanged(nameof(MediaAudioStatusVisibility));
+		RaisePropertyChanged(nameof(OpenExternalMediaButtonVisibility));
 	}
 
 	private void CancelActiveLoad() {

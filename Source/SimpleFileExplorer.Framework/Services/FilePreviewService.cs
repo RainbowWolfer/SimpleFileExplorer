@@ -28,6 +28,8 @@ public enum FilePreviewKind : byte {
 	StructuredJson = 9,
 	FontSpecimen = 10,
 	PdfDocument = 11,
+	MediaVideo = 12,
+	MediaAudio = 13,
 }
 
 public enum MarkdownBlockKind : byte {
@@ -77,6 +79,20 @@ public sealed record ImagePreviewData(
 	string PixelFormatLabel
 );
 
+public sealed record MediaPreviewData(
+	string MediaPath,
+	bool IsVideo,
+	bool IsArchiveEntry,
+	string ContainerLabel,
+	long FileSizeBytes,
+	long Duration100Ns,
+	uint BitrateBps,
+	int VideoWidth,
+	int VideoHeight,
+	BitmapSource? PosterBitmap,
+	IReadOnlyList<PreviewKeyValueItem> Properties
+);
+
 public sealed class FilePreviewSnapshot {
 	public required FilePreviewKind Kind { get; init; }
 
@@ -109,6 +125,8 @@ public sealed class FilePreviewSnapshot {
 	public FontSpecimenPreviewData? FontData { get; init; }
 
 	public PdfDocumentPreviewData? PdfData { get; init; }
+
+	public MediaPreviewData? MediaData { get; init; }
 
 	public IReadOnlyList<PreviewKeyValueItem> SummaryItems { get; init; } = [];
 
@@ -166,6 +184,16 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	private static readonly FrozenSet<string> PdfExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
 		".pdf",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> VideoExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi", ".wmv", ".flv", ".ts", ".m2ts", ".mts",
+		".mpg", ".mpeg", ".3gp", ".3g2", ".ogv", ".vob", ".asf", ".rmvb", ".rm", ".f4v", ".divx",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> AudioExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a", ".aac", ".wma", ".aiff", ".aif",
+		".ape", ".alac", ".mka", ".ac3", ".dts", ".mid", ".midi", ".amr",
 	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
 	private static readonly FrozenSet<string> KnownTextExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -276,6 +304,14 @@ public sealed class FilePreviewService : IFilePreviewService {
 				return BuildImagePreview(normPath, extPath, in entry, cancellationToken);
 			}
 
+			if (VideoExtensions.Contains(ext)) {
+				return BuildMediaPreview(normPath, extPath, ext, isVideo: true, in entry, cancellationToken);
+			}
+
+			if (AudioExtensions.Contains(ext)) {
+				return BuildMediaPreview(normPath, extPath, ext, isVideo: false, in entry, cancellationToken);
+			}
+
 			return BuildTextOrBinaryPreview(normPath, extPath, ext, in entry, cancellationToken);
 		} catch (OperationCanceledException) {
 			throw;
@@ -331,6 +367,40 @@ public sealed class FilePreviewService : IFilePreviewService {
 		CancellationToken cancellationToken
 	) {
 		string virtualFullPath = entry.FullPath;
+		bool isArchiveVideo = VideoExtensions.Contains(ext);
+		bool isArchiveAudio = !isArchiveVideo && AudioExtensions.Contains(ext);
+		if (isArchiveVideo || isArchiveAudio) {
+			string containerLabel = FormatMediaContainerLabel(ext, isArchiveVideo);
+			List<PreviewKeyValueItem> archiveMediaProps = [
+				new PreviewKeyValueItem("格式", containerLabel),
+				new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(entry.SizeBytes)),
+				new PreviewKeyValueItem("来源", "压缩包内条目（未解压）"),
+			];
+			if (entry.ModifiedTime.Year > 1970) {
+				archiveMediaProps.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+			}
+			return new FilePreviewSnapshot {
+				Kind = isArchiveVideo ? FilePreviewKind.MediaVideo : FilePreviewKind.MediaAudio,
+				FullPath = virtualFullPath,
+				FileName = entry.Name,
+				SubtitleMeta = $"压缩包内{(isArchiveVideo ? "视频" : "音频")}  ·  {FileFormatHelper.FormatSize(entry.SizeBytes)}",
+				SummaryItems = archiveMediaProps,
+				MediaData = new MediaPreviewData(
+					MediaPath: virtualFullPath,
+					IsVideo: isArchiveVideo,
+					IsArchiveEntry: true,
+					ContainerLabel: containerLabel,
+					FileSizeBytes: entry.SizeBytes,
+					Duration100Ns: 0,
+					BitrateBps: 0,
+					VideoWidth: 0,
+					VideoHeight: 0,
+					PosterBitmap: null,
+					Properties: archiveMediaProps
+				),
+			};
+		}
+
 		bool isLargeBinaryKind = ImageExtensions.Contains(ext)
 			|| PeExtensions.Contains(ext)
 			|| FontExtensions.Contains(ext)
@@ -474,6 +544,117 @@ public sealed class FilePreviewService : IFilePreviewService {
 			SubtitleMeta = entry.Kind == FileEntryKind.Drive ? "磁盘卷" : "文件夹摘要",
 			SummaryItems = props,
 		};
+	}
+
+	private static FilePreviewSnapshot BuildMediaPreview(
+		string normPath,
+		string extPath,
+		string ext,
+		bool isVideo,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		cancellationToken.ThrowIfCancellationRequested();
+
+		long fileSizeBytes;
+		using (FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+			fileSizeBytes = fs.Length;
+		}
+
+		if (fileSizeBytes <= 0) {
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Error,
+				FullPath = normPath,
+				FileName = entry.Name,
+				ErrorMessage = isVideo ? "视频文件为空 (0 字节)" : "音频文件为空 (0 字节)",
+			};
+		}
+
+		long duration100Ns = 0;
+		uint bitrateBps = 0;
+		int videoWidth = 0;
+		int videoHeight = 0;
+		_ = FileExtendedMetadataService.TryReadMediaMetadataFastOrShell(
+			normPath,
+			ext,
+			fileSizeBytes,
+			out duration100Ns,
+			out bitrateBps,
+			out videoWidth,
+			out videoHeight
+		);
+
+		BitmapSource? poster = null;
+		if (isVideo) {
+			poster = ThumbnailCacheService.Instance.ResolveThumbnail(in entry, 512, autoQueue: false).Thumbnail;
+		}
+
+		string containerLabel = FormatMediaContainerLabel(ext, isVideo);
+		List<string> metaParts = [];
+		if (videoWidth > 0 && videoHeight > 0) {
+			metaParts.Add($"{videoWidth} × {videoHeight}");
+		}
+		string durRate = FileExtendedMetadataService.FormatMediaDurationAndBitrate(duration100Ns, bitrateBps);
+		if (!string.IsNullOrEmpty(durRate)) {
+			metaParts.Add(durRate);
+		} else {
+			metaParts.Add(containerLabel);
+		}
+		metaParts.Add(FileFormatHelper.FormatSize(fileSizeBytes));
+
+		List<PreviewKeyValueItem> props = [
+			new PreviewKeyValueItem("格式", containerLabel),
+			new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(fileSizeBytes)),
+		];
+		if (videoWidth > 0 && videoHeight > 0) {
+			props.Add(new PreviewKeyValueItem("分辨率", FileExtendedMetadataService.FormatDimensionsWithAspectRatio(videoWidth, videoHeight)));
+		}
+		if (duration100Ns > 0) {
+			props.Add(new PreviewKeyValueItem("时长", FormatMediaDurationClock(duration100Ns)));
+		}
+		if (bitrateBps > 0) {
+			double kbps = bitrateBps / 1000.0;
+			string rateStr = kbps >= 2500.0 ? $"{kbps / 1000.0:F1} Mbps" : $"{Math.Round(kbps):F0} kbps";
+			props.Add(new PreviewKeyValueItem("码率", rateStr));
+		}
+		if (entry.ModifiedTime.Year > 1970) {
+			props.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+		}
+
+		return new FilePreviewSnapshot {
+			Kind = isVideo ? FilePreviewKind.MediaVideo : FilePreviewKind.MediaAudio,
+			FullPath = normPath,
+			FileName = entry.Name,
+			SubtitleMeta = string.Join("  ·  ", metaParts),
+			SummaryItems = props,
+			MediaData = new MediaPreviewData(
+				MediaPath: normPath,
+				IsVideo: isVideo,
+				IsArchiveEntry: false,
+				ContainerLabel: containerLabel,
+				FileSizeBytes: fileSizeBytes,
+				Duration100Ns: duration100Ns,
+				BitrateBps: bitrateBps,
+				VideoWidth: videoWidth,
+				VideoHeight: videoHeight,
+				PosterBitmap: poster,
+				Properties: props
+			),
+		};
+	}
+
+	private static string FormatMediaContainerLabel(string ext, bool isVideo) {
+		string clean = string.IsNullOrWhiteSpace(ext)
+			? (isVideo ? "视频" : "音频")
+			: ext.TrimStart('.').ToUpperInvariant();
+		return isVideo ? $"{clean} 视频" : $"{clean} 音频";
+	}
+
+	private static string FormatMediaDurationClock(long duration100Ns) {
+		TimeSpan ts = TimeSpan.FromTicks(Math.Max(0, duration100Ns));
+		return ts.TotalHours >= 1.0
+			? $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+			: $"{ts.Minutes:D2}:{ts.Seconds:D2}";
 	}
 
 	private static FilePreviewSnapshot BuildImagePreview(

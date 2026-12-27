@@ -633,7 +633,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		}
 	}
 
-	private static bool TryReadMediaMetadataFastOrShell(
+	internal static bool TryReadMediaMetadataFastOrShell(
 		string fullPath,
 		string extension,
 		long fileSizeBytes,
@@ -847,6 +847,10 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		videoWidth = 0;
 		videoHeight = 0;
 
+		if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA) {
+			return false;
+		}
+
 		IPropertyStore? store = null;
 		try {
 			Guid iid = typeof(IPropertyStore).GUID;
@@ -940,7 +944,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		}
 	}
 
-	[StructLayout(LayoutKind.Explicit)]
+	[StructLayout(LayoutKind.Explicit, Size = 24)]
 	private struct PropVariant {
 		[FieldOffset(0)]
 		public ushort vt;
