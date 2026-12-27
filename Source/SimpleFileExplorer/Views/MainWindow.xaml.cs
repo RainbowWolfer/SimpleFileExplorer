@@ -2,6 +2,7 @@
 using RW.Icons;
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Controls;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -34,6 +35,9 @@ public partial class MainWindow : WindowBase {
 	private ExplorerTabViewModel? pendingDragSwitchTab;
 	private Border? highlightedDropTabBorder;
 	private double rememberedPreviewPaneWidth = 360.0;
+	private double rememberedPreviewPaneHeight = 240.0;
+	private PreviewPaneDockPosition appliedPreviewDockPosition = PreviewPaneDockPosition.Right;
+	private bool isPreviewLayoutInitialized;
 
 	public MainWindow() : this(new MainWindowViewModel(), restoreWindowPlacement: false) {
 	}
@@ -78,7 +82,8 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.RequestInlineRenameForPath += BeginInlineRenameForFullPath;
 		this.viewModel.CancelInlineRenameRequested += () => RenameOverlay.CancelEdit(returnFocusToList: false);
 		this.viewModel.ActiveTabIndexChanged += ScrollTabIndexIntoView;
-		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneColumnLayout;
+		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneLayout;
+		this.viewModel.PreviewPaneLayoutChanged += () => ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
 		this.viewModel.ActiveViewModeChanged += mode => {
 			_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
 				if (mode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
@@ -90,7 +95,7 @@ public partial class MainWindow : WindowBase {
 				}
 			});
 		};
-		ApplyPreviewPaneColumnLayout(this.viewModel.IsPreviewPaneOpen);
+		ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
 		Loaded += (_, _) => {
 			if (this.viewModel.ActiveTab is not null) {
 				int idx = this.viewModel.Tabs.IndexOf(this.viewModel.ActiveTab);
@@ -198,6 +203,9 @@ public partial class MainWindow : WindowBase {
 		if (session.PreviewPaneWidth >= 220.0 && session.PreviewPaneWidth <= 720.0) {
 			rememberedPreviewPaneWidth = session.PreviewPaneWidth;
 		}
+		if (session.PreviewPaneHeight >= 140.0 && session.PreviewPaneHeight <= 640.0) {
+			rememberedPreviewPaneHeight = session.PreviewPaneHeight;
+		}
 
 		Rect workArea = SystemParameters.WorkArea;
 		if (session.WindowWidth >= MinWidth && session.WindowHeight >= MinHeight) {
@@ -229,9 +237,16 @@ public partial class MainWindow : WindowBase {
 		if (ExplorerWindowManager.Instance.WindowCount <= 1) {
 			bool isMax = WindowState == WindowState.Maximized;
 			Rect bounds = isMax && !RestoreBounds.IsEmpty ? RestoreBounds : new Rect(Left, Top, ActualWidth, ActualHeight);
-			double previewWidthToSave = viewModel.IsPreviewPaneOpen && PreviewPaneColumn.ActualWidth >= 220.0
+			double previewWidthToSave = viewModel.IsPreviewPaneOpen
+				&& appliedPreviewDockPosition == PreviewPaneDockPosition.Right
+				&& PreviewPaneColumn.ActualWidth >= 220.0
 				? PreviewPaneColumn.ActualWidth
 				: rememberedPreviewPaneWidth;
+			double previewHeightToSave = viewModel.IsPreviewPaneOpen
+				&& appliedPreviewDockPosition == PreviewPaneDockPosition.Bottom
+				&& PreviewPaneRow.ActualHeight >= 140.0
+				? PreviewPaneRow.ActualHeight
+				: rememberedPreviewPaneHeight;
 			viewModel.SaveFullWindowSession(
 				bounds.Left,
 				bounds.Top,
@@ -239,7 +254,8 @@ public partial class MainWindow : WindowBase {
 				bounds.Height,
 				isMax,
 				SidebarColumn.ActualWidth,
-				previewWidthToSave
+				previewWidthToSave,
+				previewHeightToSave
 			);
 		}
 	}
@@ -253,12 +269,69 @@ public partial class MainWindow : WindowBase {
 			FilterBoxColumn.Width = new GridLength(ActualWidth > 0 && ActualWidth < 860.0 ? 156.0 : 220.0);
 		}
 		if (viewModel.IsPreviewPaneOpen && ActualWidth > 0) {
-			ApplyPreviewPaneColumnLayout(isOpen: true);
+			ApplyPreviewPaneLayout(isOpen: true);
 		}
 	}
 
-	private void ApplyPreviewPaneColumnLayout(bool isOpen) {
-		if (isOpen) {
+	private void ApplyPreviewPaneLayout(bool isOpen) {
+		if (isPreviewLayoutInitialized) {
+			if (appliedPreviewDockPosition == PreviewPaneDockPosition.Right && PreviewPaneColumn.ActualWidth >= 180.0) {
+				rememberedPreviewPaneWidth = PreviewPaneColumn.ActualWidth;
+			} else if (appliedPreviewDockPosition == PreviewPaneDockPosition.Bottom && PreviewPaneRow.ActualHeight >= 140.0) {
+				rememberedPreviewPaneHeight = PreviewPaneRow.ActualHeight;
+			}
+		}
+
+		PreviewPaneDockPosition dock = viewModel.PreviewPaneDockPosition;
+		appliedPreviewDockPosition = dock;
+		isPreviewLayoutInitialized = true;
+
+		if (!isOpen) {
+			PreviewPaneColumn.MinWidth = 0.0;
+			PreviewPaneColumn.MaxWidth = double.PositiveInfinity;
+			PreviewPaneColumn.Width = new GridLength(0.0);
+			PreviewSplitterColumn.Width = new GridLength(0.0);
+			PreviewGridSplitter.Visibility = Visibility.Collapsed;
+
+			PreviewPaneRow.MinHeight = 0.0;
+			PreviewPaneRow.MaxHeight = double.PositiveInfinity;
+			PreviewPaneRow.Height = new GridLength(0.0);
+			PreviewSplitterRow.Height = new GridLength(0.0);
+			PreviewHorizontalGridSplitter.Visibility = Visibility.Collapsed;
+			return;
+		}
+
+		if (dock == PreviewPaneDockPosition.Bottom) {
+			PreviewPaneColumn.MinWidth = 0.0;
+			PreviewPaneColumn.MaxWidth = double.PositiveInfinity;
+			PreviewPaneColumn.Width = new GridLength(0.0);
+			PreviewSplitterColumn.Width = new GridLength(0.0);
+			PreviewGridSplitter.Visibility = Visibility.Collapsed;
+
+			Grid.SetRow(RightPreviewPane, 2);
+			Grid.SetColumn(RightPreviewPane, 0);
+
+			double workspaceH = WorkspaceContentGrid.ActualHeight > 0
+				? WorkspaceContentGrid.ActualHeight
+				: Math.Max(260.0, (ActualHeight > 0 ? ActualHeight : (Height > 0 ? Height : 680.0)) - 136.0);
+			double maxHeight = Math.Max(140.0, Math.Min(640.0, workspaceH - 150.0));
+			double minHeight = Math.Min(160.0, maxHeight);
+			double targetHeight = Math.Clamp(rememberedPreviewPaneHeight, minHeight, maxHeight);
+			PreviewSplitterRow.Height = GridLength.Auto;
+			PreviewHorizontalGridSplitter.Visibility = Visibility.Visible;
+			PreviewPaneRow.MinHeight = minHeight;
+			PreviewPaneRow.MaxHeight = maxHeight;
+			PreviewPaneRow.Height = new GridLength(targetHeight);
+		} else {
+			PreviewPaneRow.MinHeight = 0.0;
+			PreviewPaneRow.MaxHeight = double.PositiveInfinity;
+			PreviewPaneRow.Height = new GridLength(0.0);
+			PreviewSplitterRow.Height = new GridLength(0.0);
+			PreviewHorizontalGridSplitter.Visibility = Visibility.Collapsed;
+
+			Grid.SetRow(RightPreviewPane, 0);
+			Grid.SetColumn(RightPreviewPane, 2);
+
 			double windowW = ActualWidth > 0 ? ActualWidth : (Width > 0 ? Width : 1080.0);
 			double sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value;
 			if (windowW < 860.0 && sidebarW > 180.0 && (windowW - sidebarW) < 520.0) {
@@ -270,18 +343,62 @@ public partial class MainWindow : WindowBase {
 			double minPreview = Math.Min(220.0, maxPreview);
 			double targetWidth = Math.Clamp(rememberedPreviewPaneWidth, minPreview, maxPreview);
 			PreviewSplitterColumn.Width = GridLength.Auto;
+			PreviewGridSplitter.Visibility = Visibility.Visible;
 			PreviewPaneColumn.MinWidth = minPreview;
 			PreviewPaneColumn.MaxWidth = maxPreview;
 			PreviewPaneColumn.Width = new GridLength(targetWidth);
-		} else {
-			if (PreviewPaneColumn.ActualWidth >= 180.0) {
-				rememberedPreviewPaneWidth = PreviewPaneColumn.ActualWidth;
-			}
-			PreviewPaneColumn.MinWidth = 0.0;
-			PreviewPaneColumn.MaxWidth = double.PositiveInfinity;
-			PreviewPaneColumn.Width = new GridLength(0.0);
-			PreviewSplitterColumn.Width = new GridLength(0.0);
 		}
+	}
+
+	private void PreviewPaneToggleButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (sender is not Button anchor) {
+			return;
+		}
+		ContextMenu menu = new() {
+			PlacementTarget = anchor,
+			Placement = PlacementMode.Bottom,
+		};
+
+		bool isRight = viewModel.PreviewPaneDockPosition == PreviewPaneDockPosition.Right;
+		IconView rightIcon = new() {
+			Icon = isRight ? IconNameEnum.Checkmark_Regular : IconNameEnum.PanelRight_Regular,
+			FontSize = 16.0,
+		};
+		if (isRight) {
+			rightIcon.SetResourceReference(IconView.ForegroundProperty, "Brush.Accent.Text");
+		}
+		MenuItem rightItem = new() {
+			Header = new TextBlock {
+				Text = "停靠在右侧",
+				FontSize = 12.0,
+				FontWeight = isRight ? FontWeights.SemiBold : FontWeights.Normal,
+			},
+			Icon = rightIcon,
+		};
+		rightItem.Click += (_, _) => viewModel.SetPreviewPaneDockPosition(PreviewPaneDockPosition.Right);
+
+		bool isBottom = viewModel.PreviewPaneDockPosition == PreviewPaneDockPosition.Bottom;
+		IconView bottomIcon = new() {
+			Icon = isBottom ? IconNameEnum.Checkmark_Regular : IconNameEnum.PanelBottom_Regular,
+			FontSize = 16.0,
+		};
+		if (isBottom) {
+			bottomIcon.SetResourceReference(IconView.ForegroundProperty, "Brush.Accent.Text");
+		}
+		MenuItem bottomItem = new() {
+			Header = new TextBlock {
+				Text = "停靠在底部",
+				FontSize = 12.0,
+				FontWeight = isBottom ? FontWeights.SemiBold : FontWeights.Normal,
+			},
+			Icon = bottomIcon,
+		};
+		bottomItem.Click += (_, _) => viewModel.SetPreviewPaneDockPosition(PreviewPaneDockPosition.Bottom);
+
+		_ = menu.Items.Add(rightItem);
+		_ = menu.Items.Add(bottomItem);
+		menu.IsOpen = true;
+		e.Handled = true;
 	}
 
 	#region 全局键盘快捷键与鼠标侧键路由（严格隔离输入框焦点）

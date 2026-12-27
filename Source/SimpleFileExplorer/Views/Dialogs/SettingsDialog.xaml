@@ -513,6 +513,24 @@
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</StackPanel>
 
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联预览面板"/>
+					<StackPanel Margin="0,4,0,6" Orientation="Horizontal">
+						<TextBlock
+							Margin="0,0,10,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="预览面板停靠位置:"/>
+						<ComboBox
+							x:Name="PreviewDockPositionComboBox"
+							Width="240"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding PreviewPaneDockPositionChoices}"
+							SelectedValue="{Binding SelectedPreviewPaneDockPosition}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+					</StackPanel>
+
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树内置根节点与“此电脑”系统入口"/>
 					<CheckBox
 						Content="在目录树顶部显示“快速访问”固定夹根节点(_Q)"

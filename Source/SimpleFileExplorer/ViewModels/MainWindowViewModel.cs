@@ -30,6 +30,12 @@ internal enum PathCopyFormat : byte {
 	ParentDirectory = 4,
 }
 
+public enum ExplorerContextBannerKind : byte {
+	None = 0,
+	Archive = 1,
+	RecycleBin = 2,
+}
+
 internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private static readonly int[] EvenFontSizeLadder = [12, 14, 16, 18, 20, 24];
 
@@ -70,6 +76,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public FilePreviewPaneViewModel PreviewPane { get; } = new();
 
 	public event Action<bool>? PreviewPaneOpenStateChanged;
+
+	public event Action? PreviewPaneLayoutChanged;
 
 	public event Action<ExplorerViewMode>? ActiveViewModeChanged;
 
@@ -299,13 +307,275 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public string PreviewToggleTooltip => IsPreviewPaneOpen
-		? "关闭右侧预览面板 (F3 / Alt+P)"
-		: "开启右侧预览面板 (F3 / Alt+P)";
+	public PreviewPaneDockPosition PreviewPaneDockPosition {
+		get => PreviewPane.DockPosition;
+		set => SetPreviewPaneDockPosition(value);
+	}
+
+	public bool IsPreviewDockedBottom => PreviewPane.DockPosition == PreviewPaneDockPosition.Bottom;
+
+	public IconNameEnum PreviewToggleIcon => IsPreviewDockedBottom
+		? IconNameEnum.PanelBottom_Regular
+		: IconNameEnum.PanelRight_Regular;
+
+	public string PreviewToggleTooltip {
+		get {
+			string side = IsPreviewDockedBottom ? "底部" : "右侧";
+			return IsPreviewPaneOpen
+				? $"关闭{side}预览面板 (F3 / Alt+P) · 右键切换停靠位置"
+				: $"开启{side}预览面板 (F3 / Alt+P) · 右键切换停靠位置";
+		}
+	}
+
+	public void TogglePreviewPaneDockPosition() {
+		SetPreviewPaneDockPosition(
+			PreviewPane.DockPosition == PreviewPaneDockPosition.Bottom
+				? PreviewPaneDockPosition.Right
+				: PreviewPaneDockPosition.Bottom
+		);
+	}
+
+	public void SetPreviewPaneDockPosition(PreviewPaneDockPosition position) {
+		bool changed = PreviewPane.DockPosition != position;
+		PreviewPane.DockPosition = position;
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		if (settings.PreviewPaneDockPosition != position) {
+			settings.PreviewPaneDockPosition = position;
+			if (autoPersistSession) {
+				AppSettingsService.Instance.SaveSettings();
+			}
+		}
+		if (changed) {
+			RaisePropertyChanged(nameof(PreviewPaneDockPosition));
+			RaisePropertyChanged(nameof(IsPreviewDockedBottom));
+			RaisePropertyChanged(nameof(PreviewToggleIcon));
+			RaisePropertyChanged(nameof(PreviewToggleTooltip));
+			PreviewPaneLayoutChanged?.Invoke();
+		}
+	}
 
 	public IDelegateCommand TogglePreviewPaneCommand => field ??= new DelegateCommand(() => {
 		IsPreviewPaneOpen = !IsPreviewPaneOpen;
 	});
+
+	// ==================== 归档只读浏览 / 回收站醒目上下文横幅 ====================
+
+	public ExplorerContextBannerKind ContextBannerKind {
+		get => GetProperty(() => ContextBannerKind);
+		private set {
+			if (SetProperty(() => ContextBannerKind, value)) {
+				RaisePropertyChanged(nameof(ContextBannerVisibility));
+				RaisePropertyChanged(nameof(ArchiveBannerActionsVisibility));
+				RaisePropertyChanged(nameof(RecycleBinBannerActionsVisibility));
+				RaisePropertyChanged(nameof(ContextBannerIcon));
+				ExtractCurrentArchiveToSiblingCommand.RaiseCanExecuteChanged();
+				ExtractCurrentArchiveToFolderCommand.RaiseCanExecuteChanged();
+				ExitCurrentArchiveCommand.RaiseCanExecuteChanged();
+				RestoreAllRecycleBinCommand.RaiseCanExecuteChanged();
+				EmptyRecycleBinBannerCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public Visibility ContextBannerVisibility =>
+		ContextBannerKind != ExplorerContextBannerKind.None ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ArchiveBannerActionsVisibility =>
+		ContextBannerKind == ExplorerContextBannerKind.Archive ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility RecycleBinBannerActionsVisibility =>
+		ContextBannerKind == ExplorerContextBannerKind.RecycleBin ? Visibility.Visible : Visibility.Collapsed;
+
+	public IconNameEnum ContextBannerIcon =>
+		ContextBannerKind == ExplorerContextBannerKind.RecycleBin
+			? IconNameEnum.BinRecycleFull_Regular
+			: IconNameEnum.FolderZip_Regular;
+
+	public string ContextBannerBadgeText {
+		get => GetProperty(() => ContextBannerBadgeText) ?? string.Empty;
+		private set => SetProperty(() => ContextBannerBadgeText, value);
+	}
+
+	public string ContextBannerTitleText {
+		get => GetProperty(() => ContextBannerTitleText) ?? string.Empty;
+		private set {
+			if (SetProperty(() => ContextBannerTitleText, value)) {
+				RaisePropertyChanged(nameof(ContextBannerTitleVisibility));
+			}
+		}
+	}
+
+	public Visibility ContextBannerTitleVisibility =>
+		string.IsNullOrEmpty(ContextBannerTitleText) ? Visibility.Collapsed : Visibility.Visible;
+
+	public string ContextBannerMetaText {
+		get => GetProperty(() => ContextBannerMetaText) ?? string.Empty;
+		private set => SetProperty(() => ContextBannerMetaText, value);
+	}
+
+	public string ContextBannerTooltip {
+		get => GetProperty(() => ContextBannerTooltip) ?? string.Empty;
+		private set => SetProperty(() => ContextBannerTooltip, value);
+	}
+
+	public bool HasContextBannerEncryptedHint {
+		get => GetProperty(() => HasContextBannerEncryptedHint);
+		private set {
+			if (SetProperty(() => HasContextBannerEncryptedHint, value)) {
+				RaisePropertyChanged(nameof(ContextBannerEncryptedVisibility));
+			}
+		}
+	}
+
+	public Visibility ContextBannerEncryptedVisibility =>
+		HasContextBannerEncryptedHint ? Visibility.Visible : Visibility.Collapsed;
+
+	public bool CanExtractCurrentArchive {
+		get => GetProperty(() => CanExtractCurrentArchive);
+		private set {
+			if (SetProperty(() => CanExtractCurrentArchive, value)) {
+				ExtractCurrentArchiveToSiblingCommand.RaiseCanExecuteChanged();
+				ExtractCurrentArchiveToFolderCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool CanActOnRecycleBinBanner {
+		get => GetProperty(() => CanActOnRecycleBinBanner);
+		private set {
+			if (SetProperty(() => CanActOnRecycleBinBanner, value)) {
+				RestoreAllRecycleBinCommand.RaiseCanExecuteChanged();
+				EmptyRecycleBinBannerCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public IDelegateCommand ExtractCurrentArchiveToSiblingCommand => field ??= new DelegateCommand(
+		() => {
+			if (CurrentLocation.IsArchiveLocation && CanExtractCurrentArchive) {
+				_ = ExtractArchiveToSiblingAsync(CurrentLocation.Path, intoNamedSubfolder: true);
+			}
+		},
+		() => CurrentLocation.IsArchiveLocation && CanExtractCurrentArchive
+	);
+
+	public IDelegateCommand ExtractCurrentArchiveToFolderCommand => field ??= new DelegateCommand(
+		() => {
+			if (CurrentLocation.IsArchiveLocation && CanExtractCurrentArchive) {
+				_ = ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null);
+			}
+		},
+		() => CurrentLocation.IsArchiveLocation && CanExtractCurrentArchive
+	);
+
+	public IDelegateCommand ExitCurrentArchiveCommand => field ??= new DelegateCommand(
+		ExitCurrentArchiveToHostDirectory,
+		() => CurrentLocation.IsArchiveLocation
+	);
+
+	public IDelegateCommand RestoreAllRecycleBinCommand => field ??= new DelegateCommand(
+		() => _ = RestoreAllRecycleBinItemsAsync(),
+		() => ContextBannerKind == ExplorerContextBannerKind.RecycleBin && CanActOnRecycleBinBanner
+	);
+
+	public IDelegateCommand EmptyRecycleBinBannerCommand => field ??= new DelegateCommand(
+		() => _ = EmptyRecycleBinWithConfirmAsync(),
+		() => ContextBannerKind == ExplorerContextBannerKind.RecycleBin && CanActOnRecycleBinBanner
+	);
+
+	private int recycleBannerQuerySequence;
+
+	public void RefreshContextBanner() {
+		ExplorerLocation loc = CurrentLocation;
+		if (loc.IsArchiveLocation) {
+			ContextBannerKind = ExplorerContextBannerKind.Archive;
+			CanActOnRecycleBinBanner = false;
+
+			if (ArchiveFileSystemProvider.Instance.TryGetArchiveBannerInfo(loc.Path, out ArchiveBannerInfo? info) && info is not null) {
+				CanExtractCurrentArchive = true;
+				ContextBannerBadgeText = $"{info.FormatLabel} · 只读";
+				ContextBannerTitleText = info.ArchiveFileName;
+				HasContextBannerEncryptedHint = info.HasEncryptedEntries;
+
+				string encSuffix = info.HasEncryptedEntries ? " · 含加密项" : string.Empty;
+				ContextBannerMetaText = $"{FileFormatHelper.FormatSize(info.CompressedBytes)} → {FileFormatHelper.FormatSize(info.UncompressedBytes)} · {info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
+				ContextBannerTooltip = string.IsNullOrEmpty(loc.Query)
+					? $"正在只读浏览压缩归档：{info.ArchiveLocalPath}"
+					: $"正在只读浏览压缩归档：{info.ArchiveLocalPath}（内部目录：{loc.Query}）";
+			} else {
+				CanExtractCurrentArchive = false;
+				string fileName = Path.GetFileName(loc.Path);
+				string fmt = ArchiveFileSystemProvider.GetArchiveFormatLabel(fileName);
+				ContextBannerBadgeText = $"{fmt} · 只读";
+				ContextBannerTitleText = string.IsNullOrEmpty(fileName) ? loc.Path : fileName;
+				HasContextBannerEncryptedHint = false;
+				bool loadFailed = activeTab is not null && activeTab.HasLoadedOnce && activeTab.IsErrorState;
+				ContextBannerMetaText = loadFailed ? "无法读取归档信息" : "正在读取归档信息...";
+				ContextBannerTooltip = $"正在只读浏览压缩归档：{loc.Path}";
+			}
+			return;
+		}
+
+		if (loc.Kind == LocationKind.RecycleBin) {
+			ContextBannerKind = ExplorerContextBannerKind.RecycleBin;
+			CanExtractCurrentArchive = false;
+			ContextBannerBadgeText = "回收站";
+			ContextBannerTitleText = string.Empty;
+			HasContextBannerEncryptedHint = false;
+			ContextBannerTooltip = "浏览系统回收站中的已删除项目，可直接还原全部或清空回收站。";
+
+			if (activeTab is null || !activeTab.HasLoadedOnce) {
+				CanActOnRecycleBinBanner = false;
+				ContextBannerMetaText = "正在读取回收站...";
+				return;
+			}
+
+			int itemCount = activeTab.UnfilteredEntries.Length;
+			long listedBytes = 0L;
+			foreach (FileEntry entry in activeTab.UnfilteredEntries) {
+				if (entry.SizeBytes > 0L) {
+					listedBytes += entry.SizeBytes;
+				}
+			}
+
+			CanActOnRecycleBinBanner = itemCount > 0;
+			ContextBannerMetaText = itemCount == 0
+				? "回收站当前为空"
+				: $"共 {itemCount:N0} 项 · 占用 {FileFormatHelper.FormatSize(listedBytes)}";
+
+			if (itemCount > 0) {
+				int seq = Interlocked.Increment(ref recycleBannerQuerySequence);
+				_ = Task.Run(() => {
+					RecycleBinSummary summary = RecycleBinService.Instance.QuerySummary();
+					if (summary.TotalBytes > listedBytes) {
+						long bestBytes = summary.TotalBytes;
+						int bestCount = summary.ItemCount > itemCount ? (int)Math.Min(summary.ItemCount, int.MaxValue) : itemCount;
+						System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+						if (uiDispatcher is not null) {
+							_ = uiDispatcher.BeginInvoke(() => {
+								if (!isDisposed
+									&& seq == Volatile.Read(ref recycleBannerQuerySequence)
+									&& CurrentLocation.Kind == LocationKind.RecycleBin
+									&& activeTab?.HasLoadedOnce == true) {
+									ContextBannerMetaText = $"共 {bestCount:N0} 项 · 占用 {FileFormatHelper.FormatSize(bestBytes)}";
+								}
+							});
+						}
+					}
+				});
+			}
+			return;
+		}
+
+		ContextBannerKind = ExplorerContextBannerKind.None;
+		CanExtractCurrentArchive = false;
+		CanActOnRecycleBinBanner = false;
+		HasContextBannerEncryptedHint = false;
+		ContextBannerBadgeText = string.Empty;
+		ContextBannerTitleText = string.Empty;
+		ContextBannerMetaText = string.Empty;
+		ContextBannerTooltip = string.Empty;
+	}
 
 	public ObservableCollection<ExplorerTabViewModel> Tabs { get; } = [];
 
@@ -428,6 +698,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				NewTextFileCommand.RaiseCanExecuteChanged();
 				OpenInVsCodeCommand.RaiseCanExecuteChanged();
 				RefreshDeveloperAndGitContext();
+				RefreshContextBanner();
 			}
 		}
 	}
@@ -868,7 +1139,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		);
 		suppressColumnMutationTracking = false;
 		ColumnLayout.LayoutChanged += OnColumnLayoutChanged;
+		PreviewPane.DockPosition = settings.PreviewPaneDockPosition;
 		PreviewPane.AttachCloseHandler(() => IsPreviewPaneOpen = false);
+		PreviewPane.AttachDockPositionToggleHandler(TogglePreviewPaneDockPosition);
 		if (autoPersistSession && session.IsPreviewPaneOpen) {
 			PreviewPane.IsOpen = true;
 		}
@@ -2122,6 +2395,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		UpdateNavigationCommandStates();
 		UpdateSelectionSummary();
+		RefreshContextBanner();
 		RaiseEmptyOverlayPropertiesChanged();
 		ApplyScrollOffsetsRequested?.Invoke(tab.HorizontalScrollOffset, tab.VerticalScrollOffset);
 		if (tab.IsShowingSearchResults) {
@@ -2249,7 +2523,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		double height,
 		bool isMaximized,
 		double sidebarWidth,
-		double previewPaneWidth = 0
+		double previewPaneWidth = 0,
+		double previewPaneHeight = 0
 	) {
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
 		if (width >= 400 && height >= 300) {
@@ -2266,6 +2541,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		if (previewPaneWidth >= 220 && previewPaneWidth <= 760) {
 			session.PreviewPaneWidth = Math.Round(previewPaneWidth);
+		}
+		if (previewPaneHeight >= 140 && previewPaneHeight <= 680) {
+			session.PreviewPaneHeight = Math.Round(previewPaneHeight);
 		}
 		SaveTabsAndColumnsToSession(force: true);
 	}
@@ -4814,6 +5092,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		model.LastSettingsCategoryKey = updated.LastCategoryKey;
+		SetPreviewPaneDockPosition(updated.PreviewPaneDockPosition);
 
 		if (cachePolicyChanged) {
 			FolderSizeService.Instance.SyncPersistencePolicy();
@@ -5168,7 +5447,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			UiSpacing: cur.UiSpacing.Clone(),
 			ShowQuickAccessInTree: cur.ShowQuickAccessInTree,
 			ShowRecycleBinInTree: cur.ShowRecycleBinInTree,
-			ThisPcSystemFolders: clonedSysTree
+			ThisPcSystemFolders: clonedSysTree,
+			PreviewPaneDockPosition: cur.PreviewPaneDockPosition
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

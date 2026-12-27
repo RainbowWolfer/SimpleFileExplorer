@@ -478,10 +478,12 @@
 								</Button>
 							</StackPanel>
 							<Button
+								x:Name="PreviewPaneToggleButton"
 								Width="{Binding UiTabStripButtonSize}"
 								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Command="{Binding TogglePreviewPaneCommand}"
+								MouseRightButtonUp="PreviewPaneToggleButton_MouseRightButtonUp"
 								ToolTip="{Binding PreviewToggleTooltip}">
 								<Button.Style>
 									<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
@@ -494,7 +496,7 @@
 										</Style.Triggers>
 									</Style>
 								</Button.Style>
-								<icons:IconView FontSize="16" Icon="PanelRight_Regular"/>
+								<icons:IconView FontSize="16" Icon="{Binding PreviewToggleIcon}"/>
 							</Button>
 							<Button
 								Width="{Binding UiTabStripButtonSize}"
@@ -743,15 +745,293 @@
 					</Grid>
 				</Border>
 
-				<!-- 中央自绘像素级虚拟化详细信息表格 + 原位 F2 内联重命名浮层 + 可调宽右侧内联预览面板 (M9) -->
-				<Grid>
+				<!-- 中央自绘像素级虚拟化详细信息表格 + 归档/回收站上下文横幅 + 原位 F2 内联重命名浮层 + 可配置右侧/底部内联预览面板 -->
+				<Grid x:Name="WorkspaceContentGrid">
+					<Grid.RowDefinitions>
+						<RowDefinition Height="*" MinHeight="140"/>
+						<RowDefinition x:Name="PreviewSplitterRow" Height="0"/>
+						<RowDefinition x:Name="PreviewPaneRow" Height="0"/>
+					</Grid.RowDefinitions>
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="*" MinWidth="240"/>
 						<ColumnDefinition x:Name="PreviewSplitterColumn" Width="0"/>
 						<ColumnDefinition x:Name="PreviewPaneColumn" Width="0"/>
 					</Grid.ColumnDefinitions>
 
-					<Grid Grid.Column="0">
+					<Grid Grid.Row="0" Grid.Column="0">
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="*"/>
+						</Grid.RowDefinitions>
+
+						<!-- 归档只读浏览 / 回收站醒目上下文横幅 -->
+						<Border
+							x:Name="ContextBannerBar"
+							Grid.Row="0"
+							MinHeight="34"
+							Padding="10,4,10,4"
+							BorderThickness="3,0,0,1"
+							SnapsToDevicePixels="True"
+							ToolTip="{Binding ContextBannerTooltip}"
+							Visibility="{Binding ContextBannerVisibility}">
+							<Border.Resources>
+								<Style x:Key="ContextBannerActionButtonStyle" TargetType="Button">
+									<Setter Property="Height" Value="24"/>
+									<Setter Property="Padding" Value="8,0"/>
+									<Setter Property="Margin" Value="4,0,0,0"/>
+									<Setter Property="FontSize" Value="12"/>
+									<Setter Property="Background" Value="Transparent"/>
+									<Setter Property="BorderThickness" Value="1"/>
+									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Archive.Border}"/>
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.Text}"/>
+									<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="Button">
+												<Border
+													x:Name="PART_Border"
+													Padding="{TemplateBinding Padding}"
+													Background="{TemplateBinding Background}"
+													BorderBrush="{TemplateBinding BorderBrush}"
+													BorderThickness="{TemplateBinding BorderThickness}"
+													CornerRadius="4"
+													SnapsToDevicePixels="True">
+													<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+												</Border>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Banner.Archive.BadgeBackground}"/>
+													</Trigger>
+													<Trigger Property="IsPressed" Value="True">
+														<Setter TargetName="PART_Border" Property="Opacity" Value="0.82"/>
+													</Trigger>
+													<Trigger Property="IsEnabled" Value="False">
+														<Setter Property="Opacity" Value="0.45"/>
+													</Trigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.RecycleBin.Border}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+								<Style x:Key="RecycleBinBannerActionButtonStyle" BasedOn="{StaticResource ContextBannerActionButtonStyle}" TargetType="Button">
+									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.RecycleBin.Border}"/>
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="Button">
+												<Border
+													x:Name="PART_Border"
+													Padding="{TemplateBinding Padding}"
+													Background="{TemplateBinding Background}"
+													BorderBrush="{TemplateBinding BorderBrush}"
+													BorderThickness="{TemplateBinding BorderThickness}"
+													CornerRadius="4"
+													SnapsToDevicePixels="True">
+													<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+												</Border>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Banner.RecycleBin.BadgeBackground}"/>
+													</Trigger>
+													<Trigger Property="IsPressed" Value="True">
+														<Setter TargetName="PART_Border" Property="Opacity" Value="0.82"/>
+													</Trigger>
+													<Trigger Property="IsEnabled" Value="False">
+														<Setter Property="Opacity" Value="0.45"/>
+													</Trigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
+								</Style>
+							</Border.Resources>
+							<Border.Style>
+								<Style TargetType="Border">
+									<Setter Property="Background" Value="{DynamicResource Brush.Banner.Archive.Background}"/>
+									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Archive.Border}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
+											<Setter Property="Background" Value="{DynamicResource Brush.Banner.RecycleBin.Background}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.RecycleBin.Border}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Border.Style>
+							<DockPanel LastChildFill="True">
+								<!-- 右侧上下文动作按钮组 -->
+								<StackPanel
+									Margin="8,0,0,0"
+									VerticalAlignment="Center"
+									DockPanel.Dock="Right"
+									Orientation="Horizontal"
+									Visibility="{Binding ArchiveBannerActionsVisibility}">
+									<Button
+										x:Name="BannerExtractToSiblingButton"
+										Command="{Binding ExtractCurrentArchiveToSiblingCommand}"
+										Style="{StaticResource ContextBannerActionButtonStyle}"
+										ToolTip="将整个压缩包解压到同级同名子文件夹">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="FolderArrowRight_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="解压到同级"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerExtractToFolderButton"
+										Command="{Binding ExtractCurrentArchiveToFolderCommand}"
+										Style="{StaticResource ContextBannerActionButtonStyle}"
+										ToolTip="选择目标文件夹解压所选项目（未选中则解压全部）">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArchiveArrowBack_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="解压到..."/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerExitArchiveButton"
+										Command="{Binding ExitCurrentArchiveCommand}"
+										Style="{StaticResource ContextBannerActionButtonStyle}"
+										ToolTip="退出归档浏览并返回所在目录">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowExit_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="退出"/>
+										</StackPanel>
+									</Button>
+								</StackPanel>
+
+								<StackPanel
+									Margin="8,0,0,0"
+									VerticalAlignment="Center"
+									DockPanel.Dock="Right"
+									Orientation="Horizontal"
+									Visibility="{Binding RecycleBinBannerActionsVisibility}">
+									<Button
+										x:Name="BannerRestoreAllButton"
+										Command="{Binding RestoreAllRecycleBinCommand}"
+										Style="{StaticResource RecycleBinBannerActionButtonStyle}"
+										ToolTip="将回收站中的全部项目还原至原位置">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowUndo_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="还原全部"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerEmptyRecycleBinButton"
+										Command="{Binding EmptyRecycleBinBannerCommand}"
+										Style="{StaticResource RecycleBinBannerActionButtonStyle}"
+										ToolTip="永久删除回收站中的全部项目">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="DeleteDismiss_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="清空回收站..."/>
+										</StackPanel>
+									</Button>
+								</StackPanel>
+
+								<!-- 左侧图标 + 状态徽章 + 标题 + 摘要信息 -->
+								<DockPanel VerticalAlignment="Center" LastChildFill="True">
+									<icons:IconView
+										Margin="0,0,7,0"
+										VerticalAlignment="Center"
+										DockPanel.Dock="Left"
+										FontSize="16"
+										Icon="{Binding ContextBannerIcon}">
+										<icons:IconView.Style>
+											<Style TargetType="icons:IconView">
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.Text}"/>
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</icons:IconView.Style>
+									</icons:IconView>
+
+									<Border
+										Margin="0,0,8,0"
+										Padding="6,1"
+										VerticalAlignment="Center"
+										CornerRadius="3"
+										DockPanel.Dock="Left">
+										<Border.Style>
+											<Style TargetType="Border">
+												<Setter Property="Background" Value="{DynamicResource Brush.Banner.Archive.BadgeBackground}"/>
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
+														<Setter Property="Background" Value="{DynamicResource Brush.Banner.RecycleBin.BadgeBackground}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</Border.Style>
+										<TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding ContextBannerBadgeText}">
+											<TextBlock.Style>
+												<Style TargetType="TextBlock">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.Text}"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
+															<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</TextBlock.Style>
+										</TextBlock>
+									</Border>
+
+									<TextBlock
+										Margin="0,0,8,0"
+										VerticalAlignment="Center"
+										DockPanel.Dock="Left"
+										FontSize="12"
+										FontWeight="SemiBold"
+										Text="{Binding ContextBannerTitleText}"
+										Visibility="{Binding ContextBannerTitleVisibility}">
+										<TextBlock.Style>
+											<Style TargetType="TextBlock">
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.Text}"/>
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.Text}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</TextBlock.Style>
+									</TextBlock>
+
+									<icons:IconView
+										Margin="0,0,6,0"
+										VerticalAlignment="Center"
+										DockPanel.Dock="Left"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+										Icon="LockClosed_Regular"
+										ToolTip="此归档包含加密条目"
+										Visibility="{Binding ContextBannerEncryptedVisibility}"/>
+
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding ContextBannerMetaText}"
+										TextTrimming="CharacterEllipsis">
+										<TextBlock.Style>
+											<Style TargetType="TextBlock">
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.SubtleText}"/>
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="RecycleBin">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.RecycleBin.SubtleText}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</TextBlock.Style>
+									</TextBlock>
+								</DockPanel>
+							</DockPanel>
+						</Border>
+
+						<Grid Grid.Row="1">
 						<ScrollViewer
 							x:Name="DetailsScrollViewer"
 							CanContentScroll="True"
@@ -874,11 +1154,13 @@
 						</StackPanel>
 
 						<controls:InlineRenameOverlay x:Name="RenameOverlay"/>
+						</Grid>
 					</Grid>
 
-					<!-- 预览面板拖拽调宽分隔条（触屏安全 6px 透明命中热区，视觉 1px 细线） -->
+					<!-- 预览面板拖拽调宽分隔条（右侧停靠：触屏安全 6px 透明命中热区，视觉 1px 细线） -->
 					<GridSplitter
 						x:Name="PreviewGridSplitter"
+						Grid.Row="0"
 						Grid.Column="1"
 						Width="6"
 						HorizontalAlignment="Center"
@@ -886,8 +1168,9 @@
 						Background="Transparent"
 						FocusVisualStyle="{x:Null}"
 						ResizeBehavior="PreviousAndNext"
+						ResizeDirection="Columns"
 						ShowsPreview="False"
-						Visibility="{Binding PreviewPane.PaneVisibility}">
+						Visibility="Collapsed">
 						<GridSplitter.Template>
 							<ControlTemplate TargetType="GridSplitter">
 								<Grid Background="Transparent">
@@ -900,8 +1183,35 @@
 						</GridSplitter.Template>
 					</GridSplitter>
 
+					<!-- 预览面板拖拽调高分隔条（底部停靠：触屏安全 6px 透明命中热区，视觉 1px 细线） -->
+					<GridSplitter
+						x:Name="PreviewHorizontalGridSplitter"
+						Grid.Row="1"
+						Grid.Column="0"
+						Height="6"
+						HorizontalAlignment="Stretch"
+						VerticalAlignment="Center"
+						Background="Transparent"
+						FocusVisualStyle="{x:Null}"
+						ResizeBehavior="PreviousAndNext"
+						ResizeDirection="Rows"
+						ShowsPreview="False"
+						Visibility="Collapsed">
+						<GridSplitter.Template>
+							<ControlTemplate TargetType="GridSplitter">
+								<Grid Background="Transparent">
+									<Border
+										Height="1"
+										VerticalAlignment="Center"
+										Background="{DynamicResource Brush.Border.Default}"/>
+								</Grid>
+							</ControlTemplate>
+						</GridSplitter.Template>
+					</GridSplitter>
+
 					<controls:FilePreviewPane
 						x:Name="RightPreviewPane"
+						Grid.Row="0"
 						Grid.Column="2"
 						DataContext="{Binding PreviewPane}"
 						Visibility="{Binding PaneVisibility}"/>

@@ -1,6 +1,9 @@
 <ResourceDictionary
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:conv="clr-namespace:SimpleFileExplorer.Framework.Converters">
+
+	<conv:ScrollBarMinThumbViewportConverter x:Key="ScrollBarMinThumbViewportConverter" MinThumbLength="28"/>
 
 	<!-- 1. Menu / ContextMenu / MenuItem 全套深浅色主题样式 -->
 	<Style TargetType="{x:Type Menu}">
@@ -456,13 +459,24 @@
 				<Setter Property="Template">
 					<Setter.Value>
 						<ControlTemplate TargetType="{x:Type ScrollBar}">
-							<Grid Width="{TemplateBinding Width}" Background="{TemplateBinding Background}">
+							<Grid
+								x:Name="PART_TrackHost"
+								Width="{TemplateBinding Width}"
+								Background="{TemplateBinding Background}">
 								<Track x:Name="PART_Track" IsDirectionReversed="True">
+									<Track.ViewportSize>
+										<MultiBinding Converter="{StaticResource ScrollBarMinThumbViewportConverter}">
+											<Binding Path="ViewportSize" RelativeSource="{RelativeSource TemplatedParent}"/>
+											<Binding Path="Minimum" RelativeSource="{RelativeSource TemplatedParent}"/>
+											<Binding Path="Maximum" RelativeSource="{RelativeSource TemplatedParent}"/>
+											<Binding ElementName="PART_TrackHost" Path="ActualHeight"/>
+										</MultiBinding>
+									</Track.ViewportSize>
 									<Track.DecreaseRepeatButton>
 										<RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource ScrollBarPageButtonStyle}"/>
 									</Track.DecreaseRepeatButton>
 									<Track.Thumb>
-										<Thumb MinHeight="24" Style="{StaticResource ScrollBarThumbVerticalStyle}"/>
+										<Thumb Style="{StaticResource ScrollBarThumbVerticalStyle}"/>
 									</Track.Thumb>
 									<Track.IncreaseRepeatButton>
 										<RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ScrollBarPageButtonStyle}"/>
@@ -479,13 +493,24 @@
 				<Setter Property="Template">
 					<Setter.Value>
 						<ControlTemplate TargetType="{x:Type ScrollBar}">
-							<Grid Height="{TemplateBinding Height}" Background="{TemplateBinding Background}">
+							<Grid
+								x:Name="PART_TrackHost"
+								Height="{TemplateBinding Height}"
+								Background="{TemplateBinding Background}">
 								<Track x:Name="PART_Track" IsDirectionReversed="False">
+									<Track.ViewportSize>
+										<MultiBinding Converter="{StaticResource ScrollBarMinThumbViewportConverter}">
+											<Binding Path="ViewportSize" RelativeSource="{RelativeSource TemplatedParent}"/>
+											<Binding Path="Minimum" RelativeSource="{RelativeSource TemplatedParent}"/>
+											<Binding Path="Maximum" RelativeSource="{RelativeSource TemplatedParent}"/>
+											<Binding ElementName="PART_TrackHost" Path="ActualWidth"/>
+										</MultiBinding>
+									</Track.ViewportSize>
 									<Track.DecreaseRepeatButton>
 										<RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource ScrollBarPageButtonStyle}"/>
 									</Track.DecreaseRepeatButton>
 									<Track.Thumb>
-										<Thumb MinWidth="24" Style="{StaticResource ScrollBarThumbHorizontalStyle}"/>
+										<Thumb Style="{StaticResource ScrollBarThumbHorizontalStyle}"/>
 									</Track.Thumb>
 									<Track.IncreaseRepeatButton>
 										<RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource ScrollBarPageButtonStyle}"/>

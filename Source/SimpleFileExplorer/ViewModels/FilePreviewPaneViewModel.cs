@@ -1,5 +1,6 @@
 using DevExpress.Mvvm;
 using RW.Icons;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
@@ -34,10 +35,28 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private FileEntry? pendingOrCurrentEntry;
 	private bool hasPendingEntry;
 	private Action? requestCloseCallback;
+	private Action? requestDockPositionToggleCallback;
 
 	public event Action<TabularPreviewData?>? TabularDataChanged;
 
 	public event Action? ResetImageTransformRequested;
+
+	public PreviewPaneDockPosition DockPosition {
+		get => GetProperty(() => DockPosition);
+		set {
+			if (SetProperty(() => DockPosition, value)) {
+				RaisePropertyChanged(nameof(IsBottomDocked));
+				RaisePropertyChanged(nameof(DockToggleIcon));
+				RaisePropertyChanged(nameof(DockToggleTooltip));
+			}
+		}
+	}
+
+	public bool IsBottomDocked => DockPosition == PreviewPaneDockPosition.Bottom;
+
+	public IconNameEnum DockToggleIcon => IsBottomDocked ? IconNameEnum.PanelRight_Regular : IconNameEnum.PanelBottom_Regular;
+
+	public string DockToggleTooltip => IsBottomDocked ? "切换预览面板停靠到右侧" : "切换预览面板停靠到底部";
 
 	public bool IsOpen {
 		get => GetProperty(() => IsOpen);
@@ -326,6 +345,16 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		ResetImageTransformRequested?.Invoke();
 	});
 
+	public IDelegateCommand ToggleDockPositionCommand => field ??= new DelegateCommand(() => {
+		if (requestDockPositionToggleCallback is not null) {
+			requestDockPositionToggleCallback();
+		} else {
+			DockPosition = DockPosition == PreviewPaneDockPosition.Bottom
+				? PreviewPaneDockPosition.Right
+				: PreviewPaneDockPosition.Bottom;
+		}
+	});
+
 	public IDelegateCommand ClosePaneCommand => field ??= new DelegateCommand(() => {
 		if (requestCloseCallback is not null) {
 			requestCloseCallback();
@@ -345,6 +374,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public void AttachCloseHandler(Action onCloseRequested) {
 		requestCloseCallback = onCloseRequested;
+	}
+
+	public void AttachDockPositionToggleHandler(Action onToggleRequested) {
+		requestDockPositionToggleCallback = onToggleRequested;
 	}
 
 	public void UpdateTargetEntry(FileEntry? focusedOrSelectedEntry) {

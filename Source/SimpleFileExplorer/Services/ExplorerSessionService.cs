@@ -44,6 +44,8 @@ public sealed class ExplorerSessionModel {
 
 	public double PreviewPaneWidth { get; set; } = 360.0;
 
+	public double PreviewPaneHeight { get; set; } = 240.0;
+
 	public int ActiveTabIndex { get; set; } = 0;
 
 	public List<TabSessionItemModel> Tabs { get; set; } = [];

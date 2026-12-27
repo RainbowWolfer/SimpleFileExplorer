@@ -94,7 +94,23 @@ public partial class SmartAddressBar : UserControl {
 		CloseAutoCompletePopup();
 		AddressTextBox.Visibility = Visibility.Collapsed;
 		BreadcrumbScroller.Visibility = Visibility.Visible;
-		OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Border.Default");
+		ApplyContextBorderBrush();
+	}
+
+	private void ApplyContextBorderBrush() {
+		if (isEditing) {
+			OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Accent");
+			return;
+		}
+
+		ExplorerLocation loc = Location;
+		if (loc.IsArchiveLocation) {
+			OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Banner.Archive.Border");
+		} else if (loc.Kind == LocationKind.RecycleBin) {
+			OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Banner.RecycleBin.Border");
+		} else {
+			OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Border.Default");
+		}
 	}
 
 	private static void OnLocationChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
@@ -109,10 +125,13 @@ public partial class SmartAddressBar : UserControl {
 	private void RebuildBreadcrumbVisuals() {
 		ExplorerLocation loc = Location;
 		LeadingIcon.Icon = ExplorerTabViewModel.ResolveLocationIcon(loc);
-		LeadingIcon.SetResourceReference(
-			IconView.ForegroundProperty,
-			loc.Kind is LocationKind.ThisPc or LocationKind.RecycleBin || loc.IsDriveRoot ? "Brush.Drive" : "Brush.Folder"
-		);
+		string iconBrushKey = loc.IsArchiveLocation
+			? "Brush.Warning"
+			: (loc.Kind == LocationKind.RecycleBin
+				? "Brush.Danger"
+				: (loc.Kind == LocationKind.ThisPc || loc.IsDriveRoot ? "Brush.Drive" : "Brush.Folder"));
+		LeadingIcon.SetResourceReference(IconView.ForegroundProperty, iconBrushKey);
+		ApplyContextBorderBrush();
 
 		IReadOnlyList<ExplorerBreadcrumbSegment> rawSegments = loc.GetBreadcrumbs();
 		List<BreadcrumbViewItem> viewItems = new(rawSegments.Count);

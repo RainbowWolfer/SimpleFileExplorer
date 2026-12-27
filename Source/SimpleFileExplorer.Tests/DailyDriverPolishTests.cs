@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using RW.Icons;
+using SimpleFileExplorer.Framework.Converters;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -7,7 +8,9 @@ using SimpleFileExplorer.ViewModels;
 using SimpleFileExplorer.Views.Dialogs;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -254,5 +257,167 @@ public sealed class DailyDriverPolishTests {
 		Assert.Equal(4, vm.ShortcutGroups.Count);
 		vm.SearchFilterText = "Ctrl+Shift+T";
 		Assert.Contains(vm.VisibleNavigationNodes, n => n.Key == SettingsCategoryKeys.KeyboardShortcuts);
+	}
+
+	[Fact]
+	public void ScrollBarMinThumbViewportConverter_EnforcesMinimumThumbLengthWithoutBreakingNormalOrEdgeRanges() {
+		ScrollBarMinThumbViewportConverter converter = new() { MinThumbLength = 28.0 };
+
+		// 1. 10 万行超长列表：原生比例仅 ~1px，反算后的有效 Viewport 应精确产出 28px 滑块
+		double hugeRange = 2_400_000.0;
+		double naturalViewport = 600.0;
+		double trackLength = 600.0;
+		double effectiveViewport = (double)converter.Convert(
+			[naturalViewport, 0.0, hugeRange, trackLength],
+			typeof(double),
+			null!,
+			CultureInfo.InvariantCulture
+		);
+		double computedThumbLength = trackLength * (effectiveViewport / (hugeRange + effectiveViewport));
+		Assert.True(computedThumbLength >= 27.99 && computedThumbLength <= 28.01, $"Expected ~28px thumb, got {computedThumbLength}");
+
+		// 2. 中等长度列表：原生滑块已大于 28px，必须原样保留自然比例
+		double mediumViewport = 300.0;
+		double mediumEffective = (double)converter.Convert(
+			[mediumViewport, 0.0, 900.0, 600.0],
+			typeof(double),
+			null!,
+			CultureInfo.InvariantCulture
+		);
+		Assert.Equal(mediumViewport, mediumEffective);
+
+		// 3. 空范围 (range <= 0)：原样返回不除零
+		Assert.Equal(600.0, (double)converter.Convert([600.0, 0.0, 0.0, 500.0], typeof(double), null!, CultureInfo.InvariantCulture));
+		Assert.Equal(600.0, (double)converter.Convert([600.0, 100.0, 50.0, 500.0], typeof(double), null!, CultureInfo.InvariantCulture));
+
+		// 4. 极矮轨道 (trackLength = 40 < 2 * 28)：自动按轨道半高 (20px) 钳制避免除零或负分母
+		double shortTrack = 40.0;
+		double shortEffective = (double)converter.Convert(
+			[10.0, 0.0, 10_000.0, shortTrack],
+			typeof(double),
+			null!,
+			CultureInfo.InvariantCulture
+		);
+		double shortThumb = shortTrack * (shortEffective / (10_000.0 + shortEffective));
+		Assert.True(shortThumb >= 19.99 && shortThumb <= 20.01, $"Expected ~20px clamped thumb, got {shortThumb}");
+	}
+
+	[Fact]
+	public void PreviewPaneDockPosition_TogglesIconAndUpdatesSettingsViewModelSearch() {
+		FilePreviewPaneViewModel previewVm = new();
+		Assert.Equal(PreviewPaneDockPosition.Right, previewVm.DockPosition);
+		Assert.False(previewVm.IsBottomDocked);
+		Assert.Equal(IconNameEnum.PanelBottom_Regular, previewVm.DockToggleIcon);
+
+		previewVm.ToggleDockPositionCommand.Execute(null);
+		Assert.Equal(PreviewPaneDockPosition.Bottom, previewVm.DockPosition);
+		Assert.True(previewVm.IsBottomDocked);
+		Assert.Equal(IconNameEnum.PanelRight_Regular, previewVm.DockToggleIcon);
+
+		SettingsDialogViewModel settingsVm = new();
+		settingsVm.SearchFilterText = "停靠";
+		Assert.Contains(settingsVm.VisibleNavigationNodes, n => n.Key == SettingsCategoryKeys.TreeAndList);
+	}
+
+	[Fact]
+	public async Task ArchiveBannerInfo_ReturnsCachedFormatCountsAndSizes() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_ArchiveBanner_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		string zipPath = Path.Combine(sandbox, "DemoPack.zip");
+
+		try {
+			using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
+				ZipArchiveEntry readme = zip.CreateEntry("README.txt");
+				using (StreamWriter sw = new(readme.Open(), Encoding.UTF8)) {
+					sw.Write("hello archive banner");
+				}
+				ZipArchiveEntry nested = zip.CreateEntry("docs/notes.md");
+				using (StreamWriter sw = new(nested.Open(), Encoding.UTF8)) {
+					sw.Write("# Notes\ncontent");
+				}
+			}
+
+			ExplorerLocation loc = ExplorerLocation.CreateArchive(zipPath, string.Empty);
+			DirectoryLoadResult loaded = await ArchiveFileSystemProvider.Instance.LoadDirectoryAsync(loc, DirectoryLoadOptions.Default);
+			Assert.True(loaded.IsSuccess);
+
+			Assert.True(ArchiveFileSystemProvider.Instance.TryGetArchiveBannerInfo(zipPath, out ArchiveBannerInfo? info));
+			Assert.NotNull(info);
+			Assert.Equal("ZIP", info!.FormatLabel);
+			Assert.Equal("DemoPack.zip", info.ArchiveFileName);
+			Assert.Equal(2, info.FileCount);
+			Assert.Equal(1, info.DirectoryCount);
+			Assert.True(info.CompressedBytes > 0);
+			Assert.True(info.UncompressedBytes > 0);
+			Assert.False(info.HasEncryptedEntries);
+		} finally {
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public async Task MainWindowViewModel_ContextBannerSwitchesBetweenArchiveLocalAndRecycleBin() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_BannerVm_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		string zipPath = Path.Combine(sandbox, "Sample.zip");
+
+		PreviewPaneDockPosition originalDock = AppSettingsService.Instance.Model.PreviewPaneDockPosition;
+		try {
+			using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
+				ZipArchiveEntry item = zip.CreateEntry("info.txt");
+				using (StreamWriter sw = new(item.Open(), Encoding.UTF8)) {
+					sw.Write("banner vm test");
+				}
+			}
+
+			using MainWindowViewModel vm = new();
+			Assert.Equal(ExplorerContextBannerKind.None, vm.ContextBannerKind);
+			Assert.Equal(Visibility.Collapsed, vm.ContextBannerVisibility);
+
+			await vm.NavigateActiveTabAsync(ExplorerLocation.CreateArchive(zipPath, string.Empty), recordHistory: true, selectChildFullPath: null, syncTree: false);
+			Assert.Equal(ExplorerContextBannerKind.Archive, vm.ContextBannerKind);
+			Assert.Equal(Visibility.Visible, vm.ContextBannerVisibility);
+			Assert.Equal(Visibility.Visible, vm.ArchiveBannerActionsVisibility);
+			Assert.Equal("ZIP · 只读", vm.ContextBannerBadgeText);
+			Assert.Equal("Sample.zip", vm.ContextBannerTitleText);
+			Assert.Contains("1 个文件", vm.ContextBannerMetaText, StringComparison.Ordinal);
+
+			await vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, selectChildFullPath: null, syncTree: false);
+			Assert.Equal(ExplorerContextBannerKind.RecycleBin, vm.ContextBannerKind);
+			Assert.Equal(Visibility.Visible, vm.RecycleBinBannerActionsVisibility);
+			Assert.Equal("回收站", vm.ContextBannerBadgeText);
+			Assert.Equal(Visibility.Collapsed, vm.ContextBannerTitleVisibility);
+
+			string missingZip = Path.Combine(sandbox, "DoesNotExist.zip");
+			await vm.NavigateActiveTabAsync(ExplorerLocation.CreateArchive(missingZip, string.Empty), recordHistory: true, selectChildFullPath: null, syncTree: false);
+			Assert.Equal(ExplorerContextBannerKind.Archive, vm.ContextBannerKind);
+			Assert.False(vm.CanExtractCurrentArchive);
+			Assert.Equal("无法读取归档信息", vm.ContextBannerMetaText);
+			Assert.True(vm.ExitCurrentArchiveCommand.CanExecute(null));
+
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: true, selectChildFullPath: null, syncTree: false);
+			Assert.Equal(ExplorerContextBannerKind.None, vm.ContextBannerKind);
+			Assert.Equal(Visibility.Collapsed, vm.ContextBannerVisibility);
+
+			vm.SetPreviewPaneDockPosition(PreviewPaneDockPosition.Bottom);
+			Assert.True(vm.IsPreviewDockedBottom);
+			Assert.Equal(IconNameEnum.PanelBottom_Regular, vm.PreviewToggleIcon);
+			vm.TogglePreviewPaneDockPosition();
+			Assert.False(vm.IsPreviewDockedBottom);
+			Assert.Equal(IconNameEnum.PanelRight_Regular, vm.PreviewToggleIcon);
+		} finally {
+			AppSettingsService.Instance.Model.PreviewPaneDockPosition = originalDock;
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
 	}
 }

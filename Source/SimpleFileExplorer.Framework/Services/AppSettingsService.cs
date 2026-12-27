@@ -93,6 +93,8 @@ public class AppSettingsModel {
 
 	public bool ShowProtectedSystemFiles { get; set; } = false;
 
+	public PreviewPaneDockPosition PreviewPaneDockPosition { get; set; } = PreviewPaneDockPosition.Right;
+
 	public bool ConfirmDragDrop { get; set; } = true;
 
 	public TerminalKind DefaultTerminal { get; set; } = TerminalKind.WindowsTerminal;

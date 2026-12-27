@@ -39,6 +39,17 @@
 	<SolidColorBrush x:Key="Brush.Warning" Color="#FBBF24"/>
 	<SolidColorBrush x:Key="Brush.Danger" Color="#EF4444"/>
 
+	<SolidColorBrush x:Key="Brush.Banner.Archive.Background" Color="#2E2414"/>
+	<SolidColorBrush x:Key="Brush.Banner.Archive.Border" Color="#8A5A12"/>
+	<SolidColorBrush x:Key="Brush.Banner.Archive.Text" Color="#FDE68A"/>
+	<SolidColorBrush x:Key="Brush.Banner.Archive.SubtleText" Color="#E5C787"/>
+	<SolidColorBrush x:Key="Brush.Banner.Archive.BadgeBackground" Color="#5C3B0C"/>
+	<SolidColorBrush x:Key="Brush.Banner.RecycleBin.Background" Color="#2A191D"/>
+	<SolidColorBrush x:Key="Brush.Banner.RecycleBin.Border" Color="#8B3240"/>
+	<SolidColorBrush x:Key="Brush.Banner.RecycleBin.Text" Color="#FECDD3"/>
+	<SolidColorBrush x:Key="Brush.Banner.RecycleBin.SubtleText" Color="#E5A9B3"/>
+	<SolidColorBrush x:Key="Brush.Banner.RecycleBin.BadgeBackground" Color="#571E28"/>
+
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#181A1F"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F3F4F6"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#1E2128"/>

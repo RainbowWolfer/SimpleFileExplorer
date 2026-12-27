@@ -90,6 +90,75 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		return string.IsNullOrWhiteSpace(stem) ? archiveFileName : stem;
 	}
 
+	public static string GetArchiveFormatLabel(string filePathOrName) {
+		if (string.IsNullOrWhiteSpace(filePathOrName)) {
+			return "ARCHIVE";
+		}
+
+		string name = Path.GetFileName(filePathOrName.Trim());
+		if (name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase)) {
+			return "TAR.GZ";
+		}
+		if (name.EndsWith(".tar.bz2", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".tbz2", StringComparison.OrdinalIgnoreCase)) {
+			return "TAR.BZ2";
+		}
+		if (name.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".txz", StringComparison.OrdinalIgnoreCase)) {
+			return "TAR.XZ";
+		}
+		if (name.EndsWith(".tar.zst", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".tzst", StringComparison.OrdinalIgnoreCase)) {
+			return "TAR.ZST";
+		}
+
+		string ext = Path.GetExtension(name).TrimStart('.');
+		return ext.Length > 0 ? ext.ToUpperInvariant() : "ARCHIVE";
+	}
+
+	public bool TryGetArchiveBannerInfo(string archiveLocalPath, out ArchiveBannerInfo? info) {
+		info = null;
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		if (normArchive.Length == 0) {
+			return false;
+		}
+
+		CachedCatalogSlot? matchedSlot = null;
+		lock (cacheGate) {
+			for (int i = 0; i < catalogCache.Count; i++) {
+				CachedCatalogSlot slot = catalogCache[i];
+				if (string.Equals(slot.ArchivePath, normArchive, StringComparison.OrdinalIgnoreCase)) {
+					matchedSlot = slot;
+					break;
+				}
+			}
+		}
+
+		if (matchedSlot is null) {
+			return false;
+		}
+
+		ArchiveCatalog catalog = matchedSlot.Catalog;
+		long uncompressedBytes = 0L;
+		int fileCount = 0;
+		int dirCount = 0;
+		if (catalog.Directories.TryGetValue(string.Empty, out ArchiveDirNode? rootNode)) {
+			uncompressedBytes = rootNode.RecursiveBytes;
+			fileCount = (int)Math.Clamp(rootNode.RecursiveFileCount, 0L, int.MaxValue);
+			dirCount = (int)Math.Clamp(rootNode.RecursiveDirCount, 0L, int.MaxValue);
+		}
+
+		string fileName = Path.GetFileName(normArchive);
+		info = new ArchiveBannerInfo(
+			ArchiveLocalPath: normArchive,
+			ArchiveFileName: string.IsNullOrEmpty(fileName) ? normArchive : fileName,
+			FormatLabel: GetArchiveFormatLabel(fileName),
+			CompressedBytes: Math.Max(0L, matchedSlot.ArchiveFileBytes),
+			UncompressedBytes: Math.Max(0L, uncompressedBytes),
+			FileCount: fileCount,
+			DirectoryCount: dirCount,
+			HasEncryptedEntries: catalog.HasEncryptedEntries
+		);
+		return true;
+	}
+
 	public Task<DirectoryLoadResult> LoadDirectoryAsync(
 		ExplorerLocation location,
 		DirectoryLoadOptions options,
@@ -967,6 +1036,8 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 
 		public Dictionary<string, ArchiveDirNode> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+		public bool HasEncryptedEntries { get; set; }
+
 		public ArchiveCatalog(DateTime defaultTimestamp) {
 			this.defaultTimestamp = defaultTimestamp;
 			Directories[string.Empty] = new ArchiveDirNode(string.Empty, string.Empty, defaultTimestamp, depth: 0);
@@ -998,6 +1069,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 
 			ArchiveDirNode parentNode = EnsureDirectory(parentInner, defaultTimestamp);
 			if (parentNode.ChildFileNameSet.Add(fileName)) {
+				if (isEncrypted) {
+					HasEncryptedEntries = true;
+				}
 				parentNode.ChildFiles.Add(new ArchiveFileNode(
 					Name: fileName,
 					InnerPath: normalizedInnerFile,
@@ -1091,6 +1165,17 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		}
 	}
 }
+
+public sealed record ArchiveBannerInfo(
+	string ArchiveLocalPath,
+	string ArchiveFileName,
+	string FormatLabel,
+	long CompressedBytes,
+	long UncompressedBytes,
+	int FileCount,
+	int DirectoryCount,
+	bool HasEncryptedEntries
+);
 
 public sealed record ArchiveExtractResult(
 	bool IsSuccess,

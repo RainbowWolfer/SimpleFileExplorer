@@ -552,7 +552,8 @@ internal sealed record SettingsDialogResult(
 	UiSpacingSettingsModel? UiSpacing = null,
 	bool ShowQuickAccessInTree = true,
 	bool ShowRecycleBinInTree = true,
-	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null
+	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
+	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right
 );
 
 internal sealed record SettingsDialogParameter(
@@ -595,7 +596,8 @@ internal sealed record SettingsDialogParameter(
 	UiSpacingSettingsModel? UiSpacing = null,
 	bool ShowQuickAccessInTree = true,
 	bool ShowRecycleBinInTree = true,
-	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null
+	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
+	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -620,6 +622,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<TerminalKind>(TerminalKind.WindowsTerminal, "Windows Terminal (wt.exe)"),
 		new SettingChoiceItem<TerminalKind>(TerminalKind.PowerShell, "Windows PowerShell"),
 		new SettingChoiceItem<TerminalKind>(TerminalKind.CommandPrompt, "命令提示符 (cmd.exe)"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> BuiltInPreviewPaneDockOptions = [
+		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Right, "停靠在右侧（宽屏推荐）"),
+		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Bottom, "停靠在底部（长列表/竖屏推荐）"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> BuiltInSizeUnitOptions = [
@@ -719,6 +726,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IReadOnlyList<SettingChoiceItem<int>> FontSizeOptions => BuiltInFontSizeOptions;
 
 	public IReadOnlyList<SettingChoiceItem<TerminalKind>> TerminalOptions => BuiltInTerminalOptions;
+
+	public IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> PreviewPaneDockPositionChoices => BuiltInPreviewPaneDockOptions;
+
+	public PreviewPaneDockPosition SelectedPreviewPaneDockPosition {
+		get => GetProperty(() => SelectedPreviewPaneDockPosition);
+		set => SetProperty(() => SelectedPreviewPaneDockPosition, value);
+	}
 
 	public IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> SizeUnitOptions => BuiltInSizeUnitOptions;
 
@@ -1038,6 +1052,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedSystemTreeEntry = SystemTreeEntries.Count > 0 ? SystemTreeEntries[0] : null;
 		ShowQuickAccessInTree = true;
 		ShowRecycleBinInTree = true;
+		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
 	});
 
 	// ==================== 各页面绑定字段 ====================
@@ -1614,7 +1629,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 hidden system tree line recycle bin",
+				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 hidden system tree line recycle bin preview dock",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -1720,6 +1735,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowThumbnailDimensionBadge = true;
 		ShowQuickAccessInTree = true;
 		ShowRecycleBinInTree = true;
+		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
 		InitializeSpacingFieldGroups();
 		foreach (SystemTreeEntryConfigModel defEntry in SystemTreeEntryConfigModel.CreateDefaultEntries()) {
 			SystemTreeEntries.Add(new SystemTreeEntryItemViewModel(defEntry));
@@ -1783,6 +1799,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFileList = Parameter.ApplyColorFilterToFileList;
 		ApplyColorFilterToFolderTree = Parameter.ApplyColorFilterToFolderTree;
 		ShowTreeActivePathLine = Parameter.ShowTreeActivePathLine;
+		SelectedPreviewPaneDockPosition = Parameter.PreviewPaneDockPosition;
 		TreeActivePathLineColorHex = string.IsNullOrWhiteSpace(Parameter.TreeActivePathLineColorHex)
 			? "#D946EF"
 			: Parameter.TreeActivePathLineColorHex;
@@ -2172,7 +2189,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			UiSpacing: exportedSpacing,
 			ShowQuickAccessInTree: ShowQuickAccessInTree,
 			ShowRecycleBinInTree: ShowRecycleBinInTree,
-			ThisPcSystemFolders: exportedSysTree
+			ThisPcSystemFolders: exportedSysTree,
+			PreviewPaneDockPosition: SelectedPreviewPaneDockPosition
 		);
 	}
 
