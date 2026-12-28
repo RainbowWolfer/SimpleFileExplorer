@@ -379,4 +379,37 @@ public sealed class FolderViewsAndGroupingTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void FormatNetworkDriveDisplayName_MatchesWindowsExplorerConvention() {
+		Assert.Equal(
+			@"McpTestBench (\\192.168.31.44) (Z:)",
+			LocalFileSystemProvider.FormatNetworkDriveDisplayName('z', @"\\192.168.31.44\McpTestBench", null, "Wolfer")
+		);
+
+		Assert.Equal(
+			@"Projects (\\nas.local\Share) (Y:)",
+			LocalFileSystemProvider.FormatNetworkDriveDisplayName('Y', @"\\nas.local\Share\Projects\", null, "Data")
+		);
+
+		Assert.Equal(
+			"测试靶机 (Z:)",
+			LocalFileSystemProvider.FormatNetworkDriveDisplayName('Z', @"\\192.168.31.44\McpTestBench", "测试靶机", "Wolfer")
+		);
+
+		Assert.Equal(
+			"files (https://dav.example.com) (W:)",
+			LocalFileSystemProvider.FormatNetworkDriveDisplayName('W', "https://dav.example.com/files/", null, null)
+		);
+
+		Assert.Equal(
+			"RcloneDrive (R:)",
+			LocalFileSystemProvider.FormatNetworkDriveDisplayName('R', null, null, "RcloneDrive")
+		);
+
+		Assert.Equal(
+			"网络驱动器 (Z:)",
+			LocalFileSystemProvider.FormatNetworkDriveDisplayName('Z', null, null, string.Empty)
+		);
+	}
 }

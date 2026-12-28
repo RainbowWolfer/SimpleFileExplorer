@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
 
@@ -174,11 +175,21 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		CancellationToken cancellationToken
 	) {
 		int timeoutMs = driveKind == DriveKind.Network ? NetworkDriveProbeTimeoutMs : LocalDriveProbeTimeoutMs;
+		string? preResolvedRemotePath = null;
+		string? preResolvedCustomLabel = null;
 		try {
-			Task<FileEntry> probeTask = Task.Run(() => ProbeDriveCore(letter, rootPath, driveKind), cancellationToken);
+			Task<FileEntry> probeTask = Task.Run(() => {
+				if (driveKind == DriveKind.Network) {
+					preResolvedRemotePath = TryGetNetworkDriveRemotePath(rootPath);
+					preResolvedCustomLabel = !string.IsNullOrEmpty(preResolvedRemotePath)
+						? TryReadMountPoints2CustomLabel(preResolvedRemotePath)
+						: null;
+				}
+				return ProbeDriveCore(letter, rootPath, driveKind, preResolvedRemotePath, preResolvedCustomLabel);
+			}, cancellationToken);
 			return await probeTask.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), cancellationToken).ConfigureAwait(false);
 		} catch (TimeoutException) {
-			string fallbackTitle = $"{GetDefaultDriveLabel(driveKind)} ({letter}:)";
+			string fallbackTitle = BuildOfflineDriveFallbackTitle(letter, driveKind, preResolvedRemotePath, preResolvedCustomLabel);
 			return new FileEntry(
 				Name: fallbackTitle,
 				FullPath: rootPath,
@@ -195,7 +206,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			string fallbackTitle = $"{GetDefaultDriveLabel(driveKind)} ({letter}:)";
+			string fallbackTitle = BuildOfflineDriveFallbackTitle(letter, driveKind, preResolvedRemotePath, preResolvedCustomLabel);
 			return new FileEntry(
 				Name: fallbackTitle,
 				FullPath: rootPath,
@@ -213,7 +224,13 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		}
 	}
 
-	private static unsafe FileEntry ProbeDriveCore(char letter, string rootPath, DriveKind driveKind) {
+	private static unsafe FileEntry ProbeDriveCore(
+		char letter,
+		string rootPath,
+		DriveKind driveKind,
+		string? networkRemotePath,
+		string? networkCustomLabel
+	) {
 		char* volNameBuf = stackalloc char[261];
 		char* fsNameBuf = stackalloc char[65];
 		volNameBuf[0] = '\0';
@@ -240,9 +257,13 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			freeBytes = availFree <= long.MaxValue ? (long)availFree : long.MaxValue;
 		}
 
-		string displayLabel = string.IsNullOrEmpty(volumeLabel)
-			? $"{GetDefaultDriveLabel(driveKind)} ({letter}:)"
-			: $"{volumeLabel} ({letter}:)";
+		// 网络映射驱动器的 GetVolumeInformationW 返回的是远端宿主物理磁盘卷标（如 Wolfer），
+		// 而 Windows 资源管理器显示的是共享名 + 网络地址（如 McpTestBench (\\192.168.31.44) (Z:)）或 MountPoints2 自定义名称。
+		string displayLabel = driveKind == DriveKind.Network
+			? FormatNetworkDriveDisplayName(letter, networkRemotePath, networkCustomLabel, volumeLabel)
+			: (string.IsNullOrEmpty(volumeLabel)
+				? $"{GetDefaultDriveLabel(driveKind)} ({letter}:)"
+				: $"{volumeLabel} ({letter}:)");
 
 		return new FileEntry(
 			Name: displayLabel,
@@ -258,6 +279,142 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			DriveFormat: fsFormat,
 			IsDriveOnline: volOk
 		);
+	}
+
+	private static string BuildOfflineDriveFallbackTitle(
+		char letter,
+		DriveKind driveKind,
+		string? preResolvedRemotePath,
+		string? preResolvedCustomLabel
+	) {
+		if (driveKind == DriveKind.Network) {
+			string? remotePath = preResolvedRemotePath ?? TryReadPersistentNetworkRemotePathFromRegistry(letter);
+			string? customLabel = preResolvedCustomLabel ?? (!string.IsNullOrEmpty(remotePath) ? TryReadMountPoints2CustomLabel(remotePath) : null);
+			return FormatNetworkDriveDisplayName(letter, remotePath, customLabel, volumeLabelFallback: null);
+		}
+		return $"{GetDefaultDriveLabel(driveKind)} ({letter}:)";
+	}
+
+	/// <summary>
+	/// 查询映射网络驱动器对应的远端 UNC / WebDAV 路径（如 Z:\ -&gt; \\192.168.31.44\McpTestBench）。
+	/// 优先走 MPR 本地映射表 WNetGetConnectionW（支持在线与离线持久映射），未命中时回退读取 HKCU\Network\{盘符}。
+	/// </summary>
+	public static unsafe string? TryGetNetworkDriveRemotePath(string? driveOrPath) {
+		if (string.IsNullOrWhiteSpace(driveOrPath)) {
+			return null;
+		}
+
+		string trimmed = driveOrPath.Trim();
+		if (trimmed.Length < 2 || !char.IsAsciiLetter(trimmed[0]) || trimmed[1] != ':') {
+			return null;
+		}
+
+		char upperLetter = char.ToUpperInvariant(trimmed[0]);
+		string localName = $"{upperLetter}:";
+
+		const int stackCapacity = 512;
+		char* stackBuf = stackalloc char[stackCapacity];
+		stackBuf[0] = '\0';
+		int length = stackCapacity;
+
+		int rc = Win32FileSystemNative.WNetGetConnectionW(localName, stackBuf, ref length);
+		if (rc is Win32FileSystemNative.NoError or Win32FileSystemNative.ErrorConnectionUnavail) {
+			string result = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(stackBuf).ToString().Trim();
+			if (!string.IsNullOrEmpty(result)) {
+				return result;
+			}
+		} else if (rc == Win32FileSystemNative.ErrorMoreData && length > stackCapacity && length <= 32768) {
+			char[] heapBuf = new char[length];
+			fixed (char* heapPtr = heapBuf) {
+				heapPtr[0] = '\0';
+				int retryLen = heapBuf.Length;
+				int retryRc = Win32FileSystemNative.WNetGetConnectionW(localName, heapPtr, ref retryLen);
+				if (retryRc is Win32FileSystemNative.NoError or Win32FileSystemNative.ErrorConnectionUnavail) {
+					string result = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(heapPtr).ToString().Trim();
+					if (!string.IsNullOrEmpty(result)) {
+						return result;
+					}
+				}
+			}
+		}
+
+		return TryReadPersistentNetworkRemotePathFromRegistry(upperLetter);
+	}
+
+	/// <summary>
+	/// 将映射网络驱动器的远端地址格式化为与 Windows 资源管理器一致的显示名称：
+	/// 例如 \\192.168.31.44\McpTestBench + Z -&gt; "McpTestBench (\\192.168.31.44) (Z:)"；
+	/// 深层共享 \\server\share\sub + Y -&gt; "sub (\\server\share) (Y:)"。
+	/// </summary>
+	public static string FormatNetworkDriveDisplayName(
+		char letter,
+		string? remoteUncPath,
+		string? customRegistryLabel = null,
+		string? volumeLabelFallback = null
+	) {
+		char upperLetter = char.ToUpperInvariant(letter);
+
+		if (!string.IsNullOrWhiteSpace(customRegistryLabel)) {
+			return $"{customRegistryLabel.Trim()} ({upperLetter}:)";
+		}
+
+		if (!string.IsNullOrWhiteSpace(remoteUncPath)) {
+			string trimmed = remoteUncPath.Trim().TrimEnd('\\', '/');
+			if (trimmed.StartsWith(@"\\", StringComparison.Ordinal)) {
+				int lastSlash = trimmed.LastIndexOf('\\');
+				if (lastSlash > 2 && lastSlash < trimmed.Length - 1) {
+					string parent = trimmed[..lastSlash];
+					string leaf = trimmed[(lastSlash + 1)..];
+					return $"{leaf} ({parent}) ({upperLetter}:)";
+				}
+				return $"{trimmed} ({upperLetter}:)";
+			}
+
+			int schemeSep = trimmed.IndexOf("://", StringComparison.Ordinal);
+			if (schemeSep > 0) {
+				int lastSlash = trimmed.LastIndexOf('/');
+				if (lastSlash > schemeSep + 2 && lastSlash < trimmed.Length - 1) {
+					string parent = trimmed[..lastSlash];
+					string leaf = trimmed[(lastSlash + 1)..];
+					return $"{leaf} ({parent}) ({upperLetter}:)";
+				}
+			}
+
+			return $"{trimmed} ({upperLetter}:)";
+		}
+
+		if (!string.IsNullOrWhiteSpace(volumeLabelFallback)) {
+			return $"{volumeLabelFallback.Trim()} ({upperLetter}:)";
+		}
+
+		return $"{GetDefaultDriveLabel(DriveKind.Network)} ({upperLetter}:)";
+	}
+
+	private static string? TryReadPersistentNetworkRemotePathFromRegistry(char letter) {
+		try {
+			char upperLetter = char.ToUpperInvariant(letter);
+			using RegistryKey? key = Registry.CurrentUser.OpenSubKey($@"Network\{upperLetter}");
+			string? remote = key?.GetValue("RemotePath") as string;
+			return string.IsNullOrWhiteSpace(remote) ? null : remote.Trim();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return null;
+		}
+	}
+
+	private static string? TryReadMountPoints2CustomLabel(string remoteUncPath) {
+		try {
+			string escaped = remoteUncPath.Trim().TrimEnd('\\').Replace('\\', '#');
+			if (string.IsNullOrEmpty(escaped)) {
+				return null;
+			}
+			using RegistryKey? key = Registry.CurrentUser.OpenSubKey($@"Software\Microsoft\Windows\CurrentVersion\Explorer\MountPoints2\{escaped}");
+			string? label = key?.GetValue("_LabelFromReg") as string;
+			return string.IsNullOrWhiteSpace(label) ? null : label.Trim();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return null;
+		}
 	}
 
 	private static unsafe DirectoryLoadResult EnumerateLocalDirectoryCore(

@@ -972,8 +972,26 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		if (hitIdx != hoverIndex || hitGrp != hoverGroupIndex) {
 			hoverIndex = hitIdx;
 			hoverGroupIndex = hitGrp;
+			UpdateHoverToolTip(hitIdx);
 			InvalidateVisual();
 		}
+	}
+
+	private void UpdateHoverToolTip(int itemIndex) {
+		FileEntry[] items = Entries;
+		if (items is null || (uint)itemIndex >= (uint)items.Length) {
+			ToolTip = null;
+			return;
+		}
+		ref readonly FileEntry entry = ref items[itemIndex];
+		if (entry.Kind == FileEntryKind.Drive && entry.DriveKind == DriveKind.Network) {
+			string? remoteUnc = LocalFileSystemProvider.TryGetNetworkDriveRemotePath(entry.FullPath);
+			ToolTip = !string.IsNullOrEmpty(remoteUnc)
+				? $"{entry.Name}\n{remoteUnc}"
+				: entry.Name;
+			return;
+		}
+		ToolTip = entry.Name;
 	}
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
@@ -981,6 +999,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		if (!isMarqueeDragging && (hoverIndex != -1 || hoverGroupIndex != -1)) {
 			hoverIndex = -1;
 			hoverGroupIndex = -1;
+			ToolTip = null;
 			InvalidateVisual();
 		}
 	}

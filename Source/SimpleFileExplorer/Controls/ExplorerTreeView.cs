@@ -559,9 +559,19 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		int idx = HitTestRowIndex(pos.Y);
 		if (idx != hoverIndex) {
 			hoverIndex = idx;
-			ToolTip = idx >= 0 && Controller is not null && idx < Controller.VisibleNodes.Count
-				? Controller.VisibleNodes[idx].Location.AddressText
-				: null;
+			if (idx >= 0 && Controller is not null && idx < Controller.VisibleNodes.Count) {
+				FolderTreeNode hovered = Controller.VisibleNodes[idx];
+				if (hovered.Kind == FolderTreeNodeKind.Drive) {
+					string? remoteUnc = LocalFileSystemProvider.TryGetNetworkDriveRemotePath(hovered.Location.Path);
+					ToolTip = !string.IsNullOrEmpty(remoteUnc)
+						? $"{hovered.Title}\n{remoteUnc}"
+						: hovered.Title;
+				} else {
+					ToolTip = hovered.Location.AddressText;
+				}
+			} else {
+				ToolTip = null;
+			}
 			InvalidateVisual();
 		}
 	}

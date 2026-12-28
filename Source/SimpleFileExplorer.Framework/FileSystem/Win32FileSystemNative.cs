@@ -6,6 +6,7 @@ namespace SimpleFileExplorer.Framework.FileSystem;
 internal static unsafe class Win32FileSystemNative {
 	public static readonly nint InvalidHandleValue = new(-1);
 
+	public const int NoError = 0;
 	public const int ErrorFileNotFound = 2;
 	public const int ErrorPathNotFound = 3;
 	public const int ErrorAccessDenied = 5;
@@ -14,7 +15,9 @@ internal static unsafe class Win32FileSystemNative {
 	public const int ErrorBadNetPath = 53;
 	public const int ErrorBadNetName = 67;
 	public const int ErrorInvalidName = 123;
+	public const int ErrorMoreData = 234;
 	public const int ErrorDirectory = 267;
+	public const int ErrorConnectionUnavail = 1201;
 	public const int ErrorLogonFailure = 1326;
 
 	public const int FindFirstExLargeFetch = 0x00000002;
@@ -122,6 +125,13 @@ internal static unsafe class Win32FileSystemNative {
 
 	[DllImport("kernel32.dll", EntryPoint = "GetFileAttributesW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
 	public static extern uint GetFileAttributesW(string lpFileName);
+
+	[DllImport("mpr.dll", EntryPoint = "WNetGetConnectionW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+	public static extern int WNetGetConnectionW(
+		string lpLocalName,
+		char* lpRemoteName,
+		ref int lpnLength
+	);
 
 	public static string ToExtendedLengthPath(string normalizedLocalPath) {
 		if (normalizedLocalPath.StartsWith(@"\\?\", StringComparison.Ordinal)) {

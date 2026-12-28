@@ -528,6 +528,12 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 		if (entry.Kind == FileEntryKind.Drive) {
 			props.Add(new PreviewKeyValueItem("路径", entry.FullPath));
+			if (entry.DriveKind == DriveKind.Network) {
+				string? remoteUnc = LocalFileSystemProvider.TryGetNetworkDriveRemotePath(entry.FullPath);
+				if (!string.IsNullOrEmpty(remoteUnc)) {
+					props.Add(new PreviewKeyValueItem("网络地址", remoteUnc));
+				}
+			}
 			props.Add(new PreviewKeyValueItem("卷类型", entry.DriveFormat is { Length: > 0 } fmt ? fmt : entry.DriveKind.ToString()));
 			if (entry.SizeBytes > 0) {
 				props.Add(new PreviewKeyValueItem("总容量", FileFormatHelper.FormatSize(entry.SizeBytes)));

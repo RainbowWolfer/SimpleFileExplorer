@@ -199,6 +199,15 @@ public sealed class FileSystemCoreTests {
 		Assert.True(drivesRes.IsSuccess);
 		Assert.NotEmpty(drivesRes.Entries);
 		Assert.Contains(drivesRes.Entries, d => d.Kind == FileEntryKind.Drive && d.FullPath.StartsWith("C:", StringComparison.OrdinalIgnoreCase));
+		foreach (FileEntry netDrive in drivesRes.Entries) {
+			if (netDrive.DriveKind == DriveKind.Network) {
+				string? remoteUnc = LocalFileSystemProvider.TryGetNetworkDriveRemotePath(netDrive.FullPath);
+				if (!string.IsNullOrEmpty(remoteUnc)) {
+					Assert.EndsWith($"({char.ToUpperInvariant(netDrive.FullPath[0])}:)", netDrive.Name);
+					Assert.DoesNotContain("网络驱动器 (", netDrive.Name);
+				}
+			}
+		}
 
 		ExplorerLocation missingLoc = ExplorerLocation.FromLocalPath(@"C:\__NonExistent_SFE_Folder_998877__");
 		DirectoryLoadResult missingRes = await FileSystemService.Instance.LoadDirectoryAsync(missingLoc);
