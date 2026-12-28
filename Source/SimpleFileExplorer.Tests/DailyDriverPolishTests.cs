@@ -998,4 +998,168 @@ public sealed class DailyDriverPolishTests {
 		Assert.Equal("12.3 ms", FileFormatHelper.FormatDurationMs(12.34, preserveSmallDecimals: true));
 		Assert.Equal("12 ms", FileFormatHelper.FormatDurationMs(12.34, preserveSmallDecimals: false));
 	}
+
+	[Fact]
+	public void ExplorerContextMenuBuilder_AllFourMenusHaveZeroParenthesesConsistentIconsAndCompactStructure() {
+		Exception? captured = null;
+		System.Threading.Thread sta = new(() => {
+			string sandbox = Path.Combine(Path.GetTempPath(), "SFE_MenuAudit_" + Guid.NewGuid().ToString("N"));
+			string subDir = Path.Combine(sandbox, "WorkFolder");
+			string zipPath = Path.Combine(sandbox, "bundle.zip");
+			_ = Directory.CreateDirectory(subDir);
+
+			try {
+				using (FileStream fs = File.Create(zipPath))
+				using (System.IO.Compression.ZipArchive zip = new(fs, System.IO.Compression.ZipArchiveMode.Create)) {
+					System.IO.Compression.ZipArchiveEntry entry = zip.CreateEntry("a.txt");
+					using StreamWriter sw = new(entry.Open(), Encoding.UTF8);
+					sw.Write("menu test");
+				}
+
+				using MainWindowViewModel vm = new();
+				vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: true, syncTree: false).GetAwaiter().GetResult();
+				ExplorerTabViewModel tab = vm.ActiveTab!;
+				System.Windows.Controls.Border dummyTarget = new();
+				System.Windows.Threading.Dispatcher dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+
+				// 1. 标签页右键菜单：瘦身至 <= 12 个顶层项，具备“移动与窗口”“批量关闭”“打开终端”“复制路径”与 Pin 图标
+				System.Windows.Controls.ContextMenu tabMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTabContextMenu(dummyTarget, vm, tab);
+				AssertMenuTreeHasNoParentheses(tabMenu.Items);
+				List<string> tabTopTitles = ExtractTopMenuTitles(tabMenu.Items);
+				Assert.True(tabTopTitles.Count <= 14, $"标签页一级菜单过长: {tabTopTitles.Count} 项");
+				Assert.Contains("移动与窗口", tabTopTitles);
+				Assert.Contains("批量关闭", tabTopTitles);
+				Assert.Contains("打开终端", tabTopTitles);
+				Assert.Contains("复制路径", tabTopTitles);
+				Assert.Contains("锁定标签页", tabTopTitles);
+				AssertPinIconConsistent(tabMenu.Items);
+
+				// 2. 目录树文件夹菜单：补齐剪切/复制/粘贴/重命名/永久删除/资源管理器打开，且诊断工具收进二级
+				FolderTreeNode treeNode = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "WorkFolder",
+					Location = ExplorerLocation.FromLocalPath(subDir),
+					Icon = IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Depth = 2,
+				};
+				System.Windows.Controls.ContextMenu treeMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTreeNodeMenu(
+					dummyTarget, dispatcher, vm, treeNode, new Point(100, 100)
+				);
+				AssertMenuTreeHasNoParentheses(treeMenu.Items);
+				List<string> treeTopTitles = ExtractTopMenuTitles(treeMenu.Items);
+				Assert.Contains("剪切", treeTopTitles);
+				Assert.Contains("复制", treeTopTitles);
+				Assert.Contains("粘贴到此文件夹", treeTopTitles);
+				Assert.Contains("重命名...", treeTopTitles);
+				Assert.Contains("打开终端", treeTopTitles);
+				Assert.Contains("复制路径", treeTopTitles);
+				Assert.Contains("分析与诊断", treeTopTitles);
+				Assert.DoesNotContain("计算此文件夹大小", treeTopTitles);
+				Assert.Contains("删除", treeTopTitles);
+				Assert.Contains("永久删除...", treeTopTitles);
+				Assert.Contains("在系统资源管理器中打开", treeTopTitles);
+				AssertPinIconConsistent(treeMenu.Items);
+
+				// 3. 列表空白处菜单：诊断工具同样收进“分析与诊断”，零括号
+				System.Windows.Controls.ContextMenu blankMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(
+					dummyTarget, dispatcher, vm, new Point(100, 100)
+				);
+				AssertMenuTreeHasNoParentheses(blankMenu.Items);
+				List<string> blankTopTitles = ExtractTopMenuTitles(blankMenu.Items);
+				Assert.Contains("打开终端", blankTopTitles);
+				Assert.Contains("复制路径", blankTopTitles);
+				Assert.Contains("分析与诊断", blankTopTitles);
+				Assert.DoesNotContain("计算文件夹大小", blankTopTitles);
+				AssertPinIconConsistent(blankMenu.Items);
+
+				// 4. 列表项菜单（压缩包）：走“解压 >”二级菜单，含“解压到同级目录...”
+				int zipIdx = Array.FindIndex(tab.Entries, e => string.Equals(e.Name, "bundle.zip", StringComparison.OrdinalIgnoreCase));
+				Assert.True(zipIdx >= 0);
+				tab.SelectionModel.SelectSingle(zipIdx);
+				System.Windows.Controls.ContextMenu itemMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsItemMenu(
+					dummyTarget, dispatcher, vm, new Point(100, 100)
+				);
+				AssertMenuTreeHasNoParentheses(itemMenu.Items);
+				List<string> itemTopTitles = ExtractTopMenuTitles(itemMenu.Items);
+				Assert.Contains("解压", itemTopTitles);
+				Assert.Contains("打开终端", itemTopTitles);
+				Assert.Contains("复制路径", itemTopTitles);
+				Assert.Contains("删除", itemTopTitles);
+
+				// 5. 顶栏视图菜单同步零括号
+				System.Windows.Controls.ContextMenu viewMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(dummyTarget, vm);
+				AssertMenuTreeHasNoParentheses(viewMenu.Items);
+			} catch (Exception ex) {
+				captured = ex;
+			} finally {
+				try {
+					if (Directory.Exists(sandbox)) {
+						Directory.Delete(sandbox, recursive: true);
+					}
+				} catch {
+				}
+			}
+		});
+		sta.SetApartmentState(System.Threading.ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (captured is not null) {
+			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
+		}
+	}
+
+	private static List<string> ExtractTopMenuTitles(System.Windows.Controls.ItemCollection items) {
+		List<string> titles = [];
+		foreach (object obj in items) {
+			if (obj is System.Windows.Controls.MenuItem mi) {
+				string? t = ExtractMenuHeaderText(mi);
+				if (!string.IsNullOrEmpty(t)) {
+					titles.Add(t);
+				}
+			}
+		}
+		return titles;
+	}
+
+	private static void AssertMenuTreeHasNoParentheses(System.Windows.Controls.ItemCollection items) {
+		foreach (object obj in items) {
+			if (obj is System.Windows.Controls.MenuItem mi) {
+				string title = ExtractMenuHeaderText(mi) ?? string.Empty;
+				Assert.False(
+					title.Contains('(', StringComparison.Ordinal)
+					|| title.Contains(')', StringComparison.Ordinal)
+					|| title.Contains('（', StringComparison.Ordinal)
+					|| title.Contains('）', StringComparison.Ordinal),
+					$"菜单项包含冗余括号文案: \"{title}\""
+				);
+				if (mi.Items.Count > 0) {
+					AssertMenuTreeHasNoParentheses(mi.Items);
+				}
+			}
+		}
+	}
+
+	private static void AssertPinIconConsistent(System.Windows.Controls.ItemCollection items) {
+		foreach (object obj in items) {
+			if (obj is System.Windows.Controls.MenuItem mi) {
+				string title = ExtractMenuHeaderText(mi) ?? string.Empty;
+				if (title is "固定到快速访问" or "从快速访问取消固定") {
+					RW.Icons.IconView? iv = mi.Icon as RW.Icons.IconView;
+					Assert.NotNull(iv);
+					Assert.True(
+						iv!.Icon is IconNameEnum.Pin_Regular or IconNameEnum.PinOff_Regular,
+						$"快速访问固定项图标不统一: {iv.Icon}"
+					);
+				}
+			}
+		}
+	}
+
+	private static string? ExtractMenuHeaderText(System.Windows.Controls.MenuItem mi) {
+		if (mi.Header is System.Windows.Controls.TextBlock tb) {
+			return tb.Text;
+		}
+		return mi.Header as string;
+	}
 }

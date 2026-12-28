@@ -940,116 +940,7 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
-		KeyboardShortcutService ks = KeyboardShortcutService.Instance;
-		string? GestureOrNull(string id) {
-			string text = ks.GetPrimaryDisplayText(id);
-			return string.IsNullOrEmpty(text) ? null : text;
-		}
-
-		ContextMenu menu = new() {
-			PlacementTarget = border,
-			Placement = PlacementMode.Bottom,
-		};
-
-		int idx = viewModel.Tabs.IndexOf(tab);
-		bool isLocalTab = tab.CurrentLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(tab.CurrentLocation.Path);
-		bool canBranchTab = isLocalTab || tab.CurrentLocation.IsArchiveLocation;
-		bool canOpenExternal = isLocalTab || (tab.CurrentLocation.IsArchiveLocation && !string.IsNullOrWhiteSpace(tab.CurrentLocation.Path));
-
-		_ = menu.Items.Add(CreateMenuItem("新建标签页", GestureOrNull(ShortcutActionIds.TabNew), IconNameEnum.Add_Regular, () => viewModel.NewTabCommand.Execute(null)));
-		MenuItem restoreClosedItem = CreateMenuItem(
-			viewModel.NextClosedTabTitle is { Length: > 0 } lastClosed
-				? $"恢复关闭的标签页 ({lastClosed})"
-				: "恢复关闭的标签页",
-			GestureOrNull(ShortcutActionIds.TabRestoreClosed),
-			IconNameEnum.ArrowCounterclockwise_Regular,
-			() => _ = viewModel.RestoreLastClosedTab()
-		);
-		restoreClosedItem.IsEnabled = viewModel.CanRestoreClosedTab;
-		_ = menu.Items.Add(restoreClosedItem);
-		_ = menu.Items.Add(CreateMenuItem("复制标签页", GestureOrNull(ShortcutActionIds.TabDuplicate), IconNameEnum.Copy_Regular, () => viewModel.DuplicateTab(tab)));
-		_ = menu.Items.Add(CreateMenuItem("重命名标签页别名...", GestureOrNull(ShortcutActionIds.TabRenameAlias), IconNameEnum.Rename_Regular, () => viewModel.PromptRenameTabAlias(tab)));
-		if (tab.HasCustomTitle) {
-			_ = menu.Items.Add(CreateMenuItem("恢复默认标签名称", null, IconNameEnum.ArrowUndo_Regular, () => viewModel.ClearTabAlias(tab)));
-		}
-		_ = menu.Items.Add(CreateMenuItem(
-			tab.IsLocked ? "解锁标签页" : "锁定标签页（防误关）",
-			GestureOrNull(ShortcutActionIds.TabToggleLock),
-			tab.IsLocked ? IconNameEnum.LockOpen_Regular : IconNameEnum.LockClosed_Regular,
-			() => viewModel.ToggleTabLock(tab)
-		));
-		MenuItem branchToggleItem = CreateMenuItem(
-			tab.IsBranchViewActive ? "退出展开视图" : "开启展开视图（Branch View）",
-			GestureOrNull(ShortcutActionIds.ViewBranchToggle),
-			IconNameEnum.Branch_Regular,
-			() => viewModel.ToggleBranchViewForTab(tab)
-		);
-		branchToggleItem.IsEnabled = canBranchTab;
-		_ = menu.Items.Add(branchToggleItem);
-
-		_ = menu.Items.Add(new Separator());
-		MenuItem moveLeftItem = CreateMenuItem("向左移动标签页", GestureOrNull(ShortcutActionIds.TabMoveLeft), IconNameEnum.ArrowLeft_Regular, () => viewModel.MoveTabByDelta(tab, -1));
-		moveLeftItem.IsEnabled = idx > 0;
-		_ = menu.Items.Add(moveLeftItem);
-
-		MenuItem moveRightItem = CreateMenuItem("向右移动标签页", GestureOrNull(ShortcutActionIds.TabMoveRight), IconNameEnum.ArrowRight_Regular, () => viewModel.MoveTabByDelta(tab, 1));
-		moveRightItem.IsEnabled = idx >= 0 && idx < viewModel.Tabs.Count - 1;
-		_ = menu.Items.Add(moveRightItem);
-
-		_ = menu.Items.Add(CreateMenuItem("移至新窗口", GestureOrNull(ShortcutActionIds.TabMoveToNewWindow), IconNameEnum.WindowNew_Regular, () => viewModel.MoveTabToNewWindow(tab)));
-		_ = menu.Items.Add(CreateMenuItem("以此目录新建独立窗口", null, IconNameEnum.Open_Regular, () => viewModel.OpenTabInNewWindowCopy(tab)));
-
-		_ = menu.Items.Add(new Separator());
-		MenuItem openTerminalItem = CreateMenuItem("在默认终端中打开", GestureOrNull(ShortcutActionIds.ToolsOpenTerminal), IconNameEnum.WindowConsole_Regular, () => viewModel.OpenTabDirectoryInTerminal(tab));
-		openTerminalItem.IsEnabled = canOpenExternal;
-		_ = menu.Items.Add(openTerminalItem);
-
-		MenuItem openExplorerItem = CreateMenuItem("在系统资源管理器中打开", GestureOrNull(ShortcutActionIds.FileRevealInExplorer), IconNameEnum.FolderOpen_Regular, () => viewModel.OpenTabDirectoryInSystemExplorer(tab));
-		openExplorerItem.IsEnabled = canOpenExternal;
-		_ = menu.Items.Add(openExplorerItem);
-
-		if (isLocalTab) {
-			bool pinned = QuickAccessService.Instance.IsPinned(tab.CurrentLocation.Path);
-			_ = menu.Items.Add(CreateMenuItem(
-				pinned ? "从快速访问取消固定" : "固定到快速访问",
-				GestureOrNull(ShortcutActionIds.ToolsToggleQuickAccessPin),
-				pinned ? IconNameEnum.PinOff_Regular : IconNameEnum.Pin_Regular,
-				() => viewModel.ToggleQuickAccessPin(tab.CurrentLocation.Path)
-			));
-		}
-
-		_ = menu.Items.Add(CreateMenuItem("复制完整路径", null, IconNameEnum.Copy_Regular, () => {
-			try {
-				Clipboard.SetDataObject(tab.AddressText, copy: true);
-				viewModel.NotifyPathCopied(tab.AddressText);
-			} catch (Exception ex) {
-				Debug.WriteLine(ex);
-			}
-		}));
-
-		_ = menu.Items.Add(new Separator());
-		MenuItem closeSelf = CreateMenuItem("关闭标签页", GestureOrNull(ShortcutActionIds.TabClose), IconNameEnum.Dismiss_Regular, () => viewModel.CloseTab(tab));
-		closeSelf.IsEnabled = !tab.IsLocked;
-		_ = menu.Items.Add(closeSelf);
-
-		MenuItem closeOthers = CreateMenuItem("关闭其他标签页", GestureOrNull(ShortcutActionIds.TabCloseOthers), null, () => viewModel.CloseOtherTabs(tab));
-		closeOthers.IsEnabled = viewModel.Tabs.Count > 1;
-		_ = menu.Items.Add(closeOthers);
-
-		MenuItem closeLeft = CreateMenuItem("关闭左侧标签页", GestureOrNull(ShortcutActionIds.TabCloseLeft), null, () => viewModel.CloseTabsToLeft(tab));
-		closeLeft.IsEnabled = idx > 0;
-		_ = menu.Items.Add(closeLeft);
-
-		MenuItem closeRight = CreateMenuItem("关闭右侧标签页", GestureOrNull(ShortcutActionIds.TabCloseRight), null, () => viewModel.CloseTabsToRight(tab));
-		closeRight.IsEnabled = idx >= 0 && idx < viewModel.Tabs.Count - 1;
-		_ = menu.Items.Add(closeRight);
-
-		MenuItem closeDupes = CreateMenuItem("关闭重复路径标签页", GestureOrNull(ShortcutActionIds.TabCloseDuplicates), null, () => _ = viewModel.CloseDuplicatePathTabs());
-		closeDupes.IsEnabled = viewModel.Tabs.Count > 1;
-		_ = menu.Items.Add(closeDupes);
-
-		_ = menu.Items.Add(CreateMenuItem("关闭全部未锁定标签页", GestureOrNull(ShortcutActionIds.TabCloseAllUnlocked), IconNameEnum.DismissSquareMultiple_Regular, viewModel.CloseAllUnlockedTabs));
-
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTabContextMenu(border, viewModel, tab);
 		menu.IsOpen = true;
 		e.Handled = true;
 	}
@@ -1081,14 +972,15 @@ public partial class MainWindow : WindowBase {
 
 		if (viewModel.CanRestoreClosedTab) {
 			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateMenuItem(
+			MenuItem restoreItem = CreateMenuItem(
 				viewModel.NextClosedTabTitle is { Length: > 0 } closedTitle
-					? $"恢复关闭的标签页 ({closedTitle})"
+					? $"恢复关闭的标签页 · {closedTitle}"
 					: "恢复关闭的标签页",
 				"Ctrl+Shift+T",
 				IconNameEnum.ArrowCounterclockwise_Regular,
 				() => _ = viewModel.RestoreLastClosedTab()
-			));
+			);
+			_ = menu.Items.Add(restoreItem);
 		}
 
 		menu.IsOpen = true;
@@ -1116,7 +1008,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(hiddenItem);
 
 		MenuItem devCleanItem = CreateMenuItem(
-			"开发者清爽模式（隐藏构建噪音）",
+			"开发者清爽模式",
 			"Ctrl+Shift+B",
 			viewModel.IsDevCleanModeEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.Broom_Regular,
 			() => viewModel.ToggleDevCleanModeCommand.Execute(null)
@@ -1125,7 +1017,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"空间占用下钻与重复文件查杀...",
+			"空间占用与重复文件分析...",
 			"Ctrl+Shift+D",
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
@@ -1139,7 +1031,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			$"切换主题（当前：{viewModel.CurrentThemeLabel}）",
+			$"切换主题 · {viewModel.CurrentThemeLabel}",
 			null,
 			IconNameEnum.DarkTheme_Regular,
 			() => viewModel.CycleThemeCommand.Execute(null)
@@ -1637,14 +1529,7 @@ public partial class MainWindow : WindowBase {
 			Placement = PlacementMode.Bottom,
 		};
 
-		_ = menu.Items.Add(CreateMenuItem("文件夹", "Ctrl+Shift+N", IconNameEnum.FolderAdd_Regular, () => _ = viewModel.CreateNewFolderInCurrentTabAsync()));
-		_ = menu.Items.Add(new Separator());
-		_ = menu.Items.Add(CreateMenuItem("文本文档 (.txt)", null, IconNameEnum.DocumentText_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建文本文档.txt")));
-		_ = menu.Items.Add(CreateMenuItem("Markdown 文档 (.md)", null, IconNameEnum.Notebook_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建笔记.md")));
-		_ = menu.Items.Add(CreateMenuItem("JSON 配置文件 (.json)", null, IconNameEnum.Braces_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建配置.json")));
-		_ = menu.Items.Add(CreateMenuItem("PowerShell 脚本 (.ps1)", null, IconNameEnum.WindowConsole_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建脚本.ps1")));
-		_ = menu.Items.Add(CreateMenuItem("批处理脚本 (.bat)", null, IconNameEnum.WindowConsole_Regular, () => _ = viewModel.CreateNewFileInCurrentTabAsync("新建批处理.bat")));
-
+		ExplorerContextMenuBuilder.PopulateNewItemMenuItems(menu.Items, viewModel);
 		menu.IsOpen = true;
 	}
 

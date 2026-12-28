@@ -2815,12 +2815,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public void OpenTabDirectoryInTerminal(ExplorerTabViewModel? tab) {
+	public void OpenTabDirectoryInTerminal(ExplorerTabViewModel? tab, TerminalKind? kindOverride = null) {
 		ExplorerTabViewModel? target = tab ?? activeTab;
 		string? dir = ResolveLocalDirectoryForTab(target);
 		if (!string.IsNullOrEmpty(dir)) {
-			OpenTerminalAt(dir, AppSettingsService.Instance.Model.DefaultTerminal);
+			OpenTerminalAt(dir, kindOverride ?? AppSettingsService.Instance.Model.DefaultTerminal);
 		}
+	}
+
+	public string? ResolveTabLocalDirectoryPath(ExplorerTabViewModel? tab) {
+		return ResolveLocalDirectoryForTab(tab ?? activeTab);
 	}
 
 	public void OpenTabDirectoryInSystemExplorer(ExplorerTabViewModel? tab) {
@@ -3569,13 +3573,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		await ExtractArchiveToSiblingAsync(normArchive, intoNamedSubfolder);
 	}
 
-	public async Task ExtractAllArchiveEntriesToChosenFolderAsync() {
+	public Task ExtractAllArchiveEntriesToChosenFolderAsync() {
 		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+			return Task.CompletedTask;
+		}
+		return ExtractArchiveToChosenFolderAsync(activeTab.CurrentLocation.Path);
+	}
+
+	public async Task ExtractArchiveToChosenFolderAsync(string archiveLocalPath) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		if (string.IsNullOrWhiteSpace(normArchive)) {
 			return;
 		}
 
-		string archivePath = activeTab.CurrentLocation.Path;
-		string? defaultDir = Path.GetDirectoryName(archivePath);
+		string? defaultDir = Path.GetDirectoryName(normArchive);
 		Microsoft.Win32.OpenFolderDialog dlg = new() {
 			Title = "选择解压全部内容的目标文件夹",
 			InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
@@ -3589,7 +3600,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string targetDir = dlg.FolderName;
 		StatusMetricsText = $"正在从压缩包解压全部内容到 {targetDir} ...";
 		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
-			archivePath,
+			normArchive,
 			selectedInnerPaths: null,
 			destinationDirectory: targetDir,
 			baseInnerFolderToStrip: string.Empty
@@ -5702,12 +5713,94 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	public void CopySpecificPathToClipboard(string targetPath) {
+		if (string.IsNullOrWhiteSpace(targetPath)) {
+			return;
+		}
+		string norm = ExplorerLocation.NormalizeLocalPath(targetPath);
+		if (ExplorerClipboardService.Instance.SetFileClipboard([norm], isCut: false)) {
+			StatusMetricsText = $"已复制“{Path.GetFileName(norm)}”到剪贴板";
+		}
+	}
+
+	public void CutSpecificPathToClipboard(string targetPath) {
+		if (string.IsNullOrWhiteSpace(targetPath)) {
+			return;
+		}
+		string norm = ExplorerLocation.NormalizeLocalPath(targetPath);
+		if (ExplorerClipboardService.Instance.SetFileClipboard([norm], isCut: true)) {
+			StatusMetricsText = $"已剪切“{Path.GetFileName(norm)}”";
+		}
+	}
+
+	public async Task PromptRenameSpecificDirectoryAsync(FolderTreeNode node) {
+		if (node is null || node.Location.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(node.Location.Path)) {
+			return;
+		}
+		string normPath = ExplorerLocation.NormalizeLocalPath(node.Location.Path);
+		string currentName = Path.GetFileName(normPath);
+		if (string.IsNullOrEmpty(currentName)) {
+			return;
+		}
+
+		TextPromptDialogParameter param = new(
+			DialogTitle: "重命名文件夹",
+			PromptLabel: "新文件夹名称：",
+			InitialText: currentName,
+			ConfirmButtonText: "重命名"
+		);
+		if (!TextPromptDialog.ShowOKCancel(this, param)) {
+			return;
+		}
+
+		string trimmed = (param.ResultText ?? string.Empty).Trim();
+		if (trimmed.Length == 0 || string.Equals(trimmed, currentName, StringComparison.Ordinal)) {
+			return;
+		}
+
+		string? parentDir = Path.GetDirectoryName(normPath);
+		string newFullPath = !string.IsNullOrEmpty(parentDir) ? Path.Combine(parentDir, trimmed) : normPath;
+		bool activeWasRenamedDir = activeTab is not null
+			&& activeTab.CurrentLocation.Kind == LocationKind.LocalPath
+			&& string.Equals(activeTab.CurrentLocation.Path, normPath, StringComparison.OrdinalIgnoreCase);
+
+		await CommitInlineRenameAsync(normPath, trimmed);
+
+		if (activeWasRenamedDir && activeTab is not null && Directory.Exists(newFullPath)) {
+			await NavigateTabAsync(activeTab, ExplorerLocation.FromLocalPath(newFullPath), recordHistory: false, syncTree: true);
+		}
+	}
+
 	public async Task PasteFilesIntoTargetDirectoryAsync(string targetDirectory) {
 		if (string.IsNullOrWhiteSpace(targetDirectory)) {
 			return;
 		}
 
 		ClipboardInspectionResult payload = ExplorerClipboardService.Instance.InspectClipboard();
+		if (payload.Kind == ClipboardPayloadKind.ArchiveEntries && payload.ArchivePayload is not null) {
+			ArchiveClipboardPayload arch = payload.ArchivePayload;
+			StatusMetricsText = $"正在从压缩包解压到 {targetDirectory} ...";
+			ArchiveExtractResult extractRes = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+				arch.ArchiveLocalPath,
+				arch.SelectedInnerPaths,
+				targetDirectory,
+				baseInnerFolderToStrip: arch.BaseInnerFolder
+			);
+			if (!extractRes.IsSuccess) {
+				StatusMetricsText = extractRes.ErrorMessage ?? "解压粘贴失败";
+				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(extractRes.ErrorMessage)) {
+					MessageBoxService.ShowError(extractRes.ErrorMessage);
+				}
+				return;
+			}
+			await RefreshAffectedDirectoriesAsync(
+				[targetDirectory],
+				preferredSelectionPaths: extractRes.CreatedTopLevelPaths,
+				statusMetricsOverride: $"已从压缩包解压 {extractRes.ExtractedFileCount:N0} 个文件"
+			);
+			return;
+		}
+
 		if (payload.Kind != ClipboardPayloadKind.FileDrop || payload.FilePaths.Count == 0) {
 			return;
 		}
@@ -5805,6 +5898,29 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
+	}
+
+	public void CopyFormattedSinglePathToClipboard(string fullPath, bool isDirectoryLike, PathCopyFormat format) {
+		if (string.IsNullOrWhiteSpace(fullPath)) {
+			return;
+		}
+		string name = Path.GetFileName(fullPath);
+		if (string.IsNullOrEmpty(name)) {
+			name = fullPath;
+		}
+		string piece = format switch {
+			PathCopyFormat.ForwardSlashFullPath => fullPath.Replace('\\', '/'),
+			PathCopyFormat.NameOnly => name,
+			PathCopyFormat.StemWithoutExtension => isDirectoryLike
+				? name
+				: Path.GetFileNameWithoutExtension(name),
+			PathCopyFormat.ParentDirectory => Path.GetDirectoryName(fullPath) ?? fullPath,
+			_ => fullPath,
+		};
+
+		if (ExplorerClipboardService.Instance.SetPlainText(piece)) {
+			StatusMetricsText = $"已复制: {piece}";
+		}
 	}
 
 	public void CopyFormattedPathsToClipboard(PathCopyFormat format) {
