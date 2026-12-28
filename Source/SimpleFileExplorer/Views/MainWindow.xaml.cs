@@ -355,7 +355,7 @@ public partial class MainWindow : WindowBase {
 			double maxHeight = Math.Max(140.0, Math.Min(640.0, workspaceH - 150.0));
 			double minHeight = Math.Min(160.0, maxHeight);
 			double targetHeight = Math.Clamp(rememberedPreviewPaneHeight, minHeight, maxHeight);
-			PreviewSplitterRow.Height = GridLength.Auto;
+			PreviewSplitterRow.Height = new GridLength(1.0);
 			PreviewHorizontalGridSplitter.Visibility = Visibility.Visible;
 			PreviewPaneRow.MinHeight = minHeight;
 			PreviewPaneRow.MaxHeight = maxHeight;
@@ -380,7 +380,7 @@ public partial class MainWindow : WindowBase {
 			double maxPreview = Math.Max(180.0, Math.Min(720.0, rightAreaW - 250.0));
 			double minPreview = Math.Min(220.0, maxPreview);
 			double targetWidth = Math.Clamp(rememberedPreviewPaneWidth, minPreview, maxPreview);
-			PreviewSplitterColumn.Width = GridLength.Auto;
+			PreviewSplitterColumn.Width = new GridLength(1.0);
 			PreviewGridSplitter.Visibility = Visibility.Visible;
 			PreviewPaneColumn.MinWidth = minPreview;
 			PreviewPaneColumn.MaxWidth = maxPreview;

@@ -408,7 +408,7 @@
 					Width="248"
 					MinWidth="168"
 					MaxWidth="520"/>
-				<ColumnDefinition Width="Auto"/>
+				<ColumnDefinition Width="1"/>
 				<ColumnDefinition Width="*" MinWidth="420"/>
 			</Grid.ColumnDefinitions>
 
@@ -430,12 +430,14 @@
 				</ScrollViewer>
 			</Border>
 
-			<!-- 分隔拖拽条（触屏安全 6px 热区，视觉细线 1px） -->
+			<!-- 分隔拖拽条（布局占位精确 1px 零空隙，负边距溢出 6px 透明触屏/鼠标拖拽热区） -->
 			<GridSplitter
 				Grid.Column="1"
 				Width="6"
+				Margin="-2,0,-3,0"
 				HorizontalAlignment="Center"
 				VerticalAlignment="Stretch"
+				Panel.ZIndex="20"
 				Background="Transparent"
 				FocusVisualStyle="{x:Null}"
 				ResizeBehavior="PreviousAndNext"
@@ -445,7 +447,8 @@
 						<Grid Background="Transparent">
 							<Border
 								Width="1"
-								HorizontalAlignment="Center"
+								Margin="2,0,3,0"
+								HorizontalAlignment="Left"
 								Background="{DynamicResource Brush.Border.Subtle}"/>
 						</Grid>
 					</ControlTemplate>
@@ -1861,14 +1864,16 @@
 						</Grid>
 					</Grid>
 
-					<!-- 预览面板拖拽调宽分隔条（右侧停靠：触屏安全 6px 透明命中热区，视觉 1px 细线） -->
+					<!-- 预览面板拖拽调宽分隔条（右侧停靠：布局占位 1px 零空隙，负边距溢出 6px 拖拽热区） -->
 					<GridSplitter
 						x:Name="PreviewGridSplitter"
 						Grid.Row="0"
 						Grid.Column="1"
 						Width="6"
+						Margin="-2,0,-3,0"
 						HorizontalAlignment="Center"
 						VerticalAlignment="Stretch"
+						Panel.ZIndex="20"
 						Background="Transparent"
 						FocusVisualStyle="{x:Null}"
 						ResizeBehavior="PreviousAndNext"
@@ -1880,21 +1885,24 @@
 								<Grid Background="Transparent">
 									<Border
 										Width="1"
-										HorizontalAlignment="Center"
+										Margin="2,0,3,0"
+										HorizontalAlignment="Left"
 										Background="{DynamicResource Brush.Border.Default}"/>
 								</Grid>
 							</ControlTemplate>
 						</GridSplitter.Template>
 					</GridSplitter>
 
-					<!-- 预览面板拖拽调高分隔条（底部停靠：触屏安全 6px 透明命中热区，视觉 1px 细线） -->
+					<!-- 预览面板拖拽调高分隔条（底部停靠：布局占位 1px 零空隙，负边距溢出 6px 拖拽热区） -->
 					<GridSplitter
 						x:Name="PreviewHorizontalGridSplitter"
 						Grid.Row="1"
 						Grid.Column="0"
 						Height="6"
+						Margin="0,-2,0,-3"
 						HorizontalAlignment="Stretch"
 						VerticalAlignment="Center"
+						Panel.ZIndex="20"
 						Background="Transparent"
 						FocusVisualStyle="{x:Null}"
 						ResizeBehavior="PreviousAndNext"
@@ -1906,7 +1914,8 @@
 								<Grid Background="Transparent">
 									<Border
 										Height="1"
-										VerticalAlignment="Center"
+										Margin="0,2,0,3"
+										VerticalAlignment="Top"
 										Background="{DynamicResource Brush.Border.Default}"/>
 								</Grid>
 							</ControlTemplate>
