@@ -28,6 +28,7 @@
 				VerticalAlignment="Center"
 				Click="ModeToggleButton_Click"
 				DockPanel.Dock="Left"
+				Focusable="False"
 				Style="{StaticResource ExplorerIconButtonStyle}">
 				<icons:IconView
 					x:Name="ModeIcon"
@@ -47,6 +48,7 @@
 					Width="24"
 					Height="24"
 					Click="StopSearchButton_Click"
+					Focusable="False"
 					Style="{StaticResource ExplorerIconButtonStyle}"
 					ToolTip="停止递归搜索 (Esc)"
 					Visibility="Collapsed">
@@ -60,6 +62,7 @@
 					Width="24"
 					Height="24"
 					Click="ClearQueryButton_Click"
+					Focusable="False"
 					Style="{StaticResource ExplorerIconButtonStyle}"
 					ToolTip="清空过滤/退出搜索结果 (Esc)"
 					Visibility="Collapsed">

@@ -52,6 +52,8 @@ public partial class SmartAddressBar : UserControl {
 
 	public event Action<string>? AddressSubmitted;
 
+	public event Action? EditCancelled;
+
 	public event Action<string>? PathCopied;
 
 	public event Action<FileDropRequest>? FilesDropped;
@@ -343,6 +345,7 @@ public partial class SmartAddressBar : UserControl {
 				CloseAutoCompletePopup();
 			} else {
 				ExitEditMode();
+				EditCancelled?.Invoke();
 			}
 			e.Handled = true;
 		}

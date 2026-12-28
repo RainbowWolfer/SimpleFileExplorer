@@ -31,6 +31,7 @@
 			<Setter Property="Width" Value="20"/>
 			<Setter Property="Height" Value="20"/>
 			<Setter Property="Padding" Value="0"/>
+			<Setter Property="Focusable" Value="False"/>
 			<Setter Property="Background" Value="Transparent"/>
 			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
 			<Setter Property="BorderThickness" Value="0"/>
@@ -142,6 +143,7 @@
 							Margin="6,0,0,0"
 							Padding="6,0"
 							Command="{Binding StatusFilterActionCommand}"
+							Focusable="False"
 							Style="{StaticResource ExplorerPillButtonStyle}"
 							ToolTip="清空当前过滤条件或停止/退出递归搜索 (Esc)">
 							<TextBlock
@@ -185,6 +187,7 @@
 							Height="22"
 							Padding="6,0"
 							Command="{Binding OpenNtfsIndexSettingsCommand}"
+							Focusable="False"
 							Style="{StaticResource ExplorerPillButtonStyle}"
 							ToolTip="{Binding NtfsIndexStatusTooltip}">
 							<StackPanel Orientation="Horizontal">
@@ -393,6 +396,7 @@
 									Width="{Binding UiTabStripButtonSize}"
 									Height="{Binding UiTabStripButtonSize}"
 									Command="{Binding ToggleViewModeCommand}"
+									Focusable="False"
 									ToolTip="{Binding ViewModeToggleTooltip}">
 									<Button.Style>
 										<Style TargetType="Button">
@@ -456,6 +460,7 @@
 									Width="22"
 									Height="{Binding UiTabStripButtonSize}"
 									Click="ViewOptionsDropdownButton_Click"
+									Focusable="False"
 									ToolTip="视图模式、分组依据与文件夹视图规则菜单">
 									<Button.Style>
 										<Style TargetType="Button">
@@ -508,6 +513,7 @@
 								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Command="{Binding ToggleBranchViewCommand}"
+								Focusable="False"
 								ToolTip="{Binding BranchToggleTooltip}">
 								<Button.Style>
 									<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
@@ -528,6 +534,7 @@
 								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Command="{Binding TogglePreviewPaneCommand}"
+								Focusable="False"
 								MouseRightButtonUp="PreviewPaneToggleButton_MouseRightButtonUp"
 								ToolTip="{Binding PreviewToggleTooltip}">
 								<Button.Style>
@@ -548,6 +555,7 @@
 								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Command="{Binding ShowSettingsCommand}"
+								Focusable="False"
 								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="选项设置 (Ctrl+,)">
 								<icons:IconView FontSize="16" Icon="Settings_Regular"/>
@@ -558,6 +566,7 @@
 								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Click="MoreToolbarButton_Click"
+								Focusable="False"
 								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="更多工具、主题与窗口操作">
 								<icons:IconView FontSize="16" Icon="MoreHorizontal_Regular"/>
@@ -574,6 +583,7 @@
 								Width="{Binding UiTabStripButtonSize}"
 								Height="{Binding UiTabStripButtonSize}"
 								Command="{Binding NewTabCommand}"
+								Focusable="False"
 								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="新建标签页 (Ctrl+T)">
 								<icons:IconView FontSize="14" Icon="Add_Regular"/>
@@ -584,6 +594,7 @@
 								Height="{Binding UiTabStripButtonSize}"
 								Margin="2,0,0,0"
 								Click="AllTabsDropdownButton_Click"
+								Focusable="False"
 								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="查看所有打开的标签页">
 								<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
@@ -715,6 +726,7 @@
 						<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
 							<Setter Property="Width" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
 							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+							<Setter Property="Focusable" Value="False"/>
 						</Style>
 					</Border.Resources>
 					<Grid>
@@ -825,6 +837,7 @@
 									<Setter Property="Padding" Value="8,0"/>
 									<Setter Property="Margin" Value="4,0,0,0"/>
 									<Setter Property="FontSize" Value="12"/>
+									<Setter Property="Focusable" Value="False"/>
 									<Setter Property="Background" Value="Transparent"/>
 									<Setter Property="BorderThickness" Value="1"/>
 									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Archive.Border}"/>
@@ -1259,6 +1272,7 @@
 							Margin="24"
 							HorizontalAlignment="Center"
 							VerticalAlignment="Center"
+							MouseLeftButtonDown="EmptyOrErrorOverlay_MouseLeftButtonDown"
 							Visibility="{Binding EmptyOverlayVisibility}">
 							<f:CircleProgressBar
 								x:Name="EmptyOverlaySpinner"

@@ -1917,9 +1917,15 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e) {
+		base.OnGotKeyboardFocus(e);
+		InvalidateVisual();
+	}
+
 	protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) {
 		base.OnLostKeyboardFocus(e);
 		typeAhead.Clear();
+		InvalidateVisual();
 	}
 
 	protected override void OnTextInput(TextCompositionEventArgs e) {

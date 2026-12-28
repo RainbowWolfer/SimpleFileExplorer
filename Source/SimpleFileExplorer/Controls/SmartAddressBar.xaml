@@ -19,6 +19,7 @@
 		<Style x:Key="BreadcrumbSegmentButtonStyle" TargetType="Button">
 			<Setter Property="Padding" Value="6,0"/>
 			<Setter Property="Height" Value="22"/>
+			<Setter Property="Focusable" Value="False"/>
 			<Setter Property="Background" Value="Transparent"/>
 			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 			<Setter Property="BorderThickness" Value="0"/>
@@ -69,6 +70,7 @@
 				VerticalAlignment="Center"
 				Click="LeadingIconButton_Click"
 				DockPanel.Dock="Left"
+				Focusable="False"
 				Style="{StaticResource ExplorerIconButtonStyle}"
 				ToolTip="点击编辑明文路径 (Ctrl+L)">
 				<icons:IconView
@@ -86,6 +88,7 @@
 				VerticalAlignment="Center"
 				Click="CopyPathButton_Click"
 				DockPanel.Dock="Right"
+				Focusable="False"
 				Style="{StaticResource ExplorerIconButtonStyle}"
 				ToolTip="复制当前完整路径">
 				<icons:IconView FontSize="14" Icon="Copy_Regular"/>

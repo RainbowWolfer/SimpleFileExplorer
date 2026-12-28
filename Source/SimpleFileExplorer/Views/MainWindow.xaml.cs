@@ -39,6 +39,7 @@ public partial class MainWindow : WindowBase {
 	private double rememberedPreviewPaneHeight = 240.0;
 	private PreviewPaneDockPosition appliedPreviewDockPosition = PreviewPaneDockPosition.Right;
 	private bool isPreviewLayoutInitialized;
+	private bool forceFocusNextWorkspaceSync;
 
 	public MainWindow() : this(new MainWindowViewModel(), restoreWindowPlacement: false) {
 	}
@@ -85,17 +86,14 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.ActiveTabIndexChanged += ScrollTabIndexIntoView;
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneLayout;
 		this.viewModel.PreviewPaneLayoutChanged += () => ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
-		this.viewModel.ActiveViewModeChanged += mode => {
+		this.viewModel.ActiveViewModeChanged += _ => {
 			this.viewModel.UpdateTypeAheadStatus(string.Empty, hasMatch: false);
-			_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
-				if (mode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
-					_ = FileThisPcView.Focus();
-				} else if (mode == ExplorerViewMode.Thumbnails) {
-					_ = FileThumbnailsView.Focus();
-				} else {
-					_ = FileDetailsView.Focus();
-				}
-			});
+			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+		};
+		this.viewModel.WorkspaceSurfaceSynced += () => {
+			bool forceFocus = forceFocusNextWorkspaceSync;
+			forceFocusNextWorkspaceSync = false;
+			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: forceFocus);
 		};
 		ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
 		Loaded += (_, _) => {
@@ -105,8 +103,11 @@ public partial class MainWindow : WindowBase {
 					ScrollTabIndexIntoView(idx);
 				}
 			}
-			if (!AddressBar.IsEditing && !RenameOverlay.IsEditing) {
-				_ = ActiveItemsView.Focus();
+			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
+		};
+		Activated += (_, _) => {
+			if (Keyboard.FocusedElement is null || ReferenceEquals(Keyboard.FocusedElement, this)) {
+				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
 			}
 		};
 
@@ -170,12 +171,13 @@ public partial class MainWindow : WindowBase {
 			FileDetailsView.EditingRowIndex = -1;
 			FileThumbnailsView.EditingRowIndex = -1;
 			if (returnFocus) {
-				_ = ActiveItemsView.Focus();
+				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 			}
 			this.viewModel.FlushDeferredDirectoryWatch();
 		};
 
 		AddressBar.BreadcrumbNavigateRequested += (loc, openNewTab) => {
+			forceFocusNextWorkspaceSync = true;
 			if (openNewTab) {
 				_ = this.viewModel.OpenNewTab(loc, activate: true);
 			} else {
@@ -184,22 +186,24 @@ public partial class MainWindow : WindowBase {
 		};
 		AddressBar.FilesDropped += ScheduleIncomingFileDrop;
 		AddressBar.AddressSubmitted += raw => {
+			forceFocusNextWorkspaceSync = true;
 			this.viewModel.SubmitAddressInput(raw);
-			_ = ActiveItemsView.Focus();
+			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 		};
+		AddressBar.EditCancelled += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 		AddressBar.PathCopied += this.viewModel.NotifyPathCopied;
 
 		FilterSearchBox.LiveFilterTextChanged += this.viewModel.ApplyLiveFilterToActiveTab;
-		FilterSearchBox.RecursiveSearchSubmitted += query => _ = this.viewModel.StartRecursiveSearchInActiveTabAsync(query);
+		FilterSearchBox.RecursiveSearchSubmitted += query => {
+			forceFocusNextWorkspaceSync = true;
+			_ = this.viewModel.StartRecursiveSearchInActiveTabAsync(query);
+			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+		};
 		FilterSearchBox.StopSearchRequested += this.viewModel.StopActiveSearch;
 		FilterSearchBox.ClearRequested += this.viewModel.ClearFilterOrExitSearch;
-		FilterSearchBox.FocusResultsListRequested += () => _ = ActiveItemsView.Focus();
+		FilterSearchBox.FocusResultsListRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 		RightPreviewPane.ForwardedMediaHostKeyDown += (_, args) => MainWindow_PreviewKeyDown(this, args);
-		RightPreviewPane.FocusReturnRequested += () => {
-			if (!AddressBar.IsEditing && !RenameOverlay.IsEditing) {
-				_ = ActiveItemsView.Focus();
-			}
-		};
+		RightPreviewPane.FocusReturnRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
 
 		Closing += MainWindow_Closing;
 		SizeChanged += MainWindow_SizeChanged;
@@ -423,6 +427,25 @@ public partial class MainWindow : WindowBase {
 		// 若当前键盘焦点在 TextBox 等输入控件中（使用 ViewHelper.FindVisualParent 兼容 ContentElement），仅允许 Global 作用域热键
 		bool isTextInputFocused = Keyboard.FocusedElement is DependencyObject focusedObj
 			&& ViewHelper.FindVisualParent<TextBoxBase>(focusedObj) is not null;
+
+		// 若因跨视图折叠（如目录 <-> 此电脑）或浮层关闭导致焦点落空在 Window 根节点，立即自愈回当前活跃主列表，确保首个方向键/回车/字母直达列表
+		if (!isTextInputFocused
+			&& (Keyboard.FocusedElement is null
+				|| ReferenceEquals(Keyboard.FocusedElement, this)
+				|| (Keyboard.FocusedElement is UIElement focusedUi && !focusedUi.IsVisible))) {
+			ApplyFocusToActiveItemsView();
+		}
+
+		if (!isTextInputFocused && mods == ModifierKeys.None && actualKey == Key.Tab) {
+			if (FolderTreeView.IsKeyboardFocusWithin) {
+				ApplyFocusToActiveItemsView();
+			} else if (FolderTreeView.IsVisible && FolderTreeView.IsEnabled) {
+				FocusManager.SetFocusedElement(this, FolderTreeView);
+				_ = Keyboard.Focus(FolderTreeView);
+			}
+			e.Handled = true;
+			return;
+		}
 
 		if (!isTextInputFocused && mods == ModifierKeys.None && actualKey == Key.Escape) {
 			if (viewModel.StopActiveBranchScan() || viewModel.StopActiveFolderSizeCalculation() || viewModel.StopActiveHashCalculation()) {
@@ -849,6 +872,7 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
+		forceFocusNextWorkspaceSync = true;
 		viewModel.ActivateTab(tab);
 
 		draggingTab = tab;
@@ -1413,6 +1437,49 @@ public partial class MainWindow : WindowBase {
 	private FrameworkElement ActiveItemsView => viewModel.IsThisPcSpecialView
 		? FileThisPcView
 		: (viewModel.IsThumbnailsView ? FileThumbnailsView : FileDetailsView);
+
+	private void FocusActiveItemsViewIfAppropriate(bool forceEvenIfTreeFocused) {
+		if (AddressBar.IsEditing || RenameOverlay.IsEditing || FilterSearchBox.IsKeyboardFocusWithin) {
+			return;
+		}
+		if (!forceEvenIfTreeFocused && FolderTreeView.IsKeyboardFocusWithin) {
+			return;
+		}
+		if (Keyboard.FocusedElement is DependencyObject focusedObj
+			&& ViewHelper.FindVisualParent<TextBoxBase>(focusedObj) is not null) {
+			return;
+		}
+
+		ApplyFocusToActiveItemsView();
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			if (AddressBar.IsEditing || RenameOverlay.IsEditing || FilterSearchBox.IsKeyboardFocusWithin) {
+				return;
+			}
+			if (!forceEvenIfTreeFocused && FolderTreeView.IsKeyboardFocusWithin) {
+				return;
+			}
+			if (Keyboard.FocusedElement is DependencyObject latestFocused
+				&& ViewHelper.FindVisualParent<TextBoxBase>(latestFocused) is not null) {
+				return;
+			}
+			ApplyFocusToActiveItemsView();
+		});
+	}
+
+	private void ApplyFocusToActiveItemsView() {
+		FrameworkElement target = ActiveItemsView;
+		FocusManager.SetFocusedElement(this, target);
+		if (IsActive && target.IsVisible && target.Focusable && target.IsEnabled) {
+			_ = Keyboard.Focus(target);
+		}
+	}
+
+	private void EmptyOrErrorOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
+		if (e.OriginalSource is DependencyObject src && ViewHelper.FindVisualParent<Button>(src) is not null) {
+			return;
+		}
+		FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+	}
 
 	private void BeginInlineRenameForFullPath(string targetFullPath) {
 		if (string.IsNullOrEmpty(targetFullPath)) {

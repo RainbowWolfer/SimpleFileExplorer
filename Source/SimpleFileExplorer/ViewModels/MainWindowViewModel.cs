@@ -83,6 +83,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public event Action<ExplorerViewMode>? ActiveViewModeChanged;
 
+	public event Action? WorkspaceSurfaceSynced;
+
 	public ExplorerViewMode CurrentViewMode {
 		get => GetProperty(() => CurrentViewMode);
 		private set {
@@ -3643,6 +3645,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			_ = TreeController.SyncToLocationAsync(tab.CurrentLocation);
 		}
 		SyncFolderThumbnailPreGeneration(forceAll: false);
+		WorkspaceSurfaceSynced?.Invoke();
 	}
 
 	private void UpdateNavigationCommandStates() {
