@@ -1,6 +1,7 @@
 using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
@@ -640,6 +641,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			prev.Dispose();
 		}
 
+		// 切换到新条目（尤其是返回上级目录选中文件夹或非同一媒体文件）时，零延迟立即释放上一媒体文件的底层 FileStream
+		if (MediaData is not null
+			&& (entry.Kind != FileEntryKind.File || !string.Equals(MediaData.MediaPath, entry.FullPath, StringComparison.OrdinalIgnoreCase))) {
+			MediaData = null;
+			IsMediaLoading = false;
+			IsMediaPlaying = false;
+			MediaStopRequested?.Invoke();
+		}
+
 		UpdateHeaderIconForEntry(in entry);
 		HeaderTitle = string.IsNullOrEmpty(entry.Name) ? entry.FullPath : entry.Name;
 
@@ -650,6 +660,25 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			}
 			ApplySnapshot(snap);
 		} catch (OperationCanceledException) {
+		}
+	}
+
+	public void ReleasePreviewHandlesUnderPaths(IReadOnlyList<string> normalizedTargets) {
+		if (normalizedTargets is null || normalizedTargets.Count == 0) {
+			return;
+		}
+
+		if (pendingOrCurrentEntry is FileEntry cur
+			&& ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(cur.FullPath, normalizedTargets)) {
+			CancelActiveLoad();
+		}
+
+		if (MediaData is not null
+			&& ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(MediaData.MediaPath, normalizedTargets)) {
+			CancelActiveLoad();
+			IsMediaLoading = false;
+			IsMediaPlaying = false;
+			MediaStopRequested?.Invoke();
 		}
 	}
 

@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Utilities;
 using System;
@@ -58,6 +59,8 @@ public interface IFileExtendedMetadataService {
 	void ClearHashCache();
 
 	void ClearAllCaches();
+
+	Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600);
 
 	event Action? MetadataUpdated;
 }
@@ -123,8 +126,16 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		new(MaxMetadataCacheSize, StringComparer.OrdinalIgnoreCase);
 	private readonly LinkedList<CachedMetadataRecord> lruOrder = new();
 
+	private sealed class ActiveHashRunScope {
+		public required CancellationTokenSource QuiesceCts { get; init; }
+		public required IReadOnlyList<string> FilePaths { get; init; }
+		public string? CurrentFilePath;
+	}
+
 	private readonly ConcurrentDictionary<string, MetadataFieldMask> pendingMasks = new(StringComparer.OrdinalIgnoreCase);
 	private readonly ConcurrentDictionary<string, byte> activeHashingPaths = new(StringComparer.OrdinalIgnoreCase);
+	private readonly ConcurrentDictionary<ActiveHashRunScope, byte> activeHashScopes = new();
+	private readonly string?[] activeWorkerPaths = new string?[2];
 	private readonly Channel<MetadataWorkItem> workChannel;
 	private int uiNotifyScheduled;
 
@@ -138,7 +149,8 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		});
 
 		for (int i = 0; i < 2; i++) {
-			Thread worker = new(RunMetadataWorkerLoop) {
+			int workerSlot = i;
+			Thread worker = new(() => RunMetadataWorkerLoop(workerSlot)) {
 				Name = $"SFE-MetadataWorker-{i + 1}",
 				IsBackground = true,
 			};
@@ -210,7 +222,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 			}
 		}
 
-		if (missingMask != MetadataFieldMask.None && autoQueue) {
+		if (missingMask != MetadataFieldMask.None && autoQueue && !ExplorerSelfHandleCoordinator.IsPathBlocked(entry.FullPath)) {
 			QueueMetadataExtraction(entry.FullPath, ext, modTicks, sizeBytes, missingMask);
 		}
 
@@ -249,15 +261,25 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		}
 
 		List<FileEntry> fileTargets = new(entries.Count);
+		List<string> fileTargetPaths = new(entries.Count);
 		for (int i = 0; i < entries.Count; i++) {
 			if (entries[i].Kind == FileEntryKind.File && !string.IsNullOrEmpty(entries[i].FullPath)) {
 				fileTargets.Add(entries[i]);
+				fileTargetPaths.Add(entries[i].FullPath);
 			}
 		}
 
 		if (fileTargets.Count == 0) {
 			return 0;
 		}
+
+		using CancellationTokenSource quiesceCts = new();
+		using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		ActiveHashRunScope runScope = new() {
+			QuiesceCts = quiesceCts,
+			FilePaths = fileTargetPaths,
+		};
+		_ = activeHashScopes.TryAdd(runScope, 0);
 
 		for (int i = 0; i < fileTargets.Count; i++) {
 			_ = activeHashingPaths.TryAdd(fileTargets[i].FullPath, 0);
@@ -268,7 +290,14 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		try {
 			for (int i = 0; i < fileTargets.Count; i++) {
 				cancellationToken.ThrowIfCancellationRequested();
+				if (quiesceCts.IsCancellationRequested) {
+					break;
+				}
 				FileEntry item = fileTargets[i];
+				if (ExplorerSelfHandleCoordinator.IsPathBlocked(item.FullPath)) {
+					_ = activeHashingPaths.TryRemove(item.FullPath, out _);
+					continue;
+				}
 				progressCallback?.Invoke(i + 1, fileTargets.Count, item.Name);
 
 				string? existing = GetCachedHash(in item, algorithm, out _);
@@ -280,18 +309,22 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 				}
 
 				string? computedHex = null;
+				Volatile.Write(ref runScope.CurrentFilePath, item.FullPath);
 				try {
 					if (algorithm == FileHashAlgorithm.Sha256) {
-						computedHex = await XxHash3Algorithm.HashFileSha256HexAsync(item.FullPath, cancellationToken).ConfigureAwait(false);
+						computedHex = await XxHash3Algorithm.HashFileSha256HexAsync(item.FullPath, linkedCts.Token).ConfigureAwait(false);
 					} else {
-						ulong xxh = await XxHash3Algorithm.HashFileXxHash3Async(item.FullPath, cancellationToken).ConfigureAwait(false);
+						ulong xxh = await XxHash3Algorithm.HashFileXxHash3Async(item.FullPath, linkedCts.Token).ConfigureAwait(false);
 						computedHex = xxh.ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
 					}
+				} catch (OperationCanceledException) when (quiesceCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested) {
+					break;
 				} catch (OperationCanceledException) {
 					throw;
 				} catch (Exception ex) {
 					Debug.WriteLine(ex);
 				} finally {
+					Volatile.Write(ref runScope.CurrentFilePath, null);
 					_ = activeHashingPaths.TryRemove(item.FullPath, out _);
 				}
 
@@ -302,6 +335,8 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 				ScheduleUiMetadataNotification();
 			}
 		} finally {
+			Volatile.Write(ref runScope.CurrentFilePath, null);
+			_ = activeHashScopes.TryRemove(runScope, out _);
 			for (int i = 0; i < fileTargets.Count; i++) {
 				_ = activeHashingPaths.TryRemove(fileTargets[i].FullPath, out _);
 			}
@@ -353,7 +388,65 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		_ = workChannel.Writer.TryWrite(new MetadataWorkItem(fullPath, extension, modTicks, sizeBytes, mask));
 	}
 
-	private void RunMetadataWorkerLoop() {
+	public async Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600) {
+		if (normalizedTargets is null || normalizedTargets.Count == 0) {
+			return;
+		}
+
+		List<MetadataWorkItem> retained = [];
+		while (workChannel.Reader.TryRead(out MetadataWorkItem queued)) {
+			if (ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(queued.FullPath, normalizedTargets)) {
+				_ = pendingMasks.TryRemove(queued.FullPath, out _);
+			} else {
+				retained.Add(queued);
+			}
+		}
+		for (int i = 0; i < retained.Count; i++) {
+			_ = workChannel.Writer.TryWrite(retained[i]);
+		}
+
+		foreach (ActiveHashRunScope scope in activeHashScopes.Keys) {
+			bool touchesAny = false;
+			for (int i = 0; i < scope.FilePaths.Count; i++) {
+				if (ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(scope.FilePaths[i], normalizedTargets)) {
+					touchesAny = true;
+					break;
+				}
+			}
+			if (touchesAny) {
+				try {
+					scope.QuiesceCts.Cancel();
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				}
+			}
+		}
+
+		long deadline = Environment.TickCount64 + Math.Max(50, timeoutMilliseconds);
+		while (HasInFlightWorkerOrHashTouching(normalizedTargets) && Environment.TickCount64 < deadline) {
+			await Task.Delay(12).ConfigureAwait(false);
+		}
+	}
+
+	private bool HasInFlightWorkerOrHashTouching(IReadOnlyList<string> normalizedTargets) {
+		for (int i = 0; i < activeWorkerPaths.Length; i++) {
+			string? active = Volatile.Read(ref activeWorkerPaths[i]);
+			if (!string.IsNullOrEmpty(active)
+				&& ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(active, normalizedTargets)) {
+				return true;
+			}
+		}
+		foreach (ActiveHashRunScope scope in activeHashScopes.Keys) {
+			string? hashingFile = Volatile.Read(ref scope.CurrentFilePath);
+			if (!string.IsNullOrEmpty(hashingFile)
+				&& ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(hashingFile, normalizedTargets)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void RunMetadataWorkerLoop(int workerSlot) {
 		ChannelReader<MetadataWorkItem> reader = workChannel.Reader;
 		while (true) {
 			try {
@@ -366,7 +459,17 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 					if (pendingMasks.TryRemove(item.FullPath, out MetadataFieldMask pending)) {
 						combinedMask |= pending;
 					}
-					ExtractMetadataItemSafe(item.FullPath, item.Extension, item.ModifiedTicks, item.SizeBytes, combinedMask);
+					if (ExplorerSelfHandleCoordinator.IsPathBlocked(item.FullPath)) {
+						continue;
+					}
+					Volatile.Write(ref activeWorkerPaths[workerSlot], item.FullPath);
+					try {
+						if (!ExplorerSelfHandleCoordinator.IsPathBlocked(item.FullPath)) {
+							ExtractMetadataItemSafe(item.FullPath, item.Extension, item.ModifiedTicks, item.SizeBytes, combinedMask);
+						}
+					} finally {
+						Volatile.Write(ref activeWorkerPaths[workerSlot], null);
+					}
 				}
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
@@ -888,7 +991,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 			return false;
 		} finally {
 			if (store is not null && Marshal.IsComObject(store)) {
-				_ = Marshal.ReleaseComObject(store);
+				_ = Marshal.FinalReleaseComObject(store);
 			}
 		}
 	}

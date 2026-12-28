@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Utilities;
 using System;
@@ -67,6 +68,10 @@ public interface IThumbnailCacheService {
 	);
 
 	void CancelFolderPreGeneration();
+
+	void CancelPendingUnderDirectory(string directoryPath);
+
+	Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600);
 
 	string GetEffectiveDiskCacheDirectory(AppSettingsModel? settingsOverride = null);
 
@@ -148,6 +153,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	private readonly ConcurrentDictionary<string, int> pendingHighPriorityBuckets = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Channel<ThumbnailRequest> highPriorityChannel;
 	private readonly SemaphoreSlim workerWakeSignal = new(0, int.MaxValue);
+	private readonly string?[] activeWorkerPaths = new string?[2];
 
 	private readonly object batchGate = new();
 	private BatchPreGenSession? activeBatchSession;
@@ -172,7 +178,8 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		});
 
 		for (int i = 0; i < 2; i++) {
-			Thread worker = new(RunDecodeWorkerLoop) {
+			int workerSlot = i;
+			Thread worker = new(() => RunDecodeWorkerLoop(workerSlot)) {
 				Name = $"SFE-ThumbnailWorker-{i + 1}",
 				IsBackground = true,
 			};
@@ -216,7 +223,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			return new ThumbnailVisualSnapshot(existingBitmap, natW, natH, isRaster, IsPending: false);
 		}
 
-		if (autoQueue) {
+		if (autoQueue && !ExplorerSelfHandleCoordinator.IsPathBlocked(entry.FullPath)) {
 			QueueHighPriorityDecode(entry.FullPath, ext, modTicks, sizeBytes, bucketPx, isSearchContext);
 		}
 
@@ -341,6 +348,82 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		}
 	}
 
+	public void CancelPendingUnderDirectory(string directoryPath) {
+		string normDir = ExplorerSelfHandleCoordinator.ExtractLocalBackingPath(directoryPath);
+		if (string.IsNullOrEmpty(normDir)) {
+			return;
+		}
+		FilterQueuedRequests([normDir]);
+	}
+
+	public async Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600) {
+		if (normalizedTargets is null || normalizedTargets.Count == 0) {
+			return;
+		}
+
+		FilterQueuedRequests(normalizedTargets);
+
+		long deadline = Environment.TickCount64 + Math.Max(50, timeoutMilliseconds);
+		while (HasInFlightWorkerTouching(normalizedTargets) && Environment.TickCount64 < deadline) {
+			await Task.Delay(12).ConfigureAwait(false);
+		}
+	}
+
+	private void FilterQueuedRequests(IReadOnlyList<string> normalizedTargets) {
+		List<ThumbnailRequest> retainedHigh = [];
+		while (highPriorityChannel.Reader.TryRead(out ThumbnailRequest req)) {
+			if (ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(req.FullPath, normalizedTargets)) {
+				_ = pendingHighPriorityBuckets.TryRemove(req.FullPath, out _);
+			} else {
+				retainedHigh.Add(req);
+			}
+		}
+
+		for (int i = 0; i < retainedHigh.Count; i++) {
+			if (highPriorityChannel.Writer.TryWrite(retainedHigh[i])) {
+				ReleaseWorkerSignals(1);
+			}
+		}
+
+		BatchPreGenSession? batch;
+		lock (batchGate) {
+			batch = activeBatchSession;
+		}
+		if (batch is not null && !batch.Cts.IsCancellationRequested) {
+			List<ThumbnailRequest> retainedBatch = [];
+			bool removedAny = false;
+			while (batch.Queue.TryDequeue(out ThumbnailRequest bReq)) {
+				if (ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(bReq.FullPath, normalizedTargets)) {
+					removedAny = true;
+				} else {
+					retainedBatch.Add(bReq);
+				}
+			}
+
+			if (removedAny && retainedBatch.Count == 0) {
+				CancelFolderPreGeneration();
+			} else {
+				for (int i = 0; i < retainedBatch.Count; i++) {
+					batch.Queue.Enqueue(retainedBatch[i]);
+				}
+				if (retainedBatch.Count > 0) {
+					ReleaseWorkerSignals(1);
+				}
+			}
+		}
+	}
+
+	private bool HasInFlightWorkerTouching(IReadOnlyList<string> normalizedTargets) {
+		for (int i = 0; i < activeWorkerPaths.Length; i++) {
+			string? active = Volatile.Read(ref activeWorkerPaths[i]);
+			if (!string.IsNullOrEmpty(active)
+				&& ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(active, normalizedTargets)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public static int QuantizeDecodeBucket(int requestedPx) {
 		if (requestedPx <= 256) {
 			return 256;
@@ -459,7 +542,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		});
 	}
 
-	private void RunDecodeWorkerLoop() {
+	private void RunDecodeWorkerLoop(int workerSlot) {
 		ChannelReader<ThumbnailRequest> highReader = highPriorityChannel.Reader;
 		while (true) {
 			try {
@@ -471,7 +554,17 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 						highReq = highReq with { DecodeBucketPx = latestBucket };
 					}
 					_ = pendingHighPriorityBuckets.TryRemove(new KeyValuePair<string, int>(highReq.FullPath, highReq.DecodeBucketPx));
-					DecodeSingleThumbnailSafe(in highReq);
+					if (ExplorerSelfHandleCoordinator.IsPathBlocked(highReq.FullPath)) {
+						continue;
+					}
+					Volatile.Write(ref activeWorkerPaths[workerSlot], highReq.FullPath);
+					try {
+						if (!ExplorerSelfHandleCoordinator.IsPathBlocked(highReq.FullPath)) {
+							DecodeSingleThumbnailSafe(in highReq);
+						}
+					} finally {
+						Volatile.Write(ref activeWorkerPaths[workerSlot], null);
+					}
 				}
 
 				// 2. 高优排空后，从当前活跃的全目录预生成低优队列取 1 项执行（每做完 1 项立刻回头检查高优队列）
@@ -485,8 +578,16 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 					try {
 						if (batch.Queue.TryDequeue(out ThumbnailRequest lowReq)) {
 							didWork = true;
-							if (!TryGetCachedInMemory(lowReq.FullPath, lowReq.ModifiedTicks, lowReq.SizeBytes, lowReq.DecodeBucketPx, out _, out _, out _, out bool already) || !already) {
-								DecodeSingleThumbnailSafe(in lowReq);
+							if (!ExplorerSelfHandleCoordinator.IsPathBlocked(lowReq.FullPath)
+								&& (!TryGetCachedInMemory(lowReq.FullPath, lowReq.ModifiedTicks, lowReq.SizeBytes, lowReq.DecodeBucketPx, out _, out _, out _, out bool already) || !already)) {
+								Volatile.Write(ref activeWorkerPaths[workerSlot], lowReq.FullPath);
+								try {
+									if (!ExplorerSelfHandleCoordinator.IsPathBlocked(lowReq.FullPath)) {
+										DecodeSingleThumbnailSafe(in lowReq);
+									}
+								} finally {
+									Volatile.Write(ref activeWorkerPaths[workerSlot], null);
+								}
 							}
 
 							int done = Interlocked.Increment(ref batch.CompletedCount);
@@ -1202,7 +1303,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				_ = DeleteObject(hBitmap);
 			}
 			if (factory is not null && Marshal.IsComObject(factory)) {
-				_ = Marshal.ReleaseComObject(factory);
+				_ = Marshal.FinalReleaseComObject(factory);
 			}
 		}
 	}

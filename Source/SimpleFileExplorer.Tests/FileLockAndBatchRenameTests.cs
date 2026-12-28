@@ -218,4 +218,146 @@ public sealed class FileLockAndBatchRenameTests {
 		Assert.NotNull(param.ResultOperations);
 		Assert.Equal(2, param.ResultOperations!.Count);
 	}
+
+	[Fact]
+	public async Task CopyDirectoryTree_WithConcurrentReadersWatcherPreviewAndCwdDrift_LeavesZeroSelfLockAndMovesCleanly() {
+		// 1x1 合法 PNG 字节载荷（用于触发真实 WIC 解码与分辨率嗅探）
+		byte[] validPng1x1 = Convert.FromBase64String(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+		);
+
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_SelfLock_CopyMove_" + Guid.NewGuid().ToString("N"));
+		string originRoot = Path.Combine(sandbox, "Origin");
+		string srcUsbDir = Path.Combine(originRoot, "U盘");
+		string srcSub2 = Path.Combine(srcUsbDir, "2026年12月24日", "MAX-F-U-002");
+		string srcSub3 = Path.Combine(srcUsbDir, "2026年12月24日", "MAX-F-U-003");
+		string docsDir = Path.Combine(sandbox, "文档");
+		string archiveDestDir = Path.Combine(sandbox, "备份");
+
+		_ = Directory.CreateDirectory(srcSub2);
+		_ = Directory.CreateDirectory(srcSub3);
+		_ = Directory.CreateDirectory(docsDir);
+		_ = Directory.CreateDirectory(archiveDestDir);
+
+		for (int i = 1; i <= 8; i++) {
+			await File.WriteAllBytesAsync(Path.Combine(srcSub2, $"capture_{i:D2}.png"), validPng1x1);
+			await File.WriteAllTextAsync(Path.Combine(srcSub3, $"log_{i:D2}.json"), $"{{\"channel\":{i}}}");
+		}
+		await File.WriteAllBytesAsync(Path.Combine(srcSub2, "preview_sample.mp4"), [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
+
+		string origBaseCwd = ExplorerLocation.NormalizeLocalPath(AppDomain.CurrentDomain.BaseDirectory);
+		FileStream? simulatedPreviewStream = null;
+		using ActiveDirectoryWatchController activeWatcher = new(_ => { });
+
+		try {
+			FileOperationService.Instance.ClearHistory();
+
+			// 1. 递归复制多层目录树到“文档\U盘”：验证 SingleItemProgressSink 不泄漏子项 IShellItem RCW，且顶层产物路径不被深层子文件覆盖
+			FileOperationResult copyRes = await FileOperationService.Instance.CopyAsync(
+				[srcUsbDir],
+				docsDir,
+				FileOperationContext.HeadlessSilent
+			);
+			Assert.True(copyRes.IsSuccess, copyRes.ErrorMessage);
+
+			string copiedUsbDir = ExplorerLocation.NormalizeLocalPath(Path.Combine(docsDir, "U盘"));
+			Assert.Single(copyRes.AffectedDestinationPaths);
+			Assert.Equal(copiedUsbDir, ExplorerLocation.NormalizeLocalPath(copyRes.AffectedDestinationPaths[0]));
+			Assert.True(Directory.Exists(copiedUsbDir));
+
+			// 2. 对抗注入四重自占用源：
+			//    (a) 后台缩略图预生成、图标、扩展元数据、文件夹大小与结构探测并发读取刚复制的子文件；
+			//    (b) 模拟内联媒体预览打开子目录视频的 FileStream；
+			//    (c) ActiveDirectoryWatchController 监听其子目录“文档\U盘\2026年12月24日”；
+			//    (d) 模拟外壳扩展或文件对话框将进程 Environment.CurrentDirectory 偏移至“文档\U盘”。
+			string copiedDateDir = Path.Combine(copiedUsbDir, "2026年12月24日");
+			string copiedSub2 = Path.Combine(copiedDateDir, "MAX-F-U-002");
+			string copiedVideo = Path.Combine(copiedSub2, "preview_sample.mp4");
+
+			DateTime now = DateTime.Now;
+			List<FileEntry> childEntries = [];
+			foreach (string f in Directory.GetFiles(copiedSub2)) {
+				FileInfo fi = new(f);
+				childEntries.Add(new FileEntry(fi.Name, fi.FullName, fi.Extension, FileEntryKind.File, FileAttributes.Normal, fi.Length, now, now));
+			}
+
+			ThumbnailCacheService.Instance.StartFolderPreGeneration(childEntries, 256, forceAll: true);
+			foreach (FileEntry fe in childEntries) {
+				_ = FileExtendedMetadataService.Instance.QueryMetadata(in fe, needDimensions: true, needMediaInfo: true, needFileVersion: false);
+			}
+			Task bgSizeTask = FolderSizeService.Instance.CalculateFoldersAsync([copiedUsbDir]);
+			FileEntry usbDirEntry = new("U盘", copiedUsbDir, string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, now, now);
+			Task bgColorTask = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync([usbDirEntry]);
+
+			simulatedPreviewStream = new FileStream(
+				copiedVideo,
+				FileMode.Open,
+				FileAccess.Read,
+				FileShare.ReadWrite | FileShare.Delete
+			);
+			activeWatcher.WatchLocation(ExplorerLocation.FromLocalPath(copiedDateDir));
+			Environment.CurrentDirectory = copiedUsbDir;
+
+			bool watcherResumed = false;
+			using IDisposable hookToken = ExplorerSelfHandleCoordinator.RegisterTransientReleaseHook((targets, suspendWatchers) => {
+				if (simulatedPreviewStream is not null
+					&& ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(copiedVideo, targets)) {
+					simulatedPreviewStream.Dispose();
+					simulatedPreviewStream = null;
+				}
+				if (suspendWatchers
+					&& activeWatcher.CurrentWatchedPath is string watched
+					&& ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(watched, targets)) {
+					activeWatcher.StopWatching();
+					return Task.FromResult<Action?>(() => {
+						watcherResumed = true;
+					});
+				}
+				return Task.FromResult<Action?>(null);
+			});
+
+			// 3. 执行“查看文件占用”同款自释放预检：工作目录立即归位，Restart Manager 检测 0 个本进程自身占用
+			await ExplorerSelfHandleCoordinator.ReleaseAndQuiesceAsync([copiedUsbDir]);
+			Assert.Equal(origBaseCwd, ExplorerLocation.NormalizeLocalPath(Environment.CurrentDirectory), ignoreCase: true);
+
+			IReadOnlyList<LockingProcessInfo> selfLocks = await FileLockInspectorService.Instance.InspectLocksAsync([copiedUsbDir]);
+			Assert.DoesNotContain(selfLocks, static p => p.IsCurrentProcess);
+
+			// 4. 紧接着立即移动整棵“文档\U盘”目录至“备份\U盘”，并验证移动 + 撤销 + 重做全程畅通无阻
+			FileOperationResult moveRes = await FileOperationService.Instance.MoveAsync(
+				[copiedUsbDir],
+				archiveDestDir,
+				FileOperationContext.HeadlessSilent
+			);
+			Assert.True(moveRes.IsSuccess, moveRes.ErrorMessage);
+			Assert.True(watcherResumed);
+
+			string movedUsbDir = Path.Combine(archiveDestDir, "U盘");
+			Assert.False(Directory.Exists(copiedUsbDir));
+			Assert.True(Directory.Exists(movedUsbDir));
+			Assert.True(File.Exists(Path.Combine(movedUsbDir, "2026年12月24日", "MAX-F-U-002", "capture_01.png")));
+
+			FileOperationResult undoMove = await FileOperationService.Instance.UndoAsync(FileOperationContext.HeadlessSilent);
+			Assert.True(undoMove.IsSuccess, undoMove.ErrorMessage);
+			Assert.True(Directory.Exists(copiedUsbDir));
+			Assert.False(Directory.Exists(movedUsbDir));
+
+			FileOperationResult redoMove = await FileOperationService.Instance.RedoAsync(FileOperationContext.HeadlessSilent);
+			Assert.True(redoMove.IsSuccess, redoMove.ErrorMessage);
+			Assert.False(Directory.Exists(copiedUsbDir));
+			Assert.True(Directory.Exists(movedUsbDir));
+
+			await Task.WhenAll(bgSizeTask, bgColorTask);
+		} finally {
+			simulatedPreviewStream?.Dispose();
+			activeWatcher.StopWatching();
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

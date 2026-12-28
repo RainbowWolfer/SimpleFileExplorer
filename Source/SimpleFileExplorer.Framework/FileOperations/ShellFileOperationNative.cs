@@ -65,6 +65,39 @@ internal static class ShellFileOperationNative {
 		[MarshalAs(UnmanagedType.Interface)] out IFileOperation? ppv
 	);
 
+	[DllImport("ole32.dll", ExactSpelling = true)]
+	private static extern void CoFreeUnusedLibrariesEx(uint dwUnloadDelay, uint dwReserved);
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool PeekMessageW(
+		out NativeMsg lpMsg,
+		nint hWnd,
+		uint wMsgFilterMin,
+		uint wMsgFilterMax,
+		uint wRemoveMsg
+	);
+
+	[DllImport("user32.dll", ExactSpelling = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool TranslateMessage(in NativeMsg lpMsg);
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+	private static extern nint DispatchMessageW(in NativeMsg lpMsg);
+
+	private const uint PmRemove = 0x0001;
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NativeMsg {
+		public nint hwnd;
+		public uint message;
+		public nuint wParam;
+		public nint lParam;
+		public uint time;
+		public int ptX;
+		public int ptY;
+	}
+
 	public const uint ClsctxInprocServer = 0x1;
 
 	public static bool IsCancelledHResult(int hr) {
@@ -116,24 +149,54 @@ internal static class ShellFileOperationNative {
 	public static void SafeReleaseCom(object? comObj) {
 		if (comObj is not null && Marshal.IsComObject(comObj)) {
 			try {
-				_ = Marshal.ReleaseComObject(comObj);
+				_ = Marshal.FinalReleaseComObject(comObj);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 			}
 		}
 	}
 
+	private static void DrainCurrentThreadMessageQueue() {
+		try {
+			int guard = 0;
+			while (guard++ < 512 && PeekMessageW(out NativeMsg msg, 0, 0, 0, PmRemove)) {
+				_ = TranslateMessage(in msg);
+				_ = DispatchMessageW(in msg);
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private static void TeardownStaComStateBeforeThreadExit() {
+		ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		DrainCurrentThreadMessageQueue();
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GC.Collect();
+		DrainCurrentThreadMessageQueue();
+		try {
+			CoFreeUnusedLibrariesEx(0, 0);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		DrainCurrentThreadMessageQueue();
+	}
+
 	/// <summary>
-	/// 在独立 STA 线程中执行 <see cref="IFileOperation"/>，既满足 Shell COM 单元线程契约，又避免长耗时文件操作阻塞 WPF 主界面消息泵。
+	/// 在独立 STA 线程中执行 <see cref="IFileOperation"/>，既满足 Shell COM 单元线程契约，又避免长耗时文件操作阻塞 WPF 主界面消息泵；
+	/// 线程退出前在存活 STA 单元内完整排空消息队列、终结残留 RCW 并卸载空闲进程内外壳扩展，彻底杜绝复制/移动后 STA 对象孤儿化锁死目录。
 	/// </summary>
 	public static Task<T> RunOnStaAsync<T>(Func<T> action) {
 		TaskCompletionSource<T> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		Thread thread = new(() => {
 			try {
 				T result = action();
+				TeardownStaComStateBeforeThreadExit();
 				tcs.SetResult(result);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
+				TeardownStaComStateBeforeThreadExit();
 				tcs.SetException(ex);
 			}
 		}) {
@@ -370,9 +433,12 @@ internal static class ShellFileOperationNative {
 	}
 
 	/// <summary>
-	/// 绑定到具体源路径的单项操作进度监听器，精确捕获重命名/同名自动改名/放入回收站后的真实产物句柄。
+	/// 绑定到具体源路径的单项操作进度监听器，精确捕获重命名/同名自动改名/放入回收站后的真实产物句柄，
+	/// 并在每次回调返回前同步彻底释放 CLR 封送生成的 <see cref="IShellItem"/> RCW，防止目录递归复制时产生孤儿 COM 句柄。
 	/// </summary>
 	public sealed class SingleItemProgressSink : IFileOperationProgressSink {
+		private bool hasCapturedTopLevelResult;
+
 		public string SourcePath { get; }
 
 		public int ItemHResult { get; private set; }
@@ -389,18 +455,26 @@ internal static class ShellFileOperationNative {
 
 		public int FinishOperations(int hrResult) => 0;
 
-		public int PreRenameItem(uint dwFlags, IShellItem? psiItem, string? pszNewName) => 0;
-
-		public int PostRenameItem(uint dwFlags, IShellItem? psiItem, string? pszNewName, int hrRename, IShellItem? psiNewlyCreated) {
-			ItemHResult = hrRename;
-			if (hrRename >= 0 && psiNewlyCreated is not null) {
-				CreatedFileSystemPath = TryGetShellItemString(psiNewlyCreated, SigdnFileSysPath);
-				CreatedParsingName = TryGetShellItemString(psiNewlyCreated, SigdnDesktopAbsoluteParsing);
-			}
+		public int PreRenameItem(uint dwFlags, IShellItem? psiItem, string? pszNewName) {
+			SafeReleaseCom(psiItem);
 			return 0;
 		}
 
-		public int PreMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => 0;
+		public int PostRenameItem(uint dwFlags, IShellItem? psiItem, string? pszNewName, int hrRename, IShellItem? psiNewlyCreated) {
+			try {
+				CapturePostResultIfTopLevel(psiItem, hrRename, psiNewlyCreated);
+				return 0;
+			} finally {
+				SafeReleaseCom(psiNewlyCreated);
+				SafeReleaseCom(psiItem);
+			}
+		}
+
+		public int PreMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) {
+			SafeReleaseCom(psiDestinationFolder);
+			SafeReleaseCom(psiItem);
+			return 0;
+		}
 
 		public int PostMoveItem(
 			uint dwFlags,
@@ -410,15 +484,21 @@ internal static class ShellFileOperationNative {
 			int hrMove,
 			IShellItem? psiNewlyCreated
 		) {
-			ItemHResult = hrMove;
-			if (hrMove >= 0 && psiNewlyCreated is not null) {
-				CreatedFileSystemPath = TryGetShellItemString(psiNewlyCreated, SigdnFileSysPath);
-				CreatedParsingName = TryGetShellItemString(psiNewlyCreated, SigdnDesktopAbsoluteParsing);
+			try {
+				CapturePostResultIfTopLevel(psiItem, hrMove, psiNewlyCreated);
+				return 0;
+			} finally {
+				SafeReleaseCom(psiNewlyCreated);
+				SafeReleaseCom(psiDestinationFolder);
+				SafeReleaseCom(psiItem);
 			}
-			return 0;
 		}
 
-		public int PreCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => 0;
+		public int PreCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) {
+			SafeReleaseCom(psiDestinationFolder);
+			SafeReleaseCom(psiItem);
+			return 0;
+		}
 
 		public int PostCopyItem(
 			uint dwFlags,
@@ -428,26 +508,35 @@ internal static class ShellFileOperationNative {
 			int hrCopy,
 			IShellItem? psiNewlyCreated
 		) {
-			ItemHResult = hrCopy;
-			if (hrCopy >= 0 && psiNewlyCreated is not null) {
-				CreatedFileSystemPath = TryGetShellItemString(psiNewlyCreated, SigdnFileSysPath);
-				CreatedParsingName = TryGetShellItemString(psiNewlyCreated, SigdnDesktopAbsoluteParsing);
+			try {
+				CapturePostResultIfTopLevel(psiItem, hrCopy, psiNewlyCreated);
+				return 0;
+			} finally {
+				SafeReleaseCom(psiNewlyCreated);
+				SafeReleaseCom(psiDestinationFolder);
+				SafeReleaseCom(psiItem);
 			}
-			return 0;
 		}
 
-		public int PreDeleteItem(uint dwFlags, IShellItem? psiItem) => 0;
+		public int PreDeleteItem(uint dwFlags, IShellItem? psiItem) {
+			SafeReleaseCom(psiItem);
+			return 0;
+		}
 
 		public int PostDeleteItem(uint dwFlags, IShellItem? psiItem, int hrDelete, IShellItem? psiNewlyCreated) {
-			ItemHResult = hrDelete;
-			if (hrDelete >= 0 && psiNewlyCreated is not null) {
-				CreatedFileSystemPath = TryGetShellItemString(psiNewlyCreated, SigdnFileSysPath);
-				CreatedParsingName = TryGetShellItemString(psiNewlyCreated, SigdnDesktopAbsoluteParsing);
+			try {
+				CapturePostResultIfTopLevel(psiItem, hrDelete, psiNewlyCreated);
+				return 0;
+			} finally {
+				SafeReleaseCom(psiNewlyCreated);
+				SafeReleaseCom(psiItem);
 			}
-			return 0;
 		}
 
-		public int PreNewItem(uint dwFlags, IShellItem? psiDestinationFolder, string? pszNewName) => 0;
+		public int PreNewItem(uint dwFlags, IShellItem? psiDestinationFolder, string? pszNewName) {
+			SafeReleaseCom(psiDestinationFolder);
+			return 0;
+		}
 
 		public int PostNewItem(
 			uint dwFlags,
@@ -458,12 +547,53 @@ internal static class ShellFileOperationNative {
 			int hrNew,
 			IShellItem? psiNewItem
 		) {
-			ItemHResult = hrNew;
-			if (hrNew >= 0 && psiNewItem is not null) {
-				CreatedFileSystemPath = TryGetShellItemString(psiNewItem, SigdnFileSysPath);
-				CreatedParsingName = TryGetShellItemString(psiNewItem, SigdnDesktopAbsoluteParsing);
-			}
+			SafeReleaseCom(psiNewItem);
+			SafeReleaseCom(psiDestinationFolder);
 			return 0;
+		}
+
+		private void CapturePostResultIfTopLevel(IShellItem? psiItem, int hrOperation, IShellItem? psiNewlyCreated) {
+			if (!MatchesTopLevelSource(psiItem, out bool exactMatch)) {
+				return;
+			}
+
+			if (exactMatch) {
+				hasCapturedTopLevelResult = true;
+			}
+
+			ItemHResult = hrOperation;
+			if (hrOperation >= 0 && psiNewlyCreated is not null) {
+				CreatedFileSystemPath = TryGetShellItemString(psiNewlyCreated, SigdnFileSysPath);
+				CreatedParsingName = TryGetShellItemString(psiNewlyCreated, SigdnDesktopAbsoluteParsing);
+			}
+		}
+
+		private bool MatchesTopLevelSource(IShellItem? psiItem, out bool exactMatch) {
+			exactMatch = false;
+			if (psiItem is null || string.IsNullOrEmpty(SourcePath)) {
+				return !hasCapturedTopLevelResult;
+			}
+
+			string? callbackFileSysPath = TryGetShellItemString(psiItem, SigdnFileSysPath);
+			if (!string.IsNullOrEmpty(callbackFileSysPath)) {
+				if (string.Equals(callbackFileSysPath, SourcePath, StringComparison.OrdinalIgnoreCase)) {
+					exactMatch = true;
+					return true;
+				}
+				if (ExplorerSelfHandleCoordinator.IsSameOrDescendantPath(callbackFileSysPath, SourcePath)) {
+					// 目录递归复制/移动/删除期间的子文件或子目录回调，绝不能覆盖顶层目标产物路径
+					return false;
+				}
+			}
+
+			string? callbackParsing = TryGetShellItemString(psiItem, SigdnDesktopAbsoluteParsing);
+			if (!string.IsNullOrEmpty(callbackParsing)
+				&& string.Equals(callbackParsing, SourcePath, StringComparison.OrdinalIgnoreCase)) {
+				exactMatch = true;
+				return true;
+			}
+
+			return !hasCapturedTopLevelResult;
 		}
 
 		public int UpdateProgress(uint iWorkTotal, uint iWorkSoFar) => 0;

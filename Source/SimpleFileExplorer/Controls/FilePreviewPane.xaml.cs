@@ -108,12 +108,14 @@ public partial class FilePreviewPane : UserControl {
 
 	private void OnPaneIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (!IsVisible) {
-			PauseAndHideMediaSurface();
-		} else if (activeMediaData is { IsVideo: true, IsArchiveEntry: false }
-			&& attachedVm is { IsOpen: true } vm
-			&& string.IsNullOrEmpty(vm.MediaPlaybackError)
-			&& mediaPlayer is not null) {
-			ShowMediaSurface();
+			ReleaseHiddenMediaStream();
+		} else if (activeMediaData is { IsArchiveEntry: false } data
+			&& attachedVm is { IsOpen: true } vm) {
+			if (activeMediaStream is null) {
+				OnMediaDataChanged(data);
+			} else if (data.IsVideo && string.IsNullOrEmpty(vm.MediaPlaybackError) && mediaPlayer is not null) {
+				ShowMediaSurface();
+			}
 		}
 	}
 
@@ -124,7 +126,7 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnPaneUnloaded(object sender, RoutedEventArgs e) {
-		PauseAndHideMediaSurface();
+		ReleaseHiddenMediaStream();
 	}
 
 	private void MediaFlyleafHost_SurfaceOrOverlayCreated(object? sender, EventArgs e) {
@@ -435,6 +437,7 @@ public partial class FilePreviewPane : UserControl {
 		}
 
 		if (!IsVisible || !attachedVm.IsOpen) {
+			StopPlayerKeepingData(token);
 			HideMediaSurface();
 			return;
 		}
@@ -736,20 +739,11 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private void PauseAndHideMediaSurface() {
-		isScrubbingSeek = false;
-		pendingLoopPlay = false;
-		pendingPlayAfterSeek = false;
-		mediaProgressTimer.Stop();
-		if (mediaPlayer is not null && IsPlayerPlaying(mediaPlayer)) {
-			try {
-				mediaPlayer.Pause();
-			} catch (Exception ex) {
-				Debug.WriteLine(ex);
-			}
-		}
+	private void ReleaseHiddenMediaStream() {
+		StopPlayerKeepingData(mediaLoadToken);
 		if (attachedVm is not null) {
 			attachedVm.IsMediaPlaying = false;
+			attachedVm.IsMediaLoading = false;
 		}
 		HideMediaSurface();
 	}

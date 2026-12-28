@@ -186,6 +186,7 @@ public sealed class FileOperationService : IFileOperationService {
 			return FileOperationResult.CreateInvalid(FileOperationKind.Copy, "源项目不存在或已失效");
 		}
 
+		ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
 			List<object> comObjects = [];
 			try {
@@ -363,6 +364,8 @@ public sealed class FileOperationService : IFileOperationService {
 			return FileOperationResult.CreateNoOp(FileOperationKind.Move, "项目已在目标目录中");
 		}
 
+		using IDisposable selfUnlockScope = await ExplorerSelfHandleCoordinator.AcquireMutationScopeAsync(validSources).ConfigureAwait(false);
+
 		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
 			List<object> comObjects = [];
 			try {
@@ -505,6 +508,8 @@ public sealed class FileOperationService : IFileOperationService {
 			return FileOperationResult.CreateNoOp(opKind, "目标项目已不存在");
 		}
 
+		using IDisposable selfUnlockScope = await ExplorerSelfHandleCoordinator.AcquireMutationScopeAsync(validTargets).ConfigureAwait(false);
+
 		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
 			List<object> comObjects = [];
 			try {
@@ -644,6 +649,8 @@ public sealed class FileOperationService : IFileOperationService {
 		}
 
 		string expectedTarget = Path.Combine(normParent, trimmedName);
+
+		using IDisposable selfUnlockScope = await ExplorerSelfHandleCoordinator.AcquireMutationScopeAsync([normSrc]).ConfigureAwait(false);
 
 		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
 			List<object> comObjects = [];
@@ -793,9 +800,13 @@ public sealed class FileOperationService : IFileOperationService {
 		}
 
 		HashSet<string> allPlannedTargetSet = new(planned.Count, StringComparer.OrdinalIgnoreCase);
+		List<string> plannedSources = new(planned.Count);
 		for (int i = 0; i < planned.Count; i++) {
 			_ = allPlannedTargetSet.Add(planned[i].TargetPath);
+			plannedSources.Add(planned[i].SourcePath);
 		}
+
+		using IDisposable selfUnlockScope = await ExplorerSelfHandleCoordinator.AcquireMutationScopeAsync(plannedSources).ConfigureAwait(false);
 
 		return await Task.Run(() => {
 			string batchTag = Guid.NewGuid().ToString("N")[..8];
@@ -1562,6 +1573,7 @@ public sealed class FileOperationService : IFileOperationService {
 			}
 
 			// 重新删除到回收站并同步捕获新的回收站句柄，以便再次 Undo 仍能工作
+			using IDisposable selfUnlockScope = await ExplorerSelfHandleCoordinator.AcquireMutationScopeAsync(toDeleteAgain).ConfigureAwait(false);
 			FileOperationContext captureCtx = context with { RecordUndo = false };
 			FileOperationResult res = await ShellFileOperationNative.RunOnStaAsync(() => {
 				List<object> comObjects = [];

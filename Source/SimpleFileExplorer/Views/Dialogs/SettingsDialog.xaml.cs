@@ -1395,7 +1395,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		if (Directory.Exists(curDir)) {
 			dlg.InitialDirectory = curDir;
 		}
-		if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
+		bool? accepted = dlg.ShowDialog();
+		SimpleFileExplorer.Framework.FileOperations.ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		if (accepted == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
 			CustomThumbnailCacheDirectory = dlg.FolderName;
 		}
 	});

@@ -41,8 +41,11 @@ internal sealed class QuickToolEditDialogViewModel : DialogViewModelOkCancel<Qui
 			Title = "选择外部工具程序",
 			Filter = "可执行程序 (*.exe;*.cmd;*.bat)|*.exe;*.cmd;*.bat|所有文件 (*.*)|*.*",
 			CheckFileExists = true,
+			RestoreDirectory = true,
 		};
-		if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FileName)) {
+		bool? accepted = dlg.ShowDialog();
+		SimpleFileExplorer.Framework.FileOperations.ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		if (accepted == true && !string.IsNullOrWhiteSpace(dlg.FileName)) {
 			ExecutablePath = dlg.FileName;
 			if (string.IsNullOrWhiteSpace(ToolName)) {
 				ToolName = Path.GetFileNameWithoutExtension(dlg.FileName);

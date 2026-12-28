@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Concurrent;
@@ -8,6 +9,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Channels;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -48,6 +50,8 @@ public interface IIconCacheService {
 
 	void ClearNativeIconCache();
 
+	Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600);
+
 	event Action<IReadOnlyList<string>>? NativeIconsLoaded;
 }
 
@@ -80,6 +84,7 @@ public sealed class FileIconService : IIconCacheService {
 	private readonly ConcurrentDictionary<string, string> shellTypeNameCache = new(StringComparer.OrdinalIgnoreCase);
 	private readonly ConcurrentDictionary<string, byte> pendingNativePaths = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Channel<string> extractionChannel;
+	private string? activeWorkerPath;
 
 	private readonly object lruSync = new();
 	private readonly Dictionary<string, LinkedListNode<(string Path, ImageSource? Icon)>> lruMap =
@@ -90,7 +95,7 @@ public sealed class FileIconService : IIconCacheService {
 
 	private FileIconService() {
 		extractionChannel = Channel.CreateBounded<string>(new BoundedChannelOptions(2048) {
-			SingleReader = true,
+			SingleReader = false,
 			SingleWriter = false,
 			FullMode = BoundedChannelFullMode.DropOldest,
 		});
@@ -190,7 +195,7 @@ public sealed class FileIconService : IIconCacheService {
 	}
 
 	public void QueueNativeIconLoad(string fullPath) {
-		if (string.IsNullOrWhiteSpace(fullPath)) {
+		if (string.IsNullOrWhiteSpace(fullPath) || ExplorerSelfHandleCoordinator.IsPathBlocked(fullPath)) {
 			return;
 		}
 		if (TryGetCachedNativeIcon(fullPath, out _)) {
@@ -198,6 +203,34 @@ public sealed class FileIconService : IIconCacheService {
 		}
 		if (pendingNativePaths.TryAdd(fullPath, 0)) {
 			_ = extractionChannel.Writer.TryWrite(fullPath);
+		}
+	}
+
+	public async Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600) {
+		if (normalizedTargets is null || normalizedTargets.Count == 0) {
+			return;
+		}
+
+		List<string> retained = [];
+		while (extractionChannel.Reader.TryRead(out string? queuedPath)) {
+			if (ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(queuedPath, normalizedTargets)) {
+				_ = pendingNativePaths.TryRemove(queuedPath, out _);
+			} else {
+				retained.Add(queuedPath);
+			}
+		}
+		for (int i = 0; i < retained.Count; i++) {
+			_ = extractionChannel.Writer.TryWrite(retained[i]);
+		}
+
+		long deadline = Environment.TickCount64 + Math.Max(50, timeoutMilliseconds);
+		while (Environment.TickCount64 < deadline) {
+			string? active = Volatile.Read(ref activeWorkerPath);
+			if (string.IsNullOrEmpty(active)
+				|| !ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(active, normalizedTargets)) {
+				break;
+			}
+			await Task.Delay(12).ConfigureAwait(false);
 		}
 	}
 
@@ -241,11 +274,20 @@ public sealed class FileIconService : IIconCacheService {
 				completedBatch.Clear();
 				while (completedBatch.Count < 32 && reader.TryRead(out string? path)) {
 					_ = pendingNativePaths.TryRemove(path, out _);
-					if (TryGetCachedNativeIcon(path, out _)) {
+					if (ExplorerSelfHandleCoordinator.IsPathBlocked(path) || TryGetCachedNativeIcon(path, out _)) {
 						continue;
 					}
 
-					ImageSource? extracted = ExtractFrozenShellIconSafe(path);
+					ImageSource? extracted;
+					Volatile.Write(ref activeWorkerPath, path);
+					try {
+						if (ExplorerSelfHandleCoordinator.IsPathBlocked(path)) {
+							continue;
+						}
+						extracted = ExtractFrozenShellIconSafe(path);
+					} finally {
+						Volatile.Write(ref activeWorkerPath, null);
+					}
 					StoreNativeIconInCache(path, extracted);
 					if (extracted is not null) {
 						completedBatch.Add(path);

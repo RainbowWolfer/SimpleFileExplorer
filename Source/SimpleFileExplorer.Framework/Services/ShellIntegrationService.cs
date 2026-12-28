@@ -89,6 +89,8 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return false;
+		} finally {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		}
 	}
 
@@ -111,6 +113,8 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return false;
+		} finally {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		}
 	}
 
@@ -365,6 +369,7 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 					Marshal.FreeCoTaskMem(pidl);
 				}
 			}
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		}
 	}
 
@@ -467,9 +472,8 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		}
 
 		string firstNorm = ExplorerLocation.NormalizeLocalPath(targetPaths[0]);
-		workingDirectory = Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(firstNorm))
-			? firstNorm
-			: (Path.GetDirectoryName(firstNorm) ?? firstNorm);
+		// 对条目本身弹出外壳菜单时，工作目录应取其所属父目录（而非被选中的目标文件夹自身），避免外壳扩展调用 SetCurrentDirectoryW 锁死该文件夹
+		workingDirectory = Path.GetDirectoryName(firstNorm) ?? firstNorm;
 
 		int hrFirst = ShellContextMenuNative.SHParseDisplayName(firstNorm, 0, out nint firstPidl, 0, out _);
 		if (hrFirst < 0 || firstPidl == 0) {

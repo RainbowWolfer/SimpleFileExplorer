@@ -295,7 +295,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		if (!string.IsNullOrEmpty(trimmed) && !trimmed.Contains('*') && Directory.Exists(trimmed)) {
 			dlg.InitialDirectory = trimmed;
 		}
-		if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
+		bool? accepted = dlg.ShowDialog();
+		SimpleFileExplorer.Framework.FileOperations.ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		if (accepted == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
 			Pattern = dlg.FolderName;
 			if (string.IsNullOrWhiteSpace(RuleName)) {
 				string leaf = Path.GetFileName(dlg.FolderName.TrimEnd('\\'));

@@ -1,10 +1,14 @@
 using RW.Base.WPF;
+using SimpleFileExplorer.Framework.FileOperations;
+using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Services;
 using SimpleFileExplorer.ViewModels;
 using SimpleFileExplorer.Views;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace SimpleFileExplorer.Services;
 
@@ -25,6 +29,90 @@ public sealed class ExplorerWindowManager {
 	public event Action? WindowsChanged;
 
 	private ExplorerWindowManager() {
+		ExplorerSelfHandleCoordinator.RegisterUiReleaseHandler(ReleaseHandlesAcrossAllWindowsAsync);
+	}
+
+	public bool IsDirectoryViewedInAnyOpenTab(string localDirectoryPath, ExplorerTabViewModel? excludingTab = null) {
+		if (string.IsNullOrWhiteSpace(localDirectoryPath)) {
+			return false;
+		}
+		string norm = ExplorerLocation.NormalizeLocalPath(localDirectoryPath);
+		foreach (MainWindow win in openWindows) {
+			if (win.DataContext is MainWindowViewModel vm) {
+				foreach (ExplorerTabViewModel tab in vm.Tabs) {
+					if (ReferenceEquals(tab, excludingTab)) {
+						continue;
+					}
+					if (tab.CurrentLocation.Kind == LocationKind.LocalPath
+						&& string.Equals(tab.CurrentLocation.Path, norm, StringComparison.OrdinalIgnoreCase)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private async Task<Action?> ReleaseHandlesAcrossAllWindowsAsync(
+		IReadOnlyList<string> normalizedTargets,
+		bool suspendWatchers
+	) {
+		if (openWindows.Count == 0 || normalizedTargets is null || normalizedTargets.Count == 0) {
+			return null;
+		}
+
+		Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+		if (uiDispatcher is null || uiDispatcher.HasShutdownStarted) {
+			return null;
+		}
+
+		if (uiDispatcher.CheckAccess()) {
+			return ReleaseHandlesAcrossAllWindowsOnUi(normalizedTargets, suspendWatchers, uiDispatcher);
+		}
+
+		DispatcherOperation<Action?> op = uiDispatcher.InvokeAsync(
+			() => ReleaseHandlesAcrossAllWindowsOnUi(normalizedTargets, suspendWatchers, uiDispatcher),
+			DispatcherPriority.Send
+		);
+		Task finished = await Task.WhenAny(op.Task, Task.Delay(500)).ConfigureAwait(false);
+		return ReferenceEquals(finished, op.Task) ? await op.Task.ConfigureAwait(false) : null;
+	}
+
+	private Action? ReleaseHandlesAcrossAllWindowsOnUi(
+		IReadOnlyList<string> normalizedTargets,
+		bool suspendWatchers,
+		Dispatcher uiDispatcher
+	) {
+		List<Action> resumeCallbacks = [];
+		for (int i = 0; i < openWindows.Count; i++) {
+			if (openWindows[i].DataContext is MainWindowViewModel vm) {
+				Action? resume = vm.ReleaseSelfHandlesForPathsOnUi(normalizedTargets, suspendWatchers);
+				if (resume is not null) {
+					resumeCallbacks.Add(resume);
+				}
+			}
+		}
+
+		if (resumeCallbacks.Count == 0) {
+			return null;
+		}
+
+		return () => {
+			void InvokeAll() {
+				for (int i = 0; i < resumeCallbacks.Count; i++) {
+					resumeCallbacks[i]();
+				}
+			}
+
+			if (uiDispatcher.HasShutdownStarted) {
+				return;
+			}
+			if (uiDispatcher.CheckAccess()) {
+				InvokeAll();
+			} else {
+				_ = uiDispatcher.BeginInvoke(InvokeAll, DispatcherPriority.Normal);
+			}
+		};
 	}
 
 	public MainWindow CreateInitialWindow(IReadOnlyList<string> startupArgs) {

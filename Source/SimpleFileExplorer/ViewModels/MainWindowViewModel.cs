@@ -2970,7 +2970,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		(long navVersion, CancellationToken token) = tab.BeginNewNavigationScope();
 
+		string? outgoingLocalDir = tab.CurrentLocation.Kind == LocationKind.LocalPath
+			? tab.CurrentLocation.Path
+			: null;
 		bool isLocationChanging = tab.LastProfileLocation is null || tab.LastProfileLocation.Value != targetLocation;
+		if (!string.IsNullOrEmpty(outgoingLocalDir)
+			&& (targetLocation.Kind != LocationKind.LocalPath || !string.Equals(outgoingLocalDir, targetLocation.Path, StringComparison.OrdinalIgnoreCase))
+			&& !IsLocalDirectoryOpenInOtherTabs(outgoingLocalDir, tab)) {
+			ThumbnailCacheService.Instance.CancelPendingUnderDirectory(outgoingLocalDir);
+		}
 
 		tab.IsShowingSearchResults = false;
 		tab.IsRecursiveSearchMode = false;
@@ -3394,7 +3402,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				Title = inners.Count > 0 ? $"选择解压 {inners.Count} 个所选项目的目标文件夹" : "选择解压全部内容的目标文件夹",
 				InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
 			};
-			if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			bool? accepted = dlg.ShowDialog();
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+			if (accepted != true || string.IsNullOrWhiteSpace(dlg.FolderName)) {
 				return;
 			}
 			targetDir = dlg.FolderName;
@@ -4451,11 +4461,94 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		await RefreshAfterFileOperationAsync(result, refreshTree: anyDirectory);
 	}
 
+	private bool IsLocalDirectoryOpenInOtherTabs(string localDirPath, ExplorerTabViewModel excludingTab) {
+		for (int i = 0; i < Tabs.Count; i++) {
+			ExplorerTabViewModel candidate = Tabs[i];
+			if (ReferenceEquals(candidate, excludingTab)) {
+				continue;
+			}
+			if (candidate.CurrentLocation.Kind == LocationKind.LocalPath
+				&& string.Equals(candidate.CurrentLocation.Path, localDirPath, StringComparison.OrdinalIgnoreCase)) {
+				return true;
+			}
+		}
+		return ExplorerWindowManager.Instance.IsDirectoryViewedInAnyOpenTab(localDirPath, excludingTab);
+	}
+
+	internal Action? ReleaseSelfHandlesForPathsOnUi(IReadOnlyList<string> normalizedTargets, bool suspendWatchers) {
+		if (isDisposed || normalizedTargets is null || normalizedTargets.Count == 0) {
+			return null;
+		}
+
+		PreviewPane.ReleasePreviewHandlesUnderPaths(normalizedTargets);
+
+		for (int i = 0; i < Tabs.Count; i++) {
+			ExplorerTabViewModel tab = Tabs[i];
+			if (tab.IsCalculatingFolderSizes
+				&& tab.CurrentLocation.Kind == LocationKind.LocalPath
+				&& ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(tab.CurrentLocation.Path, normalizedTargets)) {
+				tab.CancelFolderSizeCalculation();
+			}
+			if (tab.IsCalculatingHashes
+				&& tab.CurrentLocation.Kind == LocationKind.LocalPath
+				&& ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(tab.CurrentLocation.Path, normalizedTargets)) {
+				tab.CancelHashCalculation();
+			}
+			if (tab.IsSearchRunning
+				&& !string.IsNullOrEmpty(tab.SearchRootPath)
+				&& ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(tab.SearchRootPath, normalizedTargets)) {
+				tab.CancelActiveSearch();
+			}
+			if ((tab.IsBranchScanning || tab.IsBranchProcessing)
+				&& tab.BranchRootLocation is { Kind: LocationKind.LocalPath } branchLoc
+				&& ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(branchLoc.Path, normalizedTargets)) {
+				tab.CancelAllBranchWork();
+			}
+		}
+
+		if (!suspendWatchers) {
+			return null;
+		}
+
+		string? watched = directoryWatcher.CurrentWatchedPath;
+		if (string.IsNullOrEmpty(watched)
+			|| !ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(watched, normalizedTargets)) {
+			return null;
+		}
+
+		directoryWatcher.StopWatching();
+		return ResumeDirectoryWatcherAfterMutationOnUi;
+	}
+
+	private void ResumeDirectoryWatcherAfterMutationOnUi() {
+		if (isDisposed || activeTab is null) {
+			return;
+		}
+
+		if (activeTab.CurrentLocation.Kind == LocationKind.LocalPath
+			&& !string.IsNullOrEmpty(activeTab.CurrentLocation.Path)) {
+			if (!ExplorerSelfHandleCoordinator.DirectoryExistsLocal(activeTab.CurrentLocation.Path)) {
+				ExplorerLocation? fallbackAncestor = activeTab.CurrentLocation.GetParent();
+				while (fallbackAncestor is { Kind: LocationKind.LocalPath } localAnc
+					&& !ExplorerSelfHandleCoordinator.DirectoryExistsLocal(localAnc.Path)) {
+					fallbackAncestor = localAnc.GetParent();
+				}
+				_ = NavigateTabAsync(activeTab, fallbackAncestor ?? ExplorerLocation.ThisPc, recordHistory: false, syncTree: true);
+				return;
+			}
+
+			if (!activeTab.IsShowingSearchResults && !activeTab.IsBranchViewActive) {
+				directoryWatcher.WatchLocation(activeTab.CurrentLocation);
+			}
+		}
+	}
+
 	public async Task InspectFileLocksAsync(IReadOnlyList<string> targetPaths) {
 		if (targetPaths is null || targetPaths.Count == 0) {
 			return;
 		}
 
+		await ExplorerSelfHandleCoordinator.ReleaseAndQuiesceAsync(targetPaths);
 		IReadOnlyList<LockingProcessInfo> preloaded = await FileLockInspectorService.Instance.InspectLocksAsync(targetPaths);
 		FileLockDialogParameter param = new(
 			TargetPaths: targetPaths,
@@ -4472,7 +4565,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	) {
 		bool isInteractiveUi = QueryOwnerHwnd is not null;
 
-		// 1. 事前 50 微秒级非破坏性 DELETE 权限共享冲突探测：若文件被独占打开，免弹系统简陋报错框，直接弹出 SFE 解锁重试框
+		// 0. 优先排空并释放本进程自身的预览媒体流、后台缩略图/元数据读取器与工作目录，绝不“自己锁自己”
+		await ExplorerSelfHandleCoordinator.ReleaseAndQuiesceAsync(targetPaths);
+
+		// 1. 事前 50 微秒级非破坏性 DELETE 权限共享冲突探测：若文件被外部进程独占打开，免弹系统简陋报错框，直接弹出 SFE 解锁重试框
 		if (isInteractiveUi && FileLockInspectorService.Instance.HasImmediateDeleteSharingViolation(targetPaths)) {
 			IReadOnlyList<LockingProcessInfo> preLocks = await FileLockInspectorService.Instance.InspectLocksAsync(targetPaths);
 			if (preLocks.Count > 0) {
@@ -4760,10 +4856,22 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		FileOperationContext ctx = BuildFileOperationContext();
-		FileOperationResult result = payload.IsMoveEffect
-			? await FileOperationService.Instance.MoveAsync(payload.FilePaths, CurrentLocalDirectoryPath, ctx)
-			: await FileOperationService.Instance.CopyAsync(payload.FilePaths, CurrentLocalDirectoryPath, ctx);
+		string destDir = CurrentLocalDirectoryPath;
+		if (payload.IsMoveEffect) {
+			FileOperationResult? moveResult = await ExecuteOperationWithLockRecoveryAsync(
+				payload.FilePaths,
+				$"移动 {payload.FilePaths.Count} 个项目",
+				() => FileOperationService.Instance.MoveAsync(payload.FilePaths, destDir, ctx)
+			);
+			if (moveResult is null) {
+				return;
+			}
+			ExplorerClipboardService.Instance.CompletePendingCutOperation();
+			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
+			return;
+		}
 
+		FileOperationResult result = await FileOperationService.Instance.CopyAsync(payload.FilePaths, destDir, ctx);
 		if (!result.IsSuccess) {
 			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
 				StatusMetricsText = result.ErrorMessage;
@@ -4772,10 +4880,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				}
 			}
 			return;
-		}
-
-		if (payload.IsMoveEffect) {
-			ExplorerClipboardService.Instance.CompletePendingCutOperation();
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
@@ -4893,24 +4997,36 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		FileOperationContext ctx = BuildFileOperationContext();
-		FileOperationResult result;
+		FileOperationResult? result;
 		if (request.TargetIsRecycleBin || effectiveChoice == DragDropConfirmChoice.MoveToRecycleBin) {
-			result = await FileOperationService.Instance.DeleteAsync(request.SourcePaths, permanent: false, ctx);
-		} else {
-			bool executeAsMove = effectiveChoice == DragDropConfirmChoice.Move;
-			result = executeAsMove
-				? await FileOperationService.Instance.MoveAsync(request.SourcePaths, request.TargetDirectory, ctx)
-				: await FileOperationService.Instance.CopyAsync(request.SourcePaths, request.TargetDirectory, ctx);
-		}
-
-		if (!result.IsSuccess) {
-			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
-				StatusMetricsText = result.ErrorMessage;
-				if (QueryOwnerHwnd is not null) {
-					MessageBoxService.ShowError(result.ErrorMessage);
-				}
+			result = await ExecuteOperationWithLockRecoveryAsync(
+				request.SourcePaths,
+				$"将 {request.SourcePaths.Count} 个项目移入回收站",
+				() => FileOperationService.Instance.DeleteAsync(request.SourcePaths, permanent: false, ctx)
+			);
+			if (result is null) {
+				return;
 			}
-			return;
+		} else if (effectiveChoice == DragDropConfirmChoice.Move) {
+			result = await ExecuteOperationWithLockRecoveryAsync(
+				request.SourcePaths,
+				$"移动 {request.SourcePaths.Count} 个项目",
+				() => FileOperationService.Instance.MoveAsync(request.SourcePaths, request.TargetDirectory, ctx)
+			);
+			if (result is null) {
+				return;
+			}
+		} else {
+			result = await FileOperationService.Instance.CopyAsync(request.SourcePaths, request.TargetDirectory, ctx);
+			if (!result.IsSuccess) {
+				if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
+					StatusMetricsText = result.ErrorMessage;
+					if (QueryOwnerHwnd is not null) {
+						MessageBoxService.ShowError(result.ErrorMessage);
+					}
+				}
+				return;
+			}
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
@@ -5031,17 +5147,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int fallbackSelectIndex = -1,
 		string? autoBeginInlineRenamePath = null
 	) {
-		if (refreshTree) {
-			_ = TreeController.RefreshDrivesAndExpandedAsync();
-		}
-
 		await RefreshAffectedDirectoriesAsync(
 			result.AffectedDirectories,
 			preferredSelectionPaths: result.AffectedDestinationPaths,
 			fallbackRowIndex: fallbackSelectIndex,
 			statusMetricsOverride: result.StatusMessage,
-			autoBeginInlineRenamePath: autoBeginInlineRenamePath
+			autoBeginInlineRenamePath: autoBeginInlineRenamePath,
+			refreshTreeNodes: refreshTree
 		);
+
+		if (refreshTree) {
+			_ = TreeController.RefreshRecycleBinBadgeAsync();
+		}
 
 		ExplorerWindowManager.Instance.BroadcastDirectoriesChanged(result.AffectedDirectories, initiator: this);
 	}
@@ -5051,7 +5168,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		IReadOnlyList<string>? preferredSelectionPaths = null,
 		int fallbackRowIndex = -1,
 		string? statusMetricsOverride = null,
-		string? autoBeginInlineRenamePath = null
+		string? autoBeginInlineRenamePath = null,
+		bool refreshTreeNodes = true
 	) {
 		if (affectedDirectories is null || affectedDirectories.Count == 0) {
 			if (!string.IsNullOrEmpty(statusMetricsOverride)) {
@@ -5064,6 +5182,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		foreach (string dir in affectedDirectories) {
 			if (!string.IsNullOrWhiteSpace(dir)) {
 				_ = affectedSet.Add(ExplorerLocation.NormalizeLocalPath(dir));
+			}
+		}
+
+		if (refreshTreeNodes) {
+			foreach (string dir in affectedSet) {
+				await TreeController.RefreshDirectoryNodeIfLoadedAsync(dir);
 			}
 		}
 
@@ -5277,10 +5401,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		FileOperationContext ctx = BuildFileOperationContext();
-		FileOperationResult result = payload.IsMoveEffect
-			? await FileOperationService.Instance.MoveAsync(payload.FilePaths, targetDirectory, ctx)
-			: await FileOperationService.Instance.CopyAsync(payload.FilePaths, targetDirectory, ctx);
+		if (payload.IsMoveEffect) {
+			FileOperationResult? moveResult = await ExecuteOperationWithLockRecoveryAsync(
+				payload.FilePaths,
+				$"移动 {payload.FilePaths.Count} 个项目",
+				() => FileOperationService.Instance.MoveAsync(payload.FilePaths, targetDirectory, ctx)
+			);
+			if (moveResult is null) {
+				return;
+			}
+			ExplorerClipboardService.Instance.CompletePendingCutOperation();
+			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
+			return;
+		}
 
+		FileOperationResult result = await FileOperationService.Instance.CopyAsync(payload.FilePaths, targetDirectory, ctx);
 		if (!result.IsSuccess) {
 			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
 				StatusMetricsText = result.ErrorMessage;
@@ -5289,10 +5424,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				}
 			}
 			return;
-		}
-
-		if (payload.IsMoveEffect) {
-			ExplorerClipboardService.Instance.CompletePendingCutOperation();
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
@@ -5471,7 +5602,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (result.Status == DirectoryLoadStatus.NotFound) {
 				ExplorerLocation? fallbackAncestor = tab.CurrentLocation.GetParent();
 				while (fallbackAncestor is { Kind: LocationKind.LocalPath } localAnc
-					&& !Directory.Exists(@"\\?\" + localAnc.Path)) {
+					&& !ExplorerSelfHandleCoordinator.DirectoryExistsLocal(localAnc.Path)) {
 					fallbackAncestor = localAnc.GetParent();
 				}
 				await NavigateTabAsync(tab, fallbackAncestor ?? ExplorerLocation.ThisPc, recordHistory: false, syncTree: true);

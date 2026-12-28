@@ -340,7 +340,9 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			Title = "选择要进行空间分析或重复文件查杀的目录",
 			InitialDirectory = Directory.Exists(TargetDirectory) ? TargetDirectory : string.Empty,
 		};
-		if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
+		bool? accepted = dlg.ShowDialog();
+		SimpleFileExplorer.Framework.FileOperations.ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		if (accepted == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
 			drillBackStack.Clear();
 			TargetDirectory = ExplorerLocation.NormalizeLocalPath(dlg.FolderName);
 			latestSpaceReport = null;

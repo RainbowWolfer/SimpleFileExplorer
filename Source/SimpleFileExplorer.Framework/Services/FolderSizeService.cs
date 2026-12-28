@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Concurrent;
@@ -59,6 +60,8 @@ public interface IFolderSizeService {
 	void InvalidateAffectedPathsAndAncestors(IEnumerable<string> modifiedPaths);
 
 	void InjectIndexedMetricsBatch(IReadOnlyDictionary<string, FolderSizeMetrics> indexedBatch);
+
+	Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600);
 }
 
 /// <summary>
@@ -74,8 +77,15 @@ public sealed class FolderSizeService : IFolderSizeService {
 
 	public static FolderSizeService Instance { get; } = new();
 
+	private sealed class ActiveCalcScope {
+		public required CancellationTokenSource QuiesceCts { get; init; }
+		public required IReadOnlyList<string> Targets { get; init; }
+		public readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	}
+
 	private readonly ConcurrentDictionary<string, FolderSizeMetrics> cache = new(StringComparer.OrdinalIgnoreCase);
 	private readonly ConcurrentDictionary<string, FolderSizeMetrics> transientInProgress = new(StringComparer.OrdinalIgnoreCase);
+	private readonly ConcurrentDictionary<ActiveCalcScope, byte> activeCalcScopes = new();
 	private readonly object saveGate = new();
 	private readonly string cacheFilePath;
 	private Timer? saveTimer;
@@ -168,9 +178,17 @@ public sealed class FolderSizeService : IFolderSizeService {
 			}
 		}
 
+		using CancellationTokenSource quiesceCts = new();
+		using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		ActiveCalcScope scope = new() {
+			QuiesceCts = quiesceCts,
+			Targets = normalizedTargets,
+		};
+		_ = activeCalcScopes.TryAdd(scope, 0);
+
 		ParallelOptions parallelOptions = new() {
 			MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 6),
-			CancellationToken = cancellationToken,
+			CancellationToken = linkedCts.Token,
 		};
 
 		bool anyCompleted = false;
@@ -186,6 +204,10 @@ public sealed class FolderSizeService : IFolderSizeService {
 
 		try {
 			await Parallel.ForEachAsync(normalizedTargets, parallelOptions, (targetDir, token) => {
+				if (token.IsCancellationRequested || ExplorerSelfHandleCoordinator.IsPathBlocked(targetDir)) {
+					return ValueTask.CompletedTask;
+				}
+
 				try {
 					FolderSizeMetrics finalMetrics = ComputeSingleFolderCore(
 						targetDir,
@@ -194,16 +216,17 @@ public sealed class FolderSizeService : IFolderSizeService {
 							onFolderUpdated?.Invoke(targetDir, partial);
 							ThrottledBroadcastLiveRender();
 						},
-						token
+						token,
+						out bool wasCancelled
 					);
 
 					_ = transientInProgress.TryRemove(targetDir, out _);
-					cache[targetDir] = finalMetrics;
-					anyCompleted = true;
-					onFolderUpdated?.Invoke(targetDir, finalMetrics);
-					ThrottledBroadcastLiveRender();
-				} catch (OperationCanceledException) {
-					_ = transientInProgress.TryRemove(targetDir, out _);
+					if (!wasCancelled && !token.IsCancellationRequested) {
+						cache[targetDir] = finalMetrics;
+						anyCompleted = true;
+						onFolderUpdated?.Invoke(targetDir, finalMetrics);
+						ThrottledBroadcastLiveRender();
+					}
 				} catch (Exception ex) {
 					Debug.WriteLine(ex);
 					_ = transientInProgress.TryRemove(targetDir, out _);
@@ -215,6 +238,8 @@ public sealed class FolderSizeService : IFolderSizeService {
 			foreach (string dir in normalizedTargets) {
 				_ = transientInProgress.TryRemove(dir, out _);
 			}
+			_ = activeCalcScopes.TryRemove(scope, out _);
+			_ = scope.Completion.TrySetResult();
 		}
 
 		if (anyCompleted) {
@@ -338,12 +363,46 @@ public sealed class FolderSizeService : IFolderSizeService {
 		}
 	}
 
+	public async Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600) {
+		if (normalizedTargets is null || normalizedTargets.Count == 0 || activeCalcScopes.IsEmpty) {
+			return;
+		}
+
+		List<Task> waitTasks = [];
+		foreach (ActiveCalcScope scope in activeCalcScopes.Keys) {
+			bool overlaps = false;
+			for (int i = 0; i < scope.Targets.Count; i++) {
+				if (ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(scope.Targets[i], normalizedTargets)) {
+					overlaps = true;
+					break;
+				}
+			}
+			if (overlaps) {
+				try {
+					scope.QuiesceCts.Cancel();
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				}
+				waitTasks.Add(scope.Completion.Task);
+			}
+		}
+
+		if (waitTasks.Count > 0) {
+			_ = await Task.WhenAny(Task.WhenAll(waitTasks), Task.Delay(Math.Max(50, timeoutMilliseconds))).ConfigureAwait(false);
+		}
+	}
+
 	private static unsafe FolderSizeMetrics ComputeSingleFolderCore(
 		string rootFolderPath,
 		Action<FolderSizeMetrics> onPartialProgress,
-		CancellationToken cancellationToken
+		CancellationToken cancellationToken,
+		out bool wasCancelled
 	) {
-		cancellationToken.ThrowIfCancellationRequested();
+		wasCancelled = false;
+		if (cancellationToken.IsCancellationRequested || ExplorerSelfHandleCoordinator.IsPathBlocked(rootFolderPath)) {
+			wasCancelled = true;
+			return default;
+		}
 
 		long totalBytes = 0;
 		long fileCount = 0;
@@ -354,8 +413,15 @@ public sealed class FolderSizeService : IFolderSizeService {
 		pendingDirs.Push(rootFolderPath);
 
 		while (pendingDirs.Count > 0) {
-			cancellationToken.ThrowIfCancellationRequested();
+			if (cancellationToken.IsCancellationRequested) {
+				wasCancelled = true;
+				return default;
+			}
 			string currentDir = pendingDirs.Pop();
+			if (ExplorerSelfHandleCoordinator.IsPathBlocked(currentDir)) {
+				wasCancelled = true;
+				return default;
+			}
 
 			string searchPattern = Win32FileSystemNative.ToExtendedSearchPattern(currentDir);
 			nint handle = Win32FileSystemNative.FindFirstFileExW(
@@ -377,7 +443,10 @@ public sealed class FolderSizeService : IFolderSizeService {
 				int iteration = 0;
 				do {
 					if ((++iteration & 511) == 0) {
-						cancellationToken.ThrowIfCancellationRequested();
+						if (cancellationToken.IsCancellationRequested || ExplorerSelfHandleCoordinator.IsPathBlocked(currentDir)) {
+							wasCancelled = true;
+							return default;
+						}
 						long nowTick = Environment.TickCount64;
 						if (nowTick - lastProgressTick >= LiveProgressReportIntervalMs) {
 							lastProgressTick = nowTick;

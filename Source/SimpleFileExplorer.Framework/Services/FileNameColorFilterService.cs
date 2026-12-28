@@ -1,4 +1,6 @@
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Concurrent;
@@ -38,6 +40,8 @@ public interface IFileNameColorFilterService {
 	void InvalidateAffectedPathsAndAncestors(IEnumerable<string> modifiedPaths);
 
 	void ClearCache();
+
+	Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600);
 }
 
 /// <summary>
@@ -65,7 +69,15 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 		bool AnyNeedsFolderProbe
 	);
 
+	private sealed class ActiveProbeScope {
+		public required CancellationTokenSource QuiesceCts { get; init; }
+		public required IReadOnlyList<string> PendingFolders { get; init; }
+		public readonly TaskCompletionSource Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	}
+
 	public static FileNameColorFilterService Instance { get; } = new();
+
+	private readonly ConcurrentDictionary<ActiveProbeScope, byte> activeProbeScopes = new();
 
 	private readonly ConcurrentDictionary<string, FolderStructureState> folderStateCache = new(StringComparer.OrdinalIgnoreCase);
 	private readonly ConcurrentDictionary<uint, SolidColorBrush> frozenBrushPool = new();
@@ -278,18 +290,26 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 		int updatedCount = 0;
 		long lastNotifyTick = Environment.TickCount64;
 
+		using CancellationTokenSource quiesceCts = new();
+		using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		ActiveProbeScope probeScope = new() {
+			QuiesceCts = quiesceCts,
+			PendingFolders = pendingFolders,
+		};
+		_ = activeProbeScopes.TryAdd(probeScope, 0);
+
 		ParallelOptions parallelOptions = new() {
 			MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 4),
-			CancellationToken = cancellationToken,
+			CancellationToken = linkedCts.Token,
 		};
 
 		try {
 			await Parallel.ForEachAsync(pendingFolders, parallelOptions, (folderPath, token) => {
-				if (token.IsCancellationRequested) {
+				if (token.IsCancellationRequested || ExplorerSelfHandleCoordinator.IsPathBlocked(folderPath)) {
 					return ValueTask.CompletedTask;
 				}
 				FolderStructureState probed = ProbeSingleFolderStructure(folderPath);
-				if (probed != FolderStructureState.Unknown) {
+				if (probed != FolderStructureState.Unknown && !token.IsCancellationRequested) {
 					folderStateCache[ExplorerLocation.NormalizeLocalPath(folderPath)] = probed;
 					int cur = Interlocked.Increment(ref updatedCount);
 					if ((cur & 31) == 0) {
@@ -305,6 +325,9 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 		} catch (OperationCanceledException) {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
+		} finally {
+			_ = activeProbeScopes.TryRemove(probeScope, out _);
+			_ = probeScope.Completion.TrySetResult();
 		}
 
 		if (updatedCount > 0) {
@@ -386,6 +409,35 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 
 		if (removedAny) {
 			StructureCacheUpdated?.Invoke();
+		}
+	}
+
+	public async Task QuiescePathsAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds = 600) {
+		if (normalizedTargets is null || normalizedTargets.Count == 0 || activeProbeScopes.IsEmpty) {
+			return;
+		}
+
+		List<Task> waitTasks = [];
+		foreach (ActiveProbeScope scope in activeProbeScopes.Keys) {
+			bool overlaps = false;
+			for (int i = 0; i < scope.PendingFolders.Count; i++) {
+				if (ExplorerSelfHandleCoordinator.PathsOverlapHierarchy(scope.PendingFolders[i], normalizedTargets)) {
+					overlaps = true;
+					break;
+				}
+			}
+			if (overlaps) {
+				try {
+					scope.QuiesceCts.Cancel();
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				}
+				waitTasks.Add(scope.Completion.Task);
+			}
+		}
+
+		if (waitTasks.Count > 0) {
+			_ = await Task.WhenAny(Task.WhenAll(waitTasks), Task.Delay(Math.Max(50, timeoutMilliseconds))).ConfigureAwait(false);
 		}
 	}
 
