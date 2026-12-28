@@ -8,6 +8,7 @@ using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Services;
 using SimpleFileExplorer.ViewModels;
 using System;
@@ -41,6 +42,7 @@ public partial class MainWindow : WindowBase {
 	private PreviewPaneDockPosition appliedPreviewDockPosition = PreviewPaneDockPosition.Right;
 	private bool isPreviewLayoutInitialized;
 	private bool forceFocusNextWorkspaceSync;
+	private readonly SmoothHorizontalScrollController tabStripSmoothScroll;
 
 	public MainWindow() : this(new MainWindowViewModel(), restoreWindowPlacement: false) {
 	}
@@ -48,6 +50,7 @@ public partial class MainWindow : WindowBase {
 	internal MainWindow(MainWindowViewModel viewModel, bool restoreWindowPlacement) {
 		this.viewModel = viewModel;
 		InitializeComponent();
+		tabStripSmoothScroll = new SmoothHorizontalScrollController(TabStripScroller, wheelStepScale: 0.75);
 		DataContext = viewModel;
 
 		if (restoreWindowPlacement) {
@@ -890,8 +893,7 @@ public partial class MainWindow : WindowBase {
 	#region 多标签点击、中键关闭、触屏安全拖拽重排与右键菜单
 
 	private void TabStripScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e) {
-		if (e.Delta != 0 && TabStripScroller.ScrollableWidth > 0) {
-			TabStripScroller.ScrollToHorizontalOffset(TabStripScroller.HorizontalOffset - (e.Delta * 0.45));
+		if (tabStripSmoothScroll.HandleMouseWheel(e.Delta)) {
 			e.Handled = true;
 		}
 	}

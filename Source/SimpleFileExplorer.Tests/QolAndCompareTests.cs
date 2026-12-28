@@ -304,6 +304,29 @@ public sealed class QolAndCompareTests {
 		}
 	}
 
+	[Fact]
+	public void SmoothHorizontalScrollController_ConvergesMonotonicallyAndSettles() {
+		double cur = 0.0;
+		double target = 240.0;
+		int frames = 0;
+		bool settled = false;
+		while (!settled && frames < 120) {
+			double next = SimpleFileExplorer.Framework.Utilities.SmoothHorizontalScrollController.StepTowardsTarget(
+				cur,
+				target,
+				elapsedSeconds: 1.0 / 60.0,
+				out settled
+			);
+			Assert.True(next > cur);
+			Assert.True(next <= target);
+			cur = next;
+			frames++;
+		}
+		Assert.True(settled);
+		Assert.Equal(target, cur);
+		Assert.InRange(frames, 10, 45);
+	}
+
 	private sealed class SynchronousProgress<T>(Action<T> handler) : IProgress<T> {
 		public void Report(T value) => handler(value);
 	}

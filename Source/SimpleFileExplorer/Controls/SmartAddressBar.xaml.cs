@@ -2,6 +2,7 @@ using RW.Icons;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
@@ -40,6 +41,7 @@ public partial class SmartAddressBar : UserControl {
 	private bool isEditing;
 	private bool suppressAutoCompleteOnTextChange;
 	private CancellationTokenSource? autoCompleteCts;
+	private readonly SmoothHorizontalScrollController breadcrumbSmoothScroll;
 
 	public ExplorerLocation Location {
 		get => (ExplorerLocation)GetValue(LocationProperty);
@@ -64,6 +66,7 @@ public partial class SmartAddressBar : UserControl {
 
 	public SmartAddressBar() {
 		InitializeComponent();
+		breadcrumbSmoothScroll = new SmoothHorizontalScrollController(BreadcrumbScroller, wheelStepScale: 0.65);
 		RebuildBreadcrumbVisuals();
 	}
 
@@ -155,6 +158,7 @@ public partial class SmartAddressBar : UserControl {
 		BreadcrumbItemsControl.ItemsSource = viewItems;
 
 		_ = Dispatcher.BeginInvoke(() => {
+			breadcrumbSmoothScroll.Stop();
 			if (BreadcrumbItemsControl.ActualWidth <= BreadcrumbScroller.ViewportWidth) {
 				BreadcrumbScroller.ScrollToLeftEnd();
 			} else {
@@ -181,8 +185,7 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	private void BreadcrumbScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e) {
-		if (e.Delta != 0 && BreadcrumbScroller.ScrollableWidth > 0) {
-			BreadcrumbScroller.ScrollToHorizontalOffset(BreadcrumbScroller.HorizontalOffset - (e.Delta * 0.4));
+		if (breadcrumbSmoothScroll.HandleMouseWheel(e.Delta)) {
 			e.Handled = true;
 		}
 	}
