@@ -139,6 +139,45 @@ public partial class SettingsDialog : UserControl {
 		}
 		vm.CancelActiveShortcutRecording();
 	}
+
+	private void ShortcutManageButton_Click(object sender, RoutedEventArgs e) {
+		if (DataContext is not SettingsDialogViewModel vm) {
+			return;
+		}
+		vm.CancelActiveShortcutRecording();
+
+		ContextMenu menu = new() {
+			PlacementTarget = ShortcutManageButton,
+			Placement = System.Windows.Controls.Primitives.PlacementMode.Relative,
+		};
+		menu.Opened += (_, _) => {
+			menu.HorizontalOffset = Math.Min(0.0, ShortcutManageButton.ActualWidth - menu.ActualWidth);
+			menu.VerticalOffset = ShortcutManageButton.ActualHeight + 2.0;
+		};
+
+		MenuItem copyModifiedItem = new() {
+			Header = new TextBlock { Text = "复制已修改快捷键清单", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.Copy_Regular, FontSize = 16.0 },
+			IsEnabled = vm.ModifiedShortcutCount > 0,
+		};
+		copyModifiedItem.Click += (_, _) => vm.CopyModifiedShortcutsToClipboard();
+		_ = menu.Items.Add(copyModifiedItem);
+
+		_ = menu.Items.Add(new Separator());
+
+		string resetLabel = vm.ModifiedShortcutCount > 0
+			? $"恢复全部默认快捷键 ({vm.ModifiedShortcutCount} 项)..."
+			: "恢复全部默认快捷键...";
+		MenuItem resetAllItem = new() {
+			Header = new TextBlock { Text = resetLabel, FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.ArrowReset_Regular, FontSize = 16.0 },
+			IsEnabled = vm.ModifiedShortcutCount > 0,
+		};
+		resetAllItem.Click += (_, _) => vm.ResetAllShortcutsCommand.Execute(null);
+		_ = menu.Items.Add(resetAllItem);
+
+		menu.IsOpen = true;
+	}
 }
 
 internal static class SettingsCategoryKeys {
@@ -920,6 +959,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility ShortcutConflictBadgeVisibility =>
 		ShortcutConflictCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+	public int ModifiedShortcutCount {
+		get => GetProperty(() => ModifiedShortcutCount);
+		private set => SetProperty(() => ModifiedShortcutCount, value);
+	}
+
 	public string ShortcutSummaryStatusText {
 		get => GetProperty(() => ShortcutSummaryStatusText) ?? string.Empty;
 		private set => SetProperty(() => ShortcutSummaryStatusText, value);
@@ -930,7 +974,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IDelegateCommand SetShortcutFilterConflictsCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.Conflicts);
 	public IDelegateCommand SetShortcutFilterUnboundCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.Unbound);
 	public IDelegateCommand ClearShortcutSearchCommand => field ??= new DelegateCommand(() => ShortcutSearchText = string.Empty);
-	public IDelegateCommand ResetAllShortcutsCommand => field ??= new DelegateCommand(ResetAllShortcutsToDefault);
+	public IDelegateCommand ResetAllShortcutsCommand => field ??= new DelegateCommand(() => {
+		if (ModifiedShortcutCount > 0
+			&& !ConfirmHighCostActionIfInteractive($"确定要将已自定义的 {ModifiedShortcutCount} 项快捷键全部恢复为默认键位吗？")) {
+			return;
+		}
+		ResetAllShortcutsToDefault();
+	});
 
 	private void InitializeShortcutEntries(IReadOnlyDictionary<string, ShortcutBindingModel>? overrides) {
 		CancelActiveShortcutRecording();
@@ -1020,6 +1070,25 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RebuildVisibleShortcutGroups();
 	}
 
+	public void CopyModifiedShortcutsToClipboard() {
+		System.Text.StringBuilder sb = new();
+		foreach (ShortcutEntryViewModel entry in allShortcutEntries) {
+			if (!entry.IsModified) {
+				continue;
+			}
+			string p = string.IsNullOrEmpty(entry.PrimaryKey) ? "—" : entry.PrimaryKey;
+			string s = string.IsNullOrEmpty(entry.SecondaryKey) ? "—" : entry.SecondaryKey;
+			_ = sb.AppendLine($"{entry.Category} / {entry.Title}: {p} | {s}");
+		}
+		if (sb.Length > 0) {
+			try {
+				Clipboard.SetText(sb.ToString());
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+	}
+
 	public void ResolveConflictsForEntry(ShortcutEntryViewModel winner) {
 		CancelActiveShortcutRecording();
 		string winP = winner.PrimaryKey;
@@ -1100,9 +1169,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			}
 		}
 
+		ModifiedShortcutCount = modifiedActions;
 		ShortcutConflictCount = conflicts.Count;
-		ShortcutSummaryStatusText = $"共 {allShortcutEntries.Count} 项 · 已修改 {modifiedActions} · 未绑定 {unboundActions}"
-			+ (conflictActions > 0 ? $" · 冲突 {conflictActions}" : string.Empty);
+		ShortcutSummaryStatusText = modifiedActions > 0
+			? $"共 {allShortcutEntries.Count} 项 · 已修改 {modifiedActions}" + (conflictActions > 0 ? $" · 冲突 {conflictActions}" : string.Empty)
+			: $"共 {allShortcutEntries.Count} 项" + (conflictActions > 0 ? $" · 冲突 {conflictActions}" : string.Empty);
 	}
 
 	private static void AppendPeerTitles(List<string> target, ShortcutConflictInfo info, string selfId, string chordText) {
@@ -1160,6 +1231,24 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IDialogServiceEx ColorFilterRuleDialog => GetService<IDialogServiceEx>(nameof(ColorFilterRuleDialog));
 
 	public IDialogServiceEx FolderViewRuleDialog => GetService<IDialogServiceEx>(nameof(FolderViewRuleDialog));
+
+	private bool ConfirmHighCostActionIfInteractive(string warningText) {
+		if (hostWindow is null || !hostWindow.IsVisible) {
+			return true;
+		}
+		IMessageBoxServiceEx? msgSvc = GetService<IMessageBoxServiceEx>();
+		if (msgSvc is not null) {
+			return msgSvc.ShowYesNoWarning(warningText);
+		}
+		return MessageBox.Show(
+			hostWindow,
+			warningText,
+			AppConfig.AppDisplayName,
+			MessageBoxButton.YesNo,
+			MessageBoxImage.Warning,
+			MessageBoxResult.No
+		) == MessageBoxResult.Yes;
+	}
 
 	public override DialogWindowParameter DialogWindowParameter { get; } = new(
 		WindowStartupLocation: WindowStartupLocation.CenterOwner,
@@ -1328,6 +1417,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	});
 
 	public IDelegateCommand ClearThumbnailDiskCacheCommand => field ??= new DelegateCommand(() => {
+		if (!ConfirmHighCostActionIfInteractive("确定要清除全部已缓存的缩略图磁盘文件吗？")) {
+			return;
+		}
 		_ = ClearThumbnailDiskCacheCoreAsync();
 	});
 
@@ -1355,6 +1447,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		_ => "当前状态：自定义数值",
 	};
 
+	public Visibility CustomDensityBadgeVisibility =>
+		editingUiSpacing.Preset == UiDensityPreset.Custom ? Visibility.Visible : Visibility.Collapsed;
+
 	public bool IsUltraCompactPreset => editingUiSpacing.Preset == UiDensityPreset.UltraCompact;
 
 	public bool IsCompactPreset => editingUiSpacing.Preset == UiDensityPreset.Compact;
@@ -1365,6 +1460,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	private void RaiseUiDensityPresetPropertiesChanged() {
 		RaisePropertyChanged(nameof(CurrentUiDensityPresetLabel));
+		RaisePropertyChanged(nameof(CustomDensityBadgeVisibility));
 		RaisePropertyChanged(nameof(IsUltraCompactPreset));
 		RaisePropertyChanged(nameof(IsCompactPreset));
 		RaisePropertyChanged(nameof(IsStandardPreset));
@@ -1402,36 +1498,36 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SpacingFieldGroups = [
 			new SpacingFieldGroupViewModel("顶栏标签栏、地址工具栏与状态栏", IconNameEnum.WindowHeaderHorizontal_Regular, [
 				Field("标签栏总高度", "px (默认 32)", m => m.TabStripHeight, (m, v) => m.TabStripHeight = v),
-				Field("标签页水平内边距", "px (可 0)", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
+				Field("标签水平内边距", "px (可 0)", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
 				Field("标签页横向间距", "px (可 0 / -1)", m => m.TabItemGap, (m, v) => m.TabItemGap = v),
 				Field("地址工具栏高度", "px (默认 34)", m => m.ToolbarHeight, (m, v) => m.ToolbarHeight = v),
-				Field("工具栏左右外边距", "px (可 0)", m => m.ToolbarHorizontalPadding, (m, v) => m.ToolbarHorizontalPadding = v),
-				Field("工具图标按钮尺寸", "px (默认 26)", m => m.ToolbarButtonSize, (m, v) => m.ToolbarButtonSize = v),
-				Field("地址栏/过滤框高度", "px (默认 26)", m => m.AddressBarHeight, (m, v) => m.AddressBarHeight = v),
+				Field("工具栏左右边距", "px (可 0)", m => m.ToolbarHorizontalPadding, (m, v) => m.ToolbarHorizontalPadding = v),
+				Field("工具按钮尺寸", "px (默认 26)", m => m.ToolbarButtonSize, (m, v) => m.ToolbarButtonSize = v),
+				Field("地址与过滤框高", "px (默认 26)", m => m.AddressBarHeight, (m, v) => m.AddressBarHeight = v),
 				Field("底部状态栏高度", "px (默认 24)", m => m.StatusBarHeight, (m, v) => m.StatusBarHeight = v),
-				Field("状态栏左右内边距", "px (可 0)", m => m.StatusBarHorizontalPadding, (m, v) => m.StatusBarHorizontalPadding = v),
+				Field("状态栏左右边距", "px (可 0)", m => m.StatusBarHorizontalPadding, (m, v) => m.StatusBarHorizontalPadding = v),
 			]),
 			new SpacingFieldGroupViewModel("左侧目录树", IconNameEnum.FolderList_Regular, [
 				Field("目录树节点行高", "px (默认 24)", m => m.TreeRowHeight, (m, v) => m.TreeRowHeight = v),
 				Field("子级缩进步长", "px (默认 14)", m => m.TreeIndentStep, (m, v) => m.TreeIndentStep = v),
-				Field("树容器上下外边距", "px (可 0)", m => m.TreeOuterVerticalPadding, (m, v) => m.TreeOuterVerticalPadding = v),
-				Field("选中胶囊左右内缩", "px (可 0 贴边)", m => m.TreeRowHorizontalInset, (m, v) => m.TreeRowHorizontalInset = v),
+				Field("树上下外边距", "px (可 0)", m => m.TreeOuterVerticalPadding, (m, v) => m.TreeOuterVerticalPadding = v),
+				Field("选中条左右内缩", "px (可 0 贴边)", m => m.TreeRowHorizontalInset, (m, v) => m.TreeRowHorizontalInset = v),
 			]),
 			new SpacingFieldGroupViewModel("详细信息表格", IconNameEnum.AppsListDetail_Regular, [
 				Field("表格列头高度", "px (默认 26)", m => m.DetailsHeaderHeight, (m, v) => m.DetailsHeaderHeight = v),
 				Field("行垂直附加间距", "px (可 0 或负值)", m => m.DetailsRowVerticalPadding, (m, v) => m.DetailsRowVerticalPadding = v),
-				Field("单元格左右内边距", "px (可 0 或负值)", m => m.DetailsCellHorizontalPadding, (m, v) => m.DetailsCellHorizontalPadding = v),
+				Field("单元格水平边距", "px (可 0 或负值)", m => m.DetailsCellHorizontalPadding, (m, v) => m.DetailsCellHorizontalPadding = v),
 			]),
 			new SpacingFieldGroupViewModel("缩略图网格", IconNameEnum.Grid_Regular, [
 				Field("网格四周外边距", "px (可 0)", m => m.ThumbnailOuterPadding, (m, v) => m.ThumbnailOuterPadding = v),
 				Field("卡片行列间距", "px (可 0 / -1)", m => m.ThumbnailCardGap, (m, v) => m.ThumbnailCardGap = v),
-				Field("缩略图框内衬边距", "px (0=无边照片墙)", m => m.ThumbnailCardInnerPadding, (m, v) => m.ThumbnailCardInnerPadding = v),
+				Field("缩略图框内边距", "px (0=无边照片墙)", m => m.ThumbnailCardInnerPadding, (m, v) => m.ThumbnailCardInnerPadding = v),
 				Field("文件名顶部间距", "px (可 0 或负值)", m => m.ThumbnailTitleTopSpacing, (m, v) => m.ThumbnailTitleTopSpacing = v),
 			]),
 			new SpacingFieldGroupViewModel("“此电脑”视图", IconNameEnum.HardDrive_Regular, [
 				Field("宽容量条行高", "px (默认 50)", m => m.ThisPcRowHeight, (m, v) => m.ThisPcRowHeight = v),
 				Field("视图四周外边距", "px (可 0)", m => m.ThisPcOuterPadding, (m, v) => m.ThisPcOuterPadding = v),
-				Field("磁贴模式卡片间距", "px (可 0 / -1)", m => m.ThisPcTileGap, (m, v) => m.ThisPcTileGap = v),
+				Field("磁贴卡片间距", "px (可 0 / -1)", m => m.ThisPcTileGap, (m, v) => m.ThisPcTileGap = v),
 			]),
 		];
 	}
@@ -1489,6 +1585,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	});
 
 	public IDelegateCommand ResetSystemTreeEntriesCommand => field ??= new DelegateCommand(() => {
+		if (!ConfirmHighCostActionIfInteractive("确定要将“此电脑”系统目录列表恢复为默认勾选与顺序吗？")) {
+			return;
+		}
 		SystemTreeEntries.Clear();
 		foreach (SystemTreeEntryConfigModel def in SystemTreeEntryConfigModel.CreateDefaultEntries()) {
 			SystemTreeEntries.Add(new SystemTreeEntryItemViewModel(def));
@@ -1496,7 +1595,6 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedSystemTreeEntry = SystemTreeEntries.Count > 0 ? SystemTreeEntries[0] : null;
 		ShowQuickAccessInTree = true;
 		ShowRecycleBinInTree = true;
-		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
 	});
 
 	// ==================== 各页面绑定字段 ====================
@@ -1542,7 +1640,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	public string FolderContextMenuStatusText {
-		get => GetProperty(() => FolderContextMenuStatusText) ?? "未注册系统文件夹右键菜单（纯绿色便携运行）";
+		get => GetProperty(() => FolderContextMenuStatusText) ?? "未注册系统文件夹右键菜单";
 		private set => SetProperty(() => FolderContextMenuStatusText, value);
 	}
 
@@ -1572,8 +1670,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		bool registered = ShellIntegrationService.Instance.IsFolderContextMenuRegistered();
 		IsFolderContextMenuRegistered = registered;
 		FolderContextMenuStatusText = registered
-			? "已注册到当前用户系统右键菜单（在文件夹、目录空白处或磁盘上右键可直接选择“使用 Simple File Explorer 打开”）"
-			: "未注册系统文件夹右键菜单（纯绿色便携运行，零系统注册表改动）";
+			? "已注册到当前用户文件夹右键菜单"
+			: "未注册系统文件夹右键菜单";
 	}
 
 	public FileSizeUnitMode SelectedSizeUnitMode {
@@ -1606,7 +1704,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public string ClearFolderSizeCacheButtonLabel {
 		get {
 			int count = FolderSizeService.Instance.CachedCount;
-			return count > 0 ? $"清除全部文件夹大小缓存 ({count:N0} 条)" : "文件夹大小缓存已为空";
+			return count > 0 ? $"清除大小缓存 ({count:N0} 条)..." : "文件夹大小缓存已为空";
 		}
 	}
 
@@ -1873,6 +1971,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	});
 
 	public IDelegateCommand ClearAllFolderSizeCacheCommand => field ??= new DelegateCommand(() => {
+		int count = FolderSizeService.Instance.CachedCount;
+		if (count > 0 && !ConfirmHighCostActionIfInteractive($"确定要清除已缓存的 {count:N0} 条文件夹大小记录吗？")) {
+			return;
+		}
 		FolderSizeService.Instance.ClearAllCache();
 		RaisePropertyChanged(nameof(HasCachedFolderSizes));
 		RaisePropertyChanged(nameof(ClearFolderSizeCacheButtonLabel));
@@ -1889,6 +1991,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IDelegateCommand MoveRuleDownCommand => field ??= new DelegateCommand(MoveSelectedRuleDown, () => CanMoveRuleDown);
 
 	public IDelegateCommand ResetDefaultRulesCommand => field ??= new DelegateCommand(() => {
+		if (!ConfirmHighCostActionIfInteractive($"确定要将当前 {ColorRules.Count} 条颜色过滤规则恢复为默认预设吗？自定义规则将被替换。")) {
+			return;
+		}
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
 	});
 

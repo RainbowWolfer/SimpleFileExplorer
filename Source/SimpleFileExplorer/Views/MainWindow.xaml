@@ -1024,11 +1024,10 @@
 									<Button
 										x:Name="BannerBranchOptionsButton"
 										Click="BannerBranchOptionsButton_Click"
-										Style="{StaticResource BranchBannerActionButtonStyle}"
-										ToolTip="展开视图选项：显示范围、压缩包与展开深度">
+										Style="{StaticResource BranchBannerActionButtonStyle}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="Options_Regular"/>
-											<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding BranchOptionsButtonLabel}"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding BranchOptionsButtonLabel}" TextWrapping="NoWrap"/>
 											<icons:IconView Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Icon="ChevronDown_Regular"/>
 										</StackPanel>
 									</Button>

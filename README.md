@@ -4,9 +4,9 @@
 
 # Simple File Explorer
 
-**A fast, tabbed Windows file manager with inline previews, archive browsing and optional NTFS MFT indexing.**
+**A fast, keyboard-friendly tabbed file manager for Windows, built for everyday browsing across folders, archives and large workspaces.**
 
-*Built with .NET 10 and WPF, designed for snappy daily browsing on desktops and touch devices.*
+*Built with .NET 10 and WPF for snappy high-density desktop workflows and touch-friendly Surface controls.*
 
 English | [简体中文](README_zh.md)
 
@@ -47,24 +47,25 @@ English | [简体中文](README_zh.md)
 
 ## Highlights
 
-- **Fast startup & smooth virtualized views**: Opens immediately without heavy IoC containers. Custom virtualized Details, Thumbnails, This PC and Folder Tree views handle huge folders smoothly, with collapsible grouping, network-drive timeouts and multi-tab / multi-window support (`Ctrl+N`, `Ctrl+Shift+T` to restore closed tabs).
-- **Zero-lock inline preview (right or bottom)**: Press `F3` / `Alt+P` to preview code, logs, Markdown, CSV tables, JSON/JSONC outlines, images, fonts, multi-page PDFs and PE/.NET assembly info. Switch between **Right** and **Bottom** dock positions from the preview header, toolbar right-click menu or Settings. Every file is read with shared access and released immediately so nothing gets locked.
-- **Inline archive browsing & Recycle Bin**: Double-click `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz` or `.nupkg` files to browse them like normal folders, with a clear amber context banner, compressed → uncompressed sizes, encrypted-entry hints and one-click extract/exit controls. Recycle Bin gets its own rose banner with **Restore all** and **Empty Recycle Bin...**.
-- **Optional NTFS MFT / USN fast indexing**: Enable the optional companion indexer when you want instant folder sizes and millisecond search across local NTFS drives. The main window stays at standard user integrity so drag-and-drop from browsers, chat apps and editors always works.
-- **Folder view rules & thumbnail disk cache**: Keep clean global defaults while pinning custom view modes, grouping, column widths or thumbnail sizes to specific folders (exact path, wildcard or regex). Thumbnails pre-generate in the background into a single sharded cache in `LocalAppData`.
-- **Practical everyday tools**: Color filter rules for files and folders, multi-select batch rename (`Ctrl+M`) with undo (`Ctrl+Z`), locked-file process finder, fast duplicate finder & disk usage breakdown (`Ctrl+Shift+D`), Git branch/status hints, dev-noise toggle (`Ctrl+Shift+B`), clipboard screenshot/text direct paste (`Ctrl+V`), and Dark / Light / System themes.
+- **Tabs, structured folder tree & virtualized views**: Manage folders side by side with single-process multi-tab and multi-window support (tab locking, custom aliases, workspace snapshots, `Ctrl+Shift+T` restore), an L-shaped active path guide line in the folder tree, smooth virtualized Details, Thumbnails and This PC views, and **Branch View** (`Ctrl+B` / `Alt+4`) to flatten entire directory trees into one list or tree-grouped thumbnail grid.
+- **Instant filtering, type-ahead & dual-slot shortcuts**: Jump directly to matching items with highlighted type-ahead characters, filter large directories in milliseconds (`Ctrl+Shift+F`), autocomplete paths in the breadcrumb bar (`Tab`), and customize **primary + secondary shortcuts** across 106 actions with built-in conflict detection.
+- **Per-folder view presets & color filter rules**: Keep clean global defaults while binding custom view modes, grouping, column layouts or thumbnail sizes to specific paths, wildcards or regex rules (`Ctrl+Shift+V`). Highlight files and folders by extension, empty/leaf folder status, size, age or pattern.
+- **Dockable inline preview (`F3` / `Alt+P`)**: Inspect code, logs, Markdown, CSV tables, structured JSON outlines, images, audio/video media, fonts, multi-page PDFs and PE/.NET assembly metadata right inside the workspace. Dock the pane on the **Right** or **Bottom** with independent saved dimensions and shared file access that keeps files unlocked on disk.
+- **Inline archive browsing & everyday tools**: Step directly inside `.zip`, `.7z`, `.rar`, `.tar.*` and `.nupkg` archives with context banners and quick extraction; use undoable batch rename (`Ctrl+M`), disk usage & 3-stage duplicate analysis (`Ctrl+Shift+D`), locked-file process lookup, status-bar Git cues, clipboard paste-to-file (`Ctrl+V`), and an optional background NTFS MFT indexer for instant folder sizes and drive-wide search.
 
 ---
 
 ## Keyboard & Touch Reference
 
-| Action | Shortcut / Gesture |
+> Every action below supports customizable **Primary** and **Secondary** key bindings in **Settings → Keyboard Shortcuts** (`Ctrl+,`).
+
+| Action | Default Shortcut / Gesture |
 | --- | --- |
 | New tab · Close tab · Restore closed tab | `Ctrl+T` · `Ctrl+W` (or middle-click) · `Ctrl+Shift+T` |
 | Back · Forward · Up one folder | `Alt+Left` · `Alt+Right` · `Alt+Up` |
 | Edit address bar (with `Tab` autocomplete) | `Ctrl+L` / `Alt+D` / `F4` |
-| Live filter · Recursive search | `Ctrl+Shift+F` · `Ctrl+F` |
-| Details view · Thumbnails view | `Ctrl+Shift+1` · `Ctrl+Shift+2` |
+| Type-ahead jump · Live filter · Recursive search | Direct typing · `Ctrl+Shift+F` · `Ctrl+F` |
+| Details view · Thumbnails view · Branch View | `Ctrl+Shift+1` · `Ctrl+Shift+2` · `Ctrl+B` (`Alt+4`) |
 | Toggle inline preview pane | `F3` / `Alt+P` |
 | Rename · Batch rename · New folder | `F2` · `Ctrl+M` · `Ctrl+Shift+N` |
 | Calculate folder sizes · Disk usage & duplicates | `Shift+F5` · `Ctrl+Shift+D` |

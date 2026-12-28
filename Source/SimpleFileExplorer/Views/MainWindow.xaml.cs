@@ -1187,7 +1187,11 @@ public partial class MainWindow : WindowBase {
 
 		ContextMenu menu = new() {
 			PlacementTarget = BannerBranchOptionsButton,
-			Placement = PlacementMode.Bottom,
+			Placement = PlacementMode.Relative,
+		};
+		menu.Opened += (_, _) => {
+			menu.HorizontalOffset = Math.Min(0.0, BannerBranchOptionsButton.ActualWidth - menu.ActualWidth);
+			menu.VerticalOffset = BannerBranchOptionsButton.ActualHeight + 2.0;
 		};
 
 		bool includeFolders = viewModel.BranchIncludeFolders;
@@ -1208,7 +1212,7 @@ public partial class MainWindow : WindowBase {
 			_ = menu.Items.Add(new Separator());
 			bool includeArchives = viewModel.BranchIncludeArchives;
 			_ = menu.Items.Add(CreateMenuItem(
-				"包含压缩包内容（持久记忆）",
+				"包含压缩包内容",
 				GestureOrNull(ShortcutActionIds.ViewBranchToggleArchives),
 				includeArchives ? IconNameEnum.Checkmark_Regular : IconNameEnum.FolderZip_Regular,
 				() => viewModel.SetBranchIncludeArchives(!includeArchives)

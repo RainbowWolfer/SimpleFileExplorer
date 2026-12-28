@@ -21,6 +21,7 @@
 	mc:Ignorable="d">
 
 	<dxmvvm:Interaction.Behaviors>
+		<f:MessageBoxServiceEx/>
 		<f:DialogService Name="ColorPickerDialog" ContentType="{x:Type local:ColorPickerDialog}"/>
 		<f:DialogService Name="ColorFilterRuleDialog" ContentType="{x:Type local:ColorFilterRuleDialog}"/>
 		<f:DialogService Name="FolderViewRuleDialog" ContentType="{x:Type local:FolderViewRuleDialog}"/>
@@ -440,7 +441,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageTreeAndListVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -454,22 +455,16 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="目录树和列表"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="控制文件列表的隐藏/系统项目可见性，以及左侧目录树的路径追踪参考线。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件与目录可见性"/>
 					<CheckBox
-						Content="显示隐藏的文件和文件夹 (.git、.vs、AppData 等 Hidden 项目)"
+						Content="显示隐藏的文件和文件夹"
 						IsChecked="{Binding ShowHiddenItems}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
-						Content="显示受保护的操作系统文件 (同时含 Hidden + System 属性的系统目录)"
+						Content="显示受保护的操作系统文件"
 						IsChecked="{Binding ShowProtectedSystemFiles}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
@@ -533,21 +528,22 @@
 							Style="{StaticResource DesktopComboBoxStyle}"/>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树内置根节点与“此电脑”系统入口"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树根节点与“此电脑”入口"/>
 					<CheckBox
-						Content="在目录树顶部显示“快速访问”固定夹根节点(_Q)"
+						Content="在目录树顶部显示“快速访问”节点(_Q)"
 						IsChecked="{Binding ShowQuickAccessInTree}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
-						Content="在目录树底部显示“回收站”独立根节点（支持原生浏览还原、右键清空与拖入删除）(_R)"
+						Content="在目录树底部显示“回收站”节点(_R)"
 						IsChecked="{Binding ShowRecycleBinInTree}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
 					<TextBlock
-						Margin="0,8,0,6"
+						Margin="0,10,0,6"
 						FontSize="12"
+						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="挂载在“此电脑”磁盘驱动器上方的可展开系统目录（可勾选显隐并调整顺序）："/>
+						Text="“此电脑”上方显示的系统目录"/>
 
 					<Border
 						Height="214"
@@ -613,7 +609,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowCounterclockwise_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="恢复默认入口"/>
+											<AccessText VerticalAlignment="Center" Text="恢复默认..."/>
 										</StackPanel>
 									</Button>
 								</StackPanel>
@@ -684,7 +680,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageSizeAndSortVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -698,12 +694,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="大小与排序"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="配置文件与文件夹大小的格式化单位、右侧数量级小方块及跨会话大小缓存策略（也可在“大小”列头直接右键切换）。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
@@ -758,11 +748,11 @@
 						IsChecked="{Binding ShowFolderFileCount}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
-						Content="跨会话持久化缓存已计算的文件夹大小 (文件增删改时自动级联失效)"
+						Content="缓存已计算的文件夹大小"
 						IsChecked="{Binding CacheFolderSizes}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
-						Content="进入本地非网络目录时自动后台计算未缓存的文件夹大小"
+						Content="进入本地目录时自动计算文件夹大小"
 						IsChecked="{Binding AutoCalculateFolderSizes}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
@@ -799,26 +789,26 @@
 							Text="NTFS 秒级索引"/>
 					</StackPanel>
 					<TextBlock
-						Margin="0,4,0,12"
+						Margin="0,4,0,10"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="采用 UIPI 安全双进程架构：主窗口保持普通用户权限（确保桌面、微信、浏览器拖入文件 100% 畅通），通过独立后台提权守护直读本地 NTFS 卷 $MFT 并监听 USN 增量日志，实现文件夹大小 0ms 免扫直显与全盘百万级文件毫秒搜索。未开启或非 NTFS 卷自动无感回退。"
+						Text="通过独立后台服务读取本地 NTFS 卷 MFT 索引，主窗口维持普通用户权限。"
 						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="索引开关与守护进程策略"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="索引开关与后台服务策略"/>
 					<CheckBox
-						Content="启用本地 NTFS 卷秒级索引（文件夹大小免按 Shift+F5 直显 + 毫秒级全盘搜索）(_M)"
+						Content="启用本地 NTFS 卷秒级索引(_M)"
 						IsChecked="{Binding EnableNtfsMftIndex}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<StackPanel Margin="24,2,0,0" IsEnabled="{Binding EnableNtfsMftIndex}">
 						<CheckBox
-							Content="启动软件时若后台索引守护未运行则自动请求拉起 (UAC)(_A)"
+							Content="启动软件时自动连接后台索引服务 (UAC)(_A)"
 							IsChecked="{Binding AutoLaunchNtfsIndexerOnStartup}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
-							Content="关闭所有窗口后保持后台索引守护常驻（下次打开秒连，免重复 UAC 弹窗）(_K)"
+							Content="退出软件后保持后台索引服务常驻(_K)"
 							IsChecked="{Binding KeepNtfsIndexerResident}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 					</StackPanel>
@@ -960,7 +950,7 @@
 								HorizontalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="尚未连接后台提权索引守护进程（点击上方“启动并连接索引引擎 (UAC)”即可开启）"
+								Text="未连接后台索引服务"
 								Visibility="{Binding NtfsEmptyVolumesVisibility}"/>
 						</StackPanel>
 					</Border>
@@ -975,7 +965,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageFileOperationsVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -989,12 +979,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="文件操作与安全"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="文件复制、移动与回收站删除底层调用 Windows 原生 IFileOperation 事务接口，支持 Ctrl+Z 撤销。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
@@ -1014,7 +998,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageTerminalVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -1028,12 +1012,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="终端与系统集成"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="配置右键菜单“在此处打开终端”默认拉起的命令行宿主程序，以及当前用户 Windows 文件夹右键菜单集成（无需管理员权限）。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
@@ -1054,7 +1032,7 @@
 							Style="{StaticResource DesktopComboBoxStyle}"/>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 系统文件夹右键菜单集成（当前用户 HKCU · 免提权）"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 资源管理器右键菜单"/>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,6,0"
@@ -1113,7 +1091,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageKeyboardShortcutsVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -1127,26 +1105,23 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="快捷键配置"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,10"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="每个动作支持第一、第二两套快捷键；点击槽位后直接按下按键即可录制（Esc 取消，禁止纯字母/数字单键以防与打字快跳冲突）。"
-						TextWrapping="Wrap"/>
 
-					<!-- 搜索栏 + 状态筛选 + 全部恢复默认 -->
+					<Border Height="1" Margin="0,0,0,10" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<!-- 搜索栏 + 右侧“管理 ▾”二级收纳菜单 -->
 					<DockPanel Margin="0,0,0,8" LastChildFill="True">
 						<Button
+							x:Name="ShortcutManageButton"
+							Height="30"
 							Margin="8,0,0,0"
-							Padding="10,4"
-							Command="{Binding ResetAllShortcutsCommand}"
+							Padding="10,0"
+							Click="ShortcutManageButton_Click"
 							DockPanel.Dock="Right"
 							FontSize="12"
-							Style="{StaticResource DesktopToolButtonStyle}"
-							ToolTip="将全部快捷键恢复为出厂默认值">
+							Style="{StaticResource DesktopToolButtonStyle}">
 							<StackPanel Orientation="Horizontal">
-								<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowReset_Regular"/>
-								<TextBlock VerticalAlignment="Center" FontSize="12" Text="全部恢复默认"/>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="管理" TextWrapping="NoWrap"/>
+								<icons:IconView Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Icon="ChevronDown_Regular"/>
 							</StackPanel>
 						</Button>
 
@@ -1187,7 +1162,8 @@
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Muted}"
 									IsHitTestVisible="False"
-									Text="搜索动作名称、说明或按键（如 Ctrl+B / 标签 / 排序）..."
+									Text="搜索动作或按键（点击槽位直接按键录制，Esc 取消）..."
+									TextTrimming="CharacterEllipsis"
 									Visibility="{Binding ShortcutSearchPlaceholderVisibility}"/>
 								<Button
 									Grid.Column="2"
@@ -1204,14 +1180,16 @@
 						</Border>
 					</DockPanel>
 
-					<!-- 状态筛选胶囊 + 汇总统计 -->
+					<!-- 状态筛选 + 右侧紧凑计数（窄窗 760px 下零挤压） -->
 					<DockPanel Margin="0,0,0,8" LastChildFill="True">
 						<TextBlock
 							VerticalAlignment="Center"
 							DockPanel.Dock="Right"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="{Binding ShortcutSummaryStatusText}"/>
+							Text="{Binding ShortcutSummaryStatusText}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap"/>
 
 						<StackPanel Orientation="Horizontal">
 							<Button
@@ -1302,13 +1280,13 @@
 						</StackPanel>
 					</DockPanel>
 
-					<!-- 录制校验提示条 -->
+					<!-- 录制校验提示条（1px 完整语义描边，禁单侧粗彩条） -->
 					<Border
 						Margin="0,0,0,8"
 						Padding="10,6"
 						Background="{DynamicResource Brush.Banner.Archive.Background}"
 						BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
-						BorderThickness="3,0,0,0"
+						BorderThickness="1"
 						CornerRadius="4"
 						Visibility="{Binding ShortcutValidationVisibility}">
 						<StackPanel Orientation="Horizontal">
@@ -1333,8 +1311,8 @@
 					<Grid Margin="10,4,10,2">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="*"/>
-							<ColumnDefinition Width="134"/>
-							<ColumnDefinition Width="134"/>
+							<ColumnDefinition Width="148"/>
+							<ColumnDefinition Width="148"/>
 							<ColumnDefinition Width="32"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock Grid.Column="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Muted}" Text="动作"/>
@@ -1358,19 +1336,24 @@
 											<ItemsControl.ItemTemplate>
 												<DataTemplate DataType="{x:Type local:ShortcutEntryViewModel}">
 													<Border
-														Padding="10,6"
+														Padding="10,4"
 														BorderBrush="{DynamicResource Brush.Border.Subtle}"
 														BorderThickness="0,0,0,1">
 														<Grid>
 															<Grid.ColumnDefinitions>
 																<ColumnDefinition Width="*"/>
-																<ColumnDefinition Width="134"/>
-																<ColumnDefinition Width="134"/>
+																<ColumnDefinition Width="148"/>
+																<ColumnDefinition Width="148"/>
 																<ColumnDefinition Width="32"/>
 															</Grid.ColumnDefinitions>
 
-															<!-- 动作说明与冲突提示 -->
-															<StackPanel Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+															<!-- 动作名称（单行高密，仅修改圆点与冲突异常项显式标注，说明移入 ToolTip） -->
+															<StackPanel
+																Grid.Column="0"
+																Margin="0,0,10,0"
+																VerticalAlignment="Center"
+																Background="Transparent"
+																ToolTip="{Binding Description}">
 																<StackPanel Orientation="Horizontal">
 																	<Ellipse
 																		Width="6"
@@ -1383,26 +1366,10 @@
 																	<TextBlock
 																		VerticalAlignment="Center"
 																		FontSize="12"
-																		FontWeight="SemiBold"
 																		Foreground="{DynamicResource Brush.Text.Primary}"
-																		Text="{Binding Title}"/>
-																	<Border
-																		Margin="6,0,0,0"
-																		Padding="4,0"
-																		VerticalAlignment="Center"
-																		Background="{DynamicResource Brush.Surface.Toolbar}"
-																		BorderBrush="{DynamicResource Brush.Border.Subtle}"
-																		BorderThickness="1"
-																		CornerRadius="3">
-																		<TextBlock FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="{Binding ScopeBadgeText}"/>
-																	</Border>
+																		Text="{Binding Title}"
+																		TextTrimming="CharacterEllipsis"/>
 																</StackPanel>
-																<TextBlock
-																	Margin="0,2,0,0"
-																	FontSize="12"
-																	Foreground="{DynamicResource Brush.Text.Secondary}"
-																	Text="{Binding Description}"
-																	TextWrapping="Wrap"/>
 																<WrapPanel
 																	Margin="0,4,0,0"
 																	VerticalAlignment="Center"
@@ -1443,7 +1410,7 @@
 																<Button
 																	Grid.Column="0"
 																	Height="26"
-																	Padding="8,0"
+																	Padding="6,0"
 																	HorizontalContentAlignment="Center"
 																	Command="{Binding StartRecordPrimaryCommand}"
 																	Tag="ShortcutSlotButton"
@@ -1523,7 +1490,7 @@
 																<Button
 																	Grid.Column="0"
 																	Height="26"
-																	Padding="8,0"
+																	Padding="6,0"
 																	HorizontalContentAlignment="Center"
 																	Command="{Binding StartRecordSecondaryCommand}"
 																	Tag="ShortcutSlotButton"
@@ -1629,7 +1596,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageThemeAndFontVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -1643,12 +1610,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="主题与字体"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="配置界面深浅色外观与文件列表正偶数字号阶梯（主列表支持 Ctrl + 滚轮 / 双指捏合实时缩放）。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
@@ -1686,7 +1647,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="文件列表字号 (偶数):"/>
+							Text="文件列表默认字号:"/>
 						<ComboBox
 							Grid.Row="2"
 							Grid.Column="1"
@@ -1707,9 +1668,9 @@
 					<RowDefinition Height="*"/>
 				</Grid.RowDefinitions>
 
-				<!-- 1. 页面标题与简洁副标题（与其他设置子页完全对齐） -->
+				<!-- 1. 页面标题 -->
 				<StackPanel Grid.Row="0">
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -1723,12 +1684,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="颜色过滤器"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="按自顶向下顺序匹配第一条命中规则，为文件列表或目录树中的项目名称着色（双击规则可编辑）。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 				</StackPanel>
@@ -1793,7 +1748,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="ArrowReset_Regular"/>
-										<AccessText VerticalAlignment="Center" Text="恢复默认(_R)"/>
+										<AccessText VerticalAlignment="Center" Text="恢复默认...(_R)"/>
 									</StackPanel>
 								</Button>
 
@@ -2004,7 +1959,7 @@
 									Style="{StaticResource DesktopToolButtonStyle}"/>
 								<Button
 									Command="{Binding ResetDefaultRulesCommand}"
-									Content="恢复默认规则"
+									Content="恢复默认规则..."
 									Style="{StaticResource DesktopToolButtonStyle}"/>
 							</StackPanel>
 						</StackPanel>
@@ -2020,9 +1975,9 @@
 					<RowDefinition Height="*"/>
 				</Grid.RowDefinitions>
 
-				<!-- 1. 页面标题与理念说明 -->
+				<!-- 1. 页面标题 -->
 				<StackPanel Grid.Row="0">
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -2036,12 +1991,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="文件夹视图规则"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,10"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="管理全局默认文件夹视图与针对特定路径、通配符或正则表达式的专属视图（如把图片/视频目录自动设为最大缩略图与日期分组）。未命中任何规则的目录自动使用下方默认视图。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 				</StackPanel>
@@ -2107,7 +2056,7 @@
 					</Grid>
 
 					<CheckBox
-						Content="启用特定文件夹视图规则自动匹配（按 精确路径 &gt; 更深层子目录 / 通配 &gt; 正则 &gt; 默认视图 优先级生效）(_F)"
+						Content="自动匹配文件夹专属视图规则(_F)"
 						IsChecked="{Binding EnableFolderViewRules}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 				</StackPanel>
@@ -2367,7 +2316,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageThumbnailsVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -2381,12 +2330,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="缩略图"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="配置缩略图的缩放裁剪填充模式、进入目录后台全量预生成以及跨重启零文件锁集中式磁盘缓存。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
@@ -2412,7 +2355,7 @@
 					</Grid>
 
 					<CheckBox
-						Content="在缩略图右下角显示原始图像像素尺寸角标 (如 1920×1080)(_D)"
+						Content="在缩略图右下角显示图像尺寸角标(_D)"
 						IsChecked="{Binding ShowThumbnailDimensionBadge}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
@@ -2420,15 +2363,13 @@
 						IsChecked="{Binding ShowThumbnailTypeIconOverlay}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="全目录预生成"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="后台预生成与磁盘缓存"/>
 					<CheckBox
-						Content="一次性创建所有缩略图（进入目录时后台低优队列自动预生成全目录缩略图，当前视口可见项始终优先插队）(_O)"
+						Content="进入目录时后台预生成全部缩略图(_O)"
 						IsChecked="{Binding PreGenerateAllThumbnailsInFolder}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
-
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="集中式磁盘持久化缓存"/>
 					<CheckBox
-						Content="在磁盘中持久化缓存缩略图（跨重启秒出缩略图与分辨率，绝不向原图片文件夹写入隐藏文件）(_C)"
+						Content="使用集中式磁盘缓存保存缩略图(_C)"
 						IsChecked="{Binding EnableThumbnailDiskCache}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
@@ -2498,7 +2439,7 @@
 									Style="{StaticResource DesktopToolButtonStyle}"/>
 								<Button
 									Command="{Binding ClearThumbnailDiskCacheCommand}"
-									Content="清除磁盘缓存"
+									Content="清除磁盘缓存..."
 									Style="{StaticResource DesktopToolButtonStyle}"/>
 							</StackPanel>
 							<TextBlock
@@ -2519,7 +2460,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageUiSpacingVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -2533,12 +2474,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="界面边距与紧凑度"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,12"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="一键切换全局密度预设，或在下方直接输入任意整数像素值（支持输入 0 与负数，如 0px 贴边照片墙、-1px 共边、-2px 极致紧凑行高；点击“应用”即可实时预览）。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
@@ -2617,7 +2552,8 @@
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Accent.Text}"
-							Text="{Binding CurrentUiDensityPresetLabel}"/>
+							Text="自定义数值"
+							Visibility="{Binding CustomDensityBadgeVisibility}"/>
 					</WrapPanel>
 
 					<ItemsControl Focusable="False" ItemsSource="{Binding SpacingFieldGroups}">
@@ -2647,9 +2583,9 @@
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.ItemTemplate>
 											<DataTemplate DataType="{x:Type local:SpacingNumberFieldViewModel}">
-												<Grid Margin="0,0,12,6" ToolTip="{Binding UnitHint}">
+												<Grid Margin="0,0,16,6" ToolTip="{Binding UnitHint}">
 													<Grid.ColumnDefinitions>
-														<ColumnDefinition Width="102"/>
+														<ColumnDefinition Width="*" MinWidth="84"/>
 														<ColumnDefinition Width="24"/>
 														<ColumnDefinition Width="48"/>
 														<ColumnDefinition Width="24"/>

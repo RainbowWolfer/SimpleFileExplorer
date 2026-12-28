@@ -7,7 +7,7 @@
 	<meta name="theme-color" content="#0f1115">
 
 	<title>Simple File Explorer – Fast, tabbed Windows file manager</title>
-	<meta name="description" content="A fast, tabbed Windows file manager with zero-lock inline previews, archive browsing and optional NTFS MFT indexing (.NET 10 WPF, x64 and ARM64).">
+	<meta name="description" content="A fast, keyboard-friendly tabbed Windows file manager with virtualized views, Branch View, dockable inline previews, archive browsing and customizable dual-slot shortcuts (.NET 10 WPF, x64 and ARM64).">
 	<meta name="author" content="RainbowWolfer">
 	<meta name="robots" content="index, follow">
 	<link rel="canonical" href="https://rainbowwolfer.github.io/SimpleFileExplorer/">
@@ -103,8 +103,8 @@
 				<ul class="nav-list">
 					<li>
 						<a href="#capabilities">
-							<span data-i18n="en">Modes</span>
-							<span data-i18n="zh">核心能力</span>
+							<span data-i18n="en">Workflow</span>
+							<span data-i18n="zh">工作流协同</span>
 						</a>
 					</li>
 					<li>
@@ -163,31 +163,31 @@
 					<h1>Simple File Explorer</h1>
 
 					<p class="hero-lead" data-i18n="en">
-						A fast, tabbed Windows file manager with inline previews, archive browsing and optional NTFS MFT indexing.
+						A fast, keyboard-friendly tabbed file manager for Windows, built for everyday browsing across folders, archives and large workspaces.
 					</p>
 					<p class="hero-lead" data-i18n="zh">
-						一款轻快、支持多标签的 Windows 文件资源管理器，内置零锁预览、压缩包直读与可选 NTFS 秒级索引。
+						一款轻快顺手、支持多标签与全键盘流的 Windows 文件资源管理器，专为日常高频目录浏览与大工作区协同打造。
 					</p>
 
 					<p class="hero-sub" data-i18n="en">
-						Built for fast daily browsing on desktops and touch devices. Keep folders, archives and Recycle Bin open in tabs, inspect code, JSON, images and PDFs without locking files on disk, and customize views with color rules and per-folder presets.
+						Navigate fluidly with multi-tab workspaces, a path-traced folder tree, type-ahead jump and Branch View. Preview code, media, JSON and PDFs inline on the right or bottom, and tailor layouts per folder with color rules and dual-slot shortcuts.
 					</p>
 					<p class="hero-sub" data-i18n="zh">
-						兼顾台式机高密度浏览与 Surface 触屏操控体验。多标签并行管理目录、压缩包与回收站，零锁预览代码、JSON、图片与 PDF，并用颜色规则与文件夹专属视图让常用目录始终井井有条。
+						多标签栏、路径追踪目录树、打字快跳与展开视图紧密配合；在右侧或底部随选随看代码、音视频、JSON 与 PDF，并通过颜色规则、目录专属视图与双槽快捷键打造顺手的主力工作台。
 					</p>
 
 					<ul class="hero-metrics" aria-label="Highlights">
 						<li>
-							<span data-i18n="en"><strong>Right / Bottom</strong> dockable zero-lock inline preview pane</span>
-							<span data-i18n="zh"><strong>右侧 / 底部</strong> 可切换停靠的零文件锁内联预览面板</span>
+							<span data-i18n="en"><strong>Tabs · Tree · Branch View</strong> working together across large folders</span>
+							<span data-i18n="zh"><strong>多标签 · 目录树 · 展开视图</strong> 在十万级目录间流畅协同</span>
 						</li>
 						<li>
-							<span data-i18n="en"><strong>Inline VFS</strong> browsing for <code>.zip</code>, <code>.7z</code>, <code>.rar</code> &amp; <code>.tar.*</code></span>
-							<span data-i18n="zh"><strong>免解压直读</strong> <code>.zip</code>、<code>.7z</code>、<code>.rar</code> 与 <code>.tar.*</code> 归档</span>
+							<span data-i18n="en"><strong>Right / Bottom</strong> dockable inline preview for code, media, JSON &amp; PDF</span>
+							<span data-i18n="zh"><strong>右侧 / 底部</strong> 内联预览代码、音视频、JSON、图片与 PDF</span>
 						</li>
 						<li>
-							<span data-i18n="en"><strong>100% offline</strong> local app with UIPI-safe drag &amp; drop</span>
-							<span data-i18n="zh"><strong>纯本地离线</strong> 运行，普通权限主窗拖拽 100% 畅通</span>
+							<span data-i18n="en"><strong>106 dual-slot shortcuts</strong>, per-folder view rules &amp; 100% offline privacy</span>
+							<span data-i18n="zh"><strong>106 项双槽快捷键</strong> 与目录专属视图规则，纯本地离线运行</span>
 						</li>
 					</ul>
 
@@ -238,40 +238,40 @@
 				<div class="section-head">
 					<h2 class="h-with-icon">
 						<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
-						<span data-i18n="en">Three browsing contexts, clearly distinguished</span>
-						<span data-i18n="zh">三种浏览场景，状态一目了然</span>
+						<span data-i18n="en">One cohesive workspace, three connected layers</span>
+						<span data-i18n="zh">一体化桌面工作台，三大主干协同</span>
 					</h2>
-					<p data-i18n="en">Whether you are working in a normal folder, inspecting a compressed archive, or cleaning up the Recycle Bin, the UI clearly signals where you are and puts matching actions one click away.</p>
-					<p data-i18n="zh">无论是日常本地目录、只读压缩归档还是系统回收站，界面都会用醒目的语义横幅与地址栏着色明确区分当前状态，并把对应快捷操作放在手边。</p>
+					<p data-i18n="en">Navigation, high-density views and inline inspection are designed as one connected loop rather than isolated panels.</p>
+					<p data-i18n="zh">导航定位、高密度视图与内联检视围绕同一条日常操作动线衔接配合，减少频繁切窗与重复点击。</p>
 				</div>
 
 				<ul class="formats-list">
 					<li class="format-row fmt-csv">
 						<span class="format-name">
-							<span data-i18n="en">Local &amp; network folders</span>
-							<span data-i18n="zh">本地与网络目录</span>
+							<span data-i18n="en">Tabs &amp; structured navigation</span>
+							<span data-i18n="zh">多标签与结构化导航</span>
 						</span>
-						<code class="format-exts">Details · Thumbnails · Tree</code>
-						<p data-i18n="en">Virtualized Details, Thumbnails and This PC views with collapsible grouping, network-drive timeout isolation, folder view presets (exact path, wildcard or regex) and a centralized sharded thumbnail disk cache.</p>
-						<p data-i18n="zh">自研虚拟化详细信息、缩略图网格与「此电脑」视图，支持可折叠分组、慢速网络盘超时隔离、按路径/通配/正则匹配的专属视图规则与 <code>LocalAppData</code> 分片缩略图缓存。</p>
+						<code class="format-exts">Tabs · Tree · Type-Ahead</code>
+						<p data-i18n="en">Single-process tabs and multi-window sessions with tab locking, custom aliases, closed-tab restore (<kbd>Ctrl+Shift+T</kbd>), an L-shaped active path guide line in the tree, <kbd>Tab</kbd> breadcrumb completion and highlighted type-ahead jump.</p>
+						<p data-i18n="zh">单进程多标签与多窗口并排切换，支持标签锁定、自定义别名与 <kbd>Ctrl+Shift+T</kbd> 恢复；搭配目录树 L 型激活路径追踪线、面包屑 <kbd>Tab</kbd> 补全与打字快跳字符高亮。</p>
 					</li>
 					<li class="format-row fmt-excel">
 						<span class="format-name">
-							<span data-i18n="en">Inline archives</span>
-							<span data-i18n="zh">压缩包免解压直读</span>
+							<span data-i18n="en">High-density views &amp; Branch View</span>
+							<span data-i18n="zh">高密度视图与展开视图</span>
 						</span>
-						<code class="format-exts">.zip · .7z · .rar · .tar.* · .nupkg</code>
-						<p data-i18n="en">Step directly inside archives with a warm-amber read-only banner showing format, compressed → uncompressed size, file/folder counts, encrypted hints and quick <em>Extract to sibling / Extract to... / Exit</em> buttons.</p>
-						<p data-i18n="zh">双击直接分层浏览归档内容，暖琥珀色横幅与地址栏清晰提示只读归档状态，展示格式、压缩前后体积、文件/目录数、加密标记，并提供「解压到同级 / 解压到... / 退出」按钮。</p>
+						<code class="format-exts">Details · Thumbnails · Ctrl+B</code>
+						<p data-i18n="en">Virtualized Details, Thumbnails and This PC views handle large directories smoothly. Flatten nested subfolders in one keypress with Branch View (<kbd>Ctrl+B</kbd>), and pin per-folder view rules and color filters automatically.</p>
+						<p data-i18n="zh">自研虚拟化详细信息表、缩略图网格与「此电脑」视图流畅承载十万级目录；按 <kbd>Ctrl+B</kbd> 一键展开全部子目录层级（含树状分组缩略图），并支持按目录自动匹配视图与着色规则。</p>
 					</li>
 					<li class="format-row fmt-jsonl">
 						<span class="format-name">
-							<span data-i18n="en">Built-in Recycle Bin</span>
-							<span data-i18n="zh">原生内置回收站</span>
+							<span data-i18n="en">Inline preview &amp; archive VFS</span>
+							<span data-i18n="zh">内联预览与压缩包直读</span>
 						</span>
-						<code class="format-exts">Restore · Empty · Drag-to-delete</code>
-						<p data-i18n="en">Open the Recycle Bin in a regular tab with original path and deletion date columns, a distinct rose banner showing item count and size, and one-click <em>Restore all</em> or <em>Empty Recycle Bin...</em> actions.</p>
-						<p data-i18n="zh">在标签页内直接浏览系统回收站（附原位置与删除日期列），玫红色横幅汇总项数与占用空间，支持一键「还原全部」、清空回收站与拖入删除。</p>
+						<code class="format-exts">F3 Preview · .zip · .7z · .rar</code>
+						<p data-i18n="en">Read code, Markdown, CSV, JSON outlines, images, media, fonts and PDFs in a right or bottom preview pane without locking files. Step directly inside archives and the Recycle Bin with clear context banners and quick actions.</p>
+						<p data-i18n="zh">在右侧或底部面板即选即看代码、Markdown、CSV、JSON、图片、音视频与 PDF 且不占用磁盘文件；双击直接进入压缩包与内置回收站，语义横幅随手提供解压与还原动作。</p>
 					</li>
 				</ul>
 			</div>
@@ -283,7 +283,7 @@
 					<h2 class="h-with-icon">
 						<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
 						<span data-i18n="en">Built for daily Windows workflows</span>
-						<span data-i18n="zh">顺手的日常桌面功能</span>
+						<span data-i18n="zh">顺手的日常桌面细节</span>
 					</h2>
 				</div>
 
@@ -292,60 +292,60 @@
 						<h3 class="h-with-icon">
 							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
 							<span data-i18n="en">Right or bottom inline preview</span>
-							<span data-i18n="zh">右侧 / 底部可配置零锁预览</span>
+							<span data-i18n="zh">右侧 / 底部双停靠内联预览</span>
 						</h3>
-						<p data-i18n="en">Preview code, logs, Markdown, CSV tables, structured JSON, images, fonts, PDFs and .NET assemblies (<kbd>F3</kbd>). Dock the pane on the right or bottom with independent saved sizes and a compact 2-column summary when docked below.</p>
-						<p data-i18n="zh">按 <kbd>F3</kbd> 免锁预览代码、Markdown、CSV、结构化 JSON、图片、字体、多页 PDF 与 .NET 程序集；可在右侧与底部之间随时切换停靠并分别记忆宽高，底部模式自动切换为双列摘要排版。</p>
+						<p data-i18n="en">Inspect source code, Markdown, CSV tables, structured JSON, images, audio/video, fonts, PDFs and .NET assemblies (<kbd>F3</kbd>). Switch between right and bottom docking with independent saved sizes.</p>
+						<p data-i18n="zh">按 <kbd>F3</kbd> 即时查看代码、Markdown、CSV、JSON 大纲、图片、音视频、字体、多页 PDF 与 .NET 程序集；右侧与底部停靠随时切换并各自独立记忆尺寸。</p>
 					</li>
 
 					<li class="feature">
 						<h3 class="h-with-icon">
-							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
-							<span data-i18n="en">Optional NTFS MFT / USN index</span>
-							<span data-i18n="zh">可选 NTFS 秒级索引引擎</span>
+							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+							<span data-i18n="en">Dual-slot customizable shortcuts</span>
+							<span data-i18n="zh">106 项双槽位可配置快捷键</span>
 						</h3>
-						<p data-i18n="en">Enable the companion indexer when you want instant folder sizes and millisecond search across NTFS drives. The main window stays standard-user so drag-and-drop from browsers and chat apps never breaks.</p>
-						<p data-i18n="zh">按需启用双进程索引守护即可获得文件夹大小秒显与全盘毫秒级搜索；主窗口始终以普通用户权限运行，外部应用拖入文件绝不被 UIPI 拦截。</p>
+						<p data-i18n="en">Bind both a primary and a secondary shortcut to any of 106 navigation, tab, view and file commands (<kbd>Ctrl+,</kbd>), with instant key recording, conflict resolution and live menu labels.</p>
+						<p data-i18n="zh">为 106 项导航、标签、视图与文件操作自由配置第一与第二两套按键（<kbd>Ctrl+,</kbd>），内置即时按键录制、冲突顶替与菜单动态键位同步。</p>
 					</li>
 
 					<li class="feature">
 						<h3 class="h-with-icon">
-							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-							<span data-i18n="en">Tabs, workspaces &amp; autocomplete</span>
-							<span data-i18n="zh">多标签、工作区与地址补全</span>
+							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+							<span data-i18n="en">Branch View &amp; live filtering</span>
+							<span data-i18n="zh">展开视图与毫秒级实时过滤</span>
 						</h3>
-						<p data-i18n="en">Single-process multi-window (<kbd>Ctrl+N</kbd>), restore closed tabs (<kbd>Ctrl+Shift+T</kbd>), saved workspace snapshots, smart breadcrumbs with <kbd>Tab</kbd> completion, and live filtering (<kbd>Ctrl+Shift+F</kbd>).</p>
-						<p data-i18n="zh">单进程多窗口（<kbd>Ctrl+N</kbd>）、恢复关闭标签（<kbd>Ctrl+Shift+T</kbd>）、标签组工作区快照、带 <kbd>Tab</kbd> 补全的智能面包屑地址栏以及毫秒级实时过滤。</p>
+						<p data-i18n="en">Flatten deep folder hierarchies into a tree-ordered table or tree-grouped thumbnail grid (<kbd>Ctrl+B</kbd>), control depth or archive expansion from one menu, and filter results as you type (<kbd>Ctrl+Shift+F</kbd>).</p>
+						<p data-i18n="zh">按 <kbd>Ctrl+B</kbd> 将深层目录展开为树序列表或树状分组缩略图，在单一下拉菜单中切换层级深度与归档展开，并支持按通配或条件实时过滤（<kbd>Ctrl+Shift+F</kbd>）。</p>
 					</li>
 
 					<li class="feature">
 						<h3 class="h-with-icon">
 							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
-							<span data-i18n="en">Color filters &amp; folder rules</span>
-							<span data-i18n="zh">颜色过滤器与视图规则</span>
+							<span data-i18n="en">Color filters &amp; folder view presets</span>
+							<span data-i18n="zh">颜色过滤器与目录专属视图</span>
 						</h3>
-						<p data-i18n="en">Highlight files and folders by extension, empty/leaf status, size, age or regex, trace the active folder in the tree with a colored guide line, and save custom layouts per directory (<kbd>Ctrl+Shift+V</kbd>).</p>
-						<p data-i18n="zh">按扩展名、空目录/叶目录、容量区间、修改时间或正则给文件名着色，目录树支持 L 型激活路径追踪线，按 <kbd>Ctrl+Shift+V</kbd> 一键保存当前目录专属视图规则。</p>
+						<p data-i18n="en">Color-code items by extension, empty/leaf folder status, size, age or regex, and save custom view modes, grouping and column layouts per path or pattern (<kbd>Ctrl+Shift+V</kbd>).</p>
+						<p data-i18n="zh">按扩展名、空目录/叶目录、大小、时间或正则自动为文件名着色，并可按路径或通配规则记忆专属的视图、分组与列宽布局（<kbd>Ctrl+Shift+V</kbd>）。</p>
 					</li>
 
 					<li class="feature">
 						<h3 class="h-with-icon">
 							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></svg>
-							<span data-i18n="en">Built-in power tools</span>
-							<span data-i18n="zh">内置实用工具箱</span>
+							<span data-i18n="en">Batch rename, duplicates &amp; MFT index</span>
+							<span data-i18n="zh">批量重命名、查重与可选 MFT 索引</span>
 						</h3>
-						<p data-i18n="en">Undoable batch rename (<kbd>Ctrl+M</kbd>), locked-file process finder via Restart Manager, fast 3-stage duplicate finder &amp; disk usage breakdown (<kbd>Ctrl+Shift+D</kbd>), and XXH3 / SHA-256 hash columns.</p>
-						<p data-i18n="zh">支持撤销的批量重命名（<kbd>Ctrl+M</kbd>）、文件占用进程定位、三级漏斗极速查重与空间占用下钻（<kbd>Ctrl+Shift+D</kbd>），以及按需计算的 XXH3 / SHA-256 哈希列。</p>
+						<p data-i18n="en">Undoable batch rename (<kbd>Ctrl+M</kbd>), locked-file process finder, 3-stage duplicate scan &amp; space breakdown (<kbd>Ctrl+Shift+D</kbd>), plus an optional NTFS MFT indexer for instant folder sizes and drive search.</p>
+						<p data-i18n="zh">内置可撤销批量重命名（<kbd>Ctrl+M</kbd>）、占用进程定位、空间分析与三级查重（<kbd>Ctrl+Shift+D</kbd>），以及按需开启的本地 NTFS MFT 秒级大小与全盘搜索索引。</p>
 					</li>
 
 					<li class="feature">
 						<h3 class="h-with-icon">
 							<svg class="h-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-							<span data-i18n="en">Dev cues, themes &amp; touch</span>
-							<span data-i18n="zh">开发提示、主题与触屏</span>
+							<span data-i18n="en">Dev cues, themes &amp; touch ergonomics</span>
+							<span data-i18n="zh">开发辅助、双主题与触屏手感</span>
 						</h3>
-						<p data-i18n="en">Status-bar Git branch and change markers, one-click build noise filter (<kbd>Ctrl+Shift+B</kbd>), clipboard screenshot/text paste (<kbd>Ctrl+V</kbd>), Dark / Light / System themes, even-pixel typography and touch-safe splitters.</p>
-						<p data-i18n="zh">状态栏 Git 分支提示、一键隐藏构建噪音（<kbd>Ctrl+Shift+B</kbd>）、剪贴板截图/文本直存（<kbd>Ctrl+V</kbd>）、深浅色主题热切换、全偶数阶梯字号与触屏安全拖拽热区。</p>
+						<p data-i18n="en">Status-bar Git branch indicators, one-click build-noise hiding (<kbd>Ctrl+Shift+B</kbd>), clipboard image/text paste-to-file (<kbd>Ctrl+V</kbd>), Dark / Light / System themes, even-pixel typography and touch-safe splitters.</p>
+						<p data-i18n="zh">状态栏 Git 分支提示、一键隐藏构建产物噪音（<kbd>Ctrl+Shift+B</kbd>）、剪贴板截图/文本直存文件（<kbd>Ctrl+V</kbd>）、深浅色主题热切换与适配 Surface 的触控热区。</p>
 					</li>
 				</ul>
 			</div>
