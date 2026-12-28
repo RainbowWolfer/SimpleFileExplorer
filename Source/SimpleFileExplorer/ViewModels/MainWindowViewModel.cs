@@ -3069,9 +3069,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		tab.IsLoading = false;
-		tab.HasLoadedOnce = true;
-
 		if (!result.IsSuccess) {
 			AppLogger.Warn(
 				AppLogCategory.Navigation,
@@ -3088,6 +3085,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.StatusMetricsText = $"耗时 {FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true)}";
 			tab.VerticalScrollOffset = 0.0;
 			tab.HorizontalScrollOffset = 0.0;
+			tab.HasLoadedOnce = true;
+			tab.IsLoading = false;
 
 			if (ReferenceEquals(tab, activeTab)) {
 				SyncActiveTabStateToWorkspace(tab, syncTree);
@@ -3195,6 +3194,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		}
+
+		tab.HasLoadedOnce = true;
+		tab.IsLoading = false;
 
 		if (ReferenceEquals(tab, activeTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree);
