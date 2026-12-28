@@ -4,6 +4,7 @@ using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
@@ -3072,6 +3073,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.HasLoadedOnce = true;
 
 		if (!result.IsSuccess) {
+			AppLogger.Warn(
+				AppLogCategory.Navigation,
+				$"导航加载失败: \"{targetLocation.AddressText}\" -> Status={result.Status}, Error=\"{result.ErrorMessage}\", 耗时 {result.ElapsedMilliseconds:F1} ms"
+			);
 			tab.UnfilteredEntries = [];
 			tab.Entries = [];
 			tab.GroupSections = [];
@@ -3203,6 +3208,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (!string.IsNullOrEmpty(autoInlineRenamePath)) {
 				RequestInlineRenameForPath?.Invoke(autoInlineRenamePath);
 			}
+		}
+
+		if (!isInPlaceRefresh) {
+			string selMode = multiSelectPaths is { Count: > 0 }
+				? $"Multi({tab.SelectionModel.SelectedCount})"
+				: !string.IsNullOrEmpty(selectChildFullPath)
+					? "ExplicitChild"
+					: restoredFromFolderMemory
+						? $"FolderMemory(Count={tab.SelectionModel.SelectedCount})"
+						: "DefaultFirst";
+			AppLogger.Debug(
+				AppLogCategory.Navigation,
+				$"导航完成: \"{targetLocation.AddressText}\" -> 显示 {finalEntries.Length} 项 (原始 {entries.Length} 项, 视图={tab.ViewMode}, 选中策略={selMode}, 聚焦=\"{tab.GetFocusedItemPath() ?? "-"}\", 偏移={tab.VerticalScrollOffset:F0}, 枚举 {result.ElapsedMilliseconds:F1} ms)"
+			);
+		} else {
+			AppLogger.Trace(
+				AppLogCategory.Navigation,
+				$"原地刷新完成: \"{targetLocation.AddressText}\" -> {finalEntries.Length} 项 ({result.ElapsedMilliseconds:F1} ms)"
+			);
 		}
 
 		if (settings.EnableColorFilters
@@ -6590,6 +6614,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		model.LastSettingsCategoryKey = updated.LastCategoryKey;
+		model.LogVerbosity = updated.LogVerbosity;
+		model.EnabledLogCategories = updated.EnabledLogCategories;
+		model.LogRetentionDays = Math.Clamp(updated.LogRetentionDays <= 0 ? 30 : updated.LogRetentionDays, 1, 365);
+		model.LogSettingsInitialized = true;
+		AppLogService.Instance.ApplyConfiguration(model.LogVerbosity, model.EnabledLogCategories, model.LogRetentionDays);
 		SetPreviewPaneDockPosition(updated.PreviewPaneDockPosition);
 
 		if (updated.CustomShortcuts is not null) {
@@ -6604,6 +6633,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (cachePolicyChanged) {
 			FolderSizeService.Instance.SyncPersistencePolicy();
 		}
+
+		AppLogger.Info(
+			AppLogCategory.UiAndInput,
+			$"已更新应用设置: Theme={model.Theme}, FontSize={model.ListFontSize}, RememberSel={model.RememberFolderSelection}, LogVerbosity={model.LogVerbosity}, LogCategories=0x{(uint)model.EnabledLogCategories:X2}, Retention={model.LogRetentionDays}d"
+		);
 
 		FileNameColorFilterService.Instance.InvalidateCompiledRules();
 		ThemeManager.Instance.SetTheme(model.Theme);
@@ -6974,7 +7008,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ThisPcSystemFolders: clonedSysTree,
 			PreviewPaneDockPosition: cur.PreviewPaneDockPosition,
 			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(KeyboardShortcutService.BuildMergedBindings(cur.CustomShortcuts)),
-			RememberFolderSelection: cur.RememberFolderSelection
+			RememberFolderSelection: cur.RememberFolderSelection,
+			LogVerbosity: cur.LogVerbosity,
+			EnabledLogCategories: cur.EnabledLogCategories,
+			LogRetentionDays: cur.LogRetentionDays
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

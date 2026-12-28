@@ -1,5 +1,7 @@
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -187,6 +189,11 @@ public sealed class FileOperationService : IFileOperationService {
 		}
 
 		ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		Stopwatch opSw = Stopwatch.StartNew();
+		AppLogger.Info(
+			AppLogCategory.FileOps,
+			$"开始复制: 源项数={validSources.Count} (首项=\"{validSources[0]}\") -> 目标目录=\"{normDest}\""
+		);
 		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
 			List<object> comObjects = [];
 			try {
@@ -293,7 +300,7 @@ public sealed class FileOperationService : IFileOperationService {
 			}
 		}).ConfigureAwait(false);
 
-		return result;
+		return LogFileOperationResult(result, $"Copy({validSources.Count} -> \"{normDest}\")", opSw);
 	}
 
 	public Task<FileOperationResult> MoveAsync(
@@ -364,6 +371,11 @@ public sealed class FileOperationService : IFileOperationService {
 			return FileOperationResult.CreateNoOp(FileOperationKind.Move, "项目已在目标目录中");
 		}
 
+		Stopwatch moveSw = Stopwatch.StartNew();
+		AppLogger.Info(
+			AppLogCategory.FileOps,
+			$"开始移动: 源项数={validSources.Count} (首项=\"{validSources[0]}\") -> 目标目录=\"{normDest}\""
+		);
 		using IDisposable selfUnlockScope = await ExplorerSelfHandleCoordinator.AcquireMutationScopeAsync(validSources).ConfigureAwait(false);
 
 		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
@@ -473,7 +485,7 @@ public sealed class FileOperationService : IFileOperationService {
 			}
 		}).ConfigureAwait(false);
 
-		return result;
+		return LogFileOperationResult(result, $"Move({validSources.Count} -> \"{normDest}\")", moveSw);
 	}
 
 	public async Task<FileOperationResult> DeleteAsync(
@@ -614,7 +626,7 @@ public sealed class FileOperationService : IFileOperationService {
 			}
 		}).ConfigureAwait(false);
 
-		return result;
+		return LogFileOperationResult(result, $"Delete(Permanent={permanent}, Targets={targetPaths.Count}, First=\"{targetPaths[0]}\")");
 	}
 
 	public async Task<FileOperationResult> RenameAsync(
@@ -728,7 +740,7 @@ public sealed class FileOperationService : IFileOperationService {
 			}
 		}).ConfigureAwait(false);
 
-		return result;
+		return LogFileOperationResult(result, $"Rename(\"{sourcePath}\" -> \"{newName}\")");
 	}
 
 	public async Task<FileOperationResult> BatchRenameAsync(
@@ -880,15 +892,15 @@ public sealed class FileOperationService : IFileOperationService {
 					PushUndoOperation(new BatchRenameUndoOperation(completedPairs));
 				}
 
-				return new FileOperationResult {
+				return LogFileOperationResult(new FileOperationResult {
 					Kind = FileOperationKind.BatchRename,
 					Status = FileOperationStatus.Success,
 					AffectedDestinationPaths = finalPaths,
 					AffectedDirectories = [.. affectedDirs],
 					StatusMessage = $"已批量重命名 {completedPairs.Count} 个项目",
-				};
+				}, $"BatchRename({completedPairs.Count})");
 			} catch (Exception ex) {
-				Debug.WriteLine(ex);
+				AppLogger.Error(AppLogCategory.FileOps, "BatchRename", ex, $"批量重命名失败，回滚 {rollbackSteps.Count} 步");
 				RollbackExecutedMoves(rollbackSteps);
 				return new FileOperationResult {
 					Kind = FileOperationKind.BatchRename,
@@ -971,15 +983,15 @@ public sealed class FileOperationService : IFileOperationService {
 					PushUndoOperation(new CreateItemUndoOperation(targetFullPath, isDirectory: true, initialContent: null));
 				}
 
-				return new FileOperationResult {
+				return LogFileOperationResult(new FileOperationResult {
 					Kind = FileOperationKind.CreateFolder,
 					Status = FileOperationStatus.Success,
 					AffectedDestinationPaths = [targetFullPath],
 					AffectedDirectories = [normParent],
 					StatusMessage = $"已新建文件夹：{folderName}",
-				};
+				}, $"CreateFolder(\"{targetFullPath}\")");
 			} catch (Exception ex) {
-				Debug.WriteLine(ex);
+				AppLogger.Error(AppLogCategory.FileOps, "CreateFolder", ex, $"新建文件夹失败: {targetFullPath}");
 				return new FileOperationResult {
 					Kind = FileOperationKind.CreateFolder,
 					Status = FileOperationStatus.Failed,
@@ -1030,15 +1042,15 @@ public sealed class FileOperationService : IFileOperationService {
 					PushUndoOperation(new CreateItemUndoOperation(targetFullPath, isDirectory: false, initialContent: payload));
 				}
 
-				return new FileOperationResult {
+				return LogFileOperationResult(new FileOperationResult {
 					Kind = FileOperationKind.CreateFile,
 					Status = FileOperationStatus.Success,
 					AffectedDestinationPaths = [targetFullPath],
 					AffectedDirectories = [normParent],
 					StatusMessage = $"已新建文件：{fileName}",
-				};
+				}, $"CreateFile(\"{targetFullPath}\")");
 			} catch (Exception ex) {
-				Debug.WriteLine(ex);
+				AppLogger.Error(AppLogCategory.FileOps, "CreateFile", ex, $"新建文件失败: {targetFullPath}");
 				return new FileOperationResult {
 					Kind = FileOperationKind.CreateFile,
 					Status = FileOperationStatus.Failed,
@@ -1200,12 +1212,37 @@ public sealed class FileOperationService : IFileOperationService {
 
 	private static FileOperationResult BuildFailureResult(FileOperationKind kind, int hr, string fallbackMessage) {
 		string detail = hr != 0 ? Marshal.GetExceptionForHR(hr)?.Message ?? $"HRESULT 0x{hr:X8}" : fallbackMessage;
+		AppLogger.Warn(
+			AppLogCategory.FileOps,
+			$"文件操作失败: Kind={kind}, HRESULT=0x{hr:X8}, Msg=\"{fallbackMessage} ({detail})\""
+		);
 		return new FileOperationResult {
 			Kind = kind,
 			Status = FileOperationStatus.Failed,
 			ErrorMessage = $"{fallbackMessage} ({detail})",
 			HResult = hr,
 		};
+	}
+
+	private static FileOperationResult LogFileOperationResult(FileOperationResult result, string actionTag, Stopwatch? sw = null) {
+		string timeSuffix = sw is not null ? $", 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms" : string.Empty;
+		if (result.IsSuccess) {
+			AppLogger.Info(
+				AppLogCategory.FileOps,
+				$"文件操作完成 [{actionTag}]: {result.StatusMessage} (影响项={result.AffectedDestinationPaths.Count}, HRESULT=0x{result.HResult:X8}{timeSuffix})"
+			);
+		} else if (result.Status == FileOperationStatus.Cancelled) {
+			AppLogger.Info(
+				AppLogCategory.FileOps,
+				$"文件操作已取消 [{actionTag}]: HRESULT=0x{result.HResult:X8}{timeSuffix}"
+			);
+		} else {
+			AppLogger.Warn(
+				AppLogCategory.FileOps,
+				$"文件操作未成功 [{actionTag}]: Status={result.Status}, HRESULT=0x{result.HResult:X8}, Error=\"{result.ErrorMessage}\"{timeSuffix}"
+			);
+		}
+		return result;
 	}
 
 	#region 可逆事务记录

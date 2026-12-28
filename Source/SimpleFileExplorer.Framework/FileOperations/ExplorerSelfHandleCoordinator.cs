@@ -1,4 +1,6 @@
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
@@ -44,6 +46,7 @@ public static class ExplorerSelfHandleCoordinator {
 				string curDir = ExplorerLocation.NormalizeLocalPath(Environment.CurrentDirectory);
 				if (!string.Equals(curDir, normBase, StringComparison.OrdinalIgnoreCase) && Directory.Exists(normBase)) {
 					Environment.CurrentDirectory = normBase;
+					AppLogger.Debug(AppLogCategory.FileOps, $"已纠正被外部改动的进程当前工作目录: \"{curDir}\" -> \"{normBase}\"");
 				}
 			}
 		} catch (Exception ex) {
@@ -182,6 +185,7 @@ public static class ExplorerSelfHandleCoordinator {
 			return;
 		}
 
+		Stopwatch sw = Stopwatch.StartNew();
 		using IDisposable blockedScope = AddBlockedPrefixes(normalized);
 		Action? transientResume = await InvokeReleaseHandlersAsync(normalized, suspendWatchers: false).ConfigureAwait(false);
 		try {
@@ -191,6 +195,10 @@ public static class ExplorerSelfHandleCoordinator {
 		}
 
 		await QuiesceBackgroundServicesAsync(normalized, timeoutMilliseconds).ConfigureAwait(false);
+		AppLogger.Debug(
+			AppLogCategory.FileOps,
+			$"ReleaseAndQuiesce 完成: 目标数={normalized.Count} (首项=\"{normalized[0]}\"), 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+		);
 	}
 
 	/// <summary>
@@ -207,6 +215,7 @@ public static class ExplorerSelfHandleCoordinator {
 			return EmptyDisposable.Instance;
 		}
 
+		Stopwatch sw = Stopwatch.StartNew();
 		IDisposable blockedScope = AddBlockedPrefixes(normalized);
 		Action? uiResumeAction = null;
 
@@ -214,6 +223,10 @@ public static class ExplorerSelfHandleCoordinator {
 			uiResumeAction = await InvokeReleaseHandlersAsync(normalized, suspendWatchers: true).ConfigureAwait(false);
 			await QuiesceBackgroundServicesAsync(normalized, timeoutMilliseconds).ConfigureAwait(false);
 			ResetProcessCurrentDirectoryToBase();
+			AppLogger.Debug(
+				AppLogCategory.FileOps,
+				$"已获取文件变更自解锁作用域: 目标数={normalized.Count} (首项=\"{normalized[0]}\"), 静默耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+			);
 			return new MutationScope(blockedScope, uiResumeAction);
 		} catch {
 			try {

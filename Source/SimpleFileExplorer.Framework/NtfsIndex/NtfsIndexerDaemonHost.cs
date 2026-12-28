@@ -1,5 +1,7 @@
 using Microsoft.Win32.SafeHandles;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Concurrent;
@@ -330,6 +332,18 @@ public static class NtfsIndexerDaemonHost {
 			return 0;
 		}
 
+		AppLogService.Instance.EnableDiskOutput(
+			SimpleFileExplorer.Framework.Configs.FolderConfig.LoggingFolder,
+			SimpleFileExplorer.Framework.Configs.FolderConfig.DebugFolder,
+			prefix: "sfe-indexer"
+		);
+		AppSettingsModel daemonSettings = AppSettingsService.Instance.Model;
+		AppLogService.Instance.ApplyConfiguration(daemonSettings.LogVerbosity, daemonSettings.EnabledLogCategories, daemonSettings.LogRetentionDays);
+		AppLogger.Info(
+			AppLogCategory.NtfsAndMeta,
+			$"NTFS MFT 提权索引守护启动: PID={Environment.ProcessId}, Pipe=\"{pipeName}\", KeepResident={keepResident}"
+		);
+
 		using CancellationTokenSource shutdownCts = new();
 		using NtfsIndexEngineCoordinator coordinator = new();
 		coordinator.ShutdownRequested += () => {
@@ -344,10 +358,16 @@ public static class NtfsIndexerDaemonHost {
 		// 后台并行启动本地 NTFS 卷 $MFT 初次扫描（不阻塞命名管道立即响应 GetStatus 握手！）
 		_ = Task.Run(() => {
 			try {
+				Stopwatch scanSw = Stopwatch.StartNew();
 				coordinator.ScanAllLocalNtfsVolumes(shutdownCts.Token);
+				NtfsIndexerStatusSnapshot snap = coordinator.BuildStatusSnapshot();
+				AppLogger.Info(
+					AppLogCategory.NtfsAndMeta,
+					$"NTFS 守护完成初次全盘 $MFT 构建: 就绪卷={snap.ReadyVolumeCount}/{snap.Volumes.Count}, 工作集={snap.MemoryWorkingSetBytes / (1024 * 1024)} MB, 耗时 {scanSw.Elapsed.TotalMilliseconds:F0} ms"
+				);
 			} catch (OperationCanceledException) {
 			} catch (Exception ex) {
-				Debug.WriteLine(ex);
+				AppLogger.Error(AppLogCategory.NtfsAndMeta, "NtfsDaemonScan", ex, "初次扫描本地 NTFS 卷 $MFT 异常");
 			}
 		});
 

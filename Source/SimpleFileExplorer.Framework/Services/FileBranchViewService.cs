@@ -1,4 +1,6 @@
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.NtfsIndex;
 using System;
 using System.Collections.Concurrent;
@@ -157,6 +159,10 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 							ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
 						});
 					}
+					AppLogger.Info(
+						AppLogCategory.FileSystem,
+						$"展开视图 (MFT 快速通道) 完成: \"{normalizedRoot}\" -> {mftEntries.Length:N0} 项, 扫描目录={mftRes.ScannedDirectoryCount:N0}, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+					);
 					return new BranchViewSummary {
 						WasCancelled = cancellationToken.IsCancellationRequested,
 						UsedMftFastPath = true,
@@ -338,11 +344,17 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 		_ = entryChannel.Writer.TryComplete();
 		await aggregatorTask.ConfigureAwait(false);
 
+		int finalDirs = Volatile.Read(ref scannedDirectories);
+		AppLogger.Info(
+			AppLogCategory.FileSystem,
+			$"展开视图 (Win32 流式扫描) 结束: \"{normalizedRoot}\" -> 共 {emittedTotal:N0} 项, 目录={finalDirs:N0}, 已取消={cancellationToken.IsCancellationRequested}, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+		);
+
 		return new BranchViewSummary {
 			WasCancelled = cancellationToken.IsCancellationRequested,
 			UsedMftFastPath = false,
 			TotalEntries = emittedTotal,
-			ScannedDirectoryCount = Volatile.Read(ref scannedDirectories),
+			ScannedDirectoryCount = finalDirs,
 			ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
 		};
 	}

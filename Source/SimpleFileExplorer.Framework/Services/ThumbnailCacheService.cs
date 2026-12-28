@@ -1,6 +1,8 @@
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Utilities;
 using System;
 using System.Buffers.Binary;
@@ -658,6 +660,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			&& diskBmp is not null
 			&& cachedEdgePx >= req.DecodeBucketPx) {
 			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, cachedEdgePx, diskBmp, cachedNatW, cachedNatH);
+			AppLogger.Trace(AppLogCategory.Preview, $"缩略图磁盘缓存命中: \"{req.FullPath}\" ({cachedNatW}x{cachedNatH}, edge={cachedEdgePx}px)");
 			EnqueueUiNotification(req.FullPath);
 			return;
 		}
@@ -704,8 +707,11 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		}
 
 		StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH);
-		if (decoded is not null && diskCacheFilePath is not null) {
-			TryWriteToDiskCache(diskCacheFilePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
+		if (decoded is not null) {
+			AppLogger.Trace(AppLogCategory.Preview, $"缩略图解码完成: \"{req.FullPath}\" ({natW}x{natH}, bucket={req.DecodeBucketPx}px)");
+			if (diskCacheFilePath is not null) {
+				TryWriteToDiskCache(diskCacheFilePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
+			}
 		}
 		EnqueueUiNotification(req.FullPath);
 	}

@@ -4,9 +4,12 @@ using RW.Common.WPF.Helpers;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
 using System;
@@ -189,9 +192,21 @@ internal static class SettingsCategoryKeys {
 	public const string FileOperations = "FileOperations";
 	public const string Terminal = "Terminal";
 	public const string KeyboardShortcuts = "KeyboardShortcuts";
+	public const string LoggingAndDiagnostics = "LoggingAndDiagnostics";
 	public const string ThemeAndFont = "ThemeAndFont";
 	public const string UiSpacing = "UiSpacing";
 	public const string ColorFilters = "ColorFilters";
+}
+
+internal sealed class LogCategoryToggleItemViewModel(AppLogCategory category, string label) : BindableBase {
+	public AppLogCategory Category { get; } = category;
+
+	public string Label { get; } = label;
+
+	public bool IsEnabled {
+		get => GetProperty(() => IsEnabled);
+		set => SetProperty(() => IsEnabled, value);
+	}
 }
 
 internal sealed class SystemTreeEntryItemViewModel : BindableBase {
@@ -792,7 +807,10 @@ internal sealed record SettingsDialogResult(
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
 	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
-	bool RememberFolderSelection = true
+	bool RememberFolderSelection = true,
+	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
+	AppLogCategory EnabledLogCategories = AppLogCategory.All,
+	int LogRetentionDays = 30
 );
 
 internal sealed record SettingsDialogParameter(
@@ -838,7 +856,10 @@ internal sealed record SettingsDialogParameter(
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
 	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
-	bool RememberFolderSelection = true
+	bool RememberFolderSelection = true,
+	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
+	AppLogCategory EnabledLogCategories = AppLogCategory.All,
+	int LogRetentionDays = 30
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -857,6 +878,21 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<int>(18, "18 px"),
 		new SettingChoiceItem<int>(20, "20 px"),
 		new SettingChoiceItem<int>(24, "24 px"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<AppLogVerbosity>> BuiltInLogVerbosityOptions = [
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Off, "关闭日志"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.WarnAndError, "仅警告与错误 (Warn / Error)"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Info, "标准信息 (Info)"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Debug, "详细调试 (Debug)"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Trace, "全量追踪 (Trace)"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInLogRetentionOptions = [
+		new SettingChoiceItem<int>(7, "7 天"),
+		new SettingChoiceItem<int>(14, "14 天"),
+		new SettingChoiceItem<int>(30, "30 天"),
+		new SettingChoiceItem<int>(90, "90 天"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<TerminalKind>> BuiltInTerminalOptions = [
@@ -1309,6 +1345,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				EnsureCategoryGroupExpanded(value);
 				SyncNavSelectionFlags();
 				RaisePageVisibilityNotifications();
+				if (value == SettingsCategoryKeys.LoggingAndDiagnostics) {
+					RefreshLogPreviewAndStats();
+				}
 			}
 		}
 	}
@@ -1321,6 +1360,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility PageFileOperationsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FileOperations ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageTerminalVisibility => SelectedCategoryKey == SettingsCategoryKeys.Terminal ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageKeyboardShortcutsVisibility => SelectedCategoryKey == SettingsCategoryKeys.KeyboardShortcuts ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageLoggingVisibility => SelectedCategoryKey == SettingsCategoryKeys.LoggingAndDiagnostics ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageUiSpacingVisibility => SelectedCategoryKey == SettingsCategoryKeys.UiSpacing ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
@@ -1659,6 +1699,229 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 		FolderSelectionMemoryService.Instance.ClearAll();
 		RememberedFolderSelectionCount = FolderSelectionMemoryService.Instance.RememberedFolderCount;
+	}
+
+	// ==================== 日志与诊断绑定属性及命令 ====================
+
+	public IReadOnlyList<SettingChoiceItem<AppLogVerbosity>> LogVerbosityChoices => BuiltInLogVerbosityOptions;
+
+	public IReadOnlyList<SettingChoiceItem<int>> LogRetentionChoices => BuiltInLogRetentionOptions;
+
+	public ObservableCollection<LogCategoryToggleItemViewModel> LogCategoryItems { get; } = [
+		new LogCategoryToggleItemViewModel(AppLogCategory.Lifecycle, "启动与会话"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.Navigation, "导航与选中记忆"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.FileSystem, "文件系统与监控"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.FileOps, "文件操作与句柄占用"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.Archive, "压缩包虚拟目录"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.Preview, "预览与缩略图缓存"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.NtfsAndMeta, "NTFS 索引与扩展列"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.UiAndInput, "界面规则与快捷键"),
+	];
+
+	public AppLogVerbosity SelectedLogVerbosity {
+		get => GetProperty(() => SelectedLogVerbosity);
+		set {
+			if (SetProperty(() => SelectedLogVerbosity, value)) {
+				RaisePropertyChanged(nameof(IsLogOutputEnabled));
+			}
+		}
+	}
+
+	public bool IsLogOutputEnabled => SelectedLogVerbosity != AppLogVerbosity.Off;
+
+	public int SelectedLogRetentionDays {
+		get => GetProperty(() => SelectedLogRetentionDays);
+		set => SetProperty(() => SelectedLogRetentionDays, value);
+	}
+
+	public string LogDiskStatsText {
+		get => GetProperty(() => LogDiskStatsText) ?? "0 个文件 · 0 KB";
+		private set => SetProperty(() => LogDiskStatsText, value);
+	}
+
+	public bool HasAnyLogsToClear {
+		get => GetProperty(() => HasAnyLogsToClear);
+		private set {
+			if (SetProperty(() => HasAnyLogsToClear, value)) {
+				ClearAllLogsCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool HasRecentLogEntries {
+		get => GetProperty(() => HasRecentLogEntries);
+		private set {
+			if (SetProperty(() => HasRecentLogEntries, value)) {
+				CopyLogPreviewCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public string RecentLogHeaderText {
+		get => GetProperty(() => RecentLogHeaderText) ?? "最近运行日志";
+		private set => SetProperty(() => RecentLogHeaderText, value);
+	}
+
+	public string RecentLogPreviewText {
+		get => GetProperty(() => RecentLogPreviewText) ?? string.Empty;
+		private set => SetProperty(() => RecentLogPreviewText, value);
+	}
+
+	public string CopyLogButtonText {
+		get => GetProperty(() => CopyLogButtonText) ?? "复制日志";
+		private set => SetProperty(() => CopyLogButtonText, value);
+	}
+
+	public bool IsExportingDiagnostics {
+		get => GetProperty(() => IsExportingDiagnostics);
+		private set {
+			if (SetProperty(() => IsExportingDiagnostics, value)) {
+				RaisePropertyChanged(nameof(CanExportDiagnosticsZip));
+				RaisePropertyChanged(nameof(ExportDiagnosticsButtonText));
+				ExportDiagnosticsZipCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool CanExportDiagnosticsZip => !IsExportingDiagnostics;
+
+	public string ExportDiagnosticsButtonText => IsExportingDiagnostics ? "正在打包..." : "导出诊断包 (.zip)";
+
+	public IDelegateCommand SelectAllLogCategoriesCommand =>
+		field ??= new DelegateCommand(() => ApplyLogCategoriesMask(AppLogCategory.All));
+
+	public IDelegateCommand SelectCoreLogCategoriesCommand =>
+		field ??= new DelegateCommand(() => ApplyLogCategoriesMask(AppLogCategory.CoreDefault));
+
+	public IDelegateCommand RefreshLogPreviewCommand =>
+		field ??= new DelegateCommand(RefreshLogPreviewAndStats);
+
+	public IDelegateCommand CopyLogPreviewCommand =>
+		field ??= new DelegateCommand(CopyRecentLogToClipboard, () => HasRecentLogEntries);
+
+	public IDelegateCommand OpenLogDirectoryCommand =>
+		field ??= new DelegateCommand(OpenLogDirectoryInExplorer);
+
+	public IDelegateCommand ExportDiagnosticsZipCommand =>
+		field ??= new DelegateCommand(() => _ = ExportDiagnosticsZipAsync(), () => CanExportDiagnosticsZip);
+
+	public IDelegateCommand ClearAllLogsCommand =>
+		field ??= new DelegateCommand(ClearAllLogsInteractive, () => HasAnyLogsToClear);
+
+	private void ApplyLogCategoriesMask(AppLogCategory mask) {
+		foreach (LogCategoryToggleItemViewModel item in LogCategoryItems) {
+			item.IsEnabled = (mask & item.Category) != 0;
+		}
+	}
+
+	private AppLogCategory CollectSelectedLogCategoriesMask() {
+		AppLogCategory mask = AppLogCategory.None;
+		foreach (LogCategoryToggleItemViewModel item in LogCategoryItems) {
+			if (item.IsEnabled) {
+				mask |= item.Category;
+			}
+		}
+		return mask;
+	}
+
+	private void RefreshLogPreviewAndStats() {
+		_ = AppLogService.Instance.Flush(600);
+		IReadOnlyList<AppLogEntry> recent = AppLogService.Instance.GetRecentEntriesSnapshot(AppLogService.RingBufferCapacity);
+		HasRecentLogEntries = recent.Count > 0;
+		RecentLogHeaderText = recent.Count > 0 ? $"最近运行日志 ({recent.Count} 条)" : "最近运行日志";
+		RecentLogPreviewText = recent.Count > 0
+			? AppLogService.Instance.FormatRecentEntriesText(AppLogService.RingBufferCapacity)
+			: "暂无运行日志记录";
+		CopyLogButtonText = "复制日志";
+
+		AppLogDiskStats stats = AppLogService.Instance.QueryDiskStats();
+		int totalFiles = stats.LogFileCount + stats.DebugDumpCount;
+		LogDiskStatsText = totalFiles > 0
+			? $"{stats.LogFileCount} 个日志 · {stats.DebugDumpCount} 个异常快照 · {FileFormatHelper.FormatSize(stats.TotalBytes)}"
+			: "磁盘暂无日志文件";
+		HasAnyLogsToClear = totalFiles > 0 || recent.Count > 0;
+	}
+
+	private void CopyRecentLogToClipboard() {
+		string raw = AppLogService.Instance.FormatRecentEntriesText(AppLogService.RingBufferCapacity);
+		if (string.IsNullOrEmpty(raw)) {
+			return;
+		}
+		try {
+			Clipboard.SetDataObject(raw, true);
+			CopyLogButtonText = "已复制";
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private static void OpenLogDirectoryInExplorer() {
+		try {
+			string dir = FolderConfig.LoggingFolder;
+			_ = Directory.CreateDirectory(dir);
+			using Process? proc = Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") {
+				UseShellExecute = true,
+			});
+		} catch (Exception ex) {
+			AppLogger.Error(AppLogCategory.FileOps, "OpenLogDirectory", ex, "打开日志目录失败");
+		}
+	}
+
+	private async Task ExportDiagnosticsZipAsync() {
+		if (IsExportingDiagnostics) {
+			return;
+		}
+
+		SaveFileDialog dialog = new() {
+			Title = "导出诊断信息压缩包",
+			Filter = "ZIP 压缩包 (*.zip)|*.zip",
+			DefaultExt = ".zip",
+			AddExtension = true,
+			FileName = $"SimpleFileExplorer-Diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
+			InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+		};
+
+		string? selectedZipPath = null;
+		try {
+			bool? ok = hostWindow is not null ? dialog.ShowDialog(hostWindow) : dialog.ShowDialog();
+			if (ok == true && !string.IsNullOrWhiteSpace(dialog.FileName)) {
+				selectedZipPath = dialog.FileName;
+			}
+		} finally {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		}
+
+		if (string.IsNullOrWhiteSpace(selectedZipPath)) {
+			return;
+		}
+
+		if (Application.Current is not RW.Base.WPF.Interfaces.IApplication rwApp) {
+			return;
+		}
+
+		IsExportingDiagnostics = true;
+		try {
+			DiagnosticsGenerator generator = new(rwApp);
+			await generator.GenerateDiagnostics(selectedZipPath, revealInExplorer: true);
+			RefreshLogPreviewAndStats();
+		} finally {
+			IsExportingDiagnostics = false;
+		}
+	}
+
+	private void ClearAllLogsInteractive() {
+		AppLogDiskStats stats = AppLogService.Instance.QueryDiskStats();
+		string detail = (stats.LogFileCount + stats.DebugDumpCount) > 0
+			? $"（共 {stats.LogFileCount} 个日志文件、{stats.DebugDumpCount} 个异常快照，合计 {FileFormatHelper.FormatSize(stats.TotalBytes)}）"
+			: "（当前内存日志缓冲）";
+
+		if (!ConfirmHighCostActionIfInteractive($"确定清空全部运行日志与异常快照{detail}吗？此操作不可撤销。")) {
+			return;
+		}
+
+		AppLogService.Instance.ClearAllLogs();
+		AppLogger.Info(AppLogCategory.Lifecycle, "历史运行日志与异常快照已由用户手动清空");
+		RefreshLogPreviewAndStats();
 	}
 
 	public bool ConfirmDragDrop {
@@ -2278,6 +2541,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Icon = IconNameEnum.Keyboard_Regular,
 				SearchKeywords = "快捷键 热键 键位 键盘 双键位 第一 第二 冲突 录制 重置 恢复关闭标签 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
 			}),
+			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.LoggingAndDiagnostics,
+				GroupKey = "General",
+				Title = "日志与诊断",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.DocumentText_Regular,
+				SearchKeywords = "日志 诊断 调试 追踪 错误 崩溃 压缩包 导出 清空 级别 分类 Debug Trace Info Warn Error Fatal Logs Diagnostics zip",
+			}),
 			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ThemeAndFont,
 				GroupKey = "Appearance",
@@ -2378,6 +2649,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowProtectedSystemFiles = Parameter.ShowProtectedSystemFiles;
 		RememberFolderSelection = Parameter.RememberFolderSelection;
 		RememberedFolderSelectionCount = FolderSelectionMemoryService.Instance.RememberedFolderCount;
+		SelectedLogVerbosity = Parameter.LogVerbosity;
+		SelectedLogRetentionDays = Parameter.LogRetentionDays is 7 or 14 or 30 or 90 ? Parameter.LogRetentionDays : 30;
+		ApplyLogCategoriesMask(Parameter.EnabledLogCategories);
+		RefreshLogPreviewAndStats();
 		ConfirmDragDrop = Parameter.ConfirmDragDrop;
 		SelectedTerminal = Parameter.DefaultTerminal == TerminalKind.AutoPreferred
 			? TerminalKind.WindowsTerminal
@@ -2719,6 +2994,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(PageFileOperationsVisibility));
 		RaisePropertyChanged(nameof(PageTerminalVisibility));
 		RaisePropertyChanged(nameof(PageKeyboardShortcutsVisibility));
+		RaisePropertyChanged(nameof(PageLoggingVisibility));
 		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
 		RaisePropertyChanged(nameof(PageUiSpacingVisibility));
 		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
@@ -2787,7 +3063,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ThisPcSystemFolders: exportedSysTree,
 			PreviewPaneDockPosition: SelectedPreviewPaneDockPosition,
 			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(CollectEffectiveShortcuts()),
-			RememberFolderSelection: RememberFolderSelection
+			RememberFolderSelection: RememberFolderSelection,
+			LogVerbosity: SelectedLogVerbosity,
+			EnabledLogCategories: CollectSelectedLogCategoriesMask(),
+			LogRetentionDays: SelectedLogRetentionDays <= 0 ? 30 : SelectedLogRetentionDays
 		);
 	}
 

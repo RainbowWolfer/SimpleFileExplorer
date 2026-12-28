@@ -1,3 +1,5 @@
+using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.NtfsIndex;
 using System;
 using System.Collections.Generic;
@@ -155,6 +157,7 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 		string args = $"{NtfsIndexIpcProtocol.DaemonArgFlag} {NtfsIndexIpcProtocol.ClientSidArgFlag} \"{currentUserSid}\" {NtfsIndexIpcProtocol.KeepResidentArgFlag} {(keepResident ? "true" : "false")}";
 
 		try {
+			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"请求通过 UAC 启动 NTFS MFT 提权守护: Exe=\"{exePath}\", KeepResident={keepResident}");
 			ProcessStartInfo psi = new(exePath) {
 				Arguments = args,
 				UseShellExecute = true,
@@ -164,10 +167,10 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 			using Process? proc = Process.Start(psi);
 		} catch (System.ComponentModel.Win32Exception ex) {
 			// 用户在 UAC 弹窗点击了“否”取消提权 (ERROR_CANCELLED = 1223)
-			Debug.WriteLine(ex);
+			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"启动 NTFS 提权守护被取消或失败 (NativeErrorCode={ex.NativeErrorCode})", ex);
 			return false;
 		} catch (Exception ex) {
-			Debug.WriteLine(ex);
+			AppLogger.Error(AppLogCategory.NtfsAndMeta, "StartNtfsDaemon", ex, "启动 NTFS 索引守护进程异常");
 			return false;
 		}
 
@@ -178,10 +181,15 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 			NtfsIndexerStatusSnapshot polled = await RefreshStatusAsync(cancellationToken).ConfigureAwait(false);
 			if (polled.IsConnected && (polled.Volumes.Count == 0 || polled.ReadyVolumeCount > 0 || sw.ElapsedMilliseconds > 3500)) {
 				UpdateLatestStatus(polled, forceNotify: true);
+				AppLogger.Info(
+					AppLogCategory.NtfsAndMeta,
+					$"已连接 NTFS 索引守护: DaemonPID={polled.DaemonPid}, ReadyVolumes={polled.ReadyVolumeCount}/{polled.Volumes.Count}, 握手耗时 {sw.Elapsed.TotalMilliseconds:F0} ms"
+				);
 				return true;
 			}
 		}
 
+		AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"等待 NTFS 索引守护握手超时 ({sw.Elapsed.TotalMilliseconds:F0} ms)");
 		return LatestStatus.IsConnected;
 	}
 

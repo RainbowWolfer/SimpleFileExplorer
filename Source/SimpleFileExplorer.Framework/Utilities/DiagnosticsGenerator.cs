@@ -1,4 +1,7 @@
 ﻿using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Framework.Services;
 using Newtonsoft.Json;
 using RW.Base.WPF.Extensions;
 using RW.Base.WPF.Interfaces;
@@ -16,12 +19,15 @@ namespace SimpleFileExplorer.Framework.Utilities;
 
 /// <summary> 诊断信息生成类，用于生成应用程序的诊断信息压缩包 </summary>
 public class DiagnosticsGenerator(IApplication application) {
-	public int MaxLogDays { get; } = 30;
+	public int MaxLogDays => Math.Max(1, AppSettingsService.Instance.Model.LogRetentionDays);
 
-	public async Task GenerateDiagnostics(string zipFilePath) {
+	public async Task GenerateDiagnostics(string zipFilePath, bool revealInExplorer = true) {
 		Stopwatch stopwatch = Stopwatch.StartNew();
 
 		try {
+			AppLogger.Info(AppLogCategory.Lifecycle, $"开始导出诊断压缩包 -> \"{zipFilePath}\" (保留窗口={MaxLogDays} 天)");
+			_ = AppLogService.Instance.Flush(2000);
+
 			await Task.Run(() => {
 				Dictionary<string, PathConfig> folders = new() {
 					[FolderConfig.DataFolder] = new PathConfig(IgnoreDateCutOff: true),
@@ -31,11 +37,14 @@ public class DiagnosticsGenerator(IApplication application) {
 
 				CreateDiagnosticsZip(zipFilePath, stopwatch, folders);
 
-				_ = zipFilePath.ShowInExplorerWithMessage();
+				if (revealInExplorer) {
+					_ = zipFilePath.ShowInExplorerWithMessage();
+				}
 			});
 
+			AppLogger.Info(AppLogCategory.Lifecycle, $"诊断压缩包导出成功: \"{zipFilePath}\" ({stopwatch.Elapsed.TotalMilliseconds:F1} ms)");
 		} catch (Exception ex) {
-			DebugLog.LogHandledException(ex, "GenerateDiagnostics");
+			AppLogger.Error(AppLogCategory.Lifecycle, "GenerateDiagnostics", ex, $"导出诊断包失败: {zipFilePath}");
 			_ = DispatcherHelper.AppDispatcher.BeginInvoke(() => {
 				NativeMessageBoxService.Error("生成诊断信息发生错误", ex);
 			});
@@ -71,6 +80,9 @@ public class DiagnosticsGenerator(IApplication application) {
 
 			foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)) {
 				try {
+					if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) {
+						continue;
+					}
 					if (!config.IgnoreDateCutOff) {
 						DateTime lastWrite = File.GetLastWriteTime(file);
 						if (lastWrite < cutoff) {
@@ -78,21 +90,22 @@ public class DiagnosticsGenerator(IApplication application) {
 						}
 					}
 
-					string parentFolder = Path.GetDirectoryName(path);
-					string parentParentFolder = Path.GetDirectoryName(parentFolder);
+					string? parentFolder = Path.GetDirectoryName(path);
+					string? parentParentFolder = parentFolder is not null ? Path.GetDirectoryName(parentFolder) : null;
+					string baseRoot = parentParentFolder ?? parentFolder ?? path;
 
 					// 保持相对路径
-					string relativePath = Path.GetRelativePath(parentParentFolder, file);
+					string relativePath = Path.GetRelativePath(baseRoot, file);
 					string entryName = relativePath.Replace('\\', '/'); // Zip 内部统一用 /
 
 					ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
 
 					using Stream entryStream = entry.Open();
-					using FileStream fileStream = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // 允许别人写
+					using FileStream fileStream = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); // 允许并发读写或删除
 
 					fileStream.CopyTo(entryStream);
 				} catch (Exception ex) {
-					DebugLog.LogHandledException(ex, "CreateDiagnosticsZip");
+					AppLogger.Error(AppLogCategory.Lifecycle, "CreateDiagnosticsZip", ex, $"打包文件失败: {file}");
 				}
 			}
 		}

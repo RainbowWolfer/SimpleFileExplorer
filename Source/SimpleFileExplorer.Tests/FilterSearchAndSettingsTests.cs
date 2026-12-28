@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.ViewModels;
@@ -225,8 +226,8 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：2 个分组头 + 11 个子页 = 13 个节点
-		Assert.Equal(13, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：2 个分组头 + 12 个子页 = 14 个节点
+		Assert.Equal(14, vm.VisibleNavigationNodes.Count);
 
 		// 切换到“大小与排序”（General 组第 4 个子项，可见索引 4）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
@@ -234,7 +235,7 @@ public sealed class FilterSearchAndSettingsTests {
 		SettingsNavNode leaf0 = vm.VisibleNavigationNodes[1];
 		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[4];
 		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[5];
-		SettingsNavNode leafLast = vm.VisibleNavigationNodes[8];
+		SettingsNavNode leafLast = vm.VisibleNavigationNodes[9];
 
 		Assert.True(generalGroup.IsGroupHeader);
 		Assert.True(generalGroup.IsExpanded);
@@ -268,5 +269,101 @@ public sealed class FilterSearchAndSettingsTests {
 		vm.SearchFilterText = string.Empty;
 		Assert.Equal(5, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
+	}
+
+	[Fact]
+	public void AppLogService_SupportsCategoryFilteringSizeRollingRetentionAndConcurrentClear() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_Logs_" + Guid.NewGuid().ToString("N"));
+		string logDir = Path.Combine(sandbox, "Logs");
+		string debugDir = Path.Combine(sandbox, "Debug", "Handled");
+		_ = Directory.CreateDirectory(logDir);
+		_ = Directory.CreateDirectory(debugDir);
+
+		// 预置一个超过保留期（45 天前）的旧日志与一个异常快照文件
+		string expiredLog = Path.Combine(logDir, "sfe-test-2020-01-01.log");
+		File.WriteAllText(expiredLog, "expired");
+		File.SetLastWriteTime(expiredLog, DateTime.Now.AddDays(-45));
+		string dummyDump = Path.Combine(debugDir, "Handled-1.json");
+		File.WriteAllText(dummyDump, "<ErrorModel/>");
+
+		try {
+			using (AppLogService svc = new(logDir, Path.Combine(sandbox, "Debug"), filePrefix: "sfe-test", maxSingleFileBytes: 4200)) {
+				svc.BindUiThread(Environment.CurrentManagedThreadId);
+				svc.ApplyConfiguration(AppLogVerbosity.Info, AppLogCategory.FileOps, retentionDaysValue: 14);
+
+				// 1) 低级别 (Debug / Trace) 与未勾选分类 (Navigation Info) 均被门控拦截，Error 穿透未勾选分类
+				svc.Enqueue(AppLogSeverity.Debug, AppLogCategory.FileOps, "should_not_appear_debug");
+				svc.Enqueue(AppLogSeverity.Info, AppLogCategory.Navigation, "should_not_appear_nav");
+				svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, "allowed_fileops_info");
+				svc.Enqueue(AppLogSeverity.Error, AppLogCategory.Navigation, "critical_nav_error_bypasses_filter");
+
+				Assert.True(svc.Flush(2000));
+				Assert.False(File.Exists(expiredLog));
+
+				IReadOnlyList<AppLogEntry> recent = svc.GetRecentEntriesSnapshot();
+				Assert.Equal(2, recent.Count);
+				Assert.Equal("allowed_fileops_info", recent[0].Message);
+				Assert.True(recent[0].IsUiThread);
+				Assert.Equal("critical_nav_error_bypasses_filter", recent[1].Message);
+
+				// 2) 连续写入超过 4.2 KB 触发分卷 (.log -> .1.log)，且写流打开期间外部可并发读取
+				string padding = new('X', 220);
+				for (int i = 0; i < 24; i++) {
+					svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, $"bulk-{i:D2}-{padding}");
+				}
+				Assert.True(svc.Flush(2000));
+
+				string[] logFiles = Directory.GetFiles(logDir, "sfe-test-*.log");
+				Assert.True(logFiles.Length >= 2);
+				using (FileStream concurrentRead = new(logFiles[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+					Assert.True(concurrentRead.Length > 0);
+				}
+
+				AppLogDiskStats statsBeforeClear = svc.QueryDiskStats();
+				Assert.True(statsBeforeClear.LogFileCount >= 2);
+				Assert.Equal(1, statsBeforeClear.DebugDumpCount);
+
+				// 3) 一键清空全部日志与 Debug 快照后可无缝继续写入新日志
+				svc.ClearAllLogs();
+				AppLogDiskStats statsAfterClear = svc.QueryDiskStats();
+				Assert.Equal(0, statsAfterClear.LogFileCount);
+				Assert.Equal(0, statsAfterClear.DebugDumpCount);
+				Assert.Empty(svc.GetRecentEntriesSnapshot());
+
+				svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, "fresh_after_clear");
+				Assert.True(svc.Flush(2000));
+				Assert.Equal(1, svc.QueryDiskStats().LogFileCount);
+			}
+		} finally {
+			try {
+				Directory.Delete(sandbox, recursive: true);
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public void AppLogger_InterpolatedStringHandler_SkipsFormattingEvaluationWhenDisabled() {
+		AppLogVerbosity origVerbosity = AppLogService.Instance.Verbosity;
+		AppLogCategory origCategories = AppLogService.Instance.EnabledCategories;
+		int origRetention = AppLogService.Instance.RetentionDays;
+
+		try {
+			int sideEffectCounter = 0;
+			AppLogService.Instance.ApplyConfiguration(AppLogVerbosity.Info, AppLogCategory.FileOps, 30);
+
+			// 级别不足（Trace / Debug < Info）：插值表达式内部参数完全不求值
+			AppLogger.Trace(AppLogCategory.FileOps, $"skip_trace={++sideEffectCounter}");
+			AppLogger.Debug(AppLogCategory.FileOps, $"skip_debug={++sideEffectCounter}");
+			// 分类未启用（Preview 未勾选）：插值表达式内部参数同样不求值
+			AppLogger.Info(AppLogCategory.Preview, $"skip_cat={++sideEffectCounter}");
+			Assert.Equal(0, sideEffectCounter);
+
+			// 命中级别 + 分类时正常求值 1 次
+			AppLogger.Info(AppLogCategory.FileOps, $"hit_info={++sideEffectCounter}");
+			Assert.Equal(1, sideEffectCounter);
+		} finally {
+			AppLogService.Instance.ApplyConfiguration(origVerbosity, origCategories, origRetention);
+		}
 	}
 }

@@ -6,6 +6,7 @@ using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Services;
 using SimpleFileExplorer.ViewModels;
@@ -478,6 +479,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private bool ExecuteShortcutAction(string actionId) {
+		AppLogger.Trace(AppLogCategory.UiAndInput, $"触发快捷键动作: {actionId}");
 		switch (actionId) {
 			// 1. 导航与地址栏
 			case ShortcutActionIds.NavBack:

@@ -1,4 +1,6 @@
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -238,10 +240,28 @@ public sealed class FilePreviewService : IFilePreviewService {
 		if (cancellationToken.IsCancellationRequested) {
 			return CreateCancelledSnapshot(in entry);
 		}
+		Stopwatch sw = Stopwatch.StartNew();
 		try {
-			return await BuildPreviewCoreAsync(entry, pdfPageNumber, cancellationToken).ConfigureAwait(false);
+			FilePreviewSnapshot snap = await BuildPreviewCoreAsync(entry, pdfPageNumber, cancellationToken).ConfigureAwait(false);
+			if (snap.Kind == FilePreviewKind.Error) {
+				AppLogger.Warn(AppLogCategory.Preview, $"文件预览返回错误态: \"{entry.FullPath}\" -> {snap.ErrorMessage}");
+			} else if (entry.Kind == FileEntryKind.File) {
+				AppLogger.Trace(
+					AppLogCategory.Preview,
+					$"生成文件预览完成: \"{entry.FullPath}\" (Kind={snap.Kind}, Size={entry.SizeBytes:N0} B, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms)"
+				);
+			}
+			return snap;
 		} catch (OperationCanceledException) {
 			return CreateCancelledSnapshot(in entry);
+		} catch (Exception ex) {
+			AppLogger.Error(AppLogCategory.Preview, "BuildPreview", ex, $"文件预览解码未预期异常: {entry.FullPath}");
+			return new FilePreviewSnapshot {
+				Kind = FilePreviewKind.Error,
+				FullPath = entry.FullPath,
+				FileName = entry.Name,
+				ErrorMessage = $"预览加载异常：{ex.Message}",
+			};
 		}
 	}
 

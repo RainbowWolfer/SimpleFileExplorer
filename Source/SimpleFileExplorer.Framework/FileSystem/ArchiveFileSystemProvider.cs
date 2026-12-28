@@ -1,6 +1,8 @@
 using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
+using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
@@ -644,8 +646,11 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 					Directory.Delete(dir, recursive: true);
 				}
 			} catch (Exception ex) {
-				Debug.WriteLine(ex);
+				AppLogger.Warn(AppLogCategory.Archive, $"清理压缩包临时解包目录失败: \"{dir}\"", ex);
 			}
+		}
+		if (snapshot.Count > 0) {
+			AppLogger.Debug(AppLogCategory.Archive, $"已清理 {snapshot.Count} 个压缩包临时解包目录");
 		}
 	}
 
@@ -954,6 +959,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		}
 
 		try {
+			Stopwatch catSw = Stopwatch.StartNew();
 			ArchiveCatalog built = BuildCatalogFromDisk(normArchive, extArchive, fi.LastWriteTime, cancellationToken);
 			lock (cacheGate) {
 				catalogCache.RemoveAll(s => string.Equals(s.ArchivePath, normArchive, StringComparison.OrdinalIgnoreCase));
@@ -963,6 +969,11 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				catalogCache.Insert(0, new CachedCatalogSlot(normArchive, modTicks, fileSize, built));
 			}
 
+			AppLogger.Info(
+				AppLogCategory.Archive,
+				$"解析压缩包目录树成功: \"{normArchive}\" ({fileSize:N0} bytes) -> 目录节点数={built.Directories.Count}, 耗时 {catSw.Elapsed.TotalMilliseconds:F1} ms"
+			);
+
 			catalog = built;
 			failStatus = DirectoryLoadStatus.Success;
 			return true;
@@ -971,14 +982,18 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			errorMessage = "已取消读取压缩包";
 			return false;
 		} catch (UnauthorizedAccessException ex) {
-			Debug.WriteLine(ex);
+			AppLogger.Error(AppLogCategory.Archive, "ArchiveAccessDenied", ex, $"无权限读取压缩包: {normArchive}");
 			failStatus = DirectoryLoadStatus.AccessDenied;
 			errorMessage = $"无权限读取压缩包：{ex.Message}";
 			return false;
 		} catch (Exception ex) {
-			Debug.WriteLine(ex);
 			bool encryptedHint = ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase)
 				|| ex.Message.Contains("crypt", StringComparison.OrdinalIgnoreCase);
+			if (encryptedHint) {
+				AppLogger.Warn(AppLogCategory.Archive, $"压缩包受密码保护无法直接浏览: \"{normArchive}\"", ex);
+			} else {
+				AppLogger.Error(AppLogCategory.Archive, "ArchiveParseError", ex, $"解析压缩包失败: {normArchive}");
+			}
 			failStatus = encryptedHint ? DirectoryLoadStatus.AccessDenied : DirectoryLoadStatus.Error;
 			errorMessage = encryptedHint
 				? "此压缩包受密码保护，请右键选择“使用外部默认程序打开”"

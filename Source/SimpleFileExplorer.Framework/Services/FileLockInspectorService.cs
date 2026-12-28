@@ -1,4 +1,6 @@
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -195,6 +197,10 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 		}
 
 		if (byPid.Count == 0) {
+			AppLogger.Debug(
+				AppLogCategory.FileOps,
+				$"文件占用检测完成: 未检出占用进程 (目标数={targetPaths.Count}, 首项=\"{targetPaths[0]}\", 展开文件数={candidateFiles.Count})"
+			);
 			return [];
 		}
 
@@ -211,6 +217,15 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 			int nameCmp = string.Compare(a.ProcessName, b.ProcessName, StringComparison.OrdinalIgnoreCase);
 			return nameCmp != 0 ? nameCmp : a.ProcessId.CompareTo(b.ProcessId);
 		});
+
+		List<string> holderSummaries = new(results.Count);
+		foreach (LockingProcessInfo holder in results) {
+			holderSummaries.Add($"{holder.ProcessName}(PID={holder.ProcessId}, Self={holder.IsCurrentProcess}, Exe=\"{holder.ExecutablePath ?? "-"}\")");
+		}
+		AppLogger.Warn(
+			AppLogCategory.FileOps,
+			$"文件占用检测命中 {results.Count} 个进程 (首目标=\"{targetPaths[0]}\"): [{string.Join("; ", holderSummaries)}]"
+		);
 
 		return results;
 	}

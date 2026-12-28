@@ -2762,6 +2762,252 @@
 				</StackPanel>
 			</ScrollViewer>
 
+			<!-- 页面 12：常规 -> 日志与诊断 (分级分类结构化日志、实时内存预览与一键导出诊断压缩包) -->
+			<Grid Visibility="{Binding PageLoggingVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+				</Grid.RowDefinitions>
+
+				<!-- 1. 标题与右侧高频目录/诊断包操作同行排布 -->
+				<StackPanel Grid.Row="0">
+					<DockPanel Margin="0,0,0,10" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+							<Button
+								Margin="0,0,6,0"
+								Command="{Binding OpenLogDirectoryCommand}"
+								Style="{StaticResource DesktopToolButtonStyle}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,6,0"
+										VerticalAlignment="Center"
+										FontSize="14"
+										Icon="FolderOpen_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="打开日志目录"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button
+								Command="{Binding ExportDiagnosticsZipCommand}"
+								IsEnabled="{Binding CanExportDiagnosticsZip}"
+								Style="{StaticResource DesktopToolButtonStyle}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,6,0"
+										VerticalAlignment="Center"
+										FontSize="14"
+										Icon="Archive_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding ExportDiagnosticsButtonText}"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="20"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="DocumentText_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="20"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="日志与诊断"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</DockPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+				</StackPanel>
+
+				<!-- 2. 输出详细度、保留窗口与历史清理 -->
+				<StackPanel Grid.Row="1">
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="输出详细度与滚动策略"/>
+					<WrapPanel Orientation="Horizontal">
+						<StackPanel Margin="0,2,16,2" Orientation="Horizontal">
+							<TextBlock
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="记录级别:"
+								TextWrapping="NoWrap"/>
+							<ComboBox
+								Width="206"
+								DisplayMemberPath="Label"
+								ItemsSource="{Binding LogVerbosityChoices}"
+								SelectedValue="{Binding SelectedLogVerbosity}"
+								SelectedValuePath="Value"
+								Style="{StaticResource DesktopComboBoxStyle}"/>
+						</StackPanel>
+
+						<StackPanel Margin="0,2,16,2" Orientation="Horizontal">
+							<TextBlock
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="保留天数:"
+								TextWrapping="NoWrap"/>
+							<ComboBox
+								Width="96"
+								DisplayMemberPath="Label"
+								ItemsSource="{Binding LogRetentionChoices}"
+								SelectedValue="{Binding SelectedLogRetentionDays}"
+								SelectedValuePath="Value"
+								Style="{StaticResource DesktopComboBoxStyle}"/>
+						</StackPanel>
+
+						<StackPanel Margin="0,2,0,2" Orientation="Horizontal">
+							<TextBlock
+								Margin="0,0,10,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="{Binding LogDiskStatsText}"
+								TextWrapping="NoWrap"/>
+							<Button
+								VerticalAlignment="Center"
+								Command="{Binding ClearAllLogsCommand}"
+								Content="清空日志..."
+								IsEnabled="{Binding HasAnyLogsToClear}"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+						</StackPanel>
+					</WrapPanel>
+				</StackPanel>
+
+				<!-- 3. 八大子系统独立分类勾选 -->
+				<StackPanel Grid.Row="2" IsEnabled="{Binding IsLogOutputEnabled}">
+					<DockPanel Margin="0,14,0,6" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+							<Button
+								Command="{Binding SelectAllLogCategoriesCommand}"
+								Content="全选"
+								Style="{StaticResource QuietRuleToolbarButtonStyle}"/>
+							<Button
+								Margin="2,0,0,0"
+								Command="{Binding SelectCoreLogCategoriesCommand}"
+								Content="仅核心模块"
+								Style="{StaticResource QuietRuleToolbarButtonStyle}"/>
+						</StackPanel>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="记录模块分类"
+							TextWrapping="NoWrap"/>
+					</DockPanel>
+
+					<ItemsControl ItemsSource="{Binding LogCategoryItems}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<UniformGrid Columns="2"/>
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate>
+								<CheckBox
+									Margin="0,3,12,3"
+									Content="{Binding Label}"
+									IsChecked="{Binding IsEnabled}"
+									Style="{StaticResource DesktopCheckBoxStyle}"/>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+
+				<!-- 4. 最近运行日志实时预览框 -->
+				<Grid Grid.Row="3" Margin="0,12,0,0">
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="*"/>
+					</Grid.RowDefinitions>
+
+					<DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+							<Button
+								Command="{Binding RefreshLogPreviewCommand}"
+								Style="{StaticResource QuietRuleToolbarButtonStyle}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="ArrowClockwise_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="刷新"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button
+								Margin="2,0,0,0"
+								Command="{Binding CopyLogPreviewCommand}"
+								IsEnabled="{Binding HasRecentLogEntries}"
+								Style="{StaticResource QuietRuleToolbarButtonStyle}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="Copy_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding CopyLogButtonText}"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding RecentLogHeaderText}"
+							TextWrapping="NoWrap"/>
+					</DockPanel>
+
+					<Border
+						Grid.Row="1"
+						MinHeight="110"
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4">
+						<TextBox
+							Padding="8,6"
+							Background="Transparent"
+							BorderThickness="0"
+							FontFamily="Consolas"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							HorizontalScrollBarVisibility="Auto"
+							IsReadOnly="True"
+							IsReadOnlyCaretVisible="True"
+							ScrollViewer.PanningMode="Both"
+							Stylus.IsFlicksEnabled="False"
+							Text="{Binding RecentLogPreviewText, Mode=OneWay}"
+							TextWrapping="NoWrap"
+							VerticalScrollBarVisibility="Auto"/>
+					</Border>
+				</Grid>
+			</Grid>
+
 		</Grid>
 	</Grid>
 

@@ -1,6 +1,7 @@
 ﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Interfaces;
-using RW.Base.WPF.Extensions;
+using SimpleFileExplorer.Framework.Logging;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -43,8 +44,8 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 			string json = File.ReadAllText(FilePath);
 			T? loaded = JsonSerializer.Deserialize<T>(json, DefaultJsonOptions);
 			Model = loaded ?? GetDefaultModel();
+			AppLogger.Trace(AppLogCategory.Lifecycle, $"加载配置文件成功: \"{Path.GetFileName(FilePath)}\" ({json.Length} chars)");
 		} catch (Exception ex) {
-			Debug.WriteLine(ex);
 			LoadSettingsException(ex);
 		}
 	}
@@ -63,8 +64,8 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 			}
 			string json = JsonSerializer.Serialize(Model, DefaultJsonOptions);
 			File.WriteAllText(FilePath, json);
+			AppLogger.Trace(AppLogCategory.Lifecycle, $"保存配置文件成功: \"{Path.GetFileName(FilePath)}\" ({json.Length} chars)");
 		} catch (Exception ex) {
-			Debug.WriteLine(ex);
 			SaveSettingsException(ex);
 		}
 	}
@@ -75,10 +76,10 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 	}
 
 	protected virtual void LoadSettingsException(Exception exception) {
-		DebugLog.LogHandledException(exception, "LoadSettings");
+		AppLogger.Error(AppLogCategory.Lifecycle, "LoadSettings", exception, $"读取配置文件失败: {FilePath}");
 	}
 
 	protected virtual void SaveSettingsException(Exception exception) {
-		DebugLog.LogHandledException(exception, "SaveSettings");
+		AppLogger.Error(AppLogCategory.Lifecycle, "SaveSettings", exception, $"保存配置文件失败: {FilePath}");
 	}
 }

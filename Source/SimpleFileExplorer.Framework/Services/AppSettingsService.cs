@@ -2,6 +2,7 @@
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Interfaces;
+using SimpleFileExplorer.Framework.Logging;
 using System;
 using System.Collections.Generic;
 
@@ -77,9 +78,22 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		m.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(m.ThisPcSystemFolders);
 		m.CustomThumbnailCacheDirectory ??= string.Empty;
 		m.CustomShortcuts ??= [];
+
+		if (!m.LogSettingsInitialized) {
+			m.LogVerbosity = AppLogVerbosity.Debug;
+			m.EnabledLogCategories = AppLogCategory.All;
+			if (m.LogRetentionDays <= 0) {
+				m.LogRetentionDays = 30;
+			}
+			m.LogSettingsInitialized = true;
+		}
+		m.LogRetentionDays = Math.Clamp(m.LogRetentionDays <= 0 ? 30 : m.LogRetentionDays, 1, 365);
+		AppLogService.Instance.ApplyConfiguration(m.LogVerbosity, m.EnabledLogCategories, m.LogRetentionDays);
 	}
 
 	public void SaveAndNotify() {
+		AppSettingsModel m = Model;
+		AppLogService.Instance.ApplyConfiguration(m.LogVerbosity, m.EnabledLogCategories, m.LogRetentionDays);
 		SaveSettings();
 		SettingsChanged?.Invoke();
 	}
@@ -205,6 +219,16 @@ public class AppSettingsModel {
 	/// <summary>仅存储与默认不同的覆盖项；<c>""</c> 表示显式清空默认键位。</summary>
 	public Dictionary<string, ShortcutBindingModel> CustomShortcuts { get; set; } = [];
 
+	// ==================== 分级分类结构化运行日志与诊断配置 ====================
+
+	public bool LogSettingsInitialized { get; set; } = false;
+
+	public AppLogVerbosity LogVerbosity { get; set; } = AppLogVerbosity.Debug;
+
+	public AppLogCategory EnabledLogCategories { get; set; } = AppLogCategory.All;
+
+	public int LogRetentionDays { get; set; } = 30;
+
 	// ==================== 配置中心窗口记忆状态 ====================
 
 	public string LastSettingsCategoryKey { get; set; } = "ColorFilters";
@@ -218,6 +242,10 @@ public class AppSettingsModel {
 			ColorFilterRulesInitialized = true,
 			ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules(),
 			ThisPcSystemFolders = SystemTreeEntryConfigModel.CreateDefaultEntries(),
+			LogSettingsInitialized = true,
+			LogVerbosity = AppLogVerbosity.Debug,
+			EnabledLogCategories = AppLogCategory.All,
+			LogRetentionDays = 30,
 		};
 	}
 }

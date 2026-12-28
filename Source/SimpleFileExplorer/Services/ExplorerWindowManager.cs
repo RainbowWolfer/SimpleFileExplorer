@@ -1,6 +1,8 @@
 using RW.Base.WPF;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Services;
 using SimpleFileExplorer.ViewModels;
 using SimpleFileExplorer.Views;
@@ -97,6 +99,11 @@ public sealed class ExplorerWindowManager {
 			return null;
 		}
 
+		AppLogger.Debug(
+			AppLogCategory.FileOps,
+			$"跨窗口释放本进程占用句柄: 目标数={normalizedTargets.Count}, 命中窗口数={resumeCallbacks.Count}/{openWindows.Count}, 挂起目录监听={suspendWatchers}"
+		);
+
 		return () => {
 			void InvokeAll() {
 				for (int i = 0; i < resumeCallbacks.Count; i++) {
@@ -119,6 +126,7 @@ public sealed class ExplorerWindowManager {
 		string? initialPath = ExtractFirstValidArgument(startupArgs);
 		MainWindowViewModel vm = MainWindowViewModel.CreateForInitialSession(initialPath);
 		MainWindow window = RegisterWindow(new MainWindow(vm, restoreWindowPlacement: true));
+		AppLogger.Info(AppLogCategory.Lifecycle, $"已创建主窗口 #1: 初始参数=\"{initialPath ?? "(会话恢复)"}\", 标签数={vm.Tabs.Count}");
 		return window;
 	}
 
@@ -128,6 +136,7 @@ public sealed class ExplorerWindowManager {
 		OffsetSecondaryWindow(window);
 		window.Show();
 		_ = window.Activate();
+		AppLogger.Info(AppLogCategory.Lifecycle, $"已新建独立主窗口 #{openWindows.Count}: 路径=\"{initialPath ?? "此电脑"}\"");
 		return window;
 	}
 
@@ -138,6 +147,7 @@ public sealed class ExplorerWindowManager {
 		OffsetSecondaryWindow(window);
 		window.Show();
 		_ = window.Activate();
+		AppLogger.Info(AppLogCategory.Lifecycle, $"已通过拖出标签创建新窗口 #{openWindows.Count}: 位置=\"{transferredTab.CurrentLocation.AddressText}\"");
 		return window;
 	}
 
@@ -234,6 +244,7 @@ public sealed class ExplorerWindowManager {
 		}
 
 		WindowsChanged?.Invoke();
+		AppLogger.Info(AppLogCategory.Lifecycle, $"主窗口已关闭，剩余打开窗口数={openWindows.Count}");
 
 		if (openWindows.Count == 0 && Application.Current is ApplicationBase appBase && !appBase.AppManager.IsShuttingDown) {
 			appBase.TotalShutdown();
