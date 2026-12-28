@@ -665,10 +665,11 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		IReadOnlyList<string>? selectedInnerPaths,
 		string destinationDirectory,
 		string? baseInnerFolderToStrip = null,
-		CancellationToken cancellationToken = default
+		CancellationToken cancellationToken = default,
+		ArchiveExtractOptions? options = null
 	) {
 		return Task.Run(
-			() => ExtractItemsToDirectoryCore(archiveLocalPath, selectedInnerPaths, destinationDirectory, baseInnerFolderToStrip, cancellationToken),
+			() => ExtractItemsToDirectoryCore(archiveLocalPath, selectedInnerPaths, destinationDirectory, baseInnerFolderToStrip, cancellationToken, options),
 			cancellationToken
 		);
 	}
@@ -780,7 +781,8 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		IReadOnlyList<string>? selectedInnerPaths,
 		string destinationDirectory,
 		string? baseInnerFolderToStrip,
-		CancellationToken cancellationToken
+		CancellationToken cancellationToken,
+		ArchiveExtractOptions? options = null
 	) {
 		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
 		string normDest = ExplorerLocation.NormalizeLocalPath(destinationDirectory);
@@ -815,6 +817,36 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 
 		HashSet<string> topLevelCreated = new(StringComparer.OrdinalIgnoreCase);
 		int extractedFileCount = 0;
+		int skippedFileCount = 0;
+		int renamedFileCount = 0;
+		int completedFileCount = 0;
+		int totalFileCount = Math.Max(0, options?.ExpectedTotalFileCount ?? 0);
+		long extractedBytes = 0L;
+		long totalBytes = Math.Max(0L, options?.ExpectedTotalBytes ?? 0L);
+
+		ArchiveExtractConflictPolicy activePolicy = options?.ConflictPolicy ?? ArchiveExtractConflictPolicy.OverwriteAll;
+		IProgress<ArchiveExtractProgress>? progress = options?.Progress;
+		long lastProgressTicks = 0L;
+		long minProgressIntervalTicks = Stopwatch.Frequency / 20; // ~50ms 节流
+		string currentEntryDisplay = string.Empty;
+
+		void ReportProgress(bool force) {
+			if (progress is null) {
+				return;
+			}
+			long now = Stopwatch.GetTimestamp();
+			if (!force && (now - lastProgressTicks) < minProgressIntervalTicks) {
+				return;
+			}
+			lastProgressTicks = now;
+			progress.Report(new ArchiveExtractProgress(
+				CompletedFileCount: completedFileCount,
+				TotalFileCount: Math.Max(totalFileCount, completedFileCount),
+				ExtractedBytes: extractedBytes,
+				TotalBytes: Math.Max(totalBytes, extractedBytes),
+				CurrentEntryRelativePath: currentEntryDisplay
+			));
+		}
 
 		bool MatchesSelection(string entryInner) {
 			if (extractAll) {
@@ -829,8 +861,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			return false;
 		}
 
-		bool TryMapSafeDestination(string entryInner, out string fullDestPath) {
+		bool TryMapSafeDestination(string entryInner, out string fullDestPath, out string relativeDisplay) {
 			fullDestPath = string.Empty;
+			relativeDisplay = string.Empty;
 			string relativeInner = entryInner;
 			if (stripWithSlash.Length > 0 && relativeInner.StartsWith(stripWithSlash, StringComparison.OrdinalIgnoreCase)) {
 				relativeInner = relativeInner[stripWithSlash.Length..];
@@ -847,10 +880,110 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			}
 
 			fullDestPath = candidate;
+			relativeDisplay = winRel;
 			int firstSep = relativeInner.IndexOf('/');
 			string topLeaf = firstSep > 0 ? relativeInner[..firstSep] : relativeInner;
 			_ = topLevelCreated.Add(Path.Combine(normDest, topLeaf));
 			return true;
+		}
+
+		bool TryResolveFileTarget(
+			string relativeDisplay,
+			ref string targetPath,
+			long incomingSize,
+			DateTime? incomingModified,
+			out bool shouldSkip
+		) {
+			shouldSkip = false;
+			string extCandidate = Win32FileSystemNative.ToExtendedLengthPath(targetPath);
+			if (!File.Exists(extCandidate)) {
+				return true;
+			}
+
+			ArchiveExtractConflictResolution chosen;
+			if (activePolicy == ArchiveExtractConflictPolicy.OverwriteAll) {
+				chosen = ArchiveExtractConflictResolution.Overwrite;
+			} else if (activePolicy == ArchiveExtractConflictPolicy.SkipAll) {
+				chosen = ArchiveExtractConflictResolution.Skip;
+			} else if (activePolicy == ArchiveExtractConflictPolicy.AutoRenameAll) {
+				chosen = ArchiveExtractConflictResolution.AutoRename;
+			} else if (options?.ConflictResolver is not null) {
+				FileInfo existingInfo = new(extCandidate);
+				ArchiveExtractConflictPrompt prompt = new(
+					RelativeInnerPath: relativeDisplay,
+					DestinationPath: targetPath,
+					ExistingSizeBytes: existingInfo.Exists ? existingInfo.Length : 0L,
+					ExistingModifiedLocal: existingInfo.Exists ? existingInfo.LastWriteTime : DateTime.MinValue,
+					IncomingSizeBytes: Math.Max(0L, incomingSize),
+					IncomingModifiedLocal: incomingModified
+				);
+				ArchiveExtractConflictDecision decision = options.ConflictResolver(prompt, cancellationToken).GetAwaiter().GetResult();
+				chosen = decision.Resolution;
+				if (decision.ApplyToAll) {
+					activePolicy = chosen switch {
+						ArchiveExtractConflictResolution.Overwrite => ArchiveExtractConflictPolicy.OverwriteAll,
+						ArchiveExtractConflictResolution.Skip => ArchiveExtractConflictPolicy.SkipAll,
+						ArchiveExtractConflictResolution.AutoRename => ArchiveExtractConflictPolicy.AutoRenameAll,
+						_ => activePolicy,
+					};
+				}
+			} else {
+				chosen = ArchiveExtractConflictResolution.Overwrite;
+			}
+
+			if (chosen == ArchiveExtractConflictResolution.Cancel) {
+				throw new OperationCanceledException(cancellationToken);
+			}
+			if (chosen == ArchiveExtractConflictResolution.Skip) {
+				shouldSkip = true;
+				skippedFileCount++;
+				completedFileCount++;
+				extractedBytes += Math.Max(0L, incomingSize);
+				ReportProgress(force: false);
+				return true;
+			}
+			if (chosen == ArchiveExtractConflictResolution.AutoRename) {
+				string renamed = GenerateUniqueDestinationPath(targetPath);
+				targetPath = renamed;
+				renamedFileCount++;
+				string? relRenamed = Path.GetRelativePath(normDest, renamed);
+				if (!string.IsNullOrEmpty(relRenamed)) {
+					int sep = relRenamed.IndexOf('\\');
+					string topLeaf = sep > 0 ? relRenamed[..sep] : relRenamed;
+					_ = topLevelCreated.Add(Path.Combine(normDest, topLeaf));
+				}
+			}
+			return true;
+		}
+
+		void ExtractSingleFileEntry(
+			Stream? srcStream,
+			string relativeDisplay,
+			string initialTargetPath,
+			long incomingSize,
+			DateTime? modifiedLocalTime
+		) {
+			currentEntryDisplay = relativeDisplay;
+			string finalTarget = initialTargetPath;
+			_ = TryResolveFileTarget(relativeDisplay, ref finalTarget, incomingSize, modifiedLocalTime, out bool shouldSkip);
+			if (shouldSkip) {
+				return;
+			}
+
+			ReportProgress(force: false);
+			WriteStreamToFile(
+				srcStream,
+				finalTarget,
+				modifiedLocalTime,
+				cancellationToken,
+				deltaBytes => {
+					extractedBytes += deltaBytes;
+					ReportProgress(force: false);
+				}
+			);
+			extractedFileCount++;
+			completedFileCount++;
+			ReportProgress(force: false);
 		}
 
 		try {
@@ -859,6 +992,24 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 
 			if (engine == ArchiveEngineKind.NativeZip) {
 				using ZipArchive zip = new(fs, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: LegacyFallbackEncoding);
+				if (totalFileCount <= 0 && progress is not null) {
+					int countSum = 0;
+					long byteSum = 0L;
+					foreach (ZipArchiveEntry zeScan in zip.Entries) {
+						if (zeScan.FullName.EndsWith('/') || zeScan.FullName.EndsWith('\\')) {
+							continue;
+						}
+						string innerScan = ExplorerLocation.NormalizeArchiveInnerPath(zeScan.FullName);
+						if (innerScan.Length > 0 && MatchesSelection(innerScan)) {
+							countSum++;
+							byteSum += Math.Max(0L, zeScan.Length);
+						}
+					}
+					totalFileCount = countSum;
+					totalBytes = byteSum;
+				}
+
+				ReportProgress(force: true);
 				foreach (ZipArchiveEntry ze in zip.Entries) {
 					cancellationToken.ThrowIfCancellationRequested();
 					bool isDir = ze.FullName.EndsWith('/') || ze.FullName.EndsWith('\\');
@@ -866,7 +1017,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 					if (inner.Length == 0 || !MatchesSelection(inner)) {
 						continue;
 					}
-					if (!TryMapSafeDestination(inner, out string targetPath)) {
+					if (!TryMapSafeDestination(inner, out string targetPath, out string relDisplay)) {
 						continue;
 					}
 
@@ -874,13 +1025,13 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
 					} else {
 						using Stream srcStream = ze.Open();
-						WriteStreamToFile(srcStream, targetPath, ze.LastWriteTime.LocalDateTime, cancellationToken);
-						extractedFileCount++;
+						ExtractSingleFileEntry(srcStream, relDisplay, targetPath, ze.Length, ze.LastWriteTime.LocalDateTime);
 					}
 				}
 			} else if (engine == ArchiveEngineKind.NativeTar) {
 				using Stream tarInput = OpenTarDecompressionStream(fs, normArchive);
 				using TarReader tr = new(tarInput, leaveOpen: false);
+				ReportProgress(force: true);
 				TarEntry? te;
 				while ((te = tr.GetNextEntry(copyData: false)) is not null) {
 					cancellationToken.ThrowIfCancellationRequested();
@@ -889,20 +1040,20 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 					if (inner.Length == 0 || !MatchesSelection(inner)) {
 						continue;
 					}
-					if (!TryMapSafeDestination(inner, out string targetPath)) {
+					if (!TryMapSafeDestination(inner, out string targetPath, out string relDisplay)) {
 						continue;
 					}
 
 					if (isDir) {
 						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
 					} else if (te.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile) {
-						WriteStreamToFile(te.DataStream, targetPath, te.ModificationTime.LocalDateTime, cancellationToken);
-						extractedFileCount++;
+						ExtractSingleFileEntry(te.DataStream, relDisplay, targetPath, te.Length, te.ModificationTime.LocalDateTime);
 					}
 				}
 			} else if (engine == ArchiveEngineKind.SharpCompressArchive) {
 				using IArchive archive = ArchiveFactory.OpenArchive(fs, CreateSharpCompressReaderOptions());
 				using IReader reader = archive.ExtractAllEntries();
+				ReportProgress(force: true);
 				while (reader.MoveToNextEntry()) {
 					cancellationToken.ThrowIfCancellationRequested();
 					IEntry entry = reader.Entry;
@@ -913,7 +1064,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 					if (entry.IsEncrypted) {
 						return ArchiveExtractResult.Fail("此压缩包受密码保护，请右键选择使用外部解压工具打开");
 					}
-					if (!TryMapSafeDestination(inner, out string targetPath)) {
+					if (!TryMapSafeDestination(inner, out string targetPath, out string relDisplay)) {
 						continue;
 					}
 
@@ -921,12 +1072,12 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
 					} else {
 						using EntryStream es = reader.OpenEntryStream();
-						WriteStreamToFile(es, targetPath, entry.LastModifiedTime, cancellationToken);
-						extractedFileCount++;
+						ExtractSingleFileEntry(es, relDisplay, targetPath, entry.Size, entry.LastModifiedTime);
 					}
 				}
 			} else {
 				using IReader reader = ReaderFactory.OpenReader(fs, CreateSharpCompressReaderOptions());
+				ReportProgress(force: true);
 				while (reader.MoveToNextEntry()) {
 					cancellationToken.ThrowIfCancellationRequested();
 					IEntry entry = reader.Entry;
@@ -937,7 +1088,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 					if (entry.IsEncrypted) {
 						return ArchiveExtractResult.Fail("此压缩包受密码保护，请右键选择使用外部解压工具打开");
 					}
-					if (!TryMapSafeDestination(inner, out string targetPath)) {
+					if (!TryMapSafeDestination(inner, out string targetPath, out string relDisplay)) {
 						continue;
 					}
 
@@ -945,32 +1096,59 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 						_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(targetPath));
 					} else {
 						using EntryStream es = reader.OpenEntryStream();
-						WriteStreamToFile(es, targetPath, entry.LastModifiedTime, cancellationToken);
-						extractedFileCount++;
+						ExtractSingleFileEntry(es, relDisplay, targetPath, entry.Size, entry.LastModifiedTime);
 					}
 				}
 			}
 
+			ReportProgress(force: true);
 			return new ArchiveExtractResult(
 				IsSuccess: true,
 				ExtractedFileCount: extractedFileCount,
 				DestinationDirectory: normDest,
 				CreatedTopLevelPaths: [.. topLevelCreated],
-				ErrorMessage: null
+				ErrorMessage: null,
+				IsCancelled: false,
+				SkippedFileCount: skippedFileCount,
+				RenamedFileCount: renamedFileCount
 			);
 		} catch (OperationCanceledException) {
-			return ArchiveExtractResult.Fail("已取消解压操作");
+			return new ArchiveExtractResult(
+				IsSuccess: false,
+				ExtractedFileCount: extractedFileCount,
+				DestinationDirectory: normDest,
+				CreatedTopLevelPaths: [.. topLevelCreated],
+				ErrorMessage: "已取消解压操作",
+				IsCancelled: true,
+				SkippedFileCount: skippedFileCount,
+				RenamedFileCount: renamedFileCount
+			);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return ArchiveExtractResult.Fail($"解压失败：{ex.Message}");
 		}
 	}
 
+	internal static string GenerateUniqueDestinationPath(string targetLocalPath) {
+		string dir = Path.GetDirectoryName(targetLocalPath) ?? string.Empty;
+		string stem = Path.GetFileNameWithoutExtension(targetLocalPath);
+		string ext = Path.GetExtension(targetLocalPath);
+		for (int index = 2; index < 100_000; index++) {
+			string candidate = Path.Combine(dir, $"{stem} ({index}){ext}");
+			if (!File.Exists(Win32FileSystemNative.ToExtendedLengthPath(candidate))
+				&& !Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(candidate))) {
+				return candidate;
+			}
+		}
+		return Path.Combine(dir, $"{stem}_{Guid.NewGuid().ToString("N")[..6]}{ext}");
+	}
+
 	private static void WriteStreamToFile(
 		Stream? source,
 		string targetLocalPath,
 		DateTime? modifiedLocalTime,
-		CancellationToken cancellationToken
+		CancellationToken cancellationToken,
+		Action<int>? onChunkWritten = null
 	) {
 		string extTarget = Win32FileSystemNative.ToExtendedLengthPath(targetLocalPath);
 		string? parentDir = Path.GetDirectoryName(extTarget);
@@ -978,13 +1156,28 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			_ = Directory.CreateDirectory(parentDir);
 		}
 
-		using (FileStream outFs = new(extTarget, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 65536)) {
-			if (source is not null) {
-				byte[] buf = new byte[65536];
-				int read;
-				while ((read = source.Read(buf, 0, buf.Length)) > 0) {
-					cancellationToken.ThrowIfCancellationRequested();
-					outFs.Write(buf, 0, read);
+		bool completed = false;
+		try {
+			using (FileStream outFs = new(extTarget, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 65536)) {
+				if (source is not null) {
+					byte[] buf = new byte[65536];
+					int read;
+					while ((read = source.Read(buf, 0, buf.Length)) > 0) {
+						cancellationToken.ThrowIfCancellationRequested();
+						outFs.Write(buf, 0, read);
+						onChunkWritten?.Invoke(read);
+					}
+				}
+			}
+			completed = true;
+		} finally {
+			if (!completed) {
+				try {
+					if (File.Exists(extTarget)) {
+						File.Delete(extTarget);
+					}
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
 				}
 			}
 		}
@@ -1416,12 +1609,59 @@ public sealed record ArchiveExtractPreviewInfo(
 	bool HasSingleMatchingRootFolder
 );
 
+public enum ArchiveExtractConflictPolicy : byte {
+	Ask = 0,
+	OverwriteAll = 1,
+	SkipAll = 2,
+	AutoRenameAll = 3,
+}
+
+public enum ArchiveExtractConflictResolution : byte {
+	Overwrite = 0,
+	Skip = 1,
+	AutoRename = 2,
+	Cancel = 3,
+}
+
+public sealed record ArchiveExtractConflictPrompt(
+	string RelativeInnerPath,
+	string DestinationPath,
+	long ExistingSizeBytes,
+	DateTime ExistingModifiedLocal,
+	long IncomingSizeBytes,
+	DateTime? IncomingModifiedLocal
+);
+
+public sealed record ArchiveExtractConflictDecision(
+	ArchiveExtractConflictResolution Resolution,
+	bool ApplyToAll
+);
+
+public sealed record ArchiveExtractProgress(
+	int CompletedFileCount,
+	int TotalFileCount,
+	long ExtractedBytes,
+	long TotalBytes,
+	string CurrentEntryRelativePath
+);
+
+public sealed record ArchiveExtractOptions(
+	ArchiveExtractConflictPolicy ConflictPolicy = ArchiveExtractConflictPolicy.OverwriteAll,
+	int ExpectedTotalFileCount = 0,
+	long ExpectedTotalBytes = 0,
+	IProgress<ArchiveExtractProgress>? Progress = null,
+	Func<ArchiveExtractConflictPrompt, CancellationToken, Task<ArchiveExtractConflictDecision>>? ConflictResolver = null
+);
+
 public sealed record ArchiveExtractResult(
 	bool IsSuccess,
 	int ExtractedFileCount,
 	string DestinationDirectory,
 	IReadOnlyList<string> CreatedTopLevelPaths,
-	string? ErrorMessage
+	string? ErrorMessage,
+	bool IsCancelled = false,
+	int SkippedFileCount = 0,
+	int RenamedFileCount = 0
 ) {
 	public static ArchiveExtractResult Fail(string message) => new(
 		IsSuccess: false,

@@ -3560,6 +3560,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		bool intoNamedSubfolder = !preview.HasSingleMatchingRootFolder;
+		ArchiveExtractResult? dialogExtractResult = null;
+		string finalDestDir = string.Empty;
 		try {
 			ArchiveExtractConfirmDialogParameter param = new(preview, hostDir);
 			_ = ArchiveExtractConfirmDialog.ShowDialog(this, param);
@@ -3567,11 +3569,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				return;
 			}
 			intoNamedSubfolder = param.ExtractIntoNamedSubfolder;
+			finalDestDir = param.FinalDestinationDirectory;
+			dialogExtractResult = param.ExtractResult;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			if (QueryOwnerHwnd is not null) {
 				return;
 			}
+		}
+
+		if (dialogExtractResult is not null) {
+			string effectiveDest = !string.IsNullOrEmpty(finalDestDir) ? finalDestDir : dialogExtractResult.DestinationDirectory;
+			await CompleteArchiveExtractFeedbackAsync(dialogExtractResult, hostDir, effectiveDest, intoNamedSubfolder);
+			return;
 		}
 
 		await ExtractArchiveToSiblingAsync(normArchive, intoNamedSubfolder);
@@ -3602,6 +3612,40 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		string targetDir = dlg.FolderName;
+		ArchiveExtractPreviewInfo? preview = await Task.Run(() => {
+			_ = ArchiveFileSystemProvider.Instance.TryGetOrBuildExtractPreview(normArchive, maxPreviewRows: 8, out ArchiveExtractPreviewInfo? built);
+			return built;
+		});
+
+		if (preview is not null) {
+			try {
+				ArchiveExtractConfirmDialogParameter param = new(
+					Preview: preview,
+					HostDirectory: targetDir,
+					AllowSubfolderToggle: true,
+					InitialSubfolderOverride: false,
+					SelectedInnerPaths: null,
+					BaseInnerFolderToStrip: string.Empty
+				);
+				_ = ArchiveExtractConfirmDialog.ShowDialog(this, param);
+				if (!param.Confirmed) {
+					return;
+				}
+				if (param.ExtractResult is not null) {
+					string effectiveDest = !string.IsNullOrEmpty(param.FinalDestinationDirectory)
+						? param.FinalDestinationDirectory
+						: param.ExtractResult.DestinationDirectory;
+					await CompleteArchiveExtractFeedbackAsync(param.ExtractResult, targetDir, effectiveDest, param.ExtractIntoNamedSubfolder);
+					return;
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+				if (QueryOwnerHwnd is not null) {
+					return;
+				}
+			}
+		}
+
 		StatusMetricsText = $"正在从压缩包解压全部内容到 {targetDir} ...";
 		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 			normArchive,
@@ -3609,6 +3653,31 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			destinationDirectory: targetDir,
 			baseInnerFolderToStrip: string.Empty
 		);
+
+		await CompleteArchiveExtractFeedbackAsync(res, targetDir, targetDir, intoNamedSubfolder: false);
+	}
+
+	private async Task CompleteArchiveExtractFeedbackAsync(
+		ArchiveExtractResult res,
+		string baseDir,
+		string targetDir,
+		bool intoNamedSubfolder
+	) {
+		if (res.IsCancelled) {
+			string cancelSummary = res.ExtractedFileCount > 0
+				? $"已取消解压（已完成 {res.ExtractedFileCount:N0} 个文件）"
+				: "已取消解压";
+			if (res.CreatedTopLevelPaths.Count > 0) {
+				await RefreshAffectedDirectoriesAsync(
+					[baseDir, targetDir],
+					preferredSelectionPaths: intoNamedSubfolder ? [targetDir] : res.CreatedTopLevelPaths,
+					statusMetricsOverride: cancelSummary
+				);
+			} else {
+				StatusMetricsText = cancelSummary;
+			}
+			return;
+		}
 
 		if (!res.IsSuccess) {
 			StatusMetricsText = res.ErrorMessage ?? "解压失败";
@@ -3618,10 +3687,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		List<string> extras = [];
+		if (res.SkippedFileCount > 0) {
+			extras.Add($"跳过 {res.SkippedFileCount:N0}");
+		}
+		if (res.RenamedFileCount > 0) {
+			extras.Add($"重命名 {res.RenamedFileCount:N0}");
+		}
+		string extraText = extras.Count > 0 ? $"（{string.Join("，", extras)}）" : string.Empty;
+		string refreshDir = intoNamedSubfolder ? baseDir : targetDir;
+		IReadOnlyList<string> toSelect = intoNamedSubfolder ? [targetDir] : res.CreatedTopLevelPaths;
 		await RefreshAffectedDirectoriesAsync(
-			[targetDir],
-			preferredSelectionPaths: res.CreatedTopLevelPaths,
-			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+			[refreshDir, targetDir],
+			preferredSelectionPaths: toSelect,
+			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件{extraText}至: {targetDir}"
 		);
 	}
 

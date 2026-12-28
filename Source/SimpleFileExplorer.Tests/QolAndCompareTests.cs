@@ -6,7 +6,9 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Xunit;
@@ -206,6 +208,111 @@ public sealed class QolAndCompareTests {
 			out string actionId
 		));
 		Assert.Equal(ShortcutActionIds.TabQuickSwitch, actionId);
+	}
+
+	[Fact]
+	public async Task ArchiveExtract_ProgressConflictPoliciesAndCancellationWorkCleanly() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_Extract_Flow_" + Guid.NewGuid().ToString("N"));
+		string zipPath = Path.Combine(sandbox, "pack.zip");
+		string destDir = Path.Combine(sandbox, "out");
+		_ = Directory.CreateDirectory(destDir);
+		try {
+			using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
+				WriteZipEntry(zip, "a.txt", "NEW_A_CONTENT");
+				WriteZipEntry(zip, "b.txt", "NEW_B_CONTENT");
+				WriteZipEntry(zip, "c.txt", "NEW_C_CONTENT");
+			}
+
+			// 预置重名文件 a.txt 与 b.txt
+			File.WriteAllText(Path.Combine(destDir, "a.txt"), "OLD_A");
+			File.WriteAllText(Path.Combine(destDir, "b.txt"), "OLD_B");
+
+			// 1. 交互式冲突抉择：a.txt 跳过，b.txt 自动重命名，c.txt 正常解压
+			List<string> promptedPaths = [];
+			List<ArchiveExtractProgress> progressReports = [];
+			ArchiveExtractOptions interactiveOptions = new(
+				ConflictPolicy: ArchiveExtractConflictPolicy.Ask,
+				Progress: new SynchronousProgress<ArchiveExtractProgress>(progressReports.Add),
+				ConflictResolver: (prompt, _) => {
+					promptedPaths.Add(prompt.RelativeInnerPath);
+					ArchiveExtractConflictResolution res = prompt.RelativeInnerPath.Equals("a.txt", StringComparison.OrdinalIgnoreCase)
+						? ArchiveExtractConflictResolution.Skip
+						: ArchiveExtractConflictResolution.AutoRename;
+					return Task.FromResult(new ArchiveExtractConflictDecision(res, ApplyToAll: false));
+				}
+			);
+
+			ArchiveExtractResult r1 = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+				zipPath,
+				selectedInnerPaths: null,
+				destinationDirectory: destDir,
+				baseInnerFolderToStrip: null,
+				cancellationToken: CancellationToken.None,
+				options: interactiveOptions
+			);
+
+			Assert.True(r1.IsSuccess);
+			Assert.False(r1.IsCancelled);
+			Assert.Equal(2, r1.ExtractedFileCount); // b (2).txt + c.txt
+			Assert.Equal(1, r1.SkippedFileCount);   // a.txt
+			Assert.Equal(1, r1.RenamedFileCount);   // b (2).txt
+			Assert.Equal(["a.txt", "b.txt"], promptedPaths);
+			Assert.Equal("OLD_A", File.ReadAllText(Path.Combine(destDir, "a.txt")));
+			Assert.Equal("OLD_B", File.ReadAllText(Path.Combine(destDir, "b.txt")));
+			Assert.Equal("NEW_B_CONTENT", File.ReadAllText(Path.Combine(destDir, "b (2).txt")));
+			Assert.Equal("NEW_C_CONTENT", File.ReadAllText(Path.Combine(destDir, "c.txt")));
+			Assert.NotEmpty(progressReports);
+			Assert.Equal(3, progressReports[^1].CompletedFileCount);
+
+			// 2. ApplyToAll=true 仅询问一次，后续重名自动跳过
+			int askCount = 0;
+			ArchiveExtractResult r2 = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+				zipPath,
+				selectedInnerPaths: null,
+				destinationDirectory: destDir,
+				baseInnerFolderToStrip: null,
+				cancellationToken: CancellationToken.None,
+				options: new ArchiveExtractOptions(
+					ConflictPolicy: ArchiveExtractConflictPolicy.Ask,
+					ConflictResolver: (_, _) => {
+						askCount++;
+						return Task.FromResult(new ArchiveExtractConflictDecision(ArchiveExtractConflictResolution.Skip, ApplyToAll: true));
+					}
+				)
+			);
+			Assert.True(r2.IsSuccess);
+			Assert.Equal(1, askCount);
+			Assert.Equal(3, r2.SkippedFileCount);
+			Assert.Equal(0, r2.ExtractedFileCount);
+
+			// 3. 在冲突提示中选 Cancel 立即安全中止
+			ArchiveExtractResult r3 = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+				zipPath,
+				selectedInnerPaths: null,
+				destinationDirectory: destDir,
+				baseInnerFolderToStrip: null,
+				cancellationToken: CancellationToken.None,
+				options: new ArchiveExtractOptions(
+					ConflictPolicy: ArchiveExtractConflictPolicy.Ask,
+					ConflictResolver: (_, _) => Task.FromResult(new ArchiveExtractConflictDecision(ArchiveExtractConflictResolution.Cancel, ApplyToAll: false))
+				)
+			);
+			Assert.False(r3.IsSuccess);
+			Assert.True(r3.IsCancelled);
+		} finally {
+			TryDeleteDirectory(sandbox);
+		}
+	}
+
+	private sealed class SynchronousProgress<T>(Action<T> handler) : IProgress<T> {
+		public void Report(T value) => handler(value);
+	}
+
+	private static void WriteZipEntry(ZipArchive zip, string entryName, string content) {
+		ZipArchiveEntry entry = zip.CreateEntry(entryName);
+		using Stream s = entry.Open();
+		byte[] bytes = Encoding.UTF8.GetBytes(content);
+		s.Write(bytes, 0, bytes.Length);
 	}
 
 	private static FileEntry CreateEntry(string fullPath, string name, FileEntryKind kind) {
