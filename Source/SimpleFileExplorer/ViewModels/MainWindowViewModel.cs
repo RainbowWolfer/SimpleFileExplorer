@@ -45,6 +45,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private readonly FileSelectionModel fallbackSelectionModel = new();
 	private readonly List<ClosedTabSnapshot> closedTabsStack = [];
 	private readonly ActiveDirectoryWatchController directoryWatcher;
+	private readonly IFolderSelectionMemoryService selectionMemory;
 	private readonly bool autoPersistSession;
 	private ExplorerTabViewModel? activeTab;
 	private Guid? previousActiveTabId;
@@ -2046,11 +2047,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public event Action<int>? ActiveTabIndexChanged;
 
-	public MainWindowViewModel() : this(initialTabs: [new ExplorerTabViewModel(ExplorerLocation.ThisPc)], activeIndex: 0, autoPersistSession: false) {
+	public MainWindowViewModel() : this(initialTabs: [new ExplorerTabViewModel(ExplorerLocation.ThisPc)], activeIndex: 0, autoPersistSession: false, selectionMemory: null) {
 	}
 
-	private MainWindowViewModel(IReadOnlyList<ExplorerTabViewModel> initialTabs, int activeIndex, bool autoPersistSession) {
+	public MainWindowViewModel(IFolderSelectionMemoryService? selectionMemory) : this(initialTabs: [new ExplorerTabViewModel(ExplorerLocation.ThisPc)], activeIndex: 0, autoPersistSession: false, selectionMemory: selectionMemory) {
+	}
+
+	private MainWindowViewModel(
+		IReadOnlyList<ExplorerTabViewModel> initialTabs,
+		int activeIndex,
+		bool autoPersistSession,
+		IFolderSelectionMemoryService? selectionMemory = null
+	) {
 		this.autoPersistSession = autoPersistSession;
+		this.selectionMemory = selectionMemory ?? (autoPersistSession ? FolderSelectionMemoryService.Instance : new FolderSelectionMemoryService(backingFilePath: null));
 		directoryWatcher = new ActiveDirectoryWatchController(OnDirectoryWatchBatchFromBackground);
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
@@ -2163,11 +2173,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerLocation loc = string.IsNullOrWhiteSpace(initialPath)
 			? ExplorerLocation.ThisPc
 			: ResolveInputToDirectoryLocation(initialPath, out _);
-		return new MainWindowViewModel([new ExplorerTabViewModel(loc)], activeIndex: 0, autoPersistSession: false);
+		return new MainWindowViewModel([new ExplorerTabViewModel(loc)], activeIndex: 0, autoPersistSession: false, selectionMemory: FolderSelectionMemoryService.Instance);
 	}
 
 	public static MainWindowViewModel CreateWithAdoptedTab(ExplorerTabViewModel adoptedTab) {
-		return new MainWindowViewModel([adoptedTab], activeIndex: 0, autoPersistSession: false);
+		return new MainWindowViewModel([adoptedTab], activeIndex: 0, autoPersistSession: false, selectionMemory: FolderSelectionMemoryService.Instance);
 	}
 
 	protected override void LoadedOnce() {
@@ -2328,6 +2338,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		CancelInlineRenameRequested?.Invoke();
 		CaptureOutgoingScrollOffsets();
+		RecordTabSelectionMemory(activeTab);
 		DetachActiveTabSubscriptions(activeTab);
 
 		foreach (ExplorerTabViewModel item in Tabs) {
@@ -2364,6 +2375,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (Tabs.Count == 1) {
 			if (tab.CurrentLocation.Kind != LocationKind.ThisPc || tab.History.CanGoBack) {
 				CaptureOutgoingScrollOffsets();
+				RecordTabSelectionMemory(tab);
 				PushClosedTabSnapshot(tab, 0);
 			}
 			tab.History.Clear();
@@ -2378,6 +2390,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (wasActive) {
 			CaptureOutgoingScrollOffsets();
 		}
+		RecordTabSelectionMemory(tab);
 		PushClosedTabSnapshot(tab, idx);
 		if (wasActive) {
 			DetachActiveTabSubscriptions(tab);
@@ -2732,6 +2745,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (target is null) {
 			return;
 		}
+		if (ReferenceEquals(target, activeTab)) {
+			CaptureOutgoingScrollOffsets();
+		}
+		RecordTabSelectionMemory(target);
 		_ = ExplorerWindowManager.Instance.CreateAndShowWindow(target.CurrentLocation.AddressText);
 	}
 
@@ -2782,7 +2799,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			GroupOptions: victim.GroupOptions,
 			ThumbnailCardSize: victim.ThumbnailCardSize,
 			ListFontSize: victim.ListFontSize,
-			CustomTitle: victim.CustomTitle
+			CustomTitle: victim.CustomTitle,
+			SelectedItemPaths: victim.SelectionModel.SelectedCount > 1 ? victim.CaptureSelectedItemPathsCapped() : null
 		));
 
 		RaisePropertyChanged(nameof(CanRestoreClosedTab));
@@ -2818,13 +2836,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		Tabs.Insert(insertIdx, restored);
 		ActivateTabCore(restored, triggerLoadIfNeeded: false, syncTree: false);
 		UpdateNavigationCommandStates();
+		bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
 		_ = NavigateTabAsync(
 			restored,
 			snap.Location,
 			recordHistory: false,
-			selectChildFullPath: snap.FocusedItemPath,
-			restoreVerticalOffset: snap.VerticalScrollOffset,
-			syncTree: true
+			selectChildFullPath: rememberSelection ? snap.FocusedItemPath : null,
+			restoreVerticalOffset: rememberSelection ? snap.VerticalScrollOffset : null,
+			syncTree: true,
+			multiSelectPaths: rememberSelection ? snap.SelectedItemPaths : null
 		);
 
 		SaveTabsAndColumnsToSession();
@@ -2838,6 +2858,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (Tabs.Count <= 1) {
+			CaptureOutgoingScrollOffsets();
+			RecordTabSelectionMemory(tab);
 			_ = ExplorerWindowManager.Instance.CreateAndShowWindow(tab.CurrentLocation.AddressText);
 			return;
 		}
@@ -2845,6 +2867,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (ReferenceEquals(tab, activeTab)) {
 			CaptureOutgoingScrollOffsets();
 		}
+		RecordTabSelectionMemory(tab);
 
 		int idx = Tabs.IndexOf(tab);
 		bool wasActive = ReferenceEquals(tab, activeTab);
@@ -2964,6 +2987,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (isCurrentlyActive) {
 			CancelInlineRenameRequested?.Invoke();
 			CaptureOutgoingScrollOffsets();
+		}
+
+		if (!isInPlaceRefresh && tab.HasLoadedOnce) {
+			RecordTabSelectionMemory(tab);
 		}
 
 		if (recordHistory && tab.HasLoadedOnce && tab.CurrentLocation != targetLocation) {
@@ -3091,17 +3118,59 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileEntry[] finalEntries = tab.Entries;
 		int targetSelectIndex = FindEntryIndexByFullPath(finalEntries, selectChildFullPath);
+		bool restoredFromFolderMemory = false;
+
 		if (multiSelectPaths is not null && multiSelectPaths.Count > 0) {
 			HashSet<string> targetSet = new(multiSelectPaths, StringComparer.OrdinalIgnoreCase);
 			string? primaryFocus = selectChildFullPath ?? multiSelectPaths[0];
 			tab.SelectionModel.RestoreByPaths(finalEntries, targetSet, primaryFocus);
-			targetSelectIndex = tab.SelectionModel.FocusedIndex;
+			if (!isInPlaceRefresh && tab.SelectionModel.SelectedCount == 0) {
+				if (targetSelectIndex >= 0) {
+					tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: targetSelectIndex);
+				} else {
+					int fallbackDefault = finalEntries.Length > 0 ? 0 : -1;
+					tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: fallbackDefault);
+					targetSelectIndex = fallbackDefault;
+					restoreVerticalOffset = null;
+				}
+			} else {
+				targetSelectIndex = tab.SelectionModel.FocusedIndex;
+			}
 		} else if (targetSelectIndex >= 0) {
 			tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: targetSelectIndex);
 		} else if (fallbackSelectIndex >= 0 && finalEntries.Length > 0) {
 			int clampedFallback = Math.Min(fallbackSelectIndex, finalEntries.Length - 1);
 			tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: clampedFallback);
 			targetSelectIndex = clampedFallback;
+		} else if (!isInPlaceRefresh
+			&& settings.RememberFolderSelection
+			&& finalEntries.Length > 0
+			&& selectionMemory.TryGet(targetLocation, out FolderSelectionSnapshot remembered)) {
+			if (remembered.SelectedPaths.Length > 0) {
+				HashSet<string> remSet = new(remembered.SelectedPaths, StringComparer.OrdinalIgnoreCase);
+				tab.SelectionModel.RestoreByPaths(finalEntries, remSet, remembered.FocusedPath);
+			}
+
+			if (tab.SelectionModel.SelectedCount > 0) {
+				targetSelectIndex = tab.SelectionModel.FocusedIndex;
+				restoredFromFolderMemory = true;
+				if (restoreVerticalOffset is null && remembered.VerticalOffset > 0.0) {
+					restoreVerticalOffset = remembered.VerticalOffset;
+				}
+			} else {
+				int remFocusIdx = FindEntryIndexByFullPath(finalEntries, remembered.FocusedPath);
+				if (remFocusIdx >= 0) {
+					tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: remFocusIdx);
+					targetSelectIndex = remFocusIdx;
+					restoredFromFolderMemory = true;
+					if (restoreVerticalOffset is null && remembered.VerticalOffset > 0.0) {
+						restoreVerticalOffset = remembered.VerticalOffset;
+					}
+				} else {
+					tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: 0);
+					targetSelectIndex = 0;
+				}
+			}
 		} else {
 			int defaultSelect = isInPlaceRefresh ? -1 : (finalEntries.Length > 0 ? 0 : -1);
 			tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: defaultSelect);
@@ -3126,6 +3195,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			SyncActiveTabStateToWorkspace(tab, syncTree);
 			if (targetSelectIndex >= 0
 				&& (restoreVerticalOffset is null
+					|| restoredFromFolderMemory
 					|| !string.IsNullOrEmpty(autoInlineRenamePath)
 					|| (multiSelectPaths is not null && !isInPlaceRefresh))) {
 				ScrollRowIntoViewRequested?.Invoke(targetSelectIndex);
@@ -3519,13 +3589,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		CaptureOutgoingScrollOffsets();
 		if (activeTab.History.TryJumpToBackIndex(backIndex, activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
 			_ = NavigateTabAsync(
 				activeTab,
 				target.Location,
 				recordHistory: false,
-				selectChildFullPath: target.FocusedItemPath,
-				restoreVerticalOffset: target.VerticalOffset,
-				syncTree: true
+				selectChildFullPath: rememberSelection ? target.FocusedItemPath : null,
+				restoreVerticalOffset: rememberSelection ? target.VerticalOffset : null,
+				syncTree: true,
+				multiSelectPaths: rememberSelection ? target.SelectedItemPaths : null
 			);
 		}
 	}
@@ -3536,13 +3608,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		CaptureOutgoingScrollOffsets();
 		if (activeTab.History.TryJumpToForwardIndex(forwardIndex, activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
 			_ = NavigateTabAsync(
 				activeTab,
 				target.Location,
 				recordHistory: false,
-				selectChildFullPath: target.FocusedItemPath,
-				restoreVerticalOffset: target.VerticalOffset,
-				syncTree: true
+				selectChildFullPath: rememberSelection ? target.FocusedItemPath : null,
+				restoreVerticalOffset: rememberSelection ? target.VerticalOffset : null,
+				syncTree: true,
+				multiSelectPaths: rememberSelection ? target.SelectedItemPaths : null
 			);
 		}
 	}
@@ -3570,6 +3644,36 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			activeTab.HorizontalScrollOffset = h;
 			activeTab.VerticalScrollOffset = v;
 		}
+	}
+
+	public void FlushActiveSelectionMemory() {
+		CaptureOutgoingScrollOffsets();
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			RecordTabSelectionMemory(tab);
+		}
+		selectionMemory.FlushToDisk();
+	}
+
+	private void RecordTabSelectionMemory(ExplorerTabViewModel? tab) {
+		if (!AppSettingsService.Instance.Model.RememberFolderSelection
+			|| tab is null
+			|| !tab.HasLoadedOnce
+			|| tab.IsLoading
+			|| tab.IsErrorState
+			|| tab.IsShowingSearchResults
+			|| tab.IsBranchViewActive
+			|| tab.Entries.Length == 0) {
+			return;
+		}
+
+		if (tab.SelectionModel.SelectedCount == 0 && tab.SelectionModel.FocusedIndex < 0) {
+			selectionMemory.Remove(tab.CurrentLocation);
+			return;
+		}
+
+		string? focusedPath = tab.GetFocusedItemPath();
+		IReadOnlyList<string>? selectedPaths = tab.CaptureSelectedItemPathsCapped(FolderSelectionMemoryService.MaxSelectedPathsPerFolder);
+		selectionMemory.Record(tab.CurrentLocation, focusedPath, selectedPaths, tab.VerticalScrollOffset);
 	}
 
 	private void SyncActiveTabHeaderOnly(ExplorerTabViewModel tab) {
@@ -3784,6 +3888,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (previewPaneHeight >= 140 && previewPaneHeight <= 680) {
 			session.PreviewPaneHeight = Math.Round(previewPaneHeight);
 		}
+		FlushActiveSelectionMemory();
 		SaveTabsAndColumnsToSession(force: true);
 	}
 
@@ -6418,6 +6523,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ListFontSize = NormalizeEvenFontSize(updated.ListFontSize);
 		model.ShowHiddenItems = updated.ShowHiddenItems;
 		model.ShowProtectedSystemFiles = updated.ShowProtectedSystemFiles;
+		model.RememberFolderSelection = updated.RememberFolderSelection;
 		model.ConfirmDragDrop = updated.ConfirmDragDrop;
 		model.DefaultTerminal = updated.DefaultTerminal;
 
@@ -6585,13 +6691,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		CaptureOutgoingScrollOffsets();
 		if (activeTab.History.TryGoBack(activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
 			_ = NavigateTabAsync(
 				activeTab,
 				target.Location,
 				recordHistory: false,
-				selectChildFullPath: target.FocusedItemPath,
-				restoreVerticalOffset: target.VerticalOffset,
-				syncTree: true
+				selectChildFullPath: rememberSelection ? target.FocusedItemPath : null,
+				restoreVerticalOffset: rememberSelection ? target.VerticalOffset : null,
+				syncTree: true,
+				multiSelectPaths: rememberSelection ? target.SelectedItemPaths : null
 			);
 		}
 	}
@@ -6605,13 +6713,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		CaptureOutgoingScrollOffsets();
 		if (activeTab.History.TryGoForward(activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
 			_ = NavigateTabAsync(
 				activeTab,
 				target.Location,
 				recordHistory: false,
-				selectChildFullPath: target.FocusedItemPath,
-				restoreVerticalOffset: target.VerticalOffset,
-				syncTree: true
+				selectChildFullPath: rememberSelection ? target.FocusedItemPath : null,
+				restoreVerticalOffset: rememberSelection ? target.VerticalOffset : null,
+				syncTree: true,
+				multiSelectPaths: rememberSelection ? target.SelectedItemPaths : null
 			);
 		}
 	}
@@ -6724,6 +6834,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public IDelegateCommand NewWindowCommand => field ??= new DelegateCommand(OpenNewWindow);
 
 	private void OpenNewWindow() {
+		CaptureOutgoingScrollOffsets();
+		RecordTabSelectionMemory(activeTab);
 		_ = ExplorerWindowManager.Instance.CreateAndShowWindow(CurrentLocation.AddressText);
 	}
 
@@ -6795,6 +6907,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public IDelegateCommand ShowSettingsCommand => field ??= new DelegateCommand(() => ShowSettingsAtCategory(null));
 
 	public void ShowSettingsAtCategory(string? categoryOverride = null) {
+		if (autoPersistSession) {
+			FlushActiveSelectionMemory();
+		} else {
+			CaptureOutgoingScrollOffsets();
+			RecordTabSelectionMemory(activeTab);
+		}
 		AppSettingsModel cur = AppSettingsService.Instance.Model;
 		List<ColorFilterRuleModel> clonedRules = new(cur.ColorFilterRules.Count);
 		foreach (ColorFilterRuleModel r in cur.ColorFilterRules) {
@@ -6855,7 +6973,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ShowRecycleBinInTree: cur.ShowRecycleBinInTree,
 			ThisPcSystemFolders: clonedSysTree,
 			PreviewPaneDockPosition: cur.PreviewPaneDockPosition,
-			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(KeyboardShortcutService.BuildMergedBindings(cur.CustomShortcuts))
+			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(KeyboardShortcutService.BuildMergedBindings(cur.CustomShortcuts)),
+			RememberFolderSelection: cur.RememberFolderSelection
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

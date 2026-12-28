@@ -791,7 +791,8 @@ internal sealed record SettingsDialogResult(
 	bool ShowRecycleBinInTree = true,
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
-	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null
+	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
+	bool RememberFolderSelection = true
 );
 
 internal sealed record SettingsDialogParameter(
@@ -836,7 +837,8 @@ internal sealed record SettingsDialogParameter(
 	bool ShowRecycleBinInTree = true,
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
-	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null
+	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
+	bool RememberFolderSelection = true
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -1621,6 +1623,44 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		set => SetProperty(() => ShowProtectedSystemFiles, value);
 	}
 
+	public bool RememberFolderSelection {
+		get => GetProperty(() => RememberFolderSelection);
+		set => SetProperty(() => RememberFolderSelection, value);
+	}
+
+	public int RememberedFolderSelectionCount {
+		get => GetProperty(() => RememberedFolderSelectionCount);
+		private set {
+			if (SetProperty(() => RememberedFolderSelectionCount, value)) {
+				RaisePropertyChanged(nameof(HasFolderSelectionMemoryEntries));
+				RaisePropertyChanged(nameof(ClearFolderSelectionMemoryButtonText));
+				ClearFolderSelectionMemoryCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool HasFolderSelectionMemoryEntries => RememberedFolderSelectionCount > 0;
+
+	public string ClearFolderSelectionMemoryButtonText => RememberedFolderSelectionCount > 0
+		? $"清空已记目录 ({RememberedFolderSelectionCount:N0})"
+		: "清空已记目录";
+
+	public IDelegateCommand ClearFolderSelectionMemoryCommand =>
+		field ??= new DelegateCommand(ClearFolderSelectionMemory, () => HasFolderSelectionMemoryEntries);
+
+	private void ClearFolderSelectionMemory() {
+		int count = FolderSelectionMemoryService.Instance.RememberedFolderCount;
+		if (count <= 0) {
+			RememberedFolderSelectionCount = 0;
+			return;
+		}
+		if (!ConfirmHighCostActionIfInteractive($"确定清空已记录的 {count:N0} 个目录选中位置吗？此操作不可撤销。")) {
+			return;
+		}
+		FolderSelectionMemoryService.Instance.ClearAll();
+		RememberedFolderSelectionCount = FolderSelectionMemoryService.Instance.RememberedFolderCount;
+	}
+
 	public bool ConfirmDragDrop {
 		get => GetProperty(() => ConfirmDragDrop);
 		set => SetProperty(() => ConfirmDragDrop, value);
@@ -2180,7 +2220,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 hidden system tree line recycle bin preview dock",
+				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock remember selection",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -2336,6 +2376,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedFontSize = Parameter.ListFontSize;
 		ShowHiddenItems = Parameter.ShowHiddenItems;
 		ShowProtectedSystemFiles = Parameter.ShowProtectedSystemFiles;
+		RememberFolderSelection = Parameter.RememberFolderSelection;
+		RememberedFolderSelectionCount = FolderSelectionMemoryService.Instance.RememberedFolderCount;
 		ConfirmDragDrop = Parameter.ConfirmDragDrop;
 		SelectedTerminal = Parameter.DefaultTerminal == TerminalKind.AutoPreferred
 			? TerminalKind.WindowsTerminal
@@ -2744,7 +2786,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ShowRecycleBinInTree: ShowRecycleBinInTree,
 			ThisPcSystemFolders: exportedSysTree,
 			PreviewPaneDockPosition: SelectedPreviewPaneDockPosition,
-			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(CollectEffectiveShortcuts())
+			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(CollectEffectiveShortcuts()),
+			RememberFolderSelection: RememberFolderSelection
 		);
 	}
 

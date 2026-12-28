@@ -219,11 +219,48 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		return (uint)idx < (uint)Entries.Length ? Entries[idx].FullPath : null;
 	}
 
+	public IReadOnlyList<string>? CaptureSelectedItemPathsCapped(int maxItems = 256) {
+		int selectedCount = SelectionModel.SelectedCount;
+		if (selectedCount <= 0 || Entries.Length == 0 || maxItems <= 0) {
+			return null;
+		}
+
+		HashSet<string> rawSet = SelectionModel.CaptureSelectedPaths(Entries, out string? focusedPath);
+		if (rawSet.Count == 0) {
+			return null;
+		}
+		if (rawSet.Count <= maxItems) {
+			return new List<string>(rawSet);
+		}
+
+		List<string> capped = new(maxItems);
+		bool hasFocus = false;
+		foreach (string path in rawSet) {
+			if (focusedPath is not null && string.Equals(path, focusedPath, StringComparison.OrdinalIgnoreCase)) {
+				hasFocus = true;
+			}
+			if (capped.Count < maxItems) {
+				capped.Add(path);
+			} else if (hasFocus || focusedPath is null) {
+				break;
+			}
+		}
+		if (focusedPath is not null && !hasFocus && capped.Count > 0) {
+			capped[^1] = focusedPath;
+		}
+		return capped;
+	}
+
 	public NavigationHistoryEntry CaptureHistorySnapshot() {
+		string? focusedPath = GetFocusedItemPath();
+		IReadOnlyList<string>? selectedPaths = SelectionModel.SelectedCount > 1
+			? CaptureSelectedItemPathsCapped()
+			: null;
 		return new NavigationHistoryEntry(
 			Location: CurrentLocation,
-			FocusedItemPath: GetFocusedItemPath(),
-			VerticalOffset: VerticalScrollOffset
+			FocusedItemPath: focusedPath,
+			VerticalOffset: VerticalScrollOffset,
+			SelectedItemPaths: selectedPaths
 		);
 	}
 

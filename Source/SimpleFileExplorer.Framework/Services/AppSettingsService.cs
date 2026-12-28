@@ -94,6 +94,8 @@ public class AppSettingsModel {
 
 	public bool ShowProtectedSystemFiles { get; set; } = false;
 
+	public bool RememberFolderSelection { get; set; } = true;
+
 	public PreviewPaneDockPosition PreviewPaneDockPosition { get; set; } = PreviewPaneDockPosition.Right;
 
 	public bool ConfirmDragDrop { get; set; } = true;

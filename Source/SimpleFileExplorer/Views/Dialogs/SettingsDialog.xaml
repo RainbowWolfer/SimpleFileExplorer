@@ -468,6 +468,23 @@
 						IsChecked="{Binding ShowProtectedSystemFiles}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="目录导航与选中记忆"/>
+					<WrapPanel Orientation="Horizontal">
+						<CheckBox
+							Margin="0,3,12,3"
+							VerticalAlignment="Center"
+							Content="记住每个目录上次选中的项目与滚动位置"
+							IsChecked="{Binding RememberFolderSelection}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+						<Button
+							Margin="0,2,0,2"
+							VerticalAlignment="Center"
+							Command="{Binding ClearFolderSelectionMemoryCommand}"
+							Content="{Binding ClearFolderSelectionMemoryButtonText}"
+							IsEnabled="{Binding HasFolderSelectionMemoryEntries}"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</WrapPanel>
+
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树引导线"/>
 					<CheckBox
 						Content="在目录树中绘制当前激活路径 L 型追踪线"

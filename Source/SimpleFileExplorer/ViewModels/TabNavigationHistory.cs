@@ -8,7 +8,8 @@ namespace SimpleFileExplorer.ViewModels;
 public readonly record struct NavigationHistoryEntry(
 	ExplorerLocation Location,
 	string? FocusedItemPath = null,
-	double VerticalOffset = 0.0
+	double VerticalOffset = 0.0,
+	IReadOnlyList<string>? SelectedItemPaths = null
 );
 
 public sealed record ClosedTabSnapshot(
@@ -24,7 +25,8 @@ public sealed record ClosedTabSnapshot(
 	FileGroupOptions GroupOptions = default,
 	int ThumbnailCardSize = 144,
 	int ListFontSize = 14,
-	string? CustomTitle = null
+	string? CustomTitle = null,
+	IReadOnlyList<string>? SelectedItemPaths = null
 );
 
 /// <summary>
