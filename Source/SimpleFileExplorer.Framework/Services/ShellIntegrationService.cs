@@ -24,6 +24,8 @@ public enum TerminalKind : byte {
 public interface IShellIntegrationService {
 	bool ShowPropertiesDialog(nint ownerHwnd, string targetPath);
 
+	bool ShowPropertiesDialog(nint ownerHwnd, IReadOnlyList<string> targetPaths);
+
 	bool ShowOpenWithDialog(nint ownerHwnd, string filePath);
 
 	bool OpenTerminal(string workingDirectory, TerminalKind kind = TerminalKind.AutoPreferred);
@@ -92,6 +94,249 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		} finally {
 			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		}
+	}
+
+	public bool ShowPropertiesDialog(nint ownerHwnd, IReadOnlyList<string> targetPaths) {
+		if (targetPaths is null || targetPaths.Count == 0) {
+			return false;
+		}
+
+		List<string> validPaths = new(targetPaths.Count);
+		HashSet<string> dedupe = new(StringComparer.OrdinalIgnoreCase);
+		foreach (string raw in targetPaths) {
+			if (string.IsNullOrWhiteSpace(raw)) {
+				continue;
+			}
+			string norm = ExplorerLocation.NormalizeLocalPath(raw);
+			if (norm.Length > 0 && dedupe.Add(norm)) {
+				validPaths.Add(norm);
+			}
+		}
+
+		if (validPaths.Count == 0) {
+			return false;
+		}
+		if (validPaths.Count == 1) {
+			return ShowPropertiesDialog(ownerHwnd, validPaths[0]);
+		}
+
+		if (AllShareSameParentDirectory(validPaths) && TryInvokePropertiesViaContextMenu(ownerHwnd, validPaths)) {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+			return true;
+		}
+
+		List<nint> allocatedPidls = new(validPaths.Count + 1);
+		nint dataObjPtr = 0;
+		try {
+			if (!TryCreateMultiItemDataObject(validPaths, allocatedPidls, out dataObjPtr) || dataObjPtr == 0) {
+				return ShowPropertiesDialog(ownerHwnd, validPaths[0]);
+			}
+
+			int hr = ShellContextMenuNative.SHMultiFileProperties(dataObjPtr, 0);
+			if (hr >= 0) {
+				return true;
+			}
+			return ShowPropertiesDialog(ownerHwnd, validPaths[0]);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return ShowPropertiesDialog(ownerHwnd, validPaths[0]);
+		} finally {
+			if (dataObjPtr != 0) {
+				_ = Marshal.Release(dataObjPtr);
+			}
+			foreach (nint pidl in allocatedPidls) {
+				if (pidl != 0) {
+					Marshal.FreeCoTaskMem(pidl);
+				}
+			}
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		}
+	}
+
+	private static bool AllShareSameParentDirectory(IReadOnlyList<string> normalizedPaths) {
+		if (normalizedPaths.Count <= 1) {
+			return true;
+		}
+		string? firstParent = Path.GetDirectoryName(normalizedPaths[0]);
+		if (string.IsNullOrEmpty(firstParent)) {
+			return false;
+		}
+		for (int i = 1; i < normalizedPaths.Count; i++) {
+			if (!string.Equals(Path.GetDirectoryName(normalizedPaths[i]), firstParent, StringComparison.OrdinalIgnoreCase)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static bool TryInvokePropertiesViaContextMenu(nint ownerHwnd, IReadOnlyList<string> normalizedPaths) {
+		List<nint> allocatedPidls = new(normalizedPaths.Count + 1);
+		List<object> comObjects = new(4);
+		nint hMenu = 0;
+		nint verbAnsi = 0;
+		nint verbUni = 0;
+		try {
+			if (!TryAcquireShellContextMenu(
+				ownerHwnd,
+				normalizedPaths,
+				isFolderBackground: false,
+				allocatedPidls,
+				comObjects,
+				out ShellContextMenuNative.IContextMenu? contextMenu,
+				out string workingDirectory
+			) || contextMenu is null) {
+				return false;
+			}
+
+			hMenu = ShellContextMenuNative.CreatePopupMenu();
+			if (hMenu == 0) {
+				return false;
+			}
+
+			int hrQuery = contextMenu.QueryContextMenu(
+				hMenu,
+				0,
+				CmdIdFirst,
+				CmdIdLast,
+				ShellContextMenuNative.CmfNormal
+			);
+			if (hrQuery < 0) {
+				return false;
+			}
+
+			verbAnsi = Marshal.StringToHGlobalAnsi("properties");
+			verbUni = Marshal.StringToHGlobalUni("properties");
+
+			ShellContextMenuNative.CmInvokeCommandInfoEx invokeInfo = new() {
+				cbSize = (uint)Marshal.SizeOf<ShellContextMenuNative.CmInvokeCommandInfoEx>(),
+				fMask = ShellContextMenuNative.CmicMaskUnicode,
+				hwnd = ownerHwnd,
+				lpVerb = verbAnsi,
+				lpVerbW = verbUni,
+				lpDirectory = workingDirectory,
+				lpDirectoryW = workingDirectory,
+				nShow = ShellContextMenuNative.SwShowNormal,
+			};
+
+			int hrInvoke = contextMenu.InvokeCommand(in invokeInfo);
+			return hrInvoke >= 0;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		} finally {
+			if (verbAnsi != 0) {
+				Marshal.FreeHGlobal(verbAnsi);
+			}
+			if (verbUni != 0) {
+				Marshal.FreeHGlobal(verbUni);
+			}
+			if (hMenu != 0) {
+				_ = ShellContextMenuNative.DestroyMenu(hMenu);
+			}
+			for (int i = comObjects.Count - 1; i >= 0; i--) {
+				try {
+					_ = Marshal.FinalReleaseComObject(comObjects[i]);
+				} catch {
+				}
+			}
+			foreach (nint pidl in allocatedPidls) {
+				if (pidl != 0) {
+					Marshal.FreeCoTaskMem(pidl);
+				}
+			}
+		}
+	}
+
+	internal static bool TryProbeMultiItemPropertiesDataObject(IReadOnlyList<string> targetPaths) {
+		List<nint> allocatedPidls = [];
+		nint dataObjPtr = 0;
+		try {
+			return TryCreateMultiItemDataObject(targetPaths, allocatedPidls, out dataObjPtr) && dataObjPtr != 0;
+		} finally {
+			if (dataObjPtr != 0) {
+				_ = Marshal.Release(dataObjPtr);
+			}
+			foreach (nint pidl in allocatedPidls) {
+				if (pidl != 0) {
+					Marshal.FreeCoTaskMem(pidl);
+				}
+			}
+		}
+	}
+
+	private static bool TryCreateMultiItemDataObject(
+		IReadOnlyList<string> normalizedPaths,
+		List<nint> allocatedPidls,
+		out nint dataObjPtr
+	) {
+		dataObjPtr = 0;
+		if (normalizedPaths.Count == 0) {
+			return false;
+		}
+
+		// 检查是否全部位于同一父目录；同父目录走 (parentPidl + relativeChildPidls)，跨目录（搜索/展开视图）走 (0 + absolutePidls)
+		string? commonParent = Path.GetDirectoryName(normalizedPaths[0]);
+		bool allSameParent = !string.IsNullOrEmpty(commonParent);
+		if (allSameParent) {
+			for (int i = 1; i < normalizedPaths.Count; i++) {
+				if (!string.Equals(Path.GetDirectoryName(normalizedPaths[i]), commonParent, StringComparison.OrdinalIgnoreCase)) {
+					allSameParent = false;
+					break;
+				}
+			}
+		}
+
+		List<nint> itemFullPidls = new(normalizedPaths.Count);
+		foreach (string p in normalizedPaths) {
+			int hrParse = ShellContextMenuNative.SHParseDisplayName(p, 0, out nint pidl, 0, out _);
+			if (hrParse >= 0 && pidl != 0) {
+				allocatedPidls.Add(pidl);
+				itemFullPidls.Add(pidl);
+			}
+		}
+
+		if (itemFullPidls.Count == 0) {
+			return false;
+		}
+
+		if (allSameParent && !string.IsNullOrEmpty(commonParent)) {
+			int hrParent = ShellContextMenuNative.SHParseDisplayName(commonParent, 0, out nint parentPidl, 0, out _);
+			if (hrParent >= 0 && parentPidl != 0) {
+				allocatedPidls.Add(parentPidl);
+				List<nint> relChildren = new(itemFullPidls.Count);
+				foreach (nint fullPidl in itemFullPidls) {
+					nint last = ShellContextMenuNative.ILFindLastID(fullPidl);
+					if (last != 0) {
+						relChildren.Add(last);
+					}
+				}
+				if (relChildren.Count > 0) {
+					nint[] relArray = relChildren.ToArray();
+					int hrCreate = ShellContextMenuNative.SHCreateDataObject(
+						parentPidl,
+						(uint)relArray.Length,
+						relArray,
+						0,
+						in ShellContextMenuNative.IidIDataObject,
+						out dataObjPtr
+					);
+					if (hrCreate >= 0 && dataObjPtr != 0) {
+						return true;
+					}
+				}
+			}
+		}
+
+		nint[] fullArray = itemFullPidls.ToArray();
+		int hrAbs = ShellContextMenuNative.SHCreateDataObject(
+			0,
+			(uint)fullArray.Length,
+			fullArray,
+			0,
+			in ShellContextMenuNative.IidIDataObject,
+			out dataObjPtr
+		);
+		return hrAbs >= 0 && dataObjPtr != 0;
 	}
 
 	public bool ShowOpenWithDialog(nint ownerHwnd, string filePath) {

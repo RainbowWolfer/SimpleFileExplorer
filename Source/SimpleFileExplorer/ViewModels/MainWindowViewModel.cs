@@ -5606,13 +5606,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
-		if (selected.Count > 0 && !string.IsNullOrWhiteSpace(selected[0].FullPath)) {
-			int focused = activeTab.SelectionModel.FocusedIndex;
-			string target = ((uint)focused < (uint)activeTab.Entries.Length && activeTab.SelectionModel.IsSelected(focused))
-				? activeTab.Entries[focused].FullPath
-				: selected[0].FullPath;
-			ShowPropertiesForPath(target);
-			return;
+		if (selected.Count > 0) {
+			List<string> paths = new(selected.Count);
+			foreach (FileEntry item in selected) {
+				if (!string.IsNullOrWhiteSpace(item.FullPath) && !ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out _)) {
+					paths.Add(item.FullPath);
+				}
+			}
+			if (paths.Count > 0) {
+				ShowPropertiesForPaths(paths);
+				return;
+			}
 		}
 
 		if (!string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
@@ -5624,6 +5628,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
 		if (!ShellIntegrationService.Instance.ShowPropertiesDialog(hwnd, targetPath)) {
 			StatusMetricsText = $"无法打开属性窗口: {targetPath}";
+		}
+	}
+
+	public void ShowPropertiesForPaths(IReadOnlyList<string> targetPaths) {
+		if (targetPaths is null || targetPaths.Count == 0) {
+			return;
+		}
+		if (targetPaths.Count == 1) {
+			ShowPropertiesForPath(targetPaths[0]);
+			return;
+		}
+		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
+		if (!ShellIntegrationService.Instance.ShowPropertiesDialog(hwnd, targetPaths)) {
+			StatusMetricsText = $"无法打开所选 {targetPaths.Count:N0} 项的属性窗口";
 		}
 	}
 

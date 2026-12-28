@@ -1056,12 +1056,13 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("复制路径", treeTopTitles);
 				Assert.Contains("分析与诊断", treeTopTitles);
 				Assert.DoesNotContain("计算此文件夹大小", treeTopTitles);
-				Assert.Contains("删除", treeTopTitles);
-				Assert.Contains("永久删除...", treeTopTitles);
+				Assert.Contains("移至回收站", treeTopTitles);
+				Assert.DoesNotContain("永久删除...", treeTopTitles);
+				Assert.Contains("属性(_R)", treeTopTitles);
 				Assert.Contains("在系统资源管理器中打开", treeTopTitles);
 				AssertPinIconConsistent(treeMenu.Items);
 
-				// 3. 列表空白处菜单：诊断工具同样收进“分析与诊断”，零括号
+				// 3. 列表空白处菜单：诊断工具同样收进“分析与诊断”，属性带 R 助记键
 				System.Windows.Controls.ContextMenu blankMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(
 					dummyTarget, dispatcher, vm, new Point(100, 100)
 				);
@@ -1071,9 +1072,10 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("复制路径", blankTopTitles);
 				Assert.Contains("分析与诊断", blankTopTitles);
 				Assert.DoesNotContain("计算文件夹大小", blankTopTitles);
+				Assert.Contains("属性(_R)", blankTopTitles);
 				AssertPinIconConsistent(blankMenu.Items);
 
-				// 4. 列表项菜单（压缩包）：走“解压 >”二级菜单，含“解压到同级目录...”
+				// 4. 列表项菜单（压缩包 & 多选）：走“解压 >”、移至回收站、无永久删除、无一级批量重命名、属性带 R 助记键
 				int zipIdx = Array.FindIndex(tab.Entries, e => string.Equals(e.Name, "bundle.zip", StringComparison.OrdinalIgnoreCase));
 				Assert.True(zipIdx >= 0);
 				tab.SelectionModel.SelectSingle(zipIdx);
@@ -1085,7 +1087,23 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("解压", itemTopTitles);
 				Assert.Contains("打开终端", itemTopTitles);
 				Assert.Contains("复制路径", itemTopTitles);
-				Assert.Contains("删除", itemTopTitles);
+				Assert.Contains("移至回收站", itemTopTitles);
+				Assert.DoesNotContain("永久删除...", itemTopTitles);
+				Assert.DoesNotContain("批量重命名...", itemTopTitles);
+				Assert.Contains("属性(_R)", itemTopTitles);
+
+				// 多选场景：验证无一级批量重命名 & 原生 SHCreateDataObject 多项属性构建成功
+				tab.SelectionModel.SelectAll();
+				System.Windows.Controls.ContextMenu multiItemMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsItemMenu(
+					dummyTarget, dispatcher, vm, new Point(100, 100)
+				);
+				AssertMenuTreeHasNoParentheses(multiItemMenu.Items);
+				List<string> multiTopTitles = ExtractTopMenuTitles(multiItemMenu.Items);
+				Assert.DoesNotContain(multiTopTitles, t => t.Contains("批量重命名", StringComparison.Ordinal));
+				Assert.DoesNotContain("永久删除...", multiTopTitles);
+				Assert.Contains("移至回收站", multiTopTitles);
+				Assert.Contains("属性(_R)", multiTopTitles);
+				Assert.True(ShellIntegrationService.TryProbeMultiItemPropertiesDataObject([subDir, zipPath]));
 
 				// 5. 顶栏视图菜单同步零括号
 				System.Windows.Controls.ContextMenu viewMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(dummyTarget, vm);
@@ -1126,6 +1144,9 @@ public sealed class DailyDriverPolishTests {
 		foreach (object obj in items) {
 			if (obj is System.Windows.Controls.MenuItem mi) {
 				string title = ExtractMenuHeaderText(mi) ?? string.Empty;
+				if (mi.Header is System.Windows.Controls.AccessText && title == "属性(_R)") {
+					continue;
+				}
 				Assert.False(
 					title.Contains('(', StringComparison.Ordinal)
 					|| title.Contains(')', StringComparison.Ordinal)
@@ -1159,6 +1180,9 @@ public sealed class DailyDriverPolishTests {
 	private static string? ExtractMenuHeaderText(System.Windows.Controls.MenuItem mi) {
 		if (mi.Header is System.Windows.Controls.TextBlock tb) {
 			return tb.Text;
+		}
+		if (mi.Header is System.Windows.Controls.AccessText at) {
+			return at.Text;
 		}
 		return mi.Header as string;
 	}

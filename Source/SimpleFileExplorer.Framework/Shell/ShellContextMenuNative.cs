@@ -5,6 +5,7 @@ namespace SimpleFileExplorer.Framework.Shell;
 
 internal static class ShellContextMenuNative {
 	public static readonly Guid IidIShellFolder = new("000214E6-0000-0000-C000-000000000046");
+	public static readonly Guid IidIDataObject = new("0000010E-0000-0000-C000-000000000046");
 	public static readonly Guid IidIContextMenu = new("000214e4-0000-0000-c000-000000000046");
 	public static readonly Guid IidIContextMenu2 = new("000214f4-0000-0000-c000-000000000046");
 	public static readonly Guid IidIContextMenu3 = new("BCFCE0A0-EC17-11d0-8D10-00A0C90F2719");
@@ -101,6 +102,22 @@ internal static class ShellContextMenuNative {
 		uint shopObjectType,
 		string pszObjectName,
 		string? pszPropertyPage
+	);
+
+	[DllImport("shell32.dll", ExactSpelling = true)]
+	public static extern int SHCreateDataObject(
+		nint pidlFolder,
+		uint cidl,
+		[MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] nint[] apidl,
+		nint pdtInner,
+		in Guid riid,
+		out nint ppv
+	);
+
+	[DllImport("shell32.dll", ExactSpelling = true)]
+	public static extern int SHMultiFileProperties(
+		nint pdtobj,
+		uint dwFlags
 	);
 
 	[DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]

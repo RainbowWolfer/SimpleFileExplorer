@@ -1248,6 +1248,15 @@ public partial class MainWindow : WindowBase {
 		redoItem.IsEnabled = viewModel.CanRedoFileOperation;
 		_ = menu.Items.Add(redoItem);
 
+		MenuItem batchRenameItem = CreateMenuItem(
+			"批量重命名...",
+			"Ctrl+M",
+			IconNameEnum.Rename_Regular,
+			() => _ = viewModel.ShowBatchRenameForSelectionAsync()
+		);
+		batchRenameItem.IsEnabled = viewModel.CanModifyCurrentDirectory && viewModel.ActiveSelectedCount > 0;
+		_ = menu.Items.Add(batchRenameItem);
+
 		_ = menu.Items.Add(new Separator());
 
 		MenuItem slnItem = CreateMenuItem(

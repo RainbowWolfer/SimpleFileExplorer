@@ -392,14 +392,6 @@ internal static class ExplorerContextMenuBuilder {
 
 			if (isSingle) {
 				_ = menu.Items.Add(CreateActionItem("重命名", "F2", IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry));
-				_ = menu.Items.Add(CreateActionItem("批量重命名...", "Ctrl+M", null, () => _ = vm.ShowBatchRenameForSelectionAsync()));
-			} else {
-				_ = menu.Items.Add(CreateActionItem(
-					$"批量重命名 {selected.Count:N0} 项...",
-					"F2",
-					IconNameEnum.Rename_Regular,
-					() => _ = vm.ShowBatchRenameForSelectionAsync()
-				));
 			}
 		}
 
@@ -427,25 +419,18 @@ internal static class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(analysisSub);
 		}
 
-		// ④ 危险操作（独立隔离垫底）
+		// ④ 移至回收站（独立隔离垫底，不放永久删除防误触）
 		if (canMutateSelected) {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"删除",
+				"移至回收站",
 				"Delete",
 				IconNameEnum.Delete_Regular,
 				() => _ = vm.DeleteSelectionAsync(permanent: false)
 			));
-			_ = menu.Items.Add(CreateActionItem(
-				"永久删除...",
-				"Shift+Delete",
-				IconNameEnum.Delete_Regular,
-				() => _ = vm.DeleteSelectionAsync(permanent: true),
-				isDestructiveAction: true
-			));
 		}
 
-		// ⑤ 系统定位、属性与 Win32 系统菜单
+		// ⑤ 系统定位、属性(R) 与 Win32 系统菜单
 		List<string> allSelectedPaths = new(selected.Count);
 		foreach (FileEntry item in selected) {
 			if (!string.IsNullOrWhiteSpace(item.FullPath)) {
@@ -462,10 +447,11 @@ internal static class ExplorerContextMenuBuilder {
 				() => vm.RevealPathInSystemExplorer(primary.FullPath, selectTarget: primary.Kind != FileEntryKind.Drive)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"属性",
+				"属性(_R)",
 				"Alt+Enter",
 				IconNameEnum.Info_Regular,
-				() => vm.ShowPropertiesForPath(primary.FullPath)
+				() => vm.ShowPropertiesForPaths(allSelectedPaths),
+				recognizeAccessKey: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"系统菜单...",
@@ -637,10 +623,11 @@ internal static class ExplorerContextMenuBuilder {
 				() => vm.RevealPathInSystemExplorer(localDir, selectTarget: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"属性",
+				"属性(_R)",
 				"Alt+Enter",
 				IconNameEnum.Info_Regular,
-				() => vm.ShowPropertiesForPath(localDir)
+				() => vm.ShowPropertiesForPath(localDir),
+				recognizeAccessKey: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"系统菜单...",
@@ -846,25 +833,18 @@ internal static class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, nodePath, isDirectoryLike: true));
 			_ = menu.Items.Add(BuildDirectoryAnalysisSubmenu(vm, nodePath, includeAllTabFolderSizes: false, includeLockCheck: isMutableDirectory));
 
-			// ④ 危险操作（垫底隔离）
+			// ④ 移至回收站（垫底隔离，不放永久删除）
 			if (isMutableDirectory) {
 				_ = menu.Items.Add(new Separator());
 				_ = menu.Items.Add(CreateActionItem(
-					"删除",
+					"移至回收站",
 					null,
 					IconNameEnum.Delete_Regular,
 					() => _ = vm.DeleteSpecificPathAsync(nodePath, permanent: false)
 				));
-				_ = menu.Items.Add(CreateActionItem(
-					"永久删除...",
-					null,
-					IconNameEnum.Delete_Regular,
-					() => _ = vm.DeleteSpecificPathAsync(nodePath, permanent: true),
-					isDestructiveAction: true
-				));
 			}
 
-			// ⑤ 系统定位、属性与 Win32 系统菜单
+			// ⑤ 系统定位、属性(R) 与 Win32 系统菜单
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
 				"在系统资源管理器中打开",
@@ -873,10 +853,11 @@ internal static class ExplorerContextMenuBuilder {
 				() => vm.RevealPathInSystemExplorer(nodePath, selectTarget: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"属性",
+				"属性(_R)",
 				null,
 				IconNameEnum.Info_Regular,
-				() => vm.ShowPropertiesForPath(nodePath)
+				() => vm.ShowPropertiesForPath(nodePath),
+				recognizeAccessKey: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"系统菜单...",
@@ -1571,18 +1552,33 @@ internal static class ExplorerContextMenuBuilder {
 		IconNameEnum? icon,
 		Action onClick,
 		bool isPrimaryAction = false,
-		bool isDestructiveAction = false
+		bool isDestructiveAction = false,
+		bool recognizeAccessKey = false
 	) {
 		System.Windows.Media.Brush? dangerBrush = isDestructiveAction
 			? Application.Current?.TryFindResource("Brush.Danger") as System.Windows.Media.Brush
 			: null;
-		TextBlock headerText = new() {
-			Text = title,
-			FontSize = 12.0,
-			FontWeight = isPrimaryAction ? FontWeights.SemiBold : FontWeights.Normal,
-		};
-		if (dangerBrush is not null) {
-			headerText.Foreground = dangerBrush;
+		object headerContent;
+		if (recognizeAccessKey) {
+			AccessText accessText = new() {
+				Text = title,
+				FontSize = 12.0,
+				FontWeight = isPrimaryAction ? FontWeights.SemiBold : FontWeights.Normal,
+			};
+			if (dangerBrush is not null) {
+				accessText.Foreground = dangerBrush;
+			}
+			headerContent = accessText;
+		} else {
+			TextBlock headerText = new() {
+				Text = title,
+				FontSize = 12.0,
+				FontWeight = isPrimaryAction ? FontWeights.SemiBold : FontWeights.Normal,
+			};
+			if (dangerBrush is not null) {
+				headerText.Foreground = dangerBrush;
+			}
+			headerContent = headerText;
 		}
 		IconView? iconView = icon is IconNameEnum ic
 			? new IconView { Icon = ic, FontSize = 16.0 }
@@ -1591,7 +1587,7 @@ internal static class ExplorerContextMenuBuilder {
 			iconView.Foreground = dangerBrush;
 		}
 		MenuItem item = new() {
-			Header = headerText,
+			Header = headerContent,
 			InputGestureText = gesture ?? string.Empty,
 			Icon = iconView,
 		};
