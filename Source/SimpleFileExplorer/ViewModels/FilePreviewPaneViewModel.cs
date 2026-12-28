@@ -38,6 +38,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private bool hasPendingEntry;
 	private Action? requestCloseCallback;
 	private Action? requestDockPositionToggleCallback;
+	private int currentRequestedHexBytes = FilePreviewService.DefaultBinaryHexPreviewBytes;
+	private int currentRequestedTextBytes = FilePreviewService.DefaultTextPreviewBytes;
+	private int currentRequestedTextLines = FilePreviewService.DefaultTextPreviewLines;
 
 	public event Action<TabularPreviewData?>? TabularDataChanged;
 
@@ -138,6 +141,102 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string RawTextContent {
 		get => GetProperty(() => RawTextContent) ?? string.Empty;
 		private set => SetProperty(() => RawTextContent, value);
+	}
+
+	public bool IsTruncated {
+		get => GetProperty(() => IsTruncated);
+		private set {
+			if (SetProperty(() => IsTruncated, value)) {
+				RaiseTruncationProperties();
+			}
+		}
+	}
+
+	public bool CanLoadMore {
+		get => GetProperty(() => CanLoadMore);
+		private set {
+			if (SetProperty(() => CanLoadMore, value)) {
+				RaiseTruncationProperties();
+			}
+		}
+	}
+
+	public bool IsLoadingMore {
+		get => GetProperty(() => IsLoadingMore);
+		private set {
+			if (SetProperty(() => IsLoadingMore, value)) {
+				RaiseTruncationProperties();
+			}
+		}
+	}
+
+	public long LoadedBytes {
+		get => GetProperty(() => LoadedBytes);
+		private set {
+			if (SetProperty(() => LoadedBytes, value)) {
+				RaisePropertyChanged(nameof(TruncationProgressText));
+			}
+		}
+	}
+
+	public long TotalFileBytes {
+		get => GetProperty(() => TotalFileBytes);
+		private set {
+			if (SetProperty(() => TotalFileBytes, value)) {
+				RaisePropertyChanged(nameof(TruncationProgressText));
+			}
+		}
+	}
+
+	public int LoadedLineCount {
+		get => GetProperty(() => LoadedLineCount);
+		private set => SetProperty(() => LoadedLineCount, value);
+	}
+
+	public string TruncationProgressText => FormatLoadedVsTotalProgress(LoadedBytes, TotalFileBytes);
+
+	public string LoadMoreButtonLabel => IsLoadingMore ? "加载中..." : "加载更多";
+
+	public string LoadMoreButtonTooltip {
+		get {
+			if (ActiveKind == FilePreviewKind.BinaryHex) {
+				int step = FilePreviewService.GetConfiguredBinaryHexStepBytes();
+				return $"继续加载 {step:N0} B";
+			}
+			return $"继续加载 {FilePreviewService.DefaultTextPreviewLines:N0} 行";
+		}
+	}
+
+	public Visibility TextCodeTruncationFooterVisibility =>
+		(TextCodeViewVisibility == Visibility.Visible && IsTruncated)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility MarkdownTruncationFooterVisibility =>
+		(MarkdownViewVisibility == Visibility.Visible && IsTruncated)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility LoadMoreButtonVisibility =>
+		CanLoadMore ? Visibility.Visible : Visibility.Collapsed;
+
+	internal static string FormatLoadedVsTotalProgress(long loadedBytes, long totalBytes) {
+		long safeLoaded = Math.Max(0L, loadedBytes);
+		long safeTotal = Math.Max(safeLoaded, totalBytes);
+		bool exactTotal = safeTotal < 100L * 1024L;
+		string left = FormatPreviewByteSide(safeLoaded, preferExactBytesUnder100Kb: true);
+		string right = FormatPreviewByteSide(safeTotal, preferExactBytesUnder100Kb: exactTotal);
+		return $"{left} / {right}";
+	}
+
+	private static string FormatPreviewByteSide(long bytes, bool preferExactBytesUnder100Kb) {
+		if (bytes <= 0L) {
+			return "0 B";
+		}
+		if ((preferExactBytesUnder100Kb && bytes < 100L * 1024L) || bytes < 1024L) {
+			return $"{bytes:N0} B";
+		}
+		return FileFormatHelper.FormatSize(bytes);
 	}
 
 	public IReadOnlyList<MarkdownBlockItemViewModel> MarkdownItems {
@@ -506,6 +605,11 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		ShowRawSourceOverride = !ShowRawSourceOverride;
 	});
 
+	public IDelegateCommand LoadMorePreviewCommand => field ??= new DelegateCommand(
+		() => _ = LoadMorePreviewAsync(),
+		() => CanLoadMore && !IsLoadingMore
+	);
+
 	public IDelegateCommand CopyPreviewTextCommand => field ??= new DelegateCommand(() => {
 		string toCopy = (ActiveKind == FilePreviewKind.StructuredJson && !ShowRawSourceOverride && JsonData is not null)
 			? JsonData.PrettyFormattedJson
@@ -606,6 +710,74 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		requestDockPositionToggleCallback = onToggleRequested;
 	}
 
+	public void ReloadCurrentEntryIfOpen() {
+		if (IsOpen && hasPendingEntry && pendingOrCurrentEntry is FileEntry entry) {
+			_ = LoadEntryPreviewAsync(entry);
+		}
+	}
+
+	public async Task LoadMorePreviewAsync() {
+		if (!CanLoadMore || IsLoadingMore || pendingOrCurrentEntry is not FileEntry entry) {
+			return;
+		}
+
+		int nextHex = currentRequestedHexBytes;
+		int nextTextBytes = currentRequestedTextBytes;
+		int nextTextLines = currentRequestedTextLines;
+
+		if (ActiveKind == FilePreviewKind.BinaryHex) {
+			int stepHex = FilePreviewService.GetConfiguredBinaryHexStepBytes();
+			long targetHex = (long)Math.Max(currentRequestedHexBytes, (int)Math.Min(LoadedBytes, int.MaxValue)) + stepHex;
+			nextHex = (int)Math.Clamp(targetHex, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxCumulativeBinaryHexBytes);
+		} else {
+			nextTextLines = Math.Clamp(
+				Math.Max(currentRequestedTextLines, LoadedLineCount) + FilePreviewService.DefaultTextPreviewLines,
+				FilePreviewService.DefaultTextPreviewLines,
+				FilePreviewService.MaxCumulativeTextPreviewLines
+			);
+			nextTextBytes = Math.Clamp(
+				currentRequestedTextBytes + FilePreviewService.DefaultTextPreviewBytes,
+				FilePreviewService.DefaultTextPreviewBytes,
+				FilePreviewService.MaxCumulativeTextPreviewBytes
+			);
+		}
+
+		CancellationTokenSource cts = new();
+		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
+		if (prev is not null) {
+			await prev.CancelAsync();
+			prev.Dispose();
+		}
+
+		IsLoadingMore = true;
+		try {
+			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildExtendedPreviewAsync(
+				entry,
+				nextHex,
+				nextTextBytes,
+				nextTextLines,
+				cts.Token
+			);
+			if (cts.Token.IsCancellationRequested) {
+				return;
+			}
+			ApplySnapshot(snap, preserveRawSourceToggle: true);
+		} catch (OperationCanceledException) {
+		} finally {
+			IsLoadingMore = false;
+		}
+	}
+
+	private void RaiseTruncationProperties() {
+		RaisePropertyChanged(nameof(TruncationProgressText));
+		RaisePropertyChanged(nameof(LoadMoreButtonLabel));
+		RaisePropertyChanged(nameof(LoadMoreButtonTooltip));
+		RaisePropertyChanged(nameof(TextCodeTruncationFooterVisibility));
+		RaisePropertyChanged(nameof(MarkdownTruncationFooterVisibility));
+		RaisePropertyChanged(nameof(LoadMoreButtonVisibility));
+		LoadMorePreviewCommand.RaiseCanExecuteChanged();
+	}
+
 	public void UpdateTargetEntry(FileEntry? focusedOrSelectedEntry) {
 		if (focusedOrSelectedEntry is null) {
 			hasPendingEntry = false;
@@ -634,6 +806,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public async Task LoadEntryPreviewAsync(FileEntry entry) {
+		hasPendingEntry = true;
+		pendingOrCurrentEntry = entry;
 		CancellationTokenSource cts = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
 		if (prev is not null) {
@@ -682,12 +856,23 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	private void ApplySnapshot(FilePreviewSnapshot snap) {
-		ShowRawSourceOverride = false;
+	private void ApplySnapshot(FilePreviewSnapshot snap, bool preserveRawSourceToggle = false) {
+		if (!preserveRawSourceToggle) {
+			ShowRawSourceOverride = false;
+		}
+		IsLoadingMore = false;
 		HeaderTitle = string.IsNullOrEmpty(snap.FileName) ? snap.FullPath : snap.FileName;
 		SubtitleMeta = snap.SubtitleMeta;
 		LineNumbersGutter = snap.LineNumbersGutter;
 		RawTextContent = snap.RawTextContent;
+		IsTruncated = snap.IsTruncated;
+		CanLoadMore = snap.CanLoadMore;
+		LoadedBytes = snap.LoadedBytes;
+		TotalFileBytes = snap.TotalFileBytes;
+		LoadedLineCount = snap.LoadedLineCount;
+		currentRequestedHexBytes = snap.RequestedHexBytes > 0 ? snap.RequestedHexBytes : FilePreviewService.GetConfiguredBinaryHexStepBytes();
+		currentRequestedTextBytes = snap.RequestedTextBytes > 0 ? snap.RequestedTextBytes : FilePreviewService.DefaultTextPreviewBytes;
+		currentRequestedTextLines = snap.RequestedTextLines > 0 ? snap.RequestedTextLines : FilePreviewService.DefaultTextPreviewLines;
 		ErrorText = snap.ErrorMessage ?? string.Empty;
 
 		if (snap.MarkdownBlocks.Count > 0) {
@@ -762,6 +947,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		SubtitleMeta = string.Empty;
 		LineNumbersGutter = string.Empty;
 		RawTextContent = string.Empty;
+		IsTruncated = false;
+		CanLoadMore = false;
+		IsLoadingMore = false;
+		LoadedBytes = 0;
+		TotalFileBytes = 0;
+		LoadedLineCount = 0;
+		currentRequestedHexBytes = FilePreviewService.GetConfiguredBinaryHexStepBytes();
+		currentRequestedTextBytes = FilePreviewService.DefaultTextPreviewBytes;
+		currentRequestedTextLines = FilePreviewService.DefaultTextPreviewLines;
 		MarkdownItems = [];
 		JsonData = null;
 		FontData = null;
@@ -848,6 +1042,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(MediaVideoStatusVisibility));
 		RaisePropertyChanged(nameof(MediaAudioStatusVisibility));
 		RaisePropertyChanged(nameof(OpenExternalMediaButtonVisibility));
+		RaiseTruncationProperties();
 	}
 
 	private void CancelActiveLoad() {

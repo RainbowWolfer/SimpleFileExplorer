@@ -79,6 +79,15 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		m.CustomThumbnailCacheDirectory ??= string.Empty;
 		m.CustomShortcuts ??= [];
 
+		if (m.BinaryHexPreviewBytes <= 0) {
+			m.BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes;
+		}
+		m.BinaryHexPreviewBytes = Math.Clamp(
+			m.BinaryHexPreviewBytes,
+			FilePreviewService.MinBinaryHexPreviewBytes,
+			FilePreviewService.MaxBinaryHexPreviewStepBytes
+		);
+
 		if (!m.LogSettingsInitialized) {
 			m.LogVerbosity = AppLogVerbosity.Debug;
 			m.EnabledLogCategories = AppLogCategory.All;
@@ -111,6 +120,8 @@ public class AppSettingsModel {
 	public bool RememberFolderSelection { get; set; } = true;
 
 	public PreviewPaneDockPosition PreviewPaneDockPosition { get; set; } = PreviewPaneDockPosition.Right;
+
+	public int BinaryHexPreviewBytes { get; set; } = FilePreviewService.DefaultBinaryHexPreviewBytes;
 
 	public bool ConfirmDragDrop { get; set; } = true;
 

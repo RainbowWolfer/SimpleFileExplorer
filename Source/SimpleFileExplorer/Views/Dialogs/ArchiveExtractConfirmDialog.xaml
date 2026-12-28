@@ -1,0 +1,221 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.Dialogs.ArchiveExtractConfirmDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	Width="564"
+	Padding="18,14,18,12"
+	d:DataContext="{d:DesignInstance Type=local:ArchiveExtractConfirmDialogViewModel}"
+	SnapsToDevicePixels="True"
+	Style="{StaticResource DialogStyle.Base}"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<StackPanel>
+		<!-- 顶部归档摘要头 -->
+		<Grid Margin="0,0,0,12">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="Auto"/>
+				<ColumnDefinition Width="*"/>
+			</Grid.ColumnDefinitions>
+
+			<icons:IconView
+				Grid.Column="0"
+				Margin="0,2,10,0"
+				VerticalAlignment="Top"
+				FontSize="20"
+				Foreground="{DynamicResource Brush.Accent.Text}"
+				Icon="FolderZip_Regular"/>
+
+			<StackPanel Grid.Column="1">
+				<DockPanel>
+					<Border
+						Margin="8,0,0,0"
+						Padding="6,1"
+						VerticalAlignment="Center"
+						Background="{DynamicResource Brush.Surface.Toolbar}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="3"
+						DockPanel.Dock="Right">
+						<TextBlock
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding FormatBadgeText}"
+							TextWrapping="NoWrap"/>
+					</Border>
+
+					<TextBlock
+						VerticalAlignment="Center"
+						FontSize="14"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="{Binding ArchiveFileNameText}"
+						TextTrimming="CharacterEllipsis"
+						ToolTip="{Binding ArchiveFullPathText}"/>
+				</DockPanel>
+
+				<TextBlock
+					Margin="0,4,0,0"
+					FontFamily="Consolas, Microsoft YaHei UI"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="{Binding MetricsSummaryText}"
+					TextWrapping="Wrap"/>
+			</StackPanel>
+		</Grid>
+
+		<!-- 包内顶层项目预览 -->
+		<TextBlock
+			Margin="0,0,0,4"
+			FontSize="12"
+			FontWeight="SemiBold"
+			Foreground="{DynamicResource Brush.Text.Secondary}"
+			Text="{Binding TopLevelSectionTitle}"/>
+
+		<Border
+			MaxHeight="156"
+			Margin="0,0,0,10"
+			Padding="8,6"
+			Background="{DynamicResource Brush.Surface.Input}"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			BorderThickness="1"
+			CornerRadius="4">
+			<ScrollViewer
+				Focusable="False"
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto">
+				<StackPanel>
+					<ItemsControl Focusable="False" ItemsSource="{Binding PreviewRows}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:ArchiveExtractPreviewRowViewModel}">
+								<DockPanel Margin="0,2">
+									<TextBlock
+										Margin="10,0,0,0"
+										VerticalAlignment="Center"
+										DockPanel.Dock="Right"
+										FontFamily="Consolas, Microsoft YaHei UI"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Text.Muted}"
+										Text="{Binding RightMetaText}"
+										TextWrapping="NoWrap"/>
+									<icons:IconView
+										Margin="0,0,6,0"
+										VerticalAlignment="Center"
+										DockPanel.Dock="Left"
+										FontSize="14"
+										Icon="{Binding Icon}">
+										<icons:IconView.Style>
+											<Style TargetType="icons:IconView">
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding IsDirectory}" Value="True">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Folder}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</icons:IconView.Style>
+									</icons:IconView>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Text.Primary}"
+										Text="{Binding Name}"
+										TextTrimming="CharacterEllipsis"
+										ToolTip="{Binding Name}"/>
+								</DockPanel>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+
+					<TextBlock
+						Margin="20,3,0,1"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						Text="{Binding OverflowItemsText}"
+						Visibility="{Binding OverflowVisibility}"/>
+				</StackPanel>
+			</ScrollViewer>
+		</Border>
+
+		<!-- 目标落盘路径与同名子目录开关 -->
+		<TextBlock
+			Margin="0,0,0,4"
+			FontSize="12"
+			FontWeight="SemiBold"
+			Foreground="{DynamicResource Brush.Text.Secondary}"
+			Text="目标解压路径"/>
+
+		<Border
+			Margin="0,0,0,8"
+			Padding="8,6"
+			Background="{DynamicResource Brush.Surface.Input}"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			BorderThickness="1"
+			CornerRadius="4">
+			<DockPanel>
+				<icons:IconView
+					Margin="0,0,7,0"
+					VerticalAlignment="Center"
+					DockPanel.Dock="Left"
+					FontSize="16"
+					Foreground="{DynamicResource Brush.Accent.Text}"
+					Icon="FolderArrowRight_Regular"/>
+				<TextBlock
+					x:Name="TargetOutputPathTextBlock"
+					VerticalAlignment="Center"
+					FontFamily="Consolas, Microsoft YaHei UI"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Primary}"
+					Text="{Binding TargetOutputPathText}"
+					TextTrimming="CharacterEllipsis"
+					ToolTip="{Binding TargetOutputPathText}"/>
+			</DockPanel>
+		</Border>
+
+		<!-- 动态文件名可能含下划线 _，套 TextBlock 杜绝 AccessText 吞字符 -->
+		<CheckBox
+			x:Name="ExtractIntoSubfolderCheckBox"
+			IsChecked="{Binding ExtractIntoNamedSubfolder}"
+			Style="{StaticResource DesktopCheckBoxStyle}">
+			<TextBlock
+				FontSize="12"
+				Foreground="{DynamicResource Brush.Text.Primary}"
+				Text="{Binding SubfolderCheckBoxLabel}"
+				TextTrimming="CharacterEllipsis"/>
+		</CheckBox>
+
+		<!-- 仅在存在同名冲突、加密项或磁盘空间告警时才显露的异常提示条 -->
+		<Border
+			Margin="0,8,0,0"
+			Padding="8,5"
+			Background="{DynamicResource Brush.Banner.Archive.Background}"
+			BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+			BorderThickness="1"
+			CornerRadius="4"
+			Visibility="{Binding WarningVisibility}">
+			<DockPanel>
+				<icons:IconView
+					Margin="0,0,6,0"
+					VerticalAlignment="Center"
+					DockPanel.Dock="Left"
+					FontSize="14"
+					Foreground="{DynamicResource Brush.Warning}"
+					Icon="Warning_Regular"/>
+				<TextBlock
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+					Text="{Binding WarningText}"
+					TextWrapping="Wrap"/>
+			</DockPanel>
+		</Border>
+	</StackPanel>
+</UserControl>

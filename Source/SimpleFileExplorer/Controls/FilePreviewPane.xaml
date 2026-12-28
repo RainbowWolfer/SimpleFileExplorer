@@ -226,20 +226,26 @@
 					TextWrapping="Wrap"/>
 			</StackPanel>
 
-			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 支持划词复制） -->
+			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 支持划词复制 + 底部流式加载更多） -->
 			<ScrollViewer
+				x:Name="TextCodeScrollViewer"
 				HorizontalScrollBarVisibility="Auto"
 				PanningMode="Both"
 				Stylus.IsFlicksEnabled="False"
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding TextCodeViewVisibility}">
 				<Grid>
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="Auto"/>
+					</Grid.RowDefinitions>
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="Auto"/>
 						<ColumnDefinition Width="*"/>
 					</Grid.ColumnDefinitions>
 
 					<Border
+						Grid.Row="0"
 						Grid.Column="0"
 						Background="{DynamicResource Brush.Surface.Sidebar}"
 						BorderBrush="{DynamicResource Brush.Border.Subtle}"
@@ -260,6 +266,7 @@
 					</Border>
 
 					<TextBox
+						Grid.Row="0"
 						Grid.Column="1"
 						Padding="10,8,12,8"
 						AcceptsReturn="True"
@@ -275,6 +282,65 @@
 						SelectionBrush="{DynamicResource Brush.Accent}"
 						Text="{Binding RawTextContent, Mode=OneWay}"
 						TextWrapping="NoWrap"/>
+
+					<!-- 底部未加载完渐隐遮罩提示（使用静态 Alpha OpacityMask 零绑定错误且深浅色自适应） -->
+					<Border
+						Grid.Row="0"
+						Grid.ColumnSpan="2"
+						Height="18"
+						VerticalAlignment="Bottom"
+						Background="{DynamicResource Brush.Surface.Sidebar}"
+						IsHitTestVisible="False"
+						Visibility="{Binding TextCodeTruncationFooterVisibility}">
+						<Border.OpacityMask>
+							<LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+								<GradientStop Offset="0" Color="#00000000"/>
+								<GradientStop Offset="1" Color="#D8000000"/>
+							</LinearGradientBrush>
+						</Border.OpacityMask>
+					</Border>
+
+					<!-- 底部截断状态与左侧“加载更多”按钮栏（底部与右侧预留悬浮滚动条净空，防止叠加遮挡） -->
+					<Border
+						Grid.Row="1"
+						Grid.ColumnSpan="2"
+						Padding="10,8,20,22"
+						Background="{DynamicResource Brush.Surface.Sidebar}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="0,1,0,0"
+						Visibility="{Binding TextCodeTruncationFooterVisibility}">
+						<StackPanel Orientation="Horizontal">
+							<Button
+								x:Name="PreviewLoadMoreButton"
+								Height="26"
+								Margin="0,0,10,0"
+								Padding="10,0"
+								Command="{Binding LoadMorePreviewCommand}"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								ToolTip="{Binding LoadMoreButtonTooltip}"
+								Visibility="{Binding LoadMoreButtonVisibility}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="Add_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding LoadMoreButtonLabel}"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="{Binding TruncationProgressText}"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Border>
 				</Grid>
 			</ScrollViewer>
 
@@ -285,7 +351,8 @@
 				Stylus.IsFlicksEnabled="False"
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding MarkdownViewVisibility}">
-				<ItemsControl Margin="14,12,14,16" ItemsSource="{Binding MarkdownItems}">
+				<StackPanel>
+					<ItemsControl Margin="14,12,14,12" ItemsSource="{Binding MarkdownItems}">
 					<ItemsControl.ItemTemplate>
 						<DataTemplate DataType="{x:Type vms:MarkdownBlockItemViewModel}">
 							<StackPanel>
@@ -366,7 +433,46 @@
 							</StackPanel>
 						</DataTemplate>
 					</ItemsControl.ItemTemplate>
-				</ItemsControl>
+					</ItemsControl>
+
+					<Border
+						Padding="14,7,14,8"
+						Background="{DynamicResource Brush.Surface.Sidebar}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="0,1,0,0"
+						Visibility="{Binding MarkdownTruncationFooterVisibility}">
+						<StackPanel Orientation="Horizontal">
+							<Button
+								Height="26"
+								Margin="0,0,10,0"
+								Padding="10,0"
+								Command="{Binding LoadMorePreviewCommand}"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								ToolTip="{Binding LoadMoreButtonTooltip}"
+								Visibility="{Binding LoadMoreButtonVisibility}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="Add_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding LoadMoreButtonLabel}"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="{Binding TruncationProgressText}"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Border>
+				</StackPanel>
 			</ScrollViewer>
 
 			<!-- D. CSV / TSV 高密度表格速览 -->

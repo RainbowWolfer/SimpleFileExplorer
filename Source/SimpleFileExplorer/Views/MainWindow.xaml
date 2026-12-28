@@ -71,6 +71,7 @@
 		<f:DialogService x:Name="StorageAnalysisDialog" ContentType="{x:Type dialogs:StorageAnalysisDialog}"/>
 		<f:DialogService x:Name="FolderViewRuleDialog" ContentType="{x:Type dialogs:FolderViewRuleDialog}"/>
 		<f:DialogService x:Name="DragDropConfirmDialog" ContentType="{x:Type dialogs:DragDropConfirmDialog}"/>
+		<f:DialogService x:Name="ArchiveExtractConfirmDialog" ContentType="{x:Type dialogs:ArchiveExtractConfirmDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
 		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
@@ -961,41 +962,115 @@
 								</Style>
 							</Border.Style>
 							<DockPanel LastChildFill="True">
-								<!-- 右侧上下文动作按钮组 -->
+								<!-- 右侧上下文动作按钮组：归档采用 SplitButton (左“解压到同级...”确认弹窗 | 右下拉菜单) + 退出 -->
 								<StackPanel
 									Margin="8,0,0,0"
 									VerticalAlignment="Center"
 									DockPanel.Dock="Right"
 									Orientation="Horizontal"
 									Visibility="{Binding ArchiveBannerActionsVisibility}">
-									<Button
-										x:Name="BannerExtractToSiblingButton"
-										Command="{Binding ExtractCurrentArchiveToSiblingCommand}"
-										Style="{StaticResource ContextBannerActionButtonStyle}"
-										ToolTip="将整个压缩包解压到同级同名子文件夹">
-										<StackPanel Orientation="Horizontal">
-											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="FolderArrowRight_Regular"/>
-											<TextBlock VerticalAlignment="Center" FontSize="12" Text="解压到同级"/>
-										</StackPanel>
-									</Button>
-									<Button
-										x:Name="BannerExtractToFolderButton"
-										Command="{Binding ExtractCurrentArchiveToFolderCommand}"
-										Style="{StaticResource ContextBannerActionButtonStyle}"
-										ToolTip="选择目标文件夹解压所选项目（未选中则解压全部）">
-										<StackPanel Orientation="Horizontal">
-											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArchiveArrowBack_Regular"/>
-											<TextBlock VerticalAlignment="Center" FontSize="12" Text="解压到..."/>
-										</StackPanel>
-									</Button>
+									<StackPanel
+										x:Name="BannerExtractSplitHost"
+										VerticalAlignment="Center"
+										Orientation="Horizontal">
+										<Button
+											x:Name="BannerExtractToSiblingButton"
+											Height="24"
+											Margin="0"
+											Padding="8,0"
+											Background="Transparent"
+											BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+											BorderThickness="1"
+											Command="{Binding ExtractCurrentArchiveToSiblingCommand}"
+											FocusVisualStyle="{x:Null}"
+											Focusable="False"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											ToolTip="预览归档内容并确认解压到同级目录">
+											<Button.Template>
+												<ControlTemplate TargetType="Button">
+													<Border
+														x:Name="PART_LeftBorder"
+														Padding="{TemplateBinding Padding}"
+														Background="{TemplateBinding Background}"
+														BorderBrush="{TemplateBinding BorderBrush}"
+														BorderThickness="{TemplateBinding BorderThickness}"
+														CornerRadius="4,0,0,4"
+														SnapsToDevicePixels="True">
+														<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+													</Border>
+													<ControlTemplate.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter TargetName="PART_LeftBorder" Property="Background" Value="{DynamicResource Brush.Banner.Archive.BadgeBackground}"/>
+														</Trigger>
+														<Trigger Property="IsPressed" Value="True">
+															<Setter TargetName="PART_LeftBorder" Property="Opacity" Value="0.82"/>
+														</Trigger>
+														<Trigger Property="IsEnabled" Value="False">
+															<Setter Property="Opacity" Value="0.45"/>
+														</Trigger>
+													</ControlTemplate.Triggers>
+												</ControlTemplate>
+											</Button.Template>
+											<StackPanel Orientation="Horizontal">
+												<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="FolderArrowRight_Regular"/>
+												<TextBlock VerticalAlignment="Center" FontSize="12" Text="解压到同级..." TextWrapping="NoWrap"/>
+											</StackPanel>
+										</Button>
+
+										<Button
+											x:Name="BannerExtractMoreSplitButton"
+											Width="22"
+											Height="24"
+											Margin="0"
+											Padding="0"
+											Background="Transparent"
+											BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+											BorderThickness="0,1,1,1"
+											Click="BannerExtractMoreSplitButton_Click"
+											FocusVisualStyle="{x:Null}"
+											Focusable="False"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											IsEnabled="{Binding CanExtractCurrentArchive}"
+											ToolTip="更多解压选项（解压到指定目录 / 解压所选项目）">
+											<Button.Template>
+												<ControlTemplate TargetType="Button">
+													<Border
+														x:Name="PART_RightBorder"
+														Padding="{TemplateBinding Padding}"
+														Background="{TemplateBinding Background}"
+														BorderBrush="{TemplateBinding BorderBrush}"
+														BorderThickness="{TemplateBinding BorderThickness}"
+														CornerRadius="0,4,4,0"
+														SnapsToDevicePixels="True">
+														<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+													</Border>
+													<ControlTemplate.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter TargetName="PART_RightBorder" Property="Background" Value="{DynamicResource Brush.Banner.Archive.BadgeBackground}"/>
+														</Trigger>
+														<Trigger Property="IsPressed" Value="True">
+															<Setter TargetName="PART_RightBorder" Property="Opacity" Value="0.82"/>
+														</Trigger>
+														<Trigger Property="IsEnabled" Value="False">
+															<Setter Property="Opacity" Value="0.45"/>
+														</Trigger>
+													</ControlTemplate.Triggers>
+												</ControlTemplate>
+											</Button.Template>
+											<icons:IconView VerticalAlignment="Center" FontSize="12" Icon="ChevronDown_Regular"/>
+										</Button>
+									</StackPanel>
+
 									<Button
 										x:Name="BannerExitArchiveButton"
+										Margin="6,0,0,0"
 										Command="{Binding ExitCurrentArchiveCommand}"
 										Style="{StaticResource ContextBannerActionButtonStyle}"
 										ToolTip="退出归档浏览并返回所在目录">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowExit_Regular"/>
-											<TextBlock VerticalAlignment="Center" FontSize="12" Text="退出"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="退出" TextWrapping="NoWrap"/>
 										</StackPanel>
 									</Button>
 								</StackPanel>
@@ -1067,8 +1142,8 @@
 									</Button>
 								</StackPanel>
 
-								<!-- 左侧图标 + 圆形加载进度环 + 状态徽章 + 标题 + 摘要信息 -->
-								<DockPanel VerticalAlignment="Center" LastChildFill="True">
+								<!-- 左侧图标 + 圆形加载进度环 + 状态徽章 + 标题 + 分层摘要信息 -->
+								<DockPanel VerticalAlignment="Center" ClipToBounds="True" LastChildFill="True">
 									<f:CircleProgressBar
 										x:Name="BannerBranchSpinner"
 										Width="16"
@@ -1172,11 +1247,129 @@
 										ToolTip="此归档包含加密条目"
 										Visibility="{Binding ContextBannerEncryptedVisibility}"/>
 
+									<Border
+										Margin="0,0,6,0"
+										Padding="5,1"
+										VerticalAlignment="Center"
+										Background="{DynamicResource Brush.Banner.Archive.BadgeBackground}"
+										BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+										BorderThickness="1"
+										CornerRadius="3"
+										DockPanel.Dock="Left"
+										ToolTip="此归档文件在磁盘上带有只读属性"
+										Visibility="{Binding ArchiveDiskReadOnlyVisibility}">
+										<TextBlock
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											Text="文件只读"
+											TextWrapping="NoWrap"/>
+									</Border>
+
+									<!-- 归档模式专属三级分层统计组：体积与压缩率 | 文件与文件夹数 -->
+									<StackPanel
+										VerticalAlignment="Center"
+										DockPanel.Dock="Left"
+										Orientation="Horizontal"
+										Visibility="{Binding ArchiveStructuredMetaVisibility}">
+										<Border
+											Width="1"
+											Height="12"
+											Margin="2,0,8,0"
+											VerticalAlignment="Center"
+											Background="{DynamicResource Brush.Banner.Archive.Border}"/>
+
+										<TextBlock
+											VerticalAlignment="Center"
+											FontFamily="Consolas, Microsoft YaHei UI"
+											FontSize="12"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											Text="{Binding ArchiveCompressedSizeText}"
+											TextWrapping="NoWrap"/>
+										<TextBlock
+											Margin="5,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
+											Text="→"
+											TextWrapping="NoWrap"/>
+										<TextBlock
+											VerticalAlignment="Center"
+											FontFamily="Consolas, Microsoft YaHei UI"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											Text="{Binding ArchiveUncompressedSizeText}"
+											TextWrapping="NoWrap"/>
+
+										<Border
+											Margin="6,0,0,0"
+											Padding="5,1"
+											VerticalAlignment="Center"
+											Background="{DynamicResource Brush.Banner.Archive.BadgeBackground}"
+											BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+											BorderThickness="1"
+											CornerRadius="3"
+											Visibility="{Binding ArchiveRatioVisibility}">
+											<TextBlock
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+												Text="{Binding ArchiveCompressionRatioText}"
+												TextWrapping="NoWrap"/>
+										</Border>
+
+										<Border
+											Width="1"
+											Height="12"
+											Margin="8,0,8,0"
+											VerticalAlignment="Center"
+											Background="{DynamicResource Brush.Banner.Archive.Border}"/>
+
+										<TextBlock
+											VerticalAlignment="Center"
+											FontFamily="Consolas, Microsoft YaHei UI"
+											FontSize="12"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											Text="{Binding ArchiveFileCountText}"
+											TextWrapping="NoWrap"/>
+										<TextBlock
+											Margin="3,0,0,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
+											Text="个文件"
+											TextWrapping="NoWrap"/>
+
+										<TextBlock
+											Margin="5,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
+											Text="·"
+											TextWrapping="NoWrap"/>
+										<TextBlock
+											VerticalAlignment="Center"
+											FontFamily="Consolas, Microsoft YaHei UI"
+											FontSize="12"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											Text="{Binding ArchiveDirectoryCountText}"
+											TextWrapping="NoWrap"/>
+										<TextBlock
+											Margin="3,0,0,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
+											Text="个文件夹"
+											TextWrapping="NoWrap"/>
+									</StackPanel>
+
 									<TextBlock
 										VerticalAlignment="Center"
 										FontSize="12"
 										Text="{Binding ContextBannerMetaText}"
-										TextTrimming="CharacterEllipsis">
+										TextTrimming="CharacterEllipsis"
+										Visibility="{Binding NonStructuredBannerMetaVisibility}">
 										<TextBlock.Style>
 											<Style TargetType="TextBlock">
 												<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.SubtleText}"/>

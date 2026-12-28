@@ -141,6 +141,86 @@ public sealed class FilePreviewTests {
 		}
 	}
 
+	[Fact]
+	public async Task FilePreviewPane_RespectsConfigurableHexStepAndLoadsMoreCleanlyToEof() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_HexLoadMore_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		int prevHexStep = AppSettingsService.Instance.Model.BinaryHexPreviewBytes;
+
+		try {
+			AppSettingsService.Instance.Model.BinaryHexPreviewBytes = 256;
+			DateTime now = DateTime.Now;
+
+			// 1. 600 字节纯二进制文件：按 256 B -> 512 B -> 600 B (EOF) 三步流式追加
+			string binPath = Path.Combine(sandbox, "sample_payload.bin");
+			byte[] binData = new byte[600];
+			for (int i = 0; i < binData.Length; i++) {
+				binData[i] = (byte)(i & 0xFF);
+			}
+			binData[0] = 0x00;
+			binData[1] = 0xFF;
+			await File.WriteAllBytesAsync(binPath, binData);
+
+			FileEntry binEntry = new("sample_payload.bin", binPath, ".bin", FileEntryKind.File, FileAttributes.Normal, binData.Length, now, now);
+			using FilePreviewPaneViewModel paneVm = new() { IsOpen = true };
+			await paneVm.LoadEntryPreviewAsync(binEntry);
+
+			Assert.Equal(FilePreviewKind.BinaryHex, paneVm.ActiveKind);
+			Assert.DoesNotContain("前", paneVm.SubtitleMeta, StringComparison.Ordinal);
+			Assert.DoesNotContain("速览", paneVm.SubtitleMeta, StringComparison.Ordinal);
+			Assert.True(paneVm.IsTruncated);
+			Assert.True(paneVm.CanLoadMore);
+			Assert.Equal(256L, paneVm.LoadedBytes);
+			Assert.Equal("256 B / 600 B", paneVm.TruncationProgressText);
+			Assert.Equal(Visibility.Visible, paneVm.TextCodeTruncationFooterVisibility);
+
+			await paneVm.LoadMorePreviewAsync();
+			Assert.Equal(512L, paneVm.LoadedBytes);
+			Assert.True(paneVm.IsTruncated);
+			Assert.Contains("01F0", paneVm.LineNumbersGutter, StringComparison.Ordinal);
+			Assert.Equal("512 B / 600 B", paneVm.TruncationProgressText);
+
+			await paneVm.LoadMorePreviewAsync();
+			Assert.Equal(600L, paneVm.LoadedBytes);
+			Assert.False(paneVm.IsTruncated);
+			Assert.False(paneVm.CanLoadMore);
+			Assert.Equal(Visibility.Collapsed, paneVm.TextCodeTruncationFooterVisibility);
+
+			// 2. 720 行纯文本：副标题无括号小尾巴，首次加载 500 行，点击加载更多直达 720 行 EOF
+			string logPath = Path.Combine(sandbox, "long_trace.log");
+			StringBuilder sb = new();
+			for (int line = 1; line <= 720; line++) {
+				_ = sb.Append("Line ").Append(line).Append(": diagnostic entry payload").AppendLine();
+			}
+			await File.WriteAllTextAsync(logPath, sb.ToString(), Encoding.UTF8);
+
+			FileEntry logEntry = new("long_trace.log", logPath, ".log", FileEntryKind.File, FileAttributes.Normal, new FileInfo(logPath).Length, now, now);
+			await paneVm.LoadEntryPreviewAsync(logEntry);
+			Assert.Equal(FilePreviewKind.PlainText, paneVm.ActiveKind);
+			Assert.DoesNotContain("速览", paneVm.SubtitleMeta, StringComparison.Ordinal);
+			Assert.Equal(500, paneVm.LoadedLineCount);
+			Assert.True(paneVm.IsTruncated);
+
+			await paneVm.LoadMorePreviewAsync();
+			Assert.Equal(720, paneVm.LoadedLineCount);
+			Assert.False(paneVm.IsTruncated);
+			Assert.Equal(Visibility.Collapsed, paneVm.TextCodeTruncationFooterVisibility);
+
+			// 3. 零句柄滞留校验
+			File.Delete(binPath);
+			File.Delete(logPath);
+			Assert.False(File.Exists(binPath));
+		} finally {
+			AppSettingsService.Instance.Model.BinaryHexPreviewBytes = prevHexStep;
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
 	private static void WriteTinyTestPng(string filePath, int width, int height) {
 		int stride = width * 4;
 		byte[] pixels = new byte[height * stride];

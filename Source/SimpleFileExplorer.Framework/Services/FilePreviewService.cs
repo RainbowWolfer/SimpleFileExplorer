@@ -110,6 +110,20 @@ public sealed class FilePreviewSnapshot {
 
 	public bool IsTruncated { get; init; }
 
+	public bool CanLoadMore { get; init; }
+
+	public long LoadedBytes { get; init; }
+
+	public long TotalFileBytes { get; init; }
+
+	public int LoadedLineCount { get; init; }
+
+	public int RequestedHexBytes { get; init; }
+
+	public int RequestedTextBytes { get; init; }
+
+	public int RequestedTextLines { get; init; }
+
 	public string LineNumbersGutter { get; init; } = string.Empty;
 
 	public string RawTextContent { get; init; } = string.Empty;
@@ -141,6 +155,14 @@ public interface IFilePreviewService {
 		CancellationToken cancellationToken = default
 	);
 
+	Task<FilePreviewSnapshot> BuildExtendedPreviewAsync(
+		FileEntry entry,
+		int requestedHexBytes,
+		int requestedTextBytes,
+		int requestedTextLines,
+		CancellationToken cancellationToken = default
+	);
+
 	Task<FilePreviewSnapshot> BuildPdfPagePreviewAsync(
 		FileEntry entry,
 		int pageNumber,
@@ -153,12 +175,18 @@ public interface IFilePreviewService {
 /// 所有文件一律以 <c>FileShare.ReadWrite | FileShare.Delete</c> 打开并在毫秒内读入内存立即释放句柄，绝不锁死正在预览的文件。
 /// </summary>
 public sealed class FilePreviewService : IFilePreviewService {
-	private const int MaxTextPreviewBytes = 65536;
-	private const int MaxTextPreviewLines = 500;
+	public const int MinBinaryHexPreviewBytes = 64;
+	public const int MaxBinaryHexPreviewStepBytes = 65536;
+	public const int DefaultBinaryHexPreviewBytes = 1024;
+	public const int MaxCumulativeBinaryHexBytes = 1024 * 1024;
+	public const int DefaultTextPreviewBytes = 65536;
+	public const int DefaultTextPreviewLines = 500;
+	public const int MaxCumulativeTextPreviewBytes = 2 * 1024 * 1024;
+	public const int MaxCumulativeTextPreviewLines = 20000;
+
 	private const int MaxCsvPreviewRows = 80;
 	private const int MaxCsvColumns = 16;
 	private const long MaxImageFileBytes = 48L * 1024L * 1024L;
-	private const int BinaryHexPreviewBytes = 512;
 
 	private static readonly FrozenSet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
 		".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ico", ".tif", ".tiff", ".wdp", ".jfif",
@@ -217,11 +245,47 @@ public sealed class FilePreviewService : IFilePreviewService {
 	private FilePreviewService() {
 	}
 
+	public static int GetConfiguredBinaryHexStepBytes() {
+		int raw = AppSettingsService.Instance.Model.BinaryHexPreviewBytes;
+		if (raw <= 0) {
+			return DefaultBinaryHexPreviewBytes;
+		}
+		return Math.Clamp(raw, MinBinaryHexPreviewBytes, MaxBinaryHexPreviewStepBytes);
+	}
+
 	public Task<FilePreviewSnapshot> BuildPreviewAsync(
 		FileEntry entry,
 		CancellationToken cancellationToken = default
 	) {
-		return Task.Run(() => BuildPreviewSafeAsync(entry, pdfPageNumber: 1, cancellationToken));
+		int hexBytes = GetConfiguredBinaryHexStepBytes();
+		return Task.Run(() => BuildPreviewSafeAsync(
+			entry,
+			pdfPageNumber: 1,
+			requestedHexBytes: hexBytes,
+			requestedTextBytes: DefaultTextPreviewBytes,
+			requestedTextLines: DefaultTextPreviewLines,
+			cancellationToken
+		));
+	}
+
+	public Task<FilePreviewSnapshot> BuildExtendedPreviewAsync(
+		FileEntry entry,
+		int requestedHexBytes,
+		int requestedTextBytes,
+		int requestedTextLines,
+		CancellationToken cancellationToken = default
+	) {
+		int clampedHex = Math.Clamp(requestedHexBytes, MinBinaryHexPreviewBytes, MaxCumulativeBinaryHexBytes);
+		int clampedTextBytes = Math.Clamp(requestedTextBytes, DefaultTextPreviewBytes, MaxCumulativeTextPreviewBytes);
+		int clampedTextLines = Math.Clamp(requestedTextLines, DefaultTextPreviewLines, MaxCumulativeTextPreviewLines);
+		return Task.Run(() => BuildPreviewSafeAsync(
+			entry,
+			pdfPageNumber: 1,
+			requestedHexBytes: clampedHex,
+			requestedTextBytes: clampedTextBytes,
+			requestedTextLines: clampedTextLines,
+			cancellationToken
+		));
 	}
 
 	public Task<FilePreviewSnapshot> BuildPdfPagePreviewAsync(
@@ -229,12 +293,23 @@ public sealed class FilePreviewService : IFilePreviewService {
 		int pageNumber,
 		CancellationToken cancellationToken = default
 	) {
-		return Task.Run(() => BuildPreviewSafeAsync(entry, Math.Max(1, pageNumber), cancellationToken));
+		int hexBytes = GetConfiguredBinaryHexStepBytes();
+		return Task.Run(() => BuildPreviewSafeAsync(
+			entry,
+			Math.Max(1, pageNumber),
+			requestedHexBytes: hexBytes,
+			requestedTextBytes: DefaultTextPreviewBytes,
+			requestedTextLines: DefaultTextPreviewLines,
+			cancellationToken
+		));
 	}
 
 	private static async Task<FilePreviewSnapshot> BuildPreviewSafeAsync(
 		FileEntry entry,
 		int pdfPageNumber,
+		int requestedHexBytes,
+		int requestedTextBytes,
+		int requestedTextLines,
 		CancellationToken cancellationToken
 	) {
 		if (cancellationToken.IsCancellationRequested) {
@@ -242,7 +317,14 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 		Stopwatch sw = Stopwatch.StartNew();
 		try {
-			FilePreviewSnapshot snap = await BuildPreviewCoreAsync(entry, pdfPageNumber, cancellationToken).ConfigureAwait(false);
+			FilePreviewSnapshot snap = await BuildPreviewCoreAsync(
+				entry,
+				pdfPageNumber,
+				requestedHexBytes,
+				requestedTextBytes,
+				requestedTextLines,
+				cancellationToken
+			).ConfigureAwait(false);
 			if (snap.Kind == FilePreviewKind.Error) {
 				AppLogger.Warn(AppLogCategory.Preview, $"文件预览返回错误态: \"{entry.FullPath}\" -> {snap.ErrorMessage}");
 			} else if (entry.Kind == FileEntryKind.File) {
@@ -276,6 +358,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 	private static async Task<FilePreviewSnapshot> BuildPreviewCoreAsync(
 		FileEntry entry,
 		int pdfPageNumber,
+		int requestedHexBytes,
+		int requestedTextBytes,
+		int requestedTextLines,
 		CancellationToken cancellationToken
 	) {
 		cancellationToken.ThrowIfCancellationRequested();
@@ -295,7 +380,17 @@ public sealed class FilePreviewService : IFilePreviewService {
 		string ext = entry.Extension ?? Path.GetExtension(entry.Name) ?? string.Empty;
 
 		if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archivePath, out string archiveInner)) {
-			return await BuildArchiveEntryPreviewAsync(archivePath, archiveInner, ext, pdfPageNumber, entry, cancellationToken).ConfigureAwait(false);
+			return await BuildArchiveEntryPreviewAsync(
+				archivePath,
+				archiveInner,
+				ext,
+				pdfPageNumber,
+				requestedHexBytes,
+				requestedTextBytes,
+				requestedTextLines,
+				entry,
+				cancellationToken
+			).ConfigureAwait(false);
 		}
 
 		string normPath = ExplorerLocation.NormalizeLocalPath(entry.FullPath);
@@ -355,7 +450,16 @@ public sealed class FilePreviewService : IFilePreviewService {
 				return BuildMediaPreview(normPath, extPath, ext, isVideo: false, in entry, cancellationToken);
 			}
 
-			return BuildTextOrBinaryPreview(normPath, extPath, ext, in entry, cancellationToken);
+			return BuildTextOrBinaryPreview(
+				normPath,
+				extPath,
+				ext,
+				requestedHexBytes,
+				requestedTextBytes,
+				requestedTextLines,
+				in entry,
+				cancellationToken
+			);
 		} catch (OperationCanceledException) {
 			throw;
 		} catch (Exception ex) {
@@ -406,6 +510,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 		string innerPath,
 		string ext,
 		int pdfPageNumber,
+		int requestedHexBytes,
+		int requestedTextBytes,
+		int requestedTextLines,
 		FileEntry entry,
 		CancellationToken cancellationToken
 	) {
@@ -448,7 +555,11 @@ public sealed class FilePreviewService : IFilePreviewService {
 			|| PeExtensions.Contains(ext)
 			|| FontExtensions.Contains(ext)
 			|| PdfExtensions.Contains(ext);
-		int readCap = isLargeBinaryKind ? (int)MaxImageFileBytes : (JsonExtensions.Contains(ext) ? 524288 : MaxTextPreviewBytes);
+		int textOrHexReadCap = Math.Max(
+			JsonExtensions.Contains(ext) ? Math.Max(524288, requestedTextBytes) : requestedTextBytes,
+			requestedHexBytes
+		);
+		int readCap = isLargeBinaryKind ? (int)MaxImageFileBytes : textOrHexReadCap;
 
 		byte[]? bytes = ArchiveFileSystemProvider.Instance.ReadEntryHeadBytes(
 			archivePath,
@@ -527,6 +638,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 				bytes,
 				Math.Max(uncompressedBytes, bytes.Length),
 				truncated,
+				requestedHexBytes,
+				requestedTextBytes,
+				requestedTextLines,
 				in entry,
 				cancellationToken
 			);
@@ -1043,6 +1157,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 		string normPath,
 		string extPath,
 		string ext,
+		int requestedHexBytes,
+		int requestedTextBytes,
+		int requestedTextLines,
 		in FileEntry entry,
 		CancellationToken cancellationToken
 	) {
@@ -1062,10 +1179,19 @@ public sealed class FilePreviewService : IFilePreviewService {
 					SubtitleMeta = "0 字节空文件",
 					LineNumbersGutter = "1",
 					RawTextContent = string.Empty,
+					LoadedBytes = 0,
+					TotalFileBytes = 0,
+					LoadedLineCount = 1,
+					RequestedHexBytes = requestedHexBytes,
+					RequestedTextBytes = requestedTextBytes,
+					RequestedTextLines = requestedTextLines,
 				};
 			}
 
-			int maxRead = JsonExtensions.Contains(ext) ? 524288 : MaxTextPreviewBytes;
+			int maxRead = Math.Max(
+				JsonExtensions.Contains(ext) ? Math.Max(524288, requestedTextBytes) : requestedTextBytes,
+				requestedHexBytes
+			);
 			int toRead = (int)Math.Min(totalFileBytes, maxRead);
 			truncatedByBytes = totalFileBytes > toRead;
 			buffer = new byte[toRead];
@@ -1083,7 +1209,18 @@ public sealed class FilePreviewService : IFilePreviewService {
 			}
 		}
 
-		return BuildTextOrBinaryPreviewFromBuffer(normPath, ext, buffer, totalFileBytes, truncatedByBytes, in entry, cancellationToken);
+		return BuildTextOrBinaryPreviewFromBuffer(
+			normPath,
+			ext,
+			buffer,
+			totalFileBytes,
+			truncatedByBytes,
+			requestedHexBytes,
+			requestedTextBytes,
+			requestedTextLines,
+			in entry,
+			cancellationToken
+		);
 	}
 
 	private static FilePreviewSnapshot BuildTextOrBinaryPreviewFromBuffer(
@@ -1092,6 +1229,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 		byte[] buffer,
 		long totalFileBytes,
 		bool truncatedByBytes,
+		int requestedHexBytes,
+		int requestedTextBytes,
+		int requestedTextLines,
 		in FileEntry entry,
 		CancellationToken cancellationToken
 	) {
@@ -1105,6 +1245,12 @@ public sealed class FilePreviewService : IFilePreviewService {
 				SubtitleMeta = "0 字节空文件",
 				LineNumbersGutter = "1",
 				RawTextContent = string.Empty,
+				LoadedBytes = 0,
+				TotalFileBytes = 0,
+				LoadedLineCount = 1,
+				RequestedHexBytes = requestedHexBytes,
+				RequestedTextBytes = requestedTextBytes,
+				RequestedTextLines = requestedTextLines,
 			};
 		}
 
@@ -1112,17 +1258,49 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 		bool forceTextHint = KnownTextExtensions.Contains(ext) || MarkdownExtensions.Contains(ext) || CsvExtensions.Contains(ext);
 		if (!TrySniffAndDecodeText(buffer, truncatedByBytes, forceTextHint, out string decodedText, out string encodingLabel)) {
-			return BuildBinaryHexPreview(normPath, in entry, buffer, totalFileBytes);
+			return BuildBinaryHexPreview(normPath, in entry, buffer, totalFileBytes, requestedHexBytes);
+		}
+
+		int textByteLimit = JsonExtensions.Contains(ext) ? Math.Max(524288, requestedTextBytes) : requestedTextBytes;
+		bool textTruncatedByBytes = truncatedByBytes;
+		if (buffer.Length > textByteLimit) {
+			byte[] textSlice = new byte[textByteLimit];
+			Buffer.BlockCopy(buffer, 0, textSlice, 0, textByteLimit);
+			textTruncatedByBytes = true;
+			if (TrySniffAndDecodeText(textSlice, isTruncatedSlice: true, forceTextHint, out string resniffedText, out string resniffedEnc)) {
+				decodedText = resniffedText;
+				encodingLabel = resniffedEnc;
+			}
 		}
 
 		string lineEndingLabel = SniffLineEndingStyle(decodedText);
-		BuildBoundedLinesAndGutter(decodedText, out string clampedText, out string gutterText, out int shownLineCount, out bool truncatedByLines);
-		bool isTruncated = truncatedByBytes || truncatedByLines;
+		BuildBoundedLinesAndGutter(
+			decodedText,
+			requestedTextLines,
+			out string clampedText,
+			out string gutterText,
+			out int shownLineCount,
+			out int consumedChars,
+			out bool truncatedByLines
+		);
+		bool isTruncated = textTruncatedByBytes || truncatedByLines;
+		int effectiveBufferBytes = Math.Min(buffer.Length, textByteLimit);
+		long loadedBytes;
+		if (!isTruncated) {
+			loadedBytes = totalFileBytes;
+		} else if (truncatedByLines && decodedText.Length > 0) {
+			double ratio = Math.Clamp((double)consumedChars / decodedText.Length, 0.0, 1.0);
+			long approx = (long)Math.Round(effectiveBufferBytes * ratio);
+			loadedBytes = Math.Clamp(approx, 1L, Math.Max(1L, totalFileBytes - 1L));
+		} else {
+			loadedBytes = Math.Clamp(effectiveBufferBytes, 1L, Math.Max(1L, totalFileBytes - 1L));
+		}
+
+		bool canLoadMore = isTruncated
+			&& shownLineCount < MaxCumulativeTextPreviewLines
+			&& (truncatedByLines || effectiveBufferBytes < MaxCumulativeTextPreviewBytes);
 
 		string meta = $"{encodingLabel}  ·  {lineEndingLabel}  ·  {FileFormatHelper.FormatSize(totalFileBytes)}";
-		if (isTruncated) {
-			meta += $"（前 {shownLineCount} 行速览）";
-		}
 
 		if (CsvExtensions.Contains(ext)) {
 			char delimiter = ext.Equals(".tsv", StringComparison.OrdinalIgnoreCase)
@@ -1138,6 +1316,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 					EncodingLabel = encodingLabel,
 					LineEndingLabel = lineEndingLabel,
 					IsTruncated = isTruncated,
+					CanLoadMore = canLoadMore,
+					LoadedBytes = loadedBytes,
+					TotalFileBytes = totalFileBytes,
+					LoadedLineCount = shownLineCount,
+					RequestedHexBytes = requestedHexBytes,
+					RequestedTextBytes = effectiveBufferBytes,
+					RequestedTextLines = requestedTextLines,
 					LineNumbersGutter = gutterText,
 					RawTextContent = clampedText,
 					TabularData = table,
@@ -1146,7 +1331,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		if (JsonExtensions.Contains(ext)) {
-			StructuredJsonPreviewData? jsonData = FilePreviewAdvancedDecoders.TryParseStructuredJson(decodedText, truncatedByBytes);
+			StructuredJsonPreviewData? jsonData = FilePreviewAdvancedDecoders.TryParseStructuredJson(decodedText, textTruncatedByBytes);
 			if (jsonData is not null) {
 				string jsonMeta = $"{jsonData.RootKindSummary}  ·  {encodingLabel}  ·  {FileFormatHelper.FormatSize(totalFileBytes)}";
 				return new FilePreviewSnapshot {
@@ -1157,6 +1342,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 					EncodingLabel = encodingLabel,
 					LineEndingLabel = lineEndingLabel,
 					IsTruncated = isTruncated,
+					CanLoadMore = canLoadMore,
+					LoadedBytes = loadedBytes,
+					TotalFileBytes = totalFileBytes,
+					LoadedLineCount = shownLineCount,
+					RequestedHexBytes = requestedHexBytes,
+					RequestedTextBytes = effectiveBufferBytes,
+					RequestedTextLines = requestedTextLines,
 					LineNumbersGutter = gutterText,
 					RawTextContent = clampedText,
 					JsonData = jsonData,
@@ -1174,6 +1366,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 				EncodingLabel = encodingLabel,
 				LineEndingLabel = lineEndingLabel,
 				IsTruncated = isTruncated,
+				CanLoadMore = canLoadMore,
+				LoadedBytes = loadedBytes,
+				TotalFileBytes = totalFileBytes,
+				LoadedLineCount = shownLineCount,
+				RequestedHexBytes = requestedHexBytes,
+				RequestedTextBytes = effectiveBufferBytes,
+				RequestedTextLines = requestedTextLines,
 				LineNumbersGutter = gutterText,
 				RawTextContent = clampedText,
 				MarkdownBlocks = blocks,
@@ -1188,6 +1387,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 			EncodingLabel = encodingLabel,
 			LineEndingLabel = lineEndingLabel,
 			IsTruncated = isTruncated,
+			CanLoadMore = canLoadMore,
+			LoadedBytes = loadedBytes,
+			TotalFileBytes = totalFileBytes,
+			LoadedLineCount = shownLineCount,
+			RequestedHexBytes = requestedHexBytes,
+			RequestedTextBytes = effectiveBufferBytes,
+			RequestedTextLines = requestedTextLines,
 			LineNumbersGutter = gutterText,
 			RawTextContent = clampedText,
 		};
@@ -1381,25 +1587,30 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	private static void BuildBoundedLinesAndGutter(
 		string rawText,
+		int maxLines,
 		out string boundedContent,
 		out string gutterNumbers,
 		out int lineCount,
+		out int consumedChars,
 		out bool truncatedByLines
 	) {
+		int safeMaxLines = Math.Max(1, maxLines);
 		StringBuilder textBuilder = new(Math.Min(rawText.Length, 32768));
 		StringBuilder gutterBuilder = new(2048);
 
 		using StringReader reader = new(rawText);
 		lineCount = 0;
+		consumedChars = 0;
 		truncatedByLines = false;
 
 		string? line;
 		while ((line = reader.ReadLine()) is not null) {
-			if (lineCount >= MaxTextPreviewLines) {
+			if (lineCount >= safeMaxLines) {
 				truncatedByLines = true;
 				break;
 			}
 			lineCount++;
+			consumedChars += line.Length + 1;
 			if (lineCount > 1) {
 				_ = textBuilder.AppendLine();
 				_ = gutterBuilder.AppendLine();
@@ -1407,6 +1618,12 @@ public sealed class FilePreviewService : IFilePreviewService {
 			// 展开 Tab 为 4 空格，保证等宽代码预览缩进与行号基线严格对齐
 			_ = textBuilder.Append(line.Replace("\t", "    ", StringComparison.Ordinal));
 			_ = gutterBuilder.Append(lineCount.ToString(CultureInfo.InvariantCulture));
+		}
+
+		if (!truncatedByLines) {
+			consumedChars = rawText.Length;
+		} else {
+			consumedChars = Math.Min(consumedChars, rawText.Length);
 		}
 
 		if (lineCount == 0) {
@@ -1653,18 +1870,21 @@ public sealed class FilePreviewService : IFilePreviewService {
 		string normPath,
 		in FileEntry entry,
 		byte[] buffer,
-		long totalBytes
+		long totalBytes,
+		int requestedHexBytes
 	) {
-		int len = Math.Min(buffer.Length, BinaryHexPreviewBytes);
+		int clampedLimit = Math.Clamp(requestedHexBytes, MinBinaryHexPreviewBytes, MaxCumulativeBinaryHexBytes);
+		int len = Math.Min(buffer.Length, clampedLimit);
+		string offsetFmt = len > 0x10000 ? "X6" : "X4";
 		StringBuilder hexSb = new(len * 4);
-		StringBuilder gutterSb = new(256);
+		StringBuilder gutterSb = new(Math.Max(256, (len / 16 + 1) * 8));
 
 		for (int offset = 0; offset < len; offset += 16) {
 			if (offset > 0) {
 				_ = hexSb.AppendLine();
 				_ = gutterSb.AppendLine();
 			}
-			_ = gutterSb.Append(offset.ToString("X4", CultureInfo.InvariantCulture));
+			_ = gutterSb.Append(offset.ToString(offsetFmt, CultureInfo.InvariantCulture));
 
 			int rowCount = Math.Min(16, len - offset);
 			for (int b = 0; b < 16; b++) {
@@ -1686,11 +1906,22 @@ public sealed class FilePreviewService : IFilePreviewService {
 			_ = hexSb.Append('|');
 		}
 
+		bool isTruncated = totalBytes > len;
+		bool canLoadMore = isTruncated && len < MaxCumulativeBinaryHexBytes;
+
 		return new FilePreviewSnapshot {
 			Kind = FilePreviewKind.BinaryHex,
 			FullPath = normPath,
 			FileName = entry.Name,
-			SubtitleMeta = $"二进制文件  ·  {FileFormatHelper.FormatSize(totalBytes)}（前 {len} 字节十六进制速览）",
+			SubtitleMeta = $"二进制文件  ·  {FileFormatHelper.FormatSize(totalBytes)}",
+			IsTruncated = isTruncated,
+			CanLoadMore = canLoadMore,
+			LoadedBytes = len,
+			TotalFileBytes = totalBytes,
+			LoadedLineCount = (len + 15) / 16,
+			RequestedHexBytes = len,
+			RequestedTextBytes = DefaultTextPreviewBytes,
+			RequestedTextLines = DefaultTextPreviewLines,
 			LineNumbersGutter = gutterSb.ToString(),
 			RawTextContent = hexSb.ToString(),
 		};

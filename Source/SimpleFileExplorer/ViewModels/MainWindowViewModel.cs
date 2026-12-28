@@ -73,6 +73,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx DragDropConfirmDialog => GetService<IDialogServiceEx>(nameof(DragDropConfirmDialog));
 
+	public IDialogServiceEx ArchiveExtractConfirmDialog => GetService<IDialogServiceEx>(nameof(ArchiveExtractConfirmDialog));
+
 	public FolderTreeController TreeController { get; } = new();
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
@@ -400,6 +402,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(RecycleBinBannerActionsVisibility));
 				RaisePropertyChanged(nameof(BranchBannerActionsVisibility));
 				RaisePropertyChanged(nameof(ContextBannerIcon));
+				RaisePropertyChanged(nameof(ArchiveDiskReadOnlyVisibility));
+				RaisePropertyChanged(nameof(ArchiveStructuredMetaVisibility));
+				RaisePropertyChanged(nameof(NonStructuredBannerMetaVisibility));
 				ExtractCurrentArchiveToSiblingCommand.RaiseCanExecuteChanged();
 				ExtractCurrentArchiveToFolderCommand.RaiseCanExecuteChanged();
 				ExitCurrentArchiveCommand.RaiseCanExecuteChanged();
@@ -1276,6 +1281,72 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public Visibility ContextBannerEncryptedVisibility =>
 		HasContextBannerEncryptedHint ? Visibility.Visible : Visibility.Collapsed;
 
+	public bool HasArchiveDiskReadOnlyHint {
+		get => GetProperty(() => HasArchiveDiskReadOnlyHint);
+		private set {
+			if (SetProperty(() => HasArchiveDiskReadOnlyHint, value)) {
+				RaisePropertyChanged(nameof(ArchiveDiskReadOnlyVisibility));
+			}
+		}
+	}
+
+	public Visibility ArchiveDiskReadOnlyVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.Archive && HasArchiveDiskReadOnlyHint)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public bool HasStructuredArchiveBannerMeta {
+		get => GetProperty(() => HasStructuredArchiveBannerMeta);
+		private set {
+			if (SetProperty(() => HasStructuredArchiveBannerMeta, value)) {
+				RaisePropertyChanged(nameof(ArchiveStructuredMetaVisibility));
+				RaisePropertyChanged(nameof(NonStructuredBannerMetaVisibility));
+			}
+		}
+	}
+
+	public Visibility ArchiveStructuredMetaVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.Archive && HasStructuredArchiveBannerMeta)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility NonStructuredBannerMetaVisibility =>
+		ArchiveStructuredMetaVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+
+	public string ArchiveCompressedSizeText {
+		get => GetProperty(() => ArchiveCompressedSizeText) ?? string.Empty;
+		private set => SetProperty(() => ArchiveCompressedSizeText, value);
+	}
+
+	public string ArchiveUncompressedSizeText {
+		get => GetProperty(() => ArchiveUncompressedSizeText) ?? string.Empty;
+		private set => SetProperty(() => ArchiveUncompressedSizeText, value);
+	}
+
+	public string ArchiveCompressionRatioText {
+		get => GetProperty(() => ArchiveCompressionRatioText) ?? string.Empty;
+		private set {
+			if (SetProperty(() => ArchiveCompressionRatioText, value)) {
+				RaisePropertyChanged(nameof(ArchiveRatioVisibility));
+			}
+		}
+	}
+
+	public Visibility ArchiveRatioVisibility =>
+		string.IsNullOrEmpty(ArchiveCompressionRatioText) ? Visibility.Collapsed : Visibility.Visible;
+
+	public string ArchiveFileCountText {
+		get => GetProperty(() => ArchiveFileCountText) ?? "0";
+		private set => SetProperty(() => ArchiveFileCountText, value);
+	}
+
+	public string ArchiveDirectoryCountText {
+		get => GetProperty(() => ArchiveDirectoryCountText) ?? "0";
+		private set => SetProperty(() => ArchiveDirectoryCountText, value);
+	}
+
+	public int ActiveSelectedCount => activeTab?.SelectionModel.SelectedCount ?? 0;
+
 	public bool CanExtractCurrentArchive {
 		get => GetProperty(() => CanExtractCurrentArchive);
 		private set {
@@ -1299,7 +1370,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public IDelegateCommand ExtractCurrentArchiveToSiblingCommand => field ??= new DelegateCommand(
 		() => {
 			if (CurrentLocation.IsArchiveLocation && CanExtractCurrentArchive) {
-				_ = ExtractArchiveToSiblingAsync(CurrentLocation.Path, intoNamedSubfolder: true);
+				_ = PromptAndExtractArchiveToSiblingAsync(CurrentLocation.Path);
 			}
 		},
 		() => CurrentLocation.IsArchiveLocation && CanExtractCurrentArchive
@@ -1338,6 +1409,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			CanExtractCurrentArchive = false;
 			CanActOnRecycleBinBanner = false;
 			HasContextBannerEncryptedHint = false;
+			HasArchiveDiskReadOnlyHint = false;
+			HasStructuredArchiveBannerMeta = false;
 			ContextBannerBadgeText = "展开视图";
 			ContextBannerTitleText = tab.CurrentLocation.DisplayName;
 			if (tab.IsBranchScanning) {
@@ -1368,25 +1441,38 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 			if (ArchiveFileSystemProvider.Instance.TryGetArchiveBannerInfo(loc.Path, out ArchiveBannerInfo? info) && info is not null) {
 				CanExtractCurrentArchive = true;
-				ContextBannerBadgeText = $"{info.FormatLabel} · 只读";
+				ContextBannerBadgeText = info.FormatLabel;
 				ContextBannerTitleText = info.ArchiveFileName;
 				HasContextBannerEncryptedHint = info.HasEncryptedEntries;
+				HasArchiveDiskReadOnlyHint = info.IsReadOnlyFile;
+				ArchiveCompressedSizeText = FileFormatHelper.FormatSize(info.CompressedBytes);
+				ArchiveUncompressedSizeText = FileFormatHelper.FormatSize(info.UncompressedBytes);
+				ArchiveCompressionRatioText = ArchiveFileSystemProvider.FormatCompressionRatioText(info.CompressedBytes, info.UncompressedBytes);
+				ArchiveFileCountText = info.FileCount.ToString("N0");
+				ArchiveDirectoryCountText = info.DirectoryCount.ToString("N0");
+				HasStructuredArchiveBannerMeta = true;
 
+				string ratioInline = string.IsNullOrEmpty(ArchiveCompressionRatioText)
+					? string.Empty
+					: $" ({ArchiveCompressionRatioText})";
 				string encSuffix = info.HasEncryptedEntries ? " · 含加密项" : string.Empty;
-				ContextBannerMetaText = $"{FileFormatHelper.FormatSize(info.CompressedBytes)} → {FileFormatHelper.FormatSize(info.UncompressedBytes)} · {info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
+				ContextBannerMetaText = $"{ArchiveCompressedSizeText} → {ArchiveUncompressedSizeText}{ratioInline} · {info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
 				ContextBannerTooltip = string.IsNullOrEmpty(loc.Query)
-					? $"正在只读浏览压缩归档：{info.ArchiveLocalPath}"
-					: $"正在只读浏览压缩归档：{info.ArchiveLocalPath}（内部目录：{loc.Query}）";
+					? $"正在浏览压缩归档：{info.ArchiveLocalPath}"
+					: $"正在浏览压缩归档：{info.ArchiveLocalPath}（内部目录：{loc.Query}）";
 			} else {
 				CanExtractCurrentArchive = false;
 				string fileName = Path.GetFileName(loc.Path);
 				string fmt = ArchiveFileSystemProvider.GetArchiveFormatLabel(fileName);
-				ContextBannerBadgeText = $"{fmt} · 只读";
+				ContextBannerBadgeText = fmt;
 				ContextBannerTitleText = string.IsNullOrEmpty(fileName) ? loc.Path : fileName;
 				HasContextBannerEncryptedHint = false;
+				HasArchiveDiskReadOnlyHint = false;
+				HasStructuredArchiveBannerMeta = false;
+				ArchiveCompressionRatioText = string.Empty;
 				bool loadFailed = activeTab is not null && activeTab.HasLoadedOnce && activeTab.IsErrorState;
 				ContextBannerMetaText = loadFailed ? "无法读取归档信息" : "正在读取归档信息...";
-				ContextBannerTooltip = $"正在只读浏览压缩归档：{loc.Path}";
+				ContextBannerTooltip = $"正在浏览压缩归档：{loc.Path}";
 			}
 			return;
 		}
@@ -1397,6 +1483,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ContextBannerBadgeText = "回收站";
 			ContextBannerTitleText = string.Empty;
 			HasContextBannerEncryptedHint = false;
+			HasArchiveDiskReadOnlyHint = false;
+			HasStructuredArchiveBannerMeta = false;
 			ContextBannerTooltip = "浏览系统回收站中的已删除项目，可直接还原全部或清空回收站。";
 
 			if (activeTab is null || !activeTab.HasLoadedOnce) {
@@ -1446,6 +1534,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		CanExtractCurrentArchive = false;
 		CanActOnRecycleBinBanner = false;
 		HasContextBannerEncryptedHint = false;
+		HasArchiveDiskReadOnlyHint = false;
+		HasStructuredArchiveBannerMeta = false;
 		ContextBannerBadgeText = string.Empty;
 		ContextBannerTitleText = string.Empty;
 		ContextBannerMetaText = string.Empty;
@@ -3440,6 +3530,94 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		StatusMetricsText = $"已在外部关联程序中打开临时副本：{entryName}";
 		OpenLocalFileExternally(stagedPath, entryName);
+	}
+
+	public async Task PromptAndExtractArchiveToSiblingAsync(string archiveLocalPath) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		string? hostDir = Path.GetDirectoryName(normArchive);
+		if (string.IsNullOrEmpty(hostDir)) {
+			return;
+		}
+
+		ArchiveExtractPreviewInfo? preview = await Task.Run(() => {
+			_ = ArchiveFileSystemProvider.Instance.TryGetOrBuildExtractPreview(normArchive, maxPreviewRows: 8, out ArchiveExtractPreviewInfo? built);
+			return built;
+		});
+
+		if (preview is null) {
+			if (QueryOwnerHwnd is not null) {
+				MessageBoxService.ShowError("无法读取压缩归档目录结构，请检查文件是否存在或已损坏。");
+			}
+			return;
+		}
+
+		bool intoNamedSubfolder = !preview.HasSingleMatchingRootFolder;
+		try {
+			ArchiveExtractConfirmDialogParameter param = new(preview, hostDir);
+			_ = ArchiveExtractConfirmDialog.ShowDialog(this, param);
+			if (!param.Confirmed) {
+				return;
+			}
+			intoNamedSubfolder = param.ExtractIntoNamedSubfolder;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			if (QueryOwnerHwnd is not null) {
+				return;
+			}
+		}
+
+		await ExtractArchiveToSiblingAsync(normArchive, intoNamedSubfolder);
+	}
+
+	public async Task ExtractAllArchiveEntriesToChosenFolderAsync() {
+		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+			return;
+		}
+
+		string archivePath = activeTab.CurrentLocation.Path;
+		string? defaultDir = Path.GetDirectoryName(archivePath);
+		Microsoft.Win32.OpenFolderDialog dlg = new() {
+			Title = "选择解压全部内容的目标文件夹",
+			InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
+		};
+		bool? accepted = dlg.ShowDialog();
+		ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		if (accepted != true || string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			return;
+		}
+
+		string targetDir = dlg.FolderName;
+		StatusMetricsText = $"正在从压缩包解压全部内容到 {targetDir} ...";
+		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+			archivePath,
+			selectedInnerPaths: null,
+			destinationDirectory: targetDir,
+			baseInnerFolderToStrip: string.Empty
+		);
+
+		if (!res.IsSuccess) {
+			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
+				MessageBoxService.ShowError(res.ErrorMessage);
+			}
+			return;
+		}
+
+		await RefreshAffectedDirectoriesAsync(
+			[targetDir],
+			preferredSelectionPaths: res.CreatedTopLevelPaths,
+			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+		);
+	}
+
+	public void RevealCurrentArchiveInSystemExplorer() {
+		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+			return;
+		}
+		string normArchive = ExplorerLocation.NormalizeLocalPath(activeTab.CurrentLocation.Path);
+		if (!string.IsNullOrEmpty(normArchive) && File.Exists(normArchive)) {
+			RevealPathInSystemExplorer(normArchive, selectTarget: true);
+		}
 	}
 
 	public async Task ExtractArchiveToSiblingAsync(string archiveLocalPath, bool intoNamedSubfolder) {
@@ -6621,7 +6799,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.LogRetentionDays = Math.Clamp(updated.LogRetentionDays <= 0 ? 30 : updated.LogRetentionDays, 1, 365);
 		model.LogSettingsInitialized = true;
 		AppLogService.Instance.ApplyConfiguration(model.LogVerbosity, model.EnabledLogCategories, model.LogRetentionDays);
+		bool hexPreviewBytesChanged = model.BinaryHexPreviewBytes != updated.BinaryHexPreviewBytes;
+		model.BinaryHexPreviewBytes = Math.Clamp(
+			updated.BinaryHexPreviewBytes <= 0 ? FilePreviewService.DefaultBinaryHexPreviewBytes : updated.BinaryHexPreviewBytes,
+			FilePreviewService.MinBinaryHexPreviewBytes,
+			FilePreviewService.MaxBinaryHexPreviewStepBytes
+		);
 		SetPreviewPaneDockPosition(updated.PreviewPaneDockPosition);
+		if (hexPreviewBytesChanged) {
+			PreviewPane.ReloadCurrentEntryIfOpen();
+		}
 
 		if (updated.CustomShortcuts is not null) {
 			model.CustomShortcuts = new Dictionary<string, ShortcutBindingModel>(StringComparer.Ordinal);
@@ -7013,7 +7200,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			RememberFolderSelection: cur.RememberFolderSelection,
 			LogVerbosity: cur.LogVerbosity,
 			EnabledLogCategories: cur.EnabledLogCategories,
-			LogRetentionDays: cur.LogRetentionDays
+			LogRetentionDays: cur.LogRetentionDays,
+			BinaryHexPreviewBytes: cur.BinaryHexPreviewBytes
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

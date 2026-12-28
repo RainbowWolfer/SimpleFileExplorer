@@ -1275,6 +1275,63 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
+	private void BannerExtractMoreSplitButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = BannerExtractSplitHost,
+			Placement = PlacementMode.Relative,
+		};
+		menu.Opened += (_, _) => {
+			menu.HorizontalOffset = Math.Min(0.0, BannerExtractSplitHost.ActualWidth - menu.ActualWidth);
+			menu.VerticalOffset = BannerExtractSplitHost.ActualHeight + 2.0;
+		};
+
+		MenuItem siblingItem = CreateMenuItem(
+			"解压到同级目录...",
+			null,
+			IconNameEnum.FolderArrowRight_Regular,
+			() => viewModel.ExtractCurrentArchiveToSiblingCommand.Execute(null)
+		);
+		siblingItem.IsEnabled = viewModel.CanExtractCurrentArchive;
+		_ = menu.Items.Add(siblingItem);
+
+		MenuItem extractAllToItem = CreateMenuItem(
+			"解压全部到指定目录...",
+			null,
+			IconNameEnum.ArchiveArrowBack_Regular,
+			() => _ = viewModel.ExtractAllArchiveEntriesToChosenFolderAsync()
+		);
+		extractAllToItem.IsEnabled = viewModel.CanExtractCurrentArchive;
+		_ = menu.Items.Add(extractAllToItem);
+
+		int selectedCount = viewModel.ActiveSelectedCount;
+		if (selectedCount > 0) {
+			MenuItem extractSelItem = CreateMenuItem(
+				$"仅解压所选 {selectedCount:N0} 项到指定目录...",
+				null,
+				IconNameEnum.FolderOpen_Regular,
+				() => _ = viewModel.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
+			);
+			extractSelItem.IsEnabled = viewModel.CanExtractCurrentArchive;
+			_ = menu.Items.Add(extractSelItem);
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"在系统资源管理器中定位此压缩包",
+			null,
+			IconNameEnum.Open_Regular,
+			viewModel.RevealCurrentArchiveInSystemExplorer
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"退出归档并在列表中选中",
+			null,
+			IconNameEnum.ArrowExit_Regular,
+			viewModel.ExitCurrentArchiveToHostDirectory
+		));
+
+		menu.IsOpen = true;
+	}
+
 	private void DevAndEditToolsButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
 			PlacementTarget = DevAndEditToolsButton,

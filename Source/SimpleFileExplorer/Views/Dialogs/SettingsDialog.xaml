@@ -528,22 +528,71 @@
 					</StackPanel>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联预览面板"/>
-					<StackPanel Margin="0,4,0,6" Orientation="Horizontal">
+					<Grid Margin="0,4,0,6">
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="6"/>
+							<RowDefinition Height="Auto"/>
+						</Grid.RowDefinitions>
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="136"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+
 						<TextBlock
-							Margin="0,0,10,0"
+							Grid.Row="0"
+							Grid.Column="0"
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
 							Text="预览面板停靠位置:"/>
 						<ComboBox
 							x:Name="PreviewDockPositionComboBox"
+							Grid.Row="0"
+							Grid.Column="1"
 							Width="240"
+							HorizontalAlignment="Left"
 							DisplayMemberPath="Label"
 							ItemsSource="{Binding PreviewPaneDockPositionChoices}"
 							SelectedValue="{Binding SelectedPreviewPaneDockPosition}"
 							SelectedValuePath="Value"
 							Style="{StaticResource DesktopComboBoxStyle}"/>
-					</StackPanel>
+
+						<TextBlock
+							Grid.Row="2"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="十六进制单次加载:"/>
+						<StackPanel
+							Grid.Row="2"
+							Grid.Column="1"
+							Orientation="Horizontal">
+							<TextBox
+								x:Name="BinaryHexPreviewBytesTextBox"
+								Width="96"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								MaxLength="{x:Static shared:InputLimits.Text}"
+								Style="{StaticResource DesktopTextBoxStyle}"
+								Text="{Binding BinaryHexPreviewBytesText, UpdateSourceTrigger=PropertyChanged}"/>
+							<TextBlock
+								Margin="8,0,0,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="字节 (64 ~ 65,536)"
+								TextWrapping="NoWrap"/>
+							<TextBlock
+								Margin="10,0,0,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Danger}"
+								Text="{Binding BinaryHexBytesValidationError}"
+								TextWrapping="NoWrap"
+								Visibility="{Binding BinaryHexBytesValidationVisibility}"/>
+						</StackPanel>
+					</Grid>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树根节点与“此电脑”入口"/>
 					<CheckBox

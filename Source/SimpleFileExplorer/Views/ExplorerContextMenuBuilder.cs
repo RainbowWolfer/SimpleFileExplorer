@@ -508,10 +508,10 @@ internal static class ExplorerContextMenuBuilder {
 				() => _ = vm.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				$"解压全部到“{stem}\\”（压缩包同级）",
+				"解压到同级目录...",
 				null,
 				IconNameEnum.FolderZip_Regular,
-				() => _ = vm.ExtractArchiveToSiblingAsync(archFile, intoNamedSubfolder: true)
+				() => _ = vm.PromptAndExtractArchiveToSiblingAsync(archFile)
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"退出压缩包并返回所在目录",

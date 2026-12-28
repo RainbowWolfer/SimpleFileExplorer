@@ -475,9 +475,33 @@ public sealed class DailyDriverPolishTests {
 			Assert.Equal(ExplorerContextBannerKind.Archive, vm.ContextBannerKind);
 			Assert.Equal(Visibility.Visible, vm.ContextBannerVisibility);
 			Assert.Equal(Visibility.Visible, vm.ArchiveBannerActionsVisibility);
-			Assert.Equal("ZIP · 只读", vm.ContextBannerBadgeText);
+			Assert.Equal("ZIP", vm.ContextBannerBadgeText);
+			Assert.False(vm.HasArchiveDiskReadOnlyHint);
+			Assert.Equal(Visibility.Collapsed, vm.ArchiveDiskReadOnlyVisibility);
+			Assert.True(vm.HasStructuredArchiveBannerMeta);
+			Assert.Equal(Visibility.Visible, vm.ArchiveStructuredMetaVisibility);
+			Assert.Contains("压缩率", vm.ArchiveCompressionRatioText, StringComparison.Ordinal);
+			Assert.Equal("1", vm.ArchiveFileCountText);
 			Assert.Equal("Sample.zip", vm.ContextBannerTitleText);
 			Assert.Contains("1 个文件", vm.ContextBannerMetaText, StringComparison.Ordinal);
+
+			// 校验解压确认弹窗预览模型：多项/非同名根默认勾选同名子文件夹，且存在同名冲突时亮起告警
+			Assert.True(ArchiveFileSystemProvider.Instance.TryGetOrBuildExtractPreview(zipPath, maxPreviewRows: 8, out ArchiveExtractPreviewInfo? extractPreview));
+			Assert.NotNull(extractPreview);
+			Assert.False(extractPreview!.HasSingleMatchingRootFolder);
+			SimpleFileExplorer.Views.Dialogs.ArchiveExtractConfirmDialogParameter confirmParam = new(extractPreview, sandbox);
+			SimpleFileExplorer.Views.Dialogs.ArchiveExtractConfirmDialogViewModel confirmVm = new();
+			((DevExpress.Mvvm.ISupportParameter)confirmVm).Parameter = confirmParam;
+			((DevExpress.Mvvm.ISupportParentViewModel)confirmVm).ParentViewModel = vm;
+			Assert.True(confirmVm.ExtractIntoNamedSubfolder);
+			Assert.Equal(Visibility.Collapsed, confirmVm.WarningVisibility);
+
+			string conflictSubdir = Path.Combine(sandbox, "Sample");
+			_ = Directory.CreateDirectory(conflictSubdir);
+			confirmVm.ExtractIntoNamedSubfolder = false;
+			confirmVm.ExtractIntoNamedSubfolder = true;
+			Assert.Equal(Visibility.Visible, confirmVm.WarningVisibility);
+			Assert.Contains("已存在", confirmVm.WarningText, StringComparison.Ordinal);
 
 			await vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, selectChildFullPath: null, syncTree: false);
 			Assert.Equal(ExplorerContextBannerKind.RecycleBin, vm.ContextBannerKind);

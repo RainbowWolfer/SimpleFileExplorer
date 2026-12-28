@@ -810,7 +810,8 @@ internal sealed record SettingsDialogResult(
 	bool RememberFolderSelection = true,
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
 	AppLogCategory EnabledLogCategories = AppLogCategory.All,
-	int LogRetentionDays = 30
+	int LogRetentionDays = 30,
+	int BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes
 );
 
 internal sealed record SettingsDialogParameter(
@@ -859,7 +860,8 @@ internal sealed record SettingsDialogParameter(
 	bool RememberFolderSelection = true,
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
 	AppLogCategory EnabledLogCategories = AppLogCategory.All,
-	int LogRetentionDays = 30
+	int LogRetentionDays = 30,
+	int BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -1305,6 +1307,40 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public PreviewPaneDockPosition SelectedPreviewPaneDockPosition {
 		get => GetProperty(() => SelectedPreviewPaneDockPosition);
 		set => SetProperty(() => SelectedPreviewPaneDockPosition, value);
+	}
+
+	public string BinaryHexPreviewBytesText {
+		get => GetProperty(() => BinaryHexPreviewBytesText) ?? FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
+		set {
+			if (SetProperty(() => BinaryHexPreviewBytesText, value)) {
+				RaisePropertyChanged(nameof(BinaryHexBytesValidationError));
+				RaisePropertyChanged(nameof(BinaryHexBytesValidationVisibility));
+			}
+		}
+	}
+
+	public string BinaryHexBytesValidationError =>
+		TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out _)
+			? string.Empty
+			: $"请输入 {FilePreviewService.MinBinaryHexPreviewBytes} ~ {FilePreviewService.MaxBinaryHexPreviewStepBytes:N0} 的整数";
+
+	public Visibility BinaryHexBytesValidationVisibility =>
+		string.IsNullOrEmpty(BinaryHexBytesValidationError) ? Visibility.Collapsed : Visibility.Visible;
+
+	private static bool TryParseBinaryHexPreviewBytes(string? text, out int parsedBytes) {
+		parsedBytes = FilePreviewService.DefaultBinaryHexPreviewBytes;
+		if (string.IsNullOrWhiteSpace(text)) {
+			return false;
+		}
+		string cleaned = text.Trim().Replace(",", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal);
+		if (!int.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out int candidate)) {
+			return false;
+		}
+		if (candidate < FilePreviewService.MinBinaryHexPreviewBytes || candidate > FilePreviewService.MaxBinaryHexPreviewStepBytes) {
+			return false;
+		}
+		parsedBytes = candidate;
+		return true;
 	}
 
 	public IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> SizeUnitOptions => BuiltInSizeUnitOptions;
@@ -2483,7 +2519,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock remember selection",
+				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock hex binary bytes remember selection",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -2598,6 +2634,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowQuickAccessInTree = true;
 		ShowRecycleBinInTree = true;
 		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
+		BinaryHexPreviewBytesText = FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
 		InitializeSpacingFieldGroups();
 		InitializeShortcutEntries(AppSettingsService.Instance.Model.CustomShortcuts);
 		foreach (SystemTreeEntryConfigModel defEntry in SystemTreeEntryConfigModel.CreateDefaultEntries()) {
@@ -2669,6 +2706,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFolderTree = Parameter.ApplyColorFilterToFolderTree;
 		ShowTreeActivePathLine = Parameter.ShowTreeActivePathLine;
 		SelectedPreviewPaneDockPosition = Parameter.PreviewPaneDockPosition;
+		int initialHexBytes = Parameter.BinaryHexPreviewBytes > 0
+			? Math.Clamp(Parameter.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes)
+			: FilePreviewService.DefaultBinaryHexPreviewBytes;
+		BinaryHexPreviewBytesText = initialHexBytes.ToString(CultureInfo.InvariantCulture);
 		InitializeShortcutEntries(Parameter.CustomShortcuts ?? AppSettingsService.Instance.Model.CustomShortcuts);
 		TreeActivePathLineColorHex = string.IsNullOrWhiteSpace(Parameter.TreeActivePathLineColorHex)
 			? "#D946EF"
@@ -3066,13 +3107,36 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			RememberFolderSelection: RememberFolderSelection,
 			LogVerbosity: SelectedLogVerbosity,
 			EnabledLogCategories: CollectSelectedLogCategoriesMask(),
-			LogRetentionDays: SelectedLogRetentionDays <= 0 ? 30 : SelectedLogRetentionDays
+			LogRetentionDays: SelectedLogRetentionDays <= 0 ? 30 : SelectedLogRetentionDays,
+			BinaryHexPreviewBytes: TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out int resolvedHexBytes)
+				? resolvedHexBytes
+				: Math.Clamp(AppSettingsService.Instance.Model.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes)
 		);
+	}
+
+	private bool EnsureValidInputsBeforeCommit() {
+		if (!TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out _)) {
+			SelectedCategoryKey = SettingsCategoryKeys.TreeAndList;
+			if (hostWindow is not null) {
+				MessageBox.Show(
+					hostWindow,
+					$"十六进制单次加载字节数需为 {FilePreviewService.MinBinaryHexPreviewBytes} ~ {FilePreviewService.MaxBinaryHexPreviewStepBytes:N0} 之间的整数。",
+					"配置输入无效",
+					MessageBoxButton.OK,
+					MessageBoxImage.Warning
+				);
+			}
+			return false;
+		}
+		return true;
 	}
 
 	private void OnApplyClicked(DialogCommandResult result) {
 		result.CloseWindow = false;
 		result.DialogResultFlag = null;
+		if (!EnsureValidInputsBeforeCommit()) {
+			return;
+		}
 		PersistDialogGeometryQuietly();
 
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
@@ -3081,6 +3145,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	private void OnConfirmClicked(DialogCommandResult result) {
+		if (!EnsureValidInputsBeforeCommit()) {
+			result.CloseWindow = false;
+			result.DialogResultFlag = null;
+			return;
+		}
 		PersistDialogGeometryQuietly();
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		if (Parameter is not null) {

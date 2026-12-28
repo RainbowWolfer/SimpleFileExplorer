@@ -148,6 +148,17 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		}
 
 		string fileName = Path.GetFileName(normArchive);
+		bool isDiskReadOnly = false;
+		try {
+			string extArchive = Win32FileSystemNative.ToExtendedLengthPath(normArchive);
+			if (File.Exists(extArchive)) {
+				FileAttributes attrs = File.GetAttributes(extArchive);
+				isDiskReadOnly = (attrs & FileAttributes.ReadOnly) != 0;
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
 		info = new ArchiveBannerInfo(
 			ArchiveLocalPath: normArchive,
 			ArchiveFileName: string.IsNullOrEmpty(fileName) ? normArchive : fileName,
@@ -156,7 +167,111 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			UncompressedBytes: Math.Max(0L, uncompressedBytes),
 			FileCount: fileCount,
 			DirectoryCount: dirCount,
-			HasEncryptedEntries: catalog.HasEncryptedEntries
+			HasEncryptedEntries: catalog.HasEncryptedEntries,
+			IsReadOnlyFile: isDiskReadOnly
+		);
+		return true;
+	}
+
+	public static string FormatCompressionRatioText(long compressedBytes, long uncompressedBytes) {
+		if (uncompressedBytes <= 0L) {
+			return string.Empty;
+		}
+		double safeCompressed = Math.Max(0L, compressedBytes);
+		double ratioPercent = (safeCompressed * 100.0) / uncompressedBytes;
+		if (ratioPercent > 0.0 && ratioPercent < 1.0) {
+			return "压缩率 <1%";
+		}
+		return $"压缩率 {Math.Round(ratioPercent):0}%";
+	}
+
+	public bool TryGetOrBuildExtractPreview(
+		string archiveLocalPath,
+		int maxPreviewRows,
+		out ArchiveExtractPreviewInfo? preview,
+		CancellationToken cancellationToken = default
+	) {
+		preview = null;
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		if (normArchive.Length == 0) {
+			return false;
+		}
+
+		if (!TryGetOrBuildCatalog(normArchive, cancellationToken, out ArchiveCatalog? catalog, out _, out _) || catalog is null) {
+			return false;
+		}
+
+		long archiveFileBytes = 0L;
+		lock (cacheGate) {
+			for (int i = 0; i < catalogCache.Count; i++) {
+				CachedCatalogSlot slot = catalogCache[i];
+				if (string.Equals(slot.ArchivePath, normArchive, StringComparison.OrdinalIgnoreCase)) {
+					archiveFileBytes = slot.ArchiveFileBytes;
+					break;
+				}
+			}
+		}
+
+		if (!catalog.Directories.TryGetValue(string.Empty, out ArchiveDirNode? rootNode)) {
+			return false;
+		}
+
+		List<ArchiveDirNode> sortedDirs = [.. rootNode.ChildDirectories];
+		sortedDirs.Sort(static (a, b) => NaturalSortComparer.CompareNatural(a.Name, b.Name));
+
+		List<ArchiveFileNode> sortedFiles = [.. rootNode.ChildFiles];
+		sortedFiles.Sort(static (a, b) => NaturalSortComparer.CompareNatural(a.Name, b.Name));
+
+		int totalTopLevel = sortedDirs.Count + sortedFiles.Count;
+		int takeLimit = Math.Max(1, maxPreviewRows);
+		List<string> allNames = new(totalTopLevel);
+		List<ArchiveTopLevelPreviewItem> previewRows = new(Math.Min(totalTopLevel, takeLimit));
+
+		foreach (ArchiveDirNode dir in sortedDirs) {
+			allNames.Add(dir.Name);
+			if (previewRows.Count < takeLimit) {
+				previewRows.Add(new ArchiveTopLevelPreviewItem(
+					Name: dir.Name,
+					IsDirectory: true,
+					SizeBytes: dir.RecursiveBytes,
+					ChildItemCount: dir.RecursiveFileCount + dir.RecursiveDirCount
+				));
+			}
+		}
+
+		foreach (ArchiveFileNode file in sortedFiles) {
+			allNames.Add(file.Name);
+			if (previewRows.Count < takeLimit) {
+				previewRows.Add(new ArchiveTopLevelPreviewItem(
+					Name: file.Name,
+					IsDirectory: false,
+					SizeBytes: file.UncompressedSize,
+					ChildItemCount: 0L
+				));
+			}
+		}
+
+		string fileName = Path.GetFileName(normArchive);
+		string displayFileName = string.IsNullOrEmpty(fileName) ? normArchive : fileName;
+		string stem = StripArchiveExtension(displayFileName);
+		bool hasSingleMatchingRootFolder = sortedDirs.Count == 1
+			&& sortedFiles.Count == 0
+			&& string.Equals(sortedDirs[0].Name, stem, StringComparison.OrdinalIgnoreCase);
+
+		preview = new ArchiveExtractPreviewInfo(
+			ArchiveLocalPath: normArchive,
+			ArchiveFileName: displayFileName,
+			FormatLabel: GetArchiveFormatLabel(displayFileName),
+			CompressedBytes: Math.Max(0L, archiveFileBytes),
+			UncompressedBytes: Math.Max(0L, rootNode.RecursiveBytes),
+			TotalFileCount: (int)Math.Clamp(rootNode.RecursiveFileCount, 0L, int.MaxValue),
+			TotalDirectoryCount: (int)Math.Clamp(rootNode.RecursiveDirCount, 0L, int.MaxValue),
+			HasEncryptedEntries: catalog.HasEncryptedEntries,
+			TopLevelItemCount: totalTopLevel,
+			AllTopLevelNames: allNames,
+			PreviewTopLevelItems: previewRows,
+			OverflowTopLevelCount: Math.Max(0, totalTopLevel - previewRows.Count),
+			HasSingleMatchingRootFolder: hasSingleMatchingRootFolder
 		);
 		return true;
 	}
@@ -1274,7 +1389,31 @@ public sealed record ArchiveBannerInfo(
 	long UncompressedBytes,
 	int FileCount,
 	int DirectoryCount,
-	bool HasEncryptedEntries
+	bool HasEncryptedEntries,
+	bool IsReadOnlyFile = false
+);
+
+public sealed record ArchiveTopLevelPreviewItem(
+	string Name,
+	bool IsDirectory,
+	long SizeBytes,
+	long ChildItemCount
+);
+
+public sealed record ArchiveExtractPreviewInfo(
+	string ArchiveLocalPath,
+	string ArchiveFileName,
+	string FormatLabel,
+	long CompressedBytes,
+	long UncompressedBytes,
+	int TotalFileCount,
+	int TotalDirectoryCount,
+	bool HasEncryptedEntries,
+	int TopLevelItemCount,
+	IReadOnlyList<string> AllTopLevelNames,
+	IReadOnlyList<ArchiveTopLevelPreviewItem> PreviewTopLevelItems,
+	int OverflowTopLevelCount,
+	bool HasSingleMatchingRootFolder
 );
 
 public sealed record ArchiveExtractResult(
