@@ -355,7 +355,9 @@ public static class ShortcutActionIds {
 	public const string TabCloseDuplicates = "tab.close_duplicates";
 	public const string TabMoveToNewWindow = "tab.move_to_new_window";
 	public const string TabSaveWorkspace = "tab.save_workspace";
+	public const string TabQuickSwitch = "tab.quick_switch";
 	public const string WindowNew = "window.new";
+	public const string WindowToggleTopmost = "window.toggle_topmost";
 	public const string TabActivate1 = "tab.activate_1";
 	public const string TabActivate2 = "tab.activate_2";
 	public const string TabActivate3 = "tab.activate_3";
@@ -380,6 +382,8 @@ public static class ShortcutActionIds {
 	public const string FileRedo = "file.redo";
 	public const string FileSelectAll = "file.select_all";
 	public const string FileInvertSelection = "file.invert_selection";
+	public const string FileSelectSameExtension = "file.select_same_extension";
+	public const string FileSelectByPattern = "file.select_by_pattern";
 	public const string FileProperties = "file.properties";
 	public const string FileOpenWith = "file.open_with";
 	public const string FileRevealInExplorer = "file.reveal_in_explorer";
@@ -432,6 +436,7 @@ public static class ShortcutActionIds {
 	// 7. 工具、外观与诊断
 	public const string ToolsCalcFolderSizes = "tools.calc_folder_sizes";
 	public const string ToolsCalcHashes = "tools.calc_hashes";
+	public const string ToolsCompareSelected = "tools.compare_selected";
 	public const string ToolsStorageAnalysis = "tools.storage_analysis";
 	public const string ToolsToggleDevClean = "tools.toggle_dev_clean";
 	public const string ToolsToggleHidden = "tools.toggle_hidden";
@@ -504,7 +509,9 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.TabCloseDuplicates, CategoryTabs, "关闭重复路径标签页", "保留首个/锁定/活跃项，关闭其余同路径未锁定标签", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.TabMoveToNewWindow, CategoryTabs, "标签页移至新窗口", "将当前标签页分离至独立窗口", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.TabSaveWorkspace, CategoryTabs, "保存工作区快照", "将当前全部标签页保存为命名工作区", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+S", null),
+		new(ShortcutActionIds.TabQuickSwitch, CategoryTabs, "标签页快速检索切换", "弹出可模糊搜索的标签页列表并直达切换", ShortcutScope.Global, "Ctrl+Shift+A", null),
 		new(ShortcutActionIds.WindowNew, CategoryTabs, "新建独立窗口", "在同进程打开新资源管理器窗口（双窗并排）", ShortcutScope.Global, "Ctrl+N", null),
+		new(ShortcutActionIds.WindowToggleTopmost, CategoryTabs, "窗口置顶", "切换当前窗口始终保持在最前端", ShortcutScope.Global, null, null),
 		new(ShortcutActionIds.TabActivate1, CategoryTabs, "切换到第 1 个标签页", "直接激活第 1 个标签页", ShortcutScope.Global, "Ctrl+1", null),
 		new(ShortcutActionIds.TabActivate2, CategoryTabs, "切换到第 2 个标签页", "直接激活第 2 个标签页", ShortcutScope.Global, "Ctrl+2", null),
 		new(ShortcutActionIds.TabActivate3, CategoryTabs, "切换到第 3 个标签页", "直接激活第 3 个标签页", ShortcutScope.Global, "Ctrl+3", null),
@@ -529,6 +536,8 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.FileRedo, CategoryFileOps, "重做文件操作", "重做已撤销的文件操作", ShortcutScope.WorkspaceOnly, "Ctrl+Y", null),
 		new(ShortcutActionIds.FileSelectAll, CategoryFileOps, "全选", "选中当前列表中的全部项目", ShortcutScope.WorkspaceOnly, "Ctrl+A", null),
 		new(ShortcutActionIds.FileInvertSelection, CategoryFileOps, "反选", "反转当前列表的选中状态", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileSelectSameExtension, CategoryFileOps, "选中相同扩展名", "一键选中当前目录内与焦点项同扩展名的全部项目", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileSelectByPattern, CategoryFileOps, "按通配符选中...", "按名称通配符（如 *.png;*.jpg）快速选中匹配项", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.FileProperties, CategoryFileOps, "属性窗口", "打开所选项目（或当前目录）的 Windows 原生属性", ShortcutScope.WorkspaceOnly, "Alt+Enter", null),
 		new(ShortcutActionIds.FileOpenWith, CategoryFileOps, "打开方式...", "弹出系统「打开方式」选择框", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.FileRevealInExplorer, CategoryFileOps, "在系统资源管理器中定位", "打开 explorer.exe 并定位选中项或当前目录", ShortcutScope.WorkspaceOnly, null, null),
@@ -581,6 +590,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		// 7. 工具、外观与诊断
 		new(ShortcutActionIds.ToolsCalcFolderSizes, CategoryToolsAppearance, "计算全部文件夹大小", "按需统计当前目录全部子文件夹大小", ShortcutScope.Global, "Shift+F5", null),
 		new(ShortcutActionIds.ToolsCalcHashes, CategoryToolsAppearance, "计算全部文件哈希", "计算 XXH3 / SHA-256 哈希并显示哈希列", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+H", null),
+		new(ShortcutActionIds.ToolsCompareSelected, CategoryToolsAppearance, "对比选中的两项", "对选中的 2 个文件或 2 个文件夹执行差异对比", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsStorageAnalysis, CategoryToolsAppearance, "空间分析与重复文件查杀", "打开空间占用下钻与三级漏斗查重窗口", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+D", null),
 		new(ShortcutActionIds.ToolsToggleDevClean, CategoryToolsAppearance, "开关开发者清爽模式", "隐藏或恢复 bin / obj / .git / node_modules", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+B", null),
 		new(ShortcutActionIds.ToolsToggleHidden, CategoryToolsAppearance, "显示 / 隐藏隐藏文件", "切换当前窗口隐藏项目可见性", ShortcutScope.WorkspaceOnly, null, null),

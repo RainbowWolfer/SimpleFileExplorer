@@ -811,7 +811,14 @@ internal sealed record SettingsDialogResult(
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
 	AppLogCategory EnabledLogCategories = AppLogCategory.All,
 	int LogRetentionDays = 30,
-	int BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes
+	int BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes,
+	bool RenameTabCyclesAdjacentItem = true,
+	bool EnableStatusBarQuickActions = true,
+	bool PreviewTextWordWrap = false,
+	FileCompareMode CompareMode = FileCompareMode.BuiltIn,
+	ExternalCompareToolPreset ExternalCompareToolPreset = ExternalCompareToolPreset.AutoDetect,
+	string CustomExternalCompareToolPath = "",
+	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs
 );
 
 internal sealed record SettingsDialogParameter(
@@ -861,7 +868,14 @@ internal sealed record SettingsDialogParameter(
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
 	AppLogCategory EnabledLogCategories = AppLogCategory.All,
 	int LogRetentionDays = 30,
-	int BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes
+	int BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes,
+	bool RenameTabCyclesAdjacentItem = true,
+	bool EnableStatusBarQuickActions = true,
+	bool PreviewTextWordWrap = false,
+	FileCompareMode CompareMode = FileCompareMode.BuiltIn,
+	ExternalCompareToolPreset ExternalCompareToolPreset = ExternalCompareToolPreset.AutoDetect,
+	string CustomExternalCompareToolPath = "",
+	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -906,6 +920,19 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private static readonly IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> BuiltInPreviewPaneDockOptions = [
 		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Right, "停靠在右侧（宽屏推荐）"),
 		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Bottom, "停靠在底部（长列表/竖屏推荐）"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<FileCompareMode>> BuiltInCompareModeOptions = [
+		new SettingChoiceItem<FileCompareMode>(FileCompareMode.BuiltIn, "内置对比窗口（DiffPlex）"),
+		new SettingChoiceItem<FileCompareMode>(FileCompareMode.ExternalTool, "外部对比工具"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> BuiltInExternalCompareToolOptions = [
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.AutoDetect, "自动探测（VS Code / WinMerge / BC）"),
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.VsCode, "Visual Studio Code"),
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.WinMerge, "WinMerge"),
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.BeyondCompare, "Beyond Compare"),
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.Custom, "自定义程序..."),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> BuiltInSizeUnitOptions = [
@@ -1704,6 +1731,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		set => SetProperty(() => RememberFolderSelection, value);
 	}
 
+	public bool EnableStatusBarQuickActions {
+		get => GetProperty(() => EnableStatusBarQuickActions);
+		set => SetProperty(() => EnableStatusBarQuickActions, value);
+	}
+
+	public bool PreviewTextWordWrap {
+		get => GetProperty(() => PreviewTextWordWrap);
+		set => SetProperty(() => PreviewTextWordWrap, value);
+	}
+
 	public int RememberedFolderSelectionCount {
 		get => GetProperty(() => RememberedFolderSelectionCount);
 		private set {
@@ -1964,6 +2001,77 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		get => GetProperty(() => ConfirmDragDrop);
 		set => SetProperty(() => ConfirmDragDrop, value);
 	}
+
+	public bool RenameTabCyclesAdjacentItem {
+		get => GetProperty(() => RenameTabCyclesAdjacentItem);
+		set => SetProperty(() => RenameTabCyclesAdjacentItem, value);
+	}
+
+	public IReadOnlyList<SettingChoiceItem<FileCompareMode>> CompareModeChoices => BuiltInCompareModeOptions;
+
+	public IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> ExternalCompareToolChoices => BuiltInExternalCompareToolOptions;
+
+	public FileCompareMode SelectedCompareMode {
+		get => GetProperty(() => SelectedCompareMode);
+		set => SetProperty(() => SelectedCompareMode, value);
+	}
+
+	public ExternalCompareToolPreset SelectedExternalCompareTool {
+		get => GetProperty(() => SelectedExternalCompareTool);
+		set {
+			if (SetProperty(() => SelectedExternalCompareTool, value)) {
+				RaisePropertyChanged(nameof(CustomCompareToolVisibility));
+				RaisePropertyChanged(nameof(DetectedExternalCompareToolText));
+			}
+		}
+	}
+
+	public string CustomExternalCompareToolPath {
+		get => GetProperty(() => CustomExternalCompareToolPath) ?? string.Empty;
+		set {
+			if (SetProperty(() => CustomExternalCompareToolPath, value)) {
+				RaisePropertyChanged(nameof(DetectedExternalCompareToolText));
+			}
+		}
+	}
+
+	public string CustomExternalCompareToolArgs {
+		get => GetProperty(() => CustomExternalCompareToolArgs) ?? FileCompareService.DefaultCustomToolArgs;
+		set => SetProperty(() => CustomExternalCompareToolArgs, value);
+	}
+
+	public Visibility CustomCompareToolVisibility =>
+		SelectedExternalCompareTool == ExternalCompareToolPreset.Custom ? Visibility.Visible : Visibility.Collapsed;
+
+	public string DetectedExternalCompareToolText {
+		get {
+			ResolvedExternalCompareTool? tool = FileCompareService.Instance.ResolveExternalTool(
+				SelectedExternalCompareTool,
+				CustomExternalCompareToolPath,
+				CustomExternalCompareToolArgs
+			);
+			return tool is not null
+				? $"已检测到：{tool.DisplayName}"
+				: (SelectedExternalCompareTool == ExternalCompareToolPreset.Custom ? "请指定有效的可执行文件路径" : "未检测到该工具");
+		}
+	}
+
+	public IDelegateCommand BrowseCustomCompareToolCommand => field ??= new DelegateCommand(() => {
+		OpenFileDialog dlg = new() {
+			Title = "选择外部对比工具可执行文件",
+			Filter = "可执行文件 (*.exe;*.cmd;*.bat)|*.exe;*.cmd;*.bat|所有文件 (*.*)|*.*",
+			CheckFileExists = true,
+		};
+		if (!string.IsNullOrWhiteSpace(CustomExternalCompareToolPath)) {
+			string? dir = Path.GetDirectoryName(CustomExternalCompareToolPath);
+			if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) {
+				dlg.InitialDirectory = dir;
+			}
+		}
+		if (dlg.ShowDialog(hostWindow) == true && !string.IsNullOrWhiteSpace(dlg.FileName)) {
+			CustomExternalCompareToolPath = dlg.FileName;
+		}
+	});
 
 	public TerminalKind SelectedTerminal {
 		get => GetProperty(() => SelectedTerminal);
@@ -2519,7 +2627,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock hex binary bytes remember selection",
+				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock hex binary bytes word wrap status bar remember selection",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -2559,7 +2667,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "文件操作与安全",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.ShieldCheckmark_Regular,
-				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation drag drop confirm",
+				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation 重命名 Tab 连续 对比 Diff DiffPlex WinMerge Beyond Compare VS Code drag drop confirm rename compare",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Terminal,
@@ -2635,6 +2743,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowRecycleBinInTree = true;
 		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
 		BinaryHexPreviewBytesText = FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
+		RenameTabCyclesAdjacentItem = true;
+		EnableStatusBarQuickActions = true;
+		PreviewTextWordWrap = false;
+		SelectedCompareMode = FileCompareMode.BuiltIn;
+		SelectedExternalCompareTool = ExternalCompareToolPreset.AutoDetect;
+		CustomExternalCompareToolPath = string.Empty;
+		CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs;
 		InitializeSpacingFieldGroups();
 		InitializeShortcutEntries(AppSettingsService.Instance.Model.CustomShortcuts);
 		foreach (SystemTreeEntryConfigModel defEntry in SystemTreeEntryConfigModel.CreateDefaultEntries()) {
@@ -2685,12 +2800,21 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowHiddenItems = Parameter.ShowHiddenItems;
 		ShowProtectedSystemFiles = Parameter.ShowProtectedSystemFiles;
 		RememberFolderSelection = Parameter.RememberFolderSelection;
+		EnableStatusBarQuickActions = Parameter.EnableStatusBarQuickActions;
+		PreviewTextWordWrap = Parameter.PreviewTextWordWrap;
 		RememberedFolderSelectionCount = FolderSelectionMemoryService.Instance.RememberedFolderCount;
 		SelectedLogVerbosity = Parameter.LogVerbosity;
 		SelectedLogRetentionDays = Parameter.LogRetentionDays is 7 or 14 or 30 or 90 ? Parameter.LogRetentionDays : 30;
 		ApplyLogCategoriesMask(Parameter.EnabledLogCategories);
 		RefreshLogPreviewAndStats();
 		ConfirmDragDrop = Parameter.ConfirmDragDrop;
+		RenameTabCyclesAdjacentItem = Parameter.RenameTabCyclesAdjacentItem;
+		SelectedCompareMode = Parameter.CompareMode;
+		SelectedExternalCompareTool = Parameter.ExternalCompareToolPreset;
+		CustomExternalCompareToolPath = Parameter.CustomExternalCompareToolPath ?? string.Empty;
+		CustomExternalCompareToolArgs = string.IsNullOrWhiteSpace(Parameter.CustomExternalCompareToolArgs)
+			? FileCompareService.DefaultCustomToolArgs
+			: Parameter.CustomExternalCompareToolArgs;
 		SelectedTerminal = Parameter.DefaultTerminal == TerminalKind.AutoPreferred
 			? TerminalKind.WindowsTerminal
 			: Parameter.DefaultTerminal;
@@ -3110,7 +3234,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			LogRetentionDays: SelectedLogRetentionDays <= 0 ? 30 : SelectedLogRetentionDays,
 			BinaryHexPreviewBytes: TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out int resolvedHexBytes)
 				? resolvedHexBytes
-				: Math.Clamp(AppSettingsService.Instance.Model.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes)
+				: Math.Clamp(AppSettingsService.Instance.Model.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes),
+			RenameTabCyclesAdjacentItem: RenameTabCyclesAdjacentItem,
+			EnableStatusBarQuickActions: EnableStatusBarQuickActions,
+			PreviewTextWordWrap: PreviewTextWordWrap,
+			CompareMode: SelectedCompareMode,
+			ExternalCompareToolPreset: SelectedExternalCompareTool,
+			CustomExternalCompareToolPath: (CustomExternalCompareToolPath ?? string.Empty).Trim(),
+			CustomExternalCompareToolArgs: string.IsNullOrWhiteSpace(CustomExternalCompareToolArgs)
+				? FileCompareService.DefaultCustomToolArgs
+				: CustomExternalCompareToolArgs.Trim()
 		);
 	}
 

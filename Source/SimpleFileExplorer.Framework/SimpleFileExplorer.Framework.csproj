@@ -17,6 +17,7 @@
 	<ItemGroup>
 		<PackageReference Include="DevExpressMvvm" Version="24.1.6" />
 		<PackageReference Include="SharpCompress" Version="$(SharpCompress_Version)" />
+		<PackageReference Include="DiffPlex" Version="$(DiffPlex_Version)" />
 	</ItemGroup>
 
 	<ItemGroup>

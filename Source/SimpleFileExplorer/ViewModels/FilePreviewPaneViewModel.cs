@@ -38,6 +38,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private bool hasPendingEntry;
 	private Action? requestCloseCallback;
 	private Action? requestDockPositionToggleCallback;
+	private Action<string>? statusNotificationCallback;
 	private int currentRequestedHexBytes = FilePreviewService.DefaultBinaryHexPreviewBytes;
 	private int currentRequestedTextBytes = FilePreviewService.DefaultTextPreviewBytes;
 	private int currentRequestedTextLines = FilePreviewService.DefaultTextPreviewLines;
@@ -49,6 +50,37 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public event Action<MediaPreviewData?>? MediaDataChanged;
 
 	public event Action? MediaStopRequested;
+
+	public event Action? RawTextReloaded;
+
+	public bool IsTextWordWrapEnabled {
+		get => GetProperty(() => IsTextWordWrapEnabled);
+		set {
+			if (SetProperty(() => IsTextWordWrapEnabled, value)) {
+				RaisePropertyChanged(nameof(TextCodeWrapping));
+				RaisePropertyChanged(nameof(TextCodeHorizontalScrollBarVisibility));
+				RaisePropertyChanged(nameof(LineNumbersGutterVisibility));
+				RaisePropertyChanged(nameof(TextWordWrapTooltip));
+			}
+		}
+	}
+
+	public TextWrapping TextCodeWrapping => IsTextWordWrapEnabled ? TextWrapping.Wrap : TextWrapping.NoWrap;
+
+	public System.Windows.Controls.ScrollBarVisibility TextCodeHorizontalScrollBarVisibility =>
+		IsTextWordWrapEnabled ? System.Windows.Controls.ScrollBarVisibility.Disabled : System.Windows.Controls.ScrollBarVisibility.Auto;
+
+	public Visibility LineNumbersGutterVisibility => IsTextWordWrapEnabled ? Visibility.Collapsed : Visibility.Visible;
+
+	public string TextWordWrapTooltip => IsTextWordWrapEnabled ? "关闭自动换行（显示行号）" : "开启自动换行";
+
+	public void AttachStatusNotificationHandler(Action<string> callback) {
+		statusNotificationCallback = callback;
+	}
+
+	public void SyncDefaultWordWrapFromSettings() {
+		IsTextWordWrapEnabled = AppSettingsService.Instance.Model.PreviewTextWordWrap;
+	}
 
 	public PreviewPaneDockPosition DockPosition {
 		get => GetProperty(() => DockPosition);
@@ -568,8 +600,23 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
+	public Visibility TextWordWrapToggleVisibility =>
+		TextCodeViewVisibility == Visibility.Visible && ActiveKind != FilePreviewKind.BinaryHex
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility PreviewFindButtonVisibility =>
+		TextCodeViewVisibility == Visibility.Visible
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
 	public Visibility ImageToolbarVisibility =>
 		ActiveKind is FilePreviewKind.Image or FilePreviewKind.PdfDocument
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility CopyImageButtonVisibility =>
+		ActiveKind is FilePreviewKind.Image or FilePreviewKind.PdfDocument && PreviewBitmap is not null
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -610,12 +657,28 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		() => CanLoadMore && !IsLoadingMore
 	);
 
+	public IDelegateCommand ToggleTextWordWrapCommand => field ??= new DelegateCommand(() => {
+		IsTextWordWrapEnabled = !IsTextWordWrapEnabled;
+	});
+
 	public IDelegateCommand CopyPreviewTextCommand => field ??= new DelegateCommand(() => {
 		string toCopy = (ActiveKind == FilePreviewKind.StructuredJson && !ShowRawSourceOverride && JsonData is not null)
 			? JsonData.PrettyFormattedJson
 			: RawTextContent;
-		if (!string.IsNullOrEmpty(toCopy)) {
-			_ = ExplorerClipboardService.Instance.SetPlainText(toCopy);
+		if (!string.IsNullOrEmpty(toCopy) && ExplorerClipboardService.Instance.SetPlainText(toCopy)) {
+			statusNotificationCallback?.Invoke("已复制预览文本");
+		}
+	});
+
+	public IDelegateCommand CopyPreviewImageCommand => field ??= new DelegateCommand(() => {
+		if (PreviewBitmap is null) {
+			return;
+		}
+		try {
+			Clipboard.SetImage(PreviewBitmap);
+			statusNotificationCallback?.Invoke("已复制预览图像到剪贴板");
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
 		}
 	});
 
@@ -934,6 +997,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePdfNavigationProperties();
 		TabularDataChanged?.Invoke(snap.TabularData);
 		MediaDataChanged?.Invoke(snap.MediaData);
+		RawTextReloaded?.Invoke();
+		RaisePropertyChanged(nameof(CopyImageButtonVisibility));
 		RaisePropertyChanged(nameof(RawToggleButtonLabel));
 		RaisePropertyChanged(nameof(RawToggleButtonIcon));
 	}
@@ -1033,7 +1098,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(ErrorViewVisibility));
 		RaisePropertyChanged(nameof(RawToggleVisibility));
 		RaisePropertyChanged(nameof(CopyTextButtonVisibility));
+		RaisePropertyChanged(nameof(TextWordWrapToggleVisibility));
+		RaisePropertyChanged(nameof(PreviewFindButtonVisibility));
 		RaisePropertyChanged(nameof(ImageToolbarVisibility));
+		RaisePropertyChanged(nameof(CopyImageButtonVisibility));
 		RaisePropertyChanged(nameof(PdfPagerVisibility));
 		RaisePropertyChanged(nameof(MediaViewVisibility));
 		RaisePropertyChanged(nameof(MediaVideoStageVisibility));

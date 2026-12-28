@@ -167,7 +167,20 @@ public partial class MainWindow : WindowBase {
 		FileThisPcView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
 		FileThisPcView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 
-		RenameOverlay.RenameCommitted += (src, newName) => _ = this.viewModel.CommitInlineRenameAsync(src, newName);
+		RenameOverlay.RenameCommitted += (src, newName, stepDelta) => {
+			string? nextTarget = stepDelta != 0
+				? MainWindowViewModel.ResolveAdjacentRenameTargetPath(viewModel.CurrentEntries, src, stepDelta)
+				: null;
+			_ = this.viewModel.CommitInlineRenameAsync(src, newName, nextTarget);
+		};
+		RenameOverlay.AdjacentRenameRequested += (currentPath, stepDelta) => {
+			string? nextTarget = MainWindowViewModel.ResolveAdjacentRenameTargetPath(viewModel.CurrentEntries, currentPath, stepDelta);
+			if (!string.IsNullOrEmpty(nextTarget)) {
+				BeginInlineRenameForFullPath(nextTarget);
+			} else {
+				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+			}
+		};
 		RenameOverlay.EditEnded += returnFocus => {
 			FileDetailsView.EditingRowIndex = -1;
 			FileThumbnailsView.EditingRowIndex = -1;
@@ -184,6 +197,10 @@ public partial class MainWindow : WindowBase {
 			} else {
 				_ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: true);
 			}
+		};
+		AddressBar.BreadcrumbContextMenuRequested += (segmentBtn, loc) => {
+			ContextMenu menu = ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(segmentBtn, this.viewModel, loc);
+			menu.IsOpen = true;
 		};
 		AddressBar.FilesDropped += ScheduleIncomingFileDrop;
 		AddressBar.AddressSubmitted += raw => {
@@ -586,8 +603,14 @@ public partial class MainWindow : WindowBase {
 			case ShortcutActionIds.TabSaveWorkspace:
 				viewModel.PromptSaveCurrentWorkspace();
 				return true;
+			case ShortcutActionIds.TabQuickSwitch:
+				OpenTabQuickSwitcherPopup(AllTabsDropdownButton);
+				return true;
 			case ShortcutActionIds.WindowNew:
 				viewModel.NewWindowCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.WindowToggleTopmost:
+				viewModel.ToggleWindowTopmost();
 				return true;
 			case ShortcutActionIds.TabActivate1:
 				viewModel.ActivateTabByNumberShortcut(1);
@@ -656,6 +679,12 @@ public partial class MainWindow : WindowBase {
 				return true;
 			case ShortcutActionIds.FileInvertSelection:
 				viewModel.InvertSelectionInActiveTab();
+				return true;
+			case ShortcutActionIds.FileSelectSameExtension:
+				_ = viewModel.SelectSameExtensionInActiveTab();
+				return true;
+			case ShortcutActionIds.FileSelectByPattern:
+				viewModel.PromptSelectByPatternInActiveTab();
 				return true;
 			case ShortcutActionIds.FileProperties:
 				viewModel.ShowPropertiesForSelectedOrCurrent();
@@ -805,6 +834,9 @@ public partial class MainWindow : WindowBase {
 			case ShortcutActionIds.ToolsCalcHashes:
 				_ = viewModel.CalculateAllFileHashesInActiveTabAsync();
 				return true;
+			case ShortcutActionIds.ToolsCompareSelected:
+				viewModel.CompareSelectedTwoItems();
+				return true;
 			case ShortcutActionIds.ToolsStorageAnalysis:
 				viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown);
 				return true;
@@ -945,45 +977,259 @@ public partial class MainWindow : WindowBase {
 		e.Handled = true;
 	}
 
-	private void AllTabsDropdownButton_Click(object sender, RoutedEventArgs e) {
-		ContextMenu menu = new() {
-			PlacementTarget = AllTabsDropdownButton,
-			Placement = PlacementMode.Bottom,
-		};
+	private sealed class TabQuickSwitchRowItem(ExplorerTabViewModel tab) {
+		public ExplorerTabViewModel Tab { get; } = tab;
+		public string Title => Tab.Title;
+		public string AddressText => Tab.AddressText;
+		public IconNameEnum Icon => Tab.IsActive ? IconNameEnum.Checkmark_Regular : Tab.TabIcon;
+		public bool IsActive => Tab.IsActive;
+		public Visibility LockVisibility => Tab.IsLocked ? Visibility.Visible : Visibility.Collapsed;
+		public Visibility CloseButtonVisibility => Tab.IsLocked ? Visibility.Collapsed : Visibility.Visible;
+	}
 
+	private void AllTabsDropdownButton_Click(object sender, RoutedEventArgs e) {
+		if (TabQuickSwitcherPopup.IsOpen) {
+			TabQuickSwitcherPopup.IsOpen = false;
+			return;
+		}
+		OpenTabQuickSwitcherPopup(AllTabsDropdownButton);
+	}
+
+	private void OpenTabQuickSwitcherPopup(UIElement anchorTarget) {
+		TabQuickSwitcherPopup.PlacementTarget = anchorTarget;
+		TabQuickSwitcherPopup.Placement = ReferenceEquals(anchorTarget, StatusTabsCountButton)
+			? PlacementMode.Top
+			: PlacementMode.Bottom;
+		if (anchorTarget is FrameworkElement fe) {
+			TabQuickSwitcherPopup.HorizontalOffset = Math.Min(0.0, fe.ActualWidth - 376.0);
+		} else {
+			TabQuickSwitcherPopup.HorizontalOffset = 0.0;
+		}
+
+		TabQuickSearchBox.Text = string.Empty;
+		RefreshTabQuickSwitcherList();
+		TabQuickSwitcherPopup.IsOpen = true;
+
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			if (!TabQuickSwitcherPopup.IsOpen) {
+				return;
+			}
+			_ = TabQuickSearchBox.Focus();
+			_ = Keyboard.Focus(TabQuickSearchBox);
+		});
+	}
+
+	private void TabQuickSwitcherPopup_Opened(object? sender, EventArgs e) {
+		if (TabQuickSwitcherPopup.PlacementTarget is FrameworkElement fe) {
+			double popupWidth = TabQuickSwitcherPopup.Child is FrameworkElement child && child.ActualWidth > 0
+				? child.ActualWidth
+				: 376.0;
+			TabQuickSwitcherPopup.HorizontalOffset = Math.Min(0.0, fe.ActualWidth - popupWidth);
+		}
+	}
+
+	private void RefreshTabQuickSwitcherList() {
+		string query = (TabQuickSearchBox.Text ?? string.Empty).Trim();
+		TabQuickSearchPlaceholder.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+		List<TabQuickSwitchRowItem> items = new(viewModel.Tabs.Count);
+		int activeRowIndex = -1;
 		foreach (ExplorerTabViewModel tab in viewModel.Tabs) {
-			ExplorerTabViewModel captured = tab;
-			MenuItem item = new() {
-				Header = new TextBlock {
-					Text = captured.Title,
-					FontSize = 12.0,
-					FontWeight = captured.IsActive ? FontWeights.SemiBold : FontWeights.Normal,
-				},
-				InputGestureText = captured.IsLocked ? "已锁定" : string.Empty,
-				Icon = new IconView {
-					Icon = captured.IsActive ? IconNameEnum.Checkmark_Regular : captured.TabIcon,
-					FontSize = 16.0,
-				},
-				ToolTip = captured.AddressText,
-			};
-			item.Click += (_, _) => viewModel.ActivateTab(captured);
-			_ = menu.Items.Add(item);
+			if (query.Length > 0
+				&& !tab.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+				&& !tab.AddressText.Contains(query, StringComparison.OrdinalIgnoreCase)) {
+				continue;
+			}
+			if (tab.IsActive) {
+				activeRowIndex = items.Count;
+			}
+			items.Add(new TabQuickSwitchRowItem(tab));
+		}
+
+		TabQuickSwitchListBox.ItemsSource = items;
+		TabQuickCountLabel.Text = query.Length == 0
+			? $"{items.Count}"
+			: $"{items.Count}/{viewModel.Tabs.Count}";
+
+		if (items.Count > 0) {
+			int targetIdx = query.Length == 0 && activeRowIndex >= 0 ? activeRowIndex : 0;
+			TabQuickSwitchListBox.SelectedIndex = targetIdx;
+			TabQuickSwitchListBox.ScrollIntoView(items[targetIdx]);
+		} else {
+			TabQuickSwitchListBox.SelectedIndex = -1;
 		}
 
 		if (viewModel.CanRestoreClosedTab) {
-			_ = menu.Items.Add(new Separator());
-			MenuItem restoreItem = CreateMenuItem(
-				viewModel.NextClosedTabTitle is { Length: > 0 } closedTitle
-					? $"恢复关闭的标签页 · {closedTitle}"
-					: "恢复关闭的标签页",
-				"Ctrl+Shift+T",
-				IconNameEnum.ArrowCounterclockwise_Regular,
-				() => _ = viewModel.RestoreLastClosedTab()
-			);
-			_ = menu.Items.Add(restoreItem);
+			TabQuickRestoreLabel.Text = viewModel.NextClosedTabTitle is { Length: > 0 } closedTitle
+				? $"恢复关闭的标签页 · {closedTitle}"
+				: "恢复关闭的标签页";
+			TabQuickRestorePanel.Visibility = Visibility.Visible;
+		} else {
+			TabQuickRestorePanel.Visibility = Visibility.Collapsed;
+		}
+	}
+
+	private void TabQuickSearchBox_TextChanged(object sender, TextChangedEventArgs e) {
+		if (TabQuickSwitcherPopup.IsOpen) {
+			RefreshTabQuickSwitcherList();
+		}
+	}
+
+	private void TabQuickSearchBox_PreviewKeyDown(object sender, KeyEventArgs e) {
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		if (actualKey == Key.Escape) {
+			TabQuickSwitcherPopup.IsOpen = false;
+			e.Handled = true;
+			return;
 		}
 
+		if (actualKey == Key.Down) {
+			int count = TabQuickSwitchListBox.Items.Count;
+			if (count > 0) {
+				int next = (TabQuickSwitchListBox.SelectedIndex + 1) % count;
+				TabQuickSwitchListBox.SelectedIndex = next;
+				TabQuickSwitchListBox.ScrollIntoView(TabQuickSwitchListBox.SelectedItem);
+			}
+			e.Handled = true;
+			return;
+		}
+
+		if (actualKey == Key.Up) {
+			int count = TabQuickSwitchListBox.Items.Count;
+			if (count > 0) {
+				int prev = TabQuickSwitchListBox.SelectedIndex <= 0 ? count - 1 : TabQuickSwitchListBox.SelectedIndex - 1;
+				TabQuickSwitchListBox.SelectedIndex = prev;
+				TabQuickSwitchListBox.ScrollIntoView(TabQuickSwitchListBox.SelectedItem);
+			}
+			e.Handled = true;
+			return;
+		}
+
+		if (actualKey == Key.Enter) {
+			if (TabQuickSwitchListBox.SelectedItem is TabQuickSwitchRowItem chosen) {
+				TabQuickSwitcherPopup.IsOpen = false;
+				viewModel.ActivateTab(chosen.Tab);
+			}
+			e.Handled = true;
+			return;
+		}
+
+		if (actualKey == Key.W && Keyboard.Modifiers == ModifierKeys.Control) {
+			if (TabQuickSwitchListBox.SelectedItem is TabQuickSwitchRowItem chosen && !chosen.Tab.IsLocked) {
+				viewModel.CloseTab(chosen.Tab);
+				RefreshTabQuickSwitcherList();
+			}
+			e.Handled = true;
+		}
+	}
+
+	private void TabQuickSwitchRow_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		if (e.OriginalSource is DependencyObject src && ViewHelper.FindVisualParent<Button>(src) is not null) {
+			return;
+		}
+		if (sender is FrameworkElement { DataContext: TabQuickSwitchRowItem chosen }) {
+			TabQuickSwitcherPopup.IsOpen = false;
+			viewModel.ActivateTab(chosen.Tab);
+			e.Handled = true;
+		}
+	}
+
+	private void TabQuickSwitchRow_MouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton == MouseButton.Middle && sender is FrameworkElement { DataContext: TabQuickSwitchRowItem chosen }) {
+			if (!chosen.Tab.IsLocked) {
+				viewModel.CloseTab(chosen.Tab);
+				RefreshTabQuickSwitcherList();
+			}
+			e.Handled = true;
+		}
+	}
+
+	private void TabQuickSwitchCloseRow_Click(object sender, RoutedEventArgs e) {
+		if (sender is Button { Tag: ExplorerTabViewModel tab } && !tab.IsLocked) {
+			viewModel.CloseTab(tab);
+			RefreshTabQuickSwitcherList();
+		}
+		e.Handled = true;
+	}
+
+	private void TabQuickRestoreClosed_Click(object sender, RoutedEventArgs e) {
+		TabQuickSwitcherPopup.IsOpen = false;
+		_ = viewModel.RestoreLastClosedTab();
+	}
+
+	private void TabQuickSwitcherPopup_Closed(object? sender, EventArgs e) {
+		FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+	}
+
+	private void StatusSelectionSummary_Click(object sender, RoutedEventArgs e) {
+		viewModel.HandleStatusBarSelectionClick();
+	}
+
+	private void StatusGitBranch_Click(object sender, RoutedEventArgs e) {
+		viewModel.CopyCurrentGitBranchName();
+	}
+
+	private void StatusGitBranch_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (!viewModel.HasGitRepository) {
+			return;
+		}
+		ContextMenu menu = new() {
+			PlacementTarget = StatusGitBranchButton,
+			Placement = PlacementMode.Top,
+		};
+		_ = menu.Items.Add(CreateMenuItem(
+			$"复制分支名：{viewModel.CurrentGitSnapshot.BranchName}",
+			null,
+			IconNameEnum.Copy_Regular,
+			viewModel.CopyCurrentGitBranchName
+		));
+		if (!string.IsNullOrEmpty(viewModel.CurrentGitSnapshot.RepositoryRoot)) {
+			string repoRoot = viewModel.CurrentGitSnapshot.RepositoryRoot;
+			_ = menu.Items.Add(CreateMenuItem(
+				"在仓库根目录打开终端",
+				null,
+				IconNameEnum.WindowConsole_Regular,
+				() => viewModel.OpenTerminalAt(repoRoot, AppSettingsService.Instance.Model.DefaultTerminal)
+			));
+		}
 		menu.IsOpen = true;
+		e.Handled = true;
+	}
+
+	private void StatusTabsCount_Click(object sender, RoutedEventArgs e) {
+		OpenTabQuickSwitcherPopup(StatusTabsCountButton);
+	}
+
+	private void StatusViewSize_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = StatusViewSizeButton,
+			Placement = PlacementMode.Top,
+		};
+		bool isThumbs = viewModel.IsThumbnailsView;
+		_ = menu.Items.Add(CreateMenuItem(
+			isThumbs ? "放大缩略图卡片" : "增大列表字号",
+			null,
+			IconNameEnum.ZoomIn_Regular,
+			() => viewModel.AdjustActiveViewZoom(1)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			isThumbs ? "缩小缩略图卡片" : "减小列表字号",
+			null,
+			IconNameEnum.ZoomOut_Regular,
+			() => viewModel.AdjustActiveViewZoom(-1)
+		));
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			isThumbs ? "复位默认卡片尺寸" : "复位默认列表字号",
+			null,
+			IconNameEnum.ArrowReset_Regular,
+			viewModel.ResetCurrentViewSizeToDefault
+		));
+		menu.IsOpen = true;
+	}
+
+	private void StatusTopmostPin_Click(object sender, RoutedEventArgs e) {
+		viewModel.ToggleWindowTopmost();
 	}
 
 	private void MoreToolbarButton_Click(object sender, RoutedEventArgs e) {
@@ -1027,6 +1273,12 @@ public partial class MainWindow : WindowBase {
 			"Ctrl+N",
 			IconNameEnum.WindowNew_Regular,
 			() => viewModel.NewWindowCommand.Execute(null)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"窗口置顶",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.WindowToggleTopmost),
+			viewModel.IsWindowTopmost ? IconNameEnum.Checkmark_Regular : IconNameEnum.Pin_Regular,
+			viewModel.ToggleWindowTopmost
 		));
 
 		_ = menu.Items.Add(new Separator());
@@ -1256,6 +1508,49 @@ public partial class MainWindow : WindowBase {
 		);
 		batchRenameItem.IsEnabled = viewModel.CanModifyCurrentDirectory && viewModel.ActiveSelectedCount > 0;
 		_ = menu.Items.Add(batchRenameItem);
+
+		MenuItem compareItem = CreateMenuItem(
+			"对比选中的两项...",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCompareSelected),
+			IconNameEnum.BranchCompare_Regular,
+			() => viewModel.CompareSelectedTwoItems()
+		);
+		compareItem.IsEnabled = viewModel.CanCompareSelectedTwoItems(out _, out _);
+		_ = menu.Items.Add(compareItem);
+
+		MenuItem selectSub = new() {
+			Header = new TextBlock { Text = "选择", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.SelectAllOn_Regular, FontSize = 16.0 },
+			IsEnabled = viewModel.CurrentEntries.Length > 0,
+		};
+		_ = selectSub.Items.Add(CreateMenuItem(
+			"全选",
+			"Ctrl+A",
+			IconNameEnum.SelectAllOn_Regular,
+			() => viewModel.ActiveSelectionModel.SelectAll()
+		));
+		_ = selectSub.Items.Add(CreateMenuItem(
+			"反选",
+			null,
+			IconNameEnum.SelectAllOff_Regular,
+			viewModel.InvertSelectionInActiveTab
+		));
+		_ = selectSub.Items.Add(new Separator());
+		MenuItem sameExtItem = CreateMenuItem(
+			"选中相同扩展名",
+			null,
+			IconNameEnum.DocumentMultiple_Regular,
+			() => _ = viewModel.SelectSameExtensionInActiveTab()
+		);
+		sameExtItem.IsEnabled = viewModel.ActiveSelectionModel.FocusedIndex >= 0;
+		_ = selectSub.Items.Add(sameExtItem);
+		_ = selectSub.Items.Add(CreateMenuItem(
+			"按通配符选中...",
+			null,
+			IconNameEnum.Filter_Regular,
+			viewModel.PromptSelectByPatternInActiveTab
+		));
+		_ = menu.Items.Add(selectSub);
 
 		_ = menu.Items.Add(new Separator());
 

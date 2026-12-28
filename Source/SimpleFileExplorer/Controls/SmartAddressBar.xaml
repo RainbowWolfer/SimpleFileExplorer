@@ -125,6 +125,7 @@
 											DragLeave="SegmentButton_DragLeave"
 											DragOver="SegmentButton_DragOver"
 											Drop="SegmentButton_Drop"
+											MouseRightButtonUp="SegmentButton_MouseRightButtonUp"
 											MouseUp="SegmentButton_MouseUp"
 											Style="{StaticResource BreadcrumbSegmentButtonStyle}"
 											Tag="{Binding}"

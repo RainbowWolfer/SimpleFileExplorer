@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Shared;
 using System;
 using System.IO;
@@ -33,8 +34,11 @@ public partial class InlineRenameOverlay : UserControl {
 
 	public double TopViewportInset { get; set; } = ExplorerDetailsView.HeaderHeight;
 
-	/// <summary>提交重命名请求：(源完整路径, 新文件名)。</summary>
-	public event Action<string, string>? RenameCommitted;
+	/// <summary>提交重命名请求：(源完整路径, 新文件名, Tab 连续步进方向：0=不跳转 / +1=下一项 / -1=上一项)。</summary>
+	public event Action<string, string, int>? RenameCommitted;
+
+	/// <summary>未改名时通过 Tab / Shift+Tab 直接跳转至相邻项继续重命名：(当前源路径, 步进方向 +1 / -1)。</summary>
+	public event Action<string, int>? AdjacentRenameRequested;
 
 	/// <summary>取消或结束编辑（参数指示是否将焦点交还主列表）。</summary>
 	public event Action<bool>? EditEnded;
@@ -119,7 +123,7 @@ public partial class InlineRenameOverlay : UserControl {
 		EditEnded?.Invoke(returnFocusToList);
 	}
 
-	private void TryCommitOrClose(bool fromFocusLoss) {
+	private void TryCommitOrClose(bool fromFocusLoss, int adjacentStepDelta = 0) {
 		if (isClosing || !IsEditing) {
 			return;
 		}
@@ -138,7 +142,12 @@ public partial class InlineRenameOverlay : UserControl {
 		}
 
 		if (validation.IsUnchanged) {
-			CancelEdit(returnFocusToList: !fromFocusLoss);
+			string currentSource = sourceFullPath;
+			bool returnFocus = !fromFocusLoss && adjacentStepDelta == 0;
+			CancelEdit(returnFocusToList: returnFocus);
+			if (adjacentStepDelta != 0) {
+				AdjacentRenameRequested?.Invoke(currentSource, adjacentStepDelta);
+			}
 			return;
 		}
 
@@ -149,8 +158,8 @@ public partial class InlineRenameOverlay : UserControl {
 		Visibility = Visibility.Collapsed;
 		isClosing = false;
 
-		EditEnded?.Invoke(!fromFocusLoss);
-		RenameCommitted?.Invoke(targetSource, candidate);
+		EditEnded?.Invoke(!fromFocusLoss && adjacentStepDelta == 0);
+		RenameCommitted?.Invoke(targetSource, candidate, adjacentStepDelta);
 	}
 
 	private void RenameTextBox_PreviewKeyDown(object sender, KeyEventArgs e) {
@@ -162,6 +171,15 @@ public partial class InlineRenameOverlay : UserControl {
 
 		if (e.Key == Key.Escape) {
 			CancelEdit(returnFocusToList: true);
+			e.Handled = true;
+			return;
+		}
+
+		if (e.Key == Key.Tab
+			&& (Keyboard.Modifiers == ModifierKeys.None || Keyboard.Modifiers == ModifierKeys.Shift)
+			&& AppSettingsService.Instance.Model.RenameTabCyclesAdjacentItem) {
+			int stepDelta = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1;
+			TryCommitOrClose(fromFocusLoss: false, adjacentStepDelta: stepDelta);
 			e.Handled = true;
 			return;
 		}

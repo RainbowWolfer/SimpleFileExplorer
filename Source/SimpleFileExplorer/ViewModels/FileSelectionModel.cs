@@ -77,6 +77,34 @@ public sealed class FileSelectionModel {
 		SelectionChanged?.Invoke();
 	}
 
+	public int SelectIndices(IReadOnlyList<int> indices) {
+		if (count == 0 || indices is null || indices.Count == 0) {
+			return 0;
+		}
+
+		Array.Clear(flags, 0, count);
+		int selected = 0;
+		int firstValid = -1;
+		for (int i = 0; i < indices.Count; i++) {
+			int idx = indices[i];
+			if ((uint)idx < (uint)count && !flags[idx]) {
+				flags[idx] = true;
+				selected++;
+				if (firstValid < 0) {
+					firstValid = idx;
+				}
+			}
+		}
+
+		SelectedCount = selected;
+		if (firstValid >= 0) {
+			FocusedIndex = firstValid;
+			AnchorIndex = firstValid;
+		}
+		SelectionChanged?.Invoke();
+		return selected;
+	}
+
 	public void MoveFocusOnly(int index) {
 		if ((uint)index >= (uint)count || FocusedIndex == index) {
 			return;

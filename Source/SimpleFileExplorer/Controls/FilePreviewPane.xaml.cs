@@ -40,6 +40,8 @@ public partial class FilePreviewPane : UserControl {
 	private Window? hookedOverlayWindow;
 	private Window? lastKnownHostWindow;
 	private readonly DispatcherTimer mediaProgressTimer;
+	private readonly List<int> findMatchOffsets = [];
+	private int currentFindMatchIndex = -1;
 
 	public event EventHandler<KeyEventArgs>? ForwardedMediaHostKeyDown;
 
@@ -81,6 +83,7 @@ public partial class FilePreviewPane : UserControl {
 			attachedVm.ResetImageTransformRequested -= ResetImageTransforms;
 			attachedVm.MediaDataChanged -= OnMediaDataChanged;
 			attachedVm.MediaStopRequested -= StopAndHideMedia;
+			attachedVm.RawTextReloaded -= OnRawTextReloaded;
 			attachedVm.PropertyChanged -= OnAttachedVmPropertyChanged;
 		}
 
@@ -90,6 +93,7 @@ public partial class FilePreviewPane : UserControl {
 			attachedVm.ResetImageTransformRequested += ResetImageTransforms;
 			attachedVm.MediaDataChanged += OnMediaDataChanged;
 			attachedVm.MediaStopRequested += StopAndHideMedia;
+			attachedVm.RawTextReloaded += OnRawTextReloaded;
 			attachedVm.PropertyChanged += OnAttachedVmPropertyChanged;
 		}
 	}
@@ -103,6 +107,185 @@ public partial class FilePreviewPane : UserControl {
 					}
 				}, DispatcherPriority.Loaded);
 			}
+		}
+	}
+
+	private void OnRawTextReloaded() {
+		if (attachedVm is null || attachedVm.TextCodeViewVisibility != Visibility.Visible) {
+			if (PreviewFindBar.Visibility == Visibility.Visible) {
+				ClosePreviewFindBar(returnFocusToWorkspace: false);
+			}
+			return;
+		}
+
+		if (PreviewFindBar.Visibility == Visibility.Visible) {
+			RecomputeFindMatches(selectFirst: false);
+		}
+	}
+
+	private void FilePreviewPane_PreviewKeyDown(object sender, KeyEventArgs e) {
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		if (actualKey == Key.F
+			&& Keyboard.Modifiers == ModifierKeys.Control
+			&& attachedVm is { TextCodeViewVisibility: Visibility.Visible }) {
+			OpenPreviewFindBar();
+			e.Handled = true;
+			return;
+		}
+
+		if (actualKey == Key.Escape && PreviewFindBar.Visibility == Visibility.Visible) {
+			ClosePreviewFindBar(returnFocusToWorkspace: true);
+			e.Handled = true;
+		}
+	}
+
+	private void PreviewFindToggleButton_Click(object sender, RoutedEventArgs e) {
+		if (PreviewFindBar.Visibility == Visibility.Visible) {
+			ClosePreviewFindBar(returnFocusToWorkspace: false);
+		} else {
+			OpenPreviewFindBar();
+		}
+	}
+
+	private void OpenPreviewFindBar() {
+		if (attachedVm is null || attachedVm.TextCodeViewVisibility != Visibility.Visible) {
+			return;
+		}
+		PreviewFindBar.Visibility = Visibility.Visible;
+		if (!string.IsNullOrEmpty(PreviewCodeTextBox.SelectedText) && !PreviewCodeTextBox.SelectedText.Contains('\n')) {
+			PreviewFindTextBox.Text = PreviewCodeTextBox.SelectedText;
+		}
+		RecomputeFindMatches(selectFirst: true);
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			_ = PreviewFindTextBox.Focus();
+			PreviewFindTextBox.SelectAll();
+		});
+	}
+
+	private void ClosePreviewFindBar(bool returnFocusToWorkspace) {
+		PreviewFindBar.Visibility = Visibility.Collapsed;
+		findMatchOffsets.Clear();
+		currentFindMatchIndex = -1;
+		PreviewFindMatchCountText.Text = string.Empty;
+		if (returnFocusToWorkspace) {
+			FocusReturnRequested?.Invoke();
+		}
+	}
+
+	private void PreviewFindTextBox_TextChanged(object sender, TextChangedEventArgs e) {
+		PreviewFindPlaceholder.Visibility = string.IsNullOrEmpty(PreviewFindTextBox.Text)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+		if (PreviewFindBar.Visibility == Visibility.Visible) {
+			RecomputeFindMatches(selectFirst: true);
+		}
+	}
+
+	private void PreviewFindTextBox_PreviewKeyDown(object sender, KeyEventArgs e) {
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		if (actualKey == Key.Enter) {
+			NavigateFindMatch((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
+			e.Handled = true;
+			return;
+		}
+		if (actualKey == Key.Escape) {
+			ClosePreviewFindBar(returnFocusToWorkspace: true);
+			e.Handled = true;
+		}
+	}
+
+	private void PreviewFindPrevButton_Click(object sender, RoutedEventArgs e) {
+		NavigateFindMatch(-1);
+	}
+
+	private void PreviewFindNextButton_Click(object sender, RoutedEventArgs e) {
+		NavigateFindMatch(1);
+	}
+
+	private void PreviewFindCloseButton_Click(object sender, RoutedEventArgs e) {
+		ClosePreviewFindBar(returnFocusToWorkspace: false);
+	}
+
+	private void RecomputeFindMatches(bool selectFirst) {
+		findMatchOffsets.Clear();
+		currentFindMatchIndex = -1;
+
+		string query = PreviewFindTextBox.Text ?? string.Empty;
+		if (query.Length == 0) {
+			PreviewFindMatchCountText.Text = string.Empty;
+			return;
+		}
+
+		string source = PreviewCodeTextBox.Text ?? string.Empty;
+		if (source.Length > 0) {
+			int searchFrom = 0;
+			while (searchFrom <= source.Length - query.Length) {
+				int found = source.IndexOf(query, searchFrom, StringComparison.OrdinalIgnoreCase);
+				if (found < 0) {
+					break;
+				}
+				findMatchOffsets.Add(found);
+				searchFrom = found + Math.Max(1, query.Length);
+				if (findMatchOffsets.Count >= 10000) {
+					break;
+				}
+			}
+		}
+
+		if (findMatchOffsets.Count == 0) {
+			PreviewFindMatchCountText.Text = "无匹配";
+			return;
+		}
+
+		currentFindMatchIndex = 0;
+		UpdateFindMatchCounterText();
+		if (selectFirst) {
+			HighlightAndScrollToCurrentMatch(query.Length);
+		}
+	}
+
+	private void NavigateFindMatch(int delta) {
+		string query = PreviewFindTextBox.Text ?? string.Empty;
+		if (query.Length == 0) {
+			return;
+		}
+		if (findMatchOffsets.Count == 0) {
+			RecomputeFindMatches(selectFirst: true);
+			return;
+		}
+
+		currentFindMatchIndex = (currentFindMatchIndex + delta + findMatchOffsets.Count) % findMatchOffsets.Count;
+		UpdateFindMatchCounterText();
+		HighlightAndScrollToCurrentMatch(query.Length);
+	}
+
+	private void UpdateFindMatchCounterText() {
+		if (findMatchOffsets.Count == 0 || currentFindMatchIndex < 0) {
+			PreviewFindMatchCountText.Text = "无匹配";
+			return;
+		}
+		string suffix = findMatchOffsets.Count >= 10000 ? "+" : string.Empty;
+		PreviewFindMatchCountText.Text = $"{currentFindMatchIndex + 1} / {findMatchOffsets.Count}{suffix}";
+	}
+
+	private void HighlightAndScrollToCurrentMatch(int matchLength) {
+		if ((uint)currentFindMatchIndex >= (uint)findMatchOffsets.Count) {
+			return;
+		}
+		int offset = findMatchOffsets[currentFindMatchIndex];
+		try {
+			PreviewCodeTextBox.Select(offset, matchLength);
+			Rect charRect = PreviewCodeTextBox.GetRectFromCharacterIndex(offset);
+			if (!charRect.IsEmpty && double.IsFinite(charRect.Top)) {
+				double targetV = Math.Max(0.0, charRect.Top - (TextCodeScrollViewer.ViewportHeight * 0.35));
+				TextCodeScrollViewer.ScrollToVerticalOffset(targetV);
+				if (attachedVm?.IsTextWordWrapEnabled != true && double.IsFinite(charRect.Left)) {
+					double targetH = Math.Max(0.0, charRect.Left - 80.0);
+					TextCodeScrollViewer.ScrollToHorizontalOffset(targetH);
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
 		}
 	}
 

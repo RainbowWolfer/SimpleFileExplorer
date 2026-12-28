@@ -75,6 +75,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx ArchiveExtractConfirmDialog => GetService<IDialogServiceEx>(nameof(ArchiveExtractConfirmDialog));
 
+	public IDialogServiceEx FileCompareDialog => GetService<IDialogServiceEx>(nameof(FileCompareDialog));
+
 	public FolderTreeController TreeController { get; } = new();
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
@@ -2173,8 +2175,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		suppressColumnMutationTracking = false;
 		ColumnLayout.LayoutChanged += OnColumnLayoutChanged;
 		PreviewPane.DockPosition = settings.PreviewPaneDockPosition;
+		PreviewPane.SyncDefaultWordWrapFromSettings();
 		PreviewPane.AttachCloseHandler(() => IsPreviewPaneOpen = false);
 		PreviewPane.AttachDockPositionToggleHandler(TogglePreviewPaneDockPosition);
+		PreviewPane.AttachStatusNotificationHandler(msg => StatusMetricsText = msg);
 		if (autoPersistSession && session.IsPreviewPaneOpen) {
 			PreviewPane.IsOpen = true;
 		}
@@ -4945,7 +4949,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return result;
 	}
 
-	public async Task CommitInlineRenameAsync(string sourcePath, string newName) {
+	public async Task CommitInlineRenameAsync(string sourcePath, string newName, string? nextRenameFullPath = null) {
 		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			[sourcePath],
 			$"重命名“{Path.GetFileName(sourcePath)}”",
@@ -4956,7 +4960,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		await RefreshAfterFileOperationAsync(result, refreshTree: true);
+		await RefreshAfterFileOperationAsync(result, refreshTree: true, autoBeginInlineRenamePath: nextRenameFullPath);
+	}
+
+	internal static string? ResolveAdjacentRenameTargetPath(FileEntry[]? entries, string currentFullPath, int stepDelta) {
+		if (entries is null || entries.Length <= 1 || stepDelta == 0) {
+			return null;
+		}
+
+		int currentIndex = -1;
+		for (int i = 0; i < entries.Length; i++) {
+			if (string.Equals(entries[i].FullPath, currentFullPath, StringComparison.OrdinalIgnoreCase)) {
+				currentIndex = i;
+				break;
+			}
+		}
+
+		if (currentIndex < 0) {
+			return null;
+		}
+
+		int dir = stepDelta > 0 ? 1 : -1;
+		for (int step = 1; step < entries.Length; step++) {
+			int idx = (currentIndex + (step * dir) + entries.Length) % entries.Length;
+			FileEntry candidate = entries[idx];
+			if (candidate.Kind is FileEntryKind.File or FileEntryKind.Directory
+				&& !string.IsNullOrEmpty(candidate.FullPath)) {
+				return candidate.FullPath;
+			}
+		}
+
+		return null;
 	}
 
 	public async Task CreateNewFolderInCurrentTabAsync() {
@@ -6862,7 +6896,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ShowHiddenItems = updated.ShowHiddenItems;
 		model.ShowProtectedSystemFiles = updated.ShowProtectedSystemFiles;
 		model.RememberFolderSelection = updated.RememberFolderSelection;
+		model.RenameTabCyclesAdjacentItem = updated.RenameTabCyclesAdjacentItem;
+		model.EnableStatusBarQuickActions = updated.EnableStatusBarQuickActions;
+		model.PreviewTextWordWrap = updated.PreviewTextWordWrap;
 		model.ConfirmDragDrop = updated.ConfirmDragDrop;
+		model.CompareMode = updated.CompareMode;
+		model.ExternalCompareToolPreset = updated.ExternalCompareToolPreset;
+		model.CustomExternalCompareToolPath = updated.CustomExternalCompareToolPath ?? string.Empty;
+		model.CustomExternalCompareToolArgs = string.IsNullOrWhiteSpace(updated.CustomExternalCompareToolArgs)
+			? FileCompareService.DefaultCustomToolArgs
+			: updated.CustomExternalCompareToolArgs;
 		model.DefaultTerminal = updated.DefaultTerminal;
 
 		model.SizeUnitMode = updated.SizeUnitMode;
@@ -6940,6 +6983,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			FilePreviewService.MaxBinaryHexPreviewStepBytes
 		);
 		SetPreviewPaneDockPosition(updated.PreviewPaneDockPosition);
+		PreviewPane.SyncDefaultWordWrapFromSettings();
 		if (hexPreviewBytesChanged) {
 			PreviewPane.ReloadCurrentEntryIfOpen();
 		}
@@ -6967,6 +7011,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ShowHiddenItems = model.ShowHiddenItems;
 		RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
 		RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
+		RaisePropertyChanged(nameof(IsStatusBarQuickActionsEnabled));
 		AppSettingsService.Instance.SaveAndNotify();
 		KeyboardShortcutService.Instance.ReloadFromSettings();
 		RaiseBranchViewProperties();
@@ -7335,7 +7380,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			LogVerbosity: cur.LogVerbosity,
 			EnabledLogCategories: cur.EnabledLogCategories,
 			LogRetentionDays: cur.LogRetentionDays,
-			BinaryHexPreviewBytes: cur.BinaryHexPreviewBytes
+			BinaryHexPreviewBytes: cur.BinaryHexPreviewBytes,
+			RenameTabCyclesAdjacentItem: cur.RenameTabCyclesAdjacentItem,
+			EnableStatusBarQuickActions: cur.EnableStatusBarQuickActions,
+			PreviewTextWordWrap: cur.PreviewTextWordWrap,
+			CompareMode: cur.CompareMode,
+			ExternalCompareToolPreset: cur.ExternalCompareToolPreset,
+			CustomExternalCompareToolPath: cur.CustomExternalCompareToolPath,
+			CustomExternalCompareToolArgs: cur.CustomExternalCompareToolArgs
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
@@ -7359,8 +7411,277 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	// ==================== 快捷键目录辅助方法 ====================
 
+	public bool IsWindowTopmost {
+		get => GetProperty(() => IsWindowTopmost);
+		set {
+			if (SetProperty(() => IsWindowTopmost, value)) {
+				RaisePropertyChanged(nameof(TopmostStatusVisibility));
+			}
+		}
+	}
+
+	public Visibility TopmostStatusVisibility =>
+		IsWindowTopmost ? Visibility.Visible : Visibility.Collapsed;
+
+	public bool IsStatusBarQuickActionsEnabled =>
+		AppSettingsService.Instance.Model.EnableStatusBarQuickActions;
+
+	public void ToggleWindowTopmost() {
+		IsWindowTopmost = !IsWindowTopmost;
+		StatusMetricsText = IsWindowTopmost ? "窗口已置顶" : "已取消窗口置顶";
+	}
+
+	public void HandleStatusBarSelectionClick() {
+		if (!IsStatusBarQuickActionsEnabled || activeTab is null) {
+			return;
+		}
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (selected.Count == 0) {
+			return;
+		}
+
+		List<string> uncalculatedFolders = [];
+		foreach (FileEntry item in selected) {
+			if (item.Kind == FileEntryKind.Directory
+				&& !string.IsNullOrEmpty(item.FullPath)
+				&& !FolderSizeService.Instance.TryGetCachedMetrics(item.FullPath, out _)) {
+				uncalculatedFolders.Add(item.FullPath);
+			}
+		}
+
+		if (uncalculatedFolders.Count > 0) {
+			_ = CalculateSelectedOrSpecificFoldersAsync(uncalculatedFolders);
+			return;
+		}
+
+		if (!string.IsNullOrWhiteSpace(SelectionSummaryText)) {
+			try {
+				Clipboard.SetDataObject(SelectionSummaryText, copy: true);
+				StatusMetricsText = "已复制选中统计";
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+		}
+	}
+
+	public void CopyCurrentGitBranchName() {
+		if (!HasGitRepository || string.IsNullOrWhiteSpace(CurrentGitSnapshot.BranchName)) {
+			return;
+		}
+		try {
+			Clipboard.SetDataObject(CurrentGitSnapshot.BranchName, copy: true);
+			StatusMetricsText = $"已复制分支名：{CurrentGitSnapshot.BranchName}";
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	public void ResetCurrentViewSizeToDefault() {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		if (IsThumbnailsView) {
+			int defaultCard = Math.Clamp(settings.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
+			ThumbnailCardSize = defaultCard;
+			if (activeTab is not null) {
+				activeTab.ThumbnailCardSize = defaultCard;
+			}
+			StatusMetricsText = $"缩略图尺寸已复位为 {defaultCard} px";
+		} else {
+			int defaultFont = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
+			if (ListFontSize != defaultFont) {
+				ListFontSize = defaultFont;
+				if (activeTab is not null) {
+					activeTab.ListFontSize = defaultFont;
+				}
+			}
+			StatusMetricsText = $"字号已复位为 {defaultFont} px";
+		}
+	}
+
+	public void AdjustActiveViewZoom(int stepDirection) {
+		if (IsThumbnailsView) {
+			AdjustThumbnailCardSizeDelta(stepDirection > 0 ? 24 : -24);
+		} else {
+			AdjustListFontSize(stepDirection > 0 ? 1 : -1);
+		}
+	}
+
+	public bool CanCompareSelectedTwoItems(out string leftPath, out string rightPath) {
+		leftPath = string.Empty;
+		rightPath = string.Empty;
+		if (activeTab is null || activeTab.Entries.Length < 2) {
+			return false;
+		}
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (selected.Count != 2) {
+			return false;
+		}
+		FileEntry first = selected[0];
+		FileEntry second = selected[1];
+		bool bothFiles = first.Kind == FileEntryKind.File && second.Kind == FileEntryKind.File;
+		bool bothDirs = first.Kind == FileEntryKind.Directory && second.Kind == FileEntryKind.Directory;
+		if ((!bothFiles && !bothDirs) || string.IsNullOrEmpty(first.FullPath) || string.IsNullOrEmpty(second.FullPath)) {
+			return false;
+		}
+		leftPath = first.FullPath;
+		rightPath = second.FullPath;
+		return true;
+	}
+
+	public void CompareSelectedTwoItems(bool forceExternalTool = false) {
+		if (!CanCompareSelectedTwoItems(out string leftPath, out string rightPath)) {
+			StatusMetricsText = "请先选中 2 个文件或 2 个文件夹再执行对比";
+			return;
+		}
+		CompareTwoPaths(leftPath, rightPath, forceExternalTool);
+	}
+
+	public void CompareTwoPaths(string leftPath, string rightPath, bool forceExternalTool = false) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		if (forceExternalTool || settings.CompareMode == FileCompareMode.ExternalTool) {
+			if (FileCompareService.Instance.TryLaunchExternalCompare(
+				leftPath,
+				rightPath,
+				settings.ExternalCompareToolPreset,
+				settings.CustomExternalCompareToolPath,
+				settings.CustomExternalCompareToolArgs,
+				out string toolName,
+				out string err)) {
+				StatusMetricsText = $"已使用 {toolName} 打开对比";
+				return;
+			}
+			if (forceExternalTool) {
+				StatusMetricsText = err;
+				MessageBoxService.ShowError(err);
+				return;
+			}
+			// 外部工具不可用时平滑回退到内置 DiffPlex 窗口
+			StatusMetricsText = "未检测到外部对比工具，已切换为内置对比";
+		}
+
+		FileCompareDialogParameter param = new(leftPath, rightPath);
+		_ = FileCompareDialog.ShowDialog(this, param);
+	}
+
 	public void InvertSelectionInActiveTab() {
 		activeTab?.SelectionModel.InvertSelection();
+	}
+
+	internal static List<int> FindSameExtensionIndices(FileEntry[]? entries, int anchorIndex, out string matchedLabel) {
+		matchedLabel = string.Empty;
+		List<int> result = [];
+		if (entries is null || (uint)anchorIndex >= (uint)entries.Length) {
+			return result;
+		}
+
+		FileEntry anchor = entries[anchorIndex];
+		if (anchor.IsDirectoryLike) {
+			matchedLabel = anchor.Kind == FileEntryKind.Drive ? "驱动器" : "文件夹";
+			for (int i = 0; i < entries.Length; i++) {
+				if (entries[i].Kind == anchor.Kind) {
+					result.Add(i);
+				}
+			}
+			return result;
+		}
+
+		string targetExt = Path.GetExtension(anchor.Name);
+		matchedLabel = string.IsNullOrEmpty(targetExt) ? "无扩展名文件" : targetExt.ToLowerInvariant();
+		for (int i = 0; i < entries.Length; i++) {
+			if (entries[i].IsDirectoryLike) {
+				continue;
+			}
+			string ext = Path.GetExtension(entries[i].Name);
+			if (string.Equals(ext, targetExt, StringComparison.OrdinalIgnoreCase)) {
+				result.Add(i);
+			}
+		}
+		return result;
+	}
+
+	internal static List<int> FindPatternMatchingIndices(FileEntry[]? entries, string pattern) {
+		List<int> result = [];
+		if (entries is null || entries.Length == 0 || string.IsNullOrWhiteSpace(pattern)) {
+			return result;
+		}
+
+		FileQueryMatcher matcher = new(pattern);
+		if (matcher.IsEmpty) {
+			return result;
+		}
+
+		for (int i = 0; i < entries.Length; i++) {
+			if (matcher.IsMatch(entries[i].Name.AsSpan())) {
+				result.Add(i);
+			}
+		}
+		return result;
+	}
+
+	public int SelectSameExtensionInActiveTab() {
+		if (activeTab is null || activeTab.Entries.Length == 0) {
+			return 0;
+		}
+
+		int anchorIdx = activeTab.SelectionModel.FocusedIndex;
+		if ((uint)anchorIdx >= (uint)activeTab.Entries.Length) {
+			anchorIdx = -1;
+			for (int i = 0; i < activeTab.Entries.Length; i++) {
+				if (activeTab.SelectionModel.IsSelected(i)) {
+					anchorIdx = i;
+					break;
+				}
+			}
+		}
+		if (anchorIdx < 0) {
+			StatusMetricsText = "请先选中一个参考文件或文件夹";
+			return 0;
+		}
+
+		List<int> matched = FindSameExtensionIndices(activeTab.Entries, anchorIdx, out string label);
+		int count = activeTab.SelectionModel.SelectIndices(matched);
+		StatusMetricsText = $"已选中 {count:N0} 个 {label}";
+		return count;
+	}
+
+	public int SelectByWildcardPatternInActiveTab(string pattern) {
+		if (activeTab is null || activeTab.Entries.Length == 0 || string.IsNullOrWhiteSpace(pattern)) {
+			return 0;
+		}
+
+		List<int> matched = FindPatternMatchingIndices(activeTab.Entries, pattern);
+		if (matched.Count == 0) {
+			StatusMetricsText = $"未找到匹配“{pattern.Trim()}”的项目";
+			return 0;
+		}
+
+		int count = activeTab.SelectionModel.SelectIndices(matched);
+		StatusMetricsText = $"已按“{pattern.Trim()}”选中 {count:N0} 项";
+		return count;
+	}
+
+	public void PromptSelectByPatternInActiveTab() {
+		if (activeTab is null || activeTab.Entries.Length == 0) {
+			return;
+		}
+
+		string initialPattern = "*.png;*.jpg";
+		int focused = activeTab.SelectionModel.FocusedIndex;
+		if ((uint)focused < (uint)activeTab.Entries.Length && !activeTab.Entries[focused].IsDirectoryLike) {
+			string ext = Path.GetExtension(activeTab.Entries[focused].Name);
+			if (!string.IsNullOrEmpty(ext)) {
+				initialPattern = $"*{ext}";
+			}
+		}
+
+		TextPromptDialogParameter param = new(
+			DialogTitle: "按通配符选中",
+			PromptLabel: "名称模式（支持 * ? 与分号 ; 分隔多组）：",
+			InitialText: initialPattern,
+			ConfirmButtonText: "选中"
+		);
+		if (TextPromptDialog.ShowOKCancel(this, param) && !string.IsNullOrWhiteSpace(param.ResultText)) {
+			_ = SelectByWildcardPatternInActiveTab(param.ResultText);
+		}
 	}
 
 	public void OpenSelectedFolderInNewTab() {

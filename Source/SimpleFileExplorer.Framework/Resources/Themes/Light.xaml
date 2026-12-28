@@ -60,6 +60,16 @@
 	<SolidColorBrush x:Key="Brush.Highlight.Match.Soft.Background" Color="#FEF08A"/>
 	<SolidColorBrush x:Key="Brush.Highlight.Match.Soft.Text" Color="#713F12"/>
 
+	<SolidColorBrush x:Key="Brush.Diff.Inserted.Background" Color="#E6F7ED"/>
+	<SolidColorBrush x:Key="Brush.Diff.Inserted.InlineBackground" Color="#B7EBD0"/>
+	<SolidColorBrush x:Key="Brush.Diff.Inserted.Text" Color="#166534"/>
+	<SolidColorBrush x:Key="Brush.Diff.Deleted.Background" Color="#FDECEC"/>
+	<SolidColorBrush x:Key="Brush.Diff.Deleted.InlineBackground" Color="#F8C8CC"/>
+	<SolidColorBrush x:Key="Brush.Diff.Deleted.Text" Color="#991B1B"/>
+	<SolidColorBrush x:Key="Brush.Diff.Modified.Background" Color="#FEF7E0"/>
+	<SolidColorBrush x:Key="Brush.Diff.Modified.Text" Color="#92400E"/>
+	<SolidColorBrush x:Key="Brush.Diff.Imaginary.Background" Color="#F2F4F7"/>
+
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#FFFFFF"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#111827"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#F8F9FB"/>

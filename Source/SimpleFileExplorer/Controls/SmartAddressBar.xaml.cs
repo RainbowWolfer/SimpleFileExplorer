@@ -50,6 +50,8 @@ public partial class SmartAddressBar : UserControl {
 
 	public event Action<ExplorerLocation, bool>? BreadcrumbNavigateRequested;
 
+	public event Action<Button, ExplorerLocation>? BreadcrumbContextMenuRequested;
+
 	public event Action<string>? AddressSubmitted;
 
 	public event Action? EditCancelled;
@@ -195,6 +197,13 @@ public partial class SmartAddressBar : UserControl {
 	private void SegmentButton_MouseUp(object sender, MouseButtonEventArgs e) {
 		if (e.ChangedButton == MouseButton.Middle && sender is Button { Tag: BreadcrumbViewItem item }) {
 			BreadcrumbNavigateRequested?.Invoke(item.Location, true);
+			e.Handled = true;
+		}
+	}
+
+	private void SegmentButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (sender is Button { Tag: BreadcrumbViewItem item } button) {
+			BreadcrumbContextMenuRequested?.Invoke(button, item.Location);
 			e.Handled = true;
 		}
 	}

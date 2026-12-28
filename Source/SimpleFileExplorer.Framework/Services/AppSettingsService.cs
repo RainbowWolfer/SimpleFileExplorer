@@ -78,6 +78,10 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		m.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(m.ThisPcSystemFolders);
 		m.CustomThumbnailCacheDirectory ??= string.Empty;
 		m.CustomShortcuts ??= [];
+		m.CustomExternalCompareToolPath ??= string.Empty;
+		if (string.IsNullOrWhiteSpace(m.CustomExternalCompareToolArgs)) {
+			m.CustomExternalCompareToolArgs = "\"{left}\" \"{right}\"";
+		}
 
 		if (m.BinaryHexPreviewBytes <= 0) {
 			m.BinaryHexPreviewBytes = FilePreviewService.DefaultBinaryHexPreviewBytes;
@@ -119,11 +123,25 @@ public class AppSettingsModel {
 
 	public bool RememberFolderSelection { get; set; } = true;
 
+	public bool RenameTabCyclesAdjacentItem { get; set; } = true;
+
+	public bool EnableStatusBarQuickActions { get; set; } = true;
+
 	public PreviewPaneDockPosition PreviewPaneDockPosition { get; set; } = PreviewPaneDockPosition.Right;
+
+	public bool PreviewTextWordWrap { get; set; } = false;
 
 	public int BinaryHexPreviewBytes { get; set; } = FilePreviewService.DefaultBinaryHexPreviewBytes;
 
 	public bool ConfirmDragDrop { get; set; } = true;
+
+	public FileCompareMode CompareMode { get; set; } = FileCompareMode.BuiltIn;
+
+	public ExternalCompareToolPreset ExternalCompareToolPreset { get; set; } = ExternalCompareToolPreset.AutoDetect;
+
+	public string CustomExternalCompareToolPath { get; set; } = string.Empty;
+
+	public string CustomExternalCompareToolArgs { get; set; } = "\"{left}\" \"{right}\"";
 
 	public TerminalKind DefaultTerminal { get; set; } = TerminalKind.WindowsTerminal;
 

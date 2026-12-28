@@ -9,6 +9,7 @@
 	xmlns:f="SimpleFileExplorer.Framework"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	xmlns:wpf="RW.Common.WPF"
 	Title="{Binding TitleName}"
@@ -16,6 +17,7 @@
 	Height="680"
 	MinWidth="720"
 	MinHeight="460"
+	Topmost="{Binding IsWindowTopmost, Mode=TwoWay}"
 	WindowStartupLocation="CenterScreen"
 	d:DataContext="{d:DesignInstance Type=vms:MainWindowViewModel}"
 	PreviewKeyDown="MainWindow_PreviewKeyDown"
@@ -72,6 +74,7 @@
 		<f:DialogService x:Name="FolderViewRuleDialog" ContentType="{x:Type dialogs:FolderViewRuleDialog}"/>
 		<f:DialogService x:Name="DragDropConfirmDialog" ContentType="{x:Type dialogs:DragDropConfirmDialog}"/>
 		<f:DialogService x:Name="ArchiveExtractConfirmDialog" ContentType="{x:Type dialogs:ArchiveExtractConfirmDialog}"/>
+		<f:DialogService x:Name="FileCompareDialog" ContentType="{x:Type dialogs:FileCompareDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
 		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
@@ -120,11 +123,22 @@
 						Orientation="Horizontal"
 						Visibility="{Binding HasSelectionSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
 						<Border Style="{StaticResource Separator.Horizontal}"/>
-						<TextBlock
-							VerticalAlignment="Center"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Accent.Text}"
-							Text="{Binding SelectionSummaryText}"/>
+						<Button
+							x:Name="StatusSelectionSummaryButton"
+							Height="22"
+							Padding="5,0"
+							Click="StatusSelectionSummary_Click"
+							Focusable="False"
+							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
+							Style="{StaticResource ExplorerPillButtonStyle}"
+							ToolTip="点击复制选中统计（选中含未计算文件夹时直接计算体积）">
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Text="{Binding SelectionSummaryText}"
+								TextWrapping="NoWrap"/>
+						</Button>
 					</StackPanel>
 
 					<StackPanel
@@ -213,37 +227,51 @@
 						VerticalAlignment="Center"
 						Orientation="Horizontal"
 						Visibility="{Binding HasGitRepository, Converter={StaticResource BooleanToVisibilityConverter}}">
-						<icons:IconView
-							Margin="0,0,5,0"
-							VerticalAlignment="Center"
-							FontSize="12"
-							Icon="Branch_Regular">
-							<icons:IconView.Style>
-								<Style TargetType="icons:IconView">
-									<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsGitWorkingTreeDirty}" Value="True">
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
-										</DataTrigger>
-									</Style.Triggers>
-								</Style>
-							</icons:IconView.Style>
-						</icons:IconView>
-						<TextBlock
-							VerticalAlignment="Center"
-							FontSize="12"
-							Text="{Binding GitStatusBarText}">
-							<TextBlock.Style>
-								<Style TargetType="TextBlock">
-									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
-									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsGitWorkingTreeDirty}" Value="True">
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
-										</DataTrigger>
-									</Style.Triggers>
-								</Style>
-							</TextBlock.Style>
-						</TextBlock>
+						<Button
+							x:Name="StatusGitBranchButton"
+							Height="22"
+							Padding="5,0"
+							Click="StatusGitBranch_Click"
+							Focusable="False"
+							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
+							MouseRightButtonUp="StatusGitBranch_MouseRightButtonUp"
+							Style="{StaticResource ExplorerPillButtonStyle}"
+							ToolTip="左键复制当前分支名，右键在仓库根目录打开终端">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,5,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Icon="Branch_Regular">
+									<icons:IconView.Style>
+										<Style TargetType="icons:IconView">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding IsGitWorkingTreeDirty}" Value="True">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</icons:IconView.Style>
+								</icons:IconView>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="{Binding GitStatusBarText}"
+									TextWrapping="NoWrap">
+									<TextBlock.Style>
+										<Style TargetType="TextBlock">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding IsGitWorkingTreeDirty}" Value="True">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</TextBlock.Style>
+								</TextBlock>
+							</StackPanel>
+						</Button>
 						<Border Style="{StaticResource Separator.Horizontal}"/>
 					</StackPanel>
 
@@ -271,17 +299,39 @@
 						Foreground="{DynamicResource Brush.Text.Muted}"
 						Text="{Binding StatusMetricsText}"/>
 					<Border Style="{StaticResource Separator.Horizontal}"/>
-					<TextBlock
-						VerticalAlignment="Center"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Tertiary}"
-						Text="{Binding Tabs.Count, StringFormat='{}标签: {0}'}"/>
+					<Button
+						x:Name="StatusTabsCountButton"
+						Height="22"
+						Padding="5,0"
+						Click="StatusTabsCount_Click"
+						Focusable="False"
+						IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
+						Style="{StaticResource ExplorerPillButtonStyle}"
+						ToolTip="点击打开标签页快速检索 (Ctrl+Shift+A)">
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Tertiary}"
+							Text="{Binding Tabs.Count, StringFormat='{}标签: {0}'}"
+							TextWrapping="NoWrap"/>
+					</Button>
 					<Border Style="{StaticResource Separator.Horizontal}"/>
-					<TextBlock
-						VerticalAlignment="Center"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Tertiary}"
-						Text="{Binding ViewSizeStatusText}"/>
+					<Button
+						x:Name="StatusViewSizeButton"
+						Height="22"
+						Padding="5,0"
+						Click="StatusViewSize_Click"
+						Focusable="False"
+						IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
+						Style="{StaticResource ExplorerPillButtonStyle}"
+						ToolTip="点击快速微调或复位字号 / 卡片尺寸">
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Tertiary}"
+							Text="{Binding ViewSizeStatusText}"
+							TextWrapping="NoWrap"/>
+					</Button>
 					<StackPanel
 						VerticalAlignment="Center"
 						Orientation="Horizontal"
@@ -292,6 +342,38 @@
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Tertiary}"
 							Text="{Binding OpenWindowCount, StringFormat='{}窗口: {0}'}"/>
+					</StackPanel>
+
+					<!-- 仅当窗口置顶开启时显示克制图钉标记（点击可一键取消置顶） -->
+					<StackPanel
+						VerticalAlignment="Center"
+						Orientation="Horizontal"
+						Visibility="{Binding TopmostStatusVisibility}">
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<Button
+							x:Name="StatusTopmostPinButton"
+							Height="22"
+							Padding="6,0"
+							Click="StatusTopmostPin_Click"
+							Focusable="False"
+							Style="{StaticResource ExplorerPillButtonStyle}"
+							ToolTip="当前窗口已置顶，点击取消置顶">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,4,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									Icon="Pin_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									FontWeight="SemiBold"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									Text="置顶"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
 					</StackPanel>
 
 					<!-- 最右下角角落：仅在管理员提权运行时显示克制盾牌角标（不占用窗口标题栏） -->
@@ -597,9 +679,259 @@
 								Click="AllTabsDropdownButton_Click"
 								Focusable="False"
 								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="查看所有打开的标签页">
+								ToolTip="检索并切换所有标签页 (Ctrl+Shift+A)">
 								<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
 							</Button>
+							<Popup
+								x:Name="TabQuickSwitcherPopup"
+								AllowsTransparency="True"
+								Closed="TabQuickSwitcherPopup_Closed"
+								Opened="TabQuickSwitcherPopup_Opened"
+								Placement="Bottom"
+								PlacementTarget="{Binding ElementName=AllTabsDropdownButton}"
+								PopupAnimation="Fade"
+								StaysOpen="False"
+								VerticalOffset="4">
+								<Border
+									Width="376"
+									MaxHeight="440"
+									Padding="6"
+									Background="{DynamicResource Brush.Surface.Popup}"
+									BorderBrush="{DynamicResource Brush.Border.Default}"
+									BorderThickness="1"
+									CornerRadius="6"
+									SnapsToDevicePixels="True">
+									<Grid>
+										<Grid.RowDefinitions>
+											<RowDefinition Height="Auto"/>
+											<RowDefinition Height="*"/>
+											<RowDefinition Height="Auto"/>
+										</Grid.RowDefinitions>
+
+										<!-- 顶部实时搜索栏 -->
+										<Border
+											Grid.Row="0"
+											Margin="0,0,0,6"
+											Background="{DynamicResource Brush.Surface.Input}"
+											BorderBrush="{DynamicResource Brush.Border.Default}"
+											BorderThickness="1"
+											CornerRadius="4">
+											<Grid Height="28">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="Auto"/>
+													<ColumnDefinition Width="*"/>
+													<ColumnDefinition Width="Auto"/>
+												</Grid.ColumnDefinitions>
+												<icons:IconView
+													Grid.Column="0"
+													Margin="8,0,6,0"
+													VerticalAlignment="Center"
+													FontSize="14"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													Icon="Search_Regular"/>
+												<TextBox
+													x:Name="TabQuickSearchBox"
+													Grid.Column="1"
+													VerticalContentAlignment="Center"
+													Background="Transparent"
+													BorderThickness="0"
+													CaretBrush="{DynamicResource Brush.Text.Primary}"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													MaxLength="{x:Static shared:InputLimits.Text}"
+													PreviewKeyDown="TabQuickSearchBox_PreviewKeyDown"
+													TextChanged="TabQuickSearchBox_TextChanged"/>
+												<TextBlock
+													x:Name="TabQuickSearchPlaceholder"
+													Grid.Column="1"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													IsHitTestVisible="False"
+													Text="搜索标签页标题、别名或路径..."/>
+												<TextBlock
+													x:Name="TabQuickCountLabel"
+													Grid.Column="2"
+													Margin="6,0,8,0"
+													VerticalAlignment="Center"
+													FontFamily="Consolas, Microsoft YaHei UI"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													TextWrapping="NoWrap"/>
+											</Grid>
+										</Border>
+
+										<!-- 匹配标签页列表 -->
+										<ListBox
+											x:Name="TabQuickSwitchListBox"
+											Grid.Row="1"
+											MaxHeight="330"
+											Background="Transparent"
+											BorderThickness="0"
+											FocusVisualStyle="{x:Null}"
+											PreviewKeyDown="TabQuickSearchBox_PreviewKeyDown"
+											ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+											ScrollViewer.PanningMode="VerticalOnly"
+											ScrollViewer.VerticalScrollBarVisibility="Auto"
+											Stylus.IsFlicksEnabled="False">
+											<ListBox.ItemContainerStyle>
+												<Style TargetType="ListBoxItem">
+													<Setter Property="Padding" Value="6,4"/>
+													<Setter Property="Margin" Value="0,1"/>
+													<Setter Property="Background" Value="Transparent"/>
+													<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+													<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+													<Setter Property="Template">
+														<Setter.Value>
+															<ControlTemplate TargetType="ListBoxItem">
+																<Border
+																	x:Name="RowBd"
+																	Padding="{TemplateBinding Padding}"
+																	Background="{TemplateBinding Background}"
+																	CornerRadius="4"
+																	SnapsToDevicePixels="True">
+																	<ContentPresenter VerticalAlignment="Center"/>
+																</Border>
+																<ControlTemplate.Triggers>
+																	<Trigger Property="IsMouseOver" Value="True">
+																		<Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																	</Trigger>
+																	<Trigger Property="IsSelected" Value="True">
+																		<Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																	</Trigger>
+																</ControlTemplate.Triggers>
+															</ControlTemplate>
+														</Setter.Value>
+													</Setter>
+												</Style>
+											</ListBox.ItemContainerStyle>
+											<ListBox.ItemTemplate>
+												<DataTemplate>
+													<Grid
+														Background="Transparent"
+														MouseUp="TabQuickSwitchRow_MouseUp"
+														PreviewMouseLeftButtonUp="TabQuickSwitchRow_PreviewMouseLeftButtonUp">
+														<Grid.ColumnDefinitions>
+															<ColumnDefinition Width="Auto"/>
+															<ColumnDefinition Width="*"/>
+															<ColumnDefinition Width="Auto"/>
+														</Grid.ColumnDefinitions>
+
+														<icons:IconView
+															Grid.Column="0"
+															Margin="0,0,8,0"
+															VerticalAlignment="Center"
+															FontSize="16"
+															Icon="{Binding Icon}">
+															<icons:IconView.Style>
+																<Style TargetType="icons:IconView">
+																	<Setter Property="Foreground" Value="{DynamicResource Brush.Folder}"/>
+																	<Style.Triggers>
+																		<DataTrigger Binding="{Binding IsActive}" Value="True">
+																			<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+																		</DataTrigger>
+																	</Style.Triggers>
+																</Style>
+															</icons:IconView.Style>
+														</icons:IconView>
+
+														<StackPanel Grid.Column="1" VerticalAlignment="Center">
+															<TextBlock
+																FontSize="12"
+																Foreground="{DynamicResource Brush.Text.Primary}"
+																Text="{Binding Title}"
+																TextTrimming="CharacterEllipsis">
+																<TextBlock.Style>
+																	<Style TargetType="TextBlock">
+																		<Setter Property="FontWeight" Value="Normal"/>
+																		<Style.Triggers>
+																			<DataTrigger Binding="{Binding IsActive}" Value="True">
+																				<Setter Property="FontWeight" Value="SemiBold"/>
+																			</DataTrigger>
+																		</Style.Triggers>
+																	</Style>
+																</TextBlock.Style>
+															</TextBlock>
+															<TextBlock
+																FontSize="12"
+																Foreground="{DynamicResource Brush.Text.Muted}"
+																Text="{Binding AddressText}"
+																TextTrimming="CharacterEllipsis"
+																ToolTip="{Binding AddressText}"/>
+														</StackPanel>
+
+														<icons:IconView
+															Grid.Column="2"
+															Margin="6,0,4,0"
+															VerticalAlignment="Center"
+															FontSize="12"
+															Foreground="{DynamicResource Brush.Text.Muted}"
+															Icon="LockClosed_Regular"
+															ToolTip="已锁定标签页"
+															Visibility="{Binding LockVisibility}"/>
+
+														<Button
+															Grid.Column="2"
+															Margin="6,0,0,0"
+															Click="TabQuickSwitchCloseRow_Click"
+															Focusable="False"
+															Style="{StaticResource TabCloseButtonStyle}"
+															Tag="{Binding Tab}"
+															ToolTip="关闭此标签页 (中键)"
+															Visibility="{Binding CloseButtonVisibility}">
+															<icons:IconView FontSize="10" Icon="Dismiss_Regular"/>
+														</Button>
+													</Grid>
+												</DataTemplate>
+											</ListBox.ItemTemplate>
+										</ListBox>
+
+										<!-- 底部最近关闭标签恢复栏 -->
+										<StackPanel
+											x:Name="TabQuickRestorePanel"
+											Grid.Row="2"
+											Visibility="Collapsed">
+											<Border
+												Height="1"
+												Margin="0,6,0,4"
+												Background="{DynamicResource Brush.Border.Subtle}"/>
+											<Button
+												x:Name="TabQuickRestoreButton"
+												Height="26"
+												Padding="6,0"
+												HorizontalContentAlignment="Left"
+												Click="TabQuickRestoreClosed_Click"
+												Focusable="False"
+												Style="{StaticResource ExplorerPillButtonStyle}">
+												<DockPanel>
+													<TextBlock
+														Margin="8,0,0,0"
+														VerticalAlignment="Center"
+														DockPanel.Dock="Right"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Text="Ctrl+Shift+T"
+														TextWrapping="NoWrap"/>
+													<StackPanel Orientation="Horizontal">
+														<icons:IconView
+															Margin="0,0,6,0"
+															VerticalAlignment="Center"
+															FontSize="14"
+															Foreground="{DynamicResource Brush.Accent.Text}"
+															Icon="ArrowCounterclockwise_Regular"/>
+														<TextBlock
+															x:Name="TabQuickRestoreLabel"
+															VerticalAlignment="Center"
+															FontSize="12"
+															Foreground="{DynamicResource Brush.Text.Primary}"
+															TextTrimming="CharacterEllipsis"/>
+													</StackPanel>
+												</DockPanel>
+											</Button>
+										</StackPanel>
+									</Grid>
+								</Border>
+							</Popup>
 						</StackPanel>
 
 						<!-- 标签列表横向滚动容器 -->

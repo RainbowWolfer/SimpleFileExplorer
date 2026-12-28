@@ -582,7 +582,7 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
-		// ② 视图、排序与分组
+		// ② 视图、排序、分组与选择
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildViewModeSubmenu(vm));
 		if (vm.IsThumbnailsView) {
@@ -596,6 +596,7 @@ internal static class ExplorerContextMenuBuilder {
 		}
 		_ = menu.Items.Add(BuildSortBySubmenu(vm));
 		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
+		_ = menu.Items.Add(BuildSelectionSubmenu(vm));
 		_ = menu.Items.Add(BuildFolderViewRulesSubmenu(vm));
 		_ = menu.Items.Add(CreateActionItem(
 			"显示隐藏项目",
@@ -657,6 +658,117 @@ internal static class ExplorerContextMenuBuilder {
 		}
 
 		return menu;
+	}
+
+	// ==================== 4B. 面包屑分段右键菜单（复用统一终端/固定/路径块） ====================
+
+	public static ContextMenu BuildBreadcrumbSegmentMenu(
+		UIElement placementTarget,
+		MainWindowViewModel vm,
+		ExplorerLocation location
+	) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+
+		bool isLocal = location.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(location.Path);
+		bool localExists = isLocal && Directory.Exists(location.Path);
+
+		// ① 导航
+		_ = menu.Items.Add(CreateActionItem(
+			"打开",
+			null,
+			IconNameEnum.FolderOpen_Regular,
+			() => _ = vm.NavigateActiveTabAsync(location, recordHistory: true, syncTree: true),
+			isPrimaryAction: true
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"在新标签页中打开",
+			"中键",
+			IconNameEnum.TabDesktopNewPage_Regular,
+			() => _ = vm.OpenNewTab(location, activate: true)
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"在新窗口中打开",
+			null,
+			IconNameEnum.WindowNew_Regular,
+			() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(location.AddressText)
+		));
+
+		// ② 终端、固定与路径
+		if (localExists) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(BuildTerminalSubmenu(vm, location.Path));
+			if (!location.IsDriveRoot) {
+				_ = menu.Items.Add(BuildQuickAccessPinItem(vm, location.Path));
+			}
+			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, location.Path, isDirectoryLike: true));
+
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"在系统资源管理器中打开",
+				null,
+				IconNameEnum.FolderOpen_Regular,
+				() => vm.RevealPathInSystemExplorer(location.Path, selectTarget: false)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"属性(_R)",
+				null,
+				IconNameEnum.Info_Regular,
+				() => vm.ShowPropertiesForPath(location.Path),
+				recognizeAccessKey: true
+			));
+		} else if (!string.IsNullOrWhiteSpace(location.AddressText)) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, location.AddressText, isDirectoryLike: true));
+		}
+
+		return menu;
+	}
+
+	private static MenuItem BuildSelectionSubmenu(MainWindowViewModel vm) {
+		MenuItem sub = CreateSubmenuHeader("选择", IconNameEnum.SelectAllOn_Regular);
+		bool hasItems = vm.CurrentEntries.Length > 0;
+
+		MenuItem selectAllItem = CreateActionItem(
+			"全选",
+			GetShortcutGesture(ShortcutActionIds.FileSelectAll),
+			IconNameEnum.SelectAllOn_Regular,
+			() => vm.ActiveSelectionModel.SelectAll()
+		);
+		selectAllItem.IsEnabled = hasItems;
+		_ = sub.Items.Add(selectAllItem);
+
+		MenuItem invertItem = CreateActionItem(
+			"反选",
+			GetShortcutGesture(ShortcutActionIds.FileInvertSelection),
+			IconNameEnum.SelectAllOff_Regular,
+			vm.InvertSelectionInActiveTab
+		);
+		invertItem.IsEnabled = hasItems;
+		_ = sub.Items.Add(invertItem);
+
+		_ = sub.Items.Add(new Separator());
+		MenuItem sameExtItem = CreateActionItem(
+			"选中相同扩展名",
+			GetShortcutGesture(ShortcutActionIds.FileSelectSameExtension),
+			IconNameEnum.DocumentMultiple_Regular,
+			() => _ = vm.SelectSameExtensionInActiveTab()
+		);
+		sameExtItem.IsEnabled = hasItems && vm.ActiveSelectionModel.FocusedIndex >= 0;
+		_ = sub.Items.Add(sameExtItem);
+
+		MenuItem patternItem = CreateActionItem(
+			"按通配符选中...",
+			GetShortcutGesture(ShortcutActionIds.FileSelectByPattern),
+			IconNameEnum.Filter_Regular,
+			vm.PromptSelectByPatternInActiveTab
+		);
+		patternItem.IsEnabled = hasItems;
+		_ = sub.Items.Add(patternItem);
+
+		return sub;
 	}
 
 	// ==================== 4. 左侧目录树节点右键菜单（五段瘦身 + 补齐剪贴板编辑与定位） ====================
@@ -1078,6 +1190,24 @@ internal static class ExplorerContextMenuBuilder {
 				selectedFolderPaths.Add(item.FullPath);
 			}
 		}
+		if (selected.Count == 2) {
+			FileEntry first = selected[0];
+			FileEntry second = selected[1];
+			bool bothFiles = first.Kind == FileEntryKind.File && second.Kind == FileEntryKind.File;
+			bool bothDirs = first.Kind == FileEntryKind.Directory && second.Kind == FileEntryKind.Directory;
+			if ((bothFiles || bothDirs) && !string.IsNullOrEmpty(first.FullPath) && !string.IsNullOrEmpty(second.FullPath)) {
+				string left = first.FullPath;
+				string right = second.FullPath;
+				_ = analysisSub.Items.Add(CreateActionItem(
+					bothDirs ? "对比这两个文件夹..." : "对比这两个文件...",
+					GetShortcutGesture(ShortcutActionIds.ToolsCompareSelected),
+					IconNameEnum.BranchCompare_Regular,
+					() => vm.CompareTwoPaths(left, right)
+				));
+				_ = analysisSub.Items.Add(new Separator());
+			}
+		}
+
 		if (selectedFolderPaths.Count > 0) {
 			string calcLabel = selectedFolderPaths.Count == 1
 				? "计算此文件夹大小"

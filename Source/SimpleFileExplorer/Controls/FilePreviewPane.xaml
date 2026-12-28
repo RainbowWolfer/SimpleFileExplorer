@@ -6,11 +6,13 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	d:DataContext="{d:DesignInstance Type=vms:FilePreviewPaneViewModel}"
 	d:DesignHeight="520"
 	d:DesignWidth="360"
 	Background="{DynamicResource Brush.Surface}"
+	PreviewKeyDown="FilePreviewPane_PreviewKeyDown"
 	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
@@ -19,6 +21,7 @@
 		<Grid.RowDefinitions>
 			<RowDefinition Height="Auto"/>
 			<RowDefinition Height="1"/>
+			<RowDefinition Height="Auto"/>
 			<RowDefinition Height="*"/>
 		</Grid.RowDefinitions>
 
@@ -54,6 +57,42 @@
 								FontSize="12"
 								Text="{Binding RawToggleButtonLabel}"/>
 						</StackPanel>
+					</Button>
+
+					<!-- 文本页内查找 (Ctrl+F) -->
+					<Button
+						x:Name="PreviewFindToggleButton"
+						Width="24"
+						Height="24"
+						Margin="2,0,0,0"
+						Click="PreviewFindToggleButton_Click"
+						Style="{StaticResource ExplorerIconButtonStyle}"
+						ToolTip="在预览内容中查找 (Ctrl+F)"
+						Visibility="{Binding PreviewFindButtonVisibility}">
+						<icons:IconView FontSize="14" Icon="Search_Regular"/>
+					</Button>
+
+					<!-- 代码/文本自动换行开关 -->
+					<Button
+						x:Name="PreviewWordWrapToggleButton"
+						Width="24"
+						Height="24"
+						Margin="2,0,0,0"
+						Command="{Binding ToggleTextWordWrapCommand}"
+						ToolTip="{Binding TextWordWrapTooltip}"
+						Visibility="{Binding TextWordWrapToggleVisibility}">
+						<Button.Style>
+							<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+								<Style.Triggers>
+									<DataTrigger Binding="{Binding IsTextWordWrapEnabled}" Value="True">
+										<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+										<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+										<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+									</DataTrigger>
+								</Style.Triggers>
+							</Style>
+						</Button.Style>
+						<icons:IconView FontSize="14" Icon="TextWrap_Regular"/>
 					</Button>
 
 					<!-- 文本一键复制 -->
@@ -127,6 +166,17 @@
 							ToolTip="100% 原始像素比例">
 							<TextBlock FontFamily="Consolas" FontSize="12" Text="1:1"/>
 						</Button>
+						<Button
+							x:Name="PreviewCopyImageButton"
+							Width="24"
+							Height="24"
+							Margin="2,0,0,0"
+							Command="{Binding CopyPreviewImageCommand}"
+							Style="{StaticResource ExplorerIconButtonStyle}"
+							ToolTip="复制图像到剪贴板"
+							Visibility="{Binding CopyImageButtonVisibility}">
+							<icons:IconView FontSize="14" Icon="ImageCopy_Regular"/>
+						</Button>
 					</StackPanel>
 
 					<!-- 外部默认播放器打开音视频 -->
@@ -197,8 +247,107 @@
 
 		<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
+		<!-- ==================== 1B. 预览页内查找条（Ctrl+F 唤出，默认隐藏零占位） ==================== -->
+		<Border
+			x:Name="PreviewFindBar"
+			Grid.Row="2"
+			Padding="8,5"
+			Background="{DynamicResource Brush.Surface.Toolbar}"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			BorderThickness="0,0,0,1"
+			Visibility="Collapsed">
+			<Grid>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="*"/>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="Auto"/>
+				</Grid.ColumnDefinitions>
+
+				<Border
+					Grid.Column="0"
+					Background="{DynamicResource Brush.Surface.Input}"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					BorderThickness="1"
+					CornerRadius="4">
+					<Grid Height="24">
+						<TextBox
+							x:Name="PreviewFindTextBox"
+							Padding="6,0"
+							VerticalContentAlignment="Center"
+							Background="Transparent"
+							BorderThickness="0"
+							CaretBrush="{DynamicResource Brush.Text.Primary}"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							MaxLength="{x:Static shared:InputLimits.Text}"
+							PreviewKeyDown="PreviewFindTextBox_PreviewKeyDown"
+							TextChanged="PreviewFindTextBox_TextChanged"/>
+						<TextBlock
+							x:Name="PreviewFindPlaceholder"
+							Margin="8,0,6,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							IsHitTestVisible="False"
+							Text="在预览中查找 (Enter 下一个)..."/>
+					</Grid>
+				</Border>
+
+				<TextBlock
+					x:Name="PreviewFindMatchCountText"
+					Grid.Column="1"
+					MinWidth="46"
+					Margin="8,0,4,0"
+					VerticalAlignment="Center"
+					FontFamily="Consolas, Microsoft YaHei UI"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					TextAlignment="Right"
+					TextWrapping="NoWrap"/>
+
+				<Button
+					x:Name="PreviewFindPrevButton"
+					Grid.Column="2"
+					Width="24"
+					Height="24"
+					Margin="2,0,0,0"
+					Click="PreviewFindPrevButton_Click"
+					Focusable="False"
+					Style="{StaticResource ExplorerIconButtonStyle}"
+					ToolTip="上一处匹配 (Shift+Enter)">
+					<icons:IconView FontSize="12" Icon="ChevronUp_Regular"/>
+				</Button>
+				<Button
+					x:Name="PreviewFindNextButton"
+					Grid.Column="3"
+					Width="24"
+					Height="24"
+					Margin="2,0,0,0"
+					Click="PreviewFindNextButton_Click"
+					Focusable="False"
+					Style="{StaticResource ExplorerIconButtonStyle}"
+					ToolTip="下一处匹配 (Enter)">
+					<icons:IconView FontSize="12" Icon="ChevronDown_Regular"/>
+				</Button>
+				<Button
+					x:Name="PreviewFindCloseButton"
+					Grid.Column="4"
+					Width="24"
+					Height="24"
+					Margin="2,0,0,0"
+					Click="PreviewFindCloseButton_Click"
+					Focusable="False"
+					Style="{StaticResource ExplorerIconButtonStyle}"
+					ToolTip="关闭查找 (Esc)">
+					<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+				</Button>
+			</Grid>
+		</Border>
+
 		<!-- ==================== 2. 多模态预览主体区 ==================== -->
-		<Grid Grid.Row="2">
+		<Grid Grid.Row="3">
 
 			<!-- A. 未选中项安静引导 -->
 			<StackPanel
@@ -229,7 +378,7 @@
 			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 支持划词复制 + 底部流式加载更多） -->
 			<ScrollViewer
 				x:Name="TextCodeScrollViewer"
-				HorizontalScrollBarVisibility="Auto"
+				HorizontalScrollBarVisibility="{Binding TextCodeHorizontalScrollBarVisibility}"
 				PanningMode="Both"
 				Stylus.IsFlicksEnabled="False"
 				VerticalScrollBarVisibility="Auto"
@@ -249,7 +398,8 @@
 						Grid.Column="0"
 						Background="{DynamicResource Brush.Surface.Sidebar}"
 						BorderBrush="{DynamicResource Brush.Border.Subtle}"
-						BorderThickness="0,0,1,0">
+						BorderThickness="0,0,1,0"
+						Visibility="{Binding LineNumbersGutterVisibility}">
 						<TextBox
 							Padding="8,8,8,8"
 							Background="Transparent"
@@ -266,6 +416,7 @@
 					</Border>
 
 					<TextBox
+						x:Name="PreviewCodeTextBox"
 						Grid.Row="0"
 						Grid.Column="1"
 						Padding="10,8,12,8"
@@ -277,11 +428,17 @@
 						FontFamily="Consolas, Microsoft YaHei UI"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Primary}"
+						IsInactiveSelectionHighlightEnabled="True"
 						IsReadOnly="True"
 						IsReadOnlyCaretVisible="False"
 						SelectionBrush="{DynamicResource Brush.Accent}"
 						Text="{Binding RawTextContent, Mode=OneWay}"
-						TextWrapping="NoWrap"/>
+						TextWrapping="{Binding TextCodeWrapping}">
+						<TextBox.Resources>
+							<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#EAB308"/>
+							<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#111827"/>
+						</TextBox.Resources>
+					</TextBox>
 
 					<!-- 底部未加载完渐隐遮罩提示（使用静态 Alpha OpacityMask 零绑定错误且深浅色自适应） -->
 					<Border

@@ -484,6 +484,10 @@
 							IsEnabled="{Binding HasFolderSelectionMemoryEntries}"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</WrapPanel>
+					<CheckBox
+						Content="状态栏支持点击执行快捷操作"
+						IsChecked="{Binding EnableStatusBarQuickActions}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树引导线"/>
 					<CheckBox
@@ -593,6 +597,10 @@
 								Visibility="{Binding BinaryHexBytesValidationVisibility}"/>
 						</StackPanel>
 					</Grid>
+					<CheckBox
+						Content="文本与代码预览默认自动换行"
+						IsChecked="{Binding PreviewTextWordWrap}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树根节点与“此电脑”入口"/>
 					<CheckBox
@@ -1053,6 +1061,121 @@
 						Content="通过鼠标或触屏拖拽移动/复制文件前弹出二次确认框"
 						IsChecked="{Binding ConfirmDragDrop}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联重命名"/>
+					<CheckBox
+						Content="重命名时按 Tab / Shift+Tab 连续切换至相邻项"
+						IsChecked="{Binding RenameTabCyclesAdjacentItem}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件与文件夹对比"/>
+					<Grid Margin="0,4,0,6">
+						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="6"/>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="6"/>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="6"/>
+							<RowDefinition Height="Auto"/>
+						</Grid.RowDefinitions>
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="120"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+
+						<TextBlock
+							Grid.Row="0"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="首选对比方式:"/>
+						<ComboBox
+							Grid.Row="0"
+							Grid.Column="1"
+							Width="240"
+							HorizontalAlignment="Left"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding CompareModeChoices}"
+							SelectedValue="{Binding SelectedCompareMode}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+
+						<TextBlock
+							Grid.Row="2"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="外部对比工具:"/>
+						<StackPanel
+							Grid.Row="2"
+							Grid.Column="1"
+							Orientation="Horizontal">
+							<ComboBox
+								Width="240"
+								DisplayMemberPath="Label"
+								ItemsSource="{Binding ExternalCompareToolChoices}"
+								SelectedValue="{Binding SelectedExternalCompareTool}"
+								SelectedValuePath="Value"
+								Style="{StaticResource DesktopComboBoxStyle}"/>
+							<TextBlock
+								Margin="10,0,0,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="{Binding DetectedExternalCompareToolText}"
+								TextTrimming="CharacterEllipsis"/>
+						</StackPanel>
+
+						<TextBlock
+							Grid.Row="4"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="程序路径:"
+							Visibility="{Binding CustomCompareToolVisibility}"/>
+						<Grid
+							Grid.Row="4"
+							Grid.Column="1"
+							Visibility="{Binding CustomCompareToolVisibility}">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="*"/>
+								<ColumnDefinition Width="6"/>
+								<ColumnDefinition Width="Auto"/>
+							</Grid.ColumnDefinitions>
+							<TextBox
+								Grid.Column="0"
+								MaxLength="{x:Static shared:InputLimits.FullPath}"
+								Style="{StaticResource DesktopTextBoxStyle}"
+								Text="{Binding CustomExternalCompareToolPath, UpdateSourceTrigger=PropertyChanged}"/>
+							<Button
+								Grid.Column="2"
+								Command="{Binding BrowseCustomCompareToolCommand}"
+								Content="浏览..."
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+						</Grid>
+
+						<TextBlock
+							Grid.Row="6"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="参数模板:"
+							Visibility="{Binding CustomCompareToolVisibility}"/>
+						<TextBox
+							Grid.Row="6"
+							Grid.Column="1"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							MaxLength="{x:Static shared:InputLimits.Text}"
+							Style="{StaticResource DesktopTextBoxStyle}"
+							Text="{Binding CustomExternalCompareToolArgs, UpdateSourceTrigger=PropertyChanged}"
+							ToolTip="使用 {left} 与 {right} 代表左右两个对比路径"
+							Visibility="{Binding CustomCompareToolVisibility}"/>
+					</Grid>
 				</StackPanel>
 			</ScrollViewer>
 
