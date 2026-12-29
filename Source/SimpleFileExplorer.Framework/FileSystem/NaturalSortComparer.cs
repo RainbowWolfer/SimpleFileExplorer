@@ -45,6 +45,12 @@ public enum SizeGraphicStyle : byte {
 	RelativeBar = 2,
 }
 
+public enum ColumnClickSortOrderMode : byte {
+	SmartByColumn = 0,
+	DescendingFirst = 1,
+	AscendingFirst = 2,
+}
+
 /// <summary>
 /// 对数数量级小方块几何规格（对标并高分屏化 XYplorer 柱形阶梯方块）：
 /// <see cref="FullBlockCount"/> 为完整实心格数（0..7），<see cref="TrailingPartialFillRatio"/> 为末尾空心框格内部填充比例（0 表示无尾格）。
@@ -64,6 +70,26 @@ public readonly record struct FileSortOptions(
 /// 例如："file2.txt" &lt; "file10.txt"，"v1.9" &lt; "v1.12"。
 /// </summary>
 public static class NaturalSortComparer {
+	/// <summary>
+	/// 计算首次点击未激活列头时的默认排序方向（<c>true</c> = 升序，<c>false</c> = 降序）。
+	/// 智能模式下：大小、修改/创建日期、图像尺寸、媒体时长、剩余空间默认先降序；名称、类型、扩展名等文本列默认先升序。
+	/// </summary>
+	public static bool GetInitialSortAscending(FileSortColumn column, ColumnClickSortOrderMode mode) {
+		return mode switch {
+			ColumnClickSortOrderMode.DescendingFirst => false,
+			ColumnClickSortOrderMode.AscendingFirst => true,
+			_ => column switch {
+				FileSortColumn.Size
+				or FileSortColumn.ModifiedTime
+				or FileSortColumn.CreatedTime
+				or FileSortColumn.ImageDimensions
+				or FileSortColumn.MediaDuration
+				or FileSortColumn.DriveFreeSpace => false,
+				_ => true,
+			},
+		};
+	}
+
 	public static int CompareNatural(ReadOnlySpan<char> a, ReadOnlySpan<char> b) {
 		int ia = 0;
 		int ib = 0;

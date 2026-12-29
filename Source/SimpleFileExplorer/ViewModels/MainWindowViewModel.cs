@@ -3825,7 +3825,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (activeTab is null) {
 			return;
 		}
-		bool nextAscending = activeTab.SortOptions.Column == column ? !activeTab.SortOptions.Ascending : true;
+		bool nextAscending = activeTab.SortOptions.Column == column
+			? !activeTab.SortOptions.Ascending
+			: NaturalSortComparer.GetInitialSortAscending(column, AppSettingsService.Instance.Model.ColumnClickSortOrder);
 		SetExplicitSort(column, nextAscending);
 	}
 
@@ -6989,6 +6991,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		model.SizeUnitMode = updated.SizeUnitMode;
 		model.SizeGraphicStyle = updated.SizeGraphicStyle;
+		model.ColumnClickSortOrder = updated.ColumnClickSortOrder;
 		bool cachePolicyChanged = model.CacheFolderSizes != updated.CacheFolderSizes;
 		model.CacheFolderSizes = updated.CacheFolderSizes;
 		model.ShowFolderFileCount = updated.ShowFolderFileCount;
@@ -7466,7 +7469,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			CompareMode: cur.CompareMode,
 			ExternalCompareToolPreset: cur.ExternalCompareToolPreset,
 			CustomExternalCompareToolPath: cur.CustomExternalCompareToolPath,
-			CustomExternalCompareToolArgs: cur.CustomExternalCompareToolArgs
+			CustomExternalCompareToolArgs: cur.CustomExternalCompareToolArgs,
+			ColumnClickSortOrder: cur.ColumnClickSortOrder
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

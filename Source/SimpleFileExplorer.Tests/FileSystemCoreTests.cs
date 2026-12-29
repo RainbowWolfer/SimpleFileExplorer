@@ -131,6 +131,17 @@ public sealed class FileSystemCoreTests {
 		Assert.True(idxEa < idxSteam);
 		Assert.True(idxSteam < idxCjk);
 
+		// 列头首次点击默认排序方向策略
+		Assert.False(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.Size, ColumnClickSortOrderMode.SmartByColumn));
+		Assert.False(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.ModifiedTime, ColumnClickSortOrderMode.SmartByColumn));
+		Assert.False(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.CreatedTime, ColumnClickSortOrderMode.SmartByColumn));
+		Assert.False(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.ImageDimensions, ColumnClickSortOrderMode.SmartByColumn));
+		Assert.False(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.MediaDuration, ColumnClickSortOrderMode.SmartByColumn));
+		Assert.True(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.Name, ColumnClickSortOrderMode.SmartByColumn));
+		Assert.True(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.Type, ColumnClickSortOrderMode.SmartByColumn));
+		Assert.False(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.Name, ColumnClickSortOrderMode.DescendingFirst));
+		Assert.True(NaturalSortComparer.GetInitialSortAscending(FileSortColumn.Size, ColumnClickSortOrderMode.AscendingFirst));
+
 		// 验证反对称性与传递性（严格弱序）
 		for (int i = 0; i < names.Length; i++) {
 			Assert.Equal(0, NaturalSortComparer.CompareNatural(names[i].AsSpan(), names[i].AsSpan()));

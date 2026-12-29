@@ -818,7 +818,8 @@ internal sealed record SettingsDialogResult(
 	FileCompareMode CompareMode = FileCompareMode.BuiltIn,
 	ExternalCompareToolPreset ExternalCompareToolPreset = ExternalCompareToolPreset.AutoDetect,
 	string CustomExternalCompareToolPath = "",
-	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs
+	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs,
+	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn
 );
 
 internal sealed record SettingsDialogParameter(
@@ -875,7 +876,8 @@ internal sealed record SettingsDialogParameter(
 	FileCompareMode CompareMode = FileCompareMode.BuiltIn,
 	ExternalCompareToolPreset ExternalCompareToolPreset = ExternalCompareToolPreset.AutoDetect,
 	string CustomExternalCompareToolPath = "",
-	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs
+	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs,
+	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -925,6 +927,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private static readonly IReadOnlyList<SettingChoiceItem<FileCompareMode>> BuiltInCompareModeOptions = [
 		new SettingChoiceItem<FileCompareMode>(FileCompareMode.BuiltIn, "内置对比窗口（DiffPlex）"),
 		new SettingChoiceItem<FileCompareMode>(FileCompareMode.ExternalTool, "外部对比工具"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<ColumnClickSortOrderMode>> BuiltInColumnClickSortOrderOptions = [
+		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.SmartByColumn, "智能按列（大小与日期先降序，名称先升序）"),
+		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.DescendingFirst, "全部列先降序"),
+		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.AscendingFirst, "全部列先升序"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> BuiltInExternalCompareToolOptions = [
@@ -2007,6 +2015,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		set => SetProperty(() => RenameTabCyclesAdjacentItem, value);
 	}
 
+	public IReadOnlyList<SettingChoiceItem<ColumnClickSortOrderMode>> ColumnClickSortOrderChoices => BuiltInColumnClickSortOrderOptions;
+
+	public ColumnClickSortOrderMode SelectedColumnClickSortOrder {
+		get => GetProperty(() => SelectedColumnClickSortOrder);
+		set => SetProperty(() => SelectedColumnClickSortOrder, value);
+	}
+
 	public IReadOnlyList<SettingChoiceItem<FileCompareMode>> CompareModeChoices => BuiltInCompareModeOptions;
 
 	public IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> ExternalCompareToolChoices => BuiltInExternalCompareToolOptions;
@@ -2747,6 +2762,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		EnableStatusBarQuickActions = true;
 		PreviewTextWordWrap = false;
 		SelectedCompareMode = FileCompareMode.BuiltIn;
+		SelectedColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn;
 		SelectedExternalCompareTool = ExternalCompareToolPreset.AutoDetect;
 		CustomExternalCompareToolPath = string.Empty;
 		CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs;
@@ -2821,6 +2837,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 		SelectedSizeUnitMode = Parameter.SizeUnitMode;
 		SelectedSizeGraphicStyle = Parameter.SizeGraphicStyle;
+		SelectedColumnClickSortOrder = Parameter.ColumnClickSortOrder;
 		ShowFolderFileCount = Parameter.ShowFolderFileCount;
 		CacheFolderSizes = Parameter.CacheFolderSizes;
 		AutoCalculateFolderSizes = Parameter.AutoCalculateFolderSizes;
@@ -3243,7 +3260,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			CustomExternalCompareToolPath: (CustomExternalCompareToolPath ?? string.Empty).Trim(),
 			CustomExternalCompareToolArgs: string.IsNullOrWhiteSpace(CustomExternalCompareToolArgs)
 				? FileCompareService.DefaultCustomToolArgs
-				: CustomExternalCompareToolArgs.Trim()
+				: CustomExternalCompareToolArgs.Trim(),
+			ColumnClickSortOrder: SelectedColumnClickSortOrder
 		);
 	}
 

@@ -149,6 +149,8 @@ public class AppSettingsModel {
 
 	public SizeGraphicStyle SizeGraphicStyle { get; set; } = SizeGraphicStyle.MagnitudeBlocks;
 
+	public ColumnClickSortOrderMode ColumnClickSortOrder { get; set; } = ColumnClickSortOrderMode.SmartByColumn;
+
 	public bool AutoCalculateFolderSizes { get; set; } = false;
 
 	public bool CacheFolderSizes { get; set; } = true;

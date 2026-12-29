@@ -837,6 +837,27 @@
 							IsEnabled="{Binding HasCachedFolderSizes}"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</StackPanel>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="列头排序"/>
+					<Grid HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="320"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="首次点击列头方向:"/>
+						<ComboBox
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding ColumnClickSortOrderChoices}"
+							SelectedValue="{Binding SelectedColumnClickSortOrder}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+					</Grid>
 				</StackPanel>
 			</ScrollViewer>
 
