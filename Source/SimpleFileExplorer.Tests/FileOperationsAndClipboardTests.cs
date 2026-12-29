@@ -356,4 +356,57 @@ public sealed class FileOperationsAndClipboardTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task UndoRedoHistoryStack_SupportsMultiStepUndoAndRedoWithAccurateDescriptions() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_MultiUndo_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+
+		FileOperationService svc = FileOperationService.Instance;
+		svc.ClearHistory();
+		FileOperationContext ctx = new(OwnerHwnd: 0, SilentMode: true, RecordUndo: true);
+
+		try {
+			Assert.Empty(svc.GetUndoHistoryDescriptions());
+			Assert.Empty(svc.GetRedoHistoryDescriptions());
+
+			FileOperationResult step1 = await svc.CreateFolderAsync(sandbox, "AlphaDir", ctx);
+			FileOperationResult step2 = await svc.CreateFileAsync(sandbox, "BetaNote.txt", Encoding.UTF8.GetBytes("hello"), ctx);
+			FileOperationResult step3 = await svc.RenameAsync(step2.AffectedDestinationPaths[0], "BetaRenamed.txt", ctx);
+			Assert.True(step1.IsSuccess);
+			Assert.True(step2.IsSuccess);
+			Assert.True(step3.IsSuccess);
+
+			IReadOnlyList<string> undoStack = svc.GetUndoHistoryDescriptions();
+			Assert.Equal(3, undoStack.Count);
+			Assert.Contains("BetaRenamed.txt", undoStack[0], StringComparison.OrdinalIgnoreCase);
+			Assert.Contains("BetaNote.txt", undoStack[1], StringComparison.OrdinalIgnoreCase);
+			Assert.Contains("AlphaDir", undoStack[2], StringComparison.OrdinalIgnoreCase);
+
+			// 连续撤销前 2 步（重命名 + 新建文件），保留第 1 步创建的文件夹
+			FileOperationResult multiUndo = await svc.UndoStepsAsync(2, ctx);
+			Assert.True(multiUndo.IsSuccess);
+			Assert.True(Directory.Exists(Path.Combine(sandbox, "AlphaDir")));
+			Assert.False(File.Exists(Path.Combine(sandbox, "BetaRenamed.txt")));
+			Assert.False(File.Exists(Path.Combine(sandbox, "BetaNote.txt")));
+
+			Assert.Single(svc.GetUndoHistoryDescriptions());
+			Assert.Equal(2, svc.GetRedoHistoryDescriptions().Count);
+
+			// 连续重做 2 步（恢复新建文件并再次重命名为 BetaRenamed.txt）
+			FileOperationResult multiRedo = await svc.RedoStepsAsync(2, ctx);
+			Assert.True(multiRedo.IsSuccess);
+			Assert.True(File.Exists(Path.Combine(sandbox, "BetaRenamed.txt")));
+			Assert.Equal(3, svc.GetUndoHistoryDescriptions().Count);
+			Assert.Empty(svc.GetRedoHistoryDescriptions());
+		} finally {
+			svc.ClearHistory();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

@@ -2442,6 +2442,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		RaisePropertyChanged(nameof(LocateInTreeTooltip));
 		RaisePropertyChanged(nameof(BranchToggleTooltip));
+		SyncUndoRedoStateFromService();
 	}
 
 	private void OnThumbnailPreGenerationProgressChanged(ThumbnailPreGenProgress progress) {
@@ -5836,13 +5837,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		await RefreshAfterFileOperationAsync(result, refreshTree: hasDirectory, fallbackSelectIndex: anchorRowAfterDelete);
 	}
 
-	public async Task UndoLastFileOperationAsync() {
-		if (!FileOperationService.Instance.CanUndo) {
+	public Task UndoLastFileOperationAsync() {
+		return UndoFileOperationStepsAsync(1);
+	}
+
+	public async Task UndoFileOperationStepsAsync(int stepCount) {
+		if (stepCount <= 0 || !FileOperationService.Instance.CanUndo) {
 			StatusMetricsText = "没有可撤销的文件操作";
 			return;
 		}
 
-		FileOperationResult result = await FileOperationService.Instance.UndoAsync(BuildFileOperationContext());
+		FileOperationResult result = await FileOperationService.Instance.UndoStepsAsync(stepCount, BuildFileOperationContext());
 		if (!result.IsSuccess) {
 			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
 				StatusMetricsText = result.ErrorMessage;
@@ -5856,13 +5861,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
 	}
 
-	public async Task RedoLastFileOperationAsync() {
-		if (!FileOperationService.Instance.CanRedo) {
+	public Task RedoLastFileOperationAsync() {
+		return RedoFileOperationStepsAsync(1);
+	}
+
+	public async Task RedoFileOperationStepsAsync(int stepCount) {
+		if (stepCount <= 0 || !FileOperationService.Instance.CanRedo) {
 			StatusMetricsText = "没有可重做的文件操作";
 			return;
 		}
 
-		FileOperationResult result = await FileOperationService.Instance.RedoAsync(BuildFileOperationContext());
+		FileOperationResult result = await FileOperationService.Instance.RedoStepsAsync(stepCount, BuildFileOperationContext());
 		if (!result.IsSuccess) {
 			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
 				StatusMetricsText = result.ErrorMessage;
@@ -5874,6 +5883,47 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
+	}
+
+	public void PromptClearUndoRedoHistory() {
+		if (!FileOperationService.Instance.CanUndo && !FileOperationService.Instance.CanRedo) {
+			return;
+		}
+		MessageBoxResult choice = SimpleFileExplorer.Framework.Controls.ThemedMessageBox.Show(
+			"确定要清空全部已记录的撤销与重做操作历史吗？",
+			AppConfig.AppDisplayName,
+			MessageBoxButton.YesNo,
+			MessageBoxImage.Warning,
+			MessageBoxResult.No
+		);
+		if (choice == MessageBoxResult.Yes) {
+			FileOperationService.Instance.ClearHistory();
+			StatusMetricsText = "已清空撤销与重做历史记录";
+		}
+	}
+
+	public void PromptCustomBreadcrumbSeparator() {
+		UiSpacingSettingsModel spacing = AppSettingsService.Instance.Model.UiSpacing;
+		TextPromptDialogParameter param = new(
+			DialogTitle: "自定义面包屑分隔符",
+			PromptLabel: "分隔符文本（最多 8 个字符）：",
+			InitialText: string.IsNullOrWhiteSpace(spacing.BreadcrumbCustomSeparator) ? ">" : spacing.BreadcrumbCustomSeparator,
+			ConfirmButtonText: "应用"
+		);
+		if (!TextPromptDialog.ShowOKCancel(this, param)) {
+			return;
+		}
+		string trimmed = (param.ResultText ?? string.Empty).Trim();
+		if (trimmed.Length == 0) {
+			return;
+		}
+		spacing.BreadcrumbCustomSeparator = trimmed.Length > 8 ? trimmed[..8] : trimmed;
+		spacing.BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle.CustomText;
+		spacing.Preset = UiDensityPreset.Custom;
+		spacing.NormalizeInPlace();
+		AppSettingsService.Instance.SaveAndNotify();
+		RaiseUiSpacingPropertiesChanged();
+		StatusMetricsText = $"已应用面包屑分隔符：{spacing.BreadcrumbCustomSeparator}";
 	}
 
 	public async Task ExecuteFileDropAsync(FileDropRequest request, bool bypassConfirmation = false) {
@@ -6156,15 +6206,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		CanUndoFileOperation = canUndo;
 		CanRedoFileOperation = canRedo;
 
+		string undoKeys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.FileUndo);
+		string undoSuffix = string.IsNullOrEmpty(undoKeys) ? string.Empty : $" ({undoKeys})";
 		string? undoDesc = FileOperationService.Instance.NextUndoDescription;
 		UndoOperationTooltip = canUndo && !string.IsNullOrEmpty(undoDesc)
-			? $"撤销：{undoDesc} (Ctrl+Z)"
-			: "撤销文件操作 (Ctrl+Z)";
+			? $"撤销：{undoDesc}{undoSuffix}"
+			: $"撤销{undoSuffix}";
 
+		string redoKeys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.FileRedo);
+		string redoSuffix = string.IsNullOrEmpty(redoKeys) ? string.Empty : $" ({redoKeys})";
 		string? redoDesc = FileOperationService.Instance.NextRedoDescription;
 		RedoOperationTooltip = canRedo && !string.IsNullOrEmpty(redoDesc)
-			? $"重做：{redoDesc} (Ctrl+Y)"
-			: "重做文件操作 (Ctrl+Y)";
+			? $"重做：{redoDesc}{redoSuffix}"
+			: $"重做{redoSuffix}";
 
 		UndoFileOperationCommand.RaiseCanExecuteChanged();
 		RedoFileOperationCommand.RaiseCanExecuteChanged();

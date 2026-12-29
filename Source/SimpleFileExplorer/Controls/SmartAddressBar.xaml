@@ -146,6 +146,7 @@
 											Margin="{Binding SeparatorMargin}"
 											Padding="{Binding SeparatorPadding}"
 											Click="SegmentDropdownButton_Click"
+											MouseRightButtonUp="SegmentDropdownButton_MouseRightButtonUp"
 											Style="{StaticResource BreadcrumbArrowButtonStyle}"
 											Tag="{Binding}"
 											ToolTip="展开子文件夹快速跳转"

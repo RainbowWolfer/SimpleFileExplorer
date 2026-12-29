@@ -20,6 +20,10 @@ public interface IFileOperationService {
 
 	string? NextRedoDescription { get; }
 
+	IReadOnlyList<string> GetUndoHistoryDescriptions(int maxCount = 25);
+
+	IReadOnlyList<string> GetRedoHistoryDescriptions(int maxCount = 25);
+
 	event Action? UndoHistoryChanged;
 
 	void ClearHistory();
@@ -75,6 +79,10 @@ public interface IFileOperationService {
 	Task<FileOperationResult> UndoAsync(FileOperationContext context = default);
 
 	Task<FileOperationResult> RedoAsync(FileOperationContext context = default);
+
+	Task<FileOperationResult> UndoStepsAsync(int stepCount, FileOperationContext context = default);
+
+	Task<FileOperationResult> RedoStepsAsync(int stepCount, FileOperationContext context = default);
 }
 
 /// <summary>
@@ -119,6 +127,42 @@ public sealed class FileOperationService : IFileOperationService {
 			lock (historyGate) {
 				return redoList.Last?.Value.Description;
 			}
+		}
+	}
+
+	public IReadOnlyList<string> GetUndoHistoryDescriptions(int maxCount = 25) {
+		if (maxCount <= 0) {
+			return [];
+		}
+		lock (historyGate) {
+			if (undoList.Count == 0) {
+				return [];
+			}
+			List<string> list = new(Math.Min(maxCount, undoList.Count));
+			LinkedListNode<IUndoableOperation>? cursor = undoList.Last;
+			while (cursor is not null && list.Count < maxCount) {
+				list.Add(cursor.Value.Description);
+				cursor = cursor.Previous;
+			}
+			return list;
+		}
+	}
+
+	public IReadOnlyList<string> GetRedoHistoryDescriptions(int maxCount = 25) {
+		if (maxCount <= 0) {
+			return [];
+		}
+		lock (historyGate) {
+			if (redoList.Count == 0) {
+				return [];
+			}
+			List<string> list = new(Math.Min(maxCount, redoList.Count));
+			LinkedListNode<IUndoableOperation>? cursor = redoList.Last;
+			while (cursor is not null && list.Count < maxCount) {
+				list.Add(cursor.Value.Description);
+				cursor = cursor.Previous;
+			}
+			return list;
 		}
 	}
 
@@ -1246,6 +1290,92 @@ public sealed class FileOperationService : IFileOperationService {
 			StatusMessage = result.StatusMessage,
 			ErrorMessage = result.ErrorMessage ?? $"重做“{op.Description}”失败",
 			HResult = result.HResult,
+		};
+	}
+
+	public async Task<FileOperationResult> UndoStepsAsync(int stepCount, FileOperationContext context = default) {
+		if (stepCount <= 0) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.Undo, "没有可撤销的文件操作");
+		}
+		if (stepCount == 1) {
+			return await UndoAsync(context).ConfigureAwait(false);
+		}
+
+		int completed = 0;
+		HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+		IReadOnlyList<string> lastDestPaths = [];
+		FileOperationResult? abortedStep = null;
+
+		for (int i = 0; i < stepCount; i++) {
+			FileOperationResult stepRes = await UndoAsync(context).ConfigureAwait(false);
+			foreach (string dir in stepRes.AffectedDirectories) {
+				if (!string.IsNullOrWhiteSpace(dir)) {
+					_ = affectedDirs.Add(dir);
+				}
+			}
+			if (!stepRes.IsSuccess) {
+				if (completed == 0) {
+					return stepRes;
+				}
+				abortedStep = stepRes;
+				break;
+			}
+			completed++;
+			lastDestPaths = stepRes.AffectedDestinationPaths;
+		}
+
+		string summary = abortedStep is null
+			? $"已连续撤销 {completed} 步操作"
+			: $"已撤销 {completed} 步操作，后续步骤已停止";
+		return new FileOperationResult {
+			Kind = FileOperationKind.Undo,
+			Status = FileOperationStatus.Success,
+			AffectedDirectories = [.. affectedDirs],
+			AffectedDestinationPaths = lastDestPaths,
+			StatusMessage = summary,
+		};
+	}
+
+	public async Task<FileOperationResult> RedoStepsAsync(int stepCount, FileOperationContext context = default) {
+		if (stepCount <= 0) {
+			return FileOperationResult.CreateNoOp(FileOperationKind.Redo, "没有可重做的文件操作");
+		}
+		if (stepCount == 1) {
+			return await RedoAsync(context).ConfigureAwait(false);
+		}
+
+		int completed = 0;
+		HashSet<string> affectedDirs = new(StringComparer.OrdinalIgnoreCase);
+		IReadOnlyList<string> lastDestPaths = [];
+		FileOperationResult? abortedStep = null;
+
+		for (int i = 0; i < stepCount; i++) {
+			FileOperationResult stepRes = await RedoAsync(context).ConfigureAwait(false);
+			foreach (string dir in stepRes.AffectedDirectories) {
+				if (!string.IsNullOrWhiteSpace(dir)) {
+					_ = affectedDirs.Add(dir);
+				}
+			}
+			if (!stepRes.IsSuccess) {
+				if (completed == 0) {
+					return stepRes;
+				}
+				abortedStep = stepRes;
+				break;
+			}
+			completed++;
+			lastDestPaths = stepRes.AffectedDestinationPaths;
+		}
+
+		string summary = abortedStep is null
+			? $"已连续重做 {completed} 步操作"
+			: $"已重做 {completed} 步操作，后续步骤已停止";
+		return new FileOperationResult {
+			Kind = FileOperationKind.Redo,
+			Status = FileOperationStatus.Success,
+			AffectedDirectories = [.. affectedDirs],
+			AffectedDestinationPaths = lastDestPaths,
+			StatusMessage = summary,
 		};
 	}
 

@@ -77,6 +77,8 @@ public partial class SmartAddressBar : UserControl {
 
 	public event Action? ConfigureBreadcrumbStyleRequested;
 
+	public event Action? PromptCustomBreadcrumbSeparatorRequested;
+
 	private Button? activeDropSegmentButton;
 
 	public SmartAddressBar() {
@@ -369,6 +371,193 @@ public partial class SmartAddressBar : UserControl {
 			BreadcrumbContextMenuRequested?.Invoke(button, item.Location);
 			e.Handled = true;
 		}
+	}
+
+	private void SegmentDropdownButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (sender is Button separatorButton) {
+			OpenBreadcrumbSeparatorContextMenu(separatorButton);
+			e.Handled = true;
+		}
+	}
+
+	private void OpenBreadcrumbSeparatorContextMenu(Button separatorButton) {
+		UiSpacingSettingsModel spacing = AppSettingsService.Instance.Model.UiSpacing;
+		ContextMenu menu = new() {
+			PlacementTarget = separatorButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		// 1. 分隔符号选择
+		string currentStylePreview = spacing.BreadcrumbSeparatorStyle == BreadcrumbSeparatorStyle.ChevronIcon
+			? "矢量"
+			: spacing.ResolveBreadcrumbSeparatorText();
+		MenuItem symbolSub = CreateSubmenuItem("分隔符号", currentStylePreview, IconNameEnum.ChevronRight_Regular);
+		(BreadcrumbSeparatorStyle Style, string Label)[] styleChoices = [
+			(BreadcrumbSeparatorStyle.ChevronIcon, "矢量箭头"),
+			(BreadcrumbSeparatorStyle.Slash, "/"),
+			(BreadcrumbSeparatorStyle.Backslash, "\\"),
+			(BreadcrumbSeparatorStyle.SingleAngle, "›"),
+			(BreadcrumbSeparatorStyle.DoubleAngle, "»"),
+			(BreadcrumbSeparatorStyle.AsciiGreater, ">"),
+			(BreadcrumbSeparatorStyle.Triangle, "▸"),
+			(BreadcrumbSeparatorStyle.Arrow, "→"),
+			(BreadcrumbSeparatorStyle.Dot, "•"),
+		];
+		foreach ((BreadcrumbSeparatorStyle styleVal, string label) in styleChoices) {
+			BreadcrumbSeparatorStyle capturedStyle = styleVal;
+			bool isChecked = spacing.BreadcrumbSeparatorStyle == capturedStyle;
+			_ = symbolSub.Items.Add(CreateOptionMenuItem(
+				label,
+				null,
+				isChecked,
+				() => ApplySpacingMutation(s => s.BreadcrumbSeparatorStyle = capturedStyle)
+			));
+		}
+		_ = symbolSub.Items.Add(new Separator());
+		bool isCustomActive = spacing.BreadcrumbSeparatorStyle == BreadcrumbSeparatorStyle.CustomText;
+		string? customBadge = isCustomActive ? spacing.ResolveBreadcrumbSeparatorText() : null;
+		_ = symbolSub.Items.Add(CreateOptionMenuItem(
+			"自定义符号...",
+			customBadge,
+			isCustomActive,
+			() => {
+				if (PromptCustomBreadcrumbSeparatorRequested is not null) {
+					PromptCustomBreadcrumbSeparatorRequested.Invoke();
+				} else {
+					ConfigureBreadcrumbStyleRequested?.Invoke();
+				}
+			}
+		));
+		_ = menu.Items.Add(symbolSub);
+
+		// 2. 符号字号（严格偶数字号 10..20）
+		int curSize = spacing.EffectiveBreadcrumbSeparatorSize;
+		MenuItem sizeSub = CreateSubmenuItem("符号字号", $"{curSize} px", IconNameEnum.TextFontSize_Regular);
+		int[] evenSizes = [10, 12, 14, 16, 18, 20];
+		foreach (int sz in evenSizes) {
+			int capturedSize = sz;
+			_ = sizeSub.Items.Add(CreateOptionMenuItem(
+				$"{capturedSize} px",
+				null,
+				curSize == capturedSize,
+				() => ApplySpacingMutation(s => s.BreadcrumbSeparatorSize = capturedSize)
+			));
+		}
+		_ = menu.Items.Add(sizeSub);
+
+		// 3. 符号左右外边距（支持负值紧凑排布）
+		int curMargin = spacing.BreadcrumbSeparatorMargin;
+		MenuItem marginSub = CreateSubmenuItem("符号左右外边距", $"{curMargin} px", IconNameEnum.ArrowBidirectionalLeftRight_Regular);
+		int[] marginPresets = [-4, -2, -1, 0, 2, 4, 6, 8];
+		foreach (int mg in marginPresets) {
+			int capturedMargin = mg;
+			_ = marginSub.Items.Add(CreateOptionMenuItem(
+				$"{capturedMargin} px",
+				null,
+				curMargin == capturedMargin,
+				() => ApplySpacingMutation(s => s.BreadcrumbSeparatorMargin = capturedMargin)
+			));
+		}
+		_ = menu.Items.Add(marginSub);
+
+		// 4. 符号热区内边距
+		int curPad = spacing.BreadcrumbSeparatorPadding;
+		MenuItem padSub = CreateSubmenuItem("符号热区内边距", $"{curPad} px", IconNameEnum.PaddingLeft_Regular);
+		int[] padPresets = [0, 1, 2, 3, 4, 6, 8];
+		foreach (int pd in padPresets) {
+			int capturedPad = pd;
+			_ = padSub.Items.Add(CreateOptionMenuItem(
+				$"{capturedPad} px",
+				null,
+				curPad == capturedPad,
+				() => ApplySpacingMutation(s => s.BreadcrumbSeparatorPadding = capturedPad)
+			));
+		}
+		_ = menu.Items.Add(padSub);
+
+		// 5. 分段文字左右内边距
+		int curSegPad = spacing.BreadcrumbSegmentHorizontalPadding;
+		MenuItem segPadSub = CreateSubmenuItem("分段左右内边距", $"{curSegPad} px", IconNameEnum.AutoFitWidth_Regular);
+		int[] segPadPresets = [2, 4, 6, 8, 10, 12];
+		foreach (int spd in segPadPresets) {
+			int capturedSegPad = spd;
+			_ = segPadSub.Items.Add(CreateOptionMenuItem(
+				$"{capturedSegPad} px",
+				null,
+				curSegPad == capturedSegPad,
+				() => ApplySpacingMutation(s => s.BreadcrumbSegmentHorizontalPadding = capturedSegPad)
+			));
+		}
+		_ = menu.Items.Add(segPadSub);
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
+			"还原默认间隙与符号",
+			null,
+			IconNameEnum.ArrowCounterclockwise_Regular,
+			isEnabled: true,
+			() => ApplySpacingMutation(s => {
+				s.BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle.ChevronIcon;
+				s.BreadcrumbSeparatorSize = 12;
+				s.BreadcrumbSeparatorMargin = 0;
+				s.BreadcrumbSeparatorPadding = 3;
+				s.BreadcrumbSegmentHorizontalPadding = 6;
+			})
+		));
+
+		if (ConfigureBreadcrumbStyleRequested is not null) {
+			_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
+				"界面边距与紧凑度设置...",
+				null,
+				IconNameEnum.Options_Regular,
+				isEnabled: true,
+				() => ConfigureBreadcrumbStyleRequested?.Invoke()
+			));
+		}
+
+		menu.IsOpen = true;
+	}
+
+	private static void ApplySpacingMutation(Action<UiSpacingSettingsModel> mutate) {
+		UiSpacingSettingsModel spacing = AppSettingsService.Instance.Model.UiSpacing;
+		mutate(spacing);
+		spacing.Preset = UiDensityPreset.Custom;
+		spacing.NormalizeInPlace();
+		AppSettingsService.Instance.SaveAndNotify();
+	}
+
+	private static MenuItem CreateSubmenuItem(string title, string? rightSummary, IconNameEnum icon) {
+		return new MenuItem {
+			Header = new TextBlock {
+				Text = title,
+				FontSize = 12.0,
+			},
+			InputGestureText = rightSummary ?? string.Empty,
+			Icon = new IconView {
+				Icon = icon,
+				FontSize = 16.0,
+			},
+		};
+	}
+
+	private static MenuItem CreateOptionMenuItem(string label, string? gesture, bool isChecked, Action onClick) {
+		IconView? checkIcon = isChecked
+			? new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 }
+			: null;
+		if (checkIcon is not null) {
+			checkIcon.SetResourceReference(IconView.ForegroundProperty, "Brush.Accent.Text");
+		}
+		MenuItem item = new() {
+			Header = new TextBlock {
+				Text = label,
+				FontSize = 12.0,
+				FontWeight = isChecked ? FontWeights.SemiBold : FontWeights.Normal,
+			},
+			InputGestureText = gesture ?? string.Empty,
+			Icon = checkIcon,
+		};
+		item.Click += (_, _) => onClick();
+		return item;
 	}
 
 	private async void SegmentDropdownButton_Click(object sender, RoutedEventArgs e) {

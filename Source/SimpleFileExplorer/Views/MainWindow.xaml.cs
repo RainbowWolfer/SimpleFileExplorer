@@ -221,6 +221,7 @@ public partial class MainWindow : WindowBase {
 		AddressBar.EditCancelled += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 		AddressBar.PathCopied += this.viewModel.NotifyPathCopied;
 		AddressBar.ConfigureBreadcrumbStyleRequested += () => this.viewModel.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.UiSpacing);
+		AddressBar.PromptCustomBreadcrumbSeparatorRequested += this.viewModel.PromptCustomBreadcrumbSeparator;
 
 		FilterSearchBox.LiveFilterTextChanged += this.viewModel.ApplyLiveFilterToActiveTab;
 		FilterSearchBox.RecursiveSearchSubmitted += query => {
@@ -676,7 +677,7 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
-		if (winW < 640.0) {
+		if (winW < 680.0) {
 			if (!isSidebarAutoCollapsedForNarrowWidth) {
 				if (SidebarColumn.ActualWidth >= 136.0) {
 					rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
@@ -694,10 +695,10 @@ public partial class MainWindow : WindowBase {
 			SidebarGridSplitter.Visibility = Visibility.Visible;
 			SidebarColumn.MinWidth = 136.0;
 			SidebarSplitterColumn.Width = new GridLength(1.0);
-			double maxAllowed = Math.Max(136.0, Math.Min(520.0, winW - 440.0));
+			double maxAllowed = Math.Max(136.0, Math.Min(520.0, winW - 480.0));
 			SidebarColumn.Width = new GridLength(Math.Clamp(rememberedSidebarWidth, 136.0, maxAllowed));
-		} else if (winW < 820.0 && SidebarColumn.ActualWidth > (winW - 440.0)) {
-			double maxAllowed = Math.Max(136.0, winW - 440.0);
+		} else if (winW < 860.0 && SidebarColumn.ActualWidth > (winW - 480.0)) {
+			double maxAllowed = Math.Max(136.0, winW - 480.0);
 			SidebarColumn.Width = new GridLength(maxAllowed);
 		}
 	}
@@ -735,19 +736,19 @@ public partial class MainWindow : WindowBase {
 		double gridW = Math.Max(260.0, winW - sideW - 18.0);
 
 		double navW = (ToolbarNavStack is not null && ToolbarNavStack.ActualWidth > 0.0)
-			? ToolbarNavStack.ActualWidth + 8.0
-			: 236.0;
+			? ToolbarNavStack.ActualWidth + 4.0
+			: 336.0;
 		const double splitterWidth = 8.0;
 
-		double rawAvailable = Math.Max(184.0, gridW - navW - splitterWidth);
+		double rawAvailable = Math.Max(112.0, gridW - navW - splitterWidth);
 		double effectiveAddressMin = rawAvailable >= 308.0
 			? 160.0
-			: Math.Max(88.0, Math.Floor(rawAvailable * 0.44));
+			: Math.Max(56.0, Math.Floor(rawAvailable * 0.48));
 		if (AddressBarColumn is not null) {
 			AddressBarColumn.MinWidth = effectiveAddressMin;
 		}
 
-		double maxFilterWidth = Math.Min(640.0, Math.Max(96.0, rawAvailable - effectiveAddressMin));
+		double maxFilterWidth = Math.Min(640.0, Math.Max(56.0, rawAvailable - effectiveAddressMin));
 		double minFilterWidth = Math.Min(148.0, maxFilterWidth);
 		double clampedTarget = Math.Clamp(rememberedFilterBoxWidth, minFilterWidth, maxFilterWidth);
 
@@ -1955,29 +1956,83 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
+	private void UndoDropdownButton_Click(object sender, RoutedEventArgs e) {
+		IReadOnlyList<string> history = FileOperationService.Instance.GetUndoHistoryDescriptions(maxCount: 25);
+		if (history.Count == 0) {
+			return;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = UndoSplitContainer,
+			Placement = PlacementMode.Bottom,
+		};
+
+		string undoKey = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileUndo);
+		for (int i = 0; i < history.Count; i++) {
+			int stepCount = i + 1;
+			string badge = stepCount == 1
+				? (!string.IsNullOrEmpty(undoKey) ? undoKey : "1 步")
+				: $"{stepCount} 步";
+			_ = menu.Items.Add(CreateMenuItem(
+				history[i],
+				badge,
+				IconNameEnum.ArrowUndo_Regular,
+				() => _ = viewModel.UndoFileOperationStepsAsync(stepCount)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"清空撤销与重做记录...",
+			null,
+			IconNameEnum.Delete_Regular,
+			viewModel.PromptClearUndoRedoHistory
+		));
+
+		menu.IsOpen = true;
+	}
+
+	private void RedoDropdownButton_Click(object sender, RoutedEventArgs e) {
+		IReadOnlyList<string> history = FileOperationService.Instance.GetRedoHistoryDescriptions(maxCount: 25);
+		if (history.Count == 0) {
+			return;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = RedoSplitContainer,
+			Placement = PlacementMode.Bottom,
+		};
+
+		string redoKey = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileRedo);
+		for (int i = 0; i < history.Count; i++) {
+			int stepCount = i + 1;
+			string badge = stepCount == 1
+				? (!string.IsNullOrEmpty(redoKey) ? redoKey : "1 步")
+				: $"{stepCount} 步";
+			_ = menu.Items.Add(CreateMenuItem(
+				history[i],
+				badge,
+				IconNameEnum.ArrowRedo_Regular,
+				() => _ = viewModel.RedoFileOperationStepsAsync(stepCount)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"清空撤销与重做记录...",
+			null,
+			IconNameEnum.Delete_Regular,
+			viewModel.PromptClearUndoRedoHistory
+		));
+
+		menu.IsOpen = true;
+	}
+
 	private void DevAndEditToolsButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
 			PlacementTarget = DevAndEditToolsButton,
 			Placement = PlacementMode.Bottom,
 		};
-
-		MenuItem undoItem = CreateMenuItem(
-			viewModel.UndoOperationTooltip,
-			"Ctrl+Z",
-			IconNameEnum.ArrowUndo_Regular,
-			() => viewModel.UndoFileOperationCommand.Execute(null)
-		);
-		undoItem.IsEnabled = viewModel.CanUndoFileOperation;
-		_ = menu.Items.Add(undoItem);
-
-		MenuItem redoItem = CreateMenuItem(
-			viewModel.RedoOperationTooltip,
-			"Ctrl+Y",
-			IconNameEnum.ArrowRedo_Regular,
-			() => viewModel.RedoFileOperationCommand.Execute(null)
-		);
-		redoItem.IsEnabled = viewModel.CanRedoFileOperation;
-		_ = menu.Items.Add(redoItem);
 
 		MenuItem batchRenameItem = CreateMenuItem(
 			"批量重命名...",

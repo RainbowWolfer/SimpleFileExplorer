@@ -1280,16 +1280,94 @@
 							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
 							<Setter Property="Focusable" Value="False"/>
 						</Style>
+						<Style x:Key="ToolbarSplitPrimaryButtonStyle" TargetType="Button">
+							<Setter Property="Width" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+							<Setter Property="Focusable" Value="False"/>
+							<Setter Property="Padding" Value="0"/>
+							<Setter Property="Background" Value="Transparent"/>
+							<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+							<Setter Property="BorderBrush" Value="Transparent"/>
+							<Setter Property="BorderThickness" Value="1,1,0,1"/>
+							<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+							<Setter Property="Template">
+								<Setter.Value>
+									<ControlTemplate TargetType="Button">
+										<Border
+											x:Name="PART_Border"
+											Padding="{TemplateBinding Padding}"
+											Background="{TemplateBinding Background}"
+											BorderBrush="{TemplateBinding BorderBrush}"
+											BorderThickness="{TemplateBinding BorderThickness}"
+											CornerRadius="4,0,0,4"
+											SnapsToDevicePixels="True">
+											<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+										</Border>
+										<ControlTemplate.Triggers>
+											<Trigger Property="IsMouseOver" Value="True">
+												<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											</Trigger>
+											<Trigger Property="IsPressed" Value="True">
+												<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+											</Trigger>
+											<Trigger Property="IsEnabled" Value="False">
+												<Setter Property="Opacity" Value="0.38"/>
+											</Trigger>
+										</ControlTemplate.Triggers>
+									</ControlTemplate>
+								</Setter.Value>
+							</Setter>
+						</Style>
+						<Style x:Key="ToolbarSplitDropdownButtonStyle" TargetType="Button">
+							<Setter Property="Width" Value="14"/>
+							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+							<Setter Property="Focusable" Value="False"/>
+							<Setter Property="Padding" Value="0"/>
+							<Setter Property="Background" Value="Transparent"/>
+							<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+							<Setter Property="BorderBrush" Value="Transparent"/>
+							<Setter Property="BorderThickness" Value="0,1,1,1"/>
+							<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+							<Setter Property="Template">
+								<Setter.Value>
+									<ControlTemplate TargetType="Button">
+										<Border
+											x:Name="PART_Border"
+											Padding="{TemplateBinding Padding}"
+											Background="{TemplateBinding Background}"
+											BorderBrush="{TemplateBinding BorderBrush}"
+											BorderThickness="{TemplateBinding BorderThickness}"
+											CornerRadius="0,4,4,0"
+											SnapsToDevicePixels="True">
+											<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+										</Border>
+										<ControlTemplate.Triggers>
+											<Trigger Property="IsMouseOver" Value="True">
+												<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											</Trigger>
+											<Trigger Property="IsPressed" Value="True">
+												<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+											</Trigger>
+											<Trigger Property="IsEnabled" Value="False">
+												<Setter Property="Opacity" Value="0.38"/>
+											</Trigger>
+										</ControlTemplate.Triggers>
+									</ControlTemplate>
+								</Setter.Value>
+							</Setter>
+						</Style>
 					</Border.Resources>
 					<Grid x:Name="ToolbarLayoutGrid" SizeChanged="ToolbarLayoutGrid_SizeChanged">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto"/>
-							<ColumnDefinition x:Name="AddressBarColumn" Width="*" MinWidth="88"/>
+							<ColumnDefinition x:Name="AddressBarColumn" Width="*" MinWidth="56"/>
 							<ColumnDefinition Width="8"/>
 							<ColumnDefinition
 								x:Name="FilterBoxColumn"
 								Width="240"
-								MinWidth="120"/>
+								MinWidth="64"/>
 						</Grid.ColumnDefinitions>
 
 						<StackPanel
@@ -1324,110 +1402,74 @@
 							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<StackPanel
+								x:Name="UndoSplitContainer"
+								Margin="0,0,2,0"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button
+									x:Name="UndoPrimaryButton"
+									Command="{Binding UndoFileOperationCommand}"
+									IsEnabled="{Binding CanUndoFileOperation}"
+									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+									ToolTip="{Binding UndoOperationTooltip}">
+									<icons:IconView FontSize="16" Icon="ArrowUndo_Regular"/>
+								</Button>
+								<Button
+									x:Name="UndoDropdownButton"
+									Click="UndoDropdownButton_Click"
+									IsEnabled="{Binding CanUndoFileOperation}"
+									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+									ToolTip="撤销历史记录">
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+							</StackPanel>
+							<StackPanel
+								x:Name="RedoSplitContainer"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button
+									x:Name="RedoPrimaryButton"
+									Command="{Binding RedoFileOperationCommand}"
+									IsEnabled="{Binding CanRedoFileOperation}"
+									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+									ToolTip="{Binding RedoOperationTooltip}">
+									<icons:IconView FontSize="16" Icon="ArrowRedo_Regular"/>
+								</Button>
+								<Button
+									x:Name="RedoDropdownButton"
+									Click="RedoDropdownButton_Click"
+									IsEnabled="{Binding CanRedoFileOperation}"
+									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+									ToolTip="重做历史记录">
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+							</StackPanel>
+							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<StackPanel
 								x:Name="NewItemSplitContainer"
 								VerticalAlignment="Center"
 								Orientation="Horizontal">
 								<Button
 									x:Name="NewFolderPrimaryButton"
-									Width="{Binding UiToolbarButtonSize}"
-									Height="{Binding UiToolbarButtonSize}"
 									Command="{Binding NewFolderCommand}"
-									Focusable="False"
 									IsEnabled="{Binding CanModifyCurrentDirectory}"
+									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
 									ToolTip="新建文件夹 (Ctrl+Shift+N)">
-									<Button.Style>
-										<Style TargetType="Button">
-											<Setter Property="Padding" Value="0"/>
-											<Setter Property="Background" Value="Transparent"/>
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
-											<Setter Property="BorderBrush" Value="Transparent"/>
-											<Setter Property="BorderThickness" Value="1,1,0,1"/>
-											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-											<Setter Property="Template">
-												<Setter.Value>
-													<ControlTemplate TargetType="Button">
-														<Border
-															x:Name="PART_Border"
-															Padding="{TemplateBinding Padding}"
-															Background="{TemplateBinding Background}"
-															BorderBrush="{TemplateBinding BorderBrush}"
-															BorderThickness="{TemplateBinding BorderThickness}"
-															CornerRadius="4,0,0,4"
-															SnapsToDevicePixels="True">
-															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-														</Border>
-														<ControlTemplate.Triggers>
-															<Trigger Property="IsMouseOver" Value="True">
-																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-															</Trigger>
-															<Trigger Property="IsPressed" Value="True">
-																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
-															</Trigger>
-															<Trigger Property="IsEnabled" Value="False">
-																<Setter Property="Opacity" Value="0.38"/>
-															</Trigger>
-														</ControlTemplate.Triggers>
-													</ControlTemplate>
-												</Setter.Value>
-											</Setter>
-										</Style>
-									</Button.Style>
 									<icons:IconView FontSize="16" Icon="FolderAdd_Regular"/>
 								</Button>
 								<Button
 									x:Name="NewItemDropdownButton"
-									Width="16"
-									Height="{Binding UiToolbarButtonSize}"
 									Click="NewItemDropdownButton_Click"
-									Focusable="False"
 									IsEnabled="{Binding CanModifyCurrentDirectory}"
+									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
 									ToolTip="新建文件或目录模板">
-									<Button.Style>
-										<Style TargetType="Button">
-											<Setter Property="Padding" Value="0"/>
-											<Setter Property="Background" Value="Transparent"/>
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
-											<Setter Property="BorderBrush" Value="Transparent"/>
-											<Setter Property="BorderThickness" Value="0,1,1,1"/>
-											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-											<Setter Property="Template">
-												<Setter.Value>
-													<ControlTemplate TargetType="Button">
-														<Border
-															x:Name="PART_Border"
-															Padding="{TemplateBinding Padding}"
-															Background="{TemplateBinding Background}"
-															BorderBrush="{TemplateBinding BorderBrush}"
-															BorderThickness="{TemplateBinding BorderThickness}"
-															CornerRadius="0,4,4,0"
-															SnapsToDevicePixels="True">
-															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-														</Border>
-														<ControlTemplate.Triggers>
-															<Trigger Property="IsMouseOver" Value="True">
-																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-															</Trigger>
-															<Trigger Property="IsPressed" Value="True">
-																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
-															</Trigger>
-															<Trigger Property="IsEnabled" Value="False">
-																<Setter Property="Opacity" Value="0.38"/>
-															</Trigger>
-														</ControlTemplate.Triggers>
-													</ControlTemplate>
-												</Setter.Value>
-											</Setter>
-										</Style>
-									</Button.Style>
 									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>
 							<Button
 								x:Name="DevAndEditToolsButton"
 								Click="DevAndEditToolsButton_Click"
-								ToolTip="撤销 / 重做 / 开发者与自定义外部工具">
+								ToolTip="批量重命名、对比与自定义外部工具">
 								<icons:IconView FontSize="16" Icon="Apps_Regular"/>
 							</Button>
 							<Button
@@ -1439,8 +1481,8 @@
 							<Button
 								x:Name="OpenInSystemExplorerToolbarButton"
 								Command="{Binding OpenCurrentDirectoryInSystemExplorerCommand}"
-								ToolTip="在系统资源管理器中打开并同步选中项">
-								<icons:IconView FontSize="16" Icon="OpenFolder_Regular"/>
+								ToolTip="在系统资源管理器中打开">
+								<icons:IconView FontSize="16" Icon="FileExplorer"/>
 							</Button>
 						</StackPanel>
 
@@ -1448,7 +1490,7 @@
 							x:Name="AddressBar"
 							Grid.Column="1"
 							Height="{Binding UiAddressBarHeight}"
-							MinWidth="88"
+							MinWidth="56"
 							VerticalAlignment="Center"
 							Location="{Binding CurrentLocation}"/>
 
