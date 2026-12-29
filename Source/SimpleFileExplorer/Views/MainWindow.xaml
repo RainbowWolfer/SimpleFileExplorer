@@ -506,12 +506,26 @@
 						<Border Style="{StaticResource Separator.Horizontal}"/>
 					</StackPanel>
 
-					<TextBlock
+					<StackPanel
 						VerticalAlignment="Center"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="{Binding StatusMetricsText}"/>
-					<Border Style="{StaticResource Separator.Horizontal}"/>
+						Orientation="Horizontal"
+						ToolTip="最近一次目录加载或操作耗时"
+						Visibility="{Binding StatusMetricsVisibility}">
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Icon="Clock_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding StatusMetricsText}"
+							TextWrapping="NoWrap"/>
+						<Border Style="{StaticResource Separator.Horizontal}"/>
+					</StackPanel>
 					<Button
 						x:Name="StatusTabsCountButton"
 						Height="22"
@@ -520,13 +534,22 @@
 						Focusable="False"
 						IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 						Style="{StaticResource ExplorerPillButtonStyle}"
-						ToolTip="点击打开标签页快速检索 (Ctrl+Shift+A)">
-						<TextBlock
-							VerticalAlignment="Center"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Text.Tertiary}"
-							Text="{Binding Tabs.Count, StringFormat='{}标签: {0}'}"
-							TextWrapping="NoWrap"/>
+						ToolTip="当前已打开标签页数 · 点击快速检索 (Ctrl+Shift+A)">
+						<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,4,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Text.Tertiary}"
+								Icon="TabDesktop_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Tertiary}"
+								Text="{Binding Tabs.Count}"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
 					</Button>
 					<Border Style="{StaticResource Separator.Horizontal}"/>
 					<Button
@@ -537,24 +560,42 @@
 						Focusable="False"
 						IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 						Style="{StaticResource ExplorerPillButtonStyle}"
-						ToolTip="点击快速微调或复位字号 / 卡片尺寸">
-						<TextBlock
-							VerticalAlignment="Center"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Text.Tertiary}"
-							Text="{Binding ViewSizeStatusText}"
-							TextWrapping="NoWrap"/>
+						ToolTip="{Binding ViewSizeStatusText}">
+						<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,4,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Text.Tertiary}"
+								Icon="{Binding ViewSizeStatusIcon}"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Tertiary}"
+								Text="{Binding ViewSizeStatusShortText}"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
 					</Button>
 					<StackPanel
 						VerticalAlignment="Center"
 						Orientation="Horizontal"
+						ToolTip="当前已打开窗口数"
 						Visibility="{Binding MultiWindowCountVisibility}">
 						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Foreground="{DynamicResource Brush.Text.Tertiary}"
+							Icon="WindowMultiple_Regular"/>
 						<TextBlock
 							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Tertiary}"
-							Text="{Binding OpenWindowCount, StringFormat='{}窗口: {0}'}"/>
+							Text="{Binding OpenWindowCount}"
+							TextWrapping="NoWrap"/>
 					</StackPanel>
 
 					<!-- 仅当窗口置顶开启时显示克制图钉标记（点击可一键取消置顶） -->
@@ -2341,6 +2382,68 @@
 											Text="个文件夹"
 											TextWrapping="NoWrap"/>
 									</StackPanel>
+
+									<!-- 搜索 / 展开视图结构化图标+极简值胶囊组 -->
+									<ItemsControl
+										VerticalAlignment="Center"
+										Focusable="False"
+										ItemsSource="{Binding ContextBannerMetaChips}"
+										Visibility="{Binding ContextBannerChipsVisibility}">
+										<ItemsControl.ItemsPanel>
+											<ItemsPanelTemplate>
+												<WrapPanel Orientation="Horizontal"/>
+											</ItemsPanelTemplate>
+										</ItemsControl.ItemsPanel>
+										<ItemsControl.ItemTemplate>
+											<DataTemplate DataType="{x:Type vms:BannerMetaChip}">
+												<Border
+													x:Name="BannerChipBd"
+													Margin="0,1,5,1"
+													Padding="5,1"
+													VerticalAlignment="Center"
+													Background="{DynamicResource Brush.Banner.Search.BadgeBackground}"
+													BorderBrush="{DynamicResource Brush.Banner.Search.Border}"
+													BorderThickness="1"
+													CornerRadius="3"
+													SnapsToDevicePixels="True"
+													ToolTip="{Binding Tooltip}">
+													<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+														<icons:IconView
+															x:Name="BannerChipIcon"
+															Margin="0,0,4,0"
+															VerticalAlignment="Center"
+															FontSize="12"
+															Foreground="{DynamicResource Brush.Banner.Search.SubtleText}"
+															Icon="{Binding Icon}"/>
+														<TextBlock
+															x:Name="BannerChipText"
+															MaxWidth="260"
+															VerticalAlignment="Center"
+															FontSize="12"
+															Foreground="{DynamicResource Brush.Banner.Search.Text}"
+															Text="{Binding Text}"
+															TextTrimming="CharacterEllipsis"
+															TextWrapping="NoWrap"/>
+													</StackPanel>
+												</Border>
+												<DataTemplate.Triggers>
+													<DataTrigger Binding="{Binding Data.ContextBannerKind, Source={StaticResource ViewModelProxy}}" Value="BranchView">
+														<Setter TargetName="BannerChipBd" Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
+														<Setter TargetName="BannerChipBd" Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
+														<Setter TargetName="BannerChipIcon" Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.SubtleText}"/>
+														<Setter TargetName="BannerChipText" Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding IsAccent}" Value="True">
+														<Setter TargetName="BannerChipIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+														<Setter TargetName="BannerChipText" Property="FontWeight" Value="SemiBold"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding IsMonospace}" Value="True">
+														<Setter TargetName="BannerChipText" Property="FontFamily" Value="Consolas, Microsoft YaHei UI"/>
+													</DataTrigger>
+												</DataTemplate.Triggers>
+											</DataTemplate>
+										</ItemsControl.ItemTemplate>
+									</ItemsControl>
 
 									<TextBlock
 										VerticalAlignment="Center"

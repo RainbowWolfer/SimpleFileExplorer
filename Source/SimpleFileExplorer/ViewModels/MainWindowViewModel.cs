@@ -41,6 +41,14 @@ public enum ExplorerContextBannerKind : byte {
 
 public sealed record SearchWorkbenchChoiceItem<T>(T Value, string Label);
 
+public sealed record BannerMetaChip(
+	IconNameEnum Icon,
+	string Text,
+	string Tooltip,
+	bool IsAccent = false,
+	bool IsMonospace = false
+);
+
 internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private static readonly int[] EvenFontSizeLadder = [12, 14, 16, 18, 20, 24];
 
@@ -174,6 +182,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
 				RaisePropertyChanged(nameof(IsDetailsBranchTreeIndentEnabled));
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
+				RaisePropertyChanged(nameof(ViewSizeStatusIcon));
+				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
 			}
 		}
 	}
@@ -238,6 +248,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => ThumbnailCardSize, value)) {
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
+				RaisePropertyChanged(nameof(ViewSizeStatusIcon));
+				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
 			}
 		}
@@ -248,6 +260,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerViewMode.ThisPcContentBars => "视图: 宽容量条",
 		ExplorerViewMode.ThisPcTiles => "视图: 磁贴",
 		_ => $"字号: {ListFontSize}px",
+	};
+
+	public IconNameEnum ViewSizeStatusIcon => CurrentViewMode switch {
+		ExplorerViewMode.Thumbnails => IconNameEnum.Grid_Regular,
+		ExplorerViewMode.ThisPcContentBars => IconNameEnum.HardDrive_Regular,
+		ExplorerViewMode.ThisPcTiles => IconNameEnum.Apps_Regular,
+		_ => IconNameEnum.TextFontSize_Regular,
+	};
+
+	public string ViewSizeStatusShortText => CurrentViewMode switch {
+		ExplorerViewMode.Thumbnails => $"{ThumbnailCardSize}px",
+		ExplorerViewMode.ThisPcContentBars => "宽条",
+		ExplorerViewMode.ThisPcTiles => "磁贴",
+		_ => $"{ListFontSize}px",
 	};
 
 	public IDelegateCommand ToggleViewModeCommand => field ??= new DelegateCommand(() => {
@@ -480,6 +506,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(ContextBannerIcon));
 				RaisePropertyChanged(nameof(ArchiveDiskReadOnlyVisibility));
 				RaisePropertyChanged(nameof(ArchiveStructuredMetaVisibility));
+				RaisePropertyChanged(nameof(ContextBannerChipsVisibility));
 				RaisePropertyChanged(nameof(NonStructuredBannerMetaVisibility));
 				ExtractCurrentArchiveToSiblingCommand.RaiseCanExecuteChanged();
 				ExtractCurrentArchiveToFolderCommand.RaiseCanExecuteChanged();
@@ -1386,6 +1413,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => HasStructuredArchiveBannerMeta, value)) {
 				RaisePropertyChanged(nameof(ArchiveStructuredMetaVisibility));
+				RaisePropertyChanged(nameof(ContextBannerChipsVisibility));
 				RaisePropertyChanged(nameof(NonStructuredBannerMetaVisibility));
 			}
 		}
@@ -1396,8 +1424,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
+	public IReadOnlyList<BannerMetaChip> ContextBannerMetaChips {
+		get => GetProperty(() => ContextBannerMetaChips) ?? [];
+		private set {
+			if (SetProperty(() => ContextBannerMetaChips, value)) {
+				RaisePropertyChanged(nameof(ContextBannerChipsVisibility));
+				RaisePropertyChanged(nameof(NonStructuredBannerMetaVisibility));
+			}
+		}
+	}
+
+	public Visibility ContextBannerChipsVisibility =>
+		(ArchiveStructuredMetaVisibility != Visibility.Visible && ContextBannerMetaChips.Count > 0)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
 	public Visibility NonStructuredBannerMetaVisibility =>
-		ArchiveStructuredMetaVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+		(ArchiveStructuredMetaVisibility == Visibility.Visible || ContextBannerChipsVisibility == Visibility.Visible)
+			? Visibility.Collapsed
+			: Visibility.Visible;
 
 	public string ArchiveCompressedSizeText {
 		get => GetProperty(() => ArchiveCompressedSizeText) ?? string.Empty;
@@ -1486,6 +1531,108 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		() => ContextBannerKind == ExplorerContextBannerKind.RecycleBin && CanActOnRecycleBinBanner
 	);
 
+	private static IReadOnlyList<BannerMetaChip> BuildSearchBannerMetaChips(
+		ExplorerTabViewModel tab,
+		string rootText,
+		string queryDisplay
+	) {
+		List<BannerMetaChip> chips = new(6);
+		if (!string.IsNullOrWhiteSpace(rootText)) {
+			chips.Add(new BannerMetaChip(
+				IconNameEnum.Folder_Regular,
+				rootText,
+				$"搜索范围：{rootText}",
+				IsMonospace: true
+			));
+		}
+
+		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery) && tab.SearchFilterProfile.HasActiveFilters) {
+			string desc = tab.SearchFilterProfile.DescribeCriteriaForDisplay();
+			chips.Add(new BannerMetaChip(
+				IconNameEnum.Filter_Regular,
+				desc,
+				$"附加条件：{desc}",
+				IsAccent: true
+			));
+		}
+
+		string rawBadge = tab.FilterOrSearchStatusBadge ?? string.Empty;
+		if (!string.IsNullOrWhiteSpace(rawBadge)) {
+			bool isMft = rawBadge.StartsWith("MFT 秒搜", StringComparison.Ordinal);
+			bool isStopped = rawBadge.StartsWith("搜索已停止", StringComparison.Ordinal);
+			string cleanBadge = StripRedundantSearchBadgePrefix(rawBadge);
+
+			if (isStopped) {
+				chips.Add(new BannerMetaChip(IconNameEnum.Dismiss_Regular, "已停止", "搜索已手动停止"));
+			}
+
+			string[] segs = cleanBadge.Split(" · ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+			foreach (string seg in segs) {
+				if (seg.EndsWith("项条件", StringComparison.Ordinal)) {
+					continue;
+				}
+				if (seg.EndsWith(" 项", StringComparison.Ordinal)) {
+					string num = seg[..^2].Trim();
+					chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, num, $"命中 {seg}", IsMonospace: true));
+				} else if (seg.EndsWith(" 目录", StringComparison.Ordinal)) {
+					string num = seg[..^3].Trim();
+					chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, num, $"已扫描 {seg}", IsMonospace: true));
+				} else if (seg.EndsWith(" ms", StringComparison.Ordinal) || seg.EndsWith(" s", StringComparison.Ordinal)) {
+					chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, seg, $"搜索耗时 {seg}", IsMonospace: true));
+				} else if (seg == "已达上限") {
+					chips.Add(new BannerMetaChip(IconNameEnum.Warning_Regular, seg, "已达单次结果展示上限", IsAccent: true));
+				} else {
+					chips.Add(new BannerMetaChip(IconNameEnum.Info_Regular, seg, seg));
+				}
+			}
+
+			if (isMft) {
+				chips.Add(new BannerMetaChip(IconNameEnum.Flash_Regular, "MFT", "NTFS MFT 秒级索引加速", IsAccent: true, IsMonospace: true));
+			}
+		} else if (!tab.IsSearchRunning && tab.Entries.Length == 0 && string.IsNullOrEmpty(queryDisplay)) {
+			chips.Add(new BannerMetaChip(IconNameEnum.Search_Regular, "待输入条件", "请输入关键词或配置筛选条件后搜索"));
+		}
+
+		return chips;
+	}
+
+	private static IReadOnlyList<BannerMetaChip> BuildBranchBannerMetaChips(ExplorerTabViewModel tab) {
+		List<BannerMetaChip> chips = new(6);
+
+		if (tab.IsBranchScanning) {
+			chips.Add(new BannerMetaChip(IconNameEnum.Search_Regular, "扫描中", "正在扫描子目录（按 Esc 停止）", IsAccent: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), $"已发现 {tab.BranchDiscoveredCount:N0} 项", IsMonospace: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, tab.BranchScannedDirectoryCount.ToString("N0"), $"已扫描 {tab.BranchScannedDirectoryCount:N0} 个目录", IsMonospace: true));
+			if (!string.IsNullOrEmpty(tab.BranchCurrentDirectoryText)) {
+				chips.Add(new BannerMetaChip(IconNameEnum.Folder_Regular, tab.BranchCurrentDirectoryText, tab.BranchCurrentDirectoryText, IsMonospace: true));
+			}
+			return chips;
+		}
+
+		if (tab.IsBranchProcessing) {
+			chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, "整理排序中", "正在对扫描结果排序与分组", IsAccent: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), $"共 {tab.BranchDiscoveredCount:N0} 项", IsMonospace: true));
+			return chips;
+		}
+
+		if (tab.BranchScanWasCancelled) {
+			chips.Add(new BannerMetaChip(IconNameEnum.Dismiss_Regular, "已停止", "展开扫描已手动停止"));
+		}
+
+		chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), $"共 {tab.BranchDiscoveredCount:N0} 项", IsMonospace: true));
+		chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, tab.BranchScannedDirectoryCount.ToString("N0"), $"已展开 {tab.BranchScannedDirectoryCount:N0} 个目录", IsMonospace: true));
+
+		if (!tab.BranchScanWasCancelled) {
+			string dur = FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds);
+			chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, dur, $"展开耗时 {dur}", IsMonospace: true));
+			if (tab.BranchUsedMftFastPath) {
+				chips.Add(new BannerMetaChip(IconNameEnum.Flash_Regular, "MFT", "NTFS MFT 秒级索引加速", IsAccent: true, IsMonospace: true));
+			}
+		}
+
+		return chips;
+	}
+
 	private int recycleBannerQuerySequence;
 
 	public void RefreshContextBanner() {
@@ -1521,6 +1668,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 
 			ContextBannerMetaText = string.Join(" · ", metaSegments);
+			ContextBannerMetaChips = BuildSearchBannerMetaChips(tab, rootText, queryDisplay);
 			ContextBannerTooltip = string.IsNullOrEmpty(queryDisplay)
 				? $"搜索范围：{rootText}"
 				: $"搜索 {queryDisplay} · 范围：{rootText}";
@@ -1554,9 +1702,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				string mftTag = tab.BranchUsedMftFastPath ? " (MFT)" : string.Empty;
 				ContextBannerMetaText = $"共 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录 · {FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds)}{mftTag}";
 			}
+			ContextBannerMetaChips = BuildBranchBannerMetaChips(tab);
 			ContextBannerTooltip = $"展开视图：{tab.CurrentLocation.AddressText}";
 			return;
 		}
+
+		ContextBannerMetaChips = [];
 
 		ExplorerLocation loc = CurrentLocation;
 		if (loc.IsArchiveLocation) {
@@ -2116,7 +2267,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public int ListFontSize {
 		get => GetProperty(() => ListFontSize);
-		private set => SetProperty(() => ListFontSize, value);
+		private set {
+			if (SetProperty(() => ListFontSize, value)) {
+				RaisePropertyChanged(nameof(ViewSizeStatusText));
+				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
+			}
+		}
 	}
 
 	public bool ShowHiddenItems {
@@ -2302,8 +2458,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string StatusMetricsText {
 		get => GetProperty(() => StatusMetricsText);
-		private set => SetProperty(() => StatusMetricsText, value);
+		private set {
+			if (SetProperty(() => StatusMetricsText, value)) {
+				RaisePropertyChanged(nameof(StatusMetricsVisibility));
+			}
+		}
 	}
+
+	public Visibility StatusMetricsVisibility =>
+		string.IsNullOrWhiteSpace(StatusMetricsText) ? Visibility.Collapsed : Visibility.Visible;
 
 	public string CurrentThemeLabel {
 		get => GetProperty(() => CurrentThemeLabel);
@@ -4918,6 +5081,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			RaiseFolderViewRuleStatusChanged();
 		}
 		RaisePropertyChanged(nameof(ViewSizeStatusText));
+		RaisePropertyChanged(nameof(ViewSizeStatusIcon));
+		RaisePropertyChanged(nameof(ViewSizeStatusShortText));
 		SaveTabsAndColumnsToSession();
 	}
 

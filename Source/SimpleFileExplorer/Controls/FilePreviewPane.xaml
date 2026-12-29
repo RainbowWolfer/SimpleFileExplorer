@@ -18,6 +18,42 @@
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
+	<UserControl.Resources>
+		<DataTemplate x:Key="PreviewMetaChipTemplate" DataType="{x:Type vms:PreviewMetaChip}">
+			<Border
+				Margin="0,1,4,1"
+				Padding="5,1"
+				VerticalAlignment="Center"
+				Background="{DynamicResource Brush.Surface.Toolbar}"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				BorderThickness="1"
+				CornerRadius="3"
+				SnapsToDevicePixels="True"
+				ToolTip="{Binding Tooltip}">
+				<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+					<icons:IconView
+						Margin="0,0,3,0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						Icon="{Binding Icon}"/>
+					<TextBlock
+						x:Name="MetaChipText"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="{Binding Text}"
+						TextWrapping="NoWrap"/>
+				</StackPanel>
+			</Border>
+			<DataTemplate.Triggers>
+				<DataTrigger Binding="{Binding IsMonospace}" Value="True">
+					<Setter TargetName="MetaChipText" Property="FontFamily" Value="Consolas, Microsoft YaHei UI"/>
+				</DataTrigger>
+			</DataTemplate.Triggers>
+		</DataTemplate>
+	</UserControl.Resources>
+
 	<Grid>
 		<Grid.RowDefinitions>
 			<RowDefinition Height="Auto"/>
@@ -269,41 +305,44 @@
 							FontSize="14"
 							Foreground="{Binding HeaderIconBrush}"
 							Icon="{Binding HeaderIcon}"/>
-						<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+						<DockPanel VerticalAlignment="Center">
 							<TextBlock
 								VerticalAlignment="Center"
+								DockPanel.Dock="Left"
 								FontSize="12"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Primary}"
 								Text="{Binding HeaderTitle}"
 								TextTrimming="CharacterEllipsis"
 								ToolTip="{Binding HeaderTitle}"/>
-							<TextBlock
-								Margin="6,0,6,0"
+							<ItemsControl
+								Margin="8,0,0,0"
 								VerticalAlignment="Center"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="·"
-								Visibility="{Binding InlineSubtitleVisibility}"/>
-							<TextBlock
-								VerticalAlignment="Center"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="{Binding SubtitleMeta}"
-								TextTrimming="CharacterEllipsis"
-								ToolTip="{Binding SubtitleMeta}"
-								Visibility="{Binding InlineSubtitleVisibility}"/>
-						</StackPanel>
+								Focusable="False"
+								ItemTemplate="{StaticResource PreviewMetaChipTemplate}"
+								ItemsSource="{Binding SubtitleChips}"
+								Visibility="{Binding InlineSubtitleVisibility}">
+								<ItemsControl.ItemsPanel>
+									<ItemsPanelTemplate>
+										<StackPanel Orientation="Horizontal"/>
+									</ItemsPanelTemplate>
+								</ItemsControl.ItemsPanel>
+							</ItemsControl>
+						</DockPanel>
 					</DockPanel>
 
-					<TextBlock
-						Margin="20,1,0,0"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="{Binding SubtitleMeta}"
-						TextTrimming="CharacterEllipsis"
-						ToolTip="{Binding SubtitleMeta}"
-						Visibility="{Binding StackedSubtitleVisibility}"/>
+					<ItemsControl
+						Margin="20,3,0,1"
+						Focusable="False"
+						ItemTemplate="{StaticResource PreviewMetaChipTemplate}"
+						ItemsSource="{Binding SubtitleChips}"
+						Visibility="{Binding StackedSubtitleVisibility}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<WrapPanel Orientation="Horizontal"/>
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+					</ItemsControl>
 				</StackPanel>
 			</DockPanel>
 		</Border>

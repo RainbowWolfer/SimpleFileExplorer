@@ -691,11 +691,11 @@
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树根节点与“此电脑”入口"/>
 					<CheckBox
-						Content="在目录树顶部显示“快速访问”节点(_Q)"
+						Content="在目录树顶部显示“快速访问”节点"
 						IsChecked="{Binding ShowQuickAccessInTree}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
-						Content="在目录树底部显示“回收站”节点(_R)"
+						Content="在目录树底部显示“回收站”节点"
 						IsChecked="{Binding ShowRecycleBinInTree}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
@@ -736,7 +736,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowUp_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="上移(_U)"/>
+											<TextBlock VerticalAlignment="Center" Text="上移"/>
 										</StackPanel>
 									</Button>
 									<Button
@@ -750,7 +750,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowDown_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="下移(_W)"/>
+											<TextBlock VerticalAlignment="Center" Text="下移"/>
 										</StackPanel>
 									</Button>
 									<Border
@@ -981,16 +981,16 @@
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="索引开关与后台服务策略"/>
 					<CheckBox
-						Content="启用本地 NTFS 卷秒级索引(_M)"
+						Content="启用本地 NTFS 卷秒级索引"
 						IsChecked="{Binding EnableNtfsMftIndex}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<StackPanel Margin="24,2,0,0" IsEnabled="{Binding EnableNtfsMftIndex}">
 						<CheckBox
-							Content="启动时自动连接后台索引服务(_A)"
+							Content="启动时自动连接后台索引服务"
 							IsChecked="{Binding AutoLaunchNtfsIndexerOnStartup}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
-							Content="退出软件后保持后台索引服务常驻(_K)"
+							Content="退出软件后保持后台索引服务常驻"
 							IsChecked="{Binding KeepNtfsIndexerResident}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 					</StackPanel>
@@ -2717,7 +2717,7 @@
 				<!-- 2. 极简 3 项核心作用域开关 -->
 				<StackPanel Grid.Row="1" Margin="0,12,0,10">
 					<CheckBox
-						Content="启用颜色过滤器(_C)"
+						Content="启用颜色过滤器"
 						IsChecked="{Binding EnableColorFilters}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
@@ -2727,12 +2727,12 @@
 						Orientation="Horizontal">
 						<CheckBox
 							Margin="0,3,24,3"
-							Content="应用于文件列表(_L)"
+							Content="应用于文件列表"
 							IsChecked="{Binding ApplyColorFilterToFileList}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
 							Margin="0,3,0,3"
-							Content="应用于目录树(_T)"
+							Content="应用于目录树"
 							IsChecked="{Binding ApplyColorFilterToFolderTree}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 					</StackPanel>
@@ -2774,7 +2774,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="ArrowReset_Regular"/>
-										<AccessText VerticalAlignment="Center" Text="恢复默认...(_R)"/>
+										<TextBlock VerticalAlignment="Center" Text="恢复默认..."/>
 									</StackPanel>
 								</Button>
 
@@ -2790,7 +2790,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Accent.Text}"
 												Icon="Add_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="新建(_N)"/>
+											<TextBlock VerticalAlignment="Center" Text="新建"/>
 										</StackPanel>
 									</Button>
 
@@ -2806,7 +2806,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="Edit_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="编辑(_E)"/>
+											<TextBlock VerticalAlignment="Center" Text="编辑"/>
 										</StackPanel>
 									</Button>
 
@@ -2822,7 +2822,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="Delete_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="删除(_D)"/>
+											<TextBlock VerticalAlignment="Center" Text="删除"/>
 										</StackPanel>
 									</Button>
 
@@ -2845,7 +2845,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowUp_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="上移(_U)"/>
+											<TextBlock VerticalAlignment="Center" Text="上移"/>
 										</StackPanel>
 									</Button>
 
@@ -2861,7 +2861,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowDown_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="下移(_W)"/>
+											<TextBlock VerticalAlignment="Center" Text="下移"/>
 										</StackPanel>
 									</Button>
 								</StackPanel>
@@ -2886,28 +2886,28 @@
 								<ContextMenu>
 									<MenuItem
 										Command="{Binding AddRuleCommand}"
-										Header="新建规则(_N)"
+										Header="新建规则"
 										Icon="{icons:Icon Add_Regular}"/>
 									<MenuItem
 										Command="{Binding EditRuleCommand}"
-										Header="编辑规则(_E)"
+										Header="编辑规则"
 										Icon="{icons:Icon Edit_Regular}"
 										InputGestureText="双击"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding MoveRuleUpCommand}"
-										Header="上移优先级(_U)"
+										Header="上移优先级"
 										Icon="{icons:Icon ArrowUp_Regular}"
 										InputGestureText="Ctrl+↑"/>
 									<MenuItem
 										Command="{Binding MoveRuleDownCommand}"
-										Header="下移优先级(_W)"
+										Header="下移优先级"
 										Icon="{icons:Icon ArrowDown_Regular}"
 										InputGestureText="Ctrl+↓"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding DeleteRuleCommand}"
-										Header="删除规则(_D)"
+										Header="删除规则"
 										Icon="{icons:Icon Delete_Regular}"
 										InputGestureText="Del"/>
 								</ContextMenu>
@@ -3092,7 +3092,7 @@
 					</Grid>
 
 					<CheckBox
-						Content="自动匹配文件夹专属视图规则(_F)"
+						Content="自动匹配文件夹专属视图规则"
 						IsChecked="{Binding EnableFolderViewRules}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 				</StackPanel>
@@ -3130,7 +3130,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Accent.Text}"
 											Icon="Add_Regular"/>
-										<AccessText VerticalAlignment="Center" Text="新建(_N)"/>
+										<TextBlock VerticalAlignment="Center" Text="新建"/>
 									</StackPanel>
 								</Button>
 
@@ -3146,7 +3146,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="Edit_Regular"/>
-										<AccessText VerticalAlignment="Center" Text="编辑(_E)"/>
+										<TextBlock VerticalAlignment="Center" Text="编辑"/>
 									</StackPanel>
 								</Button>
 
@@ -3162,7 +3162,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="Delete_Regular"/>
-										<AccessText VerticalAlignment="Center" Text="删除(_D)"/>
+										<TextBlock VerticalAlignment="Center" Text="删除"/>
 									</StackPanel>
 								</Button>
 
@@ -3185,7 +3185,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="ArrowUp_Regular"/>
-										<AccessText VerticalAlignment="Center" Text="上移(_U)"/>
+										<TextBlock VerticalAlignment="Center" Text="上移"/>
 									</StackPanel>
 								</Button>
 
@@ -3201,7 +3201,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="ArrowDown_Regular"/>
-										<AccessText VerticalAlignment="Center" Text="下移(_W)"/>
+										<TextBlock VerticalAlignment="Center" Text="下移"/>
 									</StackPanel>
 								</Button>
 							</StackPanel>
@@ -3224,28 +3224,28 @@
 								<ContextMenu>
 									<MenuItem
 										Command="{Binding AddFolderViewRuleCommand}"
-										Header="新建视图规则(_N)"
+										Header="新建视图规则"
 										Icon="{icons:Icon Add_Regular}"/>
 									<MenuItem
 										Command="{Binding EditFolderViewRuleCommand}"
-										Header="编辑视图规则(_E)"
+										Header="编辑视图规则"
 										Icon="{icons:Icon Edit_Regular}"
 										InputGestureText="双击"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding MoveFolderViewRuleUpCommand}"
-										Header="上移(_U)"
+										Header="上移"
 										Icon="{icons:Icon ArrowUp_Regular}"
 										InputGestureText="Ctrl+↑"/>
 									<MenuItem
 										Command="{Binding MoveFolderViewRuleDownCommand}"
-										Header="下移(_W)"
+										Header="下移"
 										Icon="{icons:Icon ArrowDown_Regular}"
 										InputGestureText="Ctrl+↓"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding DeleteFolderViewRuleCommand}"
-										Header="删除规则(_D)"
+										Header="删除规则"
 										Icon="{icons:Icon Delete_Regular}"
 										InputGestureText="Del"/>
 								</ContextMenu>
@@ -3396,21 +3396,21 @@
 					</Grid>
 
 					<CheckBox
-						Content="在缩略图右下角显示图像尺寸角标(_D)"
+						Content="在缩略图右下角显示图像尺寸角标"
 						IsChecked="{Binding ShowThumbnailDimensionBadge}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
-						Content="在缩略图左下角叠加小文件类型图标(_I)"
+						Content="在缩略图左下角叠加小文件类型图标"
 						IsChecked="{Binding ShowThumbnailTypeIconOverlay}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="后台预生成与磁盘缓存"/>
 					<CheckBox
-						Content="进入目录时后台预生成全部缩略图(_O)"
+						Content="进入目录时后台预生成全部缩略图"
 						IsChecked="{Binding PreGenerateAllThumbnailsInFolder}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
-						Content="使用集中式磁盘缓存保存缩略图(_C)"
+						Content="使用集中式磁盘缓存保存缩略图"
 						IsChecked="{Binding EnableThumbnailDiskCache}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
@@ -3418,15 +3418,15 @@
 						Margin="24,4,0,0"
 						IsEnabled="{Binding EnableThumbnailDiskCache}">
 						<CheckBox
-							Content="包括本地固定磁盘(_K)"
+							Content="包括本地固定磁盘"
 							IsChecked="{Binding CacheThumbnailsLocalDisk}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
-							Content="包括可移动媒体与网络位置(_B)"
+							Content="包括可移动媒体与网络位置"
 							IsChecked="{Binding CacheThumbnailsRemovableAndNetwork}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
-							Content="包括递归搜索结果(_H)"
+							Content="包括递归搜索结果"
 							IsChecked="{Binding CacheThumbnailsSearchResults}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 

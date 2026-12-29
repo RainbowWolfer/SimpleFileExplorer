@@ -16,6 +16,13 @@ using System.Windows.Media.Imaging;
 
 namespace SimpleFileExplorer.ViewModels;
 
+public sealed record PreviewMetaChip(
+	IconNameEnum Icon,
+	string Text,
+	string Tooltip,
+	bool IsMonospace = false
+);
+
 internal sealed class PreviewKeyValueLayoutRowViewModel {
 	public PreviewKeyValueItem Left { get; }
 	public PreviewKeyValueItem? Right { get; }
@@ -185,11 +192,89 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		get => GetProperty(() => SubtitleMeta) ?? string.Empty;
 		private set {
 			if (SetProperty(() => SubtitleMeta, value)) {
+				SubtitleChips = BuildSubtitleMetaChips(value);
+				RaisePropertyChanged(nameof(SubtitleChips));
 				RaisePropertyChanged(nameof(SubtitleVisibility));
 				RaisePropertyChanged(nameof(InlineSubtitleVisibility));
 				RaisePropertyChanged(nameof(StackedSubtitleVisibility));
 			}
 		}
+	}
+
+	public IReadOnlyList<PreviewMetaChip> SubtitleChips { get; private set; } = [];
+
+	private static IReadOnlyList<PreviewMetaChip> BuildSubtitleMetaChips(string? subtitle) {
+		if (string.IsNullOrWhiteSpace(subtitle)) {
+			return [];
+		}
+
+		string[] parts = subtitle.Split(" · ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+		List<PreviewMetaChip> chips = new(parts.Length);
+		for (int i = 0; i < parts.Length; i++) {
+			string part = parts[i];
+			if (part.Length == 0) {
+				continue;
+			}
+			(IconNameEnum icon, bool isMono) = ClassifyPreviewMetaSegment(part);
+			chips.Add(new PreviewMetaChip(icon, part, part, isMono));
+		}
+		return chips;
+	}
+
+	private static (IconNameEnum Icon, bool IsMonospace) ClassifyPreviewMetaSegment(string segment) {
+		if (segment.Contains('×', StringComparison.Ordinal)) {
+			return (IconNameEnum.Resize_Regular, true);
+		}
+		if (segment.Contains("fps", StringComparison.OrdinalIgnoreCase)) {
+			return (IconNameEnum.Filmstrip_Regular, true);
+		}
+		if (segment.Contains("Hz", StringComparison.OrdinalIgnoreCase)
+			|| segment.Contains("声道", StringComparison.Ordinal)
+			|| segment.Contains("立体声", StringComparison.Ordinal)
+			|| segment.Contains("kbps", StringComparison.OrdinalIgnoreCase)) {
+			return (IconNameEnum.MusicNote2_Regular, true);
+		}
+		if (IsClockDurationSegment(segment)) {
+			return (IconNameEnum.Clock_Regular, true);
+		}
+		if (segment.EndsWith(" B", StringComparison.Ordinal)
+			|| segment.EndsWith(" KB", StringComparison.Ordinal)
+			|| segment.EndsWith(" MB", StringComparison.Ordinal)
+			|| segment.EndsWith(" GB", StringComparison.Ordinal)
+			|| segment.EndsWith(" TB", StringComparison.Ordinal)) {
+			return (IconNameEnum.HardDrive_Regular, true);
+		}
+		if (segment.EndsWith("行", StringComparison.Ordinal)
+			|| segment.EndsWith("页", StringComparison.Ordinal)
+			|| segment.EndsWith("帧", StringComparison.Ordinal)
+			|| segment.EndsWith("列", StringComparison.Ordinal)) {
+			return (IconNameEnum.TextBulletList_Regular, true);
+		}
+		if (segment.StartsWith("UTF", StringComparison.OrdinalIgnoreCase)
+			|| segment.StartsWith("GB", StringComparison.OrdinalIgnoreCase)
+			|| segment.StartsWith(".NET", StringComparison.OrdinalIgnoreCase)
+			|| segment.Contains("H.26", StringComparison.OrdinalIgnoreCase)
+			|| segment.Contains("HEVC", StringComparison.OrdinalIgnoreCase)
+			|| segment.Contains("VP9", StringComparison.OrdinalIgnoreCase)
+			|| segment.Contains("AV1", StringComparison.OrdinalIgnoreCase)
+			|| segment is "CRLF" or "LF" or "CR" or "x64" or "x86" or "ARM64" or "AnyCPU") {
+			return (IconNameEnum.Code_Regular, true);
+		}
+		return (IconNameEnum.Document_Regular, false);
+	}
+
+	private static bool IsClockDurationSegment(string segment) {
+		int colon = segment.IndexOf(':');
+		if (colon <= 0 || colon >= segment.Length - 1) {
+			return false;
+		}
+		for (int i = 0; i < segment.Length; i++) {
+			char c = segment[i];
+			if ((c < '0' || c > '9') && c != ':') {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public Visibility SubtitleVisibility =>
