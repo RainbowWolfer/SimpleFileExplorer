@@ -31,6 +31,8 @@ public static class FolderConfig {
 	[Initialize] public static string DebugFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Debug"));
 	/// <summary> 默认集中式缩略图磁盘缓存目录 </summary>
 	public static string DefaultThumbnailCacheFolder => GetFolderPath(Path.Combine(LocalAppFolder, "ThumbnailCache"));
+	/// <summary> 用户自定义新建文件与目录骨架模板目录 </summary>
+	[Initialize] public static string TemplatesFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Templates"));
 
 
 	public static string AppSettingsFilePath => Path.Combine(DataFolder, "AppSettings.json");

@@ -66,6 +66,12 @@ public interface IFileOperationService {
 		FileOperationContext context = default
 	);
 
+	Task<FileOperationResult> CreateFromTemplateAsync(
+		NewItemTemplateEntry template,
+		string parentDirectory,
+		FileOperationContext context = default
+	);
+
 	Task<FileOperationResult> UndoAsync(FileOperationContext context = default);
 
 	Task<FileOperationResult> RedoAsync(FileOperationContext context = default);
@@ -1058,6 +1064,92 @@ public sealed class FileOperationService : IFileOperationService {
 				};
 			}
 		}).ConfigureAwait(false);
+	}
+
+	public async Task<FileOperationResult> CreateFromTemplateAsync(
+		NewItemTemplateEntry template,
+		string parentDirectory,
+		FileOperationContext context = default
+	) {
+		if (template is null) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.CreateFile, "模板定义不能为空");
+		}
+		if (string.IsNullOrWhiteSpace(parentDirectory)) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.CreateFile, "父目录不能为空");
+		}
+
+		string normParent = ExplorerLocation.NormalizeLocalPath(parentDirectory);
+		if (!Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(normParent))) {
+			return FileOperationResult.CreateInvalid(FileOperationKind.CreateFile, $"目录不存在：{normParent}");
+		}
+
+		if (template.Source == NewItemTemplateSource.UserTemplateDirectory) {
+			if (string.IsNullOrWhiteSpace(template.TemplateSourcePath)) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.CreateFolder, "目录模板源路径无效");
+			}
+			string normSrcDir = ExplorerLocation.NormalizeLocalPath(template.TemplateSourcePath);
+			if (!Directory.Exists(Win32FileSystemNative.ToExtendedLengthPath(normSrcDir))) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.CreateFolder, $"目录模板不存在：{normSrcDir}");
+			}
+			if (IsSameOrSubdirectory(normSrcDir, normParent)) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.CreateFolder, "不能在目录模板自身或其子目录内实例化该模板");
+			}
+
+			string baseFolderName = string.IsNullOrWhiteSpace(template.PreferredCreateName)
+				? Path.GetFileName(normSrcDir)
+				: template.PreferredCreateName.Trim();
+			string uniqueFolderName = FileNameValidator.GenerateUniqueName(normParent, baseFolderName, isDirectory: true);
+			FileOperationResult copyRes = await CopyCoreAsync([normSrcDir], normParent, [uniqueFolderName], context).ConfigureAwait(false);
+			if (!copyRes.IsSuccess) {
+				return copyRes;
+			}
+			return new FileOperationResult {
+				Kind = FileOperationKind.CreateFolder,
+				Status = FileOperationStatus.Success,
+				AffectedDestinationPaths = copyRes.AffectedDestinationPaths,
+				AffectedDirectories = copyRes.AffectedDirectories,
+				StatusMessage = $"已从模板新建文件夹：{uniqueFolderName}",
+			};
+		}
+
+		if (!string.IsNullOrWhiteSpace(template.TemplateSourcePath)) {
+			string normSrcFile = ExplorerLocation.NormalizeLocalPath(template.TemplateSourcePath);
+			string extSrcFile = Win32FileSystemNative.ToExtendedLengthPath(normSrcFile);
+			if (!File.Exists(extSrcFile)) {
+				return FileOperationResult.CreateInvalid(FileOperationKind.CreateFile, $"文件模板不存在：{normSrcFile}");
+			}
+
+			try {
+				FileInfo fi = new(extSrcFile);
+				if (fi.Length <= 16L * 1024L * 1024L) {
+					byte[] templateBytes = await File.ReadAllBytesAsync(extSrcFile).ConfigureAwait(false);
+					return await CreateFileAsync(normParent, template.PreferredCreateName, templateBytes, context).ConfigureAwait(false);
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+
+			string uniqueFileName = FileNameValidator.GenerateUniqueName(normParent, template.PreferredCreateName, isDirectory: false);
+			FileOperationResult largeCopyRes = await CopyCoreAsync([normSrcFile], normParent, [uniqueFileName], context).ConfigureAwait(false);
+			if (largeCopyRes.IsSuccess && largeCopyRes.AffectedDestinationPaths.Count > 0) {
+				ClearReadOnlyFlagQuietly(largeCopyRes.AffectedDestinationPaths[0]);
+			}
+			return largeCopyRes;
+		}
+
+		return await CreateFileAsync(normParent, template.PreferredCreateName, template.InitialBytes, context).ConfigureAwait(false);
+	}
+
+	private static void ClearReadOnlyFlagQuietly(string filePath) {
+		try {
+			string extPath = Win32FileSystemNative.ToExtendedLengthPath(filePath);
+			FileAttributes attrs = File.GetAttributes(extPath);
+			if ((attrs & FileAttributes.ReadOnly) != 0) {
+				File.SetAttributes(extPath, attrs & ~FileAttributes.ReadOnly);
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
 	}
 
 	public async Task<FileOperationResult> UndoAsync(FileOperationContext context = default) {

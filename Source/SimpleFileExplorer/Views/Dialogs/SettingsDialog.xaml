@@ -1228,6 +1228,18 @@
 							ToolTip="使用 {left} 与 {right} 代表左右两个对比路径"
 							Visibility="{Binding CustomCompareToolVisibility}"/>
 					</Grid>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="新建菜单与模板"/>
+					<CheckBox
+						Content="在新建菜单中合并系统注册表新建项"
+						IsChecked="{Binding IncludeSystemShellNewItems}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+						<Button
+							Command="{Binding OpenTemplatesFolderCommand}"
+							Content="打开自定义模板目录"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</StackPanel>
 				</StackPanel>
 			</ScrollViewer>
 

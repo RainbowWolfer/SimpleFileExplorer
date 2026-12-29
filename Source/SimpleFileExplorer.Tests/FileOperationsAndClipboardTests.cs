@@ -272,4 +272,88 @@ public sealed class FileOperationsAndClipboardTests {
 			Assert.Equal(DragDropEffects.Move, sameVolDifferentFolder);
 		}
 	}
+
+	[Fact]
+	public async Task NewItemTemplateService_SeedsFileAndDirectoryTemplatesInstantiatesAndGuardsSelfRecursion() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_Tmpl_" + Guid.NewGuid().ToString("N"));
+		string templatesDir = Path.Combine(sandbox, "Templates");
+		string workDir = Path.Combine(sandbox, "Workspace");
+		_ = Directory.CreateDirectory(templatesDir);
+		_ = Directory.CreateDirectory(workDir);
+
+		FileOperationService svc = FileOperationService.Instance;
+		FileOperationContext ctx = new(OwnerHwnd: 0, SilentMode: true, RecordUndo: false);
+
+		try {
+			// 1. 默认模板播种（含带 UTF-8 BOM 的 .ps1）
+			NewItemTemplateService.SeedDefaultTemplatesIntoDirectory(templatesDir);
+			string seededPs1 = Path.Combine(templatesDir, "PowerShell 脚本.ps1");
+			Assert.True(File.Exists(seededPs1));
+			byte[] ps1Raw = await File.ReadAllBytesAsync(seededPs1);
+			Assert.True(ps1Raw.Length >= 3 && ps1Raw[0] == 0xEF && ps1Raw[1] == 0xBB && ps1Raw[2] == 0xBF);
+
+			// 2. 添加一个多级子目录骨架模板（目录内含嵌套子目录与预设文件）
+			string dirSkeleton = Path.Combine(templatesDir, "C# 模块骨架");
+			string dirSkeletonSrc = Path.Combine(dirSkeleton, "src");
+			_ = Directory.CreateDirectory(dirSkeletonSrc);
+			await File.WriteAllTextAsync(Path.Combine(dirSkeleton, "README.md"), "# 模块说明\n", Encoding.UTF8);
+			await File.WriteAllTextAsync(Path.Combine(dirSkeletonSrc, "Module.cs"), "namespace Demo;\n", Encoding.UTF8);
+
+			IReadOnlyList<NewItemTemplateEntry> custom = NewItemTemplateService.Instance.GetCustomTemplates(templatesDir);
+			Assert.True(custom.Count >= 6);
+
+			NewItemTemplateEntry? mdTmpl = null;
+			NewItemTemplateEntry? folderTmpl = null;
+			foreach (NewItemTemplateEntry item in custom) {
+				if (item.DisplayTitle == "Markdown 文档" && item.RightBadgeText == ".md") {
+					mdTmpl = item;
+				} else if (item.DisplayTitle == "C# 模块骨架" && item.Source == NewItemTemplateSource.UserTemplateDirectory) {
+					folderTmpl = item;
+				}
+			}
+			Assert.NotNull(mdTmpl);
+			Assert.NotNull(folderTmpl);
+			Assert.Equal("目录", folderTmpl!.RightBadgeText);
+
+			// 3. 实例化文件模板（含同名二次创建自动追加 "(2)" 避让）
+			FileOperationResult f1 = await svc.CreateFromTemplateAsync(mdTmpl!, workDir, ctx);
+			FileOperationResult f2 = await svc.CreateFromTemplateAsync(mdTmpl!, workDir, ctx);
+			Assert.True(f1.IsSuccess);
+			Assert.True(f2.IsSuccess);
+			Assert.Contains("# 标题", await File.ReadAllTextAsync(f1.AffectedDestinationPaths[0], Encoding.UTF8), StringComparison.Ordinal);
+			Assert.Equal("Markdown 文档 (2).md", Path.GetFileName(f2.AffectedDestinationPaths[0]));
+
+			// 4. 实例化多级目录骨架模板（完整复制嵌套子目录与文件，二次创建自动重命名避让）
+			FileOperationResult d1 = await svc.CreateFromTemplateAsync(folderTmpl, workDir, ctx);
+			FileOperationResult d2 = await svc.CreateFromTemplateAsync(folderTmpl, workDir, ctx);
+			Assert.True(d1.IsSuccess);
+			Assert.True(d2.IsSuccess);
+			string createdDir1 = d1.AffectedDestinationPaths[0];
+			Assert.True(File.Exists(Path.Combine(createdDir1, "README.md")));
+			Assert.True(File.Exists(Path.Combine(createdDir1, "src", "Module.cs")));
+			Assert.Equal("C# 模块骨架 (2)", Path.GetFileName(d2.AffectedDestinationPaths[0]));
+
+			// 5. 逆流程对抗：尝试在目录模板自身或其子目录内实例化该目录模板，必须安全拦截防死循环
+			FileOperationResult selfRes = await svc.CreateFromTemplateAsync(folderTmpl, dirSkeletonSrc, ctx);
+			Assert.False(selfRes.IsSuccess);
+			Assert.Equal(FileOperationStatus.InvalidTarget, selfRes.Status);
+
+			// 6. 系统注册表 ShellNew 扫描：去重已存在的扩展名，且显示标题不含括号注脚
+			HashSet<string> exclude = new(StringComparer.OrdinalIgnoreCase) { ".txt", ".md" };
+			IReadOnlyList<NewItemTemplateEntry> sys = NewItemTemplateService.Instance.GetSystemShellNewTemplates(exclude);
+			foreach (NewItemTemplateEntry sysItem in sys) {
+				Assert.NotEqual(".txt", sysItem.RightBadgeText, StringComparer.OrdinalIgnoreCase);
+				Assert.NotEqual(".md", sysItem.RightBadgeText, StringComparer.OrdinalIgnoreCase);
+				Assert.DoesNotContain("(", sysItem.DisplayTitle, StringComparison.Ordinal);
+				Assert.DoesNotContain("（", sysItem.DisplayTitle, StringComparison.Ordinal);
+			}
+		} finally {
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

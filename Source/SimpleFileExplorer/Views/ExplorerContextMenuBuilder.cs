@@ -995,12 +995,44 @@ internal static class ExplorerContextMenuBuilder {
 
 	public static void PopulateNewItemMenuItems(ItemCollection items, MainWindowViewModel vm) {
 		_ = items.Add(CreateActionItem("文件夹", "Ctrl+Shift+N", IconNameEnum.FolderAdd_Regular, () => _ = vm.CreateNewFolderInCurrentTabAsync()));
+
+		IReadOnlyList<NewItemTemplateEntry> customTemplates = NewItemTemplateService.Instance.GetCustomTemplates();
+		HashSet<string> customExtensions = new(StringComparer.OrdinalIgnoreCase);
+
+		if (customTemplates.Count > 0) {
+			_ = items.Add(new Separator());
+			foreach (NewItemTemplateEntry tmpl in customTemplates) {
+				if (tmpl.Source == NewItemTemplateSource.UserTemplateFile && !string.IsNullOrEmpty(tmpl.RightBadgeText)) {
+					_ = customExtensions.Add(tmpl.RightBadgeText);
+				}
+				NewItemTemplateEntry captured = tmpl;
+				_ = items.Add(CreateActionItem(
+					captured.DisplayTitle,
+					string.IsNullOrEmpty(captured.RightBadgeText) ? null : captured.RightBadgeText,
+					captured.Icon,
+					() => _ = vm.CreateNewFromTemplateInCurrentTabAsync(captured)
+				));
+			}
+		}
+
+		if (AppSettingsService.Instance.Model.IncludeSystemShellNewItems) {
+			IReadOnlyList<NewItemTemplateEntry> systemTemplates = NewItemTemplateService.Instance.GetSystemShellNewTemplates(customExtensions);
+			if (systemTemplates.Count > 0) {
+				_ = items.Add(new Separator());
+				foreach (NewItemTemplateEntry sysTmpl in systemTemplates) {
+					NewItemTemplateEntry capturedSys = sysTmpl;
+					_ = items.Add(CreateActionItem(
+						capturedSys.DisplayTitle,
+						string.IsNullOrEmpty(capturedSys.RightBadgeText) ? null : capturedSys.RightBadgeText,
+						capturedSys.Icon,
+						() => _ = vm.CreateNewFromTemplateInCurrentTabAsync(capturedSys)
+					));
+				}
+			}
+		}
+
 		_ = items.Add(new Separator());
-		_ = items.Add(CreateActionItem("文本文档", null, IconNameEnum.DocumentText_Regular, () => _ = vm.CreateNewFileInCurrentTabAsync("新建文本文档.txt")));
-		_ = items.Add(CreateActionItem("Markdown 文档", null, IconNameEnum.Notebook_Regular, () => _ = vm.CreateNewFileInCurrentTabAsync("新建笔记.md")));
-		_ = items.Add(CreateActionItem("JSON 文件", null, IconNameEnum.Braces_Regular, () => _ = vm.CreateNewFileInCurrentTabAsync("新建配置.json")));
-		_ = items.Add(CreateActionItem("PowerShell 脚本", null, IconNameEnum.WindowConsole_Regular, () => _ = vm.CreateNewFileInCurrentTabAsync("新建脚本.ps1")));
-		_ = items.Add(CreateActionItem("批处理脚本", null, IconNameEnum.WindowConsole_Regular, () => _ = vm.CreateNewFileInCurrentTabAsync("新建批处理.bat")));
+		_ = items.Add(CreateActionItem("打开模板目录", null, IconNameEnum.FolderOpen_Regular, vm.OpenNewItemTemplatesDirectory));
 	}
 
 	private static MenuItem BuildNewItemSubmenu(MainWindowViewModel vm) {

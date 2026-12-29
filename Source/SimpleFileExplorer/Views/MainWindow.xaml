@@ -1102,18 +1102,118 @@
 								<icons:IconView FontSize="16" Icon="ArrowClockwise_Regular"/>
 							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
-							<Button
-								x:Name="NewItemDropdownButton"
-								Click="NewItemDropdownButton_Click"
-								IsEnabled="{Binding CanModifyCurrentDirectory}"
-								ToolTip="新建文件夹或文件模板 (Ctrl+Shift+N)">
-								<icons:IconView FontSize="16" Icon="FolderAdd_Regular"/>
-							</Button>
+							<StackPanel
+								x:Name="NewItemSplitContainer"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button
+									x:Name="NewFolderPrimaryButton"
+									Width="{Binding UiToolbarButtonSize}"
+									Height="{Binding UiToolbarButtonSize}"
+									Command="{Binding NewFolderCommand}"
+									Focusable="False"
+									IsEnabled="{Binding CanModifyCurrentDirectory}"
+									ToolTip="新建文件夹 (Ctrl+Shift+N)">
+									<Button.Style>
+										<Style TargetType="Button">
+											<Setter Property="Padding" Value="0"/>
+											<Setter Property="Background" Value="Transparent"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+											<Setter Property="BorderBrush" Value="Transparent"/>
+											<Setter Property="BorderThickness" Value="1,1,0,1"/>
+											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+											<Setter Property="Template">
+												<Setter.Value>
+													<ControlTemplate TargetType="Button">
+														<Border
+															x:Name="PART_Border"
+															Padding="{TemplateBinding Padding}"
+															Background="{TemplateBinding Background}"
+															BorderBrush="{TemplateBinding BorderBrush}"
+															BorderThickness="{TemplateBinding BorderThickness}"
+															CornerRadius="4,0,0,4"
+															SnapsToDevicePixels="True">
+															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+														</Border>
+														<ControlTemplate.Triggers>
+															<Trigger Property="IsMouseOver" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+															</Trigger>
+															<Trigger Property="IsPressed" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+															</Trigger>
+															<Trigger Property="IsEnabled" Value="False">
+																<Setter Property="Opacity" Value="0.38"/>
+															</Trigger>
+														</ControlTemplate.Triggers>
+													</ControlTemplate>
+												</Setter.Value>
+											</Setter>
+										</Style>
+									</Button.Style>
+									<icons:IconView FontSize="16" Icon="FolderAdd_Regular"/>
+								</Button>
+								<Button
+									x:Name="NewItemDropdownButton"
+									Width="16"
+									Height="{Binding UiToolbarButtonSize}"
+									Click="NewItemDropdownButton_Click"
+									Focusable="False"
+									IsEnabled="{Binding CanModifyCurrentDirectory}"
+									ToolTip="新建文件或目录模板">
+									<Button.Style>
+										<Style TargetType="Button">
+											<Setter Property="Padding" Value="0"/>
+											<Setter Property="Background" Value="Transparent"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+											<Setter Property="BorderBrush" Value="Transparent"/>
+											<Setter Property="BorderThickness" Value="0,1,1,1"/>
+											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+											<Setter Property="Template">
+												<Setter.Value>
+													<ControlTemplate TargetType="Button">
+														<Border
+															x:Name="PART_Border"
+															Padding="{TemplateBinding Padding}"
+															Background="{TemplateBinding Background}"
+															BorderBrush="{TemplateBinding BorderBrush}"
+															BorderThickness="{TemplateBinding BorderThickness}"
+															CornerRadius="0,4,4,0"
+															SnapsToDevicePixels="True">
+															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+														</Border>
+														<ControlTemplate.Triggers>
+															<Trigger Property="IsMouseOver" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+															</Trigger>
+															<Trigger Property="IsPressed" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+															</Trigger>
+															<Trigger Property="IsEnabled" Value="False">
+																<Setter Property="Opacity" Value="0.38"/>
+															</Trigger>
+														</ControlTemplate.Triggers>
+													</ControlTemplate>
+												</Setter.Value>
+											</Setter>
+										</Style>
+									</Button.Style>
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+							</StackPanel>
 							<Button
 								x:Name="DevAndEditToolsButton"
 								Click="DevAndEditToolsButton_Click"
 								ToolTip="撤销 / 重做 / 开发者与自定义外部工具">
 								<icons:IconView FontSize="16" Icon="Apps_Regular"/>
+							</Button>
+							<Button
+								x:Name="OpenInSystemExplorerToolbarButton"
+								Command="{Binding OpenCurrentDirectoryInSystemExplorerCommand}"
+								ToolTip="在系统资源管理器中打开此目录">
+								<icons:IconView FontSize="16" Icon="OpenFolder_Regular"/>
 							</Button>
 						</StackPanel>
 

@@ -32,6 +32,8 @@ public interface IShellIntegrationService {
 
 	bool RevealInSystemExplorer(string targetPath, bool selectTarget = true);
 
+	bool OpenShellLocationInSystemExplorer(string shellTarget);
+
 	bool ShowNativeContextMenu(
 		nint ownerHwnd,
 		IReadOnlyList<string> targetPaths,
@@ -463,6 +465,24 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			psi.Arguments = selectTarget
 				? $"/select,\"{normalized}\""
 				: $"\"{normalized}\"";
+			_ = Process.Start(psi);
+			return true;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public bool OpenShellLocationInSystemExplorer(string shellTarget) {
+		if (string.IsNullOrWhiteSpace(shellTarget)) {
+			return false;
+		}
+
+		try {
+			ProcessStartInfo psi = new("explorer.exe") {
+				UseShellExecute = true,
+				Arguments = shellTarget,
+			};
 			_ = Process.Start(psi);
 			return true;
 		} catch (Exception ex) {

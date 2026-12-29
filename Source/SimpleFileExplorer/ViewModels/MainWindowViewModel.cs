@@ -5264,6 +5264,63 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		await RefreshAfterFileOperationAsync(result, refreshTree: false, autoBeginInlineRenamePath: createdPath);
 	}
 
+	public async Task CreateNewFromTemplateInCurrentTabAsync(NewItemTemplateEntry template) {
+		if (template is null || !CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
+			return;
+		}
+
+		FileOperationResult result = await FileOperationService.Instance.CreateFromTemplateAsync(
+			template,
+			CurrentLocalDirectoryPath,
+			context: BuildFileOperationContext()
+		);
+
+		if (!result.IsSuccess) {
+			if (result.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(result.ErrorMessage)) {
+				StatusMetricsText = result.ErrorMessage;
+				if (QueryOwnerHwnd is not null) {
+					MessageBoxService.ShowError(result.ErrorMessage);
+				}
+			}
+			return;
+		}
+
+		string? createdPath = result.AffectedDestinationPaths.Count > 0 ? result.AffectedDestinationPaths[0] : null;
+		bool isDirTemplate = template.Source == NewItemTemplateSource.UserTemplateDirectory;
+		await RefreshAfterFileOperationAsync(result, refreshTree: isDirTemplate, autoBeginInlineRenamePath: createdPath);
+	}
+
+	public void OpenNewItemTemplatesDirectory() {
+		NewItemTemplateService.Instance.EnsureDefaultTemplatesSeeded();
+		string dir = NewItemTemplateService.Instance.TemplatesDirectoryPath;
+		ExplorerLocation loc = ExplorerLocation.FromLocalPath(dir);
+		foreach (ExplorerTabViewModel existing in Tabs) {
+			if (existing.CurrentLocation == loc) {
+				ActivateTab(existing);
+				return;
+			}
+		}
+		_ = OpenNewTab(loc, activate: true);
+	}
+
+	public void OpenCurrentDirectoryInSystemExplorer() {
+		ExplorerLocation loc = CurrentLocation;
+		if (loc.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(loc.Path)) {
+			RevealPathInSystemExplorer(loc.Path, selectTarget: false);
+			return;
+		}
+		if (loc.IsArchiveLocation && !string.IsNullOrWhiteSpace(loc.Path)) {
+			RevealPathInSystemExplorer(loc.Path, selectTarget: true);
+			return;
+		}
+		string shellTarget = loc.Kind switch {
+			LocationKind.RecycleBin => "shell:RecycleBinFolder",
+			LocationKind.QuickAccess => "shell:Quick access",
+			_ => "shell:MyComputerFolder",
+		};
+		_ = ShellIntegrationService.Instance.OpenShellLocationInSystemExplorer(shellTarget);
+	}
+
 	public void CopySelectionToClipboard() {
 		if (activeTab is not null && activeTab.CurrentLocation.IsArchiveLocation) {
 			List<FileEntry> archSelected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
@@ -7122,6 +7179,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ShowAlternatingRowColors = updated.ShowAlternatingRowColors;
 		model.PreviewTextWordWrap = updated.PreviewTextWordWrap;
 		model.ConfirmDragDrop = updated.ConfirmDragDrop;
+		model.IncludeSystemShellNewItems = updated.IncludeSystemShellNewItems;
 		model.CompareMode = updated.CompareMode;
 		model.ExternalCompareToolPreset = updated.ExternalCompareToolPreset;
 		model.CustomExternalCompareToolPath = updated.CustomExternalCompareToolPath ?? string.Empty;
@@ -7635,7 +7693,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ColumnClickSortOrder: cur.ColumnClickSortOrder,
 			DetailsGridLines: cur.DetailsGridLines,
 			ShowAlternatingRowColors: cur.ShowAlternatingRowColors,
-			IndependentTreePerTab: cur.IndependentTreePerTab
+			IndependentTreePerTab: cur.IndependentTreePerTab,
+			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
@@ -7647,6 +7706,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand NewFolderCommand =>
 		field ??= new DelegateCommand(() => _ = CreateNewFolderInCurrentTabAsync(), () => CanModifyCurrentDirectory);
+
+	public IDelegateCommand OpenCurrentDirectoryInSystemExplorerCommand =>
+		field ??= new DelegateCommand(OpenCurrentDirectoryInSystemExplorer);
 
 	public IDelegateCommand NewTextFileCommand =>
 		field ??= new DelegateCommand(() => _ = CreateNewFileInCurrentTabAsync("新建文本文档.txt"), () => CanModifyCurrentDirectory);

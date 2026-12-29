@@ -1831,7 +1831,7 @@ public partial class MainWindow : WindowBase {
 		}
 
 		ContextMenu menu = new() {
-			PlacementTarget = NewItemDropdownButton,
+			PlacementTarget = NewItemSplitContainer,
 			Placement = PlacementMode.Bottom,
 		};
 

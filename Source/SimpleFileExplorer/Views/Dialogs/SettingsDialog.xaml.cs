@@ -822,7 +822,8 @@ internal sealed record SettingsDialogResult(
 	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn,
 	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
 	bool ShowAlternatingRowColors = true,
-	bool IndependentTreePerTab = true
+	bool IndependentTreePerTab = true,
+	bool IncludeSystemShellNewItems = true
 );
 
 internal sealed record SettingsDialogParameter(
@@ -883,7 +884,8 @@ internal sealed record SettingsDialogParameter(
 	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn,
 	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
 	bool ShowAlternatingRowColors = true,
-	bool IndependentTreePerTab = true
+	bool IndependentTreePerTab = true,
+	bool IncludeSystemShellNewItems = true
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -1676,6 +1678,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		get => GetProperty(() => IndependentTreePerTab);
 		set => SetProperty(() => IndependentTreePerTab, value);
 	}
+
+	public bool IncludeSystemShellNewItems {
+		get => GetProperty(() => IncludeSystemShellNewItems);
+		set => SetProperty(() => IncludeSystemShellNewItems, value);
+	}
+
+	public IDelegateCommand OpenTemplatesFolderCommand => field ??= new DelegateCommand(() => {
+		NewItemTemplateService.Instance.EnsureDefaultTemplatesSeeded();
+		_ = ShellIntegrationService.Instance.RevealInSystemExplorer(NewItemTemplateService.Instance.TemplatesDirectoryPath, selectTarget: false);
+	});
 
 	public SystemTreeEntryItemViewModel? SelectedSystemTreeEntry {
 		get => GetProperty(() => SelectedSystemTreeEntry);
@@ -2712,7 +2724,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "文件操作与安全",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.ShieldCheckmark_Regular,
-				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation 重命名 Tab 连续 对比 Diff DiffPlex WinMerge Beyond Compare VS Code drag drop confirm rename compare",
+				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation 重命名 Tab 连续 对比 Diff DiffPlex WinMerge Beyond Compare VS Code 新建 模板 目录模板 ShellNew 注册表 Word Excel drag drop confirm rename compare new template",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Terminal,
@@ -2776,6 +2788,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFolderTree = true;
 		ShowTreeActivePathLine = true;
 		IndependentTreePerTab = true;
+		IncludeSystemShellNewItems = true;
 		TreeActivePathLineColorHex = "#D946EF";
 		EnableFolderViewRules = true;
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
@@ -2859,6 +2872,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyLogCategoriesMask(Parameter.EnabledLogCategories);
 		RefreshLogPreviewAndStats();
 		ConfirmDragDrop = Parameter.ConfirmDragDrop;
+		IncludeSystemShellNewItems = Parameter.IncludeSystemShellNewItems;
 		RenameTabCyclesAdjacentItem = Parameter.RenameTabCyclesAdjacentItem;
 		SelectedCompareMode = Parameter.CompareMode;
 		SelectedExternalCompareTool = Parameter.ExternalCompareToolPreset;
@@ -3300,7 +3314,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ColumnClickSortOrder: SelectedColumnClickSortOrder,
 			DetailsGridLines: SelectedDetailsGridLines,
 			ShowAlternatingRowColors: ShowAlternatingRowColors,
-			IndependentTreePerTab: IndependentTreePerTab
+			IndependentTreePerTab: IndependentTreePerTab,
+			IncludeSystemShellNewItems: IncludeSystemShellNewItems
 		);
 	}
 

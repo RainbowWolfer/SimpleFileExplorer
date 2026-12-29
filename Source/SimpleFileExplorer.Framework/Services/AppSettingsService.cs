@@ -139,6 +139,10 @@ public class AppSettingsModel {
 
 	public bool ConfirmDragDrop { get; set; } = true;
 
+	public bool IncludeSystemShellNewItems { get; set; } = true;
+
+	public bool TemplatesDirectorySeeded { get; set; } = false;
+
 	public FileCompareMode CompareMode { get; set; } = FileCompareMode.BuiltIn;
 
 	public ExternalCompareToolPreset ExternalCompareToolPreset { get; set; } = ExternalCompareToolPreset.AutoDetect;
