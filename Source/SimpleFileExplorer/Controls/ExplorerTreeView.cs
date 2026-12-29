@@ -117,6 +117,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
 		AppSettingsService.Instance.SettingsChanged += OnSettingsChanged;
 		FileNameColorFilterService.Instance.StructureCacheUpdated += OnSettingsChanged;
+		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
 		FontFamily family = TextBlock.GetFontFamily(this);
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -127,9 +128,21 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnSettingsChanged;
+		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		StopDragHoverExpandTimer();
 		typeAhead.Clear();
 		typeAhead.Dispose();
+	}
+
+	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
+		if (!IsVisible) {
+			return;
+		}
+		if (!Dispatcher.CheckAccess()) {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
+			return;
+		}
+		InvalidateVisual();
 	}
 
 	private void OnSettingsChanged() {
@@ -418,7 +431,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 			x += ChevronSlotWidth;
 
-			// 节点语义图标（16px 偶数网格）
+			// 节点语义图标（16px 偶数网格：系统原生/自定义规则优先，RW.Icons 兜底）
 			IconNameEnum nodeIcon = node.Icon;
 			if (node.Kind == FolderTreeNodeKind.Directory && node.IsExpanded && nodeIcon == IconNameEnum.Folder_Regular) {
 				nodeIcon = IconNameEnum.FolderOpen_Regular;
@@ -430,7 +443,35 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				_ => brushes.TextSecondary,
 			};
 			Rect iconRect = new(x, y + ((rowH - IconSize) * 0.5), IconSize, IconSize);
-			IconLibrary.Draw(dc, nodeIcon, iconBrush, iconRect);
+			if (node.Location.Kind == LocationKind.LocalPath
+				&& !string.IsNullOrEmpty(node.Location.Path)
+				&& node.Kind is FolderTreeNodeKind.Directory or FolderTreeNodeKind.QuickAccessPin or FolderTreeNodeKind.SystemSpecialFolder) {
+				FileIconVisual dirVis = FileIconService.Instance.ResolveDirectoryVisual(
+					fullPath: node.Location.Path,
+					displayName: node.Title,
+					attributes: node.Attributes,
+					fallbackIcon: nodeIcon,
+					fallbackTint: node.TintKind,
+					autoQueueNativeIcon: true,
+					forceNativeShellProbe: node.Kind is FolderTreeNodeKind.QuickAccessPin or FolderTreeNodeKind.SystemSpecialFolder
+				);
+				if (dirVis.NativeIcon is not null) {
+					dc.DrawImage(dirVis.NativeIcon, iconRect);
+				} else {
+					IconLibrary.Draw(dc, dirVis.FallbackIcon, dirVis.CustomFallbackBrush ?? iconBrush, iconRect);
+				}
+			} else if (node.Kind == FolderTreeNodeKind.Drive
+				&& node.Location.Kind == LocationKind.LocalPath
+				&& !string.IsNullOrEmpty(node.Location.Path)) {
+				FileIconVisual driveVis = FileIconService.Instance.ResolveLocationVisual(node.Location, autoQueueNativeIcon: true);
+				if (driveVis.NativeIcon is not null) {
+					dc.DrawImage(driveVis.NativeIcon, iconRect);
+				} else {
+					IconLibrary.Draw(dc, driveVis.FallbackIcon, driveVis.CustomFallbackBrush ?? iconBrush, iconRect);
+				}
+			} else {
+				IconLibrary.Draw(dc, nodeIcon, iconBrush, iconRect);
+			}
 			x += IconSize + 6.0;
 
 			// 节点标题文本（14px 偶数字号）

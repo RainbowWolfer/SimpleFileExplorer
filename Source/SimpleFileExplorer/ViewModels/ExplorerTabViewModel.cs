@@ -1,9 +1,11 @@
 using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Windows.Media;
 
 namespace SimpleFileExplorer.ViewModels;
 
@@ -30,6 +32,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private string? customTitle;
 	private string addressText = string.Empty;
 	private IconNameEnum tabIcon = IconNameEnum.Desktop_Regular;
+	private ImageSource? tabNativeIcon;
+	private Brush? tabCustomIconBrush;
 	private bool isActive;
 	private bool isLocked;
 	private bool isLoading;
@@ -78,6 +82,28 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		get => tabIcon;
 		private set => SetProperty(ref tabIcon, value, nameof(TabIcon));
 	}
+
+	public ImageSource? TabNativeIcon {
+		get => tabNativeIcon;
+		private set {
+			if (SetProperty(ref tabNativeIcon, value, nameof(TabNativeIcon))) {
+				RaisePropertyChanged(nameof(HasTabNativeIcon));
+			}
+		}
+	}
+
+	public bool HasTabNativeIcon => tabNativeIcon is not null;
+
+	public Brush? TabCustomIconBrush {
+		get => tabCustomIconBrush;
+		private set {
+			if (SetProperty(ref tabCustomIconBrush, value, nameof(TabCustomIconBrush))) {
+				RaisePropertyChanged(nameof(HasTabCustomIconBrush));
+			}
+		}
+	}
+
+	public bool HasTabCustomIconBrush => tabCustomIconBrush is not null;
 
 	public bool IsActive {
 		get => isActive;
@@ -234,9 +260,23 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		RefreshTabVisualIdentity();
 	}
 
+	public void RefreshTabIconOnly() {
+		if (IsSearchTabVisual) {
+			TabIcon = IconNameEnum.Search_Regular;
+			TabNativeIcon = null;
+			TabCustomIconBrush = null;
+			return;
+		}
+
+		FileIconVisual visual = FileIconService.Instance.ResolveLocationVisual(CurrentLocation, autoQueueNativeIcon: true);
+		TabIcon = visual.FallbackIcon;
+		TabNativeIcon = visual.NativeIcon;
+		TabCustomIconBrush = visual.CustomFallbackBrush;
+	}
+
 	public void RefreshTabVisualIdentity() {
 		bool searchVisual = IsSearchTabVisual;
-		TabIcon = searchVisual ? IconNameEnum.Search_Regular : ResolveLocationIcon(CurrentLocation);
+		RefreshTabIconOnly();
 		RaisePropertyChanged(nameof(IsSearchTabVisual));
 
 		if (HasCustomTitle) {

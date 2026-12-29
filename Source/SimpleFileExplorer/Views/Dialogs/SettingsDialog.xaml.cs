@@ -225,6 +225,7 @@ internal static class SettingsCategoryKeys {
 	public const string ThemeAndFont = "ThemeAndFont";
 	public const string UiSpacing = "UiSpacing";
 	public const string ColorFilters = "ColorFilters";
+	public const string IconRules = "IconRules";
 	public const string CustomHideRules = "CustomHideRules";
 	public const string About = "About";
 }
@@ -385,6 +386,225 @@ internal sealed class CustomHideRuleItemViewModel : BindableBase {
 			TargetKind = TargetKind,
 			UseRegex = UseRegex,
 			CaseSensitive = CaseSensitive,
+		};
+		m.NormalizeInPlace();
+		return m;
+	}
+}
+
+internal sealed class CustomIconRuleItemViewModel : BindableBase {
+	private readonly Action<CustomIconRuleItemViewModel> onPickIconRequested;
+	private readonly Action<CustomIconRuleItemViewModel, int> onMoveRequested;
+	private readonly Action<CustomIconRuleItemViewModel> onDeleteRequested;
+
+	public bool IsEnabled {
+		get => GetProperty(() => IsEnabled);
+		set => SetProperty(() => IsEnabled, value);
+	}
+
+	public string Name {
+		get => GetProperty(() => Name) ?? string.Empty;
+		set => SetProperty(() => Name, value);
+	}
+
+	public string Expression {
+		get => GetProperty(() => Expression) ?? string.Empty;
+		set {
+			if (SetProperty(() => Expression, value)) {
+				RefreshRegexValidation();
+			}
+		}
+	}
+
+	public SearchTargetKind TargetKind {
+		get => GetProperty(() => TargetKind);
+		set => SetProperty(() => TargetKind, value);
+	}
+
+	public bool UseRegex {
+		get => GetProperty(() => UseRegex);
+		set {
+			if (SetProperty(() => UseRegex, value)) {
+				RefreshRegexValidation();
+			}
+		}
+	}
+
+	public bool CaseSensitive {
+		get => GetProperty(() => CaseSensitive);
+		set => SetProperty(() => CaseSensitive, value);
+	}
+
+	public CustomIconSourceKind SourceKind {
+		get => GetProperty(() => SourceKind);
+		set {
+			if (SetProperty(() => SourceKind, value)) {
+				RefreshIconPreview();
+			}
+		}
+	}
+
+	public IconNameEnum BuiltInIcon {
+		get => GetProperty(() => BuiltInIcon);
+		set {
+			if (SetProperty(() => BuiltInIcon, value)) {
+				RefreshIconPreview();
+			}
+		}
+	}
+
+	public string IconColorHex {
+		get => GetProperty(() => IconColorHex) ?? string.Empty;
+		set {
+			if (SetProperty(() => IconColorHex, (value ?? string.Empty).Trim())) {
+				RefreshIconPreview();
+			}
+		}
+	}
+
+	public string ExternalIconPath {
+		get => GetProperty(() => ExternalIconPath) ?? string.Empty;
+		set {
+			if (SetProperty(() => ExternalIconPath, (value ?? string.Empty).Trim())) {
+				RefreshIconPreview();
+			}
+		}
+	}
+
+	public int ExternalIconIndex {
+		get => GetProperty(() => ExternalIconIndex);
+		set {
+			if (SetProperty(() => ExternalIconIndex, Math.Max(0, value))) {
+				RefreshIconPreview();
+			}
+		}
+	}
+
+	public bool HasRegexError {
+		get => GetProperty(() => HasRegexError);
+		private set => SetProperty(() => HasRegexError, value);
+	}
+
+	public string RegexErrorMessage {
+		get => GetProperty(() => RegexErrorMessage) ?? string.Empty;
+		private set => SetProperty(() => RegexErrorMessage, value);
+	}
+
+	public ImageSource? PreviewExternalImage {
+		get => GetProperty(() => PreviewExternalImage);
+		private set => SetProperty(() => PreviewExternalImage, value);
+	}
+
+	public Visibility PreviewExternalVisibility =>
+		(SourceKind == CustomIconSourceKind.ExternalFile && PreviewExternalImage is not null)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility PreviewBuiltInVisibility =>
+		(SourceKind != CustomIconSourceKind.ExternalFile || PreviewExternalImage is null)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Brush PreviewBuiltInBrush {
+		get {
+			if (ColorHexHelper.TryParseHexColor(IconColorHex, out Color parsed)) {
+				return FileNameColorFilterService.Instance.GetFrozenBrush(parsed);
+			}
+			return Application.Current?.TryFindResource("Brush.Folder") as Brush ?? Brushes.Goldenrod;
+		}
+	}
+
+	public string IconSummaryTooltip {
+		get {
+			if (SourceKind == CustomIconSourceKind.ExternalFile && !string.IsNullOrWhiteSpace(ExternalIconPath)) {
+				return $"{Path.GetFileName(ExternalIconPath)} #{ExternalIconIndex} · 点击更换图标";
+			}
+			return string.IsNullOrWhiteSpace(IconColorHex)
+				? $"{BuiltInIcon} · 点击更换图标"
+				: $"{BuiltInIcon} ({IconColorHex}) · 点击更换图标";
+		}
+	}
+
+	public IDelegateCommand PickIconCommand => field ??= new DelegateCommand(() => onPickIconRequested(this));
+
+	public IDelegateCommand MoveUpCommand => field ??= new DelegateCommand(() => onMoveRequested(this, -1));
+
+	public IDelegateCommand MoveDownCommand => field ??= new DelegateCommand(() => onMoveRequested(this, 1));
+
+	public IDelegateCommand DeleteSelfCommand => field ??= new DelegateCommand(() => onDeleteRequested(this));
+
+	public CustomIconRuleItemViewModel(
+		CustomIconRuleModel model,
+		Action<CustomIconRuleItemViewModel> onPickIconRequested,
+		Action<CustomIconRuleItemViewModel, int> onMoveRequested,
+		Action<CustomIconRuleItemViewModel> onDeleteRequested
+	) {
+		this.onPickIconRequested = onPickIconRequested;
+		this.onMoveRequested = onMoveRequested;
+		this.onDeleteRequested = onDeleteRequested;
+
+		CustomIconRuleModel normalized = model.Clone();
+		normalized.NormalizeInPlace();
+		IsEnabled = normalized.IsEnabled;
+		Name = normalized.Name;
+		Expression = normalized.Expression;
+		TargetKind = normalized.TargetKind;
+		UseRegex = normalized.UseRegex;
+		CaseSensitive = normalized.CaseSensitive;
+		SourceKind = normalized.SourceKind;
+		BuiltInIcon = normalized.BuiltInIcon;
+		IconColorHex = normalized.IconColorHex;
+		ExternalIconPath = normalized.ExternalIconPath;
+		ExternalIconIndex = normalized.ExternalIconIndex;
+		RefreshRegexValidation();
+		RefreshIconPreview();
+	}
+
+	public void ApplyPickedIcon(IconPickerDialogParameter picked) {
+		SourceKind = picked.ResultSourceKind;
+		BuiltInIcon = picked.ResultBuiltInIcon;
+		IconColorHex = picked.ResultColorHex;
+		ExternalIconPath = picked.ResultExternalPath;
+		ExternalIconIndex = picked.ResultExternalIndex;
+		RefreshIconPreview();
+	}
+
+	private void RefreshRegexValidation() {
+		if (!UseRegex || string.IsNullOrWhiteSpace(Expression)) {
+			HasRegexError = false;
+			RegexErrorMessage = string.Empty;
+			return;
+		}
+		FileQueryMatcher test = new(Expression, useRegex: true, caseSensitive: CaseSensitive);
+		HasRegexError = test.IsInvalidRegex;
+		RegexErrorMessage = test.RegexError ?? string.Empty;
+	}
+
+	public void RefreshIconPreview() {
+		if (SourceKind == CustomIconSourceKind.ExternalFile && !string.IsNullOrWhiteSpace(ExternalIconPath)) {
+			PreviewExternalImage = FileIconService.LoadExternalIconPreview(ExternalIconPath, ExternalIconIndex);
+		} else {
+			PreviewExternalImage = null;
+		}
+		RaisePropertyChanged(nameof(PreviewExternalVisibility));
+		RaisePropertyChanged(nameof(PreviewBuiltInVisibility));
+		RaisePropertyChanged(nameof(PreviewBuiltInBrush));
+		RaisePropertyChanged(nameof(IconSummaryTooltip));
+	}
+
+	public CustomIconRuleModel ToModel() {
+		CustomIconRuleModel m = new() {
+			IsEnabled = IsEnabled,
+			Name = Name,
+			Expression = Expression,
+			TargetKind = TargetKind,
+			UseRegex = UseRegex,
+			CaseSensitive = CaseSensitive,
+			SourceKind = SourceKind,
+			BuiltInIcon = BuiltInIcon,
+			IconColorHex = IconColorHex,
+			ExternalIconPath = ExternalIconPath,
+			ExternalIconIndex = ExternalIconIndex,
 		};
 		m.NormalizeInPlace();
 		return m;
@@ -1047,7 +1267,10 @@ internal sealed record SettingsDialogResult(
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
 	bool AutoSyncTreeOnNavigation = true,
-	bool OpenFoldersInNewTabFromSearchTab = true
+	bool OpenFoldersInNewTabFromSearchTab = true,
+	FileIconStyleMode IconStyleMode = FileIconStyleMode.SystemNative,
+	bool EnableCustomIconRules = false,
+	IReadOnlyList<CustomIconRuleModel>? CustomIconRules = null
 );
 
 internal sealed record SettingsDialogParameter(
@@ -1114,7 +1337,10 @@ internal sealed record SettingsDialogParameter(
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
 	bool AutoSyncTreeOnNavigation = true,
-	bool OpenFoldersInNewTabFromSearchTab = true
+	bool OpenFoldersInNewTabFromSearchTab = true,
+	FileIconStyleMode IconStyleMode = FileIconStyleMode.SystemNative,
+	bool EnableCustomIconRules = false,
+	IReadOnlyList<CustomIconRuleModel>? CustomIconRules = null
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -1124,6 +1350,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<AppTheme>(AppTheme.Dark, "深色主题"),
 		new SettingChoiceItem<AppTheme>(AppTheme.Light, "浅色主题"),
 		new SettingChoiceItem<AppTheme>(AppTheme.System, "跟随 Windows 系统"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<FileIconStyleMode>> BuiltInIconStyleModeOptions = [
+		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.SystemNative, "系统原生优先（默认）"),
+		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.Hybrid, "智能混合"),
+		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.MinimalVector, "RW 极简线性"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeOptions = [
@@ -1557,6 +1789,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public IDialogServiceEx FolderViewRuleDialog => GetService<IDialogServiceEx>(nameof(FolderViewRuleDialog));
 
+	public IDialogServiceEx IconPickerDialog => GetService<IDialogServiceEx>(nameof(IconPickerDialog));
+
 	private bool ConfirmHighCostActionIfInteractive(string warningText) {
 		if (hostWindow is null || !hostWindow.IsVisible) {
 			return true;
@@ -1643,6 +1877,93 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public ObservableCollection<SystemTreeEntryItemViewModel> SystemTreeEntries { get; } = [];
 
 	public ObservableCollection<CustomHideRuleItemViewModel> CustomHideRules { get; } = [];
+
+	public ObservableCollection<CustomIconRuleItemViewModel> CustomIconRules { get; } = [];
+
+	public IReadOnlyList<SettingChoiceItem<FileIconStyleMode>> IconStyleModeOptions => BuiltInIconStyleModeOptions;
+
+	public FileIconStyleMode SelectedIconStyleMode {
+		get => GetProperty(() => SelectedIconStyleMode);
+		set => SetProperty(() => SelectedIconStyleMode, value);
+	}
+
+	public bool EnableCustomIconRules {
+		get => GetProperty(() => EnableCustomIconRules);
+		set => SetProperty(() => EnableCustomIconRules, value);
+	}
+
+	public Visibility EmptyCustomIconRulesVisibility =>
+		CustomIconRules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public IDelegateCommand AddCustomIconRuleCommand => field ??= new DelegateCommand(() => {
+		CustomIconRuleModel fresh = new() {
+			IsEnabled = true,
+			Name = "新建图标规则",
+			Expression = "*.log",
+			TargetKind = SearchTargetKind.FilesOnly,
+			SourceKind = CustomIconSourceKind.BuiltInVector,
+			BuiltInIcon = IconNameEnum.DocumentText_Regular,
+			IconColorHex = "#38BDF8",
+		};
+		CustomIconRules.Add(CreateCustomIconRuleVm(fresh));
+	});
+
+	public IDelegateCommand RestoreDefaultCustomIconRulesCommand => field ??= new DelegateCommand(() => {
+		if (!ConfirmHighCostActionIfInteractive("确定要将自定义图标规则恢复为默认内置规则列表吗？当前的自定义修改将被覆盖。")) {
+			return;
+		}
+		LoadCustomIconRuleModels(CustomIconRuleModel.CreateDefaultRules());
+	});
+
+	private CustomIconRuleItemViewModel CreateCustomIconRuleVm(CustomIconRuleModel model) {
+		return new CustomIconRuleItemViewModel(
+			model,
+			PickIconForCustomRule,
+			MoveCustomIconRule,
+			RemoveCustomIconRuleItem
+		);
+	}
+
+	private void PickIconForCustomRule(CustomIconRuleItemViewModel item) {
+		IconPickerDialogParameter param = new(
+			InitialSourceKind: item.SourceKind,
+			InitialBuiltInIcon: item.BuiltInIcon,
+			InitialColorHex: item.IconColorHex,
+			InitialExternalPath: item.ExternalIconPath,
+			InitialExternalIndex: item.ExternalIconIndex
+		);
+		if (IconPickerDialog.ShowOKCancel(this, param)) {
+			item.ApplyPickedIcon(param);
+		}
+	}
+
+	private void MoveCustomIconRule(CustomIconRuleItemViewModel item, int delta) {
+		int idx = CustomIconRules.IndexOf(item);
+		if (idx < 0) {
+			return;
+		}
+		int target = idx + delta;
+		if (target < 0 || target >= CustomIconRules.Count) {
+			return;
+		}
+		CustomIconRules.Move(idx, target);
+	}
+
+	private void RemoveCustomIconRuleItem(CustomIconRuleItemViewModel item) {
+		_ = CustomIconRules.Remove(item);
+	}
+
+	private void LoadCustomIconRuleModels(IReadOnlyList<CustomIconRuleModel>? source) {
+		CustomIconRules.Clear();
+		if (source is null) {
+			return;
+		}
+		foreach (CustomIconRuleModel m in source) {
+			if (m is not null) {
+				CustomIconRules.Add(CreateCustomIconRuleVm(m));
+			}
+		}
+	}
 
 	public IReadOnlyList<SettingChoiceItem<SearchTargetKind>> HideTargetKindOptions => BuiltInHideTargetKindOptions;
 
@@ -1806,6 +2127,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageUiSpacingVisibility => SelectedCategoryKey == SettingsCategoryKeys.UiSpacing ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageIconRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.IconRules ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageCustomHideRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.CustomHideRules ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageAboutVisibility => SelectedCategoryKey == SettingsCategoryKeys.About ? Visibility.Visible : Visibility.Collapsed;
 
@@ -3361,6 +3683,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Icon = IconNameEnum.PaintBrush_Regular,
 				SearchKeywords = "颜色过滤器 文件名着色 空文件夹 叶目录 扩展名 圆角矩形 背景色 color filter rule",
 			}),
+			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.IconRules,
+				GroupKey = "Appearance",
+				Title = "图标与规则",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.Shapes_Regular,
+				SearchKeywords = "图标 系统图标 desktop.ini 文件夹图标 外部图标 ico png exe dll shell32 imageres 自定义图标 图标规则 极简 矢量 icon system native custom rule picker",
+			}),
 
 			// 3. 文件与检索 (3 项)
 			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
@@ -3439,6 +3769,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		IncludeSystemShellNewItems = true;
 		ShowTopmostButtonInTitleBar = true;
 		EnableCustomHideRules = false;
+		SelectedIconStyleMode = FileIconStyleMode.SystemNative;
+		EnableCustomIconRules = false;
 		TreeActivePathLineColorHex = "#D946EF";
 		EnableFolderViewRules = true;
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
@@ -3471,10 +3803,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ColorRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyRulesVisibility));
 		FolderViewRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyFolderViewRulesVisibility));
 		CustomHideRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyCustomHideRulesVisibility));
+		CustomIconRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyCustomIconRulesVisibility));
 		RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
 		SelectedCategoryKey = SettingsCategoryKeys.ColorFilters;
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
 		LoadCustomHideRuleModels(CustomHideRuleModel.CreateDefaultRules());
+		LoadCustomIconRuleModels(CustomIconRuleModel.CreateDefaultRules());
 		RefreshFolderContextMenuRegistrationState();
 		RefreshAboutEnvironmentSnapshot();
 
@@ -3553,6 +3887,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowTopmostButtonInTitleBar = Parameter.ShowTopmostButtonInTitleBar;
 		EnableCustomHideRules = Parameter.EnableCustomHideRules;
 		LoadCustomHideRuleModels(Parameter.CustomHideRules ?? AppSettingsService.Instance.Model.CustomHideRules);
+		SelectedIconStyleMode = Enum.IsDefined(Parameter.IconStyleMode)
+			? Parameter.IconStyleMode
+			: FileIconStyleMode.SystemNative;
+		EnableCustomIconRules = Parameter.EnableCustomIconRules;
+		LoadCustomIconRuleModels(Parameter.CustomIconRules ?? AppSettingsService.Instance.Model.CustomIconRules);
 		RenameTabCyclesAdjacentItem = Parameter.RenameTabCyclesAdjacentItem;
 		SelectedCompareMode = Parameter.CompareMode;
 		SelectedExternalCompareTool = Parameter.ExternalCompareToolPreset;
@@ -3917,6 +4256,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
 		RaisePropertyChanged(nameof(PageUiSpacingVisibility));
 		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
+		RaisePropertyChanged(nameof(PageIconRulesVisibility));
 		RaisePropertyChanged(nameof(PageCustomHideRulesVisibility));
 		RaisePropertyChanged(nameof(PageAboutVisibility));
 	}
@@ -3937,6 +4277,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			CustomHideRuleModel built = hrItem.ToModel();
 			if (built.Expression.Length > 0) {
 				exportedHideRules.Add(built);
+			}
+		}
+
+		List<CustomIconRuleModel> exportedIconRules = new(CustomIconRules.Count);
+		foreach (CustomIconRuleItemViewModel irItem in CustomIconRules) {
+			CustomIconRuleModel built = irItem.ToModel();
+			if (built.Expression.Length > 0) {
+				exportedIconRules.Add(built);
 			}
 		}
 
@@ -4018,7 +4366,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			EnableCustomHideRules: EnableCustomHideRules,
 			CustomHideRules: exportedHideRules,
 			AutoSyncTreeOnNavigation: AutoSyncTreeOnNavigation,
-			OpenFoldersInNewTabFromSearchTab: OpenFoldersInNewTabFromSearchTab
+			OpenFoldersInNewTabFromSearchTab: OpenFoldersInNewTabFromSearchTab,
+			IconStyleMode: SelectedIconStyleMode,
+			EnableCustomIconRules: EnableCustomIconRules,
+			CustomIconRules: exportedIconRules
 		);
 	}
 
@@ -4075,6 +4426,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ColorRules.CollectionChanged += OnTrackedCollectionChanged;
 		FolderViewRules.CollectionChanged += OnTrackedCollectionChanged;
 		CustomHideRules.CollectionChanged += OnTrackedCollectionChanged;
+		CustomIconRules.CollectionChanged += OnTrackedCollectionChanged;
 		SystemTreeEntries.CollectionChanged += OnTrackedCollectionChanged;
 		SyncTrackedDirtyChildItems();
 	}
@@ -4093,6 +4445,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			_ = desired.Add(item);
 		}
 		foreach (CustomHideRuleItemViewModel item in CustomHideRules) {
+			_ = desired.Add(item);
+		}
+		foreach (CustomIconRuleItemViewModel item in CustomIconRules) {
 			_ = desired.Add(item);
 		}
 		foreach (SystemTreeEntryItemViewModel item in SystemTreeEntries) {
@@ -4144,7 +4499,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(ColorFilterRuleItemViewModel.PreviewBackBrush)
 			or nameof(ColorFilterRuleItemViewModel.PreviewFontWeight)
 			or nameof(ColorFilterRuleItemViewModel.PreviewCornerRadius)
-			or nameof(ColorFilterRuleItemViewModel.PreviewPillPadding)) {
+			or nameof(ColorFilterRuleItemViewModel.PreviewPillPadding)
+			or nameof(CustomIconRuleItemViewModel.PreviewExternalImage)
+			or nameof(CustomIconRuleItemViewModel.PreviewExternalVisibility)
+			or nameof(CustomIconRuleItemViewModel.PreviewBuiltInVisibility)
+			or nameof(CustomIconRuleItemViewModel.PreviewBuiltInBrush)
+			or nameof(CustomIconRuleItemViewModel.IconSummaryTooltip)
+			or nameof(CustomIconRuleItemViewModel.HasRegexError)
+			or nameof(CustomIconRuleItemViewModel.RegexErrorMessage)) {
 			return;
 		}
 		RefreshPendingChangesState();
@@ -4210,7 +4572,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(RememberedFolderSelectionCount)
 			or nameof(ThumbnailCacheStatsText)
 			or nameof(FolderContextMenuStatusText)
-			or nameof(IsFolderContextMenuRegistered);
+			or nameof(IsFolderContextMenuRegistered)
+			or nameof(EmptyCustomIconRulesVisibility);
 	}
 
 	private string ComputeSettingsFingerprint() {
@@ -4222,7 +4585,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			: "INVALID:" + (BinaryHexPreviewBytesText ?? string.Empty).Trim();
 		return JsonSerializer.Serialize(normalized)
 			+ "|hex:" + hexState
-			+ "|hideRows:" + CustomHideRules.Count.ToString(CultureInfo.InvariantCulture);
+			+ "|hideRows:" + CustomHideRules.Count.ToString(CultureInfo.InvariantCulture)
+			+ "|iconRows:" + CustomIconRules.Count.ToString(CultureInfo.InvariantCulture);
 	}
 
 	public void CaptureSettingsBaseline() {

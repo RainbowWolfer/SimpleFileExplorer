@@ -906,6 +906,10 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			dc.DrawImage(vis.NativeIcon, iconRect);
 			return;
 		}
+		if (vis.CustomFallbackBrush is not null) {
+			IconLibrary.Draw(dc, vis.FallbackIcon, vis.CustomFallbackBrush, iconRect);
+			return;
+		}
 
 		bool isSystemDrive = string.Equals(entry.FullPath, SystemOsDriveRoot, StringComparison.OrdinalIgnoreCase);
 		IconNameEnum fallback = entry.DriveKind switch {

@@ -290,9 +290,8 @@ public sealed class FileSystemCoreTests {
 	public async Task FileIconService_ResolvesSemanticIconsInstantlyAndExtractsFrozenExeIconAsync() {
 		DateTime now = DateTime.Now;
 		FileEntry csFile = new("Program.cs", @"D:\Program.cs", ".cs", FileEntryKind.File, FileAttributes.Normal, 42, now, now);
-		FileIconVisual csVisual = FileIconService.Instance.ResolveVisual(in csFile);
+		FileIconVisual csVisual = FileIconService.Instance.ResolveVisual(in csFile, autoQueueNativeIcon: false);
 		Assert.Equal(IconNameEnum.Code_Regular, csVisual.FallbackIcon);
-		Assert.False(csVisual.NeedsAsyncNativeIcon);
 		Assert.Equal("C# 源代码", FileIconService.Instance.GetTypeDescription(in csFile));
 
 		FileEntry junctionDir = new("LinkDir", @"D:\LinkDir", string.Empty, FileEntryKind.Directory, FileAttributes.Directory | FileAttributes.ReparsePoint, -1, now, now);

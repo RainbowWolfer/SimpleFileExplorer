@@ -936,7 +936,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				if (overlayVis.NativeIcon is not null) {
 					dc.DrawImage(overlayVis.NativeIcon, overlayGlyph);
 				} else {
-					IconLibrary.Draw(dc, overlayVis.FallbackIcon, brushes.GetIconTintBrush(overlayVis.TintKind), overlayGlyph);
+					IconLibrary.Draw(dc, overlayVis.FallbackIcon, overlayVis.CustomFallbackBrush ?? brushes.GetIconTintBrush(overlayVis.TintKind), overlayGlyph);
 				}
 			}
 		} else {
@@ -951,7 +951,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			if (iconVis.NativeIcon is not null) {
 				dc.DrawImage(iconVis.NativeIcon, iconRect);
 			} else {
-				IconLibrary.Draw(dc, iconVis.FallbackIcon, brushes.GetIconTintBrush(iconVis.TintKind), iconRect);
+				IconLibrary.Draw(dc, iconVis.FallbackIcon, iconVis.CustomFallbackBrush ?? brushes.GetIconTintBrush(iconVis.TintKind), iconRect);
 			}
 
 			// “此电脑”磁盘卡片底部附加极简容量进度条

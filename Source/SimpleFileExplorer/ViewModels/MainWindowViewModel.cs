@@ -2424,6 +2424,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileExtendedMetadataService.Instance.MetadataUpdated += OnExtendedMetadataUpdated;
 		NtfsIndexClientService.Instance.IndexOrStatusChanged += OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrDisplaySettingsChanged;
+		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
 		ThumbnailCacheService.Instance.PreGenerationProgressChanged += OnThumbnailPreGenerationProgressChanged;
 		KeyboardShortcutService.Instance.ShortcutsChanged += OnShortcutsChanged;
 		RecycleBinService.Instance.Changed += OnRecycleBinServiceChanged;
@@ -2559,6 +2560,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileExtendedMetadataService.Instance.MetadataUpdated -= OnExtendedMetadataUpdated;
 		NtfsIndexClientService.Instance.IndexOrStatusChanged -= OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
+		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		ThumbnailCacheService.Instance.PreGenerationProgressChanged -= OnThumbnailPreGenerationProgressChanged;
 		KeyboardShortcutService.Instance.ShortcutsChanged -= OnShortcutsChanged;
 		RecycleBinService.Instance.Changed -= OnRecycleBinServiceChanged;
@@ -4969,6 +4971,29 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		PreviewPane.UpdateTargetEntry(selected.Count > 0 ? selected[0] : null);
 	}
 
+	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
+		if (isDisposed) {
+			return;
+		}
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(RefreshAllTabIcons);
+			return;
+		}
+		RefreshAllTabIcons();
+	}
+
+	private void RefreshAllTabIcons() {
+		if (isDisposed) {
+			return;
+		}
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (!tab.IsSearchTabVisual) {
+				tab.RefreshTabIconOnly();
+			}
+		}
+	}
+
 	private void OnFolderSizeOrDisplaySettingsChanged() {
 		if (isDisposed) {
 			return;
@@ -4977,11 +5002,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (uiDisp is not null && !uiDisp.CheckAccess()) {
 			_ = uiDisp.BeginInvoke(() => {
 				RaiseUiSpacingPropertiesChanged();
+				RefreshAllTabIcons();
 				UpdateSelectionSummary();
 			});
 			return;
 		}
 		RaiseUiSpacingPropertiesChanged();
+		RefreshAllTabIcons();
 		UpdateSelectionSummary();
 	}
 
@@ -8318,24 +8345,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 		}
 
+		bool effectiveCancelled = summary.WasCancelled || searchToken.IsCancellationRequested;
 		string finalRootLabel = Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir };
-		tab.EmptyMessage = summary.WasCancelled
+		tab.EmptyMessage = effectiveCancelled
 			? $"搜索已停止，未找到匹配 {subjectLabel} 的项目"
 			: $"在「{finalRootLabel}」及其子目录中未找到匹配 {subjectLabel} 的项目";
 
 		string durText = FileFormatHelper.FormatDurationMs(summary.ElapsedMilliseconds);
-		tab.FilterOrSearchStatusBadge = summary.WasCancelled
+		tab.FilterOrSearchStatusBadge = effectiveCancelled
 			? $"搜索已停止: {finalEntries.Length:N0} 项 · {summary.ScannedDirectoryCount:N0} 目录{condSuffix} · {durText}"
 			: summary.ReachedResultCap
 				? $"搜索结果: 前 {finalEntries.Length:N0} 项 · 已达上限{condSuffix} · {durText}"
 				: $"搜索结果: {finalEntries.Length:N0} 项 · {summary.ScannedDirectoryCount:N0} 目录{condSuffix} · {durText}";
-		tab.StatusSummaryText = summary.WasCancelled
+		tab.StatusSummaryText = effectiveCancelled
 			? $"已停止 ({finalEntries.Length:N0} 个匹配项目)"
 			: $"{finalEntries.Length:N0} 个匹配项目";
 
 		AppLogger.Info(
 			AppLogCategory.FileSystem,
-			$"递归搜索结束 (Win32 流式, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {finalEntries.Length:N0} 项, 目录={summary.ScannedDirectoryCount:N0}, 已取消={summary.WasCancelled}, 耗时 {summary.ElapsedMilliseconds:F1} ms"
+			$"递归搜索结束 (Win32 流式, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {finalEntries.Length:N0} 项, 目录={summary.ScannedDirectoryCount:N0}, 已取消={effectiveCancelled}, 耗时 {summary.ElapsedMilliseconds:F1} ms"
 		);
 
 		if (ReferenceEquals(tab, activeTab)) {
@@ -8870,6 +8898,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			model.CustomHideRulesInitialized = true;
 			customHideChanged = true;
 		}
+		model.IconStyleMode = Enum.IsDefined(updated.IconStyleMode)
+			? updated.IconStyleMode
+			: FileIconStyleMode.SystemNative;
+		model.EnableCustomIconRules = updated.EnableCustomIconRules;
+		if (updated.CustomIconRules is not null) {
+			model.CustomIconRules = new List<CustomIconRuleModel>(updated.CustomIconRules.Count);
+			foreach (CustomIconRuleModel ir in updated.CustomIconRules) {
+				model.CustomIconRules.Add(ir.Clone());
+			}
+			model.CustomIconRulesInitialized = true;
+		}
 		compiledCustomHideFilter = CompiledCustomHideFilter.Compile(model.CustomHideRules);
 		SetProperty(() => IsCustomHideRulesEnabled, model.EnableCustomHideRules);
 		if (customHideChanged) {
@@ -9313,6 +9352,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			clonedHideRules.Add(hr.Clone());
 		}
 
+		List<CustomIconRuleModel> clonedIconRules = new(cur.CustomIconRules.Count);
+		foreach (CustomIconRuleModel ir in cur.CustomIconRules) {
+			clonedIconRules.Add(ir.Clone());
+		}
+
 		(List<ColumnStateSnapshot> liveDirCols, List<ColumnStateSnapshot> _) = ColumnLayout.ExportSnapshots();
 
 		SettingsDialogParameter param = new(
@@ -9379,7 +9423,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: cur.ShowTopmostButtonInTitleBar,
 			EnableCustomHideRules: cur.EnableCustomHideRules,
-			CustomHideRules: clonedHideRules
+			CustomHideRules: clonedHideRules,
+			IconStyleMode: cur.IconStyleMode,
+			EnableCustomIconRules: cur.EnableCustomIconRules,
+			CustomIconRules: clonedIconRules
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

@@ -1042,7 +1042,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				if (visual.NativeIcon is not null) {
 					dc.DrawImage(visual.NativeIcon, iconRect);
 				} else {
-					Brush iconBrush = brushes.GetIconTintBrush(visual.TintKind);
+					Brush iconBrush = visual.CustomFallbackBrush ?? brushes.GetIconTintBrush(visual.TintKind);
 					IconLibrary.Draw(dc, visual.FallbackIcon, iconBrush, iconRect);
 				}
 

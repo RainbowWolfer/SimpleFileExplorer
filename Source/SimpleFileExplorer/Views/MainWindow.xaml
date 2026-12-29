@@ -1291,11 +1291,24 @@
 													</Button>
 												</Grid>
 
-												<icons:IconView
-													x:Name="TabCardIcon"
-													FontSize="16"
-													Foreground="{DynamicResource Brush.Folder}"
-													Icon="{Binding TabIcon}"/>
+												<Grid
+													Width="16"
+													Height="16"
+													VerticalAlignment="Center">
+													<Image
+														x:Name="TabCardNativeIcon"
+														Width="16"
+														Height="16"
+														RenderOptions.BitmapScalingMode="HighQuality"
+														SnapsToDevicePixels="True"
+														Source="{Binding TabNativeIcon}"
+														Visibility="Collapsed"/>
+													<icons:IconView
+														x:Name="TabCardIcon"
+														FontSize="16"
+														Foreground="{DynamicResource Brush.Folder}"
+														Icon="{Binding TabIcon}"/>
+												</Grid>
 
 												<TextBlock
 													x:Name="TabTitleText"
@@ -1308,6 +1321,13 @@
 											</DockPanel>
 										</Border>
 										<DataTemplate.Triggers>
+											<DataTrigger Binding="{Binding HasTabCustomIconBrush}" Value="True">
+												<Setter TargetName="TabCardIcon" Property="Foreground" Value="{Binding TabCustomIconBrush}"/>
+											</DataTrigger>
+											<DataTrigger Binding="{Binding HasTabNativeIcon}" Value="True">
+												<Setter TargetName="TabCardNativeIcon" Property="Visibility" Value="Visible"/>
+												<Setter TargetName="TabCardIcon" Property="Visibility" Value="Collapsed"/>
+											</DataTrigger>
 											<DataTrigger Binding="{Binding IsSearchTabVisual}" Value="True">
 												<Setter TargetName="TabCardIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
 											</DataTrigger>

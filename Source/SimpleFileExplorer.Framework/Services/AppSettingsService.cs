@@ -61,6 +61,20 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 			}
 		}
 
+		if (!Enum.IsDefined(m.IconStyleMode)) {
+			m.IconStyleMode = FileIconStyleMode.SystemNative;
+		}
+		m.CustomIconRules ??= [];
+		if (!m.CustomIconRulesInitialized && m.CustomIconRules.Count == 0) {
+			m.CustomIconRules = CustomIconRuleModel.CreateDefaultRules();
+			m.CustomIconRulesInitialized = true;
+		} else if (m.CustomIconRules.Count > 0) {
+			m.CustomIconRulesInitialized = true;
+			foreach (CustomIconRuleModel iconRule in m.CustomIconRules) {
+				iconRule?.NormalizeInPlace();
+			}
+		}
+
 		if (string.IsNullOrWhiteSpace(m.TreeActivePathLineColorHex)) {
 			m.TreeActivePathLineColorHex = "#D946EF";
 		}
@@ -118,6 +132,7 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 	public void SaveAndNotify() {
 		AppSettingsModel m = Model;
 		AppLogService.Instance.ApplyConfiguration(m.LogVerbosity, m.EnabledLogCategories, m.LogRetentionDays);
+		FileIconService.Instance.ReloadFromSettings();
 		SaveSettings();
 		SettingsChanged?.Invoke();
 	}
@@ -179,6 +194,17 @@ public class AppSettingsModel {
 	public bool CacheFolderSizes { get; set; } = true;
 
 	public bool ShowFolderFileCount { get; set; } = true;
+
+	// ==================== 系统图标策略与自定义图标规则 ====================
+
+	public FileIconStyleMode IconStyleMode { get; set; } = FileIconStyleMode.SystemNative;
+
+	public bool EnableCustomIconRules { get; set; } = false;
+
+	public bool CustomIconRulesInitialized { get; set; } = false;
+
+	/// <summary>注意保持空集合属性初始化器，防止 System.Text.Json 反序列化向非空默认列表重复追加元素。</summary>
+	public List<CustomIconRuleModel> CustomIconRules { get; set; } = [];
 
 	// ==================== 颜色过滤器与目录树路径追踪线配置 ====================
 
@@ -301,6 +327,10 @@ public class AppSettingsModel {
 
 	public static AppSettingsModel CreateWithDefaults() {
 		return new AppSettingsModel {
+			IconStyleMode = FileIconStyleMode.SystemNative,
+			EnableCustomIconRules = false,
+			CustomIconRulesInitialized = true,
+			CustomIconRules = CustomIconRuleModel.CreateDefaultRules(),
 			ColorFilterRulesInitialized = true,
 			ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules(),
 			CustomHideRulesInitialized = true,

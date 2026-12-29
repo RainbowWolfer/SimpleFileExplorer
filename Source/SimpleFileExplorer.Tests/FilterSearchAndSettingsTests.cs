@@ -1,3 +1,4 @@
+using RW.Icons;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
@@ -261,8 +262,8 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：4 个均衡分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem: 4-3-3-4) + 14 个子页 = 18 个节点
-		Assert.Equal(18, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：4 个均衡分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem: 4-4-3-4) + 15 个子页 = 19 个节点
+		Assert.Equal(19, vm.VisibleNavigationNodes.Count);
 
 		// 切换到“大小与排序”（Browsing 组第 3 个子项，可见索引 3；该组末尾第 4 个子项为“缩略图”，可见索引 4）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
@@ -271,9 +272,9 @@ public sealed class FilterSearchAndSettingsTests {
 		SettingsNavNode leafSelected = vm.VisibleNavigationNodes[3];
 		SettingsNavNode leafLastInBrowsing = vm.VisibleNavigationNodes[4];
 		SettingsNavNode appearanceGroup = vm.VisibleNavigationNodes[5];
-		SettingsNavNode filesGroup = vm.VisibleNavigationNodes[9];
-		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[13];
-		SettingsNavNode aboutLeafLastInControl = vm.VisibleNavigationNodes[17];
+		SettingsNavNode filesGroup = vm.VisibleNavigationNodes[10];
+		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[14];
+		SettingsNavNode aboutLeafLastInControl = vm.VisibleNavigationNodes[18];
 
 		Assert.True(browsingGroup.IsGroupHeader);
 		Assert.Equal("Browsing", browsingGroup.GroupKey);
@@ -302,9 +303,9 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.False(leafLastInBrowsing.IsTreeTopLineActive);
 		Assert.True(leafLastInBrowsing.IsLastInGroup);
 
-		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 18 - 4 = 14 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
+		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 19 - 4 = 15 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
 		vm.ToggleGroupExpandCommand.Execute("Browsing");
-		Assert.Equal(14, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(15, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 		Assert.True(vm.VisibleNavigationNodes[0].ContainsSelectedChild);
 
@@ -317,6 +318,10 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
 		Assert.Equal(SettingsCategoryKeys.CustomHideRules, vm.VisibleNavigationNodes[1].Key);
 
+		vm.SearchFilterText = "系统图标";
+		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(SettingsCategoryKeys.IconRules, vm.VisibleNavigationNodes[1].Key);
+
 		vm.SearchFilterText = "置顶按钮";
 		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
 		Assert.Equal(SettingsCategoryKeys.ThemeAndFont, vm.VisibleNavigationNodes[1].Key);
@@ -326,7 +331,7 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.Equal(SettingsCategoryKeys.About, vm.VisibleNavigationNodes[1].Key);
 
 		vm.SearchFilterText = string.Empty;
-		Assert.Equal(14, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(15, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 	}
 
@@ -1167,6 +1172,137 @@ public sealed class FilterSearchAndSettingsTests {
 				}
 			} catch {
 			}
+		}
+	}
+
+	[Fact]
+	public void CustomIconRuleEngine_ShouldMatchWildcardPathRegexAndPriority() {
+		List<CustomIconRuleModel> defaults = CustomIconRuleModel.CreateDefaultRules();
+		Assert.Equal(4, defaults.Count);
+
+		List<CustomIconRuleModel> rules = [
+			new() {
+				IsEnabled = true,
+				Name = "无效正则安全跳过",
+				Expression = "[unclosed",
+				TargetKind = SearchTargetKind.All,
+				UseRegex = true,
+				SourceKind = CustomIconSourceKind.BuiltInVector,
+				BuiltInIcon = IconNameEnum.Warning_Regular,
+			},
+			new() {
+				IsEnabled = true,
+				Name = "精确路径高优先",
+				Expression = @"*\WorkRepos\*",
+				TargetKind = SearchTargetKind.DirectoriesOnly,
+				SourceKind = CustomIconSourceKind.BuiltInVector,
+				BuiltInIcon = IconNameEnum.FolderBriefcase_Regular,
+				IconColorHex = "#38BDF8",
+			},
+			new() {
+				IsEnabled = true,
+				Name = "通用源码目录",
+				Expression = "src;source",
+				TargetKind = SearchTargetKind.DirectoriesOnly,
+				SourceKind = CustomIconSourceKind.BuiltInVector,
+				BuiltInIcon = IconNameEnum.Code_Regular,
+				IconColorHex = "#A78BFA",
+			},
+			new() {
+				IsEnabled = true,
+				Name = "外部图标规则",
+				Expression = "*.custompkg",
+				TargetKind = SearchTargetKind.FilesOnly,
+				SourceKind = CustomIconSourceKind.ExternalFile,
+				ExternalIconPath = @"C:\Windows\System32\shell32.dll",
+				ExternalIconIndex = 3,
+			},
+		];
+
+		CompiledCustomIconRuleEngine engine = CompiledCustomIconRuleEngine.Compile(rules);
+		Assert.True(engine.HasActiveRules);
+
+		// 1) 完整路径规则优先命中（含 \ 触发全路径匹配）
+		Assert.True(engine.TryMatch("src".AsSpan(), @"D:\WorkRepos\src".AsSpan(), isDirectory: true, out CompiledCustomIconMatch pathHit));
+		Assert.Equal(CustomIconSourceKind.BuiltInVector, pathHit.SourceKind);
+		Assert.Equal(IconNameEnum.FolderBriefcase_Regular, pathHit.BuiltInIcon);
+		Assert.NotNull(pathHit.CustomBrush);
+		Assert.True(pathHit.CustomBrush!.IsFrozen);
+
+		// 2) 非 WorkRepos 下的 src 命中普通源码规则
+		Assert.True(engine.TryMatch("src".AsSpan(), @"D:\Other\src".AsSpan(), isDirectory: true, out CompiledCustomIconMatch dirHit));
+		Assert.Equal(IconNameEnum.Code_Regular, dirHit.BuiltInIcon);
+
+		// 3) TargetKind 隔离：同名文件不命中 DirectoriesOnly 规则
+		Assert.False(engine.TryMatch("src".AsSpan(), @"D:\Other\src".AsSpan(), isDirectory: false, out _));
+
+		// 4) 外部图标文件规则
+		Assert.True(engine.TryMatch("demo.custompkg".AsSpan(), @"D:\demo.custompkg".AsSpan(), isDirectory: false, out CompiledCustomIconMatch extHit));
+		Assert.Equal(CustomIconSourceKind.ExternalFile, extHit.SourceKind);
+		Assert.Equal(@"C:\Windows\System32\shell32.dll", extHit.ExternalIconPath);
+		Assert.Equal(3, extHit.ExternalIconIndex);
+	}
+
+	[Fact]
+	public void FileIconService_ShouldRespectPriorityChainAndExtractExternalIcons() {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		FileIconStyleMode prevMode = model.IconStyleMode;
+		bool prevEnabled = model.EnableCustomIconRules;
+		List<CustomIconRuleModel> prevRules = new(model.CustomIconRules);
+		try {
+			// 1) MinimalVector 模式不返回原生图标
+			model.IconStyleMode = FileIconStyleMode.MinimalVector;
+			model.EnableCustomIconRules = false;
+			FileIconService.Instance.ReloadFromSettings();
+
+			FileEntry jsonFile = new(
+				Name: "appsettings.json",
+				FullPath: @"D:\Proj\appsettings.json",
+				Extension: ".json",
+				Kind: FileEntryKind.File,
+				Attributes: FileAttributes.Normal,
+				SizeBytes: 128,
+				ModifiedTime: DateTime.Now,
+				CreatedTime: DateTime.Now
+			);
+			FileIconVisual minimalVis = FileIconService.Instance.ResolveVisual(in jsonFile, autoQueueNativeIcon: false);
+			Assert.Null(minimalVis.NativeIcon);
+			Assert.Null(minimalVis.CustomFallbackBrush);
+
+			// 2) 自定义图标规则优先级高于 SystemNative
+			model.IconStyleMode = FileIconStyleMode.SystemNative;
+			model.EnableCustomIconRules = true;
+			model.CustomIconRules = [
+				new CustomIconRuleModel {
+					IsEnabled = true,
+					Name = "JSON 强制青色内置图标",
+					Expression = "*.json",
+					TargetKind = SearchTargetKind.FilesOnly,
+					SourceKind = CustomIconSourceKind.BuiltInVector,
+					BuiltInIcon = IconNameEnum.BracesVariable_Regular,
+					IconColorHex = "#34D399",
+				},
+			];
+			FileIconService.Instance.ReloadFromSettings();
+
+			FileIconVisual overridden = FileIconService.Instance.ResolveVisual(in jsonFile, autoQueueNativeIcon: false);
+			Assert.Null(overridden.NativeIcon);
+			Assert.Equal(IconNameEnum.BracesVariable_Regular, overridden.FallbackIcon);
+			Assert.NotNull(overridden.CustomFallbackBrush);
+
+			// 3) 外部系统 DLL 图标枚举与非法路径安全兜底
+			string shell32 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "shell32.dll");
+			IReadOnlyList<ExternalIconFramePreview> frames = FileIconService.EnumerateExternalFileIcons(shell32, maxCount: 24);
+			Assert.Equal(24, frames.Count);
+			Assert.All(frames, static f => Assert.NotNull(f.Icon));
+
+			Assert.Null(FileIconService.LoadExternalIconPreview(@"Z:\__non_existent_icon_file__.ico", 0));
+			Assert.Empty(FileIconService.EnumerateExternalFileIcons(@"Z:\__non_existent_icon_file__.dll", 16));
+		} finally {
+			model.IconStyleMode = prevMode;
+			model.EnableCustomIconRules = prevEnabled;
+			model.CustomIconRules = prevRules;
+			FileIconService.Instance.ReloadFromSettings();
 		}
 	}
 }
