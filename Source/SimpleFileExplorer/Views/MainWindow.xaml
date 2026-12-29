@@ -1431,6 +1431,12 @@
 								<icons:IconView FontSize="16" Icon="Apps_Regular"/>
 							</Button>
 							<Button
+								x:Name="LocateInTreeToolbarButton"
+								Command="{Binding LocateInTreeCommand}"
+								ToolTip="{Binding LocateInTreeTooltip}">
+								<icons:IconView FontSize="16" Icon="MyLocation_Regular"/>
+							</Button>
+							<Button
 								x:Name="OpenInSystemExplorerToolbarButton"
 								Command="{Binding OpenCurrentDirectoryInSystemExplorerCommand}"
 								ToolTip="在系统资源管理器中打开并同步选中项">

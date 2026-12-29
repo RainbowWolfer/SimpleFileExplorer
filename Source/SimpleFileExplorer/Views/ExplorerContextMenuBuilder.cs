@@ -99,6 +99,12 @@ internal static class ExplorerContextMenuBuilder {
 		if (hasRealDir && resolvedLocalDir is not null) {
 			_ = menu.Items.Add(BuildTerminalSubmenu(vm, resolvedLocalDir, GetShortcutGesture(ShortcutActionIds.ToolsOpenTerminal)));
 			_ = menu.Items.Add(CreateActionItem(
+				"在目录树中定位",
+				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+				IconNameEnum.MyLocation_Regular,
+				() => _ = vm.LocateSpecificLocationInTreeAsync(tab.CurrentLocation, tab)
+			));
+			_ = menu.Items.Add(CreateActionItem(
 				"在系统资源管理器中打开",
 				GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
 				IconNameEnum.FolderOpen_Regular,
@@ -441,6 +447,12 @@ internal static class ExplorerContextMenuBuilder {
 		if (!isInArchive && allSelectedPaths.Count > 0) {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
+				"在目录树中定位",
+				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+				IconNameEnum.MyLocation_Regular,
+				() => _ = vm.LocateSelectedOrCurrentInTreeAsync()
+			));
+			_ = menu.Items.Add(CreateActionItem(
 				"在系统资源管理器中定位",
 				null,
 				IconNameEnum.FolderOpen_Regular,
@@ -624,6 +636,12 @@ internal static class ExplorerContextMenuBuilder {
 			// ④ 系统定位、属性与 Win32 系统菜单
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
+				"在目录树中定位",
+				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+				IconNameEnum.MyLocation_Regular,
+				() => _ = vm.LocateSelectedOrCurrentInTreeAsync()
+			));
+			_ = menu.Items.Add(CreateActionItem(
 				"在系统资源管理器中打开",
 				null,
 				IconNameEnum.FolderOpen_Regular,
@@ -780,6 +798,12 @@ internal static class ExplorerContextMenuBuilder {
 			if (archiveFileExists) {
 				_ = menu.Items.Add(new Separator());
 				_ = menu.Items.Add(CreateActionItem(
+					"在目录树中定位",
+					GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+					IconNameEnum.MyLocation_Regular,
+					() => _ = vm.LocateSpecificLocationInTreeAsync(location)
+				));
+				_ = menu.Items.Add(CreateActionItem(
 					"在系统资源管理器中定位",
 					null,
 					IconNameEnum.FolderOpen_Regular,
@@ -828,6 +852,12 @@ internal static class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, location.Path, isDirectoryLike: true));
 
 			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"在目录树中定位",
+				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+				IconNameEnum.MyLocation_Regular,
+				() => _ = vm.LocateSpecificLocationInTreeAsync(location)
+			));
 			_ = menu.Items.Add(CreateActionItem(
 				"在系统资源管理器中打开",
 				null,
@@ -1031,6 +1061,7 @@ internal static class ExplorerContextMenuBuilder {
 		}
 
 		// ① 导航与展开
+		bool isQuickAccessSubtreeNode = FolderTreeController.IsInQuickAccessSubtree(node);
 		_ = menu.Items.Add(CreateActionItem(
 			"打开",
 			null,
@@ -1045,7 +1076,7 @@ internal static class ExplorerContextMenuBuilder {
 			"在新标签页中打开",
 			"中键",
 			IconNameEnum.TabDesktopNewPage_Regular,
-			() => _ = vm.OpenNewTab(node.Location, activate: true)
+			() => _ = vm.OpenNewTabFromTreeNode(node.Location, isQuickAccessSubtreeNode)
 		));
 		_ = menu.Items.Add(CreateActionItem(
 			"在新窗口中打开",
@@ -1053,6 +1084,14 @@ internal static class ExplorerContextMenuBuilder {
 			IconNameEnum.WindowNew_Regular,
 			() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(node.Location.AddressText)
 		));
+		if (isQuickAccessSubtreeNode && node.Location.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(node.Location.Path)) {
+			_ = menu.Items.Add(CreateActionItem(
+				"在目录树中定位",
+				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+				IconNameEnum.MyLocation_Regular,
+				() => _ = vm.LocateSpecificLocationInTreeAsync(node.Location)
+			));
+		}
 		if (node.CanExpand) {
 			_ = menu.Items.Add(CreateActionItem(
 				node.IsExpanded ? "折叠子节点" : "展开子节点",

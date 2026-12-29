@@ -1045,7 +1045,8 @@ internal sealed record SettingsDialogResult(
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
 	bool EnableCustomHideRules = false,
-	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null
+	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
+	bool AutoSyncTreeOnNavigation = true
 );
 
 internal sealed record SettingsDialogParameter(
@@ -1110,7 +1111,8 @@ internal sealed record SettingsDialogParameter(
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
 	bool EnableCustomHideRules = false,
-	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null
+	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
+	bool AutoSyncTreeOnNavigation = true
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -2274,6 +2276,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		set => SetProperty(() => IndependentTreePerTab, value);
 	}
 
+	public bool AutoSyncTreeOnNavigation {
+		get => GetProperty(() => AutoSyncTreeOnNavigation);
+		set => SetProperty(() => AutoSyncTreeOnNavigation, value);
+	}
+
 	public bool IncludeSystemShellNewItems {
 		get => GetProperty(() => IncludeSystemShellNewItems);
 		set => SetProperty(() => IncludeSystemShellNewItems, value);
@@ -3421,6 +3428,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFolderTree = true;
 		ShowTreeActivePathLine = true;
 		IndependentTreePerTab = true;
+		AutoSyncTreeOnNavigation = true;
 		IncludeSystemShellNewItems = true;
 		ShowTopmostButtonInTitleBar = true;
 		EnableCustomHideRules = false;
@@ -3560,6 +3568,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFolderTree = Parameter.ApplyColorFilterToFolderTree;
 		ShowTreeActivePathLine = Parameter.ShowTreeActivePathLine;
 		IndependentTreePerTab = Parameter.IndependentTreePerTab;
+		AutoSyncTreeOnNavigation = Parameter.AutoSyncTreeOnNavigation;
 		SelectedPreviewPaneDockPosition = Parameter.PreviewPaneDockPosition;
 		int initialHexBytes = Parameter.BinaryHexPreviewBytes > 0
 			? Math.Clamp(Parameter.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes)
@@ -3999,7 +4008,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			IncludeSystemShellNewItems: IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: ShowTopmostButtonInTitleBar,
 			EnableCustomHideRules: EnableCustomHideRules,
-			CustomHideRules: exportedHideRules
+			CustomHideRules: exportedHideRules,
+			AutoSyncTreeOnNavigation: AutoSyncTreeOnNavigation
 		);
 	}
 

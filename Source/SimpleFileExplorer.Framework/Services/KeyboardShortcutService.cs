@@ -326,6 +326,7 @@ public static class ShortcutActionIds {
 	public const string NavUp = "nav.up";
 	public const string NavFocusAddress = "nav.focus_address";
 	public const string NavRefresh = "nav.refresh";
+	public const string NavLocateInTree = "nav.locate_in_tree";
 	public const string NavGoThisPc = "nav.go_this_pc";
 	public const string NavGoQuickAccess = "nav.go_quick_access";
 	public const string NavGoRecycleBin = "nav.go_recycle_bin";
@@ -480,6 +481,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.NavUp, CategoryNavigation, "返回上级目录", "进入父目录并自动选中刚才退出的子文件夹", ShortcutScope.WorkspaceOnly, "Alt+Up", null),
 		new(ShortcutActionIds.NavFocusAddress, CategoryNavigation, "编辑地址栏", "切换地址栏到明文路径编辑态", ShortcutScope.Global, "Ctrl+L", "Alt+D"),
 		new(ShortcutActionIds.NavRefresh, CategoryNavigation, "刷新目录", "原位刷新当前目录与左侧目录树", ShortcutScope.Global, "F5", "Ctrl+R"),
+		new(ShortcutActionIds.NavLocateInTree, CategoryNavigation, "在目录树中定位", "在左侧目录树真实路径下展开并选中当前列表选中项或当前目录", ShortcutScope.Global, "Alt+L", null),
 		new(ShortcutActionIds.NavGoThisPc, CategoryNavigation, "跳转「此电脑」", "在当前标签页直接打开此电脑", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.NavGoQuickAccess, CategoryNavigation, "跳转「快速访问」", "在当前标签页打开快速访问视图", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.NavGoRecycleBin, CategoryNavigation, "跳转「回收站」", "在当前标签页打开回收站视图", ShortcutScope.WorkspaceOnly, null, null),

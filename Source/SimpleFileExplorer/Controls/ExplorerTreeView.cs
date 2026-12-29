@@ -82,7 +82,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	public event Action<ExplorerLocation>? NavigateRequested;
 
-	public event Action<ExplorerLocation>? OpenInNewTabRequested;
+	public event Action<ExplorerLocation, bool>? OpenInNewTabRequested;
 
 	public event Action<FileDropRequest>? FilesDropped;
 
@@ -251,10 +251,15 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		double rowH = CurrentRowHeight;
 		double rowTop = idx * rowH;
 		double rowBottom = rowTop + rowH;
-		if (rowTop < verticalOffset) {
-			SetVerticalOffset(rowTop);
-		} else if (rowBottom > verticalOffset + viewport.Height && viewport.Height > 0) {
-			SetVerticalOffset(rowBottom - viewport.Height);
+		if (rowTop < verticalOffset || rowBottom > verticalOffset + viewport.Height) {
+			if (viewport.Height > rowH * 2.0) {
+				double centeredTarget = rowTop - Math.Max(0.0, (viewport.Height - rowH) * 0.38);
+				SetVerticalOffset(centeredTarget);
+			} else if (rowTop < verticalOffset) {
+				SetVerticalOffset(rowTop);
+			} else if (viewport.Height > 0) {
+				SetVerticalOffset(rowBottom - viewport.Height);
+			}
 		}
 	}
 
@@ -356,9 +361,6 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				FolderTreeNode childInBranch = node;
 				FolderTreeNode? walk = node.Parent;
 				while (walk is not null && walk.Depth >= 0) {
-					if (walk.Depth == 0 && walk.Kind == FolderTreeNodeKind.QuickAccessRoot) {
-						break;
-					}
 					bool isDirectParent = ReferenceEquals(walk, node.Parent);
 					bool hasMoreSiblingsBelow = walk.Children.Count > 0 && !ReferenceEquals(walk.Children[^1], childInBranch);
 					double guideX = GetChevronCenterX(walk.Depth, indentStep);
@@ -735,18 +737,21 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		int firstPinRow = -1;
-		int lastPinRow = -1;
-		for (int i = 0; i < ctrl.VisibleNodes.Count; i++) {
-			if (ctrl.VisibleNodes[i].Kind == FolderTreeNodeKind.QuickAccessPin) {
-				if (firstPinRow < 0) {
-					firstPinRow = i;
-				}
-				lastPinRow = i;
+		IReadOnlyList<FolderTreeNode> visible = ctrl.VisibleNodes;
+		List<int> pinRowIndices = [];
+		int endAfterQuickAccessRow = -1;
+
+		for (int i = 0; i < visible.Count; i++) {
+			FolderTreeNode candidate = visible[i];
+			if (candidate.Kind == FolderTreeNodeKind.QuickAccessPin) {
+				pinRowIndices.Add(i);
+				endAfterQuickAccessRow = i + 1;
+			} else if (pinRowIndices.Count > 0 && FolderTreeController.IsInQuickAccessSubtree(candidate)) {
+				endAfterQuickAccessRow = i + 1;
 			}
 		}
 
-		if (firstPinRow < 0) {
+		if (pinRowIndices.Count == 0) {
 			quickAccessInsertSlot = -1;
 			quickAccessInsertLineY = -1.0;
 			InvalidateVisual();
@@ -754,14 +759,23 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		double rowH = CurrentRowHeight;
-		int pinCount = (lastPinRow - firstPinRow) + 1;
 		double contentY = localY + verticalOffset;
-		double firstPinTop = firstPinRow * rowH;
-		int slot = (int)Math.Round((contentY - firstPinTop) / rowH);
-		slot = Math.Clamp(slot, 0, pinCount);
+		int bestSlot = 0;
+		double bestBoundaryRow = pinRowIndices[0];
+		double bestDist = Math.Abs(contentY - (bestBoundaryRow * rowH));
 
-		quickAccessInsertSlot = slot;
-		quickAccessInsertLineY = Math.Floor(((firstPinRow + slot) * rowH) - verticalOffset) + 0.5;
+		for (int slot = 1; slot <= pinRowIndices.Count; slot++) {
+			int boundaryRow = slot < pinRowIndices.Count ? pinRowIndices[slot] : endAfterQuickAccessRow;
+			double dist = Math.Abs(contentY - (boundaryRow * rowH));
+			if (dist < bestDist) {
+				bestDist = dist;
+				bestSlot = slot;
+				bestBoundaryRow = boundaryRow;
+			}
+		}
+
+		quickAccessInsertSlot = bestSlot;
+		quickAccessInsertLineY = Math.Floor((bestBoundaryRow * rowH) - verticalOffset) + 0.5;
 		InvalidateVisual();
 	}
 
@@ -794,7 +808,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (idx >= 0 && idx < ctrl.VisibleNodes.Count) {
 			FolderTreeNode node = ctrl.VisibleNodes[idx];
 			if (node.Kind != FolderTreeNodeKind.QuickAccessRoot) {
-				OpenInNewTabRequested?.Invoke(node.Location);
+				OpenInNewTabRequested?.Invoke(node.Location, FolderTreeController.IsInQuickAccessSubtree(node));
 				e.Handled = true;
 			}
 		}

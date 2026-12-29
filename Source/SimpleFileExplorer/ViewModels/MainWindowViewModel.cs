@@ -145,6 +145,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public event Action? WorkspaceSurfaceSynced;
 
+	public event Action? TreeFocusRequested;
+
+	public string LocateInTreeTooltip {
+		get {
+			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.NavLocateInTree);
+			return string.IsNullOrEmpty(keys) ? "在目录树中定位" : $"在目录树中定位 ({keys})";
+		}
+	}
+
+	public IDelegateCommand LocateInTreeCommand => field ??= new DelegateCommand(() => {
+		_ = LocateSelectedOrCurrentInTreeAsync();
+	});
+
 	public ExplorerViewMode CurrentViewMode {
 		get => GetProperty(() => CurrentViewMode);
 		private set {
@@ -2313,6 +2326,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		NtfsIndexClientService.Instance.IndexOrStatusChanged += OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrDisplaySettingsChanged;
 		ThumbnailCacheService.Instance.PreGenerationProgressChanged += OnThumbnailPreGenerationProgressChanged;
+		KeyboardShortcutService.Instance.ShortcutsChanged += OnShortcutsChanged;
 		RecycleBinService.Instance.Changed += OnRecycleBinServiceChanged;
 	}
 
@@ -2330,16 +2344,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				CustomTitle = saved.CustomTitle,
 			};
 			if (saved.ExpandedTreePaths is not null
+				|| saved.ExpandedQuickAccessTreePaths is not null
+				|| !string.IsNullOrWhiteSpace(saved.TreeSelectedPath)
+				|| saved.TreeSelectedInQuickAccess
 				|| saved.TreeQuickAccessExpanded is not null
 				|| saved.TreeThisPcExpanded is not null
 				|| saved.TreeVerticalScrollOffset > 0.0) {
+				ExplorerLocation snapshotSelLoc = !string.IsNullOrWhiteSpace(saved.TreeSelectedPath)
+					? ResolveInputToDirectoryLocation(saved.TreeSelectedPath, out _)
+					: loc;
 				restoredTab.PendingTreeSnapshot = new FolderTreeStateSnapshot(
 					IsQuickAccessExpanded: saved.TreeQuickAccessExpanded ?? true,
 					IsThisPcExpanded: saved.TreeThisPcExpanded ?? true,
 					ExpandedLocalPaths: saved.ExpandedTreePaths ?? [],
-					SelectedLocation: loc,
+					SelectedLocation: snapshotSelLoc,
 					SelectedKind: null,
-					VerticalScrollOffset: Math.Max(0.0, saved.TreeVerticalScrollOffset)
+					VerticalScrollOffset: Math.Max(0.0, saved.TreeVerticalScrollOffset),
+					ExpandedQuickAccessPaths: saved.ExpandedQuickAccessTreePaths ?? [],
+					IsSelectedInQuickAccess: saved.TreeSelectedInQuickAccess
 				);
 			}
 			restoredTabs.Add(restoredTab);
@@ -2410,7 +2432,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		NtfsIndexClientService.Instance.IndexOrStatusChanged -= OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
 		ThumbnailCacheService.Instance.PreGenerationProgressChanged -= OnThumbnailPreGenerationProgressChanged;
+		KeyboardShortcutService.Instance.ShortcutsChanged -= OnShortcutsChanged;
 		RecycleBinService.Instance.Changed -= OnRecycleBinServiceChanged;
+	}
+
+	private void OnShortcutsChanged() {
+		if (isDisposed) {
+			return;
+		}
+		RaisePropertyChanged(nameof(LocateInTreeTooltip));
+		RaisePropertyChanged(nameof(BranchToggleTooltip));
 	}
 
 	private void OnThumbnailPreGenerationProgressChanged(ThumbnailPreGenProgress progress) {
@@ -2524,6 +2555,88 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		SaveTabsAndColumnsToSession();
 		return created;
+	}
+
+	public ExplorerTabViewModel OpenNewTabFromTreeNode(ExplorerLocation location, bool fromQuickAccessBranch) {
+		if (!fromQuickAccessBranch) {
+			return OpenNewTab(location, activate: true);
+		}
+
+		FolderTreeController sourceTree = TreeController;
+		ExplorerTabViewModel created = OpenNewTab(
+			location,
+			activate: false,
+			syncTreeOnLoad: false
+		);
+		if (IsIndependentTreePerTab) {
+			created.TreeController.CloneFullStateFrom(sourceTree);
+			_ = created.TreeController.TrySelectQuickAccessPinOrLoadedDescendant(location);
+			created.HasTreeSyncedOnce = true;
+		}
+		ActivateTab(created);
+		return created;
+	}
+
+	public ExplorerLocation ResolveLocateInTreeTargetLocation() {
+		ExplorerTabViewModel? tab = activeTab;
+		if (tab is null) {
+			return ExplorerLocation.ThisPc;
+		}
+
+		List<FileEntry> selected = tab.SelectionModel.GetSelectedEntries(tab.Entries);
+		if (selected.Count > 0) {
+			FileEntry primary = selected[0];
+			int focusedIdx = tab.SelectionModel.FocusedIndex;
+			if ((uint)focusedIdx < (uint)tab.Entries.Length && tab.SelectionModel.IsSelected(focusedIdx)) {
+				primary = tab.Entries[focusedIdx];
+			}
+
+			if (!string.IsNullOrWhiteSpace(primary.FullPath)) {
+				if (ExplorerLocation.TryParseArchiveVirtualPath(primary.FullPath, out string archFile, out _)) {
+					string? archHostDir = Path.GetDirectoryName(archFile);
+					if (!string.IsNullOrWhiteSpace(archHostDir)) {
+						return ExplorerLocation.FromLocalPath(archHostDir);
+					}
+				} else if (primary.IsDirectoryLike) {
+					return primary.ToLocation();
+				} else {
+					string? parentDir = Path.GetDirectoryName(primary.FullPath);
+					if (!string.IsNullOrWhiteSpace(parentDir)) {
+						return ExplorerLocation.FromLocalPath(parentDir);
+					}
+				}
+			}
+		}
+
+		if (tab.IsShowingSearchResults && !string.IsNullOrWhiteSpace(tab.SearchRootPath)) {
+			return ResolveInputToDirectoryLocation(tab.SearchRootPath, out _);
+		}
+
+		return tab.CurrentLocation;
+	}
+
+	public Task LocateSelectedOrCurrentInTreeAsync() {
+		if (activeTab is null) {
+			return Task.CompletedTask;
+		}
+		ExplorerLocation targetLoc = ResolveLocateInTreeTargetLocation();
+		return LocateSpecificLocationInTreeAsync(targetLoc, activeTab);
+	}
+
+	public async Task LocateSpecificLocationInTreeAsync(ExplorerLocation targetLocation, ExplorerTabViewModel? ownerTab = null) {
+		if (ownerTab is not null && !ReferenceEquals(ownerTab, activeTab) && Tabs.Contains(ownerTab)) {
+			ActivateTab(ownerTab);
+		}
+
+		TreeFocusRequested?.Invoke();
+		FolderTreeNode? located = await TreeController.LocateInRealTreeAsync(targetLocation);
+		if (activeTab is not null) {
+			activeTab.HasTreeSyncedOnce = true;
+		}
+		if (located is not null) {
+			TreeFocusRequested?.Invoke();
+			StatusMetricsText = $"已在目录树定位：{located.Title}";
+		}
 	}
 
 	public void ActivateTab(ExplorerTabViewModel? tab) {
@@ -3181,12 +3294,23 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 			int curIdx = Tabs.IndexOf(activeTab);
 			int insertIdx = curIdx >= 0 ? curIdx + 1 : Tabs.Count;
-			_ = OpenNewTab(
+			bool fromQuickAccess = !syncTree && FolderTreeController.IsInQuickAccessSubtree(TreeController.SelectedNode);
+			FolderTreeController sourceTree = TreeController;
+			ExplorerTabViewModel derived = OpenNewTab(
 				targetLocation,
-				activate: true,
+				activate: !fromQuickAccess,
 				insertIndex: insertIdx,
-				selectChildFullPath: selectChildFullPath
+				selectChildFullPath: selectChildFullPath,
+				syncTreeOnLoad: !fromQuickAccess
 			);
+			if (fromQuickAccess) {
+				if (IsIndependentTreePerTab) {
+					derived.TreeController.CloneFullStateFrom(sourceTree);
+					_ = derived.TreeController.TrySelectQuickAccessPinOrLoadedDescendant(targetLocation);
+					derived.HasTreeSyncedOnce = true;
+				}
+				ActivateTab(derived);
+			}
 			return Task.CompletedTask;
 		}
 
@@ -4376,6 +4500,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				FolderTreeStateSnapshot? treeSnap = t.PendingTreeSnapshot ?? (t.HasTreeSyncedOnce ? t.TreeController.ExportStateSnapshot() : null);
 				if (treeSnap is not null) {
 					item.ExpandedTreePaths = new List<string>(treeSnap.ExpandedLocalPaths);
+					item.ExpandedQuickAccessTreePaths = treeSnap.ExpandedQuickAccessPaths is not null
+						? new List<string>(treeSnap.ExpandedQuickAccessPaths)
+						: [];
+					item.TreeSelectedPath = treeSnap.SelectedLocation?.AddressText;
+					item.TreeSelectedInQuickAccess = treeSnap.IsSelectedInQuickAccess;
 					item.TreeQuickAccessExpanded = treeSnap.IsQuickAccessExpanded;
 					item.TreeThisPcExpanded = treeSnap.IsThisPcExpanded;
 					item.TreeVerticalScrollOffset = treeSnap.VerticalScrollOffset;
@@ -7478,6 +7607,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.TreeActivePathLineColorHex = updated.TreeActivePathLineColorHex;
 		bool independentTreeChanged = model.IndependentTreePerTab != updated.IndependentTreePerTab;
 		model.IndependentTreePerTab = updated.IndependentTreePerTab;
+		model.AutoSyncTreeOnNavigation = updated.AutoSyncTreeOnNavigation;
 		bool ntfsEnabledJustTurnedOn = !model.EnableNtfsMftIndex && updated.EnableNtfsMftIndex;
 		model.EnableNtfsMftIndex = updated.EnableNtfsMftIndex;
 		model.AutoLaunchNtfsIndexerOnStartup = updated.AutoLaunchNtfsIndexerOnStartup;
@@ -7974,6 +8104,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			DetailsGridLines: cur.DetailsGridLines,
 			ShowAlternatingRowColors: cur.ShowAlternatingRowColors,
 			IndependentTreePerTab: cur.IndependentTreePerTab,
+			AutoSyncTreeOnNavigation: cur.AutoSyncTreeOnNavigation,
 			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: cur.ShowTopmostButtonInTitleBar,
 			EnableCustomHideRules: cur.EnableCustomHideRules,

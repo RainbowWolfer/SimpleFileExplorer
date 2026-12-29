@@ -242,4 +242,101 @@ public sealed class ColorFilterAndTreeTests {
 		Assert.Equal("大型日志文件", createParam.ResultRule!.Name);
 		Assert.Equal("*.log; *.trace size:>=10MB", createParam.ResultRule.Expression);
 	}
+
+	[Fact]
+	public async Task QuickAccessSubtreeExpansion_StaysAnchoredInQuickAccessAndLocatesInRealDriveTree() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_QuickAccessTree_" + Guid.NewGuid().ToString("N"));
+		string localDir = Path.Combine(sandbox, "Local");
+		string packagesDir = Path.Combine(localDir, "Packages");
+		string roamingDir = Path.Combine(sandbox, "Roaming");
+
+		bool pinnedByTest = false;
+		try {
+			_ = Directory.CreateDirectory(packagesDir);
+			_ = Directory.CreateDirectory(roamingDir);
+
+			// 校验默认“在目录树中定位”快捷键 Alt+L 注册成功
+			Assert.True(
+				KeyboardShortcutService.Instance.TryResolveAction(
+					System.Windows.Input.ModifierKeys.Alt,
+					System.Windows.Input.Key.L,
+					isTextInputFocused: false,
+					out string resolvedActionId
+				)
+			);
+			Assert.Equal(ShortcutActionIds.NavLocateInTree, resolvedActionId);
+
+			pinnedByTest = QuickAccessService.Instance.Pin(sandbox, "TestAppDataPin");
+			Assert.True(pinnedByTest);
+
+			using ViewModels.FolderTreeController ctrl = new();
+			await ctrl.InitializeDrivesAsync();
+
+			ViewModels.FolderTreeNode? pinNode = null;
+			foreach (ViewModels.FolderTreeNode candidate in ctrl.QuickAccessRoot.Children) {
+				if (string.Equals(candidate.Location.Path, ExplorerLocation.NormalizeLocalPath(sandbox), StringComparison.OrdinalIgnoreCase)) {
+					pinNode = candidate;
+					break;
+				}
+			}
+			Assert.NotNull(pinNode);
+			Assert.True(pinNode!.CanExpand);
+			Assert.False(pinNode.IsExpanded);
+
+			// 1. 展开“快速访问”固定项子目录（如 AppData -> Local / Roaming）
+			await ctrl.ToggleExpandAsync(pinNode);
+			Assert.True(pinNode.IsExpanded);
+			Assert.Equal(2, pinNode.Children.Count);
+
+			ViewModels.FolderTreeNode? localChild = null;
+			foreach (ViewModels.FolderTreeNode sub in pinNode.Children) {
+				if (string.Equals(sub.Title, "Local", StringComparison.OrdinalIgnoreCase)) {
+					localChild = sub;
+					break;
+				}
+			}
+			Assert.NotNull(localChild);
+			Assert.Equal(2, localChild!.Depth);
+			Assert.True(ViewModels.FolderTreeController.IsInQuickAccessSubtree(localChild));
+
+			// 2. 点击快速访问节点后，主列表继续下钻（如进入 Local\Packages），左侧树保持驻留在快速访问而不跳往“此电脑”
+			ctrl.SelectNode(localChild, scrollIntoView: false);
+			await ctrl.SyncToLocationAsync(ExplorerLocation.FromLocalPath(packagesDir), scrollIntoView: true);
+			Assert.True(ViewModels.FolderTreeController.IsInQuickAccessSubtree(ctrl.SelectedNode));
+			Assert.Same(localChild, ctrl.SelectedNode);
+
+			// 3. 克隆与快照导出/恢复均完整保留快速访问展开子树及驻留选中态
+			using ViewModels.FolderTreeController clonedCtrl = new();
+			clonedCtrl.CloneFullStateFrom(ctrl);
+			Assert.True(ViewModels.FolderTreeController.IsInQuickAccessSubtree(clonedCtrl.SelectedNode));
+			Assert.Equal("Local", clonedCtrl.SelectedNode!.Title);
+
+			ViewModels.FolderTreeStateSnapshot snap = ctrl.ExportStateSnapshot();
+			Assert.True(snap.IsSelectedInQuickAccess);
+			Assert.NotNull(snap.ExpandedQuickAccessPaths);
+			Assert.Contains(ExplorerLocation.NormalizeLocalPath(sandbox), snap.ExpandedQuickAccessPaths!);
+
+			using ViewModels.FolderTreeController restoredCtrl = new();
+			await restoredCtrl.RestoreStateSnapshotAsync(snap, driveDonor: ctrl);
+			Assert.True(ViewModels.FolderTreeController.IsInQuickAccessSubtree(restoredCtrl.SelectedNode));
+			Assert.Equal("Local", restoredCtrl.SelectedNode!.Title);
+
+			// 4. 触发“在目录树中定位”：脱离快速访问，直接在“此电脑”真实物理盘符分支下逐级展开并选中 Packages
+			ViewModels.FolderTreeNode? locatedNode = await ctrl.LocateInRealTreeAsync(ExplorerLocation.FromLocalPath(packagesDir));
+			Assert.NotNull(locatedNode);
+			Assert.False(ViewModels.FolderTreeController.IsInQuickAccessSubtree(locatedNode));
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(packagesDir), locatedNode!.Location.Path, ignoreCase: true);
+			Assert.Same(locatedNode, ctrl.SelectedNode);
+		} finally {
+			if (pinnedByTest) {
+				_ = QuickAccessService.Instance.Unpin(sandbox);
+			}
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

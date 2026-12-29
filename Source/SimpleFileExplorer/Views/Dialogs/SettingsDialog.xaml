@@ -526,6 +526,10 @@
 						IsChecked="{Binding IndependentTreePerTab}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
+						Content="浏览目录时左侧目录树自动跟随展开当前路径"
+						IsChecked="{Binding AutoSyncTreeOnNavigation}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
 						Content="在目录树中绘制当前激活路径 L 型追踪线"
 						IsChecked="{Binding ShowTreeActivePathLine}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>

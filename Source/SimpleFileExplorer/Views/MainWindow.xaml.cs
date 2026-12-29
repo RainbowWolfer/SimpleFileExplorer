@@ -121,8 +121,9 @@ public partial class MainWindow : WindowBase {
 			}
 		};
 
+		this.viewModel.TreeFocusRequested += OnTreeFocusRequested;
 		FolderTreeView.NavigateRequested += loc => _ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: false);
-		FolderTreeView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FolderTreeView.OpenInNewTabRequested += (loc, fromQa) => _ = this.viewModel.OpenNewTabFromTreeNode(loc, fromQa);
 		FolderTreeView.FilesDropped += ScheduleIncomingFileDrop;
 		FolderTreeView.NodeContextMenuRequested += OnTreeNodeContextMenuRequested;
 		FolderTreeView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
@@ -644,6 +645,25 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
+	private void OnTreeFocusRequested() {
+		if (isSidebarAutoCollapsedForNarrowWidth
+			&& SidebarColumn is not null
+			&& SidebarBorder is not null
+			&& SidebarGridSplitter is not null
+			&& SidebarSplitterColumn is not null) {
+			isSidebarAutoCollapsedForNarrowWidth = false;
+			SidebarBorder.Visibility = Visibility.Visible;
+			SidebarGridSplitter.Visibility = Visibility.Visible;
+			SidebarColumn.MinWidth = 136.0;
+			SidebarSplitterColumn.Width = new GridLength(1.0);
+			double winW = ActualWidth > 0.0 ? ActualWidth : 640.0;
+			SidebarColumn.Width = new GridLength(Math.Clamp(winW * 0.34, 136.0, 220.0));
+			ApplyFilterBoxResponsiveWidth();
+		}
+		_ = FolderTreeView.Focus();
+		Keyboard.Focus(FolderTreeView);
+	}
+
 	private void SidebarGridSplitter_DragCompleted(object sender, DragCompletedEventArgs e) {
 		if (!isSidebarAutoCollapsedForNarrowWidth && SidebarColumn.ActualWidth >= 136.0) {
 			rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
@@ -957,6 +977,9 @@ public partial class MainWindow : WindowBase {
 				return true;
 			case ShortcutActionIds.NavRefresh:
 				viewModel.RefreshCommand.Execute(null);
+				return true;
+			case ShortcutActionIds.NavLocateInTree:
+				_ = viewModel.LocateSelectedOrCurrentInTreeAsync();
 				return true;
 			case ShortcutActionIds.NavGoThisPc:
 				_ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true);

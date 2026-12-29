@@ -30,6 +30,12 @@ public sealed class TabSessionItemModel {
 
 	public List<string>? ExpandedTreePaths { get; set; }
 
+	public List<string>? ExpandedQuickAccessTreePaths { get; set; }
+
+	public string? TreeSelectedPath { get; set; }
+
+	public bool TreeSelectedInQuickAccess { get; set; }
+
 	public bool? TreeQuickAccessExpanded { get; set; }
 
 	public bool? TreeThisPcExpanded { get; set; }

@@ -86,11 +86,14 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 
 		ExplorerLocation loc = ExplorerLocation.FromLocalPath(normalized);
 		string title = string.IsNullOrWhiteSpace(customTitle) ? loc.DisplayName : customTitle.Trim();
+		IconNameEnum effectiveIcon = icon == IconNameEnum.Folder_Regular
+			? ResolveSemanticPinIcon(normalized)
+			: icon;
 
 		Model.Items.Add(new QuickAccessItemModel {
 			Title = title,
 			Path = normalized,
-			Icon = icon,
+			Icon = effectiveIcon,
 		});
 		SaveSettings();
 		Changed?.Invoke();
@@ -187,11 +190,43 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 
 		Model.InitializedDefaults = true;
 		TryAddCandidate("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), IconNameEnum.Desktop_Regular);
-		TryAddCandidate("下载", ResolveDownloadsFolderPath(), IconNameEnum.Folder_Regular);
+		TryAddCandidate("下载", ResolveDownloadsFolderPath(), IconNameEnum.ArrowDownload_Regular);
 		TryAddCandidate("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), IconNameEnum.Document_Regular);
 		TryAddCandidate("图片", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), IconNameEnum.Image_Regular);
 		TryAddCandidate("视频", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), IconNameEnum.Video_Regular);
 		SaveSettings();
+	}
+
+	public static IconNameEnum ResolveSemanticPinIcon(string normalizedLocalPath) {
+		if (string.IsNullOrWhiteSpace(normalizedLocalPath)) {
+			return IconNameEnum.Folder_Regular;
+		}
+
+		SystemTreeFolderKind[] knownKinds = [
+			SystemTreeFolderKind.Desktop,
+			SystemTreeFolderKind.Downloads,
+			SystemTreeFolderKind.Documents,
+			SystemTreeFolderKind.Pictures,
+			SystemTreeFolderKind.Videos,
+			SystemTreeFolderKind.Music,
+			SystemTreeFolderKind.OneDrive,
+			SystemTreeFolderKind.UserProfile,
+		];
+		foreach (SystemTreeFolderKind kind in knownKinds) {
+			string? knownPath = SystemTreeEntryConfigModel.TryResolvePhysicalPath(kind);
+			if (!string.IsNullOrEmpty(knownPath)
+				&& string.Equals(knownPath, normalizedLocalPath, StringComparison.OrdinalIgnoreCase)) {
+				return SystemTreeEntryConfigModel.GetIcon(kind);
+			}
+		}
+
+		return IconNameEnum.Folder_Regular;
+	}
+
+	public static FileIconTintKind ResolvePinTintKind(IconNameEnum icon) {
+		return icon == IconNameEnum.Folder_Regular
+			? FileIconTintKind.Folder
+			: FileIconTintKind.Drive;
 	}
 
 	private void TryAddCandidate(string title, string? candidatePath, IconNameEnum icon) {
