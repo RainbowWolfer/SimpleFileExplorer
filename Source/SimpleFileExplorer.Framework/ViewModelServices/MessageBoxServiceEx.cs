@@ -1,6 +1,7 @@
 ﻿using DevExpress.Mvvm;
 using DevExpress.Mvvm.UI;
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Controls;
 using System;
 using System.Windows;
 
@@ -32,25 +33,15 @@ public class MessageBoxServiceEx : ServiceBase, IMessageBoxServiceEx {
 	}
 
 	public virtual MessageResult Show(string messageBoxText, string caption, MessageButton button, MessageIcon icon, MessageResult defaultResult) {
-		Window window = Window.GetWindow(AssociatedObject);
-		if (window == null) {
-			return MessageBox.Show(
-				messageBoxText: messageBoxText,
-				caption: caption,
-				button: button.ToMessageBoxButton(),
-				icon: icon.ToMessageBoxImage(),
-				defaultResult: defaultResult.ToMessageBoxResult()
-			).ToMessageResult();
-		} else {
-			return MessageBox.Show(
-				owner: window,
-				messageBoxText: messageBoxText,
-				caption: caption,
-				button: button.ToMessageBoxButton(),
-				icon: icon.ToMessageBoxImage(),
-				defaultResult: defaultResult.ToMessageBoxResult()
-			).ToMessageResult();
-		}
+		Window? window = AssociatedObject is not null ? Window.GetWindow(AssociatedObject) : null;
+		return ThemedMessageBox.Show(
+			owner: window,
+			messageBoxText: messageBoxText,
+			caption: caption,
+			button: button.ToMessageBoxButton(),
+			icon: icon.ToMessageBoxImage(),
+			defaultResult: defaultResult.ToMessageBoxResult()
+		).ToMessageResult();
 	}
 
 	public void ShowInformation(string content) {

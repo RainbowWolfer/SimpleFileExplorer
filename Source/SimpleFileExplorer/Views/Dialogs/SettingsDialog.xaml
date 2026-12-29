@@ -227,11 +227,15 @@
 			</Grid>
 
 			<ScrollViewer
+				x:Name="NavTreeScrollViewer"
 				HorizontalScrollBarVisibility="Disabled"
 				PanningMode="VerticalOnly"
 				Stylus.IsFlicksEnabled="False"
 				VerticalScrollBarVisibility="Auto">
-				<ItemsControl Margin="6,2,6,10" ItemsSource="{Binding VisibleNavigationNodes}">
+				<ItemsControl
+					x:Name="NavItemsControl"
+					Margin="6,2,6,10"
+					ItemsSource="{Binding VisibleNavigationNodes}">
 					<ItemsControl.ItemTemplate>
 						<DataTemplate DataType="{x:Type local:SettingsNavNode}">
 							<Grid SnapsToDevicePixels="True">
@@ -3741,6 +3745,357 @@
 					</Border>
 				</Grid>
 			</Grid>
+
+			<!-- 页面 14：操控与系统 -> 关于（完整构建版本、源码与项目链接、运行环境矩阵与本地配置路径直达） -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageAboutVisibility}">
+				<StackPanel>
+					<!-- 1. 页面标题与右侧一键复制环境信息 -->
+					<DockPanel Margin="0,0,0,10" LastChildFill="True">
+						<Button
+							Command="{Binding CopyAboutSummaryCommand}"
+							DockPanel.Dock="Right"
+							Style="{StaticResource DesktopToolButtonStyle}">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,6,0"
+									VerticalAlignment="Center"
+									FontSize="14"
+									Icon="Copy_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="{Binding CopyAboutSummaryButtonText}"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="20"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="Info_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="20"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="关于"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</DockPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<!-- 2. 产品标识与源码/项目链接卡片 -->
+					<Border
+						Margin="0,12,0,4"
+						Padding="14,12"
+						Background="{DynamicResource Brush.Surface.Toolbar}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<Grid>
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto"/>
+								<ColumnDefinition Width="*"/>
+							</Grid.ColumnDefinitions>
+
+							<Image
+								Grid.Column="0"
+								Width="56"
+								Height="56"
+								Margin="0,2,14,0"
+								VerticalAlignment="Top"
+								RenderOptions.BitmapScalingMode="HighQuality"
+								Source="{StaticResource AppIcon_PNG}"/>
+
+							<StackPanel Grid.Column="1">
+								<StackPanel Orientation="Horizontal">
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="18"
+										FontWeight="Bold"
+										Foreground="{DynamicResource Brush.Text.Primary}"
+										Text="{Binding AboutAppDisplayName}"
+										TextWrapping="NoWrap"/>
+									<Border
+										Margin="8,0,0,0"
+										Padding="6,1"
+										VerticalAlignment="Center"
+										Background="{DynamicResource Brush.Banner.Archive.Background}"
+										BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+										BorderThickness="1"
+										CornerRadius="4"
+										Visibility="{Binding AboutDebugBadgeVisibility}">
+										<TextBlock
+											FontFamily="Consolas"
+											FontSize="10"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											Text="{Binding AboutBuildModeBadgeText}"
+											TextWrapping="NoWrap"/>
+									</Border>
+								</StackPanel>
+
+								<TextBox
+									Margin="0,4,0,0"
+									Padding="0"
+									Background="Transparent"
+									BorderThickness="0"
+									FocusVisualStyle="{x:Null}"
+									FontFamily="Consolas, Microsoft YaHei UI"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									IsReadOnly="True"
+									IsReadOnlyCaretVisible="False"
+									IsTabStop="False"
+									MaxLength="{x:Static shared:InputLimits.Text}"
+									SelectionBrush="{DynamicResource Brush.Accent}"
+									Text="{Binding AboutInformationalVersion, Mode=OneWay}"
+									TextWrapping="NoWrap"/>
+
+								<TextBlock
+									Margin="0,4,0,10"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Secondary}"
+									Text="{Binding AboutAuthorAndLicenseText}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap"/>
+
+								<WrapPanel Orientation="Horizontal">
+									<Button
+										Margin="0,0,6,4"
+										Command="{Binding OpenGitHubRepoCommand}"
+										Style="{StaticResource DesktopToolButtonStyle}"
+										ToolTip="{Binding AboutGitHubRepoUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Accent.Text}"
+												Icon="Code_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="GitHub 源码仓库"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Margin="0,0,6,4"
+										Command="{Binding OpenWebsiteCommand}"
+										Style="{StaticResource DesktopToolButtonStyle}"
+										ToolTip="{Binding AboutWebsiteUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Globe_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="项目主页"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Margin="0,0,6,4"
+										Command="{Binding OpenReleasesCommand}"
+										Style="{StaticResource DesktopToolButtonStyle}"
+										ToolTip="{Binding AboutReleasesUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Tag_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="版本发布"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Margin="0,0,6,4"
+										Command="{Binding OpenIssuesCommand}"
+										Style="{StaticResource DesktopToolButtonStyle}"
+										ToolTip="{Binding AboutIssuesUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Bug_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="问题反馈"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Margin="0,0,0,4"
+										Command="{Binding OpenDiscussionsCommand}"
+										Style="{StaticResource DesktopToolButtonStyle}"
+										ToolTip="{Binding AboutDiscussionsUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Chat_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="社区讨论"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+								</WrapPanel>
+							</StackPanel>
+						</Grid>
+					</Border>
+
+					<!-- 3. 运行环境与引擎配置矩阵（双列紧凑键值表） -->
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="运行环境与当前配置"/>
+					<Border
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<ItemsControl Focusable="False" ItemsSource="{Binding AboutEnvironmentItems}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<UniformGrid Columns="2"/>
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+							<ItemsControl.ItemTemplate>
+								<DataTemplate DataType="{x:Type local:AboutEnvironmentItem}">
+									<Border
+										Padding="10,7"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
+										BorderThickness="0,0,1,1">
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="106"/>
+												<ColumnDefinition Width="*"/>
+											</Grid.ColumnDefinitions>
+											<TextBlock
+												Grid.Column="0"
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding Label}"
+												TextWrapping="NoWrap"/>
+											<TextBlock
+												Grid.Column="1"
+												VerticalAlignment="Center"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												Text="{Binding Value}"
+												TextTrimming="CharacterEllipsis"
+												TextWrapping="NoWrap"
+												ToolTip="{Binding Value}"/>
+										</Grid>
+									</Border>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</Border>
+
+					<!-- 4. 程序与本地配置路径（一键复制与打开/定位） -->
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="程序与本地数据路径"/>
+					<Border
+						Margin="0,0,0,4"
+						Background="{DynamicResource Brush.Surface.Input}"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						BorderThickness="1"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<ItemsControl Focusable="False" ItemsSource="{Binding AboutPathItems}">
+							<ItemsControl.ItemTemplate>
+								<DataTemplate DataType="{x:Type local:AboutPathItemViewModel}">
+									<Border
+										Padding="10,6"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
+										BorderThickness="0,0,0,1">
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="106"/>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="Auto"/>
+											</Grid.ColumnDefinitions>
+
+											<TextBlock
+												Grid.Column="0"
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Text="{Binding Label}"
+												TextWrapping="NoWrap"/>
+
+											<TextBox
+												Grid.Column="1"
+												Margin="0,0,10,0"
+												Padding="0"
+												VerticalAlignment="Center"
+												Background="Transparent"
+												BorderThickness="0"
+												FocusVisualStyle="{x:Null}"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												IsReadOnly="True"
+												IsReadOnlyCaretVisible="False"
+												IsTabStop="False"
+												MaxLength="{x:Static shared:InputLimits.FullPath}"
+												SelectionBrush="{DynamicResource Brush.Accent}"
+												Text="{Binding TargetPath, Mode=OneWay}"
+												TextWrapping="NoWrap"
+												ToolTip="{Binding TargetPath}"/>
+
+											<StackPanel Grid.Column="2" Orientation="Horizontal">
+												<Button
+													Margin="0,0,4,0"
+													Command="{Binding CopyPathCommand}"
+													Content="{Binding CopyButtonLabel}"
+													Style="{StaticResource QuietRuleToolbarButtonStyle}"
+													ToolTip="复制路径"/>
+												<Button
+													Command="{Binding OpenPathCommand}"
+													Content="{Binding OpenActionLabel}"
+													Style="{StaticResource QuietRuleToolbarButtonStyle}"
+													ToolTip="在系统资源管理器中打开"/>
+											</StackPanel>
+										</Grid>
+									</Border>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</Border>
+				</StackPanel>
+			</ScrollViewer>
 
 		</Grid>
 	</Grid>

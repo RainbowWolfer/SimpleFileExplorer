@@ -1,4 +1,5 @@
 ﻿using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
@@ -46,7 +47,17 @@ public class DiagnosticsGenerator(IApplication application) {
 		} catch (Exception ex) {
 			AppLogger.Error(AppLogCategory.Lifecycle, "GenerateDiagnostics", ex, $"导出诊断包失败: {zipFilePath}");
 			_ = DispatcherHelper.AppDispatcher.BeginInvoke(() => {
-				NativeMessageBoxService.Error("生成诊断信息发生错误", ex);
+				try {
+					_ = ThemedMessageBox.Show(
+						$"生成诊断信息发生错误\n{ex.Message}",
+						AppConfig.AppDisplayName,
+						System.Windows.MessageBoxButton.OK,
+						System.Windows.MessageBoxImage.Error
+					);
+				} catch (Exception uiEx) {
+					Debug.WriteLine(uiEx);
+					NativeMessageBoxService.Error("生成诊断信息发生错误", ex);
+				}
 			});
 		} finally {
 			stopwatch.Stop();

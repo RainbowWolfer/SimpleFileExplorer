@@ -3,6 +3,7 @@ using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -18,11 +19,16 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace SimpleFileExplorer.Views.Dialogs;
 
@@ -30,6 +36,26 @@ public partial class SettingsDialog : UserControl {
 	public SettingsDialog() {
 		InitializeComponent();
 		DataContext = new SettingsDialogViewModel();
+		Loaded += SettingsDialog_Loaded;
+	}
+
+	private void SettingsDialog_Loaded(object sender, RoutedEventArgs e) {
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ScrollSelectedNavNodeIntoView);
+	}
+
+	private void ScrollSelectedNavNodeIntoView() {
+		if (DataContext is not SettingsDialogViewModel vm) {
+			return;
+		}
+		foreach (SettingsNavNode node in vm.VisibleNavigationNodes) {
+			if (!node.IsSelected) {
+				continue;
+			}
+			if (NavItemsControl.ItemContainerGenerator.ContainerFromItem(node) is FrameworkElement container) {
+				container.BringIntoView();
+			}
+			break;
+		}
 	}
 
 	private void RulesListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e) {
@@ -197,6 +223,80 @@ internal static class SettingsCategoryKeys {
 	public const string UiSpacing = "UiSpacing";
 	public const string ColorFilters = "ColorFilters";
 	public const string CustomHideRules = "CustomHideRules";
+	public const string About = "About";
+}
+
+internal sealed record AboutEnvironmentItem(string Label, string Value);
+
+internal sealed class AboutPathItemViewModel : BindableBase {
+	private DispatcherTimer? copyFeedbackTimer;
+
+	public string Label { get; }
+
+	public bool IsFileTarget { get; }
+
+	public string TargetPath {
+		get => GetProperty(() => TargetPath) ?? string.Empty;
+		set => SetProperty(() => TargetPath, value);
+	}
+
+	public string OpenActionLabel => IsFileTarget ? "定位" : "打开";
+
+	public string CopyButtonLabel {
+		get => GetProperty(() => CopyButtonLabel) ?? "复制";
+		private set => SetProperty(() => CopyButtonLabel, value);
+	}
+
+	public IDelegateCommand CopyPathCommand => field ??= new DelegateCommand(CopyPathToClipboard);
+
+	public IDelegateCommand OpenPathCommand => field ??= new DelegateCommand(OpenOrRevealInSystemExplorer);
+
+	public AboutPathItemViewModel(string label, string targetPath, bool isFileTarget) {
+		Label = label;
+		IsFileTarget = isFileTarget;
+		TargetPath = targetPath;
+		CopyButtonLabel = "复制";
+	}
+
+	private void CopyPathToClipboard() {
+		if (string.IsNullOrWhiteSpace(TargetPath)) {
+			return;
+		}
+		try {
+			Clipboard.SetText(TargetPath);
+			CopyButtonLabel = "已复制";
+			copyFeedbackTimer?.Stop();
+			copyFeedbackTimer = new DispatcherTimer {
+				Interval = TimeSpan.FromMilliseconds(1200),
+			};
+			copyFeedbackTimer.Tick += (_, _) => {
+				copyFeedbackTimer?.Stop();
+				CopyButtonLabel = "复制";
+			};
+			copyFeedbackTimer.Start();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private void OpenOrRevealInSystemExplorer() {
+		string path = TargetPath;
+		if (string.IsNullOrWhiteSpace(path)) {
+			return;
+		}
+		try {
+			if (!IsFileTarget && !Directory.Exists(path)) {
+				_ = Directory.CreateDirectory(path);
+			}
+			bool shouldSelectFile = IsFileTarget && File.Exists(path);
+			string revealTarget = IsFileTarget && !shouldSelectFile
+				? (Path.GetDirectoryName(path) ?? FolderConfig.LocalAppFolder)
+				: path;
+			_ = ShellIntegrationService.Instance.RevealInSystemExplorer(revealTarget, selectTarget: shouldSelectFile);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
 }
 
 internal sealed class CustomHideRuleItemViewModel : BindableBase {
@@ -1458,7 +1558,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		if (msgSvc is not null) {
 			return msgSvc.ShowYesNoWarning(warningText);
 		}
-		return MessageBox.Show(
+		return ThemedMessageBox.Show(
 			hostWindow,
 			warningText,
 			AppConfig.AppDisplayName,
@@ -1680,6 +1780,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				RaisePageVisibilityNotifications();
 				if (value == SettingsCategoryKeys.LoggingAndDiagnostics) {
 					RefreshLogPreviewAndStats();
+				} else if (value == SettingsCategoryKeys.About) {
+					RefreshAboutEnvironmentSnapshot();
 				}
 			}
 		}
@@ -1698,6 +1800,220 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility PageUiSpacingVisibility => SelectedCategoryKey == SettingsCategoryKeys.UiSpacing ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageCustomHideRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.CustomHideRules ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageAboutVisibility => SelectedCategoryKey == SettingsCategoryKeys.About ? Visibility.Visible : Visibility.Collapsed;
+
+	// ==================== 关于页面：版本、环境、路径与项目链接 ====================
+
+	private DispatcherTimer? aboutCopyFeedbackTimer;
+
+	public string AboutAppDisplayName => AppConfig.AppDisplayName;
+
+	public string AboutInformationalVersion { get; } = ResolveInformationalVersionString();
+
+	public string AboutFileVersion { get; } = ResolveAssemblyFileVersionString();
+
+	public Visibility AboutDebugBadgeVisibility => AppConfig.IsRelease ? Visibility.Collapsed : Visibility.Visible;
+
+	public string AboutBuildModeBadgeText => AppConfig.BuildMode.ToUpperInvariant();
+
+	public string AboutAuthorAndLicenseText =>
+		$"{AppConfig.CompanyDisplayName} · {AppConfig.LicenseName} · {AppConfig.Copyright}";
+
+	public string AboutGitHubRepoUrl => AppConfig.GitHubRepoUrl;
+
+	public string AboutWebsiteUrl => AppConfig.WebsiteUrl;
+
+	public string AboutReleasesUrl => AppConfig.ReleasesUrl;
+
+	public string AboutIssuesUrl => AppConfig.IssuesUrl;
+
+	public string AboutDiscussionsUrl => AppConfig.DiscussionsUrl;
+
+	public string CopyAboutSummaryButtonText {
+		get => GetProperty(() => CopyAboutSummaryButtonText) ?? "复制环境信息";
+		private set => SetProperty(() => CopyAboutSummaryButtonText, value);
+	}
+
+	public ObservableCollection<AboutEnvironmentItem> AboutEnvironmentItems { get; } = [];
+
+	public ObservableCollection<AboutPathItemViewModel> AboutPathItems { get; } = [];
+
+	public IDelegateCommand CopyAboutSummaryCommand => field ??= new DelegateCommand(CopyAboutSummaryToClipboard);
+
+	public IDelegateCommand OpenGitHubRepoCommand => field ??= new DelegateCommand(() => OpenExternalLinkQuietly(AppConfig.GitHubRepoUrl));
+
+	public IDelegateCommand OpenWebsiteCommand => field ??= new DelegateCommand(() => OpenExternalLinkQuietly(AppConfig.WebsiteUrl));
+
+	public IDelegateCommand OpenReleasesCommand => field ??= new DelegateCommand(() => OpenExternalLinkQuietly(AppConfig.ReleasesUrl));
+
+	public IDelegateCommand OpenIssuesCommand => field ??= new DelegateCommand(() => OpenExternalLinkQuietly(AppConfig.IssuesUrl));
+
+	public IDelegateCommand OpenDiscussionsCommand => field ??= new DelegateCommand(() => OpenExternalLinkQuietly(AppConfig.DiscussionsUrl));
+
+	private static string ResolveInformationalVersionString() {
+		Assembly asm = typeof(SettingsDialogViewModel).Assembly;
+		string? infoVer = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+		if (!string.IsNullOrWhiteSpace(infoVer)) {
+			return infoVer.Trim();
+		}
+		string? fileVer = asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+		string fallbackVer = !string.IsNullOrWhiteSpace(fileVer)
+			? fileVer.Trim()
+			: (asm.GetName().Version?.ToString() ?? "0.0.3");
+		return $"{fallbackVer}-{AppConfig.BuildMode}";
+	}
+
+	private static string ResolveAssemblyFileVersionString() {
+		Assembly asm = typeof(SettingsDialogViewModel).Assembly;
+		string? fileVer = asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+		if (!string.IsNullOrWhiteSpace(fileVer)) {
+			return fileVer.Trim();
+		}
+		return asm.GetName().Version?.ToString() ?? "0.0.3.0";
+	}
+
+	private static string FormatWindowsOsSummary() {
+		Version v = Environment.OSVersion.Version;
+		if (OperatingSystem.IsWindows()) {
+			string generation = v.Build >= 22000 ? "Windows 11" : "Windows 10";
+			return $"{generation} · Build {v.Build}";
+		}
+		return RuntimeInformation.OSDescription.Trim();
+	}
+
+	private static bool IsCurrentProcessElevated() {
+		try {
+			if (OperatingSystem.IsWindows()) {
+				using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+				WindowsPrincipal principal = new(identity);
+				return principal.IsInRole(WindowsBuiltInRole.Administrator);
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		return false;
+	}
+
+	private int ResolveCurrentDpiPercent() {
+		try {
+			Visual? targetVisual = hostWindow ?? Application.Current?.MainWindow;
+			if (targetVisual is not null) {
+				DpiScale scale = VisualTreeHelper.GetDpi(targetVisual);
+				if (scale.DpiScaleX > 0) {
+					return (int)Math.Round(scale.DpiScaleX * 100.0);
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		return 100;
+	}
+
+	private static void OpenExternalLinkQuietly(string url) {
+		if (string.IsNullOrWhiteSpace(url)) {
+			return;
+		}
+		try {
+			ProcessStartInfo psi = new() {
+				FileName = url,
+				UseShellExecute = true,
+			};
+			_ = Process.Start(psi);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	public void RefreshAboutEnvironmentSnapshot() {
+		string themeText = SelectedTheme switch {
+			AppTheme.Dark => "深色主题",
+			AppTheme.Light => "浅色主题",
+			_ => "跟随 Windows 系统",
+		};
+		string densityText = editingUiSpacing.Preset switch {
+			UiDensityPreset.UltraCompact => "极简高密",
+			UiDensityPreset.Standard => "标准舒适",
+			UiDensityPreset.TouchSpacious => "触屏宽松",
+			UiDensityPreset.Custom => "自定义间距",
+			_ => "紧凑",
+		};
+		string ntfsState = IsNtfsDaemonConnected
+			? "NTFS MFT 已连接"
+			: (EnableNtfsMftIndex ? "NTFS MFT 已开启" : "NTFS MFT 未开启");
+		string privilegeText = IsCurrentProcessElevated() ? "管理员权限" : "标准用户权限";
+		int dpiPercent = ResolveCurrentDpiPercent();
+
+		AboutEnvironmentItems.Clear();
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem("完整版本号", AboutInformationalVersion));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem("程序集与构建", $"{AboutFileVersion} · {AppConfig.BuildMode}"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(".NET 运行时", RuntimeInformation.FrameworkDescription.Trim()));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem("架构平台", $"进程 {RuntimeInformation.ProcessArchitecture} · 系统 {RuntimeInformation.OSArchitecture}"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem("操作系统", FormatWindowsOsSummary()));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem("权限与显示缩放", $"{privilegeText} · {dpiPercent}% DPI"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem("主题与界面密度", $"{themeText} · {SelectedFontSize} px · {densityText}"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem("索引与日志级别", $"{ntfsState} · 日志 {SelectedLogVerbosity}"));
+
+		string exePath = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
+			? Environment.ProcessPath
+			: Path.Combine(FolderConfig.ExeFolder, "SimpleFileExplorer.exe");
+		string thumbDir = !string.IsNullOrWhiteSpace(CustomThumbnailCacheDirectory)
+			? CustomThumbnailCacheDirectory.Trim()
+			: FolderConfig.DefaultThumbnailCacheFolder;
+
+		if (AboutPathItems.Count == 6) {
+			AboutPathItems[0].TargetPath = exePath;
+			AboutPathItems[1].TargetPath = FolderConfig.AppSettingsFilePath;
+			AboutPathItems[2].TargetPath = FolderConfig.DataFolder;
+			AboutPathItems[3].TargetPath = FolderConfig.LoggingFolder;
+			AboutPathItems[4].TargetPath = thumbDir;
+			AboutPathItems[5].TargetPath = FolderConfig.TemplatesFolder;
+		} else {
+			AboutPathItems.Clear();
+			AboutPathItems.Add(new AboutPathItemViewModel("主程序文件", exePath, isFileTarget: true));
+			AboutPathItems.Add(new AboutPathItemViewModel("全局配置文件", FolderConfig.AppSettingsFilePath, isFileTarget: true));
+			AboutPathItems.Add(new AboutPathItemViewModel("配置与会话目录", FolderConfig.DataFolder, isFileTarget: false));
+			AboutPathItems.Add(new AboutPathItemViewModel("运行日志目录", FolderConfig.LoggingFolder, isFileTarget: false));
+			AboutPathItems.Add(new AboutPathItemViewModel("缩略图缓存目录", thumbDir, isFileTarget: false));
+			AboutPathItems.Add(new AboutPathItemViewModel("新建模板目录", FolderConfig.TemplatesFolder, isFileTarget: false));
+		}
+	}
+
+	public string BuildAboutDiagnosticSummaryText() {
+		RefreshAboutEnvironmentSnapshot();
+		StringBuilder sb = new();
+		_ = sb.AppendLine($"{AboutAppDisplayName} ({AboutInformationalVersion})");
+		_ = sb.AppendLine($"Author: {AppConfig.CompanyDisplayName} | Repository: {AppConfig.GitHubRepoUrl}");
+		_ = sb.AppendLine();
+		_ = sb.AppendLine("[Environment]");
+		foreach (AboutEnvironmentItem item in AboutEnvironmentItems) {
+			_ = sb.AppendLine($"- {item.Label}: {item.Value}");
+		}
+		_ = sb.AppendLine();
+		_ = sb.AppendLine("[Paths]");
+		foreach (AboutPathItemViewModel pathItem in AboutPathItems) {
+			_ = sb.AppendLine($"- {pathItem.Label}: {pathItem.TargetPath}");
+		}
+		return sb.ToString().TrimEnd();
+	}
+
+	private void CopyAboutSummaryToClipboard() {
+		try {
+			string payload = BuildAboutDiagnosticSummaryText();
+			Clipboard.SetText(payload);
+			CopyAboutSummaryButtonText = "已复制";
+			aboutCopyFeedbackTimer?.Stop();
+			aboutCopyFeedbackTimer = new DispatcherTimer {
+				Interval = TimeSpan.FromMilliseconds(1400),
+			};
+			aboutCopyFeedbackTimer.Tick += (_, _) => {
+				aboutCopyFeedbackTimer?.Stop();
+				CopyAboutSummaryButtonText = "复制环境信息";
+			};
+			aboutCopyFeedbackTimer.Start();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
 
 	// ==================== M22 缩略图缓存、缩放模式与预生成绑定字段 ====================
 
@@ -3065,6 +3381,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Icon = IconNameEnum.DocumentText_Regular,
 				SearchKeywords = "日志 诊断 调试 追踪 错误 崩溃 压缩包 导出 清空 级别 分类 Debug Trace Info Warn Error Fatal Logs Diagnostics zip",
 			}),
+			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.About,
+				GroupKey = "ControlAndSystem",
+				Title = "关于",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.Info_Regular,
+				SearchKeywords = "关于 版本 版本号 构建 环境 系统 架构 .NET 运行时 路径 配置目录 日志目录 缓存 源码 仓库 GitHub 官网 更新 反馈 许可证 RainbowWolfer about version build runtime os path github repo release license",
+			}),
 		];
 
 		SelectedTheme = AppTheme.Dark;
@@ -3119,6 +3443,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
 		LoadCustomHideRuleModels(CustomHideRuleModel.CreateDefaultRules());
 		RefreshFolderContextMenuRegistrationState();
+		RefreshAboutEnvironmentSnapshot();
 	}
 
 	protected override IEnumerable<DialogCommand> GetDialogCommands() {
@@ -3143,6 +3468,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public override void OnWindowClosed() {
 		NtfsIndexClientService.Instance.IndexOrStatusChanged -= OnNtfsServiceStatusChanged;
 		NtfsIndexClientService.Instance.EndStatusObservation();
+		aboutCopyFeedbackTimer?.Stop();
+		aboutCopyFeedbackTimer = null;
 		base.OnWindowClosed();
 		PersistDialogGeometryQuietly();
 	}
@@ -3535,6 +3862,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(PageUiSpacingVisibility));
 		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
 		RaisePropertyChanged(nameof(PageCustomHideRulesVisibility));
+		RaisePropertyChanged(nameof(PageAboutVisibility));
 	}
 
 	public SettingsDialogResult BuildCurrentSnapshot() {
@@ -3639,7 +3967,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		if (!TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out _)) {
 			SelectedCategoryKey = SettingsCategoryKeys.TreeAndList;
 			if (hostWindow is not null) {
-				MessageBox.Show(
+				_ = ThemedMessageBox.Show(
 					hostWindow,
 					$"十六进制单次加载字节数需为 {FilePreviewService.MinBinaryHexPreviewBytes} ~ {FilePreviewService.MaxBinaryHexPreviewStepBytes:N0} 之间的整数。",
 					"配置输入无效",

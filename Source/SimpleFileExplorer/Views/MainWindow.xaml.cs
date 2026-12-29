@@ -1467,14 +1467,33 @@ public partial class MainWindow : WindowBase {
 		));
 
 		_ = menu.Items.Add(new Separator());
-		_ = menu.Items.Add(CreateMenuItem(
-			$"切换主题 · {viewModel.CurrentThemeLabel}",
+		MenuItem themeSub = new() {
+			Header = new TextBlock { Text = "外观主题", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.DarkTheme_Regular, FontSize = 16.0 },
+		};
+		AppTheme activeTheme = ThemeManager.Instance.Theme;
+		_ = themeSub.Items.Add(CreateMenuItem(
+			"深色主题",
 			null,
-			IconNameEnum.DarkTheme_Regular,
-			() => viewModel.CycleThemeCommand.Execute(null)
+			activeTheme == AppTheme.Dark ? IconNameEnum.Checkmark_Regular : IconNameEnum.WeatherMoon_Regular,
+			() => viewModel.SetAppTheme(AppTheme.Dark)
 		));
+		_ = themeSub.Items.Add(CreateMenuItem(
+			"浅色主题",
+			null,
+			activeTheme == AppTheme.Light ? IconNameEnum.Checkmark_Regular : IconNameEnum.WeatherSunny_Regular,
+			() => viewModel.SetAppTheme(AppTheme.Light)
+		));
+		_ = themeSub.Items.Add(CreateMenuItem(
+			"跟随 Windows 系统",
+			null,
+			activeTheme == AppTheme.System ? IconNameEnum.Checkmark_Regular : IconNameEnum.DarkTheme_Regular,
+			() => viewModel.SetAppTheme(AppTheme.System)
+		));
+		_ = menu.Items.Add(themeSub);
+
 		_ = menu.Items.Add(CreateMenuItem(
-			"关于 Simple File Explorer...",
+			"关于 Simple File Explorer",
 			null,
 			IconNameEnum.Info_Regular,
 			() => viewModel.ShowAboutCommand.Execute(null)

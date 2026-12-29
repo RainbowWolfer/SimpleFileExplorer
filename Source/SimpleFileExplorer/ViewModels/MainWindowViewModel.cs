@@ -57,8 +57,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private volatile CompiledCustomHideFilter compiledCustomHideFilter = CompiledCustomHideFilter.Empty;
 	private bool isDisposed;
 
-	public IDialogServiceEx AboutDialog => GetService<IDialogServiceEx>(nameof(AboutDialog));
-
 	public IDialogServiceEx SettingsDialog => GetService<IDialogServiceEx>(nameof(SettingsDialog));
 
 	public IDialogServiceEx FileLockDialog => GetService<IDialogServiceEx>(nameof(FileLockDialog));
@@ -7819,6 +7817,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = ThemeManager.Instance.CycleNextTheme();
 	}
 
+	public void SetAppTheme(AppTheme theme) {
+		ThemeManager.Instance.SetTheme(theme);
+		AppSettingsService.Instance.Model.Theme = theme;
+		AppSettingsService.Instance.SaveSettings();
+		UpdateThemeLabel();
+	}
+
 	public IDelegateCommand ShowAboutCommand => field ??= new DelegateCommand(ShowAbout);
 
 	public IDelegateCommand OpenStorageAnalysisCommand => field ??= new DelegateCommand(
@@ -7875,7 +7880,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void ShowAbout() {
-		_ = AboutDialog.ShowDialog(this);
+		ShowSettingsAtCategory(SettingsCategoryKeys.About);
 	}
 
 	public IDelegateCommand ShowSettingsCommand => field ??= new DelegateCommand(() => ShowSettingsAtCategory(null));

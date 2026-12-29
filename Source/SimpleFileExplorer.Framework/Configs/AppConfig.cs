@@ -22,6 +22,24 @@ public static class AppConfig {
 	/// <summary>显示与输出用软件名称（启动页、对话框标题、安装器显示名等）。</summary>
 	public const string AppDisplayName = "Simple File Explorer";
 
+	/// <summary>开源许可证名称。</summary>
+	public const string LicenseName = "MIT License";
+
+	/// <summary>GitHub 源码仓库地址。</summary>
+	public const string GitHubRepoUrl = "https://github.com/RainbowWolfer/SimpleFileExplorer";
+
+	/// <summary>项目官方主页地址。</summary>
+	public const string WebsiteUrl = "https://rainbowwolfer.github.io/SimpleFileExplorer/";
+
+	/// <summary>GitHub Releases 发布页地址。</summary>
+	public const string ReleasesUrl = "https://github.com/RainbowWolfer/SimpleFileExplorer/releases";
+
+	/// <summary>GitHub Issues 问题反馈地址。</summary>
+	public const string IssuesUrl = "https://github.com/RainbowWolfer/SimpleFileExplorer/issues";
+
+	/// <summary>GitHub Discussions 讨论区地址。</summary>
+	public const string DiscussionsUrl = "https://github.com/RainbowWolfer/SimpleFileExplorer/discussions";
+
 	/// <summary> 是否是发布版本 </summary>
 	public static bool IsRelease {
 		get {

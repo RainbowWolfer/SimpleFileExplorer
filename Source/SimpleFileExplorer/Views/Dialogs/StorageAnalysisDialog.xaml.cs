@@ -694,12 +694,13 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		}
 
 		if (allCopiesCheckedGroups > 0 && hostWindow is not null) {
-			MessageBoxResult confirmAll = MessageBox.Show(
+			MessageBoxResult confirmAll = SimpleFileExplorer.Framework.Controls.ThemedMessageBox.Show(
 				hostWindow,
 				$"注意：有 {allCopiesCheckedGroups} 个重复文件组的“全部副本”均已勾选，删除后将不再保留任何副本。\n\n仍要将所选 {toRecycle.Count:N0} 个文件移入系统回收站吗？",
 				"防全删安全确认",
 				MessageBoxButton.OKCancel,
-				MessageBoxImage.Warning
+				MessageBoxImage.Warning,
+				MessageBoxResult.Cancel
 			);
 			if (confirmAll != MessageBoxResult.OK) {
 				return;

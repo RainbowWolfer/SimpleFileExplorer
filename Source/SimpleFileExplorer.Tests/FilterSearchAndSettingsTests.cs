@@ -228,8 +228,8 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：4 个均衡分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem) + 13 个子页 = 17 个节点
-		Assert.Equal(17, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：4 个均衡分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem: 4-3-3-4) + 14 个子页 = 18 个节点
+		Assert.Equal(18, vm.VisibleNavigationNodes.Count);
 
 		// 切换到“大小与排序”（Browsing 组第 3 个子项，可见索引 3；该组末尾第 4 个子项为“缩略图”，可见索引 4）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
@@ -240,6 +240,7 @@ public sealed class FilterSearchAndSettingsTests {
 		SettingsNavNode appearanceGroup = vm.VisibleNavigationNodes[5];
 		SettingsNavNode filesGroup = vm.VisibleNavigationNodes[9];
 		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[13];
+		SettingsNavNode aboutLeafLastInControl = vm.VisibleNavigationNodes[17];
 
 		Assert.True(browsingGroup.IsGroupHeader);
 		Assert.Equal("Browsing", browsingGroup.GroupKey);
@@ -251,6 +252,8 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.Equal("FilesAndSearch", filesGroup.GroupKey);
 		Assert.True(controlGroup.IsGroupHeader);
 		Assert.Equal("ControlAndSystem", controlGroup.GroupKey);
+		Assert.Equal(SettingsCategoryKeys.About, aboutLeafLastInControl.Key);
+		Assert.True(aboutLeafLastInControl.IsLastInGroup);
 
 		// L 型激活树状线：第 0 项上下全亮、横支不亮；选中项上竖与横支亮、下竖不亮；末尾项 IsLastInGroup 为 true
 		Assert.True(leaf0.IsTreeTopLineActive);
@@ -266,9 +269,9 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.False(leafLastInBrowsing.IsTreeTopLineActive);
 		Assert.True(leafLastInBrowsing.IsLastInGroup);
 
-		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 17 - 4 = 13 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
+		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 18 - 4 = 14 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
 		vm.ToggleGroupExpandCommand.Execute("Browsing");
-		Assert.Equal(13, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(14, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 		Assert.True(vm.VisibleNavigationNodes[0].ContainsSelectedChild);
 
@@ -285,9 +288,95 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
 		Assert.Equal(SettingsCategoryKeys.ThemeAndFont, vm.VisibleNavigationNodes[1].Key);
 
+		vm.SearchFilterText = "GitHub";
+		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(SettingsCategoryKeys.About, vm.VisibleNavigationNodes[1].Key);
+
 		vm.SearchFilterText = string.Empty;
-		Assert.Equal(13, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(14, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
+	}
+
+	[Fact]
+	public void SettingsDialogViewModel_AboutPageThemeSwitchAndThemedMessageBoxRoutingWorkCorrectly() {
+		SettingsDialogViewModel vm = new() {
+			SelectedCategoryKey = SettingsCategoryKeys.About,
+		};
+
+		Assert.Equal(System.Windows.Visibility.Visible, vm.PageAboutVisibility);
+		Assert.False(string.IsNullOrWhiteSpace(vm.AboutInformationalVersion));
+		Assert.False(string.IsNullOrWhiteSpace(vm.AboutFileVersion));
+		Assert.Equal(8, vm.AboutEnvironmentItems.Count);
+		Assert.Equal(6, vm.AboutPathItems.Count);
+		Assert.Equal("定位", vm.AboutPathItems[0].OpenActionLabel);
+		Assert.Equal("定位", vm.AboutPathItems[1].OpenActionLabel);
+		Assert.Equal("打开", vm.AboutPathItems[2].OpenActionLabel);
+
+		vm.CustomThumbnailCacheDirectory = @"D:\CustomThumbCache";
+		vm.RefreshAboutEnvironmentSnapshot();
+		Assert.Equal(@"D:\CustomThumbCache", vm.AboutPathItems[4].TargetPath);
+
+		string diagText = vm.BuildAboutDiagnosticSummaryText();
+		Assert.Contains("Simple File Explorer", diagText);
+		Assert.Contains(SimpleFileExplorer.Framework.Configs.AppConfig.GitHubRepoUrl, diagText);
+		Assert.Contains("[Environment]", diagText);
+		Assert.Contains("[Paths]", diagText);
+
+		// ThemedMessageBox 安全关闭语义与 MessageBoxServiceEx 接管校验
+		Assert.Equal(
+			System.Windows.MessageBoxResult.No,
+			SimpleFileExplorer.Framework.Controls.ThemedMessageBox.ResolveCancelOrCloseResult(System.Windows.MessageBoxButton.YesNo)
+		);
+		Assert.Equal(
+			System.Windows.MessageBoxResult.Cancel,
+			SimpleFileExplorer.Framework.Controls.ThemedMessageBox.ResolveCancelOrCloseResult(System.Windows.MessageBoxButton.OKCancel)
+		);
+		Assert.Equal(
+			System.Windows.MessageBoxResult.No,
+			SimpleFileExplorer.Framework.Controls.ThemedMessageBox.ResolveDefaultResult(
+				System.Windows.MessageBoxButton.YesNo,
+				System.Windows.MessageBoxResult.No
+			)
+		);
+
+		List<(string Text, System.Windows.MessageBoxButton Button, System.Windows.MessageBoxImage Icon, System.Windows.MessageBoxResult Default)> capturedCalls = [];
+		try {
+			SimpleFileExplorer.Framework.Controls.ThemedMessageBox.TestOverrideHandler = (txt, _, btn, ico, def) => {
+				capturedCalls.Add((txt, btn, ico, def));
+				return btn == System.Windows.MessageBoxButton.YesNo
+					? System.Windows.MessageBoxResult.Yes
+					: System.Windows.MessageBoxResult.OK;
+			};
+
+			SimpleFileExplorer.Framework.ViewModelServices.MessageBoxServiceEx svc = new();
+			Assert.True(svc.ShowYesNoWarning("清除 4,293 条缓存？"));
+			svc.ShowError("操作失败");
+
+			Assert.Equal(2, capturedCalls.Count);
+			Assert.Equal(System.Windows.MessageBoxButton.YesNo, capturedCalls[0].Button);
+			Assert.Equal(System.Windows.MessageBoxImage.Warning, capturedCalls[0].Icon);
+			Assert.Equal(System.Windows.MessageBoxResult.No, capturedCalls[0].Default);
+			Assert.Equal(System.Windows.MessageBoxImage.Error, capturedCalls[1].Icon);
+		} finally {
+			SimpleFileExplorer.Framework.Controls.ThemedMessageBox.TestOverrideHandler = null;
+		}
+
+		// 直接设置外观主题校验
+		AppTheme origTheme = SimpleFileExplorer.Framework.Services.AppSettingsService.Instance.Model.Theme;
+		try {
+			using MainWindowViewModel mainVm = MainWindowViewModel.CreateSingleTab(null);
+			mainVm.SetAppTheme(AppTheme.Light);
+			Assert.Equal(AppTheme.Light, SimpleFileExplorer.Framework.Services.ThemeManager.Instance.Theme);
+			Assert.Equal("浅色主题", mainVm.CurrentThemeLabel);
+
+			mainVm.SetAppTheme(AppTheme.System);
+			Assert.Equal(AppTheme.System, SimpleFileExplorer.Framework.Services.ThemeManager.Instance.Theme);
+			Assert.Equal("跟随系统", mainVm.CurrentThemeLabel);
+		} finally {
+			SimpleFileExplorer.Framework.Services.ThemeManager.Instance.SetTheme(origTheme);
+			SimpleFileExplorer.Framework.Services.AppSettingsService.Instance.Model.Theme = origTheme;
+			SimpleFileExplorer.Framework.Services.AppSettingsService.Instance.SaveSettings();
+		}
 	}
 
 	[Fact]
