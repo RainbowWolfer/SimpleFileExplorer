@@ -42,6 +42,11 @@ public partial class FilePreviewPane : UserControl {
 	private readonly DispatcherTimer mediaProgressTimer;
 	private readonly List<int> findMatchOffsets = [];
 	private int currentFindMatchIndex = -1;
+	private bool themeHooked;
+
+	internal IReadOnlyList<int> DebugFindMatchOffsets => findMatchOffsets;
+
+	internal int DebugCurrentFindMatchIndex => currentFindMatchIndex;
 
 	public event EventHandler<KeyEventArgs>? ForwardedMediaHostKeyDown;
 
@@ -49,6 +54,7 @@ public partial class FilePreviewPane : UserControl {
 
 	public FilePreviewPane() {
 		InitializeComponent();
+		PreviewFindHighlightLayer.Attach(PreviewCodeTextBox, TextCodeScrollViewer);
 		mediaProgressTimer = new DispatcherTimer(
 			TimeSpan.FromMilliseconds(100),
 			DispatcherPriority.Normal,
@@ -66,6 +72,10 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnPaneLoaded(object sender, RoutedEventArgs e) {
+		if (!themeHooked) {
+			ThemeManager.Instance.ThemeChanged += OnThemeChanged;
+			themeHooked = true;
+		}
 		if (Window.GetWindow(this) is { } hostWindow) {
 			lastKnownHostWindow = hostWindow;
 		}
@@ -74,6 +84,12 @@ public partial class FilePreviewPane : UserControl {
 			if (IsVisible && activeMediaData is { IsVideo: true, IsArchiveEntry: false } && string.IsNullOrEmpty(attachedVm?.MediaPlaybackError)) {
 				ShowMediaSurface();
 			}
+		}
+	}
+
+	private void OnThemeChanged() {
+		if (PreviewFindBar.Visibility == Visibility.Visible) {
+			PreviewFindHighlightLayer.InvalidateVisual();
 		}
 	}
 
@@ -107,6 +123,23 @@ public partial class FilePreviewPane : UserControl {
 					}
 				}, DispatcherPriority.Loaded);
 			}
+			return;
+		}
+
+		if (e.PropertyName == nameof(FilePreviewPaneViewModel.TextCodeViewVisibility)) {
+			if (attachedVm?.TextCodeViewVisibility != Visibility.Visible && PreviewFindBar.Visibility == Visibility.Visible) {
+				ClosePreviewFindBar(returnFocusToWorkspace: false);
+			}
+			return;
+		}
+
+		if (e.PropertyName == nameof(FilePreviewPaneViewModel.IsTextWordWrapEnabled)) {
+			if (PreviewFindBar.Visibility == Visibility.Visible) {
+				_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
+					SyncFindHighlightOverlay();
+					ScrollToCurrentMatch((PreviewFindTextBox.Text ?? string.Empty).Length, onlyIfOutsideViewport: true);
+				});
+			}
 		}
 	}
 
@@ -119,7 +152,26 @@ public partial class FilePreviewPane : UserControl {
 		}
 
 		if (PreviewFindBar.Visibility == Visibility.Visible) {
-			RecomputeFindMatches(selectFirst: false);
+			RecomputeFindMatches(scrollToMatch: false, preserveCurrentMatchOffset: true);
+		}
+	}
+
+	private void TextCodeScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e) {
+		if (PreviewFindBar.Visibility == Visibility.Visible
+			&& (e.VerticalChange != 0.0 || e.HorizontalChange != 0.0 || e.ViewportHeightChange != 0.0 || e.ViewportWidthChange != 0.0)) {
+			PreviewFindHighlightLayer.InvalidateVisual();
+		}
+	}
+
+	private void PreviewCodeTextBox_SizeChanged(object sender, SizeChangedEventArgs e) {
+		if (PreviewFindBar.Visibility == Visibility.Visible) {
+			PreviewFindHighlightLayer.InvalidateVisual();
+		}
+	}
+
+	private void PreviewCodeTextBox_TextChanged(object sender, TextChangedEventArgs e) {
+		if (PreviewFindBar.Visibility == Visibility.Visible) {
+			RecomputeFindMatches(scrollToMatch: false, preserveCurrentMatchOffset: true);
 		}
 	}
 
@@ -151,11 +203,20 @@ public partial class FilePreviewPane : UserControl {
 		if (attachedVm is null || attachedVm.TextCodeViewVisibility != Visibility.Visible) {
 			return;
 		}
-		PreviewFindBar.Visibility = Visibility.Visible;
+		string seededSelection = string.Empty;
 		if (!string.IsNullOrEmpty(PreviewCodeTextBox.SelectedText) && !PreviewCodeTextBox.SelectedText.Contains('\n')) {
-			PreviewFindTextBox.Text = PreviewCodeTextBox.SelectedText;
+			seededSelection = PreviewCodeTextBox.SelectedText;
 		}
-		RecomputeFindMatches(selectFirst: true);
+		if (PreviewCodeTextBox.SelectionLength > 0) {
+			PreviewCodeTextBox.Select(PreviewCodeTextBox.SelectionStart, 0);
+		}
+
+		PreviewFindBar.Visibility = Visibility.Visible;
+		if (seededSelection.Length > 0 && !string.Equals(PreviewFindTextBox.Text, seededSelection, StringComparison.Ordinal)) {
+			PreviewFindTextBox.Text = seededSelection;
+		} else {
+			RecomputeFindMatches(scrollToMatch: true, preserveCurrentMatchOffset: false);
+		}
 		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
 			_ = PreviewFindTextBox.Focus();
 			PreviewFindTextBox.SelectAll();
@@ -167,6 +228,8 @@ public partial class FilePreviewPane : UserControl {
 		findMatchOffsets.Clear();
 		currentFindMatchIndex = -1;
 		PreviewFindMatchCountText.Text = string.Empty;
+		PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text.Muted");
+		SyncFindHighlightOverlay();
 		if (returnFocusToWorkspace) {
 			FocusReturnRequested?.Invoke();
 		}
@@ -177,7 +240,7 @@ public partial class FilePreviewPane : UserControl {
 			? Visibility.Visible
 			: Visibility.Collapsed;
 		if (PreviewFindBar.Visibility == Visibility.Visible) {
-			RecomputeFindMatches(selectFirst: true);
+			RecomputeFindMatches(scrollToMatch: true, preserveCurrentMatchOffset: false);
 		}
 	}
 
@@ -206,13 +269,19 @@ public partial class FilePreviewPane : UserControl {
 		ClosePreviewFindBar(returnFocusToWorkspace: false);
 	}
 
-	private void RecomputeFindMatches(bool selectFirst) {
+	private void RecomputeFindMatches(bool scrollToMatch, bool preserveCurrentMatchOffset) {
+		int previousAnchorOffset = (preserveCurrentMatchOffset && (uint)currentFindMatchIndex < (uint)findMatchOffsets.Count)
+			? findMatchOffsets[currentFindMatchIndex]
+			: -1;
+
 		findMatchOffsets.Clear();
 		currentFindMatchIndex = -1;
 
 		string query = PreviewFindTextBox.Text ?? string.Empty;
 		if (query.Length == 0) {
 			PreviewFindMatchCountText.Text = string.Empty;
+			PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text.Muted");
+			SyncFindHighlightOverlay();
 			return;
 		}
 
@@ -234,13 +303,27 @@ public partial class FilePreviewPane : UserControl {
 
 		if (findMatchOffsets.Count == 0) {
 			PreviewFindMatchCountText.Text = "无匹配";
+			PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Danger");
+			SyncFindHighlightOverlay();
 			return;
 		}
 
-		currentFindMatchIndex = 0;
+		int resolvedIndex = 0;
+		bool preservedExistingAnchor = false;
+		if (previousAnchorOffset >= 0) {
+			int sameIdx = findMatchOffsets.BinarySearch(previousAnchorOffset);
+			if (sameIdx >= 0) {
+				resolvedIndex = sameIdx;
+				preservedExistingAnchor = true;
+			}
+		}
+
+		currentFindMatchIndex = resolvedIndex;
 		UpdateFindMatchCounterText();
-		if (selectFirst) {
-			HighlightAndScrollToCurrentMatch(query.Length);
+		SyncFindHighlightOverlay();
+
+		if (scrollToMatch || !preservedExistingAnchor) {
+			ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
 		}
 	}
 
@@ -250,44 +333,109 @@ public partial class FilePreviewPane : UserControl {
 			return;
 		}
 		if (findMatchOffsets.Count == 0) {
-			RecomputeFindMatches(selectFirst: true);
+			RecomputeFindMatches(scrollToMatch: true, preserveCurrentMatchOffset: false);
 			return;
 		}
 
 		currentFindMatchIndex = (currentFindMatchIndex + delta + findMatchOffsets.Count) % findMatchOffsets.Count;
 		UpdateFindMatchCounterText();
-		HighlightAndScrollToCurrentMatch(query.Length);
+		SyncFindHighlightOverlay();
+		ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
 	}
 
 	private void UpdateFindMatchCounterText() {
 		if (findMatchOffsets.Count == 0 || currentFindMatchIndex < 0) {
 			PreviewFindMatchCountText.Text = "无匹配";
+			PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Danger");
 			return;
 		}
 		string suffix = findMatchOffsets.Count >= 10000 ? "+" : string.Empty;
 		PreviewFindMatchCountText.Text = $"{currentFindMatchIndex + 1} / {findMatchOffsets.Count}{suffix}";
+		PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text.Secondary");
 	}
 
-	private void HighlightAndScrollToCurrentMatch(int matchLength) {
-		if ((uint)currentFindMatchIndex >= (uint)findMatchOffsets.Count) {
+	private void SyncFindHighlightOverlay() {
+		string query = PreviewFindTextBox.Text ?? string.Empty;
+		bool active = PreviewFindBar.Visibility == Visibility.Visible
+			&& query.Length > 0
+			&& findMatchOffsets.Count > 0;
+		PreviewFindHighlightLayer.UpdateMatches(
+			active,
+			findMatchOffsets,
+			query.Length,
+			currentFindMatchIndex
+		);
+	}
+
+	private void ScrollToCurrentMatch(int matchLength, bool onlyIfOutsideViewport) {
+		if ((uint)currentFindMatchIndex >= (uint)findMatchOffsets.Count || matchLength <= 0) {
 			return;
 		}
 		int offset = findMatchOffsets[currentFindMatchIndex];
+		if (!TryScrollToOffsetImmediate(offset, matchLength, onlyIfOutsideViewport)) {
+			int capturedIndex = currentFindMatchIndex;
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
+				if (PreviewFindBar.Visibility == Visibility.Visible
+					&& currentFindMatchIndex == capturedIndex
+					&& (uint)capturedIndex < (uint)findMatchOffsets.Count) {
+					_ = TryScrollToOffsetImmediate(findMatchOffsets[capturedIndex], matchLength, onlyIfOutsideViewport);
+					PreviewFindHighlightLayer.InvalidateVisual();
+				}
+			});
+		}
+	}
+
+	private bool TryScrollToOffsetImmediate(int offset, int matchLength, bool onlyIfOutsideViewport) {
 		try {
-			PreviewCodeTextBox.Select(offset, matchLength);
-			Rect charRect = PreviewCodeTextBox.GetRectFromCharacterIndex(offset);
-			if (!charRect.IsEmpty && double.IsFinite(charRect.Top)) {
-				double targetV = Math.Max(0.0, charRect.Top - (TextCodeScrollViewer.ViewportHeight * 0.35));
+			string text = PreviewCodeTextBox.Text ?? string.Empty;
+			if (offset < 0 || offset >= text.Length) {
+				return true;
+			}
+			Rect charRect = PreviewCodeTextBox.GetRectFromCharacterIndex(offset, trailingEdge: false);
+			if (charRect.IsEmpty || !double.IsFinite(charRect.Top)) {
+				return false;
+			}
+
+			int endIdx = Math.Min(text.Length - 1, offset + matchLength - 1);
+			Rect endRect = PreviewCodeTextBox.GetRectFromCharacterIndex(endIdx, trailingEdge: true);
+			double matchRight = (!endRect.IsEmpty && Math.Abs(endRect.Top - charRect.Top) <= 2.0 && endRect.Right > charRect.Left)
+				? endRect.Right
+				: (charRect.Left + 16.0);
+
+			double viewH = TextCodeScrollViewer.ViewportHeight;
+			double curV = TextCodeScrollViewer.VerticalOffset;
+			bool verticallyVisible = viewH > 32.0
+				&& charRect.Top >= curV + 16.0
+				&& charRect.Bottom <= curV + viewH - 20.0;
+
+			if (!onlyIfOutsideViewport || !verticallyVisible) {
+				double anchorRatio = viewH > 0.0 ? (viewH * 0.35) : 48.0;
+				double targetV = Math.Max(0.0, charRect.Top - anchorRatio);
 				TextCodeScrollViewer.ScrollToVerticalOffset(targetV);
-				if (attachedVm?.IsTextWordWrapEnabled != true && double.IsFinite(charRect.Left)) {
-					double targetH = Math.Max(0.0, charRect.Left - 80.0);
+			}
+
+			if (attachedVm?.IsTextWordWrapEnabled != true && double.IsFinite(charRect.Left)) {
+				double viewW = TextCodeScrollViewer.ViewportWidth;
+				double curH = TextCodeScrollViewer.HorizontalOffset;
+				bool horizontallyVisible = viewW > 48.0
+					&& charRect.Left >= curH + 12.0
+					&& matchRight <= curH + viewW - 20.0;
+				if (!onlyIfOutsideViewport || !horizontallyVisible) {
+					double targetH = charRect.Left < 96.0 ? 0.0 : Math.Max(0.0, charRect.Left - 80.0);
 					TextCodeScrollViewer.ScrollToHorizontalOffset(targetH);
 				}
 			}
+
+			PreviewFindHighlightLayer.InvalidateVisual();
+			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
+			return true;
 		}
 	}
+
+	internal IReadOnlyList<Rect> ComputeVisibleFindHighlightRectsForTesting(out List<Rect> activeRects) =>
+		PreviewFindHighlightLayer.CollectVisibleMatchRects(out activeRects);
 
 	private void OnPaneIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (!IsVisible) {
@@ -309,6 +457,10 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnPaneUnloaded(object sender, RoutedEventArgs e) {
+		if (themeHooked) {
+			ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
+			themeHooked = false;
+		}
 		ReleaseHiddenMediaStream();
 	}
 

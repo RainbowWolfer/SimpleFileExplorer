@@ -59,6 +59,10 @@
 	<SolidColorBrush x:Key="Brush.Highlight.Match.Strong.Text" Color="#111827"/>
 	<SolidColorBrush x:Key="Brush.Highlight.Match.Soft.Background" Color="#FEF08A"/>
 	<SolidColorBrush x:Key="Brush.Highlight.Match.Soft.Text" Color="#713F12"/>
+	<SolidColorBrush x:Key="Brush.Highlight.FindMatch.Background" Color="#FEF08A"/>
+	<SolidColorBrush x:Key="Brush.Highlight.FindMatch.Border" Color="#EAB308"/>
+	<SolidColorBrush x:Key="Brush.Highlight.FindMatch.ActiveBackground" Color="#FDBA74"/>
+	<SolidColorBrush x:Key="Brush.Highlight.FindMatch.ActiveBorder" Color="#D97706"/>
 
 	<SolidColorBrush x:Key="Brush.Diff.Inserted.Background" Color="#E6F7ED"/>
 	<SolidColorBrush x:Key="Brush.Diff.Inserted.InlineBackground" Color="#B7EBD0"/>

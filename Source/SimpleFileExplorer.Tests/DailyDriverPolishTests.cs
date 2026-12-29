@@ -1208,7 +1208,7 @@ public sealed class DailyDriverPolishTests {
 		foreach (object obj in items) {
 			if (obj is System.Windows.Controls.MenuItem mi) {
 				string title = ExtractMenuHeaderText(mi) ?? string.Empty;
-				if (title is "固定到快速访问" or "从快速访问取消固定") {
+				if (title is "固定到快速访问" or "取消固定") {
 					RW.Icons.IconView? iv = mi.Icon as RW.Icons.IconView;
 					Assert.NotNull(iv);
 					Assert.True(
@@ -1228,5 +1228,111 @@ public sealed class DailyDriverPolishTests {
 			return at.Text;
 		}
 		return mi.Header as string;
+	}
+
+	[Fact]
+	public void PreviewFindHighlightOverlay_BinaryHexAndWrappedText_HighlightsAllVisibleAndActiveMatchesWithoutFocus() {
+		Exception? captured = null;
+		System.Threading.Thread sta = new(() => {
+			try {
+				StringBuilder hexSb = new();
+				for (int row = 0; row < 40; row++) {
+					_ = hexSb.Append($"{row * 16:X4}  ");
+					_ = hexSb.Append(row % 3 == 0 ? "50 4B 03 04 14 00 00 00  08 00 50 AB CD EF 12 34" : "11 22 33 44 55 66 77 88  99 AA BB CC DD EE FF 00");
+					_ = hexSb.AppendLine("  |PK......P.......|");
+				}
+				string source = hexSb.ToString();
+
+				List<int> matchOffsets = [];
+				string query = "50";
+				int searchFrom = 0;
+				while (searchFrom <= source.Length - query.Length) {
+					int found = source.IndexOf(query, searchFrom, StringComparison.OrdinalIgnoreCase);
+					if (found < 0) {
+						break;
+					}
+					matchOffsets.Add(found);
+					searchFrom = found + query.Length;
+				}
+				Assert.True(matchOffsets.Count >= 20);
+
+				System.Windows.Controls.TextBox codeBox = new() {
+					Padding = new Thickness(10, 8, 12, 8),
+					AcceptsReturn = true,
+					Background = System.Windows.Media.Brushes.Transparent,
+					BorderThickness = new Thickness(0),
+					FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+					FontSize = 12.0,
+					IsReadOnly = true,
+					Text = source,
+					TextWrapping = TextWrapping.NoWrap,
+				};
+				PreviewFindHighlightOverlay overlay = new();
+				System.Windows.Controls.Grid hostGrid = new();
+				_ = hostGrid.Children.Add(overlay);
+				_ = hostGrid.Children.Add(codeBox);
+
+				System.Windows.Controls.ScrollViewer scroller = new() {
+					Width = 520,
+					Height = 220,
+					Content = hostGrid,
+					HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+					VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+				};
+				overlay.Attach(codeBox, scroller);
+
+				scroller.Measure(new Size(520, 220));
+				scroller.Arrange(new Rect(0, 0, 520, 220));
+				scroller.UpdateLayout();
+
+				// 1. 未聚焦 TextBox 时，首屏仍应同时产出当前活跃高亮框与其余被动高亮框，且视口裁剪不遍历整篇全部匹配
+				overlay.UpdateMatches(findActive: true, matchOffsets, query.Length, currentIndex: 0);
+				IReadOnlyList<Rect> passiveRects = overlay.CollectVisibleMatchRects(out List<Rect> activeRects);
+				Assert.Single(activeRects);
+				Assert.NotEmpty(passiveRects);
+				Assert.True(passiveRects.Count + activeRects.Count < matchOffsets.Count, "视口二分裁剪应仅测量当前可见行附近匹配");
+				Assert.True(activeRects[0].Width >= 8.0 && activeRects[0].Height >= 12.0);
+				Rect firstActiveRect = activeRects[0];
+
+				// 2. 推进到下一处匹配：活跃框坐标移动，原先第 0 项退为被动高亮框
+				overlay.UpdateMatches(findActive: true, matchOffsets, query.Length, currentIndex: 1);
+				_ = overlay.CollectVisibleMatchRects(out List<Rect> secondActiveRects);
+				Assert.Single(secondActiveRects);
+				Assert.NotEqual(firstActiveRect, secondActiveRects[0]);
+
+				// 3. 滚动到底部视口：二分裁剪定位底部匹配项（例如第 18 项）
+				scroller.ScrollToVerticalOffset(360.0);
+				scroller.UpdateLayout();
+				int bottomMatchIdx = matchOffsets.Count - 2;
+				overlay.UpdateMatches(findActive: true, matchOffsets, query.Length, currentIndex: bottomMatchIdx);
+				IReadOnlyList<Rect> bottomPassive = overlay.CollectVisibleMatchRects(out List<Rect> bottomActive);
+				Assert.Single(bottomActive);
+				Assert.NotEmpty(bottomPassive);
+				Assert.True(bottomActive[0].Top > 200.0);
+
+				// 4. 开启自动换行并测试跨折行匹配拆分与关闭清除
+				codeBox.TextWrapping = TextWrapping.Wrap;
+				scroller.ScrollToVerticalOffset(0.0);
+				scroller.Measure(new Size(180, 220));
+				scroller.Arrange(new Rect(0, 0, 180, 220));
+				scroller.UpdateLayout();
+				overlay.UpdateMatches(findActive: true, matchOffsets, query.Length, currentIndex: 0);
+				_ = overlay.CollectVisibleMatchRects(out List<Rect> wrappedActive);
+				Assert.NotEmpty(wrappedActive);
+
+				overlay.UpdateMatches(findActive: false, null, 0, -1);
+				IReadOnlyList<Rect> clearedPassive = overlay.CollectVisibleMatchRects(out List<Rect> clearedActive);
+				Assert.Empty(clearedPassive);
+				Assert.Empty(clearedActive);
+			} catch (Exception ex) {
+				captured = ex;
+			}
+		});
+		sta.SetApartmentState(System.Threading.ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (captured is not null) {
+			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
+		}
 	}
 }

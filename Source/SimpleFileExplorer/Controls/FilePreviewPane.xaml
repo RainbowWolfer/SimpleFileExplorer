@@ -4,6 +4,7 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Controls"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
@@ -393,11 +394,12 @@
 					TextWrapping="Wrap"/>
 			</StackPanel>
 
-			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 支持划词复制 + 底部流式加载更多） -->
+			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 独立视口裁剪查找高亮层 + 支持划词复制 + 底部流式加载更多） -->
 			<ScrollViewer
 				x:Name="TextCodeScrollViewer"
 				HorizontalScrollBarVisibility="{Binding TextCodeHorizontalScrollBarVisibility}"
 				PanningMode="Both"
+				ScrollChanged="TextCodeScrollViewer_ScrollChanged"
 				Stylus.IsFlicksEnabled="False"
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding TextCodeViewVisibility}">
@@ -433,6 +435,14 @@
 							TextAlignment="Right"/>
 					</Border>
 
+					<local:PreviewFindHighlightOverlay
+						x:Name="PreviewFindHighlightLayer"
+						Grid.Row="0"
+						Grid.Column="1"
+						HorizontalAlignment="Stretch"
+						VerticalAlignment="Stretch"
+						ClipToBounds="True"/>
+
 					<TextBox
 						x:Name="PreviewCodeTextBox"
 						Grid.Row="0"
@@ -446,17 +456,13 @@
 						FontFamily="Consolas, Microsoft YaHei UI"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Primary}"
-						IsInactiveSelectionHighlightEnabled="True"
 						IsReadOnly="True"
 						IsReadOnlyCaretVisible="False"
 						SelectionBrush="{DynamicResource Brush.Accent}"
+						SizeChanged="PreviewCodeTextBox_SizeChanged"
 						Text="{Binding RawTextContent, Mode=OneWay}"
-						TextWrapping="{Binding TextCodeWrapping}">
-						<TextBox.Resources>
-							<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#EAB308"/>
-							<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#111827"/>
-						</TextBox.Resources>
-					</TextBox>
+						TextChanged="PreviewCodeTextBox_TextChanged"
+						TextWrapping="{Binding TextCodeWrapping}"/>
 
 					<!-- 底部未加载完渐隐遮罩提示（使用静态 Alpha OpacityMask 零绑定错误且深浅色自适应） -->
 					<Border
