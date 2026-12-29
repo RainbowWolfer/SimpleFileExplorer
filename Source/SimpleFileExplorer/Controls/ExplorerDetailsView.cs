@@ -804,7 +804,29 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				AppSettingsModel settings = AppSettingsService.Instance.Model;
 				bool isDarkSurface = ThemeManager.Instance.IsDark;
 				bool applyListColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFileList;
+				bool showAlternatingRows = settings.ShowAlternatingRowColors;
+				DetailsGridLinesMode gridLinesMode = settings.DetailsGridLines;
+				bool drawHorizontalGridLines = gridLinesMode is DetailsGridLinesMode.Horizontal or DetailsGridLinesMode.Both;
+				bool drawVerticalGridLines = gridLinesMode is DetailsGridLinesMode.Vertical or DetailsGridLinesMode.Both;
 				DateTime nowLocal = DateTime.Now;
+
+				void DrawVerticalGridLinesBand(double bandTop, double bandBottom) {
+					if (!drawVerticalGridLines || bandBottom <= bandTop || cols.Count == 0) {
+						return;
+					}
+					double gx = -horizontalOffset;
+					for (int c = 0; c < cols.Count; c++) {
+						gx += cols[c].Width;
+						if (gx < 0.0) {
+							continue;
+						}
+						if (gx > fullRect.Width) {
+							break;
+						}
+						double lineX = Math.Floor(gx) - 0.5;
+						dc.DrawLine(brushes.GridLinePen, new Point(lineX, bandTop), new Point(lineX, bandBottom));
+					}
+				}
 
 				void DrawSingleRowAt(int rowIndex, double rowY) {
 					ref readonly FileEntry entry = ref items[rowIndex];
@@ -826,8 +848,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						dc.DrawRectangle(hasFocus ? brushes.RowSelected : brushes.RowSelectedInactive, null, rowBgRect);
 					} else if (isHovered) {
 						dc.DrawRectangle(brushes.RowHover, null, rowBgRect);
-					} else if ((rowIndex & 1) == 1) {
+					} else if (showAlternatingRows && (rowIndex & 1) == 1) {
 						dc.DrawRectangle(brushes.RowAlternate, null, rowBgRect);
+					}
+
+					if (drawHorizontalGridLines) {
+						double lineY = Math.Floor(rowY + rh) - 0.5;
+						dc.DrawLine(brushes.GridLinePen, new Point(0.0, lineY), new Point(fullRect.Width, lineY));
 					}
 
 					if (isDropRow) {
@@ -865,6 +892,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						double rowY = HeaderHeight + (rowIndex * rh) - verticalOffset;
 						DrawSingleRowAt(rowIndex, rowY);
 					}
+					DrawVerticalGridLinesBand(HeaderHeight, fullRect.Height);
 				} else {
 					FileEntryGroupSection[] sections = GroupSections;
 					double viewDocTop = verticalOffset;
@@ -913,6 +941,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 									DrawSingleRowAt(entryIdx, rowY);
 								}
 							}
+							double groupVisTop = Math.Max(HeaderHeight, HeaderHeight + gm.RowsTop - verticalOffset);
+							double groupVisBottom = Math.Min(fullRect.Height, HeaderHeight + gm.RowsBottom - verticalOffset);
+							DrawVerticalGridLinesBand(groupVisTop, groupVisBottom);
 						}
 					}
 				}
@@ -2317,6 +2348,46 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		_ = items.Add(new Separator());
+		AppSettingsModel curSettings = AppSettingsService.Instance.Model;
+		MenuItem gridSub = new() {
+			Header = new TextBlock { Text = "表格网格线", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.Grid_Regular, FontSize = 16.0 },
+		};
+		(DetailsGridLinesMode Mode, string Label)[] gridChoices = [
+			(DetailsGridLinesMode.None, "无网格线"),
+			(DetailsGridLinesMode.Vertical, "仅纵向列线"),
+			(DetailsGridLinesMode.Horizontal, "仅横向行线"),
+			(DetailsGridLinesMode.Both, "纵横完整网格线"),
+		];
+		foreach ((DetailsGridLinesMode mode, string label) in gridChoices) {
+			DetailsGridLinesMode capturedMode = mode;
+			MenuItem gItem = new() {
+				Header = new TextBlock { Text = label, FontSize = 12.0 },
+				Icon = curSettings.DetailsGridLines == capturedMode
+					? new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 }
+					: null,
+			};
+			gItem.Click += (_, _) => {
+				AppSettingsService.Instance.Model.DetailsGridLines = capturedMode;
+				AppSettingsService.Instance.SaveAndNotify();
+			};
+			_ = gridSub.Items.Add(gItem);
+		}
+		_ = items.Add(gridSub);
+
+		MenuItem altRowItem = new() {
+			Header = new TextBlock { Text = "行交替背景色", FontSize = 12.0 },
+			Icon = curSettings.ShowAlternatingRowColors
+				? new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 }
+				: null,
+		};
+		altRowItem.Click += (_, _) => {
+			AppSettingsService.Instance.Model.ShowAlternatingRowColors = !AppSettingsService.Instance.Model.ShowAlternatingRowColors;
+			AppSettingsService.Instance.SaveAndNotify();
+		};
+		_ = items.Add(altRowItem);
+
+		_ = items.Add(new Separator());
 		MenuItem resetItem = new() {
 			Header = new TextBlock { Text = "还原默认列宽与显隐", FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.ArrowClockwise_Regular, FontSize = 16.0 },
@@ -3366,6 +3437,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		public Pen HeaderDividerPen { get; }
 		public Pen HeaderBottomBorderPen { get; }
+		public Pen GridLinePen { get; }
 		public Pen FocusOutlinePen { get; }
 		public Pen MarqueeBorderPen { get; }
 		public Pen DropTargetPen { get; }
@@ -3415,6 +3487,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 			HeaderDividerPen = CreateFrozenPen(p.GridBorder, 1.0);
 			HeaderBottomBorderPen = CreateFrozenPen(p.GridBorder, 1.0);
+			GridLinePen = CreateFrozenPen(Color.FromArgb(isDark ? (byte)150 : (byte)165, p.GridBorder.R, p.GridBorder.G, p.GridBorder.B), 1.0);
 			FocusOutlinePen = CreateFrozenPen(Color.FromArgb(140, p.Accent.R, p.Accent.G, p.Accent.B), 1.0);
 			MarqueeBorderPen = CreateFrozenPen(p.SelectionMarqueeStroke, 1.0);
 			DropTargetPen = CreateFrozenPen(p.Accent, 1.5);

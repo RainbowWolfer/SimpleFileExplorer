@@ -6979,6 +6979,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.RememberFolderSelection = updated.RememberFolderSelection;
 		model.RenameTabCyclesAdjacentItem = updated.RenameTabCyclesAdjacentItem;
 		model.EnableStatusBarQuickActions = updated.EnableStatusBarQuickActions;
+		model.DetailsGridLines = updated.DetailsGridLines;
+		model.ShowAlternatingRowColors = updated.ShowAlternatingRowColors;
 		model.PreviewTextWordWrap = updated.PreviewTextWordWrap;
 		model.ConfirmDragDrop = updated.ConfirmDragDrop;
 		model.CompareMode = updated.CompareMode;
@@ -7470,7 +7472,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ExternalCompareToolPreset: cur.ExternalCompareToolPreset,
 			CustomExternalCompareToolPath: cur.CustomExternalCompareToolPath,
 			CustomExternalCompareToolArgs: cur.CustomExternalCompareToolArgs,
-			ColumnClickSortOrder: cur.ColumnClickSortOrder
+			ColumnClickSortOrder: cur.ColumnClickSortOrder,
+			DetailsGridLines: cur.DetailsGridLines,
+			ShowAlternatingRowColors: cur.ShowAlternatingRowColors
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

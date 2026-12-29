@@ -127,6 +127,10 @@ public class AppSettingsModel {
 
 	public bool EnableStatusBarQuickActions { get; set; } = true;
 
+	public DetailsGridLinesMode DetailsGridLines { get; set; } = DetailsGridLinesMode.Vertical;
+
+	public bool ShowAlternatingRowColors { get; set; } = true;
+
 	public PreviewPaneDockPosition PreviewPaneDockPosition { get; set; } = PreviewPaneDockPosition.Right;
 
 	public bool PreviewTextWordWrap { get; set; } = false;

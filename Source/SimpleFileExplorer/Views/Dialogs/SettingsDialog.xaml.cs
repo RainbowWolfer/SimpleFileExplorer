@@ -819,7 +819,9 @@ internal sealed record SettingsDialogResult(
 	ExternalCompareToolPreset ExternalCompareToolPreset = ExternalCompareToolPreset.AutoDetect,
 	string CustomExternalCompareToolPath = "",
 	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs,
-	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn
+	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn,
+	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
+	bool ShowAlternatingRowColors = true
 );
 
 internal sealed record SettingsDialogParameter(
@@ -877,7 +879,9 @@ internal sealed record SettingsDialogParameter(
 	ExternalCompareToolPreset ExternalCompareToolPreset = ExternalCompareToolPreset.AutoDetect,
 	string CustomExternalCompareToolPath = "",
 	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs,
-	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn
+	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn,
+	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
+	bool ShowAlternatingRowColors = true
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -933,6 +937,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.SmartByColumn, "智能按列（大小与日期先降序，名称先升序）"),
 		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.DescendingFirst, "全部列先降序"),
 		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.AscendingFirst, "全部列先升序"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<DetailsGridLinesMode>> BuiltInDetailsGridLinesOptions = [
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.None, "无网格线"),
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Vertical, "仅纵向列线（XYplorer 风格）"),
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Horizontal, "仅横向行线"),
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Both, "纵横完整网格线"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> BuiltInExternalCompareToolOptions = [
@@ -1742,6 +1753,18 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public bool EnableStatusBarQuickActions {
 		get => GetProperty(() => EnableStatusBarQuickActions);
 		set => SetProperty(() => EnableStatusBarQuickActions, value);
+	}
+
+	public IReadOnlyList<SettingChoiceItem<DetailsGridLinesMode>> DetailsGridLinesChoices => BuiltInDetailsGridLinesOptions;
+
+	public DetailsGridLinesMode SelectedDetailsGridLines {
+		get => GetProperty(() => SelectedDetailsGridLines);
+		set => SetProperty(() => SelectedDetailsGridLines, value);
+	}
+
+	public bool ShowAlternatingRowColors {
+		get => GetProperty(() => ShowAlternatingRowColors);
+		set => SetProperty(() => ShowAlternatingRowColors, value);
 	}
 
 	public bool PreviewTextWordWrap {
@@ -2642,7 +2665,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock hex binary bytes word wrap status bar remember selection",
+				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -2760,6 +2783,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		BinaryHexPreviewBytesText = FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
 		RenameTabCyclesAdjacentItem = true;
 		EnableStatusBarQuickActions = true;
+		SelectedDetailsGridLines = DetailsGridLinesMode.Vertical;
+		ShowAlternatingRowColors = true;
 		PreviewTextWordWrap = false;
 		SelectedCompareMode = FileCompareMode.BuiltIn;
 		SelectedColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn;
@@ -2817,6 +2842,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowProtectedSystemFiles = Parameter.ShowProtectedSystemFiles;
 		RememberFolderSelection = Parameter.RememberFolderSelection;
 		EnableStatusBarQuickActions = Parameter.EnableStatusBarQuickActions;
+		SelectedDetailsGridLines = Parameter.DetailsGridLines;
+		ShowAlternatingRowColors = Parameter.ShowAlternatingRowColors;
 		PreviewTextWordWrap = Parameter.PreviewTextWordWrap;
 		RememberedFolderSelectionCount = FolderSelectionMemoryService.Instance.RememberedFolderCount;
 		SelectedLogVerbosity = Parameter.LogVerbosity;
@@ -3261,7 +3288,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			CustomExternalCompareToolArgs: string.IsNullOrWhiteSpace(CustomExternalCompareToolArgs)
 				? FileCompareService.DefaultCustomToolArgs
 				: CustomExternalCompareToolArgs.Trim(),
-			ColumnClickSortOrder: SelectedColumnClickSortOrder
+			ColumnClickSortOrder: SelectedColumnClickSortOrder,
+			DetailsGridLines: SelectedDetailsGridLines,
+			ShowAlternatingRowColors: ShowAlternatingRowColors
 		);
 	}
 

@@ -51,6 +51,13 @@ public enum ColumnClickSortOrderMode : byte {
 	AscendingFirst = 2,
 }
 
+public enum DetailsGridLinesMode : byte {
+	None = 0,
+	Vertical = 1,
+	Horizontal = 2,
+	Both = 3,
+}
+
 /// <summary>
 /// 对数数量级小方块几何规格（对标并高分屏化 XYplorer 柱形阶梯方块）：
 /// <see cref="FullBlockCount"/> 为完整实心格数（0..7），<see cref="TrailingPartialFillRatio"/> 为末尾空心框格内部填充比例（0 表示无尾格）。

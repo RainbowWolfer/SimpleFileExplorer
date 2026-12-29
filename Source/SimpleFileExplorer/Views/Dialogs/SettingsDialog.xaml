@@ -489,6 +489,33 @@
 						IsChecked="{Binding EnableStatusBarQuickActions}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="详细信息表格外观"/>
+					<Grid Margin="0,4,0,6">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="136"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="表格网格线:"/>
+						<ComboBox
+							Grid.Column="1"
+							Width="240"
+							HorizontalAlignment="Left"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding DetailsGridLinesChoices}"
+							SelectedValue="{Binding SelectedDetailsGridLines}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+					</Grid>
+					<CheckBox
+						Content="启用行交替背景色"
+						IsChecked="{Binding ShowAlternatingRowColors}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树引导线"/>
 					<CheckBox
 						Content="在目录树中绘制当前激活路径 L 型追踪线"
