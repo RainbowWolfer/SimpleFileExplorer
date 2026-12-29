@@ -1,4 +1,6 @@
+using RW.Common.WPF.Helpers;
 using RW.Icons;
+using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -65,9 +67,45 @@ public partial class SmartAddressBar : UserControl {
 	private Button? activeDropSegmentButton;
 
 	public SmartAddressBar() {
+		TextBoxContextMenuManager.EnsureInitialized();
 		InitializeComponent();
 		breadcrumbSmoothScroll = new SmoothHorizontalScrollController(BreadcrumbScroller, wheelStepScale: 0.65);
+		TextBoxContextMenuManager.AttachPasteAndSubmitHandler(AddressTextBox, SubmitPastedAddress);
+		TextBoxContextMenuManager.AttachContextMenuClosedCallback(AddressTextBox, OnAddressTextBoxContextMenuClosed);
 		RebuildBreadcrumbVisuals();
+	}
+
+	private void SubmitPastedAddress(string pastedAddress) {
+		if (string.IsNullOrWhiteSpace(pastedAddress)) {
+			return;
+		}
+		ExitEditMode();
+		AddressSubmitted?.Invoke(pastedAddress);
+	}
+
+	private void OnAddressTextBoxContextMenuClosed(bool actionExecuted) {
+		_ = Dispatcher.BeginInvoke(() => {
+			if (!isEditing
+				|| AddressTextBox.IsKeyboardFocusWithin
+				|| TextBoxContextMenuManager.GetIsContextMenuOpen(AddressTextBox)) {
+				return;
+			}
+			if (actionExecuted) {
+				_ = AddressTextBox.Focus();
+				_ = Keyboard.Focus(AddressTextBox);
+				return;
+			}
+
+			IInputElement? focused = Keyboard.FocusedElement;
+			if (focused is DependencyObject focusedDep
+				&& focused is not Window
+				&& ViewHelper.FindVisualParent<SmartAddressBar>(focusedDep) is null) {
+				ExitEditMode();
+			} else {
+				_ = AddressTextBox.Focus();
+				_ = Keyboard.Focus(AddressTextBox);
+			}
+		}, DispatcherPriority.Input);
 	}
 
 	public void EnterEditMode() {
@@ -174,7 +212,7 @@ public partial class SmartAddressBar : UserControl {
 	private void BlankArea_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
 		if (e.OriginalSource is DependencyObject src) {
 			// 若点击来自具体的分段 Button，交由 Button 自身处理
-			Button? hitBtn = RW.Common.WPF.Helpers.ViewHelper.FindVisualParent<Button>(src);
+			Button? hitBtn = ViewHelper.FindVisualParent<Button>(src);
 			if (hitBtn is not null) {
 				return;
 			}
@@ -182,6 +220,68 @@ public partial class SmartAddressBar : UserControl {
 
 		EnterEditMode();
 		e.Handled = true;
+	}
+
+	private void BlankArea_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (!ReferenceEquals(sender, LeadingIcon.Parent) && e.OriginalSource is DependencyObject src) {
+			Button? hitBtn = ViewHelper.FindVisualParent<Button>(src);
+			if (hitBtn is not null && hitBtn.Tag is BreadcrumbViewItem) {
+				return;
+			}
+		}
+
+		OpenAddressBarBlankContextMenu();
+		e.Handled = true;
+	}
+
+	private void OpenAddressBarBlankContextMenu() {
+		string? clipboardSingleLine = TextBoxContextMenuManager.TryReadClipboardText(singleLineTrimmed: true);
+		string currentAddress = Location.AddressText;
+
+		ContextMenu menu = new() {
+			PlacementTarget = OuterBorder,
+			Placement = PlacementMode.MousePoint,
+		};
+
+		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
+			"粘贴并转到",
+			null,
+			IconNameEnum.FolderArrowRight_Regular,
+			isEnabled: !string.IsNullOrWhiteSpace(clipboardSingleLine),
+			() => {
+				string? latest = TextBoxContextMenuManager.TryReadClipboardText(singleLineTrimmed: true) ?? clipboardSingleLine;
+				if (!string.IsNullOrWhiteSpace(latest)) {
+					SubmitPastedAddress(latest);
+				}
+			}
+		));
+
+		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
+			"复制完整路径",
+			null,
+			IconNameEnum.Copy_Regular,
+			isEnabled: !string.IsNullOrEmpty(currentAddress),
+			() => {
+				try {
+					Clipboard.SetDataObject(currentAddress, copy: true);
+					PathCopied?.Invoke(currentAddress);
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				}
+			}
+		));
+
+		_ = menu.Items.Add(new Separator());
+
+		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
+			"编辑地址",
+			"Ctrl+L",
+			IconNameEnum.Edit_Regular,
+			isEnabled: true,
+			EnterEditMode
+		));
+
+		menu.IsOpen = true;
 	}
 
 	private void BreadcrumbScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e) {
@@ -418,6 +518,10 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	private void AddressTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
+		if (TextBoxContextMenuManager.GetIsContextMenuOpen(AddressTextBox)) {
+			CloseAutoCompletePopup();
+			return;
+		}
 		ExitEditMode();
 	}
 

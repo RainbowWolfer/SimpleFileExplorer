@@ -16,6 +16,8 @@
 	mc:Ignorable="d">
 
 	<UserControl.Resources>
+		<BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+
 		<Style x:Key="BreadcrumbSegmentButtonStyle" TargetType="Button">
 			<Setter Property="Padding" Value="6,0"/>
 			<Setter Property="Height" Value="22"/>
@@ -71,7 +73,8 @@
 				Click="LeadingIconButton_Click"
 				DockPanel.Dock="Left"
 				Focusable="False"
-				Style="{StaticResource ExplorerIconButtonStyle}"
+				MouseRightButtonUp="BlankArea_MouseRightButtonUp"
+				Style="{DynamicResource ExplorerIconButtonStyle}"
 				ToolTip="点击编辑明文路径 (Ctrl+L)">
 				<icons:IconView
 					x:Name="LeadingIcon"
@@ -89,7 +92,7 @@
 				Click="CopyPathButton_Click"
 				DockPanel.Dock="Right"
 				Focusable="False"
-				Style="{StaticResource ExplorerIconButtonStyle}"
+				Style="{DynamicResource ExplorerIconButtonStyle}"
 				ToolTip="复制当前完整路径">
 				<icons:IconView FontSize="14" Icon="Copy_Regular"/>
 			</Button>
@@ -104,7 +107,11 @@
 					PreviewMouseWheel="BreadcrumbScroller_PreviewMouseWheel"
 					Stylus.IsFlicksEnabled="False"
 					VerticalScrollBarVisibility="Disabled">
-					<DockPanel Background="Transparent" MouseLeftButtonDown="BlankArea_MouseLeftButtonDown">
+					<DockPanel
+						MinWidth="{Binding ViewportWidth, ElementName=BreadcrumbScroller}"
+						Background="Transparent"
+						MouseLeftButtonDown="BlankArea_MouseLeftButtonDown"
+						MouseRightButtonUp="BlankArea_MouseRightButtonUp">
 						<ItemsControl
 							x:Name="BreadcrumbItemsControl"
 							VerticalAlignment="Center"

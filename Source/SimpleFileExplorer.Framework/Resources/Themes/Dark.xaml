@@ -77,5 +77,7 @@
 	<SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="#22262E"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#F3F4F6"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="#6E7681"/>
+	<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#3B82F6"/>
+	<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#F3F4F6"/>
 
 </ResourceDictionary>

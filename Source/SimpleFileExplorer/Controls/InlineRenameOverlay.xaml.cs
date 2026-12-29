@@ -1,3 +1,5 @@
+using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -44,7 +46,35 @@ public partial class InlineRenameOverlay : UserControl {
 	public event Action<bool>? EditEnded;
 
 	public InlineRenameOverlay() {
+		TextBoxContextMenuManager.EnsureInitialized();
 		InitializeComponent();
+		TextBoxContextMenuManager.AttachContextMenuClosedCallback(RenameTextBox, OnRenameTextBoxContextMenuClosed);
+	}
+
+	private void OnRenameTextBoxContextMenuClosed(bool actionExecuted) {
+		_ = Dispatcher.BeginInvoke(() => {
+			if (isClosing
+				|| !IsEditing
+				|| RenameTextBox.IsKeyboardFocusWithin
+				|| TextBoxContextMenuManager.GetIsContextMenuOpen(RenameTextBox)) {
+				return;
+			}
+			if (actionExecuted) {
+				_ = RenameTextBox.Focus();
+				_ = Keyboard.Focus(RenameTextBox);
+				return;
+			}
+
+			IInputElement? focused = Keyboard.FocusedElement;
+			if (focused is DependencyObject focusedDep
+				&& focused is not Window
+				&& ViewHelper.FindVisualParent<InlineRenameOverlay>(focusedDep) is null) {
+				TryCommitOrClose(fromFocusLoss: true);
+			} else {
+				_ = RenameTextBox.Focus();
+				_ = Keyboard.Focus(RenameTextBox);
+			}
+		}, DispatcherPriority.Input);
 	}
 
 	public void BeginEdit(int rowIndex, in FileEntry entry, Rect anchorBounds, Size hostViewportSize, int evenFontSize) {
@@ -198,7 +228,7 @@ public partial class InlineRenameOverlay : UserControl {
 	}
 
 	private void RenameTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
-		if (isClosing || !IsEditing) {
+		if (isClosing || !IsEditing || TextBoxContextMenuManager.GetIsContextMenuOpen(RenameTextBox)) {
 			return;
 		}
 		TryCommitOrClose(fromFocusLoss: true);

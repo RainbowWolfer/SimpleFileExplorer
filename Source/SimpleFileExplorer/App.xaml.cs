@@ -5,6 +5,7 @@ using RW.Base.WPF.ViewModels;
 using RW.Common.WPF.Helpers;
 using RW.Common.WPF.Utilities;
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Helpers;
 using SimpleFileExplorer.Framework.Logging;
@@ -64,6 +65,7 @@ public partial class App : ApplicationBase {
 
 		ThemeManager.Instance.SetTheme(settings.Theme);
 		ThemeManager.Instance.EnsureSystemHook();
+		TextBoxContextMenuManager.EnsureInitialized();
 		IconHelper.EnsureLoaded();
 		AppArgsService.OnPipeArgsHandled += OnPipeArgsHandled;
 

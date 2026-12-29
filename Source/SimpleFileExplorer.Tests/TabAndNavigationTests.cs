@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Controls;
+using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
@@ -8,6 +9,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using Xunit;
 
 namespace SimpleFileExplorer.Tests;
@@ -419,6 +421,94 @@ public sealed class TabAndNavigationTests {
 		if (staFailure is not null) {
 			throw new InvalidOperationException("ExplorerTreeView 控制器切换滚动测试失败", staFailure);
 		}
+	}
+
+	[Fact]
+	public void TextBoxContextMenuManager_BuildsUnifiedEditableReadOnlyAndAddressPasteMenusAndKeepsEditModeAlive() {
+		Exception? staFailure = null;
+		Thread sta = new(() => {
+			try {
+				TextBoxContextMenuManager.EnsureInitialized();
+
+				// 1. 普通可编辑 TextBox：包含 撤销/重做/剪切/复制/粘贴/删除/全选 且无括号冗余文案
+				TextBox editable = new() {
+					Text = @"C:\Users\Test\Pictures",
+				};
+				editable.Select(0, 10);
+				ContextMenu editableMenu = new();
+				TextBoxContextMenuManager.PopulateTextBoxMenuItems(editableMenu, editable);
+
+				List<string> editableTitles = ExtractMenuTitles(editableMenu);
+				Assert.Equal(["撤销", "重做", "剪切", "复制", "粘贴", "删除", "全选"], editableTitles);
+				foreach (string title in editableTitles) {
+					Assert.DoesNotContain("(", title, StringComparison.Ordinal);
+					Assert.DoesNotContain("（", title, StringComparison.Ordinal);
+				}
+
+				// 2. 只读 TextBox（如 JSON/代码预览）：仅精简显示 复制 / 全选
+				TextBox readOnlyBox = new() {
+					Text = "{ \"hello\": 1 }",
+					IsReadOnly = true,
+				};
+				ContextMenu readOnlyMenu = new();
+				TextBoxContextMenuManager.PopulateTextBoxMenuItems(readOnlyMenu, readOnlyBox);
+				Assert.Equal(["复制", "全选"], ExtractMenuTitles(readOnlyMenu));
+
+				// 3. SmartAddressBar：进入编辑态后模拟打开右键菜单期间触发失焦，绝不能提前退出回面包屑态
+				SmartAddressBar addressBar = new() {
+					Location = ExplorerLocation.FromLocalPath(@"C:\Windows"),
+				};
+				addressBar.EnterEditMode();
+				Assert.True(addressBar.IsEditing);
+
+				TextBox innerBox = (TextBox)addressBar.FindName("AddressTextBox")!;
+				Assert.Equal(Visibility.Visible, innerBox.Visibility);
+
+				ContextMenu addrMenu = new();
+				string? submittedViaPasteAndGo = null;
+				addressBar.AddressSubmitted += p => submittedViaPasteAndGo = p;
+				TextBoxContextMenuManager.PopulateTextBoxMenuItems(addrMenu, innerBox);
+				List<string> addrTitles = ExtractMenuTitles(addrMenu);
+				Assert.Equal("粘贴并转到", addrTitles[0]);
+
+				innerBox.SetValue(TextBoxContextMenuManager.IsContextMenuOpenProperty, true);
+				innerBox.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+					System.Windows.Input.Keyboard.PrimaryDevice,
+					0,
+					innerBox,
+					null
+				) {
+					RoutedEvent = UIElement.LostKeyboardFocusEvent,
+				});
+				Assert.True(addressBar.IsEditing);
+				Assert.Equal(Visibility.Visible, innerBox.Visibility);
+
+				innerBox.SetValue(TextBoxContextMenuManager.IsContextMenuOpenProperty, false);
+				_ = submittedViaPasteAndGo;
+			} catch (Exception ex) {
+				staFailure = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		Assert.True(sta.Join(TimeSpan.FromSeconds(8)), "STA TextBox 主题菜单测试超时");
+		if (staFailure is not null) {
+			throw new InvalidOperationException("TextBoxContextMenuManager 测试失败", staFailure);
+		}
+	}
+
+	private static List<string> ExtractMenuTitles(ContextMenu menu) {
+		List<string> list = [];
+		foreach (object item in menu.Items) {
+			if (item is MenuItem mi) {
+				if (mi.Header is TextBlock tb) {
+					list.Add(tb.Text);
+				} else if (mi.Header is string s) {
+					list.Add(s);
+				}
+			}
+		}
+		return list;
 	}
 
 	private static FolderTreeNode? FindVisibleNodeByPath(FolderTreeController tree, string localPath) {
