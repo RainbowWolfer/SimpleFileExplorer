@@ -86,16 +86,36 @@ public interface IDeveloperQuickToolsService {
 public sealed class DeveloperQuickToolsService : IDeveloperQuickToolsService {
 	private static readonly FrozenSet<string> BuildNoiseDirectoryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
 		"bin", "obj", ".vs", ".git", ".idea", "node_modules", "__pycache__", ".pytest_cache",
-		".mypy_cache", "TestResults", "packages", ".next", ".nuxt", ".turbo", ".gradle", "coverage",
+		".mypy_cache", "TestResults", "packages", ".next", ".nuxt", ".turbo", ".gradle", "coverage", "target",
 	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-	private static readonly FrozenSet<string> BuildNoiseFileSuffixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+	private static readonly string[] BuildNoiseFileSuffixList = [
 		".csproj.user", ".vbproj.user", ".fsproj.user", ".vcxproj.user", ".suo", ".pyc", ".DS_Store", "Thumbs.db",
-	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+	];
 
 	public static DeveloperQuickToolsService Instance { get; } = new();
 
 	private DeveloperQuickToolsService() {
+	}
+
+	public static bool IsBuildNoiseDirectoryName(ReadOnlySpan<char> directoryName) {
+		if (directoryName.IsEmpty) {
+			return false;
+		}
+		FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = BuildNoiseDirectoryNames.GetAlternateLookup<ReadOnlySpan<char>>();
+		return lookup.Contains(directoryName);
+	}
+
+	public static bool IsBuildNoiseFileName(ReadOnlySpan<char> fileName) {
+		if (fileName.IsEmpty) {
+			return false;
+		}
+		for (int i = 0; i < BuildNoiseFileSuffixList.Length; i++) {
+			if (fileName.EndsWith(BuildNoiseFileSuffixList[i].AsSpan(), StringComparison.OrdinalIgnoreCase)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public bool IsBuildNoiseEntry(in FileEntry entry) {
@@ -107,13 +127,7 @@ public sealed class DeveloperQuickToolsService : IDeveloperQuickToolsService {
 			return BuildNoiseDirectoryNames.Contains(entry.Name);
 		}
 
-		foreach (string suffix in BuildNoiseFileSuffixes) {
-			if (entry.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) {
-				return true;
-			}
-		}
-
-		return false;
+		return IsBuildNoiseFileName(entry.Name.AsSpan());
 	}
 
 	public string? FindNearestSolutionFile(string? localDirectoryPath) {

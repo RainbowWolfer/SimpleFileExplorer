@@ -16,7 +16,8 @@ public readonly record struct RecursiveSearchOptions(
 	bool IncludeProtectedSystem = false,
 	int MaxResults = 50000,
 	int BatchFlushIntervalMs = 100,
-	int BatchFlushCountThreshold = 128
+	int BatchFlushCountThreshold = 128,
+	RecursiveSearchFilterProfile? FilterProfile = null
 );
 
 public sealed class RecursiveSearchProgressBatch {
@@ -54,11 +55,36 @@ public interface IRecursiveFileSearchService {
 /// <summary>
 /// 基于 Win32 <c>FindFirstFileExW</c> 多工作线程并发的流式递归搜索引擎：
 /// 1. 自动跳过重解析点（Junction / Symlink）子目录递归，彻底杜绝符号链接死循环；
-/// 2. 边扫描边按 100ms / 128 条阈值流式推送增量结果至虚拟化列表，支持任意时刻毫秒级取消；
-/// 3. 内置结果上限熔断（默认 50,000 条），防止全盘通配符耗尽内存。
+/// 2. 支持多维筛选条件（目标类型、文件大小区间、修改时间窗口、递归深度、跳过构建目录、压缩包内穿透与流式文件内容扫描）；
+/// 3. 边扫描边按 100ms / 128 条阈值流式推送增量结果至虚拟化列表，支持任意时刻毫秒级取消；
+/// 4. 内置结果上限熔断（默认 50,000 条），仅在全部条件满足后才计入命中额度。
 /// </summary>
 public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 	public static RecursiveFileSearchService Instance { get; } = new();
+
+	private readonly record struct DirectoryScanWork(string Path, int Depth);
+
+	private readonly record struct DiscoveredArchiveWork(string ArchivePath, int ArchiveItemDepth);
+
+	private sealed class ResolvedFilterContext {
+		public required RecursiveSearchFilterProfile Profile { get; init; }
+
+		public required bool IncludeHidden { get; init; }
+
+		public required bool IncludeProtectedSystem { get; init; }
+
+		public required long? MinSizeBytes { get; init; }
+
+		public required long? MaxSizeBytes { get; init; }
+
+		public required bool HasSizeBounds { get; init; }
+
+		public required DateTime ReferenceLocalNow { get; init; }
+
+		public required DateTime? MinModifiedLocal { get; init; }
+
+		public required FileContentSearchMatcher? ContentMatcher { get; init; }
+	}
 
 	private RecursiveFileSearchService() {
 	}
@@ -74,7 +100,11 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 		ArgumentNullException.ThrowIfNull(onProgressBatch);
 
 		Stopwatch sw = Stopwatch.StartNew();
-		if (string.IsNullOrWhiteSpace(rootDirectory) || matcher.IsEmpty) {
+		RecursiveSearchFilterProfile profile = options.FilterProfile ?? RecursiveSearchFilterProfile.Default;
+
+		if (string.IsNullOrWhiteSpace(rootDirectory)
+			|| !matcher.HasEffectiveCriteria
+			|| !profile.TryResolveSizeBounds(out long? minSizeBytes, out long? maxSizeBytes, out _)) {
 			return new RecursiveSearchSummary {
 				WasCancelled = false,
 				ReachedResultCap = false,
@@ -95,6 +125,21 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 			};
 		}
 
+		DateTime referenceNow = DateTime.Now;
+		ResolvedFilterContext filterCtx = new() {
+			Profile = profile,
+			IncludeHidden = profile.ResolveIncludeHidden(options.IncludeHidden),
+			IncludeProtectedSystem = options.IncludeProtectedSystem,
+			MinSizeBytes = minSizeBytes,
+			MaxSizeBytes = maxSizeBytes,
+			HasSizeBounds = minSizeBytes.HasValue || maxSizeBytes.HasValue,
+			ReferenceLocalNow = referenceNow,
+			MinModifiedLocal = profile.ResolveMinModifiedLocalTime(referenceNow),
+			ContentMatcher = profile.HasContentConstraint
+				? new FileContentSearchMatcher(profile.ContentQuery, profile.CaseSensitive)
+				: null,
+		};
+
 		int maxResults = options.MaxResults > 0 ? options.MaxResults : 50000;
 		int flushIntervalMs = Math.Max(30, options.BatchFlushIntervalMs);
 		int flushCountThreshold = Math.Max(16, options.BatchFlushCountThreshold);
@@ -105,8 +150,8 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 			SingleWriter = false,
 		});
 
-		ConcurrentQueue<string> dirQueue = new();
-		dirQueue.Enqueue(normalizedRoot);
+		ConcurrentQueue<DirectoryScanWork> dirQueue = new();
+		dirQueue.Enqueue(new DirectoryScanWork(normalizedRoot, 0));
 
 		int pendingDirectories = 1;
 		int scannedDirectories = 0;
@@ -157,26 +202,46 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 		Task[] workers = new Task[workerCount];
 		for (int w = 0; w < workerCount; w++) {
 			workers[w] = Task.Run(() => {
-				List<string> localChildDirs = new(32);
+				List<DirectoryScanWork> localChildDirs = new(32);
+				List<DiscoveredArchiveWork> localArchives = new(8);
+
 				while (!linkedToken.IsCancellationRequested) {
-					if (dirQueue.TryDequeue(out string? currentDir)) {
+					if (dirQueue.TryDequeue(out DirectoryScanWork currentWork)) {
 						try {
 							localChildDirs.Clear();
+							localArchives.Clear();
+
 							ScanSingleDirectory(
-								currentDir,
+								currentWork,
 								matcher,
-								options.IncludeHidden,
-								options.IncludeProtectedSystem,
+								filterCtx,
 								maxResults,
 								ref matchedCount,
 								ref reachedCapFlag,
 								hitChannel.Writer,
 								localChildDirs,
+								localArchives,
 								internalCts,
 								linkedToken
 							);
 
 							_ = Interlocked.Increment(ref scannedDirectories);
+
+							// 在关闭目录句柄后再穿透已发现的压缩包内部
+							if (!linkedToken.IsCancellationRequested && localArchives.Count > 0) {
+								ScanDiscoveredArchives(
+									localArchives,
+									matcher,
+									filterCtx,
+									maxResults,
+									ref matchedCount,
+									ref reachedCapFlag,
+									 ref scannedDirectories,
+									hitChannel.Writer,
+									internalCts,
+									linkedToken
+								);
+							}
 
 							if (!linkedToken.IsCancellationRequested && localChildDirs.Count > 0) {
 								_ = Interlocked.Add(ref pendingDirectories, localChildDirs.Count);
@@ -247,18 +312,25 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 	}
 
 	private static unsafe void ScanSingleDirectory(
-		string directoryPath,
+		DirectoryScanWork work,
 		FileQueryMatcher matcher,
-		bool includeHidden,
-		bool includeProtectedSystem,
+		ResolvedFilterContext filterCtx,
 		int maxResults,
 		ref int matchedCount,
 		ref int reachedCapFlag,
 		ChannelWriter<FileEntry> hitWriter,
-		List<string> discoveredSubdirectories,
+		List<DirectoryScanWork> discoveredSubdirectories,
+		List<DiscoveredArchiveWork> discoveredArchives,
 		CancellationTokenSource internalCts,
 		CancellationToken cancellationToken
 	) {
+		string directoryPath = work.Path;
+		int currentDepth = work.Depth;
+		int itemDepth = currentDepth + 1;
+		RecursiveSearchFilterProfile profile = filterCtx.Profile;
+		int maxDepth = profile.MaxDepth;
+		bool canDescend = maxDepth <= 0 || itemDepth < maxDepth;
+
 		string searchPattern = Win32FileSystemNative.ToExtendedSearchPattern(directoryPath);
 		nint handle = Win32FileSystemNative.FindFirstFileExW(
 			searchPattern,
@@ -274,11 +346,17 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 		}
 
 		string pathPrefix = directoryPath.EndsWith('\\') ? directoryPath : directoryPath + "\\";
+		SearchTargetKind targetKind = profile.TargetKind;
+		bool skipBuildDirs = profile.SkipBuildAndDependencyDirs;
+		bool searchArchives = profile.SearchInsideArchives;
+		bool hasSizeBounds = filterCtx.HasSizeBounds;
+		DateTime? minModified = filterCtx.MinModifiedLocal;
+		FileContentSearchMatcher? contentMatcher = filterCtx.ContentMatcher;
 
 		try {
 			int iteration = 0;
 			do {
-				if ((++iteration & 511) == 0 && cancellationToken.IsCancellationRequested) {
+				if ((++iteration & 127) == 0 && cancellationToken.IsCancellationRequested) {
 					return;
 				}
 
@@ -291,7 +369,7 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 				}
 
 				FileAttributes attrs = (FileAttributes)findData.FileAttributes;
-				if (!LocalFileSystemProvider.ShouldIncludeAttributes(attrs, includeHidden, includeProtectedSystem)) {
+				if (!LocalFileSystemProvider.ShouldIncludeAttributes(attrs, filterCtx.IncludeHidden, filterCtx.IncludeProtectedSystem)) {
 					continue;
 				}
 
@@ -302,61 +380,173 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 
 				bool isDir = (attrs & FileAttributes.Directory) != 0;
 				bool isReparsePoint = (attrs & FileAttributes.ReparsePoint) != 0;
-				bool nameMatches = matcher.IsMatch(nameSpan);
 
-				// 仅在命中名称或需要继续深入非符号链接子目录时才分配托管 string，保持未命中文件的零字符串分配高速扫描！
-				if (!nameMatches && (!isDir || isReparsePoint)) {
+				if (skipBuildDirs) {
+					if (isDir && DeveloperQuickToolsService.IsBuildNoiseDirectoryName(nameSpan)) {
+						continue;
+					}
+					if (!isDir && DeveloperQuickToolsService.IsBuildNoiseFileName(nameSpan)) {
+						continue;
+					}
+				}
+
+				bool shouldDescendDir = isDir && !isReparsePoint && canDescend;
+				bool shouldInspectArchive = !isDir && searchArchives && canDescend && ArchiveFileSystemProvider.IsSupportedArchiveFile(nameSpan);
+
+				// 在零托管堆分配阶段先完成全部结构体级条件过滤
+				bool candidateMatches = true;
+				if (isDir) {
+					if (targetKind == SearchTargetKind.FilesOnly || hasSizeBounds || contentMatcher is not null) {
+						candidateMatches = false;
+					}
+				} else {
+					if (targetKind == SearchTargetKind.DirectoriesOnly) {
+						candidateMatches = false;
+					} else if (hasSizeBounds && !RecursiveSearchFilterProfile.MatchesSizeBounds(findData.FileSize, filterCtx.MinSizeBytes, filterCtx.MaxSizeBytes)) {
+						candidateMatches = false;
+					}
+				}
+
+				DateTime modified = default;
+				bool hasDecodedModified = false;
+				if (candidateMatches && minModified.HasValue) {
+					modified = findData.LastWriteTime.ToLocalDateTimeSafe();
+					hasDecodedModified = true;
+					if (modified < minModified.Value) {
+						candidateMatches = false;
+					}
+				}
+
+				if (candidateMatches && !matcher.IsMatch(nameSpan)) {
+					candidateMatches = false;
+				}
+
+				if (!candidateMatches && !shouldDescendDir && !shouldInspectArchive) {
 					continue;
 				}
 
 				string name = new(nameSpan);
 				string fullPath = string.Concat(pathPrefix, name);
 
-				if (isDir && !isReparsePoint) {
-					discoveredSubdirectories.Add(fullPath);
+				if (shouldDescendDir) {
+					discoveredSubdirectories.Add(new DirectoryScanWork(fullPath, itemDepth));
+				}
+				if (shouldInspectArchive) {
+					discoveredArchives.Add(new DiscoveredArchiveWork(fullPath, itemDepth));
 				}
 
-				if (nameMatches) {
-					int nextCount = Interlocked.Increment(ref matchedCount);
-					if (nextCount > maxResults) {
-						_ = Interlocked.Exchange(ref reachedCapFlag, 1);
-						try {
-							internalCts.Cancel();
-						} catch {
-						}
+				if (!candidateMatches) {
+					continue;
+				}
+
+				if (contentMatcher is not null) {
+					if (cancellationToken.IsCancellationRequested) {
 						return;
 					}
-
-					DateTime modified = findData.LastWriteTime.ToLocalDateTimeSafe();
-					DateTime created = findData.CreationTime.ToLocalDateTimeSafe();
-
-					FileEntry matchedEntry = isDir
-						? new FileEntry(
-							Name: name,
-							FullPath: fullPath,
-							Extension: string.Empty,
-							Kind: FileEntryKind.Directory,
-							Attributes: attrs,
-							SizeBytes: -1,
-							ModifiedTime: modified,
-							CreatedTime: created
-						)
-						: new FileEntry(
-							Name: name,
-							FullPath: fullPath,
-							Extension: FileEntry.ExtractNormalizedExtension(name),
-							Kind: FileEntryKind.File,
-							Attributes: attrs,
-							SizeBytes: findData.FileSize,
-							ModifiedTime: modified,
-							CreatedTime: created
-						);
-
-					_ = hitWriter.TryWrite(matchedEntry);
+					if (!contentMatcher.FileContainsText(fullPath, findData.FileSize, cancellationToken)) {
+						continue;
+					}
 				}
+
+				int nextCount = Interlocked.Increment(ref matchedCount);
+				if (nextCount > maxResults) {
+					_ = Interlocked.Exchange(ref reachedCapFlag, 1);
+					try {
+						internalCts.Cancel();
+					} catch {
+					}
+					return;
+				}
+
+				if (!hasDecodedModified) {
+					modified = findData.LastWriteTime.ToLocalDateTimeSafe();
+				}
+				DateTime created = findData.CreationTime.ToLocalDateTimeSafe();
+
+				FileEntry matchedEntry = isDir
+					? new FileEntry(
+						Name: name,
+						FullPath: fullPath,
+						Extension: string.Empty,
+						Kind: FileEntryKind.Directory,
+						Attributes: attrs,
+						SizeBytes: -1,
+						ModifiedTime: modified,
+						CreatedTime: created
+					)
+					: new FileEntry(
+						Name: name,
+						FullPath: fullPath,
+						Extension: FileEntry.ExtractNormalizedExtension(name),
+						Kind: FileEntryKind.File,
+						Attributes: attrs,
+						SizeBytes: findData.FileSize,
+						ModifiedTime: modified,
+						CreatedTime: created
+					);
+
+				_ = hitWriter.TryWrite(matchedEntry);
 			} while (Win32FileSystemNative.FindNextFileW(handle, out findData));
 		} finally {
 			_ = Win32FileSystemNative.FindClose(handle);
+		}
+	}
+
+	private static void ScanDiscoveredArchives(
+		List<DiscoveredArchiveWork> archives,
+		FileQueryMatcher matcher,
+		ResolvedFilterContext filterCtx,
+		int maxResults,
+		ref int matchedCount,
+		ref int reachedCapFlag,
+		ref int scannedDirectories,
+		ChannelWriter<FileEntry> hitWriter,
+		CancellationTokenSource internalCts,
+		CancellationToken cancellationToken
+	) {
+		int outerMaxDepth = filterCtx.Profile.MaxDepth;
+
+		for (int i = 0; i < archives.Count; i++) {
+			if (cancellationToken.IsCancellationRequested || Volatile.Read(ref reachedCapFlag) != 0) {
+				return;
+			}
+
+			DiscoveredArchiveWork archWork = archives[i];
+			int remainingBudget = Math.Max(1, maxResults - Volatile.Read(ref matchedCount) + 1);
+			int innerMaxDepth = outerMaxDepth > 0 ? Math.Max(1, outerMaxDepth - archWork.ArchiveItemDepth) : 0;
+			ExplorerLocation archRoot = ExplorerLocation.CreateArchive(archWork.ArchivePath);
+
+			if (!ArchiveFileSystemProvider.Instance.TrySearchSubtree(
+				archRoot,
+				matcher,
+				remainingBudget,
+				cancellationToken,
+				out FileEntry[] archMatches,
+				out _,
+				out int archDirs,
+				filterProfile: filterCtx.Profile,
+				maxDepthOverride: innerMaxDepth,
+				referenceLocalNow: filterCtx.ReferenceLocalNow
+			)) {
+				continue;
+			}
+
+			if (archDirs > 0) {
+				_ = Interlocked.Add(ref scannedDirectories, archDirs);
+			}
+
+			for (int m = 0; m < archMatches.Length; m++) {
+				int nextCount = Interlocked.Increment(ref matchedCount);
+				if (nextCount > maxResults) {
+					_ = Interlocked.Exchange(ref reachedCapFlag, 1);
+					try {
+						internalCts.Cancel();
+					} catch {
+					}
+					return;
+				}
+				_ = hitWriter.TryWrite(archMatches[m]);
+			}
 		}
 	}
 }

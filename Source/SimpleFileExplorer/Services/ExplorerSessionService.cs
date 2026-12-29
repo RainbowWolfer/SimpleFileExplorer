@@ -50,6 +50,8 @@ public sealed class ExplorerSessionModel {
 
 	public double SidebarWidth { get; set; } = 248.0;
 
+	public double FilterBoxWidth { get; set; } = 240.0;
+
 	public bool IsPreviewPaneOpen { get; set; } = false;
 
 	public double PreviewPaneWidth { get; set; } = 360.0;

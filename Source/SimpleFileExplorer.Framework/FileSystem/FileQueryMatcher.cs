@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
 
@@ -7,27 +8,73 @@ public readonly record struct TextHighlightSpan(int Start, int Length);
 
 /// <summary>
 /// 高速零分配文件名过滤/搜索匹配器：
-/// 1. 含 <c>*</c> 或 <c>?</c> 通配符时按大小写无关 Glob 规则匹配（支持分号 <c>;</c> 分隔多组通配符并集，如 <c>*.cs;*.xaml</c>）；
-/// 2. 无通配符但含分号 <c>;</c> 时按多关键词“或（OR）”子串匹配；
-/// 3. 普通空格分隔多词（如 <c>main view</c>）按全部命中“与（AND）”大小写无关子串匹配。
+/// 1. 含 <c>*</c> 或 <c>?</c> 通配符时按 Glob 规则匹配（支持分号 <c>;</c> 分隔多组通配符并集，如 <c>*.cs;*.xaml</c>）；
+/// 2. 无通配符但含分号 <c>;</c> 时按多关键词 OR 子串匹配；
+/// 3. 普通空格分隔多词（如 <c>main view</c>）按全部命中 AND 子串匹配；
+/// 4. 可选正则表达式模式（内置 50ms 超时熔断防灾难性回溯）、大小写敏感切换及空关键词全匹配模式（用于纯条件递归搜索）。
 /// </summary>
 public sealed class FileQueryMatcher {
+	private static readonly TimeSpan SafeRegexTimeout = TimeSpan.FromMilliseconds(50);
+
 	public static FileQueryMatcher Empty { get; } = new(string.Empty);
+
+	public static FileQueryMatcher MatchAll { get; } = new(string.Empty, useRegex: false, caseSensitive: false, matchAllWhenEmpty: true);
 
 	private readonly string[] patterns;
 	private readonly bool isWildcardMode;
 	private readonly bool isDisjunctiveOr;
+	private readonly StringComparison stringComparison;
+	private readonly Regex? compiledRegex;
 
 	public string RawQuery { get; }
 
-	public bool IsEmpty => patterns.Length == 0;
+	public bool UseRegex { get; }
 
-	public FileQueryMatcher(string? rawQuery) {
+	public bool CaseSensitive { get; }
+
+	public bool MatchAllWhenEmpty { get; }
+
+	public string? RegexError { get; }
+
+	public bool IsInvalidRegex => RegexError is not null;
+
+	public bool IsEmpty => !UseRegex && patterns.Length == 0 && !MatchAllWhenEmpty;
+
+	public bool HasEffectiveCriteria =>
+		!IsInvalidRegex
+		&& (MatchAllWhenEmpty || (UseRegex ? compiledRegex is not null : patterns.Length > 0));
+
+	public FileQueryMatcher(string? rawQuery)
+		: this(rawQuery, useRegex: false, caseSensitive: false, matchAllWhenEmpty: false) {
+	}
+
+	public FileQueryMatcher(string? rawQuery, bool useRegex, bool caseSensitive, bool matchAllWhenEmpty = false) {
 		RawQuery = rawQuery?.Trim() ?? string.Empty;
+		UseRegex = useRegex;
+		CaseSensitive = caseSensitive;
+		MatchAllWhenEmpty = matchAllWhenEmpty;
+		stringComparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
 		if (RawQuery.Length == 0) {
 			patterns = [];
 			isWildcardMode = false;
 			isDisjunctiveOr = false;
+			return;
+		}
+
+		if (useRegex) {
+			patterns = [];
+			isWildcardMode = false;
+			isDisjunctiveOr = false;
+			RegexOptions opts = RegexOptions.Compiled | RegexOptions.CultureInvariant;
+			if (!caseSensitive) {
+				opts |= RegexOptions.IgnoreCase;
+			}
+			try {
+				compiledRegex = new Regex(RawQuery, opts, SafeRegexTimeout);
+			} catch (ArgumentException ex) {
+				RegexError = ex.Message;
+			}
 			return;
 		}
 
@@ -49,6 +96,24 @@ public sealed class FileQueryMatcher {
 	}
 
 	public bool IsMatch(ReadOnlySpan<char> fileName) {
+		if (IsInvalidRegex) {
+			return false;
+		}
+
+		if (UseRegex) {
+			if (compiledRegex is null) {
+				return MatchAllWhenEmpty;
+			}
+			if (fileName.IsEmpty) {
+				return false;
+			}
+			try {
+				return compiledRegex.IsMatch(fileName);
+			} catch (RegexMatchTimeoutException) {
+				return false;
+			}
+		}
+
 		if (patterns.Length == 0) {
 			return true;
 		}
@@ -58,7 +123,10 @@ public sealed class FileQueryMatcher {
 
 		if (isWildcardMode) {
 			for (int i = 0; i < patterns.Length; i++) {
-				if (MatchesWildcardIgnoreCase(fileName, patterns[i].AsSpan())) {
+				bool matched = CaseSensitive
+					? MatchesWildcardOrdinal(fileName, patterns[i].AsSpan())
+					: MatchesWildcardIgnoreCase(fileName, patterns[i].AsSpan());
+				if (matched) {
 					return true;
 				}
 			}
@@ -67,7 +135,7 @@ public sealed class FileQueryMatcher {
 
 		if (isDisjunctiveOr) {
 			for (int i = 0; i < patterns.Length; i++) {
-				if (fileName.Contains(patterns[i].AsSpan(), StringComparison.OrdinalIgnoreCase)) {
+				if (fileName.Contains(patterns[i].AsSpan(), stringComparison)) {
 					return true;
 				}
 			}
@@ -76,7 +144,7 @@ public sealed class FileQueryMatcher {
 
 		// 空格分隔多关键词 AND 匹配
 		for (int i = 0; i < patterns.Length; i++) {
-			if (!fileName.Contains(patterns[i].AsSpan(), StringComparison.OrdinalIgnoreCase)) {
+			if (!fileName.Contains(patterns[i].AsSpan(), stringComparison)) {
 				return false;
 			}
 		}
@@ -88,34 +156,57 @@ public sealed class FileQueryMatcher {
 	/// </summary>
 	public void CollectHighlightSpans(ReadOnlySpan<char> fileName, List<TextHighlightSpan> destination) {
 		destination.Clear();
-		if (patterns.Length == 0 || fileName.IsEmpty) {
+		if (fileName.IsEmpty || IsInvalidRegex) {
 			return;
 		}
 
-		if (isWildcardMode) {
-			for (int i = 0; i < patterns.Length; i++) {
-				string pat = patterns[i];
-				if (!MatchesWildcardIgnoreCase(fileName, pat.AsSpan())) {
-					continue;
+		if (UseRegex) {
+			if (compiledRegex is null) {
+				return;
+			}
+			try {
+				foreach (ValueMatch match in compiledRegex.EnumerateMatches(fileName)) {
+					if (match.Length > 0) {
+						destination.Add(new TextHighlightSpan(match.Index, match.Length));
+					}
 				}
-				int segStart = 0;
-				while (segStart < pat.Length) {
-					while (segStart < pat.Length && (pat[segStart] == '*' || pat[segStart] == '?')) {
-						segStart++;
-					}
-					int segEnd = segStart;
-					while (segEnd < pat.Length && pat[segEnd] != '*' && pat[segEnd] != '?') {
-						segEnd++;
-					}
-					if (segEnd > segStart) {
-						CollectLiteralOccurrences(fileName, pat.AsSpan(segStart, segEnd - segStart), destination);
-					}
-					segStart = segEnd;
-				}
+			} catch (RegexMatchTimeoutException) {
+				destination.Clear();
+				return;
 			}
 		} else {
-			for (int i = 0; i < patterns.Length; i++) {
-				CollectLiteralOccurrences(fileName, patterns[i].AsSpan(), destination);
+			if (patterns.Length == 0) {
+				return;
+			}
+
+			if (isWildcardMode) {
+				for (int i = 0; i < patterns.Length; i++) {
+					string pat = patterns[i];
+					bool patMatched = CaseSensitive
+						? MatchesWildcardOrdinal(fileName, pat.AsSpan())
+						: MatchesWildcardIgnoreCase(fileName, pat.AsSpan());
+					if (!patMatched) {
+						continue;
+					}
+					int segStart = 0;
+					while (segStart < pat.Length) {
+						while (segStart < pat.Length && (pat[segStart] == '*' || pat[segStart] == '?')) {
+							segStart++;
+						}
+						int segEnd = segStart;
+						while (segEnd < pat.Length && pat[segEnd] != '*' && pat[segEnd] != '?') {
+							segEnd++;
+						}
+						if (segEnd > segStart) {
+							CollectLiteralOccurrences(fileName, pat.AsSpan(segStart, segEnd - segStart), stringComparison, destination);
+						}
+						segStart = segEnd;
+					}
+				}
+			} else {
+				for (int i = 0; i < patterns.Length; i++) {
+					CollectLiteralOccurrences(fileName, patterns[i].AsSpan(), stringComparison, destination);
+				}
 			}
 		}
 
@@ -152,6 +243,7 @@ public sealed class FileQueryMatcher {
 	private static void CollectLiteralOccurrences(
 		ReadOnlySpan<char> text,
 		ReadOnlySpan<char> token,
+		StringComparison comparison,
 		List<TextHighlightSpan> destination
 	) {
 		if (token.IsEmpty || token.Length > text.Length) {
@@ -160,7 +252,7 @@ public sealed class FileQueryMatcher {
 
 		int searchFrom = 0;
 		while (searchFrom <= text.Length - token.Length) {
-			int rel = text[searchFrom..].IndexOf(token, StringComparison.OrdinalIgnoreCase);
+			int rel = text[searchFrom..].IndexOf(token, comparison);
 			if (rel < 0) {
 				break;
 			}
@@ -168,6 +260,36 @@ public sealed class FileQueryMatcher {
 			destination.Add(new TextHighlightSpan(absStart, token.Length));
 			searchFrom = absStart + token.Length;
 		}
+	}
+
+	public static bool MatchesWildcardOrdinal(ReadOnlySpan<char> text, ReadOnlySpan<char> pattern) {
+		int ti = 0;
+		int pi = 0;
+		int starIdx = -1;
+		int matchIdx = 0;
+
+		while (ti < text.Length) {
+			if (pi < pattern.Length && (pattern[pi] == '?' || pattern[pi] == text[ti])) {
+				ti++;
+				pi++;
+			} else if (pi < pattern.Length && pattern[pi] == '*') {
+				starIdx = pi;
+				matchIdx = ti;
+				pi++;
+			} else if (starIdx != -1) {
+				pi = starIdx + 1;
+				matchIdx++;
+				ti = matchIdx;
+			} else {
+				return false;
+			}
+		}
+
+		while (pi < pattern.Length && pattern[pi] == '*') {
+			pi++;
+		}
+
+		return pi == pattern.Length;
 	}
 
 	public static bool MatchesWildcardIgnoreCase(ReadOnlySpan<char> text, ReadOnlySpan<char> pattern) {

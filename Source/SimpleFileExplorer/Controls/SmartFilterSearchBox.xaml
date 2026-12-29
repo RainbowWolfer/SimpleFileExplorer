@@ -12,95 +12,819 @@
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
-	<Border
-		x:Name="OuterBorder"
-		Background="{DynamicResource Brush.Surface.Input}"
-		BorderBrush="{DynamicResource Brush.Border.Default}"
-		BorderThickness="1"
-		CornerRadius="4">
-		<DockPanel>
-			<!-- 左侧模式切换按钮：实时过滤本目录 (Filter) <-> 递归搜索子目录 (Search) -->
-			<Button
-				x:Name="ModeToggleButton"
-				Width="26"
-				Height="24"
-				Margin="2,0,0,0"
-				VerticalAlignment="Center"
-				Click="ModeToggleButton_Click"
-				DockPanel.Dock="Left"
-				Focusable="False"
-				Style="{StaticResource ExplorerIconButtonStyle}">
-				<icons:IconView
-					x:Name="ModeIcon"
-					FontSize="14"
-					Foreground="{DynamicResource Brush.Text.Muted}"
-					Icon="Filter_Regular"/>
-			</Button>
+	<UserControl.Resources>
+		<Style x:Key="SearchPopupSectionLabelStyle" TargetType="TextBlock">
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+			<Setter Property="Margin" Value="0,0,0,4"/>
+		</Style>
 
-			<!-- 右侧停止搜索或一键清空按钮 -->
-			<StackPanel
-				Margin="0,0,2,0"
-				VerticalAlignment="Center"
-				DockPanel.Dock="Right"
-				Orientation="Horizontal">
+		<Style x:Key="SearchOptionPillButtonStyle" TargetType="ToggleButton">
+			<Setter Property="Height" Value="24"/>
+			<Setter Property="Padding" Value="8,0"/>
+			<Setter Property="Margin" Value="0,0,4,4"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="Focusable" Value="False"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="ToggleButton">
+						<Border
+							x:Name="PART_Border"
+							Padding="{TemplateBinding Padding}"
+							Background="{TemplateBinding Background}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+							</Trigger>
+							<Trigger Property="IsChecked" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+								<Setter TargetName="PART_Border" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+								<Setter Property="FontWeight" Value="SemiBold"/>
+							</Trigger>
+							<Trigger Property="IsEnabled" Value="False">
+								<Setter Property="Opacity" Value="0.45"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+	</UserControl.Resources>
+
+	<Grid>
+		<Border
+			x:Name="OuterBorder"
+			Background="{DynamicResource Brush.Surface.Input}"
+			BorderBrush="{DynamicResource Brush.Border.Default}"
+			BorderThickness="1"
+			CornerRadius="4">
+			<DockPanel>
+				<!-- 左侧模式切换按钮：实时过滤本目录 <-> 递归搜索子目录 -->
 				<Button
-					x:Name="StopSearchButton"
-					Width="24"
+					x:Name="ModeToggleButton"
+					Width="26"
 					Height="24"
-					Click="StopSearchButton_Click"
+					Margin="2,0,0,0"
+					VerticalAlignment="Center"
+					Click="ModeToggleButton_Click"
+					DockPanel.Dock="Left"
 					Focusable="False"
-					Style="{StaticResource ExplorerIconButtonStyle}"
-					ToolTip="停止递归搜索 (Esc)"
-					Visibility="Collapsed">
+					Style="{DynamicResource ExplorerIconButtonStyle}">
 					<icons:IconView
+						x:Name="ModeIcon"
 						FontSize="14"
-						Foreground="{DynamicResource Brush.Danger}"
-						Icon="Stop_Regular"/>
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						Icon="Filter_Regular"/>
 				</Button>
-				<Button
-					x:Name="ClearQueryButton"
-					Width="24"
-					Height="24"
-					Click="ClearQueryButton_Click"
-					Focusable="False"
-					Style="{StaticResource ExplorerIconButtonStyle}"
-					ToolTip="清空过滤/退出搜索结果 (Esc)"
-					Visibility="Collapsed">
-					<icons:IconView
+
+				<!-- 右侧停止搜索、一键清空与递归高级条件按钮 -->
+				<StackPanel
+					Margin="0,0,2,0"
+					VerticalAlignment="Center"
+					DockPanel.Dock="Right"
+					Orientation="Horizontal">
+					<Button
+						x:Name="StopSearchButton"
+						Width="24"
+						Height="24"
+						Click="StopSearchButton_Click"
+						Focusable="False"
+						Style="{DynamicResource ExplorerIconButtonStyle}"
+						ToolTip="停止递归搜索 · Esc"
+						Visibility="Collapsed">
+						<icons:IconView
+							FontSize="14"
+							Foreground="{DynamicResource Brush.Danger}"
+							Icon="Stop_Regular"/>
+					</Button>
+					<Button
+						x:Name="ClearQueryButton"
+						Width="24"
+						Height="24"
+						Click="ClearQueryButton_Click"
+						Focusable="False"
+						Style="{DynamicResource ExplorerIconButtonStyle}"
+						ToolTip="清空过滤或退出搜索 · Esc"
+						Visibility="Collapsed">
+						<icons:IconView
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Icon="Dismiss_Regular"/>
+					</Button>
+
+					<Border
+						x:Name="SearchOptionsDivider"
+						Width="1"
+						Height="14"
+						Margin="2,0"
+						VerticalAlignment="Center"
+						Background="{DynamicResource Brush.Border.Subtle}"
+						Visibility="Collapsed"/>
+
+					<Button
+						x:Name="SearchOptionsButton"
+						Height="24"
+						Padding="5,0"
+						Click="SearchOptionsButton_Click"
+						Focusable="False"
+						ToolTip="递归搜索条件"
+						Visibility="Collapsed">
+						<Button.Style>
+							<Style TargetType="Button">
+								<Setter Property="Background" Value="Transparent"/>
+								<Setter Property="BorderThickness" Value="0"/>
+								<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+								<Setter Property="Cursor" Value="Hand"/>
+								<Setter Property="Template">
+									<Setter.Value>
+										<ControlTemplate TargetType="Button">
+											<Border
+												x:Name="PART_Border"
+												Padding="{TemplateBinding Padding}"
+												Background="{TemplateBinding Background}"
+												CornerRadius="4"
+												SnapsToDevicePixels="True">
+												<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+											</Border>
+											<ControlTemplate.Triggers>
+												<Trigger Property="IsMouseOver" Value="True">
+													<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+												</Trigger>
+												<Trigger Property="IsPressed" Value="True">
+													<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+												</Trigger>
+											</ControlTemplate.Triggers>
+										</ControlTemplate>
+									</Setter.Value>
+								</Setter>
+							</Style>
+						</Button.Style>
+						<Grid>
+							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+								<icons:IconView
+									x:Name="SearchOptionsIcon"
+									FontSize="14"
+									Foreground="{DynamicResource Brush.Text.Secondary}"
+									Icon="Options_Regular"/>
+								<icons:IconView
+									x:Name="SearchOptionsChevron"
+									Margin="2,0,0,0"
+									VerticalAlignment="Center"
+									FontSize="10"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									Icon="ChevronDown_Regular"/>
+							</StackPanel>
+							<Ellipse
+								x:Name="ActiveFilterDot"
+								Width="6"
+								Height="6"
+								Margin="0,-1,-2,0"
+								HorizontalAlignment="Right"
+								VerticalAlignment="Top"
+								Fill="{DynamicResource Brush.Accent}"
+								IsHitTestVisible="False"
+								Visibility="Collapsed"/>
+						</Grid>
+					</Button>
+				</StackPanel>
+
+				<Grid>
+					<TextBlock
+						x:Name="WatermarkText"
+						Margin="4,0,4,0"
+						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
-						Icon="Dismiss_Regular"/>
-				</Button>
-			</StackPanel>
+						IsHitTestVisible="False"
+						Text="实时过滤本目录..."
+						TextTrimming="CharacterEllipsis"/>
 
-			<Grid>
-				<TextBlock
-					x:Name="WatermarkText"
-					Margin="4,0,4,0"
-					VerticalAlignment="Center"
-					FontSize="12"
-					Foreground="{DynamicResource Brush.Text.Muted}"
-					IsHitTestVisible="False"
-					Text="实时过滤..."
-					TextTrimming="CharacterEllipsis"/>
+					<TextBox
+						x:Name="QueryTextBox"
+						Padding="4,0"
+						VerticalContentAlignment="Center"
+						Background="Transparent"
+						BorderThickness="0"
+						CaretBrush="{DynamicResource Brush.Text.Primary}"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						GotKeyboardFocus="QueryTextBox_GotKeyboardFocus"
+						LostKeyboardFocus="QueryTextBox_LostKeyboardFocus"
+						MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+						PreviewKeyDown="QueryTextBox_PreviewKeyDown"
+						SelectionBrush="{DynamicResource Brush.Accent}"
+						TextChanged="QueryTextBox_TextChanged"/>
+				</Grid>
+			</DockPanel>
+		</Border>
 
-				<TextBox
-					x:Name="QueryTextBox"
-					Padding="4,0"
-					VerticalContentAlignment="Center"
-					Background="Transparent"
-					BorderThickness="0"
-					CaretBrush="{DynamicResource Brush.Text.Primary}"
-					FontSize="12"
-					Foreground="{DynamicResource Brush.Text.Primary}"
-					GotKeyboardFocus="QueryTextBox_GotKeyboardFocus"
-					LostKeyboardFocus="QueryTextBox_LostKeyboardFocus"
-					MaxLength="{x:Static shared:InputLimits.SearchQuery}"
-					PreviewKeyDown="QueryTextBox_PreviewKeyDown"
-					SelectionBrush="{DynamicResource Brush.Accent}"
-					TextChanged="QueryTextBox_TextChanged"/>
-			</Grid>
-		</DockPanel>
-	</Border>
+		<!-- 递归搜索高级多维条件弹出卡片 -->
+		<Popup
+			x:Name="SearchOptionsPopup"
+			AllowsTransparency="True"
+			Closed="SearchOptionsPopup_Closed"
+			Opened="SearchOptionsPopup_Opened"
+			Placement="Bottom"
+			PlacementTarget="{Binding ElementName=OuterBorder}"
+			PopupAnimation="Fade"
+			StaysOpen="False"
+			VerticalOffset="4">
+			<Border
+				x:Name="PopupCardBorder"
+				Width="348"
+				Margin="4,2,4,8"
+				Background="{DynamicResource Brush.Surface.Popup}"
+				BorderBrush="{DynamicResource Brush.Border.Default}"
+				BorderThickness="1"
+				ContextMenuClosing="PopupCardBorder_ContextMenuClosing"
+				ContextMenuOpening="PopupCardBorder_ContextMenuOpening"
+				CornerRadius="6"
+				PreviewKeyDown="PopupCardBorder_PreviewKeyDown"
+				SnapsToDevicePixels="True"
+				UseLayoutRounding="True">
+				<Border.Effect>
+					<DropShadowEffect
+						BlurRadius="14"
+						Direction="270"
+						Opacity="0.32"
+						ShadowDepth="4"
+						Color="#000000"/>
+				</Border.Effect>
+
+				<StackPanel>
+					<!-- 顶栏 -->
+					<Border
+						Padding="12,8"
+						BorderBrush="{DynamicResource Brush.Border.Subtle}"
+						BorderThickness="0,0,0,1">
+						<DockPanel>
+							<Border
+								x:Name="PopupActiveCountBadge"
+								Padding="6,2"
+								VerticalAlignment="Center"
+								Background="{DynamicResource Brush.Surface.Selected}"
+								BorderBrush="{DynamicResource Brush.Accent}"
+								BorderThickness="1"
+								CornerRadius="4"
+								DockPanel.Dock="Right"
+								Visibility="Collapsed">
+								<TextBlock
+									x:Name="PopupActiveCountText"
+									FontSize="10"
+									FontWeight="SemiBold"
+									Foreground="{DynamicResource Brush.Accent.Text}"/>
+							</Border>
+
+							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,6,0"
+									VerticalAlignment="Center"
+									FontSize="14"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									Icon="Search_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									FontWeight="SemiBold"
+									Foreground="{DynamicResource Brush.Text.Primary}"
+									Text="递归搜索条件"/>
+							</StackPanel>
+						</DockPanel>
+					</Border>
+
+					<!-- 主体条件区 -->
+					<StackPanel Margin="12,10,12,8">
+						<!-- 1. 目标类型 -->
+						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="目标类型"/>
+						<UniformGrid Margin="0,0,0,6" Columns="3">
+							<ToggleButton
+								x:Name="TargetAllPill"
+								Checked="TargetKindPill_Click"
+								Click="TargetKindPill_Click"
+								Content="全部"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="All"/>
+							<ToggleButton
+								x:Name="TargetFilesPill"
+								Checked="TargetKindPill_Click"
+								Click="TargetKindPill_Click"
+								Content="仅文件"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="FilesOnly"/>
+							<ToggleButton
+								x:Name="TargetDirsPill"
+								Margin="0,0,0,4"
+								Checked="TargetKindPill_Click"
+								Click="TargetKindPill_Click"
+								Content="仅文件夹"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="DirectoriesOnly"/>
+						</UniformGrid>
+
+						<!-- 2. 匹配语法 -->
+						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="名称匹配"/>
+						<Grid Margin="0,0,0,4">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="*"/>
+								<ColumnDefinition Width="*"/>
+								<ColumnDefinition Width="Auto"/>
+							</Grid.ColumnDefinitions>
+							<ToggleButton
+								x:Name="SyntaxWildcardPill"
+								Grid.Column="0"
+								Checked="SyntaxModePill_Click"
+								Click="SyntaxModePill_Click"
+								Content="通配符"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Wildcard"/>
+							<ToggleButton
+								x:Name="SyntaxRegexPill"
+								Grid.Column="1"
+								Checked="SyntaxModePill_Click"
+								Click="SyntaxModePill_Click"
+								Content="正则表达式"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Regex"/>
+							<ToggleButton
+								x:Name="CaseSensitivePill"
+								Grid.Column="2"
+								Margin="2,0,0,4"
+								Checked="CaseSensitivePill_Click"
+								Content="区分大小写"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Unchecked="CaseSensitivePill_Click"/>
+						</Grid>
+
+						<TextBlock
+							x:Name="RegexValidationText"
+							Margin="0,0,0,6"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Danger}"
+							TextWrapping="Wrap"
+							Visibility="Collapsed"/>
+
+						<!-- 3. 文件大小 -->
+						<StackPanel x:Name="SizeSectionPanel" Margin="0,2,0,4">
+							<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="文件大小"/>
+							<WrapPanel>
+								<ToggleButton
+									x:Name="SizeAnyPill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="不限"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="Any"/>
+								<ToggleButton
+									x:Name="SizeEmptyPill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="0 B"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="EmptyZero"/>
+								<ToggleButton
+									x:Name="SizeTinyPill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="&lt; 16 KB"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="TinyUnder16KB"/>
+								<ToggleButton
+									x:Name="SizeSmallPill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="16 KB–1 MB"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="Small16KBTo1MB"/>
+								<ToggleButton
+									x:Name="SizeMediumPill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="1–100 MB"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="Medium1MBTo100MB"/>
+								<ToggleButton
+									x:Name="SizeLargePill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="&gt;= 100 MB"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="LargeOver100MB"/>
+								<ToggleButton
+									x:Name="SizeHugePill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="&gt;= 1 GB"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="HugeOver1GB"/>
+								<ToggleButton
+									x:Name="SizeCustomPill"
+									Checked="SizePresetPill_Click"
+									Click="SizePresetPill_Click"
+									Content="自定义"
+									Style="{StaticResource SearchOptionPillButtonStyle}"
+									Tag="CustomRange"/>
+							</WrapPanel>
+
+							<Grid
+								x:Name="CustomSizePanel"
+								Margin="0,2,0,4"
+								Visibility="Collapsed">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="*"/>
+									<ColumnDefinition Width="Auto"/>
+									<ColumnDefinition Width="*"/>
+								</Grid.ColumnDefinitions>
+
+								<Border
+									Grid.Column="0"
+									Height="26"
+									Background="{DynamicResource Brush.Surface.Input}"
+									BorderBrush="{DynamicResource Brush.Border.Default}"
+									BorderThickness="1"
+									CornerRadius="4">
+									<Grid>
+										<TextBlock
+											x:Name="CustomMinWatermark"
+											Margin="6,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											IsHitTestVisible="False"
+											Text="最小 如 1 MB"/>
+										<TextBox
+											x:Name="CustomMinSizeTextBox"
+											Padding="6,0"
+											VerticalContentAlignment="Center"
+											Background="Transparent"
+											BorderThickness="0"
+											CaretBrush="{DynamicResource Brush.Text.Primary}"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											MaxLength="{x:Static shared:InputLimits.Path}"
+											SelectionBrush="{DynamicResource Brush.Accent}"
+											TextChanged="CustomSizeTextBox_TextChanged"/>
+									</Grid>
+								</Border>
+
+								<TextBlock
+									Grid.Column="1"
+									Margin="6,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									Text="–"/>
+
+								<Border
+									Grid.Column="2"
+									Height="26"
+									Background="{DynamicResource Brush.Surface.Input}"
+									BorderBrush="{DynamicResource Brush.Border.Default}"
+									BorderThickness="1"
+									CornerRadius="4">
+									<Grid>
+										<TextBlock
+											x:Name="CustomMaxWatermark"
+											Margin="6,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											IsHitTestVisible="False"
+											Text="最大 如 500 MB"/>
+										<TextBox
+											x:Name="CustomMaxSizeTextBox"
+											Padding="6,0"
+											VerticalContentAlignment="Center"
+											Background="Transparent"
+											BorderThickness="0"
+											CaretBrush="{DynamicResource Brush.Text.Primary}"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											MaxLength="{x:Static shared:InputLimits.Path}"
+											SelectionBrush="{DynamicResource Brush.Accent}"
+											TextChanged="CustomSizeTextBox_TextChanged"/>
+									</Grid>
+								</Border>
+							</Grid>
+
+							<TextBlock
+								x:Name="SizeValidationText"
+								Margin="0,0,0,4"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Danger}"
+								TextWrapping="Wrap"
+								Visibility="Collapsed"/>
+						</StackPanel>
+
+						<!-- 4. 修改时间 -->
+						<TextBlock
+							Margin="0,2,0,4"
+							Style="{StaticResource SearchPopupSectionLabelStyle}"
+							Text="修改时间"/>
+						<WrapPanel Margin="0,0,0,4">
+							<ToggleButton
+								x:Name="DateAnyPill"
+								Checked="DatePresetPill_Click"
+								Click="DatePresetPill_Click"
+								Content="不限"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Any"/>
+							<ToggleButton
+								x:Name="DateTodayPill"
+								Checked="DatePresetPill_Click"
+								Click="DatePresetPill_Click"
+								Content="今天"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Today"/>
+							<ToggleButton
+								x:Name="Date24hPill"
+								Checked="DatePresetPill_Click"
+								Click="DatePresetPill_Click"
+								Content="24 小时"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Last24Hours"/>
+							<ToggleButton
+								x:Name="Date7dPill"
+								Checked="DatePresetPill_Click"
+								Click="DatePresetPill_Click"
+								Content="7 天"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Last7Days"/>
+							<ToggleButton
+								x:Name="Date30dPill"
+								Checked="DatePresetPill_Click"
+								Click="DatePresetPill_Click"
+								Content="30 天"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Last30Days"/>
+							<ToggleButton
+								x:Name="Date1yPill"
+								Checked="DatePresetPill_Click"
+								Click="DatePresetPill_Click"
+								Content="1 年"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="Last1Year"/>
+						</WrapPanel>
+
+						<!-- 5. 递归深度 -->
+						<TextBlock
+							Margin="0,2,0,4"
+							Style="{StaticResource SearchPopupSectionLabelStyle}"
+							Text="递归深度"/>
+						<WrapPanel Margin="0,0,0,4">
+							<ToggleButton
+								x:Name="DepthAllPill"
+								Checked="MaxDepthPill_Click"
+								Click="MaxDepthPill_Click"
+								Content="全部层级"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="0"/>
+							<ToggleButton
+								x:Name="Depth1Pill"
+								Checked="MaxDepthPill_Click"
+								Click="MaxDepthPill_Click"
+								Content="仅当前层"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="1"/>
+							<ToggleButton
+								x:Name="Depth2Pill"
+								Checked="MaxDepthPill_Click"
+								Click="MaxDepthPill_Click"
+								Content="2 层"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="2"/>
+							<ToggleButton
+								x:Name="Depth3Pill"
+								Checked="MaxDepthPill_Click"
+								Click="MaxDepthPill_Click"
+								Content="3 层"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="3"/>
+							<ToggleButton
+								x:Name="Depth5Pill"
+								Checked="MaxDepthPill_Click"
+								Click="MaxDepthPill_Click"
+								Content="5 层"
+								Style="{StaticResource SearchOptionPillButtonStyle}"
+								Tag="5"/>
+						</WrapPanel>
+
+						<!-- 6. 文件内容包含文本 -->
+						<StackPanel x:Name="ContentSectionPanel" Margin="0,2,0,6">
+							<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="文件内容"/>
+							<Border
+								Height="28"
+								Background="{DynamicResource Brush.Surface.Input}"
+								BorderBrush="{DynamicResource Brush.Border.Default}"
+								BorderThickness="1"
+								CornerRadius="4">
+								<DockPanel>
+									<Button
+										x:Name="ClearContentQueryButton"
+										Width="24"
+										Height="24"
+										Margin="0,0,2,0"
+										Click="ClearContentQueryButton_Click"
+										DockPanel.Dock="Right"
+										Focusable="False"
+										Style="{DynamicResource ExplorerIconButtonStyle}"
+										ToolTip="清空内容关键词"
+										Visibility="Collapsed">
+										<icons:IconView
+											FontSize="10"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											Icon="Dismiss_Regular"/>
+									</Button>
+									<Grid>
+										<TextBlock
+											x:Name="ContentQueryWatermark"
+											Margin="8,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											IsHitTestVisible="False"
+											Text="包含文本内容..."/>
+										<TextBox
+											x:Name="ContentQueryTextBox"
+											Padding="8,0"
+											VerticalContentAlignment="Center"
+											Background="Transparent"
+											BorderThickness="0"
+											CaretBrush="{DynamicResource Brush.Text.Primary}"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+											SelectionBrush="{DynamicResource Brush.Accent}"
+											TextChanged="ContentQueryTextBox_TextChanged"/>
+									</Grid>
+								</DockPanel>
+							</Border>
+						</StackPanel>
+
+						<!-- 7. 搜索范围开关 -->
+						<Border
+							Padding="0,6,0,0"
+							BorderBrush="{DynamicResource Brush.Border.Subtle}"
+							BorderThickness="0,1,0,0">
+							<StackPanel>
+								<CheckBox
+									x:Name="SkipBuildDirsCheckBox"
+									Checked="ScopeCheckBox_Click"
+									Content="跳过构建与依赖目录"
+									Cursor="Hand"
+									Style="{DynamicResource DesktopCheckBoxStyle}"
+									Unchecked="ScopeCheckBox_Click"/>
+								<CheckBox
+									x:Name="IncludeHiddenCheckBox"
+									Checked="ScopeCheckBox_Click"
+									Content="包含隐藏与系统项"
+									Cursor="Hand"
+									Style="{DynamicResource DesktopCheckBoxStyle}"
+									Unchecked="ScopeCheckBox_Click"/>
+								<CheckBox
+									x:Name="SearchArchivesCheckBox"
+									Checked="ScopeCheckBox_Click"
+									Content="搜索压缩包内部"
+									Cursor="Hand"
+									Style="{DynamicResource DesktopCheckBoxStyle}"
+									Unchecked="ScopeCheckBox_Click"/>
+							</StackPanel>
+						</Border>
+					</StackPanel>
+
+					<!-- 底栏：重置 + 立即搜索 -->
+					<Border
+						Padding="12,8"
+						Background="{DynamicResource Brush.Surface.Header}"
+						BorderBrush="{DynamicResource Brush.Border.Subtle}"
+						BorderThickness="0,1,0,0"
+						CornerRadius="0,0,5,5">
+						<DockPanel>
+							<Button
+								x:Name="RunSearchFromPopupButton"
+								Height="26"
+								Padding="12,0"
+								Click="RunSearchFromPopupButton_Click"
+								Cursor="Hand"
+								DockPanel.Dock="Right"
+								Focusable="False">
+								<Button.Style>
+									<Style TargetType="Button">
+										<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+										<Setter Property="Foreground" Value="#FFFFFF"/>
+										<Setter Property="BorderThickness" Value="0"/>
+										<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+										<Setter Property="Template">
+											<Setter.Value>
+												<ControlTemplate TargetType="Button">
+													<Border
+														x:Name="PART_Border"
+														Padding="{TemplateBinding Padding}"
+														Background="{TemplateBinding Background}"
+														CornerRadius="4"
+														SnapsToDevicePixels="True">
+														<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+													</Border>
+													<ControlTemplate.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Accent.Hover}"/>
+														</Trigger>
+														<Trigger Property="IsEnabled" Value="False">
+															<Setter Property="Opacity" Value="0.45"/>
+														</Trigger>
+													</ControlTemplate.Triggers>
+												</ControlTemplate>
+											</Setter.Value>
+										</Setter>
+									</Style>
+								</Button.Style>
+								<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Foreground="#FFFFFF"
+										Icon="Search_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										FontWeight="SemiBold"
+										Text="立即搜索"/>
+								</StackPanel>
+							</Button>
+
+							<Button
+								x:Name="ResetFiltersButton"
+								Height="26"
+								Padding="8,0"
+								HorizontalAlignment="Left"
+								Click="ResetFiltersButton_Click"
+								Cursor="Hand"
+								Focusable="False">
+								<Button.Style>
+									<Style TargetType="Button">
+										<Setter Property="Background" Value="Transparent"/>
+										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+										<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+										<Setter Property="BorderThickness" Value="1"/>
+										<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+										<Setter Property="Template">
+											<Setter.Value>
+												<ControlTemplate TargetType="Button">
+													<Border
+														x:Name="PART_Border"
+														Padding="{TemplateBinding Padding}"
+														Background="{TemplateBinding Background}"
+														BorderBrush="{TemplateBinding BorderBrush}"
+														BorderThickness="{TemplateBinding BorderThickness}"
+														CornerRadius="4"
+														SnapsToDevicePixels="True">
+														<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+													</Border>
+													<ControlTemplate.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+															<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+														</Trigger>
+														<Trigger Property="IsEnabled" Value="False">
+															<Setter Property="Opacity" Value="0.38"/>
+														</Trigger>
+													</ControlTemplate.Triggers>
+												</ControlTemplate>
+											</Setter.Value>
+										</Setter>
+									</Style>
+								</Button.Style>
+								<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="ArrowCounterclockwise_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="重置"/>
+								</StackPanel>
+							</Button>
+						</DockPanel>
+					</Border>
+				</StackPanel>
+			</Border>
+		</Popup>
+	</Grid>
 
 </UserControl>

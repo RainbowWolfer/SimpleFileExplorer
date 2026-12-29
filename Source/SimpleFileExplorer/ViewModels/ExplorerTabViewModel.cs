@@ -140,6 +140,10 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public string FilterOrSearchQuery { get; internal set; } = string.Empty;
 
+	public RecursiveSearchFilterProfile SearchFilterProfile { get; internal set; } = RecursiveSearchFilterProfile.Default;
+
+	public FileQueryMatcher? ActiveSearchMatcher { get; internal set; }
+
 	public bool IsRecursiveSearchMode { get; internal set; }
 
 	public bool IsShowingSearchResults { get; internal set; }

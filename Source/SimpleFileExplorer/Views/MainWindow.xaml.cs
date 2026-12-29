@@ -28,6 +28,7 @@ namespace SimpleFileExplorer.Views;
 
 public partial class MainWindow : WindowBase {
 	private const double TabDragThresholdDip = 12.0;
+	private const double DefaultFilterBoxWidth = 240.0;
 
 	private readonly MainWindowViewModel viewModel;
 	private ExplorerTabViewModel? draggingTab;
@@ -37,6 +38,7 @@ public partial class MainWindow : WindowBase {
 	private DispatcherTimer? tabDragHoverSwitchTimer;
 	private ExplorerTabViewModel? pendingDragSwitchTab;
 	private Border? highlightedDropTabBorder;
+	private double rememberedFilterBoxWidth = DefaultFilterBoxWidth;
 	private double rememberedPreviewPaneWidth = 360.0;
 	private double rememberedPreviewPaneHeight = 240.0;
 	private PreviewPaneDockPosition appliedPreviewDockPosition = PreviewPaneDockPosition.Right;
@@ -237,6 +239,9 @@ public partial class MainWindow : WindowBase {
 		if (session.SidebarWidth >= 168.0 && session.SidebarWidth <= 520.0) {
 			SidebarColumn.Width = new GridLength(session.SidebarWidth);
 		}
+		if (session.FilterBoxWidth >= 148.0 && session.FilterBoxWidth <= 640.0) {
+			rememberedFilterBoxWidth = session.FilterBoxWidth;
+		}
 		if (session.PreviewPaneWidth >= 220.0 && session.PreviewPaneWidth <= 720.0) {
 			rememberedPreviewPaneWidth = session.PreviewPaneWidth;
 		}
@@ -285,6 +290,10 @@ public partial class MainWindow : WindowBase {
 				&& PreviewPaneRow.ActualHeight >= 140.0
 				? PreviewPaneRow.ActualHeight
 				: rememberedPreviewPaneHeight;
+			double filterBoxWidthToSave = FilterBoxColumn.ActualWidth >= 140.0
+				&& (ActualWidth <= 0 || ActualWidth >= 860.0)
+				? FilterBoxColumn.ActualWidth
+				: rememberedFilterBoxWidth;
 			viewModel.SaveFullWindowSession(
 				bounds.Left,
 				bounds.Top,
@@ -293,7 +302,8 @@ public partial class MainWindow : WindowBase {
 				isMax,
 				SidebarColumn.ActualWidth,
 				previewWidthToSave,
-				previewHeightToSave
+				previewHeightToSave,
+				filterBoxWidthToSave
 			);
 		}
 	}
@@ -302,10 +312,66 @@ public partial class MainWindow : WindowBase {
 		UpdateResponsiveChromeAndPanes();
 	}
 
-	private void UpdateResponsiveChromeAndPanes() {
-		if (FilterBoxColumn is not null) {
-			FilterBoxColumn.Width = new GridLength(ActualWidth > 0 && ActualWidth < 860.0 ? 156.0 : 220.0);
+	private void ToolbarLayoutGrid_SizeChanged(object sender, SizeChangedEventArgs e) {
+		if (e.WidthChanged) {
+			ApplyFilterBoxResponsiveWidth();
 		}
+	}
+
+	private void FilterBoxGridSplitter_DragDelta(object sender, DragDeltaEventArgs e) {
+		if (FilterBoxColumn.ActualWidth >= 112.0) {
+			rememberedFilterBoxWidth = Math.Clamp(FilterBoxColumn.ActualWidth, 148.0, 640.0);
+		}
+	}
+
+	private void FilterBoxGridSplitter_DragCompleted(object sender, DragCompletedEventArgs e) {
+		if (FilterBoxColumn.ActualWidth >= 112.0) {
+			rememberedFilterBoxWidth = Math.Clamp(FilterBoxColumn.ActualWidth, 148.0, 640.0);
+		}
+		ExplorerSessionService.Instance.Model.FilterBoxWidth = Math.Round(rememberedFilterBoxWidth);
+	}
+
+	private void FilterBoxGridSplitter_MouseDoubleClick(object sender, MouseButtonEventArgs e) {
+		rememberedFilterBoxWidth = DefaultFilterBoxWidth;
+		ExplorerSessionService.Instance.Model.FilterBoxWidth = DefaultFilterBoxWidth;
+		ApplyFilterBoxResponsiveWidth();
+		e.Handled = true;
+	}
+
+	private void ApplyFilterBoxResponsiveWidth() {
+		if (FilterBoxColumn is null) {
+			return;
+		}
+
+		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
+		double sideW = SidebarColumn.ActualWidth > 0.0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value;
+		// 直接基于窗口实际宽度与侧边栏宽度计算工具栏真实可用宽度，避免固定列宽反向撑大 ToolbarLayoutGrid.ActualWidth
+		double gridW = Math.Max(280.0, winW - sideW - 22.0);
+
+		double navW = (ToolbarNavStack is not null && ToolbarNavStack.ActualWidth > 0.0)
+			? ToolbarNavStack.ActualWidth + 8.0
+			: 236.0;
+		const double splitterWidth = 8.0;
+
+		double rawAvailable = Math.Max(184.0, gridW - navW - splitterWidth);
+		double effectiveAddressMin = rawAvailable >= 308.0
+			? 160.0
+			: Math.Max(88.0, Math.Floor(rawAvailable * 0.44));
+		if (AddressBarColumn is not null) {
+			AddressBarColumn.MinWidth = effectiveAddressMin;
+		}
+
+		double maxFilterWidth = Math.Min(640.0, Math.Max(96.0, rawAvailable - effectiveAddressMin));
+		double minFilterWidth = Math.Min(148.0, maxFilterWidth);
+		double clampedTarget = Math.Clamp(rememberedFilterBoxWidth, minFilterWidth, maxFilterWidth);
+
+		FilterBoxColumn.MinWidth = minFilterWidth;
+		FilterBoxColumn.MaxWidth = maxFilterWidth;
+		FilterBoxColumn.Width = new GridLength(clampedTarget);
+	}
+
+	private void UpdateResponsiveChromeAndPanes() {
+		ApplyFilterBoxResponsiveWidth();
 		if (viewModel.IsPreviewPaneOpen && ActualWidth > 0) {
 			ApplyPreviewPaneLayout(isOpen: true);
 		}

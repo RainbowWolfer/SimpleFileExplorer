@@ -49,6 +49,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		new PropertyMetadata(string.Empty, OnHighlightQueryChanged)
 	);
 
+	public static readonly DependencyProperty HighlightMatcherProperty = DependencyProperty.Register(
+		nameof(HighlightMatcher),
+		typeof(FileQueryMatcher),
+		typeof(ExplorerThumbnailsView),
+		new PropertyMetadata(null, OnHighlightQueryChanged)
+	);
+
 	public static readonly DependencyProperty SelectionModelProperty = DependencyProperty.Register(
 		nameof(SelectionModel),
 		typeof(FileSelectionModel),
@@ -154,6 +161,11 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		set => SetValue(HighlightQueryProperty, value);
 	}
 
+	public FileQueryMatcher? HighlightMatcher {
+		get => (FileQueryMatcher?)GetValue(HighlightMatcherProperty);
+		set => SetValue(HighlightMatcherProperty, value);
+	}
+
 	private ExplorerPalette cachedPalette;
 	private ThumbPaletteBrushes? paletteBrushes;
 	private Typeface cachedTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
@@ -257,8 +269,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private static void OnHighlightQueryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerThumbnailsView view) {
-			string raw = e.NewValue as string ?? string.Empty;
-			view.highlightMatcher = string.IsNullOrWhiteSpace(raw) ? FileQueryMatcher.Empty : new FileQueryMatcher(raw);
+			FileQueryMatcher? explicitMatcher = view.HighlightMatcher;
+			if (explicitMatcher is not null) {
+				view.highlightMatcher = explicitMatcher;
+			} else {
+				string raw = view.HighlightQuery ?? string.Empty;
+				view.highlightMatcher = string.IsNullOrWhiteSpace(raw) ? FileQueryMatcher.Empty : new FileQueryMatcher(raw);
+			}
 			view.InvalidateVisual();
 		}
 	}

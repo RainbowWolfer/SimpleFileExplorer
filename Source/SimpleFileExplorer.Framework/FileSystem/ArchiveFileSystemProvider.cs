@@ -56,11 +56,14 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 	public bool CanHandle(ExplorerLocation location) => location.IsArchiveLocation;
 
 	public static bool IsSupportedArchiveFile(string? filePathOrName) {
-		if (string.IsNullOrWhiteSpace(filePathOrName)) {
+		return filePathOrName is not null && IsSupportedArchiveFile(filePathOrName.AsSpan());
+	}
+
+	public static bool IsSupportedArchiveFile(ReadOnlySpan<char> filePathOrName) {
+		ReadOnlySpan<char> span = filePathOrName.Trim();
+		if (span.IsEmpty) {
 			return false;
 		}
-
-		ReadOnlySpan<char> span = filePathOrName.AsSpan().Trim();
 		return span.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
 			|| span.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
 			|| span.EndsWith(".rar", StringComparison.OrdinalIgnoreCase)
@@ -411,15 +414,30 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		CancellationToken cancellationToken,
 		out FileEntry[] matches,
 		out bool reachedCap,
-		out int scannedDirectoryCount
+		out int scannedDirectoryCount,
+		RecursiveSearchFilterProfile? filterProfile = null,
+		int maxDepthOverride = -1,
+		DateTime? referenceLocalNow = null
 	) {
 		matches = [];
 		reachedCap = false;
 		scannedDirectoryCount = 0;
 
-		if (!rootLocation.IsArchiveLocation || matcher.IsEmpty) {
+		if (!rootLocation.IsArchiveLocation || !matcher.HasEffectiveCriteria) {
 			return false;
 		}
+
+		RecursiveSearchFilterProfile profile = filterProfile ?? RecursiveSearchFilterProfile.Default;
+		if (!profile.TryResolveSizeBounds(out long? minBytes, out long? maxBytes, out _)) {
+			return false;
+		}
+
+		int effectiveMaxDepth = maxDepthOverride >= 0 ? maxDepthOverride : profile.MaxDepth;
+		DateTime? minModified = profile.ResolveMinModifiedLocalTime(referenceLocalNow ?? DateTime.Now);
+		bool hasSize = minBytes.HasValue || maxBytes.HasValue;
+		FileContentSearchMatcher? contentMatcher = profile.HasContentConstraint
+			? new FileContentSearchMatcher(profile.ContentQuery, profile.CaseSensitive)
+			: null;
 
 		if (!TryGetOrBuildCatalog(rootLocation.Path, cancellationToken, out ArchiveCatalog? catalog, out _, out _) || catalog is null) {
 			return false;
@@ -429,6 +447,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		string childPrefix = scopePrefix.Length == 0 ? string.Empty : (scopePrefix + "/");
 		int cap = Math.Clamp(maxResults, 1, 50_000);
 		List<FileEntry> hits = new(Math.Min(cap, 256));
+		Dictionary<string, ArchiveFileNode>? pendingContentCandidates = contentMatcher is not null
+			? new Dictionary<string, ArchiveFileNode>(StringComparer.OrdinalIgnoreCase)
+			: null;
 
 		foreach (KeyValuePair<string, ArchiveDirNode> kv in catalog.Directories) {
 			if (cancellationToken.IsCancellationRequested) {
@@ -441,11 +462,27 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				continue;
 			}
 
+			int dirRelativeDepth = 0;
+			if (dirPath.Length > 0 && !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)) {
+				string relDir = scopePrefix.Length == 0 ? dirPath : dirPath[childPrefix.Length..];
+				dirRelativeDepth = CountPathSegments(relDir);
+				if (effectiveMaxDepth > 0 && dirRelativeDepth > effectiveMaxDepth) {
+					continue;
+				}
+				if (profile.SkipBuildAndDependencyDirs && ContainsBuildNoiseInnerDirectory(relDir)) {
+					continue;
+				}
+			}
+
 			scannedDirectoryCount++;
 			ArchiveDirNode dir = kv.Value;
 
-			if (dirPath.Length > 0 && !string.Equals(dirPath, scopePrefix, StringComparison.OrdinalIgnoreCase)) {
-				if (matcher.IsMatch(dir.Name.AsSpan())) {
+			if (dirRelativeDepth > 0
+				&& profile.TargetKind != SearchTargetKind.FilesOnly
+				&& !hasSize
+				&& contentMatcher is null) {
+				if ((!minModified.HasValue || dir.ModifiedTime >= minModified.Value)
+					&& matcher.IsMatch(dir.Name.AsSpan())) {
 					hits.Add(dir.ToFileEntry(rootLocation.Path));
 					if (hits.Count >= cap) {
 						reachedCap = true;
@@ -454,8 +491,36 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				}
 			}
 
+			int fileRelativeDepth = dirRelativeDepth + 1;
+			if (effectiveMaxDepth > 0 && fileRelativeDepth > effectiveMaxDepth) {
+				continue;
+			}
+			if (profile.TargetKind == SearchTargetKind.DirectoriesOnly) {
+				continue;
+			}
+
 			foreach (ArchiveFileNode file in dir.ChildFiles) {
-				if (matcher.IsMatch(file.Name.AsSpan())) {
+				if (profile.SkipBuildAndDependencyDirs && DeveloperQuickToolsService.IsBuildNoiseFileName(file.Name.AsSpan())) {
+					continue;
+				}
+				if (hasSize && !RecursiveSearchFilterProfile.MatchesSizeBounds(file.UncompressedSize, minBytes, maxBytes)) {
+					continue;
+				}
+				if (minModified.HasValue && file.ModifiedTime < minModified.Value) {
+					continue;
+				}
+				if (!matcher.IsMatch(file.Name.AsSpan())) {
+					continue;
+				}
+
+				if (pendingContentCandidates is not null) {
+					if (!file.IsEncrypted
+						&& file.UncompressedSize > 0
+						&& file.UncompressedSize <= FileContentSearchMatcher.MaxContentScanFileBytes
+						&& !FileContentSearchMatcher.ShouldFastSkipByExtension(file.Name.AsSpan())) {
+						pendingContentCandidates[file.InnerPath] = file;
+					}
+				} else {
 					hits.Add(file.ToFileEntry(rootLocation.Path));
 					if (hits.Count >= cap) {
 						reachedCap = true;
@@ -469,8 +534,146 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			}
 		}
 
+		if (pendingContentCandidates is { Count: > 0 } && contentMatcher is not null && !reachedCap) {
+			FilterArchiveContentCandidatesSinglePass(
+				rootLocation.Path,
+				pendingContentCandidates,
+				contentMatcher,
+				cap,
+				hits,
+				ref reachedCap,
+				cancellationToken
+			);
+		}
+
 		matches = hits.ToArray();
 		return true;
+	}
+
+	private static bool ContainsBuildNoiseInnerDirectory(string relativeInnerPath) {
+		ReadOnlySpan<char> span = relativeInnerPath.AsSpan();
+		int segStart = 0;
+		for (int i = 0; i <= span.Length; i++) {
+			if (i == span.Length || span[i] == '/') {
+				int len = i - segStart;
+				if (len > 0 && DeveloperQuickToolsService.IsBuildNoiseDirectoryName(span.Slice(segStart, len))) {
+					return true;
+				}
+				segStart = i + 1;
+			}
+		}
+		return false;
+	}
+
+	private void FilterArchiveContentCandidatesSinglePass(
+		string archiveLocalPath,
+		Dictionary<string, ArchiveFileNode> candidates,
+		FileContentSearchMatcher contentMatcher,
+		int cap,
+		List<FileEntry> hits,
+		ref bool reachedCap,
+		CancellationToken cancellationToken
+	) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		string extArchive = Win32FileSystemNative.ToExtendedLengthPath(normArchive);
+		if (!File.Exists(extArchive)) {
+			return;
+		}
+
+		try {
+			ArchiveEngineKind engine = DetectEngineKind(normArchive);
+			using FileStream fs = new(extArchive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+			if (engine == ArchiveEngineKind.NativeZip) {
+				using ZipArchive zip = new(fs, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: LegacyFallbackEncoding);
+				foreach (ZipArchiveEntry ze in zip.Entries) {
+					if (cancellationToken.IsCancellationRequested || candidates.Count == 0) {
+						return;
+					}
+					string zeInner = ExplorerLocation.NormalizeArchiveInnerPath(ze.FullName);
+					if (candidates.Remove(zeInner, out ArchiveFileNode? node)) {
+						using Stream es = ze.Open();
+						if (contentMatcher.StreamContainsText(es, ze.Length, cancellationToken)) {
+							hits.Add(node.ToFileEntry(normArchive));
+							if (hits.Count >= cap) {
+								reachedCap = true;
+								return;
+							}
+						}
+					}
+				}
+				return;
+			}
+
+			if (engine == ArchiveEngineKind.NativeTar) {
+				using Stream tarInput = OpenTarDecompressionStream(fs, normArchive);
+				using TarReader tr = new(tarInput, leaveOpen: false);
+				TarEntry? te;
+				while ((te = tr.GetNextEntry(copyData: false)) is not null) {
+					if (cancellationToken.IsCancellationRequested || candidates.Count == 0) {
+						return;
+					}
+					string teInner = ExplorerLocation.NormalizeArchiveInnerPath(te.Name);
+					if (te.DataStream is not null && candidates.Remove(teInner, out ArchiveFileNode? node)) {
+						if (contentMatcher.StreamContainsText(te.DataStream, te.Length, cancellationToken)) {
+							hits.Add(node.ToFileEntry(normArchive));
+							if (hits.Count >= cap) {
+								reachedCap = true;
+								return;
+							}
+						}
+					}
+				}
+				return;
+			}
+
+			ReaderOptions readerOpts = CreateSharpCompressReaderOptions();
+			if (engine == ArchiveEngineKind.SharpCompressArchive) {
+				using IArchive archive = ArchiveFactory.OpenArchive(fs, readerOpts);
+				foreach (IArchiveEntry ae in archive.Entries) {
+					if (cancellationToken.IsCancellationRequested || candidates.Count == 0) {
+						return;
+					}
+					if (ae.IsDirectory || ae.IsEncrypted) {
+						continue;
+					}
+					string aeInner = ExplorerLocation.NormalizeArchiveInnerPath(ae.Key);
+					if (candidates.Remove(aeInner, out ArchiveFileNode? node)) {
+						using Stream es = ae.OpenEntryStream();
+						if (contentMatcher.StreamContainsText(es, ae.Size, cancellationToken)) {
+							hits.Add(node.ToFileEntry(normArchive));
+							if (hits.Count >= cap) {
+								reachedCap = true;
+								return;
+							}
+						}
+					}
+				}
+			} else {
+				using IReader reader = ReaderFactory.OpenReader(fs, readerOpts);
+				while (reader.MoveToNextEntry()) {
+					if (cancellationToken.IsCancellationRequested || candidates.Count == 0) {
+						return;
+					}
+					if (reader.Entry.IsDirectory || reader.Entry.IsEncrypted) {
+						continue;
+					}
+					string reInner = ExplorerLocation.NormalizeArchiveInnerPath(reader.Entry.Key);
+					if (candidates.Remove(reInner, out ArchiveFileNode? node)) {
+						using EntryStream es = reader.OpenEntryStream();
+						if (contentMatcher.StreamContainsText(es, reader.Entry.Size, cancellationToken)) {
+							hits.Add(node.ToFileEntry(normArchive));
+							if (hits.Count >= cap) {
+								reachedCap = true;
+								return;
+							}
+						}
+					}
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
 	}
 
 	public bool TryEnumerateBranchEntries(

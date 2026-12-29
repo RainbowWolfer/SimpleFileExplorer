@@ -8,6 +8,8 @@ using SimpleFileExplorer.Views.Dialogs;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -364,6 +366,206 @@ public sealed class FilterSearchAndSettingsTests {
 			Assert.Equal(1, sideEffectCounter);
 		} finally {
 			AppLogService.Instance.ApplyConfiguration(origVerbosity, origCategories, origRetention);
+		}
+	}
+
+	[Fact]
+	public void FileQueryMatcher_SupportsRegexCaseSensitivityHighlightSpansAndInvalidRegexGuard() {
+		FileQueryMatcher regexCi = new(@"^report_\d{4}\.pdf$", useRegex: true, caseSensitive: false);
+		Assert.False(regexCi.IsInvalidRegex);
+		Assert.True(regexCi.IsMatch("Report_2026.pdf"));
+		Assert.False(regexCi.IsMatch("Report_26.pdf"));
+
+		List<TextHighlightSpan> spans = [];
+		FileQueryMatcher regexPartial = new(@"\d{4}", useRegex: true, caseSensitive: false);
+		regexPartial.CollectHighlightSpans("Log_2026_1229.txt", spans);
+		Assert.Equal(2, spans.Count);
+		Assert.Equal(new TextHighlightSpan(4, 4), spans[0]);
+		Assert.Equal(new TextHighlightSpan(9, 4), spans[1]);
+
+		FileQueryMatcher csWildcard = new("Main*.cs", useRegex: false, caseSensitive: true);
+		Assert.True(csWildcard.IsMatch("MainWindow.cs"));
+		Assert.False(csWildcard.IsMatch("mainWindow.cs"));
+
+		FileQueryMatcher invalidRegex = new("[unclosed_group(", useRegex: true, caseSensitive: false);
+		Assert.True(invalidRegex.IsInvalidRegex);
+		Assert.False(invalidRegex.HasEffectiveCriteria);
+		Assert.False(invalidRegex.IsMatch("anything.txt"));
+	}
+
+	[Fact]
+	public async Task RecursiveFileSearchService_SupportsAdvancedFiltersContentEncodingsArchivePenetrationAndZeroHandleLeak() {
+		Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+		Assert.True(RecursiveSearchFilterProfile.TryParseSizeText("16 KB", out long kb16) && kb16 == 16 * 1024L);
+		Assert.True(RecursiveSearchFilterProfile.TryParseSizeText("1.5 MB", out long mb15) && mb15 == (long)(1.5 * 1024 * 1024));
+		Assert.False(RecursiveSearchFilterProfile.TryParseSizeText("invalid_size", out _));
+
+		RecursiveSearchFilterProfile inverted = new(
+			SizePreset: SearchSizePreset.CustomRange,
+			CustomMinSizeText: "50 MB",
+			CustomMaxSizeText: "10 MB"
+		);
+		Assert.False(inverted.TryResolveSizeBounds(out _, out _, out string? invErr));
+		Assert.NotNull(invErr);
+
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_AdvSearch_" + Guid.NewGuid().ToString("N"));
+		string subLevel1 = Path.Combine(sandbox, "src");
+		string subLevel2 = Path.Combine(subLevel1, "deep");
+		string buildNoiseDir = Path.Combine(sandbox, "node_modules", "pkg");
+		_ = Directory.CreateDirectory(subLevel2);
+		_ = Directory.CreateDirectory(buildNoiseDir);
+
+		string utf8File = Path.Combine(sandbox, "root_note.txt");
+		string utf16File = Path.Combine(subLevel1, "utf16_config.ini");
+		string gb18030File = Path.Combine(subLevel2, "gbk_legacy.txt");
+		string binaryFile = Path.Combine(subLevel1, "fake_text.dat");
+		string oldLargeFile = Path.Combine(subLevel1, "archive_blob.LogData");
+		string noiseFile = Path.Combine(buildNoiseDir, "bundle_match.txt");
+		string zipFile = Path.Combine(subLevel1, "packaged.zip");
+
+		// 构造跨 16KB 滑动块边界的长文本文件，确保跨块关键词不会漏检
+		string crossChunkContent = new string('A', 16380) + "NEEDLE_TOKEN_ALPHA" + new string('B', 4096);
+		await File.WriteAllTextAsync(utf8File, crossChunkContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+		await File.WriteAllTextAsync(utf16File, "Header\r\nNEEDLE_TOKEN_ALPHA=1\r\n", Encoding.Unicode);
+		await File.WriteAllBytesAsync(gb18030File, Encoding.GetEncoding(54936).GetBytes("中文旧版编码测试 NEEDLE_TOKEN_ALPHA 结尾"));
+
+		byte[] rawBinary = Encoding.UTF8.GetBytes("NEEDLE_TOKEN_ALPHA");
+		byte[] binaryWithNull = new byte[rawBinary.Length + 8];
+		binaryWithNull[2] = 0x00;
+		Buffer.BlockCopy(rawBinary, 0, binaryWithNull, 8, rawBinary.Length);
+		await File.WriteAllBytesAsync(binaryFile, binaryWithNull);
+
+		await File.WriteAllTextAsync(oldLargeFile, new string('Z', 40 * 1024));
+		File.SetLastWriteTime(oldLargeFile, DateTime.Now.AddDays(-60));
+		await File.WriteAllTextAsync(noiseFile, "NEEDLE_TOKEN_ALPHA inside node_modules");
+
+		using (FileStream zipFs = new(zipFile, FileMode.Create, FileAccess.Write))
+		using (ZipArchive zip = new(zipFs, ZipArchiveMode.Create)) {
+			ZipArchiveEntry entry = zip.CreateEntry("inner/packed_doc.txt");
+			using StreamWriter sw = new(entry.Open(), Encoding.UTF8);
+			await sw.WriteAsync("inside zip NEEDLE_TOKEN_ALPHA ok");
+		}
+
+		try {
+			// 1) 空文件名 + 纯文件内容扫描 + 跳过构建目录 + 穿透压缩包内部：命中 UTF-8 / UTF-16 / GB18030 / Zip 内文件共 4 项，跳过含 NUL 二进制与 node_modules
+			RecursiveSearchFilterProfile contentAndArchiveProfile = new(
+				SkipBuildAndDependencyDirs: true,
+				SearchInsideArchives: true,
+				ContentQuery: "NEEDLE_TOKEN_ALPHA"
+			);
+			List<FileEntry> contentHits = [];
+			RecursiveSearchSummary contentSummary = await RecursiveFileSearchService.Instance.SearchDirectoryStreamingAsync(
+				sandbox,
+				FileQueryMatcher.MatchAll,
+				new RecursiveSearchOptions(FilterProfile: contentAndArchiveProfile),
+				b => contentHits.AddRange(b.NewMatches)
+			);
+			Assert.Equal(4, contentSummary.TotalMatchedCount);
+			Assert.Contains(contentHits, e => string.Equals(e.Name, "root_note.txt", StringComparison.OrdinalIgnoreCase));
+			Assert.Contains(contentHits, e => string.Equals(e.Name, "utf16_config.ini", StringComparison.OrdinalIgnoreCase));
+			Assert.Contains(contentHits, e => string.Equals(e.Name, "gbk_legacy.txt", StringComparison.OrdinalIgnoreCase));
+			Assert.Contains(contentHits, e => string.Equals(e.Name, "packed_doc.txt", StringComparison.OrdinalIgnoreCase));
+			Assert.DoesNotContain(contentHits, e => string.Equals(e.Name, "fake_text.dat", StringComparison.OrdinalIgnoreCase));
+			Assert.DoesNotContain(contentHits, e => string.Equals(e.Name, "bundle_match.txt", StringComparison.OrdinalIgnoreCase));
+
+			// 2) 深度限制 MaxDepth = 1：仅扫描顶层（root_note.txt + src + node_modules），不深入子目录
+			List<FileEntry> depth1Dirs = [];
+			_ = await RecursiveFileSearchService.Instance.SearchDirectoryStreamingAsync(
+				sandbox,
+				FileQueryMatcher.MatchAll,
+				new RecursiveSearchOptions(FilterProfile: new RecursiveSearchFilterProfile(
+					TargetKind: SearchTargetKind.DirectoriesOnly,
+					MaxDepth: 1,
+					SkipBuildAndDependencyDirs: true
+				)),
+				b => depth1Dirs.AddRange(b.NewMatches)
+			);
+			Assert.Single(depth1Dirs);
+			Assert.Equal("src", depth1Dirs[0].Name);
+
+			// 3) 自定义大小 (>= 32 KB) + 时间过滤 (最近 7 天)：60 天前的 40KB 文件被时间窗口拦截
+			List<FileEntry> recentLargeHits = [];
+			_ = await RecursiveFileSearchService.Instance.SearchDirectoryStreamingAsync(
+				sandbox,
+				FileQueryMatcher.MatchAll,
+				new RecursiveSearchOptions(FilterProfile: new RecursiveSearchFilterProfile(
+					TargetKind: SearchTargetKind.FilesOnly,
+					SizePreset: SearchSizePreset.CustomRange,
+					CustomMinSizeText: "32 KB",
+					DatePreset: SearchDatePreset.Last7Days
+				)),
+				b => recentLargeHits.AddRange(b.NewMatches)
+			);
+			Assert.DoesNotContain(recentLargeHits, e => string.Equals(e.Name, "archive_blob.LogData", StringComparison.OrdinalIgnoreCase));
+
+			// 4) 验证扫描完成后全部文件与压缩包均零句柄锁死：可立即原位移动与整树删除
+			string movedUtf8 = Path.Combine(sandbox, "root_note_moved.txt");
+			File.Move(utf8File, movedUtf8);
+			string movedZip = Path.Combine(subLevel1, "packaged_moved.zip");
+			File.Move(zipFile, movedZip);
+		} finally {
+			if (Directory.Exists(sandbox)) {
+				Directory.Delete(sandbox, recursive: true);
+			}
+		}
+	}
+
+	[Fact]
+	public async Task MainWindowViewModel_SupportsConditionOnlySearchPerTabFilterProfileAndAdversarialRegexGuard() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_VmAdvSearch_" + Guid.NewGuid().ToString("N"));
+		string childDir = Path.Combine(sandbox, "Nested");
+		_ = Directory.CreateDirectory(childDir);
+
+		await File.WriteAllTextAsync(Path.Combine(sandbox, "small.txt"), "tiny");
+		string bigPath = Path.Combine(childDir, "heavy.bin");
+		await File.WriteAllBytesAsync(bigPath, new byte[24 * 1024]);
+
+		using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(sandbox);
+		try {
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false);
+			ExplorerTabViewModel tab1 = vm.ActiveTab!;
+
+			// 1) 为 Tab 1 设置自定义大小条件 (>= 16 KB)，然后打开 Tab 2，验证每个 Tab 的 SearchFilterProfile 独立隔离
+			RecursiveSearchFilterProfile tab1Profile = new(
+				TargetKind: SearchTargetKind.FilesOnly,
+				SizePreset: SearchSizePreset.Small16KBTo1MB
+			);
+			vm.ActiveSearchFilterProfile = tab1Profile;
+			Assert.Equal(SearchTargetKind.FilesOnly, tab1.SearchFilterProfile.TargetKind);
+
+			ExplorerTabViewModel tab2 = vm.OpenNewTab(ExplorerLocation.FromLocalPath(childDir), activate: true);
+			for (int i = 0; i < 40 && (!tab2.HasLoadedOnce || tab2.IsLoading); i++) {
+				await Task.Delay(25);
+			}
+			Assert.Equal(RecursiveSearchFilterProfile.Default, vm.ActiveSearchFilterProfile);
+
+			vm.ActivateTab(tab1);
+			Assert.Equal(tab1Profile, vm.ActiveSearchFilterProfile);
+
+			// 2) 空文件名纯条件搜索：直接按已设 Small16KBTo1MB 条件命中 heavy.bin
+			await vm.StartRecursiveSearchInActiveTabAsync(string.Empty);
+			Assert.True(vm.IsShowingSearchResults);
+			Assert.Single(vm.CurrentEntries);
+			Assert.Equal(bigPath, vm.CurrentEntries[0].FullPath, ignoreCase: true);
+
+			vm.ClearFilterOrExitSearch();
+			Assert.False(vm.IsShowingSearchResults);
+			// 退出搜索结果后，该标签页预设的高级条件仍保留以便下次复用
+			Assert.Equal(tab1Profile, vm.ActiveSearchFilterProfile);
+
+			// 3) 逆流程：非法正则表达式不会卡入搜索运行态或崩溃
+			vm.ActiveSearchFilterProfile = new RecursiveSearchFilterProfile(UseRegex: true);
+			await vm.StartRecursiveSearchInActiveTabAsync("([broken_regex");
+			Assert.False(vm.IsSearchRunning);
+			Assert.False(vm.IsShowingSearchResults);
+		} finally {
+			vm.Dispose();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
 		}
 	}
 }

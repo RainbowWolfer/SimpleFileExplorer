@@ -1065,14 +1065,19 @@
 							<Setter Property="Focusable" Value="False"/>
 						</Style>
 					</Border.Resources>
-					<Grid>
+					<Grid x:Name="ToolbarLayoutGrid" SizeChanged="ToolbarLayoutGrid_SizeChanged">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="Auto"/>
-							<ColumnDefinition Width="*"/>
-							<ColumnDefinition x:Name="FilterBoxColumn" Width="220"/>
+							<ColumnDefinition x:Name="AddressBarColumn" Width="*" MinWidth="88"/>
+							<ColumnDefinition Width="8"/>
+							<ColumnDefinition
+								x:Name="FilterBoxColumn"
+								Width="240"
+								MinWidth="120"/>
 						</Grid.ColumnDefinitions>
 
 						<StackPanel
+							x:Name="ToolbarNavStack"
 							Grid.Column="0"
 							Margin="0,0,8,0"
 							VerticalAlignment="Center"
@@ -1221,16 +1226,65 @@
 							x:Name="AddressBar"
 							Grid.Column="1"
 							Height="{Binding UiAddressBarHeight}"
-							MinWidth="160"
-							Margin="0,0,6,0"
+							MinWidth="88"
 							VerticalAlignment="Center"
 							Location="{Binding CurrentLocation}"/>
 
+						<!-- 地址栏与搜索框之间的拖拽调宽分隔把手（双击恢复默认宽度） -->
+						<GridSplitter
+							x:Name="FilterBoxGridSplitter"
+							Grid.Column="2"
+							Width="8"
+							HorizontalAlignment="Stretch"
+							VerticalAlignment="Stretch"
+							Background="Transparent"
+							Cursor="SizeWE"
+							DragCompleted="FilterBoxGridSplitter_DragCompleted"
+							DragDelta="FilterBoxGridSplitter_DragDelta"
+							Focusable="False"
+							FocusVisualStyle="{x:Null}"
+							MouseDoubleClick="FilterBoxGridSplitter_MouseDoubleClick"
+							ResizeBehavior="PreviousAndNext"
+							ResizeDirection="Columns"
+							ShowsPreview="False"
+							ToolTip="拖拽调整搜索框宽度 · 双击还原">
+							<GridSplitter.Template>
+								<ControlTemplate TargetType="GridSplitter">
+									<Grid Background="Transparent">
+										<Border
+											x:Name="GripPill"
+											Width="2"
+											Height="12"
+											HorizontalAlignment="Center"
+											VerticalAlignment="Center"
+											Background="{DynamicResource Brush.Border.Default}"
+											CornerRadius="1"
+											Opacity="0.65"
+											SnapsToDevicePixels="True"/>
+									</Grid>
+									<ControlTemplate.Triggers>
+										<Trigger Property="IsMouseOver" Value="True">
+											<Setter TargetName="GripPill" Property="Height" Value="18"/>
+											<Setter TargetName="GripPill" Property="Background" Value="{DynamicResource Brush.Accent}"/>
+											<Setter TargetName="GripPill" Property="Opacity" Value="1"/>
+										</Trigger>
+										<Trigger Property="IsDragging" Value="True">
+											<Setter TargetName="GripPill" Property="Height" Value="20"/>
+											<Setter TargetName="GripPill" Property="Background" Value="{DynamicResource Brush.Accent}"/>
+											<Setter TargetName="GripPill" Property="Opacity" Value="1"/>
+										</Trigger>
+									</ControlTemplate.Triggers>
+								</ControlTemplate>
+							</GridSplitter.Template>
+						</GridSplitter>
+
 						<controls:SmartFilterSearchBox
 							x:Name="FilterSearchBox"
-							Grid.Column="2"
+							Grid.Column="3"
 							Height="{Binding UiAddressBarHeight}"
 							VerticalAlignment="Center"
+							DefaultShowHiddenItems="{Binding ShowHiddenItems}"
+							FilterProfile="{Binding ActiveSearchFilterProfile, Mode=TwoWay}"
 							HasActiveFilterOrSearch="{Binding HasActiveFilterOrSearch}"
 							IsRecursiveSearchMode="{Binding IsRecursiveSearchMode}"
 							IsSearchRunning="{Binding IsSearchRunning}"
@@ -1841,6 +1895,7 @@
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
 								GroupSections="{Binding CurrentGroupSections}"
+								HighlightMatcher="{Binding ActiveHighlightMatcher}"
 								HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 								IsBranchTreeIndentEnabled="{Binding IsDetailsBranchTreeIndentEnabled}"
 								IsErrorState="{Binding IsErrorState}"
@@ -1868,6 +1923,7 @@
 								Entries="{Binding CurrentEntries}"
 								GitSnapshot="{Binding CurrentGitSnapshot}"
 								GroupSections="{Binding CurrentGroupSections}"
+								HighlightMatcher="{Binding ActiveHighlightMatcher}"
 								HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 								IsErrorState="{Binding IsErrorState}"
 								SelectionModel="{Binding ActiveSelectionModel}"/>
@@ -1888,6 +1944,7 @@
 								EmptyMessage=""
 								Entries="{Binding CurrentEntries}"
 								GroupSections="{Binding CurrentGroupSections}"
+								HighlightMatcher="{Binding ActiveHighlightMatcher}"
 								HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 								IsErrorState="{Binding IsErrorState}"
 								SelectionModel="{Binding ActiveSelectionModel}"/>
