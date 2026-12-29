@@ -542,7 +542,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.FileSelectByPattern, CategoryFileOps, "按通配符选中...", "按名称通配符选中匹配项", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.FileProperties, CategoryFileOps, "属性窗口", "打开所选项目或当前目录的系统属性", ShortcutScope.WorkspaceOnly, "Alt+Enter", null),
 		new(ShortcutActionIds.FileOpenWith, CategoryFileOps, "打开方式...", "弹出系统「打开方式」选择框", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.FileRevealInExplorer, CategoryFileOps, "在系统资源管理器中定位", "打开 explorer.exe 并定位选中项或当前目录", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileRevealInExplorer, CategoryFileOps, "在资源管理器中打开", "打开 explorer.exe 并定位选中项或当前目录", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.FileOpenInNewTab, CategoryFileOps, "在新标签页打开所选文件夹", "将当前选中的文件夹在后台新标签打开", ShortcutScope.WorkspaceOnly, null, null),
 
 		// 4. 路径与剪贴板扩展

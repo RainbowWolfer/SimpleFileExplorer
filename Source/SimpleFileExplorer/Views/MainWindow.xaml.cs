@@ -1647,7 +1647,7 @@ public partial class MainWindow : WindowBase {
 		if (!string.IsNullOrEmpty(viewModel.CurrentGitSnapshot.RepositoryRoot)) {
 			string repoRoot = viewModel.CurrentGitSnapshot.RepositoryRoot;
 			_ = menu.Items.Add(CreateMenuItem(
-				"在仓库根目录打开终端",
+				"打开终端",
 				null,
 				IconNameEnum.WindowConsole_Regular,
 				() => viewModel.OpenTerminalAt(repoRoot, AppSettingsService.Instance.Model.DefaultTerminal)
@@ -1666,22 +1666,21 @@ public partial class MainWindow : WindowBase {
 			PlacementTarget = StatusViewSizeButton,
 			Placement = PlacementMode.Top,
 		};
-		bool isThumbs = viewModel.IsThumbnailsView;
 		_ = menu.Items.Add(CreateMenuItem(
-			isThumbs ? "放大缩略图卡片" : "增大列表字号",
+			"放大",
 			null,
 			IconNameEnum.ZoomIn_Regular,
 			() => viewModel.AdjustActiveViewZoom(1)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			isThumbs ? "缩小缩略图卡片" : "减小列表字号",
+			"缩小",
 			null,
 			IconNameEnum.ZoomOut_Regular,
 			() => viewModel.AdjustActiveViewZoom(-1)
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			isThumbs ? "复位默认卡片尺寸" : "复位默认列表字号",
+			"恢复默认",
 			null,
 			IconNameEnum.ArrowReset_Regular,
 			viewModel.ResetCurrentViewSizeToDefault
@@ -1700,7 +1699,7 @@ public partial class MainWindow : WindowBase {
 		};
 
 		MenuItem workspacesSub = new() {
-			Header = new TextBlock { Text = "标签组工作区快照", FontSize = 12.0 },
+			Header = new TextBlock { Text = "工作区", FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.BookmarkMultiple_Regular, FontSize = 16.0 },
 		};
 		PopulateWorkspacesMenuItems(workspacesSub.Items);
@@ -1715,7 +1714,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(hiddenItem);
 
 		MenuItem customHideItem = CreateMenuItem(
-			"启用自定义隐藏规则",
+			"自定义隐藏规则",
 			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsToggleCustomHide),
 			viewModel.IsCustomHideRulesEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.EyeOff_Regular,
 			() => viewModel.ToggleCustomHideRulesCommand.Execute(null)
@@ -1724,7 +1723,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"空间占用与重复文件分析...",
+			"空间分析...",
 			"Ctrl+Shift+D",
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
@@ -1761,7 +1760,7 @@ public partial class MainWindow : WindowBase {
 			() => viewModel.SetAppTheme(AppTheme.Light)
 		));
 		_ = themeSub.Items.Add(CreateMenuItem(
-			"跟随 Windows 系统",
+			"跟随系统",
 			null,
 			activeTheme == AppTheme.System ? IconNameEnum.Checkmark_Regular : IconNameEnum.DarkTheme_Regular,
 			() => viewModel.SetAppTheme(AppTheme.System)
@@ -1769,7 +1768,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(themeSub);
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"关于 Simple File Explorer",
+			"关于",
 			null,
 			IconNameEnum.Info_Regular,
 			() => viewModel.ShowAboutCommand.Execute(null)
@@ -1780,7 +1779,7 @@ public partial class MainWindow : WindowBase {
 
 	private void PopulateWorkspacesMenuItems(ItemCollection items) {
 		_ = items.Add(CreateMenuItem(
-			"保存当前标签组为工作区...",
+			"保存工作区...",
 			"Ctrl+Shift+S",
 			IconNameEnum.BookmarkAdd_Regular,
 			viewModel.PromptSaveCurrentWorkspace
@@ -1802,12 +1801,12 @@ public partial class MainWindow : WindowBase {
 
 			_ = items.Add(new Separator());
 			MenuItem manageMenu = new() {
-				Header = new TextBlock { Text = "更新或删除工作区", FontSize = 12.0 },
+				Header = new TextBlock { Text = "管理工作区", FontSize = 12.0 },
 			};
 			foreach (TabWorkspaceSnapshotModel ws in savedList) {
 				TabWorkspaceSnapshotModel captured = ws;
 				_ = manageMenu.Items.Add(CreateMenuItem(
-					$"用当前标签覆盖“{captured.Name}”",
+					$"覆盖“{captured.Name}”",
 					null,
 					IconNameEnum.ArrowClockwise_Regular,
 					() => viewModel.SaveOrUpdateWorkspaceSnapshot(captured.Name)
@@ -1846,7 +1845,7 @@ public partial class MainWindow : WindowBase {
 
 		bool includeFolders = viewModel.BranchIncludeFolders;
 		_ = menu.Items.Add(CreateMenuItem(
-			"显示文件夹与文件",
+			"包含文件夹",
 			includeFolders ? null : GestureOrNull(ShortcutActionIds.ViewBranchToggleFolders),
 			includeFolders ? IconNameEnum.Checkmark_Regular : IconNameEnum.Folder_Regular,
 			() => viewModel.SetBranchIncludeFolders(true)
@@ -1871,11 +1870,11 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		(int Depth, string Label)[] depthChoices = [
-			(0, "展开深度：全部子目录"),
-			(1, "展开深度：仅 1 层"),
-			(2, "展开深度：最多 2 层"),
-			(3, "展开深度：最多 3 层"),
-			(5, "展开深度：最多 5 层"),
+			(0, "全部层级"),
+			(1, "1 层"),
+			(2, "2 层"),
+			(3, "3 层"),
+			(5, "5 层"),
 		];
 		int curDepth = viewModel.BranchMaxDepth;
 		foreach ((int depth, string label) in depthChoices) {
@@ -1890,7 +1889,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"重新扫描当前展开视图",
+			"刷新",
 			GestureOrNull(ShortcutActionIds.NavRefresh),
 			IconNameEnum.ArrowClockwise_Regular,
 			() => viewModel.RefreshCommand.Execute(null)
@@ -1910,7 +1909,7 @@ public partial class MainWindow : WindowBase {
 		};
 
 		MenuItem siblingItem = CreateMenuItem(
-			"解压到同级目录...",
+			"解压到同级...",
 			null,
 			IconNameEnum.FolderArrowRight_Regular,
 			() => viewModel.ExtractCurrentArchiveToSiblingCommand.Execute(null)
@@ -1919,7 +1918,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(siblingItem);
 
 		MenuItem extractAllToItem = CreateMenuItem(
-			"解压全部到指定目录...",
+			"解压到...",
 			null,
 			IconNameEnum.ArchiveArrowBack_Regular,
 			() => _ = viewModel.ExtractAllArchiveEntriesToChosenFolderAsync()
@@ -1930,7 +1929,7 @@ public partial class MainWindow : WindowBase {
 		int selectedCount = viewModel.ActiveSelectedCount;
 		if (selectedCount > 0) {
 			MenuItem extractSelItem = CreateMenuItem(
-				$"仅解压所选 {selectedCount:N0} 项到指定目录...",
+				$"解压所选 {selectedCount:N0} 项...",
 				null,
 				IconNameEnum.FolderOpen_Regular,
 				() => _ = viewModel.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
@@ -1941,13 +1940,13 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"在系统资源管理器中定位此压缩包",
+			"在资源管理器中打开",
 			null,
-			IconNameEnum.Open_Regular,
+			IconNameEnum.FileExplorer,
 			viewModel.RevealCurrentArchiveInSystemExplorer
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"退出归档并在列表中选中",
+			"退出",
 			null,
 			IconNameEnum.ArrowExit_Regular,
 			viewModel.ExitCurrentArchiveToHostDirectory
@@ -1983,7 +1982,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"清空撤销与重做记录...",
+			"清空记录...",
 			null,
 			IconNameEnum.Delete_Regular,
 			viewModel.PromptClearUndoRedoHistory
@@ -2019,7 +2018,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"清空撤销与重做记录...",
+			"清空记录...",
 			null,
 			IconNameEnum.Delete_Regular,
 			viewModel.PromptClearUndoRedoHistory
@@ -2044,7 +2043,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(batchRenameItem);
 
 		MenuItem compareItem = CreateMenuItem(
-			"对比选中的两项...",
+			"对比选中项...",
 			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCompareSelected),
 			IconNameEnum.BranchCompare_Regular,
 			() => viewModel.CompareSelectedTwoItems()
@@ -2089,7 +2088,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(new Separator());
 
 		MenuItem slnItem = CreateMenuItem(
-			"用 Visual Studio 打开解决方案",
+			"用 Visual Studio 打开",
 			null,
 			IconNameEnum.CodeBlock_Regular,
 			() => viewModel.OpenNearestSolutionCommand.Execute(null)
@@ -2099,7 +2098,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(slnItem);
 
 		MenuItem vsCodeItem = CreateMenuItem(
-			"用 VS Code 打开当前目录",
+			"用 VS Code 打开",
 			null,
 			IconNameEnum.Code_Regular,
 			() => viewModel.OpenInVsCodeCommand.Execute(null)
@@ -2126,7 +2125,7 @@ public partial class MainWindow : WindowBase {
 		}
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"添加快捷外部工具...",
+			"添加外部工具...",
 			null,
 			IconNameEnum.Add_Regular,
 			() => viewModel.PromptAddOrEditCustomQuickTool(existing: null)
@@ -2134,7 +2133,7 @@ public partial class MainWindow : WindowBase {
 
 		if (tools.Count > 0) {
 			MenuItem manageSub = new() {
-				Header = new TextBlock { Text = "编辑或移除工具", FontSize = 12.0 },
+				Header = new TextBlock { Text = "管理工具", FontSize = 12.0 },
 			};
 			foreach (CustomQuickToolModel tool in tools) {
 				CustomQuickToolModel captured = tool;

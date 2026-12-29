@@ -1055,11 +1055,11 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("打开终端", treeTopTitles);
 				Assert.Contains("复制路径", treeTopTitles);
 				Assert.Contains("分析与诊断", treeTopTitles);
-				Assert.DoesNotContain("计算此文件夹大小", treeTopTitles);
+				Assert.DoesNotContain("计算文件夹大小", treeTopTitles);
 				Assert.Contains("移至回收站", treeTopTitles);
 				Assert.DoesNotContain("永久删除...", treeTopTitles);
 				Assert.Contains("属性(_R)", treeTopTitles);
-				Assert.Contains("在系统资源管理器中打开", treeTopTitles);
+				Assert.Contains("在资源管理器中打开", treeTopTitles);
 				AssertPinIconConsistent(treeMenu.Items);
 
 				// 3. 列表空白处菜单：诊断工具同样收进“分析与诊断”，属性带 R 助记键
@@ -1118,7 +1118,7 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("打开", dirCrumbTitles);
 				Assert.Contains("打开终端", dirCrumbTitles);
 				Assert.Contains("复制路径", dirCrumbTitles);
-				Assert.Contains("在系统资源管理器中打开", dirCrumbTitles);
+				Assert.Contains("在资源管理器中打开", dirCrumbTitles);
 				Assert.Contains("属性(_R)", dirCrumbTitles);
 
 				System.Windows.Controls.ContextMenu archiveRootCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
@@ -1130,7 +1130,7 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("解压", archiveRootTitles);
 				Assert.Contains("打开终端", archiveRootTitles);
 				Assert.Contains("复制路径", archiveRootTitles);
-				Assert.Contains("在系统资源管理器中定位", archiveRootTitles);
+				Assert.Contains("在资源管理器中打开", archiveRootTitles);
 				Assert.Contains("属性(_R)", archiveRootTitles);
 
 				System.Windows.Controls.ContextMenu archiveInnerCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
@@ -1142,7 +1142,7 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("解压", archiveInnerTitles);
 				Assert.Contains("打开终端", archiveInnerTitles);
 				Assert.Contains("复制路径", archiveInnerTitles);
-				Assert.Contains("在系统资源管理器中定位", archiveInnerTitles);
+				Assert.Contains("在资源管理器中打开", archiveInnerTitles);
 				Assert.Contains("属性(_R)", archiveInnerTitles);
 
 				System.Windows.Controls.ContextMenu thisPcCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
@@ -1150,7 +1150,7 @@ public sealed class DailyDriverPolishTests {
 				);
 				AssertMenuTreeHasNoParentheses(thisPcCrumbMenu.Items);
 				List<string> thisPcCrumbTitles = ExtractTopMenuTitles(thisPcCrumbMenu.Items);
-				Assert.Contains("在系统资源管理器中打开", thisPcCrumbTitles);
+				Assert.Contains("在资源管理器中打开", thisPcCrumbTitles);
 			} catch (Exception ex) {
 				captured = ex;
 			} finally {

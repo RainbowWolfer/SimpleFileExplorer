@@ -447,7 +447,7 @@ public partial class SmartAddressBar : UserControl {
 
 		// 3. 符号左右外边距（支持负值紧凑排布）
 		int curMargin = spacing.BreadcrumbSeparatorMargin;
-		MenuItem marginSub = CreateSubmenuItem("符号左右外边距", $"{curMargin} px", IconNameEnum.ArrowBidirectionalLeftRight_Regular);
+		MenuItem marginSub = CreateSubmenuItem("符号外边距", $"{curMargin} px", IconNameEnum.ArrowBidirectionalLeftRight_Regular);
 		int[] marginPresets = [-4, -2, -1, 0, 2, 4, 6, 8];
 		foreach (int mg in marginPresets) {
 			int capturedMargin = mg;
@@ -462,7 +462,7 @@ public partial class SmartAddressBar : UserControl {
 
 		// 4. 符号热区内边距
 		int curPad = spacing.BreadcrumbSeparatorPadding;
-		MenuItem padSub = CreateSubmenuItem("符号热区内边距", $"{curPad} px", IconNameEnum.PaddingLeft_Regular);
+		MenuItem padSub = CreateSubmenuItem("符号内边距", $"{curPad} px", IconNameEnum.PaddingLeft_Regular);
 		int[] padPresets = [0, 1, 2, 3, 4, 6, 8];
 		foreach (int pd in padPresets) {
 			int capturedPad = pd;
@@ -477,7 +477,7 @@ public partial class SmartAddressBar : UserControl {
 
 		// 5. 分段文字左右内边距
 		int curSegPad = spacing.BreadcrumbSegmentHorizontalPadding;
-		MenuItem segPadSub = CreateSubmenuItem("分段左右内边距", $"{curSegPad} px", IconNameEnum.AutoFitWidth_Regular);
+		MenuItem segPadSub = CreateSubmenuItem("分段内边距", $"{curSegPad} px", IconNameEnum.AutoFitWidth_Regular);
 		int[] segPadPresets = [2, 4, 6, 8, 10, 12];
 		foreach (int spd in segPadPresets) {
 			int capturedSegPad = spd;
@@ -492,7 +492,7 @@ public partial class SmartAddressBar : UserControl {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-			"还原默认间隙与符号",
+			"恢复默认",
 			null,
 			IconNameEnum.ArrowCounterclockwise_Regular,
 			isEnabled: true,
@@ -507,7 +507,7 @@ public partial class SmartAddressBar : UserControl {
 
 		if (ConfigureBreadcrumbStyleRequested is not null) {
 			_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-				"界面边距与紧凑度设置...",
+				"边距设置...",
 				null,
 				IconNameEnum.Options_Regular,
 				isEnabled: true,

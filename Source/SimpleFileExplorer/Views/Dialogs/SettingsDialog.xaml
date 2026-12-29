@@ -4090,7 +4090,7 @@
 													Command="{Binding OpenPathCommand}"
 													Content="{Binding OpenActionLabel}"
 													Style="{StaticResource QuietRuleToolbarButtonStyle}"
-													ToolTip="在系统资源管理器中打开"/>
+													ToolTip="在资源管理器中打开"/>
 											</StackPanel>
 										</Grid>
 									</Border>

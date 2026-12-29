@@ -215,18 +215,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public string ViewModeToggleTooltip {
 		get {
 			string modeName = CurrentViewMode switch {
-				ExplorerViewMode.Thumbnails => $"缩略图网格 ({ThumbnailCardSize}px)",
-				ExplorerViewMode.ThisPcContentBars => "此电脑横向宽容量条",
-				ExplorerViewMode.ThisPcTiles => "此电脑多列磁贴",
-				_ => "详细信息表格",
+				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailCardSize} px)",
+				ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
+				ExplorerViewMode.ThisPcTiles => "多列磁贴",
+				_ => "详细信息",
 			};
 			string grpPart = GroupOptions.IsGrouped
 				? $" · 按{FileGroupOptions.GetDisplayLabel(GroupOptions.GroupBy, CurrentLocation.Kind == LocationKind.ThisPc)}分组"
 				: string.Empty;
 			string rulePart = HasMatchedFolderViewRule
-				? $" · [专属规则: {activeTab?.MatchedFolderViewRuleTitle}]"
+				? $" · {activeTab?.MatchedFolderViewRuleTitle}"
 				: string.Empty;
-			return $"当前：{modeName}{grpPart}{rulePart} · 左键快切视图，右侧箭头打开分组与文件夹视图菜单";
+			return $"{modeName}{grpPart}{rulePart}";
 		}
 	}
 
@@ -422,10 +422,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string PreviewToggleTooltip {
 		get {
-			string side = IsPreviewDockedBottom ? "底部" : "右侧";
-			return IsPreviewPaneOpen
-				? $"关闭{side}预览面板 (F3 / Alt+P) · 右键切换停靠位置"
-				: $"开启{side}预览面板 (F3 / Alt+P) · 右键切换停靠位置";
+			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.PreviewToggle);
+			string suffix = string.IsNullOrEmpty(keys) ? string.Empty : $" ({keys})";
+			return IsPreviewPaneOpen ? $"关闭预览{suffix}" : $"预览面板{suffix}";
 		}
 	}
 
@@ -622,9 +621,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get {
 			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.ViewBranchToggle);
 			string suffix = string.IsNullOrEmpty(keys) ? string.Empty : $" ({keys})";
-			return IsBranchViewActive
-				? $"退出展开视图{suffix}"
-				: $"展开视图：树状列表 / 分组缩略图查看全部子目录{suffix}";
+			return IsBranchViewActive ? $"退出展开视图{suffix}" : $"展开视图{suffix}";
 		}
 	}
 
@@ -1555,7 +1552,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			HasContextBannerEncryptedHint = false;
 			HasArchiveDiskReadOnlyHint = false;
 			HasStructuredArchiveBannerMeta = false;
-			ContextBannerTooltip = "浏览系统回收站中的已删除项目，可直接还原全部或清空回收站。";
+			ContextBannerTooltip = "回收站";
 
 			if (activeTab is null || !activeTab.HasLoadedOnce) {
 				CanActOnRecycleBinBanner = false;

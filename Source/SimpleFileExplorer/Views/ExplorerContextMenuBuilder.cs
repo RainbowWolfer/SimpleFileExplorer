@@ -71,14 +71,14 @@ internal static class ExplorerContextMenuBuilder {
 			() => vm.ToggleTabLock(tab)
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"重命名标签别名...",
+			"重命名标签...",
 			GetShortcutGesture(ShortcutActionIds.TabRenameAlias),
 			IconNameEnum.Rename_Regular,
 			() => vm.PromptRenameTabAlias(tab)
 		));
 		if (tab.HasCustomTitle) {
 			_ = menu.Items.Add(CreateActionItem(
-				"恢复默认标签名称",
+				"恢复默认名称",
 				null,
 				IconNameEnum.ArrowUndo_Regular,
 				() => vm.ClearTabAlias(tab)
@@ -105,9 +105,9 @@ internal static class ExplorerContextMenuBuilder {
 				() => _ = vm.LocateSpecificLocationInTreeAsync(tab.CurrentLocation, tab)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在系统资源管理器中打开",
+				"在资源管理器中打开",
 				GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
-				IconNameEnum.FolderOpen_Regular,
+				IconNameEnum.FileExplorer,
 				() => vm.OpenTabDirectoryInSystemExplorer(tab)
 			));
 		}
@@ -171,7 +171,7 @@ internal static class ExplorerContextMenuBuilder {
 			() => vm.MoveTabToNewWindow(tab)
 		));
 		_ = sub.Items.Add(CreateActionItem(
-			"在新窗口打开副本",
+			"在新窗口中打开",
 			null,
 			IconNameEnum.Open_Regular,
 			() => vm.OpenTabInNewWindowCopy(tab)
@@ -210,7 +210,7 @@ internal static class ExplorerContextMenuBuilder {
 		_ = sub.Items.Add(closeRight);
 
 		MenuItem closeDupes = CreateActionItem(
-			"关闭重复路径标签页",
+			"关闭重复标签页",
 			GetShortcutGesture(ShortcutActionIds.TabCloseDuplicates),
 			null,
 			() => _ = vm.CloseDuplicatePathTabs()
@@ -220,7 +220,7 @@ internal static class ExplorerContextMenuBuilder {
 
 		_ = sub.Items.Add(new Separator());
 		_ = sub.Items.Add(CreateActionItem(
-			"关闭全部未锁定标签页",
+			"关闭全部未锁定",
 			GetShortcutGesture(ShortcutActionIds.TabCloseAllUnlocked),
 			IconNameEnum.DismissSquareMultiple_Regular,
 			vm.CloseAllUnlockedTabs,
@@ -266,9 +266,7 @@ internal static class ExplorerContextMenuBuilder {
 		bool canMutateSelected = tab.CurrentLocation.Kind == LocationKind.LocalPath && primary.Kind != FileEntryKind.Drive;
 
 		// ① 打开与导航
-		string openTitle = isPrimarySupportedArchive
-			? "浏览压缩包内容"
-			: (isSingle ? "打开" : $"打开“{primary.Name}”");
+		string openTitle = isSingle ? "打开" : $"打开“{primary.Name}”";
 		IconNameEnum openIcon = isPrimarySupportedArchive
 			? IconNameEnum.FolderZip_Regular
 			: (isPrimaryDirLike ? IconNameEnum.FolderOpen_Regular : IconNameEnum.Open_Regular);
@@ -283,7 +281,7 @@ internal static class ExplorerContextMenuBuilder {
 		if (isSingle && isPrimarySupportedArchive) {
 			ExplorerLocation archLoc = ExplorerLocation.CreateArchive(primary.FullPath);
 			_ = menu.Items.Add(CreateActionItem(
-				"在新标签页浏览压缩包",
+				"在新标签页中打开",
 				null,
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenNewTab(archLoc, activate: true)
@@ -291,14 +289,14 @@ internal static class ExplorerContextMenuBuilder {
 
 			MenuItem extractSub = CreateSubmenuHeader("解压", IconNameEnum.FolderArrowRight_Regular);
 			_ = extractSub.Items.Add(CreateActionItem(
-				"解压到同级目录...",
+				"解压到同级...",
 				null,
 				IconNameEnum.FolderArrowRight_Regular,
 				() => _ = vm.PromptAndExtractArchiveToSiblingAsync(primary.FullPath),
 				isPrimaryAction: true
 			));
 			_ = extractSub.Items.Add(CreateActionItem(
-				"解压到指定目录...",
+				"解压到...",
 				null,
 				IconNameEnum.ArchiveArrowBack_Regular,
 				() => _ = vm.ExtractArchiveToChosenFolderAsync(primary.FullPath)
@@ -306,7 +304,7 @@ internal static class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(extractSub);
 
 			_ = menu.Items.Add(CreateActionItem(
-				"使用外部程序打开",
+				"外部程序打开",
 				null,
 				IconNameEnum.Open_Regular,
 				() => vm.OpenLocalFileExternally(primary.FullPath, primary.Name)
@@ -315,7 +313,7 @@ internal static class ExplorerContextMenuBuilder {
 
 		if (isInArchive) {
 			_ = menu.Items.Add(CreateActionItem(
-				isSingle ? "解压到指定目录..." : $"解压所选 {selected.Count:N0} 项到指定目录...",
+				isSingle ? "解压到..." : $"解压所选 {selected.Count:N0} 项...",
 				null,
 				IconNameEnum.FolderArrowRight_Regular,
 				() => _ = vm.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
@@ -323,7 +321,7 @@ internal static class ExplorerContextMenuBuilder {
 			string? hostParent = Path.GetDirectoryName(tab.CurrentLocation.Path);
 			if (!string.IsNullOrEmpty(hostParent)) {
 				_ = menu.Items.Add(CreateActionItem(
-					"解压到压缩包所在目录",
+					"解压到所在目录",
 					null,
 					IconNameEnum.FolderOpen_Regular,
 					() => _ = vm.ExtractSelectedArchiveEntriesAsync(hostParent)
@@ -340,7 +338,7 @@ internal static class ExplorerContextMenuBuilder {
 
 		if (tab.IsShowingSearchResults && !string.IsNullOrWhiteSpace(primary.FullPath)) {
 			_ = menu.Items.Add(CreateActionItem(
-				"打开所在文件夹并选中",
+				"打开所在文件夹",
 				null,
 				IconNameEnum.FolderOpen_Regular,
 				() => vm.OpenContainingFolderAndSelect(primary, inNewTab: false)
@@ -453,9 +451,9 @@ internal static class ExplorerContextMenuBuilder {
 				() => _ = vm.LocateSelectedOrCurrentInTreeAsync()
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在系统资源管理器中定位",
+				"在资源管理器中打开",
 				null,
-				IconNameEnum.FolderOpen_Regular,
+				IconNameEnum.FileExplorer,
 				() => {
 					if (allSelectedPaths.Count > 1) {
 						vm.RevealPathsInSystemExplorer(allSelectedPaths);
@@ -581,19 +579,19 @@ internal static class ExplorerContextMenuBuilder {
 			string archFile = vm.CurrentLocation.Path;
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"解压到同级目录...",
+				"解压到同级...",
 				null,
 				IconNameEnum.FolderArrowRight_Regular,
 				() => _ = vm.PromptAndExtractArchiveToSiblingAsync(archFile)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"解压全部到指定目录...",
+				"解压到...",
 				null,
 				IconNameEnum.ArchiveArrowBack_Regular,
 				() => _ = vm.ExtractAllArchiveEntriesToChosenFolderAsync()
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"退出压缩包并返回所在目录",
+				"退出",
 				null,
 				IconNameEnum.ArrowExit_Regular,
 				vm.ExitCurrentArchiveToHostDirectory
@@ -606,7 +604,7 @@ internal static class ExplorerContextMenuBuilder {
 		if (vm.IsThumbnailsView) {
 			_ = menu.Items.Add(BuildThumbnailStretchSubmenu(vm));
 			_ = menu.Items.Add(CreateActionItem(
-				"立即生成本目录全部缩略图",
+				"生成全部缩略图",
 				null,
 				IconNameEnum.Image_Regular,
 				vm.GenerateAllThumbnailsInActiveTab
@@ -642,9 +640,9 @@ internal static class ExplorerContextMenuBuilder {
 				() => _ = vm.LocateSelectedOrCurrentInTreeAsync()
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在系统资源管理器中打开",
+				"在资源管理器中打开",
 				null,
-				IconNameEnum.FolderOpen_Regular,
+				IconNameEnum.FileExplorer,
 				() => vm.RevealPathInSystemExplorer(localDir, selectTarget: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
@@ -731,14 +729,14 @@ internal static class ExplorerContextMenuBuilder {
 				MenuItem extractSub = CreateSubmenuHeader("解压", IconNameEnum.FolderArrowRight_Regular);
 				if (isArchiveRoot) {
 					_ = extractSub.Items.Add(CreateActionItem(
-						"解压到同级目录...",
+						"解压到同级...",
 						null,
 						IconNameEnum.FolderArrowRight_Regular,
 						() => _ = vm.PromptAndExtractArchiveToSiblingAsync(archiveFilePath),
 						isPrimaryAction: true
 					));
 					_ = extractSub.Items.Add(CreateActionItem(
-						"解压到指定目录...",
+						"解压到...",
 						null,
 						IconNameEnum.ArchiveArrowBack_Regular,
 						() => _ = vm.ExtractArchiveToChosenFolderAsync(archiveFilePath)
@@ -746,7 +744,7 @@ internal static class ExplorerContextMenuBuilder {
 				} else {
 					if (hostDirExists && hostDir is not null) {
 						_ = extractSub.Items.Add(CreateActionItem(
-							"解压此目录到压缩包同级",
+							"解压此目录到同级",
 							null,
 							IconNameEnum.FolderArrowRight_Regular,
 							() => _ = vm.ExtractArchiveInnerSubtreeAsync(archiveFilePath, innerRel, hostDir),
@@ -754,20 +752,20 @@ internal static class ExplorerContextMenuBuilder {
 						));
 					}
 					_ = extractSub.Items.Add(CreateActionItem(
-						"解压此目录到指定位置...",
+						"解压此目录到...",
 						null,
 						IconNameEnum.ArchiveArrowBack_Regular,
 						() => _ = vm.ExtractArchiveInnerSubtreeAsync(archiveFilePath, innerRel, explicitDestinationDirectory: null)
 					));
 					_ = extractSub.Items.Add(new Separator());
 					_ = extractSub.Items.Add(CreateActionItem(
-						"解压整个压缩包到同级...",
+						"解压整包到同级...",
 						null,
 						IconNameEnum.FolderZip_Regular,
 						() => _ = vm.PromptAndExtractArchiveToSiblingAsync(archiveFilePath)
 					));
 					_ = extractSub.Items.Add(CreateActionItem(
-						"解压整个压缩包到指定目录...",
+						"解压整包到...",
 						null,
 						IconNameEnum.FolderOpen_Regular,
 						() => _ = vm.ExtractArchiveToChosenFolderAsync(archiveFilePath)
@@ -777,7 +775,7 @@ internal static class ExplorerContextMenuBuilder {
 
 				if (isArchiveRoot) {
 					_ = menu.Items.Add(CreateActionItem(
-						"使用外部程序打开",
+						"外部程序打开",
 						null,
 						IconNameEnum.Open_Regular,
 						() => vm.OpenLocalFileExternally(archiveFilePath, Path.GetFileName(archiveFilePath))
@@ -804,9 +802,9 @@ internal static class ExplorerContextMenuBuilder {
 					() => _ = vm.LocateSpecificLocationInTreeAsync(location)
 				));
 				_ = menu.Items.Add(CreateActionItem(
-					"在系统资源管理器中定位",
+					"在资源管理器中打开",
 					null,
-					IconNameEnum.FolderOpen_Regular,
+					IconNameEnum.FileExplorer,
 					() => vm.RevealPathInSystemExplorer(archiveFilePath, selectTarget: true)
 				));
 				_ = menu.Items.Add(CreateActionItem(
@@ -859,9 +857,9 @@ internal static class ExplorerContextMenuBuilder {
 				() => _ = vm.LocateSpecificLocationInTreeAsync(location)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在系统资源管理器中打开",
+				"在资源管理器中打开",
 				null,
-				IconNameEnum.FolderOpen_Regular,
+				IconNameEnum.FileExplorer,
 				() => vm.RevealPathInSystemExplorer(location.Path, selectTarget: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
@@ -878,9 +876,9 @@ internal static class ExplorerContextMenuBuilder {
 			}
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"在系统资源管理器中打开",
+				"在资源管理器中打开",
 				null,
-				IconNameEnum.FolderOpen_Regular,
+				IconNameEnum.FileExplorer,
 				() => vm.OpenLocationInSystemExplorer(location)
 			));
 		}
@@ -922,14 +920,14 @@ internal static class ExplorerContextMenuBuilder {
 		}
 		_ = root.Items.Add(new Separator());
 		_ = root.Items.Add(CreateActionItem(
-			"复制压缩包文件路径",
+			"复制压缩包路径",
 			null,
 			null,
 			() => vm.CopyRawTextToClipboardWithFeedback(archiveFilePath, "已复制压缩包路径")
 		));
 		if (!string.IsNullOrEmpty(hostDir)) {
 			_ = root.Items.Add(CreateActionItem(
-				"复制压缩包所在目录",
+				"复制所在目录",
 				null,
 				null,
 				() => vm.CopyRawTextToClipboardWithFeedback(hostDir, "已复制所在目录")
@@ -1002,14 +1000,14 @@ internal static class ExplorerContextMenuBuilder {
 				isPrimaryAction: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在主视图打开快速访问",
+				"打开快速访问",
 				null,
 				IconNameEnum.Open_Regular,
 				() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: false)
 			));
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"配置目录树入口...",
+				"目录树设置...",
 				null,
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.TreeAndList)
@@ -1052,7 +1050,7 @@ internal static class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(emptyBinItem);
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"配置目录树入口...",
+				"目录树设置...",
 				null,
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.TreeAndList)
@@ -1094,7 +1092,7 @@ internal static class ExplorerContextMenuBuilder {
 		}
 		if (node.CanExpand) {
 			_ = menu.Items.Add(CreateActionItem(
-				node.IsExpanded ? "折叠子节点" : "展开子节点",
+				node.IsExpanded ? "折叠" : "展开",
 				null,
 				node.IsExpanded ? IconNameEnum.ChevronUp_Regular : IconNameEnum.ChevronDown_Regular,
 				() => _ = vm.TreeController.ToggleExpandAsync(node)
@@ -1179,9 +1177,9 @@ internal static class ExplorerContextMenuBuilder {
 			// ⑤ 系统定位、属性(R) 与 Win32 系统菜单
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"在系统资源管理器中打开",
+				"在资源管理器中打开",
 				null,
-				IconNameEnum.FolderOpen_Regular,
+				IconNameEnum.FileExplorer,
 				() => vm.RevealPathInSystemExplorer(nodePath, selectTarget: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
@@ -1287,7 +1285,7 @@ internal static class ExplorerContextMenuBuilder {
 	) {
 		bool pinned = QuickAccessService.Instance.IsPinned(directoryPath);
 		return CreateActionItem(
-			pinned ? "从快速访问取消固定" : "固定到快速访问",
+			pinned ? "取消固定" : "固定到快速访问",
 			gesture,
 			pinned ? IconNameEnum.PinOff_Regular : IconNameEnum.Pin_Regular,
 			() => vm.ToggleQuickAccessPin(directoryPath, customAlias)
@@ -1300,7 +1298,7 @@ internal static class ExplorerContextMenuBuilder {
 		int pinTotal = QuickAccessService.Instance.GetItems().Count;
 
 		_ = sub.Items.Add(CreateActionItem(
-			"重命名快速访问别名...",
+			"重命名别名...",
 			null,
 			IconNameEnum.Rename_Regular,
 			() => vm.PromptRenameQuickAccessPin(nodePath, currentTitle)
@@ -1348,7 +1346,7 @@ internal static class ExplorerContextMenuBuilder {
 			}
 		}
 		if (hasAnyFile) {
-			_ = root.Items.Add(CreateActionItem("复制无扩展名名称", null, null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.StemWithoutExtension)));
+			_ = root.Items.Add(CreateActionItem("复制主文件名", null, null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.StemWithoutExtension)));
 		}
 
 		_ = root.Items.Add(CreateActionItem("复制所在目录", null, null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ParentDirectory)));
@@ -1367,7 +1365,7 @@ internal static class ExplorerContextMenuBuilder {
 		_ = root.Items.Add(CreateActionItem("复制正斜杠路径", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.ForwardSlashFullPath)));
 		_ = root.Items.Add(CreateActionItem("复制名称", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.NameOnly)));
 		if (!isDirectoryLike) {
-			_ = root.Items.Add(CreateActionItem("复制无扩展名名称", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.StemWithoutExtension)));
+			_ = root.Items.Add(CreateActionItem("复制主文件名", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.StemWithoutExtension)));
 		}
 		string? parentDir = Path.GetDirectoryName(fullPath);
 		if (!string.IsNullOrEmpty(parentDir)) {
@@ -1392,7 +1390,7 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		} else {
 			_ = root.Items.Add(CreateActionItem(
-				"计算此文件夹大小",
+				"计算文件夹大小",
 				null,
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateSelectedOrSpecificFoldersAsync([directoryPath])
@@ -1451,7 +1449,7 @@ internal static class ExplorerContextMenuBuilder {
 				string left = first.FullPath;
 				string right = second.FullPath;
 				_ = analysisSub.Items.Add(CreateActionItem(
-					bothDirs ? "对比这两个文件夹..." : "对比这两个文件...",
+					"对比选中项...",
 					GetShortcutGesture(ShortcutActionIds.ToolsCompareSelected),
 					IconNameEnum.BranchCompare_Regular,
 					() => vm.CompareTwoPaths(left, right)
@@ -1462,8 +1460,8 @@ internal static class ExplorerContextMenuBuilder {
 
 		if (selectedFolderPaths.Count > 0) {
 			string calcLabel = selectedFolderPaths.Count == 1
-				? "计算此文件夹大小"
-				: $"计算所选 {selectedFolderPaths.Count:N0} 个文件夹大小";
+				? "计算文件夹大小"
+				: $"计算 {selectedFolderPaths.Count:N0} 个文件夹大小";
 			_ = analysisSub.Items.Add(CreateActionItem(
 				calcLabel,
 				null,
@@ -1555,13 +1553,13 @@ internal static class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(BuildThumbnailStretchSubmenu(vm));
 			_ = menu.Items.Add(CreateActionItem(
-				"立即生成本目录全部缩略图",
+				"生成全部缩略图",
 				null,
 				IconNameEnum.Image_Regular,
 				vm.GenerateAllThumbnailsInActiveTab
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"缩略图与缓存设置...",
+				"缩略图设置...",
 				null,
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.Thumbnails)
@@ -1679,14 +1677,14 @@ internal static class ExplorerContextMenuBuilder {
 		if (isSingle && RecycleBinService.Instance.TryGetMetadata(primary.FullPath, out RecycleBinEntryMetadata meta)) {
 			if (!string.IsNullOrEmpty(meta.OriginalDirectory) && Directory.Exists(meta.OriginalDirectory)) {
 				_ = menu.Items.Add(CreateActionItem(
-					"打开原所在文件夹",
+					"打开原位置",
 					null,
 					IconNameEnum.FolderOpen_Regular,
 					() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(meta.OriginalDirectory), recordHistory: true, syncTree: true)
 				));
 			}
 			_ = menu.Items.Add(CreateActionItem(
-				"复制原完整路径",
+				"复制原路径",
 				null,
 				IconNameEnum.Copy_Regular,
 				() => {
@@ -1786,7 +1784,7 @@ internal static class ExplorerContextMenuBuilder {
 		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
 
 		_ = items.Add(CreateActionItem(
-			"启用文件夹视图规则自动匹配",
+			"自动匹配视图规则",
 			null,
 			rulesEnabled ? IconNameEnum.Checkmark_Regular : null,
 			vm.ToggleFolderViewRulesMasterSwitch
@@ -1794,21 +1792,21 @@ internal static class ExplorerContextMenuBuilder {
 
 		_ = items.Add(new Separator());
 		_ = items.Add(CreateActionItem(
-			vm.HasMatchedFolderViewRule ? "覆盖保存当前目录视图规则" : "保存为当前目录专属视图",
+			vm.HasMatchedFolderViewRule ? "更新视图规则" : "保存视图规则",
 			"Ctrl+Shift+V",
 			IconNameEnum.Save_Regular,
 			vm.SaveCurrentViewAsFolderRule,
 			isPrimaryAction: true
 		));
 		_ = items.Add(CreateActionItem(
-			"编辑当前目录视图规则...",
+			"编辑视图规则...",
 			null,
 			IconNameEnum.Edit_Regular,
 			vm.PromptEditCurrentFolderViewRule
 		));
 
 		MenuItem revertItem = CreateActionItem(
-			"还原当前文件夹视图",
+			"还原默认视图",
 			null,
 			IconNameEnum.ArrowCounterclockwise_Regular,
 			vm.RevertCurrentFolderViewToProfile
@@ -1818,7 +1816,7 @@ internal static class ExplorerContextMenuBuilder {
 
 		if (vm.HasMatchedFolderViewRule) {
 			_ = items.Add(CreateActionItem(
-				$"移除专属规则“{vm.ActiveTab?.MatchedFolderViewRuleTitle}”",
+				$"移除规则“{vm.ActiveTab?.MatchedFolderViewRuleTitle}”",
 				null,
 				IconNameEnum.Delete_Regular,
 				vm.RemoveCurrentMatchedFolderRule
@@ -1827,13 +1825,13 @@ internal static class ExplorerContextMenuBuilder {
 
 		_ = items.Add(new Separator());
 		_ = items.Add(CreateActionItem(
-			isThisPc ? "将当前视图设为“此电脑”默认" : "将当前视图与列宽设为全局默认",
+			isThisPc ? "设为“此电脑”默认" : "设为全局默认",
 			null,
 			IconNameEnum.CheckmarkCircle_Regular,
 			vm.SaveCurrentViewAsGlobalDefault
 		));
 		_ = items.Add(CreateActionItem(
-			"管理所有文件夹视图...",
+			"管理视图规则...",
 			null,
 			IconNameEnum.Options_Regular,
 			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.FolderViews)

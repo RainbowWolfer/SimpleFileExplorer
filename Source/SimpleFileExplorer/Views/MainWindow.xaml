@@ -373,7 +373,7 @@
 							Command="{Binding StatusFilterActionCommand}"
 							Focusable="False"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="清空当前过滤条件或停止/退出递归搜索 (Esc)">
+							ToolTip="清除 (Esc)">
 							<TextBlock
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Accent.Text}"
@@ -449,7 +449,7 @@
 							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 							MouseRightButtonUp="StatusGitBranch_MouseRightButtonUp"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="左键复制当前分支名，右键在仓库根目录打开终端">
+							ToolTip="复制分支名 · 右键菜单">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,5,0"
@@ -763,7 +763,7 @@
 									Height="{Binding UiTabStripButtonSize}"
 									Click="ViewOptionsDropdownButton_Click"
 									Focusable="False"
-									ToolTip="视图模式、分组依据与文件夹视图规则菜单">
+									ToolTip="视图选项">
 									<Button.Style>
 										<Style TargetType="Button">
 											<Setter Property="Padding" Value="0"/>
@@ -870,7 +870,7 @@
 								Click="MoreToolbarButton_Click"
 								Focusable="False"
 								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="更多工具、主题与窗口操作">
+								ToolTip="更多">
 								<icons:IconView FontSize="16" Icon="MoreHorizontal_Regular"/>
 							</Button>
 						</StackPanel>
@@ -898,7 +898,7 @@
 								Click="AllTabsDropdownButton_Click"
 								Focusable="False"
 								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="检索并切换所有标签页 (Ctrl+Shift+A)">
+								ToolTip="切换标签页 (Ctrl+Shift+A)">
 								<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
 							</Button>
 							<Popup
@@ -1419,7 +1419,7 @@
 									Click="UndoDropdownButton_Click"
 									IsEnabled="{Binding CanUndoFileOperation}"
 									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
-									ToolTip="撤销历史记录">
+									ToolTip="撤销记录">
 									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>
@@ -1440,7 +1440,7 @@
 									Click="RedoDropdownButton_Click"
 									IsEnabled="{Binding CanRedoFileOperation}"
 									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
-									ToolTip="重做历史记录">
+									ToolTip="重做记录">
 									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>
@@ -1462,14 +1462,14 @@
 									Click="NewItemDropdownButton_Click"
 									IsEnabled="{Binding CanModifyCurrentDirectory}"
 									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
-									ToolTip="新建文件或目录模板">
+									ToolTip="新建项目">
 									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>
 							<Button
 								x:Name="DevAndEditToolsButton"
 								Click="DevAndEditToolsButton_Click"
-								ToolTip="批量重命名、对比与自定义外部工具">
+								ToolTip="工具">
 								<icons:IconView FontSize="16" Icon="Apps_Regular"/>
 							</Button>
 							<Button
@@ -1481,7 +1481,7 @@
 							<Button
 								x:Name="OpenInSystemExplorerToolbarButton"
 								Command="{Binding OpenCurrentDirectoryInSystemExplorerCommand}"
-								ToolTip="在系统资源管理器中打开">
+								ToolTip="在资源管理器中打开">
 								<icons:IconView FontSize="16" Icon="FileExplorer"/>
 							</Button>
 						</StackPanel>
@@ -1739,7 +1739,7 @@
 											Focusable="False"
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-											ToolTip="预览归档内容并确认解压到同级目录">
+											ToolTip="解压到同级">
 											<Button.Template>
 												<ControlTemplate TargetType="Button">
 													<Border
@@ -1820,7 +1820,7 @@
 										Margin="6,0,0,0"
 										Command="{Binding ExitCurrentArchiveCommand}"
 										Style="{StaticResource ContextBannerActionButtonStyle}"
-										ToolTip="退出归档浏览并返回所在目录">
+										ToolTip="退出">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowExit_Regular"/>
 											<TextBlock VerticalAlignment="Center" FontSize="12" Text="退出" TextWrapping="NoWrap"/>
@@ -1838,7 +1838,7 @@
 										x:Name="BannerRestoreAllButton"
 										Command="{Binding RestoreAllRecycleBinCommand}"
 										Style="{StaticResource RecycleBinBannerActionButtonStyle}"
-										ToolTip="将回收站中的全部项目还原至原位置">
+										ToolTip="还原全部">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowUndo_Regular"/>
 											<TextBlock VerticalAlignment="Center" FontSize="12" Text="还原全部"/>
@@ -1848,7 +1848,7 @@
 										x:Name="BannerEmptyRecycleBinButton"
 										Command="{Binding EmptyRecycleBinBannerCommand}"
 										Style="{StaticResource RecycleBinBannerActionButtonStyle}"
-										ToolTip="永久删除回收站中的全部项目">
+										ToolTip="清空回收站">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="DeleteDismiss_Regular"/>
 											<TextBlock VerticalAlignment="Center" FontSize="12" Text="清空回收站..."/>
