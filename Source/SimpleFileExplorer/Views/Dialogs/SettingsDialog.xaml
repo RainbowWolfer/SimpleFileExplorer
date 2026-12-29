@@ -249,7 +249,7 @@
 									Visibility="{Binding GroupHeaderVisibility}">
 									<Grid>
 										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="14"/>
+											<ColumnDefinition Width="16"/>
 											<ColumnDefinition Width="Auto"/>
 											<ColumnDefinition Width="*"/>
 										</Grid.ColumnDefinitions>
@@ -257,14 +257,14 @@
 											Grid.Column="0"
 											HorizontalAlignment="Center"
 											VerticalAlignment="Center"
-											FontSize="12"
+											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Tertiary}"
 											Icon="{Binding ExpanderIcon}"/>
 										<icons:IconView
 											Grid.Column="1"
-											Margin="4,0,7,0"
+											Margin="4,0,8,0"
 											VerticalAlignment="Center"
-											FontSize="16"
+											FontSize="20"
 											Icon="{Binding Icon}">
 											<icons:IconView.Style>
 												<Style TargetType="icons:IconView">
@@ -290,7 +290,7 @@
 
 								<!-- 二级可点击配置页节点（左侧 L 型树状连接线 + 右侧带图标胶囊项） -->
 								<Grid
-									Height="30"
+									Height="32"
 									SnapsToDevicePixels="True"
 									Visibility="{Binding LeafItemVisibility}">
 									<Grid.ColumnDefinitions>
@@ -388,9 +388,9 @@
 											</Grid.ColumnDefinitions>
 											<icons:IconView
 												Grid.Column="0"
-												Margin="0,0,7,0"
+												Margin="0,0,8,0"
 												VerticalAlignment="Center"
-												FontSize="14"
+												FontSize="16"
 												Icon="{Binding Icon}">
 												<icons:IconView.Style>
 													<Style TargetType="icons:IconView">
@@ -447,9 +447,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="FolderList_Regular"/>
 						<TextBlock
@@ -791,9 +791,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="DataBarVertical_Regular"/>
 						<TextBlock
@@ -906,9 +906,9 @@
 				<StackPanel>
 					<StackPanel Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="DatabaseLightning_Regular"/>
 						<TextBlock
@@ -1097,9 +1097,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="ShieldCheckmark_Regular"/>
 						<TextBlock
@@ -1257,9 +1257,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="WindowConsole_Regular"/>
 						<TextBlock
@@ -1350,9 +1350,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="Keyboard_Regular"/>
 						<TextBlock
@@ -1855,9 +1855,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="DarkTheme_Regular"/>
 						<TextBlock
@@ -1934,9 +1934,9 @@
 				<StackPanel Grid.Row="0">
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="EyeOff_Regular"/>
 						<TextBlock
@@ -2243,9 +2243,9 @@
 				<StackPanel Grid.Row="0">
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="PaintBrush_Regular"/>
 						<TextBlock
@@ -2550,9 +2550,9 @@
 				<StackPanel Grid.Row="0">
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="AppsListDetail_Regular"/>
 						<TextBlock
@@ -2889,9 +2889,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="Image_Regular"/>
 						<TextBlock
@@ -3033,9 +3033,9 @@
 				<StackPanel>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
-							Margin="0,0,8,0"
+							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="20"
+							FontSize="24"
 							Foreground="{DynamicResource Brush.Accent.Text}"
 							Icon="LayoutCellFour_Regular"/>
 						<TextBlock
@@ -3551,9 +3551,9 @@
 
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
-								Margin="0,0,8,0"
+								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								FontSize="20"
+								FontSize="24"
 								Foreground="{DynamicResource Brush.Accent.Text}"
 								Icon="DocumentText_Regular"/>
 							<TextBlock
@@ -3776,9 +3776,9 @@
 
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
-								Margin="0,0,8,0"
+								Margin="0,0,10,0"
 								VerticalAlignment="Center"
-								FontSize="20"
+								FontSize="24"
 								Foreground="{DynamicResource Brush.Accent.Text}"
 								Icon="Info_Regular"/>
 							<TextBlock
