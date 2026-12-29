@@ -258,9 +258,9 @@
 
 						<Button
 							x:Name="TitleBarMaxRestoreButton"
+							AutomationProperties.Name="最大化"
 							Click="TitleBarMaxRestoreButton_Click"
-							Style="{StaticResource TitleBarCaptionButtonStyle}"
-							ToolTip="最大化">
+							Style="{StaticResource TitleBarCaptionButtonStyle}">
 							<icons:IconView
 								x:Name="TitleBarMaxRestoreIcon"
 								FontSize="12"

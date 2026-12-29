@@ -231,11 +231,33 @@ public partial class MainWindow : WindowBase {
 		RightPreviewPane.FocusReturnRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
 
 		Closing += MainWindow_Closing;
+		Closed += MainWindow_Closed;
 		SizeChanged += MainWindow_SizeChanged;
 		StateChanged += MainWindow_StateChanged;
-		SourceInitialized += (_, _) => UpdateWindowChromeStateVisuals();
+		SourceInitialized += MainWindow_SourceInitialized;
 		UpdateWindowChromeStateVisuals();
 		UpdateResponsiveChromeAndPanes();
+	}
+
+	private HwndSource? titleBarHookSource;
+	private bool isMaxButtonHovered;
+	private bool isMaxButtonPressed;
+	private bool isTrackingNonClientMouseLeave;
+
+	private void MainWindow_SourceInitialized(object? sender, EventArgs e) {
+		nint hwnd = new WindowInteropHelper(this).Handle;
+		if (hwnd != 0) {
+			titleBarHookSource = HwndSource.FromHwnd(hwnd);
+			titleBarHookSource?.AddHook(TitleBarSnapLayoutWndProc);
+		}
+		UpdateWindowChromeStateVisuals();
+	}
+
+	private void MainWindow_Closed(object? sender, EventArgs e) {
+		if (titleBarHookSource is not null) {
+			titleBarHookSource.RemoveHook(TitleBarSnapLayoutWndProc);
+			titleBarHookSource = null;
+		}
 	}
 
 	protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) {
@@ -253,7 +275,10 @@ public partial class MainWindow : WindowBase {
 			TitleBarMaxRestoreIcon.Icon = isMax ? IconNameEnum.SquareMultiple_Regular : IconNameEnum.Maximize_Regular;
 		}
 		if (TitleBarMaxRestoreButton is not null) {
-			TitleBarMaxRestoreButton.ToolTip = isMax ? "向下还原" : "最大化";
+			System.Windows.Automation.AutomationProperties.SetName(
+				TitleBarMaxRestoreButton,
+				isMax ? "向下还原" : "最大化"
+			);
 		}
 
 		if (WindowChromeRootBorder is null) {
@@ -307,6 +332,10 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void TitleBarMaxRestoreButton_Click(object sender, RoutedEventArgs e) {
+		ToggleWindowMaximizeRestore();
+	}
+
+	private void ToggleWindowMaximizeRestore() {
 		if (WindowState == WindowState.Maximized) {
 			SystemCommands.RestoreWindow(this);
 		} else {
@@ -318,7 +347,150 @@ public partial class MainWindow : WindowBase {
 		Close();
 	}
 
+	private const int WmNcHitTest = 0x0084;
+	private const int WmNcMouseMove = 0x00A0;
+	private const int WmNcLButtonDown = 0x00A1;
+	private const int WmNcLButtonUp = 0x00A2;
+	private const int WmMouseMove = 0x0200;
+	private const int WmNcMouseLeave = 0x02A2;
+	private const int HtMaxButton = 9;
+	private const uint TmeLeave = 0x00000002;
+	private const uint TmeNonClient = 0x00000010;
 	private const uint MonitorDefaultToNearest = 2;
+
+	private nint TitleBarSnapLayoutWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled) {
+		switch (msg) {
+			case WmNcHitTest:
+				if (IsScreenPointInsideMaxRestoreButton(lParam)) {
+					handled = true;
+					return new nint(HtMaxButton);
+				}
+				break;
+
+			case WmNcMouseMove:
+				if (wParam.ToInt32() == HtMaxButton) {
+					EnsureTrackingNonClientMouseLeave(hwnd);
+					ApplyMaxRestoreButtonVisualState(hovered: true, pressed: isMaxButtonPressed);
+				} else if (isMaxButtonHovered || isMaxButtonPressed) {
+					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
+				}
+				break;
+
+			case WmNcLButtonDown:
+				if (wParam.ToInt32() == HtMaxButton) {
+					EnsureTrackingNonClientMouseLeave(hwnd);
+					ApplyMaxRestoreButtonVisualState(hovered: true, pressed: true);
+					handled = true;
+					return nint.Zero;
+				}
+				break;
+
+			case WmNcLButtonUp:
+				if (wParam.ToInt32() == HtMaxButton) {
+					bool wasPressedOnMax = isMaxButtonPressed;
+					ApplyMaxRestoreButtonVisualState(hovered: true, pressed: false);
+					if (wasPressedOnMax) {
+						ToggleWindowMaximizeRestore();
+					}
+					handled = true;
+					return nint.Zero;
+				}
+				if (isMaxButtonPressed) {
+					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
+				}
+				break;
+
+			case WmNcMouseLeave:
+				isTrackingNonClientMouseLeave = false;
+				if (isMaxButtonHovered || isMaxButtonPressed) {
+					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
+				}
+				break;
+
+			case WmMouseMove:
+				if (isMaxButtonHovered || isMaxButtonPressed) {
+					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
+				}
+				break;
+		}
+
+		return nint.Zero;
+	}
+
+	private bool IsScreenPointInsideMaxRestoreButton(nint lParam) {
+		if (TitleBarMaxRestoreButton is null
+			|| !TitleBarMaxRestoreButton.IsVisible
+			|| ResizeMode is ResizeMode.NoResize or ResizeMode.CanMinimize
+			|| PresentationSource.FromVisual(TitleBarMaxRestoreButton) is null) {
+			return false;
+		}
+
+		long raw = lParam.ToInt64();
+		int screenX = (short)(raw & 0xFFFF);
+		int screenY = (short)((raw >> 16) & 0xFFFF);
+
+		try {
+			Point pt = TitleBarMaxRestoreButton.PointFromScreen(new Point(screenX, screenY));
+			// 常规窗口保留顶部 4 DIP 给 WindowChrome 上边框缩放热区，最大化时全高可命中
+			double topResizeInset = WindowState == WindowState.Maximized ? 0.0 : 4.0;
+			return pt.X >= 0.0
+				&& pt.X < TitleBarMaxRestoreButton.ActualWidth
+				&& pt.Y >= topResizeInset
+				&& pt.Y < TitleBarMaxRestoreButton.ActualHeight;
+		} catch (InvalidOperationException) {
+			return false;
+		}
+	}
+
+	private void EnsureTrackingNonClientMouseLeave(nint hwnd) {
+		if (isTrackingNonClientMouseLeave || hwnd == 0) {
+			return;
+		}
+		NativeTrackMouseEvent tme = new() {
+			cbSize = (uint)Marshal.SizeOf<NativeTrackMouseEvent>(),
+			dwFlags = TmeLeave | TmeNonClient,
+			hwndTrack = hwnd,
+			dwHoverTime = 0,
+		};
+		if (TrackMouseEvent(ref tme)) {
+			isTrackingNonClientMouseLeave = true;
+		}
+	}
+
+	private void ApplyMaxRestoreButtonVisualState(bool hovered, bool pressed) {
+		if (isMaxButtonHovered == hovered && isMaxButtonPressed == pressed) {
+			return;
+		}
+		isMaxButtonHovered = hovered;
+		isMaxButtonPressed = pressed;
+
+		if (TitleBarMaxRestoreButton is null) {
+			return;
+		}
+
+		if (pressed) {
+			TitleBarMaxRestoreButton.SetResourceReference(BackgroundProperty, "Brush.Surface.Pressed");
+			TitleBarMaxRestoreButton.SetResourceReference(ForegroundProperty, "Brush.Text.Primary");
+		} else if (hovered) {
+			TitleBarMaxRestoreButton.SetResourceReference(BackgroundProperty, "Brush.Surface.Hover");
+			TitleBarMaxRestoreButton.SetResourceReference(ForegroundProperty, "Brush.Text.Primary");
+		} else {
+			TitleBarMaxRestoreButton.ClearValue(BackgroundProperty);
+			TitleBarMaxRestoreButton.ClearValue(ForegroundProperty);
+		}
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NativeTrackMouseEvent {
+		public uint cbSize;
+		public uint dwFlags;
+		public nint hwndTrack;
+		public uint dwHoverTime;
+	}
+
+	[DllImport("user32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool TrackMouseEvent(ref NativeTrackMouseEvent lpEventTrack);
 
 	[StructLayout(LayoutKind.Sequential)]
 	private struct NativeRect {
