@@ -92,6 +92,58 @@ public sealed class FileSystemCoreTests {
 	}
 
 	[Fact]
+	public void NaturalSortComparer_PlacesSymbolsAndUnderscoreBeforeDigitsAndLetters() {
+		string[] names = [
+			"中文目录",
+			"SteamRecordings",
+			"EA Games",
+			"_",
+			"_archive",
+			"~temp",
+			"[Backup]",
+			".git",
+			"-notes",
+			"10_ten",
+			"2_two",
+		];
+
+		Array.Sort(names, (a, b) => NaturalSortComparer.CompareNatural(a.AsSpan(), b.AsSpan()));
+
+		// 符号类全部排在数字与字母之前
+		int idxUnderscore = Array.IndexOf(names, "_");
+		int idxUnderscoreArchive = Array.IndexOf(names, "_archive");
+		int idxDotGit = Array.IndexOf(names, ".git");
+		int idxBracket = Array.IndexOf(names, "[Backup]");
+		int idxTilde = Array.IndexOf(names, "~temp");
+		int idxTwo = Array.IndexOf(names, "2_two");
+		int idxTen = Array.IndexOf(names, "10_ten");
+		int idxEa = Array.IndexOf(names, "EA Games");
+		int idxSteam = Array.IndexOf(names, "SteamRecordings");
+		int idxCjk = Array.IndexOf(names, "中文目录");
+
+		Assert.True(idxDotGit < idxTwo);
+		Assert.True(idxBracket < idxTwo);
+		Assert.True(idxUnderscore < idxTwo);
+		Assert.True(idxUnderscoreArchive < idxTwo);
+		Assert.True(idxTilde < idxTwo);
+		Assert.True(idxTwo < idxTen);
+		Assert.True(idxTen < idxEa);
+		Assert.True(idxEa < idxSteam);
+		Assert.True(idxSteam < idxCjk);
+
+		// 验证反对称性与传递性（严格弱序）
+		for (int i = 0; i < names.Length; i++) {
+			Assert.Equal(0, NaturalSortComparer.CompareNatural(names[i].AsSpan(), names[i].AsSpan()));
+			for (int j = i + 1; j < names.Length; j++) {
+				int ij = NaturalSortComparer.CompareNatural(names[i].AsSpan(), names[j].AsSpan());
+				int ji = NaturalSortComparer.CompareNatural(names[j].AsSpan(), names[i].AsSpan());
+				Assert.True(ij < 0, $"Expected '{names[i]}' < '{names[j]}'");
+				Assert.True(ji > 0, $"Expected '{names[j]}' > '{names[i]}'");
+			}
+		}
+	}
+
+	[Fact]
 	public void FileEntryComparer_KeepsFoldersFirstAcrossAscendingAndDescendingSorts() {
 		DateTime now = DateTime.Now;
 		FileEntry[] entries = [

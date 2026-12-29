@@ -115,10 +115,10 @@ public static class NaturalSortComparer {
 				continue;
 			}
 
-			char ua = char.ToUpperInvariant(ca);
-			char ub = char.ToUpperInvariant(cb);
-			if (ua != ub) {
-				return ua.CompareTo(ub);
+			uint keyA = GetNonDigitSortKey(ca);
+			uint keyB = GetNonDigitSortKey(cb);
+			if (keyA != keyB) {
+				return keyA.CompareTo(keyB);
 			}
 
 			ia++;
@@ -137,6 +137,24 @@ public static class NaturalSortComparer {
 		}
 
 		return a.SequenceCompareTo(b);
+	}
+
+	/// <summary>
+	/// 对齐 Windows 资源管理器（StrCmpLogicalW）的字符分类顺序：
+	/// 0 = 空白与标点/符号（如 _ . - ! # [ ] ~ 等，统一排在最前） &lt; 1 = 数字（0..9） &lt; 2 = ASCII 字母（A..Z） &lt; 3 = 其他语言字母/汉字。
+	/// 单调无符号键值保证严格弱序与零分配 O(1) 比较。
+	/// </summary>
+	private static uint GetNonDigitSortKey(char c) {
+		if (char.IsAsciiDigit(c)) {
+			return (1U << 16) | c;
+		}
+		if (char.IsAsciiLetter(c)) {
+			return (2U << 16) | (uint)char.ToUpperInvariant(c);
+		}
+		if (char.IsWhiteSpace(c) || char.IsPunctuation(c) || char.IsSymbol(c)) {
+			return c;
+		}
+		return (3U << 16) | (uint)char.ToUpperInvariant(c);
 	}
 }
 
