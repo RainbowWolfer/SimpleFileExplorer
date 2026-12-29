@@ -224,7 +224,7 @@ public partial class SmartFilterSearchBox : UserControl {
 			? Visibility.Visible
 			: Visibility.Collapsed;
 		bool canRunRecursiveNow = isRecursive && !isRunning && (currentText.Trim().Length > 0 || profile.CanRunWithoutNameQuery);
-		OpenInNewSearchTabButton.Visibility = canRunRecursiveNow ? Visibility.Visible : Visibility.Collapsed;
+		RunSearchButton.Visibility = canRunRecursiveNow ? Visibility.Visible : Visibility.Collapsed;
 
 		SearchOptionsDivider.Visibility = isRecursive ? Visibility.Visible : Visibility.Collapsed;
 		SearchOptionsButton.Visibility = isRecursive ? Visibility.Visible : Visibility.Collapsed;
@@ -589,8 +589,16 @@ public partial class SmartFilterSearchBox : UserControl {
 		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
 	}
 
-	private void OpenInNewSearchTabButton_Click(object sender, RoutedEventArgs e) {
-		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
+	private void RunSearchButton_Click(object sender, RoutedEventArgs e) {
+		bool openInNewTab = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: openInNewTab);
+	}
+
+	private void RunSearchButton_MouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton == MouseButton.Middle) {
+			TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
+			e.Handled = true;
+		}
 	}
 
 	private void TrySubmitRecursiveSearchFromUi(bool closePopupIfOpen, bool openInNewTab = false) {

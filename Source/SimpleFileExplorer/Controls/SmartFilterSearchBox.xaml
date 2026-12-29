@@ -126,18 +126,19 @@
 							Icon="Dismiss_Regular"/>
 					</Button>
 					<Button
-						x:Name="OpenInNewSearchTabButton"
+						x:Name="RunSearchButton"
 						Width="24"
 						Height="24"
-						Click="OpenInNewSearchTabButton_Click"
+						Click="RunSearchButton_Click"
 						Focusable="False"
+						MouseUp="RunSearchButton_MouseUp"
 						Style="{DynamicResource ExplorerIconButtonStyle}"
-						ToolTip="在新标签页搜索 · Alt+Enter"
+						ToolTip="开始搜索 · Enter / 中键新标签"
 						Visibility="Collapsed">
 						<icons:IconView
 							FontSize="14"
 							Foreground="{DynamicResource Brush.Accent.Text}"
-							Icon="TabDesktopNewPage_Regular"/>
+							Icon="ArrowRight_Regular"/>
 					</Button>
 
 					<Border
