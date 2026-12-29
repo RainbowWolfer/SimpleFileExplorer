@@ -823,11 +823,30 @@ public sealed class FilterSearchAndSettingsTests {
 			Assert.Contains(vm.CurrentEntries, e => string.Equals(e.FullPath, webmA, StringComparison.OrdinalIgnoreCase));
 			Assert.Contains(vm.CurrentEntries, e => string.Equals(e.FullPath, webmB, StringComparison.OrdinalIgnoreCase));
 
-			// 3) 显式手动停止（StopActiveSearch）仍保留当前版本号并正常收尾为“搜索已停止”
+			// 3) 先退回普通目录态（ContextBannerKind == None），再发起原位递归搜索：
+			// 验证 WPF 绑定订阅方收到的最后一次 IsSearchBannerBusy PropertyChanged 通知值必为 true（杜绝圆环只显底轨不旋转）
+			vm.ClearFilterOrExitSearch();
+			Assert.Equal(ExplorerContextBannerKind.None, vm.ContextBannerKind);
+
+			bool latestObservedBannerBusy = false;
+			vm.PropertyChanged += (_, args) => {
+				if (string.Equals(args.PropertyName, nameof(MainWindowViewModel.IsSearchBannerBusy), StringComparison.Ordinal)) {
+					latestObservedBannerBusy = vm.IsSearchBannerBusy;
+				}
+			};
+
 			Task thirdSearch = vm.StartRecursiveSearchInActiveTabAsync(".never_exists_ext");
+			Assert.True(vm.IsSearchRunning);
+			Assert.Equal(ExplorerContextBannerKind.SearchResults, vm.ContextBannerKind);
+			Assert.True(vm.IsSearchBannerBusy);
+			Assert.True(latestObservedBannerBusy);
+			Assert.Equal(System.Windows.Visibility.Visible, vm.SearchBannerSpinnerVisibility);
 			vm.StopActiveSearch();
 			await thirdSearch;
 			Assert.False(vm.IsSearchRunning);
+			Assert.False(vm.IsSearchBannerBusy);
+			Assert.False(latestObservedBannerBusy);
+			Assert.Equal(System.Windows.Visibility.Collapsed, vm.SearchBannerSpinnerVisibility);
 			Assert.Contains("搜索已停止", vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
 
 			// 4) 逆流程：退出搜索或清空输入框（Ctrl+A / Delete）绝不能把用户从递归搜索态偷偷踢回实时过滤态

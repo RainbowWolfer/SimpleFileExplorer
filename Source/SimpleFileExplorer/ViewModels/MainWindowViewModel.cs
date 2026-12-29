@@ -473,6 +473,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(RecycleBinBannerActionsVisibility));
 				RaisePropertyChanged(nameof(BranchBannerActionsVisibility));
 				RaisePropertyChanged(nameof(SearchBannerActionsVisibility));
+				RaisePropertyChanged(nameof(IsSearchBannerBusy));
 				RaisePropertyChanged(nameof(SearchBannerSpinnerVisibility));
 				RaisePropertyChanged(nameof(ContextBannerStaticIconVisibility));
 				RaisePropertyChanged(nameof(SearchWorkbenchVisibility));
@@ -1995,8 +1996,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		&& !HasActiveFilterOrSearch;
 
 	public bool IsEmptyOverlayLoading =>
-		IsBranchViewActive
-		&& (IsBranchScanning || IsBranchProcessing)
+		((IsBranchViewActive && (IsBranchScanning || IsBranchProcessing)) || IsSearchRunning)
 		&& (CurrentEntries is null || CurrentEntries.Length == 0);
 
 	public Visibility EmptyOverlaySpinnerVisibility =>
@@ -2029,7 +2029,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public string EmptyPrimaryActionLabel {
 		get {
 			if (IsEmptyOverlayLoading) {
-				return IsBranchScanning ? "停止扫描" : string.Empty;
+				return IsSearchRunning ? "停止搜索" : (IsBranchScanning ? "停止扫描" : string.Empty);
 			}
 			if (IsErrorState) {
 				return CanGoUp ? "返回上级" : "转到此电脑";
@@ -2055,7 +2055,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand EmptyPrimaryActionCommand => field ??= new DelegateCommand(() => {
 		if (IsEmptyOverlayLoading) {
-			_ = StopActiveBranchScan();
+			if (IsSearchRunning) {
+				StopActiveSearch();
+			} else {
+				_ = StopActiveBranchScan();
+			}
 			return;
 		}
 		if (IsErrorState) {
@@ -7206,8 +7210,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public string SearchWorkbenchToggleLabel {
 		get {
 			int count = ActiveSearchFilterProfile.ActiveFilterCount;
-			string prefix = IsSearchWorkbenchExpanded ? "收起条件" : "展开条件";
-			return count > 0 ? $"{prefix} · {count}" : prefix;
+			return count > 0 ? $"条件 · {count}" : "条件";
 		}
 	}
 

@@ -2022,7 +2022,7 @@
 										Visibility="{Binding SearchBannerDetachVisibility}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="TabDesktopNewPage_Regular"/>
-											<TextBlock VerticalAlignment="Center" FontSize="12" Text="独立为新标签" TextWrapping="NoWrap"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="独立标签" TextWrapping="NoWrap"/>
 										</StackPanel>
 									</Button>
 									<Button

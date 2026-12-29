@@ -169,6 +169,7 @@ public sealed class CircleProgressBar : FrameworkElement {
 		double oy = (finalSize.Height - size) * 0.5;
 		rootGrid.Arrange(new Rect(ox, oy, size, size));
 		RebuildGeometry(size);
+		SyncSpinAnimation();
 		return finalSize;
 	}
 
