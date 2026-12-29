@@ -77,7 +77,61 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx FileCompareDialog => GetService<IDialogServiceEx>(nameof(FileCompareDialog));
 
-	public FolderTreeController TreeController { get; } = new();
+	private readonly FolderTreeController sharedTreeController = new();
+
+	public FolderTreeController TreeController =>
+		IsIndependentTreePerTab && activeTab is not null
+			? activeTab.TreeController
+			: sharedTreeController;
+
+	public bool IsIndependentTreePerTab => AppSettingsService.Instance.Model.IndependentTreePerTab;
+
+	private FolderTreeController? GetDriveDonorController() {
+		if (sharedTreeController.ThisPcRoot.ChildrenLoaded) {
+			return sharedTreeController;
+		}
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.TreeController.ThisPcRoot.ChildrenLoaded) {
+				return tab.TreeController;
+			}
+		}
+		return null;
+	}
+
+	private async Task RefreshDirectoryNodeAcrossLoadedTreesAsync(string localDirectoryPath) {
+		await sharedTreeController.RefreshDirectoryNodeIfLoadedAsync(localDirectoryPath);
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.TreeController.ThisPcRoot.ChildrenLoaded) {
+				await tab.TreeController.RefreshDirectoryNodeIfLoadedAsync(localDirectoryPath);
+			}
+		}
+	}
+
+	private void RefreshDrivesAcrossLoadedTrees() {
+		if (!IsIndependentTreePerTab || sharedTreeController.ThisPcRoot.ChildrenLoaded) {
+			_ = sharedTreeController.RefreshDrivesAndExpandedAsync();
+		}
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.TreeController.ThisPcRoot.ChildrenLoaded) {
+				_ = tab.TreeController.RefreshDrivesAndExpandedAsync();
+			}
+		}
+	}
+
+	private void RefreshRecycleBinBadgeAcrossTrees() {
+		_ = RefreshRecycleBinBadgeAcrossTreesCoreAsync();
+	}
+
+	private async Task RefreshRecycleBinBadgeAcrossTreesCoreAsync() {
+		await sharedTreeController.RefreshRecycleBinBadgeAsync();
+		RW.Icons.IconNameEnum latestIcon = sharedTreeController.RecycleBinRoot.Icon;
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.TreeController.RecycleBinRoot.Icon != latestIcon) {
+				tab.TreeController.RecycleBinRoot.Icon = latestIcon;
+				tab.TreeController.RebuildVisibleNodes();
+			}
+		}
+	}
 
 	public DetailsColumnLayout ColumnLayout { get; } = new();
 
@@ -2240,6 +2294,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ListFontSize = NormalizeEvenFontSize(saved.ListFontSize > 0 ? saved.ListFontSize : 14),
 				CustomTitle = saved.CustomTitle,
 			};
+			if (saved.ExpandedTreePaths is not null
+				|| saved.TreeQuickAccessExpanded is not null
+				|| saved.TreeThisPcExpanded is not null
+				|| saved.TreeVerticalScrollOffset > 0.0) {
+				restoredTab.PendingTreeSnapshot = new FolderTreeStateSnapshot(
+					IsQuickAccessExpanded: saved.TreeQuickAccessExpanded ?? true,
+					IsThisPcExpanded: saved.TreeThisPcExpanded ?? true,
+					ExpandedLocalPaths: saved.ExpandedTreePaths ?? [],
+					SelectedLocation: loc,
+					SelectedKind: null,
+					VerticalScrollOffset: Math.Max(0.0, saved.TreeVerticalScrollOffset)
+				);
+			}
 			restoredTabs.Add(restoredTab);
 		}
 
@@ -2290,7 +2357,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		isDisposed = true;
 
 		directoryWatcher.Dispose();
-		TreeController.Dispose();
+		sharedTreeController.Dispose();
 		PreviewPane.Dispose();
 		gitStatusCts?.Cancel();
 		gitStatusCts?.Dispose();
@@ -2353,12 +2420,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (AppSettingsService.Instance.Model.EnableNtfsMftIndex) {
 			_ = EnsureNtfsIndexerConnectedOnStartupAsync();
 		}
-		await TreeController.InitializeDrivesAsync();
+		await sharedTreeController.InitializeDrivesAsync();
 		if (activeTab is not null) {
+			activeTab.TreeController.SeedTopLevelFrom(sharedTreeController);
 			if (activeTab.HasLoadedOnce) {
-				SyncActiveTabStateToWorkspace(activeTab, syncTree: true);
+				SyncActiveTabStateToWorkspace(activeTab, syncTree: !IsIndependentTreePerTab || !activeTab.HasTreeSyncedOnce);
 			} else {
-				await NavigateTabAsync(activeTab, activeTab.CurrentLocation, recordHistory: false, syncTree: true);
+				await NavigateTabAsync(activeTab, activeTab.CurrentLocation, recordHistory: false, syncTree: true, clearPendingTreeSnapshot: false);
 			}
 		}
 	}
@@ -2390,9 +2458,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int? insertIndex = null,
 		FileSortOptions? sortOptions = null,
 		string? selectChildFullPath = null,
-		ExplorerViewMode? viewMode = null
+		ExplorerViewMode? viewMode = null,
+		bool syncTreeOnLoad = true
 	) {
 		ExplorerTabViewModel created = new(location, isLocked: false);
+		if (GetDriveDonorController() is FolderTreeController donor) {
+			created.TreeController.SeedTopLevelFrom(donor);
+		}
 		if (sortOptions is not null || viewMode is not null) {
 			ApplyResolvedFolderViewProfileToTab(created, location, allowVisualFilter: true);
 			if (sortOptions is not null) {
@@ -2410,9 +2482,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (activate) {
 			ActivateTabCore(created, triggerLoadIfNeeded: false, syncTree: false);
-			_ = NavigateTabAsync(created, location, recordHistory: false, selectChildFullPath: selectChildFullPath, syncTree: true);
+			_ = NavigateTabAsync(created, location, recordHistory: false, selectChildFullPath: selectChildFullPath, syncTree: syncTreeOnLoad);
 		} else {
-			_ = NavigateTabAsync(created, location, recordHistory: false, selectChildFullPath: selectChildFullPath, syncTree: false);
+			_ = NavigateTabAsync(created, location, recordHistory: false, selectChildFullPath: selectChildFullPath, syncTree: syncTreeOnLoad);
 		}
 
 		SaveTabsAndColumnsToSession();
@@ -2442,12 +2514,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		activeTab = tab;
 		AttachActiveTabSubscriptions(tab);
+		RaisePropertyChanged(nameof(TreeController));
 
+		bool effectiveSyncTree = syncTree && (!IsIndependentTreePerTab || !tab.HasTreeSyncedOnce);
 		if (triggerLoadIfNeeded && !tab.HasLoadedOnce) {
 			SyncActiveTabHeaderOnly(tab);
-			_ = NavigateTabAsync(tab, tab.CurrentLocation, recordHistory: false, syncTree: syncTree);
+			_ = NavigateTabAsync(tab, tab.CurrentLocation, recordHistory: false, syncTree: true, clearPendingTreeSnapshot: false);
 		} else {
-			SyncActiveTabStateToWorkspace(tab, syncTree);
+			SyncActiveTabStateToWorkspace(tab, effectiveSyncTree);
 		}
 
 		int activeIdx = Tabs.IndexOf(tab);
@@ -2474,8 +2548,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				PushClosedTabSnapshot(tab, 0);
 			}
 			tab.History.Clear();
+			tab.PendingTreeSnapshot = null;
+			if (IsIndependentTreePerTab) {
+				tab.TreeController.ResetToThisPcClean(GetDriveDonorController());
+				tab.HasTreeSyncedOnce = true;
+			}
 			UpdateNavigationCommandStates();
-			_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: true);
+			_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: !IsIndependentTreePerTab);
 			SaveTabsAndColumnsToSession();
 			return;
 		}
@@ -2509,14 +2588,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		int idx = Tabs.IndexOf(sourceTab);
 		int insertPos = idx >= 0 ? idx + 1 : Tabs.Count;
+		bool cloneIndependentTree = IsIndependentTreePerTab && sourceTab.HasTreeSyncedOnce;
 		ExplorerTabViewModel dup = OpenNewTab(
 			sourceTab.CurrentLocation,
 			activate: false,
 			insertIndex: insertPos,
 			sortOptions: sourceTab.SortOptions,
 			selectChildFullPath: sourceTab.GetFocusedItemPath(),
-			viewMode: sourceTab.ViewMode
+			viewMode: sourceTab.ViewMode,
+			syncTreeOnLoad: !cloneIndependentTree
 		);
+		if (cloneIndependentTree) {
+			dup.TreeController.CloneFullStateFrom(sourceTab.TreeController);
+			dup.HasTreeSyncedOnce = true;
+		}
 		dup.GroupOptions = sourceTab.GroupOptions;
 		dup.ThumbnailCardSize = sourceTab.ThumbnailCardSize;
 		dup.ListFontSize = sourceTab.ListFontSize;
@@ -2885,6 +2970,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			closedTabsStack.RemoveAt(0);
 		}
 
+		FolderTreeStateSnapshot? treeSnap = IsIndependentTreePerTab
+			? (victim.PendingTreeSnapshot ?? (victim.HasTreeSyncedOnce ? victim.TreeController.ExportStateSnapshot() : null))
+			: null;
+
 		closedTabsStack.Add(new ClosedTabSnapshot(
 			Location: victim.CurrentLocation,
 			IsLocked: victim.IsLocked,
@@ -2899,7 +2988,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ThumbnailCardSize: victim.ThumbnailCardSize,
 			ListFontSize: victim.ListFontSize,
 			CustomTitle: victim.CustomTitle,
-			SelectedItemPaths: victim.SelectionModel.SelectedCount > 1 ? victim.CaptureSelectedItemPathsCapped() : null
+			SelectedItemPaths: victim.SelectionModel.SelectedCount > 1 ? victim.CaptureSelectedItemPathsCapped() : null,
+			TreeSnapshot: treeSnap
 		));
 
 		RaisePropertyChanged(nameof(CanRestoreClosedTab));
@@ -2931,6 +3021,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		restored.MatchedFolderViewRuleId = matched.MatchedRule?.Id;
 		restored.MatchedFolderViewRuleTitle = matched.MatchedRule?.GetDisplayTitle();
 		restored.History.RestoreStacks(snap.BackHistory, snap.ForwardHistory);
+		restored.PendingTreeSnapshot = snap.TreeSnapshot;
+		if (GetDriveDonorController() is FolderTreeController donor) {
+			restored.TreeController.SeedTopLevelFrom(donor);
+		}
 
 		Tabs.Insert(insertIdx, restored);
 		ActivateTabCore(restored, triggerLoadIfNeeded: false, syncTree: false);
@@ -2943,7 +3037,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			selectChildFullPath: rememberSelection ? snap.FocusedItemPath : null,
 			restoreVerticalOffset: rememberSelection ? snap.VerticalScrollOffset : null,
 			syncTree: true,
-			multiSelectPaths: rememberSelection ? snap.SelectedItemPaths : null
+			multiSelectPaths: rememberSelection ? snap.SelectedItemPaths : null,
+			clearPendingTreeSnapshot: false
 		);
 
 		SaveTabsAndColumnsToSession();
@@ -3080,8 +3175,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int fallbackSelectIndex = -1,
 		string? statusMetricsOverride = null,
 		string? autoInlineRenamePath = null,
-		bool isInPlaceRefresh = false
+		bool isInPlaceRefresh = false,
+		bool clearPendingTreeSnapshot = true
 	) {
+		if (clearPendingTreeSnapshot && !isInPlaceRefresh) {
+			tab.PendingTreeSnapshot = null;
+		}
 		bool isCurrentlyActive = ReferenceEquals(tab, activeTab);
 		if (isCurrentlyActive) {
 			CancelInlineRenameRequested?.Invoke();
@@ -3296,6 +3395,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.HasLoadedOnce = true;
 		tab.IsLoading = false;
 
+		if (IsIndependentTreePerTab && !syncTree && !isInPlaceRefresh && tab.TreeController.SelectedNode is not null) {
+			tab.HasTreeSyncedOnce = true;
+		}
+
 		if (ReferenceEquals(tab, activeTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree);
 			if (targetSelectIndex >= 0
@@ -3308,6 +3411,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (!string.IsNullOrEmpty(autoInlineRenamePath)) {
 				RequestInlineRenameForPath?.Invoke(autoInlineRenamePath);
 			}
+		} else if (IsIndependentTreePerTab && syncTree) {
+			SyncTabTreeCore(tab, forceLocationSync: true);
 		}
 
 		if (!isInPlaceRefresh) {
@@ -4045,11 +4150,35 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			directoryWatcher.WatchLocation(tab.CurrentLocation);
 		}
 
-		if (syncTree) {
-			_ = TreeController.SyncToLocationAsync(tab.CurrentLocation);
+		RaisePropertyChanged(nameof(TreeController));
+		if (IsIndependentTreePerTab) {
+			if (syncTree || tab.HasLoadedOnce) {
+				SyncTabTreeCore(tab, forceLocationSync: syncTree);
+			}
+		} else if (syncTree) {
+			_ = sharedTreeController.SyncToLocationAsync(tab.CurrentLocation);
 		}
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 		WorkspaceSurfaceSynced?.Invoke();
+	}
+
+	private void SyncTabTreeCore(ExplorerTabViewModel tab, bool forceLocationSync) {
+		FolderTreeController? donor = GetDriveDonorController();
+		if (donor is not null) {
+			tab.TreeController.SeedTopLevelFrom(donor);
+		}
+
+		if (tab.PendingTreeSnapshot is FolderTreeStateSnapshot snap) {
+			tab.PendingTreeSnapshot = null;
+			tab.HasTreeSyncedOnce = true;
+			_ = tab.TreeController.RestoreStateSnapshotAsync(snap, donor);
+			return;
+		}
+
+		if (forceLocationSync || !tab.HasTreeSyncedOnce) {
+			tab.HasTreeSyncedOnce = true;
+			_ = tab.TreeController.SyncToLocationAsync(tab.CurrentLocation);
+		}
 	}
 
 	private void UpdateNavigationCommandStates() {
@@ -4136,7 +4265,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (ReferenceEquals(t, activeTab)) {
 				activeIdx = i;
 			}
-			session.Tabs.Add(new TabSessionItemModel {
+			TabSessionItemModel item = new() {
 				Path = t.CurrentLocation.AddressText,
 				IsLocked = t.IsLocked,
 				SortColumn = t.SortOptions.Column,
@@ -4147,7 +4276,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ThumbnailCardSize = t.ThumbnailCardSize,
 				ListFontSize = t.ListFontSize,
 				CustomTitle = t.CustomTitle,
-			});
+			};
+			if (IsIndependentTreePerTab) {
+				FolderTreeStateSnapshot? treeSnap = t.PendingTreeSnapshot ?? (t.HasTreeSyncedOnce ? t.TreeController.ExportStateSnapshot() : null);
+				if (treeSnap is not null) {
+					item.ExpandedTreePaths = new List<string>(treeSnap.ExpandedLocalPaths);
+					item.TreeQuickAccessExpanded = treeSnap.IsQuickAccessExpanded;
+					item.TreeThisPcExpanded = treeSnap.IsThisPcExpanded;
+					item.TreeVerticalScrollOffset = treeSnap.VerticalScrollOffset;
+				}
+			}
+			session.Tabs.Add(item);
 		}
 
 		session.ActiveTabIndex = activeIdx;
@@ -5595,7 +5734,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		);
 
 		if (refreshTree) {
-			_ = TreeController.RefreshRecycleBinBadgeAsync();
+			RefreshRecycleBinBadgeAcrossTrees();
 		}
 
 		ExplorerWindowManager.Instance.BroadcastDirectoriesChanged(result.AffectedDirectories, initiator: this);
@@ -5625,7 +5764,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (refreshTreeNodes) {
 			foreach (string dir in affectedSet) {
-				await TreeController.RefreshDirectoryNodeIfLoadedAsync(dir);
+				await RefreshDirectoryNodeAcrossLoadedTreesAsync(dir);
 			}
 		}
 
@@ -5988,7 +6127,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		await TreeController.RefreshDirectoryNodeIfLoadedAsync(node.Location.Path);
+		await RefreshDirectoryNodeAcrossLoadedTreesAsync(node.Location.Path);
 		await TreeController.ExpandNodeAsync(node);
 
 		string? createdPath = result.AffectedDestinationPaths.Count > 0 ? result.AffectedDestinationPaths[0] : null;
@@ -6234,7 +6373,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (batch.HasStructuralChange) {
-			_ = TreeController.RefreshDirectoryNodeIfLoadedAsync(batch.WatchedDirectory);
+			_ = RefreshDirectoryNodeAcrossLoadedTreesAsync(batch.WatchedDirectory);
 		}
 
 		if (settings.EnableNtfsMftIndex && tab.CurrentLocation.Kind == LocationKind.LocalPath) {
@@ -7011,6 +7150,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		model.ShowTreeActivePathLine = updated.ShowTreeActivePathLine;
 		model.TreeActivePathLineColorHex = updated.TreeActivePathLineColorHex;
+		bool independentTreeChanged = model.IndependentTreePerTab != updated.IndependentTreePerTab;
+		model.IndependentTreePerTab = updated.IndependentTreePerTab;
 		bool ntfsEnabledJustTurnedOn = !model.EnableNtfsMftIndex && updated.EnableNtfsMftIndex;
 		model.EnableNtfsMftIndex = updated.EnableNtfsMftIndex;
 		model.AutoLaunchNtfsIndexerOnStartup = updated.AutoLaunchNtfsIndexerOnStartup;
@@ -7116,8 +7257,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(activeTab.UnfilteredEntries);
 		}
 
+		if (independentTreeChanged) {
+			if (model.IndependentTreePerTab) {
+				if (activeTab is not null) {
+					activeTab.TreeController.CloneFullStateFrom(sharedTreeController);
+					activeTab.HasTreeSyncedOnce = true;
+				}
+			} else if (activeTab is not null) {
+				if (activeTab.HasTreeSyncedOnce) {
+					sharedTreeController.CloneFullStateFrom(activeTab.TreeController);
+				} else {
+					_ = sharedTreeController.SyncToLocationAsync(activeTab.CurrentLocation);
+				}
+			}
+			RaisePropertyChanged(nameof(TreeController));
+		}
+
 		if (visibilityFlagsChanged) {
-			_ = TreeController.RefreshDrivesAndExpandedAsync();
+			RefreshDrivesAcrossLoadedTrees();
 			foreach (ExplorerTabViewModel tab in Tabs) {
 				if (ReferenceEquals(tab, activeTab)) {
 					CaptureOutgoingScrollOffsets();
@@ -7245,6 +7402,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		CaptureTabSelectionForInPlaceRefresh(activeTab, out string? focusedPath, out List<string>? selectedPaths);
 		double prevVertical = activeTab.VerticalScrollOffset;
 		_ = TreeController.RefreshDrivesAndExpandedAsync();
+		if (IsIndependentTreePerTab && !ReferenceEquals(TreeController, sharedTreeController)) {
+			_ = sharedTreeController.InitializeDrivesAsync();
+		}
 		return NavigateTabAsync(
 			activeTab,
 			activeTab.CurrentLocation,
@@ -7295,7 +7455,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		AppSettingsService.Instance.Model.ShowHiddenItems = ShowHiddenItems;
 		AppSettingsService.Instance.SaveSettings();
 
-		_ = TreeController.RefreshDrivesAndExpandedAsync();
+		RefreshDrivesAcrossLoadedTrees();
 		foreach (ExplorerTabViewModel tab in Tabs) {
 			if (ReferenceEquals(tab, activeTab)) {
 				CaptureOutgoingScrollOffsets();
@@ -7474,7 +7634,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			CustomExternalCompareToolArgs: cur.CustomExternalCompareToolArgs,
 			ColumnClickSortOrder: cur.ColumnClickSortOrder,
 			DetailsGridLines: cur.DetailsGridLines,
-			ShowAlternatingRowColors: cur.ShowAlternatingRowColors
+			ShowAlternatingRowColors: cur.ShowAlternatingRowColors,
+			IndependentTreePerTab: cur.IndependentTreePerTab
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

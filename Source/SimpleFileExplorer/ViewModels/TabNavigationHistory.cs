@@ -26,7 +26,8 @@ public sealed record ClosedTabSnapshot(
 	int ThumbnailCardSize = 144,
 	int ListFontSize = 14,
 	string? CustomTitle = null,
-	IReadOnlyList<string>? SelectedItemPaths = null
+	IReadOnlyList<string>? SelectedItemPaths = null,
+	FolderTreeStateSnapshot? TreeSnapshot = null
 );
 
 /// <summary>

@@ -516,7 +516,11 @@
 						IsChecked="{Binding ShowAlternatingRowColors}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树引导线"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树状态与引导线"/>
+					<CheckBox
+						Content="每个标签页独立维护目录树展开与滚动状态"
+						IsChecked="{Binding IndependentTreePerTab}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<CheckBox
 						Content="在目录树中绘制当前激活路径 L 型追踪线"
 						IsChecked="{Binding ShowTreeActivePathLine}"

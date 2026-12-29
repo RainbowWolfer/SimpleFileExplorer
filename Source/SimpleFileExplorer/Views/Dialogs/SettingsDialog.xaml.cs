@@ -821,7 +821,8 @@ internal sealed record SettingsDialogResult(
 	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs,
 	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn,
 	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
-	bool ShowAlternatingRowColors = true
+	bool ShowAlternatingRowColors = true,
+	bool IndependentTreePerTab = true
 );
 
 internal sealed record SettingsDialogParameter(
@@ -881,7 +882,8 @@ internal sealed record SettingsDialogParameter(
 	string CustomExternalCompareToolArgs = FileCompareService.DefaultCustomToolArgs,
 	ColumnClickSortOrderMode ColumnClickSortOrder = ColumnClickSortOrderMode.SmartByColumn,
 	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
-	bool ShowAlternatingRowColors = true
+	bool ShowAlternatingRowColors = true,
+	bool IndependentTreePerTab = true
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -1668,6 +1670,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public bool ShowRecycleBinInTree {
 		get => GetProperty(() => ShowRecycleBinInTree);
 		set => SetProperty(() => ShowRecycleBinInTree, value);
+	}
+
+	public bool IndependentTreePerTab {
+		get => GetProperty(() => IndependentTreePerTab);
+		set => SetProperty(() => IndependentTreePerTab, value);
 	}
 
 	public SystemTreeEntryItemViewModel? SelectedSystemTreeEntry {
@@ -2665,7 +2672,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 XYplorer hidden system tree line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection",
+				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection",
 			}),
 			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -2768,6 +2775,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFileList = true;
 		ApplyColorFilterToFolderTree = true;
 		ShowTreeActivePathLine = true;
+		IndependentTreePerTab = true;
 		TreeActivePathLineColorHex = "#D946EF";
 		EnableFolderViewRules = true;
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
@@ -2873,6 +2881,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyColorFilterToFileList = Parameter.ApplyColorFilterToFileList;
 		ApplyColorFilterToFolderTree = Parameter.ApplyColorFilterToFolderTree;
 		ShowTreeActivePathLine = Parameter.ShowTreeActivePathLine;
+		IndependentTreePerTab = Parameter.IndependentTreePerTab;
 		SelectedPreviewPaneDockPosition = Parameter.PreviewPaneDockPosition;
 		int initialHexBytes = Parameter.BinaryHexPreviewBytes > 0
 			? Math.Clamp(Parameter.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes)
@@ -3290,7 +3299,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				: CustomExternalCompareToolArgs.Trim(),
 			ColumnClickSortOrder: SelectedColumnClickSortOrder,
 			DetailsGridLines: SelectedDetailsGridLines,
-			ShowAlternatingRowColors: ShowAlternatingRowColors
+			ShowAlternatingRowColors: ShowAlternatingRowColors,
+			IndependentTreePerTab: IndependentTreePerTab
 		);
 	}
 

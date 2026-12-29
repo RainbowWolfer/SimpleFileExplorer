@@ -40,6 +40,12 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public FileSelectionModel SelectionModel { get; } = new();
 
+	public FolderTreeController TreeController { get; } = new();
+
+	public bool HasTreeSyncedOnce { get; internal set; }
+
+	public FolderTreeStateSnapshot? PendingTreeSnapshot { get; internal set; }
+
 	public ExplorerLocation CurrentLocation {
 		get => currentLocation;
 		private set => SetProperty(ref currentLocation, value, nameof(CurrentLocation));
@@ -495,5 +501,6 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		loadCts?.Cancel();
 		loadCts?.Dispose();
 		loadCts = null;
+		TreeController.Dispose();
 	}
 }

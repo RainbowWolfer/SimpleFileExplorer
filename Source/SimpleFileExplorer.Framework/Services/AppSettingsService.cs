@@ -178,6 +178,8 @@ public class AppSettingsModel {
 
 	public string TreeActivePathLineColorHex { get; set; } = "#D946EF";
 
+	public bool IndependentTreePerTab { get; set; } = true;
+
 	// ==================== M10 / M22 缩略图卡片尺寸、缩放裁剪模式、集中式磁盘缓存与预生成 ====================
 
 	public int ThumbnailCardSize { get; set; } = 144;

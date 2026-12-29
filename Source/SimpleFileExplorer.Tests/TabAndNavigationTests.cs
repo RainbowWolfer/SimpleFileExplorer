@@ -1,10 +1,13 @@
+using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using Xunit;
 
 namespace SimpleFileExplorer.Tests;
@@ -254,6 +257,197 @@ public sealed class TabAndNavigationTests {
 			}
 		}
 		return -1;
+	}
+
+	[Fact]
+	public async Task PerTabDirectoryTree_MaintainsIndependentExpansionSelectionScrollCloneAndRestore() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_TabTree_" + Guid.NewGuid().ToString("N"));
+		string gamesRoot = Path.Combine(sandbox, "EA Games");
+		string ra2Dir = Path.Combine(gamesRoot, "RedAlert2");
+		string finalAlertDir = Path.Combine(ra2Dir, "FinalAlert2");
+		string ra2CoreDir = Path.Combine(ra2Dir, "Core");
+		string bf1Dir = Path.Combine(gamesRoot, "Battlefield1");
+		string bf1PatchDir = Path.Combine(bf1Dir, "Patch");
+		string sideExtraDir = Path.Combine(sandbox, "Godot");
+		string sideExtraChild = Path.Combine(sideExtraDir, "Projects");
+
+		_ = Directory.CreateDirectory(finalAlertDir);
+		_ = Directory.CreateDirectory(ra2CoreDir);
+		_ = Directory.CreateDirectory(bf1PatchDir);
+		_ = Directory.CreateDirectory(sideExtraChild);
+
+		bool prevIndependent = AppSettingsService.Instance.Model.IndependentTreePerTab;
+		AppSettingsService.Instance.Model.IndependentTreePerTab = true;
+
+		try {
+			using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab("此电脑");
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(finalAlertDir), recordHistory: false, syncTree: true);
+			await WaitNavigationIdleAsync(vm, ExplorerLocation.FromLocalPath(finalAlertDir));
+			await WaitTreeSyncedToPathAsync(vm.TreeController, finalAlertDir);
+
+			ExplorerTabViewModel tab1 = vm.ActiveTab!;
+			Assert.Same(tab1.TreeController, vm.TreeController);
+
+			// 在 Tab 1 中额外手动展开旁支目录 Godot，并设置目录树滚动偏移为 136.0
+			FolderTreeNode? tab1SideNode = FindVisibleNodeByPath(tab1.TreeController, sideExtraDir);
+			Assert.NotNull(tab1SideNode);
+			await tab1.TreeController.ExpandNodeAsync(tab1SideNode!);
+			Assert.Contains(tab1.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, sideExtraChild));
+			tab1.TreeController.VerticalScrollOffset = 136.0;
+
+			// 打开 Tab 2 浏览 Battlefield1（不展开 RedAlert2 或 Godot，滚动偏移设为 18.0）
+			ExplorerTabViewModel tab2 = vm.OpenNewTab(ExplorerLocation.FromLocalPath(bf1Dir), activate: true);
+			await WaitNavigationIdleAsync(vm, ExplorerLocation.FromLocalPath(bf1Dir));
+			await WaitTreeSyncedToPathAsync(vm.TreeController, bf1Dir);
+
+			Assert.Same(tab2.TreeController, vm.TreeController);
+			Assert.NotSame(tab1.TreeController, tab2.TreeController);
+			Assert.DoesNotContain(tab2.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, finalAlertDir));
+			Assert.DoesNotContain(tab2.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, sideExtraChild));
+			tab2.TreeController.VerticalScrollOffset = 18.0;
+
+			// 切回 Tab 1：必须 1:1 保留 RedAlert2\FinalAlert2 选中、Godot 旁支展开状态以及 136.0 滚动偏移
+			vm.ActivateTab(tab1);
+			Assert.Same(tab1.TreeController, vm.TreeController);
+			Assert.True(PathEquals(vm.TreeController.SelectedNode?.Location.Path, finalAlertDir));
+			Assert.Contains(vm.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, finalAlertDir));
+			Assert.Contains(vm.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, sideExtraChild));
+			Assert.Equal(136.0, vm.TreeController.VerticalScrollOffset);
+
+			// 再切到 Tab 2：RedAlert2 与 Godot 依然折叠，滚动偏移仍为 18.0
+			vm.ActivateTab(tab2);
+			Assert.Same(tab2.TreeController, vm.TreeController);
+			Assert.True(PathEquals(vm.TreeController.SelectedNode?.Location.Path, bf1Dir));
+			Assert.DoesNotContain(vm.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, finalAlertDir));
+			Assert.Equal(18.0, vm.TreeController.VerticalScrollOffset);
+
+			// 复制 Tab 1（DuplicateTab）：Tab 3 应完整继承 Tab 1 的树展开态与 136.0 偏移，且后续折叠互不干扰
+			vm.DuplicateTab(tab1);
+			ExplorerTabViewModel tab3 = vm.ActiveTab!;
+			Assert.NotSame(tab1, tab3);
+			await WaitNavigationIdleAsync(vm, ExplorerLocation.FromLocalPath(finalAlertDir));
+			Assert.Contains(tab3.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, sideExtraChild));
+			Assert.Equal(136.0, tab3.TreeController.VerticalScrollOffset);
+
+			FolderTreeNode? tab3SideNode = FindVisibleNodeByPath(tab3.TreeController, sideExtraDir);
+			Assert.NotNull(tab3SideNode);
+			tab3.TreeController.CollapseNode(tab3SideNode!);
+			Assert.DoesNotContain(tab3.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, sideExtraChild));
+			Assert.Contains(tab1.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, sideExtraChild));
+
+			// 关闭 Tab 1 再按 Ctrl+Shift+T 恢复：应恢复其展开的旁支目录与 136.0 树滚动位置
+			vm.CloseTab(tab1);
+			ExplorerTabViewModel? restoredTab1 = vm.RestoreLastClosedTab();
+			Assert.NotNull(restoredTab1);
+			await WaitNavigationIdleAsync(vm, ExplorerLocation.FromLocalPath(finalAlertDir));
+			for (int i = 0; i < 60; i++) {
+				if (FindVisibleNodeByPath(restoredTab1!.TreeController, sideExtraChild) is not null) {
+					break;
+				}
+				await Task.Delay(15);
+			}
+			Assert.Contains(restoredTab1!.TreeController.VisibleNodes, n => PathEquals(n.Location.Path, sideExtraChild));
+			Assert.Equal(136.0, restoredTab1.TreeController.VerticalScrollOffset);
+		} finally {
+			AppSettingsService.Instance.Model.IndependentTreePerTab = prevIndependent;
+			try {
+				Directory.Delete(sandbox, recursive: true);
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public void ExplorerTreeView_SwappingControllersPreservesTallScrollOffsetAgainstShortExtentClamp() {
+		Exception? staFailure = null;
+		Thread sta = new(() => {
+			try {
+				using FolderTreeController tallTree = new();
+				using FolderTreeController shortTree = new();
+
+				tallTree.ThisPcRoot.Children.Clear();
+				for (int i = 0; i < 40; i++) {
+					tallTree.ThisPcRoot.Children.Add(new FolderTreeNode {
+						Kind = FolderTreeNodeKind.Directory,
+						Title = $"Folder_{i:D2}",
+						Location = ExplorerLocation.FromLocalPath($@"C:\Fake_{i:D2}"),
+						Icon = RW.Icons.IconNameEnum.Folder_Regular,
+						TintKind = FileIconTintKind.Folder,
+						Parent = tallTree.ThisPcRoot,
+						Depth = 1,
+						CanExpand = false,
+						ChildrenLoaded = true,
+					});
+				}
+				tallTree.ThisPcRoot.ChildrenLoaded = true;
+				tallTree.ThisPcRoot.CanExpand = true;
+				tallTree.ThisPcRoot.IsExpanded = true;
+				tallTree.RebuildVisibleNodes();
+
+				shortTree.ThisPcRoot.ChildrenLoaded = true;
+				shortTree.ThisPcRoot.IsExpanded = false;
+				shortTree.QuickAccessRoot.IsExpanded = false;
+				shortTree.RebuildVisibleNodes();
+
+				ExplorerTreeView view = new() {
+					Width = 240.0,
+					Height = 160.0,
+					Controller = tallTree,
+				};
+				view.Measure(new Size(240.0, 160.0));
+				view.Arrange(new Rect(0.0, 0.0, 240.0, 160.0));
+
+				view.SetVerticalOffset(240.0);
+				Assert.Equal(240.0, view.VerticalOffset, 1);
+				Assert.Equal(240.0, tallTree.VerticalScrollOffset, 1);
+
+				// 切换到节点极少的 shortTree：视口应回到 0，但绝不能反向把 tallTree 的 240.0 冲掉
+				view.Controller = shortTree;
+				Assert.Equal(0.0, view.VerticalOffset, 1);
+				Assert.Equal(240.0, tallTree.VerticalScrollOffset, 1);
+
+				// 再次切回 tallTree：视口必须精确还原到 240.0
+				view.Controller = tallTree;
+				Assert.Equal(240.0, view.VerticalOffset, 1);
+			} catch (Exception ex) {
+				staFailure = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		Assert.True(sta.Join(TimeSpan.FromSeconds(8)), "STA 树滚动切换测试超时");
+		if (staFailure is not null) {
+			throw new InvalidOperationException("ExplorerTreeView 控制器切换滚动测试失败", staFailure);
+		}
+	}
+
+	private static FolderTreeNode? FindVisibleNodeByPath(FolderTreeController tree, string localPath) {
+		foreach (FolderTreeNode node in tree.VisibleNodes) {
+			if (node.Location.Kind == LocationKind.LocalPath && PathEquals(node.Location.Path, localPath)) {
+				return node;
+			}
+		}
+		return null;
+	}
+
+	private static bool PathEquals(string? left, string? right) {
+		if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right)) {
+			return false;
+		}
+		return string.Equals(
+			ExplorerLocation.NormalizeLocalPath(left),
+			ExplorerLocation.NormalizeLocalPath(right),
+			StringComparison.OrdinalIgnoreCase
+		);
+	}
+
+	private static async Task WaitTreeSyncedToPathAsync(FolderTreeController tree, string expectedLocalPath) {
+		for (int i = 0; i < 80; i++) {
+			if (PathEquals(tree.SelectedNode?.Location.Path, expectedLocalPath)) {
+				return;
+			}
+			await Task.Delay(20);
+		}
 	}
 
 	private static async Task WaitNavigationIdleAsync(MainWindowViewModel vm, ExplorerLocation expectedLocation) {

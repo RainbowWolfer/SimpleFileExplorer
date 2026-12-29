@@ -27,6 +27,14 @@ public sealed class TabSessionItemModel {
 	public int ListFontSize { get; set; } = 14;
 
 	public string? CustomTitle { get; set; }
+
+	public List<string>? ExpandedTreePaths { get; set; }
+
+	public bool? TreeQuickAccessExpanded { get; set; }
+
+	public bool? TreeThisPcExpanded { get; set; }
+
+	public double TreeVerticalScrollOffset { get; set; }
 }
 
 public sealed class ExplorerSessionModel {

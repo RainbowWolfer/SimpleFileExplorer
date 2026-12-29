@@ -156,15 +156,60 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (e.OldValue is FolderTreeController oldCtrl) {
 			oldCtrl.TreeInvalidated -= view.OnTreeInvalidated;
 			oldCtrl.ScrollNodeIntoViewRequested -= view.OnScrollNodeIntoViewRequested;
+			if (view.viewport.Height > 0.0) {
+				oldCtrl.VerticalScrollOffset = view.verticalOffset;
+				oldCtrl.HorizontalScrollOffset = view.horizontalOffset;
+			}
 		}
-		if (e.NewValue is FolderTreeController newCtrl) {
+
+		view.CancelQuickAccessReorder();
+		view.ClearTreeDropTarget();
+		view.hoverIndex = -1;
+		view.ToolTip = null;
+		view.typeAhead.Clear();
+
+		FolderTreeController? newCtrl = e.NewValue as FolderTreeController;
+		if (newCtrl is not null) {
 			newCtrl.TreeInvalidated += view.OnTreeInvalidated;
 			newCtrl.ScrollNodeIntoViewRequested += view.OnScrollNodeIntoViewRequested;
 		}
-		view.lastVisibleNodesRef = (e.NewValue as FolderTreeController)?.VisibleNodes;
-		view.typeAhead.Clear();
-		view.UpdateScrollMetrics();
+		view.lastVisibleNodesRef = newCtrl?.VisibleNodes;
+		view.ApplyControllerScrollState(newCtrl);
 		view.InvalidateVisual();
+	}
+
+	private void ApplyControllerScrollState(FolderTreeController? ctrl) {
+		double totalHeight = Math.Max(0.0, VisibleNodeCount * CurrentRowHeight);
+		extent = new Size(Math.Max(0.0, viewport.Width), totalHeight);
+
+		if (ctrl is null) {
+			verticalOffset = 0.0;
+			horizontalOffset = 0.0;
+			scrollOwner?.InvalidateScrollInfo();
+			return;
+		}
+
+		double targetV = double.IsNaN(ctrl.VerticalScrollOffset) ? 0.0 : Math.Max(0.0, ctrl.VerticalScrollOffset);
+		double targetH = double.IsNaN(ctrl.HorizontalScrollOffset) ? 0.0 : Math.Max(0.0, ctrl.HorizontalScrollOffset);
+
+		if (viewport.Height > 0.0) {
+			double maxV = Math.Max(0.0, extent.Height - viewport.Height);
+			double maxH = Math.Max(0.0, extent.Width - viewport.Width);
+			verticalOffset = Math.Clamp(targetV, 0.0, maxV);
+			horizontalOffset = Math.Clamp(targetH, 0.0, maxH);
+			ctrl.VerticalScrollOffset = verticalOffset;
+			ctrl.HorizontalScrollOffset = horizontalOffset;
+		} else {
+			verticalOffset = targetV;
+			horizontalOffset = targetH;
+		}
+
+		scrollOwner?.InvalidateScrollInfo();
+
+		if (viewport.Height > 0.0 && ctrl.PendingScrollIntoViewNode is FolderTreeNode pending) {
+			ctrl.PendingScrollIntoViewNode = null;
+			OnScrollNodeIntoViewRequested(pending);
+		}
 	}
 
 	private void OnTreeInvalidated() {
@@ -182,6 +227,13 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (ctrl is null) {
 			return;
 		}
+
+		if (viewport.Height <= 0.0) {
+			ctrl.PendingScrollIntoViewNode = node;
+			return;
+		}
+
+		ctrl.PendingScrollIntoViewNode = null;
 
 		IReadOnlyList<FolderTreeNode> nodes = ctrl.VisibleNodes;
 		int idx = -1;
@@ -231,14 +283,25 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		viewport = newViewport;
 		extent = newExtent;
 
-		double maxOffset = Math.Max(0.0, extent.Height - viewport.Height);
-		if (verticalOffset > maxOffset) {
-			verticalOffset = maxOffset;
-			changed = true;
+		FolderTreeController? ctrl = Controller;
+		if (viewport.Height > 0.0) {
+			double maxOffset = Math.Max(0.0, extent.Height - viewport.Height);
+			if (verticalOffset > maxOffset) {
+				verticalOffset = maxOffset;
+				changed = true;
+			}
+			if (ctrl is not null) {
+				ctrl.VerticalScrollOffset = verticalOffset;
+			}
 		}
 
 		if (changed) {
 			scrollOwner?.InvalidateScrollInfo();
+		}
+
+		if (viewport.Height > 0.0 && ctrl?.PendingScrollIntoViewNode is FolderTreeNode pending) {
+			ctrl.PendingScrollIntoViewNode = null;
+			OnScrollNodeIntoViewRequested(pending);
 		}
 	}
 
@@ -1171,6 +1234,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
 		if (Math.Abs(clamped - horizontalOffset) > 0.01) {
 			horizontalOffset = clamped;
+			if (Controller is not null) {
+				Controller.HorizontalScrollOffset = horizontalOffset;
+			}
 			scrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 		}
@@ -1181,6 +1247,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
 		if (Math.Abs(clamped - verticalOffset) > 0.01) {
 			verticalOffset = clamped;
+			if (Controller is not null) {
+				Controller.VerticalScrollOffset = verticalOffset;
+			}
 			scrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 		}

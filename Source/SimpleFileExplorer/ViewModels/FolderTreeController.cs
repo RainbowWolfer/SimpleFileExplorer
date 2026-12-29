@@ -22,6 +22,15 @@ public enum FolderTreeNodeKind : byte {
 	RecycleBinRoot = 6,
 }
 
+public sealed record FolderTreeStateSnapshot(
+	bool IsQuickAccessExpanded,
+	bool IsThisPcExpanded,
+	IReadOnlyList<string> ExpandedLocalPaths,
+	ExplorerLocation? SelectedLocation,
+	FolderTreeNodeKind? SelectedKind,
+	double VerticalScrollOffset
+);
+
 public sealed class FolderTreeNode {
 	public required FolderTreeNodeKind Kind { get; init; }
 
@@ -63,6 +72,9 @@ public sealed class FolderTreeNode {
 /// 3. 支持跟随主列表目标路径自动按需逐级加载并定位高亮节点。
 /// </summary>
 public sealed class FolderTreeController : IDisposable {
+	private const int MaxExportedExpandedPaths = 48;
+	private static volatile int cachedRecycleBinIconState;
+
 	private readonly object treeGate = new();
 	private readonly List<FolderTreeNode> rootNodes = [];
 	private volatile FolderTreeNode[] visibleNodesSnapshot = [];
@@ -81,6 +93,12 @@ public sealed class FolderTreeController : IDisposable {
 	public IReadOnlyList<FolderTreeNode> VisibleNodes => visibleNodesSnapshot;
 
 	public FolderTreeNode? SelectedNode { get; private set; }
+
+	public double VerticalScrollOffset { get; set; }
+
+	public double HorizontalScrollOffset { get; set; }
+
+	public FolderTreeNode? PendingScrollIntoViewNode { get; set; }
 
 	public event Action? TreeInvalidated;
 
@@ -128,11 +146,18 @@ public sealed class FolderTreeController : IDisposable {
 		lastShowRecycleBin = settings.ShowRecycleBinInTree;
 		lastSystemFoldersSignature = BuildSystemFoldersSignature(settings.ThisPcSystemFolders);
 
+		int knownBinState = cachedRecycleBinIconState;
+		if (knownBinState != 0) {
+			RecycleBinRoot.Icon = knownBinState == 2 ? IconNameEnum.BinRecycleFull_Regular : IconNameEnum.BinRecycle_Regular;
+		}
+
 		RebuildRootListLocked(settings);
 		RebuildQuickAccessPinsCore();
 		RebuildVisibleNodes();
 
-		_ = RefreshRecycleBinBadgeAsync();
+		if (knownBinState == 0) {
+			_ = RefreshRecycleBinBadgeAsync();
+		}
 
 		QuickAccessService.Instance.Changed += OnQuickAccessChanged;
 		AppSettingsService.Instance.SettingsChanged += OnAppSettingsChanged;
@@ -163,6 +188,7 @@ public sealed class FolderTreeController : IDisposable {
 
 	public async Task RefreshRecycleBinBadgeAsync() {
 		RecycleBinSummary summary = await Task.Run(() => RecycleBinService.Instance.QuerySummary()).ConfigureAwait(false);
+		cachedRecycleBinIconState = summary.HasItems ? 2 : 1;
 		IconNameEnum targetIcon = summary.HasItems ? IconNameEnum.BinRecycleFull_Regular : IconNameEnum.BinRecycle_Regular;
 
 		System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
@@ -273,14 +299,332 @@ public sealed class FolderTreeController : IDisposable {
 	}
 
 	public void SelectNode(FolderTreeNode? node, bool scrollIntoView = false) {
-		if (ReferenceEquals(SelectedNode, node)) {
+		bool selectionChanged = !ReferenceEquals(SelectedNode, node);
+		if (selectionChanged) {
+			SelectedNode = node;
+			TreeInvalidated?.Invoke();
+		}
+		if (scrollIntoView && node is not null) {
+			Action<FolderTreeNode>? scrollHandler = ScrollNodeIntoViewRequested;
+			if (scrollHandler is not null) {
+				scrollHandler.Invoke(node);
+			} else {
+				PendingScrollIntoViewNode = node;
+			}
+		}
+	}
+
+	/// <summary>
+	/// 从已加载驱动器的目录树零磁盘 IO 复制顶层“此电脑”节点（所有子级保持折叠未展开），供新开标签页秒级就绪。
+	/// </summary>
+	public void SeedTopLevelFrom(FolderTreeController? donor) {
+		if (donor is null || ReferenceEquals(this, donor) || ThisPcRoot.ChildrenLoaded || !donor.ThisPcRoot.ChildrenLoaded) {
 			return;
 		}
-		SelectedNode = node;
-		TreeInvalidated?.Invoke();
-		if (scrollIntoView && node is not null) {
-			ScrollNodeIntoViewRequested?.Invoke(node);
+
+		List<FolderTreeNode> clonedTop = new(donor.ThisPcRoot.Children.Count);
+		lock (donor.treeGate) {
+			foreach (FolderTreeNode src in donor.ThisPcRoot.Children) {
+				clonedTop.Add(new FolderTreeNode {
+					Kind = src.Kind,
+					SpecialFolderKind = src.SpecialFolderKind,
+					Title = src.Title,
+					Location = src.Location,
+					Icon = src.Icon,
+					TintKind = src.TintKind,
+					Parent = ThisPcRoot,
+					Depth = 1,
+					Attributes = src.Attributes,
+					ModifiedTime = src.ModifiedTime,
+					CreatedTime = src.CreatedTime,
+					CanExpand = src.CanExpand,
+					IsExpanded = false,
+					ChildrenLoaded = src.ChildrenLoaded && !src.CanExpand,
+				});
+			}
 		}
+
+		lock (treeGate) {
+			ThisPcRoot.Children.Clear();
+			ThisPcRoot.Children.AddRange(clonedTop);
+			ThisPcRoot.ChildrenLoaded = true;
+			ThisPcRoot.CanExpand = ThisPcRoot.Children.Count > 0;
+			ThisPcRoot.IsExpanded = true;
+		}
+
+		RecycleBinRoot.Icon = donor.RecycleBinRoot.Icon;
+		RebuildVisibleNodes();
+	}
+
+	/// <summary>
+	/// 完整深拷贝另一标签页的已加载目录树展开分支、当前选中项与纵向滚动像素偏移（零磁盘 IO，专供“复制标签页”与模式切换）。
+	/// </summary>
+	public void CloneFullStateFrom(FolderTreeController? donor) {
+		if (donor is null || ReferenceEquals(this, donor)) {
+			return;
+		}
+
+		syncCts?.Cancel();
+		syncCts?.Dispose();
+		syncCts = null;
+
+		FolderTreeNode? mappedSelected = null;
+
+		QuickAccessRoot.IsExpanded = donor.QuickAccessRoot.IsExpanded;
+		ThisPcRoot.IsExpanded = donor.ThisPcRoot.IsExpanded;
+		RecycleBinRoot.Icon = donor.RecycleBinRoot.Icon;
+
+		if (ReferenceEquals(donor.SelectedNode, donor.QuickAccessRoot)) {
+			mappedSelected = QuickAccessRoot;
+		} else if (ReferenceEquals(donor.SelectedNode, donor.ThisPcRoot)) {
+			mappedSelected = ThisPcRoot;
+		} else if (ReferenceEquals(donor.SelectedNode, donor.RecycleBinRoot)) {
+			mappedSelected = RecycleBinRoot;
+		} else if (donor.SelectedNode is { Kind: FolderTreeNodeKind.QuickAccessPin } donorPin) {
+			foreach (FolderTreeNode pin in QuickAccessRoot.Children) {
+				if (pin.Location == donorPin.Location) {
+					mappedSelected = pin;
+					break;
+				}
+			}
+		}
+
+		List<FolderTreeNode> clonedThisPcChildren = [];
+		bool donorLoaded;
+		lock (donor.treeGate) {
+			donorLoaded = donor.ThisPcRoot.ChildrenLoaded;
+			if (donorLoaded) {
+				foreach (FolderTreeNode srcChild in donor.ThisPcRoot.Children) {
+					clonedThisPcChildren.Add(CloneSubtreeRecursive(srcChild, ThisPcRoot, donor.SelectedNode, ref mappedSelected));
+				}
+			}
+		}
+
+		lock (treeGate) {
+			ThisPcRoot.Children.Clear();
+			ThisPcRoot.Children.AddRange(clonedThisPcChildren);
+			ThisPcRoot.ChildrenLoaded = donorLoaded;
+			ThisPcRoot.CanExpand = !donorLoaded || ThisPcRoot.Children.Count > 0;
+		}
+
+		SelectedNode = mappedSelected;
+		VerticalScrollOffset = donor.VerticalScrollOffset;
+		HorizontalScrollOffset = donor.HorizontalScrollOffset;
+		PendingScrollIntoViewNode = null;
+		RebuildVisibleNodes();
+	}
+
+	private static FolderTreeNode CloneSubtreeRecursive(
+		FolderTreeNode src,
+		FolderTreeNode clonedParent,
+		FolderTreeNode? donorSelected,
+		ref FolderTreeNode? mappedSelected
+	) {
+		FolderTreeNode copy = new() {
+			Kind = src.Kind,
+			SpecialFolderKind = src.SpecialFolderKind,
+			Title = src.Title,
+			Location = src.Location,
+			Icon = src.Icon,
+			TintKind = src.TintKind,
+			Parent = clonedParent,
+			Depth = clonedParent.Depth + 1,
+			Attributes = src.Attributes,
+			ModifiedTime = src.ModifiedTime,
+			CreatedTime = src.CreatedTime,
+			CanExpand = src.CanExpand,
+			IsExpanded = src.IsExpanded && !src.IsLoading,
+			ChildrenLoaded = src.ChildrenLoaded && !src.IsLoading,
+		};
+
+		if (ReferenceEquals(src, donorSelected)) {
+			mappedSelected = copy;
+		}
+
+		if (copy.ChildrenLoaded && src.Children.Count > 0) {
+			foreach (FolderTreeNode child in src.Children) {
+				copy.Children.Add(CloneSubtreeRecursive(child, copy, donorSelected, ref mappedSelected));
+			}
+		}
+
+		return copy;
+	}
+
+	public void ResetToThisPcClean(FolderTreeController? driveDonor = null) {
+		syncCts?.Cancel();
+		syncCts?.Dispose();
+		syncCts = null;
+
+		if (!ThisPcRoot.ChildrenLoaded && driveDonor is not null) {
+			SeedTopLevelFrom(driveDonor);
+		}
+
+		lock (treeGate) {
+			QuickAccessRoot.IsExpanded = true;
+			ThisPcRoot.IsExpanded = true;
+			foreach (FolderTreeNode child in ThisPcRoot.Children) {
+				CollapseSubtreeRecursive(child);
+			}
+		}
+
+		SelectedNode = ThisPcRoot;
+		VerticalScrollOffset = 0.0;
+		HorizontalScrollOffset = 0.0;
+		PendingScrollIntoViewNode = null;
+		RebuildVisibleNodes();
+	}
+
+	private static void CollapseSubtreeRecursive(FolderTreeNode node) {
+		node.IsExpanded = false;
+		foreach (FolderTreeNode child in node.Children) {
+			CollapseSubtreeRecursive(child);
+		}
+	}
+
+	public FolderTreeStateSnapshot ExportStateSnapshot() {
+		List<string> expandedPaths = [];
+		lock (treeGate) {
+			if (ThisPcRoot.ChildrenLoaded) {
+				foreach (FolderTreeNode top in ThisPcRoot.Children) {
+					CollectExpandedPathsPreOrder(top, expandedPaths);
+					if (expandedPaths.Count >= MaxExportedExpandedPaths) {
+						break;
+					}
+				}
+			}
+		}
+
+		return new FolderTreeStateSnapshot(
+			IsQuickAccessExpanded: QuickAccessRoot.IsExpanded,
+			IsThisPcExpanded: ThisPcRoot.IsExpanded,
+			ExpandedLocalPaths: expandedPaths,
+			SelectedLocation: SelectedNode?.Location,
+			SelectedKind: SelectedNode?.Kind,
+			VerticalScrollOffset: VerticalScrollOffset
+		);
+	}
+
+	private static void CollectExpandedPathsPreOrder(FolderTreeNode node, List<string> target) {
+		if (!node.IsExpanded || target.Count >= MaxExportedExpandedPaths) {
+			return;
+		}
+		if (node.Location.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(node.Location.Path)) {
+			target.Add(node.Location.Path);
+		}
+		foreach (FolderTreeNode child in node.Children) {
+			CollectExpandedPathsPreOrder(child, target);
+			if (target.Count >= MaxExportedExpandedPaths) {
+				break;
+			}
+		}
+	}
+
+	public async Task RestoreStateSnapshotAsync(FolderTreeStateSnapshot snapshot, FolderTreeController? driveDonor = null) {
+		if (snapshot is null) {
+			return;
+		}
+
+		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, new CancellationTokenSource());
+		if (prev is not null) {
+			await prev.CancelAsync();
+			prev.Dispose();
+		}
+		CancellationToken token = syncCts!.Token;
+
+		try {
+			QuickAccessRoot.IsExpanded = snapshot.IsQuickAccessExpanded;
+			ThisPcRoot.IsExpanded = snapshot.IsThisPcExpanded;
+
+			if (!ThisPcRoot.ChildrenLoaded && driveDonor is not null && driveDonor.ThisPcRoot.ChildrenLoaded) {
+				SeedTopLevelFrom(driveDonor);
+			}
+			if (!ThisPcRoot.ChildrenLoaded) {
+				await LoadNodeChildrenAsync(ThisPcRoot, forceReload: false, token);
+			}
+			if (token.IsCancellationRequested) {
+				return;
+			}
+
+			ThisPcRoot.IsExpanded = snapshot.IsThisPcExpanded;
+
+			if (snapshot.ExpandedLocalPaths is { Count: > 0 }) {
+				foreach (string expPath in snapshot.ExpandedLocalPaths) {
+					if (token.IsCancellationRequested) {
+						return;
+					}
+					if (string.IsNullOrWhiteSpace(expPath)) {
+						continue;
+					}
+					string normalizedExp = ExplorerLocation.NormalizeLocalPath(expPath);
+					FolderTreeNode? branchRoot = ResolvePreferredThisPcBranchRoot(normalizedExp);
+					if (branchRoot is null) {
+						continue;
+					}
+					FolderTreeNode targetNode = await ExpandAlongPathFromBranchAsync(branchRoot, normalizedExp, token);
+					if (targetNode.CanExpand) {
+						targetNode.IsExpanded = true;
+						if (!targetNode.ChildrenLoaded) {
+							await LoadNodeChildrenAsync(targetNode, forceReload: false, token);
+						}
+					}
+				}
+			}
+
+			FolderTreeNode? restoredSelection = ResolveNodeForSnapshotSelection(snapshot.SelectedLocation, snapshot.SelectedKind);
+			if (restoredSelection is null
+				&& snapshot.SelectedLocation is { Kind: LocationKind.LocalPath } selLoc
+				&& !string.IsNullOrWhiteSpace(selLoc.Path)) {
+				FolderTreeNode? branchRoot = ResolvePreferredThisPcBranchRoot(selLoc.Path);
+				if (branchRoot is not null) {
+					restoredSelection = await ExpandAlongPathFromBranchAsync(branchRoot, selLoc.Path, token);
+				}
+			}
+
+			SelectedNode = restoredSelection;
+			VerticalScrollOffset = Math.Max(0.0, snapshot.VerticalScrollOffset);
+			PendingScrollIntoViewNode = null;
+			RebuildVisibleNodes();
+		} catch (OperationCanceledException) {
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private FolderTreeNode? ResolveNodeForSnapshotSelection(ExplorerLocation? location, FolderTreeNodeKind? kind) {
+		if (location is null) {
+			return null;
+		}
+		ExplorerLocation loc = location.Value;
+		if (loc.Kind == LocationKind.ThisPc) {
+			return ThisPcRoot;
+		}
+		if (loc.Kind == LocationKind.QuickAccess) {
+			return QuickAccessRoot;
+		}
+		if (loc.Kind == LocationKind.RecycleBin) {
+			return RecycleBinRoot;
+		}
+		if (kind == FolderTreeNodeKind.QuickAccessPin) {
+			foreach (FolderTreeNode pin in QuickAccessRoot.Children) {
+				if (pin.Location == loc) {
+					return pin;
+				}
+			}
+		}
+		if (loc.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(loc.Path)) {
+			List<FolderTreeNode> loadedMatches = FindAllLoadedMatchingNodes(ThisPcRoot, loc);
+			if (loadedMatches.Count > 0) {
+				if (kind is FolderTreeNodeKind preferredKind) {
+					foreach (FolderTreeNode candidate in loadedMatches) {
+						if (candidate.Kind == preferredKind) {
+							return candidate;
+						}
+					}
+				}
+				return loadedMatches[0];
+			}
+		}
+		return null;
 	}
 
 	public async Task ToggleExpandAsync(FolderTreeNode node, CancellationToken cancellationToken = default) {
@@ -503,6 +847,16 @@ public sealed class FolderTreeController : IDisposable {
 			if (targetLocation.Kind == LocationKind.RecycleBin) {
 				SelectNode(RecycleBinRoot, scrollIntoView);
 				return;
+			}
+
+			if (targetLocation.IsArchiveLocation && !string.IsNullOrWhiteSpace(targetLocation.Path)) {
+				string? hostDir = Directory.Exists(targetLocation.Path)
+					? targetLocation.Path
+					: Path.GetDirectoryName(targetLocation.Path);
+				if (string.IsNullOrWhiteSpace(hostDir)) {
+					return;
+				}
+				targetLocation = ExplorerLocation.FromLocalPath(hostDir);
 			}
 
 			if (targetLocation.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(targetLocation.Path)) {
