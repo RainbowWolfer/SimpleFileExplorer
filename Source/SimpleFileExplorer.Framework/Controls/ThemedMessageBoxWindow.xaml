@@ -6,112 +6,26 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	MinWidth="380"
 	MaxWidth="560"
-	ResizeMode="NoResize"
+	Background="{DynamicResource Brush.Surface}"
 	ShowInTaskbar="False"
 	SizeToContent="WidthAndHeight"
 	SnapsToDevicePixels="True"
 	Style="{StaticResource WindowBaseStyle}"
 	UseLayoutRounding="True"
+	WindowStyle="SingleBorderWindow"
 	PreviewKeyDown="ThemedMessageBoxWindow_PreviewKeyDown">
-
-	<WindowChrome.WindowChrome>
-		<WindowChrome
-			CaptionHeight="30"
-			CornerRadius="8"
-			GlassFrameThickness="1"
-			ResizeBorderThickness="0"
-			UseAeroCaptionButtons="False"/>
-	</WindowChrome.WindowChrome>
-
-	<Window.Resources>
-		<Style x:Key="MsgBoxCloseButtonStyle" TargetType="Button">
-			<Setter Property="Width" Value="42"/>
-			<Setter Property="Height" Value="30"/>
-			<Setter Property="Padding" Value="0"/>
-			<Setter Property="Focusable" Value="False"/>
-			<Setter Property="Background" Value="Transparent"/>
-			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
-			<Setter Property="BorderThickness" Value="0"/>
-			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-			<Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
-			<Setter Property="Template">
-				<Setter.Value>
-					<ControlTemplate TargetType="Button">
-						<Border
-							x:Name="PART_Border"
-							Background="{TemplateBinding Background}"
-							SnapsToDevicePixels="True">
-							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-						</Border>
-						<ControlTemplate.Triggers>
-							<Trigger Property="IsMouseOver" Value="True">
-								<Setter TargetName="PART_Border" Property="Background" Value="#E81123"/>
-								<Setter Property="Foreground" Value="#FFFFFF"/>
-							</Trigger>
-							<Trigger Property="IsPressed" Value="True">
-								<Setter TargetName="PART_Border" Property="Background" Value="#C50F1F"/>
-								<Setter Property="Foreground" Value="#FFFFFF"/>
-							</Trigger>
-						</ControlTemplate.Triggers>
-					</ControlTemplate>
-				</Setter.Value>
-			</Setter>
-		</Style>
-	</Window.Resources>
 
 	<Border
 		Background="{DynamicResource Brush.Surface}"
-		BorderBrush="{DynamicResource Brush.Border.Default}"
-		BorderThickness="1"
 		SnapsToDevicePixels="True">
 		<Grid>
 			<Grid.RowDefinitions>
-				<RowDefinition Height="30"/>
 				<RowDefinition Height="*"/>
 				<RowDefinition Height="Auto"/>
 			</Grid.RowDefinitions>
 
-			<!-- 1. 融合式深浅色标题栏 -->
-			<Border
-				Grid.Row="0"
-				Background="{DynamicResource Brush.Surface.TabStrip}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
-				BorderThickness="0,0,0,1">
-				<DockPanel>
-					<Button
-						x:Name="TitleCloseButton"
-						Click="TitleCloseButton_Click"
-						DockPanel.Dock="Right"
-						Style="{StaticResource MsgBoxCloseButtonStyle}"
-						ToolTip="关闭">
-						<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
-					</Button>
-
-					<StackPanel
-						Margin="10,0,12,0"
-						VerticalAlignment="Center"
-						IsHitTestVisible="False"
-						Orientation="Horizontal">
-						<Image
-							Width="16"
-							Height="16"
-							Margin="0,0,8,0"
-							VerticalAlignment="Center"
-							RenderOptions.BitmapScalingMode="HighQuality"
-							Source="{DynamicResource AppIcon_PNG}"/>
-						<TextBlock
-							x:Name="CaptionTextBlock"
-							VerticalAlignment="Center"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Text.Secondary}"
-							TextTrimming="CharacterEllipsis"
-							TextWrapping="NoWrap"/>
-					</StackPanel>
-				</DockPanel>
-			</Border>
-
-			<!-- 2. 语义图标 + 可选复制消息正文 -->
-			<Grid Grid.Row="1" Margin="18,16,18,16">
+			<!-- 1. 语义图标 + 可选复制消息正文 -->
+			<Grid Grid.Row="0" Margin="20,18,20,18">
 				<Grid.ColumnDefinitions>
 					<ColumnDefinition Width="Auto"/>
 					<ColumnDefinition Width="*"/>
@@ -158,17 +72,17 @@
 					VerticalScrollBarVisibility="Auto"/>
 			</Grid>
 
-			<!-- 3. 底部操作栏（左侧一键复制全文 + 右侧动作按钮组） -->
+			<!-- 2. 底部操作栏（左侧一键复制全文 + 右侧动作按钮组） -->
 			<Border
-				Grid.Row="2"
-				Padding="12,8"
+				Grid.Row="1"
+				Padding="14,10"
 				Background="{DynamicResource Brush.Surface.StatusBar}"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="0,1,0,0">
 				<DockPanel>
 					<Button
 						x:Name="CopyContentButton"
-						Height="28"
+						Height="30"
 						Padding="8,0"
 						Click="CopyContentButton_Click"
 						DockPanel.Dock="Left"
@@ -178,7 +92,7 @@
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
 								x:Name="CopyButtonIcon"
-								Margin="0,0,5,0"
+								Margin="0,0,6,0"
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"

@@ -15,8 +15,8 @@
 	Title="{Binding TitleName}"
 	Width="1080"
 	Height="680"
-	MinWidth="720"
-	MinHeight="460"
+	MinWidth="480"
+	MinHeight="360"
 	Topmost="{Binding IsWindowTopmost, Mode=TwoWay}"
 	WindowStartupLocation="CenterScreen"
 	d:DataContext="{d:DesignInstance Type=vms:MainWindowViewModel}"
@@ -260,7 +260,8 @@
 							x:Name="TitleBarMaxRestoreButton"
 							AutomationProperties.Name="最大化"
 							Click="TitleBarMaxRestoreButton_Click"
-							Style="{StaticResource TitleBarCaptionButtonStyle}">
+							Style="{StaticResource TitleBarCaptionButtonStyle}"
+							WindowChrome.IsHitTestVisibleInChrome="False">
 							<icons:IconView
 								x:Name="TitleBarMaxRestoreIcon"
 								FontSize="12"
@@ -618,14 +619,15 @@
 				<ColumnDefinition
 					x:Name="SidebarColumn"
 					Width="248"
-					MinWidth="168"
+					MinWidth="136"
 					MaxWidth="520"/>
-				<ColumnDefinition Width="1"/>
-				<ColumnDefinition Width="*" MinWidth="420"/>
+				<ColumnDefinition x:Name="SidebarSplitterColumn" Width="1"/>
+				<ColumnDefinition x:Name="WorkspaceRightColumn" Width="*" MinWidth="280"/>
 			</Grid.ColumnDefinitions>
 
 			<!-- 左侧扁平虚拟化目录树 -->
 			<Border
+				x:Name="SidebarBorder"
 				Grid.Column="0"
 				Padding="{Binding UiTreeOuterPadding}"
 				Background="{DynamicResource Brush.Surface.Sidebar}">
@@ -644,6 +646,7 @@
 
 			<!-- 分隔拖拽条（布局占位精确 1px 零空隙，负边距溢出 6px 透明触屏/鼠标拖拽热区） -->
 			<GridSplitter
+				x:Name="SidebarGridSplitter"
 				Grid.Column="1"
 				Width="6"
 				Margin="-2,0,-3,0"
@@ -651,6 +654,7 @@
 				VerticalAlignment="Stretch"
 				Panel.ZIndex="20"
 				Background="Transparent"
+				DragCompleted="SidebarGridSplitter_DragCompleted"
 				FocusVisualStyle="{x:Null}"
 				ResizeBehavior="PreviousAndNext"
 				ShowsPreview="False">

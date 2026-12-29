@@ -148,10 +148,10 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 	) {
 		InitializeComponent();
 
+		MyResizeMode = ResizeMode.NoResize;
 		buttonMode = button;
 		SelectedResult = ThemedMessageBox.ResolveCancelOrCloseResult(button);
 		Title = caption;
-		CaptionTextBlock.Text = caption;
 		MessageTextBox.Text = messageText;
 		fullCopyPayload = string.IsNullOrWhiteSpace(caption)
 			? messageText
@@ -290,8 +290,8 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 		bool isCancel
 	) {
 		Button btn = new() {
-			MinWidth = 76.0,
-			Height = 28.0,
+			MinWidth = 80.0,
+			Height = 30.0,
 			Padding = new Thickness(14, 0, 14, 0),
 			Margin = new Thickness(ButtonsHostPanel.Children.Count > 0 ? 8.0 : 0.0, 0, 0, 0),
 			Content = new TextBlock {
@@ -330,10 +330,6 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 		} catch (InvalidOperationException) {
 			Close();
 		}
-	}
-
-	private void TitleCloseButton_Click(object sender, RoutedEventArgs e) {
-		CommitResultAndClose(ThemedMessageBox.ResolveCancelOrCloseResult(buttonMode));
 	}
 
 	private void CopyContentButton_Click(object sender, RoutedEventArgs e) {

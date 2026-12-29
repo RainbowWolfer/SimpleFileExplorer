@@ -39,6 +39,8 @@ public partial class MainWindow : WindowBase {
 	private DispatcherTimer? tabDragHoverSwitchTimer;
 	private ExplorerTabViewModel? pendingDragSwitchTab;
 	private Border? highlightedDropTabBorder;
+	private double rememberedSidebarWidth = 248.0;
+	private bool isSidebarAutoCollapsedForNarrowWidth;
 	private double rememberedFilterBoxWidth = DefaultFilterBoxWidth;
 	private double rememberedPreviewPaneWidth = 360.0;
 	private double rememberedPreviewPaneHeight = 240.0;
@@ -104,6 +106,7 @@ public partial class MainWindow : WindowBase {
 		};
 		ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
 		Loaded += (_, _) => {
+			PromoteSnapLayoutHookToTop();
 			if (this.viewModel.ActiveTab is not null) {
 				int idx = this.viewModel.Tabs.IndexOf(this.viewModel.ActiveTab);
 				if (idx >= 0) {
@@ -240,20 +243,29 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private HwndSource? titleBarHookSource;
+	private DispatcherTimer? maxButtonHoverPollTimer;
 	private bool isMaxButtonHovered;
 	private bool isMaxButtonPressed;
-	private bool isTrackingNonClientMouseLeave;
 
 	private void MainWindow_SourceInitialized(object? sender, EventArgs e) {
 		nint hwnd = new WindowInteropHelper(this).Handle;
 		if (hwnd != 0) {
 			titleBarHookSource = HwndSource.FromHwnd(hwnd);
-			titleBarHookSource?.AddHook(TitleBarSnapLayoutWndProc);
+			PromoteSnapLayoutHookToTop();
 		}
 		UpdateWindowChromeStateVisuals();
 	}
 
+	private void PromoteSnapLayoutHookToTop() {
+		if (titleBarHookSource is null) {
+			return;
+		}
+		titleBarHookSource.RemoveHook(TitleBarSnapLayoutWndProc);
+		titleBarHookSource.AddHook(TitleBarSnapLayoutWndProc);
+	}
+
 	private void MainWindow_Closed(object? sender, EventArgs e) {
+		StopMaxButtonHoverPollTimer();
 		if (titleBarHookSource is not null) {
 			titleBarHookSource.RemoveHook(TitleBarSnapLayoutWndProc);
 			titleBarHookSource = null;
@@ -354,8 +366,6 @@ public partial class MainWindow : WindowBase {
 	private const int WmMouseMove = 0x0200;
 	private const int WmNcMouseLeave = 0x02A2;
 	private const int HtMaxButton = 9;
-	private const uint TmeLeave = 0x00000002;
-	private const uint TmeNonClient = 0x00000010;
 	private const uint MonitorDefaultToNearest = 2;
 
 	private nint TitleBarSnapLayoutWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled) {
@@ -367,26 +377,29 @@ public partial class MainWindow : WindowBase {
 				}
 				break;
 
-			case WmNcMouseMove:
-				if (wParam.ToInt32() == HtMaxButton) {
-					EnsureTrackingNonClientMouseLeave(hwnd);
+			case WmNcMouseMove: {
+				int hitTest = (int)(wParam.ToInt64() & 0xFFFF);
+				if (hitTest == HtMaxButton) {
 					ApplyMaxRestoreButtonVisualState(hovered: true, pressed: isMaxButtonPressed);
 				} else if (isMaxButtonHovered || isMaxButtonPressed) {
 					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
 				}
 				break;
+			}
 
-			case WmNcLButtonDown:
-				if (wParam.ToInt32() == HtMaxButton) {
-					EnsureTrackingNonClientMouseLeave(hwnd);
+			case WmNcLButtonDown: {
+				int hitTest = (int)(wParam.ToInt64() & 0xFFFF);
+				if (hitTest == HtMaxButton) {
 					ApplyMaxRestoreButtonVisualState(hovered: true, pressed: true);
 					handled = true;
 					return nint.Zero;
 				}
 				break;
+			}
 
-			case WmNcLButtonUp:
-				if (wParam.ToInt32() == HtMaxButton) {
+			case WmNcLButtonUp: {
+				int hitTest = (int)(wParam.ToInt64() & 0xFFFF);
+				if (hitTest == HtMaxButton) {
 					bool wasPressedOnMax = isMaxButtonPressed;
 					ApplyMaxRestoreButtonVisualState(hovered: true, pressed: false);
 					if (wasPressedOnMax) {
@@ -399,9 +412,9 @@ public partial class MainWindow : WindowBase {
 					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
 				}
 				break;
+			}
 
 			case WmNcMouseLeave:
-				isTrackingNonClientMouseLeave = false;
 				if (isMaxButtonHovered || isMaxButtonPressed) {
 					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
 				}
@@ -418,16 +431,21 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private bool IsScreenPointInsideMaxRestoreButton(nint lParam) {
+		long raw = lParam.ToInt64();
+		int screenX = (short)(raw & 0xFFFF);
+		int screenY = (short)((raw >> 16) & 0xFFFF);
+		return IsScreenCoordinatesInsideMaxRestoreButton(screenX, screenY);
+	}
+
+	private bool IsScreenCoordinatesInsideMaxRestoreButton(int screenX, int screenY) {
 		if (TitleBarMaxRestoreButton is null
 			|| !TitleBarMaxRestoreButton.IsVisible
+			|| TitleBarMaxRestoreButton.ActualWidth <= 0.0
+			|| TitleBarMaxRestoreButton.ActualHeight <= 0.0
 			|| ResizeMode is ResizeMode.NoResize or ResizeMode.CanMinimize
 			|| PresentationSource.FromVisual(TitleBarMaxRestoreButton) is null) {
 			return false;
 		}
-
-		long raw = lParam.ToInt64();
-		int screenX = (short)(raw & 0xFFFF);
-		int screenY = (short)((raw >> 16) & 0xFFFF);
 
 		try {
 			Point pt = TitleBarMaxRestoreButton.PointFromScreen(new Point(screenX, screenY));
@@ -442,18 +460,29 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void EnsureTrackingNonClientMouseLeave(nint hwnd) {
-		if (isTrackingNonClientMouseLeave || hwnd == 0) {
-			return;
+	private void EnsureMaxButtonHoverPollTimerRunning() {
+		if (maxButtonHoverPollTimer is null) {
+			maxButtonHoverPollTimer = new DispatcherTimer(DispatcherPriority.Background) {
+				Interval = TimeSpan.FromMilliseconds(80),
+			};
+			maxButtonHoverPollTimer.Tick += (_, _) => {
+				if (!isMaxButtonHovered && !isMaxButtonPressed) {
+					StopMaxButtonHoverPollTimer();
+					return;
+				}
+				if (!GetCursorPos(out NativePoint pt) || !IsScreenCoordinatesInsideMaxRestoreButton(pt.X, pt.Y)) {
+					ApplyMaxRestoreButtonVisualState(hovered: false, pressed: false);
+				}
+			};
 		}
-		NativeTrackMouseEvent tme = new() {
-			cbSize = (uint)Marshal.SizeOf<NativeTrackMouseEvent>(),
-			dwFlags = TmeLeave | TmeNonClient,
-			hwndTrack = hwnd,
-			dwHoverTime = 0,
-		};
-		if (TrackMouseEvent(ref tme)) {
-			isTrackingNonClientMouseLeave = true;
+		if (!maxButtonHoverPollTimer.IsEnabled) {
+			maxButtonHoverPollTimer.Start();
+		}
+	}
+
+	private void StopMaxButtonHoverPollTimer() {
+		if (maxButtonHoverPollTimer is not null && maxButtonHoverPollTimer.IsEnabled) {
+			maxButtonHoverPollTimer.Stop();
 		}
 	}
 
@@ -463,6 +492,12 @@ public partial class MainWindow : WindowBase {
 		}
 		isMaxButtonHovered = hovered;
 		isMaxButtonPressed = pressed;
+
+		if (hovered || pressed) {
+			EnsureMaxButtonHoverPollTimerRunning();
+		} else {
+			StopMaxButtonHoverPollTimer();
+		}
 
 		if (TitleBarMaxRestoreButton is null) {
 			return;
@@ -481,16 +516,14 @@ public partial class MainWindow : WindowBase {
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
-	private struct NativeTrackMouseEvent {
-		public uint cbSize;
-		public uint dwFlags;
-		public nint hwndTrack;
-		public uint dwHoverTime;
+	private struct NativePoint {
+		public int X;
+		public int Y;
 	}
 
-	[DllImport("user32.dll", SetLastError = true)]
+	[DllImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static extern bool TrackMouseEvent(ref NativeTrackMouseEvent lpEventTrack);
+	private static extern bool GetCursorPos(out NativePoint lpPoint);
 
 	[StructLayout(LayoutKind.Sequential)]
 	private struct NativeRect {
@@ -522,7 +555,8 @@ public partial class MainWindow : WindowBase {
 	private void ApplySavedWindowPlacement() {
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
 
-		if (session.SidebarWidth >= 168.0 && session.SidebarWidth <= 520.0) {
+		if (session.SidebarWidth >= 136.0 && session.SidebarWidth <= 520.0) {
+			rememberedSidebarWidth = session.SidebarWidth;
 			SidebarColumn.Width = new GridLength(session.SidebarWidth);
 		}
 		if (session.FilterBoxWidth >= 148.0 && session.FilterBoxWidth <= 640.0) {
@@ -580,13 +614,16 @@ public partial class MainWindow : WindowBase {
 				&& (ActualWidth <= 0 || ActualWidth >= 860.0)
 				? FilterBoxColumn.ActualWidth
 				: rememberedFilterBoxWidth;
+			double sidebarWidthToSave = !isSidebarAutoCollapsedForNarrowWidth && SidebarColumn.ActualWidth >= 136.0
+				? SidebarColumn.ActualWidth
+				: rememberedSidebarWidth;
 			viewModel.SaveFullWindowSession(
 				bounds.Left,
 				bounds.Top,
 				bounds.Width,
 				bounds.Height,
 				isMax,
-				SidebarColumn.ActualWidth,
+				sidebarWidthToSave,
 				previewWidthToSave,
 				previewHeightToSave,
 				filterBoxWidthToSave
@@ -604,6 +641,44 @@ public partial class MainWindow : WindowBase {
 	private void ToolbarLayoutGrid_SizeChanged(object sender, SizeChangedEventArgs e) {
 		if (e.WidthChanged) {
 			ApplyFilterBoxResponsiveWidth();
+		}
+	}
+
+	private void SidebarGridSplitter_DragCompleted(object sender, DragCompletedEventArgs e) {
+		if (!isSidebarAutoCollapsedForNarrowWidth && SidebarColumn.ActualWidth >= 136.0) {
+			rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
+			ExplorerSessionService.Instance.Model.SidebarWidth = Math.Round(rememberedSidebarWidth);
+		}
+	}
+
+	private void ApplyNarrowSidebarResponsiveness() {
+		if (SidebarColumn is null || SidebarBorder is null || SidebarGridSplitter is null || SidebarSplitterColumn is null) {
+			return;
+		}
+		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
+		if (winW < 640.0) {
+			if (!isSidebarAutoCollapsedForNarrowWidth) {
+				if (SidebarColumn.ActualWidth >= 136.0) {
+					rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
+				}
+				isSidebarAutoCollapsedForNarrowWidth = true;
+				SidebarBorder.Visibility = Visibility.Collapsed;
+				SidebarGridSplitter.Visibility = Visibility.Collapsed;
+				SidebarColumn.MinWidth = 0.0;
+				SidebarColumn.Width = new GridLength(0.0);
+				SidebarSplitterColumn.Width = new GridLength(0.0);
+			}
+		} else if (isSidebarAutoCollapsedForNarrowWidth) {
+			isSidebarAutoCollapsedForNarrowWidth = false;
+			SidebarBorder.Visibility = Visibility.Visible;
+			SidebarGridSplitter.Visibility = Visibility.Visible;
+			SidebarColumn.MinWidth = 136.0;
+			SidebarSplitterColumn.Width = new GridLength(1.0);
+			double maxAllowed = Math.Max(136.0, Math.Min(520.0, winW - 440.0));
+			SidebarColumn.Width = new GridLength(Math.Clamp(rememberedSidebarWidth, 136.0, maxAllowed));
+		} else if (winW < 820.0 && SidebarColumn.ActualWidth > (winW - 440.0)) {
+			double maxAllowed = Math.Max(136.0, winW - 440.0);
+			SidebarColumn.Width = new GridLength(maxAllowed);
 		}
 	}
 
@@ -633,9 +708,11 @@ public partial class MainWindow : WindowBase {
 		}
 
 		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
-		double sideW = SidebarColumn.ActualWidth > 0.0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value;
+		double sideW = isSidebarAutoCollapsedForNarrowWidth
+			? 0.0
+			: (SidebarColumn.ActualWidth > 0.0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value);
 		// 直接基于窗口实际宽度与侧边栏宽度计算工具栏真实可用宽度，避免固定列宽反向撑大 ToolbarLayoutGrid.ActualWidth
-		double gridW = Math.Max(280.0, winW - sideW - 22.0);
+		double gridW = Math.Max(260.0, winW - sideW - 18.0);
 
 		double navW = (ToolbarNavStack is not null && ToolbarNavStack.ActualWidth > 0.0)
 			? ToolbarNavStack.ActualWidth + 8.0
@@ -660,6 +737,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void UpdateResponsiveChromeAndPanes() {
+		ApplyNarrowSidebarResponsiveness();
 		ApplyFilterBoxResponsiveWidth();
 		if (viewModel.IsPreviewPaneOpen && ActualWidth > 0) {
 			ApplyPreviewPaneLayout(isOpen: true);
@@ -726,13 +804,15 @@ public partial class MainWindow : WindowBase {
 			Grid.SetColumn(RightPreviewPane, 2);
 
 			double windowW = ActualWidth > 0 ? ActualWidth : (Width > 0 ? Width : 1080.0);
-			double sidebarW = SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value;
-			if (windowW < 860.0 && sidebarW > 180.0 && (windowW - sidebarW) < 520.0) {
-				sidebarW = Math.Max(168.0, windowW - 520.0);
+			double sidebarW = isSidebarAutoCollapsedForNarrowWidth
+				? 0.0
+				: (SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value);
+			if (!isSidebarAutoCollapsedForNarrowWidth && windowW < 860.0 && sidebarW > 180.0 && (windowW - sidebarW) < 520.0) {
+				sidebarW = Math.Max(136.0, windowW - 520.0);
 				SidebarColumn.Width = new GridLength(sidebarW);
 			}
-			double rightAreaW = Math.Max(300.0, windowW - sidebarW - 20.0);
-			double maxPreview = Math.Max(180.0, Math.Min(720.0, rightAreaW - 250.0));
+			double rightAreaW = Math.Max(280.0, windowW - sidebarW - 18.0);
+			double maxPreview = Math.Max(140.0, Math.Min(720.0, rightAreaW - 240.0));
 			double minPreview = Math.Min(220.0, maxPreview);
 			double targetWidth = Math.Clamp(rememberedPreviewPaneWidth, minPreview, maxPreview);
 			PreviewSplitterColumn.Width = new GridLength(1.0);
