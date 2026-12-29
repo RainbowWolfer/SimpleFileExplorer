@@ -15,6 +15,22 @@ using System.Windows.Media.Imaging;
 
 namespace SimpleFileExplorer.ViewModels;
 
+internal sealed class PreviewKeyValueLayoutRowViewModel {
+	public PreviewKeyValueItem Left { get; }
+	public PreviewKeyValueItem? Right { get; }
+	public bool IsTwoColumn { get; }
+
+	public Visibility SingleColumnVisibility => IsTwoColumn ? Visibility.Collapsed : Visibility.Visible;
+	public Visibility TwoColumnVisibility => IsTwoColumn ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility RightColumnVisibility => Right is not null ? Visibility.Visible : Visibility.Collapsed;
+
+	public PreviewKeyValueLayoutRowViewModel(PreviewKeyValueItem left, PreviewKeyValueItem? right, bool isTwoColumn) {
+		Left = left;
+		Right = right;
+		IsTwoColumn = isTwoColumn;
+	}
+}
+
 internal sealed class MarkdownBlockItemViewModel {
 	public MarkdownPreviewBlock Block { get; }
 
@@ -89,6 +105,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(IsBottomDocked));
 				RaisePropertyChanged(nameof(DockToggleIcon));
 				RaisePropertyChanged(nameof(DockToggleTooltip));
+				RaisePropertyChanged(nameof(InlineSubtitleVisibility));
+				RaisePropertyChanged(nameof(StackedSubtitleVisibility));
+				RebuildKeyValueLayoutRows();
 			}
 		}
 	}
@@ -158,12 +177,20 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		private set {
 			if (SetProperty(() => SubtitleMeta, value)) {
 				RaisePropertyChanged(nameof(SubtitleVisibility));
+				RaisePropertyChanged(nameof(InlineSubtitleVisibility));
+				RaisePropertyChanged(nameof(StackedSubtitleVisibility));
 			}
 		}
 	}
 
 	public Visibility SubtitleVisibility =>
 		string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Collapsed : Visibility.Visible;
+
+	public Visibility InlineSubtitleVisibility =>
+		IsBottomDocked && !string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility StackedSubtitleVisibility =>
+		!IsBottomDocked && !string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Visible : Visibility.Collapsed;
 
 	public string LineNumbersGutter {
 		get => GetProperty(() => LineNumbersGutter) ?? string.Empty;
@@ -340,7 +367,58 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public IReadOnlyList<PreviewKeyValueItem> KeyValueProperties {
 		get => GetProperty(() => KeyValueProperties) ?? [];
-		private set => SetProperty(() => KeyValueProperties, value);
+		private set {
+			if (SetProperty(() => KeyValueProperties, value)) {
+				RebuildKeyValueLayoutRows();
+			}
+		}
+	}
+
+	public IReadOnlyList<PreviewKeyValueLayoutRowViewModel> KeyValueLayoutRows {
+		get => GetProperty(() => KeyValueLayoutRows) ?? [];
+		private set => SetProperty(() => KeyValueLayoutRows, value);
+	}
+
+	private void RebuildKeyValueLayoutRows() {
+		IReadOnlyList<PreviewKeyValueItem> source = KeyValueProperties;
+		if (source.Count == 0) {
+			KeyValueLayoutRows = [];
+			return;
+		}
+
+		List<PreviewKeyValueLayoutRowViewModel> rows = new(source.Count);
+		if (!IsBottomDocked) {
+			foreach (PreviewKeyValueItem item in source) {
+				rows.Add(new PreviewKeyValueLayoutRowViewModel(item, null, isTwoColumn: false));
+			}
+			KeyValueLayoutRows = rows;
+			return;
+		}
+
+		PreviewKeyValueItem? pendingLeft = null;
+		foreach (PreviewKeyValueItem item in source) {
+			bool shouldSpanFullWidth = string.Equals(item.Key, "完整路径", StringComparison.Ordinal)
+				|| string.Equals(item.Key, "程序集全名", StringComparison.Ordinal)
+				|| (item.Value?.Length ?? 0) >= 44;
+
+			if (shouldSpanFullWidth) {
+				if (pendingLeft is not null) {
+					rows.Add(new PreviewKeyValueLayoutRowViewModel(pendingLeft, null, isTwoColumn: true));
+					pendingLeft = null;
+				}
+				rows.Add(new PreviewKeyValueLayoutRowViewModel(item, null, isTwoColumn: false));
+			} else if (pendingLeft is null) {
+				pendingLeft = item;
+			} else {
+				rows.Add(new PreviewKeyValueLayoutRowViewModel(pendingLeft, item, isTwoColumn: true));
+				pendingLeft = null;
+			}
+		}
+
+		if (pendingLeft is not null) {
+			rows.Add(new PreviewKeyValueLayoutRowViewModel(pendingLeft, null, isTwoColumn: true));
+		}
+		KeyValueLayoutRows = rows;
 	}
 
 	public IReadOnlyList<string> ReferencedAssemblies {

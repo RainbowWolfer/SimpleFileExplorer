@@ -214,7 +214,7 @@
 					</Button>
 				</StackPanel>
 
-				<!-- 左侧文件名与编码/像素/架构元数据 -->
+				<!-- 左侧文件名与编码/像素/架构元数据（底部停靠单行合并，右侧停靠双行不挤压） -->
 				<StackPanel VerticalAlignment="Center">
 					<DockPanel>
 						<icons:IconView
@@ -224,14 +224,31 @@
 							FontSize="14"
 							Foreground="{Binding HeaderIconBrush}"
 							Icon="{Binding HeaderIcon}"/>
-						<TextBlock
-							VerticalAlignment="Center"
-							FontSize="12"
-							FontWeight="SemiBold"
-							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="{Binding HeaderTitle}"
-							TextTrimming="CharacterEllipsis"
-							ToolTip="{Binding HeaderTitle}"/>
+						<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="{Binding HeaderTitle}"
+								TextTrimming="CharacterEllipsis"
+								ToolTip="{Binding HeaderTitle}"/>
+							<TextBlock
+								Margin="6,0,6,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="·"
+								Visibility="{Binding InlineSubtitleVisibility}"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="{Binding SubtitleMeta}"
+								TextTrimming="CharacterEllipsis"
+								ToolTip="{Binding SubtitleMeta}"
+								Visibility="{Binding InlineSubtitleVisibility}"/>
+						</StackPanel>
 					</DockPanel>
 
 					<TextBlock
@@ -241,7 +258,7 @@
 						Text="{Binding SubtitleMeta}"
 						TextTrimming="CharacterEllipsis"
 						ToolTip="{Binding SubtitleMeta}"
-						Visibility="{Binding SubtitleVisibility}"/>
+						Visibility="{Binding StackedSubtitleVisibility}"/>
 				</StackPanel>
 			</DockPanel>
 		</Border>
@@ -923,62 +940,111 @@
 				Stylus.IsFlicksEnabled="False"
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding KeyValueInspectorVisibility}">
-				<StackPanel Margin="12,10,12,16">
-					<ItemsControl ItemsSource="{Binding KeyValueProperties}">
-						<ItemsControl.Style>
-							<Style TargetType="ItemsControl">
-								<Setter Property="ItemsPanel">
-									<Setter.Value>
-										<ItemsPanelTemplate>
-											<StackPanel/>
-										</ItemsPanelTemplate>
-									</Setter.Value>
-								</Setter>
-								<Style.Triggers>
-									<DataTrigger Binding="{Binding IsBottomDocked}" Value="True">
-										<Setter Property="ItemsPanel">
-											<Setter.Value>
-												<ItemsPanelTemplate>
-													<UniformGrid Columns="2"/>
-												</ItemsPanelTemplate>
-											</Setter.Value>
-										</Setter>
-									</DataTrigger>
-								</Style.Triggers>
-							</Style>
-						</ItemsControl.Style>
+				<StackPanel Margin="12,6,12,12">
+					<ItemsControl ItemsSource="{Binding KeyValueLayoutRows}">
 						<ItemsControl.ItemTemplate>
 							<DataTemplate>
-								<Border
-									Padding="0,5,12,5"
-									BorderBrush="{DynamicResource Brush.Border.Subtle}"
-									BorderThickness="0,0,0,1">
-									<Grid>
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="96"/>
-											<ColumnDefinition Width="*"/>
-										</Grid.ColumnDefinitions>
-										<TextBlock
-											Grid.Column="0"
-											VerticalAlignment="Top"
-											FontSize="12"
-											Foreground="{DynamicResource Brush.Text.Muted}"
-											Text="{Binding Key}"/>
-										<TextBox
-											Grid.Column="1"
-											Padding="0"
-											Background="Transparent"
-											BorderThickness="0"
-											FocusVisualStyle="{x:Null}"
-											FontSize="12"
-											Foreground="{DynamicResource Brush.Text.Primary}"
-											IsReadOnly="True"
-											IsReadOnlyCaretVisible="False"
-											SelectionBrush="{DynamicResource Brush.Accent}"
-											Text="{Binding Value, Mode=OneWay}"
-											TextWrapping="Wrap"/>
-									</Grid>
-								</Border>
+								<Grid>
+									<!-- 全宽单列行（右侧停靠或超长字段如完整路径，不折行且紧贴内容高度） -->
+									<Border
+										Padding="0,5,0,5"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
+										BorderThickness="0,0,0,1"
+										Visibility="{Binding SingleColumnVisibility}">
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="92"/>
+												<ColumnDefinition Width="*"/>
+											</Grid.ColumnDefinitions>
+											<TextBlock
+												Grid.Column="0"
+												VerticalAlignment="Top"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding Left.Key}"/>
+											<TextBox
+												Grid.Column="1"
+												Padding="0"
+												Background="Transparent"
+												BorderThickness="0"
+												FocusVisualStyle="{x:Null}"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												IsReadOnly="True"
+												IsReadOnlyCaretVisible="False"
+												SelectionBrush="{DynamicResource Brush.Accent}"
+												Text="{Binding Left.Value, Mode=OneWay}"
+												TextWrapping="Wrap"/>
+										</Grid>
+									</Border>
+
+									<!-- 底部停靠双列自适应行（每行独立 Auto 高度，杜绝 UniformGrid 等高拉伸） -->
+									<Border
+										Padding="0,5,0,5"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
+										BorderThickness="0,0,0,1"
+										Visibility="{Binding TwoColumnVisibility}">
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="16"/>
+												<ColumnDefinition Width="*"/>
+											</Grid.ColumnDefinitions>
+
+											<Grid Grid.Column="0">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="92"/>
+													<ColumnDefinition Width="*"/>
+												</Grid.ColumnDefinitions>
+												<TextBlock
+													Grid.Column="0"
+													VerticalAlignment="Top"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													Text="{Binding Left.Key}"/>
+												<TextBox
+													Grid.Column="1"
+													Padding="0"
+													Background="Transparent"
+													BorderThickness="0"
+													FocusVisualStyle="{x:Null}"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													IsReadOnly="True"
+													IsReadOnlyCaretVisible="False"
+													SelectionBrush="{DynamicResource Brush.Accent}"
+													Text="{Binding Left.Value, Mode=OneWay}"
+													TextWrapping="Wrap"/>
+											</Grid>
+
+											<Grid Grid.Column="2" Visibility="{Binding RightColumnVisibility}">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="92"/>
+													<ColumnDefinition Width="*"/>
+												</Grid.ColumnDefinitions>
+												<TextBlock
+													Grid.Column="0"
+													VerticalAlignment="Top"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													Text="{Binding Right.Key}"/>
+												<TextBox
+													Grid.Column="1"
+													Padding="0"
+													Background="Transparent"
+													BorderThickness="0"
+													FocusVisualStyle="{x:Null}"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													IsReadOnly="True"
+													IsReadOnlyCaretVisible="False"
+													SelectionBrush="{DynamicResource Brush.Accent}"
+													Text="{Binding Right.Value, Mode=OneWay}"
+													TextWrapping="Wrap"/>
+											</Grid>
+										</Grid>
+									</Border>
+								</Grid>
 							</DataTemplate>
 						</ItemsControl.ItemTemplate>
 					</ItemsControl>
