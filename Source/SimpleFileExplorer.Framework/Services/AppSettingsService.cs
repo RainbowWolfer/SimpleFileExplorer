@@ -50,6 +50,17 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 			}
 		}
 
+		m.CustomHideRules ??= [];
+		if (!m.CustomHideRulesInitialized && m.CustomHideRules.Count == 0) {
+			m.CustomHideRules = CustomHideRuleModel.CreateDefaultRules();
+			m.CustomHideRulesInitialized = true;
+		} else if (m.CustomHideRules.Count > 0) {
+			m.CustomHideRulesInitialized = true;
+			foreach (CustomHideRuleModel hideRule in m.CustomHideRules) {
+				hideRule?.NormalizeInPlace();
+			}
+		}
+
 		if (string.IsNullOrWhiteSpace(m.TreeActivePathLineColorHex)) {
 			m.TreeActivePathLineColorHex = "#D946EF";
 		}
@@ -126,6 +137,8 @@ public class AppSettingsModel {
 	public bool RenameTabCyclesAdjacentItem { get; set; } = true;
 
 	public bool EnableStatusBarQuickActions { get; set; } = true;
+
+	public bool ShowTopmostButtonInTitleBar { get; set; } = true;
 
 	public DetailsGridLinesMode DetailsGridLines { get; set; } = DetailsGridLinesMode.Vertical;
 
@@ -221,9 +234,13 @@ public class AppSettingsModel {
 	/// <summary>注意保持空集合属性初始化器，由 EnsureInitializedDefaults / CreateWithDefaults 规范化填充默认列表。</summary>
 	public List<SystemTreeEntryConfigModel> ThisPcSystemFolders { get; set; } = [];
 
-	// ==================== M11 开发者清爽过滤、自定义快捷工具与标签组快照 ====================
+	// ==================== M11 自定义隐藏规则、自定义快捷工具与标签组快照 ====================
 
-	public bool DevCleanHideBuildNoise { get; set; } = false;
+	public bool EnableCustomHideRules { get; set; } = false;
+
+	public bool CustomHideRulesInitialized { get; set; } = false;
+
+	public List<CustomHideRuleModel> CustomHideRules { get; set; } = [];
 
 	public bool BranchViewIncludeArchives { get; set; } = false;
 
@@ -282,6 +299,8 @@ public class AppSettingsModel {
 		return new AppSettingsModel {
 			ColorFilterRulesInitialized = true,
 			ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules(),
+			CustomHideRulesInitialized = true,
+			CustomHideRules = CustomHideRuleModel.CreateDefaultRules(),
 			ThisPcSystemFolders = SystemTreeEntryConfigModel.CreateDefaultEntries(),
 			LogSettingsInitialized = true,
 			LogVerbosity = AppLogVerbosity.Debug,

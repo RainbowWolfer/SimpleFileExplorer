@@ -25,8 +25,77 @@
 	Style="{StaticResource WindowBaseStyle}"
 	mc:Ignorable="d">
 
+	<WindowChrome.WindowChrome>
+		<WindowChrome
+			CaptionHeight="30"
+			CornerRadius="8"
+			GlassFrameThickness="1"
+			ResizeBorderThickness="6"
+			UseAeroCaptionButtons="False"/>
+	</WindowChrome.WindowChrome>
+
 	<Window.Resources>
 		<wpf:BindingProxy x:Key="ViewModelProxy" Data="{Binding}"/>
+
+		<!-- 窗口标题栏系统控制按钮样式 -->
+		<Style x:Key="TitleBarCaptionButtonStyle" TargetType="Button">
+			<Setter Property="Width" Value="44"/>
+			<Setter Property="Height" Value="30"/>
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="Focusable" Value="False"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border
+							x:Name="PART_Border"
+							Background="{TemplateBinding Background}"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<Style x:Key="TitleBarCloseButtonStyle" BasedOn="{StaticResource TitleBarCaptionButtonStyle}" TargetType="Button">
+			<Setter Property="Width" Value="46"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border
+							x:Name="PART_Border"
+							Background="{TemplateBinding Background}"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="#E81123"/>
+								<Setter Property="Foreground" Value="#FFFFFF"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="#C50F1F"/>
+								<Setter Property="Foreground" Value="#FFFFFF"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
 
 		<!-- 标签页关闭按钮样式（20x20 紧凑防误触） -->
 		<Style x:Key="TabCloseButtonStyle" TargetType="Button">
@@ -85,8 +154,152 @@
 		<f:MessageBoxServiceEx/>
 	</dxmvvm:Interaction.Behaviors>
 
-	<DockPanel Background="{DynamicResource Brush.Surface}">
-		<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度，两列防窄窗撞车） -->
+	<Border x:Name="WindowChromeRootBorder" Background="{DynamicResource Brush.Surface}">
+		<DockPanel Background="{DynamicResource Brush.Surface}">
+			<!-- 融合式深浅色窗口标题栏（右侧系统最小化/最大化/关闭三按钮紧左侧提供可开关置顶按钮） -->
+			<Border
+				x:Name="CustomTitleBar"
+				Height="30"
+				Background="{DynamicResource Brush.Surface.TabStrip}"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				BorderThickness="0,0,0,1"
+				DockPanel.Dock="Top">
+				<DockPanel>
+					<!-- 左侧应用品牌图标（单击弹原生窗口系统菜单，双击关闭） -->
+					<Button
+						x:Name="TitleBarAppIconButton"
+						Width="32"
+						Height="30"
+						Margin="2,0,0,0"
+						Background="Transparent"
+						BorderThickness="0"
+						Click="TitleBarAppIconButton_Click"
+						DockPanel.Dock="Left"
+						Focusable="False"
+						FocusVisualStyle="{x:Null}"
+						MouseDoubleClick="TitleBarAppIconButton_MouseDoubleClick"
+						WindowChrome.IsHitTestVisibleInChrome="True">
+						<Button.Template>
+							<ControlTemplate TargetType="Button">
+								<Border Background="Transparent">
+									<Image
+										Width="16"
+										Height="16"
+										HorizontalAlignment="Center"
+										VerticalAlignment="Center"
+										RenderOptions.BitmapScalingMode="HighQuality"
+										Source="{StaticResource AppIcon_PNG}"/>
+								</Border>
+							</ControlTemplate>
+						</Button.Template>
+					</Button>
+
+					<!-- 右侧窗口置顶 + Windows 标准三按钮 -->
+					<StackPanel
+						DockPanel.Dock="Right"
+						Orientation="Horizontal">
+						<Button
+							x:Name="TitleBarTopmostButton"
+							Width="38"
+							Height="30"
+							Command="{Binding ToggleWindowTopmostCommand}"
+							Focusable="False"
+							ToolTip="{Binding TitleBarTopmostTooltip}"
+							Visibility="{Binding TitleBarTopmostButtonVisibility}"
+							WindowChrome.IsHitTestVisibleInChrome="True">
+							<Button.Style>
+								<Style BasedOn="{StaticResource TitleBarCaptionButtonStyle}" TargetType="Button">
+									<Setter Property="Width" Value="38"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="Button">
+												<Grid Background="Transparent">
+													<Border
+														x:Name="PART_Border"
+														Background="{TemplateBinding Background}"
+														SnapsToDevicePixels="True">
+														<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+													</Border>
+													<Border
+														x:Name="ActiveBottomBar"
+														Height="2"
+														VerticalAlignment="Bottom"
+														Background="{DynamicResource Brush.Accent}"
+														Visibility="Collapsed"/>
+												</Grid>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+													</Trigger>
+													<Trigger Property="IsPressed" Value="True">
+														<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+													</Trigger>
+													<DataTrigger Binding="{Binding IsWindowTopmost}" Value="True">
+														<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+														<Setter TargetName="ActiveBottomBar" Property="Visibility" Value="Visible"/>
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+													</DataTrigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
+								</Style>
+							</Button.Style>
+							<icons:IconView FontSize="14" Icon="{Binding TitleBarTopmostIcon}"/>
+						</Button>
+
+						<Button
+							x:Name="TitleBarMinimizeButton"
+							Click="TitleBarMinimizeButton_Click"
+							Style="{StaticResource TitleBarCaptionButtonStyle}"
+							ToolTip="最小化">
+							<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
+						</Button>
+
+						<Button
+							x:Name="TitleBarMaxRestoreButton"
+							Click="TitleBarMaxRestoreButton_Click"
+							Style="{StaticResource TitleBarCaptionButtonStyle}"
+							ToolTip="最大化">
+							<icons:IconView
+								x:Name="TitleBarMaxRestoreIcon"
+								FontSize="12"
+								Icon="Maximize_Regular"/>
+						</Button>
+
+						<Button
+							x:Name="TitleBarCloseButton"
+							Click="TitleBarCloseButton_Click"
+							Style="{StaticResource TitleBarCloseButtonStyle}"
+							ToolTip="关闭">
+							<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+						</Button>
+					</StackPanel>
+
+					<!-- 标题文本（不拦截鼠标命中，原生透传 WindowChrome 拖拽、分屏贴靠与双击最大化） -->
+					<TextBlock
+						Margin="2,0,12,0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						IsHitTestVisible="False"
+						Text="{Binding TitleName}"
+						TextTrimming="CharacterEllipsis">
+						<TextBlock.Style>
+							<Style TargetType="TextBlock">
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+								<Style.Triggers>
+									<DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+									</DataTrigger>
+								</Style.Triggers>
+							</Style>
+						</TextBlock.Style>
+					</TextBlock>
+				</DockPanel>
+			</Border>
+
+			<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度，两列防窄窗撞车） -->
 		<Border
 			Height="{Binding UiStatusBarHeight}"
 			Padding="{Binding UiStatusBarPadding}"
@@ -1217,7 +1430,7 @@
 							<Button
 								x:Name="OpenInSystemExplorerToolbarButton"
 								Command="{Binding OpenCurrentDirectoryInSystemExplorerCommand}"
-								ToolTip="在系统资源管理器中打开此目录">
+								ToolTip="在系统资源管理器中打开并同步选中项">
 								<icons:IconView FontSize="16" Icon="OpenFolder_Regular"/>
 							</Button>
 						</StackPanel>
@@ -2088,6 +2301,7 @@
 				</Grid>
 			</DockPanel>
 		</Grid>
-	</DockPanel>
+		</DockPanel>
+	</Border>
 
 </f:WindowBase>

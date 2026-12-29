@@ -228,49 +228,126 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：2 个分组头 + 12 个子页 = 14 个节点
-		Assert.Equal(14, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：4 个均衡分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem) + 13 个子页 = 17 个节点
+		Assert.Equal(17, vm.VisibleNavigationNodes.Count);
 
-		// 切换到“大小与排序”（General 组第 4 个子项，可见索引 4）
+		// 切换到“大小与排序”（Browsing 组第 3 个子项，可见索引 3；该组末尾第 4 个子项为“缩略图”，可见索引 4）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
-		SettingsNavNode generalGroup = vm.VisibleNavigationNodes[0];
+		SettingsNavNode browsingGroup = vm.VisibleNavigationNodes[0];
 		SettingsNavNode leaf0 = vm.VisibleNavigationNodes[1];
-		SettingsNavNode leaf1 = vm.VisibleNavigationNodes[4];
-		SettingsNavNode leaf2 = vm.VisibleNavigationNodes[5];
-		SettingsNavNode leafLast = vm.VisibleNavigationNodes[9];
+		SettingsNavNode leafSelected = vm.VisibleNavigationNodes[3];
+		SettingsNavNode leafLastInBrowsing = vm.VisibleNavigationNodes[4];
+		SettingsNavNode appearanceGroup = vm.VisibleNavigationNodes[5];
+		SettingsNavNode filesGroup = vm.VisibleNavigationNodes[9];
+		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[13];
 
-		Assert.True(generalGroup.IsGroupHeader);
-		Assert.True(generalGroup.IsExpanded);
-		Assert.True(generalGroup.ContainsSelectedChild);
+		Assert.True(browsingGroup.IsGroupHeader);
+		Assert.Equal("Browsing", browsingGroup.GroupKey);
+		Assert.True(browsingGroup.IsExpanded);
+		Assert.True(browsingGroup.ContainsSelectedChild);
+		Assert.True(appearanceGroup.IsGroupHeader);
+		Assert.Equal("Appearance", appearanceGroup.GroupKey);
+		Assert.True(filesGroup.IsGroupHeader);
+		Assert.Equal("FilesAndSearch", filesGroup.GroupKey);
+		Assert.True(controlGroup.IsGroupHeader);
+		Assert.Equal("ControlAndSystem", controlGroup.GroupKey);
 
 		// L 型激活树状线：第 0 项上下全亮、横支不亮；选中项上竖与横支亮、下竖不亮；末尾项 IsLastInGroup 为 true
 		Assert.True(leaf0.IsTreeTopLineActive);
 		Assert.True(leaf0.IsTreeBottomLineActive);
 		Assert.False(leaf0.IsTreeBranchTickActive);
 
-		Assert.True(leaf1.IsSelected);
-		Assert.True(leaf1.IsTreeTopLineActive);
-		Assert.False(leaf1.IsTreeBottomLineActive);
-		Assert.True(leaf1.IsTreeBranchTickActive);
+		Assert.True(leafSelected.IsSelected);
+		Assert.True(leafSelected.IsTreeTopLineActive);
+		Assert.False(leafSelected.IsTreeBottomLineActive);
+		Assert.True(leafSelected.IsTreeBranchTickActive);
+		Assert.False(leafSelected.IsLastInGroup);
 
-		Assert.False(leaf2.IsTreeTopLineActive);
-		Assert.False(leaf2.IsLastInGroup);
-		Assert.True(leafLast.IsLastInGroup);
+		Assert.False(leafLastInBrowsing.IsTreeTopLineActive);
+		Assert.True(leafLastInBrowsing.IsLastInGroup);
 
-		// 折叠 General 组后仅剩 General 头 + Appearance 组（1 头 + 3 子项）= 5 节点，且 General 头仍保留 ContainsSelectedChild 提示
-		vm.ToggleGroupExpandCommand.Execute("General");
-		Assert.Equal(5, vm.VisibleNavigationNodes.Count);
+		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 17 - 4 = 13 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
+		vm.ToggleGroupExpandCommand.Execute("Browsing");
+		Assert.Equal(13, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 		Assert.True(vm.VisibleNavigationNodes[0].ContainsSelectedChild);
 
-		// 输入搜索词时自动临时展开命中分组，清空搜索词后恢复折叠态
+		// 输入搜索词时自动临时展开命中分组（测试跨 4 个分组的新老关键词检索），清空搜索词后恢复折叠态
 		vm.SearchFilterText = "Shift+F5";
 		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
 		Assert.True(vm.VisibleNavigationNodes[0].IsExpanded);
 
+		vm.SearchFilterText = "隐藏规则";
+		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(SettingsCategoryKeys.CustomHideRules, vm.VisibleNavigationNodes[1].Key);
+
+		vm.SearchFilterText = "置顶按钮";
+		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(SettingsCategoryKeys.ThemeAndFont, vm.VisibleNavigationNodes[1].Key);
+
 		vm.SearchFilterText = string.Empty;
-		Assert.Equal(5, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(13, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
+	}
+
+	[Fact]
+	public void SettingsDialogViewModel_CustomHideRulesAndTitleBarPinRoundTrip() {
+		SettingsDialogResult? applied = null;
+		SettingsDialogParameter param = new(
+			Theme: AppTheme.Dark,
+			ListFontSize: 14,
+			ShowHiddenItems: false,
+			ShowProtectedSystemFiles: false,
+			ConfirmDragDrop: true,
+			DefaultTerminal: TerminalKind.WindowsTerminal,
+			InitialCategoryKey: SettingsCategoryKeys.CustomHideRules,
+			ApplyCallback: r => applied = r,
+			ShowTopmostButtonInTitleBar: true,
+			EnableCustomHideRules: true,
+			CustomHideRules: CustomHideRuleModel.CreateDefaultRules()
+		);
+
+		SettingsDialogViewModel vm = new();
+		vm.InitializeDialogCommands();
+		((DevExpress.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
+		((DevExpress.Mvvm.ISupportParameter)vm).Parameter = param;
+
+		Assert.Equal(System.Windows.Visibility.Visible, vm.PageCustomHideRulesVisibility);
+		Assert.True(vm.EnableCustomHideRules);
+		Assert.True(vm.ShowTopmostButtonInTitleBar);
+		Assert.Equal(4, vm.CustomHideRules.Count);
+
+		// 新增一条正则隐藏规则并测试非法正则实时校验与修正
+		vm.AddCustomHideRuleCommand.Execute(null);
+		Assert.Equal(5, vm.CustomHideRules.Count);
+		CustomHideRuleItemViewModel added = vm.CustomHideRules[^1];
+		added.Name = "自定义缓存目录";
+		added.TargetKind = SearchTargetKind.DirectoriesOnly;
+		added.UseRegex = true;
+		added.Expression = "([unclosed";
+		Assert.True(added.HasRegexError);
+		Assert.NotEmpty(added.RegexErrorMessage);
+
+		added.Expression = "^_cache_";
+		Assert.False(added.HasRegexError);
+		vm.ShowTopmostButtonInTitleBar = false;
+
+		DialogCommandResult applyResult = new();
+		vm.ApplyCommand.Execute(applyResult);
+		Assert.NotNull(applied);
+		Assert.False(applied!.ShowTopmostButtonInTitleBar);
+
+		DialogCommandResult cmdResult = new();
+		vm.ConfirmCommand.Execute(cmdResult);
+		Assert.True(cmdResult.CloseWindow);
+		Assert.NotNull(param.Result);
+		Assert.False(param.Result!.ShowTopmostButtonInTitleBar);
+		Assert.True(param.Result.EnableCustomHideRules);
+		Assert.NotNull(param.Result.CustomHideRules);
+		Assert.Equal(5, param.Result.CustomHideRules!.Count);
+		Assert.Equal("^_cache_", param.Result.CustomHideRules[^1].Expression);
+		Assert.Equal(SearchTargetKind.DirectoriesOnly, param.Result.CustomHideRules[^1].TargetKind);
+		Assert.True(param.Result.CustomHideRules[^1].UseRegex);
 	}
 
 	[Fact]

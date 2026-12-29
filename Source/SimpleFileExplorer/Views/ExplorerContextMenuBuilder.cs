@@ -444,7 +444,13 @@ internal static class ExplorerContextMenuBuilder {
 				"在系统资源管理器中定位",
 				null,
 				IconNameEnum.FolderOpen_Regular,
-				() => vm.RevealPathInSystemExplorer(primary.FullPath, selectTarget: primary.Kind != FileEntryKind.Drive)
+				() => {
+					if (allSelectedPaths.Count > 1) {
+						vm.RevealPathsInSystemExplorer(allSelectedPaths);
+					} else {
+						vm.RevealPathInSystemExplorer(primary.FullPath, selectTarget: primary.Kind != FileEntryKind.Drive);
+					}
+				}
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"属性(_R)",

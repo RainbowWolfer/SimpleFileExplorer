@@ -196,6 +196,96 @@ internal static class SettingsCategoryKeys {
 	public const string ThemeAndFont = "ThemeAndFont";
 	public const string UiSpacing = "UiSpacing";
 	public const string ColorFilters = "ColorFilters";
+	public const string CustomHideRules = "CustomHideRules";
+}
+
+internal sealed class CustomHideRuleItemViewModel : BindableBase {
+	private readonly Action<CustomHideRuleItemViewModel> onDeleteRequested;
+
+	public bool IsEnabled {
+		get => GetProperty(() => IsEnabled);
+		set => SetProperty(() => IsEnabled, value);
+	}
+
+	public string Name {
+		get => GetProperty(() => Name) ?? string.Empty;
+		set => SetProperty(() => Name, value);
+	}
+
+	public string Expression {
+		get => GetProperty(() => Expression) ?? string.Empty;
+		set {
+			if (SetProperty(() => Expression, value)) {
+				RefreshRegexValidation();
+			}
+		}
+	}
+
+	public SearchTargetKind TargetKind {
+		get => GetProperty(() => TargetKind);
+		set => SetProperty(() => TargetKind, value);
+	}
+
+	public bool UseRegex {
+		get => GetProperty(() => UseRegex);
+		set {
+			if (SetProperty(() => UseRegex, value)) {
+				RefreshRegexValidation();
+			}
+		}
+	}
+
+	public bool CaseSensitive {
+		get => GetProperty(() => CaseSensitive);
+		set => SetProperty(() => CaseSensitive, value);
+	}
+
+	public bool HasRegexError {
+		get => GetProperty(() => HasRegexError);
+		private set => SetProperty(() => HasRegexError, value);
+	}
+
+	public string RegexErrorMessage {
+		get => GetProperty(() => RegexErrorMessage) ?? string.Empty;
+		private set => SetProperty(() => RegexErrorMessage, value);
+	}
+
+	public IDelegateCommand DeleteSelfCommand => field ??= new DelegateCommand(() => onDeleteRequested(this));
+
+	public CustomHideRuleItemViewModel(CustomHideRuleModel model, Action<CustomHideRuleItemViewModel> onDeleteRequested) {
+		this.onDeleteRequested = onDeleteRequested;
+		IsEnabled = model.IsEnabled;
+		Name = model.Name;
+		Expression = model.Expression;
+		TargetKind = model.TargetKind;
+		UseRegex = model.UseRegex;
+		CaseSensitive = model.CaseSensitive;
+		RefreshRegexValidation();
+	}
+
+	private void RefreshRegexValidation() {
+		if (!UseRegex || string.IsNullOrWhiteSpace(Expression)) {
+			HasRegexError = false;
+			RegexErrorMessage = string.Empty;
+			return;
+		}
+		FileQueryMatcher test = new(Expression, useRegex: true, caseSensitive: CaseSensitive);
+		HasRegexError = test.IsInvalidRegex;
+		RegexErrorMessage = test.RegexError ?? string.Empty;
+	}
+
+	public CustomHideRuleModel ToModel() {
+		CustomHideRuleModel m = new() {
+			IsEnabled = IsEnabled,
+			Name = Name,
+			Expression = Expression,
+			TargetKind = TargetKind,
+			UseRegex = UseRegex,
+			CaseSensitive = CaseSensitive,
+		};
+		m.NormalizeInPlace();
+		return m;
+	}
 }
 
 internal sealed class LogCategoryToggleItemViewModel(AppLogCategory category, string label) : BindableBase {
@@ -849,7 +939,10 @@ internal sealed record SettingsDialogResult(
 	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
 	bool ShowAlternatingRowColors = true,
 	bool IndependentTreePerTab = true,
-	bool IncludeSystemShellNewItems = true
+	bool IncludeSystemShellNewItems = true,
+	bool ShowTopmostButtonInTitleBar = true,
+	bool EnableCustomHideRules = false,
+	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null
 );
 
 internal sealed record SettingsDialogParameter(
@@ -911,7 +1004,10 @@ internal sealed record SettingsDialogParameter(
 	DetailsGridLinesMode DetailsGridLines = DetailsGridLinesMode.Vertical,
 	bool ShowAlternatingRowColors = true,
 	bool IndependentTreePerTab = true,
-	bool IncludeSystemShellNewItems = true
+	bool IncludeSystemShellNewItems = true,
+	bool ShowTopmostButtonInTitleBar = true,
+	bool EnableCustomHideRules = false,
+	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -1007,6 +1103,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Uniform, "等比完整适应"),
 		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Fill, "非等比拉伸铺满"),
 		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.ScaleDown, "仅缩小不放大"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<SearchTargetKind>> BuiltInHideTargetKindOptions = [
+		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.All, "全部"),
+		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.FilesOnly, "仅文件"),
+		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.DirectoriesOnly, "仅文件夹"),
 	];
 
 	private readonly UiSpacingSettingsModel editingUiSpacing = UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
@@ -1433,6 +1535,56 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public ObservableCollection<SystemTreeEntryItemViewModel> SystemTreeEntries { get; } = [];
 
+	public ObservableCollection<CustomHideRuleItemViewModel> CustomHideRules { get; } = [];
+
+	public IReadOnlyList<SettingChoiceItem<SearchTargetKind>> HideTargetKindOptions => BuiltInHideTargetKindOptions;
+
+	public bool ShowTopmostButtonInTitleBar {
+		get => GetProperty(() => ShowTopmostButtonInTitleBar);
+		set => SetProperty(() => ShowTopmostButtonInTitleBar, value);
+	}
+
+	public bool EnableCustomHideRules {
+		get => GetProperty(() => EnableCustomHideRules);
+		set => SetProperty(() => EnableCustomHideRules, value);
+	}
+
+	public Visibility EmptyCustomHideRulesVisibility =>
+		CustomHideRules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public IDelegateCommand AddCustomHideRuleCommand => field ??= new DelegateCommand(() => {
+		CustomHideRuleModel fresh = new() {
+			IsEnabled = true,
+			Name = "新建隐藏规则",
+			Expression = "*.tmp",
+			TargetKind = SearchTargetKind.FilesOnly,
+		};
+		CustomHideRules.Add(new CustomHideRuleItemViewModel(fresh, RemoveCustomHideRuleItem));
+	});
+
+	public IDelegateCommand RestoreDefaultCustomHideRulesCommand => field ??= new DelegateCommand(() => {
+		if (!ConfirmHighCostActionIfInteractive("确定要将自定义隐藏规则恢复为默认内置规则列表吗？当前的自定义修改将被覆盖。")) {
+			return;
+		}
+		LoadCustomHideRuleModels(CustomHideRuleModel.CreateDefaultRules());
+	});
+
+	private void RemoveCustomHideRuleItem(CustomHideRuleItemViewModel item) {
+		_ = CustomHideRules.Remove(item);
+	}
+
+	private void LoadCustomHideRuleModels(IReadOnlyList<CustomHideRuleModel>? source) {
+		CustomHideRules.Clear();
+		if (source is null) {
+			return;
+		}
+		foreach (CustomHideRuleModel m in source) {
+			if (m is not null) {
+				CustomHideRules.Add(new CustomHideRuleItemViewModel(m, RemoveCustomHideRuleItem));
+			}
+		}
+	}
+
 	public IReadOnlyList<SpacingFieldGroupViewModel> SpacingFieldGroups { get; private set; } = [];
 
 	public IReadOnlyList<BreadcrumbSeparatorOptionViewModel> BreadcrumbSeparatorOptions { get; private set; } = [];
@@ -1545,6 +1697,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageUiSpacingVisibility => SelectedCategoryKey == SettingsCategoryKeys.UiSpacing ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageCustomHideRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.CustomHideRules ? Visibility.Visible : Visibility.Collapsed;
 
 	// ==================== M22 缩略图缓存、缩放模式与预生成绑定字段 ====================
 
@@ -2801,87 +2954,50 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		cancelDialogCommand = new DialogCommand(MessageBoxResult.Cancel, "取消", CancelCommand);
 
 		allNavLeaves = [
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+			// 1. 浏览与视图 (4 项)
+			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.TreeAndList,
-				GroupKey = "General",
+				GroupKey = "Browsing",
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
 				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection",
 			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
-				GroupKey = "General",
+				GroupKey = "Browsing",
 				Title = "文件夹视图",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.AppsListDetail_Regular,
 				SearchKeywords = "文件夹视图 默认视图 列宽 列顺序 缩略图 分组 此电脑 路径规则 通配符 XYplorer folder view default group",
 			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
-				Key = SettingsCategoryKeys.Thumbnails,
-				GroupKey = "General",
-				Title = "缩略图",
-				IsGroupHeader = false,
-				Icon = IconNameEnum.Image_Regular,
-				SearchKeywords = "缩略图 磁盘缓存 一次性生成 预生成 裁剪 StretchToFill UniformToFill Uniform Fill 分辨率 thumbnail cache stretch",
-			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
+			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.SizeAndSort,
-				GroupKey = "General",
+				GroupKey = "Browsing",
 				Title = "大小与排序",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DataBarVertical_Regular,
 				SearchKeywords = "文件夹大小 Shift+F5 数量级小方块 占比条 单位 KB MB GB 缓存 文件数 size unit cache",
 			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
-				Key = SettingsCategoryKeys.NtfsIndex,
-				GroupKey = "General",
-				Title = "NTFS 秒级索引",
+			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.Thumbnails,
+				GroupKey = "Browsing",
+				Title = "缩略图",
 				IsGroupHeader = false,
-				Icon = IconNameEnum.DatabaseLightning_Regular,
-				SearchKeywords = "NTFS MFT USN Journal 秒级索引 全盘搜索 0ms 文件夹大小 提权 UIPI Everything WizTree index",
+				Icon = IconNameEnum.Image_Regular,
+				SearchKeywords = "缩略图 磁盘缓存 一次性生成 预生成 裁剪 StretchToFill UniformToFill Uniform Fill 分辨率 thumbnail cache stretch",
 			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
-				Key = SettingsCategoryKeys.FileOperations,
-				GroupKey = "General",
-				Title = "文件操作与安全",
-				IsGroupHeader = false,
-				Icon = IconNameEnum.ShieldCheckmark_Regular,
-				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation 重命名 Tab 连续 对比 Diff DiffPlex WinMerge Beyond Compare VS Code 新建 模板 目录模板 ShellNew 注册表 Word Excel drag drop confirm rename compare new template",
-			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
-				Key = SettingsCategoryKeys.Terminal,
-				GroupKey = "General",
-				Title = "终端与系统集成",
-				IsGroupHeader = false,
-				Icon = IconNameEnum.WindowConsole_Regular,
-				SearchKeywords = "终端 命令行 Windows Terminal PowerShell CMD wt 系统右键菜单 注册 HKCU",
-			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
-				Key = SettingsCategoryKeys.KeyboardShortcuts,
-				GroupKey = "General",
-				Title = "快捷键配置",
-				IsGroupHeader = false,
-				Icon = IconNameEnum.Keyboard_Regular,
-				SearchKeywords = "快捷键 热键 键位 键盘 双键位 第一 第二 冲突 录制 重置 恢复关闭标签 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
-			}),
-			("General", "常规", IconNameEnum.Options_Regular, new SettingsNavNode {
-				Key = SettingsCategoryKeys.LoggingAndDiagnostics,
-				GroupKey = "General",
-				Title = "日志与诊断",
-				IsGroupHeader = false,
-				Icon = IconNameEnum.DocumentText_Regular,
-				SearchKeywords = "日志 诊断 调试 追踪 错误 崩溃 压缩包 导出 清空 级别 分类 Debug Trace Info Warn Error Fatal Logs Diagnostics zip",
-			}),
-			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
+
+			// 2. 外观与布局 (3 项)
+			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ThemeAndFont,
 				GroupKey = "Appearance",
 				Title = "主题与字体",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DarkTheme_Regular,
-				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 theme dark light font",
+				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 标题栏 窗口置顶 置顶按钮 theme dark light font topmost pin titlebar",
 			}),
-			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
+			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.UiSpacing,
 				GroupKey = "Appearance",
 				Title = "界面边距与紧凑度",
@@ -2889,13 +3005,65 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Icon = IconNameEnum.LayoutCellFour_Regular,
 				SearchKeywords = "紧凑度 内边距 外边距 行高 间距 极简 宽松 负数 面包屑 分隔符 箭头 符号 斜杠 大小 padding margin spacing density compact row height breadcrumb separator",
 			}),
-			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
+			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ColorFilters,
 				GroupKey = "Appearance",
 				Title = "颜色过滤器",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.PaintBrush_Regular,
 				SearchKeywords = "颜色过滤器 文件名着色 空文件夹 叶目录 扩展名 圆角矩形 背景色 color filter rule",
+			}),
+
+			// 3. 文件与检索 (3 项)
+			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.FileOperations,
+				GroupKey = "FilesAndSearch",
+				Title = "文件操作与安全",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.ShieldCheckmark_Regular,
+				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation 重命名 Tab 连续 对比 Diff DiffPlex WinMerge Beyond Compare VS Code 新建 模板 目录模板 ShellNew 注册表 Word Excel drag drop confirm rename compare new template",
+			}),
+			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.CustomHideRules,
+				GroupKey = "FilesAndSearch",
+				Title = "自定义隐藏规则",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.EyeOff_Regular,
+				SearchKeywords = "自定义隐藏 隐藏规则 忽略 过滤 表达式 通配符 正则 临时文件 构建目录 Ctrl+Shift+B bin obj node_modules tmp desktop.ini custom hide ignore filter pattern",
+			}),
+			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.NtfsIndex,
+				GroupKey = "FilesAndSearch",
+				Title = "NTFS 秒级索引",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.DatabaseLightning_Regular,
+				SearchKeywords = "NTFS MFT USN Journal 秒级索引 全盘搜索 0ms 文件夹大小 提权 UIPI Everything WizTree index",
+			}),
+
+			// 4. 操控与系统 (3 项)
+			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.KeyboardShortcuts,
+				GroupKey = "ControlAndSystem",
+				Title = "快捷键配置",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.Keyboard_Regular,
+				SearchKeywords = "快捷键 热键 键位 键盘 双键位 第一 第二 冲突 录制 重置 恢复关闭标签 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
+			}),
+			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.Terminal,
+				GroupKey = "ControlAndSystem",
+				Title = "终端与系统集成",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.WindowConsole_Regular,
+				SearchKeywords = "终端 命令行 Windows Terminal PowerShell CMD wt 系统右键菜单 注册 HKCU",
+			}),
+			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.LoggingAndDiagnostics,
+				GroupKey = "ControlAndSystem",
+				Title = "日志与诊断",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.DocumentText_Regular,
+				SearchKeywords = "日志 诊断 调试 追踪 错误 崩溃 压缩包 导出 清空 级别 分类 Debug Trace Info Warn Error Fatal Logs Diagnostics zip",
 			}),
 		];
 
@@ -2912,6 +3080,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowTreeActivePathLine = true;
 		IndependentTreePerTab = true;
 		IncludeSystemShellNewItems = true;
+		ShowTopmostButtonInTitleBar = true;
+		EnableCustomHideRules = false;
 		TreeActivePathLineColorHex = "#D946EF";
 		EnableFolderViewRules = true;
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
@@ -2943,9 +3113,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 		ColorRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyRulesVisibility));
 		FolderViewRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyFolderViewRulesVisibility));
+		CustomHideRules.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(EmptyCustomHideRulesVisibility));
 		RebuildVisibleNavigationTree(autoSelectFirstMatch: false);
 		SelectedCategoryKey = SettingsCategoryKeys.ColorFilters;
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
+		LoadCustomHideRuleModels(CustomHideRuleModel.CreateDefaultRules());
 		RefreshFolderContextMenuRegistrationState();
 	}
 
@@ -2996,6 +3168,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RefreshLogPreviewAndStats();
 		ConfirmDragDrop = Parameter.ConfirmDragDrop;
 		IncludeSystemShellNewItems = Parameter.IncludeSystemShellNewItems;
+		ShowTopmostButtonInTitleBar = Parameter.ShowTopmostButtonInTitleBar;
+		EnableCustomHideRules = Parameter.EnableCustomHideRules;
+		LoadCustomHideRuleModels(Parameter.CustomHideRules ?? AppSettingsService.Instance.Model.CustomHideRules);
 		RenameTabCyclesAdjacentItem = Parameter.RenameTabCyclesAdjacentItem;
 		SelectedCompareMode = Parameter.CompareMode;
 		SelectedExternalCompareTool = Parameter.ExternalCompareToolPreset;
@@ -3359,6 +3534,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
 		RaisePropertyChanged(nameof(PageUiSpacingVisibility));
 		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
+		RaisePropertyChanged(nameof(PageCustomHideRulesVisibility));
 	}
 
 	public SettingsDialogResult BuildCurrentSnapshot() {
@@ -3370,6 +3546,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		List<FolderViewRuleModel> exportedFolderViews = new(FolderViewRules.Count);
 		foreach (FolderViewRuleItemViewModel fvItem in FolderViewRules) {
 			exportedFolderViews.Add(fvItem.ToModel());
+		}
+
+		List<CustomHideRuleModel> exportedHideRules = new(CustomHideRules.Count);
+		foreach (CustomHideRuleItemViewModel hrItem in CustomHideRules) {
+			CustomHideRuleModel built = hrItem.ToModel();
+			if (built.Expression.Length > 0) {
+				exportedHideRules.Add(built);
+			}
 		}
 
 		List<SystemTreeEntryConfigModel> exportedSysTree = new(SystemTreeEntries.Count);
@@ -3444,7 +3628,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			DetailsGridLines: SelectedDetailsGridLines,
 			ShowAlternatingRowColors: ShowAlternatingRowColors,
 			IndependentTreePerTab: IndependentTreePerTab,
-			IncludeSystemShellNewItems: IncludeSystemShellNewItems
+			IncludeSystemShellNewItems: IncludeSystemShellNewItems,
+			ShowTopmostButtonInTitleBar: ShowTopmostButtonInTitleBar,
+			EnableCustomHideRules: EnableCustomHideRules,
+			CustomHideRules: exportedHideRules
 		);
 	}
 

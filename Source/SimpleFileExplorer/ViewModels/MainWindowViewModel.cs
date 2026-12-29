@@ -54,6 +54,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private bool suppressSessionAutoSave;
 	private bool suppressColumnMutationTracking;
 	private bool suppressWorkspaceSync;
+	private volatile CompiledCustomHideFilter compiledCustomHideFilter = CompiledCustomHideFilter.Empty;
 	private bool isDisposed;
 
 	public IDialogServiceEx AboutDialog => GetService<IDialogServiceEx>(nameof(AboutDialog));
@@ -1043,7 +1044,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		(long computeVer, CancellationToken computeToken) = tab.BeginNewBranchComputeScope();
 
 		bool includeFolders = tab.BranchIncludeFolders;
-		bool isDevClean = IsDevCleanModeEnabled && tab.CurrentLocation.Kind == LocationKind.LocalPath;
+		CompiledCustomHideFilter activeHideFilter = IsCustomHideRulesEnabled ? compiledCustomHideFilter : CompiledCustomHideFilter.Empty;
+		bool applyCustomHide = activeHideFilter.HasActiveRules && tab.CurrentLocation.Kind != LocationKind.ThisPc && tab.CurrentLocation.Kind != LocationKind.RecycleBin;
 		string filterQuery = tab.FilterOrSearchQuery;
 		FileSortOptions sortOptions = tab.SortOptions;
 		FileGroupOptions groupOptions = tab.GroupOptions;
@@ -1096,10 +1098,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					return null;
 				}
 
-				if (isDevClean && working.Length > 0) {
+				if (applyCustomHide && working.Length > 0) {
 					List<FileEntry> clean = new(working.Length);
 					for (int i = 0; i < working.Length; i++) {
-						if (DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in working[i])) {
+						if (activeHideFilter.ShouldHide(in working[i])) {
 							hiddenNoiseCount++;
 						} else {
 							clean.Add(working[i]);
@@ -1245,7 +1247,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			} else if (!string.IsNullOrWhiteSpace(filterQuery)) {
 				tab.EmptyMessage = $"展开视图中没有匹配“{filterQuery}”的项目";
 			} else if (result.HiddenNoiseCount > 0) {
-				tab.EmptyMessage = $"已隐藏 {result.HiddenNoiseCount} 项构建目录";
+				tab.EmptyMessage = $"已按自定义规则隐藏 {result.HiddenNoiseCount} 项";
 			} else {
 				tab.EmptyMessage = "当前范围内没有可显示的项目";
 			}
@@ -1761,21 +1763,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool IsGitWorkingTreeDirty => CurrentGitSnapshot.TotalChangedCount > 0;
 
-	public bool IsDevCleanModeEnabled {
-		get => GetProperty(() => IsDevCleanModeEnabled);
+	public bool IsCustomHideRulesEnabled {
+		get => GetProperty(() => IsCustomHideRulesEnabled);
 		set {
-			if (SetProperty(() => IsDevCleanModeEnabled, value)) {
-				RaisePropertyChanged(nameof(DevCleanModeTooltip));
-				AppSettingsService.Instance.Model.DevCleanHideBuildNoise = value;
+			if (SetProperty(() => IsCustomHideRulesEnabled, value)) {
+				AppSettingsService.Instance.Model.EnableCustomHideRules = value;
 				AppSettingsService.Instance.SaveSettings();
-				ReapplyDevCleanModeToAllTabs();
+				ReapplyCustomHideRulesToAllTabs(announceStatus: true);
 			}
 		}
 	}
-
-	public string DevCleanModeTooltip => IsDevCleanModeEnabled
-		? "开发者清爽模式已开启：正在隐藏 bin / obj / .vs / node_modules 等构建噪音 (Ctrl+Shift+B)"
-		: "开启开发者清爽模式：一键隐藏 bin / obj / .vs / node_modules 等构建噪音 (Ctrl+Shift+B)";
 
 	public string? DetectedSolutionPath {
 		get => GetProperty(() => DetectedSolutionPath);
@@ -1794,8 +1791,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		? $"用 Visual Studio 打开 {Path.GetFileName(DetectedSolutionPath)}"
 		: "当前目录及上两级目录未检测到 .slnx / .sln 解决方案";
 
-	public IDelegateCommand ToggleDevCleanModeCommand => field ??= new DelegateCommand(() => {
-		IsDevCleanModeEnabled = !IsDevCleanModeEnabled;
+	public IDelegateCommand ToggleCustomHideRulesCommand => field ??= new DelegateCommand(() => {
+		IsCustomHideRulesEnabled = !IsCustomHideRulesEnabled;
 	});
 
 	public IDelegateCommand OpenNearestSolutionCommand => field ??= new DelegateCommand(() => {
@@ -1925,8 +1922,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	private bool IsEmptyBecauseDevCleanHidden =>
-		IsDevCleanModeEnabled
+	private bool IsEmptyBecauseCustomHide =>
+		IsCustomHideRulesEnabled
 		&& activeTab is not null
 		&& activeTab.UnfilteredEntries.Length > 0
 		&& (CurrentEntries is null || CurrentEntries.Length == 0)
@@ -1952,7 +1949,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IconNameEnum EmptyOverlayIcon => IsErrorState
 		? IconNameEnum.Warning_Regular
-		: (HasActiveFilterOrSearch || IsEmptyBecauseDevCleanHidden
+		: (HasActiveFilterOrSearch || IsEmptyBecauseCustomHide
 			? IconNameEnum.Filter_Regular
 			: IconNameEnum.FolderOpen_Regular);
 
@@ -1969,8 +1966,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (HasActiveFilterOrSearch) {
 				return IsSearchRunning ? "停止搜索" : "清除过滤条件";
 			}
-			if (IsEmptyBecauseDevCleanHidden) {
-				return "显示构建目录";
+			if (IsEmptyBecauseCustomHide) {
+				return "暂停自定义隐藏规则";
 			}
 			return CanModifyCurrentDirectory ? "新建文件夹" : string.Empty;
 		}
@@ -1996,8 +1993,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ClearFilterOrExitSearch();
 			return;
 		}
-		if (IsEmptyBecauseDevCleanHidden) {
-			IsDevCleanModeEnabled = false;
+		if (IsEmptyBecauseCustomHide) {
+			IsCustomHideRulesEnabled = false;
 			return;
 		}
 		if (CanModifyCurrentDirectory) {
@@ -2286,7 +2283,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThumbnailCardSize = Math.Clamp(settings.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
 		ColumnLayout.SyncHashColumnHeader(settings.PreferredHashAlgorithm);
 		ShowHiddenItems = settings.ShowHiddenItems;
-		SetProperty(() => IsDevCleanModeEnabled, settings.DevCleanHideBuildNoise);
+		compiledCustomHideFilter = CompiledCustomHideFilter.Compile(settings.CustomHideRules);
+		SetProperty(() => IsCustomHideRulesEnabled, settings.EnableCustomHideRules);
+		SetProperty(() => ShowTopmostButtonInTitleBar, settings.ShowTopmostButtonInTitleBar);
 		CurrentGitSnapshot = GitRepositorySnapshot.NotARepository;
 		StatusSummaryText = "正在加载...";
 		SelectionSummaryText = string.Empty;
@@ -2957,10 +2956,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void OpenTabDirectoryInSystemExplorer(ExplorerTabViewModel? tab) {
 		ExplorerTabViewModel? target = tab ?? activeTab;
-		string? dir = ResolveLocalDirectoryForTab(target);
-		if (!string.IsNullOrEmpty(dir)) {
-			RevealPathInSystemExplorer(dir, selectTarget: false);
+		if (target is null) {
+			return;
 		}
+		OpenTabWithSelectionInSystemExplorer(target);
 	}
 
 	public void OpenTabInNewWindowCopy(ExplorerTabViewModel? tab) {
@@ -3351,7 +3350,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 		tab.EmptyMessage = (visibleEntries.Length == 0 && hiddenNoiseCount > 0)
-			? $"已隐藏 {hiddenNoiseCount} 项构建目录"
+			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
 			: (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery) && visibleEntries.Length == 0
 				? $"当前目录下没有匹配“{tab.FilterOrSearchQuery}”的项目"
 				: tab.UnfilteredEmptyMessage);
@@ -3426,7 +3425,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 				? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 				: string.Empty;
-			string cleanPart = hiddenNoiseCount > 0 ? $" · 已隐 {hiddenNoiseCount} 项构建噪音" : string.Empty;
+			string cleanPart = hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
 			tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		}
@@ -5405,7 +5404,49 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = OpenNewTab(loc, activate: true);
 	}
 
-	public void OpenCurrentDirectoryInSystemExplorer() => OpenLocationInSystemExplorer(CurrentLocation);
+	public void OpenCurrentDirectoryInSystemExplorer() {
+		if (activeTab is not null) {
+			OpenTabWithSelectionInSystemExplorer(activeTab);
+			return;
+		}
+		OpenLocationInSystemExplorer(CurrentLocation);
+	}
+
+	private void OpenTabWithSelectionInSystemExplorer(ExplorerTabViewModel tab) {
+		List<FileEntry> selected = tab.SelectionModel.GetSelectedEntries(tab.Entries);
+		if (selected.Count > 0 && tab.CurrentLocation.Kind is LocationKind.LocalPath or LocationKind.QuickAccess or LocationKind.ThisPc or LocationKind.Search) {
+			// 以当前焦点项为锚点，优先同步复刻同一父目录下的全部多选项目（兼容常规目录、搜索结果与展开视图）
+			string? anchorPath = tab.GetFocusedItemPath();
+			List<string> orderedLocalPaths = new(selected.Count);
+			if (!string.IsNullOrWhiteSpace(anchorPath)
+				&& !ExplorerLocation.TryParseArchiveVirtualPath(anchorPath, out _, out _)) {
+				foreach (FileEntry e in selected) {
+					if (string.Equals(e.FullPath, anchorPath, StringComparison.OrdinalIgnoreCase)) {
+						orderedLocalPaths.Add(e.FullPath);
+						break;
+					}
+				}
+			}
+			foreach (FileEntry e in selected) {
+				if (!string.IsNullOrWhiteSpace(e.FullPath)
+					&& !ExplorerLocation.TryParseArchiveVirtualPath(e.FullPath, out _, out _)
+					&& !orderedLocalPaths.Contains(e.FullPath)) {
+					orderedLocalPaths.Add(e.FullPath);
+				}
+			}
+
+			if (orderedLocalPaths.Count > 0) {
+				if (tab.CurrentLocation.Kind == LocationKind.ThisPc && orderedLocalPaths.Count == 1) {
+					RevealPathInSystemExplorer(orderedLocalPaths[0], selectTarget: false);
+					return;
+				}
+				_ = ShellIntegrationService.Instance.RevealPathsInSystemExplorer(orderedLocalPaths);
+				return;
+			}
+		}
+
+		OpenLocationInSystemExplorer(tab.CurrentLocation);
+	}
 
 	public void OpenLocationInSystemExplorer(ExplorerLocation loc) {
 		if (loc.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(loc.Path)) {
@@ -6070,6 +6111,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = ShellIntegrationService.Instance.RevealInSystemExplorer(targetPath, selectTarget);
 	}
 
+	public void RevealPathsInSystemExplorer(IReadOnlyList<string> targetPaths) {
+		_ = ShellIntegrationService.Instance.RevealPathsInSystemExplorer(targetPaths);
+	}
+
 	public void ShowNativeShellMenu(
 		IReadOnlyList<string> targetPaths,
 		Point screenPixelPoint,
@@ -6522,7 +6567,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 			? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 			: string.Empty;
-		string cleanPart = hiddenNoiseCount > 0 ? $" · 已隐 {hiddenNoiseCount} 项构建噪音" : string.Empty;
+		string cleanPart = hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
 		tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
 		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
 
@@ -6627,7 +6672,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ApplyGroupingToTabEntries(tab, filtered);
 		if (matcher.IsEmpty) {
 			tab.EmptyMessage = (filtered.Length == 0 && hiddenNoiseCount > 0)
-				? $"已隐藏 {hiddenNoiseCount} 项构建目录"
+				? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
 				: tab.UnfilteredEmptyMessage;
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		} else {
@@ -7015,7 +7060,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileEntry[] visibleAfterClear = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
 		ApplyGroupingToTabEntries(tab, visibleAfterClear);
 		tab.EmptyMessage = (visibleAfterClear.Length == 0 && hiddenNoiseCount > 0)
-			? $"已隐藏 {hiddenNoiseCount} 项构建目录"
+			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
 			: tab.UnfilteredEmptyMessage;
 		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
 		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
@@ -7044,10 +7089,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			baseEntries = filesOnly.ToArray();
 		}
-		if (IsDevCleanModeEnabled && tab.CurrentLocation.Kind == LocationKind.LocalPath && baseEntries.Length > 0) {
+		CompiledCustomHideFilter hideFilter = IsCustomHideRulesEnabled ? compiledCustomHideFilter : CompiledCustomHideFilter.Empty;
+		if (hideFilter.HasActiveRules
+			&& tab.CurrentLocation.Kind != LocationKind.ThisPc
+			&& tab.CurrentLocation.Kind != LocationKind.RecycleBin
+			&& baseEntries.Length > 0) {
 			List<FileEntry> clean = new(baseEntries.Length);
 			for (int i = 0; i < baseEntries.Length; i++) {
-				if (DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in baseEntries[i])) {
+				if (hideFilter.ShouldHide(in baseEntries[i])) {
 					hiddenBuildNoiseCount++;
 				} else {
 					clean.Add(baseEntries[i]);
@@ -7068,9 +7117,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return baseEntries;
 	}
 
-	private void ReapplyDevCleanModeToAllTabs() {
+	public void ReapplyCustomHideRulesToAllTabs(bool announceStatus = true) {
 		foreach (ExplorerTabViewModel tab in Tabs) {
-			if (!tab.HasLoadedOnce || tab.IsShowingSearchResults || tab.CurrentLocation.Kind != LocationKind.LocalPath) {
+			if (!tab.HasLoadedOnce || tab.IsShowingSearchResults) {
+				continue;
+			}
+			if (tab.IsBranchViewActive) {
+				_ = ScheduleBranchViewRecomputeAsync(tab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !tab.IsBranchScanning);
+				continue;
+			}
+			if (tab.CurrentLocation.Kind is LocationKind.ThisPc or LocationKind.RecycleBin) {
 				continue;
 			}
 
@@ -7078,10 +7134,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			FileEntry[] visible = ComputeLocalVisibleEntries(tab, out int hiddenCount);
 			ApplyGroupingToTabEntries(tab, visible);
 			tab.EmptyMessage = (visible.Length == 0 && hiddenCount > 0)
-				? $"已隐藏 {hiddenCount} 项构建目录"
+				? $"已按自定义规则隐藏 {hiddenCount} 项"
 				: tab.UnfilteredEmptyMessage;
 
-			string cleanPart = hiddenCount > 0 ? $" · 已隐 {hiddenCount} 项构建噪音" : string.Empty;
+			string cleanPart = hiddenCount > 0 ? $" · 已按规则隐藏 {hiddenCount} 项" : string.Empty;
 			tab.StatusSummaryText = $"{visible.Length} 个项目{cleanPart}";
 			tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
 			if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
@@ -7092,7 +7148,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (activeTab is not null) {
 			SyncActiveTabStateToWorkspace(activeTab, syncTree: false);
 		}
-		StatusMetricsText = IsDevCleanModeEnabled ? "已开启开发者清爽模式" : "已恢复显示全部构建目录";
+		if (announceStatus) {
+			StatusMetricsText = IsCustomHideRulesEnabled ? "已启用自定义隐藏规则" : "已暂停自定义隐藏规则";
+		}
 	}
 
 	private void RefreshDeveloperAndGitContext() {
@@ -7370,6 +7428,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.RememberFolderSelection = updated.RememberFolderSelection;
 		model.RenameTabCyclesAdjacentItem = updated.RenameTabCyclesAdjacentItem;
 		model.EnableStatusBarQuickActions = updated.EnableStatusBarQuickActions;
+		model.ShowTopmostButtonInTitleBar = updated.ShowTopmostButtonInTitleBar;
+		ShowTopmostButtonInTitleBar = updated.ShowTopmostButtonInTitleBar;
 		model.DetailsGridLines = updated.DetailsGridLines;
 		model.ShowAlternatingRowColors = updated.ShowAlternatingRowColors;
 		model.PreviewTextWordWrap = updated.PreviewTextWordWrap;
@@ -7400,6 +7460,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				model.ColorFilterRules.Add(r.Clone());
 			}
 			model.ColorFilterRulesInitialized = true;
+		}
+		bool customHideChanged = model.EnableCustomHideRules != updated.EnableCustomHideRules;
+		model.EnableCustomHideRules = updated.EnableCustomHideRules;
+		if (updated.CustomHideRules is not null) {
+			model.CustomHideRules = new List<CustomHideRuleModel>(updated.CustomHideRules.Count);
+			foreach (CustomHideRuleModel hr in updated.CustomHideRules) {
+				model.CustomHideRules.Add(hr.Clone());
+			}
+			model.CustomHideRulesInitialized = true;
+			customHideChanged = true;
+		}
+		compiledCustomHideFilter = CompiledCustomHideFilter.Compile(model.CustomHideRules);
+		SetProperty(() => IsCustomHideRulesEnabled, model.EnableCustomHideRules);
+		if (customHideChanged) {
+			ReapplyCustomHideRulesToAllTabs(announceStatus: false);
 		}
 		model.ShowTreeActivePathLine = updated.ShowTreeActivePathLine;
 		model.TreeActivePathLineColorHex = updated.TreeActivePathLineColorHex;
@@ -7828,6 +7903,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			clonedSysTree.Add(st.Clone());
 		}
 
+		List<CustomHideRuleModel> clonedHideRules = new(cur.CustomHideRules.Count);
+		foreach (CustomHideRuleModel hr in cur.CustomHideRules) {
+			clonedHideRules.Add(hr.Clone());
+		}
+
 		(List<ColumnStateSnapshot> liveDirCols, List<ColumnStateSnapshot> _) = ColumnLayout.ExportSnapshots();
 
 		SettingsDialogParameter param = new(
@@ -7889,7 +7969,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			DetailsGridLines: cur.DetailsGridLines,
 			ShowAlternatingRowColors: cur.ShowAlternatingRowColors,
 			IndependentTreePerTab: cur.IndependentTreePerTab,
-			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems
+			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems,
+			ShowTopmostButtonInTitleBar: cur.ShowTopmostButtonInTitleBar,
+			EnableCustomHideRules: cur.EnableCustomHideRules,
+			CustomHideRules: clonedHideRules
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
@@ -7921,9 +8004,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		set {
 			if (SetProperty(() => IsWindowTopmost, value)) {
 				RaisePropertyChanged(nameof(TopmostStatusVisibility));
+				RaisePropertyChanged(nameof(TitleBarTopmostIcon));
+				RaisePropertyChanged(nameof(TitleBarTopmostTooltip));
 			}
 		}
 	}
+
+	public bool ShowTopmostButtonInTitleBar {
+		get => GetProperty(() => ShowTopmostButtonInTitleBar);
+		set {
+			if (SetProperty(() => ShowTopmostButtonInTitleBar, value)) {
+				RaisePropertyChanged(nameof(TitleBarTopmostButtonVisibility));
+			}
+		}
+	}
+
+	public Visibility TitleBarTopmostButtonVisibility =>
+		ShowTopmostButtonInTitleBar ? Visibility.Visible : Visibility.Collapsed;
+
+	public IconNameEnum TitleBarTopmostIcon =>
+		IsWindowTopmost ? IconNameEnum.Pin_Filled : IconNameEnum.Pin_Regular;
+
+	public string TitleBarTopmostTooltip {
+		get {
+			string gesture = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.WindowToggleTopmost);
+			string baseText = IsWindowTopmost ? "取消窗口置顶" : "窗口置顶";
+			return string.IsNullOrEmpty(gesture) ? baseText : $"{baseText} · {gesture}";
+		}
+	}
+
+	public IDelegateCommand ToggleWindowTopmostCommand =>
+		field ??= new DelegateCommand(ToggleWindowTopmost);
 
 	public Visibility TopmostStatusVisibility =>
 		IsWindowTopmost ? Visibility.Visible : Visibility.Collapsed;

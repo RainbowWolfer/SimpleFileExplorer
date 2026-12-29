@@ -32,6 +32,10 @@ public interface IShellIntegrationService {
 
 	bool RevealInSystemExplorer(string targetPath, bool selectTarget = true);
 
+	bool RevealPathsInSystemExplorer(IReadOnlyList<string> targetPaths);
+
+	bool OpenFolderAndSelectItemsInSystemExplorer(string folderPath, IReadOnlyList<string>? selectedChildPaths);
+
 	bool OpenShellLocationInSystemExplorer(string shellTarget);
 
 	bool ShowNativeContextMenu(
@@ -459,6 +463,14 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 
 		try {
 			string normalized = ExplorerLocation.NormalizeLocalPath(targetPath);
+			if (selectTarget) {
+				string? parentDir = Path.GetDirectoryName(normalized);
+				if (!string.IsNullOrEmpty(parentDir)
+					&& TryOpenFolderAndSelectPidls(parentDir, [normalized])) {
+					return true;
+				}
+			}
+
 			ProcessStartInfo psi = new("explorer.exe") {
 				UseShellExecute = true,
 			};
@@ -470,6 +482,141 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return false;
+		} finally {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		}
+	}
+
+	public bool RevealPathsInSystemExplorer(IReadOnlyList<string> targetPaths) {
+		if (targetPaths is null || targetPaths.Count == 0) {
+			return false;
+		}
+
+		List<string> valid = new(targetPaths.Count);
+		HashSet<string> dedupe = new(StringComparer.OrdinalIgnoreCase);
+		foreach (string raw in targetPaths) {
+			if (string.IsNullOrWhiteSpace(raw)) {
+				continue;
+			}
+			string resolvedLocal = ExplorerLocation.TryParseArchiveVirtualPath(raw, out string archiveLocal, out _)
+				? archiveLocal
+				: raw;
+			string norm = ExplorerLocation.NormalizeLocalPath(resolvedLocal);
+			if (norm.Length > 0 && dedupe.Add(norm)) {
+				valid.Add(norm);
+			}
+		}
+
+		if (valid.Count == 0) {
+			return false;
+		}
+		if (valid.Count == 1) {
+			bool isDriveRoot = Path.GetPathRoot(valid[0]) is string root
+				&& string.Equals(root.TrimEnd('\\'), valid[0].TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+			return RevealInSystemExplorer(valid[0], selectTarget: !isDriveRoot);
+		}
+
+		string? anchorParent = Path.GetDirectoryName(valid[0]);
+		if (string.IsNullOrEmpty(anchorParent)) {
+			return RevealInSystemExplorer(valid[0], selectTarget: false);
+		}
+
+		List<string> sameParentChildren = new(valid.Count);
+		foreach (string candidate in valid) {
+			if (string.Equals(Path.GetDirectoryName(candidate), anchorParent, StringComparison.OrdinalIgnoreCase)) {
+				sameParentChildren.Add(candidate);
+			}
+		}
+
+		return OpenFolderAndSelectItemsInSystemExplorer(anchorParent, sameParentChildren);
+	}
+
+	public bool OpenFolderAndSelectItemsInSystemExplorer(string folderPath, IReadOnlyList<string>? selectedChildPaths) {
+		if (string.IsNullOrWhiteSpace(folderPath)) {
+			return false;
+		}
+
+		string normFolder = ExplorerLocation.NormalizeLocalPath(folderPath);
+		if (selectedChildPaths is null || selectedChildPaths.Count == 0) {
+			return RevealInSystemExplorer(normFolder, selectTarget: false);
+		}
+
+		List<string> matchingChildren = new(selectedChildPaths.Count);
+		HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+		foreach (string raw in selectedChildPaths) {
+			if (string.IsNullOrWhiteSpace(raw) || ExplorerLocation.TryParseArchiveVirtualPath(raw, out _, out _)) {
+				continue;
+			}
+			string normChild = ExplorerLocation.NormalizeLocalPath(raw);
+			if (normChild.Length == 0 || !seen.Add(normChild)) {
+				continue;
+			}
+			string? childParent = Path.GetDirectoryName(normChild);
+			if (string.Equals(
+				childParent?.TrimEnd('\\'),
+				normFolder.TrimEnd('\\'),
+				StringComparison.OrdinalIgnoreCase
+			)) {
+				matchingChildren.Add(normChild);
+			}
+		}
+
+		if (matchingChildren.Count == 0) {
+			return RevealInSystemExplorer(normFolder, selectTarget: false);
+		}
+
+		if (TryOpenFolderAndSelectPidls(normFolder, matchingChildren)) {
+			return true;
+		}
+
+		return RevealInSystemExplorer(matchingChildren[0], selectTarget: true);
+	}
+
+	private static bool TryOpenFolderAndSelectPidls(string normalizedFolder, IReadOnlyList<string> normalizedChildren) {
+		nint folderPidl = 0;
+		List<nint> allocatedChildPidls = new(normalizedChildren.Count);
+		try {
+			int hrFolder = ShellContextMenuNative.SHParseDisplayName(normalizedFolder, 0, out folderPidl, 0, out _);
+			if (hrFolder < 0 || folderPidl == 0) {
+				return false;
+			}
+
+			List<nint> relativeChildPidls = new(normalizedChildren.Count);
+			foreach (string childPath in normalizedChildren) {
+				int hrChild = ShellContextMenuNative.SHParseDisplayName(childPath, 0, out nint fullChildPidl, 0, out _);
+				if (hrChild >= 0 && fullChildPidl != 0) {
+					allocatedChildPidls.Add(fullChildPidl);
+					nint lastId = ShellContextMenuNative.ILFindLastID(fullChildPidl);
+					if (lastId != 0) {
+						relativeChildPidls.Add(lastId);
+					}
+				}
+			}
+
+			if (relativeChildPidls.Count == 0) {
+				return false;
+			}
+
+			int hrOpen = ShellContextMenuNative.SHOpenFolderAndSelectItems(
+				folderPidl,
+				(uint)relativeChildPidls.Count,
+				relativeChildPidls.ToArray(),
+				0
+			);
+			return hrOpen >= 0;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		} finally {
+			foreach (nint p in allocatedChildPidls) {
+				if (p != 0) {
+					Marshal.FreeCoTaskMem(p);
+				}
+			}
+			if (folderPidl != 0) {
+				Marshal.FreeCoTaskMem(folderPidl);
+			}
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		}
 	}
 

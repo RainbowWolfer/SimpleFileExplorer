@@ -185,7 +185,7 @@ public sealed class DeveloperWorkflowAndGitTests {
 	}
 
 	[Fact]
-	public async Task MainWindowViewModel_DevCleanModeAndTabWorkspaceSnapshotRoundTrip() {
+	public async Task MainWindowViewModel_CustomHideRulesTopmostAndTabWorkspaceSnapshotRoundTrip() {
 		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_M11_Vm_" + Guid.NewGuid().ToString("N"));
 		string dirA = Path.Combine(sandbox, "ProjectAlpha");
 		string dirB = Path.Combine(sandbox, "ProjectBeta");
@@ -195,36 +195,73 @@ public sealed class DeveloperWorkflowAndGitTests {
 		_ = Directory.CreateDirectory(Path.Combine(dirA, "src"));
 		await File.WriteAllTextAsync(Path.Combine(dirA, "Alpha.slnx"), "<Solution />");
 		await File.WriteAllTextAsync(Path.Combine(dirA, "Alpha.csproj.user"), "<Project />");
+		await File.WriteAllTextAsync(Path.Combine(dirA, "~$Draft.docx"), "lock");
 		await File.WriteAllTextAsync(Path.Combine(dirA, "Program.cs"), "class Program {}");
 
 		_ = Directory.CreateDirectory(Path.Combine(dirB, "docs"));
 		await File.WriteAllTextAsync(Path.Combine(dirB, "README.md"), "# Beta");
 
-		bool origClean = AppSettingsService.Instance.Model.DevCleanHideBuildNoise;
+		bool origEnableHide = AppSettingsService.Instance.Model.EnableCustomHideRules;
+		bool origHideInit = AppSettingsService.Instance.Model.CustomHideRulesInitialized;
+		bool origShowPin = AppSettingsService.Instance.Model.ShowTopmostButtonInTitleBar;
+		List<CustomHideRuleModel> origHideRules = [];
+		foreach (CustomHideRuleModel r in AppSettingsService.Instance.Model.CustomHideRules) {
+			origHideRules.Add(r.Clone());
+		}
 		List<TabWorkspaceSnapshotModel> origWorkspaces = [];
 		foreach (TabWorkspaceSnapshotModel ws in AppSettingsService.Instance.Model.SavedTabWorkspaces) {
 			origWorkspaces.Add(ws.Clone());
 		}
 
 		try {
-			AppSettingsService.Instance.Model.DevCleanHideBuildNoise = false;
+			AppSettingsService.Instance.Model.EnableCustomHideRules = false;
+			AppSettingsService.Instance.Model.CustomHideRulesInitialized = true;
+			AppSettingsService.Instance.Model.CustomHideRules = CustomHideRuleModel.CreateDefaultRules();
+			AppSettingsService.Instance.Model.ShowTopmostButtonInTitleBar = true;
+
 			using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(dirA);
 			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: false, syncTree: false);
 
+			// 标题栏窗口置顶按钮显隐与状态切换校验
+			Assert.True(vm.ShowTopmostButtonInTitleBar);
+			Assert.Equal(System.Windows.Visibility.Visible, vm.TitleBarTopmostButtonVisibility);
+			Assert.False(vm.IsWindowTopmost);
+			vm.ToggleWindowTopmostCommand.Execute(null);
+			Assert.True(vm.IsWindowTopmost);
+			Assert.Equal(RW.Icons.IconNameEnum.Pin_Filled, vm.TitleBarTopmostIcon);
+			vm.ShowTopmostButtonInTitleBar = false;
+			Assert.Equal(System.Windows.Visibility.Collapsed, vm.TitleBarTopmostButtonVisibility);
+			vm.ToggleWindowTopmostCommand.Execute(null);
+			Assert.False(vm.IsWindowTopmost);
+
 			Assert.True(vm.CanOpenNearestSolution);
 			Assert.EndsWith("Alpha.slnx", vm.DetectedSolutionPath ?? string.Empty, StringComparison.OrdinalIgnoreCase);
-			Assert.Equal(7, vm.CurrentEntries.Length);
+			Assert.Equal(8, vm.CurrentEntries.Length);
 
-			// 开启开发者清爽模式：即时隐藏 bin / obj / .vs / *.csproj.user 共 4 项构建噪音，仅剩 src / Alpha.slnx / Program.cs
-			vm.IsDevCleanModeEnabled = true;
+			// 开启自定义隐藏规则：默认规则即时隐藏 bin / obj / .vs / Alpha.csproj.user / ~$Draft.docx 共 5 项，仅剩 src / Alpha.slnx / Program.cs
+			vm.IsCustomHideRulesEnabled = true;
 			Assert.Equal(3, vm.CurrentEntries.Length);
 			Assert.DoesNotContain(vm.CurrentEntries, e => string.Equals(e.Name, "bin", StringComparison.OrdinalIgnoreCase));
 			Assert.DoesNotContain(vm.CurrentEntries, e => string.Equals(e.Name, "Alpha.csproj.user", StringComparison.OrdinalIgnoreCase));
-			Assert.Contains("已隐 4 项构建噪音", vm.StatusSummaryText);
+			Assert.DoesNotContain(vm.CurrentEntries, e => string.Equals(e.Name, "~$Draft.docx", StringComparison.OrdinalIgnoreCase));
+			Assert.Contains("已按规则隐藏 5 项", vm.StatusSummaryText);
 
-			// 关闭清爽模式：无需重新扫描磁盘即可 0ms 还原全部 7 项
-			vm.IsDevCleanModeEnabled = false;
-			Assert.Equal(7, vm.CurrentEntries.Length);
+			// 逆流程：混合非法正则表达式规则、仅目录正则规则与禁用规则，验证非法正则安全跳过且有效规则正常生效
+			CompiledCustomHideFilter customCompiled = CompiledCustomHideFilter.Compile([
+				new CustomHideRuleModel { IsEnabled = true, Name = "非法正则", Expression = "([broken_regex", UseRegex = true },
+				new CustomHideRuleModel { IsEnabled = false, Name = "已禁用", Expression = "Program.cs", TargetKind = SearchTargetKind.FilesOnly },
+				new CustomHideRuleModel { IsEnabled = true, Name = "仅隐藏目录正则", Expression = @"^(bin|obj|\.vs)$", TargetKind = SearchTargetKind.DirectoriesOnly, UseRegex = true },
+			]);
+			Assert.Equal(1, customCompiled.ActiveRuleCount);
+			DateTime now = DateTime.Now;
+			FileEntry binFileFake = new("bin", @"D:\Fake\bin", string.Empty, FileEntryKind.File, FileAttributes.Normal, 10, now, now);
+			FileEntry binDirReal = new("bin", @"D:\Fake\bin", string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, now, now);
+			Assert.False(customCompiled.ShouldHide(in binFileFake));
+			Assert.True(customCompiled.ShouldHide(in binDirReal));
+
+			// 关闭自定义隐藏规则：无需重新扫描磁盘即可 0ms 还原全部 8 项
+			vm.IsCustomHideRulesEnabled = false;
+			Assert.Equal(8, vm.CurrentEntries.Length);
 
 			// 打开第二个标签页并锁定第一个标签，保存为标签组工作区快照
 			vm.ToggleTabLock(vm.Tabs[0]);
@@ -248,7 +285,10 @@ public sealed class DeveloperWorkflowAndGitTests {
 			Assert.Equal(ExplorerLocation.NormalizeLocalPath(dirB), vmRestored.ActiveTab?.CurrentLocation.Path);
 			Assert.Equal(2, vmRestored.CurrentEntries.Length);
 		} finally {
-			AppSettingsService.Instance.Model.DevCleanHideBuildNoise = origClean;
+			AppSettingsService.Instance.Model.EnableCustomHideRules = origEnableHide;
+			AppSettingsService.Instance.Model.CustomHideRulesInitialized = origHideInit;
+			AppSettingsService.Instance.Model.CustomHideRules = origHideRules;
+			AppSettingsService.Instance.Model.ShowTopmostButtonInTitleBar = origShowPin;
 			AppSettingsService.Instance.Model.SavedTabWorkspaces = origWorkspaces;
 			AppSettingsService.Instance.SaveSettings();
 			try {

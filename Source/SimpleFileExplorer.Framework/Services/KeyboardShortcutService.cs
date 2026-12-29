@@ -438,7 +438,7 @@ public static class ShortcutActionIds {
 	public const string ToolsCalcHashes = "tools.calc_hashes";
 	public const string ToolsCompareSelected = "tools.compare_selected";
 	public const string ToolsStorageAnalysis = "tools.storage_analysis";
-	public const string ToolsToggleDevClean = "tools.toggle_dev_clean";
+	public const string ToolsToggleCustomHide = "tools.toggle_custom_hide";
 	public const string ToolsToggleHidden = "tools.toggle_hidden";
 	public const string ToolsOpenTerminal = "tools.open_terminal";
 	public const string ToolsToggleQuickAccessPin = "tools.toggle_quick_access_pin";
@@ -592,7 +592,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.ToolsCalcHashes, CategoryToolsAppearance, "计算全部文件哈希", "计算 XXH3 / SHA-256 哈希并显示哈希列", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+H", null),
 		new(ShortcutActionIds.ToolsCompareSelected, CategoryToolsAppearance, "对比选中的两项", "对选中的 2 个文件或 2 个文件夹执行差异对比", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsStorageAnalysis, CategoryToolsAppearance, "空间分析与重复文件查杀", "打开空间占用下钻与三级漏斗查重窗口", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+D", null),
-		new(ShortcutActionIds.ToolsToggleDevClean, CategoryToolsAppearance, "开关开发者清爽模式", "隐藏或恢复 bin / obj / .git / node_modules", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+B", null),
+		new(ShortcutActionIds.ToolsToggleCustomHide, CategoryToolsAppearance, "开关自定义隐藏规则", "按配置的自定义隐藏表达式过滤或恢复列表项", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+B", null),
 		new(ShortcutActionIds.ToolsToggleHidden, CategoryToolsAppearance, "显示 / 隐藏隐藏文件", "切换当前窗口隐藏项目可见性", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsOpenTerminal, CategoryToolsAppearance, "在默认终端打开当前目录", "启动配置的终端并定位到当前文件夹", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsToggleQuickAccessPin, CategoryToolsAppearance, "固定 / 取消固定到快速访问", "切换当前目录在左侧快速访问栏的固定状态", ShortcutScope.WorkspaceOnly, null, null),

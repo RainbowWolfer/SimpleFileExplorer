@@ -391,6 +391,11 @@ public partial class SmartFilterSearchBox : UserControl {
 		SearchOptionsPopup.IsOpen = true;
 	}
 
+	private void CloseOptionsPopupButton_Click(object sender, RoutedEventArgs e) {
+		SearchOptionsPopup.IsOpen = false;
+		_ = QueryTextBox.Focus();
+	}
+
 	private void SearchOptionsPopup_Opened(object sender, EventArgs e) {
 		PopupCardBorder.UpdateLayout();
 		double outerW = OuterBorder.ActualWidth > 0 ? OuterBorder.ActualWidth : 240.0;

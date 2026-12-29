@@ -1910,8 +1910,322 @@
 							SelectedValuePath="Value"
 							Style="{StaticResource DesktopComboBoxStyle}"/>
 					</Grid>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="窗口标题栏"/>
+					<CheckBox
+						Content="在标题栏右侧控制按钮旁显示窗口置顶按钮"
+						IsChecked="{Binding ShowTopmostButtonInTitleBar}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
 				</StackPanel>
 			</ScrollViewer>
+
+			<!-- 页面：文件与检索 -> 自定义隐藏规则（原位直编表达式列表 + 一键总开关） -->
+			<Grid Visibility="{Binding PageCustomHideRulesVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+				</Grid.RowDefinitions>
+
+				<StackPanel Grid.Row="0">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="20"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="EyeOff_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="自定义隐藏规则"/>
+					</StackPanel>
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+				</StackPanel>
+
+				<Border
+					Grid.Row="1"
+					Margin="0,12,0,8"
+					Padding="10,6"
+					Background="{DynamicResource Brush.Surface.Toolbar}"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					BorderThickness="1"
+					CornerRadius="6">
+					<DockPanel>
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+							<Button
+								Margin="0,0,6,0"
+								Command="{Binding AddCustomHideRuleCommand}"
+								Style="{StaticResource QuietRuleToolbarButtonStyle}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,5,0"
+										VerticalAlignment="Center"
+										FontSize="14"
+										Icon="Add_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="新增规则"/>
+								</StackPanel>
+							</Button>
+							<Button
+								Command="{Binding RestoreDefaultCustomHideRulesCommand}"
+								Style="{StaticResource QuietRuleToolbarButtonStyle}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,5,0"
+										VerticalAlignment="Center"
+										FontSize="14"
+										Icon="ArrowCounterclockwise_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="恢复默认"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+
+						<CheckBox
+							VerticalAlignment="Center"
+							Content="启用自定义隐藏规则"
+							IsChecked="{Binding EnableCustomHideRules}"
+							Style="{StaticResource DesktopCheckBoxStyle}"/>
+					</DockPanel>
+				</Border>
+
+				<Border
+					Grid.Row="2"
+					Background="{DynamicResource Brush.Surface.Input}"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					BorderThickness="1"
+					CornerRadius="6">
+					<Grid>
+						<Grid.RowDefinitions>
+							<RowDefinition Height="28"/>
+							<RowDefinition Height="*"/>
+						</Grid.RowDefinitions>
+
+						<!-- 表头 -->
+						<Border
+							Grid.Row="0"
+							Padding="10,0,10,0"
+							Background="{DynamicResource Brush.Surface.Header}"
+							BorderBrush="{DynamicResource Brush.Border.Subtle}"
+							BorderThickness="0,0,0,1"
+							CornerRadius="5,5,0,0">
+							<Grid>
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="26"/>
+									<ColumnDefinition Width="136"/>
+									<ColumnDefinition Width="*"/>
+									<ColumnDefinition Width="96"/>
+									<ColumnDefinition Width="108"/>
+									<ColumnDefinition Width="28"/>
+								</Grid.ColumnDefinitions>
+								<TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="规则名称"/>
+								<TextBlock Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="匹配表达式"/>
+								<TextBlock Grid.Column="3" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="作用范围"/>
+								<TextBlock Grid.Column="4" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="语法与大小写"/>
+							</Grid>
+						</Border>
+
+						<ScrollViewer
+							Grid.Row="1"
+							HorizontalScrollBarVisibility="Disabled"
+							PanningMode="VerticalOnly"
+							Stylus.IsFlicksEnabled="False"
+							VerticalScrollBarVisibility="Auto">
+							<ItemsControl
+								Margin="6"
+								Focusable="False"
+								ItemsSource="{Binding CustomHideRules}">
+								<ItemsControl.ItemTemplate>
+									<DataTemplate DataType="{x:Type local:CustomHideRuleItemViewModel}">
+										<Border
+											Margin="0,0,0,4"
+											Padding="4,4"
+											Background="{DynamicResource Brush.Surface.Toolbar}"
+											BorderBrush="{DynamicResource Brush.Border.Subtle}"
+											BorderThickness="1"
+											CornerRadius="4">
+											<Grid>
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="26"/>
+													<ColumnDefinition Width="136"/>
+													<ColumnDefinition Width="*"/>
+													<ColumnDefinition Width="96"/>
+													<ColumnDefinition Width="108"/>
+													<ColumnDefinition Width="28"/>
+												</Grid.ColumnDefinitions>
+
+												<CheckBox
+													Grid.Column="0"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													IsChecked="{Binding IsEnabled}"
+													Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+												<TextBox
+													Grid.Column="1"
+													Height="26"
+													MaxLength="{x:Static shared:InputLimits.Text}"
+													Style="{StaticResource DesktopTextBoxStyle}"
+													Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+
+												<TextBox
+													Grid.Column="2"
+													Height="26"
+													Margin="6,0,0,0"
+													FontFamily="Consolas, Microsoft YaHei UI"
+													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+													Text="{Binding Expression, UpdateSourceTrigger=PropertyChanged}"
+													ToolTip="支持分号分隔多组通配符，如 ~$*;*.tmp">
+													<TextBox.Style>
+														<Style BasedOn="{StaticResource DesktopTextBoxStyle}" TargetType="TextBox">
+															<Style.Triggers>
+																<DataTrigger Binding="{Binding HasRegexError}" Value="True">
+																	<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+																	<Setter Property="ToolTip" Value="{Binding RegexErrorMessage}"/>
+																</DataTrigger>
+															</Style.Triggers>
+														</Style>
+													</TextBox.Style>
+												</TextBox>
+
+												<ComboBox
+													Grid.Column="3"
+													Height="26"
+													Margin="6,0,0,0"
+													DisplayMemberPath="Label"
+													ItemsSource="{Binding DataContext.HideTargetKindOptions, RelativeSource={RelativeSource AncestorType=UserControl}}"
+													SelectedValue="{Binding TargetKind}"
+													SelectedValuePath="Value"
+													Style="{StaticResource DesktopComboBoxStyle}"/>
+
+												<UniformGrid
+													Grid.Column="4"
+													Margin="6,0,0,0"
+													Columns="2">
+													<ToggleButton
+														Height="26"
+														Margin="0,0,3,0"
+														Content="正则"
+														Cursor="Hand"
+														Focusable="False"
+														FontSize="12"
+														IsChecked="{Binding UseRegex}">
+														<ToggleButton.Style>
+															<Style TargetType="ToggleButton">
+																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+																<Setter Property="BorderThickness" Value="1"/>
+																<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+																<Setter Property="Template">
+																	<Setter.Value>
+																		<ControlTemplate TargetType="ToggleButton">
+																			<Border
+																				x:Name="Bd"
+																				Background="{TemplateBinding Background}"
+																				BorderBrush="{TemplateBinding BorderBrush}"
+																				BorderThickness="{TemplateBinding BorderThickness}"
+																				CornerRadius="4"
+																				SnapsToDevicePixels="True">
+																				<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+																			</Border>
+																			<ControlTemplate.Triggers>
+																				<Trigger Property="IsMouseOver" Value="True">
+																					<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																				</Trigger>
+																				<Trigger Property="IsChecked" Value="True">
+																					<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																					<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+																					<Setter Property="FontWeight" Value="SemiBold"/>
+																				</Trigger>
+																			</ControlTemplate.Triggers>
+																		</ControlTemplate>
+																	</Setter.Value>
+																</Setter>
+															</Style>
+														</ToggleButton.Style>
+													</ToggleButton>
+
+													<ToggleButton
+														Height="26"
+														Content="大小写"
+														Cursor="Hand"
+														Focusable="False"
+														FontSize="12"
+														IsChecked="{Binding CaseSensitive}">
+														<ToggleButton.Style>
+															<Style TargetType="ToggleButton">
+																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+																<Setter Property="BorderThickness" Value="1"/>
+																<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+																<Setter Property="Template">
+																	<Setter.Value>
+																		<ControlTemplate TargetType="ToggleButton">
+																			<Border
+																				x:Name="Bd"
+																				Background="{TemplateBinding Background}"
+																				BorderBrush="{TemplateBinding BorderBrush}"
+																				BorderThickness="{TemplateBinding BorderThickness}"
+																				CornerRadius="4"
+																				SnapsToDevicePixels="True">
+																				<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+																			</Border>
+																			<ControlTemplate.Triggers>
+																				<Trigger Property="IsMouseOver" Value="True">
+																					<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																				</Trigger>
+																				<Trigger Property="IsChecked" Value="True">
+																					<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																					<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+																					<Setter Property="FontWeight" Value="SemiBold"/>
+																				</Trigger>
+																			</ControlTemplate.Triggers>
+																		</ControlTemplate>
+																	</Setter.Value>
+																</Setter>
+															</Style>
+														</ToggleButton.Style>
+													</ToggleButton>
+												</UniformGrid>
+
+												<Button
+													Grid.Column="5"
+													Width="24"
+													Height="24"
+													HorizontalAlignment="Right"
+													Command="{Binding DeleteSelfCommand}"
+													Focusable="False"
+													Style="{StaticResource ExplorerIconButtonStyle}"
+													ToolTip="删除此规则">
+													<icons:IconView
+														FontSize="14"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Icon="Delete_Regular"/>
+												</Button>
+											</Grid>
+										</Border>
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+
+						<TextBlock
+							Grid.Row="1"
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							IsHitTestVisible="False"
+							Text="暂无自定义隐藏规则"
+							Visibility="{Binding EmptyCustomHideRulesVisibility}"/>
+					</Grid>
+				</Border>
+			</Grid>
 
 			<!-- 页面 6：颜色和风格 -> 颜色过滤器（精简作用域 + 一体式静默工具栏 + 人机分离双栏列表） -->
 			<Grid Visibility="{Binding PageColorFiltersVisibility}">

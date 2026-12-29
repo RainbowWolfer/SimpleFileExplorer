@@ -16,6 +16,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -231,8 +232,120 @@ public partial class MainWindow : WindowBase {
 
 		Closing += MainWindow_Closing;
 		SizeChanged += MainWindow_SizeChanged;
+		StateChanged += MainWindow_StateChanged;
+		SourceInitialized += (_, _) => UpdateWindowChromeStateVisuals();
+		UpdateWindowChromeStateVisuals();
 		UpdateResponsiveChromeAndPanes();
 	}
+
+	protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) {
+		base.OnDpiChanged(oldDpi, newDpi);
+		UpdateWindowChromeStateVisuals();
+	}
+
+	private void MainWindow_StateChanged(object? sender, EventArgs e) {
+		UpdateWindowChromeStateVisuals();
+	}
+
+	private void UpdateWindowChromeStateVisuals() {
+		bool isMax = WindowState == WindowState.Maximized;
+		if (TitleBarMaxRestoreIcon is not null) {
+			TitleBarMaxRestoreIcon.Icon = isMax ? IconNameEnum.SquareMultiple_Regular : IconNameEnum.Maximize_Regular;
+		}
+		if (TitleBarMaxRestoreButton is not null) {
+			TitleBarMaxRestoreButton.ToolTip = isMax ? "向下还原" : "最大化";
+		}
+
+		if (WindowChromeRootBorder is null) {
+			return;
+		}
+		if (!isMax) {
+			WindowChromeRootBorder.Padding = new Thickness(0);
+			return;
+		}
+
+		nint hwnd = new WindowInteropHelper(this).Handle;
+		if (hwnd != 0 && GetWindowRect(hwnd, out NativeRect winRect)) {
+			nint hMon = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+			NativeMonitorInfo monInfo = new() { cbSize = Marshal.SizeOf<NativeMonitorInfo>() };
+			if (hMon != 0 && GetMonitorInfoW(hMon, ref monInfo)) {
+				DpiScale dpi = VisualTreeHelper.GetDpi(this);
+				double sx = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
+				double sy = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
+				double left = Math.Clamp((monInfo.rcWork.Left - winRect.Left) / sx, 0.0, 20.0);
+				double top = Math.Clamp((monInfo.rcWork.Top - winRect.Top) / sy, 0.0, 20.0);
+				double right = Math.Clamp((winRect.Right - monInfo.rcWork.Right) / sx, 0.0, 20.0);
+				double bottom = Math.Clamp((winRect.Bottom - monInfo.rcWork.Bottom) / sy, 0.0, 20.0);
+				WindowChromeRootBorder.Padding = new Thickness(left, top, right, bottom);
+				return;
+			}
+		}
+
+		Thickness fallback = SystemParameters.WindowResizeBorderThickness;
+		WindowChromeRootBorder.Padding = new Thickness(fallback.Left + 3, fallback.Top + 3, fallback.Right + 3, fallback.Bottom + 3);
+	}
+
+	private void TitleBarAppIconButton_Click(object sender, RoutedEventArgs e) {
+		Point screenPt = PointToScreen(new Point(0, 30));
+		DpiScale dpi = VisualTreeHelper.GetDpi(this);
+		Point dipScreenPt = new(
+			dpi.DpiScaleX > 0 ? screenPt.X / dpi.DpiScaleX : screenPt.X,
+			dpi.DpiScaleY > 0 ? screenPt.Y / dpi.DpiScaleY : screenPt.Y
+		);
+		SystemCommands.ShowSystemMenu(this, dipScreenPt);
+	}
+
+	private void TitleBarAppIconButton_MouseDoubleClick(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton == MouseButton.Left) {
+			e.Handled = true;
+			Close();
+		}
+	}
+
+	private void TitleBarMinimizeButton_Click(object sender, RoutedEventArgs e) {
+		SystemCommands.MinimizeWindow(this);
+	}
+
+	private void TitleBarMaxRestoreButton_Click(object sender, RoutedEventArgs e) {
+		if (WindowState == WindowState.Maximized) {
+			SystemCommands.RestoreWindow(this);
+		} else {
+			SystemCommands.MaximizeWindow(this);
+		}
+	}
+
+	private void TitleBarCloseButton_Click(object sender, RoutedEventArgs e) {
+		Close();
+	}
+
+	private const uint MonitorDefaultToNearest = 2;
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NativeRect {
+		public int Left;
+		public int Top;
+		public int Right;
+		public int Bottom;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NativeMonitorInfo {
+		public int cbSize;
+		public NativeRect rcMonitor;
+		public NativeRect rcWork;
+		public uint dwFlags;
+	}
+
+	[DllImport("user32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool GetWindowRect(nint hWnd, out NativeRect lpRect);
+
+	[DllImport("user32.dll")]
+	private static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool GetMonitorInfoW(nint hMonitor, ref NativeMonitorInfo lpmi);
 
 	private void ApplySavedWindowPlacement() {
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
@@ -310,6 +423,9 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e) {
+		if (WindowState == WindowState.Maximized) {
+			UpdateWindowChromeStateVisuals();
+		}
 		UpdateResponsiveChromeAndPanes();
 	}
 
@@ -910,8 +1026,8 @@ public partial class MainWindow : WindowBase {
 			case ShortcutActionIds.ToolsStorageAnalysis:
 				viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown);
 				return true;
-			case ShortcutActionIds.ToolsToggleDevClean:
-				viewModel.IsDevCleanModeEnabled = !viewModel.IsDevCleanModeEnabled;
+			case ShortcutActionIds.ToolsToggleCustomHide:
+				viewModel.IsCustomHideRulesEnabled = !viewModel.IsCustomHideRulesEnabled;
 				return true;
 			case ShortcutActionIds.ToolsToggleHidden:
 				viewModel.ToggleHiddenItemsCommand.Execute(null);
@@ -1322,13 +1438,13 @@ public partial class MainWindow : WindowBase {
 		);
 		_ = menu.Items.Add(hiddenItem);
 
-		MenuItem devCleanItem = CreateMenuItem(
-			"开发者清爽模式",
-			"Ctrl+Shift+B",
-			viewModel.IsDevCleanModeEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.Broom_Regular,
-			() => viewModel.ToggleDevCleanModeCommand.Execute(null)
+		MenuItem customHideItem = CreateMenuItem(
+			"启用自定义隐藏规则",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsToggleCustomHide),
+			viewModel.IsCustomHideRulesEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.EyeOff_Regular,
+			() => viewModel.ToggleCustomHideRulesCommand.Execute(null)
 		);
-		_ = menu.Items.Add(devCleanItem);
+		_ = menu.Items.Add(customHideItem);
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(

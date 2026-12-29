@@ -268,26 +268,46 @@
 				<StackPanel>
 					<!-- 顶栏 -->
 					<Border
-						Padding="12,8"
+						Padding="12,8,8,8"
 						BorderBrush="{DynamicResource Brush.Border.Subtle}"
 						BorderThickness="0,0,0,1">
 						<DockPanel>
-							<Border
-								x:Name="PopupActiveCountBadge"
-								Padding="6,2"
+							<StackPanel
 								VerticalAlignment="Center"
-								Background="{DynamicResource Brush.Surface.Selected}"
-								BorderBrush="{DynamicResource Brush.Accent}"
-								BorderThickness="1"
-								CornerRadius="4"
 								DockPanel.Dock="Right"
-								Visibility="Collapsed">
-								<TextBlock
-									x:Name="PopupActiveCountText"
-									FontSize="10"
-									FontWeight="SemiBold"
-									Foreground="{DynamicResource Brush.Accent.Text}"/>
-							</Border>
+								Orientation="Horizontal">
+								<Border
+									x:Name="PopupActiveCountBadge"
+									Margin="0,0,6,0"
+									Padding="6,2"
+									VerticalAlignment="Center"
+									Background="{DynamicResource Brush.Surface.Selected}"
+									BorderBrush="{DynamicResource Brush.Accent}"
+									BorderThickness="1"
+									CornerRadius="4"
+									Visibility="Collapsed">
+									<TextBlock
+										x:Name="PopupActiveCountText"
+										FontSize="10"
+										FontWeight="SemiBold"
+										Foreground="{DynamicResource Brush.Accent.Text}"/>
+								</Border>
+
+								<Button
+									x:Name="CloseOptionsPopupButton"
+									Width="22"
+									Height="22"
+									Click="CloseOptionsPopupButton_Click"
+									Cursor="Hand"
+									Focusable="False"
+									Style="{DynamicResource ExplorerIconButtonStyle}"
+									ToolTip="关闭 · Esc">
+									<icons:IconView
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Text.Muted}"
+										Icon="Dismiss_Regular"/>
+								</Button>
+							</StackPanel>
 
 							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 								<icons:IconView

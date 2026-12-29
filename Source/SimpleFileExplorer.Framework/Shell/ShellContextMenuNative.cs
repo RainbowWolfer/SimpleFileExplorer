@@ -146,6 +146,14 @@ internal static class ShellContextMenuNative {
 	[DllImport("shell32.dll", ExactSpelling = true)]
 	public static extern nint ILFindLastID(nint pidl);
 
+	[DllImport("shell32.dll", ExactSpelling = true)]
+	public static extern int SHOpenFolderAndSelectItems(
+		nint pidlFolder,
+		uint cidl,
+		[MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] nint[]? apidl,
+		uint dwFlags
+	);
+
 	[DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
 	public static extern nint CreatePopupMenu();
 
