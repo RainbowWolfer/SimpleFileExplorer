@@ -153,6 +153,49 @@
 			</Setter>
 		</Style>
 
+		<!-- 文件夹视图规则 / 全局默认视图摘要：图标 + 极简值胶囊模板 -->
+		<DataTemplate x:Key="FolderViewSummaryChipTemplate" DataType="{x:Type local:FolderViewSummaryChip}">
+			<Border
+				Margin="0,1,5,1"
+				Padding="6,2"
+				Background="{DynamicResource Brush.Surface.Toolbar}"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				BorderThickness="1"
+				CornerRadius="4"
+				SnapsToDevicePixels="True"
+				ToolTip="{Binding TooltipText}">
+				<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+					<icons:IconView
+						x:Name="ChipIcon"
+						Margin="0,0,4,0"
+						VerticalAlignment="Center"
+						FontSize="14"
+						Foreground="{DynamicResource Brush.Text.Tertiary}"
+						Icon="{Binding Icon}"/>
+					<TextBlock
+						x:Name="ChipText"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="{Binding ValueText}"/>
+				</StackPanel>
+			</Border>
+			<DataTemplate.Triggers>
+				<DataTrigger Binding="{Binding Tone}" Value="Accent">
+					<Setter TargetName="ChipIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+				</DataTrigger>
+				<DataTrigger Binding="{Binding Tone}" Value="Folder">
+					<Setter TargetName="ChipIcon" Property="Foreground" Value="{DynamicResource Brush.Folder}"/>
+				</DataTrigger>
+				<DataTrigger Binding="{Binding Tone}" Value="Success">
+					<Setter TargetName="ChipIcon" Property="Foreground" Value="{DynamicResource Brush.Success}"/>
+				</DataTrigger>
+				<DataTrigger Binding="{Binding IsMonospace}" Value="True">
+					<Setter TargetName="ChipText" Property="FontFamily" Value="Consolas, Microsoft YaHei UI"/>
+				</DataTrigger>
+			</DataTemplate.Triggers>
+		</DataTemplate>
+
 		<!-- 24x24 紧凑数值步进按钮样式（零 MinWidth / Padding，专用于 +/- 1px 步进微调） -->
 		<Style x:Key="NumericStepButtonStyle" TargetType="Button">
 			<Setter Property="Width" Value="24"/>
@@ -2993,14 +3036,19 @@
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="全局默认文件夹视图:"/>
-						<TextBlock
+						<ItemsControl
 							Grid.Column="1"
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="{Binding DefaultDirectoryViewSummary}"
-							TextTrimming="CharacterEllipsis"/>
+							Focusable="False"
+							ItemTemplate="{StaticResource FolderViewSummaryChipTemplate}"
+							ItemsSource="{Binding DefaultDirectoryViewChips}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<WrapPanel Orientation="Horizontal"/>
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+						</ItemsControl>
 						<Button
 							Grid.Column="2"
 							MinWidth="136"
@@ -3022,14 +3070,19 @@
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="“此电脑”默认视图:"/>
-						<TextBlock
+						<ItemsControl
 							Grid.Column="1"
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="{Binding DefaultThisPcViewSummary}"
-							TextTrimming="CharacterEllipsis"/>
+							Focusable="False"
+							ItemTemplate="{StaticResource FolderViewSummaryChipTemplate}"
+							ItemsSource="{Binding DefaultThisPcViewChips}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<WrapPanel Orientation="Horizontal"/>
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+						</ItemsControl>
 						<Button
 							Grid.Column="2"
 							MinWidth="136"
@@ -3204,8 +3257,8 @@
 											<ColumnDefinition Width="Auto"/>
 											<ColumnDefinition Width="Auto"/>
 											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="16"/>
-											<ColumnDefinition Width="Auto" MaxWidth="260"/>
+											<ColumnDefinition Width="12"/>
+											<ColumnDefinition Width="Auto"/>
 										</Grid.ColumnDefinitions>
 
 										<CheckBox
@@ -3244,15 +3297,20 @@
 												Visibility="{Binding SubPatternVisibility}"/>
 										</StackPanel>
 
-										<TextBlock
+										<ItemsControl
 											Grid.Column="4"
+											HorizontalAlignment="Right"
 											VerticalAlignment="Center"
-											FontSize="12"
-											Foreground="{DynamicResource Brush.Accent.Text}"
-											Opacity="{Binding RowContentOpacity}"
-											Text="{Binding AppliedSummary}"
-											TextTrimming="CharacterEllipsis"
-											ToolTip="{Binding AppliedSummary}"/>
+											Focusable="False"
+											ItemTemplate="{StaticResource FolderViewSummaryChipTemplate}"
+											ItemsSource="{Binding SummaryChips}"
+											Opacity="{Binding RowContentOpacity}">
+											<ItemsControl.ItemsPanel>
+												<ItemsPanelTemplate>
+													<StackPanel Orientation="Horizontal"/>
+												</ItemsPanelTemplate>
+											</ItemsControl.ItemsPanel>
+										</ItemsControl>
 									</Grid>
 								</DataTemplate>
 							</ListBox.ItemTemplate>

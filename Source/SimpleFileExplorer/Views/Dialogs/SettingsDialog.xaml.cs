@@ -1136,6 +1136,21 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 	}
 }
 
+internal enum FolderViewSummaryChipTone : byte {
+	Accent = 0,
+	Folder = 1,
+	Success = 2,
+	Muted = 3,
+}
+
+internal sealed record FolderViewSummaryChip(
+	IconNameEnum Icon,
+	string ValueText,
+	string TooltipText,
+	FolderViewSummaryChipTone Tone,
+	bool IsMonospace = false
+);
+
 internal sealed class FolderViewRuleItemViewModel : BindableBase {
 	private FolderViewRuleModel model;
 
@@ -1178,16 +1193,20 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 
 	public string AppliedSummary => model.GetAppliedSummary();
 
+	public IReadOnlyList<FolderViewSummaryChip> SummaryChips { get; private set; } = [];
+
 	public FolderViewRuleItemViewModel(FolderViewRuleModel source) {
 		model = source.Clone();
 		model.NormalizeInPlace();
 		SetProperty(() => IsEnabled, model.IsEnabled);
+		SummaryChips = BuildRuleSummaryChips(model);
 	}
 
 	public void UpdateFromModel(FolderViewRuleModel updated) {
 		model = updated.Clone();
 		model.NormalizeInPlace();
 		SetProperty(() => IsEnabled, model.IsEnabled);
+		SummaryChips = BuildRuleSummaryChips(model);
 		RaisePropertyChanged(nameof(RowContentOpacity));
 		RaisePropertyChanged(nameof(Pattern));
 		RaisePropertyChanged(nameof(ModeIcon));
@@ -1195,6 +1214,155 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 		RaisePropertyChanged(nameof(SubPatternText));
 		RaisePropertyChanged(nameof(SubPatternVisibility));
 		RaisePropertyChanged(nameof(AppliedSummary));
+		RaisePropertyChanged(nameof(SummaryChips));
+	}
+
+	public static IReadOnlyList<FolderViewSummaryChip> BuildRuleSummaryChips(FolderViewRuleModel rule) {
+		List<FolderViewSummaryChip> chips = new(5);
+
+		if (rule.ApplyViewModeAndSize) {
+			FolderViewSummaryChip modeChip = rule.ViewMode switch {
+				ExplorerViewMode.Thumbnails => new(
+					IconNameEnum.Grid_Regular,
+					rule.ThumbnailCardSize.ToString(CultureInfo.InvariantCulture),
+					$"缩略图视图 · {rule.ThumbnailCardSize} px",
+					FolderViewSummaryChipTone.Accent,
+					IsMonospace: true
+				),
+				ExplorerViewMode.ThisPcContentBars => new(
+					IconNameEnum.HardDrive_Regular,
+					"宽条",
+					"此电脑横向宽容量条视图",
+					FolderViewSummaryChipTone.Accent
+				),
+				ExplorerViewMode.ThisPcTiles => new(
+					IconNameEnum.Apps_Regular,
+					"磁贴",
+					"此电脑多列紧凑磁贴视图",
+					FolderViewSummaryChipTone.Accent
+				),
+				_ => new(
+					IconNameEnum.Table_Regular,
+					rule.ListFontSize.ToString(CultureInfo.InvariantCulture),
+					$"详细信息表格 · {rule.ListFontSize} px",
+					FolderViewSummaryChipTone.Accent,
+					IsMonospace: true
+				),
+			};
+			chips.Add(modeChip);
+		}
+
+		if (rule.ApplySortAndGroup) {
+			if (rule.GroupBy != FileGroupBy.None) {
+				bool isThisPc = rule.ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles;
+				string grpName = FileGroupOptions.GetDisplayLabel(rule.GroupBy, isThisPc);
+				chips.Add(new FolderViewSummaryChip(
+					IconNameEnum.GroupList_Regular,
+					grpName,
+					$"按{grpName}分组",
+					FolderViewSummaryChipTone.Folder
+				));
+			}
+
+			string sortCol = FolderViewRuleModel.GetSortColumnShortName(rule.SortColumn);
+			chips.Add(new FolderViewSummaryChip(
+				rule.SortAscending ? IconNameEnum.ArrowSortUp_Regular : IconNameEnum.ArrowSortDown_Regular,
+				sortCol,
+				rule.SortAscending ? $"按{sortCol}升序" : $"按{sortCol}降序",
+				FolderViewSummaryChipTone.Success
+			));
+		}
+
+		if (rule.ApplyColumnLayout) {
+			int visCount = 0;
+			foreach (ColumnStateSnapshot c in rule.Columns) {
+				if (c.IsVisible) {
+					visCount++;
+				}
+			}
+			chips.Add(new FolderViewSummaryChip(
+				IconNameEnum.ColumnTriple_Regular,
+				visCount > 0 ? $"{visCount}列" : "列",
+				visCount > 0 ? $"自定义列布局 · {visCount} 列" : "自定义列布局",
+				FolderViewSummaryChipTone.Muted,
+				IsMonospace: visCount > 0
+			));
+		}
+
+		if (rule.ApplyVisualFilter && !string.IsNullOrWhiteSpace(rule.VisualFilter)) {
+			chips.Add(new FolderViewSummaryChip(
+				IconNameEnum.Filter_Regular,
+				rule.VisualFilter.Trim(),
+				$"自动过滤: {rule.VisualFilter.Trim()}",
+				FolderViewSummaryChipTone.Folder,
+				IsMonospace: true
+			));
+		}
+
+		if (chips.Count == 0) {
+			chips.Add(new FolderViewSummaryChip(
+				IconNameEnum.Info_Regular,
+				"无覆盖",
+				"未启用任何视图覆盖项",
+				FolderViewSummaryChipTone.Muted
+			));
+		}
+
+		return chips;
+	}
+
+	public static IReadOnlyList<FolderViewSummaryChip> BuildDefaultProfileSummaryChips(DefaultFolderViewModel profile, bool isThisPc) {
+		List<FolderViewSummaryChip> chips = new(3);
+
+		FolderViewSummaryChip modeChip = profile.ViewMode switch {
+			ExplorerViewMode.Thumbnails => new(
+				IconNameEnum.Grid_Regular,
+				profile.ThumbnailCardSize.ToString(CultureInfo.InvariantCulture),
+				$"缩略图网格 · {profile.ThumbnailCardSize} px",
+				FolderViewSummaryChipTone.Accent,
+				IsMonospace: true
+			),
+			ExplorerViewMode.ThisPcContentBars => new(
+				IconNameEnum.HardDrive_Regular,
+				"宽条",
+				"横向宽容量条",
+				FolderViewSummaryChipTone.Accent
+			),
+			ExplorerViewMode.ThisPcTiles => new(
+				IconNameEnum.Apps_Regular,
+				"磁贴",
+				"多列紧凑磁贴",
+				FolderViewSummaryChipTone.Accent
+			),
+			_ => new(
+				IconNameEnum.Table_Regular,
+				profile.ListFontSize.ToString(CultureInfo.InvariantCulture),
+				$"详细信息表格 · {profile.ListFontSize} px",
+				FolderViewSummaryChipTone.Accent,
+				IsMonospace: true
+			),
+		};
+		chips.Add(modeChip);
+
+		if (profile.GroupBy != FileGroupBy.None) {
+			string grpName = FileGroupOptions.GetDisplayLabel(profile.GroupBy, isThisPc);
+			chips.Add(new FolderViewSummaryChip(
+				IconNameEnum.GroupList_Regular,
+				grpName,
+				$"按{grpName}分组",
+				FolderViewSummaryChipTone.Folder
+			));
+		}
+
+		string sortCol = FolderViewRuleModel.GetSortColumnShortName(profile.SortColumn);
+		chips.Add(new FolderViewSummaryChip(
+			profile.SortAscending ? IconNameEnum.ArrowSortUp_Regular : IconNameEnum.ArrowSortDown_Regular,
+			sortCol,
+			profile.SortAscending ? $"按{sortCol}升序" : $"按{sortCol}降序",
+			FolderViewSummaryChipTone.Success
+		));
+
+		return chips;
 	}
 
 	public FolderViewRuleModel ToModel() {
@@ -3446,7 +3614,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public string DefaultDirectoryViewSummary => FormatDefaultProfileSummary(editingDefaultDirectoryView, isThisPc: false);
 
+	public IReadOnlyList<FolderViewSummaryChip> DefaultDirectoryViewChips =>
+		FolderViewRuleItemViewModel.BuildDefaultProfileSummaryChips(editingDefaultDirectoryView, isThisPc: false);
+
 	public string DefaultThisPcViewSummary => FormatDefaultProfileSummary(editingDefaultThisPcView, isThisPc: true);
+
+	public IReadOnlyList<FolderViewSummaryChip> DefaultThisPcViewChips =>
+		FolderViewRuleItemViewModel.BuildDefaultProfileSummaryChips(editingDefaultThisPcView, isThisPc: true);
 
 	public FolderViewRuleItemViewModel? SelectedFolderViewRule {
 		get => GetProperty(() => SelectedFolderViewRule);
@@ -3484,6 +3658,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			editingDefaultDirectoryView = param.ResultDefaultProfile;
 			SelectedFontSize = editingDefaultDirectoryView.ListFontSize;
 			RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
+			RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
 		}
 	});
 
@@ -3495,6 +3670,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultDefaultProfile is not null) {
 			editingDefaultThisPcView = param.ResultDefaultProfile;
 			RaisePropertyChanged(nameof(DefaultThisPcViewSummary));
+			RaisePropertyChanged(nameof(DefaultThisPcViewChips));
 		}
 	});
 
@@ -3936,7 +4112,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		editingDefaultThisPcView = Parameter.DefaultThisPcView?.Clone()
 			?? AppSettingsService.Instance.Model.DefaultThisPcView.Clone();
 		RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
+		RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
 		RaisePropertyChanged(nameof(DefaultThisPcViewSummary));
+		RaisePropertyChanged(nameof(DefaultThisPcViewChips));
 
 		FolderViewRules.Clear();
 		IReadOnlyList<FolderViewRuleModel> srcFvRules = Parameter.FolderViewRules
@@ -4506,7 +4684,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(CustomIconRuleItemViewModel.PreviewBuiltInBrush)
 			or nameof(CustomIconRuleItemViewModel.IconSummaryTooltip)
 			or nameof(CustomIconRuleItemViewModel.HasRegexError)
-			or nameof(CustomIconRuleItemViewModel.RegexErrorMessage)) {
+			or nameof(CustomIconRuleItemViewModel.RegexErrorMessage)
+			or nameof(FolderViewRuleItemViewModel.SummaryChips)) {
 			return;
 		}
 		RefreshPendingChangesState();
@@ -4573,7 +4752,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(ThumbnailCacheStatsText)
 			or nameof(FolderContextMenuStatusText)
 			or nameof(IsFolderContextMenuRegistered)
-			or nameof(EmptyCustomIconRulesVisibility);
+			or nameof(EmptyCustomIconRulesVisibility)
+			or nameof(DefaultDirectoryViewChips)
+			or nameof(DefaultThisPcViewChips);
 	}
 
 	private string ComputeSettingsFingerprint() {
