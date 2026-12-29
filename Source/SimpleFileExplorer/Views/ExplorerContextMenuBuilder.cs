@@ -164,6 +164,14 @@ internal static class ExplorerContextMenuBuilder {
 		_ = sub.Items.Add(moveRightItem);
 
 		_ = sub.Items.Add(new Separator());
+		if (tab.IsShowingSearchResults && !tab.IsDedicatedSearchTab) {
+			_ = sub.Items.Add(CreateActionItem(
+				"将搜索独立为新标签",
+				GetShortcutGesture(ShortcutActionIds.SearchDetachToNewTab),
+				IconNameEnum.TabDesktopNewPage_Regular,
+				() => _ = vm.DetachActiveSearchToNewTab()
+			));
+		}
 		_ = sub.Items.Add(CreateActionItem(
 			"移至新窗口",
 			GetShortcutGesture(ShortcutActionIds.TabMoveToNewWindow),
@@ -286,6 +294,12 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenNewTab(archLoc, activate: true)
 			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在此新建搜索标签页",
+				null,
+				IconNameEnum.Search_Regular,
+				() => _ = vm.OpenNewDedicatedSearchTabAsync(archLoc)
+			));
 
 			MenuItem extractSub = CreateSubmenuHeader("解压", IconNameEnum.FolderArrowRight_Regular);
 			_ = extractSub.Items.Add(CreateActionItem(
@@ -358,6 +372,12 @@ internal static class ExplorerContextMenuBuilder {
 				"Ctrl+Enter",
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenNewTab(targetLoc, activate: true)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在此新建搜索标签页",
+				null,
+				IconNameEnum.Search_Regular,
+				() => _ = vm.OpenNewDedicatedSearchTabAsync(targetLoc)
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"在新窗口中打开",
@@ -528,6 +548,14 @@ internal static class ExplorerContextMenuBuilder {
 
 		// ① 刷新与剪贴板/新建
 		_ = menu.Items.Add(CreateActionItem("刷新", "F5", IconNameEnum.ArrowClockwise_Regular, () => vm.RefreshCommand.Execute(null)));
+		if (vm.CurrentLocation.IsArchiveLocation || (vm.CurrentLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(vm.CurrentLocation.Path))) {
+			_ = menu.Items.Add(CreateActionItem(
+				"在此新建搜索标签页",
+				GetShortcutGesture(ShortcutActionIds.SearchNewTab),
+				IconNameEnum.Search_Regular,
+				() => _ = vm.OpenNewDedicatedSearchTabAsync(vm.CurrentLocation)
+			));
+		}
 
 		if (isLocalDir && localDir is not null) {
 			ClipboardInspectionResult clip = ExplorerClipboardService.Instance.InspectClipboard();
@@ -719,6 +747,12 @@ internal static class ExplorerContextMenuBuilder {
 				() => _ = vm.OpenNewTab(location, activate: true)
 			));
 			_ = menu.Items.Add(CreateActionItem(
+				"在此新建搜索标签页",
+				null,
+				IconNameEnum.Search_Regular,
+				() => _ = vm.OpenNewDedicatedSearchTabAsync(location)
+			));
+			_ = menu.Items.Add(CreateActionItem(
 				"在新窗口中打开",
 				null,
 				IconNameEnum.WindowNew_Regular,
@@ -833,6 +867,14 @@ internal static class ExplorerContextMenuBuilder {
 			IconNameEnum.TabDesktopNewPage_Regular,
 			() => _ = vm.OpenNewTab(location, activate: true)
 		));
+		if (localExists) {
+			_ = menu.Items.Add(CreateActionItem(
+				"在此新建搜索标签页",
+				null,
+				IconNameEnum.Search_Regular,
+				() => _ = vm.OpenNewDedicatedSearchTabAsync(location)
+			));
+		}
 		_ = menu.Items.Add(CreateActionItem(
 			"在新窗口中打开",
 			null,
@@ -1076,6 +1118,14 @@ internal static class ExplorerContextMenuBuilder {
 			IconNameEnum.TabDesktopNewPage_Regular,
 			() => _ = vm.OpenNewTabFromTreeNode(node.Location, isQuickAccessSubtreeNode)
 		));
+		if (node.Location.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(node.Location.Path)) {
+			_ = menu.Items.Add(CreateActionItem(
+				"在此新建搜索标签页",
+				null,
+				IconNameEnum.Search_Regular,
+				() => _ = vm.OpenNewDedicatedSearchTabAsync(node.Location)
+			));
+		}
 		_ = menu.Items.Add(CreateActionItem(
 			"在新窗口中打开",
 			null,
@@ -1541,6 +1591,26 @@ internal static class ExplorerContextMenuBuilder {
 	}
 
 	// ==================== 5. 顶栏视图菜单、回收站项菜单与子菜单（全部零括号清洗） ====================
+
+	public static ContextMenu BuildNewTabButtonMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = CreateBasePopupMenu(placementTarget);
+		menu.Placement = PlacementMode.Bottom;
+
+		_ = menu.Items.Add(CreateActionItem(
+			"新建标签页",
+			GetShortcutGesture(ShortcutActionIds.TabNew),
+			IconNameEnum.Add_Regular,
+			() => vm.NewTabCommand.Execute(null),
+			isPrimaryAction: true
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"新建搜索标签页",
+			GetShortcutGesture(ShortcutActionIds.SearchNewTab),
+			IconNameEnum.Search_Regular,
+			() => _ = vm.OpenNewDedicatedSearchTabAsync()
+		));
+		return menu;
+	}
 
 	public static ContextMenu BuildTopToolbarViewMenu(UIElement placementTarget, MainWindowViewModel vm) {
 		ContextMenu menu = new() {

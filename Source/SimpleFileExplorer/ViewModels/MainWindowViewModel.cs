@@ -36,7 +36,10 @@ public enum ExplorerContextBannerKind : byte {
 	Archive = 1,
 	RecycleBin = 2,
 	BranchView = 3,
+	SearchResults = 4,
 }
+
+public sealed record SearchWorkbenchChoiceItem<T>(T Value, string Label);
 
 internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private static readonly int[] EvenFontSizeLadder = [12, 14, 16, 18, 20, 24];
@@ -469,6 +472,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(ArchiveBannerActionsVisibility));
 				RaisePropertyChanged(nameof(RecycleBinBannerActionsVisibility));
 				RaisePropertyChanged(nameof(BranchBannerActionsVisibility));
+				RaisePropertyChanged(nameof(SearchBannerActionsVisibility));
+				RaisePropertyChanged(nameof(SearchBannerSpinnerVisibility));
+				RaisePropertyChanged(nameof(ContextBannerStaticIconVisibility));
+				RaisePropertyChanged(nameof(SearchWorkbenchVisibility));
 				RaisePropertyChanged(nameof(ContextBannerIcon));
 				RaisePropertyChanged(nameof(ArchiveDiskReadOnlyVisibility));
 				RaisePropertyChanged(nameof(ArchiveStructuredMetaVisibility));
@@ -478,6 +485,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ExitCurrentArchiveCommand.RaiseCanExecuteChanged();
 				RestoreAllRecycleBinCommand.RaiseCanExecuteChanged();
 				EmptyRecycleBinBannerCommand.RaiseCanExecuteChanged();
+				RaiseSearchWorkbenchProperties();
 			}
 		}
 	}
@@ -494,9 +502,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public Visibility BranchBannerActionsVisibility =>
 		ContextBannerKind == ExplorerContextBannerKind.BranchView ? Visibility.Visible : Visibility.Collapsed;
 
+	public Visibility SearchBannerActionsVisibility =>
+		ContextBannerKind == ExplorerContextBannerKind.SearchResults ? Visibility.Visible : Visibility.Collapsed;
+
 	public IconNameEnum ContextBannerIcon => ContextBannerKind switch {
 		ExplorerContextBannerKind.RecycleBin => IconNameEnum.BinRecycleFull_Regular,
 		ExplorerContextBannerKind.BranchView => IconNameEnum.Branch_Regular,
+		ExplorerContextBannerKind.SearchResults => IconNameEnum.Search_Regular,
 		_ => IconNameEnum.FolderZip_Regular,
 	};
 
@@ -538,9 +550,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool IsBranchBusy => IsBranchViewActive && (IsBranchScanning || IsBranchProcessing);
 
+	public bool IsSearchBannerBusy => ContextBannerKind == ExplorerContextBannerKind.SearchResults && IsSearchRunning;
+
 	public Visibility BranchBannerSpinnerVisibility => IsBranchBusy ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility ContextBannerStaticIconVisibility => IsBranchBusy ? Visibility.Collapsed : Visibility.Visible;
+	public Visibility SearchBannerSpinnerVisibility => IsSearchBannerBusy ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ContextBannerStaticIconVisibility => (IsBranchBusy || IsSearchBannerBusy) ? Visibility.Collapsed : Visibility.Visible;
 
 	public bool CanToggleBranchView =>
 		CurrentLocation.Kind == LocationKind.LocalPath || CurrentLocation.IsArchiveLocation;
@@ -749,6 +765,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		CancelInlineRenameRequested?.Invoke();
 		tab.CancelActiveSearch();
+		tab.IsDedicatedSearchTab = false;
+		tab.IsSearchWorkbenchExpanded = false;
 		tab.IsShowingSearchResults = false;
 		tab.IsRecursiveSearchMode = false;
 
@@ -1471,6 +1489,44 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void RefreshContextBanner() {
 		ExplorerTabViewModel? tab = activeTab;
+		if (tab is not null && (tab.IsDedicatedSearchTab || tab.IsShowingSearchResults)) {
+			ContextBannerKind = ExplorerContextBannerKind.SearchResults;
+			CanExtractCurrentArchive = false;
+			CanActOnRecycleBinBanner = false;
+			HasContextBannerEncryptedHint = false;
+			HasArchiveDiskReadOnlyHint = false;
+			HasStructuredArchiveBannerMeta = false;
+			ContextBannerBadgeText = tab.IsDedicatedSearchTab ? "搜索标签页" : "递归搜索";
+
+			string queryDisplay = !string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)
+				? $"「{tab.FilterOrSearchQuery}」"
+				: (tab.SearchFilterProfile.HasActiveFilters ? tab.SearchFilterProfile.DescribeCriteriaForDisplay() : string.Empty);
+			ContextBannerTitleText = queryDisplay;
+
+			string rootText = !string.IsNullOrWhiteSpace(tab.SearchRootPath)
+				? tab.SearchRootPath
+				: tab.CurrentLocation.AddressText;
+			List<string> metaSegments = [$"范围: {rootText}"];
+			if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery) && tab.SearchFilterProfile.HasActiveFilters) {
+				metaSegments.Add(tab.SearchFilterProfile.DescribeCriteriaForDisplay());
+			}
+			if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchStatusBadge)) {
+				string cleanBadge = StripRedundantSearchBadgePrefix(tab.FilterOrSearchStatusBadge);
+				if (!string.IsNullOrWhiteSpace(cleanBadge)) {
+					metaSegments.Add(cleanBadge);
+				}
+			} else if (!tab.IsSearchRunning && tab.Entries.Length == 0 && string.IsNullOrEmpty(queryDisplay)) {
+				metaSegments.Add("待输入搜索条件");
+			}
+
+			ContextBannerMetaText = string.Join(" · ", metaSegments);
+			ContextBannerTooltip = string.IsNullOrEmpty(queryDisplay)
+				? $"搜索范围：{rootText}"
+				: $"搜索 {queryDisplay} · 范围：{rootText}";
+			RaiseSearchWorkbenchProperties();
+			return;
+		}
+
 		if (tab is not null && tab.IsBranchViewActive) {
 			ContextBannerKind = ExplorerContextBannerKind.BranchView;
 			CanExtractCurrentArchive = false;
@@ -1957,11 +2013,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IconNameEnum EmptyOverlayIcon => IsErrorState
 		? IconNameEnum.Warning_Regular
-		: (HasActiveFilterOrSearch || IsEmptyBecauseCustomHide
-			? IconNameEnum.Filter_Regular
-			: IconNameEnum.FolderOpen_Regular);
+		: (IsDedicatedSearchTab
+			? IconNameEnum.Search_Regular
+			: (HasActiveFilterOrSearch || IsEmptyBecauseCustomHide
+				? IconNameEnum.Filter_Regular
+				: IconNameEnum.FolderOpen_Regular));
 
 	public bool IsEmptyOverlayError => IsErrorState;
+
+	private bool HasDedicatedSearchInputOrFilters =>
+		!string.IsNullOrWhiteSpace(ActiveQueryText)
+		|| ActiveSearchFilterProfile.HasActiveFilters
+		|| !string.IsNullOrWhiteSpace(FilterOrSearchBadgeText);
 
 	public string EmptyPrimaryActionLabel {
 		get {
@@ -1970,6 +2033,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			if (IsErrorState) {
 				return CanGoUp ? "返回上级" : "转到此电脑";
+			}
+			if (IsDedicatedSearchTab) {
+				if (IsSearchRunning) {
+					return "停止搜索";
+				}
+				return HasDedicatedSearchInputOrFilters ? "清空搜索条件" : string.Empty;
 			}
 			if (HasActiveFilterOrSearch) {
 				return IsSearchRunning ? "停止搜索" : "清除过滤条件";
@@ -1994,6 +2063,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				GoUp();
 			} else {
 				_ = NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true);
+			}
+			return;
+		}
+		if (IsDedicatedSearchTab) {
+			if (IsSearchRunning) {
+				StopActiveSearch();
+			} else {
+				ActiveSearchFilterProfile = RecursiveSearchFilterProfile.Default;
+				ClearFilterOrExitSearch();
 			}
 			return;
 		}
@@ -2078,6 +2156,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				}
 				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
+				RaiseSearchWorkbenchValidationProperties();
+				if (IsDedicatedSearchTab) {
+					RaiseEmptyOverlayPropertiesChanged();
+				}
 			}
 		}
 	}
@@ -2104,8 +2186,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (SetProperty(() => ActiveSearchFilterProfile, next)) {
 				if (!suppressWorkspaceSync && activeTab is not null) {
 					activeTab.SearchFilterProfile = next;
+					activeTab.RefreshTabVisualIdentity();
+					CurrentTabTitle = activeTab.Title;
 				}
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
+				RaiseSearchWorkbenchProperties();
+				RefreshContextBanner();
 			}
 		}
 	}
@@ -2159,6 +2245,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
 				RaisePropertyChanged(nameof(StatusFilterActionLabel));
+				RaisePropertyChanged(nameof(IsSearchBannerBusy));
+				RaisePropertyChanged(nameof(SearchBannerSpinnerVisibility));
+				RaisePropertyChanged(nameof(ContextBannerStaticIconVisibility));
+				RaiseSearchWorkbenchProperties();
 				RaiseEmptyOverlayPropertiesChanged();
 			}
 		}
@@ -2202,7 +2292,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string StatusFilterActionLabel => IsSearchRunning
 		? "停止搜索"
-		: (IsShowingSearchResults ? "退出搜索" : "清空过滤");
+		: (IsDedicatedSearchTab
+			? "清空搜索"
+			: (IsShowingSearchResults ? "退出搜索" : "清空过滤"));
 
 	public string StatusMetricsText {
 		get => GetProperty(() => StatusMetricsText);
@@ -2346,6 +2438,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ListFontSize = NormalizeEvenFontSize(saved.ListFontSize > 0 ? saved.ListFontSize : 14),
 				CustomTitle = saved.CustomTitle,
 			};
+			if (saved.IsDedicatedSearchTab) {
+				string restoredQuery = (saved.SearchQuery ?? string.Empty).Trim();
+				RecursiveSearchFilterProfile restoredProfile = saved.SearchFilterProfile ?? RecursiveSearchFilterProfile.Default;
+				string restoredRoot = !string.IsNullOrWhiteSpace(saved.SearchRootPath)
+					? saved.SearchRootPath
+					: (loc.IsArchiveLocation ? loc.AddressText : loc.Path);
+				restoredTab.IsDedicatedSearchTab = true;
+				restoredTab.IsRecursiveSearchMode = true;
+				restoredTab.IsShowingSearchResults = true;
+				restoredTab.HasLoadedOnce = true;
+				restoredTab.SearchRootPath = restoredRoot;
+				restoredTab.FilterOrSearchQuery = restoredQuery;
+				restoredTab.PendingSearchInputText = restoredQuery;
+				restoredTab.SearchFilterProfile = restoredProfile;
+				restoredTab.IsSearchWorkbenchExpanded = saved.IsSearchWorkbenchExpanded
+					|| (restoredQuery.Length == 0 && !restoredProfile.CanRunWithoutNameQuery);
+				restoredTab.EmptyMessage = (restoredQuery.Length > 0 || restoredProfile.CanRunWithoutNameQuery)
+					? "按回车或点击「重新搜索」执行上次保存的搜索"
+					: "输入关键词或选择筛选条件后按回车开始搜索";
+				restoredTab.StatusSummaryText = (restoredQuery.Length > 0 || restoredProfile.CanRunWithoutNameQuery)
+					? "待重新搜索"
+					: "待输入搜索条件";
+				restoredTab.RefreshTabVisualIdentity();
+			}
 			if (saved.ExpandedTreePaths is not null
 				|| saved.ExpandedQuickAccessTreePaths is not null
 				|| !string.IsNullOrWhiteSpace(saved.TreeSelectedPath)
@@ -2745,6 +2861,52 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int idx = Tabs.IndexOf(sourceTab);
 		int insertPos = idx >= 0 ? idx + 1 : Tabs.Count;
 		bool cloneIndependentTree = IsIndependentTreePerTab && sourceTab.HasTreeSyncedOnce;
+
+		if (sourceTab.IsDedicatedSearchTab || sourceTab.IsShowingSearchResults) {
+			ExplorerTabViewModel dupSearch = new(
+				sourceTab.CurrentLocation,
+				isLocked: false,
+				sortOptions: sourceTab.SortOptions,
+				viewMode: sourceTab.ViewMode
+			) {
+				IsDedicatedSearchTab = true,
+				IsRecursiveSearchMode = true,
+				IsShowingSearchResults = true,
+				IsSearchWorkbenchExpanded = sourceTab.IsSearchWorkbenchExpanded,
+				HasLoadedOnce = true,
+				SearchRootPath = sourceTab.SearchRootPath ?? (sourceTab.CurrentLocation.IsArchiveLocation ? sourceTab.CurrentLocation.AddressText : sourceTab.CurrentLocation.Path),
+				FilterOrSearchQuery = sourceTab.FilterOrSearchQuery,
+				PendingSearchInputText = sourceTab.PendingSearchInputText ?? sourceTab.FilterOrSearchQuery,
+				SearchFilterProfile = sourceTab.SearchFilterProfile,
+				ActiveSearchMatcher = sourceTab.ActiveSearchMatcher,
+				GroupOptions = sourceTab.GroupOptions,
+				ThumbnailCardSize = sourceTab.ThumbnailCardSize,
+				ListFontSize = sourceTab.ListFontSize,
+				DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots),
+				ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots),
+				CustomTitle = sourceTab.CustomTitle,
+				EmptyMessage = sourceTab.EmptyMessage,
+				FilterOrSearchStatusBadge = sourceTab.FilterOrSearchStatusBadge,
+				StatusSummaryText = $"{sourceTab.Entries.Length:N0} 个匹配项目",
+			};
+			if (GetDriveDonorController() is FolderTreeController donor) {
+				dupSearch.TreeController.SeedTopLevelFrom(donor);
+			}
+			if (cloneIndependentTree) {
+				dupSearch.TreeController.CloneFullStateFrom(sourceTab.TreeController);
+				dupSearch.HasTreeSyncedOnce = true;
+			}
+			FileEntry[] copiedEntries = [.. sourceTab.Entries];
+			dupSearch.SearchBuffer.AddRange(sourceTab.SearchBuffer.Count > 0 ? sourceTab.SearchBuffer : copiedEntries);
+			ApplyGroupingToTabEntries(dupSearch, copiedEntries);
+			HashSet<string> selPaths = sourceTab.SelectionModel.CaptureSelectedPaths(sourceTab.Entries, out string? focusPath);
+			dupSearch.SelectionModel.RestoreByPaths(dupSearch.Entries, selPaths, focusPath);
+			dupSearch.RefreshTabVisualIdentity();
+			Tabs.Insert(insertPos, dupSearch);
+			ActivateTab(dupSearch);
+			return;
+		}
+
 		ExplorerTabViewModel dup = OpenNewTab(
 			sourceTab.CurrentLocation,
 			activate: false,
@@ -3109,7 +3271,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public bool CanRestoreClosedTab => closedTabsStack.Count > 0;
 
 	public string? NextClosedTabTitle => closedTabsStack.Count > 0
-		? closedTabsStack[^1].Location.DisplayName
+		? (closedTabsStack[^1].IsDedicatedSearchTab && !string.IsNullOrWhiteSpace(closedTabsStack[^1].SearchQuery)
+			? $"搜索: {closedTabsStack[^1].SearchQuery}"
+			: closedTabsStack[^1].Location.DisplayName)
 		: null;
 
 	private void PushClosedTabSnapshot(ExplorerTabViewModel victim, int originalIndex) {
@@ -3146,7 +3310,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ListFontSize: victim.ListFontSize,
 			CustomTitle: victim.CustomTitle,
 			SelectedItemPaths: victim.SelectionModel.SelectedCount > 1 ? victim.CaptureSelectedItemPathsCapped() : null,
-			TreeSnapshot: treeSnap
+			TreeSnapshot: treeSnap,
+			IsDedicatedSearchTab: victim.IsDedicatedSearchTab,
+			IsSearchWorkbenchExpanded: victim.IsSearchWorkbenchExpanded,
+			SearchRootPath: victim.SearchRootPath,
+			SearchQuery: victim.FilterOrSearchQuery,
+			SearchFilterProfile: victim.SearchFilterProfile,
+			CachedSearchEntries: victim.IsDedicatedSearchTab && victim.Entries.Length > 0 ? [.. victim.Entries] : null,
+			SearchStatusBadge: victim.FilterOrSearchStatusBadge,
+			SearchEmptyMessage: victim.EmptyMessage
 		));
 
 		RaisePropertyChanged(nameof(CanRestoreClosedTab));
@@ -3184,6 +3356,47 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		Tabs.Insert(insertIdx, restored);
+		if (snap.IsDedicatedSearchTab) {
+			string q = snap.SearchQuery ?? string.Empty;
+			RecursiveSearchFilterProfile prof = snap.SearchFilterProfile ?? RecursiveSearchFilterProfile.Default;
+			restored.IsDedicatedSearchTab = true;
+			restored.IsRecursiveSearchMode = true;
+			restored.IsShowingSearchResults = true;
+			restored.IsSearchWorkbenchExpanded = snap.IsSearchWorkbenchExpanded;
+			restored.HasLoadedOnce = true;
+			restored.SearchRootPath = snap.SearchRootPath ?? (snap.Location.IsArchiveLocation ? snap.Location.AddressText : snap.Location.Path);
+			restored.FilterOrSearchQuery = q;
+			restored.PendingSearchInputText = q;
+			restored.SearchFilterProfile = prof;
+			restored.ActiveSearchMatcher = q.Length > 0
+				? new FileQueryMatcher(q, useRegex: prof.UseRegex, caseSensitive: prof.CaseSensitive)
+				: FileQueryMatcher.Empty;
+			FileEntry[] restoredEntries = snap.CachedSearchEntries ?? [];
+			restored.SearchBuffer.AddRange(restoredEntries);
+			ApplyGroupingToTabEntries(restored, restoredEntries);
+			restored.EmptyMessage = !string.IsNullOrEmpty(snap.SearchEmptyMessage)
+				? snap.SearchEmptyMessage
+				: "按回车或点击「重新搜索」执行搜索";
+			restored.FilterOrSearchStatusBadge = snap.SearchStatusBadge ?? string.Empty;
+			restored.StatusSummaryText = restoredEntries.Length > 0
+				? $"{restoredEntries.Length:N0} 个匹配项目"
+				: ((q.Length > 0 || prof.CanRunWithoutNameQuery) ? "0 个匹配项目" : "待输入搜索条件");
+			if (restored.Entries.Length > 0) {
+				HashSet<string> selSet = snap.SelectedItemPaths is not null
+					? new HashSet<string>(snap.SelectedItemPaths, StringComparer.OrdinalIgnoreCase)
+					: [];
+				if (selSet.Count == 0 && !string.IsNullOrEmpty(snap.FocusedItemPath)) {
+					_ = selSet.Add(snap.FocusedItemPath);
+				}
+				restored.SelectionModel.RestoreByPaths(restored.Entries, selSet, snap.FocusedItemPath);
+			}
+			restored.RefreshTabVisualIdentity();
+			ActivateTabCore(restored, triggerLoadIfNeeded: false, syncTree: true);
+			SaveTabsAndColumnsToSession();
+			StatusMetricsText = $"已恢复搜索标签页: {restored.Title}";
+			return restored;
+		}
+
 		ActivateTabCore(restored, triggerLoadIfNeeded: false, syncTree: false);
 		UpdateNavigationCommandStates();
 		bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
@@ -3375,6 +3588,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ThumbnailCacheService.Instance.CancelPendingUnderDirectory(outgoingLocalDir);
 		}
 
+		tab.IsDedicatedSearchTab = false;
+		tab.IsSearchWorkbenchExpanded = false;
 		tab.IsShowingSearchResults = false;
 		tab.IsRecursiveSearchMode = false;
 		if (tab.IsBranchViewActive) {
@@ -3551,6 +3766,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (targetLocation.Kind == LocationKind.ThisPc) {
 			tab.StatusSummaryText = $"{entries.Length} 个驱动器";
+			tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		} else {
 			string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
@@ -3558,6 +3774,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				: string.Empty;
 			string cleanPart = hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
 			tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
+			tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		}
 
@@ -3763,6 +3980,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (entry.IsDirectoryLike) {
+			if (activeTab is not null
+				&& activeTab.IsDedicatedSearchTab
+				&& AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab) {
+				int nextInsert = Tabs.IndexOf(activeTab) + 1;
+				_ = OpenNewTab(entry.ToLocation(), activate: true, insertIndex: nextInsert);
+				return;
+			}
 			_ = NavigateActiveTabAsync(entry.ToLocation(), recordHistory: true, selectChildFullPath: null, syncTree: true);
 			return;
 		}
@@ -3773,6 +3997,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (ArchiveFileSystemProvider.IsSupportedArchiveFile(entry.FullPath)) {
+			if (activeTab is not null
+				&& activeTab.IsDedicatedSearchTab
+				&& AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab) {
+				int nextInsert = Tabs.IndexOf(activeTab) + 1;
+				_ = OpenNewTab(ExplorerLocation.CreateArchive(entry.FullPath), activate: true, insertIndex: nextInsert);
+				return;
+			}
 			_ = NavigateActiveTabAsync(
 				ExplorerLocation.CreateArchive(entry.FullPath),
 				recordHistory: true,
@@ -4342,9 +4573,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ActiveQueryText = tab.PendingSearchInputText ?? tab.FilterOrSearchQuery;
 			ActiveSearchFilterProfile = tab.SearchFilterProfile;
 			IsRecursiveSearchMode = tab.IsRecursiveSearchMode;
+			WorkbenchRootPathText = !string.IsNullOrWhiteSpace(tab.SearchRootPath)
+				? tab.SearchRootPath
+				: (tab.CurrentLocation.IsArchiveLocation ? tab.CurrentLocation.AddressText : tab.CurrentLocation.Path);
+			IsSearchWorkbenchExpanded = tab.IsSearchWorkbenchExpanded;
 		} finally {
 			suppressWorkspaceSync = false;
 		}
+		IsDedicatedSearchTab = tab.IsDedicatedSearchTab;
 		IsShowingSearchResults = tab.IsShowingSearchResults;
 		IsSearchRunning = tab.IsSearchRunning;
 		IsBranchViewActive = tab.IsBranchViewActive;
@@ -4504,6 +4740,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ThumbnailCardSize = t.ThumbnailCardSize,
 				ListFontSize = t.ListFontSize,
 				CustomTitle = t.CustomTitle,
+				IsDedicatedSearchTab = t.IsDedicatedSearchTab,
+				IsSearchWorkbenchExpanded = t.IsSearchWorkbenchExpanded,
+				SearchRootPath = t.IsDedicatedSearchTab ? t.SearchRootPath : null,
+				SearchQuery = t.IsDedicatedSearchTab ? t.FilterOrSearchQuery : null,
+				SearchFilterProfile = t.IsDedicatedSearchTab ? t.SearchFilterProfile : null,
 			};
 			if (IsIndependentTreePerTab) {
 				FolderTreeStateSnapshot? treeSnap = t.PendingTreeSnapshot ?? (t.HasTreeSyncedOnce ? t.TreeController.ExportStateSnapshot() : null);
@@ -6758,6 +6999,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			: string.Empty;
 		string cleanPart = hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
 		tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
+		tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
 
 		CurrentEntries = tab.Entries;
@@ -6834,6 +7076,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		CancelInlineRenameRequested?.Invoke();
 
+		if (tab.IsDedicatedSearchTab) {
+			return;
+		}
+
 		if (tab.IsShowingSearchResults) {
 			tab.CancelActiveSearch();
 			tab.IsShowingSearchResults = false;
@@ -6842,6 +7088,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (tab.SortOptions.Column == FileSortColumn.ParentPath) {
 				tab.SortOptions = FileSortOptions.Default;
 			}
+			tab.RefreshTabVisualIdentity();
 			directoryWatcher.WatchLocation(tab.CurrentLocation);
 		}
 
@@ -6883,11 +7130,701 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		SyncActiveTabStateToWorkspace(tab, syncTree: false);
 	}
 
-	public async Task StartRecursiveSearchInActiveTabAsync(
+	public event Action? FocusSearchWorkbenchInputRequested;
+
+	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<SearchTargetKind>> BuiltInWorkbenchTargetChoices = [
+		new(SearchTargetKind.All, "全部"),
+		new(SearchTargetKind.FilesOnly, "仅文件"),
+		new(SearchTargetKind.DirectoriesOnly, "仅文件夹"),
+	];
+
+	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<SearchSizePreset>> BuiltInWorkbenchSizeChoices = [
+		new(SearchSizePreset.Any, "大小: 不限"),
+		new(SearchSizePreset.EmptyZero, "空文件 (0 B)"),
+		new(SearchSizePreset.TinyUnder16KB, "微小 (< 16 KB)"),
+		new(SearchSizePreset.Small16KBTo1MB, "小 (16 KB ~ 1 MB)"),
+		new(SearchSizePreset.Medium1MBTo100MB, "中 (1 ~ 100 MB)"),
+		new(SearchSizePreset.LargeOver100MB, "大 (> 100 MB)"),
+		new(SearchSizePreset.HugeOver1GB, "超大 (> 1 GB)"),
+		new(SearchSizePreset.CustomRange, "自定义区间..."),
+	];
+
+	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<SearchDatePreset>> BuiltInWorkbenchDateChoices = [
+		new(SearchDatePreset.Any, "时间: 不限"),
+		new(SearchDatePreset.Today, "今天"),
+		new(SearchDatePreset.Last24Hours, "近 24 小时"),
+		new(SearchDatePreset.Last7Days, "近 7 天"),
+		new(SearchDatePreset.Last30Days, "近 30 天"),
+		new(SearchDatePreset.Last1Year, "近 1 年"),
+	];
+
+	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<int>> BuiltInWorkbenchDepthChoices = [
+		new(0, "深度: 全部"),
+		new(1, "仅第 1 层"),
+		new(2, "最多 2 层"),
+		new(3, "最多 3 层"),
+		new(5, "最多 5 层"),
+	];
+
+	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchTargetKind>> WorkbenchTargetKindChoices => BuiltInWorkbenchTargetChoices;
+
+	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchSizePreset>> WorkbenchSizePresetChoices => BuiltInWorkbenchSizeChoices;
+
+	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchDatePreset>> WorkbenchDatePresetChoices => BuiltInWorkbenchDateChoices;
+
+	public IReadOnlyList<SearchWorkbenchChoiceItem<int>> WorkbenchMaxDepthChoices => BuiltInWorkbenchDepthChoices;
+
+	public bool IsDedicatedSearchTab {
+		get => GetProperty(() => IsDedicatedSearchTab);
+		private set {
+			if (SetProperty(() => IsDedicatedSearchTab, value)) {
+				RaisePropertyChanged(nameof(StatusFilterActionLabel));
+				RaiseSearchWorkbenchProperties();
+				RaiseEmptyOverlayPropertiesChanged();
+			}
+		}
+	}
+
+	public bool IsSearchWorkbenchExpanded {
+		get => GetProperty(() => IsSearchWorkbenchExpanded);
+		set {
+			if (SetProperty(() => IsSearchWorkbenchExpanded, value)) {
+				if (!suppressWorkspaceSync && activeTab is not null) {
+					activeTab.IsSearchWorkbenchExpanded = value;
+					SaveTabsAndColumnsToSession();
+				}
+				RaiseSearchWorkbenchProperties();
+			}
+		}
+	}
+
+	public Visibility SearchWorkbenchVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.SearchResults && IsSearchWorkbenchExpanded)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public string SearchWorkbenchToggleLabel {
+		get {
+			int count = ActiveSearchFilterProfile.ActiveFilterCount;
+			string prefix = IsSearchWorkbenchExpanded ? "收起条件" : "展开条件";
+			return count > 0 ? $"{prefix} · {count}" : prefix;
+		}
+	}
+
+	public IconNameEnum SearchWorkbenchToggleIcon =>
+		IsSearchWorkbenchExpanded ? IconNameEnum.ChevronUp_Regular : IconNameEnum.ChevronDown_Regular;
+
+	public Visibility SearchBannerDetachVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.SearchResults && !IsDedicatedSearchTab)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility SearchBannerExitInPlaceVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.SearchResults && !IsDedicatedSearchTab)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility SearchBannerOpenRootVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.SearchResults && IsDedicatedSearchTab)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility SearchBannerStopVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.SearchResults && IsSearchRunning)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility SearchBannerRerunVisibility =>
+		(ContextBannerKind == ExplorerContextBannerKind.SearchResults && !IsSearchRunning)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public string WorkbenchRootPathText {
+		get => GetProperty(() => WorkbenchRootPathText) ?? string.Empty;
+		set {
+			if (SetProperty(() => WorkbenchRootPathText, value)) {
+				if (!suppressWorkspaceSync && activeTab is not null && (activeTab.IsDedicatedSearchTab || activeTab.IsShowingSearchResults)) {
+					activeTab.SearchRootPath = (value ?? string.Empty).Trim();
+					activeTab.RefreshTabVisualIdentity();
+					CurrentTabTitle = activeTab.Title;
+				}
+				RaiseSearchWorkbenchValidationProperties();
+			}
+		}
+	}
+
+	public SearchTargetKind WorkbenchTargetKind {
+		get => ActiveSearchFilterProfile.TargetKind;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { TargetKind = value };
+	}
+
+	public bool WorkbenchUseRegex {
+		get => ActiveSearchFilterProfile.UseRegex;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { UseRegex = value };
+	}
+
+	public bool WorkbenchCaseSensitive {
+		get => ActiveSearchFilterProfile.CaseSensitive;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { CaseSensitive = value };
+	}
+
+	public SearchSizePreset WorkbenchSizePreset {
+		get => ActiveSearchFilterProfile.SizePreset;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { SizePreset = value };
+	}
+
+	public Visibility WorkbenchCustomSizeVisibility =>
+		ActiveSearchFilterProfile.SizePreset == SearchSizePreset.CustomRange ? Visibility.Visible : Visibility.Collapsed;
+
+	public string WorkbenchCustomMinSizeText {
+		get => ActiveSearchFilterProfile.CustomMinSizeText;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with {
+			SizePreset = SearchSizePreset.CustomRange,
+			CustomMinSizeText = value ?? string.Empty,
+		};
+	}
+
+	public string WorkbenchCustomMaxSizeText {
+		get => ActiveSearchFilterProfile.CustomMaxSizeText;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with {
+			SizePreset = SearchSizePreset.CustomRange,
+			CustomMaxSizeText = value ?? string.Empty,
+		};
+	}
+
+	public SearchDatePreset WorkbenchDatePreset {
+		get => ActiveSearchFilterProfile.DatePreset;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { DatePreset = value };
+	}
+
+	public int WorkbenchMaxDepth {
+		get => ActiveSearchFilterProfile.MaxDepth;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { MaxDepth = Math.Max(0, value) };
+	}
+
+	public string WorkbenchContentQuery {
+		get => ActiveSearchFilterProfile.ContentQuery;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { ContentQuery = value ?? string.Empty };
+	}
+
+	public bool WorkbenchSkipBuildDirs {
+		get => ActiveSearchFilterProfile.SkipBuildAndDependencyDirs;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { SkipBuildAndDependencyDirs = value };
+	}
+
+	public bool WorkbenchIncludeHidden {
+		get => ActiveSearchFilterProfile.ResolveIncludeHidden(ShowHiddenItems);
+		set {
+			bool? hiddenOverride = value == ShowHiddenItems ? null : value;
+			ActiveSearchFilterProfile = ActiveSearchFilterProfile with { IncludeHiddenOverride = hiddenOverride };
+		}
+	}
+
+	public bool WorkbenchSearchArchives {
+		get => ActiveSearchFilterProfile.SearchInsideArchives;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { SearchInsideArchives = value };
+	}
+
+	public bool WorkbenchFileFiltersEnabled =>
+		ActiveSearchFilterProfile.TargetKind != SearchTargetKind.DirectoriesOnly;
+
+	public string WorkbenchValidationErrorText {
+		get {
+			if (ContextBannerKind != ExplorerContextBannerKind.SearchResults) {
+				return string.Empty;
+			}
+			RecursiveSearchFilterProfile p = ActiveSearchFilterProfile;
+			string q = (ActiveQueryText ?? string.Empty).Trim();
+			if (p.UseRegex && q.Length > 0) {
+				FileQueryMatcher m = new(q, useRegex: true, caseSensitive: p.CaseSensitive);
+				if (m.IsInvalidRegex) {
+					return $"正则表达式无效：{m.RegexError}";
+				}
+			}
+			if (p.TargetKind != SearchTargetKind.DirectoriesOnly
+				&& !p.TryResolveSizeBounds(out _, out _, out string? sizeErr)) {
+				return sizeErr ?? "文件大小范围无效";
+			}
+			return string.Empty;
+		}
+	}
+
+	public Visibility WorkbenchValidationVisibility =>
+		string.IsNullOrEmpty(WorkbenchValidationErrorText) ? Visibility.Collapsed : Visibility.Visible;
+
+	public bool CanExecuteWorkbenchSearch {
+		get {
+			if (!string.IsNullOrEmpty(WorkbenchValidationErrorText)) {
+				return false;
+			}
+			string rootRaw = (WorkbenchRootPathText ?? string.Empty).Trim();
+			if (string.IsNullOrEmpty(rootRaw)) {
+				return false;
+			}
+			string q = (ActiveQueryText ?? string.Empty).Trim();
+			return q.Length > 0 || ActiveSearchFilterProfile.CanRunWithoutNameQuery;
+		}
+	}
+
+	public bool CanResetWorkbenchFilters => ActiveSearchFilterProfile.ActiveFilterCount > 0;
+
+	public IDelegateCommand ToggleSearchWorkbenchCommand => field ??= new DelegateCommand(() => {
+		IsSearchWorkbenchExpanded = !IsSearchWorkbenchExpanded;
+		if (IsSearchWorkbenchExpanded) {
+			FocusSearchWorkbenchInputRequested?.Invoke();
+		}
+	});
+
+	public IDelegateCommand DetachSearchToNewTabCommand => field ??= new DelegateCommand(
+		() => _ = DetachActiveSearchToNewTab(),
+		() => activeTab is not null && activeTab.IsShowingSearchResults && !activeTab.IsDedicatedSearchTab
+	);
+
+	public IDelegateCommand StopActiveSearchCommand => field ??= new DelegateCommand(
+		StopActiveSearch,
+		() => IsSearchRunning
+	);
+
+	public IDelegateCommand ExitInPlaceSearchCommand => field ??= new DelegateCommand(
+		ClearFilterOrExitSearch,
+		() => activeTab is not null && !activeTab.IsDedicatedSearchTab && activeTab.IsShowingSearchResults
+	);
+
+	public IDelegateCommand OpenSearchRootFolderInNewTabCommand => field ??= new DelegateCommand(
+		OpenSearchRootFolderInNewTab,
+		() => activeTab is not null && (activeTab.IsDedicatedSearchTab || activeTab.IsShowingSearchResults)
+	);
+
+	public IDelegateCommand ExecuteWorkbenchSearchCommand => field ??= new DelegateCommand(
+		() => _ = ExecuteWorkbenchSearchAsync(openInNewTab: false),
+		() => CanExecuteWorkbenchSearch
+	);
+
+	public IDelegateCommand ExecuteWorkbenchSearchInNewTabCommand => field ??= new DelegateCommand(
+		() => _ = ExecuteWorkbenchSearchAsync(openInNewTab: true),
+		() => CanExecuteWorkbenchSearch
+	);
+
+	public IDelegateCommand ResetWorkbenchFiltersCommand => field ??= new DelegateCommand(
+		() => ActiveSearchFilterProfile = RecursiveSearchFilterProfile.Default,
+		() => CanResetWorkbenchFilters
+	);
+
+	public IDelegateCommand BrowseWorkbenchRootFolderCommand => field ??= new DelegateCommand(BrowseWorkbenchRootFolder);
+
+	private void RaiseSearchWorkbenchProperties() {
+		RaisePropertyChanged(nameof(SearchWorkbenchVisibility));
+		RaisePropertyChanged(nameof(SearchWorkbenchToggleLabel));
+		RaisePropertyChanged(nameof(SearchWorkbenchToggleIcon));
+		RaisePropertyChanged(nameof(SearchBannerDetachVisibility));
+		RaisePropertyChanged(nameof(SearchBannerExitInPlaceVisibility));
+		RaisePropertyChanged(nameof(SearchBannerOpenRootVisibility));
+		RaisePropertyChanged(nameof(SearchBannerStopVisibility));
+		RaisePropertyChanged(nameof(SearchBannerRerunVisibility));
+		RaisePropertyChanged(nameof(WorkbenchTargetKind));
+		RaisePropertyChanged(nameof(WorkbenchUseRegex));
+		RaisePropertyChanged(nameof(WorkbenchCaseSensitive));
+		RaisePropertyChanged(nameof(WorkbenchSizePreset));
+		RaisePropertyChanged(nameof(WorkbenchCustomSizeVisibility));
+		RaisePropertyChanged(nameof(WorkbenchCustomMinSizeText));
+		RaisePropertyChanged(nameof(WorkbenchCustomMaxSizeText));
+		RaisePropertyChanged(nameof(WorkbenchDatePreset));
+		RaisePropertyChanged(nameof(WorkbenchMaxDepth));
+		RaisePropertyChanged(nameof(WorkbenchContentQuery));
+		RaisePropertyChanged(nameof(WorkbenchSkipBuildDirs));
+		RaisePropertyChanged(nameof(WorkbenchIncludeHidden));
+		RaisePropertyChanged(nameof(WorkbenchSearchArchives));
+		RaisePropertyChanged(nameof(WorkbenchFileFiltersEnabled));
+		RaisePropertyChanged(nameof(CanResetWorkbenchFilters));
+		DetachSearchToNewTabCommand.RaiseCanExecuteChanged();
+		StopActiveSearchCommand.RaiseCanExecuteChanged();
+		ExitInPlaceSearchCommand.RaiseCanExecuteChanged();
+		OpenSearchRootFolderInNewTabCommand.RaiseCanExecuteChanged();
+		ResetWorkbenchFiltersCommand.RaiseCanExecuteChanged();
+		RaiseSearchWorkbenchValidationProperties();
+		if (IsDedicatedSearchTab) {
+			RaiseEmptyOverlayPropertiesChanged();
+		}
+	}
+
+	private void RaiseSearchWorkbenchValidationProperties() {
+		RaisePropertyChanged(nameof(WorkbenchValidationErrorText));
+		RaisePropertyChanged(nameof(WorkbenchValidationVisibility));
+		RaisePropertyChanged(nameof(CanExecuteWorkbenchSearch));
+		ExecuteWorkbenchSearchCommand.RaiseCanExecuteChanged();
+		ExecuteWorkbenchSearchInNewTabCommand.RaiseCanExecuteChanged();
+	}
+
+	private static string StripRedundantSearchBadgePrefix(string badge) {
+		string[] prefixes = ["搜索结果: ", "MFT 秒搜: ", "包内搜索: ", "正在搜索: "];
+		for (int i = 0; i < prefixes.Length; i++) {
+			if (badge.StartsWith(prefixes[i], StringComparison.Ordinal)) {
+				return badge[prefixes[i].Length..];
+			}
+		}
+		return badge;
+	}
+
+	private ExplorerLocation ResolveEffectiveSearchScopeForNewTab(ExplorerLocation? explicitScope) {
+		if (explicitScope is ExplorerLocation given && IsLocationRecursivelySearchable(given)) {
+			return given;
+		}
+		if (activeTab is not null) {
+			if (!string.IsNullOrWhiteSpace(activeTab.SearchRootPath)
+				&& ExplorerLocation.TryParse(activeTab.SearchRootPath, out ExplorerLocation parsedRoot)
+				&& IsLocationRecursivelySearchable(parsedRoot)) {
+				return parsedRoot;
+			}
+			if (IsLocationRecursivelySearchable(activeTab.CurrentLocation)) {
+				return activeTab.CurrentLocation;
+			}
+		}
+		string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+		if (!string.IsNullOrWhiteSpace(userProfile) && Directory.Exists(userProfile)) {
+			return ExplorerLocation.FromLocalPath(userProfile);
+		}
+		return ExplorerLocation.FromLocalPath(Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\");
+	}
+
+	private static bool IsLocationRecursivelySearchable(ExplorerLocation loc) {
+		return loc.IsArchiveLocation || (loc.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(loc.Path));
+	}
+
+	public async Task<ExplorerTabViewModel> OpenNewDedicatedSearchTabAsync(
+		ExplorerLocation? scopeLocation = null,
+		string? initialQuery = null,
+		RecursiveSearchFilterProfile? initialProfile = null,
+		bool autoExecute = false,
+		bool? expandWorkbenchOverride = null
+	) {
+		ExplorerLocation scope = ResolveEffectiveSearchScopeForNewTab(scopeLocation);
+		string trimmedQuery = (initialQuery ?? string.Empty).Trim();
+		RecursiveSearchFilterProfile resolvedProfile = initialProfile ?? RecursiveSearchFilterProfile.Default;
+		string rootPathText = scope.IsArchiveLocation ? scope.AddressText : scope.Path;
+		bool canRunNow = autoExecute
+			&& IsLocationRecursivelySearchable(scope)
+			&& (trimmedQuery.Length > 0 || resolvedProfile.CanRunWithoutNameQuery);
+
+		int insertIdx = activeTab is not null && Tabs.Contains(activeTab)
+			? Tabs.IndexOf(activeTab) + 1
+			: Tabs.Count;
+		bool cloneTree = IsIndependentTreePerTab && activeTab is not null && activeTab.HasTreeSyncedOnce;
+
+		ExplorerTabViewModel created = new(
+			scope,
+			isLocked: false,
+			sortOptions: new FileSortOptions(FileSortColumn.Name, Ascending: true, FoldersFirst: true),
+			viewMode: ExplorerViewMode.Details
+		) {
+			IsDedicatedSearchTab = true,
+			IsRecursiveSearchMode = true,
+			IsShowingSearchResults = true,
+			IsSearchWorkbenchExpanded = expandWorkbenchOverride ?? !canRunNow,
+			HasLoadedOnce = true,
+			SearchRootPath = rootPathText,
+			FilterOrSearchQuery = trimmedQuery,
+			PendingSearchInputText = trimmedQuery,
+			SearchFilterProfile = resolvedProfile,
+			EmptyMessage = canRunNow
+				? "正在准备搜索..."
+				: "输入关键词或选择筛选条件后按回车开始搜索",
+			StatusSummaryText = canRunNow
+				? "正在搜索..."
+				: "待输入搜索条件",
+		};
+
+		if (GetDriveDonorController() is FolderTreeController donor) {
+			created.TreeController.SeedTopLevelFrom(donor);
+		}
+		if (cloneTree && activeTab is not null) {
+			created.TreeController.CloneFullStateFrom(activeTab.TreeController);
+			created.HasTreeSyncedOnce = true;
+		}
+		created.RefreshTabVisualIdentity();
+
+		Tabs.Insert(insertIdx, created);
+		ActivateTabCore(created, triggerLoadIfNeeded: false, syncTree: !cloneTree);
+		SaveTabsAndColumnsToSession();
+
+		if (canRunNow) {
+			await StartRecursiveSearchInTabAsync(created, trimmedQuery, resolvedProfile, scope);
+		} else {
+			FocusSearchWorkbenchInputRequested?.Invoke();
+		}
+		return created;
+	}
+
+	public async Task<ExplorerTabViewModel?> StartRecursiveSearchInNewTabAsync(
 		string? rawQuery,
 		RecursiveSearchFilterProfile? explicitProfile = null
 	) {
+		ExplorerTabViewModel? sourceTab = activeTab;
+		RecursiveSearchFilterProfile profileToUse = explicitProfile
+			?? sourceTab?.SearchFilterProfile
+			?? ActiveSearchFilterProfile;
+		string trimmed = (rawQuery ?? string.Empty).Trim();
+		if (trimmed.Length == 0 && !profileToUse.CanRunWithoutNameQuery) {
+			return null;
+		}
+
+		ExplorerLocation scope = ResolveEffectiveSearchScopeForNewTab(null);
+
+		// 若原标签只是普通目录标签（尚未展示旧搜索结果），新开搜索 Tab 后清空原目录标签搜索框内的临时草稿，保持原目录标签干净
+		if (sourceTab is not null && !sourceTab.IsDedicatedSearchTab && !sourceTab.IsShowingSearchResults) {
+			sourceTab.PendingSearchInputText = sourceTab.FilterOrSearchQuery;
+		}
+
+		return await OpenNewDedicatedSearchTabAsync(
+			scopeLocation: scope,
+			initialQuery: trimmed,
+			initialProfile: profileToUse,
+			autoExecute: true,
+			expandWorkbenchOverride: false
+		);
+	}
+
+	public ExplorerTabViewModel? DetachActiveSearchToNewTab() {
+		ExplorerTabViewModel? sourceTab = activeTab;
+		if (sourceTab is null || sourceTab.IsDedicatedSearchTab || !sourceTab.IsShowingSearchResults) {
+			return null;
+		}
+
+		CaptureOutgoingScrollOffsets();
+		bool wasRunning = sourceTab.IsSearchRunning;
+		string query = sourceTab.FilterOrSearchQuery;
+		RecursiveSearchFilterProfile profile = sourceTab.SearchFilterProfile;
+		string rootPath = sourceTab.SearchRootPath
+			?? (sourceTab.CurrentLocation.IsArchiveLocation ? sourceTab.CurrentLocation.AddressText : sourceTab.CurrentLocation.Path);
+		ExplorerLocation scopeLoc = ExplorerLocation.TryParse(rootPath, out ExplorerLocation parsed)
+			? parsed
+			: sourceTab.CurrentLocation;
+		FileEntry[] entriesSnapshot = [.. sourceTab.Entries];
+		List<FileEntry> bufferSnapshot = sourceTab.SearchBuffer.Count > 0 ? [.. sourceTab.SearchBuffer] : [.. entriesSnapshot];
+		HashSet<string> selectedPaths = sourceTab.SelectionModel.CaptureSelectedPaths(sourceTab.Entries, out string? focusedPath);
+		double capturedH = sourceTab.HorizontalScrollOffset;
+		double capturedV = sourceTab.VerticalScrollOffset;
+		string capturedEmpty = sourceTab.EmptyMessage;
+		string capturedBadge = sourceTab.FilterOrSearchStatusBadge;
+		string capturedStatusSummary = wasRunning
+			? $"正在搜索 ({entriesSnapshot.Length:N0} 项)"
+			: $"{entriesSnapshot.Length:N0} 个匹配项目";
+		FileQueryMatcher? capturedMatcher = sourceTab.ActiveSearchMatcher;
+		FileSortOptions capturedSort = sourceTab.SortOptions;
+		FileGroupOptions capturedGroup = sourceTab.GroupOptions;
+		ExplorerViewMode capturedView = sourceTab.ViewMode;
+		bool capturedExpanded = sourceTab.IsSearchWorkbenchExpanded;
+		bool cloneTree = IsIndependentTreePerTab && sourceTab.HasTreeSyncedOnce;
+
+		// 1) 原标签零磁盘重扫立即恢复到进入搜索前的本地目录条目
+		ExitInPlaceSearchOnTab(sourceTab);
+
+		// 2) 在原标签右侧创建独立搜索标签页并原样迁入全部结果与筛选条件
+		int insertIdx = Tabs.IndexOf(sourceTab) + 1;
+		ExplorerTabViewModel detached = new(
+			scopeLoc,
+			isLocked: false,
+			sortOptions: capturedSort,
+			viewMode: capturedView
+		) {
+			IsDedicatedSearchTab = true,
+			IsRecursiveSearchMode = true,
+			IsShowingSearchResults = true,
+			IsSearchWorkbenchExpanded = capturedExpanded,
+			HasLoadedOnce = true,
+			SearchRootPath = rootPath,
+			FilterOrSearchQuery = query,
+			PendingSearchInputText = query,
+			SearchFilterProfile = profile,
+			ActiveSearchMatcher = capturedMatcher,
+			GroupOptions = capturedGroup,
+			ThumbnailCardSize = sourceTab.ThumbnailCardSize,
+			ListFontSize = sourceTab.ListFontSize,
+			DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots),
+			ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots),
+			HorizontalScrollOffset = capturedH,
+			VerticalScrollOffset = capturedV,
+			EmptyMessage = capturedEmpty,
+			FilterOrSearchStatusBadge = capturedBadge,
+			StatusSummaryText = capturedStatusSummary,
+		};
+
+		if (GetDriveDonorController() is FolderTreeController donor) {
+			detached.TreeController.SeedTopLevelFrom(donor);
+		}
+		if (cloneTree) {
+			detached.TreeController.CloneFullStateFrom(sourceTab.TreeController);
+			detached.HasTreeSyncedOnce = true;
+		}
+
+		detached.SearchBuffer.AddRange(bufferSnapshot);
+		ApplyGroupingToTabEntries(detached, entriesSnapshot);
+		detached.SelectionModel.RestoreByPaths(detached.Entries, selectedPaths, focusedPath);
+		if (detached.SelectionModel.SelectedCount == 0 && detached.Entries.Length > 0) {
+			detached.SelectionModel.SelectSingle(0);
+		}
+		detached.RefreshTabVisualIdentity();
+
+		Tabs.Insert(insertIdx, detached);
+		ActivateTabCore(detached, triggerLoadIfNeeded: false, syncTree: !cloneTree);
+		SaveTabsAndColumnsToSession();
+
+		if (wasRunning) {
+			_ = StartRecursiveSearchInTabAsync(detached, query, profile, scopeLoc);
+		} else {
+			StatusMetricsText = $"已将 {detached.Entries.Length:N0} 项搜索结果剥离至独立标签页";
+		}
+
+		return detached;
+	}
+
+	private void ExitInPlaceSearchOnTab(ExplorerTabViewModel tab) {
+		tab.CancelActiveSearch();
+		tab.FilterOrSearchQuery = string.Empty;
+		tab.PendingSearchInputText = string.Empty;
+		tab.ActiveSearchMatcher = null;
+		tab.IsShowingSearchResults = false;
+		if (!tab.IsBranchViewActive) {
+			tab.SearchRootPath = null;
+		}
+		tab.SearchBuffer.Clear();
+		tab.FilterOrSearchStatusBadge = string.Empty;
+
+		if (tab.SortOptions.Column == FileSortColumn.ParentPath) {
+			tab.SortOptions = FileSortOptions.Default;
+			if (tab.UnfilteredEntries.Length > 1) {
+				Array.Sort(tab.UnfilteredEntries, CreateEntryComparer(tab.SortOptions));
+			}
+		}
+
+		FileEntry[] visibleAfterClear = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
+		ApplyGroupingToTabEntries(tab, visibleAfterClear);
+		tab.EmptyMessage = (visibleAfterClear.Length == 0 && hiddenNoiseCount > 0)
+			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
+			: tab.UnfilteredEmptyMessage;
+		tab.StatusSummaryText = !string.IsNullOrEmpty(tab.UnfilteredStatusSummaryText)
+			? tab.UnfilteredStatusSummaryText
+			: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
+		if (tab.Entries.Length > 0) {
+			tab.SelectionModel.SelectSingle(0);
+		} else {
+			tab.SelectionModel.Reset(0);
+		}
+		tab.RefreshTabVisualIdentity();
+	}
+
+	public async Task ExecuteWorkbenchSearchAsync(bool openInNewTab) {
 		ExplorerTabViewModel? tab = activeTab;
+		if (tab is null) {
+			return;
+		}
+
+		string rawRoot = (WorkbenchRootPathText ?? string.Empty).Trim().Trim('"');
+		if (!TryResolveSearchWorkbenchScope(rawRoot, out ExplorerLocation resolvedScope, out string? rootError)) {
+			StatusMetricsText = rootError ?? "搜索范围路径无效";
+			return;
+		}
+
+		string q = (ActiveQueryText ?? string.Empty).Trim();
+		RecursiveSearchFilterProfile profile = ActiveSearchFilterProfile;
+		if (openInNewTab) {
+			_ = await OpenNewDedicatedSearchTabAsync(
+				scopeLocation: resolvedScope,
+				initialQuery: q,
+				initialProfile: profile,
+				autoExecute: true,
+				expandWorkbenchOverride: tab.IsSearchWorkbenchExpanded
+			);
+			return;
+		}
+
+		await StartRecursiveSearchInTabAsync(tab, q, profile, resolvedScope);
+	}
+
+	private static bool TryResolveSearchWorkbenchScope(string? rawRoot, out ExplorerLocation scope, out string? error) {
+		scope = ExplorerLocation.ThisPc;
+		error = null;
+		if (string.IsNullOrWhiteSpace(rawRoot)) {
+			error = "请输入或选择要递归搜索的目录或压缩包路径";
+			return false;
+		}
+
+		string expanded = Environment.ExpandEnvironmentVariables(rawRoot.Trim());
+		if (ExplorerLocation.TryParse(expanded, out ExplorerLocation parsed)) {
+			if (parsed.IsArchiveLocation) {
+				if (!File.Exists(parsed.Path)) {
+					error = $"找不到压缩包：{parsed.Path}";
+					return false;
+				}
+				scope = parsed;
+				return true;
+			}
+			if (parsed.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(parsed.Path)) {
+				if (Directory.Exists(parsed.Path)) {
+					scope = parsed;
+					return true;
+				}
+				if (File.Exists(parsed.Path) && ArchiveFileSystemProvider.IsSupportedArchiveFile(parsed.Path)) {
+					scope = ExplorerLocation.CreateArchive(parsed.Path);
+					return true;
+				}
+				error = $"找不到目录：{parsed.Path}";
+				return false;
+			}
+		}
+
+		error = $"无效的搜索范围路径：{rawRoot}";
+		return false;
+	}
+
+	public void BrowseWorkbenchRootFolder() {
+		string initialDir = CurrentLocalDirectoryPath ?? string.Empty;
+		if (!string.IsNullOrWhiteSpace(WorkbenchRootPathText) && Directory.Exists(WorkbenchRootPathText)) {
+			initialDir = WorkbenchRootPathText;
+		}
+
+		Microsoft.Win32.OpenFolderDialog dlg = new() {
+			Title = "选择递归搜索根目录",
+			Multiselect = false,
+		};
+		if (!string.IsNullOrWhiteSpace(initialDir) && Directory.Exists(initialDir)) {
+			dlg.InitialDirectory = initialDir;
+		}
+
+		if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			WorkbenchRootPathText = ExplorerLocation.NormalizeLocalPath(dlg.FolderName);
+		}
+	}
+
+	public void OpenSearchRootFolderInNewTab() {
+		if (activeTab is null) {
+			return;
+		}
+		string rootRaw = !string.IsNullOrWhiteSpace(activeTab.SearchRootPath)
+			? activeTab.SearchRootPath
+			: activeTab.CurrentLocation.AddressText;
+		ExplorerLocation targetLoc = ExplorerLocation.TryParse(rootRaw, out ExplorerLocation parsed)
+			? parsed
+			: activeTab.CurrentLocation;
+		int insertIdx = Tabs.IndexOf(activeTab) + 1;
+		_ = OpenNewTab(targetLoc, activate: true, insertIndex: insertIdx);
+	}
+
+	public Task StartRecursiveSearchInActiveTabAsync(
+		string? rawQuery,
+		RecursiveSearchFilterProfile? explicitProfile = null
+	) {
+		if (activeTab is null) {
+			return Task.CompletedTask;
+		}
+		return StartRecursiveSearchInTabAsync(activeTab, rawQuery, explicitProfile, explicitSearchScope: null);
+	}
+
+	public async Task StartRecursiveSearchInTabAsync(
+		ExplorerTabViewModel tab,
+		string? rawQuery,
+		RecursiveSearchFilterProfile? explicitProfile = null,
+		ExplorerLocation? explicitSearchScope = null
+	) {
 		if (tab is null) {
 			return;
 		}
@@ -6928,17 +7865,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (!tab.CurrentLocation.IsArchiveLocation
-			&& (tab.CurrentLocation.Kind != LocationKind.LocalPath || string.IsNullOrEmpty(tab.CurrentLocation.Path))) {
-			StatusMetricsText = "请先进入具体磁盘、文件夹或压缩包后再执行递归搜索";
+		ExplorerLocation searchScope = explicitSearchScope
+			?? (tab.IsDedicatedSearchTab
+				&& !string.IsNullOrWhiteSpace(tab.SearchRootPath)
+				&& ExplorerLocation.TryParse(tab.SearchRootPath, out ExplorerLocation savedScope)
+				&& IsLocationRecursivelySearchable(savedScope)
+					? savedScope
+					: tab.CurrentLocation);
+
+		if (!IsLocationRecursivelySearchable(searchScope)) {
+			StatusMetricsText = "请先进入或指定具体磁盘、文件夹或压缩包后再执行递归搜索";
 			return;
 		}
 
 		CancelInlineRenameRequested?.Invoke();
-		directoryWatcher.StopWatching();
+		if (ReferenceEquals(tab, activeTab)) {
+			directoryWatcher.StopWatching();
+		}
+
+		if (tab.IsDedicatedSearchTab && tab.CurrentLocation != searchScope) {
+			tab.ApplyLocationMetadata(searchScope);
+		}
 
 		(long searchVer, CancellationToken searchToken) = tab.BeginNewSearchScope();
-		string rootDir = tab.CurrentLocation.IsArchiveLocation ? tab.CurrentLocation.AddressText : tab.CurrentLocation.Path;
+		string rootDir = searchScope.IsArchiveLocation ? searchScope.AddressText : searchScope.Path;
 		string subjectLabel = trimmed.Length > 0 ? $"「{trimmed}」" : effectiveProfile.DescribeCriteriaForDisplay();
 		int activeCondCount = effectiveProfile.ActiveFilterCount;
 		string condSuffix = activeCondCount > 0 ? $" · {activeCondCount} 项条件" : string.Empty;
@@ -6958,20 +7908,23 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.VerticalScrollOffset = 0.0;
 		tab.EmptyMessage = $"正在递归搜索 {subjectLabel}...";
 		tab.FilterOrSearchStatusBadge = $"正在搜索 {subjectLabel}{condSuffix}...";
+		tab.StatusSummaryText = "正在搜索...";
+		tab.RefreshTabVisualIdentity();
 
 		AppLogger.Debug(
 			AppLogCategory.FileSystem,
-			$"启动递归搜索 (Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\", ActiveConds={activeCondCount}"
+			$"启动递归搜索 (Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\", ActiveConds={activeCondCount}, DedicatedTab={tab.IsDedicatedSearchTab}"
 		);
 
 		if (ReferenceEquals(tab, activeTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree: false);
 		}
+		SaveTabsAndColumnsToSession();
 
 		// M14 压缩包内内存目录树毫秒秒搜（兼容多维筛选与包内文件内容扫描）
-		if (tab.CurrentLocation.IsArchiveLocation) {
+		if (searchScope.IsArchiveLocation) {
 			Stopwatch archSw = Stopwatch.StartNew();
-			ExplorerLocation archScope = tab.CurrentLocation;
+			ExplorerLocation archScope = searchScope;
 			FileSortOptions capturedArchSort = tab.SortOptions;
 			(bool ok, FileEntry[] archHits, bool archCap) = await Task.Run(() => {
 				bool handled = ArchiveFileSystemProvider.Instance.TrySearchSubtree(
@@ -7005,6 +7958,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.FilterOrSearchStatusBadge = archCap
 				? $"包内搜索: 前 {archHits.Length:N0} 项 · 已达上限{condSuffix} · {archDur}"
 				: $"包内搜索: {archHits.Length:N0} 项{condSuffix} · {archDur}";
+			tab.StatusSummaryText = $"{archHits.Length:N0} 个匹配项目";
 
 			if (ReferenceEquals(tab, activeTab)) {
 				IsSearchRunning = false;
@@ -7012,6 +7966,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				CurrentEntries = tab.Entries;
 				CurrentGroupSections = tab.GroupSections;
 				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
+				StatusSummaryText = tab.StatusSummaryText;
+				RefreshContextBanner();
 				UpdateSelectionSummary();
 			}
 			return;
@@ -7106,6 +8062,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				tab.FilterOrSearchStatusBadge = mftSearch.ReachedResultCap
 					? $"MFT 秒搜: 前 {mftEntries.Length:N0} 项 · 已达上限{condSuffix} · {totalDur}"
 					: $"MFT 秒搜: {mftEntries.Length:N0} 项{condSuffix} · {totalDur}";
+				tab.StatusSummaryText = $"{mftEntries.Length:N0} 个匹配项目";
 
 				AppLogger.Info(
 					AppLogCategory.FileSystem,
@@ -7118,6 +8075,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					CurrentEntries = tab.Entries;
 					CurrentGroupSections = tab.GroupSections;
 					FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
+					StatusSummaryText = tab.StatusSummaryText;
+					RefreshContextBanner();
 					UpdateSelectionSummary();
 				}
 				return;
@@ -7170,8 +8129,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 
 			tab.FilterOrSearchStatusBadge = $"正在搜索: {progress.TotalMatchedSoFar:N0} 项 · {progress.ScannedDirectoryCount:N0} 目录{condSuffix}";
+			tab.StatusSummaryText = $"正在搜索 ({progress.TotalMatchedSoFar:N0} 项)";
 			if (ReferenceEquals(tab, activeTab)) {
 				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
+				StatusSummaryText = tab.StatusSummaryText;
+				RefreshContextBanner();
 			}
 		}
 
@@ -7239,6 +8201,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			: summary.ReachedResultCap
 				? $"搜索结果: 前 {finalEntries.Length:N0} 项 · 已达上限{condSuffix} · {durText}"
 				: $"搜索结果: {finalEntries.Length:N0} 项 · {summary.ScannedDirectoryCount:N0} 目录{condSuffix} · {durText}";
+		tab.StatusSummaryText = summary.WasCancelled
+			? $"已停止 ({finalEntries.Length:N0} 个匹配项目)"
+			: $"{finalEntries.Length:N0} 个匹配项目";
 
 		AppLogger.Info(
 			AppLogCategory.FileSystem,
@@ -7251,6 +8216,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			CurrentEntries = tab.Entries;
 			CurrentGroupSections = tab.GroupSections;
 			FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
+			StatusSummaryText = tab.StatusSummaryText;
+			RefreshContextBanner();
 			UpdateSelectionSummary();
 		}
 	}
@@ -7262,7 +8229,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		activeTab.StopActiveSearchOnly();
 		IsSearchRunning = false;
 		activeTab.FilterOrSearchStatusBadge = $"搜索已停止: {activeTab.Entries.Length:N0} 项";
+		activeTab.StatusSummaryText = $"已停止 ({activeTab.Entries.Length:N0} 个匹配项目)";
 		FilterOrSearchBadgeText = activeTab.FilterOrSearchStatusBadge;
+		StatusSummaryText = activeTab.StatusSummaryText;
+		RefreshContextBanner();
 	}
 
 	public void ClearFilterOrExitSearch() {
@@ -7274,11 +8244,32 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		CancelInlineRenameRequested?.Invoke();
 		tab.CancelActiveSearch();
 
+		// 独立搜索标签页按清空/Esc 时重置当前搜索词与结果列表并展开条件栏，保留独立搜索标签页现场而不退回普通文件夹页
+		if (tab.IsDedicatedSearchTab) {
+			tab.FilterOrSearchQuery = string.Empty;
+			tab.PendingSearchInputText = string.Empty;
+			tab.ActiveSearchMatcher = null;
+			tab.SearchBuffer.Clear();
+			tab.Entries = [];
+			tab.GroupSections = [];
+			tab.SelectionModel.Reset(0);
+			tab.FilterOrSearchStatusBadge = string.Empty;
+			tab.StatusSummaryText = "待输入搜索条件";
+			tab.EmptyMessage = "输入关键词或选择筛选条件后按回车开始搜索";
+			tab.IsSearchWorkbenchExpanded = true;
+			tab.RefreshTabVisualIdentity();
+			SyncActiveTabStateToWorkspace(tab, syncTree: false);
+			SaveTabsAndColumnsToSession();
+			FocusSearchWorkbenchInputRequested?.Invoke();
+			return;
+		}
+
 		bool wasInSearch = tab.IsShowingSearchResults;
 		tab.FilterOrSearchQuery = string.Empty;
 		tab.PendingSearchInputText = string.Empty;
 		tab.ActiveSearchMatcher = null;
 		tab.IsShowingSearchResults = false;
+		tab.IsSearchWorkbenchExpanded = false;
 		if (!tab.IsBranchViewActive) {
 			tab.SearchRootPath = null;
 		}
@@ -7303,10 +8294,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.EmptyMessage = (visibleAfterClear.Length == 0 && hiddenNoiseCount > 0)
 			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
 			: tab.UnfilteredEmptyMessage;
+		if (wasInSearch) {
+			tab.StatusSummaryText = !string.IsNullOrEmpty(tab.UnfilteredStatusSummaryText)
+				? tab.UnfilteredStatusSummaryText
+				: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
+		}
 		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
 		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
 			tab.SelectionModel.SelectSingle(Math.Clamp(tab.SelectionModel.FocusedIndex, 0, tab.Entries.Length - 1));
 		}
+		tab.RefreshTabVisualIdentity();
 
 		SyncActiveTabStateToWorkspace(tab, syncTree: false);
 	}
@@ -7694,6 +8691,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ShowHiddenItems = updated.ShowHiddenItems;
 		model.ShowProtectedSystemFiles = updated.ShowProtectedSystemFiles;
 		model.RememberFolderSelection = updated.RememberFolderSelection;
+		model.OpenFoldersInNewTabFromSearchTab = updated.OpenFoldersInNewTabFromSearchTab;
 		model.RenameTabCyclesAdjacentItem = updated.RenameTabCyclesAdjacentItem;
 		model.EnableStatusBarQuickActions = updated.EnableStatusBarQuickActions;
 		model.ShowTopmostButtonInTitleBar = updated.ShowTopmostButtonInTitleBar;
@@ -8230,6 +9228,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			PreviewPaneDockPosition: cur.PreviewPaneDockPosition,
 			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(KeyboardShortcutService.BuildMergedBindings(cur.CustomShortcuts)),
 			RememberFolderSelection: cur.RememberFolderSelection,
+			OpenFoldersInNewTabFromSearchTab: cur.OpenFoldersInNewTabFromSearchTab,
 			LogVerbosity: cur.LogVerbosity,
 			EnabledLogCategories: cur.EnabledLogCategories,
 			LogRetentionDays: cur.LogRetentionDays,

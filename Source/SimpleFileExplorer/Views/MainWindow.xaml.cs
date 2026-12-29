@@ -234,9 +234,13 @@ public partial class MainWindow : WindowBase {
 				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 			}
 		};
+		FilterSearchBox.RecursiveSearchInNewTabSubmitted += query => {
+			_ = this.viewModel.StartRecursiveSearchInNewTabAsync(query);
+		};
 		FilterSearchBox.StopSearchRequested += this.viewModel.StopActiveSearch;
 		FilterSearchBox.ClearRequested += this.viewModel.ClearFilterOrExitSearch;
 		FilterSearchBox.FocusResultsListRequested += FocusActiveItemsViewFromInputBox;
+		this.viewModel.FocusSearchWorkbenchInputRequested += FocusWorkbenchQueryInput;
 		RightPreviewPane.ForwardedMediaHostKeyDown += (_, args) => MainWindow_PreviewKeyDown(this, args);
 		RightPreviewPane.FocusReturnRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
 
@@ -1290,6 +1294,12 @@ public partial class MainWindow : WindowBase {
 			case ShortcutActionIds.SearchRecursive:
 				FilterSearchBox.ActivateBox(recursiveSearchMode: true);
 				return true;
+			case ShortcutActionIds.SearchNewTab:
+				_ = viewModel.OpenNewDedicatedSearchTabAsync();
+				return true;
+			case ShortcutActionIds.SearchDetachToNewTab:
+				_ = viewModel.DetachActiveSearchToNewTab();
+				return true;
 			case ShortcutActionIds.SearchClear:
 				viewModel.ClearFilterOrExitSearch();
 				return true;
@@ -1491,6 +1501,58 @@ public partial class MainWindow : WindowBase {
 				? child.ActualWidth
 				: 376.0;
 			TabQuickSwitcherPopup.HorizontalOffset = Math.Min(0.0, fe.ActualWidth - popupWidth);
+		}
+	}
+
+	private void TabQuickNewTab_Click(object sender, RoutedEventArgs e) {
+		TabQuickSwitcherPopup.IsOpen = false;
+		viewModel.NewTabCommand.Execute(null);
+	}
+
+	private void TabQuickNewSearchTab_Click(object sender, RoutedEventArgs e) {
+		TabQuickSwitcherPopup.IsOpen = false;
+		_ = viewModel.OpenNewDedicatedSearchTabAsync();
+	}
+
+	private void NewTabStripButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (sender is not UIElement target) {
+			return;
+		}
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildNewTabButtonMenu(target, viewModel);
+		menu.IsOpen = true;
+		e.Handled = true;
+	}
+
+	private void FocusWorkbenchQueryInput() {
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			SearchWorkbenchPanel.UpdateLayout();
+			if (SearchWorkbenchPanel.IsVisible && WorkbenchQueryTextBox.IsVisible) {
+				_ = WorkbenchQueryTextBox.Focus();
+				Keyboard.Focus(WorkbenchQueryTextBox);
+				WorkbenchQueryTextBox.SelectAll();
+			}
+		});
+	}
+
+	private void WorkbenchInput_PreviewKeyDown(object sender, KeyEventArgs e) {
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		ModifierKeys mods = Keyboard.Modifiers;
+		if (actualKey == Key.Enter) {
+			bool inNewTab = (mods & ModifierKeys.Alt) != 0;
+			_ = viewModel.ExecuteWorkbenchSearchAsync(openInNewTab: inNewTab);
+			e.Handled = true;
+			return;
+		}
+
+		if (actualKey == Key.Down && mods == ModifierKeys.None) {
+			FocusActiveItemsViewFromInputBox();
+			e.Handled = true;
+			return;
+		}
+
+		if (actualKey == Key.Escape && viewModel.IsSearchRunning) {
+			viewModel.StopActiveSearch();
+			e.Handled = true;
 		}
 	}
 

@@ -432,6 +432,8 @@ public static class ShortcutActionIds {
 	public const string PreviewToggleDock = "preview.toggle_dock";
 	public const string SearchLiveFilter = "search.live_filter";
 	public const string SearchRecursive = "search.recursive";
+	public const string SearchNewTab = "search.new_tab";
+	public const string SearchDetachToNewTab = "search.detach_to_new_tab";
 	public const string SearchClear = "search.clear";
 
 	// 7. 工具、外观与诊断
@@ -587,6 +589,8 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.PreviewToggleDock, CategoryPreviewSearch, "切换预览停靠位置", "在右侧停靠与底部停靠之间切换预览面板", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.SearchLiveFilter, CategoryPreviewSearch, "实时过滤本目录", "激活当前目录毫秒级实时过滤框", ShortcutScope.Global, "Ctrl+Shift+F", null),
 		new(ShortcutActionIds.SearchRecursive, CategoryPreviewSearch, "递归搜索子目录", "启动当前目录及子目录递归搜索", ShortcutScope.Global, "Ctrl+F", null),
+		new(ShortcutActionIds.SearchNewTab, CategoryPreviewSearch, "新建搜索标签页", "以当前目录为范围新建独立递归搜索标签页", ShortcutScope.Global, "Ctrl+Alt+F", null),
+		new(ShortcutActionIds.SearchDetachToNewTab, CategoryPreviewSearch, "将当前搜索独立为新标签", "把当前标签页的搜索结果与条件零重扫剥离至独立搜索标签页", ShortcutScope.Global, null, null),
 		new(ShortcutActionIds.SearchClear, CategoryPreviewSearch, "清除过滤 / 退出搜索", "一键清空过滤条件并恢复完整列表", ShortcutScope.WorkspaceOnly, null, null),
 
 		// 7. 工具、外观与诊断

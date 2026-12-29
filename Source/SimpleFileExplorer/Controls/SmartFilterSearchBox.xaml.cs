@@ -107,6 +107,8 @@ public partial class SmartFilterSearchBox : UserControl {
 
 	public event Action<string>? RecursiveSearchSubmitted;
 
+	public event Action<string>? RecursiveSearchInNewTabSubmitted;
+
 	public event Action? StopSearchRequested;
 
 	public event Action? ClearRequested;
@@ -219,6 +221,8 @@ public partial class SmartFilterSearchBox : UserControl {
 		ClearQueryButton.Visibility = (!isRunning && (hasText || HasActiveFilterOrSearch))
 			? Visibility.Visible
 			: Visibility.Collapsed;
+		bool canRunRecursiveNow = isRecursive && !isRunning && (currentText.Trim().Length > 0 || profile.CanRunWithoutNameQuery);
+		OpenInNewSearchTabButton.Visibility = canRunRecursiveNow ? Visibility.Visible : Visibility.Collapsed;
 
 		SearchOptionsDivider.Visibility = isRecursive ? Visibility.Visible : Visibility.Collapsed;
 		SearchOptionsButton.Visibility = isRecursive ? Visibility.Visible : Visibility.Collapsed;
@@ -356,7 +360,9 @@ public partial class SmartFilterSearchBox : UserControl {
 
 		ResetFiltersButton.IsEnabled = activeCount > 0;
 		string trimmedQuery = (QueryTextBox.Text ?? string.Empty).Trim();
-		RunSearchFromPopupButton.IsEnabled = isValid && (trimmedQuery.Length > 0 || p.CanRunWithoutNameQuery);
+		bool canSubmit = isValid && (trimmedQuery.Length > 0 || p.CanRunWithoutNameQuery);
+		RunSearchFromPopupButton.IsEnabled = canSubmit;
+		RunSearchNewTabFromPopupButton.IsEnabled = canSubmit;
 	}
 
 	private void ApplyProfileMutation(RecursiveSearchFilterProfile updated) {
@@ -427,7 +433,10 @@ public partial class SmartFilterSearchBox : UserControl {
 	}
 
 	private void PopupCardBorder_PreviewKeyDown(object sender, KeyEventArgs e) {
-		if (e.Key == Key.Escape) {
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		ModifierKeys mods = Keyboard.Modifiers;
+
+		if (actualKey == Key.Escape) {
 			SearchOptionsPopup.IsOpen = false;
 			_ = QueryTextBox.Focus();
 			Keyboard.Focus(QueryTextBox);
@@ -435,9 +444,12 @@ public partial class SmartFilterSearchBox : UserControl {
 			return;
 		}
 
-		if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) {
-			TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true);
-			e.Handled = true;
+		if (actualKey == Key.Enter) {
+			bool openInNewTab = (mods & ModifierKeys.Alt) != 0;
+			if (openInNewTab || mods == ModifierKeys.None) {
+				TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: openInNewTab);
+				e.Handled = true;
+			}
 		}
 	}
 
@@ -563,10 +575,18 @@ public partial class SmartFilterSearchBox : UserControl {
 	}
 
 	private void RunSearchFromPopupButton_Click(object sender, RoutedEventArgs e) {
-		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true);
+		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: false);
 	}
 
-	private void TrySubmitRecursiveSearchFromUi(bool closePopupIfOpen) {
+	private void RunSearchNewTabFromPopupButton_Click(object sender, RoutedEventArgs e) {
+		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
+	}
+
+	private void OpenInNewSearchTabButton_Click(object sender, RoutedEventArgs e) {
+		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
+	}
+
+	private void TrySubmitRecursiveSearchFromUi(bool closePopupIfOpen, bool openInNewTab = false) {
 		if (!IsRecursiveSearchMode) {
 			IsRecursiveSearchMode = true;
 		}
@@ -593,7 +613,11 @@ public partial class SmartFilterSearchBox : UserControl {
 			SearchOptionsPopup.IsOpen = false;
 		}
 
-		RecursiveSearchSubmitted?.Invoke(text);
+		if (openInNewTab) {
+			RecursiveSearchInNewTabSubmitted?.Invoke(text);
+		} else {
+			RecursiveSearchSubmitted?.Invoke(text);
+		}
 	}
 
 	private void StopSearchButton_Click(object sender, RoutedEventArgs e) {
@@ -636,12 +660,16 @@ public partial class SmartFilterSearchBox : UserControl {
 			return;
 		}
 
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
 		ModifierKeys mods = Keyboard.Modifiers;
 		bool ctrl = (mods & ModifierKeys.Control) != 0;
+		bool alt = (mods & ModifierKeys.Alt) != 0;
 
-		if (e.Key == Key.Enter) {
-			if (IsRecursiveSearchMode || ctrl) {
-				TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true);
+		if (actualKey == Key.Enter) {
+			if (alt) {
+				TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
+			} else if (IsRecursiveSearchMode || ctrl) {
+				TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: false);
 			} else {
 				FocusResultsListRequested?.Invoke();
 			}
@@ -649,7 +677,7 @@ public partial class SmartFilterSearchBox : UserControl {
 			return;
 		}
 
-		if (e.Key == Key.Down && (mods & ModifierKeys.Alt) != 0 && IsRecursiveSearchMode) {
+		if (actualKey == Key.Down && alt && IsRecursiveSearchMode) {
 			if (!SearchOptionsPopup.IsOpen) {
 				SyncPopupControlsFromProfile();
 				SearchOptionsPopup.IsOpen = true;
@@ -658,13 +686,13 @@ public partial class SmartFilterSearchBox : UserControl {
 			return;
 		}
 
-		if (e.Key == Key.Down && mods == ModifierKeys.None) {
+		if (actualKey == Key.Down && mods == ModifierKeys.None) {
 			FocusResultsListRequested?.Invoke();
 			e.Handled = true;
 			return;
 		}
 
-		if (e.Key == Key.Escape) {
+		if (actualKey == Key.Escape) {
 			if (SearchOptionsPopup.IsOpen) {
 				SearchOptionsPopup.IsOpen = false;
 			} else if (IsSearchRunning) {

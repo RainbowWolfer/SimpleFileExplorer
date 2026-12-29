@@ -27,7 +27,15 @@ public sealed record ClosedTabSnapshot(
 	int ListFontSize = 14,
 	string? CustomTitle = null,
 	IReadOnlyList<string>? SelectedItemPaths = null,
-	FolderTreeStateSnapshot? TreeSnapshot = null
+	FolderTreeStateSnapshot? TreeSnapshot = null,
+	bool IsDedicatedSearchTab = false,
+	bool IsSearchWorkbenchExpanded = false,
+	string? SearchRootPath = null,
+	string? SearchQuery = null,
+	RecursiveSearchFilterProfile? SearchFilterProfile = null,
+	FileEntry[]? CachedSearchEntries = null,
+	string? SearchStatusBadge = null,
+	string? SearchEmptyMessage = null
 );
 
 /// <summary>

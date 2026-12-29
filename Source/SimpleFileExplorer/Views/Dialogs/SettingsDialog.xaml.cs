@@ -1046,7 +1046,8 @@ internal sealed record SettingsDialogResult(
 	bool ShowTopmostButtonInTitleBar = true,
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
-	bool AutoSyncTreeOnNavigation = true
+	bool AutoSyncTreeOnNavigation = true,
+	bool OpenFoldersInNewTabFromSearchTab = true
 );
 
 internal sealed record SettingsDialogParameter(
@@ -1112,7 +1113,8 @@ internal sealed record SettingsDialogParameter(
 	bool ShowTopmostButtonInTitleBar = true,
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
-	bool AutoSyncTreeOnNavigation = true
+	bool AutoSyncTreeOnNavigation = true,
+	bool OpenFoldersInNewTabFromSearchTab = true
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -2371,6 +2373,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		set => SetProperty(() => RememberFolderSelection, value);
 	}
 
+	public bool OpenFoldersInNewTabFromSearchTab {
+		get => GetProperty(() => OpenFoldersInNewTabFromSearchTab);
+		set => SetProperty(() => OpenFoldersInNewTabFromSearchTab, value);
+	}
+
 	public bool EnableStatusBarQuickActions {
 		get => GetProperty(() => EnableStatusBarQuickActions);
 		set => SetProperty(() => EnableStatusBarQuickActions, value);
@@ -3302,7 +3309,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection",
+				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab",
 			}),
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -3531,6 +3538,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowHiddenItems = Parameter.ShowHiddenItems;
 		ShowProtectedSystemFiles = Parameter.ShowProtectedSystemFiles;
 		RememberFolderSelection = Parameter.RememberFolderSelection;
+		OpenFoldersInNewTabFromSearchTab = Parameter.OpenFoldersInNewTabFromSearchTab;
 		EnableStatusBarQuickActions = Parameter.EnableStatusBarQuickActions;
 		SelectedDetailsGridLines = Parameter.DetailsGridLines;
 		ShowAlternatingRowColors = Parameter.ShowAlternatingRowColors;
@@ -4009,7 +4017,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ShowTopmostButtonInTitleBar: ShowTopmostButtonInTitleBar,
 			EnableCustomHideRules: EnableCustomHideRules,
 			CustomHideRules: exportedHideRules,
-			AutoSyncTreeOnNavigation: AutoSyncTreeOnNavigation
+			AutoSyncTreeOnNavigation: AutoSyncTreeOnNavigation,
+			OpenFoldersInNewTabFromSearchTab: OpenFoldersInNewTabFromSearchTab
 		);
 	}
 

@@ -28,6 +28,16 @@ public sealed class TabSessionItemModel {
 
 	public string? CustomTitle { get; set; }
 
+	public bool IsDedicatedSearchTab { get; set; } = false;
+
+	public bool IsSearchWorkbenchExpanded { get; set; } = false;
+
+	public string? SearchRootPath { get; set; }
+
+	public string? SearchQuery { get; set; }
+
+	public RecursiveSearchFilterProfile? SearchFilterProfile { get; set; }
+
 	public List<string>? ExpandedTreePaths { get; set; }
 
 	public List<string>? ExpandedQuickAccessTreePaths { get; set; }

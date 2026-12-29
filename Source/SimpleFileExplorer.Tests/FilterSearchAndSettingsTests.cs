@@ -922,4 +922,125 @@ public sealed class FilterSearchAndSettingsTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task DedicatedSearchTab_SupportsNewTabSearchZeroRescanDetachInlineWorkbenchFolderProtectionAndCloseRestore() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_DedicatedSearchTab_" + Guid.NewGuid().ToString("N"));
+		string dirVideos = Path.Combine(sandbox, "Videos", "Clips");
+		string dirDocs = Path.Combine(sandbox, "Docs", "Notes");
+		_ = Directory.CreateDirectory(dirVideos);
+		_ = Directory.CreateDirectory(dirDocs);
+
+		string webmFile = Path.Combine(dirVideos, "intro.webm");
+		string mdMatch = Path.Combine(dirDocs, "roadmap.md");
+		string mdOther = Path.Combine(dirDocs, "draft.md");
+		await File.WriteAllBytesAsync(webmFile, [0x1A, 0x45, 0xDF, 0xA3]);
+		await File.WriteAllTextAsync(mdMatch, "SearchTabMagicToken inside markdown");
+		await File.WriteAllTextAsync(mdOther, "unrelated text");
+
+		bool prevMft = AppSettingsService.Instance.Model.EnableNtfsMftIndex;
+		bool prevOpenFolderSetting = AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab;
+		AppSettingsService.Instance.Model.EnableNtfsMftIndex = false;
+		AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab = true;
+
+		using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(sandbox);
+		try {
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false);
+			ExplorerTabViewModel homeTab = vm.ActiveTab!;
+			Assert.Equal(2, vm.CurrentEntries.Length);
+
+			// 1) Alt+Enter / 在新标签页搜索：新开独立搜索 Tab 执行，原目录 Tab 保持不变
+			ExplorerTabViewModel? searchTab1 = await vm.StartRecursiveSearchInNewTabAsync(".webm");
+			Assert.NotNull(searchTab1);
+			Assert.True(searchTab1!.IsDedicatedSearchTab);
+			Assert.False(searchTab1.IsSearchWorkbenchExpanded);
+			Assert.Equal(RW.Icons.IconNameEnum.Search_Regular, searchTab1.TabIcon);
+			Assert.Contains("搜索: .webm", searchTab1.Title, StringComparison.Ordinal);
+			Assert.Equal(ExplorerContextBannerKind.SearchResults, vm.ContextBannerKind);
+			Assert.Equal(System.Windows.Visibility.Collapsed, vm.SearchBannerDetachVisibility);
+			Assert.Equal("清空搜索", vm.StatusFilterActionLabel);
+			Assert.Equal("1 个匹配项目", vm.StatusSummaryText);
+			Assert.Single(vm.CurrentEntries);
+			Assert.Equal(webmFile, vm.CurrentEntries[0].FullPath, ignoreCase: true);
+
+			// 切回原目录 Tab：确认未被搜索冲掉，依然展示 Videos / Docs 两个顶层目录
+			vm.ActivateTab(homeTab);
+			Assert.False(homeTab.IsDedicatedSearchTab);
+			Assert.False(homeTab.IsShowingSearchResults);
+			Assert.Equal(2, vm.CurrentEntries.Length);
+
+			// 2) 在原目录 Tab 原位执行搜索后，点“独立为新标签”零重扫剥离
+			await vm.StartRecursiveSearchInActiveTabAsync(".md");
+			Assert.True(homeTab.IsShowingSearchResults);
+			Assert.False(homeTab.IsDedicatedSearchTab);
+			Assert.Equal(ExplorerContextBannerKind.SearchResults, vm.ContextBannerKind);
+			Assert.Equal(System.Windows.Visibility.Visible, vm.SearchBannerDetachVisibility);
+			Assert.Equal(2, vm.CurrentEntries.Length);
+
+			ExplorerTabViewModel? detachedTab = vm.DetachActiveSearchToNewTab();
+			Assert.NotNull(detachedTab);
+			Assert.True(detachedTab!.IsDedicatedSearchTab);
+			Assert.Equal(2, vm.CurrentEntries.Length);
+			Assert.False(homeTab.IsShowingSearchResults);
+			Assert.Equal(2, homeTab.Entries.Length);
+
+			// 3) 空白新建搜索标签页默认展开方案 B 内嵌工作台配置栏，支持范围+内容多维筛选与非法路径防呆
+			ExplorerTabViewModel blankSearchTab = await vm.OpenNewDedicatedSearchTabAsync(ExplorerLocation.FromLocalPath(sandbox));
+			Assert.True(blankSearchTab.IsDedicatedSearchTab);
+			Assert.True(vm.IsSearchWorkbenchExpanded);
+			Assert.Equal(System.Windows.Visibility.Visible, vm.SearchWorkbenchVisibility);
+			Assert.Equal("待输入搜索条件", vm.StatusSummaryText);
+			Assert.Equal(string.Empty, vm.EmptyPrimaryActionLabel);
+
+			// 逆流程：输入不存在的搜索范围路径不会崩溃或卡入运行态
+			vm.WorkbenchRootPathText = Path.Combine(sandbox, "NonExistentSubRoot_999");
+			vm.ActiveQueryText = "*.md";
+			await vm.ExecuteWorkbenchSearchAsync(openInNewTab: false);
+			Assert.False(vm.IsSearchRunning);
+
+			// 正向多维工作台搜索：限定范围 dirDocs + 内容包含 SearchTabMagicToken
+			vm.WorkbenchRootPathText = dirDocs;
+			vm.ActiveQueryText = "*.md";
+			vm.WorkbenchTargetKind = SearchTargetKind.FilesOnly;
+			vm.WorkbenchContentQuery = "SearchTabMagicToken";
+			await vm.ExecuteWorkbenchSearchAsync(openInNewTab: false);
+			Assert.Single(vm.CurrentEntries);
+			Assert.Equal(mdMatch, vm.CurrentEntries[0].FullPath, ignoreCase: true);
+
+			// 4) 在独立搜索标签页搜出文件夹并双击打开：默认在新标签页打开文件夹，保护当前搜索标签页不被冲掉
+			vm.WorkbenchRootPathText = sandbox;
+			vm.ActiveQueryText = "Clips";
+			vm.WorkbenchTargetKind = SearchTargetKind.DirectoriesOnly;
+			vm.WorkbenchContentQuery = string.Empty;
+			await vm.ExecuteWorkbenchSearchAsync(openInNewTab: false);
+			FileEntry matchedFolder = Assert.Single(vm.CurrentEntries);
+			Assert.True(matchedFolder.IsDirectoryLike);
+
+			int tabCountBeforeOpenFolder = vm.Tabs.Count;
+			vm.ActivateItem(matchedFolder);
+			Assert.Equal(tabCountBeforeOpenFolder + 1, vm.Tabs.Count);
+			Assert.False(vm.ActiveTab!.IsDedicatedSearchTab);
+			Assert.True(blankSearchTab.IsDedicatedSearchTab);
+			Assert.Single(blankSearchTab.Entries);
+
+			// 5) 关闭独立搜索标签页后按 Ctrl+Shift+T（RestoreLastClosedTab）完整恢复搜索结果快照与筛选条件
+			vm.CloseTab(blankSearchTab);
+			ExplorerTabViewModel? restoredSearchTab = vm.RestoreLastClosedTab();
+			Assert.NotNull(restoredSearchTab);
+			Assert.True(restoredSearchTab!.IsDedicatedSearchTab);
+			Assert.Equal("Clips", restoredSearchTab.FilterOrSearchQuery);
+			Assert.Equal(SearchTargetKind.DirectoriesOnly, restoredSearchTab.SearchFilterProfile.TargetKind);
+			Assert.Single(restoredSearchTab.Entries);
+		} finally {
+			AppSettingsService.Instance.Model.EnableNtfsMftIndex = prevMft;
+			AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab = prevOpenFolderSetting;
+			vm.Dispose();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

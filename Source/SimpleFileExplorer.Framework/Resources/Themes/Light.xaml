@@ -54,6 +54,11 @@
 	<SolidColorBrush x:Key="Brush.Banner.Branch.Text" Color="#1E3A8A"/>
 	<SolidColorBrush x:Key="Brush.Banner.Branch.SubtleText" Color="#1D4ED8"/>
 	<SolidColorBrush x:Key="Brush.Banner.Branch.BadgeBackground" Color="#DBEAFE"/>
+	<SolidColorBrush x:Key="Brush.Banner.Search.Background" Color="#ECFEFF"/>
+	<SolidColorBrush x:Key="Brush.Banner.Search.Border" Color="#0891B2"/>
+	<SolidColorBrush x:Key="Brush.Banner.Search.Text" Color="#164E63"/>
+	<SolidColorBrush x:Key="Brush.Banner.Search.SubtleText" Color="#155E75"/>
+	<SolidColorBrush x:Key="Brush.Banner.Search.BadgeBackground" Color="#CFFAFE"/>
 
 	<SolidColorBrush x:Key="Brush.Highlight.Match.Strong.Background" Color="#FDE047"/>
 	<SolidColorBrush x:Key="Brush.Highlight.Match.Strong.Text" Color="#111827"/>

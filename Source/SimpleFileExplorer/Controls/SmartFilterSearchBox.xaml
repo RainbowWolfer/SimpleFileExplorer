@@ -125,6 +125,20 @@
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							Icon="Dismiss_Regular"/>
 					</Button>
+					<Button
+						x:Name="OpenInNewSearchTabButton"
+						Width="24"
+						Height="24"
+						Click="OpenInNewSearchTabButton_Click"
+						Focusable="False"
+						Style="{DynamicResource ExplorerIconButtonStyle}"
+						ToolTip="在新标签页搜索 · Alt+Enter"
+						Visibility="Collapsed">
+						<icons:IconView
+							FontSize="14"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="TabDesktopNewPage_Regular"/>
+					</Button>
 
 					<Border
 						x:Name="SearchOptionsDivider"
@@ -725,7 +739,7 @@
 						</Border>
 					</StackPanel>
 
-					<!-- 底栏：重置 + 立即搜索 -->
+					<!-- 底栏：重置 + 在新标签页搜索 + 立即搜索 -->
 					<Border
 						Padding="12,8"
 						Background="{DynamicResource Brush.Surface.Header}"
@@ -733,58 +747,120 @@
 						BorderThickness="0,1,0,0"
 						CornerRadius="0,0,5,5">
 						<DockPanel>
-							<Button
-								x:Name="RunSearchFromPopupButton"
-								Height="26"
-								Padding="12,0"
-								Click="RunSearchFromPopupButton_Click"
-								Cursor="Hand"
+							<StackPanel
 								DockPanel.Dock="Right"
-								Focusable="False">
-								<Button.Style>
-									<Style TargetType="Button">
-										<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
-										<Setter Property="Foreground" Value="#FFFFFF"/>
-										<Setter Property="BorderThickness" Value="0"/>
-										<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-										<Setter Property="Template">
-											<Setter.Value>
-												<ControlTemplate TargetType="Button">
-													<Border
-														x:Name="PART_Border"
-														Padding="{TemplateBinding Padding}"
-														Background="{TemplateBinding Background}"
-														CornerRadius="4"
-														SnapsToDevicePixels="True">
-														<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-													</Border>
-													<ControlTemplate.Triggers>
-														<Trigger Property="IsMouseOver" Value="True">
-															<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Accent.Hover}"/>
-														</Trigger>
-														<Trigger Property="IsEnabled" Value="False">
-															<Setter Property="Opacity" Value="0.45"/>
-														</Trigger>
-													</ControlTemplate.Triggers>
-												</ControlTemplate>
-											</Setter.Value>
-										</Setter>
-									</Style>
-								</Button.Style>
-								<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-									<icons:IconView
-										Margin="0,0,4,0"
-										VerticalAlignment="Center"
-										FontSize="12"
-										Foreground="#FFFFFF"
-										Icon="Search_Regular"/>
-									<TextBlock
-										VerticalAlignment="Center"
-										FontSize="12"
-										FontWeight="SemiBold"
-										Text="立即搜索"/>
-								</StackPanel>
-							</Button>
+								Orientation="Horizontal">
+								<Button
+									x:Name="RunSearchNewTabFromPopupButton"
+									Height="26"
+									Margin="0,0,6,0"
+									Padding="10,0"
+									Click="RunSearchNewTabFromPopupButton_Click"
+									Cursor="Hand"
+									Focusable="False"
+									ToolTip="在新标签页执行递归搜索 · Alt+Enter">
+									<Button.Style>
+										<Style TargetType="Button">
+											<Setter Property="Background" Value="Transparent"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+											<Setter Property="BorderThickness" Value="1"/>
+											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+											<Setter Property="Template">
+												<Setter.Value>
+													<ControlTemplate TargetType="Button">
+														<Border
+															x:Name="PART_Border"
+															Padding="{TemplateBinding Padding}"
+															Background="{TemplateBinding Background}"
+															BorderBrush="{TemplateBinding BorderBrush}"
+															BorderThickness="{TemplateBinding BorderThickness}"
+															CornerRadius="4"
+															SnapsToDevicePixels="True">
+															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+														</Border>
+														<ControlTemplate.Triggers>
+															<Trigger Property="IsMouseOver" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																<Setter TargetName="PART_Border" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+															</Trigger>
+															<Trigger Property="IsEnabled" Value="False">
+																<Setter Property="Opacity" Value="0.45"/>
+															</Trigger>
+														</ControlTemplate.Triggers>
+													</ControlTemplate>
+												</Setter.Value>
+											</Setter>
+										</Style>
+									</Button.Style>
+									<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,4,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Accent.Text}"
+											Icon="TabDesktopNewPage_Regular"/>
+										<TextBlock
+											VerticalAlignment="Center"
+											FontSize="12"
+											Text="在新标签搜"
+											TextWrapping="NoWrap"/>
+									</StackPanel>
+								</Button>
+
+								<Button
+									x:Name="RunSearchFromPopupButton"
+									Height="26"
+									Padding="12,0"
+									Click="RunSearchFromPopupButton_Click"
+									Cursor="Hand"
+									Focusable="False">
+									<Button.Style>
+										<Style TargetType="Button">
+											<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="#FFFFFF"/>
+											<Setter Property="BorderThickness" Value="0"/>
+											<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+											<Setter Property="Template">
+												<Setter.Value>
+													<ControlTemplate TargetType="Button">
+														<Border
+															x:Name="PART_Border"
+															Padding="{TemplateBinding Padding}"
+															Background="{TemplateBinding Background}"
+															CornerRadius="4"
+															SnapsToDevicePixels="True">
+															<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+														</Border>
+														<ControlTemplate.Triggers>
+															<Trigger Property="IsMouseOver" Value="True">
+																<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Accent.Hover}"/>
+															</Trigger>
+															<Trigger Property="IsEnabled" Value="False">
+																<Setter Property="Opacity" Value="0.45"/>
+															</Trigger>
+														</ControlTemplate.Triggers>
+													</ControlTemplate>
+												</Setter.Value>
+											</Setter>
+										</Style>
+									</Button.Style>
+									<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,4,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="#FFFFFF"
+											Icon="Search_Regular"/>
+										<TextBlock
+											VerticalAlignment="Center"
+											FontSize="12"
+											FontWeight="SemiBold"
+											Text="立即搜索"
+											TextWrapping="NoWrap"/>
+									</StackPanel>
+								</Button>
+							</StackPanel>
 
 							<Button
 								x:Name="ResetFiltersButton"

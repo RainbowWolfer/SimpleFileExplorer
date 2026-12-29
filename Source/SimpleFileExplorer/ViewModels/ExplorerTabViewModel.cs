@@ -150,6 +150,12 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool IsShowingSearchResults { get; internal set; }
 
+	public bool IsDedicatedSearchTab { get; internal set; }
+
+	public bool IsSearchWorkbenchExpanded { get; internal set; }
+
+	public bool IsSearchTabVisual => IsDedicatedSearchTab || IsShowingSearchResults;
+
 	public bool IsSearchRunning { get; internal set; }
 
 	public bool IsCalculatingFolderSizes { get; internal set; }
@@ -196,6 +202,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public string StatusSummaryText { get; internal set; } = "正在加载...";
 
+	public string UnfilteredStatusSummaryText { get; internal set; } = string.Empty;
+
 	public string StatusMetricsText { get; internal set; } = string.Empty;
 
 	public bool HasLoadedOnce { get; internal set; }
@@ -216,14 +224,45 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public void ApplyLocationMetadata(ExplorerLocation location) {
 		CurrentLocation = location;
-		RefreshTabTitle();
 		AddressText = location.AddressText;
-		TabIcon = ResolveLocationIcon(location);
+		RefreshTabVisualIdentity();
 	}
 
 	public void RefreshTabTitle() {
-		string baseTitle = HasCustomTitle ? customTitle! : CurrentLocation.GetSmartTabTitle();
+		RefreshTabVisualIdentity();
+	}
+
+	public void RefreshTabVisualIdentity() {
+		bool searchVisual = IsSearchTabVisual;
+		TabIcon = searchVisual ? IconNameEnum.Search_Regular : ResolveLocationIcon(CurrentLocation);
+		RaisePropertyChanged(nameof(IsSearchTabVisual));
+
+		if (HasCustomTitle) {
+			Title = customTitle!;
+			return;
+		}
+
+		if (searchVisual) {
+			string rootShort = ResolveSearchRootShortTitle();
+			string queryPart = !string.IsNullOrWhiteSpace(FilterOrSearchQuery)
+				? FilterOrSearchQuery.Trim()
+				: (SearchFilterProfile.HasActiveFilters ? SearchFilterProfile.DescribeCriteriaForDisplay() : string.Empty);
+			Title = string.IsNullOrEmpty(queryPart)
+				? $"搜索 · {rootShort}"
+				: $"搜索: {queryPart} · {rootShort}";
+			return;
+		}
+
+		string baseTitle = CurrentLocation.GetSmartTabTitle();
 		Title = IsBranchViewActive ? $"展开: {baseTitle}" : baseTitle;
+	}
+
+	private string ResolveSearchRootShortTitle() {
+		if (!string.IsNullOrWhiteSpace(SearchRootPath)
+			&& ExplorerLocation.TryParse(SearchRootPath, out ExplorerLocation parsedRoot)) {
+			return parsedRoot.GetSmartTabTitle();
+		}
+		return CurrentLocation.GetSmartTabTitle();
 	}
 
 	public string? GetFocusedItemPath() {

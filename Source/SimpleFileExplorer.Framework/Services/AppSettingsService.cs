@@ -134,6 +134,8 @@ public class AppSettingsModel {
 
 	public bool RememberFolderSelection { get; set; } = true;
 
+	public bool OpenFoldersInNewTabFromSearchTab { get; set; } = true;
+
 	public bool RenameTabCyclesAdjacentItem { get; set; } = true;
 
 	public bool EnableStatusBarQuickActions { get; set; } = true;

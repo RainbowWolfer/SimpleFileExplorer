@@ -882,12 +882,14 @@
 							DockPanel.Dock="Right"
 							Orientation="Horizontal">
 							<Button
+								x:Name="NewTabStripButton"
 								Width="{Binding UiTabStripButtonSize}"
 								Height="{Binding UiTabStripButtonSize}"
 								Command="{Binding NewTabCommand}"
 								Focusable="False"
+								MouseRightButtonUp="NewTabStripButton_MouseRightButtonUp"
 								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="新建标签页 (Ctrl+T)">
+								ToolTip="新建标签页 (Ctrl+T) · 右键新建搜索标签页">
 								<icons:IconView FontSize="14" Icon="Add_Regular"/>
 							</Button>
 							<Button
@@ -923,13 +925,68 @@
 									<Grid>
 										<Grid.RowDefinitions>
 											<RowDefinition Height="Auto"/>
+											<RowDefinition Height="Auto"/>
 											<RowDefinition Height="*"/>
 											<RowDefinition Height="Auto"/>
 										</Grid.RowDefinitions>
 
+										<!-- 顶部快捷创建栏：新建普通标签页 / 新建独立搜索标签页 -->
+										<UniformGrid
+											Grid.Row="0"
+											Margin="0,0,0,6"
+											Columns="2">
+											<Button
+												Height="26"
+												Margin="0,0,3,0"
+												Padding="8,0"
+												Click="TabQuickNewTab_Click"
+												Focusable="False"
+												Style="{StaticResource ExplorerPillButtonStyle}">
+												<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+													<icons:IconView
+														Margin="0,0,5,0"
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Secondary}"
+														Icon="Add_Regular"/>
+													<TextBlock
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Primary}"
+														Text="新建标签页"
+														TextWrapping="NoWrap"/>
+												</StackPanel>
+											</Button>
+											<Button
+												x:Name="TabQuickNewSearchTabButton"
+												Height="26"
+												Margin="3,0,0,0"
+												Padding="8,0"
+												Click="TabQuickNewSearchTab_Click"
+												Focusable="False"
+												Style="{StaticResource ExplorerPillButtonStyle}"
+												ToolTip="在此新建搜索标签页 (Ctrl+Alt+F)">
+												<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+													<icons:IconView
+														Margin="0,0,5,0"
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Accent.Text}"
+														Icon="Search_Regular"/>
+													<TextBlock
+														VerticalAlignment="Center"
+														FontSize="12"
+														FontWeight="SemiBold"
+														Foreground="{DynamicResource Brush.Text.Primary}"
+														Text="新建搜索标签页"
+														TextWrapping="NoWrap"/>
+												</StackPanel>
+											</Button>
+										</UniformGrid>
+
 										<!-- 顶部实时搜索栏 -->
 										<Border
-											Grid.Row="0"
+											Grid.Row="1"
 											Margin="0,0,0,6"
 											Background="{DynamicResource Brush.Surface.Input}"
 											BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -983,7 +1040,7 @@
 										<!-- 匹配标签页列表 -->
 										<ListBox
 											x:Name="TabQuickSwitchListBox"
-											Grid.Row="1"
+											Grid.Row="2"
 											MaxHeight="330"
 											Background="Transparent"
 											BorderThickness="0"
@@ -1108,7 +1165,7 @@
 										<!-- 底部最近关闭标签恢复栏 -->
 										<StackPanel
 											x:Name="TabQuickRestorePanel"
-											Grid.Row="2"
+											Grid.Row="3"
 											Visibility="Collapsed">
 											<Border
 												Height="1"
@@ -1235,6 +1292,7 @@
 												</Grid>
 
 												<icons:IconView
+													x:Name="TabCardIcon"
 													FontSize="16"
 													Foreground="{DynamicResource Brush.Folder}"
 													Icon="{Binding TabIcon}"/>
@@ -1250,6 +1308,9 @@
 											</DockPanel>
 										</Border>
 										<DataTemplate.Triggers>
+											<DataTrigger Binding="{Binding IsSearchTabVisual}" Value="True">
+												<Setter TargetName="TabCardIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											</DataTrigger>
 											<DataTrigger Binding="{Binding IsActive}" Value="True">
 												<Setter TargetName="TabTitleText" Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 												<Setter TargetName="TabTitleText" Property="FontWeight" Value="SemiBold"/>
@@ -1572,6 +1633,7 @@
 					<Grid Grid.Row="0" Grid.Column="0">
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="Auto"/>
 							<RowDefinition Height="*"/>
 						</Grid.RowDefinitions>
 
@@ -1583,6 +1645,7 @@
 							Padding="10,4,10,4"
 							BorderThickness="3,0,0,1"
 							SnapsToDevicePixels="True"
+							Stylus.IsPressAndHoldEnabled="False"
 							ToolTip="{Binding ContextBannerTooltip}"
 							Visibility="{Binding ContextBannerVisibility}">
 							<Border.Resources>
@@ -1633,7 +1696,42 @@
 											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
 											<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
 										</DataTrigger>
+										<DataTrigger Binding="{Binding ContextBannerKind}" Value="SearchResults">
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Search.Border}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Search.Text}"/>
+										</DataTrigger>
 									</Style.Triggers>
+								</Style>
+								<Style x:Key="SearchBannerActionButtonStyle" BasedOn="{StaticResource ContextBannerActionButtonStyle}" TargetType="Button">
+									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Search.Border}"/>
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Search.Text}"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="Button">
+												<Border
+													x:Name="PART_Border"
+													Padding="{TemplateBinding Padding}"
+													Background="{TemplateBinding Background}"
+													BorderBrush="{TemplateBinding BorderBrush}"
+													BorderThickness="{TemplateBinding BorderThickness}"
+													CornerRadius="4"
+													SnapsToDevicePixels="True">
+													<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+												</Border>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Banner.Search.BadgeBackground}"/>
+													</Trigger>
+													<Trigger Property="IsPressed" Value="True">
+														<Setter TargetName="PART_Border" Property="Opacity" Value="0.82"/>
+													</Trigger>
+													<Trigger Property="IsEnabled" Value="False">
+														<Setter TargetName="PART_Border" Property="Opacity" Value="0.45"/>
+													</Trigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
 								</Style>
 								<Style x:Key="BranchBannerActionButtonStyle" BasedOn="{StaticResource ContextBannerActionButtonStyle}" TargetType="Button">
 									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
@@ -1710,6 +1808,10 @@
 										<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
 											<Setter Property="Background" Value="{DynamicResource Brush.Banner.Branch.Background}"/>
 											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
+										</DataTrigger>
+										<DataTrigger Binding="{Binding ContextBannerKind}" Value="SearchResults">
+											<Setter Property="Background" Value="{DynamicResource Brush.Banner.Search.Background}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Banner.Search.Border}"/>
 										</DataTrigger>
 									</Style.Triggers>
 								</Style>
@@ -1895,6 +1997,79 @@
 									</Button>
 								</StackPanel>
 
+								<StackPanel
+									Margin="8,0,0,0"
+									VerticalAlignment="Center"
+									DockPanel.Dock="Right"
+									Orientation="Horizontal"
+									Visibility="{Binding SearchBannerActionsVisibility}">
+									<Button
+										x:Name="BannerSearchToggleWorkbenchButton"
+										Command="{Binding ToggleSearchWorkbenchCommand}"
+										Style="{StaticResource SearchBannerActionButtonStyle}"
+										ToolTip="展开或收起内嵌递归搜索条件栏">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="Options_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding SearchWorkbenchToggleLabel}" TextWrapping="NoWrap"/>
+											<icons:IconView Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Icon="{Binding SearchWorkbenchToggleIcon}"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerDetachSearchTabButton"
+										Command="{Binding DetachSearchToNewTabCommand}"
+										Style="{StaticResource SearchBannerActionButtonStyle}"
+										ToolTip="将当前搜索结果与筛选条件零重扫剥离至独立搜索标签页"
+										Visibility="{Binding SearchBannerDetachVisibility}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="TabDesktopNewPage_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="独立为新标签" TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerSearchStopButton"
+										Command="{Binding StopActiveSearchCommand}"
+										Style="{StaticResource SearchBannerActionButtonStyle}"
+										ToolTip="停止当前搜索 · Esc"
+										Visibility="{Binding SearchBannerStopVisibility}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="Stop_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="停止" TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerSearchRerunButton"
+										Width="26"
+										Padding="0"
+										Command="{Binding ExecuteWorkbenchSearchCommand}"
+										Style="{StaticResource SearchBannerActionButtonStyle}"
+										ToolTip="按当前范围与条件重新搜索"
+										Visibility="{Binding SearchBannerRerunVisibility}">
+										<icons:IconView HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Icon="ArrowClockwise_Regular"/>
+									</Button>
+									<Button
+										x:Name="BannerSearchOpenRootButton"
+										Command="{Binding OpenSearchRootFolderInNewTabCommand}"
+										Style="{StaticResource SearchBannerActionButtonStyle}"
+										ToolTip="在新标签页打开此搜索的根目录"
+										Visibility="{Binding SearchBannerOpenRootVisibility}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="打开根目录" TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+									<Button
+										x:Name="BannerSearchExitInPlaceButton"
+										Command="{Binding ExitInPlaceSearchCommand}"
+										Style="{StaticResource SearchBannerActionButtonStyle}"
+										ToolTip="退出搜索并恢复当前目录列表"
+										Visibility="{Binding SearchBannerExitInPlaceVisibility}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowExit_Regular"/>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="退出" TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+								</StackPanel>
+
 								<!-- 左侧图标 + 圆形加载进度环 + 状态徽章 + 标题 + 分层摘要信息 -->
 								<DockPanel VerticalAlignment="Center" ClipToBounds="True" LastChildFill="True">
 									<f:CircleProgressBar
@@ -1908,6 +2083,18 @@
 										Foreground="{DynamicResource Brush.Banner.Branch.Text}"
 										IsIndeterminate="{Binding IsBranchBusy}"
 										Visibility="{Binding BranchBannerSpinnerVisibility}"/>
+
+									<f:CircleProgressBar
+										x:Name="BannerSearchSpinner"
+										Width="16"
+										Height="16"
+										Margin="0,0,7,0"
+										VerticalAlignment="Center"
+										ArcThickness="2"
+										DockPanel.Dock="Left"
+										Foreground="{DynamicResource Brush.Banner.Search.Text}"
+										IsIndeterminate="{Binding IsSearchBannerBusy}"
+										Visibility="{Binding SearchBannerSpinnerVisibility}"/>
 
 									<icons:IconView
 										Margin="0,0,7,0"
@@ -1925,6 +2112,9 @@
 													</DataTrigger>
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
 														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="SearchResults">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Search.Text}"/>
 													</DataTrigger>
 												</Style.Triggers>
 											</Style>
@@ -1947,10 +2137,17 @@
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
 														<Setter Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
 													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="SearchResults">
+														<Setter Property="Background" Value="{DynamicResource Brush.Banner.Search.BadgeBackground}"/>
+													</DataTrigger>
 												</Style.Triggers>
 											</Style>
 										</Border.Style>
-										<TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding ContextBannerBadgeText}">
+										<TextBlock
+											FontSize="12"
+											FontWeight="SemiBold"
+											Text="{Binding ContextBannerBadgeText}"
+											TextWrapping="NoWrap">
 											<TextBlock.Style>
 												<Style TargetType="TextBlock">
 													<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Archive.Text}"/>
@@ -1961,6 +2158,9 @@
 														<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
 															<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
 														</DataTrigger>
+														<DataTrigger Binding="{Binding ContextBannerKind}" Value="SearchResults">
+															<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Search.Text}"/>
+														</DataTrigger>
 													</Style.Triggers>
 												</Style>
 											</TextBlock.Style>
@@ -1968,12 +2168,15 @@
 									</Border>
 
 									<TextBlock
+										MaxWidth="220"
 										Margin="0,0,8,0"
 										VerticalAlignment="Center"
 										DockPanel.Dock="Left"
 										FontSize="12"
 										FontWeight="SemiBold"
 										Text="{Binding ContextBannerTitleText}"
+										TextTrimming="CharacterEllipsis"
+										TextWrapping="NoWrap"
 										Visibility="{Binding ContextBannerTitleVisibility}">
 										<TextBlock.Style>
 											<Style TargetType="TextBlock">
@@ -1984,6 +2187,9 @@
 													</DataTrigger>
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
 														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="SearchResults">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Search.Text}"/>
 													</DataTrigger>
 												</Style.Triggers>
 											</Style>
@@ -2133,6 +2339,9 @@
 													<DataTrigger Binding="{Binding ContextBannerKind}" Value="BranchView">
 														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.SubtleText}"/>
 													</DataTrigger>
+													<DataTrigger Binding="{Binding ContextBannerKind}" Value="SearchResults">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Banner.Search.SubtleText}"/>
+													</DataTrigger>
 												</Style.Triggers>
 											</Style>
 										</TextBlock.Style>
@@ -2141,7 +2350,489 @@
 							</DockPanel>
 						</Border>
 
-						<Grid Grid.Row="1">
+						<!-- 方案 A+B 融合：可就地展开的独立搜索工作台配置栏（单源双向同步搜索范围、关键词与全部 8 维筛选条件） -->
+						<Border
+							x:Name="SearchWorkbenchPanel"
+							Grid.Row="1"
+							Padding="10,7,10,7"
+							Background="{DynamicResource Brush.Surface.Toolbar}"
+							BorderBrush="{DynamicResource Brush.Border.Subtle}"
+							BorderThickness="0,0,0,1"
+							SnapsToDevicePixels="True"
+							Stylus.IsPressAndHoldEnabled="False"
+							Visibility="{Binding SearchWorkbenchVisibility}">
+							<Border.Resources>
+								<Style x:Key="WorkbenchInlineTogglePillStyle" TargetType="ToggleButton">
+									<Setter Property="Height" Value="22"/>
+									<Setter Property="Padding" Value="6,0"/>
+									<Setter Property="Margin" Value="3,0,0,0"/>
+									<Setter Property="FontSize" Value="12"/>
+									<Setter Property="Focusable" Value="False"/>
+									<Setter Property="Cursor" Value="Hand"/>
+									<Setter Property="Background" Value="Transparent"/>
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+									<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
+									<Setter Property="BorderThickness" Value="1"/>
+									<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="ToggleButton">
+												<Border
+													x:Name="PART_Bd"
+													Padding="{TemplateBinding Padding}"
+													Background="{TemplateBinding Background}"
+													BorderBrush="{TemplateBinding BorderBrush}"
+													BorderThickness="{TemplateBinding BorderThickness}"
+													CornerRadius="3"
+													SnapsToDevicePixels="True">
+													<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+												</Border>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="PART_Bd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+													</Trigger>
+													<Trigger Property="IsChecked" Value="True">
+														<Setter TargetName="PART_Bd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+														<Setter TargetName="PART_Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+														<Setter Property="FontWeight" Value="SemiBold"/>
+													</Trigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
+								</Style>
+							</Border.Resources>
+
+							<StackPanel>
+								<!-- 第一行：搜索范围 + 关键词/正则/大小写 + 内容匹配 + 执行动作 -->
+								<Grid Margin="0,0,0,6">
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="1.25*" MinWidth="68"/>
+										<ColumnDefinition Width="6"/>
+										<ColumnDefinition Width="1.45*" MinWidth="92"/>
+										<ColumnDefinition Width="6"/>
+										<ColumnDefinition Width="1.0*" MinWidth="64"/>
+										<ColumnDefinition Width="6"/>
+										<ColumnDefinition Width="Auto"/>
+									</Grid.ColumnDefinitions>
+
+									<!-- 范围输入框 + 文件夹选择按钮 -->
+									<Border
+										Grid.Column="0"
+										Height="28"
+										Background="{DynamicResource Brush.Surface.Input}"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										BorderThickness="1"
+										CornerRadius="4">
+										<DockPanel>
+											<TextBlock
+												Margin="8,0,4,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Left"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="范围"
+												TextWrapping="NoWrap"/>
+											<Button
+												Width="24"
+												Height="24"
+												Margin="0,0,2,0"
+												Command="{Binding BrowseWorkbenchRootFolderCommand}"
+												DockPanel.Dock="Right"
+												Focusable="False"
+												Style="{StaticResource ExplorerIconButtonStyle}"
+												ToolTip="浏览选择搜索根目录">
+												<icons:IconView FontSize="14" Icon="FolderOpen_Regular"/>
+											</Button>
+											<TextBox
+												x:Name="WorkbenchRootPathTextBox"
+												Padding="2,0,4,0"
+												VerticalContentAlignment="Center"
+												Background="Transparent"
+												BorderThickness="0"
+												CaretBrush="{DynamicResource Brush.Text.Primary}"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												MaxLength="{x:Static shared:InputLimits.Path}"
+												PreviewKeyDown="WorkbenchInput_PreviewKeyDown"
+												Text="{Binding WorkbenchRootPathText, UpdateSourceTrigger=PropertyChanged}"/>
+										</DockPanel>
+									</Border>
+
+									<!-- 名称关键词 + 正则 / 区分大小写 -->
+									<Border
+										Grid.Column="2"
+										Height="28"
+										Background="{DynamicResource Brush.Surface.Input}"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										BorderThickness="1"
+										CornerRadius="4">
+										<DockPanel>
+											<TextBlock
+												Margin="8,0,4,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Left"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="名称"
+												TextWrapping="NoWrap"/>
+											<StackPanel
+												Margin="0,0,3,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Right"
+												Orientation="Horizontal">
+												<ToggleButton
+													Content=".*"
+													IsChecked="{Binding WorkbenchUseRegex}"
+													Style="{StaticResource WorkbenchInlineTogglePillStyle}"
+													ToolTip="正则表达式"/>
+												<ToggleButton
+													Content="Aa"
+													IsChecked="{Binding WorkbenchCaseSensitive}"
+													Style="{StaticResource WorkbenchInlineTogglePillStyle}"
+													ToolTip="区分大小写"/>
+											</StackPanel>
+											<Grid>
+												<TextBlock
+													Margin="3,0,4,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													IsHitTestVisible="False"
+													Text="文件名或通配符 (*.webm;*.mp4)..."
+													TextTrimming="CharacterEllipsis">
+													<TextBlock.Style>
+														<Style TargetType="TextBlock">
+															<Setter Property="Visibility" Value="Collapsed"/>
+															<Style.Triggers>
+																<DataTrigger Binding="{Binding Text, ElementName=WorkbenchQueryTextBox}" Value="">
+																	<Setter Property="Visibility" Value="Visible"/>
+																</DataTrigger>
+															</Style.Triggers>
+														</Style>
+													</TextBlock.Style>
+												</TextBlock>
+												<TextBox
+													x:Name="WorkbenchQueryTextBox"
+													Padding="2,0,4,0"
+													VerticalContentAlignment="Center"
+													Background="Transparent"
+													BorderThickness="0"
+													CaretBrush="{DynamicResource Brush.Text.Primary}"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+													PreviewKeyDown="WorkbenchInput_PreviewKeyDown"
+													Text="{Binding ActiveQueryText, UpdateSourceTrigger=PropertyChanged}"/>
+											</Grid>
+										</DockPanel>
+									</Border>
+
+									<!-- 文件内容扫描 -->
+									<Border
+										Grid.Column="4"
+										Height="28"
+										Background="{DynamicResource Brush.Surface.Input}"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										BorderThickness="1"
+										CornerRadius="4"
+										IsEnabled="{Binding WorkbenchFileFiltersEnabled}">
+										<DockPanel>
+											<TextBlock
+												Margin="8,0,4,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Left"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="内容"
+												TextWrapping="NoWrap"/>
+											<Grid>
+												<TextBlock
+													Margin="3,0,4,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													IsHitTestVisible="False"
+													Text="文本内容包含..."
+													TextTrimming="CharacterEllipsis">
+													<TextBlock.Style>
+														<Style TargetType="TextBlock">
+															<Setter Property="Visibility" Value="Collapsed"/>
+															<Style.Triggers>
+																<DataTrigger Binding="{Binding Text, ElementName=WorkbenchContentTextBox}" Value="">
+																	<Setter Property="Visibility" Value="Visible"/>
+																</DataTrigger>
+															</Style.Triggers>
+														</Style>
+													</TextBlock.Style>
+												</TextBlock>
+												<TextBox
+													x:Name="WorkbenchContentTextBox"
+													Padding="2,0,6,0"
+													VerticalContentAlignment="Center"
+													Background="Transparent"
+													BorderThickness="0"
+													CaretBrush="{DynamicResource Brush.Text.Primary}"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+													PreviewKeyDown="WorkbenchInput_PreviewKeyDown"
+													Text="{Binding WorkbenchContentQuery, UpdateSourceTrigger=PropertyChanged}"/>
+											</Grid>
+										</DockPanel>
+									</Border>
+
+									<!-- 右侧搜索动作组 -->
+									<StackPanel
+										Grid.Column="6"
+										VerticalAlignment="Center"
+										Orientation="Horizontal">
+										<Button
+											x:Name="WorkbenchRunSearchButton"
+											Height="28"
+											Padding="12,0"
+											Command="{Binding ExecuteWorkbenchSearchCommand}"
+											Cursor="Hand"
+											Focusable="False"
+											ToolTip="在当前标签页执行搜索 · Enter">
+											<Button.Style>
+												<Style TargetType="Button">
+													<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+													<Setter Property="Foreground" Value="#FFFFFF"/>
+													<Setter Property="BorderThickness" Value="0"/>
+													<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+													<Setter Property="Template">
+														<Setter.Value>
+															<ControlTemplate TargetType="Button">
+																<Border
+																	x:Name="PART_Bd"
+																	Padding="{TemplateBinding Padding}"
+																	Background="{TemplateBinding Background}"
+																	CornerRadius="4"
+																	SnapsToDevicePixels="True">
+																	<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+																</Border>
+																<ControlTemplate.Triggers>
+																	<Trigger Property="IsMouseOver" Value="True">
+																		<Setter TargetName="PART_Bd" Property="Background" Value="{DynamicResource Brush.Accent.Hover}"/>
+																	</Trigger>
+																	<Trigger Property="IsEnabled" Value="False">
+																		<Setter Property="Opacity" Value="0.45"/>
+																	</Trigger>
+																</ControlTemplate.Triggers>
+															</ControlTemplate>
+														</Setter.Value>
+													</Setter>
+												</Style>
+											</Button.Style>
+											<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+												<icons:IconView
+													Margin="0,0,4,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="#FFFFFF"
+													Icon="Search_Regular"/>
+												<TextBlock
+													VerticalAlignment="Center"
+													FontSize="12"
+													FontWeight="SemiBold"
+													Text="搜索"
+													TextWrapping="NoWrap"/>
+											</StackPanel>
+										</Button>
+
+										<Button
+											x:Name="WorkbenchRunNewTabButton"
+											Width="28"
+											Height="28"
+											Margin="4,0,0,0"
+											Padding="0"
+											Command="{Binding ExecuteWorkbenchSearchInNewTabCommand}"
+											Focusable="False"
+											Style="{StaticResource ExplorerPillButtonStyle}"
+											ToolTip="在新搜索标签页中执行此条件 · Alt+Enter">
+											<icons:IconView
+												HorizontalAlignment="Center"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Accent.Text}"
+												Icon="TabDesktopNewPage_Regular"/>
+										</Button>
+
+										<Button
+											x:Name="WorkbenchResetFiltersButton"
+											Height="28"
+											Margin="4,0,0,0"
+											Padding="7,0"
+											Command="{Binding ResetWorkbenchFiltersCommand}"
+											Focusable="False"
+											Style="{StaticResource ExplorerPillButtonStyle}"
+											ToolTip="重置全部附加筛选条件">
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="重置"
+												TextWrapping="NoWrap"/>
+										</Button>
+									</StackPanel>
+								</Grid>
+
+								<!-- 第二行：紧凑维度下拉选择器 + 范围开关 -->
+								<WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+										<ComboBox
+											Width="94"
+											Height="26"
+											Margin="0,0,6,2"
+											DisplayMemberPath="Label"
+											FontSize="12"
+											ItemsSource="{Binding WorkbenchTargetKindChoices}"
+											SelectedValue="{Binding WorkbenchTargetKind}"
+											SelectedValuePath="Value"
+											Style="{StaticResource DesktopComboBoxStyle}"
+											ToolTip="搜索目标类型"/>
+
+										<ComboBox
+											Width="144"
+											Height="26"
+											Margin="0,0,6,2"
+											DisplayMemberPath="Label"
+											FontSize="12"
+											IsEnabled="{Binding WorkbenchFileFiltersEnabled}"
+											ItemsSource="{Binding WorkbenchSizePresetChoices}"
+											SelectedValue="{Binding WorkbenchSizePreset}"
+											SelectedValuePath="Value"
+											Style="{StaticResource DesktopComboBoxStyle}"
+											ToolTip="文件大小区间"/>
+
+										<StackPanel
+											Margin="0,0,6,2"
+											VerticalAlignment="Center"
+											IsEnabled="{Binding WorkbenchFileFiltersEnabled}"
+											Orientation="Horizontal"
+											Visibility="{Binding WorkbenchCustomSizeVisibility}">
+											<Border
+												Width="74"
+												Height="26"
+												Background="{DynamicResource Brush.Surface.Input}"
+												BorderBrush="{DynamicResource Brush.Border.Default}"
+												BorderThickness="1"
+												CornerRadius="4">
+												<TextBox
+													x:Name="WorkbenchMinSizeTextBox"
+													Padding="6,0"
+													VerticalContentAlignment="Center"
+													Background="Transparent"
+													BorderThickness="0"
+													CaretBrush="{DynamicResource Brush.Text.Primary}"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+													PreviewKeyDown="WorkbenchInput_PreviewKeyDown"
+													Text="{Binding WorkbenchCustomMinSizeText, UpdateSourceTrigger=PropertyChanged}"
+													ToolTip="最小文件大小（如 100KB、5MB）"/>
+											</Border>
+											<TextBlock
+												Margin="4,0"
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="~"/>
+											<Border
+												Width="74"
+												Height="26"
+												Background="{DynamicResource Brush.Surface.Input}"
+												BorderBrush="{DynamicResource Brush.Border.Default}"
+												BorderThickness="1"
+												CornerRadius="4">
+												<TextBox
+													x:Name="WorkbenchMaxSizeTextBox"
+													Padding="6,0"
+													VerticalContentAlignment="Center"
+													Background="Transparent"
+													BorderThickness="0"
+													CaretBrush="{DynamicResource Brush.Text.Primary}"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
+													PreviewKeyDown="WorkbenchInput_PreviewKeyDown"
+													Text="{Binding WorkbenchCustomMaxSizeText, UpdateSourceTrigger=PropertyChanged}"
+													ToolTip="最大文件大小（如 500MB、2GB）"/>
+											</Border>
+										</StackPanel>
+
+										<ComboBox
+											Width="112"
+											Height="26"
+											Margin="0,0,6,2"
+											DisplayMemberPath="Label"
+											FontSize="12"
+											ItemsSource="{Binding WorkbenchDatePresetChoices}"
+											SelectedValue="{Binding WorkbenchDatePreset}"
+											SelectedValuePath="Value"
+											Style="{StaticResource DesktopComboBoxStyle}"
+											ToolTip="最近修改时间范围"/>
+
+										<ComboBox
+											Width="106"
+											Height="26"
+											Margin="0,0,10,2"
+											DisplayMemberPath="Label"
+											FontSize="12"
+											ItemsSource="{Binding WorkbenchMaxDepthChoices}"
+											SelectedValue="{Binding WorkbenchMaxDepth}"
+											SelectedValuePath="Value"
+											Style="{StaticResource DesktopComboBoxStyle}"
+											ToolTip="最大递归目录层级"/>
+
+										<CheckBox
+											Margin="0,0,10,2"
+											VerticalAlignment="Center"
+											Content="跳过构建目录"
+											FontSize="12"
+											IsChecked="{Binding WorkbenchSkipBuildDirs}"
+											Style="{StaticResource DesktopCheckBoxStyle}"/>
+										<CheckBox
+											Margin="0,0,10,2"
+											VerticalAlignment="Center"
+											Content="包含隐藏项"
+											FontSize="12"
+											IsChecked="{Binding WorkbenchIncludeHidden}"
+											Style="{StaticResource DesktopCheckBoxStyle}"/>
+										<CheckBox
+											Margin="0,0,4,2"
+											VerticalAlignment="Center"
+											Content="搜索压缩包内部"
+											FontSize="12"
+											IsChecked="{Binding WorkbenchSearchArchives}"
+											Style="{StaticResource DesktopCheckBoxStyle}"/>
+								</WrapPanel>
+
+								<!-- 仅在存在正则/大小区间语法错误时按需展开行内提示，正常态零高度占用且窄窗完整换行不截断 -->
+								<DockPanel
+									Margin="0,3,0,0"
+									LastChildFill="True"
+									Visibility="{Binding WorkbenchValidationVisibility}">
+									<icons:IconView
+										Margin="0,1,5,0"
+										VerticalAlignment="Top"
+										DockPanel.Dock="Left"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Danger}"
+										Icon="Warning_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Danger}"
+										Text="{Binding WorkbenchValidationErrorText}"
+										TextWrapping="Wrap"/>
+								</DockPanel>
+							</StackPanel>
+						</Border>
+
+						<Grid Grid.Row="2">
 						<ScrollViewer
 							x:Name="DetailsScrollViewer"
 							CanContentScroll="True"

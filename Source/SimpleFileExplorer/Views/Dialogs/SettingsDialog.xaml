@@ -489,6 +489,10 @@
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</WrapPanel>
 					<CheckBox
+						Content="在独立搜索标签页中打开文件夹时新建标签页"
+						IsChecked="{Binding OpenFoldersInNewTabFromSearchTab}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<CheckBox
 						Content="状态栏支持点击执行快捷操作"
 						IsChecked="{Binding EnableStatusBarQuickActions}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
