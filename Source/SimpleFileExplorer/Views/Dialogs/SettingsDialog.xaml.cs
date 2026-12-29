@@ -16,6 +16,8 @@ using SimpleFileExplorer.Framework.ViewModelServices;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -23,6 +25,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -3256,14 +3259,29 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public IDelegateCommand CancelCommand { get; }
 
+	private readonly HashSet<INotifyPropertyChanged> trackedDirtyChildItems = [];
+	private string baselineSettingsFingerprint = string.Empty;
+	private bool suppressDirtyTracking;
+
+	public bool HasPendingChanges {
+		get => GetProperty(() => HasPendingChanges);
+		private set {
+			if (SetProperty(() => HasPendingChanges, value)) {
+				applyDialogCommand.IsEnabled = value;
+				ApplyCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
 	public SettingsDialogViewModel() {
+		suppressDirtyTracking = true;
 		DialogTitle = "配置 - Simple File Explorer";
 
-		ApplyCommand = new DelegateCommand<DialogCommandResult>(OnApplyClicked);
+		ApplyCommand = new DelegateCommand<DialogCommandResult>(OnApplyClicked, _ => HasPendingChanges);
 		ConfirmCommand = new DelegateCommand<DialogCommandResult>(OnConfirmClicked);
 		CancelCommand = new DelegateCommand<DialogCommandResult>(OnCancelClicked);
 
-		applyDialogCommand = new DialogCommand("Apply", "应用", ApplyCommand);
+		applyDialogCommand = new DialogCommand("Apply", "应用", icon: null, ApplyCommand, isEnabled: false);
 		confirmDialogCommand = new DialogCommand(MessageBoxResult.OK, "确定", ConfirmCommand) {
 			IsPrimary = true,
 		};
@@ -3444,6 +3462,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		LoadCustomHideRuleModels(CustomHideRuleModel.CreateDefaultRules());
 		RefreshFolderContextMenuRegistrationState();
 		RefreshAboutEnvironmentSnapshot();
+
+		InitializeDirtyTrackingWiring();
+		suppressDirtyTracking = false;
+		CaptureSettingsBaseline();
 	}
 
 	protected override IEnumerable<DialogCommand> GetDialogCommands() {
@@ -3470,11 +3492,28 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		NtfsIndexClientService.Instance.EndStatusObservation();
 		aboutCopyFeedbackTimer?.Stop();
 		aboutCopyFeedbackTimer = null;
+		PropertyChanged -= OnSelfPropertyChangedForDirtyTracking;
+		UntrackAllDirtyChildItems();
 		base.OnWindowClosed();
 		PersistDialogGeometryQuietly();
 	}
 
 	protected override void OnInitialized() {
+		if (Parameter is null) {
+			return;
+		}
+
+		suppressDirtyTracking = true;
+		try {
+			InitializeFromParameterCore();
+		} finally {
+			SyncTrackedDirtyChildItems();
+			suppressDirtyTracking = false;
+		}
+		CaptureSettingsBaseline();
+	}
+
+	private void InitializeFromParameterCore() {
 		if (Parameter is null) {
 			return;
 		}
@@ -3889,8 +3928,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			exportedSysTree.Add(sysVm.ToModel());
 		}
 
-		// 若用户在“主题与字体”页改了默认字号，同步写回常规目录默认视图字号
-		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
+		// 若用户在“主题与字体”页改了默认字号，同步写回导出目录默认视图字号（保持只读快照构建无副作用）
+		DefaultFolderViewModel exportedDirView = editingDefaultDirectoryView.Clone();
+		exportedDirView.ListFontSize = SelectedFontSize;
 
 		UiSpacingSettingsModel exportedSpacing = editingUiSpacing.Clone();
 		exportedSpacing.NormalizeInPlace();
@@ -3918,7 +3958,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			KeepNtfsIndexerResident: KeepNtfsIndexerResident,
 			LastCategoryKey: SelectedCategoryKey,
 			EnableFolderViewRules: EnableFolderViewRules,
-			DefaultDirectoryView: editingDefaultDirectoryView.Clone(),
+			DefaultDirectoryView: exportedDirView,
 			DefaultThisPcView: editingDefaultThisPcView.Clone(),
 			FolderViewRules: exportedFolderViews,
 			ThumbnailStretchMode: SelectedThumbnailStretchMode,
@@ -3988,9 +4028,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 		PersistDialogGeometryQuietly();
 
+		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		Parameter?.ApplyCallback?.Invoke(snapshot);
 		RefreshAllRulePreviews();
+		CaptureSettingsBaseline();
 	}
 
 	private void OnConfirmClicked(DialogCommandResult result) {
@@ -4000,12 +4042,183 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			return;
 		}
 		PersistDialogGeometryQuietly();
+		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		if (Parameter is not null) {
 			Parameter.Result = snapshot;
 		}
 		result.CloseWindow = true;
 		result.DialogResultFlag = true;
+	}
+
+	private void InitializeDirtyTrackingWiring() {
+		PropertyChanged += OnSelfPropertyChangedForDirtyTracking;
+		ColorRules.CollectionChanged += OnTrackedCollectionChanged;
+		FolderViewRules.CollectionChanged += OnTrackedCollectionChanged;
+		CustomHideRules.CollectionChanged += OnTrackedCollectionChanged;
+		SystemTreeEntries.CollectionChanged += OnTrackedCollectionChanged;
+		SyncTrackedDirtyChildItems();
+	}
+
+	private void OnTrackedCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) {
+		SyncTrackedDirtyChildItems();
+		RefreshPendingChangesState();
+	}
+
+	private void SyncTrackedDirtyChildItems() {
+		HashSet<INotifyPropertyChanged> desired = [];
+		foreach (ColorFilterRuleItemViewModel item in ColorRules) {
+			_ = desired.Add(item);
+		}
+		foreach (FolderViewRuleItemViewModel item in FolderViewRules) {
+			_ = desired.Add(item);
+		}
+		foreach (CustomHideRuleItemViewModel item in CustomHideRules) {
+			_ = desired.Add(item);
+		}
+		foreach (SystemTreeEntryItemViewModel item in SystemTreeEntries) {
+			_ = desired.Add(item);
+		}
+		foreach (LogCategoryToggleItemViewModel item in LogCategoryItems) {
+			_ = desired.Add(item);
+		}
+		foreach (ShortcutEntryViewModel item in allShortcutEntries) {
+			_ = desired.Add(item);
+		}
+
+		List<INotifyPropertyChanged> stale = [];
+		foreach (INotifyPropertyChanged existing in trackedDirtyChildItems) {
+			if (!desired.Contains(existing)) {
+				stale.Add(existing);
+			}
+		}
+		foreach (INotifyPropertyChanged oldItem in stale) {
+			oldItem.PropertyChanged -= OnChildItemPropertyChangedForDirtyTracking;
+			_ = trackedDirtyChildItems.Remove(oldItem);
+		}
+		foreach (INotifyPropertyChanged fresh in desired) {
+			if (trackedDirtyChildItems.Add(fresh)) {
+				fresh.PropertyChanged += OnChildItemPropertyChangedForDirtyTracking;
+			}
+		}
+	}
+
+	private void UntrackAllDirtyChildItems() {
+		foreach (INotifyPropertyChanged item in trackedDirtyChildItems) {
+			item.PropertyChanged -= OnChildItemPropertyChangedForDirtyTracking;
+		}
+		trackedDirtyChildItems.Clear();
+	}
+
+	private void OnChildItemPropertyChangedForDirtyTracking(object? sender, PropertyChangedEventArgs e) {
+		if (suppressDirtyTracking) {
+			return;
+		}
+		string? prop = e.PropertyName;
+		if (prop is nameof(ShortcutEntryViewModel.IsRecordingPrimary)
+			or nameof(ShortcutEntryViewModel.IsRecordingSecondary)
+			or nameof(ShortcutEntryViewModel.HasPrimaryConflict)
+			or nameof(ShortcutEntryViewModel.HasSecondaryConflict)
+			or nameof(ShortcutEntryViewModel.HasConflict)
+			or nameof(ShortcutEntryViewModel.ConflictMessage)
+			or nameof(ColorFilterRuleItemViewModel.PreviewForeBrush)
+			or nameof(ColorFilterRuleItemViewModel.PreviewBackBrush)
+			or nameof(ColorFilterRuleItemViewModel.PreviewFontWeight)
+			or nameof(ColorFilterRuleItemViewModel.PreviewCornerRadius)
+			or nameof(ColorFilterRuleItemViewModel.PreviewPillPadding)) {
+			return;
+		}
+		RefreshPendingChangesState();
+	}
+
+	private void OnSelfPropertyChangedForDirtyTracking(object? sender, PropertyChangedEventArgs e) {
+		if (suppressDirtyTracking || IsTransientUiOnlyProperty(e.PropertyName)) {
+			return;
+		}
+		RefreshPendingChangesState();
+	}
+
+	private static bool IsTransientUiOnlyProperty(string? propName) {
+		if (string.IsNullOrEmpty(propName)) {
+			return false;
+		}
+		if (propName.StartsWith("Page", StringComparison.Ordinal)) {
+			return true;
+		}
+		return propName is nameof(HasPendingChanges)
+			or nameof(SelectedCategoryKey)
+			or nameof(SearchFilterText)
+			or nameof(SearchPlaceholderVisibility)
+			or nameof(ShortcutSearchText)
+			or nameof(ShortcutSearchPlaceholderVisibility)
+			or nameof(SelectedShortcutFilterMode)
+			or nameof(IsShortcutFilterAll)
+			or nameof(IsShortcutFilterModified)
+			or nameof(IsShortcutFilterConflicts)
+			or nameof(IsShortcutFilterUnbound)
+			or nameof(ShortcutValidationMessage)
+			or nameof(ShortcutValidationVisibility)
+			or nameof(IsRecordingShortcut)
+			or nameof(ShortcutConflictCount)
+			or nameof(ShortcutConflictBadgeVisibility)
+			or nameof(ModifiedShortcutCount)
+			or nameof(ShortcutSummaryStatusText)
+			or nameof(SelectedColorRule)
+			or nameof(HasSelectedRule)
+			or nameof(CanMoveRuleUp)
+			or nameof(CanMoveRuleDown)
+			or nameof(SelectedFolderViewRule)
+			or nameof(HasSelectedFolderViewRule)
+			or nameof(CanMoveFolderViewRuleUp)
+			or nameof(CanMoveFolderViewRuleDown)
+			or nameof(SelectedSystemTreeEntry)
+			or nameof(CopyAboutSummaryButtonText)
+			or nameof(CopyLogButtonText)
+			or nameof(RecentLogHeaderText)
+			or nameof(RecentLogPreviewText)
+			or nameof(HasRecentLogEntries)
+			or nameof(LogDiskStatsText)
+			or nameof(HasAnyLogsToClear)
+			or nameof(IsExportingDiagnostics)
+			or nameof(CanExportDiagnosticsZip)
+			or nameof(ExportDiagnosticsButtonText)
+			or nameof(IsNtfsDaemonConnected)
+			or nameof(IsNtfsOperationBusy)
+			or nameof(CanStartNtfsDaemon)
+			or nameof(CanControlRunningNtfsDaemon)
+			or nameof(NtfsDaemonStatusText)
+			or nameof(NtfsEmptyVolumesVisibility)
+			or nameof(RememberedFolderSelectionCount)
+			or nameof(ThumbnailCacheStatsText)
+			or nameof(FolderContextMenuStatusText)
+			or nameof(IsFolderContextMenuRegistered);
+	}
+
+	private string ComputeSettingsFingerprint() {
+		SettingsDialogResult normalized = BuildCurrentSnapshot() with {
+			LastCategoryKey = string.Empty,
+		};
+		string hexState = TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out int parsedHex)
+			? parsedHex.ToString(CultureInfo.InvariantCulture)
+			: "INVALID:" + (BinaryHexPreviewBytesText ?? string.Empty).Trim();
+		return JsonSerializer.Serialize(normalized)
+			+ "|hex:" + hexState
+			+ "|hideRows:" + CustomHideRules.Count.ToString(CultureInfo.InvariantCulture);
+	}
+
+	public void CaptureSettingsBaseline() {
+		baselineSettingsFingerprint = ComputeSettingsFingerprint();
+		HasPendingChanges = false;
+		applyDialogCommand.IsEnabled = false;
+		ApplyCommand.RaiseCanExecuteChanged();
+	}
+
+	private void RefreshPendingChangesState() {
+		if (suppressDirtyTracking || baselineSettingsFingerprint.Length == 0) {
+			return;
+		}
+		string current = ComputeSettingsFingerprint();
+		HasPendingChanges = !string.Equals(current, baselineSettingsFingerprint, StringComparison.Ordinal);
 	}
 
 	private void OnCancelClicked(DialogCommandResult result) {

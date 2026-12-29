@@ -197,19 +197,52 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.Equal(14, dialogVm.SelectedFontSize);
 		Assert.Equal(TerminalKind.WindowsTerminal, dialogVm.SelectedTerminal);
 
+		// 初始未修改任何设置时，“应用”按钮与命令均处于禁用状态；切换分类或搜索不触发未保存状态
+		Assert.False(dialogVm.HasPendingChanges);
+		Assert.False(dialogVm.DialogCommands[0].IsEnabled);
+		Assert.False(dialogVm.ApplyCommand.CanExecute(null));
+		dialogVm.SelectedCategoryKey = SettingsCategoryKeys.About;
+		dialogVm.SearchFilterText = "主题";
+		dialogVm.SearchFilterText = string.Empty;
+		Assert.False(dialogVm.HasPendingChanges);
+		Assert.False(dialogVm.DialogCommands[0].IsEnabled);
+
+		// 修改设置再改回原值，“应用”自动恢复禁用；修改子项（如日志分类、边距微调、规则勾选）也会即时启用“应用”
+		dialogVm.SelectedTheme = AppTheme.Light;
+		Assert.True(dialogVm.HasPendingChanges);
+		Assert.True(dialogVm.DialogCommands[0].IsEnabled);
+		dialogVm.SelectedTheme = AppTheme.Dark;
+		Assert.False(dialogVm.HasPendingChanges);
+		Assert.False(dialogVm.DialogCommands[0].IsEnabled);
+
+		dialogVm.LogCategoryItems[0].IsEnabled = !dialogVm.LogCategoryItems[0].IsEnabled;
+		Assert.True(dialogVm.HasPendingChanges);
+		dialogVm.LogCategoryItems[0].IsEnabled = !dialogVm.LogCategoryItems[0].IsEnabled;
+		Assert.False(dialogVm.HasPendingChanges);
+
+		dialogVm.AddCustomHideRuleCommand.Execute(null);
+		Assert.True(dialogVm.HasPendingChanges);
+		dialogVm.CustomHideRules[^1].DeleteSelfCommand.Execute(null);
+		Assert.False(dialogVm.HasPendingChanges);
+
 		dialogVm.SelectedTheme = AppTheme.Light;
 		dialogVm.SelectedFontSize = 18;
 		dialogVm.ShowHiddenItems = true;
 		dialogVm.ConfirmDragDrop = false;
 		dialogVm.SelectedTerminal = TerminalKind.PowerShell;
+		Assert.True(dialogVm.HasPendingChanges);
+		Assert.True(dialogVm.DialogCommands[0].IsEnabled);
 
-		// 点击“应用”不关闭窗口（CloseWindow == false），但立即触发实时回调
+		// 点击“应用”不关闭窗口（CloseWindow == false），立即触发实时回调，并将当前快照重置为新基线使“应用”重新禁用
 		DialogCommandResult applyResult = new();
 		dialogVm.ApplyCommand.Execute(applyResult);
 		Assert.False(applyResult.CloseWindow);
 		Assert.Null(applyResult.DialogResultFlag);
 		Assert.NotNull(liveApplied);
 		Assert.Equal(AppTheme.Light, liveApplied!.Theme);
+		Assert.False(dialogVm.HasPendingChanges);
+		Assert.False(dialogVm.DialogCommands[0].IsEnabled);
+		Assert.False(dialogVm.ApplyCommand.CanExecute(null));
 
 		// 点击“确定”关闭窗口并写入最终 Result
 		DialogCommandResult cmdResult = new();
