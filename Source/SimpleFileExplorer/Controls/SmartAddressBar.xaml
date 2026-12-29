@@ -51,8 +51,8 @@
 		</Style>
 
 		<Style x:Key="BreadcrumbArrowButtonStyle" TargetType="Button" BasedOn="{StaticResource BreadcrumbSegmentButtonStyle}">
-			<Setter Property="Width" Value="16"/>
-			<Setter Property="Padding" Value="0"/>
+			<Setter Property="MinWidth" Value="8"/>
+			<Setter Property="Padding" Value="3,0"/>
 			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
 		</Style>
 	</UserControl.Resources>
@@ -126,6 +126,7 @@
 								<DataTemplate DataType="{x:Type local:BreadcrumbViewItem}">
 									<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 										<Button
+											Padding="{Binding SegmentPadding}"
 											AllowDrop="True"
 											Click="SegmentButton_Click"
 											DragEnter="SegmentButton_DragEnter"
@@ -142,12 +143,27 @@
 												Text="{Binding Label}"/>
 										</Button>
 										<Button
+											Margin="{Binding SeparatorMargin}"
+											Padding="{Binding SeparatorPadding}"
 											Click="SegmentDropdownButton_Click"
 											Style="{StaticResource BreadcrumbArrowButtonStyle}"
 											Tag="{Binding}"
 											ToolTip="展开子文件夹快速跳转"
 											Visibility="{Binding ShowDropdownArrow, Converter={StaticResource BooleanToVisibilityConverter}}">
-											<icons:IconView FontSize="12" Icon="ChevronRight_Regular"/>
+											<Grid VerticalAlignment="Center">
+												<icons:IconView
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="{Binding SeparatorFontSize}"
+													Icon="ChevronRight_Regular"
+													Visibility="{Binding VectorSeparatorVisibility}"/>
+												<TextBlock
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="{Binding SeparatorFontSize}"
+													Text="{Binding SeparatorText}"
+													Visibility="{Binding TextSeparatorVisibility}"/>
+											</Grid>
 										</Button>
 									</StackPanel>
 								</DataTemplate>

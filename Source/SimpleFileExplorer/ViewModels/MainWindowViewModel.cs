@@ -3948,6 +3948,59 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		);
 	}
 
+	public async Task ExtractArchiveInnerSubtreeAsync(
+		string archiveLocalPath,
+		string innerRelativePath,
+		string? explicitDestinationDirectory = null
+	) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		string normInner = ExplorerLocation.NormalizeArchiveInnerPath(innerRelativePath);
+		if (string.IsNullOrWhiteSpace(normArchive) || string.IsNullOrWhiteSpace(normInner)) {
+			return;
+		}
+
+		string? defaultDir = Path.GetDirectoryName(normArchive);
+		string? targetDir = explicitDestinationDirectory;
+
+		if (string.IsNullOrWhiteSpace(targetDir)) {
+			string leafName = Path.GetFileName(normInner.Replace('/', '\\'));
+			Microsoft.Win32.OpenFolderDialog dlg = new() {
+				Title = $"选择解压「{leafName}」的目标文件夹",
+				InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
+			};
+			bool? accepted = dlg.ShowDialog();
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+			if (accepted != true || string.IsNullOrWhiteSpace(dlg.FolderName)) {
+				return;
+			}
+			targetDir = dlg.FolderName;
+		}
+
+		int lastSlash = normInner.LastIndexOf('/');
+		string baseStrip = lastSlash > 0 ? normInner[..lastSlash] : string.Empty;
+		StatusMetricsText = $"正在从压缩包解压到 {targetDir} ...";
+		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
+			normArchive,
+			selectedInnerPaths: [normInner],
+			destinationDirectory: targetDir,
+			baseInnerFolderToStrip: baseStrip
+		);
+
+		if (!res.IsSuccess) {
+			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
+				MessageBoxService.ShowError(res.ErrorMessage);
+			}
+			return;
+		}
+
+		await RefreshAffectedDirectoriesAsync(
+			[targetDir],
+			preferredSelectionPaths: res.CreatedTopLevelPaths,
+			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+		);
+	}
+
 	public void ExitCurrentArchiveToHostDirectory() {
 		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
 			return;
@@ -5352,8 +5405,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = OpenNewTab(loc, activate: true);
 	}
 
-	public void OpenCurrentDirectoryInSystemExplorer() {
-		ExplorerLocation loc = CurrentLocation;
+	public void OpenCurrentDirectoryInSystemExplorer() => OpenLocationInSystemExplorer(CurrentLocation);
+
+	public void OpenLocationInSystemExplorer(ExplorerLocation loc) {
 		if (loc.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(loc.Path)) {
 			RevealPathInSystemExplorer(loc.Path, selectTarget: false);
 			return;
@@ -6298,6 +6352,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (ExplorerClipboardService.Instance.SetPlainText(piece)) {
 			StatusMetricsText = $"已复制: {piece}";
+		}
+	}
+
+	public void CopyRawTextToClipboardWithFeedback(string text, string feedbackLabel) {
+		if (string.IsNullOrWhiteSpace(text)) {
+			return;
+		}
+		if (ExplorerClipboardService.Instance.SetPlainText(text)) {
+			StatusMetricsText = $"{feedbackLabel}: {text}";
 		}
 	}
 

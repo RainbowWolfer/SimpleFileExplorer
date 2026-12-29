@@ -1108,6 +1108,49 @@ public sealed class DailyDriverPolishTests {
 				// 5. 顶栏视图菜单同步零括号
 				System.Windows.Controls.ContextMenu viewMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(dummyTarget, vm);
 				AssertMenuTreeHasNoParentheses(viewMenu.Items);
+
+				// 6. 面包屑各类型分段右键菜单统一三段骨架（普通目录 / 压缩包文件 / 压缩包内子目录 / 此电脑）且零冗余括号
+				System.Windows.Controls.ContextMenu dirCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
+					dummyTarget, vm, ExplorerLocation.FromLocalPath(subDir)
+				);
+				AssertMenuTreeHasNoParentheses(dirCrumbMenu.Items);
+				List<string> dirCrumbTitles = ExtractTopMenuTitles(dirCrumbMenu.Items);
+				Assert.Contains("打开", dirCrumbTitles);
+				Assert.Contains("打开终端", dirCrumbTitles);
+				Assert.Contains("复制路径", dirCrumbTitles);
+				Assert.Contains("在系统资源管理器中打开", dirCrumbTitles);
+				Assert.Contains("属性(_R)", dirCrumbTitles);
+
+				System.Windows.Controls.ContextMenu archiveRootCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
+					dummyTarget, vm, ExplorerLocation.CreateArchive(zipPath, string.Empty)
+				);
+				AssertMenuTreeHasNoParentheses(archiveRootCrumbMenu.Items);
+				List<string> archiveRootTitles = ExtractTopMenuTitles(archiveRootCrumbMenu.Items);
+				Assert.Contains("打开", archiveRootTitles);
+				Assert.Contains("解压", archiveRootTitles);
+				Assert.Contains("打开终端", archiveRootTitles);
+				Assert.Contains("复制路径", archiveRootTitles);
+				Assert.Contains("在系统资源管理器中定位", archiveRootTitles);
+				Assert.Contains("属性(_R)", archiveRootTitles);
+
+				System.Windows.Controls.ContextMenu archiveInnerCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
+					dummyTarget, vm, ExplorerLocation.CreateArchive(zipPath, "nested")
+				);
+				AssertMenuTreeHasNoParentheses(archiveInnerCrumbMenu.Items);
+				List<string> archiveInnerTitles = ExtractTopMenuTitles(archiveInnerCrumbMenu.Items);
+				Assert.Contains("打开", archiveInnerTitles);
+				Assert.Contains("解压", archiveInnerTitles);
+				Assert.Contains("打开终端", archiveInnerTitles);
+				Assert.Contains("复制路径", archiveInnerTitles);
+				Assert.Contains("在系统资源管理器中定位", archiveInnerTitles);
+				Assert.Contains("属性(_R)", archiveInnerTitles);
+
+				System.Windows.Controls.ContextMenu thisPcCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
+					dummyTarget, vm, ExplorerLocation.ThisPc
+				);
+				AssertMenuTreeHasNoParentheses(thisPcCrumbMenu.Items);
+				List<string> thisPcCrumbTitles = ExtractTopMenuTitles(thisPcCrumbMenu.Items);
+				Assert.Contains("在系统资源管理器中打开", thisPcCrumbTitles);
 			} catch (Exception ex) {
 				captured = ex;
 			} finally {

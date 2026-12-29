@@ -245,6 +245,7 @@ internal sealed class SpacingNumberFieldViewModel : BindableBase {
 	private readonly Func<UiSpacingSettingsModel, int> getter;
 	private readonly Action<UiSpacingSettingsModel, int> setter;
 	private readonly Action onMutated;
+	private readonly int step;
 	private bool suppressTextCallback;
 
 	public string Label { get; }
@@ -267,9 +268,9 @@ internal sealed class SpacingNumberFieldViewModel : BindableBase {
 		}
 	}
 
-	public IDelegateCommand DecrementCommand => field ??= new DelegateCommand(() => StepBy(-1));
+	public IDelegateCommand DecrementCommand => field ??= new DelegateCommand(() => StepBy(-step));
 
-	public IDelegateCommand IncrementCommand => field ??= new DelegateCommand(() => StepBy(1));
+	public IDelegateCommand IncrementCommand => field ??= new DelegateCommand(() => StepBy(step));
 
 	public SpacingNumberFieldViewModel(
 		string label,
@@ -277,7 +278,8 @@ internal sealed class SpacingNumberFieldViewModel : BindableBase {
 		UiSpacingSettingsModel targetModel,
 		Func<UiSpacingSettingsModel, int> getter,
 		Action<UiSpacingSettingsModel, int> setter,
-		Action onMutated
+		Action onMutated,
+		int step = 1
 	) {
 		Label = label;
 		UnitHint = unitHint;
@@ -285,6 +287,7 @@ internal sealed class SpacingNumberFieldViewModel : BindableBase {
 		this.getter = getter;
 		this.setter = setter;
 		this.onMutated = onMutated;
+		this.step = Math.Max(1, step);
 		SyncFromModel();
 	}
 
@@ -483,6 +486,29 @@ internal sealed class NtfsVolumeRowViewModel {
 }
 
 internal sealed record SettingChoiceItem<TValue>(TValue Value, string Label);
+
+internal sealed class BreadcrumbSeparatorOptionViewModel(
+	BreadcrumbSeparatorStyle style,
+	string label,
+	Action<BreadcrumbSeparatorStyle> onSelect
+) : BindableBase {
+	public BreadcrumbSeparatorStyle Style { get; } = style;
+
+	public string Label { get; } = label;
+
+	public bool IsVectorChevron => Style == BreadcrumbSeparatorStyle.ChevronIcon;
+
+	public Visibility VectorVisibility => IsVectorChevron ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility TextVisibility => IsVectorChevron ? Visibility.Collapsed : Visibility.Visible;
+
+	public bool IsSelected {
+		get => GetProperty(() => IsSelected);
+		set => SetProperty(() => IsSelected, value);
+	}
+
+	public IDelegateCommand SelectCommand => field ??= new DelegateCommand(() => onSelect(Style));
+}
 
 internal sealed class SettingsNavNode : BindableBase {
 	public required string Key { get; init; }
@@ -1409,6 +1435,75 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public IReadOnlyList<SpacingFieldGroupViewModel> SpacingFieldGroups { get; private set; } = [];
 
+	public IReadOnlyList<BreadcrumbSeparatorOptionViewModel> BreadcrumbSeparatorOptions { get; private set; } = [];
+
+	public Visibility CustomBreadcrumbSeparatorVisibility =>
+		editingUiSpacing.BreadcrumbSeparatorStyle == BreadcrumbSeparatorStyle.CustomText
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public string CustomBreadcrumbSeparatorText {
+		get => editingUiSpacing.BreadcrumbCustomSeparator;
+		set {
+			string next = value ?? string.Empty;
+			if (!string.Equals(editingUiSpacing.BreadcrumbCustomSeparator, next, StringComparison.Ordinal)) {
+				editingUiSpacing.BreadcrumbCustomSeparator = next;
+				RaiseBreadcrumbPreviewPropertiesChanged();
+			}
+		}
+	}
+
+	public Thickness PreviewBreadcrumbSegmentPadding {
+		get {
+			int pad = Math.Max(0, editingUiSpacing.BreadcrumbSegmentHorizontalPadding);
+			return new Thickness(pad, 0, pad, 0);
+		}
+	}
+
+	public Thickness PreviewBreadcrumbSeparatorMargin =>
+		new(editingUiSpacing.BreadcrumbSeparatorMargin, 0, editingUiSpacing.BreadcrumbSeparatorMargin, 0);
+
+	public Thickness PreviewBreadcrumbSeparatorPadding {
+		get {
+			int pad = Math.Max(0, editingUiSpacing.BreadcrumbSeparatorPadding);
+			return new Thickness(pad, 0, pad, 0);
+		}
+	}
+
+	public int PreviewBreadcrumbSeparatorFontSize => editingUiSpacing.EffectiveBreadcrumbSeparatorSize;
+
+	public string PreviewBreadcrumbSeparatorText => editingUiSpacing.ResolveBreadcrumbSeparatorText();
+
+	public Visibility PreviewBreadcrumbVectorVisibility =>
+		editingUiSpacing.UseVectorBreadcrumbSeparator ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility PreviewBreadcrumbTextVisibility =>
+		editingUiSpacing.UseVectorBreadcrumbSeparator ? Visibility.Collapsed : Visibility.Visible;
+
+	private void SelectBreadcrumbSeparatorStyle(BreadcrumbSeparatorStyle nextStyle) {
+		editingUiSpacing.BreadcrumbSeparatorStyle = nextStyle;
+		SyncBreadcrumbSeparatorOptionFlags();
+		RaiseBreadcrumbPreviewPropertiesChanged();
+	}
+
+	private void SyncBreadcrumbSeparatorOptionFlags() {
+		foreach (BreadcrumbSeparatorOptionViewModel opt in BreadcrumbSeparatorOptions) {
+			opt.IsSelected = opt.Style == editingUiSpacing.BreadcrumbSeparatorStyle;
+		}
+	}
+
+	private void RaiseBreadcrumbPreviewPropertiesChanged() {
+		RaisePropertyChanged(nameof(CustomBreadcrumbSeparatorVisibility));
+		RaisePropertyChanged(nameof(CustomBreadcrumbSeparatorText));
+		RaisePropertyChanged(nameof(PreviewBreadcrumbSegmentPadding));
+		RaisePropertyChanged(nameof(PreviewBreadcrumbSeparatorMargin));
+		RaisePropertyChanged(nameof(PreviewBreadcrumbSeparatorPadding));
+		RaisePropertyChanged(nameof(PreviewBreadcrumbSeparatorFontSize));
+		RaisePropertyChanged(nameof(PreviewBreadcrumbSeparatorText));
+		RaisePropertyChanged(nameof(PreviewBreadcrumbVectorVisibility));
+		RaisePropertyChanged(nameof(PreviewBreadcrumbTextVisibility));
+	}
+
 	public IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> ThumbnailStretchOptions => BuiltInThumbnailStretchOptions;
 
 	public string SearchFilterText {
@@ -1595,6 +1690,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(IsCompactPreset));
 		RaisePropertyChanged(nameof(IsStandardPreset));
 		RaisePropertyChanged(nameof(IsTouchSpaciousPreset));
+		SyncBreadcrumbSeparatorOptionFlags();
+		RaiseBreadcrumbPreviewPropertiesChanged();
 	}
 
 	public IDelegateCommand ApplyUltraCompactPresetCommand => field ??= new DelegateCommand(() => ApplySpacingPreset(UiDensityPreset.UltraCompact));
@@ -1616,16 +1713,42 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private void InitializeSpacingFieldGroups() {
 		allSpacingFields.Clear();
 
-		SpacingNumberFieldViewModel Field(string label, string hint, Func<UiSpacingSettingsModel, int> g, Action<UiSpacingSettingsModel, int> s) {
+		BreadcrumbSeparatorOptions = [
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.ChevronIcon, "矢量", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Slash, "/", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Backslash, "\\", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.SingleAngle, "›", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.DoubleAngle, "»", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.AsciiGreater, ">", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Triangle, "▸", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Arrow, "→", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Dot, "•", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.CustomText, "自定义", SelectBreadcrumbSeparatorStyle),
+		];
+		SyncBreadcrumbSeparatorOptionFlags();
+
+		SpacingNumberFieldViewModel Field(
+			string label,
+			string hint,
+			Func<UiSpacingSettingsModel, int> g,
+			Action<UiSpacingSettingsModel, int> s,
+			int step = 1
+		) {
 			SpacingNumberFieldViewModel vm = new(label, hint, editingUiSpacing, g, s, () => {
 				editingUiSpacing.Preset = UiDensityPreset.Custom;
 				RaiseUiDensityPresetPropertiesChanged();
-			});
+			}, step);
 			allSpacingFields.Add(vm);
 			return vm;
 		}
 
 		SpacingFieldGroups = [
+			new SpacingFieldGroupViewModel("地址栏面包屑分隔符尺寸与间距", IconNameEnum.Navigation_Regular, [
+				Field("分隔符大小", "偶数字号 10–20 px", m => m.BreadcrumbSeparatorSize, (m, v) => m.BreadcrumbSeparatorSize = v, step: 2),
+				Field("分隔符左右外边距", "支持负值紧凑排布", m => m.BreadcrumbSeparatorMargin, (m, v) => m.BreadcrumbSeparatorMargin = v),
+				Field("分隔符热区内边距", "px", m => m.BreadcrumbSeparatorPadding, (m, v) => m.BreadcrumbSeparatorPadding = v),
+				Field("分段文字左右边距", "px", m => m.BreadcrumbSegmentHorizontalPadding, (m, v) => m.BreadcrumbSegmentHorizontalPadding = v),
+			]),
 			new SpacingFieldGroupViewModel("顶栏标签栏、地址工具栏与状态栏", IconNameEnum.WindowHeaderHorizontal_Regular, [
 				Field("标签栏总高度", "px", m => m.TabStripHeight, (m, v) => m.TabStripHeight = v),
 				Field("标签水平内边距", "px", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
@@ -2764,7 +2887,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "界面边距与紧凑度",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.LayoutCellFour_Regular,
-				SearchKeywords = "紧凑度 内边距 外边距 行高 间距 极简 宽松 负数 padding margin spacing density compact row height",
+				SearchKeywords = "紧凑度 内边距 外边距 行高 间距 极简 宽松 负数 面包屑 分隔符 箭头 符号 斜杠 大小 padding margin spacing density compact row height breadcrumb separator",
 			}),
 			("Appearance", "颜色和风格", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ColorFilters,
@@ -3199,6 +3322,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		editingUiSpacing.ToolbarHorizontalPadding = src.ToolbarHorizontalPadding;
 		editingUiSpacing.ToolbarButtonSize = src.ToolbarButtonSize;
 		editingUiSpacing.AddressBarHeight = src.AddressBarHeight;
+		editingUiSpacing.BreadcrumbSeparatorStyle = src.BreadcrumbSeparatorStyle;
+		editingUiSpacing.BreadcrumbCustomSeparator = src.BreadcrumbCustomSeparator;
+		editingUiSpacing.BreadcrumbSeparatorSize = src.BreadcrumbSeparatorSize;
+		editingUiSpacing.BreadcrumbSeparatorMargin = src.BreadcrumbSeparatorMargin;
+		editingUiSpacing.BreadcrumbSeparatorPadding = src.BreadcrumbSeparatorPadding;
+		editingUiSpacing.BreadcrumbSegmentHorizontalPadding = src.BreadcrumbSegmentHorizontalPadding;
 		editingUiSpacing.StatusBarHeight = src.StatusBarHeight;
 		editingUiSpacing.StatusBarHorizontalPadding = src.StatusBarHorizontalPadding;
 		editingUiSpacing.TreeRowHeight = src.TreeRowHeight;

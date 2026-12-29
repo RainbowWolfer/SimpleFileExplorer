@@ -215,6 +215,7 @@ public partial class MainWindow : WindowBase {
 		};
 		AddressBar.EditCancelled += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 		AddressBar.PathCopied += this.viewModel.NotifyPathCopied;
+		AddressBar.ConfigureBreadcrumbStyleRequested += () => this.viewModel.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.UiSpacing);
 
 		FilterSearchBox.LiveFilterTextChanged += this.viewModel.ApplyLiveFilterToActiveTab;
 		FilterSearchBox.RecursiveSearchSubmitted += query => {

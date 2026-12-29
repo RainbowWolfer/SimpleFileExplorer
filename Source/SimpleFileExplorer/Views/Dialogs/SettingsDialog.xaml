@@ -2809,6 +2809,190 @@
 							Visibility="{Binding CustomDensityBadgeVisibility}"/>
 					</WrapPanel>
 
+					<!-- 地址栏面包屑分隔符符号选择与实时预览 -->
+					<Border
+						Margin="0,2,0,10"
+						Padding="12,10"
+						Background="{DynamicResource Brush.Surface.Toolbar}"
+						BorderBrush="{DynamicResource Brush.Border.Subtle}"
+						BorderThickness="1"
+						CornerRadius="6">
+						<StackPanel>
+							<StackPanel Margin="0,0,0,8" Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,6,0"
+									VerticalAlignment="Center"
+									FontSize="14"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									Icon="Navigation_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									FontWeight="SemiBold"
+									Foreground="{DynamicResource Brush.Text.Primary}"
+									Text="地址栏面包屑分隔符符号"/>
+							</StackPanel>
+
+							<WrapPanel VerticalAlignment="Center">
+								<ItemsControl Focusable="False" ItemsSource="{Binding BreadcrumbSeparatorOptions}">
+									<ItemsControl.ItemsPanel>
+										<ItemsPanelTemplate>
+											<WrapPanel/>
+										</ItemsPanelTemplate>
+									</ItemsControl.ItemsPanel>
+									<ItemsControl.ItemTemplate>
+										<DataTemplate DataType="{x:Type local:BreadcrumbSeparatorOptionViewModel}">
+											<Button
+												Height="26"
+												MinWidth="34"
+												Margin="0,0,6,6"
+												Padding="8,0"
+												Command="{Binding SelectCommand}">
+												<Button.Style>
+													<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+														<Style.Triggers>
+															<DataTrigger Binding="{Binding IsSelected}" Value="True">
+																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+																<Setter Property="FontWeight" Value="SemiBold"/>
+															</DataTrigger>
+														</Style.Triggers>
+													</Style>
+												</Button.Style>
+												<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+													<icons:IconView
+														Margin="0,0,3,0"
+														VerticalAlignment="Center"
+														FontSize="12"
+														Icon="ChevronRight_Regular"
+														Visibility="{Binding VectorVisibility}"/>
+													<TextBlock
+														VerticalAlignment="Center"
+														FontSize="12"
+														Text="{Binding Label}"/>
+												</StackPanel>
+											</Button>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+
+								<TextBox
+									Width="72"
+									Height="26"
+									Margin="0,0,0,6"
+									HorizontalContentAlignment="Center"
+									VerticalContentAlignment="Center"
+									FontFamily="Consolas, Microsoft YaHei UI"
+									FontSize="12"
+									MaxLength="{x:Static shared:InputLimits.Path}"
+									Style="{StaticResource DesktopTextBoxStyle}"
+									Text="{Binding CustomBreadcrumbSeparatorText, UpdateSourceTrigger=PropertyChanged}"
+									ToolTip="输入自定义面包屑分隔符"
+									Visibility="{Binding CustomBreadcrumbSeparatorVisibility}"/>
+							</WrapPanel>
+
+							<!-- 原位实时效果预览 -->
+							<Border
+								Height="28"
+								Margin="0,4,0,0"
+								Padding="6,0"
+								Background="{DynamicResource Brush.Surface.Input}"
+								BorderBrush="{DynamicResource Brush.Border.Default}"
+								BorderThickness="1"
+								CornerRadius="4">
+								<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+									<icons:IconView
+										Margin="2,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="16"
+										Foreground="{DynamicResource Brush.Folder}"
+										Icon="Folder_Regular"/>
+									<Border Padding="{Binding PreviewBreadcrumbSegmentPadding}" VerticalAlignment="Center">
+										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="此电脑"/>
+									</Border>
+									<Border
+										Margin="{Binding PreviewBreadcrumbSeparatorMargin}"
+										Padding="{Binding PreviewBreadcrumbSeparatorPadding}"
+										VerticalAlignment="Center">
+										<Grid>
+											<icons:IconView
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Icon="ChevronRight_Regular"
+												Visibility="{Binding PreviewBreadcrumbVectorVisibility}"/>
+											<TextBlock
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding PreviewBreadcrumbSeparatorText}"
+												Visibility="{Binding PreviewBreadcrumbTextVisibility}"/>
+										</Grid>
+									</Border>
+									<Border Padding="{Binding PreviewBreadcrumbSegmentPadding}" VerticalAlignment="Center">
+										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="C:"/>
+									</Border>
+									<Border
+										Margin="{Binding PreviewBreadcrumbSeparatorMargin}"
+										Padding="{Binding PreviewBreadcrumbSeparatorPadding}"
+										VerticalAlignment="Center">
+										<Grid>
+											<icons:IconView
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Icon="ChevronRight_Regular"
+												Visibility="{Binding PreviewBreadcrumbVectorVisibility}"/>
+											<TextBlock
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding PreviewBreadcrumbSeparatorText}"
+												Visibility="{Binding PreviewBreadcrumbTextVisibility}"/>
+										</Grid>
+									</Border>
+									<Border Padding="{Binding PreviewBreadcrumbSegmentPadding}" VerticalAlignment="Center">
+										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="Users"/>
+									</Border>
+									<Border
+										Margin="{Binding PreviewBreadcrumbSeparatorMargin}"
+										Padding="{Binding PreviewBreadcrumbSeparatorPadding}"
+										VerticalAlignment="Center">
+										<Grid>
+											<icons:IconView
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Icon="ChevronRight_Regular"
+												Visibility="{Binding PreviewBreadcrumbVectorVisibility}"/>
+											<TextBlock
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding PreviewBreadcrumbSeparatorText}"
+												Visibility="{Binding PreviewBreadcrumbTextVisibility}"/>
+										</Grid>
+									</Border>
+									<Border Padding="{Binding PreviewBreadcrumbSegmentPadding}" VerticalAlignment="Center">
+										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="Downloads"/>
+									</Border>
+									<Border
+										Margin="{Binding PreviewBreadcrumbSeparatorMargin}"
+										Padding="{Binding PreviewBreadcrumbSeparatorPadding}"
+										VerticalAlignment="Center">
+										<Grid>
+											<icons:IconView
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Icon="ChevronRight_Regular"
+												Visibility="{Binding PreviewBreadcrumbVectorVisibility}"/>
+											<TextBlock
+												FontSize="{Binding PreviewBreadcrumbSeparatorFontSize}"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding PreviewBreadcrumbSeparatorText}"
+												Visibility="{Binding PreviewBreadcrumbTextVisibility}"/>
+										</Grid>
+									</Border>
+								</StackPanel>
+							</Border>
+						</StackPanel>
+					</Border>
+
 					<ItemsControl Focusable="False" ItemsSource="{Binding SpacingFieldGroups}">
 						<ItemsControl.ItemTemplate>
 							<DataTemplate DataType="{x:Type local:SpacingFieldGroupViewModel}">

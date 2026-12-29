@@ -29,6 +29,19 @@ public enum UiDensityPreset : byte {
 	Custom = 4,
 }
 
+public enum BreadcrumbSeparatorStyle : byte {
+	ChevronIcon = 0,
+	Slash = 1,
+	Backslash = 2,
+	SingleAngle = 3,
+	DoubleAngle = 4,
+	AsciiGreater = 5,
+	Triangle = 6,
+	Arrow = 7,
+	Dot = 8,
+	CustomText = 9,
+}
+
 /// <summary>
 /// 软件全局与五大分区的内外边距 / 行高定量配置模型。
 /// 所有数值字段均开放直接整数输入（允许 0 与负数，如 0px 贴边照片墙、-1px 共边、-2px 极致行距），
@@ -52,6 +65,18 @@ public sealed class UiSpacingSettingsModel {
 	public int ToolbarButtonSize { get; set; } = 26;
 
 	public int AddressBarHeight { get; set; } = 26;
+
+	public BreadcrumbSeparatorStyle BreadcrumbSeparatorStyle { get; set; } = BreadcrumbSeparatorStyle.ChevronIcon;
+
+	public string BreadcrumbCustomSeparator { get; set; } = ">";
+
+	public int BreadcrumbSeparatorSize { get; set; } = 12;
+
+	public int BreadcrumbSeparatorMargin { get; set; } = 0;
+
+	public int BreadcrumbSeparatorPadding { get; set; } = 3;
+
+	public int BreadcrumbSegmentHorizontalPadding { get; set; } = 6;
 
 	public int StatusBarHeight { get; set; } = 24;
 
@@ -106,6 +131,32 @@ public sealed class UiSpacingSettingsModel {
 
 	public double EffectiveAddressBarHeight => Math.Clamp(AddressBarHeight, 20, Math.Max(20, (int)EffectiveToolbarHeight - 2));
 
+	public int EffectiveBreadcrumbSeparatorSize {
+		get {
+			int clamped = Math.Clamp(BreadcrumbSeparatorSize, 10, 20);
+			return (clamped & 1) == 0 ? clamped : clamped + 1;
+		}
+	}
+
+	public bool UseVectorBreadcrumbSeparator => BreadcrumbSeparatorStyle == BreadcrumbSeparatorStyle.ChevronIcon;
+
+	public string ResolveBreadcrumbSeparatorText() {
+		return BreadcrumbSeparatorStyle switch {
+			BreadcrumbSeparatorStyle.Slash => "/",
+			BreadcrumbSeparatorStyle.Backslash => "\\",
+			BreadcrumbSeparatorStyle.SingleAngle => "›",
+			BreadcrumbSeparatorStyle.DoubleAngle => "»",
+			BreadcrumbSeparatorStyle.AsciiGreater => ">",
+			BreadcrumbSeparatorStyle.Triangle => "▸",
+			BreadcrumbSeparatorStyle.Arrow => "→",
+			BreadcrumbSeparatorStyle.Dot => "•",
+			BreadcrumbSeparatorStyle.CustomText => string.IsNullOrWhiteSpace(BreadcrumbCustomSeparator)
+				? ">"
+				: BreadcrumbCustomSeparator.Trim(),
+			_ => ">",
+		};
+	}
+
 	public double EffectiveStatusBarHeight => Math.Clamp(StatusBarHeight, 18, 52);
 
 	public double EffectiveTreeRowHeight => Math.Clamp(TreeRowHeight, 16, 56);
@@ -131,6 +182,12 @@ public sealed class UiSpacingSettingsModel {
 			ToolbarHorizontalPadding = ToolbarHorizontalPadding,
 			ToolbarButtonSize = ToolbarButtonSize,
 			AddressBarHeight = AddressBarHeight,
+			BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle,
+			BreadcrumbCustomSeparator = BreadcrumbCustomSeparator,
+			BreadcrumbSeparatorSize = BreadcrumbSeparatorSize,
+			BreadcrumbSeparatorMargin = BreadcrumbSeparatorMargin,
+			BreadcrumbSeparatorPadding = BreadcrumbSeparatorPadding,
+			BreadcrumbSegmentHorizontalPadding = BreadcrumbSegmentHorizontalPadding,
 			StatusBarHeight = StatusBarHeight,
 			StatusBarHorizontalPadding = StatusBarHorizontalPadding,
 			TreeRowHeight = TreeRowHeight,
@@ -167,6 +224,10 @@ public sealed class UiSpacingSettingsModel {
 				ToolbarHorizontalPadding = 4;
 				ToolbarButtonSize = 24;
 				AddressBarHeight = 23;
+				BreadcrumbSeparatorSize = 10;
+				BreadcrumbSeparatorMargin = -1;
+				BreadcrumbSeparatorPadding = 2;
+				BreadcrumbSegmentHorizontalPadding = 4;
 				StatusBarHeight = 22;
 				StatusBarHorizontalPadding = 6;
 				TreeRowHeight = 21;
@@ -194,6 +255,10 @@ public sealed class UiSpacingSettingsModel {
 				ToolbarHorizontalPadding = 8;
 				ToolbarButtonSize = 28;
 				AddressBarHeight = 28;
+				BreadcrumbSeparatorSize = 12;
+				BreadcrumbSeparatorMargin = 2;
+				BreadcrumbSeparatorPadding = 4;
+				BreadcrumbSegmentHorizontalPadding = 8;
 				StatusBarHeight = 28;
 				StatusBarHorizontalPadding = 12;
 				TreeRowHeight = 28;
@@ -221,6 +286,10 @@ public sealed class UiSpacingSettingsModel {
 				ToolbarHorizontalPadding = 10;
 				ToolbarButtonSize = 34;
 				AddressBarHeight = 32;
+				BreadcrumbSeparatorSize = 14;
+				BreadcrumbSeparatorMargin = 3;
+				BreadcrumbSeparatorPadding = 5;
+				BreadcrumbSegmentHorizontalPadding = 10;
 				StatusBarHeight = 32;
 				StatusBarHorizontalPadding = 14;
 				TreeRowHeight = 34;
@@ -248,6 +317,10 @@ public sealed class UiSpacingSettingsModel {
 				ToolbarHorizontalPadding = 6;
 				ToolbarButtonSize = 26;
 				AddressBarHeight = 26;
+				BreadcrumbSeparatorSize = 12;
+				BreadcrumbSeparatorMargin = 0;
+				BreadcrumbSeparatorPadding = 3;
+				BreadcrumbSegmentHorizontalPadding = 6;
 				StatusBarHeight = 24;
 				StatusBarHorizontalPadding = 8;
 				TreeRowHeight = 24;
@@ -277,6 +350,16 @@ public sealed class UiSpacingSettingsModel {
 		ToolbarHorizontalPadding = Math.Clamp(ToolbarHorizontalPadding, -16, 64);
 		ToolbarButtonSize = Math.Clamp(ToolbarButtonSize, 18, 56);
 		AddressBarHeight = Math.Clamp(AddressBarHeight, 18, 56);
+		if (!Enum.IsDefined(BreadcrumbSeparatorStyle)) {
+			BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle.ChevronIcon;
+		}
+		string trimmedSep = string.IsNullOrWhiteSpace(BreadcrumbCustomSeparator) ? ">" : BreadcrumbCustomSeparator.Trim();
+		BreadcrumbCustomSeparator = trimmedSep.Length > 8 ? trimmedSep[..8] : trimmedSep;
+		int clampedSepSize = Math.Clamp(BreadcrumbSeparatorSize, 10, 20);
+		BreadcrumbSeparatorSize = (clampedSepSize & 1) == 0 ? clampedSepSize : clampedSepSize + 1;
+		BreadcrumbSeparatorMargin = Math.Clamp(BreadcrumbSeparatorMargin, -8, 24);
+		BreadcrumbSeparatorPadding = Math.Clamp(BreadcrumbSeparatorPadding, 0, 20);
+		BreadcrumbSegmentHorizontalPadding = Math.Clamp(BreadcrumbSegmentHorizontalPadding, 0, 24);
 		StatusBarHeight = Math.Clamp(StatusBarHeight, 16, 60);
 		StatusBarHorizontalPadding = Math.Clamp(StatusBarHorizontalPadding, -12, 64);
 		TreeRowHeight = Math.Clamp(TreeRowHeight, 16, 60);

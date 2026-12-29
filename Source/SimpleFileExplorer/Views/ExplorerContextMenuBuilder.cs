@@ -660,20 +660,136 @@ internal static class ExplorerContextMenuBuilder {
 		return menu;
 	}
 
-	// ==================== 4B. 面包屑分段右键菜单（复用统一终端/固定/路径块） ====================
+	// ==================== 4B. 面包屑分段右键菜单（目录 / 压缩包文件 / 包内子目录 / 系统根三段统一骨架） ====================
 
 	public static ContextMenu BuildBreadcrumbSegmentMenu(
 		UIElement placementTarget,
 		MainWindowViewModel vm,
 		ExplorerLocation location
 	) {
-		ContextMenu menu = new() {
-			PlacementTarget = placementTarget,
-			Placement = PlacementMode.Bottom,
-		};
+		ContextMenu menu = CreateBasePopupMenu(placementTarget);
+		menu.Placement = PlacementMode.Bottom;
 
 		bool isLocal = location.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(location.Path);
 		bool localExists = isLocal && Directory.Exists(location.Path);
+		bool isArchive = location.IsArchiveLocation && !string.IsNullOrWhiteSpace(location.Path);
+
+		if (isArchive) {
+			string archiveFilePath = ExplorerLocation.NormalizeLocalPath(location.Path);
+			bool archiveFileExists = archiveFilePath.Length > 0 && File.Exists(archiveFilePath);
+			string? hostDir = archiveFilePath.Length > 0 ? Path.GetDirectoryName(archiveFilePath) : null;
+			bool hostDirExists = !string.IsNullOrWhiteSpace(hostDir) && Directory.Exists(hostDir);
+			string innerRel = ExplorerLocation.NormalizeArchiveInnerPath(location.Query);
+			bool isArchiveRoot = innerRel.Length == 0;
+
+			// ① 打开、导航与归档操作
+			_ = menu.Items.Add(CreateActionItem(
+				"打开",
+				null,
+				isArchiveRoot ? IconNameEnum.FolderZip_Regular : IconNameEnum.FolderOpen_Regular,
+				() => _ = vm.NavigateActiveTabAsync(location, recordHistory: true, syncTree: true),
+				isPrimaryAction: true
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在新标签页中打开",
+				"中键",
+				IconNameEnum.TabDesktopNewPage_Regular,
+				() => _ = vm.OpenNewTab(location, activate: true)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在新窗口中打开",
+				null,
+				IconNameEnum.WindowNew_Regular,
+				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(location.AddressText)
+			));
+
+			if (archiveFileExists) {
+				MenuItem extractSub = CreateSubmenuHeader("解压", IconNameEnum.FolderArrowRight_Regular);
+				if (isArchiveRoot) {
+					_ = extractSub.Items.Add(CreateActionItem(
+						"解压到同级目录...",
+						null,
+						IconNameEnum.FolderArrowRight_Regular,
+						() => _ = vm.PromptAndExtractArchiveToSiblingAsync(archiveFilePath),
+						isPrimaryAction: true
+					));
+					_ = extractSub.Items.Add(CreateActionItem(
+						"解压到指定目录...",
+						null,
+						IconNameEnum.ArchiveArrowBack_Regular,
+						() => _ = vm.ExtractArchiveToChosenFolderAsync(archiveFilePath)
+					));
+				} else {
+					if (hostDirExists && hostDir is not null) {
+						_ = extractSub.Items.Add(CreateActionItem(
+							"解压此目录到压缩包同级",
+							null,
+							IconNameEnum.FolderArrowRight_Regular,
+							() => _ = vm.ExtractArchiveInnerSubtreeAsync(archiveFilePath, innerRel, hostDir),
+							isPrimaryAction: true
+						));
+					}
+					_ = extractSub.Items.Add(CreateActionItem(
+						"解压此目录到指定位置...",
+						null,
+						IconNameEnum.ArchiveArrowBack_Regular,
+						() => _ = vm.ExtractArchiveInnerSubtreeAsync(archiveFilePath, innerRel, explicitDestinationDirectory: null)
+					));
+					_ = extractSub.Items.Add(new Separator());
+					_ = extractSub.Items.Add(CreateActionItem(
+						"解压整个压缩包到同级...",
+						null,
+						IconNameEnum.FolderZip_Regular,
+						() => _ = vm.PromptAndExtractArchiveToSiblingAsync(archiveFilePath)
+					));
+					_ = extractSub.Items.Add(CreateActionItem(
+						"解压整个压缩包到指定目录...",
+						null,
+						IconNameEnum.FolderOpen_Regular,
+						() => _ = vm.ExtractArchiveToChosenFolderAsync(archiveFilePath)
+					));
+				}
+				_ = menu.Items.Add(extractSub);
+
+				if (isArchiveRoot) {
+					_ = menu.Items.Add(CreateActionItem(
+						"使用外部程序打开",
+						null,
+						IconNameEnum.Open_Regular,
+						() => vm.OpenLocalFileExternally(archiveFilePath, Path.GetFileName(archiveFilePath))
+					));
+				}
+			}
+
+			// ② 终端与路径（与目录分段结构一致）
+			_ = menu.Items.Add(new Separator());
+			if (hostDirExists && hostDir is not null) {
+				_ = menu.Items.Add(BuildTerminalSubmenu(vm, hostDir));
+			}
+			_ = menu.Items.Add(isArchiveRoot
+				? BuildSinglePathCopySubmenu(vm, archiveFilePath, isDirectoryLike: false)
+				: BuildArchiveInnerPathCopySubmenu(vm, location, archiveFilePath, innerRel, hostDir));
+
+			// ③ 系统资源管理器与属性(R)
+			if (archiveFileExists) {
+				_ = menu.Items.Add(new Separator());
+				_ = menu.Items.Add(CreateActionItem(
+					"在系统资源管理器中定位",
+					null,
+					IconNameEnum.FolderOpen_Regular,
+					() => vm.RevealPathInSystemExplorer(archiveFilePath, selectTarget: true)
+				));
+				_ = menu.Items.Add(CreateActionItem(
+					"属性(_R)",
+					null,
+					IconNameEnum.Info_Regular,
+					() => vm.ShowPropertiesForPath(archiveFilePath),
+					recognizeAccessKey: true
+				));
+			}
+
+			return menu;
+		}
 
 		// ① 导航
 		_ = menu.Items.Add(CreateActionItem(
@@ -696,7 +812,7 @@ internal static class ExplorerContextMenuBuilder {
 			() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(location.AddressText)
 		));
 
-		// ② 终端、固定与路径
+		// ② 终端、固定与路径 + ③ 系统资源管理器与属性(R)
 		if (localExists) {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(BuildTerminalSubmenu(vm, location.Path));
@@ -719,12 +835,71 @@ internal static class ExplorerContextMenuBuilder {
 				() => vm.ShowPropertiesForPath(location.Path),
 				recognizeAccessKey: true
 			));
-		} else if (!string.IsNullOrWhiteSpace(location.AddressText)) {
+		} else {
+			if (!string.IsNullOrWhiteSpace(location.AddressText)) {
+				_ = menu.Items.Add(new Separator());
+				_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, location.AddressText, isDirectoryLike: true));
+			}
 			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, location.AddressText, isDirectoryLike: true));
+			_ = menu.Items.Add(CreateActionItem(
+				"在系统资源管理器中打开",
+				null,
+				IconNameEnum.FolderOpen_Regular,
+				() => vm.OpenLocationInSystemExplorer(location)
+			));
 		}
 
 		return menu;
+	}
+
+	private static MenuItem BuildArchiveInnerPathCopySubmenu(
+		MainWindowViewModel vm,
+		ExplorerLocation location,
+		string archiveFilePath,
+		string innerRel,
+		string? hostDir
+	) {
+		MenuItem root = CreateSubmenuHeader("复制路径", IconNameEnum.Copy_Regular);
+		string displayFull = location.AddressText;
+		string leafName = Path.GetFileName(innerRel.Replace('/', '\\'));
+
+		_ = root.Items.Add(CreateActionItem(
+			"复制完整路径",
+			null,
+			IconNameEnum.Copy_Regular,
+			() => vm.CopyRawTextToClipboardWithFeedback(displayFull, "已复制完整路径"),
+			isPrimaryAction: true
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"复制包内相对路径",
+			null,
+			null,
+			() => vm.CopyRawTextToClipboardWithFeedback(innerRel, "已复制包内相对路径")
+		));
+		if (!string.IsNullOrEmpty(leafName)) {
+			_ = root.Items.Add(CreateActionItem(
+				"复制名称",
+				null,
+				null,
+				() => vm.CopyRawTextToClipboardWithFeedback(leafName, "已复制名称")
+			));
+		}
+		_ = root.Items.Add(new Separator());
+		_ = root.Items.Add(CreateActionItem(
+			"复制压缩包文件路径",
+			null,
+			null,
+			() => vm.CopyRawTextToClipboardWithFeedback(archiveFilePath, "已复制压缩包路径")
+		));
+		if (!string.IsNullOrEmpty(hostDir)) {
+			_ = root.Items.Add(CreateActionItem(
+				"复制压缩包所在目录",
+				null,
+				null,
+				() => vm.CopyRawTextToClipboardWithFeedback(hostDir, "已复制所在目录")
+			));
+		}
+		return root;
 	}
 
 	private static MenuItem BuildSelectionSubmenu(MainWindowViewModel vm) {

@@ -1,5 +1,6 @@
 using RW.Common.WPF.Helpers;
 using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -24,8 +25,18 @@ public sealed record BreadcrumbViewItem(
 	string Label,
 	string ToolTip,
 	ExplorerLocation Location,
-	bool ShowDropdownArrow
-);
+	bool ShowDropdownArrow,
+	Thickness SegmentPadding,
+	bool UseVectorSeparator,
+	string SeparatorText,
+	int SeparatorFontSize,
+	Thickness SeparatorMargin,
+	Thickness SeparatorPadding
+) {
+	public Visibility VectorSeparatorVisibility => ShowDropdownArrow && UseVectorSeparator ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility TextSeparatorVisibility => ShowDropdownArrow && !UseVectorSeparator ? Visibility.Visible : Visibility.Collapsed;
+}
 
 /// <summary>
 /// 二合一智能分段面包屑与明文路径地址栏：
@@ -64,6 +75,8 @@ public partial class SmartAddressBar : UserControl {
 
 	public event Action<FileDropRequest>? FilesDropped;
 
+	public event Action? ConfigureBreadcrumbStyleRequested;
+
 	private Button? activeDropSegmentButton;
 
 	public SmartAddressBar() {
@@ -72,7 +85,27 @@ public partial class SmartAddressBar : UserControl {
 		breadcrumbSmoothScroll = new SmoothHorizontalScrollController(BreadcrumbScroller, wheelStepScale: 0.65);
 		TextBoxContextMenuManager.AttachPasteAndSubmitHandler(AddressTextBox, SubmitPastedAddress);
 		TextBoxContextMenuManager.AttachContextMenuClosedCallback(AddressTextBox, OnAddressTextBoxContextMenuClosed);
+		Loaded += SmartAddressBar_Loaded;
+		Unloaded += SmartAddressBar_Unloaded;
 		RebuildBreadcrumbVisuals();
+	}
+
+	private void SmartAddressBar_Loaded(object sender, RoutedEventArgs e) {
+		AppSettingsService.Instance.SettingsChanged -= OnAppSettingsChanged;
+		AppSettingsService.Instance.SettingsChanged += OnAppSettingsChanged;
+		RebuildBreadcrumbVisuals();
+	}
+
+	private void SmartAddressBar_Unloaded(object sender, RoutedEventArgs e) {
+		AppSettingsService.Instance.SettingsChanged -= OnAppSettingsChanged;
+	}
+
+	private void OnAppSettingsChanged() {
+		if (Dispatcher.CheckAccess()) {
+			RebuildBreadcrumbVisuals();
+		} else {
+			_ = Dispatcher.BeginInvoke(RebuildBreadcrumbVisuals);
+		}
 	}
 
 	private void SubmitPastedAddress(string pastedAddress) {
@@ -178,6 +211,16 @@ public partial class SmartAddressBar : UserControl {
 		LeadingIcon.SetResourceReference(IconView.ForegroundProperty, iconBrushKey);
 		ApplyContextBorderBrush();
 
+		UiSpacingSettingsModel spacing = AppSettingsService.Instance.Model.UiSpacing;
+		int segPadH = Math.Max(0, spacing.BreadcrumbSegmentHorizontalPadding);
+		Thickness segPadding = new(segPadH, 0, segPadH, 0);
+		bool useVectorSep = spacing.UseVectorBreadcrumbSeparator;
+		string sepText = spacing.ResolveBreadcrumbSeparatorText();
+		int sepFontSize = spacing.EffectiveBreadcrumbSeparatorSize;
+		Thickness sepMargin = new(spacing.BreadcrumbSeparatorMargin, 0, spacing.BreadcrumbSeparatorMargin, 0);
+		int sepPadH = Math.Max(0, spacing.BreadcrumbSeparatorPadding);
+		Thickness sepPadding = new(sepPadH, 0, sepPadH, 0);
+
 		IReadOnlyList<ExplorerBreadcrumbSegment> rawSegments = loc.GetBreadcrumbs();
 		List<BreadcrumbViewItem> viewItems = new(rawSegments.Count);
 
@@ -189,7 +232,13 @@ public partial class SmartAddressBar : UserControl {
 				Label: seg.Label,
 				ToolTip: seg.Location.AddressText,
 				Location: seg.Location,
-				ShowDropdownArrow: canHaveSubfolders
+				ShowDropdownArrow: canHaveSubfolders,
+				SegmentPadding: segPadding,
+				UseVectorSeparator: useVectorSep,
+				SeparatorText: sepText,
+				SeparatorFontSize: sepFontSize,
+				SeparatorMargin: sepMargin,
+				SeparatorPadding: sepPadding
 			));
 		}
 
@@ -280,6 +329,17 @@ public partial class SmartAddressBar : UserControl {
 			isEnabled: true,
 			EnterEditMode
 		));
+
+		if (ConfigureBreadcrumbStyleRequested is not null) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
+				"面包屑样式设置...",
+				null,
+				IconNameEnum.Options_Regular,
+				isEnabled: true,
+				() => ConfigureBreadcrumbStyleRequested?.Invoke()
+			));
+		}
 
 		menu.IsOpen = true;
 	}

@@ -191,6 +191,40 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 
 		field.TextValue = "0";
 		Assert.Equal(0, model.DetailsRowVerticalPadding);
+
+		// 验证面包屑分隔符符号、偶数字号阶梯对齐与密度预设切换保符号行为
+		model.BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle.Slash;
+		Assert.False(model.UseVectorBreadcrumbSeparator);
+		Assert.Equal("/", model.ResolveBreadcrumbSeparatorText());
+
+		model.BreadcrumbSeparatorSize = 13;
+		model.BreadcrumbSeparatorMargin = -3;
+		model.BreadcrumbSeparatorPadding = 5;
+		model.BreadcrumbSegmentHorizontalPadding = 9;
+		model.NormalizeInPlace();
+		Assert.Equal(14, model.BreadcrumbSeparatorSize);
+		Assert.Equal(14, model.EffectiveBreadcrumbSeparatorSize);
+		Assert.Equal(-3, model.BreadcrumbSeparatorMargin);
+		Assert.Equal(5, model.BreadcrumbSeparatorPadding);
+		Assert.Equal(9, model.BreadcrumbSegmentHorizontalPadding);
+
+		// 切换全局密度预设仅更新尺寸/边距，不覆盖用户已选的 "/" 分隔符样式
+		model.ApplyPresetInPlace(UiDensityPreset.Standard);
+		Assert.Equal(BreadcrumbSeparatorStyle.Slash, model.BreadcrumbSeparatorStyle);
+		Assert.Equal(0, model.EffectiveBreadcrumbSeparatorSize & 1);
+
+		// 自定义分隔符空串回退 ">" 与超长截断防呆
+		model.BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle.CustomText;
+		model.BreadcrumbCustomSeparator = "   ";
+		model.NormalizeInPlace();
+		Assert.Equal(">", model.ResolveBreadcrumbSeparatorText());
+
+		model.BreadcrumbCustomSeparator = "  ::>><<==!!  ";
+		model.NormalizeInPlace();
+		Assert.Equal(8, model.BreadcrumbCustomSeparator.Length);
+		UiSpacingSettingsModel cloned = model.Clone();
+		Assert.Equal(BreadcrumbSeparatorStyle.CustomText, cloned.BreadcrumbSeparatorStyle);
+		Assert.Equal(model.BreadcrumbCustomSeparator, cloned.BreadcrumbCustomSeparator);
 	}
 
 	[Fact]
