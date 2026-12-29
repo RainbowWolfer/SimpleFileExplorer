@@ -960,10 +960,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 
 		CancellationTokenSource cts = new();
+		CancellationToken token = cts.Token;
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
 		if (prev is not null) {
-			await prev.CancelAsync();
-			prev.Dispose();
+			try {
+				await prev.CancelAsync();
+			} catch {
+			}
 		}
 
 		IsLoadingMore = true;
@@ -973,9 +976,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				nextHex,
 				nextTextBytes,
 				nextTextLines,
-				cts.Token
+				token
 			);
-			if (cts.Token.IsCancellationRequested) {
+			if (token.IsCancellationRequested) {
 				return;
 			}
 			ApplySnapshot(snap, preserveRawSourceToggle: true);
@@ -1026,10 +1029,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		hasPendingEntry = true;
 		pendingOrCurrentEntry = entry;
 		CancellationTokenSource cts = new();
+		CancellationToken token = cts.Token;
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
 		if (prev is not null) {
-			await prev.CancelAsync();
-			prev.Dispose();
+			try {
+				await prev.CancelAsync();
+			} catch {
+			}
 		}
 
 		// 切换到新条目（尤其是返回上级目录选中文件夹或非同一媒体文件）时，零延迟立即释放上一媒体文件的底层 FileStream
@@ -1045,8 +1051,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		HeaderTitle = string.IsNullOrEmpty(entry.Name) ? entry.FullPath : entry.Name;
 
 		try {
-			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPreviewAsync(entry, cts.Token);
-			if (cts.Token.IsCancellationRequested) {
+			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPreviewAsync(entry, token);
+			if (token.IsCancellationRequested) {
 				return;
 			}
 			ApplySnapshot(snap, preserveRawSourceToggle: false, preserveImageViewport: true);
@@ -1229,15 +1235,18 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 
 		CancellationTokenSource cts = new();
+		CancellationToken token = cts.Token;
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
 		if (prev is not null) {
-			await prev.CancelAsync();
-			prev.Dispose();
+			try {
+				await prev.CancelAsync();
+			} catch {
+			}
 		}
 
 		try {
-			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPdfPagePreviewAsync(entry, targetPage, cts.Token);
-			if (cts.Token.IsCancellationRequested) {
+			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPdfPagePreviewAsync(entry, targetPage, token);
+			if (token.IsCancellationRequested) {
 				return;
 			}
 			ApplySnapshot(snap, preserveRawSourceToggle: false, preserveImageViewport: true);
@@ -1285,8 +1294,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private void CancelActiveLoad() {
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, null);
 		if (prev is not null) {
-			prev.Cancel();
-			prev.Dispose();
+			try {
+				prev.Cancel();
+			} catch {
+			}
 		}
 	}
 

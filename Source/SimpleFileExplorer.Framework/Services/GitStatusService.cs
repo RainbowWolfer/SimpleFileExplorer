@@ -1,4 +1,4 @@
-using SimpleFileExplorer.Framework.FileSystem;
+﻿using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -294,7 +294,29 @@ public sealed class GitStatusService : IGitStatusService {
 				return new GitRepositorySnapshot(true, repoRoot, branchName, isDetached, 0, 0, 0, 0, 0, badges);
 			}
 
-			using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+			if (cancellationToken.IsCancellationRequested) {
+				try {
+					if (!proc.HasExited) {
+						proc.Kill();
+					}
+				} catch {
+				}
+				return GitRepositorySnapshot.NotARepository;
+			}
+
+			CancellationTokenSource? rawTimeoutCts = null;
+			try {
+				rawTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+			} catch (ObjectDisposedException) {
+				try {
+					if (!proc.HasExited) {
+						proc.Kill();
+					}
+				} catch {
+				}
+				return GitRepositorySnapshot.NotARepository;
+			}
+			using CancellationTokenSource timeoutCts = rawTimeoutCts;
 			timeoutCts.CancelAfter(GitCommandTimeoutMs);
 
 			using CancellationTokenRegistration reg = timeoutCts.Token.Register(() => {

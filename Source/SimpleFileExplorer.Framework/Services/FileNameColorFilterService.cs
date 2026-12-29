@@ -290,8 +290,18 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 		int updatedCount = 0;
 		long lastNotifyTick = Environment.TickCount64;
 
+		if (cancellationToken.IsCancellationRequested) {
+			return;
+		}
+
 		using CancellationTokenSource quiesceCts = new();
-		using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		CancellationTokenSource? linkedCts = null;
+		try {
+			linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		} catch (ObjectDisposedException) {
+			return;
+		}
+		using CancellationTokenSource ownedLinkedCts = linkedCts;
 		ActiveProbeScope probeScope = new() {
 			QuiesceCts = quiesceCts,
 			PendingFolders = pendingFolders,
@@ -300,7 +310,7 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 
 		ParallelOptions parallelOptions = new() {
 			MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 4),
-			CancellationToken = linkedCts.Token,
+			CancellationToken = ownedLinkedCts.Token,
 		};
 
 		try {

@@ -1,18 +1,29 @@
-using FlyleafLib;
+﻿using FlyleafLib;
+using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.Logging;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace SimpleFileExplorer.Services;
 
 /// <summary>
-/// 惰性初始化的 Flyleaf / FFmpeg 媒体播放引擎（仅在首次预览音视频文件时启动，不影响程序冷启动速度）。
+/// 惰性初始化的 Flyleaf / FFmpeg 媒体播放引擎（仅在首次预览音视频文件时于后台线程启动，零阻塞 UI 线程与程序冷启动）。
 /// </summary>
 internal static class FlyleafMediaEngine {
 	private static readonly object Gate = new();
 	private static bool initialized;
 	private static bool available;
 	private static string? lastError;
+
+	public static bool IsInitialized {
+		get {
+			lock (Gate) {
+				return initialized;
+			}
+		}
+	}
 
 	public static bool IsAvailable {
 		get {
@@ -30,6 +41,15 @@ internal static class FlyleafMediaEngine {
 		}
 	}
 
+	public static Task<bool> EnsureStartedAsync() {
+		lock (Gate) {
+			if (initialized) {
+				return Task.FromResult(available);
+			}
+		}
+		return Task.Run(EnsureStarted);
+	}
+
 	public static bool EnsureStarted() {
 		lock (Gate) {
 			if (initialized) {
@@ -44,6 +64,7 @@ internal static class FlyleafMediaEngine {
 				return false;
 			}
 
+			Stopwatch sw = Stopwatch.StartNew();
 			try {
 				EngineConfig config = new() {
 #if DEBUG
@@ -62,11 +83,16 @@ internal static class FlyleafMediaEngine {
 				Engine.Start(config);
 				available = Engine.Config is not null;
 				lastError = available ? null : "媒体引擎配置初始化失败，请使用外部播放器打开";
+				AppLogger.Info(
+					AppLogCategory.Preview,
+					$"Flyleaf/FFmpeg 媒体引擎初始化完成: Available={available}, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+				);
 				return available;
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				available = false;
 				lastError = $"媒体引擎初始化失败：{ex.Message}";
+				AppLogger.Warn(AppLogCategory.Preview, $"Flyleaf/FFmpeg 媒体引擎初始化失败 ({sw.Elapsed.TotalMilliseconds:F1} ms)", ex);
 				return false;
 			}
 		}

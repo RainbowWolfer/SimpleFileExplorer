@@ -140,6 +140,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public string FilterOrSearchQuery { get; internal set; } = string.Empty;
 
+	public string? PendingSearchInputText { get; internal set; }
+
 	public RecursiveSearchFilterProfile SearchFilterProfile { get; internal set; } = RecursiveSearchFilterProfile.Default;
 
 	public FileQueryMatcher? ActiveSearchMatcher { get; internal set; }
@@ -284,6 +286,16 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public long CurrentFolderSizeVersion => Interlocked.Read(ref folderSizeVersion);
 
+	private static void CancelSafe(CancellationTokenSource? cts) {
+		if (cts is null) {
+			return;
+		}
+		try {
+			cts.Cancel();
+		} catch {
+		}
+	}
+
 	public (long Version, CancellationToken Token) BeginNewNavigationScope() {
 		CancelActiveSearch();
 		CancelAllBranchWork();
@@ -292,14 +304,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		long version = Interlocked.Increment(ref navigationVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, next);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		return (version, next.Token);
 	}
 
@@ -307,28 +312,23 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		long version = Interlocked.Increment(ref searchVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref searchCts, next);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		return (version, next.Token);
+	}
+
+	/// <summary>
+	/// 仅停止当前正在运行的递归搜索扫描，保留 <see cref="CurrentSearchVersion"/> 以便当前搜索协程收尾落盘部分命中项。
+	/// </summary>
+	public void StopActiveSearchOnly() {
+		CancellationTokenSource? prev = Interlocked.Exchange(ref searchCts, null);
+		CancelSafe(prev);
+		IsSearchRunning = false;
 	}
 
 	public void CancelActiveSearch() {
 		_ = Interlocked.Increment(ref searchVersion);
 		CancellationTokenSource? prev = Interlocked.Exchange(ref searchCts, null);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsSearchRunning = false;
 	}
 
@@ -337,14 +337,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		long version = Interlocked.Increment(ref branchVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, next);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsBranchScanning = true;
 		IsBranchProcessing = false;
 		BranchScanWasCancelled = false;
@@ -358,14 +351,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	/// </summary>
 	public void StopActiveBranchScanOnly() {
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, null);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsBranchScanning = false;
 	}
 
@@ -377,14 +363,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		_ = Interlocked.Increment(ref branchVersion);
 		CancelActiveBranchCompute();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, null);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsBranchScanning = false;
 		IsBranchProcessing = false;
 	}
@@ -393,14 +372,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		long version = Interlocked.Increment(ref branchComputeVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchComputeCts, next);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsBranchProcessing = true;
 		return (version, next.Token);
 	}
@@ -408,14 +380,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public void CancelActiveBranchCompute() {
 		_ = Interlocked.Increment(ref branchComputeVersion);
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchComputeCts, null);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsBranchProcessing = false;
 	}
 
@@ -423,14 +388,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		long version = Interlocked.Increment(ref folderSizeVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref folderSizeCts, next);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsCalculatingFolderSizes = true;
 		return (version, next.Token);
 	}
@@ -438,14 +396,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public void CancelFolderSizeCalculation() {
 		_ = Interlocked.Increment(ref folderSizeVersion);
 		CancellationTokenSource? prev = Interlocked.Exchange(ref folderSizeCts, null);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsCalculatingFolderSizes = false;
 	}
 
@@ -455,14 +406,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		long version = Interlocked.Increment(ref hashCalcVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref hashCalcCts, next);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsCalculatingHashes = true;
 		return (version, next.Token);
 	}
@@ -470,14 +414,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public void CancelHashCalculation() {
 		_ = Interlocked.Increment(ref hashCalcVersion);
 		CancellationTokenSource? prev = Interlocked.Exchange(ref hashCalcCts, null);
-		if (prev is not null) {
-			try {
-				prev.Cancel();
-			} catch {
-			} finally {
-				prev.Dispose();
-			}
-		}
+		CancelSafe(prev);
 		IsCalculatingHashes = false;
 	}
 
@@ -502,9 +439,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		CancelAllBranchWork();
 		CancelFolderSizeCalculation();
 		CancelHashCalculation();
-		loadCts?.Cancel();
-		loadCts?.Dispose();
-		loadCts = null;
+		CancellationTokenSource? prevLoad = Interlocked.Exchange(ref loadCts, null);
+		CancelSafe(prevLoad);
 		TreeController.Dispose();
 	}
 }

@@ -1,4 +1,4 @@
-using RW.Icons;
+﻿using RW.Icons;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Generic;
@@ -147,8 +147,14 @@ public sealed class AddressAutoCompleteService : IAddressAutoCompleteService {
 			}
 		}
 
-		if (!string.IsNullOrWhiteSpace(parentDir) && parentDir.Length >= 2) {
-			using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		if (!string.IsNullOrWhiteSpace(parentDir) && parentDir.Length >= 2 && !cancellationToken.IsCancellationRequested) {
+			CancellationTokenSource? rawTimeoutCts = null;
+			try {
+				rawTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+			} catch (ObjectDisposedException) {
+				return results;
+			}
+			using CancellationTokenSource timeoutCts = rawTimeoutCts;
 			timeoutCts.CancelAfter(DirectoryProbeTimeoutMs);
 
 			try {

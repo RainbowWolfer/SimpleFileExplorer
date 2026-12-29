@@ -1,4 +1,4 @@
-using SimpleFileExplorer.Framework.FileSystem;
+﻿using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -158,7 +158,29 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 		int matchedCount = 0;
 		int reachedCapFlag = 0;
 
-		using CancellationTokenSource internalCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		if (cancellationToken.IsCancellationRequested) {
+			return new RecursiveSearchSummary {
+				WasCancelled = true,
+				ReachedResultCap = false,
+				TotalMatchedCount = 0,
+				ScannedDirectoryCount = 0,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
+
+		CancellationTokenSource? rawInternalCts = null;
+		try {
+			rawInternalCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		} catch (ObjectDisposedException) {
+			return new RecursiveSearchSummary {
+				WasCancelled = true,
+				ReachedResultCap = false,
+				TotalMatchedCount = 0,
+				ScannedDirectoryCount = 0,
+				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+			};
+		}
+		using CancellationTokenSource internalCts = rawInternalCts;
 		CancellationToken linkedToken = internalCts.Token;
 		using ManualResetEventSlim workWakeEvent = new(initialState: true);
 

@@ -843,19 +843,12 @@ public partial class FilePreviewPane : UserControl {
 			return;
 		}
 
-		Player? player = EnsureMediaPlayer(requireVideoHost: data.IsVideo);
-		if (player is null) {
-			HideMediaSurface();
-			attachedVm.IsMediaLoading = false;
-			attachedVm.IsMediaPlaying = false;
-			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? "媒体引擎不可用，请使用外部播放器打开";
-			return;
-		}
-
-		try {
-			player.Stop();
-		} catch (Exception ex) {
-			Debug.WriteLine(ex);
+		if (mediaPlayer is not null) {
+			try {
+				mediaPlayer.Stop();
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
 		}
 		DisposeActiveMediaStream();
 
@@ -863,37 +856,78 @@ public partial class FilePreviewPane : UserControl {
 			HideMediaSurface();
 		}
 
-		FileStream stream;
-		try {
-			string openPath = data.MediaPath;
-			if (openPath.Length >= 248 && !openPath.StartsWith(@"\\?\", StringComparison.Ordinal)) {
-				openPath = openPath.StartsWith(@"\\", StringComparison.Ordinal)
-					? (@"\\?\UNC\" + openPath[2..])
-					: (@"\\?\" + openPath);
+		attachedVm.IsMediaLoading = true;
+		attachedVm.IsMediaPlaying = false;
+		attachedVm.MediaPlaybackError = null;
+		attachedVm.MediaPositionSeconds = 0.0;
+
+		_ = OpenMediaNonBlockingAsync(data, token);
+	}
+
+	private async System.Threading.Tasks.Task OpenMediaNonBlockingAsync(MediaPreviewData data, int token) {
+		string rawMediaPath = data.MediaPath;
+		(bool engineReady, FileStream? openedStream, string? streamError) = await System.Threading.Tasks.Task.Run(() => {
+			bool started = FlyleafMediaEngine.EnsureStarted();
+			if (!started) {
+				return (false, (FileStream?)null, (string?)null);
 			}
-			stream = new FileStream(
-				openPath,
-				FileMode.Open,
-				FileAccess.Read,
-				FileShare.ReadWrite | FileShare.Delete,
-				bufferSize: 65536,
-				FileOptions.RandomAccess
-			);
-		} catch (Exception ex) {
-			Debug.WriteLine(ex);
+
+			try {
+				string openPath = rawMediaPath;
+				if (openPath.Length >= 248 && !openPath.StartsWith(@"\\?\", StringComparison.Ordinal)) {
+					openPath = openPath.StartsWith(@"\\", StringComparison.Ordinal)
+						? (@"\\?\UNC\" + openPath[2..])
+						: (@"\\?\" + openPath);
+				}
+				FileStream fs = new(
+					openPath,
+					FileMode.Open,
+					FileAccess.Read,
+					FileShare.ReadWrite | FileShare.Delete,
+					bufferSize: 65536,
+					FileOptions.RandomAccess
+				);
+				return (true, (FileStream?)fs, (string?)null);
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+				return (true, (FileStream?)null, ex.Message);
+			}
+		});
+
+		if (mediaDisposed || token != mediaLoadToken || attachedVm is null || !IsVisible || !attachedVm.IsOpen) {
+			openedStream?.Dispose();
+			return;
+		}
+
+		if (!engineReady) {
+			openedStream?.Dispose();
 			HideMediaSurface();
 			attachedVm.IsMediaLoading = false;
 			attachedVm.IsMediaPlaying = false;
-			attachedVm.MediaPlaybackError = $"无法打开媒体文件：{ex.Message}";
+			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? "媒体引擎不可用，请使用外部播放器打开";
 			return;
 		}
 
-		if (token != mediaLoadToken || mediaDisposed) {
-			stream.Dispose();
+		if (openedStream is null) {
+			HideMediaSurface();
+			attachedVm.IsMediaLoading = false;
+			attachedVm.IsMediaPlaying = false;
+			attachedVm.MediaPlaybackError = $"无法打开媒体文件：{streamError}";
 			return;
 		}
 
-		activeMediaStream = stream;
+		Player? player = EnsureMediaPlayer(requireVideoHost: data.IsVideo);
+		if (player is null) {
+			openedStream.Dispose();
+			HideMediaSurface();
+			attachedVm.IsMediaLoading = false;
+			attachedVm.IsMediaPlaying = false;
+			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? "媒体引擎不可用，请使用外部播放器打开";
+			return;
+		}
+
+		DisposeActiveMediaStream();
+		activeMediaStream = openedStream;
 		player.LoopPlayback = attachedVm.IsMediaLoopEnabled;
 		player.Audio.Volume = Math.Clamp(attachedVm.MediaVolume, 0, 100);
 		player.Audio.Mute = attachedVm.IsMediaMuted;
@@ -909,7 +943,7 @@ public partial class FilePreviewPane : UserControl {
 		}
 
 		player.OpenAsync(
-			stream,
+			openedStream,
 			defaultPlaylistItem: true,
 			defaultVideo: data.IsVideo,
 			defaultAudio: true,

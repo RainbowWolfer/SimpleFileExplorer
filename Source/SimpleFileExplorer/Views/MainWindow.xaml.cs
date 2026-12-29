@@ -225,13 +225,18 @@ public partial class MainWindow : WindowBase {
 
 		FilterSearchBox.LiveFilterTextChanged += this.viewModel.ApplyLiveFilterToActiveTab;
 		FilterSearchBox.RecursiveSearchSubmitted += query => {
-			forceFocusNextWorkspaceSync = true;
+			bool keepSearchBoxFocus = FilterSearchBox.IsKeyboardFocusWithin;
+			if (!keepSearchBoxFocus) {
+				forceFocusNextWorkspaceSync = true;
+			}
 			_ = this.viewModel.StartRecursiveSearchInActiveTabAsync(query);
-			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+			if (!keepSearchBoxFocus) {
+				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+			}
 		};
 		FilterSearchBox.StopSearchRequested += this.viewModel.StopActiveSearch;
 		FilterSearchBox.ClearRequested += this.viewModel.ClearFilterOrExitSearch;
-		FilterSearchBox.FocusResultsListRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+		FilterSearchBox.FocusResultsListRequested += FocusActiveItemsViewFromInputBox;
 		RightPreviewPane.ForwardedMediaHostKeyDown += (_, args) => MainWindow_PreviewKeyDown(this, args);
 		RightPreviewPane.FocusReturnRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
 
@@ -2251,6 +2256,18 @@ public partial class MainWindow : WindowBase {
 				return;
 			}
 			ApplyFocusToActiveItemsView();
+		});
+	}
+
+	private void FocusActiveItemsViewFromInputBox() {
+		if (AddressBar.IsEditing || RenameOverlay.IsEditing) {
+			return;
+		}
+		ApplyFocusToActiveItemsView();
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+			if (!AddressBar.IsEditing && !RenameOverlay.IsEditing) {
+				ApplyFocusToActiveItemsView();
+			}
 		});
 	}
 

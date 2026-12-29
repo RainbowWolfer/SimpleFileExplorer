@@ -269,12 +269,18 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 			}
 		}
 
-		if (fileTargets.Count == 0) {
+		if (fileTargets.Count == 0 || cancellationToken.IsCancellationRequested) {
 			return 0;
 		}
 
 		using CancellationTokenSource quiesceCts = new();
-		using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		CancellationTokenSource? rawLinkedCts = null;
+		try {
+			rawLinkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		} catch (ObjectDisposedException) {
+			return 0;
+		}
+		using CancellationTokenSource linkedCts = rawLinkedCts;
 		ActiveHashRunScope runScope = new() {
 			QuiesceCts = quiesceCts,
 			FilePaths = fileTargetPaths,

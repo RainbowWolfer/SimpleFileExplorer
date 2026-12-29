@@ -64,6 +64,7 @@ public partial class SmartFilterSearchBox : UserControl {
 
 	private bool suppressTextCallback;
 	private bool suppressPopupSync;
+	private bool isImeComposing;
 	private long lastPopupClosedTick;
 	private Window? attachedHostWindow;
 
@@ -116,6 +117,9 @@ public partial class SmartFilterSearchBox : UserControl {
 		InitializeComponent();
 		Loaded += SmartFilterSearchBox_Loaded;
 		Unloaded += SmartFilterSearchBox_Unloaded;
+		TextCompositionManager.AddPreviewTextInputStartHandler(QueryTextBox, QueryTextBox_PreviewTextInputStart);
+		TextCompositionManager.AddPreviewTextInputUpdateHandler(QueryTextBox, QueryTextBox_PreviewTextInputUpdate);
+		TextCompositionManager.AddPreviewTextInputHandler(QueryTextBox, QueryTextBox_PreviewTextInput);
 		SyncPopupControlsFromProfile();
 		UpdateVisualState();
 	}
@@ -567,6 +571,11 @@ public partial class SmartFilterSearchBox : UserControl {
 			IsRecursiveSearchMode = true;
 		}
 
+		string rawText = QueryTextBox.Text ?? string.Empty;
+		if (!string.Equals(QueryText, rawText, StringComparison.Ordinal)) {
+			QueryText = rawText;
+		}
+
 		if (!EvaluateValidationState(out _, out _)) {
 			if (!SearchOptionsPopup.IsOpen) {
 				SyncPopupControlsFromProfile();
@@ -575,7 +584,7 @@ public partial class SmartFilterSearchBox : UserControl {
 			return;
 		}
 
-		string text = (QueryTextBox.Text ?? string.Empty).Trim();
+		string text = rawText.Trim();
 		if (text.Length == 0 && !FilterProfile.CanRunWithoutNameQuery) {
 			return;
 		}
@@ -607,12 +616,26 @@ public partial class SmartFilterSearchBox : UserControl {
 
 		if (!IsRecursiveSearchMode) {
 			LiveFilterTextChanged?.Invoke(latest);
-		} else if (latest.Length == 0 && HasActiveFilterOrSearch && !IsSearchRunning && !FilterProfile.CanRunWithoutNameQuery) {
-			ClearRequested?.Invoke();
 		}
 	}
 
+	private void QueryTextBox_PreviewTextInputStart(object sender, TextCompositionEventArgs e) {
+		isImeComposing = true;
+	}
+
+	private void QueryTextBox_PreviewTextInputUpdate(object sender, TextCompositionEventArgs e) {
+		isImeComposing = !string.IsNullOrEmpty(e.TextComposition?.CompositionText);
+	}
+
+	private void QueryTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e) {
+		isImeComposing = false;
+	}
+
 	private void QueryTextBox_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (e.Key == Key.ImeProcessed || isImeComposing) {
+			return;
+		}
+
 		ModifierKeys mods = Keyboard.Modifiers;
 		bool ctrl = (mods & ModifierKeys.Control) != 0;
 
@@ -661,6 +684,7 @@ public partial class SmartFilterSearchBox : UserControl {
 	}
 
 	private void QueryTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
+		isImeComposing = false;
 		UpdateVisualState();
 	}
 }

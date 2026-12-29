@@ -767,4 +767,159 @@ public sealed class FilterSearchAndSettingsTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task RecursiveSearch_MidFlightEnterSupersedesPreviousQueryWithoutClobberingAndPreservesDraftInput() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_MidFlightSearch_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+
+		for (int d = 0; d < 36; d++) {
+			string branch = Path.Combine(sandbox, $"Branch_{d:D2}", "SubA", "SubB");
+			_ = Directory.CreateDirectory(branch);
+			for (int f = 0; f < 8; f++) {
+				await File.WriteAllTextAsync(Path.Combine(branch, $"filler_{d}_{f}.txt"), "x");
+			}
+		}
+
+		string webmA = Path.Combine(sandbox, "Branch_05", "SubA", "clip_alpha.webm");
+		string webmB = Path.Combine(sandbox, "Branch_28", "SubA", "SubB", "clip_beta.webm");
+		await File.WriteAllBytesAsync(webmA, [0x1A, 0x45, 0xDF, 0xA3]);
+		await File.WriteAllBytesAsync(webmB, [0x1A, 0x45, 0xDF, 0xA3]);
+
+		bool prevMft = AppSettingsService.Instance.Model.EnableNtfsMftIndex;
+		AppSettingsService.Instance.Model.EnableNtfsMftIndex = false;
+		using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(sandbox);
+		try {
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false);
+			ExplorerTabViewModel tab1 = vm.ActiveTab!;
+			int initialTopCount = vm.CurrentEntries.Length;
+			Assert.Equal(36, initialTopCount);
+
+			// 1) 在递归搜索态输入待搜词但尚未回车：不提前过滤当前目录，且切标签往返不会丢失已输入草稿
+			vm.IsRecursiveSearchMode = true;
+			vm.ActiveQueryText = ".wbem";
+			Assert.Equal(initialTopCount, vm.CurrentEntries.Length);
+
+			ExplorerTabViewModel tab2 = vm.OpenNewTab(ExplorerLocation.FromLocalPath(Path.Combine(sandbox, "Branch_00")), activate: true);
+			for (int i = 0; i < 40 && (!tab2.HasLoadedOnce || tab2.IsLoading); i++) {
+				await Task.Delay(20);
+			}
+			vm.ActivateTab(tab1);
+			Assert.Equal(".wbem", vm.ActiveQueryText);
+
+			// 2) 核心竞态回归：首轮误输 .wbem 回车还在后台流式扫描时，用户立即改为 .webm 再按回车
+			// 旧的已取消搜索协程绝不能在 await 恢复后把状态覆盖回「搜索已停止，未找到匹配「.wbem」的项目」或关掉 IsSearchRunning
+			Task firstSearch = vm.StartRecursiveSearchInActiveTabAsync(".wbem");
+			vm.ActiveQueryText = ".webm";
+			Task secondSearch = vm.StartRecursiveSearchInActiveTabAsync(".webm");
+			await Task.WhenAll(firstSearch, secondSearch);
+
+			Assert.True(vm.IsShowingSearchResults);
+			Assert.False(vm.IsSearchRunning);
+			Assert.Equal(".webm", vm.ActiveQueryText);
+			Assert.DoesNotContain(".wbem", vm.EmptyMessage, StringComparison.OrdinalIgnoreCase);
+			Assert.DoesNotContain("搜索已停止", vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
+			Assert.Equal(2, vm.CurrentEntries.Length);
+			Assert.Contains(vm.CurrentEntries, e => string.Equals(e.FullPath, webmA, StringComparison.OrdinalIgnoreCase));
+			Assert.Contains(vm.CurrentEntries, e => string.Equals(e.FullPath, webmB, StringComparison.OrdinalIgnoreCase));
+
+			// 3) 显式手动停止（StopActiveSearch）仍保留当前版本号并正常收尾为“搜索已停止”
+			Task thirdSearch = vm.StartRecursiveSearchInActiveTabAsync(".never_exists_ext");
+			vm.StopActiveSearch();
+			await thirdSearch;
+			Assert.False(vm.IsSearchRunning);
+			Assert.Contains("搜索已停止", vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
+
+			// 4) 逆流程：退出搜索或清空输入框（Ctrl+A / Delete）绝不能把用户从递归搜索态偷偷踢回实时过滤态
+			vm.ClearFilterOrExitSearch();
+			Assert.True(vm.IsRecursiveSearchMode);
+			Assert.False(vm.IsShowingSearchResults);
+		} finally {
+			AppSettingsService.Instance.Model.EnableNtfsMftIndex = prevMft;
+			vm.Dispose();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public async Task BackgroundServices_DisposedCancellationTokenSource_NeverThrowsObjectDisposedException() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_DisposedCts_" + Guid.NewGuid().ToString("N"));
+		string subDir = Path.Combine(sandbox, "Child");
+		_ = Directory.CreateDirectory(subDir);
+		string sampleFile = Path.Combine(subDir, "item.txt");
+		await File.WriteAllTextAsync(sampleFile, "hello");
+
+		CancellationToken disposedToken;
+		using (CancellationTokenSource cts = new()) {
+			disposedToken = cts.Token;
+			cts.Cancel();
+		}
+
+		try {
+			FileEntry dirEntry = new(
+				Name: "Child",
+				FullPath: subDir,
+				Extension: string.Empty,
+				Kind: FileEntryKind.Directory,
+				Attributes: FileAttributes.Directory,
+				SizeBytes: 0,
+				ModifiedTime: DateTime.Now,
+				CreatedTime: DateTime.Now
+			);
+			FileEntry fileEntry = new(
+				Name: "item.txt",
+				FullPath: sampleFile,
+				Extension: ".txt",
+				Kind: FileEntryKind.File,
+				Attributes: FileAttributes.Normal,
+				SizeBytes: 5,
+				ModifiedTime: DateTime.Now,
+				CreatedTime: DateTime.Now
+			);
+
+			await FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync([dirEntry], disposedToken);
+			await FolderSizeService.Instance.CalculateFoldersAsync([subDir], cancellationToken: disposedToken);
+			int hashed = await FileExtendedMetadataService.Instance.CalculateHashesAsync(
+				[fileEntry],
+				FileHashAlgorithm.XxHash3,
+				progressCallback: null,
+				disposedToken
+			);
+			Assert.Equal(0, hashed);
+
+			RecursiveSearchSummary searchRes = await RecursiveFileSearchService.Instance.SearchDirectoryStreamingAsync(
+				sandbox,
+				new FileQueryMatcher("*.txt"),
+				new RecursiveSearchOptions(),
+				_ => { },
+				disposedToken
+			);
+			Assert.True(searchRes.WasCancelled);
+
+			GitRepositorySnapshot gitSnap = await GitStatusService.Instance.QueryRepositoryStatusAsync(
+				AppContext.BaseDirectory,
+				disposedToken
+			);
+			Assert.False(gitSnap.IsRepository);
+
+			IReadOnlyList<AddressSuggestionItem> suggestions = await AddressAutoCompleteService.Instance.QuerySuggestionsAsync(
+				sandbox + "\\",
+				includeHidden: false,
+				cancellationToken: disposedToken
+			);
+			Assert.NotNull(suggestions);
+		} finally {
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

@@ -178,8 +178,18 @@ public sealed class FolderSizeService : IFolderSizeService {
 			}
 		}
 
+		if (cancellationToken.IsCancellationRequested) {
+			return;
+		}
+
 		using CancellationTokenSource quiesceCts = new();
-		using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		CancellationTokenSource? linkedCts = null;
+		try {
+			linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, quiesceCts.Token);
+		} catch (ObjectDisposedException) {
+			return;
+		}
+		using CancellationTokenSource ownedLinkedCts = linkedCts;
 		ActiveCalcScope scope = new() {
 			QuiesceCts = quiesceCts,
 			Targets = normalizedTargets,
@@ -188,7 +198,7 @@ public sealed class FolderSizeService : IFolderSizeService {
 
 		ParallelOptions parallelOptions = new() {
 			MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 6),
-			CancellationToken = linkedCts.Token,
+			CancellationToken = ownedLinkedCts.Token,
 		};
 
 		bool anyCompleted = false;

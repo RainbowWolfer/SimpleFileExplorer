@@ -2073,6 +2073,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get => GetProperty(() => ActiveQueryText) ?? string.Empty;
 		set {
 			if (SetProperty(() => ActiveQueryText, value)) {
+				if (!suppressWorkspaceSync && activeTab is not null) {
+					activeTab.PendingSearchInputText = value;
+				}
 				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
 			}
@@ -2139,6 +2142,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (SetProperty(() => IsRecursiveSearchMode, value)) {
 				if (!suppressWorkspaceSync && activeTab is not null) {
 					activeTab.IsRecursiveSearchMode = value;
+					if (value && !activeTab.IsShowingSearchResults && !string.IsNullOrEmpty(activeTab.FilterOrSearchQuery)) {
+						ClearLocalFilterWhenEnteringRecursiveMode(activeTab);
+					}
 				}
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
 			}
@@ -2413,9 +2419,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		directoryWatcher.Dispose();
 		sharedTreeController.Dispose();
 		PreviewPane.Dispose();
-		gitStatusCts?.Cancel();
-		gitStatusCts?.Dispose();
-		gitStatusCts = null;
+		CancellationTokenSource? prevGit = Interlocked.Exchange(ref gitStatusCts, null);
+		if (prevGit is not null) {
+			try {
+				prevGit.Cancel();
+			} catch {
+			}
+		}
 		ColumnLayout.LayoutChanged -= OnColumnLayoutChanged;
 		DetachActiveTabSubscriptions(activeTab);
 		foreach (ExplorerTabViewModel tab in Tabs) {
@@ -3388,6 +3398,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		if (isLocationChanging) {
 			tab.FilterOrSearchQuery = string.Empty;
+			tab.PendingSearchInputText = string.Empty;
 			tab.FilterOrSearchStatusBadge = string.Empty;
 			tab.CollapsedGroupKeys.Clear();
 			ApplyResolvedFolderViewProfileToTab(tab, targetLocation, allowVisualFilter: true);
@@ -4328,7 +4339,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		suppressWorkspaceSync = true;
 		try {
-			ActiveQueryText = tab.FilterOrSearchQuery;
+			ActiveQueryText = tab.PendingSearchInputText ?? tab.FilterOrSearchQuery;
 			ActiveSearchFilterProfile = tab.SearchFilterProfile;
 			IsRecursiveSearchMode = tab.IsRecursiveSearchMode;
 		} finally {
@@ -6837,6 +6848,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string query = rawQuery ?? string.Empty;
 		tab.IsRecursiveSearchMode = false;
 		tab.FilterOrSearchQuery = query;
+		tab.PendingSearchInputText = query;
 
 		if (tab.IsBranchViewActive) {
 			_ = ScheduleBranchViewRecomputeAsync(tab, resetScroll: true, preserveSelection: true, isFinalSnapshot: !tab.IsBranchScanning);
@@ -6935,6 +6947,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.IsShowingSearchResults = true;
 		tab.IsSearchRunning = true;
 		tab.FilterOrSearchQuery = trimmed;
+		tab.PendingSearchInputText = trimmed;
 		tab.ActiveSearchMatcher = trimmed.Length > 0 ? matcher : FileQueryMatcher.Empty;
 		tab.SearchRootPath = rootDir;
 		tab.SearchBuffer.Clear();
@@ -6946,6 +6959,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.EmptyMessage = $"正在递归搜索 {subjectLabel}...";
 		tab.FilterOrSearchStatusBadge = $"正在搜索 {subjectLabel}{condSuffix}...";
 
+		AppLogger.Debug(
+			AppLogCategory.FileSystem,
+			$"启动递归搜索 (Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\", ActiveConds={activeCondCount}"
+		);
+
 		if (ReferenceEquals(tab, activeTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree: false);
 		}
@@ -6954,6 +6972,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (tab.CurrentLocation.IsArchiveLocation) {
 			Stopwatch archSw = Stopwatch.StartNew();
 			ExplorerLocation archScope = tab.CurrentLocation;
+			FileSortOptions capturedArchSort = tab.SortOptions;
 			(bool ok, FileEntry[] archHits, bool archCap) = await Task.Run(() => {
 				bool handled = ArchiveFileSystemProvider.Instance.TrySearchSubtree(
 					archScope,
@@ -6965,17 +6984,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					out _,
 					filterProfile: effectiveProfile
 				);
+				if (handled && found.Length > 1 && !searchToken.IsCancellationRequested) {
+					Array.Sort(found, CreateEntryComparer(capturedArchSort));
+				}
 				return (handled, found, cap);
-			}, searchToken);
+			});
 
 			if (isDisposed || searchVer != tab.CurrentSearchVersion || !tab.IsShowingSearchResults) {
 				return;
 			}
 
 			tab.IsSearchRunning = false;
-			if (ok && archHits.Length > 1) {
-				Array.Sort(archHits, CreateEntryComparer(tab.SortOptions));
-			}
 
 			tab.SearchBuffer.Clear();
 			tab.SearchBuffer.AddRange(archHits);
@@ -7021,37 +7040,50 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				searchToken
 			);
 
+			if (isDisposed || searchVer != tab.CurrentSearchVersion || !tab.IsShowingSearchResults) {
+				return;
+			}
+
 			if (mftSearch.Handled && (!effectiveProfile.HasActiveFilters || !mftSearch.ReachedResultCap)) {
 				FileEntry[] mftEntries = mftSearch.Matches;
 				Stopwatch postFilterSw = Stopwatch.StartNew();
-				if (effectiveProfile.HasActiveFilters && mftEntries.Length > 0) {
-					string normalizedRoot = ExplorerLocation.NormalizeLocalPath(rootDir);
-					DateTime? minMod = effectiveProfile.ResolveMinModifiedLocalTime(DateTime.Now);
-					FileContentSearchMatcher? contentMatcher = effectiveProfile.HasContentConstraint
-						? new FileContentSearchMatcher(effectiveProfile.ContentQuery, effectiveProfile.CaseSensitive)
-						: null;
+				FileSortOptions capturedMftSort = tab.SortOptions;
+				bool needRefine = effectiveProfile.HasActiveFilters && mftEntries.Length > 0;
+				string normalizedRoot = needRefine ? ExplorerLocation.NormalizeLocalPath(rootDir) : string.Empty;
+				DateTime? minMod = needRefine ? effectiveProfile.ResolveMinModifiedLocalTime(DateTime.Now) : null;
+				FileContentSearchMatcher? contentMatcher = (needRefine && effectiveProfile.HasContentConstraint)
+					? new FileContentSearchMatcher(effectiveProfile.ContentQuery, effectiveProfile.CaseSensitive)
+					: null;
 
+				if (needRefine || mftEntries.Length > 1) {
 					mftEntries = await Task.Run(() => {
-						List<FileEntry> refined = new(mftEntries.Length);
-						for (int i = 0; i < mftEntries.Length; i++) {
-							if (searchToken.IsCancellationRequested) {
-								break;
+						FileEntry[] working = mftEntries;
+						if (needRefine) {
+							List<FileEntry> refined = new(working.Length);
+							for (int i = 0; i < working.Length; i++) {
+								if (searchToken.IsCancellationRequested) {
+									break;
+								}
+								if (effectiveProfile.MatchesFetchedLocalEntry(
+									in working[i],
+									normalizedRoot,
+									matcher,
+									minSizeBytes,
+									maxSizeBytes,
+									minMod,
+									contentMatcher,
+									searchToken
+								)) {
+									refined.Add(working[i]);
+								}
 							}
-							if (effectiveProfile.MatchesFetchedLocalEntry(
-								in mftEntries[i],
-								normalizedRoot,
-								matcher,
-								minSizeBytes,
-								maxSizeBytes,
-								minMod,
-								contentMatcher,
-								searchToken
-							)) {
-								refined.Add(mftEntries[i]);
-							}
+							working = refined.ToArray();
 						}
-						return refined.ToArray();
-					}, searchToken);
+						if (working.Length > 1 && !searchToken.IsCancellationRequested) {
+							Array.Sort(working, CreateEntryComparer(capturedMftSort));
+						}
+						return working;
+					});
 				}
 
 				if (isDisposed || searchVer != tab.CurrentSearchVersion || !tab.IsShowingSearchResults) {
@@ -7059,9 +7091,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				}
 
 				tab.IsSearchRunning = false;
-				if (mftEntries.Length > 1) {
-					Array.Sort(mftEntries, CreateEntryComparer(tab.SortOptions));
-				}
 
 				tab.SearchBuffer.Clear();
 				tab.SearchBuffer.AddRange(mftEntries);
@@ -7069,13 +7098,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 				string rootLabel = Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir };
 				tab.EmptyMessage = $"在「{rootLabel}」及其子目录中未找到匹配 {subjectLabel} 的项目";
+				double elapsedMftMs = mftSearch.ElapsedMilliseconds + (needRefine ? postFilterSw.Elapsed.TotalMilliseconds : 0.0);
 				string totalDur = FileFormatHelper.FormatDurationMs(
-					mftSearch.ElapsedMilliseconds + (effectiveProfile.HasActiveFilters ? postFilterSw.Elapsed.TotalMilliseconds : 0.0),
+					elapsedMftMs,
 					preserveSmallDecimals: true
 				);
 				tab.FilterOrSearchStatusBadge = mftSearch.ReachedResultCap
 					? $"MFT 秒搜: 前 {mftEntries.Length:N0} 项 · 已达上限{condSuffix} · {totalDur}"
 					: $"MFT 秒搜: {mftEntries.Length:N0} 项{condSuffix} · {totalDur}";
+
+				AppLogger.Info(
+					AppLogCategory.FileSystem,
+					$"递归搜索完成 (MFT 通道, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {mftEntries.Length:N0} 项, 耗时 {elapsedMftMs:F1} ms"
+				);
 
 				if (ReferenceEquals(tab, activeTab)) {
 					IsSearchRunning = false;
@@ -7091,37 +7126,52 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		List<FileEntry> collectedMatches = [];
 		object collectGate = new();
+		int progressUiPending = 0;
+		long lastSnapshotUiTick = 0;
+		RecursiveSearchProgressBatch? latestProgressBatch = null;
 
-		void HandleProgressOnUi(RecursiveSearchProgressBatch progress) {
-			if (isDisposed || !tab.IsSearchRunning || searchVer != tab.CurrentSearchVersion) {
+		void FlushProgressOnUi() {
+			_ = Interlocked.Exchange(ref progressUiPending, 0);
+			RecursiveSearchProgressBatch? progress = Interlocked.Exchange(ref latestProgressBatch, null);
+			if (progress is null || isDisposed || !tab.IsSearchRunning || searchVer != tab.CurrentSearchVersion) {
 				return;
 			}
 
-			FileEntry[] snapshot;
-			lock (collectGate) {
-				snapshot = collectedMatches.ToArray();
-			}
+			long nowTick = Environment.TickCount64;
 			bool wasEmptyBefore = tab.Entries.Length == 0;
+			bool shouldRebuildListSnapshot = wasEmptyBefore || (nowTick - lastSnapshotUiTick) >= 120;
 
-			if (ReferenceEquals(tab, activeTab)) {
-				CaptureOutgoingScrollOffsets();
-			}
-			HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
+			if (shouldRebuildListSnapshot) {
+				lastSnapshotUiTick = nowTick;
+				FileEntry[] snapshot;
+				lock (collectGate) {
+					snapshot = collectedMatches.ToArray();
+				}
 
-			ApplyGroupingToTabEntries(tab, snapshot);
-			if (wasEmptyBefore && tab.Entries.Length > 0) {
-				tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: 0);
-			} else {
-				tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
+				if (ReferenceEquals(tab, activeTab)) {
+					CaptureOutgoingScrollOffsets();
+				}
+				HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
+
+				ApplyGroupingToTabEntries(tab, snapshot);
+				if (wasEmptyBefore && tab.Entries.Length > 0) {
+					tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: 0);
+				} else {
+					tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
+				}
+
+				if (ReferenceEquals(tab, activeTab)) {
+					CurrentEntries = tab.Entries;
+					CurrentGroupSections = tab.GroupSections;
+					if (wasEmptyBefore && tab.Entries.Length > 0) {
+						UpdateSelectionSummary();
+					}
+				}
 			}
 
 			tab.FilterOrSearchStatusBadge = $"正在搜索: {progress.TotalMatchedSoFar:N0} 项 · {progress.ScannedDirectoryCount:N0} 目录{condSuffix}";
-
 			if (ReferenceEquals(tab, activeTab)) {
-				CurrentEntries = tab.Entries;
-				CurrentGroupSections = tab.GroupSections;
 				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
-				UpdateSelectionSummary();
 			}
 		}
 
@@ -7133,34 +7183,42 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				lock (collectGate) {
 					collectedMatches.AddRange(batch.NewMatches);
 				}
+				_ = Interlocked.Exchange(ref latestProgressBatch, batch);
 				System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
 				if (uiDisp is not null && !uiDisp.CheckAccess()) {
-					_ = uiDisp.BeginInvoke(() => HandleProgressOnUi(batch));
+					if (Interlocked.CompareExchange(ref progressUiPending, 1, 0) == 0) {
+						_ = uiDisp.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, FlushProgressOnUi);
+					}
 				} else {
-					HandleProgressOnUi(batch);
+					FlushProgressOnUi();
 				}
 			},
 			searchToken
 		);
 
-		if (isDisposed || (searchVer != tab.CurrentSearchVersion && !summary.WasCancelled)) {
+		if (isDisposed || searchVer != tab.CurrentSearchVersion || !tab.IsShowingSearchResults) {
 			return;
 		}
-		if (!tab.IsShowingSearchResults) {
+
+		FileEntry[] finalEntries;
+		lock (collectGate) {
+			finalEntries = collectedMatches.ToArray();
+		}
+		if (finalEntries.Length > 1) {
+			FileSortOptions capturedFinalSort = tab.SortOptions;
+			finalEntries = await Task.Run(() => {
+				Array.Sort(finalEntries, CreateEntryComparer(capturedFinalSort));
+				return finalEntries;
+			});
+		}
+
+		if (isDisposed || searchVer != tab.CurrentSearchVersion || !tab.IsShowingSearchResults) {
 			return;
 		}
 
 		tab.IsSearchRunning = false;
-
-		FileEntry[] finalEntries;
-		lock (collectGate) {
-			tab.SearchBuffer.Clear();
-			tab.SearchBuffer.AddRange(collectedMatches);
-			finalEntries = collectedMatches.ToArray();
-		}
-		if (finalEntries.Length > 1) {
-			Array.Sort(finalEntries, CreateEntryComparer(tab.SortOptions));
-		}
+		tab.SearchBuffer.Clear();
+		tab.SearchBuffer.AddRange(finalEntries);
 
 		HashSet<string> finalKeepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? finalKeepFocus);
 		ApplyGroupingToTabEntries(tab, finalEntries);
@@ -7182,6 +7240,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				? $"搜索结果: 前 {finalEntries.Length:N0} 项 · 已达上限{condSuffix} · {durText}"
 				: $"搜索结果: {finalEntries.Length:N0} 项 · {summary.ScannedDirectoryCount:N0} 目录{condSuffix} · {durText}";
 
+		AppLogger.Info(
+			AppLogCategory.FileSystem,
+			$"递归搜索结束 (Win32 流式, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {finalEntries.Length:N0} 项, 目录={summary.ScannedDirectoryCount:N0}, 已取消={summary.WasCancelled}, 耗时 {summary.ElapsedMilliseconds:F1} ms"
+		);
+
 		if (ReferenceEquals(tab, activeTab)) {
 			IsSearchRunning = false;
 			EmptyMessage = tab.EmptyMessage;
@@ -7196,9 +7259,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (activeTab is null || !activeTab.IsSearchRunning) {
 			return;
 		}
-		activeTab.CancelActiveSearch();
+		activeTab.StopActiveSearchOnly();
 		IsSearchRunning = false;
-		activeTab.FilterOrSearchStatusBadge = $"搜索已停止: {activeTab.Entries.Length} 项";
+		activeTab.FilterOrSearchStatusBadge = $"搜索已停止: {activeTab.Entries.Length:N0} 项";
 		FilterOrSearchBadgeText = activeTab.FilterOrSearchStatusBadge;
 	}
 
@@ -7213,8 +7276,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		bool wasInSearch = tab.IsShowingSearchResults;
 		tab.FilterOrSearchQuery = string.Empty;
+		tab.PendingSearchInputText = string.Empty;
 		tab.ActiveSearchMatcher = null;
-		tab.IsRecursiveSearchMode = false;
 		tab.IsShowingSearchResults = false;
 		if (!tab.IsBranchViewActive) {
 			tab.SearchRootPath = null;
@@ -7243,6 +7306,31 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
 		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
 			tab.SelectionModel.SelectSingle(Math.Clamp(tab.SelectionModel.FocusedIndex, 0, tab.Entries.Length - 1));
+		}
+
+		SyncActiveTabStateToWorkspace(tab, syncTree: false);
+	}
+
+	private void ClearLocalFilterWhenEnteringRecursiveMode(ExplorerTabViewModel tab) {
+		string draft = ActiveQueryText;
+		tab.FilterOrSearchQuery = string.Empty;
+		tab.PendingSearchInputText = draft;
+		tab.FilterOrSearchStatusBadge = string.Empty;
+
+		if (tab.IsBranchViewActive) {
+			_ = ScheduleBranchViewRecomputeAsync(tab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !tab.IsBranchScanning);
+			return;
+		}
+
+		HashSet<string> prevSelected = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? prevFocus);
+		FileEntry[] restored = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
+		ApplyGroupingToTabEntries(tab, restored);
+		tab.EmptyMessage = (restored.Length == 0 && hiddenNoiseCount > 0)
+			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
+			: tab.UnfilteredEmptyMessage;
+		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
+		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
+			tab.SelectionModel.SelectSingle(0);
 		}
 
 		SyncActiveTabStateToWorkspace(tab, syncTree: false);
@@ -7341,8 +7429,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		CancellationTokenSource nextCts = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref gitStatusCts, nextCts);
 		if (prev is not null) {
-			prev.Cancel();
-			prev.Dispose();
+			try {
+				prev.Cancel();
+			} catch {
+			}
 		}
 
 		if (!GitStatusService.Instance.TryDiscoverRepositoryFast(localDir, out string repoRoot, out string branchName, out bool isDetached)) {
@@ -8660,6 +8750,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (allowVisualFilter && !string.IsNullOrWhiteSpace(resolved.VisualFilter)) {
 			tab.FilterOrSearchQuery = resolved.VisualFilter;
+			tab.PendingSearchInputText = resolved.VisualFilter;
 		}
 	}
 

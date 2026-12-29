@@ -265,9 +265,13 @@ public sealed class FolderTreeController : IDisposable {
 		QuickAccessService.Instance.Changed -= OnQuickAccessChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnAppSettingsChanged;
 		RecycleBinService.Instance.Changed -= OnRecycleBinChanged;
-		syncCts?.Cancel();
-		syncCts?.Dispose();
-		syncCts = null;
+		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, null);
+		if (prev is not null) {
+			try {
+				prev.Cancel();
+			} catch {
+			}
+		}
 	}
 
 	public static bool IsInQuickAccessSubtree(FolderTreeNode? node) {
@@ -615,12 +619,15 @@ public sealed class FolderTreeController : IDisposable {
 			return;
 		}
 
-		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, new CancellationTokenSource());
+		CancellationTokenSource nextCts = new();
+		CancellationToken token = nextCts.Token;
+		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, nextCts);
 		if (prev is not null) {
-			await prev.CancelAsync();
-			prev.Dispose();
+			try {
+				await prev.CancelAsync();
+			} catch {
+			}
 		}
-		CancellationToken token = syncCts!.Token;
 
 		try {
 			QuickAccessRoot.IsExpanded = snapshot.IsQuickAccessExpanded;
@@ -981,13 +988,15 @@ public sealed class FolderTreeController : IDisposable {
 	/// 将目录树选中状态与指定路径同步，自动在“此电脑”下按层级懒加载并展开祖先节点。
 	/// </summary>
 	public async Task SyncToLocationAsync(ExplorerLocation targetLocation, bool scrollIntoView = true) {
-		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, new CancellationTokenSource());
+		CancellationTokenSource nextCts = new();
+		CancellationToken token = nextCts.Token;
+		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, nextCts);
 		if (prev is not null) {
-			await prev.CancelAsync();
-			prev.Dispose();
+			try {
+				await prev.CancelAsync();
+			} catch {
+			}
 		}
-
-		CancellationToken token = syncCts!.Token;
 
 		try {
 			if (targetLocation.Kind == LocationKind.ThisPc) {
@@ -1075,13 +1084,15 @@ public sealed class FolderTreeController : IDisposable {
 	/// 显式“在目录树中定位”：脱离快速访问驻留状态，直接在“此电脑”真实物理磁盘目录层级下逐级展开、选中并滚动居中目标节点。
 	/// </summary>
 	public async Task<FolderTreeNode?> LocateInRealTreeAsync(ExplorerLocation targetLocation) {
-		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, new CancellationTokenSource());
+		CancellationTokenSource nextCts = new();
+		CancellationToken token = nextCts.Token;
+		CancellationTokenSource? prev = Interlocked.Exchange(ref syncCts, nextCts);
 		if (prev is not null) {
-			await prev.CancelAsync();
-			prev.Dispose();
+			try {
+				await prev.CancelAsync();
+			} catch {
+			}
 		}
-
-		CancellationToken token = syncCts!.Token;
 
 		try {
 			if (targetLocation.Kind == LocationKind.ThisPc) {
