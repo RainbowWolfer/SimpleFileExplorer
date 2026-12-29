@@ -170,24 +170,24 @@ internal sealed class BatchRenameRowItemViewModel : BindableBase {
 
 internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<BatchRenameDialogParameter> {
 	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameScope>> BuiltInScopes = [
-		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.StemOnly, "仅主文件名（保留扩展名）"),
-		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.FullName, "完整名称（含扩展名）"),
+		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.StemOnly, "仅主文件名"),
+		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.FullName, "完整名称"),
 		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.ExtensionOnly, "仅扩展名"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameNumberingMode>> BuiltInNumberingModes = [
 		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.None, "不添加序号"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.SuffixIndex, "末尾追加序号 (名称_001)"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.PrefixIndex, "开头添加序号 (001_名称)"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.ReplaceWithBaseAndIndex, "全新基名 + 序号 (基名_001)"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.CustomTemplate, "自定义模板 ({name}_{n})"),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.SuffixIndex, "末尾追加序号"),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.PrefixIndex, "开头添加序号"),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.ReplaceWithBaseAndIndex, "全新基名 + 序号"),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.CustomTemplate, "自定义模板"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInPaddingDigits = [
-		new SettingChoiceItem<int>(1, "1 位 (1)"),
-		new SettingChoiceItem<int>(2, "2 位 (01)"),
-		new SettingChoiceItem<int>(3, "3 位 (001)"),
-		new SettingChoiceItem<int>(4, "4 位 (0001)"),
+		new SettingChoiceItem<int>(1, "1 位"),
+		new SettingChoiceItem<int>(2, "2 位"),
+		new SettingChoiceItem<int>(3, "3 位"),
+		new SettingChoiceItem<int>(4, "4 位"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameDateMode>> BuiltInDateModes = [
@@ -199,10 +199,10 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 
 	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameCaseMode>> BuiltInCaseModes = [
 		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.None, "保持大小写不变"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Lowercase, "全部小写 (lowercase)"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Uppercase, "全部大写 (UPPERCASE)"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.LowercaseExtensionOnly, "仅扩展名小写 (.jpg)"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.TitleCase, "单词首字母大写 (Title)"),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Lowercase, "全部小写"),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Uppercase, "全部大写"),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.LowercaseExtensionOnly, "仅扩展名小写"),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.TitleCase, "单词首字母大写"),
 	];
 
 	private bool suppressRecompute;
@@ -516,7 +516,7 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 				isDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(102, 112, 133)
 			);
 		} else {
-			PlanSummaryText = $"准备就绪：将重命名 {plan.ChangedReadyCount} / {PreviewRows.Count} 个项目（支持 Ctrl+Z 整批撤销）";
+			PlanSummaryText = $"准备就绪：将重命名 {plan.ChangedReadyCount} / {PreviewRows.Count} 个项目";
 			SummaryBadgeBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 				isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61)
 			);

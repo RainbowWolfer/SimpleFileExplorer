@@ -254,10 +254,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ThumbnailStretchMode = nextMode;
 		AppSettingsService.Instance.SaveAndNotify();
 		string label = nextMode switch {
-			ThumbnailStretchMode.UniformToFill => "等比裁剪铺满 (StretchToFill)",
-			ThumbnailStretchMode.Uniform => "等比完整适应 (Uniform)",
-			ThumbnailStretchMode.Fill => "非等比拉伸铺满 (Fill)",
-			ThumbnailStretchMode.ScaleDown => "仅缩小不放大 (ScaleDown)",
+			ThumbnailStretchMode.UniformToFill => "等比裁剪铺满",
+			ThumbnailStretchMode.Uniform => "等比完整适应",
+			ThumbnailStretchMode.Fill => "非等比拉伸铺满",
+			ThumbnailStretchMode.ScaleDown => "仅缩小不放大",
 			_ => nextMode.ToString(),
 		};
 		StatusMetricsText = $"已切换缩略图填充模式：{label}";
@@ -1190,7 +1190,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			} else if (!string.IsNullOrWhiteSpace(filterQuery)) {
 				tab.EmptyMessage = $"展开视图中没有匹配“{filterQuery}”的项目";
 			} else if (result.HiddenNoiseCount > 0) {
-				tab.EmptyMessage = $"已隐藏 {result.HiddenNoiseCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）";
+				tab.EmptyMessage = $"已隐藏 {result.HiddenNoiseCount} 项构建目录";
 			} else {
 				tab.EmptyMessage = "当前范围内没有可显示的项目";
 			}
@@ -1432,7 +1432,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				string mftTag = tab.BranchUsedMftFastPath ? " (MFT)" : string.Empty;
 				ContextBannerMetaText = $"共 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录 · {FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds)}{mftTag}";
 			}
-			ContextBannerTooltip = $"当前处于展开视图（Branch View）：{tab.CurrentLocation.AddressText}";
+			ContextBannerTooltip = $"展开视图：{tab.CurrentLocation.AddressText}";
 			return;
 		}
 
@@ -1906,18 +1906,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public string EmptyPrimaryActionLabel {
 		get {
 			if (IsEmptyOverlayLoading) {
-				return IsBranchScanning ? "停止扫描 (Esc)" : string.Empty;
+				return IsBranchScanning ? "停止扫描" : string.Empty;
 			}
 			if (IsErrorState) {
-				return CanGoUp ? "返回上级 (Alt+Up)" : "转到此电脑";
+				return CanGoUp ? "返回上级" : "转到此电脑";
 			}
 			if (HasActiveFilterOrSearch) {
-				return IsSearchRunning ? "停止搜索 (Esc)" : "清除过滤条件 (Esc)";
+				return IsSearchRunning ? "停止搜索" : "清除过滤条件";
 			}
 			if (IsEmptyBecauseDevCleanHidden) {
-				return "显示构建目录 (Ctrl+Shift+B)";
+				return "显示构建目录";
 			}
-			return CanModifyCurrentDirectory ? "新建文件夹 (Ctrl+Shift+N)" : string.Empty;
+			return CanModifyCurrentDirectory ? "新建文件夹" : string.Empty;
 		}
 	}
 
@@ -1990,8 +1990,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public IconNameEnum HiddenToggleIcon => ShowHiddenItems ? IconNameEnum.Eye_Regular : IconNameEnum.EyeOff_Regular;
 
 	public string HiddenToggleTooltip => ShowHiddenItems
-		? "当前已显示隐藏项目（点击隐藏）"
-		: "当前已隐藏隐藏项目（点击显示 .git 等隐藏项）";
+		? "已显示隐藏项目"
+		: "已隐藏隐藏项目";
 
 	public string StatusSummaryText {
 		get => GetProperty(() => StatusSummaryText);
@@ -2462,7 +2462,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (tab.IsLocked) {
-			StatusMetricsText = "标签页已锁定（右键可解锁）";
+			StatusMetricsText = "标签页已锁定";
 			return;
 		}
 
@@ -2777,7 +2777,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		TextPromptDialogParameter param = new(
 			DialogTitle: "重命名标签页别名",
-			PromptLabel: $"为“{target.CurrentLocation.GetSmartTabTitle()}”设置自定义标签显示名称（留空则恢复默认名称）：",
+			PromptLabel: $"为“{target.CurrentLocation.GetSmartTabTitle()}”设置自定义标签名称：",
 			InitialText: target.HasCustomTitle ? target.CustomTitle! : target.CurrentLocation.GetSmartTabTitle(),
 			ConfirmButtonText: "确定"
 		);
@@ -3213,7 +3213,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 		tab.EmptyMessage = (visibleEntries.Length == 0 && hiddenNoiseCount > 0)
-			? $"已隐藏 {hiddenNoiseCount} 项构建噪音（点击顶栏扫帚按钮或按 Ctrl+Shift+B 可恢复显示）"
+			? $"已隐藏 {hiddenNoiseCount} 项构建目录"
 			: (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery) && visibleEntries.Length == 0
 				? $"当前目录下没有匹配“{tab.FilterOrSearchQuery}”的项目"
 				: tab.UnfilteredEmptyMessage);
@@ -4431,7 +4431,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (pairs.Count == 0) {
-			StatusMetricsText = "所选文件尚未计算哈希值（可按 Ctrl+Shift+H 计算）";
+			StatusMetricsText = "所选文件尚未计算哈希值";
 			return;
 		}
 
@@ -5139,7 +5139,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				activeTab.CurrentLocation.Query,
 				inners
 			)) {
-				StatusMetricsText = $"已复制压缩包内 {inners.Count} 个项目（切至任意本地目录按 Ctrl+V 即可解压）";
+				StatusMetricsText = $"已复制压缩包内 {inners.Count} 个项目";
 			}
 			return;
 		}
@@ -5171,7 +5171,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (ExplorerClipboardService.Instance.SetFileClipboard(paths, isCut: true)) {
-			StatusMetricsText = $"已剪切 {paths.Count} 个项目（按 Ctrl+V 移动）";
+			StatusMetricsText = $"已剪切 {paths.Count} 个项目";
 		}
 	}
 
@@ -6319,11 +6319,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ApplyGroupingToTabEntries(tab, filtered);
 		if (matcher.IsEmpty) {
 			tab.EmptyMessage = (filtered.Length == 0 && hiddenNoiseCount > 0)
-				? $"已隐藏 {hiddenNoiseCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
+				? $"已隐藏 {hiddenNoiseCount} 项构建目录"
 				: tab.UnfilteredEmptyMessage;
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		} else {
-			tab.EmptyMessage = $"当前目录下没有匹配“{matcher.RawQuery}”的项目（按 Ctrl+Enter 可递归搜索子目录）";
+			tab.EmptyMessage = $"当前目录下没有匹配“{matcher.RawQuery}”的项目";
 			tab.FilterOrSearchStatusBadge = $"过滤: {filtered.Length} / {Math.Max(0, tab.UnfilteredEntries.Length - hiddenNoiseCount)} 项";
 		}
 
@@ -6687,7 +6687,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			FileEntry[] visible = ComputeLocalVisibleEntries(tab, out int hiddenCount);
 			ApplyGroupingToTabEntries(tab, visible);
 			tab.EmptyMessage = (visible.Length == 0 && hiddenCount > 0)
-				? $"已隐藏 {hiddenCount} 项构建噪音（按 Ctrl+Shift+B 可恢复显示）"
+				? $"已隐藏 {hiddenCount} 项构建目录"
 				: tab.UnfilteredEmptyMessage;
 
 			string cleanPart = hiddenCount > 0 ? $" · 已隐 {hiddenCount} 项构建噪音" : string.Empty;
@@ -6797,7 +6797,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		TextPromptDialogParameter param = new(
 			DialogTitle: "保存标签组工作区快照",
-			PromptLabel: $"将当前打开的 {Tabs.Count} 个标签页保存为命名工作区快照（若同名已存在则自动更新）：",
+			PromptLabel: $"将当前打开的 {Tabs.Count} 个标签页保存为工作区：",
 			InitialText: suggestedName,
 			ConfirmButtonText: "保存快照"
 		);
@@ -7762,7 +7762,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		TextPromptDialogParameter param = new(
 			DialogTitle: "按通配符选中",
-			PromptLabel: "名称模式（支持 * ? 与分号 ; 分隔多组）：",
+			PromptLabel: "名称模式：",
 			InitialText: initialPattern,
 			ConfirmButtonText: "选中"
 		);
@@ -8227,7 +8227,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 		StatusMetricsText = settings.EnableFolderViewRules
 			? "已启用文件夹视图规则自动匹配"
-			: "已暂停特定文件夹视图规则（统一使用默认视图）";
+			: "已暂停文件夹专属视图规则";
 	}
 
 	private void ReapplyFolderViewProfilesAcrossOpenTabs(bool preserveActiveIfMatchedRule = false) {

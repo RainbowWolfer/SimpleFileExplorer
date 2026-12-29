@@ -120,12 +120,12 @@ public partial class SmartFilterSearchBox : UserControl {
 		);
 
 		ModeToggleButton.ToolTip = isRecursive
-			? "当前：递归搜索子目录 (Ctrl+F，按回车开始) · 点击切换为当前目录实时过滤"
-			: "当前：实时过滤本目录 (Ctrl+Shift+F，输入即筛) · 点击切换为递归搜索子目录";
+			? "递归搜索子目录 · Ctrl+F"
+			: "实时过滤本目录 · Ctrl+Shift+F";
 
 		WatermarkText.Text = isRecursive
-			? "递归搜索子目录 (回车开始)..."
-			: "实时过滤本目录 (* ? ;) ...";
+			? "递归搜索子目录..."
+			: "实时过滤本目录...";
 		WatermarkText.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
 
 		StopSearchButton.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;

@@ -88,7 +88,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public Visibility LineNumbersGutterVisibility => IsTextWordWrapEnabled ? Visibility.Collapsed : Visibility.Visible;
 
-	public string TextWordWrapTooltip => IsTextWordWrapEnabled ? "关闭自动换行（显示行号）" : "开启自动换行";
+	public string TextWordWrapTooltip => IsTextWordWrapEnabled ? "关闭自动换行" : "开启自动换行";
 
 	public void AttachStatusNotificationHandler(Action<string> callback) {
 		statusNotificationCallback = callback;

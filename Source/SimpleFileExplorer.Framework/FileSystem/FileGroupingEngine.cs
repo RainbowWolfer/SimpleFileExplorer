@@ -35,7 +35,7 @@ public readonly record struct FileGroupOptions(
 
 	public static string GetDisplayLabel(FileGroupBy groupBy, bool isThisPc = false) {
 		return groupBy switch {
-			FileGroupBy.None => "无（不分组）",
+			FileGroupBy.None => "不分组",
 			FileGroupBy.ModifiedTime => "修改日期",
 			FileGroupBy.CreatedTime => "创建日期",
 			FileGroupBy.Type => isThisPc ? "文件系统" : "类型",

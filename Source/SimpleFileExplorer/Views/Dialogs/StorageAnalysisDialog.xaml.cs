@@ -140,7 +140,7 @@ internal sealed class DuplicateFlatRowViewModel : BindableBase {
 
 internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAnalysisDialogParameter> {
 	private static readonly IReadOnlyList<MinSizeChoiceOption> BuiltInMinSizeOptions = [
-		new MinSizeChoiceOption(1L, ">= 1 B (全部)"),
+		new MinSizeChoiceOption(1L, "全部"),
 		new MinSizeChoiceOption(10L * 1024L, ">= 10 KB"),
 		new MinSizeChoiceOption(100L * 1024L, ">= 100 KB"),
 		new MinSizeChoiceOption(1024L * 1024L, ">= 1 MB"),
@@ -696,7 +696,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		if (allCopiesCheckedGroups > 0 && hostWindow is not null) {
 			MessageBoxResult confirmAll = MessageBox.Show(
 				hostWindow,
-				$"注意：有 {allCopiesCheckedGroups} 个重复文件组的“全部副本”都被勾选了（没有任何一份保留）！\n\n仍要将所选 {toRecycle.Count:N0} 个文件移入系统回收站吗？",
+				$"注意：有 {allCopiesCheckedGroups} 个重复文件组的“全部副本”均已勾选，删除后将不再保留任何副本。\n\n仍要将所选 {toRecycle.Count:N0} 个文件移入系统回收站吗？",
 				"防全删安全确认",
 				MessageBoxButton.OKCancel,
 				MessageBoxImage.Warning

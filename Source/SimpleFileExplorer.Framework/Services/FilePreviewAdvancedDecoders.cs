@@ -506,10 +506,10 @@ internal static class FilePreviewAdvancedDecoders {
 	private static ParsedSfntMetadata ParseOpenTypeSfntMetadata(ReadOnlySpan<byte> data, string fallbackName) {
 		int sfntOffset = 0;
 		uint tag = BinaryPrimitives.ReadUInt32BigEndian(data[..4]);
-		string outlineFmt = "TrueType 轮廓 (.ttf)";
+		string outlineFmt = "TrueType";
 
 		if (tag == 0x74746366u) { // 'ttcf' TrueType Collection
-			outlineFmt = "TrueType 字体合集 (.ttc)";
+			outlineFmt = "TrueType 合集";
 			if (data.Length >= 16) {
 				uint firstOffset = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(12, 4));
 				if (firstOffset < (uint)(data.Length - 12)) {
@@ -517,7 +517,7 @@ internal static class FilePreviewAdvancedDecoders {
 				}
 			}
 		} else if (tag == 0x4F54544Fu) { // 'OTTO' CFF
-			outlineFmt = "OpenType CFF 轮廓 (.otf)";
+			outlineFmt = "OpenType CFF";
 		}
 
 		if (sfntOffset + 12 > data.Length) {

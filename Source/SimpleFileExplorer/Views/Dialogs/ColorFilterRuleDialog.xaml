@@ -130,7 +130,7 @@
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Muted}"
 					IsHitTestVisible="False"
-					Text="可选，如“超长路径”或“可执行脚本”（留空自动生成）"
+					Text="留空自动生成"
 					Visibility="{Binding RuleNamePlaceholderVisibility}"/>
 			</Grid>
 
@@ -258,7 +258,7 @@
 							DockPanel.Dock="Right"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="(m 分 / h 时 / d 天)"/>
+							Text="m 分 / h 时 / d 天"/>
 						<TextBox
 							Height="28"
 							FontFamily="Consolas, Microsoft YaHei UI"
@@ -288,7 +288,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="个字符（Windows 传统上限为 260）"/>
+						Text="个字符"/>
 				</StackPanel>
 
 				<!-- 模式 G：文件名通配或正则 -->
@@ -383,7 +383,7 @@
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Primary}"
-										Text="组合表达式语法速查（空格 = 且，| = 或，! = 取反）"/>
+										Text="组合表达式语法速查 · 空格=且  |=或  !=取反"/>
 									<Grid>
 										<Grid.ColumnDefinitions>
 											<ColumnDefinition Width="156"/>
@@ -411,7 +411,7 @@
 										<TextBlock Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="容量区间或 size:0 / size:&gt;=100MB"/>
 
 										<TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Text="modified:&lt;=30m"/>
-										<TextBlock Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="修改时间距今 (s/m/h/d) 或 today"/>
+										<TextBlock Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="修改时间距今，支持 s/m/h/d 或 today"/>
 
 										<TextBlock Grid.Row="5" Grid.Column="0" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Text="pathlen:&gt;=260"/>
 										<TextBlock Grid.Row="5" Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="完整路径长度或 regex:^v\d+"/>

@@ -131,7 +131,7 @@
 							Focusable="False"
 							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="点击复制选中统计（选中含未计算文件夹时直接计算体积）">
+							ToolTip="点击复制选中统计">
 							<TextBlock
 								VerticalAlignment="Center"
 								FontSize="12"
@@ -380,7 +380,7 @@
 					<StackPanel
 						VerticalAlignment="Center"
 						Orientation="Horizontal"
-						ToolTip="当前以管理员 (Administrator) 提权身份运行"
+						ToolTip="当前以管理员权限运行"
 						Visibility="{Binding IsRunningAsAdministrator, Converter={StaticResource BooleanToVisibilityConverter}}">
 						<Border Style="{StaticResource Separator.Horizontal}"/>
 						<icons:IconView
@@ -1006,7 +1006,7 @@
 														FontSize="12"
 														Foreground="{DynamicResource Brush.Accent.Text}"
 														Icon="LockClosed_Regular"
-														ToolTip="标签页已锁定（右键可解锁）"
+														ToolTip="标签页已锁定"
 														Visibility="Collapsed"/>
 													<Button
 														x:Name="CloseTabBtn"
@@ -1081,14 +1081,14 @@
 								x:Name="BackButton"
 								Command="{Binding GoBackCommand}"
 								MouseRightButtonUp="BackButton_MouseRightButtonUp"
-								ToolTip="后退 (Alt+Left / 鼠标后退键，右键查看后退历史)">
+								ToolTip="后退 (Alt+Left)">
 								<icons:IconView FontSize="16" Icon="ArrowLeft_Regular"/>
 							</Button>
 							<Button
 								x:Name="ForwardButton"
 								Command="{Binding GoForwardCommand}"
 								MouseRightButtonUp="ForwardButton_MouseRightButtonUp"
-								ToolTip="前进 (Alt+Right / 鼠标前进键，右键查看前进历史)">
+								ToolTip="前进 (Alt+Right)">
 								<icons:IconView FontSize="16" Icon="ArrowRight_Regular"/>
 							</Button>
 							<Button
@@ -1367,7 +1367,7 @@
 											Focusable="False"
 											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
 											IsEnabled="{Binding CanExtractCurrentArchive}"
-											ToolTip="更多解压选项（解压到指定目录 / 解压所选项目）">
+											ToolTip="更多解压选项">
 											<Button.Template>
 												<ControlTemplate TargetType="Button">
 													<Border
@@ -1458,7 +1458,7 @@
 										x:Name="BannerBranchStopButton"
 										Command="{Binding StopBranchScanCommand}"
 										Style="{StaticResource BranchBannerActionButtonStyle}"
-										ToolTip="停止继续扫描（保留已发现的结果）"
+										ToolTip="停止扫描"
 										Visibility="{Binding BranchStopButtonVisibility}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="Stop_Regular"/>

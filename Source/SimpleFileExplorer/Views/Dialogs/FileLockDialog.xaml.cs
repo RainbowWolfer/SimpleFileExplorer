@@ -45,7 +45,7 @@ internal sealed class LockingProcessRowViewModel : BindableBase {
 	public string RoleSubtitle {
 		get {
 			if (Model.IsCurrentProcess) {
-				return "· 当前资源管理器自身（不可结束）";
+				return "· 当前资源管理器自身";
 			}
 			if (Model.IsCriticalSystem) {
 				return "· 系统关键进程";

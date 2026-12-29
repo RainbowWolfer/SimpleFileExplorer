@@ -227,7 +227,7 @@ internal sealed class SystemTreeEntryItemViewModel : BindableBase {
 		Kind = model.Kind;
 		Label = SystemTreeEntryConfigModel.GetSettingLabel(model.Kind);
 		Icon = SystemTreeEntryConfigModel.GetIcon(model.Kind);
-		PhysicalPathText = SystemTreeEntryConfigModel.TryResolvePhysicalPath(model.Kind) ?? "（当前系统未检测到该目录）";
+		PhysicalPathText = SystemTreeEntryConfigModel.TryResolvePhysicalPath(model.Kind) ?? "当前系统未检测到该目录";
 		IsEnabled = model.IsEnabled;
 	}
 
@@ -894,9 +894,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeOptions = [
-		new SettingChoiceItem<int>(12, "12 px（紧凑高密度）"),
-		new SettingChoiceItem<int>(14, "14 px（标准推荐）"),
-		new SettingChoiceItem<int>(16, "16 px（舒适大字）"),
+		new SettingChoiceItem<int>(12, "12 px · 紧凑"),
+		new SettingChoiceItem<int>(14, "14 px · 标准"),
+		new SettingChoiceItem<int>(16, "16 px · 舒适"),
 		new SettingChoiceItem<int>(18, "18 px"),
 		new SettingChoiceItem<int>(20, "20 px"),
 		new SettingChoiceItem<int>(24, "24 px"),
@@ -904,10 +904,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	private static readonly IReadOnlyList<SettingChoiceItem<AppLogVerbosity>> BuiltInLogVerbosityOptions = [
 		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Off, "关闭日志"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.WarnAndError, "仅警告与错误 (Warn / Error)"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Info, "标准信息 (Info)"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Debug, "详细调试 (Debug)"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Trace, "全量追踪 (Trace)"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.WarnAndError, "仅警告与错误"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Info, "标准信息"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Debug, "详细调试"),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Trace, "全量追踪"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInLogRetentionOptions = [
@@ -918,36 +918,36 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<TerminalKind>> BuiltInTerminalOptions = [
-		new SettingChoiceItem<TerminalKind>(TerminalKind.WindowsTerminal, "Windows Terminal (wt.exe)"),
+		new SettingChoiceItem<TerminalKind>(TerminalKind.WindowsTerminal, "Windows Terminal"),
 		new SettingChoiceItem<TerminalKind>(TerminalKind.PowerShell, "Windows PowerShell"),
-		new SettingChoiceItem<TerminalKind>(TerminalKind.CommandPrompt, "命令提示符 (cmd.exe)"),
+		new SettingChoiceItem<TerminalKind>(TerminalKind.CommandPrompt, "命令提示符"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> BuiltInPreviewPaneDockOptions = [
-		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Right, "停靠在右侧（宽屏推荐）"),
-		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Bottom, "停靠在底部（长列表/竖屏推荐）"),
+		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Right, "停靠在右侧"),
+		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Bottom, "停靠在底部"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileCompareMode>> BuiltInCompareModeOptions = [
-		new SettingChoiceItem<FileCompareMode>(FileCompareMode.BuiltIn, "内置对比窗口（DiffPlex）"),
+		new SettingChoiceItem<FileCompareMode>(FileCompareMode.BuiltIn, "内置对比窗口"),
 		new SettingChoiceItem<FileCompareMode>(FileCompareMode.ExternalTool, "外部对比工具"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<ColumnClickSortOrderMode>> BuiltInColumnClickSortOrderOptions = [
-		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.SmartByColumn, "智能按列（大小与日期先降序，名称先升序）"),
+		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.SmartByColumn, "按列智能决定"),
 		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.DescendingFirst, "全部列先降序"),
 		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.AscendingFirst, "全部列先升序"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<DetailsGridLinesMode>> BuiltInDetailsGridLinesOptions = [
 		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.None, "无网格线"),
-		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Vertical, "仅纵向列线（XYplorer 风格）"),
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Vertical, "仅纵向列线"),
 		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Horizontal, "仅横向行线"),
 		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Both, "纵横完整网格线"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> BuiltInExternalCompareToolOptions = [
-		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.AutoDetect, "自动探测（VS Code / WinMerge / BC）"),
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.AutoDetect, "自动探测"),
 		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.VsCode, "Visual Studio Code"),
 		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.WinMerge, "WinMerge"),
 		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.BeyondCompare, "Beyond Compare"),
@@ -955,10 +955,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> BuiltInSizeUnitOptions = [
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.KbCeiling, "KB (向上取整，千分位)"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.Dynamic, "动态自适应 (B / KB / MB / GB)"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.DynamicRounded, "动态取整 (无小数)"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.BytesFormatted, "字节 (千分位 B)"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.KbCeiling, "KB 向上取整"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.Dynamic, "动态自适应"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.DynamicRounded, "动态取整"),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.BytesFormatted, "字节"),
 		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.RawBytes, "原始字节数"),
 		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedKb, "固定单位：KB"),
 		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedMb, "固定单位：MB"),
@@ -967,16 +967,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<SizeGraphicStyle>> BuiltInSizeGraphicOptions = [
-		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.MagnitudeBlocks, "数量级小方块 (■■▣)"),
+		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.MagnitudeBlocks, "数量级小方块"),
 		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.RelativeBar, "当前目录占比条"),
 		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.None, "无图形"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> BuiltInThumbnailStretchOptions = [
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.UniformToFill, "等比裁剪铺满 (StretchToFill · 默认无黑边)"),
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Uniform, "等比完整适应 (Uniform · 保留全图留边)"),
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Fill, "非等比拉伸铺满 (Fill · 强制填满宽高)"),
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.ScaleDown, "仅缩小不放大 (ScaleDown · 小图保持 1:1)"),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.UniformToFill, "等比裁剪铺满"),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Uniform, "等比完整适应"),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Fill, "非等比拉伸铺满"),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.ScaleDown, "仅缩小不放大"),
 	];
 
 	private readonly UiSpacingSettingsModel editingUiSpacing = UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
@@ -1567,7 +1567,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public string CurrentUiDensityPresetLabel => editingUiSpacing.Preset switch {
 		UiDensityPreset.UltraCompact => "当前预设：极简超紧凑",
-		UiDensityPreset.Compact => "当前预设：紧凑（默认推荐）",
+		UiDensityPreset.Compact => "当前预设：紧凑",
 		UiDensityPreset.Standard => "当前预设：标准舒适",
 		UiDensityPreset.TouchSpacious => "当前预设：触屏宽松",
 		_ => "当前状态：自定义数值",
@@ -1623,37 +1623,37 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 		SpacingFieldGroups = [
 			new SpacingFieldGroupViewModel("顶栏标签栏、地址工具栏与状态栏", IconNameEnum.WindowHeaderHorizontal_Regular, [
-				Field("标签栏总高度", "px (默认 32)", m => m.TabStripHeight, (m, v) => m.TabStripHeight = v),
-				Field("标签水平内边距", "px (可 0)", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
-				Field("标签页横向间距", "px (可 0 / -1)", m => m.TabItemGap, (m, v) => m.TabItemGap = v),
-				Field("地址工具栏高度", "px (默认 34)", m => m.ToolbarHeight, (m, v) => m.ToolbarHeight = v),
-				Field("工具栏左右边距", "px (可 0)", m => m.ToolbarHorizontalPadding, (m, v) => m.ToolbarHorizontalPadding = v),
-				Field("工具按钮尺寸", "px (默认 26)", m => m.ToolbarButtonSize, (m, v) => m.ToolbarButtonSize = v),
-				Field("地址与过滤框高", "px (默认 26)", m => m.AddressBarHeight, (m, v) => m.AddressBarHeight = v),
-				Field("底部状态栏高度", "px (默认 24)", m => m.StatusBarHeight, (m, v) => m.StatusBarHeight = v),
-				Field("状态栏左右边距", "px (可 0)", m => m.StatusBarHorizontalPadding, (m, v) => m.StatusBarHorizontalPadding = v),
+				Field("标签栏总高度", "px", m => m.TabStripHeight, (m, v) => m.TabStripHeight = v),
+				Field("标签水平内边距", "px", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
+				Field("标签页横向间距", "px", m => m.TabItemGap, (m, v) => m.TabItemGap = v),
+				Field("地址工具栏高度", "px", m => m.ToolbarHeight, (m, v) => m.ToolbarHeight = v),
+				Field("工具栏左右边距", "px", m => m.ToolbarHorizontalPadding, (m, v) => m.ToolbarHorizontalPadding = v),
+				Field("工具按钮尺寸", "px", m => m.ToolbarButtonSize, (m, v) => m.ToolbarButtonSize = v),
+				Field("地址与过滤框高", "px", m => m.AddressBarHeight, (m, v) => m.AddressBarHeight = v),
+				Field("底部状态栏高度", "px", m => m.StatusBarHeight, (m, v) => m.StatusBarHeight = v),
+				Field("状态栏左右边距", "px", m => m.StatusBarHorizontalPadding, (m, v) => m.StatusBarHorizontalPadding = v),
 			]),
 			new SpacingFieldGroupViewModel("左侧目录树", IconNameEnum.FolderList_Regular, [
-				Field("目录树节点行高", "px (默认 24)", m => m.TreeRowHeight, (m, v) => m.TreeRowHeight = v),
-				Field("子级缩进步长", "px (默认 14)", m => m.TreeIndentStep, (m, v) => m.TreeIndentStep = v),
-				Field("树上下外边距", "px (可 0)", m => m.TreeOuterVerticalPadding, (m, v) => m.TreeOuterVerticalPadding = v),
-				Field("选中条左右内缩", "px (可 0 贴边)", m => m.TreeRowHorizontalInset, (m, v) => m.TreeRowHorizontalInset = v),
+				Field("目录树节点行高", "px", m => m.TreeRowHeight, (m, v) => m.TreeRowHeight = v),
+				Field("子级缩进步长", "px", m => m.TreeIndentStep, (m, v) => m.TreeIndentStep = v),
+				Field("树上下外边距", "px", m => m.TreeOuterVerticalPadding, (m, v) => m.TreeOuterVerticalPadding = v),
+				Field("选中条左右内缩", "px", m => m.TreeRowHorizontalInset, (m, v) => m.TreeRowHorizontalInset = v),
 			]),
 			new SpacingFieldGroupViewModel("详细信息表格", IconNameEnum.AppsListDetail_Regular, [
-				Field("表格列头高度", "px (默认 26)", m => m.DetailsHeaderHeight, (m, v) => m.DetailsHeaderHeight = v),
-				Field("行垂直附加间距", "px (可 0 或负值)", m => m.DetailsRowVerticalPadding, (m, v) => m.DetailsRowVerticalPadding = v),
-				Field("单元格水平边距", "px (可 0 或负值)", m => m.DetailsCellHorizontalPadding, (m, v) => m.DetailsCellHorizontalPadding = v),
+				Field("表格列头高度", "px", m => m.DetailsHeaderHeight, (m, v) => m.DetailsHeaderHeight = v),
+				Field("行垂直附加间距", "px", m => m.DetailsRowVerticalPadding, (m, v) => m.DetailsRowVerticalPadding = v),
+				Field("单元格水平边距", "px", m => m.DetailsCellHorizontalPadding, (m, v) => m.DetailsCellHorizontalPadding = v),
 			]),
 			new SpacingFieldGroupViewModel("缩略图网格", IconNameEnum.Grid_Regular, [
-				Field("网格四周外边距", "px (可 0)", m => m.ThumbnailOuterPadding, (m, v) => m.ThumbnailOuterPadding = v),
-				Field("卡片行列间距", "px (可 0 / -1)", m => m.ThumbnailCardGap, (m, v) => m.ThumbnailCardGap = v),
-				Field("缩略图框内边距", "px (0=无边照片墙)", m => m.ThumbnailCardInnerPadding, (m, v) => m.ThumbnailCardInnerPadding = v),
-				Field("文件名顶部间距", "px (可 0 或负值)", m => m.ThumbnailTitleTopSpacing, (m, v) => m.ThumbnailTitleTopSpacing = v),
+				Field("网格四周外边距", "px", m => m.ThumbnailOuterPadding, (m, v) => m.ThumbnailOuterPadding = v),
+				Field("卡片行列间距", "px", m => m.ThumbnailCardGap, (m, v) => m.ThumbnailCardGap = v),
+				Field("缩略图框内边距", "px", m => m.ThumbnailCardInnerPadding, (m, v) => m.ThumbnailCardInnerPadding = v),
+				Field("文件名顶部间距", "px", m => m.ThumbnailTitleTopSpacing, (m, v) => m.ThumbnailTitleTopSpacing = v),
 			]),
 			new SpacingFieldGroupViewModel("“此电脑”视图", IconNameEnum.HardDrive_Regular, [
-				Field("宽容量条行高", "px (默认 50)", m => m.ThisPcRowHeight, (m, v) => m.ThisPcRowHeight = v),
-				Field("视图四周外边距", "px (可 0)", m => m.ThisPcOuterPadding, (m, v) => m.ThisPcOuterPadding = v),
-				Field("磁贴卡片间距", "px (可 0 / -1)", m => m.ThisPcTileGap, (m, v) => m.ThisPcTileGap = v),
+				Field("宽容量条行高", "px", m => m.ThisPcRowHeight, (m, v) => m.ThisPcRowHeight = v),
+				Field("视图四周外边距", "px", m => m.ThisPcOuterPadding, (m, v) => m.ThisPcOuterPadding = v),
+				Field("磁贴卡片间距", "px", m => m.ThisPcTileGap, (m, v) => m.ThisPcTileGap = v),
 			]),
 		];
 	}
@@ -1889,7 +1889,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public bool CanExportDiagnosticsZip => !IsExportingDiagnostics;
 
-	public string ExportDiagnosticsButtonText => IsExportingDiagnostics ? "正在打包..." : "导出诊断包 (.zip)";
+	public string ExportDiagnosticsButtonText => IsExportingDiagnostics ? "正在打包..." : "导出诊断包";
 
 	public IDelegateCommand SelectAllLogCategoriesCommand =>
 		field ??= new DelegateCommand(() => ApplyLogCategoriesMask(AppLogCategory.All));
@@ -2268,7 +2268,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public bool CanControlRunningNtfsDaemon => IsNtfsDaemonConnected && !IsNtfsOperationBusy;
 
 	public string NtfsDaemonStatusText {
-		get => GetProperty(() => NtfsDaemonStatusText) ?? "未运行（当前使用常规 Win32 扫描回退）";
+		get => GetProperty(() => NtfsDaemonStatusText) ?? "未运行";
 		private set => SetProperty(() => NtfsDaemonStatusText, value);
 	}
 
@@ -2299,7 +2299,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			return;
 		}
 		IsNtfsOperationBusy = true;
-		NtfsDaemonStatusText = "正在连接或请求启动提权索引守护进程 (UAC)...";
+		NtfsDaemonStatusText = "正在启动索引守护进程...";
 		try {
 			EnableNtfsMftIndex = true;
 			AppSettingsService.Instance.Model.EnableNtfsMftIndex = true;
@@ -2307,7 +2307,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			bool ok = await NtfsIndexClientService.Instance.StartOrConnectDaemonAsync(allowUacPrompt: true);
 			await QueryAndPopulateNtfsStatusAsync();
 			if (!ok && !IsNtfsDaemonConnected) {
-				NtfsDaemonStatusText = "未能启动提权索引守护进程（可能已取消 UAC，当前自动回退至常规 Win32 扫描）";
+				NtfsDaemonStatusText = "索引守护进程未启动";
 			}
 		} finally {
 			IsNtfsOperationBusy = false;
@@ -2360,7 +2360,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		NtfsVolumes.Clear();
 		if (!snap.IsConnected) {
 			IsNtfsDaemonConnected = false;
-			NtfsDaemonStatusText = "后台索引进程未运行（当前使用常规 Win32 扫描回退）";
+			NtfsDaemonStatusText = "后台索引进程未运行";
 			RaisePropertyChanged(nameof(NtfsEmptyVolumesVisibility));
 			return;
 		}

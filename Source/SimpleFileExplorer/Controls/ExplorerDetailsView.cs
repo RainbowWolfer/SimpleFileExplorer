@@ -2413,8 +2413,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		_ = menu.Items.Add(calcNowItem);
 
 		string mftMenuTitle = NtfsIndexClientService.Instance.IsLocalVolumeReady(CurrentDirectoryPath)
-			? "NTFS 秒级索引已就绪 (管理配置...)"
-			: "启用 NTFS 秒级索引 (免按 Shift+F5)...";
+			? "管理 NTFS 秒级索引..."
+			: "启用 NTFS 秒级索引...";
 		_ = menu.Items.Add(CreateSizeMenuActionItem(
 			mftMenuTitle,
 			null,
@@ -2494,10 +2494,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			_ = targetItems.Add(unitItem);
 		}
 
-		AddUnitChoice(menu.Items, "KB (向上取整)", FileSizeUnitMode.KbCeiling);
-		AddUnitChoice(menu.Items, "动态自适应 (B / KB / MB / GB)", FileSizeUnitMode.Dynamic);
-		AddUnitChoice(menu.Items, "动态取整 (无小数)", FileSizeUnitMode.DynamicRounded);
-		AddUnitChoice(menu.Items, "字节 (千分位)", FileSizeUnitMode.BytesFormatted);
+		AddUnitChoice(menu.Items, "KB 向上取整", FileSizeUnitMode.KbCeiling);
+		AddUnitChoice(menu.Items, "动态自适应", FileSizeUnitMode.Dynamic);
+		AddUnitChoice(menu.Items, "动态取整", FileSizeUnitMode.DynamicRounded);
+		AddUnitChoice(menu.Items, "字节", FileSizeUnitMode.BytesFormatted);
 		AddUnitChoice(menu.Items, "原始字节数", FileSizeUnitMode.RawBytes);
 
 		bool isFixedSubActive = settings.SizeUnitMode is FileSizeUnitMode.FixedKb
@@ -2597,8 +2597,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			_ = menu.Items.Add(item);
 		}
 
-		AddHashAlgorithmChoice("XXH3-64 (极速 64 位校验)", FileHashAlgorithm.XxHash3);
-		AddHashAlgorithmChoice("SHA-256 (加密摘要校验)", FileHashAlgorithm.Sha256);
+		AddHashAlgorithmChoice("XXH3-64", FileHashAlgorithm.XxHash3);
+		AddHashAlgorithmChoice("SHA-256", FileHashAlgorithm.Sha256);
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateSizeMenuActionItem(

@@ -137,7 +137,7 @@
 
 		<!-- 底部免打扰开关 -->
 		<CheckBox
-			Content="不再弹出拖拽确认（可在“配置 → 文件操作与安全”中重新开启）(_N)"
+			Content="不再弹出拖拽确认(_N)"
 			IsChecked="{Binding DoNotAskAgain}"
 			Style="{StaticResource DesktopCheckBoxStyle}"/>
 	</StackPanel>

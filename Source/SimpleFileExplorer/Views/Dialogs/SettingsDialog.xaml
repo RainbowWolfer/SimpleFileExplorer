@@ -612,7 +612,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="字节 (64 ~ 65,536)"
+								Text="字节"
 								TextWrapping="NoWrap"/>
 							<TextBlock
 								Margin="10,0,0,0"
@@ -843,7 +843,7 @@
 							Style="{StaticResource DesktopComboBoxStyle}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件夹大小计算 (Shift+F5) 与缓存"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件夹大小计算与缓存"/>
 					<CheckBox
 						Content="已计算的文件夹在大小左侧显示递归文件总数 [N]"
 						IsChecked="{Binding ShowFolderFileCount}"
@@ -926,7 +926,7 @@
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
 					<StackPanel Margin="24,2,0,0" IsEnabled="{Binding EnableNtfsMftIndex}">
 						<CheckBox
-							Content="启动软件时自动连接后台索引服务 (UAC)(_A)"
+							Content="启动时自动连接后台索引服务(_A)"
 							IsChecked="{Binding AutoLaunchNtfsIndexerOnStartup}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
@@ -976,7 +976,7 @@
 						<Button
 							Margin="0,0,8,6"
 							Command="{Binding StartOrConnectNtfsDaemonCommand}"
-							Content="启动并连接索引引擎 (UAC)">
+							Content="启动并连接索引引擎">
 							<Button.Style>
 								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
 									<Style.Triggers>
@@ -1399,7 +1399,7 @@
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Muted}"
 									IsHitTestVisible="False"
-									Text="搜索动作或按键（点击槽位直接按键录制，Esc 取消）..."
+									Text="搜索动作或按键..."
 									TextTrimming="CharacterEllipsis"
 									Visibility="{Binding ShortcutSearchPlaceholderVisibility}"/>
 								<Button
@@ -2618,7 +2618,7 @@
 							IsChecked="{Binding CacheThumbnailsLocalDisk}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
-							Content="包括可移动媒体与网络位置 (U 盘 / SMB)(_B)"
+							Content="包括可移动媒体与网络位置(_B)"
 							IsChecked="{Binding CacheThumbnailsRemovableAndNetwork}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
@@ -2735,7 +2735,7 @@
 						<Button
 							Margin="0,0,6,6"
 							Command="{Binding ApplyCompactPresetCommand}"
-							Content="紧凑 (默认)">
+							Content="紧凑">
 							<Button.Style>
 								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
 									<Style.Triggers>

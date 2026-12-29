@@ -46,14 +46,14 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ThisPcOrRuleViewModes = [
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息表格"),
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图网格"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcContentBars, "此电脑宽容量条 (图5)"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcContentBars, "此电脑宽容量条"),
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcTiles, "此电脑多列磁贴"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<int>> FontSizeChoices = [
-		new SettingChoiceItem<int>(12, "12 px（紧凑）"),
-		new SettingChoiceItem<int>(14, "14 px（标准）"),
-		new SettingChoiceItem<int>(16, "16 px（中大）"),
+		new SettingChoiceItem<int>(12, "12 px · 紧凑"),
+		new SettingChoiceItem<int>(14, "14 px · 标准"),
+		new SettingChoiceItem<int>(16, "16 px · 舒适"),
 		new SettingChoiceItem<int>(18, "18 px"),
 		new SettingChoiceItem<int>(20, "20 px"),
 		new SettingChoiceItem<int>(24, "24 px"),
@@ -65,13 +65,13 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.CreatedTime, "创建日期"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Type, "类型 / 文件系统"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Size, "大小 / 总容量"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.DriveFreeSpace, "可用空间（此电脑）"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.DriveFreeSpace, "可用空间"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ImageDimensions, "尺寸 / 比例"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.MediaDuration, "时长 / 码率"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> DirectoryGroupOptions = [
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "无（不分组）"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "不分组"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, "修改日期"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, "创建日期"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, "类型"),
@@ -80,8 +80,8 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> ThisPcAndAllGroupOptions = [
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "无（不分组）"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.DriveType, "驱动器类型（此电脑）"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "不分组"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.DriveType, "驱动器类型"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, "修改日期"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, "创建日期"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, "类型 / 文件系统"),
@@ -90,8 +90,8 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<bool>> BuiltInDirectionOptions = [
-		new SettingChoiceItem<bool>(true, "递增 (升序 ↑)"),
-		new SettingChoiceItem<bool>(false, "递减 (降序 ↓)"),
+		new SettingChoiceItem<bool>(true, "升序 ↑"),
+		new SettingChoiceItem<bool>(false, "降序 ↓"),
 	];
 
 	private FolderViewEditKind editKind = FolderViewEditKind.CustomRule;
@@ -124,7 +124,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		: "设置所有未命中特定规则的普通文件夹的全局默认视图、列宽顺序与排序/分组基准。";
 
 	public string OverridesSectionHeader => editKind == FolderViewEditKind.CustomRule
-		? "已勾选覆盖的视图分项（未勾选项自动继承全局默认视图）"
+		? "覆盖的视图分项"
 		: "全局默认视图参数";
 
 	public string Pattern {
@@ -182,10 +182,10 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 				return FontSizeChoices;
 			}
 			List<SettingChoiceItem<int>> list = [
-				new SettingChoiceItem<int>(96, "小缩略图 (96 px)"),
-				new SettingChoiceItem<int>(144, "标准缩略图 (144 px)"),
-				new SettingChoiceItem<int>(208, "大缩略图 (208 px)"),
-				new SettingChoiceItem<int>(280, "最大缩略图 (280 px)"),
+				new SettingChoiceItem<int>(96, "小 · 96 px"),
+				new SettingChoiceItem<int>(144, "标准 · 144 px"),
+				new SettingChoiceItem<int>(208, "大 · 208 px"),
+				new SettingChoiceItem<int>(280, "最大 · 280 px"),
 			];
 			bool hasExact = false;
 			foreach (SettingChoiceItem<int> item in list) {
@@ -271,7 +271,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	public string ColumnLayoutSummaryText {
 		get {
 			if (capturedColumns.Count == 0) {
-				return "当前使用出厂标准列宽与顺序（可在主窗口表格调好列宽/列序后捕获）";
+				return "当前使用默认列宽与顺序";
 			}
 			int vis = 0;
 			List<string> firstFew = new(4);

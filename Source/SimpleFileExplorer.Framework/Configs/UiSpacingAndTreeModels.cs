@@ -363,14 +363,14 @@ public sealed class SystemTreeEntryConfigModel {
 
 	public static string GetSettingLabel(SystemTreeFolderKind kind) {
 		return kind switch {
-			SystemTreeFolderKind.Desktop => "桌面 (Desktop)",
-			SystemTreeFolderKind.Documents => "文档 (Documents)",
-			SystemTreeFolderKind.Downloads => "下载 (Downloads)",
+			SystemTreeFolderKind.Desktop => "桌面",
+			SystemTreeFolderKind.Documents => "文档",
+			SystemTreeFolderKind.Downloads => "下载",
 			SystemTreeFolderKind.OneDrive => "OneDrive 云盘目录",
-			SystemTreeFolderKind.UserProfile => $"用户主目录 ({ResolveUserProfileDisplayName()})",
-			SystemTreeFolderKind.Pictures => "图片 (Pictures)",
-			SystemTreeFolderKind.Videos => "视频 (Videos)",
-			SystemTreeFolderKind.Music => "音乐 (Music)",
+			SystemTreeFolderKind.UserProfile => $"用户主目录 · {ResolveUserProfileDisplayName()}",
+			SystemTreeFolderKind.Pictures => "图片",
+			SystemTreeFolderKind.Videos => "视频",
+			SystemTreeFolderKind.Music => "音乐",
 			_ => kind.ToString(),
 		};
 	}

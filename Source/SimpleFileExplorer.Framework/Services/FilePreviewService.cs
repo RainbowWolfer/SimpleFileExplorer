@@ -484,7 +484,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		using FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 		totalLength = fs.Length;
 		if (totalLength <= 0) {
-			sizeErrorMessage = "文件为空 (0 字节)";
+			sizeErrorMessage = "文件为空";
 			return null;
 		}
 		if (totalLength > maxAllowedBytes) {
@@ -524,7 +524,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			List<PreviewKeyValueItem> archiveMediaProps = [
 				new PreviewKeyValueItem("格式", containerLabel),
 				new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(entry.SizeBytes)),
-				new PreviewKeyValueItem("来源", "压缩包内条目（未解压）"),
+				new PreviewKeyValueItem("来源", "压缩包内条目"),
 			];
 			if (entry.ModifiedTime.Year > 1970) {
 				archiveMediaProps.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
@@ -729,7 +729,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = normPath,
 				FileName = entry.Name,
-				ErrorMessage = isVideo ? "视频文件为空 (0 字节)" : "音频文件为空 (0 字节)",
+				ErrorMessage = isVideo ? "视频文件为空" : "音频文件为空",
 			};
 		}
 
@@ -835,7 +835,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 					Kind = FilePreviewKind.Error,
 					FullPath = normPath,
 					FileName = entry.Name,
-					ErrorMessage = "图像文件为空 (0 字节)",
+					ErrorMessage = "图像文件为空",
 				};
 			}
 			if (totalLength > MaxImageFileBytes) {
@@ -874,7 +874,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = displayFullPath,
 				FileName = entry.Name,
-				ErrorMessage = "图像文件为空 (0 字节)",
+				ErrorMessage = "图像文件为空",
 			};
 		}
 
@@ -996,7 +996,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 		List<PreviewKeyValueItem> props = [
 			new PreviewKeyValueItem("目标架构", archSummary),
-			new PreviewKeyValueItem("运行时类型", isManaged ? ".NET 托管程序集 (Managed)" : "原生二进制 (Native PE)"),
+			new PreviewKeyValueItem("运行时类型", isManaged ? ".NET 托管程序集" : "原生 PE 二进制"),
 			new PreviewKeyValueItem("子系统", subsysSummary),
 		];
 
@@ -1059,23 +1059,23 @@ public sealed class FilePreviewService : IFilePreviewService {
 			bool pref32 = (flags & CorFlags.Prefers32Bit) != 0;
 
 			if (machine == Machine.Amd64) {
-				return ilOnly ? ".NET x64" : ".NET x64 (ReadyToRun / Mixed)";
+				return ilOnly ? ".NET x64" : ".NET x64 · ReadyToRun";
 			}
 			if (machine == Machine.Arm64) {
-				return ilOnly ? ".NET ARM64" : ".NET ARM64 (ReadyToRun / Mixed)";
+				return ilOnly ? ".NET ARM64" : ".NET ARM64 · ReadyToRun";
 			}
 			if (machine == Machine.I386) {
 				if (req32) {
-					return pref32 ? ".NET AnyCPU (首选 32 位)" : ".NET x86 (32-bit)";
+					return pref32 ? ".NET AnyCPU · 首选 32 位" : ".NET x86";
 				}
-				return ilOnly ? ".NET AnyCPU" : ".NET Mixed (x86/IL)";
+				return ilOnly ? ".NET AnyCPU" : ".NET Mixed x86";
 			}
 		}
 
 		return machine switch {
-			Machine.Amd64 => "x64 (AMD64)",
+			Machine.Amd64 => "x64",
 			Machine.Arm64 => "ARM64",
-			Machine.I386 => "x86 (32-bit)",
+			Machine.I386 => "x86",
 			Machine.ArmThumb2 or Machine.Arm => "ARM32",
 			_ => machine.ToString(),
 		};
@@ -1083,9 +1083,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	private static string FormatSubsystem(Subsystem subsys) {
 		return subsys switch {
-			Subsystem.WindowsGui => "Windows 图形界面 (GUI)",
-			Subsystem.WindowsCui => "Windows 控制台 (Console)",
-			Subsystem.Native or Subsystem.NativeWindows => "Windows 内核驱动 (Native)",
+			Subsystem.WindowsGui => "Windows GUI",
+			Subsystem.WindowsCui => "Windows 控制台",
+			Subsystem.Native or Subsystem.NativeWindows => "Windows 内核驱动",
 			Subsystem.EfiApplication => "UEFI 应用程序",
 			_ => subsys.ToString(),
 		};
@@ -1454,13 +1454,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 		if (oddNulls > sampleLen / 5 && evenNulls == 0) {
 			int evenLen = (bytes.Length / 2) * 2;
 			decoded = Encoding.Unicode.GetString(bytes, 0, evenLen);
-			encodingLabel = "UTF-16 LE (无 BOM)";
+			encodingLabel = "UTF-16 LE 无 BOM";
 			return true;
 		}
 		if (evenNulls > sampleLen / 5 && oddNulls == 0) {
 			int evenLen = (bytes.Length / 2) * 2;
 			decoded = Encoding.BigEndianUnicode.GetString(bytes, 0, evenLen);
-			encodingLabel = "UTF-16 BE (无 BOM)";
+			encodingLabel = "UTF-16 BE 无 BOM";
 			return true;
 		}
 

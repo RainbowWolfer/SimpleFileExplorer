@@ -56,37 +56,37 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 
 	private static readonly IReadOnlyList<SettingChoiceItem<RuleConditionMode>> BuiltInConditionModes = [
 		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.Extension, "文件扩展名"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.FolderStructure, "文件夹结构（空目录 / 叶子目录）"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.Attribute, "文件或目录属性（符号链接 / 系统 / 加密…）"),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.FolderStructure, "文件夹结构"),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.Attribute, "文件或目录属性"),
 		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.FileSize, "文件大小"),
 		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.ModifiedTime, "修改时间"),
 		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.PathLength, "完整路径长度预警"),
 		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.NamePattern, "文件名通配或正则"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.CustomExpression, "自定义组合表达式（高级）"),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.CustomExpression, "自定义组合表达式"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<string>> BuiltInFolderStructureOptions = [
-		new SettingChoiceItem<string>("folder:empty", "空文件夹（不含任何文件或子目录）"),
-		new SettingChoiceItem<string>("folder:leaf", "无子目录的叶子文件夹（仅含文件）"),
+		new SettingChoiceItem<string>("folder:empty", "空文件夹"),
+		new SettingChoiceItem<string>("folder:leaf", "叶子文件夹"),
 		new SettingChoiceItem<string>("folder:branch", "含子目录的分支文件夹"),
 		new SettingChoiceItem<string>("type:dir", "所有文件夹"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<string>> BuiltInAttributeOptions = [
-		new SettingChoiceItem<string>("attr:reparse", "符号链接 / 目录联接 (Symlink · Junction)"),
-		new SettingChoiceItem<string>("attr:system", "系统属性 (System)"),
-		new SettingChoiceItem<string>("attr:hidden", "隐藏属性 (Hidden)"),
-		new SettingChoiceItem<string>("attr:readonly", "只读属性 (ReadOnly)"),
-		new SettingChoiceItem<string>("attr:encrypted", "EFS 加密 (Encrypted)"),
-		new SettingChoiceItem<string>("attr:compressed", "NTFS 压缩 (Compressed)"),
-		new SettingChoiceItem<string>("attr:archive", "归档属性 (Archive)"),
+		new SettingChoiceItem<string>("attr:reparse", "符号链接 / 目录联接"),
+		new SettingChoiceItem<string>("attr:system", "系统"),
+		new SettingChoiceItem<string>("attr:hidden", "隐藏"),
+		new SettingChoiceItem<string>("attr:readonly", "只读"),
+		new SettingChoiceItem<string>("attr:encrypted", "EFS 加密"),
+		new SettingChoiceItem<string>("attr:compressed", "NTFS 压缩"),
+		new SettingChoiceItem<string>("attr:archive", "归档"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<RuleSizeOperatorKind>> BuiltInSizeOperators = [
 		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.ZeroEmpty, "0 字节空文件"),
-		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.GreaterOrEqual, "大于等于 (>=)"),
-		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.LessOrEqual, "小于等于 (<=)"),
-		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.Range, "大小区间 (最小..最大)"),
+		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.GreaterOrEqual, "大于等于"),
+		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.LessOrEqual, "小于等于"),
+		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.Range, "大小区间"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<RuleTimePresetKind>> BuiltInTimePresets = [
@@ -96,7 +96,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<bool>> BuiltInNamePatternKinds = [
-		new SettingChoiceItem<bool>(false, "通配符 (* / ?)"),
+		new SettingChoiceItem<bool>(false, "通配符"),
 		new SettingChoiceItem<bool>(true, "正则表达式"),
 	];
 

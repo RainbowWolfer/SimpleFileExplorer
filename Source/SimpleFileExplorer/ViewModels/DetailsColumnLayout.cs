@@ -637,7 +637,7 @@ public sealed class DetailsColumnLayout {
 	}
 
 	public static string FormatHashColumnHeader(FileHashAlgorithm algorithm) {
-		return algorithm == FileHashAlgorithm.Sha256 ? "哈希 (SHA-256)" : "哈希 (XXH3)";
+		return algorithm == FileHashAlgorithm.Sha256 ? "SHA-256 哈希" : "XXH3 哈希";
 	}
 
 	public void ResetCurrentColumnWidths() {

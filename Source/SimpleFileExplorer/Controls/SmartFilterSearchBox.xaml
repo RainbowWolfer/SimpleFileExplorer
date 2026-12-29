@@ -81,7 +81,7 @@
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Muted}"
 					IsHitTestVisible="False"
-					Text="实时过滤 (Ctrl+Shift+F)..."
+					Text="实时过滤..."
 					TextTrimming="CharacterEllipsis"/>
 
 				<TextBox

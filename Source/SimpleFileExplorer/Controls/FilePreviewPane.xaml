@@ -309,7 +309,7 @@
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							IsHitTestVisible="False"
-							Text="在预览中查找 (Enter 下一个)..."/>
+							Text="在预览中查找..."/>
 					</Grid>
 				</Border>
 
@@ -673,7 +673,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="结构大纲（键值与类型速览）"/>
+						Text="结构大纲"/>
 					<Border
 						Background="{DynamicResource Brush.Surface.Input}"
 						BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -739,7 +739,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="格式化 JSON（自动解码 Unicode 转义）"/>
+						Text="格式化 JSON"/>
 					<Border
 						Background="{DynamicResource Brush.Surface.Input}"
 						BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -844,7 +844,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="偶数字号阶梯瀑布流样张 (12 / 16 / 20 / 24 / 28 px)"/>
+						Text="字号样张"/>
 					<Border
 						Padding="10,8"
 						Background="{DynamicResource Brush.Surface.Input}"

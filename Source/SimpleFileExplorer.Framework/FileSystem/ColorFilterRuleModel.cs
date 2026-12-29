@@ -51,7 +51,7 @@ public sealed class ColorFilterRuleModel {
 		return [
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "超长路径 (>= 260 字符)",
+				Name = "超长路径",
 				Expression = "pathlen:>=260",
 				TextColorHex = "#FFFFFF",
 				BackColorHex = "#D94235",

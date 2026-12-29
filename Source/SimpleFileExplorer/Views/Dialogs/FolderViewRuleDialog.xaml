@@ -54,7 +54,7 @@
 				Margin="96,0,0,8"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Muted}"
-				Text="支持精确路径、分号多路径通配（如 F:\Collection\Patreon\*; *\Screenshots*）或 regex: 正则。"
+				Text="支持精确路径、分号多路径通配或 regex: 正则"
 				TextWrapping="Wrap"/>
 
 			<Grid Margin="0,0,0,8">
@@ -67,7 +67,7 @@
 					VerticalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Primary}"
-					Text="备注名称 (可选):"/>
+					Text="备注名称:"/>
 				<TextBox
 					Grid.Column="1"
 					MaxLength="{x:Static shared:InputLimits.Text}"
@@ -245,7 +245,7 @@
 
 		<!-- 2.3 表格列布局 -->
 		<CheckBox
-			Content="表格列布局（列顺序、宽度与显隐）(_L)"
+			Content="表格列布局(_L)"
 			IsChecked="{Binding ApplyColumnLayout}"
 			IsEnabled="{Binding CanToggleOverrideSwitches}"
 			Style="{StaticResource DesktopCheckBoxStyle}"/>

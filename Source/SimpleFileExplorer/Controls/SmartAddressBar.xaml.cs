@@ -231,7 +231,7 @@ public partial class SmartAddressBar : UserControl {
 
 			if (subDirs.Count == 0) {
 				MenuItem emptyItem = new() {
-					Header = new TextBlock { Text = "(无子文件夹)", FontSize = 12.0 },
+					Header = new TextBlock { Text = "无子文件夹", FontSize = 12.0 },
 					IsEnabled = false,
 				};
 				_ = menu.Items.Add(emptyItem);
