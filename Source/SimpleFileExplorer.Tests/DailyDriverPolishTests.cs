@@ -1335,4 +1335,135 @@ public sealed class DailyDriverPolishTests {
 			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
 		}
 	}
+
+	[Fact]
+	public void PreviewImageViewer_AnimatedGifZeroLockAndTallImageZoomPanClamping_BehavesLikePostDetail() {
+		Exception? captured = null;
+		System.Threading.Thread sta = new(() => {
+			string sandbox = Path.Combine(Path.GetTempPath(), "sfe_gif_zoom_" + Guid.NewGuid().ToString("N"));
+			try {
+				_ = Directory.CreateDirectory(sandbox);
+				string gifPath = Path.Combine(sandbox, "SampleAnim.gif");
+
+				System.Windows.Media.Imaging.GifBitmapEncoder encoder = new();
+				for (int f = 0; f < 3; f++) {
+					byte[] pixels = new byte[120 * 80 * 4];
+					for (int p = 0; p < pixels.Length; p += 4) {
+						pixels[p] = (byte)(40 * (f + 1));
+						pixels[p + 1] = 120;
+						pixels[p + 2] = 220;
+						pixels[p + 3] = 255;
+					}
+					System.Windows.Media.Imaging.BitmapSource frameBmp = System.Windows.Media.Imaging.BitmapSource.Create(
+						120, 80, 96, 96,
+						System.Windows.Media.PixelFormats.Bgra32,
+						null, pixels, 120 * 4
+					);
+					encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frameBmp));
+				}
+				using (FileStream fs = File.Create(gifPath)) {
+					encoder.Save(fs);
+				}
+
+				FileInfo fi = new(gifPath);
+				FileEntry gifEntry = new(
+					fi.Name, fi.FullName, fi.Extension, FileEntryKind.File,
+					fi.Attributes, fi.Length, fi.LastWriteTime, fi.CreationTime
+				);
+
+				FilePreviewSnapshot snap = FilePreviewService.Instance.BuildPreviewAsync(gifEntry).GetAwaiter().GetResult();
+				Assert.Equal(FilePreviewKind.Image, snap.Kind);
+				Assert.NotNull(snap.ImageData);
+				Assert.NotNull(snap.ImageData!.AnimatedGifBytes);
+				Assert.Equal(3, snap.ImageData.FrameCount);
+				Assert.Contains("GIF 3 帧", snap.SubtitleMeta, StringComparison.Ordinal);
+
+				// 零句柄占用验证：即使 PreviewImageViewer 正在持有动图字节流，磁盘原文件仍可立即重命名/删除
+				PreviewImageViewer gifViewer = new() { Width = 400, Height = 240 };
+				gifViewer.Measure(new Size(400, 240));
+				gifViewer.Arrange(new Rect(0, 0, 400, 240));
+				gifViewer.SetContent(snap.ImageData);
+				Assert.True(gifViewer.IsAnimatedGif);
+				string movedGifPath = Path.Combine(sandbox, "RenamedAnim.gif");
+				File.Move(gifPath, movedGifPath);
+				Assert.True(File.Exists(movedGifPath));
+				gifViewer.Clear();
+
+				// 复现用户底部窄高预览栏 (900x240) 浏览 1037x794 大图：验证适应窗口 / 1:1 顶对齐防裁切 / 适应宽度 / 鼠标中心缩放 / 边界钳制
+				System.Windows.Media.Imaging.WriteableBitmap tallBmp = new(
+					1037, 794, 72, 72, // 故意使用 72 DPI 验证不会被虚胖放大 1.33 倍
+					System.Windows.Media.PixelFormats.Bgra32, null
+				);
+				tallBmp.Freeze();
+				ImagePreviewData tallData = new(tallBmp, 1037, 794, 32, "32-bit Bgra32");
+
+				PreviewImageViewer viewer = new() { Width = 900, Height = 240 };
+				viewer.Measure(new Size(900, 240));
+				viewer.Arrange(new Rect(0, 0, 900, 240));
+				viewer.UpdateLayout();
+				viewer.SetContent(tallData);
+
+				// 1. 默认适应窗口：完整装入 900x240 内且水平垂直居中
+				Assert.Equal(PreviewImageFitMode.FitWindow, viewer.ActiveFitMode);
+				Assert.True(viewer.DisplayedHeight <= 240.0);
+				Assert.True(viewer.ImageMargin.Left > 200.0);
+
+				// 2. 切到 1:1 (100%)：严格等于 1037x794（不受 72 DPI 干扰），顶部从 0 开始绝不向上裁断，且拖拽不越界
+				viewer.ApplyFitModeImmediate(PreviewImageFitMode.ActualSize);
+				Assert.Equal(1.0, viewer.ImageScale, 4);
+				Assert.Equal(1037.0, viewer.DisplayedWidth, 2);
+				Assert.Equal(794.0, viewer.DisplayedHeight, 2);
+				Assert.Equal(0.0, viewer.ImageMargin.Top, 2);
+				Assert.Equal((900.0 - 1037.0) * 0.5, viewer.ImageMargin.Left, 2);
+
+				viewer.PanByForTesting(9999.0, 9999.0);
+				Assert.Equal(0.0, viewer.ImageMargin.Left, 2);
+				Assert.Equal(0.0, viewer.ImageMargin.Top, 2);
+
+				viewer.PanByForTesting(-9999.0, -9999.0);
+				Assert.Equal(900.0 - 1037.0, viewer.ImageMargin.Left, 2);
+				Assert.Equal(240.0 - 794.0, viewer.ImageMargin.Top, 2);
+
+				// 3. 切到适应宽度：铺满可用宽度 (900 - 16 = 884) 且顶部对齐
+				viewer.ApplyFitModeImmediate(PreviewImageFitMode.FitWidth);
+				Assert.Equal(PreviewImageFitMode.FitWidth, viewer.ActiveFitMode);
+				Assert.Equal(884.0, viewer.DisplayedWidth, 2);
+				Assert.Equal(0.0, viewer.ImageMargin.Top, 2);
+
+				// 4. 鼠标锚点缩放：锚点下的图像归一化坐标 (u, v) 缩放前后保持锁定
+				viewer.ApplyFitModeImmediate(PreviewImageFitMode.ActualSize);
+				viewer.PanByForTesting(0.0, -120.0);
+				Point anchor = new(320.0, 110.0);
+				double uBefore = (anchor.X - viewer.ImageMargin.Left) / viewer.DisplayedWidth;
+				double vBefore = (anchor.Y - viewer.ImageMargin.Top) / viewer.DisplayedHeight;
+				viewer.ZoomAtForTesting(anchor, 1.5);
+				double uAfter = (anchor.X - viewer.ImageMargin.Left) / viewer.DisplayedWidth;
+				double vAfter = (anchor.Y - viewer.ImageMargin.Top) / viewer.DisplayedHeight;
+				Assert.Equal(uBefore, uAfter, 4);
+				Assert.Equal(vBefore, vAfter, 4);
+
+				// 5. 90 度旋转：宽高自动互换
+				viewer.RotateRight();
+				Assert.Equal(90, viewer.RotationDegrees);
+				viewer.ApplyFitModeImmediate(PreviewImageFitMode.ActualSize);
+				Assert.Equal(794.0, viewer.DisplayedWidth, 2);
+				Assert.Equal(1037.0, viewer.DisplayedHeight, 2);
+			} catch (Exception ex) {
+				captured = ex;
+			} finally {
+				try {
+					if (Directory.Exists(sandbox)) {
+						Directory.Delete(sandbox, recursive: true);
+					}
+				} catch {
+				}
+			}
+		});
+		sta.SetApartmentState(System.Threading.ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (captured is not null) {
+			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
+		}
+	}
 }

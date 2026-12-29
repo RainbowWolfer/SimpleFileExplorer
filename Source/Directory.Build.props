@@ -20,6 +20,7 @@
 		<Version>0.0.3</Version>
 		<RW_Common_Version>1.0.56</RW_Common_Version>
 		<RW_Icons_Version>2.0.0</RW_Icons_Version>
+		<RW_XamlAnimatedGif_Version>3.0.2</RW_XamlAnimatedGif_Version>
 		<SharpCompress_Version>0.50.12</SharpCompress_Version>
 		<DiffPlex_Version>1.9.0</DiffPlex_Version>
 		<FlyleafLib_Version>3.12.11</FlyleafLib_Version>

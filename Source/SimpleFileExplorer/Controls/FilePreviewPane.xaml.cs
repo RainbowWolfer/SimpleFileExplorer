@@ -24,8 +24,6 @@ namespace SimpleFileExplorer.Controls;
 
 public partial class FilePreviewPane : UserControl {
 	private FilePreviewPaneViewModel? attachedVm;
-	private bool isPanningImage;
-	private Point lastPanMousePoint;
 
 	private FlyleafHost? mediaFlyleafHost;
 	private Player? mediaPlayer;
@@ -55,6 +53,9 @@ public partial class FilePreviewPane : UserControl {
 	public FilePreviewPane() {
 		InitializeComponent();
 		PreviewFindHighlightLayer.Attach(PreviewCodeTextBox, TextCodeScrollViewer);
+		PreviewImageCanvas.ViewportStateChanged += OnPreviewImageViewportStateChanged;
+		PreviewImageCanvas.GifPlaybackStateChanged += OnPreviewImageGifStateChanged;
+		PreviewImageCanvas.CopyImageRequested += OnPreviewImageCopyRequested;
 		mediaProgressTimer = new DispatcherTimer(
 			TimeSpan.FromMilliseconds(100),
 			DispatcherPriority.Normal,
@@ -96,7 +97,11 @@ public partial class FilePreviewPane : UserControl {
 	private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (attachedVm is not null) {
 			attachedVm.TabularDataChanged -= RebuildCsvTableVisual;
-			attachedVm.ResetImageTransformRequested -= ResetImageTransforms;
+			attachedVm.ImageDataChanged -= OnImageDataChanged;
+			attachedVm.ImageFitModeRequested -= OnImageFitModeRequested;
+			attachedVm.GifTogglePlayPauseRequested -= OnGifTogglePlayPauseRequested;
+			attachedVm.GifRewindRequested -= OnGifRewindRequested;
+			attachedVm.ResolveCurrentPreviewBitmapCallback = null;
 			attachedVm.MediaDataChanged -= OnMediaDataChanged;
 			attachedVm.MediaStopRequested -= StopAndHideMedia;
 			attachedVm.RawTextReloaded -= OnRawTextReloaded;
@@ -106,12 +111,66 @@ public partial class FilePreviewPane : UserControl {
 		attachedVm = e.NewValue as FilePreviewPaneViewModel;
 		if (attachedVm is not null) {
 			attachedVm.TabularDataChanged += RebuildCsvTableVisual;
-			attachedVm.ResetImageTransformRequested += ResetImageTransforms;
+			attachedVm.ImageDataChanged += OnImageDataChanged;
+			attachedVm.ImageFitModeRequested += OnImageFitModeRequested;
+			attachedVm.GifTogglePlayPauseRequested += OnGifTogglePlayPauseRequested;
+			attachedVm.GifRewindRequested += OnGifRewindRequested;
+			attachedVm.ResolveCurrentPreviewBitmapCallback = PreviewImageCanvas.GetCurrentClipboardBitmap;
 			attachedVm.MediaDataChanged += OnMediaDataChanged;
 			attachedVm.MediaStopRequested += StopAndHideMedia;
 			attachedVm.RawTextReloaded += OnRawTextReloaded;
 			attachedVm.PropertyChanged += OnAttachedVmPropertyChanged;
+			if (attachedVm.CurrentImageData is not null) {
+				OnImageDataChanged(attachedVm.CurrentImageData, preserveViewport: false);
+			}
+		} else {
+			PreviewImageCanvas.Clear();
 		}
+	}
+
+	private void OnImageDataChanged(ImagePreviewData? data, bool preserveViewport) {
+		PreviewImageCanvas.SetContent(data, preserveViewport);
+		SyncImageViewportAndGifToVm();
+	}
+
+	private void OnImageFitModeRequested(PreviewImageFitMode mode) {
+		PreviewImageCanvas.ApplyFitModeImmediate(mode);
+	}
+
+	private void OnGifTogglePlayPauseRequested() {
+		PreviewImageCanvas.ToggleGifPlayPause();
+	}
+
+	private void OnGifRewindRequested() {
+		PreviewImageCanvas.RewindGif();
+	}
+
+	private void OnPreviewImageViewportStateChanged() {
+		if (attachedVm is null) {
+			return;
+		}
+		attachedVm.ImageZoomScale = PreviewImageCanvas.ImageScale;
+		attachedVm.CurrentImageFitMode = PreviewImageCanvas.ActiveFitMode;
+	}
+
+	private void OnPreviewImageGifStateChanged() {
+		SyncImageViewportAndGifToVm();
+	}
+
+	private void OnPreviewImageCopyRequested() {
+		attachedVm?.CopyPreviewImageCommand.Execute(null);
+	}
+
+	private void SyncImageViewportAndGifToVm() {
+		if (attachedVm is null) {
+			return;
+		}
+		attachedVm.ImageZoomScale = PreviewImageCanvas.ImageScale;
+		attachedVm.CurrentImageFitMode = PreviewImageCanvas.ActiveFitMode;
+		attachedVm.IsAnimatedGif = PreviewImageCanvas.IsAnimatedGif;
+		attachedVm.IsGifPlaying = PreviewImageCanvas.IsGifPlaying;
+		attachedVm.GifCurrentFrame = PreviewImageCanvas.GifCurrentFrame;
+		attachedVm.GifFrameCount = PreviewImageCanvas.GifFrameCount;
 	}
 
 	private void OnAttachedVmPropertyChanged(object? sender, PropertyChangedEventArgs e) {
@@ -129,6 +188,13 @@ public partial class FilePreviewPane : UserControl {
 		if (e.PropertyName == nameof(FilePreviewPaneViewModel.TextCodeViewVisibility)) {
 			if (attachedVm?.TextCodeViewVisibility != Visibility.Visible && PreviewFindBar.Visibility == Visibility.Visible) {
 				ClosePreviewFindBar(returnFocusToWorkspace: false);
+			}
+			return;
+		}
+
+		if (e.PropertyName == nameof(FilePreviewPaneViewModel.IsOpen)) {
+			if (attachedVm?.IsOpen != true) {
+				PreviewImageCanvas.Clear();
 			}
 			return;
 		}
@@ -1295,122 +1361,6 @@ public partial class FilePreviewPane : UserControl {
 
 	[DllImport("user32.dll")]
 	private static extern bool IsChild(nint hWndParent, nint hWnd);
-
-	private void ResetImageTransforms() {
-		if (attachedVm is not null) {
-			ImageScaleTransform.ScaleX = attachedVm.ImageZoomScale;
-			ImageScaleTransform.ScaleY = attachedVm.ImageZoomScale;
-		} else {
-			ImageScaleTransform.ScaleX = 1.0;
-			ImageScaleTransform.ScaleY = 1.0;
-		}
-		ImageTranslateTransform.X = 0.0;
-		ImageTranslateTransform.Y = 0.0;
-	}
-
-	private void ImageViewportBorder_PreviewMouseWheel(object sender, MouseWheelEventArgs e) {
-		if (attachedVm?.PreviewBitmap is null || e.Delta == 0) {
-			return;
-		}
-
-		double baseScale = attachedVm.IsImageFitMode ? ComputeCurrentFitScale() : attachedVm.ImageZoomScale;
-		double factor = e.Delta > 0 ? 1.18 : (1.0 / 1.18);
-		double nextScale = Math.Clamp(baseScale * factor, 0.1, 8.0);
-
-		attachedVm.IsImageFitMode = false;
-		attachedVm.ImageZoomScale = nextScale;
-		ImageScaleTransform.ScaleX = nextScale;
-		ImageScaleTransform.ScaleY = nextScale;
-		e.Handled = true;
-	}
-
-	private void ImageViewportBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-		if (attachedVm?.PreviewBitmap is null) {
-			return;
-		}
-
-		if (e.ClickCount == 2) {
-			if (attachedVm.IsImageFitMode) {
-				attachedVm.ActualSizeImageCommand.Execute(null);
-			} else {
-				attachedVm.FitImageCommand.Execute(null);
-			}
-			e.Handled = true;
-			return;
-		}
-
-		if (!attachedVm.IsImageFitMode) {
-			isPanningImage = true;
-			lastPanMousePoint = e.GetPosition(ImageViewportBorder);
-			_ = ImageViewportBorder.CaptureMouse();
-			e.Handled = true;
-		}
-	}
-
-	private void ImageViewportBorder_MouseMove(object sender, MouseEventArgs e) {
-		if (!isPanningImage) {
-			return;
-		}
-		if (e.LeftButton != MouseButtonState.Pressed) {
-			EndImagePan();
-			return;
-		}
-
-		Point cur = e.GetPosition(ImageViewportBorder);
-		Vector delta = cur - lastPanMousePoint;
-		lastPanMousePoint = cur;
-		ImageTranslateTransform.X += delta.X;
-		ImageTranslateTransform.Y += delta.Y;
-	}
-
-	private void ImageViewportBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
-		if (isPanningImage) {
-			EndImagePan();
-			e.Handled = true;
-		}
-	}
-
-	private void EndImagePan() {
-		isPanningImage = false;
-		if (ImageViewportBorder.IsMouseCaptured) {
-			ImageViewportBorder.ReleaseMouseCapture();
-		}
-	}
-
-	private void ImageViewportBorder_ManipulationDelta(object sender, ManipulationDeltaEventArgs e) {
-		if (attachedVm?.PreviewBitmap is null) {
-			return;
-		}
-
-		double scaleFactor = (e.DeltaManipulation.Scale.X + e.DeltaManipulation.Scale.Y) * 0.5;
-		if (Math.Abs(scaleFactor - 1.0) > 0.001) {
-			double baseScale = attachedVm.IsImageFitMode ? ComputeCurrentFitScale() : attachedVm.ImageZoomScale;
-			double nextScale = Math.Clamp(baseScale * scaleFactor, 0.1, 8.0);
-			attachedVm.IsImageFitMode = false;
-			attachedVm.ImageZoomScale = nextScale;
-			ImageScaleTransform.ScaleX = nextScale;
-			ImageScaleTransform.ScaleY = nextScale;
-		}
-
-		if (!attachedVm.IsImageFitMode) {
-			ImageTranslateTransform.X += e.DeltaManipulation.Translation.X;
-			ImageTranslateTransform.Y += e.DeltaManipulation.Translation.Y;
-		}
-
-		e.Handled = true;
-	}
-
-	private double ComputeCurrentFitScale() {
-		if (attachedVm?.PreviewBitmap is null) {
-			return 1.0;
-		}
-
-		double availW = Math.Max(32.0, ImageViewportBorder.ActualWidth - 24.0);
-		double availH = Math.Max(32.0, ImageViewportBorder.ActualHeight - 24.0);
-		double bmpW = Math.Max(1.0, attachedVm.PreviewBitmap.Width);
-		double bmpH = Math.Max(1.0, attachedVm.PreviewBitmap.Height);
-		return Math.Min(1.0, Math.Min(availW / bmpW, availH / bmpH));
-	}
 
 	private void RebuildCsvTableVisual(TabularPreviewData? table) {
 		CsvTableHostGrid.Children.Clear();

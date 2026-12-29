@@ -78,7 +78,9 @@ public sealed record ImagePreviewData(
 	int NaturalWidth,
 	int NaturalHeight,
 	int BitsPerPixel,
-	string PixelFormatLabel
+	string PixelFormatLabel,
+	byte[]? AnimatedGifBytes = null,
+	int FrameCount = 1
 );
 
 public sealed record MediaPreviewData(
@@ -186,7 +188,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	private const int MaxCsvPreviewRows = 80;
 	private const int MaxCsvColumns = 16;
-	private const long MaxImageFileBytes = 48L * 1024L * 1024L;
+	private const long MaxImageFileBytes = 96L * 1024L * 1024L;
 
 	private static readonly FrozenSet<string> ImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
 		".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ico", ".tif", ".tiff", ".wdp", ".jfif",
@@ -883,14 +885,22 @@ public sealed class FilePreviewService : IFilePreviewService {
 		int naturalW;
 		int naturalH;
 		int bpp;
+		int frameCount;
+		bool isAnimatedGif;
 		string formatLabel;
 		using (MemoryStream probeMs = new(bytes, writable: false)) {
 			BitmapDecoder decoder = BitmapDecoder.Create(probeMs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+			frameCount = Math.Max(1, decoder.Frames.Count);
 			BitmapFrame frame = decoder.Frames[0];
 			naturalW = frame.PixelWidth;
 			naturalH = frame.PixelHeight;
 			bpp = frame.Format.BitsPerPixel;
 			formatLabel = $"{bpp}-bit {frame.Format}";
+			isAnimatedGif = frameCount > 1 && (decoder is GifBitmapDecoder || HasGifSignature(bytes));
+			if (isAnimatedGif && TryReadGifLogicalDimensions(bytes, out int gifW, out int gifH)) {
+				naturalW = Math.Max(gifW, naturalW);
+				naturalH = Math.Max(gifH, naturalH);
+			}
 		}
 
 		BitmapImage bmp = new();
@@ -898,28 +908,77 @@ public sealed class FilePreviewService : IFilePreviewService {
 			bmp.BeginInit();
 			bmp.CacheOption = BitmapCacheOption.OnLoad;
 			bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-			if (naturalW > 1920) {
-				bmp.DecodePixelWidth = 1600;
+			if (naturalW > 6144) {
+				bmp.DecodePixelWidth = 6144;
 			}
 			bmp.StreamSource = decodeMs;
 			bmp.EndInit();
 			bmp.Freeze();
 		}
 
+		byte[]? animatedGifPayload = isAnimatedGif
+			? NormalizeAnimatedGifHeaderIfNeeded(bytes, naturalW, naturalH)
+			: null;
+
 		string sizeLabel = FileFormatHelper.FormatSize(totalLength);
+		string subtitleMeta = isAnimatedGif
+			? $"{naturalW} × {naturalH}  ·  GIF {frameCount} 帧  ·  {sizeLabel}"
+			: $"{naturalW} × {naturalH}  ·  {bpp}-bit  ·  {sizeLabel}";
 		return new FilePreviewSnapshot {
 			Kind = FilePreviewKind.Image,
 			FullPath = displayFullPath,
 			FileName = entry.Name,
-			SubtitleMeta = $"{naturalW} × {naturalH}  ·  {bpp}-bit  ·  {sizeLabel}",
+			SubtitleMeta = subtitleMeta,
 			ImageData = new ImagePreviewData(
 				Bitmap: bmp,
 				NaturalWidth: naturalW,
 				NaturalHeight: naturalH,
 				BitsPerPixel: bpp,
-				PixelFormatLabel: formatLabel
+				PixelFormatLabel: formatLabel,
+				AnimatedGifBytes: animatedGifPayload,
+				FrameCount: frameCount
 			),
 		};
+	}
+
+	private static bool HasGifSignature(ReadOnlySpan<byte> data) {
+		return data.Length >= 10
+			&& data[0] == (byte)'G'
+			&& data[1] == (byte)'I'
+			&& data[2] == (byte)'F'
+			&& data[3] == (byte)'8'
+			&& (data[4] == (byte)'7' || data[4] == (byte)'9')
+			&& data[5] == (byte)'a';
+	}
+
+	private static bool TryReadGifLogicalDimensions(ReadOnlySpan<byte> data, out int width, out int height) {
+		if (HasGifSignature(data)) {
+			width = data[6] | (data[7] << 8);
+			height = data[8] | (data[9] << 8);
+			if (width > 0 && height > 0) {
+				return true;
+			}
+		}
+		width = 0;
+		height = 0;
+		return false;
+	}
+
+	private static byte[] NormalizeAnimatedGifHeaderIfNeeded(byte[] rawBytes, int naturalW, int naturalH) {
+		if (!TryReadGifLogicalDimensions(rawBytes, out int lw, out int lh)) {
+			return rawBytes;
+		}
+		if (naturalW <= lw && naturalH <= lh) {
+			return rawBytes;
+		}
+		int patchedW = Math.Clamp(Math.Max(lw, naturalW), 1, ushort.MaxValue);
+		int patchedH = Math.Clamp(Math.Max(lh, naturalH), 1, ushort.MaxValue);
+		byte[] copy = (byte[])rawBytes.Clone();
+		copy[6] = (byte)(patchedW & 0xFF);
+		copy[7] = (byte)((patchedW >> 8) & 0xFF);
+		copy[8] = (byte)(patchedH & 0xFF);
+		copy[9] = (byte)((patchedH >> 8) & 0xFF);
+		return copy;
 	}
 
 	private static FilePreviewSnapshot? TryBuildPeAssemblyPreview(

@@ -30,6 +30,7 @@
 	<ItemGroup>
 		<PackageReference Include="FlyleafLib" Version="$(FlyleafLib_Version)" />
 		<PackageReference Include="Flyleaf.FFmpeg.ABI" Version="$(Flyleaf_FFmpeg_ABI_Version)" />
+		<PackageReference Include="RW.XamlAnimatedGif" Version="$(RW_XamlAnimatedGif_Version)" />
 	</ItemGroup>
 
 	<!-- 仅在 Debug 下引入双 WPF MCP 进程内自托管探针，Release 零残留 -->

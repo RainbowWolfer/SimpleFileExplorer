@@ -1,5 +1,6 @@
 using DevExpress.Mvvm;
 using RW.Icons;
+using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -61,7 +62,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public event Action<TabularPreviewData?>? TabularDataChanged;
 
-	public event Action? ResetImageTransformRequested;
+	public event Action<ImagePreviewData?, bool>? ImageDataChanged;
+
+	public event Action<PreviewImageFitMode>? ImageFitModeRequested;
+
+	public event Action? GifTogglePlayPauseRequested;
+
+	public event Action? GifRewindRequested;
+
+	public Func<BitmapSource?>? ResolveCurrentPreviewBitmapCallback { get; set; }
 
 	public event Action<MediaPreviewData?>? MediaDataChanged;
 
@@ -342,28 +351,84 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		private set => SetProperty(() => PreviewBitmap, value);
 	}
 
+	public ImagePreviewData? CurrentImageData { get; private set; }
+
 	public double ImageZoomScale {
 		get => GetProperty(() => ImageZoomScale);
 		set {
-			double clamped = Math.Clamp(value, 0.1, 8.0);
+			double clamped = Math.Clamp(value, 0.01, 32.0);
 			if (SetProperty(() => ImageZoomScale, clamped)) {
 				RaisePropertyChanged(nameof(ImageZoomPercentText));
 			}
 		}
 	}
 
-	public bool IsImageFitMode {
-		get => GetProperty(() => IsImageFitMode);
+	public PreviewImageFitMode CurrentImageFitMode {
+		get => GetProperty(() => CurrentImageFitMode);
 		set {
-			if (SetProperty(() => IsImageFitMode, value)) {
-				RaisePropertyChanged(nameof(ImageZoomPercentText));
+			if (SetProperty(() => CurrentImageFitMode, value)) {
+				RaisePropertyChanged(nameof(IsImageFitWindowActive));
+				RaisePropertyChanged(nameof(IsImageFitWidthActive));
+				RaisePropertyChanged(nameof(IsImageActualSizeActive));
 			}
 		}
 	}
 
-	public string ImageZoomPercentText => IsImageFitMode
-		? "适应"
-		: $"{Math.Round(ImageZoomScale * 100.0):0}%";
+	public bool IsImageFitWindowActive => CurrentImageFitMode == PreviewImageFitMode.FitWindow;
+
+	public bool IsImageFitWidthActive => CurrentImageFitMode == PreviewImageFitMode.FitWidth;
+
+	public bool IsImageActualSizeActive => CurrentImageFitMode == PreviewImageFitMode.ActualSize;
+
+	public string ImageZoomPercentText => $"{Math.Max(1.0, Math.Round(ImageZoomScale * 100.0)):0}%";
+
+	public bool IsAnimatedGif {
+		get => GetProperty(() => IsAnimatedGif);
+		set {
+			if (SetProperty(() => IsAnimatedGif, value)) {
+				RaisePropertyChanged(nameof(GifControlsVisibility));
+			}
+		}
+	}
+
+	public Visibility GifControlsVisibility =>
+		ImageViewVisibility == Visibility.Visible && IsAnimatedGif
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public bool IsGifPlaying {
+		get => GetProperty(() => IsGifPlaying);
+		set {
+			if (SetProperty(() => IsGifPlaying, value)) {
+				RaisePropertyChanged(nameof(GifPlayPauseIcon));
+				RaisePropertyChanged(nameof(GifPlayPauseTooltip));
+			}
+		}
+	}
+
+	public IconNameEnum GifPlayPauseIcon => IsGifPlaying ? IconNameEnum.Pause_Filled : IconNameEnum.Play_Filled;
+
+	public string GifPlayPauseTooltip => IsGifPlaying ? "暂停" : "播放";
+
+	public int GifCurrentFrame {
+		get => GetProperty(() => GifCurrentFrame);
+		set {
+			if (SetProperty(() => GifCurrentFrame, Math.Max(1, value))) {
+				RaisePropertyChanged(nameof(GifFrameIndicatorText));
+			}
+		}
+	}
+
+	public int GifFrameCount {
+		get => GetProperty(() => GifFrameCount);
+		set {
+			if (SetProperty(() => GifFrameCount, Math.Max(1, value))) {
+				RaisePropertyChanged(nameof(GifFrameIndicatorText));
+			}
+		}
+	}
+
+	public string GifFrameIndicatorText => $"{GifCurrentFrame} / {GifFrameCount} 帧";
 
 	public IReadOnlyList<PreviewKeyValueItem> KeyValueProperties {
 		get => GetProperty(() => KeyValueProperties) ?? [];
@@ -749,11 +814,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	});
 
 	public IDelegateCommand CopyPreviewImageCommand => field ??= new DelegateCommand(() => {
-		if (PreviewBitmap is null) {
+		BitmapSource? bitmap = ResolveCurrentPreviewBitmapCallback?.Invoke() ?? PreviewBitmap;
+		if (bitmap is null) {
 			return;
 		}
 		try {
-			Clipboard.SetImage(PreviewBitmap);
+			Clipboard.SetImage(bitmap);
 			statusNotificationCallback?.Invoke("已复制预览图像到剪贴板");
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
@@ -771,15 +837,23 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	);
 
 	public IDelegateCommand FitImageCommand => field ??= new DelegateCommand(() => {
-		IsImageFitMode = true;
-		ImageZoomScale = 1.0;
-		ResetImageTransformRequested?.Invoke();
+		ImageFitModeRequested?.Invoke(PreviewImageFitMode.FitWindow);
+	});
+
+	public IDelegateCommand FitImageWidthCommand => field ??= new DelegateCommand(() => {
+		ImageFitModeRequested?.Invoke(PreviewImageFitMode.FitWidth);
 	});
 
 	public IDelegateCommand ActualSizeImageCommand => field ??= new DelegateCommand(() => {
-		IsImageFitMode = false;
-		ImageZoomScale = 1.0;
-		ResetImageTransformRequested?.Invoke();
+		ImageFitModeRequested?.Invoke(PreviewImageFitMode.ActualSize);
+	});
+
+	public IDelegateCommand ToggleGifPlayPauseCommand => field ??= new DelegateCommand(() => {
+		GifTogglePlayPauseRequested?.Invoke();
+	});
+
+	public IDelegateCommand RewindGifCommand => field ??= new DelegateCommand(() => {
+		GifRewindRequested?.Invoke();
 	});
 
 	public IDelegateCommand ToggleDockPositionCommand => field ??= new DelegateCommand(() => {
@@ -819,7 +893,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(Color.FromRgb(156, 163, 175));
 		HeaderTitle = "预览";
 		ImageZoomScale = 1.0;
-		IsImageFitMode = true;
+		CurrentImageFitMode = PreviewImageFitMode.FitWindow;
+		GifCurrentFrame = 1;
+		GifFrameCount = 1;
 		MediaVolume = 80;
 		ActiveKind = FilePreviewKind.None;
 	}
@@ -973,7 +1049,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			if (cts.Token.IsCancellationRequested) {
 				return;
 			}
-			ApplySnapshot(snap);
+			ApplySnapshot(snap, preserveRawSourceToggle: false, preserveImageViewport: true);
 		} catch (OperationCanceledException) {
 		}
 	}
@@ -997,7 +1073,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	private void ApplySnapshot(FilePreviewSnapshot snap, bool preserveRawSourceToggle = false) {
+	private void ApplySnapshot(FilePreviewSnapshot snap, bool preserveRawSourceToggle = false, bool preserveImageViewport = false) {
 		if (!preserveRawSourceToggle) {
 			ShowRawSourceOverride = false;
 		}
@@ -1036,13 +1112,19 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			PdfCurrentPage = 0;
 		}
 
+		CurrentImageData = snap.ImageData;
 		if (snap.ImageData is not null) {
 			PreviewBitmap = snap.ImageData.Bitmap;
-			IsImageFitMode = true;
-			ImageZoomScale = 1.0;
-			ResetImageTransformRequested?.Invoke();
+			IsAnimatedGif = snap.ImageData.AnimatedGifBytes is { Length: > 0 };
+			GifFrameCount = Math.Max(1, snap.ImageData.FrameCount);
+			GifCurrentFrame = 1;
+			IsGifPlaying = IsAnimatedGif;
 		} else {
 			PreviewBitmap = null;
+			IsAnimatedGif = false;
+			IsGifPlaying = false;
+			GifCurrentFrame = 1;
+			GifFrameCount = 1;
 		}
 
 		if (snap.PeData is not null) {
@@ -1073,10 +1155,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 		ActiveKind = snap.Kind;
 		RaisePdfNavigationProperties();
+		ImageDataChanged?.Invoke(snap.ImageData, preserveImageViewport);
 		TabularDataChanged?.Invoke(snap.TabularData);
 		MediaDataChanged?.Invoke(snap.MediaData);
 		RawTextReloaded?.Invoke();
 		RaisePropertyChanged(nameof(CopyImageButtonVisibility));
+		RaisePropertyChanged(nameof(GifControlsVisibility));
 		RaisePropertyChanged(nameof(RawToggleButtonLabel));
 		RaisePropertyChanged(nameof(RawToggleButtonIcon));
 	}
@@ -1104,7 +1188,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		FontData = null;
 		PdfPageCount = 0;
 		PdfCurrentPage = 0;
+		CurrentImageData = null;
 		PreviewBitmap = null;
+		IsAnimatedGif = false;
+		IsGifPlaying = false;
+		GifCurrentFrame = 1;
+		GifFrameCount = 1;
 		KeyValueProperties = [];
 		ReferencedAssemblies = [];
 		ErrorText = string.Empty;
@@ -1115,6 +1204,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		MediaDurationSeconds = 0.0;
 		MediaData = null;
 		ActiveKind = FilePreviewKind.None;
+		ImageDataChanged?.Invoke(null, false);
 		TabularDataChanged?.Invoke(null);
 		MediaStopRequested?.Invoke();
 	}
@@ -1150,7 +1240,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			if (cts.Token.IsCancellationRequested) {
 				return;
 			}
-			ApplySnapshot(snap);
+			ApplySnapshot(snap, preserveRawSourceToggle: false, preserveImageViewport: true);
 		} catch (OperationCanceledException) {
 		}
 	}
@@ -1180,6 +1270,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(PreviewFindButtonVisibility));
 		RaisePropertyChanged(nameof(ImageToolbarVisibility));
 		RaisePropertyChanged(nameof(CopyImageButtonVisibility));
+		RaisePropertyChanged(nameof(GifControlsVisibility));
 		RaisePropertyChanged(nameof(PdfPagerVisibility));
 		RaisePropertyChanged(nameof(MediaViewVisibility));
 		RaisePropertyChanged(nameof(MediaVideoStageVisibility));

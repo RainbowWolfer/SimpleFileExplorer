@@ -151,22 +151,66 @@
 							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Tertiary}"
-							Text="{Binding ImageZoomPercentText}"/>
+							Text="{Binding ImageZoomPercentText}"
+							TextWrapping="NoWrap"/>
 						<Button
+							x:Name="PreviewFitWindowButton"
 							Width="22"
 							Height="22"
 							Command="{Binding FitImageCommand}"
-							Style="{StaticResource ExplorerIconButtonStyle}"
-							ToolTip="适应预览栏大小">
+							ToolTip="适应窗口">
+							<Button.Style>
+								<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsImageFitWindowActive}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
 							<icons:IconView FontSize="14" Icon="ZoomFit_Regular"/>
 						</Button>
 						<Button
+							x:Name="PreviewFitWidthButton"
+							Width="22"
 							Height="22"
+							Margin="2,0,0,0"
+							Command="{Binding FitImageWidthCommand}"
+							ToolTip="适应宽度">
+							<Button.Style>
+								<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsImageFitWidthActive}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+							<icons:IconView FontSize="14" Icon="AutoFitWidth_Regular"/>
+						</Button>
+						<Button
+							x:Name="PreviewActualSizeButton"
+							Height="22"
+							Margin="2,0,0,0"
 							Padding="5,0"
 							Command="{Binding ActualSizeImageCommand}"
-							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="100% 原始像素比例">
-							<TextBlock FontFamily="Consolas" FontSize="12" Text="1:1"/>
+							ToolTip="原始比例 1:1">
+							<Button.Style>
+								<Style BasedOn="{StaticResource ExplorerPillButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsImageActualSizeActive}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+							<TextBlock FontFamily="Consolas" FontSize="12" Text="1:1" TextWrapping="NoWrap"/>
 						</Button>
 						<Button
 							x:Name="PreviewCopyImageButton"
@@ -175,7 +219,7 @@
 							Margin="2,0,0,0"
 							Command="{Binding CopyPreviewImageCommand}"
 							Style="{StaticResource ExplorerIconButtonStyle}"
-							ToolTip="复制图像到剪贴板"
+							ToolTip="复制图像"
 							Visibility="{Binding CopyImageButtonVisibility}">
 							<icons:IconView FontSize="14" Icon="ImageCopy_Regular"/>
 						</Button>
@@ -877,67 +921,76 @@
 				</StackPanel>
 			</ScrollViewer>
 
-			<!-- E. 图像预览画布（支持滚轮缩放、拖拽平移与 Surface 双指捏合缩放） -->
-			<Border
-				x:Name="ImageViewportBorder"
-				Background="{DynamicResource Brush.Surface.Sidebar}"
-				ClipToBounds="True"
-				IsManipulationEnabled="True"
-				ManipulationDelta="ImageViewportBorder_ManipulationDelta"
-				MouseLeftButtonDown="ImageViewportBorder_MouseLeftButtonDown"
-				MouseLeftButtonUp="ImageViewportBorder_MouseLeftButtonUp"
-				MouseMove="ImageViewportBorder_MouseMove"
-				PreviewMouseWheel="ImageViewportBorder_PreviewMouseWheel"
-				Visibility="{Binding ImageViewVisibility}">
-				<Grid>
-					<!-- 适应视口模式 -->
-					<Image
-						Margin="12"
-						HorizontalAlignment="Center"
-						VerticalAlignment="Center"
-						RenderOptions.BitmapScalingMode="HighQuality"
-						Source="{Binding PreviewBitmap}"
-						Stretch="Uniform"
-						StretchDirection="DownOnly">
-						<Image.Style>
-							<Style TargetType="Image">
-								<Setter Property="Visibility" Value="Collapsed"/>
-								<Style.Triggers>
-									<DataTrigger Binding="{Binding IsImageFitMode}" Value="True">
-										<Setter Property="Visibility" Value="Visible"/>
-									</DataTrigger>
-								</Style.Triggers>
-							</Style>
-						</Image.Style>
-					</Image>
+			<!-- E. 图像与 GIF 动图预览画布（YiffBrowser 同款统一边界钳制 + 鼠标中心平滑滚轮缩放 + RW.XamlAnimatedGif 零锁播放） -->
+			<Grid Visibility="{Binding ImageViewVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="*"/>
+					<RowDefinition Height="Auto"/>
+				</Grid.RowDefinitions>
 
-					<!-- 自由缩放与拖拽平移模式 -->
-					<Image
-						HorizontalAlignment="Center"
-						VerticalAlignment="Center"
-						RenderOptions.BitmapScalingMode="HighQuality"
-						RenderTransformOrigin="0.5,0.5"
-						Source="{Binding PreviewBitmap}"
-						Stretch="None">
-						<Image.Style>
-							<Style TargetType="Image">
-								<Setter Property="Visibility" Value="Visible"/>
-								<Style.Triggers>
-									<DataTrigger Binding="{Binding IsImageFitMode}" Value="True">
-										<Setter Property="Visibility" Value="Collapsed"/>
-									</DataTrigger>
-								</Style.Triggers>
-							</Style>
-						</Image.Style>
-						<Image.RenderTransform>
-							<TransformGroup>
-								<ScaleTransform x:Name="ImageScaleTransform" ScaleX="1" ScaleY="1"/>
-								<TranslateTransform x:Name="ImageTranslateTransform" X="0" Y="0"/>
-							</TransformGroup>
-						</Image.RenderTransform>
-					</Image>
-				</Grid>
-			</Border>
+				<local:PreviewImageViewer
+					x:Name="PreviewImageCanvas"
+					Grid.Row="0"
+					Background="{DynamicResource Brush.Surface.Sidebar}"/>
+
+				<!-- GIF 动图底部紧凑播放控制条（静态图与 PDF 自动折叠零占位） -->
+				<Border
+					x:Name="PreviewGifControlBar"
+					Grid.Row="1"
+					Padding="8,4"
+					Background="{DynamicResource Brush.Surface.Toolbar}"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					BorderThickness="0,1,0,0"
+					Visibility="{Binding GifControlsVisibility}">
+					<DockPanel>
+						<StackPanel
+							DockPanel.Dock="Left"
+							Orientation="Horizontal"
+							VerticalAlignment="Center">
+							<Button
+								x:Name="GifPlayPauseButton"
+								Width="24"
+								Height="24"
+								Command="{Binding ToggleGifPlayPauseCommand}"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="{Binding GifPlayPauseTooltip}">
+								<icons:IconView FontSize="14" Icon="{Binding GifPlayPauseIcon}"/>
+							</Button>
+							<Button
+								x:Name="GifRewindButton"
+								Width="24"
+								Height="24"
+								Margin="2,0,6,0"
+								Command="{Binding RewindGifCommand}"
+								Style="{StaticResource ExplorerIconButtonStyle}"
+								ToolTip="回到首帧">
+								<icons:IconView FontSize="14" Icon="ArrowCounterclockwise_Regular"/>
+							</Button>
+						</StackPanel>
+
+						<TextBlock
+							Margin="8,0,2,0"
+							VerticalAlignment="Center"
+							DockPanel.Dock="Right"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding GifFrameIndicatorText}"
+							TextWrapping="NoWrap"/>
+
+						<ProgressBar
+							Height="4"
+							VerticalAlignment="Center"
+							Background="{DynamicResource Brush.Border.Default}"
+							BorderThickness="0"
+							Foreground="{DynamicResource Brush.Accent}"
+							IsIndeterminate="False"
+							Maximum="{Binding GifFrameCount, Mode=OneWay}"
+							Minimum="0"
+							Value="{Binding GifCurrentFrame, Mode=OneWay}"/>
+					</DockPanel>
+				</Border>
+			</Grid>
 
 			<!-- F. PE / .NET 程序集诊断与目录属性速览 -->
 			<ScrollViewer
