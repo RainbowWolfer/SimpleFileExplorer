@@ -2266,14 +2266,18 @@
 									</Style>
 								</TextBlock.Style>
 							</TextBlock>
-							<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+							<StackPanel HorizontalAlignment="Center" Orientation="Vertical">
 								<Button
+									MinWidth="120"
+									HorizontalAlignment="Stretch"
 									Command="{Binding EmptyPrimaryActionCommand}"
 									Content="{Binding EmptyPrimaryActionLabel}"
 									Style="{StaticResource DesktopToolButtonStyle}"
 									Visibility="{Binding EmptyPrimaryActionVisibility}"/>
 								<Button
-									Margin="8,0,0,0"
+									MinWidth="120"
+									Margin="0,6,0,0"
+									HorizontalAlignment="Stretch"
 									Command="{Binding EmptySecondaryActionCommand}"
 									Content="{Binding EmptySecondaryActionLabel}"
 									Style="{StaticResource DesktopToolButtonStyle}"

@@ -424,18 +424,11 @@
 					Foreground="{DynamicResource Brush.Text.Muted}"
 					Icon="Eye_Regular"/>
 				<TextBlock
-					Margin="0,10,0,4"
+					Margin="0,10,0,0"
 					HorizontalAlignment="Center"
 					FontSize="14"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
 					Text="选中文件即可实时预览"/>
-				<TextBlock
-					HorizontalAlignment="Center"
-					FontSize="12"
-					Foreground="{DynamicResource Brush.Text.Muted}"
-					Text="代码 · JSON · Markdown · CSV · 图片 · 视频 · 音频 · PDF · 字体 · PE 程序集"
-					TextAlignment="Center"
-					TextWrapping="Wrap"/>
 			</StackPanel>
 
 			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 独立视口裁剪查找高亮层 + 支持划词复制 + 底部流式加载更多） -->
