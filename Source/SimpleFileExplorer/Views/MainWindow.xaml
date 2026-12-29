@@ -2048,14 +2048,13 @@
 									</Button>
 									<Button
 										x:Name="BannerSearchOpenRootButton"
+										Width="26"
+										Padding="0"
 										Command="{Binding OpenSearchRootFolderInNewTabCommand}"
 										Style="{StaticResource SearchBannerActionButtonStyle}"
 										ToolTip="在新标签页打开此搜索的根目录"
 										Visibility="{Binding SearchBannerOpenRootVisibility}">
-										<StackPanel Orientation="Horizontal">
-											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
-											<TextBlock VerticalAlignment="Center" FontSize="12" Text="打开根目录" TextWrapping="NoWrap"/>
-										</StackPanel>
+										<icons:IconView HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
 									</Button>
 									<Button
 										x:Name="BannerSearchExitInPlaceButton"
