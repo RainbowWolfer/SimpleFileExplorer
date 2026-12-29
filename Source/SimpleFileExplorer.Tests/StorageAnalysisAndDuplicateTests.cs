@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
@@ -50,10 +51,14 @@ public sealed class StorageAnalysisAndDuplicateTests {
 			// 3. 构造唯一大小文件（第 1 阶段直接零 I/O 淘汰）
 			await File.WriteAllBytesAsync(Path.Combine(sandbox, "unique.txt"), [99, 100, 101]);
 
-			// 开启跳过构建噪音（bin/Debug 不计入）
+			// 开启应用自定义隐藏规则（默认规则将 bin/Debug 排除在外）
 			DuplicateScanReport report = await StorageAnalysisService.Instance.ScanDuplicateFilesAsync(
 				sandbox,
-				new DuplicateScanOptions(MinFileSizeBytes: 1, SkipBuildAndVcsDirectories: true),
+				new DuplicateScanOptions(
+					MinFileSizeBytes: 1,
+					ApplyCustomHideRules: true,
+					CustomHideFilter: CompiledCustomHideFilter.Compile(CustomHideRuleModel.CreateDefaultRules())
+				),
 				cancellationToken: CancellationToken.None
 			);
 

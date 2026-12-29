@@ -49,7 +49,7 @@ public sealed record RecursiveSearchFilterProfile(
 	string CustomMaxSizeText = "",
 	SearchDatePreset DatePreset = SearchDatePreset.Any,
 	int MaxDepth = 0,
-	bool SkipBuildAndDependencyDirs = false,
+	bool ApplyCustomHideRules = false,
 	bool? IncludeHiddenOverride = null,
 	bool SearchInsideArchives = false,
 	string ContentQuery = ""
@@ -92,7 +92,7 @@ public sealed record RecursiveSearchFilterProfile(
 			if (MaxDepth > 0) {
 				count++;
 			}
-			if (SkipBuildAndDependencyDirs) {
+			if (ApplyCustomHideRules) {
 				count++;
 			}
 			if (IncludeHiddenOverride.HasValue) {
@@ -112,14 +112,14 @@ public sealed record RecursiveSearchFilterProfile(
 
 	/// <summary>
 	/// 判断是否可在文件名关键词为空时直接发起纯条件搜索。
-	/// 仅切换正则/大小写/包含隐藏/搜压缩包本身不构成筛选收敛条件，其余类型/大小/时间/深度/构建目录排除/文件内容均可空文件名执行。
+	/// 仅切换正则/大小写/包含隐藏/搜压缩包本身不构成筛选收敛条件，其余类型/大小/时间/深度/自定义隐藏规则排除/文件内容均可空文件名执行。
 	/// </summary>
 	public bool CanRunWithoutNameQuery =>
 		TargetKind != SearchTargetKind.All
 		|| HasSizeConstraint
 		|| HasDateConstraint
 		|| MaxDepth > 0
-		|| SkipBuildAndDependencyDirs
+		|| ApplyCustomHideRules
 		|| HasContentConstraint;
 
 	public bool ResolveIncludeHidden(bool defaultShowHidden) => IncludeHiddenOverride ?? defaultShowHidden;
@@ -268,7 +268,7 @@ public sealed record RecursiveSearchFilterProfile(
 	}
 
 	/// <summary>
-	/// 对 MFT 候选结果执行完整内存二次精筛（含路径深度、构建目录树排除、类型、大小、时间、大小写敏感名与可选文件内容）。
+	/// 对 MFT 候选结果执行完整内存二次精筛（含路径深度、自定义隐藏规则剪枝排除、类型、大小、时间、大小写敏感名与可选文件内容）。
 	/// </summary>
 	public bool MatchesFetchedLocalEntry(
 		in FileEntry entry,
@@ -278,7 +278,8 @@ public sealed record RecursiveSearchFilterProfile(
 		long? maxBytes,
 		DateTime? minModifiedLocal,
 		FileContentSearchMatcher? contentMatcher,
-		CancellationToken cancellationToken
+		CancellationToken cancellationToken,
+		CompiledCustomHideFilter? customHideFilter = null
 	) {
 		bool isDir = entry.IsDirectoryLike;
 		if (isDir && TargetKind == SearchTargetKind.FilesOnly) {
@@ -305,8 +306,12 @@ public sealed record RecursiveSearchFilterProfile(
 			return false;
 		}
 
-		// 计算相对路径层级与中间目录构建噪音排除
-		if (MaxDepth > 0 || SkipBuildAndDependencyDirs) {
+		CompiledCustomHideFilter activeHide = ApplyCustomHideRules
+			? (customHideFilter ?? CompiledCustomHideFilter.Compile(AppSettingsService.Instance.Model.CustomHideRules))
+			: CompiledCustomHideFilter.Empty;
+
+		// 计算相对路径层级与中间目录自定义隐藏规则排除
+		if (MaxDepth > 0 || activeHide.HasActiveRules) {
 			ReadOnlySpan<char> fullSpan = entry.FullPath.AsSpan();
 			ReadOnlySpan<char> rootSpan = normalizedRootDir.AsSpan().TrimEnd('\\');
 			if (fullSpan.StartsWith(rootSpan, StringComparison.OrdinalIgnoreCase)) {
@@ -319,14 +324,10 @@ public sealed record RecursiveSearchFilterProfile(
 							int segLen = i - segStart;
 							if (segLen > 0) {
 								depth++;
-								if (SkipBuildAndDependencyDirs) {
+								if (activeHide.HasActiveRules) {
 									ReadOnlySpan<char> seg = rel.Slice(segStart, segLen);
 									bool isLeafFile = (i == rel.Length) && !isDir;
-									if (isLeafFile) {
-										if (DeveloperQuickToolsService.IsBuildNoiseFileName(seg)) {
-											return false;
-										}
-									} else if (DeveloperQuickToolsService.IsBuildNoiseDirectoryName(seg)) {
+									if (activeHide.ShouldHide(seg, isDirectory: !isLeafFile)) {
 										return false;
 									}
 								}
@@ -385,8 +386,8 @@ public sealed record RecursiveSearchFilterProfile(
 		if (MaxDepth > 0) {
 			parts.Add(MaxDepth == 1 ? "仅当前层" : $"{MaxDepth} 层内");
 		}
-		if (SkipBuildAndDependencyDirs) {
-			parts.Add("跳过构建目录");
+		if (ApplyCustomHideRules) {
+			parts.Add("应用隐藏规则");
 		}
 		if (SearchInsideArchives) {
 			parts.Add("含压缩包内");

@@ -240,6 +240,7 @@ public partial class MainWindow : WindowBase {
 		FilterSearchBox.StopSearchRequested += this.viewModel.StopActiveSearch;
 		FilterSearchBox.ClearRequested += this.viewModel.ClearFilterOrExitSearch;
 		FilterSearchBox.FocusResultsListRequested += FocusActiveItemsViewFromInputBox;
+		FilterSearchBox.ConfigureCustomHideRulesRequested += () => this.viewModel.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.CustomHideRules);
 		this.viewModel.FocusSearchWorkbenchInputRequested += FocusWorkbenchQueryInput;
 		RightPreviewPane.ForwardedMediaHostKeyDown += (_, args) => MainWindow_PreviewKeyDown(this, args);
 		RightPreviewPane.FocusReturnRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);

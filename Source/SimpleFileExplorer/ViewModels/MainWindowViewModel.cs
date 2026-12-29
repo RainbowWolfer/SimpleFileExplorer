@@ -7310,9 +7310,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { ContentQuery = value ?? string.Empty };
 	}
 
-	public bool WorkbenchSkipBuildDirs {
-		get => ActiveSearchFilterProfile.SkipBuildAndDependencyDirs;
-		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { SkipBuildAndDependencyDirs = value };
+	public bool WorkbenchApplyCustomHideRules {
+		get => ActiveSearchFilterProfile.ApplyCustomHideRules;
+		set => ActiveSearchFilterProfile = ActiveSearchFilterProfile with { ApplyCustomHideRules = value };
 	}
 
 	public bool WorkbenchIncludeHidden {
@@ -7434,7 +7434,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(WorkbenchDatePreset));
 		RaisePropertyChanged(nameof(WorkbenchMaxDepth));
 		RaisePropertyChanged(nameof(WorkbenchContentQuery));
-		RaisePropertyChanged(nameof(WorkbenchSkipBuildDirs));
+		RaisePropertyChanged(nameof(WorkbenchApplyCustomHideRules));
 		RaisePropertyChanged(nameof(WorkbenchIncludeHidden));
 		RaisePropertyChanged(nameof(WorkbenchSearchArchives));
 		RaisePropertyChanged(nameof(WorkbenchFileFiltersEnabled));
@@ -7924,6 +7924,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		SaveTabsAndColumnsToSession();
 
+		CompiledCustomHideFilter activeSearchHideFilter = effectiveProfile.ApplyCustomHideRules
+			? compiledCustomHideFilter
+			: CompiledCustomHideFilter.Empty;
+
 		// M14 压缩包内内存目录树毫秒秒搜（兼容多维筛选与包内文件内容扫描）
 		if (searchScope.IsArchiveLocation) {
 			Stopwatch archSw = Stopwatch.StartNew();
@@ -7938,7 +7942,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					out FileEntry[] found,
 					out bool cap,
 					out _,
-					filterProfile: effectiveProfile
+					filterProfile: effectiveProfile,
+					customHideFilter: activeSearchHideFilter
 				);
 				if (handled && found.Length > 1 && !searchToken.IsCancellationRequested) {
 					Array.Sort(found, CreateEntryComparer(capturedArchSort));
@@ -7984,7 +7989,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			MaxResults: 50000,
 			BatchFlushIntervalMs: 100,
 			BatchFlushCountThreshold: 128,
-			FilterProfile: effectiveProfile
+			FilterProfile: effectiveProfile,
+			CustomHideFilter: activeSearchHideFilter
 		);
 
 		// M12 极速通道：当非正则、非穿透压缩包且有名称关键词时，优先走 MFT 索引并在未触顶时执行内存/内容二次精筛；若 MFT 候选触达 50k 上限且存在附加筛选则无缝回退流式扫描以保证零漏项
@@ -8031,7 +8037,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 									maxSizeBytes,
 									minMod,
 									contentMatcher,
-									searchToken
+									searchToken,
+									activeSearchHideFilter
 								)) {
 									refined.Add(working[i]);
 								}

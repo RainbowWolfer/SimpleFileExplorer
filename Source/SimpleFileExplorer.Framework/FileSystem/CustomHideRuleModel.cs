@@ -58,7 +58,7 @@ public sealed class CustomHideRuleModel {
 			new CustomHideRuleModel {
 				IsEnabled = true,
 				Name = "构建产物与包依赖目录",
-				Expression = "bin;obj;.vs;node_modules;__pycache__;.pytest_cache;TestResults;packages;.next;.nuxt;.turbo;.gradle;coverage;target",
+				Expression = "bin;obj;.vs;.git;.idea;node_modules;__pycache__;.pytest_cache;.mypy_cache;TestResults;packages;.next;.nuxt;.turbo;.gradle;coverage;target",
 				TargetKind = SearchTargetKind.DirectoriesOnly,
 			},
 			new CustomHideRuleModel {
@@ -118,16 +118,20 @@ public sealed class CompiledCustomHideFilter {
 		if (rules.Length == 0 || entry.Kind == FileEntryKind.Drive || string.IsNullOrEmpty(entry.Name)) {
 			return false;
 		}
+		return ShouldHide(entry.Name.AsSpan(), entry.IsDirectoryLike);
+	}
 
-		bool isDir = entry.IsDirectoryLike;
-		ReadOnlySpan<char> nameSpan = entry.Name.AsSpan();
+	public bool ShouldHide(ReadOnlySpan<char> nameSpan, bool isDirectory) {
+		if (rules.Length == 0 || nameSpan.IsEmpty) {
+			return false;
+		}
 
 		for (int i = 0; i < rules.Length; i++) {
 			ref readonly CompiledRule r = ref rules[i];
-			if (isDir && r.TargetKind == SearchTargetKind.FilesOnly) {
+			if (isDirectory && r.TargetKind == SearchTargetKind.FilesOnly) {
 				continue;
 			}
-			if (!isDir && r.TargetKind == SearchTargetKind.DirectoriesOnly) {
+			if (!isDirectory && r.TargetKind == SearchTargetKind.DirectoriesOnly) {
 				continue;
 			}
 			if (r.Matcher.IsMatch(nameSpan)) {

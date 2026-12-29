@@ -646,9 +646,10 @@ public sealed class FilterSearchAndSettingsTests {
 		}
 
 		try {
-			// 1) 空文件名 + 纯文件内容扫描 + 跳过构建目录 + 穿透压缩包内部：命中 UTF-8 / UTF-16 / GB18030 / Zip 内文件共 4 项，跳过含 NUL 二进制与 node_modules
+			// 1) 空文件名 + 纯文件内容扫描 + 应用自定义隐藏规则 + 穿透压缩包内部：命中 UTF-8 / UTF-16 / GB18030 / Zip 内文件共 4 项，跳过含 NUL 二进制与 node_modules
+			CompiledCustomHideFilter defaultHideFilter = CompiledCustomHideFilter.Compile(CustomHideRuleModel.CreateDefaultRules());
 			RecursiveSearchFilterProfile contentAndArchiveProfile = new(
-				SkipBuildAndDependencyDirs: true,
+				ApplyCustomHideRules: true,
 				SearchInsideArchives: true,
 				ContentQuery: "NEEDLE_TOKEN_ALPHA"
 			);
@@ -656,7 +657,7 @@ public sealed class FilterSearchAndSettingsTests {
 			RecursiveSearchSummary contentSummary = await RecursiveFileSearchService.Instance.SearchDirectoryStreamingAsync(
 				sandbox,
 				FileQueryMatcher.MatchAll,
-				new RecursiveSearchOptions(FilterProfile: contentAndArchiveProfile),
+				new RecursiveSearchOptions(FilterProfile: contentAndArchiveProfile, CustomHideFilter: defaultHideFilter),
 				b => contentHits.AddRange(b.NewMatches)
 			);
 			Assert.Equal(4, contentSummary.TotalMatchedCount);
@@ -667,16 +668,37 @@ public sealed class FilterSearchAndSettingsTests {
 			Assert.DoesNotContain(contentHits, e => string.Equals(e.Name, "fake_text.dat", StringComparison.OrdinalIgnoreCase));
 			Assert.DoesNotContain(contentHits, e => string.Equals(e.Name, "bundle_match.txt", StringComparison.OrdinalIgnoreCase));
 
+			// 1b) 自定义隐藏规则动态生效：用户自建隐藏规则排除 src 目录与 *.txt 后，即使 node_modules 不在规则内也能被正常搜到
+			CompiledCustomHideFilter userCustomHide = CompiledCustomHideFilter.Compile([
+				new CustomHideRuleModel { IsEnabled = true, Name = "排除 src", Expression = "src", TargetKind = SearchTargetKind.DirectoriesOnly },
+				new CustomHideRuleModel { IsEnabled = true, Name = "排除根笔记", Expression = "root_note.txt", TargetKind = SearchTargetKind.FilesOnly },
+			]);
+			List<FileEntry> customHideHits = [];
+			_ = await RecursiveFileSearchService.Instance.SearchDirectoryStreamingAsync(
+				sandbox,
+				FileQueryMatcher.MatchAll,
+				new RecursiveSearchOptions(
+					FilterProfile: new RecursiveSearchFilterProfile(ApplyCustomHideRules: true, ContentQuery: "NEEDLE_TOKEN_ALPHA"),
+					CustomHideFilter: userCustomHide
+				),
+				b => customHideHits.AddRange(b.NewMatches)
+			);
+			Assert.Single(customHideHits);
+			Assert.Equal("bundle_match.txt", customHideHits[0].Name);
+
 			// 2) 深度限制 MaxDepth = 1：仅扫描顶层（root_note.txt + src + node_modules），不深入子目录
 			List<FileEntry> depth1Dirs = [];
 			_ = await RecursiveFileSearchService.Instance.SearchDirectoryStreamingAsync(
 				sandbox,
 				FileQueryMatcher.MatchAll,
-				new RecursiveSearchOptions(FilterProfile: new RecursiveSearchFilterProfile(
-					TargetKind: SearchTargetKind.DirectoriesOnly,
-					MaxDepth: 1,
-					SkipBuildAndDependencyDirs: true
-				)),
+				new RecursiveSearchOptions(
+					FilterProfile: new RecursiveSearchFilterProfile(
+						TargetKind: SearchTargetKind.DirectoriesOnly,
+						MaxDepth: 1,
+						ApplyCustomHideRules: true
+					),
+					CustomHideFilter: defaultHideFilter
+				),
 				b => depth1Dirs.AddRange(b.NewMatches)
 			);
 			Assert.Single(depth1Dirs);

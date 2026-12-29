@@ -417,7 +417,8 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		out int scannedDirectoryCount,
 		RecursiveSearchFilterProfile? filterProfile = null,
 		int maxDepthOverride = -1,
-		DateTime? referenceLocalNow = null
+		DateTime? referenceLocalNow = null,
+		CompiledCustomHideFilter? customHideFilter = null
 	) {
 		matches = [];
 		reachedCap = false;
@@ -438,6 +439,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		FileContentSearchMatcher? contentMatcher = profile.HasContentConstraint
 			? new FileContentSearchMatcher(profile.ContentQuery, profile.CaseSensitive)
 			: null;
+		CompiledCustomHideFilter activeHide = profile.ApplyCustomHideRules
+			? (customHideFilter ?? CompiledCustomHideFilter.Compile(AppSettingsService.Instance.Model.CustomHideRules))
+			: CompiledCustomHideFilter.Empty;
 
 		if (!TryGetOrBuildCatalog(rootLocation.Path, cancellationToken, out ArchiveCatalog? catalog, out _, out _) || catalog is null) {
 			return false;
@@ -469,7 +473,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				if (effectiveMaxDepth > 0 && dirRelativeDepth > effectiveMaxDepth) {
 					continue;
 				}
-				if (profile.SkipBuildAndDependencyDirs && ContainsBuildNoiseInnerDirectory(relDir)) {
+				if (activeHide.HasActiveRules && ContainsHiddenInnerDirectory(relDir, activeHide)) {
 					continue;
 				}
 			}
@@ -500,7 +504,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			}
 
 			foreach (ArchiveFileNode file in dir.ChildFiles) {
-				if (profile.SkipBuildAndDependencyDirs && DeveloperQuickToolsService.IsBuildNoiseFileName(file.Name.AsSpan())) {
+				if (activeHide.HasActiveRules && activeHide.ShouldHide(file.Name.AsSpan(), isDirectory: false)) {
 					continue;
 				}
 				if (hasSize && !RecursiveSearchFilterProfile.MatchesSizeBounds(file.UncompressedSize, minBytes, maxBytes)) {
@@ -550,13 +554,13 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		return true;
 	}
 
-	private static bool ContainsBuildNoiseInnerDirectory(string relativeInnerPath) {
+	private static bool ContainsHiddenInnerDirectory(string relativeInnerPath, CompiledCustomHideFilter hideFilter) {
 		ReadOnlySpan<char> span = relativeInnerPath.AsSpan();
 		int segStart = 0;
 		for (int i = 0; i <= span.Length; i++) {
 			if (i == span.Length || span[i] == '/') {
 				int len = i - segStart;
-				if (len > 0 && DeveloperQuickToolsService.IsBuildNoiseDirectoryName(span.Slice(segStart, len))) {
+				if (len > 0 && hideFilter.ShouldHide(span.Slice(segStart, len), isDirectory: true)) {
 					return true;
 				}
 				segStart = i + 1;

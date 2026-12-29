@@ -1,6 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -63,8 +62,6 @@ public sealed class TabWorkspaceSnapshotModel {
 }
 
 public interface IDeveloperQuickToolsService {
-	bool IsBuildNoiseEntry(in FileEntry entry);
-
 	string? FindNearestSolutionFile(string? localDirectoryPath);
 
 	bool OpenSolutionInVisualStudio(string solutionFilePath);
@@ -81,53 +78,12 @@ public interface IDeveloperQuickToolsService {
 }
 
 /// <summary>
-/// 开发者清爽过滤（一键隐藏构建与包缓存噪音）、Visual Studio <c>.slnx / .sln</c> 嗅探与外部快捷工具启动服务。
+/// Visual Studio <c>.slnx / .sln</c> 嗅探与外部快捷工具启动服务。
 /// </summary>
 public sealed class DeveloperQuickToolsService : IDeveloperQuickToolsService {
-	private static readonly FrozenSet<string> BuildNoiseDirectoryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-		"bin", "obj", ".vs", ".git", ".idea", "node_modules", "__pycache__", ".pytest_cache",
-		".mypy_cache", "TestResults", "packages", ".next", ".nuxt", ".turbo", ".gradle", "coverage", "target",
-	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-
-	private static readonly string[] BuildNoiseFileSuffixList = [
-		".csproj.user", ".vbproj.user", ".fsproj.user", ".vcxproj.user", ".suo", ".pyc", ".DS_Store", "Thumbs.db",
-	];
-
 	public static DeveloperQuickToolsService Instance { get; } = new();
 
 	private DeveloperQuickToolsService() {
-	}
-
-	public static bool IsBuildNoiseDirectoryName(ReadOnlySpan<char> directoryName) {
-		if (directoryName.IsEmpty) {
-			return false;
-		}
-		FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> lookup = BuildNoiseDirectoryNames.GetAlternateLookup<ReadOnlySpan<char>>();
-		return lookup.Contains(directoryName);
-	}
-
-	public static bool IsBuildNoiseFileName(ReadOnlySpan<char> fileName) {
-		if (fileName.IsEmpty) {
-			return false;
-		}
-		for (int i = 0; i < BuildNoiseFileSuffixList.Length; i++) {
-			if (fileName.EndsWith(BuildNoiseFileSuffixList[i].AsSpan(), StringComparison.OrdinalIgnoreCase)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	public bool IsBuildNoiseEntry(in FileEntry entry) {
-		if (entry.Kind == FileEntryKind.Drive || string.IsNullOrEmpty(entry.Name)) {
-			return false;
-		}
-
-		if (entry.Kind == FileEntryKind.Directory) {
-			return BuildNoiseDirectoryNames.Contains(entry.Name);
-		}
-
-		return IsBuildNoiseFileName(entry.Name.AsSpan());
 	}
 
 	public string? FindNearestSolutionFile(string? localDirectoryPath) {

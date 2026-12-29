@@ -142,21 +142,15 @@ public sealed class DeveloperWorkflowAndGitTests {
 	}
 
 	[Fact]
-	public void DeveloperQuickToolsService_IdentifiesBuildNoiseAndPrefersSlnxOverSln() {
-		DateTime now = DateTime.Now;
-		FileEntry binDir = new("bin", @"D:\Repo\bin", string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, now, now);
-		FileEntry objDir = new("obj", @"D:\Repo\obj", string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, now, now);
-		FileEntry nodeModules = new("node_modules", @"D:\Repo\node_modules", string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, now, now);
-		FileEntry srcDir = new("Source", @"D:\Repo\Source", string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, now, now);
-		FileEntry csprojUser = new("App.csproj.user", @"D:\Repo\App.csproj.user", ".user", FileEntryKind.File, FileAttributes.Normal, 64, now, now);
-		FileEntry csproj = new("App.csproj", @"D:\Repo\App.csproj", ".csproj", FileEntryKind.File, FileAttributes.Normal, 512, now, now);
-
-		Assert.True(DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in binDir));
-		Assert.True(DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in objDir));
-		Assert.True(DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in nodeModules));
-		Assert.True(DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in csprojUser));
-		Assert.False(DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in srcDir));
-		Assert.False(DeveloperQuickToolsService.Instance.IsBuildNoiseEntry(in csproj));
+	public void DeveloperQuickToolsService_PrefersSlnxOverSlnAndDefaultHideRulesCoverBuildNoise() {
+		CompiledCustomHideFilter defaultHide = CompiledCustomHideFilter.Compile(CustomHideRuleModel.CreateDefaultRules());
+		Assert.True(defaultHide.ShouldHide("bin", isDirectory: true));
+		Assert.True(defaultHide.ShouldHide("obj", isDirectory: true));
+		Assert.True(defaultHide.ShouldHide(".git", isDirectory: true));
+		Assert.True(defaultHide.ShouldHide("node_modules", isDirectory: true));
+		Assert.True(defaultHide.ShouldHide("App.csproj.user", isDirectory: false));
+		Assert.False(defaultHide.ShouldHide("Source", isDirectory: true));
+		Assert.False(defaultHide.ShouldHide("App.csproj", isDirectory: false));
 
 		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_M11_Sln_" + Guid.NewGuid().ToString("N"));
 		_ = Directory.CreateDirectory(sandbox);

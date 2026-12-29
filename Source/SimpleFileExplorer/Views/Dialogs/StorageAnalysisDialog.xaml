@@ -244,9 +244,10 @@
 						<CheckBox
 							Margin="0,0,14,0"
 							VerticalAlignment="Center"
-							IsChecked="{Binding SkipBuildAndVcsDirectories}"
-							Style="{StaticResource DesktopCheckBoxStyle}">
-							<TextBlock FontSize="12" Text="跳过 .git / bin / obj / node_modules 构建目录"/>
+							IsChecked="{Binding ApplyCustomHideRules}"
+							Style="{StaticResource DesktopCheckBoxStyle}"
+							ToolTip="按「设置 → 隐藏规则」跳过匹配目录与文件">
+							<TextBlock FontSize="12" Text="应用自定义隐藏规则"/>
 						</CheckBox>
 
 						<TextBlock

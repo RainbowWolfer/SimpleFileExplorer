@@ -2788,12 +2788,14 @@
 											ToolTip="最大递归目录层级"/>
 
 										<CheckBox
+											x:Name="WorkbenchApplyHideRulesCheckBox"
 											Margin="0,0,10,2"
 											VerticalAlignment="Center"
-											Content="跳过构建目录"
+											Content="应用隐藏规则"
 											FontSize="12"
-											IsChecked="{Binding WorkbenchSkipBuildDirs}"
-											Style="{StaticResource DesktopCheckBoxStyle}"/>
+											IsChecked="{Binding WorkbenchApplyCustomHideRules}"
+											Style="{StaticResource DesktopCheckBoxStyle}"
+											ToolTip="按「设置 → 隐藏规则」跳过匹配目录与文件"/>
 										<CheckBox
 											Margin="0,0,10,2"
 											VerticalAlignment="Center"

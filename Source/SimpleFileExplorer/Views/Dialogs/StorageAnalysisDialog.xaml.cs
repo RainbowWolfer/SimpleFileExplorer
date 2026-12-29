@@ -256,9 +256,9 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	public Visibility DuplicateEmptyHintVisibility =>
 		DuplicateRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-	public bool SkipBuildAndVcsDirectories {
-		get => GetProperty(() => SkipBuildAndVcsDirectories);
-		set => SetProperty(() => SkipBuildAndVcsDirectories, value);
+	public bool ApplyCustomHideRules {
+		get => GetProperty(() => ApplyCustomHideRules);
+		set => SetProperty(() => ApplyCustomHideRules, value);
 	}
 
 	public long SelectedMinSizeBytes {
@@ -413,7 +413,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	public StorageAnalysisDialogViewModel() {
 		DialogTitle = "空间占用与重复文件分析 - Simple File Explorer";
-		SkipBuildAndVcsDirectories = true;
+		ApplyCustomHideRules = true;
 		SelectedMinSizeBytes = 1L;
 
 		IDelegateCommand closeCmd = new DelegateCommand<DialogCommandResult>(r => {
@@ -537,7 +537,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			AppSettingsModel settings = AppSettingsService.Instance.Model;
 			DuplicateScanOptions opts = new(
 				MinFileSizeBytes: SelectedMinSizeBytes,
-				SkipBuildAndVcsDirectories: SkipBuildAndVcsDirectories,
+				ApplyCustomHideRules: ApplyCustomHideRules,
 				IncludeHidden: settings.ShowHiddenItems,
 				IncludeProtectedSystem: settings.ShowProtectedSystemFiles
 			);

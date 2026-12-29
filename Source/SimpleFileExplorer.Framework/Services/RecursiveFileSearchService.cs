@@ -17,7 +17,8 @@ public readonly record struct RecursiveSearchOptions(
 	int MaxResults = 50000,
 	int BatchFlushIntervalMs = 100,
 	int BatchFlushCountThreshold = 128,
-	RecursiveSearchFilterProfile? FilterProfile = null
+	RecursiveSearchFilterProfile? FilterProfile = null,
+	CompiledCustomHideFilter? CustomHideFilter = null
 );
 
 public sealed class RecursiveSearchProgressBatch {
@@ -55,7 +56,7 @@ public interface IRecursiveFileSearchService {
 /// <summary>
 /// 基于 Win32 <c>FindFirstFileExW</c> 多工作线程并发的流式递归搜索引擎：
 /// 1. 自动跳过重解析点（Junction / Symlink）子目录递归，彻底杜绝符号链接死循环；
-/// 2. 支持多维筛选条件（目标类型、文件大小区间、修改时间窗口、递归深度、跳过构建目录、压缩包内穿透与流式文件内容扫描）；
+/// 2. 支持多维筛选条件（目标类型、文件大小区间、修改时间窗口、递归深度、自定义隐藏规则、压缩包内穿透与流式文件内容扫描）；
 /// 3. 边扫描边按 100ms / 128 条阈值流式推送增量结果至虚拟化列表，支持任意时刻毫秒级取消；
 /// 4. 内置结果上限熔断（默认 50,000 条），仅在全部条件满足后才计入命中额度。
 /// </summary>
@@ -84,6 +85,8 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 		public required DateTime? MinModifiedLocal { get; init; }
 
 		public required FileContentSearchMatcher? ContentMatcher { get; init; }
+
+		public required CompiledCustomHideFilter CustomHideFilter { get; init; }
 	}
 
 	private RecursiveFileSearchService() {
@@ -138,6 +141,9 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 			ContentMatcher = profile.HasContentConstraint
 				? new FileContentSearchMatcher(profile.ContentQuery, profile.CaseSensitive)
 				: null,
+			CustomHideFilter = profile.ApplyCustomHideRules
+				? (options.CustomHideFilter ?? CompiledCustomHideFilter.Compile(AppSettingsService.Instance.Model.CustomHideRules))
+				: CompiledCustomHideFilter.Empty,
 		};
 
 		int maxResults = options.MaxResults > 0 ? options.MaxResults : 50000;
@@ -369,7 +375,7 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 
 		string pathPrefix = directoryPath.EndsWith('\\') ? directoryPath : directoryPath + "\\";
 		SearchTargetKind targetKind = profile.TargetKind;
-		bool skipBuildDirs = profile.SkipBuildAndDependencyDirs;
+		CompiledCustomHideFilter hideFilter = filterCtx.CustomHideFilter;
 		bool searchArchives = profile.SearchInsideArchives;
 		bool hasSizeBounds = filterCtx.HasSizeBounds;
 		DateTime? minModified = filterCtx.MinModifiedLocal;
@@ -403,13 +409,8 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 				bool isDir = (attrs & FileAttributes.Directory) != 0;
 				bool isReparsePoint = (attrs & FileAttributes.ReparsePoint) != 0;
 
-				if (skipBuildDirs) {
-					if (isDir && DeveloperQuickToolsService.IsBuildNoiseDirectoryName(nameSpan)) {
-						continue;
-					}
-					if (!isDir && DeveloperQuickToolsService.IsBuildNoiseFileName(nameSpan)) {
-						continue;
-					}
+				if (hideFilter.HasActiveRules && hideFilter.ShouldHide(nameSpan, isDir)) {
+					continue;
 				}
 
 				bool shouldDescendDir = isDir && !isReparsePoint && canDescend;
@@ -548,7 +549,8 @@ public sealed class RecursiveFileSearchService : IRecursiveFileSearchService {
 				out int archDirs,
 				filterProfile: filterCtx.Profile,
 				maxDepthOverride: innerMaxDepth,
-				referenceLocalNow: filterCtx.ReferenceLocalNow
+				referenceLocalNow: filterCtx.ReferenceLocalNow,
+				customHideFilter: filterCtx.CustomHideFilter
 			)) {
 				continue;
 			}

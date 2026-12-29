@@ -4,7 +4,6 @@ using SimpleFileExplorer.Framework.Utilities;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -22,9 +21,10 @@ public enum DuplicateRetentionStrategy : byte {
 
 public readonly record struct DuplicateScanOptions(
 	long MinFileSizeBytes = 1,
-	bool SkipBuildAndVcsDirectories = true,
+	bool ApplyCustomHideRules = true,
 	bool IncludeHidden = false,
-	bool IncludeProtectedSystem = false
+	bool IncludeProtectedSystem = false,
+	CompiledCustomHideFilter? CustomHideFilter = null
 );
 
 public sealed record SpaceBreakdownItem(
@@ -128,10 +128,6 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 	private const int FastFingerprintTailBytes = 4096;
 	private const int FastFingerprintTotalThreshold = FastFingerprintHeadBytes + FastFingerprintTailBytes;
 	private const int TopLargestFilesLimit = 100;
-
-	private static readonly FrozenSet<string> IgnoredBuildNoiseFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-		".git", ".vs", ".idea", "bin", "obj", "node_modules", "__pycache__", "TestResults", ".pytest_cache", "target",
-	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
 	public static StorageAnalysisService Instance { get; } = new();
 
@@ -538,7 +534,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 		return await Task.Run(() => {
 			DuplicateScanOptions opts = new(
 				MinFileSizeBytes: 1,
-				SkipBuildAndVcsDirectories: false,
+				ApplyCustomHideRules: false,
 				IncludeHidden: includeHidden,
 				IncludeProtectedSystem: includeProtectedSystem
 			);
@@ -573,6 +569,9 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 		List<FileEntry> files = new(1024);
 		Stack<string> pendingDirs = new();
 		pendingDirs.Push(normRoot);
+		CompiledCustomHideFilter hideFilter = options.ApplyCustomHideRules
+			? (options.CustomHideFilter ?? CompiledCustomHideFilter.Compile(AppSettingsService.Instance.Model.CustomHideRules))
+			: CompiledCustomHideFilter.Empty;
 
 		EnumerationOptions enumOpts = new() {
 			IgnoreInaccessible = true,
@@ -616,7 +615,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 				}
 
 				if (fsi is DirectoryInfo subDir) {
-					if (options.SkipBuildAndVcsDirectories && IgnoredBuildNoiseFolderNames.Contains(subDir.Name)) {
+					if (hideFilter.HasActiveRules && hideFilter.ShouldHide(subDir.Name.AsSpan(), isDirectory: true)) {
 						continue;
 					}
 					string cleanChildDir = ExplorerLocation.NormalizeLocalPath(subDir.FullName);
@@ -624,6 +623,9 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 						pendingDirs.Push(cleanChildDir);
 					}
 				} else if (fsi is FileInfo fi) {
+					if (hideFilter.HasActiveRules && hideFilter.ShouldHide(fi.Name.AsSpan(), isDirectory: false)) {
+						continue;
+					}
 					long len;
 					try {
 						len = fi.Length;

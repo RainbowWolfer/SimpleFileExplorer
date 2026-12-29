@@ -714,13 +714,32 @@
 							BorderBrush="{DynamicResource Brush.Border.Subtle}"
 							BorderThickness="0,1,0,0">
 							<StackPanel>
-								<CheckBox
-									x:Name="SkipBuildDirsCheckBox"
-									Checked="ScopeCheckBox_Click"
-									Content="跳过构建与依赖目录"
-									Cursor="Hand"
-									Style="{DynamicResource DesktopCheckBoxStyle}"
-									Unchecked="ScopeCheckBox_Click"/>
+								<DockPanel LastChildFill="True">
+									<Button
+										x:Name="ConfigureHideRulesFromPopupButton"
+										Height="22"
+										Padding="5,0"
+										VerticalAlignment="Center"
+										Click="ConfigureHideRulesFromPopupButton_Click"
+										Cursor="Hand"
+										DockPanel.Dock="Right"
+										Focusable="False"
+										Style="{StaticResource ExplorerPillButtonStyle}"
+										ToolTip="编辑自定义隐藏规则">
+										<TextBlock
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Accent.Text}"
+											Text="配置..."/>
+									</Button>
+									<CheckBox
+										x:Name="ApplyCustomHideRulesCheckBox"
+										Checked="ScopeCheckBox_Click"
+										Content="应用自定义隐藏规则"
+										Cursor="Hand"
+										Style="{DynamicResource DesktopCheckBoxStyle}"
+										ToolTip="按「设置 → 隐藏规则」跳过匹配目录与文件"
+										Unchecked="ScopeCheckBox_Click"/>
+								</DockPanel>
 								<CheckBox
 									x:Name="IncludeHiddenCheckBox"
 									Checked="ScopeCheckBox_Click"

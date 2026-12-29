@@ -13,7 +13,7 @@ namespace SimpleFileExplorer.Controls;
 /// <summary>
 /// 顶栏二合一实时过滤与异步递归搜索输入框：
 /// 1. 过滤态（Ctrl+Shift+F）：敲击即筛当前目录，按回车或下方向键直接跳入结果列表；
-/// 2. 递归搜索态（Ctrl+F 或在过滤态按 Ctrl+Enter）：支持右侧展开多维搜索条件面板（目标类型、正则/大小写、文件大小、修改时间、深度、跳过构建目录、压缩包穿透及文件内容扫描）。
+/// 2. 递归搜索态（Ctrl+F 或在过滤态按 Ctrl+Enter）：支持右侧展开多维搜索条件面板（目标类型、正则/大小写、文件大小、修改时间、深度、自定义隐藏规则、压缩包穿透及文件内容扫描）。
 /// </summary>
 public partial class SmartFilterSearchBox : UserControl {
 	public static readonly DependencyProperty QueryTextProperty = DependencyProperty.Register(
@@ -114,6 +114,8 @@ public partial class SmartFilterSearchBox : UserControl {
 	public event Action? ClearRequested;
 
 	public event Action? FocusResultsListRequested;
+
+	public event Action? ConfigureCustomHideRulesRequested;
 
 	public SmartFilterSearchBox() {
 		InitializeComponent();
@@ -312,7 +314,7 @@ public partial class SmartFilterSearchBox : UserControl {
 			ContentSectionPanel.IsEnabled = fileFiltersApplicable;
 			ContentSectionPanel.Opacity = fileFiltersApplicable ? 1.0 : 0.45;
 
-			SkipBuildDirsCheckBox.IsChecked = p.SkipBuildAndDependencyDirs;
+			ApplyCustomHideRulesCheckBox.IsChecked = p.ApplyCustomHideRules;
 			IncludeHiddenCheckBox.IsChecked = p.ResolveIncludeHidden(DefaultShowHiddenItems);
 			SearchArchivesCheckBox.IsChecked = p.SearchInsideArchives;
 		} finally {
@@ -564,10 +566,15 @@ public partial class SmartFilterSearchBox : UserControl {
 		bool? hiddenOverride = checkedHidden == DefaultShowHiddenItems ? null : checkedHidden;
 
 		ApplyProfileMutation(FilterProfile with {
-			SkipBuildAndDependencyDirs = SkipBuildDirsCheckBox.IsChecked == true,
+			ApplyCustomHideRules = ApplyCustomHideRulesCheckBox.IsChecked == true,
 			IncludeHiddenOverride = hiddenOverride,
 			SearchInsideArchives = SearchArchivesCheckBox.IsChecked == true,
 		});
+	}
+
+	private void ConfigureHideRulesFromPopupButton_Click(object sender, RoutedEventArgs e) {
+		SearchOptionsPopup.IsOpen = false;
+		ConfigureCustomHideRulesRequested?.Invoke();
 	}
 
 	private void ResetFiltersButton_Click(object sender, RoutedEventArgs e) {
