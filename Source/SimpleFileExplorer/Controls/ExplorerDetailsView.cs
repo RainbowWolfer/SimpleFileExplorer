@@ -178,8 +178,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private int reorderInsertVisIndex = -1;
 	private double reorderGhostScreenX;
 
-	// 点击延迟单选（保留多选以便直接拖拽多个已选文件）、触屏安全拖拽源与虚线框选状态
+	// 点击延迟单选（保留多选以便直接拖拽多个已选文件）、序列号列 Ctrl 延迟切换、触屏安全拖拽源与虚线框选状态
 	private int pendingDeferredSingleSelectIndex = -1;
+	private int pendingGutterCtrlToggleRow = -1;
 	private int editingRowIndex = -1;
 	private bool isFileDragCandidate;
 	private Point fileDragStartPoint;
@@ -1633,6 +1634,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				if (Math.Abs(diff.X) >= MarqueeStartThreshold || Math.Abs(diff.Y) >= MarqueeStartThreshold) {
 					isMarqueeDragging = true;
 					pendingDeferredSingleSelectIndex = -1;
+					pendingGutterCtrlToggleRow = -1;
 				}
 			}
 
@@ -1738,6 +1740,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		_ = Focus();
 		Point pos = e.GetPosition(this);
 		pendingDeferredSingleSelectIndex = -1;
+		pendingGutterCtrlToggleRow = -1;
 
 		// 1. 顶部列头交互：拖拽调宽 / 双击自适应列宽 / 点击排序 / 横向拖拽调整列左右顺序
 		if (pos.Y <= HeaderHeight) {
@@ -1808,6 +1811,34 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		// 在左侧序列号列（#）按住拖动：唤出虚线框选，不触发文件拖拽操作
+		if (IsInRowNumberColumn(pos.X)) {
+			if (e.ClickCount == 2 && !ctrl && !shift) {
+				sel.SelectSingle(hitRow);
+				ItemActivated?.Invoke(items[hitRow]);
+				e.Handled = true;
+				return;
+			}
+
+			if (shift) {
+				sel.SelectRangeTo(hitRow, keepExisting: ctrl);
+			} else if (ctrl) {
+				if (e.StylusDevice is null) {
+					pendingGutterCtrlToggleRow = hitRow;
+				} else {
+					sel.ToggleAt(hitRow);
+				}
+			} else {
+				sel.SelectSingle(hitRow);
+			}
+
+			if (e.StylusDevice is null) {
+				BeginMarqueeCandidate(pos, invertBaseline: ctrl);
+				e.Handled = true;
+			}
+			return;
+		}
+
 		// 命中具体行
 		if (e.ClickCount == 2 && !ctrl && !shift) {
 			sel.SelectSingle(hitRow);
@@ -1843,6 +1874,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		e.Mode = ManipulationModes.Translate | ManipulationModes.Scale;
 		touchScaleAccumulator = 1.0;
 		pendingDeferredSingleSelectIndex = -1;
+		pendingGutterCtrlToggleRow = -1;
 		isFileDragCandidate = false;
 		e.Handled = true;
 	}
@@ -1914,7 +1946,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (isMarqueeCandidate || isMarqueeDragging) {
+			int gutterCtrlRow = !isMarqueeDragging ? pendingGutterCtrlToggleRow : -1;
+			pendingGutterCtrlToggleRow = -1;
 			FinishMarqueeDrag();
+			if (gutterCtrlRow >= 0) {
+				SelectionModel?.ToggleAt(gutterCtrlRow);
+			}
 			e.Handled = true;
 			return;
 		}
@@ -1937,6 +1974,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			InvalidateVisual();
 		}
 		isFileDragCandidate = false;
+		pendingGutterCtrlToggleRow = -1;
 		if (isMarqueeCandidate || isMarqueeDragging) {
 			FinishMarqueeDrag();
 		}
@@ -3281,6 +3319,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 		}
 		return best;
+	}
+
+	internal bool IsInRowNumberColumn(double screenX) {
+		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+		int colIdx = HitTestHeaderColumnIndex(screenX);
+		return (uint)colIdx < (uint)cols.Count && cols[colIdx].Kind == DetailsColumnKind.RowNumber;
 	}
 
 	private int HitTestHeaderColumnIndex(double screenX) {
