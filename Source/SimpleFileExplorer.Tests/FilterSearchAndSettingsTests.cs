@@ -1084,4 +1084,89 @@ public sealed class FilterSearchAndSettingsTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task SearchRefreshAndBackForwardHistory_PreservesSearchResultsAcrossRefreshAndSideButtonNavigation() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_SearchHistRefresh_" + Guid.NewGuid().ToString("N"));
+		string subDir = Path.Combine(sandbox, "SubFolder");
+		_ = Directory.CreateDirectory(subDir);
+
+		string mdOne = Path.Combine(subDir, "alpha.md");
+		string txtOne = Path.Combine(subDir, "beta.txt");
+		await File.WriteAllTextAsync(mdOne, "one");
+		await File.WriteAllTextAsync(txtOne, "two");
+
+		bool prevMft = AppSettingsService.Instance.Model.EnableNtfsMftIndex;
+		AppSettingsService.Instance.Model.EnableNtfsMftIndex = false;
+		using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(sandbox);
+		try {
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false);
+			ExplorerTabViewModel tab = vm.ActiveTab!;
+			Assert.False(vm.CanGoBack);
+			Assert.Single(vm.CurrentEntries);
+
+			// 1) 原位搜索 .md -> 后退栈压入原目录；按刷新（F5）原地重搜新文件而不退出搜索且不污染历史栈
+			await vm.StartRecursiveSearchInActiveTabAsync(".md");
+			Assert.True(vm.IsShowingSearchResults);
+			Assert.True(vm.CanGoBack);
+			Assert.Single(vm.CurrentEntries);
+			int backCountBeforeRefresh = tab.History.BackStack.Count;
+
+			string mdTwo = Path.Combine(subDir, "gamma.md");
+			await File.WriteAllTextAsync(mdTwo, "three");
+			await vm.RefreshActiveTabAsync();
+			Assert.True(vm.IsShowingSearchResults);
+			Assert.Equal(2, vm.CurrentEntries.Length);
+			Assert.Equal(backCountBeforeRefresh, tab.History.BackStack.Count);
+
+			// 2) 在搜索态继续搜 .txt -> 连续后退/前进在 [.txt] <-> [.md] <-> [原目录] 间完整往返
+			await vm.StartRecursiveSearchInActiveTabAsync(".txt");
+			Assert.Single(vm.CurrentEntries);
+			Assert.Equal(txtOne, vm.CurrentEntries[0].FullPath, ignoreCase: true);
+
+			vm.GoBack();
+			Assert.True(vm.IsShowingSearchResults);
+			Assert.Equal(".md", vm.ActiveQueryText);
+			Assert.Equal(2, vm.CurrentEntries.Length);
+			Assert.True(vm.CanGoForward);
+
+			vm.GoBack();
+			for (int i = 0; i < 40 && tab.IsLoading; i++) {
+				await Task.Delay(20);
+			}
+			Assert.False(vm.IsShowingSearchResults);
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(sandbox), vm.CurrentLocalDirectoryPath);
+			Assert.Equal(string.Empty, vm.ActiveQueryText);
+			Assert.Equal(string.Empty, vm.FilterOrSearchBadgeText);
+			Assert.Single(vm.CurrentEntries);
+			Assert.True(vm.CanGoForward);
+
+			// 模拟鼠标侧键前进：精准回到 .md 搜索页 -> 再次前进回到 .txt 搜索页
+			vm.GoForward();
+			Assert.True(vm.IsShowingSearchResults);
+			Assert.Equal(".md", vm.ActiveQueryText);
+			Assert.Equal(2, vm.CurrentEntries.Length);
+
+			vm.GoForward();
+			Assert.True(vm.IsShowingSearchResults);
+			Assert.Equal(".txt", vm.ActiveQueryText);
+			Assert.Single(vm.CurrentEntries);
+
+			// 3) 空白独立搜索标签页按刷新保持在独立搜索标签页，不会错误跳回普通目录
+			ExplorerTabViewModel blankSearch = await vm.OpenNewDedicatedSearchTabAsync(ExplorerLocation.FromLocalPath(sandbox));
+			await vm.RefreshActiveTabAsync();
+			Assert.True(blankSearch.IsDedicatedSearchTab);
+			Assert.True(vm.IsDedicatedSearchTab);
+			Assert.Equal(ExplorerContextBannerKind.SearchResults, vm.ContextBannerKind);
+		} finally {
+			AppSettingsService.Instance.Model.EnableNtfsMftIndex = prevMft;
+			vm.Dispose();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

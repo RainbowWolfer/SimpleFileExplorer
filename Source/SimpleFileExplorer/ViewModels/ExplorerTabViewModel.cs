@@ -144,6 +144,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public RecursiveSearchFilterProfile SearchFilterProfile { get; internal set; } = RecursiveSearchFilterProfile.Default;
 
+	public RecursiveSearchFilterProfile LastExecutedSearchFilterProfile { get; internal set; } = RecursiveSearchFilterProfile.Default;
+
 	public FileQueryMatcher? ActiveSearchMatcher { get; internal set; }
 
 	public bool IsRecursiveSearchMode { get; internal set; }
@@ -307,11 +309,33 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		IReadOnlyList<string>? selectedPaths = SelectionModel.SelectedCount > 1
 			? CaptureSelectedItemPathsCapped()
 			: null;
+		SearchHistorySnapshot? searchSnap = null;
+		if (IsDedicatedSearchTab || IsShowingSearchResults) {
+			string rootPath = !string.IsNullOrWhiteSpace(SearchRootPath)
+				? SearchRootPath
+				: (CurrentLocation.IsArchiveLocation ? CurrentLocation.AddressText : CurrentLocation.Path);
+			FileEntry[]? cached = !IsSearchRunning && Entries.Length <= 8000
+				? [.. Entries]
+				: null;
+			searchSnap = new SearchHistorySnapshot(
+				RootPath: rootPath,
+				Query: FilterOrSearchQuery,
+				FilterProfile: LastExecutedSearchFilterProfile,
+				IsDedicatedSearchTab: IsDedicatedSearchTab,
+				IsSearchWorkbenchExpanded: IsSearchWorkbenchExpanded,
+				CachedEntries: cached,
+				StatusBadge: FilterOrSearchStatusBadge,
+				EmptyMessage: EmptyMessage,
+				StatusSummaryText: StatusSummaryText,
+				WasRunningWhenLeft: IsSearchRunning
+			);
+		}
 		return new NavigationHistoryEntry(
 			Location: CurrentLocation,
 			FocusedItemPath: focusedPath,
 			VerticalOffset: VerticalScrollOffset,
-			SelectedItemPaths: selectedPaths
+			SelectedItemPaths: selectedPaths,
+			SearchState: searchSnap
 		);
 	}
 

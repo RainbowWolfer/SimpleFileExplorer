@@ -2240,7 +2240,8 @@ public partial class MainWindow : WindowBase {
 		for (int i = backList.Count - 1; i >= 0 && count < 20; i--, count++) {
 			int targetIndex = i;
 			NavigationHistoryEntry entry = backList[i];
-			MenuItem item = CreateMenuItem(entry.Location.AddressText, null, ExplorerTabViewModel.ResolveLocationIcon(entry.Location), () => {
+			IconNameEnum icon = entry.IsSearchEntry ? IconNameEnum.Search_Regular : ExplorerTabViewModel.ResolveLocationIcon(entry.Location);
+			MenuItem item = CreateMenuItem(entry.GetHistoryDisplayTitle(), null, icon, () => {
 				viewModel.JumpBackToHistoryIndex(targetIndex);
 			});
 			_ = menu.Items.Add(item);
@@ -2266,7 +2267,8 @@ public partial class MainWindow : WindowBase {
 		for (int i = fwdList.Count - 1; i >= 0 && count < 20; i--, count++) {
 			int targetIndex = i;
 			NavigationHistoryEntry entry = fwdList[i];
-			MenuItem item = CreateMenuItem(entry.Location.AddressText, null, ExplorerTabViewModel.ResolveLocationIcon(entry.Location), () => {
+			IconNameEnum icon = entry.IsSearchEntry ? IconNameEnum.Search_Regular : ExplorerTabViewModel.ResolveLocationIcon(entry.Location);
+			MenuItem item = CreateMenuItem(entry.GetHistoryDisplayTitle(), null, icon, () => {
 				viewModel.JumpForwardToHistoryIndex(targetIndex);
 			});
 			_ = menu.Items.Add(item);

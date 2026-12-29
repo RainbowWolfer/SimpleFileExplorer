@@ -5,12 +5,54 @@ using System.Collections.Generic;
 
 namespace SimpleFileExplorer.ViewModels;
 
+public sealed record SearchHistorySnapshot(
+	string RootPath,
+	string Query,
+	RecursiveSearchFilterProfile FilterProfile,
+	bool IsDedicatedSearchTab,
+	bool IsSearchWorkbenchExpanded,
+	FileEntry[]? CachedEntries,
+	string StatusBadge,
+	string EmptyMessage,
+	string StatusSummaryText,
+	bool WasRunningWhenLeft
+) {
+	public bool HasSameCriteriaAs(SearchHistorySnapshot? other) {
+		return other is not null
+			&& string.Equals(RootPath, other.RootPath, StringComparison.OrdinalIgnoreCase)
+			&& string.Equals(Query, other.Query, StringComparison.Ordinal)
+			&& Equals(FilterProfile, other.FilterProfile);
+	}
+}
+
 public readonly record struct NavigationHistoryEntry(
 	ExplorerLocation Location,
 	string? FocusedItemPath = null,
 	double VerticalOffset = 0.0,
-	IReadOnlyList<string>? SelectedItemPaths = null
-);
+	IReadOnlyList<string>? SelectedItemPaths = null,
+	SearchHistorySnapshot? SearchState = null
+) {
+	public bool IsSearchEntry => SearchState is not null;
+
+	public bool RepresentsSameNavigationTarget(NavigationHistoryEntry other) {
+		if (SearchState is not null || other.SearchState is not null) {
+			return SearchState is not null && SearchState.HasSameCriteriaAs(other.SearchState);
+		}
+		return Location == other.Location;
+	}
+
+	public string GetHistoryDisplayTitle() {
+		if (SearchState is null) {
+			return Location.AddressText;
+		}
+		string q = !string.IsNullOrWhiteSpace(SearchState.Query)
+			? SearchState.Query
+			: SearchState.FilterProfile.DescribeCriteriaForDisplay();
+		return string.IsNullOrEmpty(q)
+			? $"搜索 · {SearchState.RootPath}"
+			: $"搜索: {q} · {SearchState.RootPath}";
+	}
+}
 
 public sealed record ClosedTabSnapshot(
 	ExplorerLocation Location,
@@ -59,11 +101,15 @@ public sealed class TabNavigationHistory {
 	public event Action? HistoryChanged;
 
 	public void RecordBeforeNavigate(NavigationHistoryEntry currentSnapshot, ExplorerLocation destination) {
-		if (currentSnapshot.Location == destination) {
+		RecordBeforeNavigate(currentSnapshot, new NavigationHistoryEntry(destination));
+	}
+
+	public void RecordBeforeNavigate(NavigationHistoryEntry currentSnapshot, NavigationHistoryEntry destinationMarker) {
+		if (currentSnapshot.RepresentsSameNavigationTarget(destinationMarker)) {
 			return;
 		}
 
-		if (backStack.Count > 0 && backStack[^1].Location == currentSnapshot.Location) {
+		if (backStack.Count > 0 && backStack[^1].RepresentsSameNavigationTarget(currentSnapshot)) {
 			backStack[^1] = currentSnapshot;
 		} else {
 			if (backStack.Count >= MaxStackCapacity) {
