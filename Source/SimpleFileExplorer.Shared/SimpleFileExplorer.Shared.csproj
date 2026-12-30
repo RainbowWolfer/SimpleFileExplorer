@@ -11,8 +11,4 @@
 		<PackageReference Include="RW.Common" Version="$(RW_Common_Version)" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-	</ItemGroup>
-
 </Project>

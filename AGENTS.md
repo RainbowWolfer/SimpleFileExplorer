@@ -9,8 +9,8 @@
 
 ## 1. 技术栈与目录结构
 
-- **技术栈**：`.NET 10.0-windows` WPF、`RW.Base.WPF`（`ApplicationBase`，**无容器极速启动模式 `EnableContainer = false`、`PreMainWindowDelayMilliseconds = 0`**）、`RW.Common`、`RW.Common.WPF`、`RW.Icons`（`v2.0.0`）、`DevExpressMvvm`、纯自研深浅色/跟随系统主题字典（`ThemeManager` + `Dark.xaml` / `Light.xaml`）、`System.Text.Json` 本地配置持久化、`DebugLog`。
-- **单进程多窗口**：主程序 `ShutdownMode = OnExplicitShutdown`，所有主窗口由 `ExplorerWindowManager.Instance` 统一创建、跟踪与销毁（外部命令行路径经命名管道投递至最近活跃窗口，关闭最后一个窗口时调用 `ApplicationBase.TotalShutdown()`）。
+- **技术栈**：`.NET 10.0-windows` WPF、原生 `Application` + `Program.Main` 前置单实例极速启动（无 `RW.Base.WPF` / 无 `Autofac` / 无 `Mapster` / 无 `Newtonsoft.Json`）、`RW.Common`、`RW.Common.WPF`、`RW.Icons`（`v2.0.0`）、`DevExpressMvvm`、纯自研深浅色/跟随系统主题字典（`ThemeManager` + `Dark.xaml` / `Light.xaml`）、`System.Text.Json` 本地配置持久化。
+- **单进程多窗口**：主程序 `ShutdownMode = OnExplicitShutdown`，`Program.Main` 在加载 WPF 前优先执行 `SingleInstanceCoordinator` 互斥锁与命名管道转发，所有主窗口由 `ExplorerWindowManager.Instance` 统一创建、跟踪与销毁（关闭最后一个窗口时调用 `App.TotalShutdown()`）。
 - **目录**：
   - `Source/SimpleFileExplorer/`（主程序：主窗口、多窗口管理、核心工作区视图与 ViewModel）
   - `Source/SimpleFileExplorer.Framework/`（框架层：主题管理、VFS 契约、文件系统服务、设置持久化、基础控件与 MVVM 服务）

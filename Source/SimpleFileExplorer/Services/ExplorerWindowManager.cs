@@ -1,4 +1,4 @@
-using RW.Base.WPF;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -246,8 +246,8 @@ public sealed class ExplorerWindowManager {
 		WindowsChanged?.Invoke();
 		AppLogger.Info(AppLogCategory.Lifecycle, $"主窗口已关闭，剩余打开窗口数={openWindows.Count}");
 
-		if (openWindows.Count == 0 && Application.Current is ApplicationBase appBase && !appBase.AppManager.IsShuttingDown) {
-			appBase.TotalShutdown();
+		if (openWindows.Count == 0 && Application.Current is App app && !AppManagerEx.Instance.IsShuttingDown) {
+			app.TotalShutdown();
 		}
 	}
 

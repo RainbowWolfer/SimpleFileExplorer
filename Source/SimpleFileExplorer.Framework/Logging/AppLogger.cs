@@ -1,4 +1,3 @@
-using RW.Base.WPF.Extensions;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using System;
@@ -205,6 +204,56 @@ public sealed class AppLogService : IAppLogService {
 		if (!string.IsNullOrWhiteSpace(debugDir)) {
 			debugDirectoryPath = debugDir;
 		}
+	}
+
+	public void WriteExceptionDump(string subFolder, string flag, Exception ex, string? contextMessage = null) {
+		string? baseDir = debugDirectoryPath;
+		if (string.IsNullOrWhiteSpace(baseDir)) {
+			return;
+		}
+
+		try {
+			string targetDir = Path.Combine(baseDir, subFolder);
+			_ = Directory.CreateDirectory(targetDir);
+
+			DateTime now = DateTime.Now;
+			string safeFlag = SanitizeDumpFileSegment(flag);
+			string fileName = $"{now:yyyy-MM-dd_HH-mm-ss-fff}_{safeFlag}.log";
+			string filePath = Path.Combine(targetDir, fileName);
+
+			StringBuilder sb = new(1024);
+			_ = sb.AppendLine($"Time: {now:yyyy-MM-dd HH:mm:ss.fff}");
+			_ = sb.AppendLine($"App: {AppConfig.AppDisplayName} {AppManagerEx.Instance.FullProductString} ({AppConfig.BuildMode})");
+			_ = sb.AppendLine($"Session: {AppManagerEx.Instance.SessionID}");
+			_ = sb.AppendLine($"Flag: {flag}");
+			if (!string.IsNullOrWhiteSpace(contextMessage)) {
+				_ = sb.AppendLine($"Context: {contextMessage}");
+			}
+			_ = sb.AppendLine($"ThreadId: {Environment.CurrentManagedThreadId}");
+			_ = sb.AppendLine("------------------------------------------------------------");
+			_ = sb.AppendLine(ex.ToString());
+
+			File.WriteAllText(filePath, sb.ToString(), Utf8NoBom);
+		} catch (Exception dumpEx) {
+			Debug.WriteLine(dumpEx);
+		}
+	}
+
+	private static string SanitizeDumpFileSegment(string raw) {
+		if (string.IsNullOrWhiteSpace(raw)) {
+			return "Exception";
+		}
+		char[] invalid = Path.GetInvalidFileNameChars();
+		StringBuilder sb = new(Math.Min(raw.Length, 48));
+		for (int i = 0; i < raw.Length && sb.Length < 48; i++) {
+			char ch = raw[i];
+			if (Array.IndexOf(invalid, ch) >= 0 || char.IsWhiteSpace(ch)) {
+				_ = sb.Append('_');
+			} else {
+				_ = sb.Append(ch);
+			}
+		}
+		return sb.Length == 0 ? "Exception" : sb.ToString();
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -604,7 +653,7 @@ public sealed class AppLogService : IAppLogService {
 }
 
 /// <summary>
-/// 全局零分配插值日志静态门面（同时桥接 RW.Base.WPF DebugLog 的 Handled / Fatal 结构化异常快照）。
+/// 全局零分配插值日志静态门面（同时按需在 Debug\Handled 与 Debug\Fatal 写入结构化异常快照）。
 /// </summary>
 public static class AppLogger {
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -696,10 +745,7 @@ public static class AppLogger {
 		AppLogService.Instance.Enqueue(AppLogSeverity.Error, category, full);
 
 		if (recordHandledDebugDump && ex is not OperationCanceledException) {
-			try {
-				DebugLog.LogHandledException(ex, flag, print: false);
-			} catch {
-			}
+			AppLogService.Instance.WriteExceptionDump("Handled", flag, ex, contextMessage);
 		}
 	}
 
@@ -716,11 +762,7 @@ public static class AppLogger {
 
 		AppLogService.Instance.Enqueue(AppLogSeverity.Fatal, category, prefix);
 		_ = AppLogService.Instance.Flush(1500);
-
-		try {
-			DebugLog.LogFatalException(ex, flag, print: false);
-		} catch {
-		}
+		AppLogService.Instance.WriteExceptionDump("Fatal", flag, ex, contextMessage);
 	}
 }
 

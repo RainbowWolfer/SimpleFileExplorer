@@ -1,9 +1,7 @@
-﻿<core:ApplicationBase
+﻿<Application
 	x:Class="SimpleFileExplorer.App"
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-	xmlns:core="RW.Base.WPF"
-	xmlns:local="clr-namespace:SimpleFileExplorer">
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
 	<Application.Resources>
 		<ResourceDictionary>
@@ -14,4 +12,4 @@
 		</ResourceDictionary>
 	</Application.Resources>
 
-</core:ApplicationBase>
+</Application>

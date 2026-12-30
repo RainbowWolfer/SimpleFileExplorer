@@ -10,7 +10,6 @@
 	<ItemGroup>
 		<PackageReference Include="RW.Common" Version="$(RW_Common_Version)" />
 		<PackageReference Include="RW.Common.WPF" Version="$(RW_Common_Version)" />
-		<PackageReference Include="RW.Base.WPF" Version="$(RW_Common_Version)" />
 		<PackageReference Include="RW.Icons" Version="$(RW_Icons_Version)" />
 	</ItemGroup>
 

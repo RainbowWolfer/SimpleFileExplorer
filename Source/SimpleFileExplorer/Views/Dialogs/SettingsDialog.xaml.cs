@@ -3154,13 +3154,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			return;
 		}
 
-		if (Application.Current is not RW.Base.WPF.Interfaces.IApplication rwApp) {
-			return;
-		}
-
 		IsExportingDiagnostics = true;
 		try {
-			DiagnosticsGenerator generator = new(rwApp);
+			DiagnosticsGenerator generator = new();
 			await generator.GenerateDiagnostics(selectedZipPath, revealInExplorer: true);
 			RefreshLogPreviewAndStats();
 		} finally {
