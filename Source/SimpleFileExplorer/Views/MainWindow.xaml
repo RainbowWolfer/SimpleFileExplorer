@@ -3026,6 +3026,7 @@
 									VerticalScrollBarVisibility="Auto"
 									Visibility="{Binding ThumbnailsViewVisibility}">
 									<controls:ExplorerThumbnailsView x:Name="FileThumbnailsView"
+										CardHeight="{Binding ThumbnailCardHeight}"
 										CardSize="{Binding ThumbnailCardSize}"
 										CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
 										EmptyMessage=""

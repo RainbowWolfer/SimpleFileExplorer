@@ -318,7 +318,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public string ViewModeToggleTooltip {
 		get {
 			string modeName = CurrentViewMode switch {
-				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailCardSize} px)",
+				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailSizePresetModel.FormatDimensions(ThumbnailCardSize, ThumbnailCardHeight)})",
 				ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
 				ExplorerViewMode.ThisPcTiles => "多列磁贴",
 				_ => "详细信息",
@@ -345,8 +345,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	public int ThumbnailCardHeight {
+		get => GetProperty(() => ThumbnailCardHeight);
+		private set {
+			if (SetProperty(() => ThumbnailCardHeight, value)) {
+				RaisePropertyChanged(nameof(ViewSizeStatusText));
+				RaisePropertyChanged(nameof(ViewSizeStatusIcon));
+				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
+				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+			}
+		}
+	}
+
 	public string ViewSizeStatusText => CurrentViewMode switch {
-		ExplorerViewMode.Thumbnails => $"缩略图: {ThumbnailCardSize}px",
+		ExplorerViewMode.Thumbnails => $"缩略图: {ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)}px",
 		ExplorerViewMode.ThisPcContentBars => "视图: 宽容量条",
 		ExplorerViewMode.ThisPcTiles => "视图: 磁贴",
 		_ => $"字号: {ListFontSize}px",
@@ -360,7 +372,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	};
 
 	public string ViewSizeStatusShortText => CurrentViewMode switch {
-		ExplorerViewMode.Thumbnails => $"{ThumbnailCardSize}px",
+		ExplorerViewMode.Thumbnails => ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight),
 		ExplorerViewMode.ThisPcContentBars => "宽条",
 		ExplorerViewMode.ThisPcTiles => "磁贴",
 		_ => $"{ListFontSize}px",
@@ -380,34 +392,49 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	});
 
 	public int DefaultThumbnailCardSize =>
-		Math.Clamp(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
+		ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize);
 
-	public void SetDefaultThumbnailCardSize(int sizePx) {
-		int clamped = Math.Clamp(sizePx, 96, 280);
+	public int DefaultThumbnailCardHeight =>
+		ThumbnailSizePresetModel.ResolveHeight(
+			AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize,
+			AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight
+		);
+
+	public void SetDefaultThumbnailCardSize(int widthPx) =>
+		SetDefaultThumbnailCardSize(widthPx, ThumbnailSizePresetModel.DeriveLegacyHeight(widthPx));
+
+	public void SetDefaultThumbnailCardSize(int widthPx, int heightPx) {
+		int clampedW = ThumbnailSizePresetModel.ClampDimension(widthPx);
+		int clampedH = ThumbnailSizePresetModel.ResolveHeight(clampedW, heightPx);
 		AppSettingsModel model = AppSettingsService.Instance.Model;
-		model.DefaultDirectoryView.ThumbnailCardSize = clamped;
-		model.ThumbnailCardSize = clamped;
+		model.DefaultDirectoryView.ThumbnailCardSize = clampedW;
+		model.DefaultDirectoryView.ThumbnailCardHeight = clampedH;
+		model.ThumbnailCardSize = clampedW;
+		model.ThumbnailCardHeight = clampedH;
 		AppSettingsService.Instance.SaveAndNotify();
 
 		if (ActiveTab is not null && string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
 			ActiveTab.HasExplicitThumbnailSizeOverride = false;
 		}
-		PropagateDefaultThumbnailCardSizeToOpenTabs(clamped);
-		StatusMetricsText = $"已将默认缩略图尺寸设为 {clamped} px";
+		PropagateDefaultThumbnailCardSizeToOpenTabs(clampedW, clampedH);
+		StatusMetricsText = $"已将默认缩略图尺寸设为 {clampedW}×{clampedH} px";
 	}
 
-	private void PropagateDefaultThumbnailCardSizeToOpenTabs(int defaultSizePx) {
-		int clamped = Math.Clamp(defaultSizePx, 96, 280);
+	private void PropagateDefaultThumbnailCardSizeToOpenTabs(int defaultWidthPx, int defaultHeightPx) {
+		int clampedW = ThumbnailSizePresetModel.ClampDimension(defaultWidthPx);
+		int clampedH = ThumbnailSizePresetModel.ResolveHeight(clampedW, defaultHeightPx);
 		foreach (ExplorerTabViewModel tab in Tabs) {
 			if (string.IsNullOrEmpty(tab.MatchedFolderViewRuleId) && !tab.HasExplicitThumbnailSizeOverride) {
-				tab.ThumbnailCardSize = clamped;
+				tab.ThumbnailCardSize = clampedW;
+				tab.ThumbnailCardHeight = clampedH;
 			}
 		}
 
 		if (ActiveTab is not null
 			&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
 			&& !ActiveTab.HasExplicitThumbnailSizeOverride) {
-			ThumbnailCardSize = clamped;
+			ThumbnailCardSize = clampedW;
+			ThumbnailCardHeight = clampedH;
 			if (IsThumbnailsView) {
 				SyncFolderThumbnailPreGeneration(forceAll: false);
 			}
@@ -424,9 +451,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (nextMode == ExplorerViewMode.Thumbnails
 				&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
 				&& !ActiveTab.HasExplicitThumbnailSizeOverride) {
-				int defaultCard = DefaultThumbnailCardSize;
-				ActiveTab.ThumbnailCardSize = defaultCard;
-				ThumbnailCardSize = defaultCard;
+				int defaultW = DefaultThumbnailCardSize;
+				int defaultH = DefaultThumbnailCardHeight;
+				ActiveTab.ThumbnailCardSize = defaultW;
+				ActiveTab.ThumbnailCardHeight = defaultH;
+				ThumbnailCardSize = defaultW;
+				ThumbnailCardHeight = defaultH;
 			}
 			ActiveTab.ViewMode = nextMode;
 			ActiveTab.HorizontalScrollOffset = 0.0;
@@ -513,7 +543,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		int targetDecodePx = Math.Clamp((int)Math.Round(ActiveTab.ThumbnailCardSize * 2.0), 256, 512);
+		int maxEdge = Math.Max(ActiveTab.ThumbnailCardSize, ActiveTab.ThumbnailCardHeight);
+		int targetDecodePx = Math.Clamp((int)Math.Round(maxEdge * 2.0), 256, 1024);
 		ThumbnailCacheService.Instance.StartFolderPreGeneration(
 			ActiveTab.Entries,
 			targetDecodePx,
@@ -522,11 +553,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		);
 	}
 
-	public void SetThumbnailPresetSize(int targetCardSize) {
-		int clamped = Math.Clamp(targetCardSize, 96, 280);
-		ThumbnailCardSize = clamped;
+	public void SetThumbnailPresetSize(int targetCardWidth) =>
+		SetThumbnailPresetSize(targetCardWidth, ThumbnailSizePresetModel.DeriveLegacyHeight(targetCardWidth));
+
+	public void SetThumbnailPresetSize(int targetCardWidth, int targetCardHeight) {
+		int clampedW = ThumbnailSizePresetModel.ClampDimension(targetCardWidth);
+		int clampedH = ThumbnailSizePresetModel.ResolveHeight(clampedW, targetCardHeight);
+		ThumbnailCardSize = clampedW;
+		ThumbnailCardHeight = clampedH;
 		if (ActiveTab is not null) {
-			ActiveTab.ThumbnailCardSize = clamped;
+			ActiveTab.ThumbnailCardSize = clampedW;
+			ActiveTab.ThumbnailCardHeight = clampedH;
 			ActiveTab.HasExplicitThumbnailSizeOverride = true;
 			ActiveTab.HasAdHocViewTweaks = true;
 		}
@@ -539,18 +576,34 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	public void ApplyThumbnailPresetByIndex(int index, int fallbackWidth, int fallbackHeight) {
+		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
+		if ((uint)index < (uint)presets.Count) {
+			ThumbnailSizePresetModel preset = presets[index];
+			SetThumbnailPresetSize(preset.Width, preset.Height);
+		} else {
+			SetThumbnailPresetSize(fallbackWidth, fallbackHeight);
+		}
+	}
+
 	public void AdjustThumbnailCardSizeDelta(int pixelDelta) {
 		if (pixelDelta == 0) {
 			return;
 		}
-		int nextSize = Math.Clamp(ThumbnailCardSize + pixelDelta, 96, 280);
-		if (nextSize == ThumbnailCardSize) {
+		int curW = ThumbnailSizePresetModel.ClampDimension(ThumbnailCardSize);
+		int curH = ThumbnailSizePresetModel.ResolveHeight(curW, ThumbnailCardHeight);
+		double ratio = (double)curH / curW;
+		int nextW = ThumbnailSizePresetModel.ClampDimension(curW + pixelDelta);
+		int nextH = ThumbnailSizePresetModel.ClampDimension((int)Math.Round(nextW * ratio));
+		if (nextW == curW && nextH == curH) {
 			return;
 		}
 
-		ThumbnailCardSize = nextSize;
+		ThumbnailCardSize = nextW;
+		ThumbnailCardHeight = nextH;
 		if (ActiveTab is not null) {
-			ActiveTab.ThumbnailCardSize = nextSize;
+			ActiveTab.ThumbnailCardSize = nextW;
+			ActiveTab.ThumbnailCardHeight = nextH;
 			ActiveTab.HasExplicitThumbnailSizeOverride = true;
 			ActiveTab.HasAdHocViewTweaks = true;
 			TryAutoSaveActiveTabRule();
@@ -2917,7 +2970,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		EmptyMessage = "正在加载...";
 		IsErrorState = false;
 		ListFontSize = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
-		ThumbnailCardSize = Math.Clamp(settings.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
+		ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(settings.DefaultDirectoryView.ThumbnailCardSize);
+		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(
+			settings.DefaultDirectoryView.ThumbnailCardSize,
+			settings.DefaultDirectoryView.ThumbnailCardHeight
+		);
 		ColumnLayout.SyncHashColumnHeader(settings.PreferredHashAlgorithm);
 		ShowHiddenItems = settings.ShowHiddenItems;
 		compiledCustomHideFilter = CompiledCustomHideFilter.Compile(settings.CustomHideRules);
@@ -2964,9 +3021,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		foreach (TabSessionItemModel saved in session.Tabs) {
 			ExplorerLocation loc = ResolveInputToDirectoryLocation(saved.Path, out _);
 			FileSortOptions sort = new(saved.SortColumn, saved.SortAscending, FoldersFirst: true);
+			int restoredThumbW = ThumbnailSizePresetModel.ClampDimension(saved.ThumbnailCardSize > 0 ? saved.ThumbnailCardSize : ThumbnailSizePresetModel.DefaultWidth);
 			ExplorerTabViewModel restoredTab = new(loc, saved.IsLocked, sort, saved.ViewMode) {
 				GroupOptions = new FileGroupOptions(saved.GroupBy, saved.GroupAscending),
-				ThumbnailCardSize = Math.Clamp(saved.ThumbnailCardSize > 0 ? saved.ThumbnailCardSize : 144, 96, 280),
+				ThumbnailCardSize = restoredThumbW,
+				ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(restoredThumbW, saved.ThumbnailCardHeight),
 				ListFontSize = NormalizeEvenFontSize(saved.ListFontSize > 0 ? saved.ListFontSize : 14),
 				CustomTitle = saved.CustomTitle,
 			};
@@ -3435,6 +3494,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ActiveSearchMatcher = sourceTab.ActiveSearchMatcher,
 				GroupOptions = sourceTab.GroupOptions,
 				ThumbnailCardSize = sourceTab.ThumbnailCardSize,
+				ThumbnailCardHeight = sourceTab.ThumbnailCardHeight,
 				ListFontSize = sourceTab.ListFontSize,
 				DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots),
 				ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots),
@@ -3476,6 +3536,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		dup.GroupOptions = sourceTab.GroupOptions;
 		dup.ThumbnailCardSize = sourceTab.ThumbnailCardSize;
+		dup.ThumbnailCardHeight = sourceTab.ThumbnailCardHeight;
 		dup.ListFontSize = sourceTab.ListFontSize;
 		dup.DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots);
 		dup.ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots);
@@ -3915,6 +3976,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ForwardHistory: fwdCopy,
 			GroupOptions: victim.GroupOptions,
 			ThumbnailCardSize: victim.ThumbnailCardSize,
+			ThumbnailCardHeight: victim.ThumbnailCardHeight,
 			ListFontSize: victim.ListFontSize,
 			CustomTitle: victim.CustomTitle,
 			SelectedItemPaths: victim.SelectionModel.SelectedCount > 1 ? victim.CaptureSelectedItemPathsCapped() : null,
@@ -3947,9 +4009,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RestoreLastClosedTabCommand.RaiseCanExecuteChanged();
 
 		int insertIdx = Math.Clamp(snap.OriginalIndex, 0, Tabs.Count);
+		int snapThumbW = ThumbnailSizePresetModel.ClampDimension(snap.ThumbnailCardSize);
 		ExplorerTabViewModel restored = new(snap.Location, snap.IsLocked, snap.SortOptions, snap.ViewMode) {
 			GroupOptions = snap.GroupOptions,
-			ThumbnailCardSize = Math.Clamp(snap.ThumbnailCardSize, 96, 280),
+			ThumbnailCardSize = snapThumbW,
+			ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapThumbW, snap.ThumbnailCardHeight),
 			ListFontSize = NormalizeEvenFontSize(snap.ListFontSize),
 			LastProfileLocation = snap.Location,
 			CustomTitle = snap.CustomTitle,
@@ -5253,7 +5317,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		suppressColumnMutationTracking = false;
 
 		ListFontSize = NormalizeEvenFontSize(tab.ListFontSize > 0 ? tab.ListFontSize : 14);
-		ThumbnailCardSize = Math.Clamp(tab.ThumbnailCardSize > 0 ? tab.ThumbnailCardSize : 144, 96, 280);
+		int tabThumbW = ThumbnailSizePresetModel.ClampDimension(tab.ThumbnailCardSize > 0 ? tab.ThumbnailCardSize : DefaultThumbnailCardSize);
+		ThumbnailCardSize = tabThumbW;
+		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(tabThumbW, tab.ThumbnailCardHeight);
 		GroupOptions = tab.GroupOptions;
 		CurrentViewMode = tab.ViewMode;
 
@@ -5427,6 +5493,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				GroupBy = t.GroupOptions.GroupBy,
 				GroupAscending = t.GroupOptions.Ascending,
 				ThumbnailCardSize = t.ThumbnailCardSize,
+				ThumbnailCardHeight = t.ThumbnailCardHeight,
 				ListFontSize = t.ListFontSize,
 				CustomTitle = t.CustomTitle,
 				IsDedicatedSearchTab = t.IsDedicatedSearchTab,
@@ -8424,6 +8491,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ActiveSearchMatcher = capturedMatcher,
 			GroupOptions = capturedGroup,
 			ThumbnailCardSize = sourceTab.ThumbnailCardSize,
+			ThumbnailCardHeight = sourceTab.ThumbnailCardHeight,
 			ListFontSize = sourceTab.ListFontSize,
 			DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots),
 			ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots),
@@ -9611,11 +9679,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.AutoLaunchNtfsIndexerOnStartup = updated.AutoLaunchNtfsIndexerOnStartup;
 		model.KeepNtfsIndexerResident = updated.KeepNtfsIndexerResident;
 		model.EnableFolderViewRules = updated.EnableFolderViewRules;
+		if (updated.ThumbnailSizePresets is not null) {
+			model.ThumbnailSizePresets = ThumbnailSizePresetModel.NormalizePresets(updated.ThumbnailSizePresets);
+		}
 		if (updated.DefaultDirectoryView is not null) {
 			model.DefaultDirectoryView = updated.DefaultDirectoryView.Clone();
 			model.DefaultDirectoryView.NormalizeInPlace(isThisPc: false);
 			model.ThumbnailCardSize = model.DefaultDirectoryView.ThumbnailCardSize;
-			PropagateDefaultThumbnailCardSizeToOpenTabs(model.DefaultDirectoryView.ThumbnailCardSize);
+			model.ThumbnailCardHeight = model.DefaultDirectoryView.ThumbnailCardHeight;
+			PropagateDefaultThumbnailCardSizeToOpenTabs(
+				model.DefaultDirectoryView.ThumbnailCardSize,
+				model.DefaultDirectoryView.ThumbnailCardHeight
+			);
 		}
 		if (updated.DefaultThisPcView is not null) {
 			model.DefaultThisPcView = updated.DefaultThisPcView.Clone();
@@ -10073,6 +10148,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			DefaultThisPcView: cur.DefaultThisPcView.Clone(),
 			FolderViewRules: clonedFolderViews,
 			LiveWindowDirectoryColumns: liveDirCols,
+			ThumbnailSizePresets: ThumbnailSizePresetModel.NormalizePresets(cur.ThumbnailSizePresets),
 			ThumbnailStretchMode: cur.ThumbnailStretchMode,
 			EnableThumbnailDiskCache: cur.EnableThumbnailDiskCache,
 			CacheThumbnailsLocalDisk: cur.CacheThumbnailsLocalDisk,
@@ -10240,13 +10316,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public void ResetCurrentViewSizeToDefault() {
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		if (IsThumbnailsView) {
-			int defaultCard = Math.Clamp(settings.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
-			ThumbnailCardSize = defaultCard;
+			int defaultW = DefaultThumbnailCardSize;
+			int defaultH = DefaultThumbnailCardHeight;
+			ThumbnailCardSize = defaultW;
+			ThumbnailCardHeight = defaultH;
 			if (ActiveTab is not null) {
-				ActiveTab.ThumbnailCardSize = defaultCard;
+				ActiveTab.ThumbnailCardSize = defaultW;
+				ActiveTab.ThumbnailCardHeight = defaultH;
 				ActiveTab.HasExplicitThumbnailSizeOverride = false;
 			}
-			StatusMetricsText = $"缩略图尺寸已复位为 {defaultCard} px";
+			StatusMetricsText = $"缩略图尺寸已复位为 {defaultW}×{defaultH} px";
 		} else {
 			int defaultFont = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
 			if (ListFontSize != defaultFont) {
@@ -10484,14 +10563,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public void SetThumbnailSizePreset(int sizePx) {
-		int clamped = Math.Clamp(sizePx, 96, 280);
+	public void SetThumbnailSizePreset(int widthPx) =>
+		SetThumbnailSizePreset(widthPx, ThumbnailSizePresetModel.DeriveLegacyHeight(widthPx));
+
+	public void SetThumbnailSizePreset(int widthPx, int heightPx) {
+		int clampedW = ThumbnailSizePresetModel.ClampDimension(widthPx);
+		int clampedH = ThumbnailSizePresetModel.ResolveHeight(clampedW, heightPx);
 		if (ActiveTab is not null) {
-			ActiveTab.ThumbnailCardSize = clamped;
+			ActiveTab.ThumbnailCardSize = clampedW;
+			ActiveTab.ThumbnailCardHeight = clampedH;
 			ActiveTab.HasExplicitThumbnailSizeOverride = true;
 			ActiveTab.HasAdHocViewTweaks = true;
 		}
-		ThumbnailCardSize = clamped;
+		ThumbnailCardSize = clampedW;
+		ThumbnailCardHeight = clampedH;
 		SetViewMode(ExplorerViewMode.Thumbnails);
 		if (ActiveTab is not null) {
 			TryAutoSaveActiveTabRule();
@@ -10602,7 +10687,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		tab.ViewMode = resolved.ViewMode;
 		tab.ListFontSize = NormalizeEvenFontSize(resolved.ListFontSize);
-		tab.ThumbnailCardSize = Math.Clamp(resolved.ThumbnailCardSize, 96, 280);
+		tab.ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(resolved.ThumbnailCardSize);
+		tab.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(tab.ThumbnailCardSize, resolved.ThumbnailCardHeight);
 		tab.HasExplicitThumbnailSizeOverride = false;
 		tab.SortOptions = resolved.SortOptions;
 		tab.GroupOptions = resolved.GroupOptions;
@@ -10746,7 +10832,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			SortOptions: tab.SortOptions,
 			GroupOptions: tab.GroupOptions,
 			Columns: cols,
-			VisualFilter: visFilter
+			VisualFilter: visFilter,
+			ThumbnailCardHeight: tab.ThumbnailCardHeight
 		);
 	}
 
@@ -10803,6 +10890,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ViewMode = snap.ViewMode,
 			ListFontSize = snap.ListFontSize,
 			ThumbnailCardSize = snap.ThumbnailCardSize,
+			ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snap.ThumbnailCardSize, snap.ThumbnailCardHeight),
 			ApplySortAndGroup = true,
 			SortColumn = snap.SortOptions.Column,
 			SortAscending = snap.SortOptions.Ascending,

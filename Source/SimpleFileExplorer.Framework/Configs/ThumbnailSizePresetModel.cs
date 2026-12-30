@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+
+namespace SimpleFileExplorer.Framework.Configs;
+
+/// <summary>
+/// 自定义缩略图尺寸预设（宽 × 高按图像区域尺寸定义，支持任意宽高比与名称配置）。
+/// </summary>
+public sealed class ThumbnailSizePresetModel {
+	public const int MinDimension = 32;
+	public const int MaxDimension = 1024;
+	public const int DefaultWidth = 144;
+	public const int DefaultHeight = 104;
+
+	public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+	public string Name { get; set; } = string.Empty;
+
+	public int Width { get; set; } = DefaultWidth;
+
+	public int Height { get; set; } = DefaultHeight;
+
+	public string DisplayLabel =>
+		string.IsNullOrWhiteSpace(Name)
+			? $"{Width}×{Height} px"
+			: $"{Name} {Width}×{Height} px";
+
+	public static int ClampDimension(int value) => Math.Clamp(value, MinDimension, MaxDimension);
+
+	/// <summary>
+	/// 旧版单边尺寸迁移用：按历史 0.72 纵横比折算默认图像区域高度。
+	/// </summary>
+	public static int DeriveLegacyHeight(int width) =>
+		ClampDimension((int)Math.Round(ClampDimension(width) * 0.72));
+
+	public static int ResolveHeight(int width, int height) =>
+		height > 0 ? ClampDimension(height) : DeriveLegacyHeight(width);
+
+	public static string FormatDimensions(int width, int height) =>
+		$"{ClampDimension(width)}×{ResolveHeight(width, height)} px";
+
+	public static string FormatDimensionsCompact(int width, int height) =>
+		$"{ClampDimension(width)}×{ResolveHeight(width, height)}";
+
+	public void NormalizeInPlace() {
+		if (string.IsNullOrWhiteSpace(Id)) {
+			Id = Guid.NewGuid().ToString("N");
+		}
+		Name = (Name ?? string.Empty).Trim();
+		Width = ClampDimension(Width <= 0 ? DefaultWidth : Width);
+		Height = ResolveHeight(Width, Height);
+	}
+
+	public ThumbnailSizePresetModel Clone() => new() {
+		Id = Id,
+		Name = Name,
+		Width = Width,
+		Height = Height,
+	};
+
+	public static List<ThumbnailSizePresetModel> CreateDefaultPresets() => [
+		new ThumbnailSizePresetModel { Id = "preset-small", Name = "小缩略图", Width = 96, Height = 72 },
+		new ThumbnailSizePresetModel { Id = "preset-standard", Name = "标准缩略图", Width = 144, Height = 104 },
+		new ThumbnailSizePresetModel { Id = "preset-large", Name = "大缩略图", Width = 208, Height = 150 },
+		new ThumbnailSizePresetModel { Id = "preset-xlarge", Name = "最大缩略图", Width = 280, Height = 202 },
+	];
+
+	public static List<ThumbnailSizePresetModel> NormalizePresets(IReadOnlyList<ThumbnailSizePresetModel>? raw) {
+		if (raw is null || raw.Count == 0) {
+			return CreateDefaultPresets();
+		}
+
+		List<ThumbnailSizePresetModel> list = new(raw.Count);
+		HashSet<string> seenIds = new(StringComparer.Ordinal);
+		foreach (ThumbnailSizePresetModel? item in raw) {
+			if (item is null) {
+				continue;
+			}
+			ThumbnailSizePresetModel copy = item.Clone();
+			copy.NormalizeInPlace();
+			if (!seenIds.Add(copy.Id)) {
+				copy.Id = Guid.NewGuid().ToString("N");
+				_ = seenIds.Add(copy.Id);
+			}
+			if (string.IsNullOrEmpty(copy.Name)) {
+				copy.Name = $"{copy.Width}×{copy.Height}";
+			}
+			list.Add(copy);
+		}
+
+		return list.Count > 0 ? list : CreateDefaultPresets();
+	}
+
+	public static ThumbnailSizePresetModel? FindExactMatch(
+		IReadOnlyList<ThumbnailSizePresetModel> presets,
+		int width,
+		int height
+	) {
+		int w = ClampDimension(width);
+		int h = ResolveHeight(w, height);
+		for (int i = 0; i < presets.Count; i++) {
+			ThumbnailSizePresetModel p = presets[i];
+			if (p.Width == w && p.Height == h) {
+				return p;
+			}
+		}
+		return null;
+	}
+}

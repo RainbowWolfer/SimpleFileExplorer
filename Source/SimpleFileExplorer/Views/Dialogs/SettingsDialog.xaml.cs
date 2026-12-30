@@ -1222,8 +1222,8 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			FolderViewSummaryChip modeChip = rule.ViewMode switch {
 				ExplorerViewMode.Thumbnails => new(
 					IconNameEnum.Grid_Regular,
-					rule.ThumbnailCardSize.ToString(CultureInfo.InvariantCulture),
-					$"缩略图视图 {rule.ThumbnailCardSize} px",
+					ThumbnailSizePresetModel.FormatDimensionsCompact(rule.ThumbnailCardSize, rule.ThumbnailCardHeight),
+					$"缩略图视图 {ThumbnailSizePresetModel.FormatDimensions(rule.ThumbnailCardSize, rule.ThumbnailCardHeight)}",
 					FolderViewSummaryChipTone.Accent,
 					IsMonospace: true
 				),
@@ -1315,8 +1315,8 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 		FolderViewSummaryChip modeChip = profile.ViewMode switch {
 			ExplorerViewMode.Thumbnails => new(
 				IconNameEnum.Grid_Regular,
-				profile.ThumbnailCardSize.ToString(CultureInfo.InvariantCulture),
-				$"缩略图网格 {profile.ThumbnailCardSize} px",
+				ThumbnailSizePresetModel.FormatDimensionsCompact(profile.ThumbnailCardSize, profile.ThumbnailCardHeight),
+				$"缩略图网格 {ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)}",
 				FolderViewSummaryChipTone.Accent,
 				IsMonospace: true
 			),
@@ -1371,6 +1371,73 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 	}
 }
 
+public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
+	public string Id { get; }
+
+	public string Name {
+		get => GetProperty(() => Name) ?? string.Empty;
+		set => SetProperty(() => Name, value ?? string.Empty);
+	}
+
+	public string WidthText {
+		get => GetProperty(() => WidthText) ?? string.Empty;
+		set => SetProperty(() => WidthText, value ?? string.Empty);
+	}
+
+	public string HeightText {
+		get => GetProperty(() => HeightText) ?? string.Empty;
+		set => SetProperty(() => HeightText, value ?? string.Empty);
+	}
+
+	public bool IsDefault {
+		get => GetProperty(() => IsDefault);
+		set {
+			if (SetProperty(() => IsDefault, value)) {
+				RaisePropertyChanged(nameof(DefaultBadgeVisibility));
+			}
+		}
+	}
+
+	public Visibility DefaultBadgeVisibility => IsDefault ? Visibility.Visible : Visibility.Collapsed;
+
+	public ThumbnailSizePresetItemViewModel(ThumbnailSizePresetModel model) {
+		Id = string.IsNullOrWhiteSpace(model.Id) ? Guid.NewGuid().ToString("N") : model.Id;
+		Name = model.Name;
+		WidthText = ThumbnailSizePresetModel.ClampDimension(model.Width).ToString(CultureInfo.InvariantCulture);
+		HeightText = ThumbnailSizePresetModel.ResolveHeight(model.Width, model.Height).ToString(CultureInfo.InvariantCulture);
+	}
+
+	public bool TryParseDimensions(out int width, out int height) {
+		width = 0;
+		height = 0;
+		string wRaw = (WidthText ?? string.Empty).Trim();
+		string hRaw = (HeightText ?? string.Empty).Trim();
+		if (!int.TryParse(wRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int w)
+			|| !int.TryParse(hRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int h)) {
+			return false;
+		}
+		if (w is < ThumbnailSizePresetModel.MinDimension or > ThumbnailSizePresetModel.MaxDimension
+			|| h is < ThumbnailSizePresetModel.MinDimension or > ThumbnailSizePresetModel.MaxDimension) {
+			return false;
+		}
+		width = w;
+		height = h;
+		return true;
+	}
+
+	public ThumbnailSizePresetModel ToModel() {
+		int w = TryParseDimensions(out int parsedW, out int parsedH) ? parsedW : ThumbnailSizePresetModel.DefaultWidth;
+		int h = parsedH > 0 ? parsedH : ThumbnailSizePresetModel.DefaultHeight;
+		string trimmedName = (Name ?? string.Empty).Trim();
+		return new ThumbnailSizePresetModel {
+			Id = Id,
+			Name = trimmedName.Length > 0 ? trimmedName : $"{w}×{h}",
+			Width = w,
+			Height = h,
+		};
+	}
+}
+
 internal sealed record SettingsDialogResult(
 	AppTheme Theme,
 	int ListFontSize,
@@ -1398,6 +1465,7 @@ internal sealed record SettingsDialogResult(
 	DefaultFolderViewModel? DefaultDirectoryView = null,
 	DefaultFolderViewModel? DefaultThisPcView = null,
 	IReadOnlyList<FolderViewRuleModel>? FolderViewRules = null,
+	IReadOnlyList<ThumbnailSizePresetModel>? ThumbnailSizePresets = null,
 	ThumbnailStretchMode ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill,
 	bool EnableThumbnailDiskCache = true,
 	bool CacheThumbnailsLocalDisk = true,
@@ -1474,6 +1542,7 @@ internal sealed record SettingsDialogParameter(
 	DefaultFolderViewModel? DefaultThisPcView = null,
 	IReadOnlyList<FolderViewRuleModel>? FolderViewRules = null,
 	IReadOnlyList<ColumnStateSnapshot>? LiveWindowDirectoryColumns = null,
+	IReadOnlyList<ThumbnailSizePresetModel>? ThumbnailSizePresets = null,
 	ThumbnailStretchMode ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill,
 	bool EnableThumbnailDiskCache = true,
 	bool CacheThumbnailsLocalDisk = true,
@@ -2541,41 +2610,207 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	// ==================== M22 缩略图缓存、缩放模式与预生成绑定字段 ====================
 
-	public int SelectedDefaultThumbnailCardSize {
-		get => GetProperty(() => SelectedDefaultThumbnailCardSize);
+	private int selectedDefaultThumbnailWidth = ThumbnailSizePresetModel.DefaultWidth;
+	private int selectedDefaultThumbnailHeight = ThumbnailSizePresetModel.DefaultHeight;
+
+	public ObservableCollection<ThumbnailSizePresetItemViewModel> ThumbnailSizePresets { get; } = [];
+
+	public ThumbnailSizePresetItemViewModel? SelectedThumbnailSizePreset {
+		get => GetProperty(() => SelectedThumbnailSizePreset);
 		set {
-			int clamped = Math.Clamp(value, 96, 280);
-			if (SetProperty(() => SelectedDefaultThumbnailCardSize, clamped)) {
-				editingDefaultDirectoryView.ThumbnailCardSize = clamped;
-				RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
-				RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
-				RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
+			if (SetProperty(() => SelectedThumbnailSizePreset, value)) {
+				RaiseThumbnailPresetSelectionChanged();
 			}
 		}
 	}
 
-	public IReadOnlyList<SettingChoiceItem<int>> DefaultThumbnailSizeOptions {
+	public bool CanDeleteThumbnailSizePreset =>
+		SelectedThumbnailSizePreset is not null && ThumbnailSizePresets.Count > 1;
+
+	public bool CanMoveThumbnailPresetUp =>
+		SelectedThumbnailSizePreset is not null && ThumbnailSizePresets.IndexOf(SelectedThumbnailSizePreset) > 0;
+
+	public bool CanMoveThumbnailPresetDown {
 		get {
-			List<SettingChoiceItem<int>> list = [
-				new SettingChoiceItem<int>(96, "小缩略图 96 px"),
-				new SettingChoiceItem<int>(144, "标准缩略图 144 px"),
-				new SettingChoiceItem<int>(208, "大缩略图 208 px"),
-				new SettingChoiceItem<int>(280, "最大缩略图 280 px"),
-			];
-			int cur = SelectedDefaultThumbnailCardSize;
-			bool hasExact = false;
-			foreach (SettingChoiceItem<int> item in list) {
-				if (item.Value == cur) {
-					hasExact = true;
-					break;
-				}
+			if (SelectedThumbnailSizePreset is null) {
+				return false;
 			}
-			if (!hasExact && cur is >= 96 and <= 280) {
-				list.Add(new SettingChoiceItem<int>(cur, $"自定义 {cur} px"));
+			int idx = ThumbnailSizePresets.IndexOf(SelectedThumbnailSizePreset);
+			return idx >= 0 && idx < ThumbnailSizePresets.Count - 1;
+		}
+	}
+
+	public bool CanSetSelectedThumbnailPresetAsDefault =>
+		SelectedThumbnailSizePreset is not null
+		&& SelectedThumbnailSizePreset.TryParseDimensions(out int pw, out int ph)
+		&& (pw != selectedDefaultThumbnailWidth || ph != selectedDefaultThumbnailHeight);
+
+	public string SelectedDefaultThumbnailKey {
+		get => $"{selectedDefaultThumbnailWidth}|{selectedDefaultThumbnailHeight}";
+		set {
+			if (string.IsNullOrWhiteSpace(value)) {
+				return;
+			}
+			int sep = value.IndexOf('|');
+			if (sep > 0
+				&& int.TryParse(value[..sep], NumberStyles.Integer, CultureInfo.InvariantCulture, out int w)
+				&& int.TryParse(value[(sep + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int h)) {
+				SetDefaultThumbnailDimensions(w, h);
+			}
+		}
+	}
+
+	public IReadOnlyList<SettingChoiceItem<string>> DefaultThumbnailSizeOptions {
+		get {
+			List<SettingChoiceItem<string>> list = new(ThumbnailSizePresets.Count + 1);
+			string curKey = SelectedDefaultThumbnailKey;
+			bool hasExact = false;
+			HashSet<string> seenKeys = new(StringComparer.Ordinal);
+			foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
+				if (!item.TryParseDimensions(out int w, out int h)) {
+					continue;
+				}
+				string key = $"{w}|{h}";
+				if (!seenKeys.Add(key)) {
+					continue;
+				}
+				if (string.Equals(key, curKey, StringComparison.Ordinal)) {
+					hasExact = true;
+				}
+				string trimmedName = (item.Name ?? string.Empty).Trim();
+				string label = trimmedName.Length > 0 ? $"{trimmedName} {w}×{h} px" : $"{w}×{h} px";
+				list.Add(new SettingChoiceItem<string>(key, label));
+			}
+			if (!hasExact) {
+				list.Add(new SettingChoiceItem<string>(curKey, $"自定义 {selectedDefaultThumbnailWidth}×{selectedDefaultThumbnailHeight} px"));
 			}
 			return list;
 		}
 	}
+
+	private void SetDefaultThumbnailDimensions(int width, int height) {
+		int clampedW = ThumbnailSizePresetModel.ClampDimension(width);
+		int clampedH = ThumbnailSizePresetModel.ResolveHeight(clampedW, height);
+		bool changed = selectedDefaultThumbnailWidth != clampedW || selectedDefaultThumbnailHeight != clampedH;
+		selectedDefaultThumbnailWidth = clampedW;
+		selectedDefaultThumbnailHeight = clampedH;
+		editingDefaultDirectoryView.ThumbnailCardSize = clampedW;
+		editingDefaultDirectoryView.ThumbnailCardHeight = clampedH;
+		SyncThumbnailPresetDefaultBadges();
+		if (changed) {
+			RaisePropertyChanged(nameof(SelectedDefaultThumbnailKey));
+			RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+			RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
+			RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
+			RaiseThumbnailPresetSelectionChanged();
+		}
+	}
+
+	private void SyncThumbnailPresetDefaultBadges() {
+		bool matched = false;
+		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
+			bool isDef = !matched
+				&& item.TryParseDimensions(out int w, out int h)
+				&& w == selectedDefaultThumbnailWidth
+				&& h == selectedDefaultThumbnailHeight;
+			if (isDef) {
+				matched = true;
+			}
+			item.IsDefault = isDef;
+		}
+	}
+
+	private void LoadThumbnailSizePresetModels(IReadOnlyList<ThumbnailSizePresetModel> models) {
+		ThumbnailSizePresets.Clear();
+		foreach (ThumbnailSizePresetModel m in ThumbnailSizePresetModel.NormalizePresets(models)) {
+			ThumbnailSizePresets.Add(new ThumbnailSizePresetItemViewModel(m));
+		}
+		SelectedThumbnailSizePreset = ThumbnailSizePresets.Count > 0 ? ThumbnailSizePresets[0] : null;
+		SyncThumbnailPresetDefaultBadges();
+		RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+		RaisePropertyChanged(nameof(SelectedDefaultThumbnailKey));
+		RaiseThumbnailPresetSelectionChanged();
+	}
+
+	private void RaiseThumbnailPresetSelectionChanged() {
+		RaisePropertyChanged(nameof(CanDeleteThumbnailSizePreset));
+		RaisePropertyChanged(nameof(CanMoveThumbnailPresetUp));
+		RaisePropertyChanged(nameof(CanMoveThumbnailPresetDown));
+		RaisePropertyChanged(nameof(CanSetSelectedThumbnailPresetAsDefault));
+		DeleteThumbnailSizePresetCommand.RaiseCanExecuteChanged();
+		MoveThumbnailPresetUpCommand.RaiseCanExecuteChanged();
+		MoveThumbnailPresetDownCommand.RaiseCanExecuteChanged();
+		SetSelectedThumbnailPresetAsDefaultCommand.RaiseCanExecuteChanged();
+	}
+
+	public IDelegateCommand AddThumbnailSizePresetCommand => field ??= new DelegateCommand(() => {
+		ThumbnailSizePresetItemViewModel added = new(new ThumbnailSizePresetModel {
+			Id = Guid.NewGuid().ToString("N"),
+			Name = $"自定义预设 {ThumbnailSizePresets.Count + 1}",
+			Width = 160,
+			Height = 160,
+		});
+		ThumbnailSizePresets.Add(added);
+		SelectedThumbnailSizePreset = added;
+		SyncThumbnailPresetDefaultBadges();
+		RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+		RaiseThumbnailPresetSelectionChanged();
+	});
+
+	public IDelegateCommand DeleteThumbnailSizePresetCommand => field ??= new DelegateCommand(() => {
+		if (SelectedThumbnailSizePreset is null || ThumbnailSizePresets.Count <= 1) {
+			return;
+		}
+		int idx = ThumbnailSizePresets.IndexOf(SelectedThumbnailSizePreset);
+		if (idx >= 0) {
+			ThumbnailSizePresets.RemoveAt(idx);
+			SelectedThumbnailSizePreset = ThumbnailSizePresets.Count > 0
+				? ThumbnailSizePresets[Math.Min(idx, ThumbnailSizePresets.Count - 1)]
+				: null;
+			SyncThumbnailPresetDefaultBadges();
+			RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+			RaisePropertyChanged(nameof(SelectedDefaultThumbnailKey));
+			RaiseThumbnailPresetSelectionChanged();
+		}
+	}, () => CanDeleteThumbnailSizePreset);
+
+	public IDelegateCommand MoveThumbnailPresetUpCommand => field ??= new DelegateCommand(() => {
+		if (SelectedThumbnailSizePreset is null) {
+			return;
+		}
+		int idx = ThumbnailSizePresets.IndexOf(SelectedThumbnailSizePreset);
+		if (idx > 0) {
+			ThumbnailSizePresets.Move(idx, idx - 1);
+			RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+			RaiseThumbnailPresetSelectionChanged();
+		}
+	}, () => CanMoveThumbnailPresetUp);
+
+	public IDelegateCommand MoveThumbnailPresetDownCommand => field ??= new DelegateCommand(() => {
+		if (SelectedThumbnailSizePreset is null) {
+			return;
+		}
+		int idx = ThumbnailSizePresets.IndexOf(SelectedThumbnailSizePreset);
+		if (idx >= 0 && idx < ThumbnailSizePresets.Count - 1) {
+			ThumbnailSizePresets.Move(idx, idx + 1);
+			RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+			RaiseThumbnailPresetSelectionChanged();
+		}
+	}, () => CanMoveThumbnailPresetDown);
+
+	public IDelegateCommand SetSelectedThumbnailPresetAsDefaultCommand => field ??= new DelegateCommand(() => {
+		if (SelectedThumbnailSizePreset is not null
+			&& SelectedThumbnailSizePreset.TryParseDimensions(out int w, out int h)) {
+			SetDefaultThumbnailDimensions(w, h);
+		}
+	}, () => CanSetSelectedThumbnailPresetAsDefault);
+
+	public IDelegateCommand RestoreDefaultThumbnailPresetsCommand => field ??= new DelegateCommand(() => {
+		if (!ConfirmHighCostActionIfInteractive("确定要将缩略图尺寸预设恢复为内置 4 档默认列表吗？")) {
+			return;
+		}
+		LoadThumbnailSizePresetModels(ThumbnailSizePresetModel.CreateDefaultPresets());
+	});
 
 	public ThumbnailStretchMode SelectedThumbnailStretchMode {
 		get => GetProperty(() => SelectedThumbnailStretchMode);
@@ -4075,7 +4310,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultDefaultProfile is not null) {
 			editingDefaultDirectoryView = param.ResultDefaultProfile;
 			SelectedFontSize = editingDefaultDirectoryView.ListFontSize;
-			SelectedDefaultThumbnailCardSize = Math.Clamp(editingDefaultDirectoryView.ThumbnailCardSize, 96, 280);
+			SetDefaultThumbnailDimensions(editingDefaultDirectoryView.ThumbnailCardSize, editingDefaultDirectoryView.ThumbnailCardHeight);
 			RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
 			RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
 		}
@@ -4161,7 +4396,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	private static string FormatDefaultProfileSummary(DefaultFolderViewModel profile, bool isThisPc) {
 		string mode = profile.ViewMode switch {
-			ExplorerViewMode.Thumbnails => $"缩略图网格 ({profile.ThumbnailCardSize} px)",
+			ExplorerViewMode.Thumbnails => $"缩略图网格 ({ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)})",
 			ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
 			ExplorerViewMode.ThisPcTiles => "多列紧凑磁贴",
 			_ => $"详细信息表格 ({profile.ListFontSize} px)",
@@ -4375,7 +4610,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedRecentVisitedMaxCount = RecentVisitedLocationsService.DefaultMaxCount;
 		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
 		EnableFolderViewRules = true;
-		SelectedDefaultThumbnailCardSize = 144;
+		LoadThumbnailSizePresetModels(ThumbnailSizePresetModel.CreateDefaultPresets());
+		SetDefaultThumbnailDimensions(ThumbnailSizePresetModel.DefaultWidth, ThumbnailSizePresetModel.DefaultHeight);
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 		EnableThumbnailDiskCache = true;
 		CacheThumbnailsLocalDisk = true;
@@ -4564,7 +4800,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 		SelectedFolderViewRule = FolderViewRules.Count > 0 ? FolderViewRules[0] : null;
 
-		SelectedDefaultThumbnailCardSize = Math.Clamp(editingDefaultDirectoryView.ThumbnailCardSize, 96, 280);
+		LoadThumbnailSizePresetModels(Parameter.ThumbnailSizePresets ?? AppSettingsService.Instance.Model.ThumbnailSizePresets);
+		SetDefaultThumbnailDimensions(editingDefaultDirectoryView.ThumbnailCardSize, editingDefaultDirectoryView.ThumbnailCardHeight);
 		SelectedThumbnailStretchMode = Parameter.ThumbnailStretchMode;
 		EnableThumbnailDiskCache = Parameter.EnableThumbnailDiskCache;
 		CacheThumbnailsLocalDisk = Parameter.CacheThumbnailsLocalDisk;
@@ -4909,7 +5146,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		// 若用户在“主题与字体”或“缩略图”页改了默认字号/默认缩略图尺寸，同步写回导出目录默认视图（保持只读快照构建无副作用）
 		DefaultFolderViewModel exportedDirView = editingDefaultDirectoryView.Clone();
 		exportedDirView.ListFontSize = SelectedFontSize;
-		exportedDirView.ThumbnailCardSize = Math.Clamp(SelectedDefaultThumbnailCardSize, 96, 280);
+		exportedDirView.ThumbnailCardSize = selectedDefaultThumbnailWidth;
+		exportedDirView.ThumbnailCardHeight = selectedDefaultThumbnailHeight;
+
+		List<ThumbnailSizePresetModel> exportedThumbPresets = new(ThumbnailSizePresets.Count);
+		foreach (ThumbnailSizePresetItemViewModel presetVm in ThumbnailSizePresets) {
+			exportedThumbPresets.Add(presetVm.ToModel());
+		}
 
 		UiSpacingSettingsModel exportedSpacing = editingUiSpacing.Clone();
 		exportedSpacing.NormalizeInPlace();
@@ -4941,6 +5184,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			DefaultDirectoryView: exportedDirView,
 			DefaultThisPcView: editingDefaultThisPcView.Clone(),
 			FolderViewRules: exportedFolderViews,
+			ThumbnailSizePresets: exportedThumbPresets,
 			ThumbnailStretchMode: SelectedThumbnailStretchMode,
 			EnableThumbnailDiskCache: EnableThumbnailDiskCache,
 			CacheThumbnailsLocalDisk: CacheThumbnailsLocalDisk,
@@ -5007,6 +5251,24 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			}
 			return false;
 		}
+		for (int i = 0; i < ThumbnailSizePresets.Count; i++) {
+			ThumbnailSizePresetItemViewModel presetVm = ThumbnailSizePresets[i];
+			if (!presetVm.TryParseDimensions(out _, out _)) {
+				SelectedCategoryKey = SettingsCategoryKeys.Thumbnails;
+				SelectedThumbnailSizePreset = presetVm;
+				if (hostWindow is not null) {
+					string label = string.IsNullOrWhiteSpace(presetVm.Name) ? $"第 {i + 1} 项" : $"“{presetVm.Name.Trim()}”";
+					_ = ThemedMessageBox.Show(
+						hostWindow,
+						$"缩略图尺寸预设 {label} 的宽和高需为 {ThumbnailSizePresetModel.MinDimension} ~ {ThumbnailSizePresetModel.MaxDimension} 之间的整数。",
+						"配置输入无效",
+						MessageBoxButton.OK,
+						MessageBoxImage.Warning
+					);
+				}
+				return false;
+			}
+		}
 		return true;
 	}
 
@@ -5019,7 +5281,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		PersistDialogGeometryQuietly();
 
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
-		editingDefaultDirectoryView.ThumbnailCardSize = Math.Clamp(SelectedDefaultThumbnailCardSize, 96, 280);
+		editingDefaultDirectoryView.ThumbnailCardSize = selectedDefaultThumbnailWidth;
+		editingDefaultDirectoryView.ThumbnailCardHeight = selectedDefaultThumbnailHeight;
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		Parameter?.ApplyCallback?.Invoke(snapshot);
 		RefreshAllRulePreviews();
@@ -5034,7 +5297,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 		PersistDialogGeometryQuietly();
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
-		editingDefaultDirectoryView.ThumbnailCardSize = Math.Clamp(SelectedDefaultThumbnailCardSize, 96, 280);
+		editingDefaultDirectoryView.ThumbnailCardSize = selectedDefaultThumbnailWidth;
+		editingDefaultDirectoryView.ThumbnailCardHeight = selectedDefaultThumbnailHeight;
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		Parameter?.Result = snapshot;
 		result.CloseWindow = true;
@@ -5048,6 +5312,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		CustomHideRules.CollectionChanged += OnTrackedCollectionChanged;
 		CustomIconRules.CollectionChanged += OnTrackedCollectionChanged;
 		SystemTreeEntries.CollectionChanged += OnTrackedCollectionChanged;
+		ThumbnailSizePresets.CollectionChanged += OnTrackedCollectionChanged;
 		SyncTrackedDirtyChildItems();
 	}
 
@@ -5071,6 +5336,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			_ = desired.Add(item);
 		}
 		foreach (SystemTreeEntryItemViewModel item in SystemTreeEntries) {
+			_ = desired.Add(item);
+		}
+		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
 			_ = desired.Add(item);
 		}
 		foreach (LogCategoryToggleItemViewModel item in LogCategoryItems) {
@@ -5127,8 +5395,22 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(CustomIconRuleItemViewModel.IconSummaryTooltip)
 			or nameof(CustomIconRuleItemViewModel.HasRegexError)
 			or nameof(CustomIconRuleItemViewModel.RegexErrorMessage)
-			or nameof(FolderViewRuleItemViewModel.SummaryChips)) {
+			or nameof(FolderViewRuleItemViewModel.SummaryChips)
+			or nameof(ThumbnailSizePresetItemViewModel.IsDefault)
+			or nameof(ThumbnailSizePresetItemViewModel.DefaultBadgeVisibility)) {
 			return;
+		}
+		if (sender is ThumbnailSizePresetItemViewModel editedPreset) {
+			if (editedPreset.IsDefault
+				&& prop is nameof(ThumbnailSizePresetItemViewModel.WidthText) or nameof(ThumbnailSizePresetItemViewModel.HeightText)
+				&& editedPreset.TryParseDimensions(out int newW, out int newH)) {
+				SetDefaultThumbnailDimensions(newW, newH);
+			} else {
+				SyncThumbnailPresetDefaultBadges();
+				RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+				RaisePropertyChanged(nameof(SelectedDefaultThumbnailKey));
+				RaiseThumbnailPresetSelectionChanged();
+			}
 		}
 		RefreshPendingChangesState();
 	}
@@ -5211,6 +5493,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(IsFolderContextMenuRegistered)
 			or nameof(EmptyCustomIconRulesVisibility)
 			or nameof(DefaultThumbnailSizeOptions)
+			or nameof(SelectedThumbnailSizePreset)
+			or nameof(CanDeleteThumbnailSizePreset)
+			or nameof(CanMoveThumbnailPresetUp)
+			or nameof(CanMoveThumbnailPresetDown)
+			or nameof(CanSetSelectedThumbnailPresetAsDefault)
 			or nameof(DefaultDirectoryViewChips)
 			or nameof(DefaultThisPcViewChips)
 			or nameof(TreePathLinePreviewBrush)
@@ -5228,8 +5515,17 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		string hexState = TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out int parsedHex)
 			? parsedHex.ToString(CultureInfo.InvariantCulture)
 			: "INVALID:" + (BinaryHexPreviewBytesText ?? string.Empty).Trim();
+		StringBuilder rawThumbPresetState = new();
+		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
+			_ = rawThumbPresetState
+				.Append(item.Id).Append('=')
+				.Append(item.Name).Append(':')
+				.Append(item.WidthText).Append('x')
+				.Append(item.HeightText).Append(';');
+		}
 		return JsonSerializer.Serialize(normalized)
 			+ "|hex:" + hexState
+			+ "|thumbPresets:" + rawThumbPresetState
 			+ "|hideRows:" + CustomHideRules.Count.ToString(CultureInfo.InvariantCulture)
 			+ "|iconRows:" + CustomIconRules.Count.ToString(CultureInfo.InvariantCulture);
 	}

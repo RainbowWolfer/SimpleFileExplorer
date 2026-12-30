@@ -1,5 +1,6 @@
 using DevExpress.Mvvm;
 using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
@@ -183,7 +184,12 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public ExplorerViewMode ViewMode { get; internal set; } = ExplorerViewMode.Details;
 
-	public int ThumbnailCardSize { get; internal set; } = Math.Clamp(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
+	public int ThumbnailCardSize { get; internal set; } = ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize);
+
+	public int ThumbnailCardHeight { get; internal set; } = ThumbnailSizePresetModel.ResolveHeight(
+		AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize,
+		AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight
+	);
 
 	public bool HasExplicitThumbnailSizeOverride { get; internal set; }
 

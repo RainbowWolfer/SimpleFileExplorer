@@ -24,9 +24,10 @@ namespace SimpleFileExplorer.Controls;
 /// 3. 后台零锁异步解码缩略图，图片卡片右下角直接叠加像素分辨率角标（如 <c>1920×1080</c>），完整支持二维几何虚线框选、二维方向键流、原位 <c>F2</c> 重命名与原生 OLE 拖拽。
 /// </summary>
 public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
-	public const int MinCardSize = 96;
-	public const int MaxCardSize = 280;
-	public const int DefaultCardSize = 144;
+	public const int MinCardSize = ThumbnailSizePresetModel.MinDimension;
+	public const int MaxCardSize = ThumbnailSizePresetModel.MaxDimension;
+	public const int DefaultCardSize = ThumbnailSizePresetModel.DefaultWidth;
+	public const int DefaultCardHeight = ThumbnailSizePresetModel.DefaultHeight;
 
 	private static double OuterPadding => AppSettingsService.Instance.Model.UiSpacing.ThumbnailOuterPadding;
 	private static double CardGap => AppSettingsService.Instance.Model.UiSpacing.ThumbnailCardGap;
@@ -83,6 +84,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		new FrameworkPropertyMetadata(DefaultCardSize, FrameworkPropertyMetadataOptions.AffectsRender, OnCardSizeChanged)
 	);
 
+	public static readonly DependencyProperty CardHeightProperty = DependencyProperty.Register(
+		nameof(CardHeight),
+		typeof(int),
+		typeof(ExplorerThumbnailsView),
+		new FrameworkPropertyMetadata(DefaultCardHeight, FrameworkPropertyMetadataOptions.AffectsRender, OnCardSizeChanged)
+	);
+
 	public static readonly DependencyProperty CurrentDirectoryPathProperty = DependencyProperty.Register(
 		nameof(CurrentDirectoryPath),
 		typeof(string),
@@ -124,6 +132,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private int hoverGroupIndex = -1;
 	private ThumbGroupMetric[] groupMetrics = [];
 	private int groupMetricsCachedCols = -1;
+	private double groupMetricsCachedCardWidth = -1.0;
 	private double groupMetricsCachedCardHeight = -1.0;
 	private double groupedTotalExtentHeight;
 	private int pendingDeferredSingleSelectIndex = -1;
@@ -188,6 +197,11 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	public int CardSize {
 		get => (int)GetValue(CardSizeProperty);
 		set => SetValue(CardSizeProperty, value);
+	}
+
+	public int CardHeight {
+		get => (int)GetValue(CardHeightProperty);
+		set => SetValue(CardHeightProperty, value);
 	}
 
 	public string? CurrentDirectoryPath {
@@ -386,6 +400,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private void InvalidateGroupMetricsCache() {
 		groupMetricsCachedCols = -1;
+		groupMetricsCachedCardWidth = -1.0;
 		groupMetricsCachedCardHeight = -1.0;
 	}
 
@@ -394,6 +409,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (sections is null || sections.Length == 0) {
 			groupMetrics = [];
 			groupMetricsCachedCols = gm.Columns;
+			groupMetricsCachedCardWidth = gm.CardWidth;
 			groupMetricsCachedCardHeight = gm.CardHeight;
 			groupedTotalExtentHeight = 0.0;
 			return;
@@ -401,6 +417,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		if (groupMetrics.Length == sections.Length
 			&& groupMetricsCachedCols == gm.Columns
+			&& Math.Abs(groupMetricsCachedCardWidth - gm.CardWidth) < 0.01
 			&& Math.Abs(groupMetricsCachedCardHeight - gm.CardHeight) < 0.01) {
 			return;
 		}
@@ -436,6 +453,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		groupMetrics = metrics;
 		groupMetricsCachedCols = gm.Columns;
+		groupMetricsCachedCardWidth = gm.CardWidth;
 		groupMetricsCachedCardHeight = gm.CardHeight;
 		groupedTotalExtentHeight = curY + OuterPadding;
 	}
@@ -470,11 +488,16 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	);
 
 	private GridMetrics ComputeGridMetrics(double availableWidth) {
-		double cw = Math.Clamp(CardSize, MinCardSize, MaxCardSize);
-		int labelFont = cw >= 192.0 ? 14 : 12;
-		double previewH = Math.Round(cw * 0.72);
-		double labelZoneH = labelFont == 14 ? 42.0 : 36.0;
+		double previewW = Math.Clamp(CardSize, MinCardSize, MaxCardSize);
+		double previewH = Math.Clamp(
+			CardHeight > 0 ? CardHeight : ThumbnailSizePresetModel.DeriveLegacyHeight(CardSize),
+			MinCardSize,
+			MaxCardSize
+		);
 		double innerPad = CardInnerPadding;
+		double cw = Math.Max(MinCardSize, previewW + Math.Max(0.0, innerPad * 2.0));
+		int labelFont = previewW >= 192.0 ? 14 : 12;
+		double labelZoneH = labelFont == 14 ? 42.0 : 36.0;
 		double titleTop = TitleTopSpacing;
 		double ch = Math.Max(48.0, previewH + labelZoneH + Math.Max(0.0, innerPad) + Math.Max(0.0, titleTop) + 4.0);
 
@@ -936,7 +959,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			}
 		} else {
 			FileIconVisual iconVis = FileIconService.Instance.ResolveVisual(in entry);
-			int evenGlyphSize = ((int)Math.Round(Math.Clamp(gm.CardWidth * 0.30, 28.0, 56.0))) & ~1;
+			double minPreviewEdge = Math.Min(previewBoxRect.Width, previewBoxRect.Height);
+			int evenGlyphSize = ((int)Math.Round(Math.Clamp(minPreviewEdge * 0.42, 20.0, 64.0))) & ~1;
+			evenGlyphSize = Math.Max(16, evenGlyphSize);
 			Rect iconRect = new(
 				previewBoxRect.X + ((previewBoxRect.Width - evenGlyphSize) * 0.5),
 				previewBoxRect.Y + ((previewBoxRect.Height - evenGlyphSize) * 0.5),

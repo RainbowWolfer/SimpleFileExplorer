@@ -2082,67 +2082,73 @@ internal static class ExplorerContextMenuBuilder {
 			() => vm.SetViewMode(ExplorerViewMode.Details)
 		));
 
-		int curThumbSize = vm.ThumbnailCardSize;
-		int defaultThumbSize = vm.DefaultThumbnailCardSize;
+		int curThumbW = vm.ThumbnailCardSize;
+		int curThumbH = vm.ThumbnailCardHeight;
+		int defaultThumbW = vm.DefaultThumbnailCardSize;
+		int defaultThumbH = vm.DefaultThumbnailCardHeight;
 		bool isThumbs = curMode == ExplorerViewMode.Thumbnails;
+		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
+		bool assignedShortcut = false;
 
-		void AddThumbPreset(string label, int sizePx, int matchLo, int matchHi) {
-			bool active = isThumbs && curThumbSize >= matchLo && curThumbSize <= matchHi;
-			string? gesture = defaultThumbSize >= matchLo && defaultThumbSize <= matchHi ? "Ctrl+Shift+2" : null;
+		for (int i = 0; i < presets.Count; i++) {
+			ThumbnailSizePresetModel preset = presets[i];
+			int pw = preset.Width;
+			int ph = preset.Height;
+			bool active = isThumbs && curThumbW == pw && curThumbH == ph;
+			bool isDefault = !assignedShortcut && defaultThumbW == pw && defaultThumbH == ph;
+			if (isDefault) {
+				assignedShortcut = true;
+			}
 			_ = items.Add(CreateActionItem(
-				label,
-				gesture,
+				preset.DisplayLabel,
+				isDefault ? "Ctrl+Shift+2" : null,
 				active ? IconNameEnum.Checkmark_Regular : IconNameEnum.Grid_Regular,
-				() => vm.SetThumbnailPresetSize(sizePx)
+				() => vm.SetThumbnailPresetSize(pw, ph)
 			));
 		}
-
-		AddThumbPreset("小缩略图 96 px", 96, 96, 119);
-		AddThumbPreset("标准缩略图 144 px", 144, 120, 176);
-		AddThumbPreset("大缩略图 208 px", 208, 177, 244);
-		AddThumbPreset("最大缩略图 280 px", 280, 245, 280);
 	}
 
 	private static MenuItem BuildDefaultThumbnailSizeSubmenu(MainWindowViewModel vm) {
 		MenuItem root = CreateSubmenuHeader("默认缩略图尺寸", IconNameEnum.Grid_Regular);
-		int curDefault = vm.DefaultThumbnailCardSize;
+		int curDefW = vm.DefaultThumbnailCardSize;
+		int curDefH = vm.DefaultThumbnailCardHeight;
+		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
 		bool matchedPreset = false;
 
-		void AddDefaultOption(string label, int sizePx) {
-			bool isCur = curDefault == sizePx;
+		for (int i = 0; i < presets.Count; i++) {
+			ThumbnailSizePresetModel preset = presets[i];
+			int pw = preset.Width;
+			int ph = preset.Height;
+			bool isCur = curDefW == pw && curDefH == ph;
 			if (isCur) {
 				matchedPreset = true;
 			}
 			_ = root.Items.Add(CreateActionItem(
-				label,
+				preset.DisplayLabel,
 				null,
 				isCur ? IconNameEnum.Checkmark_Regular : null,
-				() => vm.SetDefaultThumbnailCardSize(sizePx)
+				() => vm.SetDefaultThumbnailCardSize(pw, ph)
 			));
 		}
-
-		AddDefaultOption("小缩略图 96 px", 96);
-		AddDefaultOption("标准缩略图 144 px", 144);
-		AddDefaultOption("大缩略图 208 px", 208);
-		AddDefaultOption("最大缩略图 280 px", 280);
 
 		if (!matchedPreset) {
 			_ = root.Items.Add(CreateActionItem(
-				$"自定义 {curDefault} px",
+				$"自定义 {curDefW}×{curDefH} px",
 				null,
 				IconNameEnum.Checkmark_Regular,
-				() => vm.SetDefaultThumbnailCardSize(curDefault)
+				() => vm.SetDefaultThumbnailCardSize(curDefW, curDefH)
 			));
 		}
 
-		if (vm.IsThumbnailsView && vm.ThumbnailCardSize != curDefault) {
-			int curSize = vm.ThumbnailCardSize;
+		if (vm.IsThumbnailsView && (vm.ThumbnailCardSize != curDefW || vm.ThumbnailCardHeight != curDefH)) {
+			int curW = vm.ThumbnailCardSize;
+			int curH = vm.ThumbnailCardHeight;
 			_ = root.Items.Add(new Separator());
 			_ = root.Items.Add(CreateActionItem(
-				$"将当前尺寸 {curSize} px 设为默认",
+				$"将当前尺寸 {curW}×{curH} px 设为默认",
 				null,
 				IconNameEnum.Pin_Regular,
-				() => vm.SetDefaultThumbnailCardSize(curSize)
+				() => vm.SetDefaultThumbnailCardSize(curW, curH)
 			));
 		}
 

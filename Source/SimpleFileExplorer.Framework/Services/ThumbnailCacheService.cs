@@ -429,7 +429,13 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		if (requestedPx <= 384) {
 			return 384;
 		}
-		return 512;
+		if (requestedPx <= 512) {
+			return 512;
+		}
+		if (requestedPx <= 768) {
+			return 768;
+		}
+		return 1024;
 	}
 
 	private void QueueHighPriorityDecode(

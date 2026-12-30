@@ -103,15 +103,18 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		);
 		RecentVisitedLocationsService.Instance.ApplyMaxCount(m.RecentVisitedLocationsMaxCount);
 
-		if (m.ThumbnailCardSize is < 96 or > 280) {
-			m.ThumbnailCardSize = 144;
+		if (m.ThumbnailCardSize is < ThumbnailSizePresetModel.MinDimension or > ThumbnailSizePresetModel.MaxDimension) {
+			m.ThumbnailCardSize = ThumbnailSizePresetModel.DefaultWidth;
 		}
+		m.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(m.ThumbnailCardSize, m.ThumbnailCardHeight);
+		m.ThumbnailSizePresets = ThumbnailSizePresetModel.NormalizePresets(m.ThumbnailSizePresets);
 
 		m.DefaultDirectoryView ??= DefaultFolderViewModel.CreateDirectoryDefault();
 		m.DefaultThisPcView ??= DefaultFolderViewModel.CreateThisPcDefault();
 		if (!m.FolderViewDefaultsInitialized) {
 			m.DefaultDirectoryView.ListFontSize = m.ListFontSize;
 			m.DefaultDirectoryView.ThumbnailCardSize = m.ThumbnailCardSize;
+			m.DefaultDirectoryView.ThumbnailCardHeight = m.ThumbnailCardHeight;
 			m.FolderViewDefaultsInitialized = true;
 		}
 		m.DefaultDirectoryView.NormalizeInPlace(isThisPc: false);
@@ -268,7 +271,12 @@ public class AppSettingsModel {
 
 	// ==================== M10 / M22 缩略图卡片尺寸、缩放裁剪模式、集中式磁盘缓存与预生成 ====================
 
-	public int ThumbnailCardSize { get; set; } = 144;
+	public int ThumbnailCardSize { get; set; } = ThumbnailSizePresetModel.DefaultWidth;
+
+	public int ThumbnailCardHeight { get; set; } = ThumbnailSizePresetModel.DefaultHeight;
+
+	/// <summary>注意保持空集合属性初始化器，由 EnsureInitializedDefaults 规范化填充内置预设列表。</summary>
+	public List<ThumbnailSizePresetModel> ThumbnailSizePresets { get; set; } = [];
 
 	public ThumbnailStretchMode ThumbnailStretchMode { get; set; } = ThumbnailStretchMode.UniformToFill;
 

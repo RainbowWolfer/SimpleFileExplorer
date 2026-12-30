@@ -21,7 +21,9 @@ public sealed class TabSessionItemModel {
 
 	public bool GroupAscending { get; set; } = true;
 
-	public int ThumbnailCardSize { get; set; } = 144;
+	public int ThumbnailCardSize { get; set; } = ThumbnailSizePresetModel.DefaultWidth;
+
+	public int ThumbnailCardHeight { get; set; } = 0;
 
 	public int ListFontSize { get; set; } = 14;
 

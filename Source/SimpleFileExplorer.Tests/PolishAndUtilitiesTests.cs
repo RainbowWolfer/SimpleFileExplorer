@@ -1,5 +1,6 @@
 using RW.Icons;
 using SimpleFileExplorer.Controls;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -231,8 +232,10 @@ public sealed class PolishAndUtilitiesTests {
 	[Fact]
 	public async Task DefaultThumbnailCardSize_AppliesOnViewModeToggleAndRespectsExplicitZoom() {
 		AppSettingsModel model = AppSettingsService.Instance.Model;
-		int origDefault = model.DefaultDirectoryView.ThumbnailCardSize;
-		int origLegacy = model.ThumbnailCardSize;
+		int origDefaultW = model.DefaultDirectoryView.ThumbnailCardSize;
+		int origDefaultH = model.DefaultDirectoryView.ThumbnailCardHeight;
+		int origLegacyW = model.ThumbnailCardSize;
+		int origLegacyH = model.ThumbnailCardHeight;
 		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_DefThumb_" + Guid.NewGuid().ToString("N"));
 		_ = Directory.CreateDirectory(sandbox);
 
@@ -243,33 +246,52 @@ public sealed class PolishAndUtilitiesTests {
 			vm.ActiveTab.HasExplicitThumbnailSizeOverride = false;
 			vm.SetViewMode(ExplorerViewMode.Details);
 
-			vm.SetDefaultThumbnailCardSize(208);
-			Assert.Equal(208, model.DefaultDirectoryView.ThumbnailCardSize);
-			Assert.Equal(208, model.ThumbnailCardSize);
+			// 配置非方形自定义宽高（16:9 横屏 240×135）
+			vm.SetDefaultThumbnailCardSize(240, 135);
+			Assert.Equal(240, model.DefaultDirectoryView.ThumbnailCardSize);
+			Assert.Equal(135, model.DefaultDirectoryView.ThumbnailCardHeight);
+			Assert.Equal(240, model.ThumbnailCardSize);
+			Assert.Equal(135, model.ThumbnailCardHeight);
 
-			// 从列表切到缩略图应使用配置的默认尺寸
+			// 从列表切到缩略图应采用配置的 240×135
 			vm.ToggleViewModeCommand.Execute(null);
 			Assert.Equal(ExplorerViewMode.Thumbnails, vm.CurrentViewMode);
-			Assert.Equal(208, vm.ThumbnailCardSize);
+			Assert.Equal(240, vm.ThumbnailCardSize);
+			Assert.Equal(135, vm.ThumbnailCardHeight);
 
-			// 在当前目录手动缩放后，来回切换列表/缩略图应保留当前自定义尺寸
-			vm.AdjustThumbnailCardSizeDelta(24);
-			Assert.Equal(232, vm.ThumbnailCardSize);
+			// 在当前目录手动缩放应等比保持 16:9 比例
+			vm.AdjustThumbnailCardSizeDelta(80);
+			Assert.Equal(320, vm.ThumbnailCardSize);
+			Assert.Equal(180, vm.ThumbnailCardHeight);
 			Assert.True(vm.ActiveTab.HasExplicitThumbnailSizeOverride);
 
 			vm.ToggleViewModeCommand.Execute(null);
 			Assert.Equal(ExplorerViewMode.Details, vm.CurrentViewMode);
 			vm.ToggleViewModeCommand.Execute(null);
 			Assert.Equal(ExplorerViewMode.Thumbnails, vm.CurrentViewMode);
-			Assert.Equal(232, vm.ThumbnailCardSize);
+			Assert.Equal(320, vm.ThumbnailCardSize);
+			Assert.Equal(180, vm.ThumbnailCardHeight);
 
-			// 复位尺寸后回到默认缩略图尺寸 208 px
+			// 复位尺寸后回到默认 240×135 px
 			vm.ResetCurrentViewSizeToDefault();
-			Assert.Equal(208, vm.ThumbnailCardSize);
+			Assert.Equal(240, vm.ThumbnailCardSize);
+			Assert.Equal(135, vm.ThumbnailCardHeight);
 			Assert.False(vm.ActiveTab.HasExplicitThumbnailSizeOverride);
+
+			// 支持更大范围（如 640×480）及预设规范化
+			List<ThumbnailSizePresetModel> normalized = ThumbnailSizePresetModel.NormalizePresets([
+				new ThumbnailSizePresetModel { Id = "p1", Name = "海报竖图", Width = 360, Height = 540 },
+				new ThumbnailSizePresetModel { Id = "p2", Name = "超大图", Width = 2000, Height = 10 },
+			]);
+			Assert.Equal(2, normalized.Count);
+			Assert.Equal("海报竖图 360×540 px", normalized[0].DisplayLabel);
+			Assert.Equal(ThumbnailSizePresetModel.MaxDimension, normalized[1].Width);
+			Assert.Equal(ThumbnailSizePresetModel.MinDimension, normalized[1].Height);
 		} finally {
-			model.DefaultDirectoryView.ThumbnailCardSize = origDefault;
-			model.ThumbnailCardSize = origLegacy;
+			model.DefaultDirectoryView.ThumbnailCardSize = origDefaultW;
+			model.DefaultDirectoryView.ThumbnailCardHeight = origDefaultH;
+			model.ThumbnailCardSize = origLegacyW;
+			model.ThumbnailCardHeight = origLegacyH;
 			AppSettingsService.Instance.SaveAndNotify();
 			try {
 				if (Directory.Exists(sandbox)) {

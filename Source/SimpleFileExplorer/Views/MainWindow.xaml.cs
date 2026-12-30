@@ -1289,16 +1289,16 @@ public partial class MainWindow : WindowBase {
 				viewModel.ZoomActiveView(-1);
 				return true;
 			case ShortcutActionIds.ViewThumbSmall:
-				viewModel.SetThumbnailSizePreset(96);
+				viewModel.ApplyThumbnailPresetByIndex(0, 96, 72);
 				return true;
 			case ShortcutActionIds.ViewThumbMedium:
-				viewModel.SetThumbnailSizePreset(144);
+				viewModel.ApplyThumbnailPresetByIndex(1, 144, 104);
 				return true;
 			case ShortcutActionIds.ViewThumbLarge:
-				viewModel.SetThumbnailSizePreset(200);
+				viewModel.ApplyThumbnailPresetByIndex(2, 208, 150);
 				return true;
 			case ShortcutActionIds.ViewThumbXLarge:
-				viewModel.SetThumbnailSizePreset(280);
+				viewModel.ApplyThumbnailPresetByIndex(3, 280, 202);
 				return true;
 			case ShortcutActionIds.ViewThumbCycleStretch:
 				viewModel.CycleThumbnailStretchMode();

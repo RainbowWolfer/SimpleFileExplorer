@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.Utilities;
@@ -264,10 +265,10 @@ public sealed class ThumbnailsAndExtendedColumnsTests {
 			Assert.True(vm.IsThumbnailsView);
 			Assert.Equal(Visibility.Visible, vm.ThumbnailsViewVisibility);
 
-			vm.AdjustThumbnailCardSizeDelta(500);
-			Assert.Equal(280, vm.ThumbnailCardSize);
-			vm.AdjustThumbnailCardSizeDelta(-500);
-			Assert.Equal(96, vm.ThumbnailCardSize);
+			vm.AdjustThumbnailCardSizeDelta(2000);
+			Assert.Equal(ThumbnailSizePresetModel.MaxDimension, vm.ThumbnailCardSize);
+			vm.AdjustThumbnailCardSizeDelta(-2000);
+			Assert.Equal(ThumbnailSizePresetModel.MinDimension, vm.ThumbnailCardSize);
 
 			// 新建标签 2 默认保持详细信息表格，切回标签 1 仍为缩略图网格
 			ExplorerTabViewModel tab1 = vm.Tabs[0];

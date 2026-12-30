@@ -1,5 +1,6 @@
 using DevExpress.Mvvm;
 using Microsoft.Win32;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
@@ -50,13 +51,13 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcTiles, "此电脑多列磁贴"),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> FontSizeChoices = [
-		new SettingChoiceItem<int>(12, "12 px · 紧凑"),
-		new SettingChoiceItem<int>(14, "14 px · 标准"),
-		new SettingChoiceItem<int>(16, "16 px · 舒适"),
-		new SettingChoiceItem<int>(18, "18 px"),
-		new SettingChoiceItem<int>(20, "20 px"),
-		new SettingChoiceItem<int>(24, "24 px"),
+	private static readonly IReadOnlyList<SettingChoiceItem<string>> FontSizeChoices = [
+		new SettingChoiceItem<string>("12", "12 px · 紧凑"),
+		new SettingChoiceItem<string>("14", "14 px · 标准"),
+		new SettingChoiceItem<string>("16", "16 px · 舒适"),
+		new SettingChoiceItem<string>("18", "18 px"),
+		new SettingChoiceItem<string>("20", "20 px"),
+		new SettingChoiceItem<string>("24", "24 px"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileSortColumn>> BuiltInSortColumns = [
@@ -98,6 +99,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private string editingRuleId = Guid.NewGuid().ToString("N");
 	private bool editingRuleIsEnabled = true;
 	private int storedThumbnailSize = 208;
+	private int storedThumbnailHeight = 150;
 	private int storedListFontSize = 14;
 	private List<ColumnStateSnapshot> capturedColumns = [];
 
@@ -176,38 +178,47 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
-	public IReadOnlyList<SettingChoiceItem<int>> ActiveSizeChoices {
+	public IReadOnlyList<SettingChoiceItem<string>> ActiveSizeChoices {
 		get {
 			if (SelectedViewMode != ExplorerViewMode.Thumbnails) {
 				return FontSizeChoices;
 			}
-			List<SettingChoiceItem<int>> list = [
-				new SettingChoiceItem<int>(96, "小 · 96 px"),
-				new SettingChoiceItem<int>(144, "标准 · 144 px"),
-				new SettingChoiceItem<int>(208, "大 · 208 px"),
-				new SettingChoiceItem<int>(280, "最大 · 280 px"),
-			];
+			List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
+			List<SettingChoiceItem<string>> list = new(presets.Count + 1);
+			string curKey = $"{storedThumbnailSize}|{storedThumbnailHeight}";
 			bool hasExact = false;
-			foreach (SettingChoiceItem<int> item in list) {
-				if (item.Value == storedThumbnailSize) {
+			foreach (ThumbnailSizePresetModel preset in presets) {
+				string key = $"{preset.Width}|{preset.Height}";
+				if (string.Equals(key, curKey, StringComparison.Ordinal)) {
 					hasExact = true;
-					break;
 				}
+				list.Add(new SettingChoiceItem<string>(key, preset.DisplayLabel));
 			}
-			if (!hasExact && storedThumbnailSize is >= 96 and <= 280) {
-				list.Add(new SettingChoiceItem<int>(storedThumbnailSize, $"当前自定义 ({storedThumbnailSize} px)"));
+			if (!hasExact) {
+				list.Add(new SettingChoiceItem<string>(curKey, $"自定义 {storedThumbnailSize}×{storedThumbnailHeight} px"));
 			}
 			return list;
 		}
 	}
 
-	public int SelectedSecondarySizeValue {
-		get => SelectedViewMode == ExplorerViewMode.Thumbnails ? storedThumbnailSize : storedListFontSize;
+	public string SelectedSecondarySizeValue {
+		get => SelectedViewMode == ExplorerViewMode.Thumbnails
+			? $"{storedThumbnailSize}|{storedThumbnailHeight}"
+			: storedListFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
 		set {
+			if (string.IsNullOrWhiteSpace(value)) {
+				return;
+			}
 			if (SelectedViewMode == ExplorerViewMode.Thumbnails) {
-				storedThumbnailSize = Math.Clamp(value, 96, 280);
-			} else {
-				storedListFontSize = Math.Clamp(value, 12, 24) & ~1;
+				int sep = value.IndexOf('|');
+				if (sep > 0
+					&& int.TryParse(value[..sep], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int w)
+					&& int.TryParse(value[(sep + 1)..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int h)) {
+					storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(w);
+					storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, h);
+				}
+			} else if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int fontPx)) {
+				storedListFontSize = Math.Clamp(fontPx, 12, 24) & ~1;
 			}
 			RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
 		}
@@ -349,7 +360,8 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			ApplySortAndGroup = true;
 			ApplyColumnLayout = true;
 			storedListFontSize = src.ListFontSize;
-			storedThumbnailSize = src.ThumbnailCardSize;
+			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(src.ThumbnailCardSize);
+			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, src.ThumbnailCardHeight);
 			SelectedViewMode = src.ViewMode;
 			SelectedSortColumn = src.SortColumn;
 			SortAscending = src.SortAscending;
@@ -376,7 +388,8 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			AutoSaveChanges = existing.AutoSaveChanges;
 			ApplyViewModeAndSize = existing.ApplyViewModeAndSize;
 			storedListFontSize = existing.ListFontSize;
-			storedThumbnailSize = existing.ThumbnailCardSize;
+			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(existing.ThumbnailCardSize);
+			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, existing.ThumbnailCardHeight);
 			SelectedViewMode = existing.ViewMode;
 			ApplySortAndGroup = existing.ApplySortAndGroup;
 			SelectedSortColumn = existing.SortColumn;
@@ -402,7 +415,8 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			AutoSaveChanges = false;
 			ApplyViewModeAndSize = true;
 			storedListFontSize = 14;
-			storedThumbnailSize = 280;
+			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize);
+			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight);
 			SelectedViewMode = ExplorerViewMode.Thumbnails;
 			ApplySortAndGroup = true;
 			SelectedSortColumn = FileSortColumn.ModifiedTime;
@@ -465,6 +479,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 				ViewMode = SelectedViewMode,
 				ListFontSize = storedListFontSize,
 				ThumbnailCardSize = storedThumbnailSize,
+				ThumbnailCardHeight = storedThumbnailHeight,
 				SortColumn = SelectedSortColumn,
 				SortAscending = SortAscending,
 				GroupBy = SelectedGroupBy,
@@ -488,6 +503,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			ViewMode = SelectedViewMode,
 			ListFontSize = storedListFontSize,
 			ThumbnailCardSize = storedThumbnailSize,
+			ThumbnailCardHeight = storedThumbnailHeight,
 			ApplySortAndGroup = ApplySortAndGroup,
 			SortColumn = SelectedSortColumn,
 			SortAscending = SortAscending,
