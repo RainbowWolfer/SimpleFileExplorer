@@ -2455,7 +2455,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			_ => "紧凑",
 		};
 		string ntfsState = IsNtfsDaemonConnected
-			? "NTFS MFT 已连接"
+			? (IsConnectedToNtfsWindowsService ? "NTFS Windows 服务已连接" : "NTFS 便携守护已连接")
 			: (EnableNtfsMftIndex ? "NTFS MFT 已开启" : "NTFS MFT 未开启");
 		string privilegeText = IsCurrentProcessElevated() ? "管理员权限" : "标准用户权限";
 		int dpiPercent = ResolveCurrentDpiPercent();
@@ -3446,16 +3446,51 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 	}
 
+	public bool IsConnectedToNtfsWindowsService {
+		get => GetProperty(() => IsConnectedToNtfsWindowsService);
+		private set {
+			if (SetProperty(() => IsConnectedToNtfsWindowsService, value)) {
+				RaisePropertyChanged(nameof(StopNtfsDaemonButtonLabel));
+			}
+		}
+	}
+
+	public bool IsNtfsWindowsServiceInstalled {
+		get => GetProperty(() => IsNtfsWindowsServiceInstalled);
+		private set {
+			if (SetProperty(() => IsNtfsWindowsServiceInstalled, value)) {
+				RaisePropertyChanged(nameof(InstallNtfsServiceButtonLabel));
+				RaisePropertyChanged(nameof(CanUninstallNtfsWindowsService));
+				UninstallNtfsWindowsServiceCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public string NtfsWindowsServiceStatusText {
+		get => GetProperty(() => NtfsWindowsServiceStatusText) ?? "未安装";
+		private set => SetProperty(() => NtfsWindowsServiceStatusText, value);
+	}
+
+	public string InstallNtfsServiceButtonLabel =>
+		IsNtfsWindowsServiceInstalled ? "更新并启动系统服务" : "安装为 Windows 服务";
+
+	public string StopNtfsDaemonButtonLabel =>
+		IsConnectedToNtfsWindowsService ? "停止系统服务" : "停止后台索引进程";
+
 	public bool IsNtfsOperationBusy {
 		get => GetProperty(() => IsNtfsOperationBusy);
 		private set {
 			if (SetProperty(() => IsNtfsOperationBusy, value)) {
 				RaisePropertyChanged(nameof(CanStartNtfsDaemon));
 				RaisePropertyChanged(nameof(CanControlRunningNtfsDaemon));
+				RaisePropertyChanged(nameof(CanInstallNtfsWindowsService));
+				RaisePropertyChanged(nameof(CanUninstallNtfsWindowsService));
 				StartOrConnectNtfsDaemonCommand.RaiseCanExecuteChanged();
 				StopNtfsDaemonCommand.RaiseCanExecuteChanged();
 				RebuildNtfsIndexCommand.RaiseCanExecuteChanged();
 				RefreshNtfsStatusCommand.RaiseCanExecuteChanged();
+				InstallNtfsWindowsServiceCommand.RaiseCanExecuteChanged();
+				UninstallNtfsWindowsServiceCommand.RaiseCanExecuteChanged();
 			}
 		}
 	}
@@ -3464,12 +3499,26 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public bool CanControlRunningNtfsDaemon => IsNtfsDaemonConnected && !IsNtfsOperationBusy;
 
+	public bool CanInstallNtfsWindowsService => !IsNtfsOperationBusy;
+
+	public bool CanUninstallNtfsWindowsService => IsNtfsWindowsServiceInstalled && !IsNtfsOperationBusy;
+
 	public string NtfsDaemonStatusText {
 		get => GetProperty(() => NtfsDaemonStatusText) ?? "未运行";
 		private set => SetProperty(() => NtfsDaemonStatusText, value);
 	}
 
 	public Visibility NtfsEmptyVolumesVisibility => NtfsVolumes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public IDelegateCommand InstallNtfsWindowsServiceCommand => field ??= new DelegateCommand(
+		() => _ = InstallNtfsWindowsServiceCoreAsync(),
+		() => CanInstallNtfsWindowsService
+	);
+
+	public IDelegateCommand UninstallNtfsWindowsServiceCommand => field ??= new DelegateCommand(
+		() => _ = UninstallNtfsWindowsServiceCoreAsync(),
+		() => CanUninstallNtfsWindowsService
+	);
 
 	public IDelegateCommand StartOrConnectNtfsDaemonCommand => field ??= new DelegateCommand(
 		() => _ = StartOrConnectNtfsDaemonCoreAsync(),
@@ -3491,12 +3540,50 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		() => !IsNtfsOperationBusy
 	);
 
+	private async Task InstallNtfsWindowsServiceCoreAsync() {
+		if (IsNtfsOperationBusy) {
+			return;
+		}
+		IsNtfsOperationBusy = true;
+		NtfsWindowsServiceStatusText = "正在安装并启动 Windows 系统服务...";
+		try {
+			EnableNtfsMftIndex = true;
+			AppSettingsService.Instance.Model.EnableNtfsMftIndex = true;
+			bool ok = await NtfsIndexClientService.Instance.InstallAndStartWindowsServiceAsync();
+			await QueryAndPopulateNtfsStatusAsync();
+			if (!ok && !IsNtfsWindowsServiceInstalled) {
+				NtfsWindowsServiceStatusText = "安装已取消或未完成，当前将回退至便携提权守护模式";
+			}
+		} finally {
+			IsNtfsOperationBusy = false;
+		}
+	}
+
+	private async Task UninstallNtfsWindowsServiceCoreAsync() {
+		if (IsNtfsOperationBusy || !IsNtfsWindowsServiceInstalled) {
+			return;
+		}
+		if (!ConfirmHighCostActionIfInteractive("确定卸载 Simple File Explorer 的 Windows NTFS 索引服务吗？卸载后日常使用将回退至便携提权守护模式。")) {
+			return;
+		}
+		IsNtfsOperationBusy = true;
+		NtfsWindowsServiceStatusText = "正在停止并卸载 Windows 系统服务...";
+		try {
+			_ = await NtfsIndexClientService.Instance.UninstallWindowsServiceAsync();
+			await QueryAndPopulateNtfsStatusAsync();
+		} finally {
+			IsNtfsOperationBusy = false;
+		}
+	}
+
 	private async Task StartOrConnectNtfsDaemonCoreAsync() {
 		if (IsNtfsOperationBusy) {
 			return;
 		}
 		IsNtfsOperationBusy = true;
-		NtfsDaemonStatusText = "正在启动索引守护进程...";
+		NtfsDaemonStatusText = IsNtfsWindowsServiceInstalled
+			? "正在启动并连接 Windows 系统服务..."
+			: "正在启动便携索引守护进程...";
 		try {
 			EnableNtfsMftIndex = true;
 			AppSettingsService.Instance.Model.EnableNtfsMftIndex = true;
@@ -3513,6 +3600,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	private async Task StopNtfsDaemonCoreAsync() {
 		if (IsNtfsOperationBusy) {
+			return;
+		}
+		if (IsConnectedToNtfsWindowsService
+			&& !ConfirmHighCostActionIfInteractive("确定停止正在运行的 NTFS 索引 Windows 系统服务吗？停止后重新搜索将回退至常规磁盘扫描，直到再次启动服务。")) {
 			return;
 		}
 		IsNtfsOperationBusy = true;
@@ -3553,18 +3644,41 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ApplyNtfsStatusSnapshotOnUi(NtfsIndexClientService.Instance.LatestStatus);
 	}
 
+	private void RefreshNtfsWindowsServiceInfoOnUi() {
+		NtfsWindowsServiceInfo info = NtfsIndexClientService.Instance.QueryWindowsServiceInfo();
+		IsNtfsWindowsServiceInstalled = info.IsInstalled;
+		if (!info.IsInstalled) {
+			NtfsWindowsServiceStatusText = "未安装 · 将自动回退至便携提权守护模式";
+			return;
+		}
+
+		string stateLabel = info.State switch {
+			NtfsWindowsServiceState.Running => info.ProcessId > 0 ? $"运行中 · PID {info.ProcessId}" : "运行中",
+			NtfsWindowsServiceState.StartPending => "正在启动",
+			NtfsWindowsServiceState.StopPending => "正在停止",
+			NtfsWindowsServiceState.Stopped => "已停止",
+			_ => "状态未知",
+		};
+		string locationTag = info.IsStagedCopy ? " · 系统隔离运行目录" : string.Empty;
+		NtfsWindowsServiceStatusText = $"已安装 · {stateLabel}{locationTag}";
+	}
+
 	private void ApplyNtfsStatusSnapshotOnUi(NtfsIndexerStatusSnapshot snap) {
+		RefreshNtfsWindowsServiceInfoOnUi();
 		NtfsVolumes.Clear();
 		if (!snap.IsConnected) {
 			IsNtfsDaemonConnected = false;
-			NtfsDaemonStatusText = "后台索引进程未运行";
+			IsConnectedToNtfsWindowsService = false;
+			NtfsDaemonStatusText = IsNtfsWindowsServiceInstalled ? "Windows 系统服务未连接" : "后台索引进程未运行";
 			RaisePropertyChanged(nameof(NtfsEmptyVolumesVisibility));
 			return;
 		}
 
 		IsNtfsDaemonConnected = true;
+		IsConnectedToNtfsWindowsService = snap.IsWindowsService;
+		string modeLabel = snap.IsWindowsService ? "Windows 系统服务" : "便携提权守护";
 		string memText = FileFormatHelper.FormatSize(snap.MemoryWorkingSetBytes);
-		NtfsDaemonStatusText = $"已连接后台提权索引器 (PID {snap.DaemonPid} · {snap.ReadyVolumeCount}/{snap.Volumes.Count} 卷就绪 · {snap.TotalIndexedFiles:N0} 文件 / {snap.TotalIndexedDirectories:N0} 目录 · 内存 {memText})";
+		NtfsDaemonStatusText = $"已连接 {modeLabel} · PID {snap.DaemonPid} · {snap.ReadyVolumeCount}/{snap.Volumes.Count} 卷就绪 · {snap.TotalIndexedFiles:N0} 文件 / {snap.TotalIndexedDirectories:N0} 目录 · 内存 {memText}";
 
 		foreach (NtfsVolumeStatusItem v in snap.Volumes) {
 			NtfsVolumes.Add(new NtfsVolumeRowViewModel {
@@ -3990,7 +4104,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "NTFS 秒级索引",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DatabaseLightning_Regular,
-				SearchKeywords = "NTFS MFT USN Journal 秒级索引 全盘搜索 0ms 文件夹大小 提权 UIPI Everything WizTree index",
+				SearchKeywords = "NTFS MFT USN Journal 秒级索引 全盘搜索 0ms 文件夹大小 提权 UIPI Windows 服务 Service LocalSystem 免 UAC Everything WizTree index",
 			}),
 
 			// 4. 操控与系统 (3 项)
@@ -4860,9 +4974,16 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(CanExportDiagnosticsZip)
 			or nameof(ExportDiagnosticsButtonText)
 			or nameof(IsNtfsDaemonConnected)
+			or nameof(IsConnectedToNtfsWindowsService)
+			or nameof(IsNtfsWindowsServiceInstalled)
+			or nameof(NtfsWindowsServiceStatusText)
+			or nameof(InstallNtfsServiceButtonLabel)
+			or nameof(StopNtfsDaemonButtonLabel)
 			or nameof(IsNtfsOperationBusy)
 			or nameof(CanStartNtfsDaemon)
 			or nameof(CanControlRunningNtfsDaemon)
+			or nameof(CanInstallNtfsWindowsService)
+			or nameof(CanUninstallNtfsWindowsService)
 			or nameof(NtfsDaemonStatusText)
 			or nameof(NtfsEmptyVolumesVisibility)
 			or nameof(RememberedFolderSelectionCount)

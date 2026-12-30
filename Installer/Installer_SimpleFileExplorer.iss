@@ -126,6 +126,7 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "uninstshortcut"; Description: "{cm:CreateUninstallShortcut}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "ntfsservice"; Description: "{cm:InstallNtfsService}"; GroupDescription: "{cm:AdditionalTasks}"
 
 [InstallDelete]
 ; 覆盖升级前清理旧版运行库、卫星资源与主程序，避免误删 unins000.exe
@@ -151,6 +152,7 @@ Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; Ta
 Name: "{autoprograms}\{#MyAppCompanyName}\{#MyAppDisplayName}\{cm:UninstallProgram}"; Filename: "{uninstallexe}"; Tasks: uninstshortcut
 
 [Run]
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--ntfs-service-install"; StatusMsg: "{cm:InstallingNtfsService}"; Flags: runhidden waituntilterminated; Tasks: ntfsservice
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppDisplayName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
@@ -167,6 +169,50 @@ begin
 
   Dependency_AddDotNet100Desktop;
   Result := True;
+end;
+
+procedure StopNtfsServiceBeforeUpgrade();
+var
+  ResultCode, Attempt: Integer;
+  Output: TExecOutput;
+  LineText: String;
+  I: Integer;
+  StillRunning: Boolean;
+begin
+  // 覆盖升级前先通过 SCM 优雅停止正在运行的 NTFS 索引系统服务，防止占用 {app}\*.dll
+  if (not Exec(ExpandConstant('{sys}\sc.exe'), 'stop SimpleFileExplorerNtfsIndex', '', SW_HIDE, ewWaitUntilTerminated, ResultCode))
+    or (ResultCode <> 0) then
+    exit;
+
+  for Attempt := 1 to 15 do
+  begin
+    StillRunning := False;
+    if ExecAndCaptureOutput(ExpandConstant('{sys}\sc.exe'), 'query SimpleFileExplorerNtfsIndex', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) and (ResultCode = 0) then
+    begin
+      for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+      begin
+        LineText := Uppercase(Output.StdOut[I]);
+        if (Pos('RUNNING', LineText) > 0) or (Pos('STOP_PENDING', LineText) > 0) then
+        begin
+          StillRunning := True;
+          break;
+        end;
+      end;
+    end;
+
+    if not StillRunning then
+      break;
+    Sleep(300);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+  begin
+    StopNtfsServiceBeforeUpgrade();
+  end;
 end;
 
 #include "UninstallEx.iss"

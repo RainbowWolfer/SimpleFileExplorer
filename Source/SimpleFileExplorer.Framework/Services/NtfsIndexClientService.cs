@@ -31,6 +31,12 @@ public interface INtfsIndexClientService {
 
 	Task<bool> StopDaemonAsync(CancellationToken cancellationToken = default);
 
+	Task<bool> InstallAndStartWindowsServiceAsync(CancellationToken cancellationToken = default);
+
+	Task<bool> UninstallWindowsServiceAsync(CancellationToken cancellationToken = default);
+
+	NtfsWindowsServiceInfo QueryWindowsServiceInfo();
+
 	Task<bool> RebuildAllVolumesAsync(CancellationToken cancellationToken = default);
 
 	Task<bool> TryPopulateDirectoryAndChildSizesAsync(string directoryPath, CancellationToken cancellationToken = default);
@@ -56,7 +62,8 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 
 	private readonly SemaphoreSlim rpcGate = new(1, 1);
 	private readonly string currentUserSid;
-	private string pipeName;
+	private readonly string userPipeName;
+	private string? testPipeOverride;
 	private NamedPipeClientStream? activePipe;
 	private NtfsIndexerStatusSnapshot latestStatus = NtfsIndexerStatusSnapshot.Disconnected;
 	private Timer? heartbeatTimer;
@@ -73,12 +80,23 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 
 	private NtfsIndexClientService() {
 		currentUserSid = NtfsIndexIpcProtocol.GetCurrentUserSidString();
-		pipeName = NtfsIndexIpcProtocol.BuildDefaultPipeName(currentUserSid);
+		userPipeName = NtfsIndexIpcProtocol.BuildDefaultPipeName(currentUserSid);
 		heartbeatTimer = new Timer(OnHeartbeatTimerTick, null, dueTime: 900, period: 750);
 	}
 
-	internal void OverridePipeNameForTesting(string testPipeName) {
-		pipeName = testPipeName;
+	internal void OverridePipeNameForTesting(string? testPipeName) {
+		rpcGate.Wait();
+		try {
+			testPipeOverride = string.IsNullOrWhiteSpace(testPipeName) ? null : testPipeName;
+			DisposePipeNoLock();
+			_ = Interlocked.Exchange(ref latestStatus, NtfsIndexerStatusSnapshot.Disconnected);
+		} finally {
+			rpcGate.Release();
+		}
+	}
+
+	public NtfsWindowsServiceInfo QueryWindowsServiceInfo() {
+		return NtfsWindowsServiceManager.QueryServiceInfo();
 	}
 
 	public void BeginStatusObservation() {
@@ -148,16 +166,31 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 			return false;
 		}
 
+		// 若已安装 Windows 系统服务但处于已停止态，优先直接拉起系统服务（而非重复启动便携守护）
+		NtfsWindowsServiceInfo svcInfo = NtfsWindowsServiceManager.QueryServiceInfo();
+		if (svcInfo.IsInstalled) {
+			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"检测到已安装 NTFS Windows 系统服务（当前状态={svcInfo.State}），尝试拉起服务");
+			(bool started, _) = await NtfsWindowsServiceManager.RunElevatedServiceControlCommandAsync(
+				NtfsIndexIpcProtocol.ServiceStartArgFlag,
+				cancellationToken
+			).ConfigureAwait(false);
+			if (!started) {
+				return false;
+			}
+			return await WaitForDaemonHandshakeAsync(cancellationToken).ConfigureAwait(false);
+		}
+
 		string? exePath = Environment.ProcessPath;
 		if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) {
 			return false;
 		}
 
-		bool keepResident = AppSettingsService.Instance.Model.KeepNtfsIndexerResident;
+		bool isDevBuild = NtfsWindowsServiceManager.ShouldStageServiceBinary(exePath);
+		bool keepResident = !isDevBuild && AppSettingsService.Instance.Model.KeepNtfsIndexerResident;
 		string args = $"{NtfsIndexIpcProtocol.DaemonArgFlag} {NtfsIndexIpcProtocol.ClientSidArgFlag} \"{currentUserSid}\" {NtfsIndexIpcProtocol.KeepResidentArgFlag} {(keepResident ? "true" : "false")}";
 
 		try {
-			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"请求通过 UAC 启动 NTFS MFT 提权守护: Exe=\"{exePath}\", KeepResident={keepResident}");
+			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"请求通过 UAC 启动 NTFS MFT 便携提权守护: Exe=\"{exePath}\", KeepResident={keepResident}");
 			ProcessStartInfo psi = new(exePath) {
 				Arguments = args,
 				UseShellExecute = true,
@@ -174,7 +207,10 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 			return false;
 		}
 
-		// 等待后台提权守护完成命名管道创建与初次 $MFT 扫描（通常 0.2 ~ 1.5 秒）
+		return await WaitForDaemonHandshakeAsync(cancellationToken).ConfigureAwait(false);
+	}
+
+	private async Task<bool> WaitForDaemonHandshakeAsync(CancellationToken cancellationToken) {
 		Stopwatch sw = Stopwatch.StartNew();
 		while (sw.ElapsedMilliseconds < 8000 && !cancellationToken.IsCancellationRequested) {
 			await Task.Delay(120, cancellationToken).ConfigureAwait(false);
@@ -183,17 +219,34 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 				UpdateLatestStatus(polled, forceNotify: true);
 				AppLogger.Info(
 					AppLogCategory.NtfsAndMeta,
-					$"已连接 NTFS 索引守护: DaemonPID={polled.DaemonPid}, ReadyVolumes={polled.ReadyVolumeCount}/{polled.Volumes.Count}, 握手耗时 {sw.Elapsed.TotalMilliseconds:F0} ms"
+					$"已连接 NTFS 索引引擎: PID={polled.DaemonPid}, Service={polled.IsWindowsService}, ReadyVolumes={polled.ReadyVolumeCount}/{polled.Volumes.Count}, 握手耗时 {sw.Elapsed.TotalMilliseconds:F0} ms"
 				);
 				return true;
 			}
 		}
 
-		AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"等待 NTFS 索引守护握手超时 ({sw.Elapsed.TotalMilliseconds:F0} ms)");
+		AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"等待 NTFS 索引引擎握手超时 ({sw.Elapsed.TotalMilliseconds:F0} ms)");
 		return LatestStatus.IsConnected;
 	}
 
 	public async Task<bool> StopDaemonAsync(CancellationToken cancellationToken = default) {
+		NtfsIndexerStatusSnapshot current = LatestStatus;
+		if (current.IsWindowsService) {
+			await rpcGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+			try {
+				DisposePipeNoLock();
+			} finally {
+				_ = rpcGate.Release();
+			}
+
+			(bool stopped, _) = await NtfsWindowsServiceManager.RunElevatedServiceControlCommandAsync(
+				NtfsIndexIpcProtocol.ServiceStopArgFlag,
+				cancellationToken
+			).ConfigureAwait(false);
+			UpdateLatestStatus(NtfsIndexerStatusSnapshot.Disconnected, forceNotify: true);
+			return stopped;
+		}
+
 		bool? ack = await ExecuteRpcAsync(
 			connectTimeoutMs: 120,
 			bw => bw.Write((byte)NtfsIndexOpCode.ShutdownDaemon),
@@ -210,6 +263,56 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 
 		UpdateLatestStatus(NtfsIndexerStatusSnapshot.Disconnected, forceNotify: true);
 		return ack == true;
+	}
+
+	public async Task<bool> InstallAndStartWindowsServiceAsync(CancellationToken cancellationToken = default) {
+		// 若当前连着便携 UAC 守护，先优雅停掉它，避免同时驻留两份 MFT 内存索引
+		if (LatestStatus.IsConnected && !LatestStatus.IsWindowsService) {
+			_ = await StopDaemonAsync(cancellationToken).ConfigureAwait(false);
+		}
+
+		await rpcGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+		try {
+			DisposePipeNoLock();
+		} finally {
+			_ = rpcGate.Release();
+		}
+
+		AppLogger.Info(AppLogCategory.NtfsAndMeta, "请求安装并启动 NTFS Windows 系统服务");
+		(bool ok, int code) = await NtfsWindowsServiceManager.RunElevatedServiceControlCommandAsync(
+			NtfsIndexIpcProtocol.ServiceInstallArgFlag,
+			cancellationToken
+		).ConfigureAwait(false);
+		if (!ok) {
+			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"安装或启动 NTFS Windows 系统服务未完成 (ExitCode={code})");
+			IndexOrStatusChanged?.Invoke();
+			return false;
+		}
+
+		bool connected = await WaitForDaemonHandshakeAsync(cancellationToken).ConfigureAwait(false);
+		IndexOrStatusChanged?.Invoke();
+		return connected;
+	}
+
+	public async Task<bool> UninstallWindowsServiceAsync(CancellationToken cancellationToken = default) {
+		await rpcGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+		try {
+			DisposePipeNoLock();
+		} finally {
+			_ = rpcGate.Release();
+		}
+
+		AppLogger.Info(AppLogCategory.NtfsAndMeta, "请求卸载 NTFS Windows 系统服务");
+		(bool ok, int code) = await NtfsWindowsServiceManager.RunElevatedServiceControlCommandAsync(
+			NtfsIndexIpcProtocol.ServiceUninstallArgFlag,
+			cancellationToken
+		).ConfigureAwait(false);
+		if (!ok) {
+			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"卸载 NTFS Windows 系统服务未完成 (ExitCode={code})");
+		}
+		_ = await RefreshStatusAsync(cancellationToken).ConfigureAwait(false);
+		IndexOrStatusChanged?.Invoke();
+		return ok;
 	}
 
 	public async Task<bool> RebuildAllVolumesAsync(CancellationToken cancellationToken = default) {
@@ -369,7 +472,32 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 		}
 
 		DisposePipeNoLock();
-		NamedPipeClientStream client = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+
+		if (testPipeOverride is not null) {
+			return await TryConnectNamedPipeLockedAsync(testPipeOverride, timeoutMs, cancellationToken).ConfigureAwait(false);
+		}
+
+		// 1. 最高优先级：优先零 UAC 直连 Everything 同款机器级 Windows 系统服务
+		int svcTimeout = Math.Clamp(timeoutMs, 30, 80);
+		NamedPipeClientStream? servicePipe = await TryConnectNamedPipeLockedAsync(
+			NtfsIndexIpcProtocol.WindowsServicePipeName,
+			svcTimeout,
+			cancellationToken
+		).ConfigureAwait(false);
+		if (servicePipe is not null) {
+			return servicePipe;
+		}
+
+		// 2. 自动回退：连接便携模式按需 UAC 守护进程
+		return await TryConnectNamedPipeLockedAsync(userPipeName, timeoutMs, cancellationToken).ConfigureAwait(false);
+	}
+
+	private async Task<NamedPipeClientStream?> TryConnectNamedPipeLockedAsync(
+		string targetPipeName,
+		int timeoutMs,
+		CancellationToken cancellationToken
+	) {
+		NamedPipeClientStream client = new(".", targetPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
 		try {
 			await client.ConnectAsync(timeoutMs, cancellationToken).ConfigureAwait(false);
 			activePipe = client;
@@ -394,6 +522,7 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 		NtfsIndexerStatusSnapshot prev = Interlocked.Exchange(ref latestStatus, next);
 		bool changed = forceNotify
 			|| prev.IsConnected != next.IsConnected
+			|| prev.IsWindowsService != next.IsWindowsService
 			|| prev.MutationVersion != next.MutationVersion
 			|| prev.ReadyVolumeCount != next.ReadyVolumeCount;
 

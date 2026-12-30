@@ -24,8 +24,13 @@ namespace SimpleFileExplorer.Framework.NtfsIndex;
 internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 	private readonly ConcurrentDictionary<char, NtfsVolumeIndex> volumes = new();
 	private readonly object scanGate = new();
+	private readonly bool isWindowsServiceHost;
 	private long mutationVersion = 1;
 	private bool isDisposed;
+
+	public NtfsIndexEngineCoordinator(bool isWindowsServiceHost = false) {
+		this.isWindowsServiceHost = isWindowsServiceHost;
+	}
 
 	public long MutationVersion => Interlocked.Read(ref mutationVersion);
 
@@ -109,6 +114,7 @@ internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 
 		return new NtfsIndexerStatusSnapshot {
 			IsConnected = true,
+			IsWindowsService = isWindowsServiceHost,
 			DaemonPid = Environment.ProcessId,
 			MemoryWorkingSetBytes = workingSet,
 			MutationVersion = MutationVersion,
@@ -206,8 +212,13 @@ internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 					}
 
 					case NtfsIndexOpCode.ShutdownDaemon: {
-						bw.Write(true);
-						triggerShutdownAfterReply = true;
+						if (isWindowsServiceHost) {
+							// Windows 系统服务必须通过 SCM 停止，禁止普通权限客户端发 RPC 强杀系统服务
+							bw.Write(false);
+						} else {
+							bw.Write(true);
+							triggerShutdownAfterReply = true;
+						}
 						break;
 					}
 
@@ -292,6 +303,8 @@ public static class NtfsIndexerDaemonHost {
 		}
 
 		bool isDaemon = false;
+		bool isWindowsService = false;
+		string? serviceControlFlag = null;
 		string? clientSid = null;
 		string? customPipeName = null;
 		bool keepResident = true;
@@ -300,6 +313,13 @@ public static class NtfsIndexerDaemonHost {
 			string a = args[i];
 			if (string.Equals(a, NtfsIndexIpcProtocol.DaemonArgFlag, StringComparison.OrdinalIgnoreCase)) {
 				isDaemon = true;
+			} else if (string.Equals(a, NtfsIndexIpcProtocol.WindowsServiceArgFlag, StringComparison.OrdinalIgnoreCase)) {
+				isWindowsService = true;
+			} else if (string.Equals(a, NtfsIndexIpcProtocol.ServiceInstallArgFlag, StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(a, NtfsIndexIpcProtocol.ServiceUninstallArgFlag, StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(a, NtfsIndexIpcProtocol.ServiceStartArgFlag, StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(a, NtfsIndexIpcProtocol.ServiceStopArgFlag, StringComparison.OrdinalIgnoreCase)) {
+				serviceControlFlag = a;
 			} else if (string.Equals(a, NtfsIndexIpcProtocol.ClientSidArgFlag, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) {
 				clientSid = args[++i];
 			} else if (string.Equals(a, NtfsIndexIpcProtocol.PipeNameOverrideArgFlag, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) {
@@ -311,12 +331,64 @@ public static class NtfsIndexerDaemonHost {
 			}
 		}
 
+		if (serviceControlFlag is not null) {
+			string exePath = Environment.ProcessPath ?? string.Empty;
+			exitCode = NtfsWindowsServiceManager.ExecuteServiceControlCommandInProcess(serviceControlFlag, exePath);
+			return true;
+		}
+
+		if (isWindowsService) {
+			exitCode = NtfsWindowsServiceManager.RunAsWindowsServiceBlocking();
+			return true;
+		}
+
 		if (!isDaemon) {
 			return false;
 		}
 
 		exitCode = RunDaemonBlocking(clientSid, customPipeName, keepResident);
 		return true;
+	}
+
+	internal static void RunServicePipelineBlocking(CancellationToken externalStopToken) {
+		string pipeName = NtfsIndexIpcProtocol.WindowsServicePipeName;
+		string mutexName = $@"Global\{pipeName}.Mutex";
+		using Mutex singleInstanceMutex = new(initiallyOwned: true, mutexName, out bool createdNew);
+		if (!createdNew) {
+			return;
+		}
+
+		string serviceLogDir = Path.Combine(
+			Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+			"RainbowWolfer",
+			"SimpleFileExplorer",
+			"Logs"
+		);
+		string serviceDebugDir = Path.Combine(
+			Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+			"RainbowWolfer",
+			"SimpleFileExplorer",
+			"Debug"
+		);
+		AppLogService.Instance.EnableDiskOutput(serviceLogDir, serviceDebugDir, prefix: "sfe-service");
+		AppLogService.Instance.ApplyConfiguration(AppLogVerbosity.Info, AppLogCategory.All, 14);
+		AppLogger.Info(
+			AppLogCategory.NtfsAndMeta,
+			$"NTFS Windows 系统服务启动: PID={Environment.ProcessId}, Pipe=\"{pipeName}\", SessionId={Process.GetCurrentProcess().SessionId}"
+		);
+
+		try {
+			RunServerLoopCore(
+				pipeName: pipeName,
+				pipeSddl: BuildMachineWideServicePipeSddl(),
+				isWindowsServiceHost: true,
+				keepResident: true,
+				externalStopToken: externalStopToken
+			);
+		} finally {
+			AppLogger.Info(AppLogCategory.NtfsAndMeta, "NTFS Windows 系统服务正在停止并刷新日志");
+			AppLogService.Instance.Dispose();
+		}
 	}
 
 	private static int RunDaemonBlocking(string? requestedClientSid, string? customPipeName, bool keepResident) {
@@ -344,16 +416,31 @@ public static class NtfsIndexerDaemonHost {
 			$"NTFS MFT 提权索引守护启动: PID={Environment.ProcessId}, Pipe=\"{pipeName}\", KeepResident={keepResident}"
 		);
 
-		using CancellationTokenSource shutdownCts = new();
-		using NtfsIndexEngineCoordinator coordinator = new();
+		RunServerLoopCore(
+			pipeName: pipeName,
+			pipeSddl: BuildCrossIntegrityPipeSddl(effectiveSid),
+			isWindowsServiceHost: false,
+			keepResident: keepResident,
+			externalStopToken: CancellationToken.None
+		);
+		return 0;
+	}
+
+	private static void RunServerLoopCore(
+		string pipeName,
+		string pipeSddl,
+		bool isWindowsServiceHost,
+		bool keepResident,
+		CancellationToken externalStopToken
+	) {
+		using CancellationTokenSource shutdownCts = CancellationTokenSource.CreateLinkedTokenSource(externalStopToken);
+		using NtfsIndexEngineCoordinator coordinator = new(isWindowsServiceHost);
 		coordinator.ShutdownRequested += () => {
 			try {
 				shutdownCts.Cancel();
 			} catch {
 			}
 		};
-
-		string pipeSddl = BuildCrossIntegrityPipeSddl(effectiveSid);
 
 		// 后台并行启动本地 NTFS 卷 $MFT 初次扫描（不阻塞命名管道立即响应 GetStatus 握手！）
 		_ = Task.Run(() => {
@@ -363,7 +450,7 @@ public static class NtfsIndexerDaemonHost {
 				NtfsIndexerStatusSnapshot snap = coordinator.BuildStatusSnapshot();
 				AppLogger.Info(
 					AppLogCategory.NtfsAndMeta,
-					$"NTFS 守护完成初次全盘 $MFT 构建: 就绪卷={snap.ReadyVolumeCount}/{snap.Volumes.Count}, 工作集={snap.MemoryWorkingSetBytes / (1024 * 1024)} MB, 耗时 {scanSw.Elapsed.TotalMilliseconds:F0} ms"
+					$"NTFS 索引引擎完成初次全盘 $MFT 构建 (Service={isWindowsServiceHost}): 就绪卷={snap.ReadyVolumeCount}/{snap.Volumes.Count}, 工作集={snap.MemoryWorkingSetBytes / (1024 * 1024)} MB, 耗时 {scanSw.Elapsed.TotalMilliseconds:F0} ms"
 				);
 			} catch (OperationCanceledException) {
 			} catch (Exception ex) {
@@ -389,7 +476,7 @@ public static class NtfsIndexerDaemonHost {
 		bool hadAnyClient = false;
 		long lastClientDisconnectTick = Environment.TickCount64;
 
-		if (!keepResident) {
+		if (!keepResident && !isWindowsServiceHost) {
 			_ = Task.Run(async () => {
 				while (!shutdownCts.IsCancellationRequested) {
 					try {
@@ -409,8 +496,8 @@ public static class NtfsIndexerDaemonHost {
 			});
 		}
 
-		// 并发多实例命名管道侦听循环（支持同进程多窗口与重连无缝接入）
-		const int listenerCount = 3;
+		// 并发多实例命名管道侦听循环（支持多用户/多窗口与重连无缝接入）
+		const int listenerCount = 4;
 		Task[] listeners = new Task[listenerCount];
 		for (int w = 0; w < listenerCount; w++) {
 			listeners[w] = Task.Run(async () => {
@@ -461,8 +548,12 @@ public static class NtfsIndexerDaemonHost {
 			Task.WaitAll(listeners);
 		} catch {
 		}
+	}
 
-		return 0;
+	internal static string BuildMachineWideServicePipeSddl() {
+		// Windows 系统服务模式：授权 SYSTEM、Administrators 与本机已验证用户 (AU) 连接管道，
+		// 同时搭配 PipeRejectRemoteClients 与 S:(ML;;NW;;;ME) 允许普通权限桌面 UI 零 UAC 直连并阻断远程/沙盒客户端。
+		return "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;AU)S:(ML;;NW;;;ME)";
 	}
 
 	private static string ValidateOrFallbackSid(string? candidateSid) {

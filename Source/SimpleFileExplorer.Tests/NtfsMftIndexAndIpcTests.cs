@@ -241,7 +241,6 @@ public sealed class NtfsMftIndexAndIpcTests {
 		await File.WriteAllTextAsync(realDiskFile, new string('X', 2048));
 
 		string testPipeName = "SFE.M12.TestPipe." + Guid.NewGuid().ToString("N");
-		string origPipeName = NtfsIndexIpcProtocol.BuildDefaultPipeName(NtfsIndexIpcProtocol.GetCurrentUserSidString());
 		bool origEnabled = AppSettingsService.Instance.Model.EnableNtfsMftIndex;
 
 		using CancellationTokenSource serverCts = new();
@@ -322,7 +321,7 @@ public sealed class NtfsMftIndexAndIpcTests {
 			Assert.True(await NtfsIndexClientService.Instance.StopDaemonAsync());
 		} finally {
 			serverCts.Cancel();
-			NtfsIndexClientService.Instance.OverridePipeNameForTesting(origPipeName);
+			NtfsIndexClientService.Instance.OverridePipeNameForTesting(null);
 			AppSettingsService.Instance.Model.EnableNtfsMftIndex = origEnabled;
 			AppSettingsService.Instance.SaveSettings();
 			try {
@@ -333,6 +332,105 @@ public sealed class NtfsMftIndexAndIpcTests {
 				if (Directory.Exists(sandbox)) {
 					Directory.Delete(sandbox, recursive: true);
 				}
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public async Task NtfsWindowsServiceHost_ReportsServiceFlagRejectsUnprivilegedShutdownAndStagesDevBuilds() {
+		// 1. 开发构建目录与 UNC 路径必须触发暂存隔离，正式 Program Files 本地固定盘安装路径原地注册不暂存
+		Assert.True(NtfsWindowsServiceManager.ShouldStageServiceBinary(@"D:\Source\repos\SimpleFileExplorer\bin\Debug\net10.0-windows10.0.19041.0\SimpleFileExplorer.exe"));
+		Assert.True(NtfsWindowsServiceManager.ShouldStageServiceBinary(@"D:\Source\repos\SimpleFileExplorer\Source\SimpleFileExplorer\bin\Release\net10.0-windows10.0.19041.0\SimpleFileExplorer.exe"));
+		Assert.True(NtfsWindowsServiceManager.ShouldStageServiceBinary(@"\\192.168.31.44\McpTestBench\Apps\SimpleFileExplorer\SimpleFileExplorer.exe"));
+		Assert.False(NtfsWindowsServiceManager.ShouldStageServiceBinary(@"C:\Program Files\RainbowWolfer\SimpleFileExplorer\SimpleFileExplorer.exe"));
+
+		// 2. 服务管道 SDDL 必须授予 SY/BA/AU 访问权并附带 Medium 完整性标签以允许普通用户直连
+		string svcSddl = NtfsIndexerDaemonHost.BuildMachineWideServicePipeSddl();
+		Assert.Contains("(A;;GA;;;SY)", svcSddl, StringComparison.Ordinal);
+		Assert.Contains("(A;;GA;;;BA)", svcSddl, StringComparison.Ordinal);
+		Assert.Contains("(A;;GA;;;AU)", svcSddl, StringComparison.Ordinal);
+		Assert.Contains("S:(ML;;NW;;;ME)", svcSddl, StringComparison.Ordinal);
+
+		// 3. 非管理员权限下查询本机 Windows 服务信息应零异常、零 UAC 返回
+		NtfsWindowsServiceInfo queriedInfo = NtfsWindowsServiceManager.QueryServiceInfo();
+		Assert.True(Enum.IsDefined(queriedInfo.State));
+
+		// 4. 协议序列化向后兼容：含 IsWindowsService=true 与缺失末尾布尔字段的旧帧均可正确反序列化
+		NtfsIndexerStatusSnapshot svcSnap = new() {
+			IsConnected = true,
+			IsWindowsService = true,
+			DaemonPid = 4321,
+			MemoryWorkingSetBytes = 64 * 1024 * 1024,
+			MutationVersion = 9,
+			Volumes = [],
+		};
+		using (MemoryStream ms = new()) {
+			using (BinaryWriter bw = new(ms, Encoding.UTF8, leaveOpen: true)) {
+				NtfsIndexIpcProtocol.WriteStatusSnapshot(bw, svcSnap);
+			}
+			ms.Position = 0;
+			using (BinaryReader br = new(ms, Encoding.UTF8, leaveOpen: true)) {
+				NtfsIndexerStatusSnapshot decoded = NtfsIndexIpcProtocol.ReadStatusSnapshot(br);
+				Assert.True(decoded.IsConnected);
+				Assert.True(decoded.IsWindowsService);
+				Assert.Equal(4321, decoded.DaemonPid);
+			}
+			// 截断最后 1 字节模拟旧版守护进程响应
+			ms.SetLength(ms.Length - 1);
+			ms.Position = 0;
+			using (BinaryReader legacyReader = new(ms, Encoding.UTF8, leaveOpen: true)) {
+				NtfsIndexerStatusSnapshot legacyDecoded = NtfsIndexIpcProtocol.ReadStatusSnapshot(legacyReader);
+				Assert.True(legacyDecoded.IsConnected);
+				Assert.False(legacyDecoded.IsWindowsService);
+				Assert.Equal(4321, legacyDecoded.DaemonPid);
+			}
+		}
+
+		// 5. 以 Windows Service 模式启动的协调器必须回传 IsWindowsService=true 并拒绝普通用户通过管道关闭服务
+		string testPipeName = "SFE.M12.ServiceHostTest." + Guid.NewGuid().ToString("N");
+		using CancellationTokenSource serverCts = new();
+		using NtfsIndexEngineCoordinator coordinator = new(isWindowsServiceHost: true);
+		bool shutdownEventFired = false;
+		coordinator.ShutdownRequested += () => shutdownEventFired = true;
+		string pipeSddl = NtfsIndexerDaemonHost.BuildCrossIntegrityPipeSddl(NtfsIndexIpcProtocol.GetCurrentUserSidString());
+
+		Task pipeServerLoop = Task.Run(async () => {
+			while (!serverCts.IsCancellationRequested) {
+				using NamedPipeServerStream srv = NtfsIndexerDaemonHost.CreateCrossIntegrityServerPipe(testPipeName, pipeSddl);
+				try {
+					await srv.WaitForConnectionAsync(serverCts.Token);
+					await coordinator.HandleClientStreamLoopAsync(srv, serverCts.Token);
+				} catch (OperationCanceledException) {
+					break;
+				}
+			}
+		});
+
+		try {
+			NtfsIndexClientService.Instance.OverridePipeNameForTesting(testPipeName);
+			NtfsIndexerStatusSnapshot snap = await NtfsIndexClientService.Instance.RefreshStatusAsync();
+			Assert.True(snap.IsConnected);
+			Assert.True(snap.IsWindowsService);
+
+			// 断开客户端长连接，让单线程测试管道服务端接受下一条直连 RPC
+			NtfsIndexClientService.Instance.OverridePipeNameForTesting(null);
+
+			// 直接向管道发送 ShutdownDaemon 指令，Windows Service 宿主应拒绝（返回 false 且保持在线）
+			using NamedPipeClientStream rawClient = new(".", testPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+			await rawClient.ConnectAsync(1000, serverCts.Token);
+			byte[] req = [(byte)NtfsIndexOpCode.ShutdownDaemon];
+			await NtfsIndexIpcProtocol.WriteFrameAsync(rawClient, req, req.Length, serverCts.Token);
+			byte[]? resp = await NtfsIndexIpcProtocol.ReadFrameAsync(rawClient, serverCts.Token);
+			Assert.NotNull(resp);
+			Assert.Single(resp);
+			Assert.Equal(0, resp[0]);
+			Assert.False(shutdownEventFired);
+		} finally {
+			serverCts.Cancel();
+			NtfsIndexClientService.Instance.OverridePipeNameForTesting(null);
+			try {
+				await Task.WhenAny(pipeServerLoop, Task.Delay(500));
 			} catch {
 			}
 		}

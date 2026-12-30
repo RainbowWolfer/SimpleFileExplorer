@@ -6,6 +6,15 @@ chinesesimplified.UninstallWizardTitle=卸载向导 - {#MyAppDisplayName}
 english.CreateUninstallShortcut=Create uninstall shortcut in Start Menu
 chinesesimplified.CreateUninstallShortcut=在开始菜单中创建卸载快捷方式
 
+english.AdditionalTasks=Background service:
+chinesesimplified.AdditionalTasks=后台服务：
+
+english.InstallNtfsService=Install NTFS Index Service (Recommended)
+chinesesimplified.InstallNtfsService=安装 NTFS 秒级索引系统服务（推荐）
+
+english.InstallingNtfsService=Installing and starting NTFS Index Service...
+chinesesimplified.InstallingNtfsService=正在安装并启动 NTFS 秒级索引系统服务...
+
 english.UninstallProgram=Uninstall {#MyAppDisplayName}
 chinesesimplified.UninstallProgram=卸载 {#MyAppDisplayName}
 

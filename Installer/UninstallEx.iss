@@ -34,10 +34,55 @@ begin
   end;
 end;
 
+procedure StopAndUninstallNtfsService();
+var
+  ResultCode, Attempt, I: Integer;
+  Output: TExecOutput;
+  LineText: String;
+  StillRunning: Boolean;
+  StagedDir: String;
+begin
+  // 优先通过 SCM 停止并注销 Everything 式 NTFS 索引 Windows 系统服务，避免占用安装目录或残留系统服务项
+  if Exec(ExpandConstant('{sys}\sc.exe'), 'stop SimpleFileExplorerNtfsIndex', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+    and (ResultCode = 0) then
+  begin
+    for Attempt := 1 to 15 do
+    begin
+      StillRunning := False;
+      if ExecAndCaptureOutput(ExpandConstant('{sys}\sc.exe'), 'query SimpleFileExplorerNtfsIndex', '',
+        SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) and (ResultCode = 0) then
+      begin
+        for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+        begin
+          LineText := Uppercase(Output.StdOut[I]);
+          if (Pos('RUNNING', LineText) > 0) or (Pos('STOP_PENDING', LineText) > 0) then
+          begin
+            StillRunning := True;
+            break;
+          end;
+        end;
+      end;
+
+      if not StillRunning then
+        break;
+      Sleep(300);
+    end;
+  end;
+
+  Exec(ExpandConstant('{sys}\sc.exe'), 'delete SimpleFileExplorerNtfsIndex', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  StagedDir := ExpandConstant('{commonappdata}\{#MyAppCompanyName}\{#MyAppName}\IndexService');
+  if DirExists(StagedDir) then
+  begin
+    DelTree(StagedDir, True, True, True);
+  end;
+end;
+
 procedure ForceStopAppProcess();
 var
   ResultCode: Integer;
 begin
+  StopAndUninstallNtfsService();
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName} /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(400);
 end;
@@ -166,6 +211,8 @@ begin
     begin
       Abort;
     end;
+    // 即使进程未运行（如服务处于已停止状态），也确保彻底注销 Windows 系统服务并清理暂存目录
+    StopAndUninstallNtfsService();
   end
   else if CurUninstallStep = usPostUninstall then
   begin

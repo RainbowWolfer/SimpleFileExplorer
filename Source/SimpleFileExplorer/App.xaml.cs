@@ -9,6 +9,7 @@ using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Helpers;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Services;
 using System;
@@ -78,8 +79,14 @@ public partial class App : ApplicationBase {
 		AppLogger.Info(AppLogCategory.Lifecycle, $"应用开始退出清理 (PID={Environment.ProcessId}, KeepNtfsIndexerResident={AppSettingsService.Instance.Model.KeepNtfsIndexerResident})");
 		AppArgsService.OnPipeArgsHandled -= OnPipeArgsHandled;
 		try {
-			if (!AppSettingsService.Instance.Model.KeepNtfsIndexerResident
-				&& NtfsIndexClientService.Instance.LatestStatus.IsConnected) {
+			NtfsIndexerStatusSnapshot ntfsSnap = NtfsIndexClientService.Instance.LatestStatus;
+			bool shouldStopPortableDaemon = ntfsSnap.IsConnected && !ntfsSnap.IsWindowsService
+#if DEBUG
+				&& true;
+#else
+				&& !AppSettingsService.Instance.Model.KeepNtfsIndexerResident;
+#endif
+			if (shouldStopPortableDaemon) {
 				_ = NtfsIndexClientService.Instance.StopDaemonAsync().GetAwaiter().GetResult();
 			}
 		} catch (Exception ex) {

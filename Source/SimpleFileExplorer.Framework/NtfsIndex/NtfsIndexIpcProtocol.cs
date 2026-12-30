@@ -33,6 +33,8 @@ public sealed class NtfsIndexerStatusSnapshot {
 
 	public required bool IsConnected { get; init; }
 
+	public bool IsWindowsService { get; init; }
+
 	public required int DaemonPid { get; init; }
 
 	public required long MemoryWorkingSetBytes { get; init; }
@@ -113,9 +115,15 @@ public sealed class NtfsInstantSearchResult {
 /// </summary>
 internal static class NtfsIndexIpcProtocol {
 	public const string DaemonArgFlag = "--ntfs-indexer-daemon";
+	public const string WindowsServiceArgFlag = "--ntfs-indexer-service";
+	public const string ServiceInstallArgFlag = "--ntfs-service-install";
+	public const string ServiceUninstallArgFlag = "--ntfs-service-uninstall";
+	public const string ServiceStartArgFlag = "--ntfs-service-start";
+	public const string ServiceStopArgFlag = "--ntfs-service-stop";
 	public const string ClientSidArgFlag = "--client-sid";
 	public const string KeepResidentArgFlag = "--keep-resident";
 	public const string PipeNameOverrideArgFlag = "--pipe-name";
+	public const string WindowsServicePipeName = "SimpleFileExplorer.NtfsIndex.Service.v1";
 
 	private const int MaxFramePayloadBytes = 64 * 1024 * 1024;
 	private const uint ProtocolMagic = 0x31494653U; // "SFI1"
@@ -195,6 +203,7 @@ internal static class NtfsIndexIpcProtocol {
 			bw.Write(v.InitialScanMilliseconds);
 			bw.Write(v.StatusDetail);
 		}
+		bw.Write(status.IsWindowsService);
 	}
 
 	public static NtfsIndexerStatusSnapshot ReadStatusSnapshot(BinaryReader br) {
@@ -215,8 +224,11 @@ internal static class NtfsIndexIpcProtocol {
 			});
 		}
 
+		bool isWindowsService = br.BaseStream.Position < br.BaseStream.Length && br.ReadBoolean();
+
 		return new NtfsIndexerStatusSnapshot {
 			IsConnected = true,
+			IsWindowsService = isWindowsService,
 			DaemonPid = pid,
 			MemoryWorkingSetBytes = mem,
 			MutationVersion = ver,

@@ -1067,7 +1067,7 @@
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="索引开关与后台服务策略"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="索引开关与运行策略"/>
 					<CheckBox
 						Content="启用本地 NTFS 卷秒级索引"
 						IsChecked="{Binding EnableNtfsMftIndex}"
@@ -1078,12 +1078,74 @@
 							IsChecked="{Binding AutoLaunchNtfsIndexerOnStartup}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 						<CheckBox
-							Content="退出软件后保持后台索引服务常驻"
+							Content="便携模式下退出软件后保持后台守护常驻"
 							IsChecked="{Binding KeepNtfsIndexerResident}"
 							Style="{StaticResource DesktopCheckBoxStyle}"/>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="后台索引守护运行状态与控制"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 系统服务"/>
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,6,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="ShieldCheckmark_Regular">
+							<icons:IconView.Style>
+								<Style TargetType="icons:IconView">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsNtfsWindowsServiceInstalled}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</icons:IconView.Style>
+						</icons:IconView>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="{Binding NtfsWindowsServiceStatusText}"
+							TextWrapping="Wrap">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsNtfsWindowsServiceInstalled}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
+					</StackPanel>
+
+					<WrapPanel>
+						<Button
+							Margin="0,0,8,6"
+							Command="{Binding InstallNtfsWindowsServiceCommand}"
+							Content="{Binding InstallNtfsServiceButtonLabel}">
+							<Button.Style>
+								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsNtfsWindowsServiceInstalled}" Value="False">
+											<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="#FFFFFF"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+						</Button>
+						<Button
+							Margin="0,0,0,6"
+							Command="{Binding UninstallNtfsWindowsServiceCommand}"
+							Content="卸载系统服务"
+							Style="{StaticResource DesktopToolButtonStyle}"/>
+					</WrapPanel>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="引擎连接状态与控制"/>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,6,0"
@@ -1128,12 +1190,16 @@
 							<Button.Style>
 								<Style BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
 									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsNtfsDaemonConnected}" Value="False">
+										<MultiDataTrigger>
+											<MultiDataTrigger.Conditions>
+												<Condition Binding="{Binding IsNtfsDaemonConnected}" Value="False"/>
+												<Condition Binding="{Binding IsNtfsWindowsServiceInstalled}" Value="True"/>
+											</MultiDataTrigger.Conditions>
 											<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
 											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
 											<Setter Property="Foreground" Value="#FFFFFF"/>
 											<Setter Property="FontWeight" Value="SemiBold"/>
-										</DataTrigger>
+										</MultiDataTrigger>
 									</Style.Triggers>
 								</Style>
 							</Button.Style>
@@ -1146,7 +1212,7 @@
 						<Button
 							Margin="0,0,8,6"
 							Command="{Binding StopNtfsDaemonCommand}"
-							Content="停止后台索引进程"
+							Content="{Binding StopNtfsDaemonButtonLabel}"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 						<Button
 							Margin="0,0,0,6"
