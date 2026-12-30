@@ -71,12 +71,17 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private bool isReorderingQuickAccess;
 	private double quickAccessInsertLineY = -1.0;
 	private int quickAccessInsertSlot = -1;
+	private FolderTreeNode? pendingTreeNodeClickOrDrag;
+	private Point treeNodeMouseDownPoint;
+	private bool isTreeDragOutCandidate;
 	private bool isExternalQuickAccessPinDrop;
 	private int externalQuickAccessInsertSlot = -1;
 	private double externalQuickAccessInsertLineY = -1.0;
 	private bool highlightQuickAccessRootForPin;
 	private DispatcherTimer? dragHoverExpandTimer;
 	private FolderTreeNode? pendingDragExpandNode;
+	private DispatcherTimer? dragEdgeScrollTimer;
+	private double dragEdgeScrollDirection;
 	private ExplorerPalette cachedPalette;
 	private TreePaletteBrushes? paletteBrushes;
 	private Color cachedTrackLineColor;
@@ -147,6 +152,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		RecentVisitedLocationsService.Instance.Changed -= OnRecentLocationsChanged;
 		StopDragHoverExpandTimer();
+		StopDragEdgeAutoScroll();
+		ClearPendingTreeNodeInteraction();
 		typeAhead.Clear();
 		typeAhead.Dispose();
 	}
@@ -803,6 +810,19 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			CancelQuickAccessReorder();
 		}
 
+		if (isTreeDragOutCandidate && pendingTreeNodeClickOrDrag is not null) {
+			if (e.LeftButton != MouseButtonState.Pressed) {
+				ClearPendingTreeNodeInteraction();
+			} else if (Math.Abs(pos.X - treeNodeMouseDownPoint.X) >= ExplorerDropHelper.TouchSafeDragThresholdDip
+				|| Math.Abs(pos.Y - treeNodeMouseDownPoint.Y) >= ExplorerDropHelper.TouchSafeDragThresholdDip) {
+				FolderTreeNode dragNode = pendingTreeNodeClickOrDrag;
+				ClearPendingTreeNodeInteraction();
+				StartTreeNodeDragOut(dragNode);
+				e.Handled = true;
+				return;
+			}
+		}
+
 		int idx = HitTestRowIndex(pos.Y);
 		if (idx != hoverIndex) {
 			hoverIndex = idx;
@@ -881,8 +901,24 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			isReorderingQuickAccess = false;
 			quickAccessInsertSlot = -1;
 			quickAccessInsertLineY = -1.0;
+			ctrl.SelectNode(node, scrollIntoView: false);
+			NavigateRequested?.Invoke(node.Location);
+			e.Handled = true;
+			return;
 		}
 
+		// 可拖拽的本地目录 / 系统文件夹 / 驱动器节点（鼠标操作）：延迟到 MouseUp 执行导航，避免拖动目录固定到快速访问或移入其他目录时误跳转并锁住目录
+		if (e.ClickCount == 1
+			&& e.StylusDevice is null
+			&& CanStartDragOutForNode(node)) {
+			pendingTreeNodeClickOrDrag = node;
+			treeNodeMouseDownPoint = pos;
+			isTreeDragOutCandidate = true;
+			e.Handled = true;
+			return;
+		}
+
+		ClearPendingTreeNodeInteraction();
 		ctrl.SelectNode(node, scrollIntoView: false);
 		NavigateRequested?.Invoke(node.Location);
 		e.Handled = true;
@@ -890,6 +926,16 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonUp(e);
+
+		if (pendingTreeNodeClickOrDrag is not null) {
+			FolderTreeNode clickedNode = pendingTreeNodeClickOrDrag;
+			ClearPendingTreeNodeInteraction();
+			Controller?.SelectNode(clickedNode, scrollIntoView: false);
+			NavigateRequested?.Invoke(clickedNode.Location);
+			e.Handled = true;
+			return;
+		}
+
 		if (pendingQuickAccessDragNode is null) {
 			return;
 		}
@@ -914,6 +960,45 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (isReorderingQuickAccess) {
 			CancelQuickAccessReorder();
 		}
+		ClearPendingTreeNodeInteraction();
+	}
+
+	private static bool CanStartDragOutForNode(FolderTreeNode node) {
+		if (node.Location.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(node.Location.Path)) {
+			return false;
+		}
+		return node.Kind is FolderTreeNodeKind.Directory
+			or FolderTreeNodeKind.SystemSpecialFolder
+			or FolderTreeNodeKind.Drive;
+	}
+
+	private void ClearPendingTreeNodeInteraction() {
+		pendingTreeNodeClickOrDrag = null;
+		isTreeDragOutCandidate = false;
+	}
+
+	private void StartTreeNodeDragOut(FolderTreeNode node) {
+		if (!CanStartDragOutForNode(node)) {
+			return;
+		}
+
+		string path = ExplorerLocation.NormalizeLocalPath(node.Location.Path);
+		if (string.IsNullOrEmpty(path) || !System.IO.Directory.Exists(path)) {
+			return;
+		}
+
+		// 系统特殊文件夹与驱动器采用安全引用拖拽（仅固定/显式 Ctrl 复制，禁误移动或误进回收站）；普通目录支持完整 Move/Copy/Link
+		DataObject dataObj;
+		DragDropEffects allowed;
+		if (node.Kind == FolderTreeNodeKind.Directory) {
+			dataObj = new DataObject(DataFormats.FileDrop, new[] { path });
+			allowed = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
+		} else {
+			dataObj = ExplorerDropHelper.CreateDirectoryReferenceDataObject(path);
+			allowed = DragDropEffects.Link | DragDropEffects.Copy;
+		}
+
+		_ = DragDrop.DoDragDrop(this, dataObj, allowed);
 	}
 
 	private void UpdateQuickAccessReorderIndicator(double localY) {
@@ -1039,6 +1124,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	}
 
 	protected override void OnManipulationStarting(ManipulationStartingEventArgs e) {
+		ClearPendingTreeNodeInteraction();
 		e.ManipulationContainer = this;
 		e.Mode = ManipulationModes.TranslateY;
 		e.Handled = true;
@@ -1298,6 +1384,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private void EvaluateTreeIncomingDrag(DragEventArgs e) {
 		Point pos = e.GetPosition(this);
+		UpdateDragEdgeAutoScroll(pos.Y);
 		FolderTreeController? ctrl = Controller;
 		int idx = HitTestRowIndex(pos.Y);
 		FolderTreeNode? hitNode = (ctrl is not null && idx >= 0 && idx < ctrl.VisibleNodes.Count)
@@ -1555,8 +1642,60 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	private void UpdateDragEdgeAutoScroll(double localY) {
+		const double edgeZone = 28.0;
+		double maxV = Math.Max(0.0, extent.Height - viewport.Height);
+		if (maxV <= 0.5 || RenderSize.Height <= edgeZone * 2.0) {
+			StopDragEdgeAutoScroll();
+			return;
+		}
+
+		double dir = 0.0;
+		if (localY < edgeZone && verticalOffset > 0.0) {
+			dir = -Math.Max(4.0, (edgeZone - Math.Max(0.0, localY)) * 0.45);
+		} else if (localY > RenderSize.Height - edgeZone && verticalOffset < maxV) {
+			dir = Math.Max(4.0, (Math.Min(RenderSize.Height, localY) - (RenderSize.Height - edgeZone)) * 0.45);
+		}
+
+		if (Math.Abs(dir) < 0.1) {
+			StopDragEdgeAutoScroll();
+			return;
+		}
+
+		dragEdgeScrollDirection = dir;
+		if (dragEdgeScrollTimer is null) {
+			dragEdgeScrollTimer = new DispatcherTimer(DispatcherPriority.Render) {
+				Interval = TimeSpan.FromMilliseconds(20),
+			};
+			dragEdgeScrollTimer.Tick += OnDragEdgeScrollTick;
+		}
+		if (!dragEdgeScrollTimer.IsEnabled) {
+			dragEdgeScrollTimer.Start();
+		}
+	}
+
+	private void OnDragEdgeScrollTick(object? sender, EventArgs e) {
+		if (Math.Abs(dragEdgeScrollDirection) < 0.1) {
+			StopDragEdgeAutoScroll();
+			return;
+		}
+		double before = verticalOffset;
+		SetVerticalOffset(verticalOffset + dragEdgeScrollDirection);
+		if (Math.Abs(verticalOffset - before) < 0.1) {
+			StopDragEdgeAutoScroll();
+		}
+	}
+
+	private void StopDragEdgeAutoScroll() {
+		dragEdgeScrollDirection = 0.0;
+		if (dragEdgeScrollTimer is not null) {
+			dragEdgeScrollTimer.Stop();
+		}
+	}
+
 	private void ClearTreeDropTarget() {
 		StopDragHoverExpandTimer();
+		StopDragEdgeAutoScroll();
 		bool changed = dropTargetIndex != -1
 			|| isExternalQuickAccessPinDrop
 			|| externalQuickAccessInsertSlot != -1
