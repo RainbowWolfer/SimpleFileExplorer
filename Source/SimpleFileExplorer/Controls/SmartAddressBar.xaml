@@ -29,8 +29,7 @@
 			<Setter Property="Template">
 				<Setter.Value>
 					<ControlTemplate TargetType="Button">
-						<Border
-							x:Name="PART_Border"
+						<Border x:Name="PART_Border"
 							Padding="{TemplateBinding Padding}"
 							Background="{TemplateBinding Background}"
 							CornerRadius="4"
@@ -57,15 +56,15 @@
 		</Style>
 	</UserControl.Resources>
 
-	<Border
-		x:Name="OuterBorder"
-		Background="{DynamicResource Brush.Surface.Input}"
-		BorderBrush="{DynamicResource Brush.Border.Default}"
+	<Border x:Name="OuterBorder"
 		BorderThickness="1"
+		BorderBrush="{DynamicResource Brush.Border.Default}"
+		Background="{DynamicResource Brush.Surface.Input}"
 		CornerRadius="4">
 		<DockPanel>
 			<!-- 左侧当前位置图标（点击切入路径编辑态，拖拽可固定当前目录到快速访问） -->
 			<Button
+				Style="{DynamicResource ExplorerIconButtonStyle}"
 				Width="26"
 				Height="24"
 				Margin="2,0,0,0"
@@ -77,10 +76,8 @@
 				PreviewMouseLeftButtonDown="LeadingIconButton_PreviewMouseLeftButtonDown"
 				PreviewMouseLeftButtonUp="BreadcrumbDragSource_PreviewMouseLeftButtonUp"
 				PreviewMouseMove="BreadcrumbDragSource_PreviewMouseMove"
-				Style="{DynamicResource ExplorerIconButtonStyle}"
 				ToolTip="编辑路径 (Ctrl+L)">
-				<icons:IconView
-					x:Name="LeadingIcon"
+				<icons:IconView x:Name="LeadingIcon"
 					FontSize="16"
 					Foreground="{DynamicResource Brush.Drive}"
 					Icon="Desktop_Regular"/>
@@ -88,6 +85,7 @@
 
 			<!-- 右侧常驻一键复制路径按钮 -->
 			<Button
+				Style="{DynamicResource ExplorerIconButtonStyle}"
 				Width="24"
 				Height="24"
 				Margin="2,0,2,0"
@@ -95,15 +93,13 @@
 				Click="CopyPathButton_Click"
 				DockPanel.Dock="Right"
 				Focusable="False"
-				Style="{DynamicResource ExplorerIconButtonStyle}"
 				ToolTip="复制当前完整路径">
 				<icons:IconView FontSize="14" Icon="Copy_Regular"/>
 			</Button>
 
 			<Grid>
 				<!-- 常态：分段可点击面包屑 + 右侧空白点击进编辑态 -->
-				<ScrollViewer
-					x:Name="BreadcrumbScroller"
+				<ScrollViewer x:Name="BreadcrumbScroller"
 					Focusable="False"
 					HorizontalScrollBarVisibility="Hidden"
 					PanningMode="HorizontalOnly"
@@ -115,8 +111,7 @@
 						Background="Transparent"
 						MouseLeftButtonDown="BlankArea_MouseLeftButtonDown"
 						MouseRightButtonUp="BlankArea_MouseRightButtonUp">
-						<ItemsControl
-							x:Name="BreadcrumbItemsControl"
+						<ItemsControl x:Name="BreadcrumbItemsControl"
 							VerticalAlignment="Center"
 							DockPanel.Dock="Left"
 							Focusable="False">
@@ -129,6 +124,7 @@
 								<DataTemplate DataType="{x:Type local:BreadcrumbViewItem}">
 									<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 										<Button
+											Style="{StaticResource BreadcrumbSegmentButtonStyle}"
 											Padding="{Binding SegmentPadding}"
 											AllowDrop="True"
 											Click="SegmentButton_Click"
@@ -142,19 +138,16 @@
 											PreviewMouseLeftButtonUp="BreadcrumbDragSource_PreviewMouseLeftButtonUp"
 											PreviewMouseMove="BreadcrumbDragSource_PreviewMouseMove"
 											PreviewMouseRightButtonDown="SegmentButton_PreviewMouseRightButtonDown"
-											Style="{StaticResource BreadcrumbSegmentButtonStyle}"
 											Tag="{Binding}"
 											ToolTip="{Binding ToolTip}">
-											<TextBlock
-												FontSize="12"
-												Text="{Binding Label}"/>
+											<TextBlock FontSize="12" Text="{Binding Label}"/>
 										</Button>
 										<Button
+											Style="{StaticResource BreadcrumbArrowButtonStyle}"
 											Margin="{Binding SeparatorMargin}"
 											Padding="{Binding SeparatorPadding}"
 											Click="SegmentDropdownButton_Click"
 											MouseRightButtonUp="SegmentDropdownButton_MouseRightButtonUp"
-											Style="{StaticResource BreadcrumbArrowButtonStyle}"
 											Tag="{Binding}"
 											ToolTip="展开子文件夹快速跳转"
 											Visibility="{Binding ShowDropdownArrow, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -179,20 +172,16 @@
 						</ItemsControl>
 
 						<!-- 撑满剩余宽度的透明点击热区：单击进入明文路径编辑 -->
-						<Border
-							MinWidth="28"
-							Background="Transparent"
-							Cursor="IBeam"/>
+						<Border MinWidth="28" Background="Transparent" Cursor="IBeam"/>
 					</DockPanel>
 				</ScrollViewer>
 
 				<!-- 编辑态：原位明文路径输入框 -->
-				<TextBox
-					x:Name="AddressTextBox"
+				<TextBox x:Name="AddressTextBox"
 					Padding="4,0"
 					VerticalContentAlignment="Center"
-					Background="Transparent"
 					BorderThickness="0"
+					Background="Transparent"
 					CaretBrush="{DynamicResource Brush.Text.Primary}"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Primary}"
@@ -204,8 +193,7 @@
 					Visibility="Collapsed"/>
 
 				<!-- 编辑态：异步路径自动补全与最近访问目录浮层（Focusable=False 零焦点抢占） -->
-				<Popup
-					x:Name="AutoCompletePopup"
+				<Popup x:Name="AutoCompletePopup"
 					AllowsTransparency="True"
 					Focusable="False"
 					Placement="Bottom"
@@ -217,15 +205,14 @@
 						Width="{Binding ActualWidth, ElementName=OuterBorder}"
 						MaxHeight="244"
 						Padding="3"
-						Background="{DynamicResource Brush.Surface.Popup}"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
 						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Popup}"
 						CornerRadius="6"
 						SnapsToDevicePixels="True">
-						<ListBox
-							x:Name="AutoCompleteListBox"
-							Background="Transparent"
+						<ListBox x:Name="AutoCompleteListBox"
 							BorderThickness="0"
+							Background="Transparent"
 							Focusable="False"
 							ScrollViewer.HorizontalScrollBarVisibility="Disabled"
 							ScrollViewer.PanningMode="VerticalOnly"
@@ -242,8 +229,7 @@
 									<Setter Property="Template">
 										<Setter.Value>
 											<ControlTemplate TargetType="ListBoxItem">
-												<Border
-													x:Name="ItemBd"
+												<Border x:Name="ItemBd"
 													Padding="{TemplateBinding Padding}"
 													Background="{TemplateBinding Background}"
 													CornerRadius="4"

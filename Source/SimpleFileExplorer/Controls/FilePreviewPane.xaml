@@ -24,9 +24,9 @@
 				Margin="0,1,4,1"
 				Padding="5,1"
 				VerticalAlignment="Center"
-				Background="{DynamicResource Brush.Surface.Toolbar}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Toolbar}"
 				CornerRadius="3"
 				SnapsToDevicePixels="True"
 				ToolTip="{Binding Tooltip}">
@@ -37,8 +37,7 @@
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
 						Icon="{Binding Icon}"/>
-					<TextBlock
-						x:Name="MetaChipText"
+					<TextBlock x:Name="MetaChipText"
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
@@ -78,10 +77,10 @@
 
 					<!-- Markdown / CSV 视图 <-> 源码切换 -->
 					<Button
+						Style="{StaticResource ExplorerPillButtonStyle}"
 						Height="22"
 						Padding="6,0"
 						Command="{Binding ToggleRawSourceCommand}"
-						Style="{StaticResource ExplorerPillButtonStyle}"
 						ToolTip="切换结构化排版预览与原始源码文本"
 						Visibility="{Binding RawToggleVisibility}">
 						<StackPanel Orientation="Horizontal">
@@ -90,29 +89,24 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Icon="{Binding RawToggleButtonIcon}"/>
-							<TextBlock
-								VerticalAlignment="Center"
-								FontSize="12"
-								Text="{Binding RawToggleButtonLabel}"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding RawToggleButtonLabel}"/>
 						</StackPanel>
 					</Button>
 
 					<!-- 文本页内查找 (Ctrl+F) -->
-					<Button
-						x:Name="PreviewFindToggleButton"
+					<Button x:Name="PreviewFindToggleButton"
+						Style="{StaticResource ExplorerIconButtonStyle}"
 						Width="22"
 						Height="22"
 						Margin="2,0,0,0"
 						Click="PreviewFindToggleButton_Click"
-						Style="{StaticResource ExplorerIconButtonStyle}"
 						ToolTip="在预览内容中查找 (Ctrl+F)"
 						Visibility="{Binding PreviewFindButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="Search_Regular"/>
 					</Button>
 
 					<!-- 代码/文本自动换行开关 -->
-					<Button
-						x:Name="PreviewWordWrapToggleButton"
+					<Button x:Name="PreviewWordWrapToggleButton"
 						Width="22"
 						Height="22"
 						Margin="2,0,0,0"
@@ -120,7 +114,7 @@
 						ToolTip="{Binding TextWordWrapTooltip}"
 						Visibility="{Binding TextWordWrapToggleVisibility}">
 						<Button.Style>
-							<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+							<Style TargetType="Button" BasedOn="{StaticResource ExplorerIconButtonStyle}">
 								<Style.Triggers>
 									<DataTrigger Binding="{Binding IsTextWordWrapEnabled}" Value="True">
 										<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
@@ -135,11 +129,11 @@
 
 					<!-- 文本一键复制 -->
 					<Button
+						Style="{StaticResource ExplorerIconButtonStyle}"
 						Width="22"
 						Height="22"
 						Margin="2,0,0,0"
 						Command="{Binding CopyPreviewTextCommand}"
-						Style="{StaticResource ExplorerIconButtonStyle}"
 						ToolTip="复制预览文本内容"
 						Visibility="{Binding CopyTextButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="Copy_Regular"/>
@@ -152,10 +146,10 @@
 						Orientation="Horizontal"
 						Visibility="{Binding PdfPagerVisibility}">
 						<Button
+							Style="{StaticResource ExplorerIconButtonStyle}"
 							Width="22"
 							Height="22"
 							Command="{Binding PreviousPdfPageCommand}"
-							Style="{StaticResource ExplorerIconButtonStyle}"
 							ToolTip="上一页">
 							<icons:IconView FontSize="12" Icon="ChevronLeft_Regular"/>
 						</Button>
@@ -167,20 +161,17 @@
 							Foreground="{DynamicResource Brush.Text.Secondary}"
 							Text="{Binding PdfPageIndicatorText}"/>
 						<Button
+							Style="{StaticResource ExplorerIconButtonStyle}"
 							Width="22"
 							Height="22"
 							Command="{Binding NextPdfPageCommand}"
-							Style="{StaticResource ExplorerIconButtonStyle}"
 							ToolTip="下一页">
 							<icons:IconView FontSize="12" Icon="ChevronRight_Regular"/>
 						</Button>
 					</StackPanel>
 
 					<!-- 图像 / PDF 缩放工具栏 -->
-					<StackPanel
-						VerticalAlignment="Center"
-						Orientation="Horizontal"
-						Visibility="{Binding ImageToolbarVisibility}">
+					<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding ImageToolbarVisibility}">
 						<TextBlock
 							Margin="0,0,6,0"
 							VerticalAlignment="Center"
@@ -189,14 +180,13 @@
 							Foreground="{DynamicResource Brush.Text.Tertiary}"
 							Text="{Binding ImageZoomPercentText}"
 							TextWrapping="NoWrap"/>
-						<Button
-							x:Name="PreviewFitWindowButton"
+						<Button x:Name="PreviewFitWindowButton"
 							Width="22"
 							Height="22"
 							Command="{Binding FitImageCommand}"
 							ToolTip="适应窗口">
 							<Button.Style>
-								<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+								<Style TargetType="Button" BasedOn="{StaticResource ExplorerIconButtonStyle}">
 									<Style.Triggers>
 										<DataTrigger Binding="{Binding IsImageFitWindowActive}" Value="True">
 											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
@@ -208,15 +198,14 @@
 							</Button.Style>
 							<icons:IconView FontSize="14" Icon="ZoomFit_Regular"/>
 						</Button>
-						<Button
-							x:Name="PreviewFitWidthButton"
+						<Button x:Name="PreviewFitWidthButton"
 							Width="22"
 							Height="22"
 							Margin="2,0,0,0"
 							Command="{Binding FitImageWidthCommand}"
 							ToolTip="适应宽度">
 							<Button.Style>
-								<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+								<Style TargetType="Button" BasedOn="{StaticResource ExplorerIconButtonStyle}">
 									<Style.Triggers>
 										<DataTrigger Binding="{Binding IsImageFitWidthActive}" Value="True">
 											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
@@ -228,15 +217,14 @@
 							</Button.Style>
 							<icons:IconView FontSize="14" Icon="AutoFitWidth_Regular"/>
 						</Button>
-						<Button
-							x:Name="PreviewActualSizeButton"
+						<Button x:Name="PreviewActualSizeButton"
 							Height="22"
 							Margin="2,0,0,0"
 							Padding="5,0"
 							Command="{Binding ActualSizeImageCommand}"
 							ToolTip="原始比例 1:1">
 							<Button.Style>
-								<Style BasedOn="{StaticResource ExplorerPillButtonStyle}" TargetType="Button">
+								<Style TargetType="Button" BasedOn="{StaticResource ExplorerPillButtonStyle}">
 									<Style.Triggers>
 										<DataTrigger Binding="{Binding IsImageActualSizeActive}" Value="True">
 											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
@@ -246,15 +234,18 @@
 									</Style.Triggers>
 								</Style>
 							</Button.Style>
-							<TextBlock FontFamily="Consolas" FontSize="12" Text="1:1" TextWrapping="NoWrap"/>
+							<TextBlock
+								FontFamily="Consolas"
+								FontSize="12"
+								Text="1:1"
+								TextWrapping="NoWrap"/>
 						</Button>
-						<Button
-							x:Name="PreviewCopyImageButton"
+						<Button x:Name="PreviewCopyImageButton"
+							Style="{StaticResource ExplorerIconButtonStyle}"
 							Width="22"
 							Height="22"
 							Margin="2,0,0,0"
 							Command="{Binding CopyPreviewImageCommand}"
-							Style="{StaticResource ExplorerIconButtonStyle}"
 							ToolTip="复制图像"
 							Visibility="{Binding CopyImageButtonVisibility}">
 							<icons:IconView FontSize="14" Icon="ImageCopy_Regular"/>
@@ -263,33 +254,32 @@
 
 					<!-- 外部默认播放器打开音视频 -->
 					<Button
+						Style="{StaticResource ExplorerIconButtonStyle}"
 						Width="22"
 						Height="22"
 						Margin="2,0,0,0"
 						Command="{Binding OpenExternalMediaCommand}"
-						Style="{StaticResource ExplorerIconButtonStyle}"
 						ToolTip="使用系统默认播放器打开"
 						Visibility="{Binding OpenExternalMediaButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="Open_Regular"/>
 					</Button>
 
-					<Button
-						x:Name="PreviewDockToggleButton"
+					<Button x:Name="PreviewDockToggleButton"
+						Style="{StaticResource ExplorerIconButtonStyle}"
 						Width="22"
 						Height="22"
 						Margin="4,0,0,0"
 						Command="{Binding ToggleDockPositionCommand}"
-						Style="{StaticResource ExplorerIconButtonStyle}"
 						ToolTip="{Binding DockToggleTooltip}">
 						<icons:IconView FontSize="14" Icon="{Binding DockToggleIcon}"/>
 					</Button>
 
 					<Button
+						Style="{StaticResource ExplorerIconButtonStyle}"
 						Width="22"
 						Height="22"
 						Margin="2,0,0,0"
 						Command="{Binding ClosePaneCommand}"
-						Style="{StaticResource ExplorerIconButtonStyle}"
 						ToolTip="关闭预览面板 (F3 / Alt+P)">
 						<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 					</Button>
@@ -320,8 +310,8 @@
 								VerticalAlignment="Center"
 								Focusable="False"
 								ItemTemplate="{StaticResource PreviewMetaChipTemplate}"
-								ItemsSource="{Binding SubtitleChips}"
-								Visibility="{Binding InlineSubtitleVisibility}">
+								Visibility="{Binding InlineSubtitleVisibility}"
+								ItemsSource="{Binding SubtitleChips}">
 								<ItemsControl.ItemsPanel>
 									<ItemsPanelTemplate>
 										<StackPanel Orientation="Horizontal"/>
@@ -335,8 +325,8 @@
 						Margin="20,3,0,1"
 						Focusable="False"
 						ItemTemplate="{StaticResource PreviewMetaChipTemplate}"
-						ItemsSource="{Binding SubtitleChips}"
-						Visibility="{Binding StackedSubtitleVisibility}">
+						Visibility="{Binding StackedSubtitleVisibility}"
+						ItemsSource="{Binding SubtitleChips}">
 						<ItemsControl.ItemsPanel>
 							<ItemsPanelTemplate>
 								<WrapPanel Orientation="Horizontal"/>
@@ -350,13 +340,12 @@
 		<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
 		<!-- ==================== 1B. 预览页内查找条（Ctrl+F 唤出，默认隐藏零占位） ==================== -->
-		<Border
-			x:Name="PreviewFindBar"
+		<Border x:Name="PreviewFindBar"
 			Grid.Row="2"
 			Padding="8,5"
-			Background="{DynamicResource Brush.Surface.Toolbar}"
-			BorderBrush="{DynamicResource Brush.Border.Subtle}"
 			BorderThickness="0,0,0,1"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			Background="{DynamicResource Brush.Surface.Toolbar}"
 			Visibility="Collapsed">
 			<Grid>
 				<Grid.ColumnDefinitions>
@@ -369,25 +358,23 @@
 
 				<Border
 					Grid.Column="0"
-					Background="{DynamicResource Brush.Surface.Input}"
-					BorderBrush="{DynamicResource Brush.Border.Default}"
 					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					Background="{DynamicResource Brush.Surface.Input}"
 					CornerRadius="4">
 					<Grid Height="24">
-						<TextBox
-							x:Name="PreviewFindTextBox"
+						<TextBox x:Name="PreviewFindTextBox"
 							Padding="6,0"
 							VerticalContentAlignment="Center"
-							Background="Transparent"
 							BorderThickness="0"
+							Background="Transparent"
 							CaretBrush="{DynamicResource Brush.Text.Primary}"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							MaxLength="{x:Static shared:InputLimits.Text}"
 							PreviewKeyDown="PreviewFindTextBox_PreviewKeyDown"
 							TextChanged="PreviewFindTextBox_TextChanged"/>
-						<TextBlock
-							x:Name="PreviewFindPlaceholder"
+						<TextBlock x:Name="PreviewFindPlaceholder"
 							Margin="8,0,6,0"
 							VerticalAlignment="Center"
 							FontSize="12"
@@ -397,8 +384,7 @@
 					</Grid>
 				</Border>
 
-				<TextBlock
-					x:Name="PreviewFindMatchCountText"
+				<TextBlock x:Name="PreviewFindMatchCountText"
 					Grid.Column="1"
 					MinWidth="46"
 					Margin="8,0,4,0"
@@ -409,39 +395,36 @@
 					TextAlignment="Right"
 					TextWrapping="NoWrap"/>
 
-				<Button
-					x:Name="PreviewFindPrevButton"
+				<Button x:Name="PreviewFindPrevButton"
+					Style="{StaticResource ExplorerIconButtonStyle}"
 					Grid.Column="2"
 					Width="24"
 					Height="24"
 					Margin="2,0,0,0"
 					Click="PreviewFindPrevButton_Click"
 					Focusable="False"
-					Style="{StaticResource ExplorerIconButtonStyle}"
 					ToolTip="上一处匹配 (Shift+Enter)">
 					<icons:IconView FontSize="12" Icon="ChevronUp_Regular"/>
 				</Button>
-				<Button
-					x:Name="PreviewFindNextButton"
+				<Button x:Name="PreviewFindNextButton"
+					Style="{StaticResource ExplorerIconButtonStyle}"
 					Grid.Column="3"
 					Width="24"
 					Height="24"
 					Margin="2,0,0,0"
 					Click="PreviewFindNextButton_Click"
 					Focusable="False"
-					Style="{StaticResource ExplorerIconButtonStyle}"
 					ToolTip="下一处匹配 (Enter)">
 					<icons:IconView FontSize="12" Icon="ChevronDown_Regular"/>
 				</Button>
-				<Button
-					x:Name="PreviewFindCloseButton"
+				<Button x:Name="PreviewFindCloseButton"
+					Style="{StaticResource ExplorerIconButtonStyle}"
 					Grid.Column="4"
 					Width="24"
 					Height="24"
 					Margin="2,0,0,0"
 					Click="PreviewFindCloseButton_Click"
 					Focusable="False"
-					Style="{StaticResource ExplorerIconButtonStyle}"
 					ToolTip="关闭查找 (Esc)">
 					<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 				</Button>
@@ -471,8 +454,7 @@
 			</StackPanel>
 
 			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 独立视口裁剪查找高亮层 + 支持划词复制 + 底部流式加载更多） -->
-			<ScrollViewer
-				x:Name="TextCodeScrollViewer"
+			<ScrollViewer x:Name="TextCodeScrollViewer"
 				HorizontalScrollBarVisibility="{Binding TextCodeHorizontalScrollBarVisibility}"
 				PanningMode="Both"
 				ScrollChanged="TextCodeScrollViewer_ScrollChanged"
@@ -492,14 +474,14 @@
 					<Border
 						Grid.Row="0"
 						Grid.Column="0"
-						Background="{DynamicResource Brush.Surface.Sidebar}"
-						BorderBrush="{DynamicResource Brush.Border.Subtle}"
 						BorderThickness="0,0,1,0"
+						BorderBrush="{DynamicResource Brush.Border.Subtle}"
+						Background="{DynamicResource Brush.Surface.Sidebar}"
 						Visibility="{Binding LineNumbersGutterVisibility}">
 						<TextBox
 							Padding="8,8,8,8"
-							Background="Transparent"
 							BorderThickness="0"
+							Background="Transparent"
 							Focusable="False"
 							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
@@ -511,22 +493,20 @@
 							TextAlignment="Right"/>
 					</Border>
 
-					<local:PreviewFindHighlightOverlay
-						x:Name="PreviewFindHighlightLayer"
+					<local:PreviewFindHighlightOverlay x:Name="PreviewFindHighlightLayer"
 						Grid.Row="0"
 						Grid.Column="1"
 						HorizontalAlignment="Stretch"
 						VerticalAlignment="Stretch"
 						ClipToBounds="True"/>
 
-					<TextBox
-						x:Name="PreviewCodeTextBox"
+					<TextBox x:Name="PreviewCodeTextBox"
 						Grid.Row="0"
 						Grid.Column="1"
 						Padding="10,8,12,8"
+						BorderThickness="0"
 						AcceptsReturn="True"
 						Background="Transparent"
-						BorderThickness="0"
 						CaretBrush="{DynamicResource Brush.Text.Primary}"
 						FocusVisualStyle="{x:Null}"
 						FontFamily="Consolas, Microsoft YaHei UI"
@@ -562,18 +542,17 @@
 						Grid.Row="1"
 						Grid.ColumnSpan="2"
 						Padding="10,8,20,22"
-						Background="{DynamicResource Brush.Surface.Sidebar}"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
 						BorderThickness="0,1,0,0"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Sidebar}"
 						Visibility="{Binding TextCodeTruncationFooterVisibility}">
 						<StackPanel Orientation="Horizontal">
-							<Button
-								x:Name="PreviewLoadMoreButton"
+							<Button x:Name="PreviewLoadMoreButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
 								Height="26"
 								Margin="0,0,10,0"
 								Padding="10,0"
 								Command="{Binding LoadMorePreviewCommand}"
-								Style="{StaticResource DesktopToolButtonStyle}"
 								ToolTip="{Binding LoadMoreButtonTooltip}"
 								Visibility="{Binding LoadMoreButtonVisibility}">
 								<StackPanel Orientation="Horizontal">
@@ -608,39 +587,31 @@
 					<RowDefinition Height="Auto"/>
 				</Grid.RowDefinitions>
 
-				<ScrollViewer
-					x:Name="HexPreviewScrollViewer"
+				<ScrollViewer x:Name="HexPreviewScrollViewer"
 					Grid.Row="0"
 					CanContentScroll="True"
 					HorizontalScrollBarVisibility="Auto"
 					PanningMode="Both"
 					Stylus.IsFlicksEnabled="False"
 					VerticalScrollBarVisibility="Auto">
-					<local:HexPreviewControl
-						x:Name="HexPreviewView"
-						BytesSource="{Binding BinaryHexBytes}"
-						SelectionChanged="HexPreviewView_SelectionChanged"/>
+					<local:HexPreviewControl x:Name="HexPreviewView" BytesSource="{Binding BinaryHexBytes}" SelectionChanged="HexPreviewView_SelectionChanged"/>
 				</ScrollViewer>
 
 				<Border
 					Grid.Row="1"
 					Padding="10,6,12,6"
-					Background="{DynamicResource Brush.Surface.Sidebar}"
-					BorderBrush="{DynamicResource Brush.Border.Default}"
 					BorderThickness="0,1,0,0"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					Background="{DynamicResource Brush.Surface.Sidebar}"
 					Visibility="{Binding BinaryHexFooterVisibility}">
 					<DockPanel LastChildFill="False">
-						<StackPanel
-							DockPanel.Dock="Left"
-							Orientation="Horizontal"
-							Visibility="{Binding TextCodeTruncationFooterVisibility}">
-							<Button
-								x:Name="HexLoadMoreButton"
+						<StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Visibility="{Binding TextCodeTruncationFooterVisibility}">
+							<Button x:Name="HexLoadMoreButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
 								Height="26"
 								Margin="0,0,10,0"
 								Padding="10,0"
 								Command="{Binding LoadMorePreviewCommand}"
-								Style="{StaticResource DesktopToolButtonStyle}"
 								ToolTip="{Binding LoadMoreButtonTooltip}"
 								Visibility="{Binding LoadMoreButtonVisibility}">
 								<StackPanel Orientation="Horizontal">
@@ -667,8 +638,8 @@
 
 						<TextBlock
 							Margin="10,0,0,0"
-							DockPanel.Dock="Right"
 							VerticalAlignment="Center"
+							DockPanel.Dock="Right"
 							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Accent.Text}"
@@ -688,101 +659,101 @@
 				Visibility="{Binding MarkdownViewVisibility}">
 				<StackPanel>
 					<ItemsControl Margin="14,12,14,12" ItemsSource="{Binding MarkdownItems}">
-					<ItemsControl.ItemTemplate>
-						<DataTemplate DataType="{x:Type vms:MarkdownBlockItemViewModel}">
-							<StackPanel>
-								<Border
-									Margin="0,4,0,8"
-									Padding="0,0,0,6"
-									BorderBrush="{DynamicResource Brush.Border.Subtle}"
-									BorderThickness="0,0,0,1"
-									Visibility="{Binding H1Visibility}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+								<StackPanel>
+									<Border
+										Margin="0,4,0,8"
+										Padding="0,0,0,6"
+										BorderThickness="0,0,0,1"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
+										Visibility="{Binding H1Visibility}">
+										<TextBlock
+											FontSize="18"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding Text}"
+											TextWrapping="Wrap"/>
+									</Border>
+
 									<TextBlock
-										FontSize="18"
+										Margin="0,10,0,4"
+										FontSize="16"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Primary}"
 										Text="{Binding Text}"
-										TextWrapping="Wrap"/>
-								</Border>
+										TextWrapping="Wrap"
+										Visibility="{Binding H2Visibility}"/>
 
-								<TextBlock
-									Margin="0,10,0,4"
-									FontSize="16"
-									FontWeight="SemiBold"
-									Foreground="{DynamicResource Brush.Text.Primary}"
-									Text="{Binding Text}"
-									TextWrapping="Wrap"
-									Visibility="{Binding H2Visibility}"/>
-
-								<TextBlock
-									Margin="0,8,0,3"
-									FontSize="14"
-									FontWeight="SemiBold"
-									Foreground="{DynamicResource Brush.Text.Primary}"
-									Text="{Binding Text}"
-									TextWrapping="Wrap"
-									Visibility="{Binding H3Visibility}"/>
-
-								<TextBlock
-									Margin="0,0,0,6"
-									FontSize="12"
-									Foreground="{DynamicResource Brush.Text.Primary}"
-									LineHeight="20"
-									Text="{Binding Text}"
-									TextWrapping="Wrap"
-									Visibility="{Binding ParagraphVisibility}"/>
-
-								<!-- 引用块：完整 1px 语义描边 + 微底色，遵守反单侧粗彩条规范 -->
-								<Border
-									Margin="0,2,0,8"
-									Padding="10,6"
-									Background="{DynamicResource Brush.Surface.Toolbar}"
-									BorderBrush="{DynamicResource Brush.Border.Default}"
-									BorderThickness="1"
-									CornerRadius="4"
-									Visibility="{Binding QuoteVisibility}">
 									<TextBlock
-										FontSize="12"
-										Foreground="{DynamicResource Brush.Text.Secondary}"
-										LineHeight="18"
-										Text="{Binding Text}"
-										TextWrapping="Wrap"/>
-								</Border>
-
-								<!-- 围栏代码块 -->
-								<Border
-									Margin="0,2,0,8"
-									Padding="10,8"
-									Background="{DynamicResource Brush.Surface.Input}"
-									BorderBrush="{DynamicResource Brush.Border.Subtle}"
-									BorderThickness="1"
-									CornerRadius="4"
-									Visibility="{Binding CodeVisibility}">
-									<TextBlock
-										FontFamily="Consolas, Microsoft YaHei UI"
-										FontSize="12"
+										Margin="0,8,0,3"
+										FontSize="14"
+										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Primary}"
 										Text="{Binding Text}"
-										TextWrapping="Wrap"/>
-								</Border>
-							</StackPanel>
-						</DataTemplate>
-					</ItemsControl.ItemTemplate>
+										TextWrapping="Wrap"
+										Visibility="{Binding H3Visibility}"/>
+
+									<TextBlock
+										Margin="0,0,0,6"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Text.Primary}"
+										LineHeight="20"
+										Text="{Binding Text}"
+										TextWrapping="Wrap"
+										Visibility="{Binding ParagraphVisibility}"/>
+
+									<!-- 引用块：完整 1px 语义描边 + 微底色，遵守反单侧粗彩条规范 -->
+									<Border
+										Margin="0,2,0,8"
+										Padding="10,6"
+										BorderThickness="1"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										Background="{DynamicResource Brush.Surface.Toolbar}"
+										CornerRadius="4"
+										Visibility="{Binding QuoteVisibility}">
+										<TextBlock
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											LineHeight="18"
+											Text="{Binding Text}"
+											TextWrapping="Wrap"/>
+									</Border>
+
+									<!-- 围栏代码块 -->
+									<Border
+										Margin="0,2,0,8"
+										Padding="10,8"
+										BorderThickness="1"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
+										Background="{DynamicResource Brush.Surface.Input}"
+										CornerRadius="4"
+										Visibility="{Binding CodeVisibility}">
+										<TextBlock
+											FontFamily="Consolas, Microsoft YaHei UI"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding Text}"
+											TextWrapping="Wrap"/>
+									</Border>
+								</StackPanel>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
 					</ItemsControl>
 
 					<Border
 						Padding="14,7,14,8"
-						Background="{DynamicResource Brush.Surface.Sidebar}"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
 						BorderThickness="0,1,0,0"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Sidebar}"
 						Visibility="{Binding MarkdownTruncationFooterVisibility}">
 						<StackPanel Orientation="Horizontal">
 							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
 								Height="26"
 								Margin="0,0,10,0"
 								Padding="10,0"
 								Command="{Binding LoadMorePreviewCommand}"
-								Style="{StaticResource DesktopToolButtonStyle}"
 								ToolTip="{Binding LoadMoreButtonTooltip}"
 								Visibility="{Binding LoadMoreButtonVisibility}">
 								<StackPanel Orientation="Horizontal">
@@ -835,18 +806,15 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="结构大纲"/>
 					<Border
-						Background="{DynamicResource Brush.Surface.Input}"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
 						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
 						CornerRadius="4"
 						SnapsToDevicePixels="True">
 						<ItemsControl ItemsSource="{Binding JsonData.OutlineNodes}">
 							<ItemsControl.ItemTemplate>
 								<DataTemplate DataType="{x:Type services:JsonOutlineNode}">
-									<Border
-										Padding="8,4"
-										BorderBrush="{DynamicResource Brush.Border.Subtle}"
-										BorderThickness="0,0,0,1">
+									<Border Padding="8,4" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Subtle}">
 										<Grid>
 											<Grid.ColumnDefinitions>
 												<ColumnDefinition Width="Auto"/>
@@ -868,9 +836,9 @@
 												Margin="6,0"
 												Padding="4,1"
 												VerticalAlignment="Center"
-												Background="{DynamicResource Brush.Surface.Toolbar}"
-												BorderBrush="{DynamicResource Brush.Border.Subtle}"
 												BorderThickness="1"
+												BorderBrush="{DynamicResource Brush.Border.Subtle}"
+												Background="{DynamicResource Brush.Surface.Toolbar}"
 												CornerRadius="2">
 												<TextBlock
 													FontFamily="Consolas"
@@ -901,16 +869,16 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="格式化 JSON"/>
 					<Border
-						Background="{DynamicResource Brush.Surface.Input}"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
 						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
 						CornerRadius="4"
 						SnapsToDevicePixels="True">
 						<TextBox
 							Padding="10,8"
+							BorderThickness="0"
 							AcceptsReturn="True"
 							Background="Transparent"
-							BorderThickness="0"
 							CaretBrush="{DynamicResource Brush.Text.Primary}"
 							FocusVisualStyle="{x:Null}"
 							FontFamily="Consolas, Microsoft YaHei UI"
@@ -937,10 +905,7 @@
 					<ItemsControl ItemsSource="{Binding FontData.Properties}">
 						<ItemsControl.ItemTemplate>
 							<DataTemplate>
-								<Border
-									Padding="0,4"
-									BorderBrush="{DynamicResource Brush.Border.Subtle}"
-									BorderThickness="0,0,0,1">
+								<Border Padding="0,4" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Subtle}">
 									<Grid>
 										<Grid.ColumnDefinitions>
 											<ColumnDefinition Width="92"/>
@@ -971,9 +936,9 @@
 						Text="字符集速览"/>
 					<Border
 						Padding="10,8"
-						Background="{DynamicResource Brush.Surface.Input}"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
 						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
 						CornerRadius="4">
 						<StackPanel>
 							<TextBlock
@@ -1007,25 +972,79 @@
 						Text="字号样张"/>
 					<Border
 						Padding="10,8"
-						Background="{DynamicResource Brush.Surface.Input}"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
 						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
 						CornerRadius="4">
 						<StackPanel>
-							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="12 px"/>
-							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · The quick brown fox jumps over 0123456789" TextWrapping="Wrap"/>
+							<TextBlock
+								Margin="0,0,0,2"
+								FontFamily="Consolas"
+								FontSize="10"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="12 px"/>
+							<TextBlock
+								Margin="0,0,0,10"
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="天地玄黄 宇宙洪荒 · The quick brown fox jumps over 0123456789"
+								TextWrapping="Wrap"/>
 
-							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="16 px"/>
-							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="16" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · The quick brown fox 0123456789" TextWrapping="Wrap"/>
+							<TextBlock
+								Margin="0,0,0,2"
+								FontFamily="Consolas"
+								FontSize="10"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="16 px"/>
+							<TextBlock
+								Margin="0,0,0,10"
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="16"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="天地玄黄 宇宙洪荒 · The quick brown fox 0123456789"
+								TextWrapping="Wrap"/>
 
-							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="20 px"/>
-							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="20" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · Quick brown fox 2026" TextWrapping="Wrap"/>
+							<TextBlock
+								Margin="0,0,0,2"
+								FontFamily="Consolas"
+								FontSize="10"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="20 px"/>
+							<TextBlock
+								Margin="0,0,0,10"
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="20"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="天地玄黄 宇宙洪荒 · Quick brown fox 2026"
+								TextWrapping="Wrap"/>
 
-							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="24 px"/>
-							<TextBlock Margin="0,0,0,10" FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="24" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 宇宙洪荒 · Quick Fox 128" TextWrapping="Wrap"/>
+							<TextBlock
+								Margin="0,0,0,2"
+								FontFamily="Consolas"
+								FontSize="10"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="24 px"/>
+							<TextBlock
+								Margin="0,0,0,10"
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="天地玄黄 宇宙洪荒 · Quick Fox 128"
+								TextWrapping="Wrap"/>
 
-							<TextBlock Margin="0,0,0,2" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Text="28 px"/>
-							<TextBlock FontFamily="{Binding FontData.PreviewFontFamily}" FontSize="28" Foreground="{DynamicResource Brush.Text.Primary}" Text="天地玄黄 · ABCxyz 0123" TextWrapping="Wrap"/>
+							<TextBlock
+								Margin="0,0,0,2"
+								FontFamily="Consolas"
+								FontSize="10"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="28 px"/>
+							<TextBlock
+								FontFamily="{Binding FontData.PreviewFontFamily}"
+								FontSize="28"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="天地玄黄 · ABCxyz 0123"
+								TextWrapping="Wrap"/>
 						</StackPanel>
 					</Border>
 				</StackPanel>
@@ -1038,41 +1057,32 @@
 					<RowDefinition Height="Auto"/>
 				</Grid.RowDefinitions>
 
-				<local:PreviewImageViewer
-					x:Name="PreviewImageCanvas"
-					Grid.Row="0"
-					Background="{DynamicResource Brush.Surface.Sidebar}"/>
+				<local:PreviewImageViewer x:Name="PreviewImageCanvas" Grid.Row="0" Background="{DynamicResource Brush.Surface.Sidebar}"/>
 
 				<!-- GIF 动图底部紧凑播放控制条（静态图与 PDF 自动折叠零占位） -->
-				<Border
-					x:Name="PreviewGifControlBar"
+				<Border x:Name="PreviewGifControlBar"
 					Grid.Row="1"
 					Padding="8,4"
-					Background="{DynamicResource Brush.Surface.Toolbar}"
-					BorderBrush="{DynamicResource Brush.Border.Subtle}"
 					BorderThickness="0,1,0,0"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					Background="{DynamicResource Brush.Surface.Toolbar}"
 					Visibility="{Binding GifControlsVisibility}">
 					<DockPanel>
-						<StackPanel
-							DockPanel.Dock="Left"
-							Orientation="Horizontal"
-							VerticalAlignment="Center">
-							<Button
-								x:Name="GifPlayPauseButton"
+						<StackPanel VerticalAlignment="Center" DockPanel.Dock="Left" Orientation="Horizontal">
+							<Button x:Name="GifPlayPauseButton"
+								Style="{StaticResource ExplorerIconButtonStyle}"
 								Width="24"
 								Height="24"
 								Command="{Binding ToggleGifPlayPauseCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="{Binding GifPlayPauseTooltip}">
 								<icons:IconView FontSize="14" Icon="{Binding GifPlayPauseIcon}"/>
 							</Button>
-							<Button
-								x:Name="GifRewindButton"
+							<Button x:Name="GifRewindButton"
+								Style="{StaticResource ExplorerIconButtonStyle}"
 								Width="24"
 								Height="24"
 								Margin="2,0,6,0"
 								Command="{Binding RewindGifCommand}"
-								Style="{StaticResource ExplorerIconButtonStyle}"
 								ToolTip="回到首帧">
 								<icons:IconView FontSize="14" Icon="ArrowCounterclockwise_Regular"/>
 							</Button>
@@ -1091,12 +1101,12 @@
 						<ProgressBar
 							Height="4"
 							VerticalAlignment="Center"
-							Background="{DynamicResource Brush.Border.Default}"
+							Minimum="0"
+							Maximum="{Binding GifFrameCount, Mode=OneWay}"
 							BorderThickness="0"
+							Background="{DynamicResource Brush.Border.Default}"
 							Foreground="{DynamicResource Brush.Accent}"
 							IsIndeterminate="False"
-							Maximum="{Binding GifFrameCount, Mode=OneWay}"
-							Minimum="0"
 							Value="{Binding GifCurrentFrame, Mode=OneWay}"/>
 					</DockPanel>
 				</Border>
@@ -1117,8 +1127,8 @@
 									<!-- 全宽单列行（右侧停靠或超长字段如完整路径，不折行且紧贴内容高度） -->
 									<Border
 										Padding="0,5,0,5"
-										BorderBrush="{DynamicResource Brush.Border.Subtle}"
 										BorderThickness="0,0,0,1"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
 										Visibility="{Binding SingleColumnVisibility}">
 										<Grid>
 											<Grid.ColumnDefinitions>
@@ -1134,8 +1144,8 @@
 											<TextBox
 												Grid.Column="1"
 												Padding="0"
-												Background="Transparent"
 												BorderThickness="0"
+												Background="Transparent"
 												FocusVisualStyle="{x:Null}"
 												FontSize="12"
 												Foreground="{DynamicResource Brush.Text.Primary}"
@@ -1150,8 +1160,8 @@
 									<!-- 底部停靠双列自适应行（每行独立 Auto 高度，杜绝 UniformGrid 等高拉伸） -->
 									<Border
 										Padding="0,5,0,5"
-										BorderBrush="{DynamicResource Brush.Border.Subtle}"
 										BorderThickness="0,0,0,1"
+										BorderBrush="{DynamicResource Brush.Border.Subtle}"
 										Visibility="{Binding TwoColumnVisibility}">
 										<Grid>
 											<Grid.ColumnDefinitions>
@@ -1174,8 +1184,8 @@
 												<TextBox
 													Grid.Column="1"
 													Padding="0"
-													Background="Transparent"
 													BorderThickness="0"
+													Background="Transparent"
 													FocusVisualStyle="{x:Null}"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Primary}"
@@ -1200,8 +1210,8 @@
 												<TextBox
 													Grid.Column="1"
 													Padding="0"
-													Background="Transparent"
 													BorderThickness="0"
+													Background="Transparent"
 													FocusVisualStyle="{x:Null}"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Primary}"
@@ -1228,9 +1238,9 @@
 							Text="{Binding ReferencedAssembliesHeader}"/>
 						<Border
 							Padding="8,6"
-							Background="{DynamicResource Brush.Surface.Input}"
-							BorderBrush="{DynamicResource Brush.Border.Subtle}"
 							BorderThickness="1"
+							BorderBrush="{DynamicResource Brush.Border.Subtle}"
+							Background="{DynamicResource Brush.Surface.Input}"
 							CornerRadius="4">
 							<ItemsControl ItemsSource="{Binding ReferencedAssemblies}">
 								<ItemsControl.ItemTemplate>
@@ -1286,16 +1296,10 @@
 					ClipToBounds="True"
 					Visibility="{Binding MediaVideoStageVisibility}">
 					<!-- 仅在首次预览视频且 Flyleaf 引擎启动后动态挂载 FlyleafHost，避免未初始化即析构触发 0xc000041d 闪退 -->
-					<Border
-						x:Name="MediaHostContainer"
-						Background="Transparent"
-						Visibility="Collapsed"/>
+					<Border x:Name="MediaHostContainer" Background="Transparent" Visibility="Collapsed"/>
 
 					<!-- 初始封面 / 压缩包占位 / 错误回退层（非活动 HWND，无 airspace 冲突） -->
-					<Grid
-						x:Name="MediaVideoFallbackOverlay"
-						Background="#0D0F14"
-						Visibility="{Binding MediaVideoStatusVisibility}">
+					<Grid x:Name="MediaVideoFallbackOverlay" Background="#0D0F14" Visibility="{Binding MediaVideoStatusVisibility}">
 						<Image
 							Margin="8"
 							HorizontalAlignment="Center"
@@ -1310,9 +1314,9 @@
 							Padding="14,10"
 							HorizontalAlignment="Center"
 							VerticalAlignment="Center"
-							Background="#CC181A1F"
-							BorderBrush="#44FFFFFF"
 							BorderThickness="1"
+							BorderBrush="#44FFFFFF"
+							Background="#CC181A1F"
 							CornerRadius="6">
 							<StackPanel HorizontalAlignment="Center">
 								<icons:IconView
@@ -1329,11 +1333,11 @@
 									TextAlignment="Center"
 									TextWrapping="Wrap"/>
 								<Button
+									Style="{StaticResource ExplorerPillButtonStyle}"
 									Margin="0,8,0,0"
 									Padding="10,4"
 									HorizontalAlignment="Center"
 									Command="{Binding OpenExternalMediaCommand}"
-									Style="{StaticResource ExplorerPillButtonStyle}"
 									Visibility="{Binding OpenExternalMediaButtonVisibility}">
 									<TextBlock FontSize="12" Text="使用默认播放器打开"/>
 								</Button>
@@ -1368,9 +1372,9 @@
 								Margin="0,0,14,12"
 								HorizontalAlignment="Left"
 								VerticalAlignment="Top"
-								Background="{DynamicResource Brush.Surface.Toolbar}"
-								BorderBrush="{DynamicResource Brush.Border.Default}"
 								BorderThickness="1"
+								BorderBrush="{DynamicResource Brush.Border.Default}"
+								Background="{DynamicResource Brush.Surface.Toolbar}"
 								CornerRadius="8">
 								<Border.Style>
 									<Style TargetType="Border">
@@ -1395,9 +1399,9 @@
 								<Border
 									Margin="0,0,0,8"
 									Padding="10,6"
-									Background="{DynamicResource Brush.Surface.Toolbar}"
-									BorderBrush="{DynamicResource Brush.Border.Default}"
 									BorderThickness="1"
+									BorderBrush="{DynamicResource Brush.Border.Default}"
+									Background="{DynamicResource Brush.Surface.Toolbar}"
 									CornerRadius="4"
 									Visibility="{Binding MediaAudioStatusVisibility}">
 									<TextBlock
@@ -1432,10 +1436,7 @@
 									</ItemsControl.Style>
 									<ItemsControl.ItemTemplate>
 										<DataTemplate>
-											<Border
-												Padding="0,4,12,4"
-												BorderBrush="{DynamicResource Brush.Border.Subtle}"
-												BorderThickness="0,0,0,1">
+											<Border Padding="0,4,12,4" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Subtle}">
 												<Grid>
 													<Grid.ColumnDefinitions>
 														<ColumnDefinition Width="84"/>
@@ -1467,9 +1468,9 @@
 				<Border
 					Grid.Row="1"
 					Padding="10,6"
-					Background="{DynamicResource Brush.Surface.Toolbar}"
-					BorderBrush="{DynamicResource Brush.Border.Subtle}"
 					BorderThickness="0,1,0,0"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					Background="{DynamicResource Brush.Surface.Toolbar}"
 					Visibility="{Binding MediaControlsVisibility}">
 					<StackPanel>
 						<DockPanel Margin="0,0,0,4">
@@ -1481,16 +1482,15 @@
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
 								Text="{Binding MediaTimeText}"/>
-							<Slider
-								x:Name="MediaSeekSlider"
+							<Slider x:Name="MediaSeekSlider"
+								Style="{StaticResource ExplorerMediaSliderStyle}"
 								VerticalAlignment="Center"
-								Maximum="{Binding MediaSeekMaximum}"
 								Minimum="0"
+								Maximum="{Binding MediaSeekMaximum}"
 								LostMouseCapture="MediaSeekSlider_LostMouseCapture"
 								PreviewMouseLeftButtonDown="MediaSeekSlider_PreviewMouseLeftButtonDown"
 								PreviewMouseLeftButtonUp="MediaSeekSlider_PreviewMouseLeftButtonUp"
 								SmallChange="1"
-								Style="{StaticResource ExplorerMediaSliderStyle}"
 								Thumb.DragCompleted="MediaSeekSlider_DragCompleted"
 								Thumb.DragStarted="MediaSeekSlider_DragStarted"
 								ValueChanged="MediaSeekSlider_ValueChanged"
@@ -1498,48 +1498,44 @@
 						</DockPanel>
 
 						<DockPanel>
-							<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-								<Button
-									x:Name="MediaMuteButton"
+							<StackPanel VerticalAlignment="Center" DockPanel.Dock="Right" Orientation="Horizontal">
+								<Button x:Name="MediaMuteButton"
+									Style="{StaticResource ExplorerIconButtonStyle}"
 									Width="24"
 									Height="24"
 									Click="MediaMuteButton_Click"
-									Style="{StaticResource ExplorerIconButtonStyle}"
 									ToolTip="{Binding MediaMuteTooltip}">
 									<icons:IconView FontSize="14" Icon="{Binding MediaMuteIcon}"/>
 								</Button>
-								<Slider
-									x:Name="MediaVolumeSlider"
+								<Slider x:Name="MediaVolumeSlider"
+									Style="{StaticResource ExplorerMediaSliderStyle}"
 									Width="76"
 									Margin="4,0,0,0"
 									VerticalAlignment="Center"
-									Maximum="100"
 									Minimum="0"
+									Maximum="100"
 									SmallChange="5"
-									Style="{StaticResource ExplorerMediaSliderStyle}"
 									ValueChanged="MediaVolumeSlider_ValueChanged"
 									Value="{Binding MediaVolume, Mode=TwoWay}"/>
 							</StackPanel>
 
-							<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-								<Button
-									x:Name="MediaPlayPauseButton"
+							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+								<Button x:Name="MediaPlayPauseButton"
+									Style="{StaticResource ExplorerIconButtonStyle}"
 									Width="28"
 									Height="28"
 									Click="MediaPlayPauseButton_Click"
-									Style="{StaticResource ExplorerIconButtonStyle}"
 									ToolTip="{Binding MediaPlayPauseTooltip}">
 									<icons:IconView FontSize="16" Icon="{Binding MediaPlayPauseIcon}"/>
 								</Button>
-								<Button
-									x:Name="MediaLoopButton"
+								<Button x:Name="MediaLoopButton"
 									Width="24"
 									Height="24"
 									Margin="6,0,0,0"
 									Click="MediaLoopButton_Click"
 									ToolTip="{Binding MediaLoopTooltip}">
 									<Button.Style>
-										<Style BasedOn="{StaticResource ExplorerIconButtonStyle}" TargetType="Button">
+										<Style TargetType="Button" BasedOn="{StaticResource ExplorerIconButtonStyle}">
 											<Style.Triggers>
 												<DataTrigger Binding="{Binding IsMediaLoopEnabled}" Value="True">
 													<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>

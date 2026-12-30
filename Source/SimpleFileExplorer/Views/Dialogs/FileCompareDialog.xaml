@@ -7,17 +7,17 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-	Padding="14,10,14,10"
 	d:DataContext="{d:DesignInstance Type=local:FileCompareDialogViewModel}"
 	d:DesignHeight="640"
 	d:DesignWidth="1000"
-	SnapsToDevicePixels="True"
 	Style="{StaticResource DialogStyle.Base}"
+	Padding="14,10,14,10"
+	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
 	<UserControl.Resources>
-		<Style x:Key="CompareToggleButtonStyle" BasedOn="{StaticResource DesktopToolButtonStyle}" TargetType="Button">
+		<Style x:Key="CompareToggleButtonStyle" TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
 			<Setter Property="Height" Value="26"/>
 			<Setter Property="Padding" Value="8,0"/>
 			<Setter Property="MinWidth" Value="0"/>
@@ -40,33 +40,57 @@
 				DockPanel.Dock="Right"
 				Orientation="Horizontal">
 				<Button
+					Style="{StaticResource CompareToggleButtonStyle}"
 					Margin="0,0,6,0"
 					Command="{Binding SwapSidesCommand}"
-					Style="{StaticResource CompareToggleButtonStyle}"
 					ToolTip="交换左右对比目标">
 					<StackPanel Orientation="Horizontal">
-						<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowSwap_Regular"/>
-						<TextBlock VerticalAlignment="Center" FontSize="12" Text="交换" TextWrapping="NoWrap"/>
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="ArrowSwap_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="交换"
+							TextWrapping="NoWrap"/>
 					</StackPanel>
 				</Button>
 				<Button
+					Style="{StaticResource CompareToggleButtonStyle}"
 					Margin="0,0,6,0"
 					Command="{Binding RefreshCompareCommand}"
-					Style="{StaticResource CompareToggleButtonStyle}"
 					ToolTip="重新读取并计算差异">
 					<StackPanel Orientation="Horizontal">
-						<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowClockwise_Regular"/>
-						<TextBlock VerticalAlignment="Center" FontSize="12" Text="刷新" TextWrapping="NoWrap"/>
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="ArrowClockwise_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="刷新"
+							TextWrapping="NoWrap"/>
 					</StackPanel>
 				</Button>
 				<Button
+					Style="{StaticResource CompareToggleButtonStyle}"
 					Command="{Binding OpenInExternalToolCommand}"
 					IsEnabled="{Binding CanOpenExternalTool}"
-					Style="{StaticResource CompareToggleButtonStyle}"
 					ToolTip="{Binding ExternalToolButtonTooltip}">
 					<StackPanel Orientation="Horizontal">
-						<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="Open_Regular"/>
-						<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding ExternalToolButtonLabel}" TextWrapping="NoWrap"/>
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="Open_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="{Binding ExternalToolButtonLabel}"
+							TextWrapping="NoWrap"/>
 					</StackPanel>
 				</Button>
 			</StackPanel>
@@ -75,26 +99,29 @@
 			<WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
 				<!-- 目录对比下钻后的返回按钮 -->
 				<Button
+					Style="{StaticResource CompareToggleButtonStyle}"
 					Margin="0,0,8,0"
 					Command="{Binding ReturnToDirectoryCompareCommand}"
-					Style="{StaticResource CompareToggleButtonStyle}"
 					Visibility="{Binding ReturnToDirectoryButtonVisibility}">
 					<StackPanel Orientation="Horizontal">
-						<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowLeft_Regular"/>
-						<TextBlock VerticalAlignment="Center" FontSize="12" Text="返回目录对比" TextWrapping="NoWrap"/>
+						<icons:IconView
+							Margin="0,0,4,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="ArrowLeft_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="返回目录对比"
+							TextWrapping="NoWrap"/>
 					</StackPanel>
 				</Button>
 
 				<!-- 文本对比工具组 -->
-				<StackPanel
-					Orientation="Horizontal"
-					Visibility="{Binding TextDiffToolbarVisibility}">
-					<Button
-						Margin="0,0,4,0"
-						Command="{Binding SetSideBySideModeCommand}"
-						ToolTip="左右并排对比">
+				<StackPanel Orientation="Horizontal" Visibility="{Binding TextDiffToolbarVisibility}">
+					<Button Margin="0,0,4,0" Command="{Binding SetSideBySideModeCommand}" ToolTip="左右并排对比">
 						<Button.Style>
-							<Style BasedOn="{StaticResource CompareToggleButtonStyle}" TargetType="Button">
+							<Style TargetType="Button" BasedOn="{StaticResource CompareToggleButtonStyle}">
 								<Style.Triggers>
 									<DataTrigger Binding="{Binding IsSideBySideMode}" Value="True">
 										<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
@@ -105,17 +132,22 @@
 							</Style>
 						</Button.Style>
 						<StackPanel Orientation="Horizontal">
-							<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="SplitVertical_Regular"/>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Text="并排" TextWrapping="NoWrap"/>
+							<icons:IconView
+								Margin="0,0,4,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Icon="SplitVertical_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Text="并排"
+								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>
 
-					<Button
-						Margin="0,0,8,0"
-						Command="{Binding SetUnifiedModeCommand}"
-						ToolTip="单栏统一视图">
+					<Button Margin="0,0,8,0" Command="{Binding SetUnifiedModeCommand}" ToolTip="单栏统一视图">
 						<Button.Style>
-							<Style BasedOn="{StaticResource CompareToggleButtonStyle}" TargetType="Button">
+							<Style TargetType="Button" BasedOn="{StaticResource CompareToggleButtonStyle}">
 								<Style.Triggers>
 									<DataTrigger Binding="{Binding IsSideBySideMode}" Value="False">
 										<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
@@ -125,54 +157,56 @@
 								</Style.Triggers>
 							</Style>
 						</Button.Style>
-						<TextBlock VerticalAlignment="Center" FontSize="12" Text="统一" TextWrapping="NoWrap"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="统一"
+							TextWrapping="NoWrap"/>
 					</Button>
 
 					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,0,10,0"
 						VerticalAlignment="Center"
 						Content="仅看差异"
-						IsChecked="{Binding ShowOnlyDifferences}"
-						Style="{StaticResource DesktopCheckBoxStyle}"/>
+						IsChecked="{Binding ShowOnlyDifferences}"/>
 					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,0,10,0"
 						VerticalAlignment="Center"
 						Content="忽略空白"
-						IsChecked="{Binding IgnoreWhitespace}"
-						Style="{StaticResource DesktopCheckBoxStyle}"/>
+						IsChecked="{Binding IgnoreWhitespace}"/>
 
 					<Button
+						Style="{StaticResource CompareToggleButtonStyle}"
 						Width="26"
 						Margin="0,0,4,0"
 						Padding="0"
 						Command="{Binding PreviousDiffBlockCommand}"
 						IsEnabled="{Binding HasDiffBlocks}"
-						Style="{StaticResource CompareToggleButtonStyle}"
 						ToolTip="上一处差异">
 						<icons:IconView FontSize="12" Icon="ChevronUp_Regular"/>
 					</Button>
 					<Button
+						Style="{StaticResource CompareToggleButtonStyle}"
 						Width="26"
 						Margin="0,0,10,0"
 						Padding="0"
 						Command="{Binding NextDiffBlockCommand}"
 						IsEnabled="{Binding HasDiffBlocks}"
-						Style="{StaticResource CompareToggleButtonStyle}"
 						ToolTip="下一处差异">
 						<icons:IconView FontSize="12" Icon="ChevronDown_Regular"/>
 					</Button>
 				</StackPanel>
 
 				<!-- 目录对比筛选组 -->
-				<StackPanel
-					Orientation="Horizontal"
-					Visibility="{Binding DirectoryDiffToolbarVisibility}">
+				<StackPanel Orientation="Horizontal" Visibility="{Binding DirectoryDiffToolbarVisibility}">
 					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,0,10,0"
 						VerticalAlignment="Center"
 						Content="仅显示差异项"
-						IsChecked="{Binding ShowOnlyDirectoryDifferences}"
-						Style="{StaticResource DesktopCheckBoxStyle}"/>
+						IsChecked="{Binding ShowOnlyDirectoryDifferences}"/>
 				</StackPanel>
 
 				<!-- 差异统计摘要 -->
@@ -190,9 +224,9 @@
 		<Border
 			Grid.Row="1"
 			Margin="0,0,0,8"
-			Background="{DynamicResource Brush.Surface.Header}"
-			BorderBrush="{DynamicResource Brush.Border.Default}"
 			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Default}"
+			Background="{DynamicResource Brush.Surface.Header}"
 			CornerRadius="4">
 			<Grid>
 				<Grid.ColumnDefinitions>
@@ -268,16 +302,13 @@
 		<!-- ==================== 3. 主对比内容区 ==================== -->
 		<Border
 			Grid.Row="2"
-			Background="{DynamicResource Brush.Surface.Input}"
-			BorderBrush="{DynamicResource Brush.Border.Default}"
 			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Default}"
+			Background="{DynamicResource Brush.Surface.Input}"
 			CornerRadius="4">
 			<Grid>
 				<!-- A. 加载中 -->
-				<StackPanel
-					HorizontalAlignment="Center"
-					VerticalAlignment="Center"
-					Visibility="{Binding LoadingVisibility}">
+				<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding LoadingVisibility}">
 					<f:CircleProgressBar
 						Width="28"
 						Height="28"
@@ -316,11 +347,9 @@
 				</StackPanel>
 
 				<!-- C. 文本并排对比（DiffPlex SideBySide + 行内字符级高亮） -->
-				<ListBox
-					x:Name="SideBySideListBox"
-					Background="Transparent"
+				<ListBox x:Name="SideBySideListBox"
 					BorderThickness="0"
-					ItemsSource="{Binding VisibleSideBySideRows}"
+					Background="Transparent"
 					ScrollViewer.CanContentScroll="True"
 					ScrollViewer.HorizontalScrollBarVisibility="Disabled"
 					ScrollViewer.PanningMode="VerticalOnly"
@@ -328,7 +357,8 @@
 					Stylus.IsFlicksEnabled="False"
 					VirtualizingPanel.IsVirtualizing="True"
 					VirtualizingPanel.VirtualizationMode="Recycling"
-					Visibility="{Binding SideBySideListVisibility}">
+					Visibility="{Binding SideBySideListVisibility}"
+					ItemsSource="{Binding VisibleSideBySideRows}">
 					<ListBox.ItemContainerStyle>
 						<Style TargetType="ListBoxItem">
 							<Setter Property="Padding" Value="0"/>
@@ -366,13 +396,17 @@
 										Text="{Binding LeftLineNumberText}"
 										TextAlignment="Right"/>
 								</Border>
-								<Border Grid.Column="1" Padding="6,1,6,1" Background="{Binding LeftRowBackground}" ClipToBounds="True">
+								<Border
+									Grid.Column="1"
+									Padding="6,1,6,1"
+									Background="{Binding LeftRowBackground}"
+									ClipToBounds="True">
 									<TextBlock
 										VerticalAlignment="Center"
+										local:DiffInlineRunHelper.LineSide="{Binding LeftSide}"
 										FontFamily="Consolas, Microsoft YaHei UI"
 										FontSize="12"
 										Foreground="{DynamicResource Brush.Text.Primary}"
-										local:DiffInlineRunHelper.LineSide="{Binding LeftSide}"
 										TextWrapping="Wrap"/>
 								</Border>
 
@@ -388,13 +422,17 @@
 										Text="{Binding RightLineNumberText}"
 										TextAlignment="Right"/>
 								</Border>
-								<Border Grid.Column="4" Padding="6,1,6,1" Background="{Binding RightRowBackground}" ClipToBounds="True">
+								<Border
+									Grid.Column="4"
+									Padding="6,1,6,1"
+									Background="{Binding RightRowBackground}"
+									ClipToBounds="True">
 									<TextBlock
 										VerticalAlignment="Center"
+										local:DiffInlineRunHelper.LineSide="{Binding RightSide}"
 										FontFamily="Consolas, Microsoft YaHei UI"
 										FontSize="12"
 										Foreground="{DynamicResource Brush.Text.Primary}"
-										local:DiffInlineRunHelper.LineSide="{Binding RightSide}"
 										TextWrapping="Wrap"/>
 								</Border>
 							</Grid>
@@ -403,11 +441,9 @@
 				</ListBox>
 
 				<!-- D. 文本统一视图 -->
-				<ListBox
-					x:Name="UnifiedListBox"
-					Background="Transparent"
+				<ListBox x:Name="UnifiedListBox"
 					BorderThickness="0"
-					ItemsSource="{Binding VisibleUnifiedRows}"
+					Background="Transparent"
 					ScrollViewer.CanContentScroll="True"
 					ScrollViewer.HorizontalScrollBarVisibility="Auto"
 					ScrollViewer.PanningMode="Both"
@@ -415,7 +451,8 @@
 					Stylus.IsFlicksEnabled="False"
 					VirtualizingPanel.IsVirtualizing="True"
 					VirtualizingPanel.VirtualizationMode="Recycling"
-					Visibility="{Binding UnifiedListVisibility}">
+					Visibility="{Binding UnifiedListVisibility}"
+					ItemsSource="{Binding VisibleUnifiedRows}">
 					<ListBox.ItemContainerStyle>
 						<Style TargetType="ListBoxItem">
 							<Setter Property="Padding" Value="0"/>
@@ -496,9 +533,9 @@
 						<Border
 							Margin="0,0,0,14"
 							Padding="12,8"
-							Background="{DynamicResource Brush.Surface.Header}"
-							BorderBrush="{DynamicResource Brush.Border.Default}"
 							BorderThickness="1"
+							BorderBrush="{DynamicResource Brush.Border.Default}"
+							Background="{DynamicResource Brush.Surface.Header}"
 							CornerRadius="4">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView
@@ -519,10 +556,7 @@
 						<ItemsControl ItemsSource="{Binding BinaryMetricRows}">
 							<ItemsControl.ItemTemplate>
 								<DataTemplate DataType="{x:Type local:BinaryCompareMetricRow}">
-									<Border
-										Padding="10,7"
-										BorderBrush="{DynamicResource Brush.Border.Subtle}"
-										BorderThickness="0,0,0,1">
+									<Border Padding="10,7" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Subtle}">
 										<Grid>
 											<Grid.ColumnDefinitions>
 												<ColumnDefinition Width="120"/>
@@ -540,8 +574,8 @@
 											<TextBox
 												Grid.Column="1"
 												VerticalAlignment="Center"
-												Background="Transparent"
 												BorderThickness="0"
+												Background="Transparent"
 												FontFamily="Consolas, Microsoft YaHei UI"
 												FontSize="12"
 												Foreground="{Binding ValueBrush}"
@@ -550,8 +584,8 @@
 											<TextBox
 												Grid.Column="3"
 												VerticalAlignment="Center"
-												Background="Transparent"
 												BorderThickness="0"
+												Background="Transparent"
 												FontFamily="Consolas, Microsoft YaHei UI"
 												FontSize="12"
 												Foreground="{Binding ValueBrush}"
@@ -566,11 +600,9 @@
 				</ScrollViewer>
 
 				<!-- F. 双文件夹递归差异清单（双击修改项可下钻对比文件内容） -->
-				<ListBox
-					x:Name="DirectoryDiffListBox"
-					Background="Transparent"
+				<ListBox x:Name="DirectoryDiffListBox"
 					BorderThickness="0"
-					ItemsSource="{Binding VisibleDirectoryItems}"
+					Background="Transparent"
 					MouseDoubleClick="DirectoryDiffListBox_MouseDoubleClick"
 					ScrollViewer.CanContentScroll="True"
 					ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -579,7 +611,8 @@
 					Stylus.IsFlicksEnabled="False"
 					VirtualizingPanel.IsVirtualizing="True"
 					VirtualizingPanel.VirtualizationMode="Recycling"
-					Visibility="{Binding DirectoryCompareVisibility}">
+					Visibility="{Binding DirectoryCompareVisibility}"
+					ItemsSource="{Binding VisibleDirectoryItems}">
 					<ListBox.ItemContainerStyle>
 						<Style TargetType="ListBoxItem">
 							<Setter Property="Padding" Value="10,5"/>
@@ -589,12 +622,11 @@
 							<Setter Property="Template">
 								<Setter.Value>
 									<ControlTemplate TargetType="ListBoxItem">
-										<Border
-											x:Name="RowBd"
+										<Border x:Name="RowBd"
 											Padding="{TemplateBinding Padding}"
-											Background="{TemplateBinding Background}"
+											BorderThickness="0,0,0,1"
 											BorderBrush="{DynamicResource Brush.Border.Subtle}"
-											BorderThickness="0,0,0,1">
+											Background="{TemplateBinding Background}">
 											<ContentPresenter VerticalAlignment="Center"/>
 										</Border>
 										<ControlTemplate.Triggers>

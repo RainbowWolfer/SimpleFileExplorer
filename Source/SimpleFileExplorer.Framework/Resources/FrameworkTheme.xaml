@@ -61,12 +61,11 @@
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="Button">
-					<Border
-						x:Name="PART_Border"
+					<Border x:Name="PART_Border"
 						Padding="{TemplateBinding Padding}"
-						Background="{TemplateBinding Background}"
-						BorderBrush="{TemplateBinding BorderBrush}"
 						BorderThickness="{TemplateBinding BorderThickness}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						Background="{TemplateBinding Background}"
 						CornerRadius="4"
 						SnapsToDevicePixels="True">
 						<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -93,20 +92,16 @@
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="Button">
-					<Border
-						x:Name="PART_Border"
+					<Border x:Name="PART_Border"
 						Padding="{TemplateBinding Padding}"
-						Background="{TemplateBinding Background}"
-						BorderBrush="{TemplateBinding BorderBrush}"
 						BorderThickness="{TemplateBinding BorderThickness}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						Background="{TemplateBinding Background}"
 						CornerRadius="4"
 						SnapsToDevicePixels="True">
 						<Grid>
-							<ContentPresenter
-								HorizontalAlignment="Center"
-								VerticalAlignment="Center"/>
-							<Path
-								x:Name="PART_DropTriangle"
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+							<Path x:Name="PART_DropTriangle"
 								Margin="0,0,2,2"
 								HorizontalAlignment="Right"
 								VerticalAlignment="Bottom"
@@ -158,12 +153,11 @@
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="Button">
-					<Border
-						x:Name="PART_Border"
+					<Border x:Name="PART_Border"
 						Padding="{TemplateBinding Padding}"
-						Background="{TemplateBinding Background}"
-						BorderBrush="{TemplateBinding BorderBrush}"
 						BorderThickness="{TemplateBinding BorderThickness}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						Background="{TemplateBinding Background}"
 						CornerRadius="4"
 						SnapsToDevicePixels="True">
 						<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -270,9 +264,9 @@
 
 							<Border
 								Grid.Row="1"
-								Background="{DynamicResource Brush.Surface.StatusBar}"
+								BorderThickness="0,1,0,0"
 								BorderBrush="{DynamicResource Brush.Border.Subtle}"
-								BorderThickness="0,1,0,0">
+								Background="{DynamicResource Brush.Surface.StatusBar}">
 								<Border.Style>
 									<Style TargetType="Border">
 										<Style.Triggers>
@@ -282,8 +276,7 @@
 										</Style.Triggers>
 									</Style>
 								</Border.Style>
-								<ItemsControl
-									x:Name="PART_CommandItems"
+								<ItemsControl x:Name="PART_CommandItems"
 									Margin="8,6"
 									HorizontalAlignment="Right"
 									Focusable="False"
@@ -301,24 +294,24 @@
 											<c:DialogWindowWrapperButtonTemplateSelector.Default>
 												<DataTemplate DataType="{x:Type vm:DialogCommand}">
 													<Button
+														Style="{StaticResource DialogActionButtonStyle}"
 														Margin="4,0"
 														Command="{Binding RelativeSource={RelativeSource AncestorType=c:DialogWindowWrapper}, Path=DialogButtonCommand}"
 														CommandParameter="{Binding}"
 														Content="{Binding Content}"
-														IsEnabled="{Binding IsEnabled}"
-														Style="{StaticResource DialogActionButtonStyle}"/>
+														IsEnabled="{Binding IsEnabled}"/>
 												</DataTemplate>
 											</c:DialogWindowWrapperButtonTemplateSelector.Default>
 
 											<c:DialogWindowWrapperButtonTemplateSelector.Primary>
 												<DataTemplate DataType="{x:Type vm:DialogCommand}">
 													<Button
+														Style="{StaticResource DialogPrimaryButtonStyle}"
 														Margin="4,0"
 														Command="{Binding RelativeSource={RelativeSource AncestorType=c:DialogWindowWrapper}, Path=DialogButtonCommand}"
 														CommandParameter="{Binding}"
 														Content="{Binding Content}"
-														IsEnabled="{Binding IsEnabled}"
-														Style="{StaticResource DialogPrimaryButtonStyle}"/>
+														IsEnabled="{Binding IsEnabled}"/>
 												</DataTemplate>
 											</c:DialogWindowWrapperButtonTemplateSelector.Primary>
 										</c:DialogWindowWrapperButtonTemplateSelector>

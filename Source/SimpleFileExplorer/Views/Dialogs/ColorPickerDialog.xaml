@@ -7,8 +7,8 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
 	d:DataContext="{d:DesignInstance Type=local:ColorPickerDialogViewModel}"
-	SnapsToDevicePixels="True"
 	Style="{StaticResource DialogStyle.Base}"
+	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
@@ -30,14 +30,13 @@
 			</Grid.ColumnDefinitions>
 
 			<!-- 1. SV 饱和度-明度画布 -->
-			<Border
-				x:Name="SvSurfaceBorder"
+			<Border x:Name="SvSurfaceBorder"
 				Grid.Column="0"
 				Width="212"
 				Height="156"
-				Background="{Binding PureHueBrush}"
-				BorderBrush="{DynamicResource Brush.Border.Default}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Default}"
+				Background="{Binding PureHueBrush}"
 				ClipToBounds="True"
 				CornerRadius="2"
 				Cursor="Cross"
@@ -85,13 +84,12 @@
 			</Border>
 
 			<!-- 2. H 色相光谱条 (0..360°) -->
-			<Border
-				x:Name="HueBarBorder"
+			<Border x:Name="HueBarBorder"
 				Grid.Column="2"
 				Width="22"
 				Height="156"
-				BorderBrush="{DynamicResource Brush.Border.Default}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Default}"
 				ClipToBounds="True"
 				CornerRadius="2"
 				Cursor="Hand"
@@ -118,9 +116,9 @@
 							Canvas.Top="{Binding HueIndicatorTop}"
 							Width="20"
 							Height="5"
-							Background="Transparent"
+							BorderThickness="1.5"
 							BorderBrush="#FFFFFF"
-							BorderThickness="1.5"/>
+							Background="Transparent"/>
 					</Canvas>
 				</Grid>
 			</Border>
@@ -129,22 +127,16 @@
 			<StackPanel Grid.Column="4">
 				<Border
 					Height="34"
-					BorderBrush="{DynamicResource Brush.Border.Default}"
 					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
 					CornerRadius="2">
 					<Grid>
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="*"/>
 							<ColumnDefinition Width="*"/>
 						</Grid.ColumnDefinitions>
-						<Border
-							Grid.Column="0"
-							Background="{Binding SelectedColorBrush}"
-							ToolTip="当前选择颜色"/>
-						<Border
-							Grid.Column="1"
-							Background="{Binding InitialColorBrush}"
-							ToolTip="初始颜色"/>
+						<Border Grid.Column="0" Background="{Binding SelectedColorBrush}" ToolTip="当前选择颜色"/>
+						<Border Grid.Column="1" Background="{Binding InitialColorBrush}" ToolTip="初始颜色"/>
 					</Grid>
 				</Border>
 
@@ -156,9 +148,9 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="HEX"/>
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						FontFamily="Consolas"
 						MaxLength="{x:Static shared:InputLimits.Text}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding HexInput, UpdateSourceTrigger=PropertyChanged}"/>
 				</DockPanel>
 
@@ -170,9 +162,9 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="R"/>
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						FontFamily="Consolas"
 						MaxLength="{x:Static shared:InputLimits.Text}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding RedInput, UpdateSourceTrigger=PropertyChanged}"/>
 				</DockPanel>
 
@@ -184,9 +176,9 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="G"/>
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						FontFamily="Consolas"
 						MaxLength="{x:Static shared:InputLimits.Text}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding GreenInput, UpdateSourceTrigger=PropertyChanged}"/>
 				</DockPanel>
 
@@ -198,9 +190,9 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="B"/>
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						FontFamily="Consolas"
 						MaxLength="{x:Static shared:InputLimits.Text}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding BlueInput, UpdateSourceTrigger=PropertyChanged}"/>
 				</DockPanel>
 			</StackPanel>
@@ -232,11 +224,10 @@
 							ToolTip="{Binding Hex}">
 							<Button.Template>
 								<ControlTemplate TargetType="Button">
-									<Border
-										x:Name="SwBd"
-										Background="{Binding SwatchBrush}"
-										BorderBrush="{DynamicResource Brush.Border.Default}"
+									<Border x:Name="SwBd"
 										BorderThickness="1"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										Background="{Binding SwatchBrush}"
 										CornerRadius="2"/>
 									<ControlTemplate.Triggers>
 										<Trigger Property="IsMouseOver" Value="True">

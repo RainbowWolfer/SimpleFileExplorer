@@ -7,11 +7,11 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	d:DataContext="{d:DesignInstance Type=local:FolderViewRuleDialogViewModel}"
+	Style="{StaticResource DialogStyle.Base}"
 	Width="568"
 	Padding="18,14,18,12"
-	d:DataContext="{d:DesignInstance Type=local:FolderViewRuleDialogViewModel}"
 	SnapsToDevicePixels="True"
-	Style="{StaticResource DialogStyle.Base}"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
@@ -38,16 +38,16 @@
 					Foreground="{DynamicResource Brush.Text.Primary}"
 					Text="路径或表达式:"/>
 				<TextBox
+					Style="{StaticResource DesktopTextBoxStyle}"
 					Grid.Column="1"
 					MaxLength="{x:Static shared:InputLimits.Path}"
-					Style="{StaticResource DesktopTextBoxStyle}"
 					Text="{Binding Pattern, UpdateSourceTrigger=PropertyChanged}"/>
 				<Button
+					Style="{StaticResource DesktopToolButtonStyle}"
 					Grid.Column="2"
 					Margin="6,0,0,0"
 					Command="{Binding BrowseFolderCommand}"
-					Content="浏览..."
-					Style="{StaticResource DesktopToolButtonStyle}"/>
+					Content="浏览..."/>
 			</Grid>
 
 			<TextBlock
@@ -69,35 +69,32 @@
 					Foreground="{DynamicResource Brush.Text.Primary}"
 					Text="备注名称:"/>
 				<TextBox
+					Style="{StaticResource DesktopTextBoxStyle}"
 					Grid.Column="1"
 					MaxLength="{x:Static shared:InputLimits.Text}"
-					Style="{StaticResource DesktopTextBoxStyle}"
 					Text="{Binding RuleName, UpdateSourceTrigger=PropertyChanged}"/>
 			</Grid>
 
 			<WrapPanel Margin="96,0,0,4" Orientation="Horizontal">
 				<CheckBox
+					Style="{StaticResource DesktopCheckBoxStyle}"
 					Margin="0,2,18,2"
 					Content="包括所有子文件夹(_U)"
-					IsChecked="{Binding IncludeSubfolders}"
-					Style="{StaticResource DesktopCheckBoxStyle}"/>
+					IsChecked="{Binding IncludeSubfolders}"/>
 				<CheckBox
+					Style="{StaticResource DesktopCheckBoxStyle}"
 					Margin="0,2,18,2"
 					Content="区分大小写(_C)"
-					IsChecked="{Binding MatchCase}"
-					Style="{StaticResource DesktopCheckBoxStyle}"/>
+					IsChecked="{Binding MatchCase}"/>
 			</WrapPanel>
 
 			<CheckBox
+				Style="{StaticResource DesktopCheckBoxStyle}"
 				Margin="96,2,0,10"
 				Content="在此目录内调整视图、排序或列宽时自动保存回本规则(_A)"
-				IsChecked="{Binding AutoSaveChanges}"
-				Style="{StaticResource DesktopCheckBoxStyle}"/>
+				IsChecked="{Binding AutoSaveChanges}"/>
 
-			<Border
-				Height="1"
-				Margin="0,2,0,12"
-				Background="{DynamicResource Brush.Border.Subtle}"/>
+			<Border Height="1" Margin="0,2,0,12" Background="{DynamicResource Brush.Border.Subtle}"/>
 		</StackPanel>
 
 		<!-- 默认基准模式顶部说明 -->
@@ -108,10 +105,7 @@
 				Foreground="{DynamicResource Brush.Text.Secondary}"
 				Text="{Binding DefaultProfileDescription}"
 				TextWrapping="Wrap"/>
-			<Border
-				Height="1"
-				Margin="0,0,0,12"
-				Background="{DynamicResource Brush.Border.Subtle}"/>
+			<Border Height="1" Margin="0,0,0,12" Background="{DynamicResource Brush.Border.Subtle}"/>
 		</StackPanel>
 
 		<!-- ==================== 2. 分项覆盖的视图配置 ==================== -->
@@ -124,14 +118,12 @@
 
 		<!-- 2.1 视图模式与尺寸 -->
 		<CheckBox
+			Style="{StaticResource DesktopCheckBoxStyle}"
 			Content="视图模式与缩略图尺寸 / 表格字号(_W)"
 			IsChecked="{Binding ApplyViewModeAndSize}"
-			IsEnabled="{Binding CanToggleOverrideSwitches}"
-			Style="{StaticResource DesktopCheckBoxStyle}"/>
+			IsEnabled="{Binding CanToggleOverrideSwitches}"/>
 
-		<Grid
-			Margin="24,6,0,10"
-			IsEnabled="{Binding ApplyViewModeAndSize}">
+		<Grid Margin="24,6,0,10" IsEnabled="{Binding ApplyViewModeAndSize}">
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="72"/>
 				<ColumnDefinition Width="184"/>
@@ -147,12 +139,12 @@
 				Foreground="{DynamicResource Brush.Text.Secondary}"
 				Text="视图布局:"/>
 			<ComboBox
+				Style="{StaticResource DesktopComboBoxStyle}"
 				Grid.Column="1"
 				DisplayMemberPath="Label"
-				ItemsSource="{Binding ViewModeOptions}"
 				SelectedValue="{Binding SelectedViewMode}"
 				SelectedValuePath="Value"
-				Style="{StaticResource DesktopComboBoxStyle}"/>
+				ItemsSource="{Binding ViewModeOptions}"/>
 
 			<TextBlock
 				Grid.Column="3"
@@ -162,25 +154,23 @@
 				Text="{Binding SecondarySizeLabel}"
 				Visibility="{Binding SecondarySizeVisibility}"/>
 			<ComboBox
+				Style="{StaticResource DesktopComboBoxStyle}"
 				Grid.Column="4"
 				DisplayMemberPath="Label"
-				ItemsSource="{Binding ActiveSizeChoices}"
 				SelectedValue="{Binding SelectedSecondarySizeValue}"
 				SelectedValuePath="Value"
-				Style="{StaticResource DesktopComboBoxStyle}"
-				Visibility="{Binding SecondarySizeVisibility}"/>
+				Visibility="{Binding SecondarySizeVisibility}"
+				ItemsSource="{Binding ActiveSizeChoices}"/>
 		</Grid>
 
 		<!-- 2.2 排序与分组 -->
 		<CheckBox
+			Style="{StaticResource DesktopCheckBoxStyle}"
 			Content="排列顺序与分组依据(_O)"
 			IsChecked="{Binding ApplySortAndGroup}"
-			IsEnabled="{Binding CanToggleOverrideSwitches}"
-			Style="{StaticResource DesktopCheckBoxStyle}"/>
+			IsEnabled="{Binding CanToggleOverrideSwitches}"/>
 
-		<Grid
-			Margin="24,6,0,10"
-			IsEnabled="{Binding ApplySortAndGroup}">
+		<Grid Margin="24,6,0,10" IsEnabled="{Binding ApplySortAndGroup}">
 			<Grid.RowDefinitions>
 				<RowDefinition Height="Auto"/>
 				<RowDefinition Height="8"/>
@@ -201,21 +191,21 @@
 				Foreground="{DynamicResource Brush.Text.Secondary}"
 				Text="排序列:"/>
 			<ComboBox
+				Style="{StaticResource DesktopComboBoxStyle}"
 				Grid.Row="0"
 				Grid.Column="1"
 				DisplayMemberPath="Label"
-				ItemsSource="{Binding SortColumnOptions}"
 				SelectedValue="{Binding SelectedSortColumn}"
 				SelectedValuePath="Value"
-				Style="{StaticResource DesktopComboBoxStyle}"/>
+				ItemsSource="{Binding SortColumnOptions}"/>
 			<ComboBox
+				Style="{StaticResource DesktopComboBoxStyle}"
 				Grid.Row="0"
 				Grid.Column="3"
 				DisplayMemberPath="Label"
-				ItemsSource="{Binding DirectionOptions}"
 				SelectedValue="{Binding SortAscending}"
 				SelectedValuePath="Value"
-				Style="{StaticResource DesktopComboBoxStyle}"/>
+				ItemsSource="{Binding DirectionOptions}"/>
 
 			<TextBlock
 				Grid.Row="2"
@@ -225,39 +215,37 @@
 				Foreground="{DynamicResource Brush.Text.Secondary}"
 				Text="分组依据:"/>
 			<ComboBox
+				Style="{StaticResource DesktopComboBoxStyle}"
 				Grid.Row="2"
 				Grid.Column="1"
 				DisplayMemberPath="Label"
-				ItemsSource="{Binding GroupByOptions}"
 				SelectedValue="{Binding SelectedGroupBy}"
 				SelectedValuePath="Value"
-				Style="{StaticResource DesktopComboBoxStyle}"/>
+				ItemsSource="{Binding GroupByOptions}"/>
 			<ComboBox
+				Style="{StaticResource DesktopComboBoxStyle}"
 				Grid.Row="2"
 				Grid.Column="3"
 				DisplayMemberPath="Label"
 				IsEnabled="{Binding HasGroupingSelected}"
-				ItemsSource="{Binding DirectionOptions}"
 				SelectedValue="{Binding GroupAscending}"
 				SelectedValuePath="Value"
-				Style="{StaticResource DesktopComboBoxStyle}"/>
+				ItemsSource="{Binding DirectionOptions}"/>
 		</Grid>
 
 		<!-- 2.3 表格列布局 -->
 		<CheckBox
+			Style="{StaticResource DesktopCheckBoxStyle}"
 			Content="表格列布局(_L)"
 			IsChecked="{Binding ApplyColumnLayout}"
-			IsEnabled="{Binding CanToggleOverrideSwitches}"
-			Style="{StaticResource DesktopCheckBoxStyle}"/>
+			IsEnabled="{Binding CanToggleOverrideSwitches}"/>
 
-		<DockPanel
-			Margin="24,4,0,10"
-			IsEnabled="{Binding ApplyColumnLayout}">
+		<DockPanel Margin="24,4,0,10" IsEnabled="{Binding ApplyColumnLayout}">
 			<Button
+				Style="{StaticResource DesktopToolButtonStyle}"
 				Command="{Binding CaptureLiveColumnsCommand}"
 				Content="捕获当前窗口列布局"
 				DockPanel.Dock="Right"
-				Style="{StaticResource DesktopToolButtonStyle}"
 				Visibility="{Binding CanCaptureLiveColumnsVisibility}"/>
 			<TextBlock
 				Margin="0,0,8,0"
@@ -270,13 +258,8 @@
 
 		<!-- 2.4 可选默认可视过滤词（仅目录规则显示） -->
 		<StackPanel Visibility="{Binding RulePatternSectionVisibility}">
-			<CheckBox
-				Content="进入目录时自动填入可视过滤词(_V)"
-				IsChecked="{Binding ApplyVisualFilter}"
-				Style="{StaticResource DesktopCheckBoxStyle}"/>
-			<Grid
-				Margin="24,6,0,2"
-				IsEnabled="{Binding ApplyVisualFilter}">
+			<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="进入目录时自动填入可视过滤词(_V)" IsChecked="{Binding ApplyVisualFilter}"/>
+			<Grid Margin="24,6,0,2" IsEnabled="{Binding ApplyVisualFilter}">
 				<Grid.ColumnDefinitions>
 					<ColumnDefinition Width="72"/>
 					<ColumnDefinition Width="*"/>
@@ -288,9 +271,9 @@
 					Foreground="{DynamicResource Brush.Text.Secondary}"
 					Text="过滤表达式:"/>
 				<TextBox
+					Style="{StaticResource DesktopTextBoxStyle}"
 					Grid.Column="1"
 					MaxLength="{x:Static shared:InputLimits.Text}"
-					Style="{StaticResource DesktopTextBoxStyle}"
 					Text="{Binding VisualFilter, UpdateSourceTrigger=PropertyChanged}"/>
 			</Grid>
 		</StackPanel>

@@ -7,12 +7,12 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
-	Padding="0"
 	d:DataContext="{d:DesignInstance Type=local:BatchRenameDialogViewModel}"
 	d:DesignHeight="520"
 	d:DesignWidth="840"
-	SnapsToDevicePixels="True"
 	Style="{StaticResource DialogStyle.Base}"
+	Padding="0"
+	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
@@ -49,11 +49,11 @@
 					Foreground="{DynamicResource Brush.Text.Secondary}"
 					Text="作用范围"/>
 				<ComboBox
+					Style="{StaticResource DesktopComboBoxStyle}"
 					DisplayMemberPath="Label"
-					ItemsSource="{Binding ScopeOptions}"
 					SelectedValue="{Binding SelectedScope}"
 					SelectedValuePath="Value"
-					Style="{StaticResource DesktopComboBoxStyle}"/>
+					ItemsSource="{Binding ScopeOptions}"/>
 
 				<!-- 2. 查找与替换 -->
 				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="查找与替换"/>
@@ -76,10 +76,10 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="查找"/>
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						Grid.Row="0"
 						Grid.Column="1"
 						MaxLength="{x:Static shared:InputLimits.FileName}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding FindText, UpdateSourceTrigger=PropertyChanged}"/>
 
 					<TextBlock
@@ -90,34 +90,34 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="替换"/>
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						Grid.Row="2"
 						Grid.Column="1"
 						MaxLength="{x:Static shared:InputLimits.FileName}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding ReplaceText, UpdateSourceTrigger=PropertyChanged}"/>
 				</Grid>
 
 				<StackPanel Margin="48,4,0,0" Orientation="Horizontal">
 					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,3,14,3"
 						Content="正则(_R)"
-						IsChecked="{Binding UseRegex}"
-						Style="{StaticResource DesktopCheckBoxStyle}"/>
+						IsChecked="{Binding UseRegex}"/>
 					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,3,0,3"
 						Content="区分大小写(_C)"
-						IsChecked="{Binding MatchCase}"
-						Style="{StaticResource DesktopCheckBoxStyle}"/>
+						IsChecked="{Binding MatchCase}"/>
 				</StackPanel>
 
 				<!-- 3. 递增序号与模板（按需渐进展开） -->
 				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="序号与命名模板"/>
 				<ComboBox
+					Style="{StaticResource DesktopComboBoxStyle}"
 					DisplayMemberPath="Label"
-					ItemsSource="{Binding NumberingModeOptions}"
 					SelectedValue="{Binding SelectedNumberingMode}"
 					SelectedValuePath="Value"
-					Style="{StaticResource DesktopComboBoxStyle}"/>
+					ItemsSource="{Binding NumberingModeOptions}"/>
 
 				<!-- 自定义基名或模板输入（仅在“全新基名 + 序号”或“自定义模板”模式显示） -->
 				<StackPanel Margin="0,6,0,0" Visibility="{Binding CustomBaseOrTemplateVisibility}">
@@ -133,10 +133,10 @@
 							Foreground="{DynamicResource Brush.Text.Secondary}"
 							Text="{Binding CustomBaseOrTemplateLabel}"/>
 						<TextBox
+							Style="{StaticResource DesktopTextBoxStyle}"
 							Grid.Column="1"
 							FontFamily="Consolas, Microsoft YaHei UI"
 							MaxLength="{x:Static shared:InputLimits.FileName}"
-							Style="{StaticResource DesktopTextBoxStyle}"
 							Text="{Binding CustomBaseOrTemplate, UpdateSourceTrigger=PropertyChanged}"/>
 					</Grid>
 					<TextBlock
@@ -164,10 +164,10 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="起始"/>
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						Grid.Column="1"
 						FontFamily="Consolas"
 						MaxLength="{x:Static shared:InputLimits.Text}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding StartNumberText, UpdateSourceTrigger=PropertyChanged}"/>
 
 					<TextBlock
@@ -177,12 +177,12 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="位数"/>
 					<ComboBox
+						Style="{StaticResource DesktopComboBoxStyle}"
 						Grid.Column="4"
 						DisplayMemberPath="Label"
-						ItemsSource="{Binding PaddingDigitsOptions}"
 						SelectedValue="{Binding SelectedPaddingDigits}"
 						SelectedValuePath="Value"
-						Style="{StaticResource DesktopComboBoxStyle}"/>
+						ItemsSource="{Binding PaddingDigitsOptions}"/>
 				</Grid>
 
 				<!-- 4. 日期与大小写 -->
@@ -206,13 +206,13 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="日期"/>
 					<ComboBox
+						Style="{StaticResource DesktopComboBoxStyle}"
 						Grid.Row="0"
 						Grid.Column="1"
 						DisplayMemberPath="Label"
-						ItemsSource="{Binding DateModeOptions}"
 						SelectedValue="{Binding SelectedDateMode}"
 						SelectedValuePath="Value"
-						Style="{StaticResource DesktopComboBoxStyle}"/>
+						ItemsSource="{Binding DateModeOptions}"/>
 
 					<TextBlock
 						Grid.Row="2"
@@ -222,13 +222,13 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="大小写"/>
 					<ComboBox
+						Style="{StaticResource DesktopComboBoxStyle}"
 						Grid.Row="2"
 						Grid.Column="1"
 						DisplayMemberPath="Label"
-						ItemsSource="{Binding CaseModeOptions}"
 						SelectedValue="{Binding SelectedCaseMode}"
 						SelectedValuePath="Value"
-						Style="{StaticResource DesktopComboBoxStyle}"/>
+						ItemsSource="{Binding CaseModeOptions}"/>
 				</Grid>
 			</StackPanel>
 		</ScrollViewer>
@@ -247,15 +247,9 @@
 			</Grid.RowDefinitions>
 
 			<!-- 1. 顶部汇总与一键重置栏 -->
-			<Border
-				Grid.Row="0"
-				Padding="12,0"
-				Background="{DynamicResource Brush.Surface.Toolbar}">
+			<Border Grid.Row="0" Padding="12,0" Background="{DynamicResource Brush.Surface.Toolbar}">
 				<DockPanel>
-					<Button
-						Command="{Binding ResetOptionsCommand}"
-						DockPanel.Dock="Right"
-						Style="{StaticResource ExplorerPillButtonStyle}">
+					<Button Style="{StaticResource ExplorerPillButtonStyle}" Command="{Binding ResetOptionsCommand}" DockPanel.Dock="Right">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
 								Margin="0,0,5,0"
@@ -268,11 +262,11 @@
 
 					<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 						<CheckBox
+							Style="{StaticResource DesktopCheckBoxStyle}"
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
 							Content="全选"
-							IsChecked="{Binding AllItemsIncluded, Mode=TwoWay}"
-							Style="{StaticResource DesktopCheckBoxStyle}"/>
+							IsChecked="{Binding AllItemsIncluded, Mode=TwoWay}"/>
 						<Border Style="{StaticResource Separator.Horizontal}"/>
 						<TextBlock
 							Margin="4,0,0,0"
@@ -288,10 +282,7 @@
 			<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
 			<!-- 2. 对比表格列头 -->
-			<Border
-				Grid.Row="2"
-				Padding="12,0"
-				Background="{DynamicResource Brush.Surface.Header}">
+			<Border Grid.Row="2" Padding="12,0" Background="{DynamicResource Brush.Surface.Header}">
 				<Grid>
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="28"/>
@@ -321,17 +312,17 @@
 
 			<!-- 3. 虚拟化高密度前后对比列表 -->
 			<ListBox
+				Style="{StaticResource DesktopListBoxStyle}"
 				Grid.Row="4"
 				Padding="4,2"
-				Background="Transparent"
 				BorderThickness="0"
-				ItemsSource="{Binding PreviewRows}"
-				Style="{StaticResource DesktopListBoxStyle}"
+				Background="Transparent"
 				VirtualizingPanel.IsVirtualizing="True"
-				VirtualizingPanel.VirtualizationMode="Recycling">
+				VirtualizingPanel.VirtualizationMode="Recycling"
+				ItemsSource="{Binding PreviewRows}">
 				<ListBox.ItemTemplate>
 					<DataTemplate DataType="{x:Type local:BatchRenameRowItemViewModel}">
-						<Grid Margin="2,1" MinHeight="24">
+						<Grid MinHeight="24" Margin="2,1">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="28"/>
 								<ColumnDefinition Width="*"/>
@@ -340,15 +331,12 @@
 							</Grid.ColumnDefinitions>
 
 							<CheckBox
+								Style="{StaticResource DesktopCheckBoxStyle}"
 								Grid.Column="0"
 								VerticalAlignment="Center"
-								IsChecked="{Binding IsIncluded, Mode=TwoWay}"
-								Style="{StaticResource DesktopCheckBoxStyle}"/>
+								IsChecked="{Binding IsIncluded, Mode=TwoWay}"/>
 
-							<DockPanel
-								Grid.Column="1"
-								VerticalAlignment="Center"
-								Opacity="{Binding RowOpacity}">
+							<DockPanel Grid.Column="1" VerticalAlignment="Center" Opacity="{Binding RowOpacity}">
 								<icons:IconView
 									Margin="0,0,6,0"
 									VerticalAlignment="Center"

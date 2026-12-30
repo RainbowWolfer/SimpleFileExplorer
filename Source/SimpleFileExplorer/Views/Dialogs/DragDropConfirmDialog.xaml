@@ -6,11 +6,11 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	d:DataContext="{d:DesignInstance Type=local:DragDropConfirmDialogViewModel}"
+	Style="{StaticResource DialogStyle.Base}"
 	Width="496"
 	Padding="18,14,18,12"
-	d:DataContext="{d:DesignInstance Type=local:DragDropConfirmDialogViewModel}"
 	SnapsToDevicePixels="True"
-	Style="{StaticResource DialogStyle.Base}"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
@@ -58,9 +58,9 @@
 			MaxHeight="152"
 			Margin="0,0,0,10"
 			Padding="8,6"
-			Background="{DynamicResource Brush.Surface.Input}"
-			BorderBrush="{DynamicResource Brush.Border.Subtle}"
 			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			Background="{DynamicResource Brush.Surface.Input}"
 			CornerRadius="4">
 			<ScrollViewer
 				Focusable="False"
@@ -113,9 +113,9 @@
 		<Border
 			Margin="0,0,0,12"
 			Padding="8,6"
-			Background="{DynamicResource Brush.Surface.Input}"
-			BorderBrush="{DynamicResource Brush.Border.Subtle}"
 			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			Background="{DynamicResource Brush.Surface.Input}"
 			CornerRadius="4">
 			<DockPanel>
 				<icons:IconView
@@ -136,9 +136,6 @@
 		</Border>
 
 		<!-- 底部免打扰开关 -->
-		<CheckBox
-			Content="不再弹出拖拽确认(_N)"
-			IsChecked="{Binding DoNotAskAgain}"
-			Style="{StaticResource DesktopCheckBoxStyle}"/>
+		<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="不再弹出拖拽确认(_N)" IsChecked="{Binding DoNotAskAgain}"/>
 	</StackPanel>
 </UserControl>

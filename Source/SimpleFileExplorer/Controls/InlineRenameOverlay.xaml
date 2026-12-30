@@ -16,19 +16,17 @@
 
 	<Canvas x:Name="OverlayCanvas" ClipToBounds="True">
 		<!-- 原位文件名编辑框 -->
-		<Border
-			x:Name="EditBoxBorder"
-			Background="{DynamicResource Brush.Surface.Input}"
-			BorderBrush="{DynamicResource Brush.Accent}"
+		<Border x:Name="EditBoxBorder"
 			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Accent}"
+			Background="{DynamicResource Brush.Surface.Input}"
 			CornerRadius="3"
 			SnapsToDevicePixels="True">
-			<TextBox
-				x:Name="RenameTextBox"
+			<TextBox x:Name="RenameTextBox"
 				Padding="4,0"
 				VerticalContentAlignment="Center"
-				Background="Transparent"
 				BorderThickness="0"
+				Background="Transparent"
 				CaretBrush="{DynamicResource Brush.Text.Primary}"
 				FontSize="14"
 				Foreground="{DynamicResource Brush.Text.Primary}"
@@ -40,25 +38,22 @@
 		</Border>
 
 		<!-- 实时字符数 / >=260 超长路径预警 / 非法字符校验提示徽标 -->
-		<Border
-			x:Name="HintBadgeBorder"
+		<Border x:Name="HintBadgeBorder"
 			Padding="8,3"
-			Background="{DynamicResource Brush.Surface.Popup}"
-			BorderBrush="{DynamicResource Brush.Border.Default}"
 			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Default}"
+			Background="{DynamicResource Brush.Surface.Popup}"
 			CornerRadius="4"
 			IsHitTestVisible="False"
 			SnapsToDevicePixels="True">
 			<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-				<icons:IconView
-					x:Name="HintIcon"
+				<icons:IconView x:Name="HintIcon"
 					Margin="0,0,6,0"
 					VerticalAlignment="Center"
 					FontSize="12"
 					Icon="Warning_Regular"
 					Visibility="Collapsed"/>
-				<TextBlock
-					x:Name="HintTextBlock"
+				<TextBlock x:Name="HintTextBlock"
 					VerticalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Secondary}"/>

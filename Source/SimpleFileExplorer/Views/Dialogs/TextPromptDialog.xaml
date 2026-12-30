@@ -7,8 +7,8 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
 	d:DataContext="{d:DesignInstance Type=local:TextPromptDialogViewModel}"
-	SnapsToDevicePixels="True"
 	Style="{StaticResource DialogStyle.Base}"
+	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
@@ -19,11 +19,10 @@
 			Foreground="{DynamicResource Brush.Text.Secondary}"
 			Text="{Binding PromptLabel}"
 			TextWrapping="Wrap"/>
-		<TextBox
-			x:Name="InputTextBox"
+		<TextBox x:Name="InputTextBox"
+			Style="{StaticResource DesktopTextBoxStyle}"
 			Height="28"
 			MaxLength="{x:Static shared:InputLimits.Text}"
-			Style="{StaticResource DesktopTextBoxStyle}"
 			Text="{Binding InputValue, UpdateSourceTrigger=PropertyChanged}"/>
 	</StackPanel>
 

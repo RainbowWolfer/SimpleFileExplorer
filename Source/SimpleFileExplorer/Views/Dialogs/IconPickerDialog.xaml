@@ -8,8 +8,8 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
 	d:DataContext="{d:DesignInstance Type=local:IconPickerDialogViewModel}"
-	SnapsToDevicePixels="True"
 	Style="{StaticResource DialogStyle.Base}"
+	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
@@ -27,12 +27,11 @@
 			<Setter Property="Template">
 				<Setter.Value>
 					<ControlTemplate TargetType="RadioButton">
-						<Border
-							x:Name="TabBd"
+						<Border x:Name="TabBd"
 							Padding="{TemplateBinding Padding}"
-							Background="{TemplateBinding Background}"
-							BorderBrush="{TemplateBinding BorderBrush}"
 							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
 							CornerRadius="4"
 							SnapsToDevicePixels="True">
 							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -66,12 +65,11 @@
 			<Setter Property="Template">
 				<Setter.Value>
 					<ControlTemplate TargetType="Button">
-						<Border
-							x:Name="TileBd"
+						<Border x:Name="TileBd"
 							Padding="{TemplateBinding Padding}"
-							Background="{TemplateBinding Background}"
-							BorderBrush="{TemplateBinding BorderBrush}"
 							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
 							CornerRadius="4"
 							SnapsToDevicePixels="True">
 							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -102,12 +100,11 @@
 			<Setter Property="Template">
 				<Setter.Value>
 					<ControlTemplate TargetType="Button">
-						<Border
-							x:Name="SwBd"
+						<Border x:Name="SwBd"
 							Padding="{TemplateBinding Padding}"
-							Background="{TemplateBinding Background}"
-							BorderBrush="{TemplateBinding BorderBrush}"
 							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
 							CornerRadius="4"
 							SnapsToDevicePixels="True">
 							<ContentPresenter/>
@@ -134,43 +131,37 @@
 		<DockPanel Grid.Row="0" LastChildFill="True">
 			<Border
 				Padding="2"
-				Background="{DynamicResource Brush.Surface.Toolbar}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Toolbar}"
 				CornerRadius="6"
 				DockPanel.Dock="Left">
 				<StackPanel Orientation="Horizontal">
 					<RadioButton
+						Style="{StaticResource PickerTabRadioStyle}"
 						Content="内置图标"
 						GroupName="IconSourceMode"
-						IsChecked="{Binding IsBuiltInTabSelected}"
-						Style="{StaticResource PickerTabRadioStyle}"/>
+						IsChecked="{Binding IsBuiltInTabSelected}"/>
 					<RadioButton
+						Style="{StaticResource PickerTabRadioStyle}"
 						Margin="2,0,0,0"
 						Content="外部图标文件"
 						GroupName="IconSourceMode"
-						IsChecked="{Binding IsExternalTabSelected}"
-						Style="{StaticResource PickerTabRadioStyle}"/>
+						IsChecked="{Binding IsExternalTabSelected}"/>
 				</StackPanel>
 			</Border>
 
 			<Border
 				Margin="12,0,0,0"
 				Padding="10,4"
-				Background="{DynamicResource Brush.Surface.Toolbar}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Toolbar}"
 				CornerRadius="6">
 				<DockPanel VerticalAlignment="Center">
-					<StackPanel
-						DockPanel.Dock="Left"
-						Orientation="Horizontal"
-						VerticalAlignment="Center">
+					<StackPanel VerticalAlignment="Center" DockPanel.Dock="Left" Orientation="Horizontal">
 						<!-- 16px 预览 -->
-						<Grid
-							Width="16"
-							Height="16"
-							VerticalAlignment="Center">
+						<Grid Width="16" Height="16" VerticalAlignment="Center">
 							<Image
 								Width="16"
 								Height="16"
@@ -237,42 +228,41 @@
 				<Border
 					Margin="8,0,0,0"
 					Padding="2"
-					Background="{DynamicResource Brush.Surface.Toolbar}"
-					BorderBrush="{DynamicResource Brush.Border.Subtle}"
 					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					Background="{DynamicResource Brush.Surface.Toolbar}"
 					CornerRadius="5"
 					DockPanel.Dock="Right">
 					<StackPanel Orientation="Horizontal">
 						<RadioButton
+							Style="{StaticResource PickerTabRadioStyle}"
 							Height="24"
 							Padding="8,0"
 							Content="全部"
 							GroupName="BuiltInVariant"
-							IsChecked="{Binding IsVariantAll}"
-							Style="{StaticResource PickerTabRadioStyle}"/>
+							IsChecked="{Binding IsVariantAll}"/>
 						<RadioButton
+							Style="{StaticResource PickerTabRadioStyle}"
 							Height="24"
 							Padding="8,0"
 							Content="线框"
 							GroupName="BuiltInVariant"
-							IsChecked="{Binding IsVariantRegular}"
-							Style="{StaticResource PickerTabRadioStyle}"/>
+							IsChecked="{Binding IsVariantRegular}"/>
 						<RadioButton
+							Style="{StaticResource PickerTabRadioStyle}"
 							Height="24"
 							Padding="8,0"
 							Content="实心"
 							GroupName="BuiltInVariant"
-							IsChecked="{Binding IsVariantFilled}"
-							Style="{StaticResource PickerTabRadioStyle}"/>
+							IsChecked="{Binding IsVariantFilled}"/>
 					</StackPanel>
 				</Border>
 
 				<Grid>
-					<TextBox
-						x:Name="BuiltInSearchTextBox"
+					<TextBox x:Name="BuiltInSearchTextBox"
+						Style="{StaticResource DesktopTextBoxStyle}"
 						Height="28"
 						MaxLength="{x:Static shared:InputLimits.SearchQuery}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding BuiltInSearchQuery, UpdateSourceTrigger=PropertyChanged}"/>
 					<TextBlock
 						Margin="9,0,8,0"
@@ -288,20 +278,20 @@
 			<!-- 行虚拟化 8 列图标网格 -->
 			<Border
 				Grid.Row="2"
-				Background="{DynamicResource Brush.Surface.Input}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Input}"
 				CornerRadius="6">
 				<ListBox
-					Background="Transparent"
 					BorderThickness="0"
-					ItemsSource="{Binding BuiltInRows}"
+					Background="Transparent"
 					ScrollViewer.CanContentScroll="True"
 					ScrollViewer.HorizontalScrollBarVisibility="Disabled"
 					ScrollViewer.VerticalScrollBarVisibility="Auto"
 					VirtualizingPanel.IsVirtualizing="True"
 					VirtualizingPanel.ScrollUnit="Item"
-					VirtualizingPanel.VirtualizationMode="Recycling">
+					VirtualizingPanel.VirtualizationMode="Recycling"
+					ItemsSource="{Binding BuiltInRows}">
 					<ListBox.ItemContainerStyle>
 						<Style TargetType="ListBoxItem">
 							<Setter Property="Focusable" Value="False"/>
@@ -326,16 +316,16 @@
 								<ItemsControl.ItemTemplate>
 									<DataTemplate DataType="{x:Type local:BuiltInIconCell}">
 										<Button
+											Style="{StaticResource PickerIconTileButtonStyle}"
 											Click="BuiltInIconTile_Click"
 											MouseDoubleClick="BuiltInIconTile_MouseDoubleClick"
-											Style="{StaticResource PickerIconTileButtonStyle}"
 											Tag="{Binding}"
 											ToolTip="{Binding FullName}">
 											<Border
 												Padding="2"
-												Background="{Binding SelectionBackground}"
-												BorderBrush="{Binding SelectionBorderBrush}"
 												BorderThickness="1"
+												BorderBrush="{Binding SelectionBorderBrush}"
+												Background="{Binding SelectionBackground}"
 												CornerRadius="4">
 												<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
 													<icons:IconView
@@ -373,18 +363,15 @@
 					Text="颜色"/>
 
 				<Button
+					Style="{StaticResource DesktopToolButtonStyle}"
 					Height="26"
 					Margin="0,0,8,0"
 					Padding="8,0"
 					Command="{Binding ClearColorCommand}"
 					Content="跟随主题"
-					DockPanel.Dock="Left"
-					Style="{StaticResource DesktopToolButtonStyle}"/>
+					DockPanel.Dock="Left"/>
 
-				<ItemsControl
-					VerticalAlignment="Center"
-					DockPanel.Dock="Left"
-					ItemsSource="{Binding ColorSwatches}">
+				<ItemsControl VerticalAlignment="Center" DockPanel.Dock="Left" ItemsSource="{Binding ColorSwatches}">
 					<ItemsControl.ItemsPanel>
 						<ItemsPanelTemplate>
 							<StackPanel Orientation="Horizontal"/>
@@ -393,8 +380,8 @@
 					<ItemsControl.ItemTemplate>
 						<DataTemplate DataType="{x:Type local:IconColorSwatchOption}">
 							<Button
-								Click="ColorSwatch_Click"
 								Style="{StaticResource ColorSwatchButtonStyle}"
+								Click="ColorSwatch_Click"
 								Tag="{Binding Hex}"
 								ToolTip="{Binding Name}">
 								<Border Background="{Binding Brush}" CornerRadius="2"/>
@@ -404,13 +391,13 @@
 				</ItemsControl>
 
 				<TextBox
+					Style="{StaticResource DesktopTextBoxStyle}"
 					Width="96"
 					Height="26"
 					Margin="6,0,0,0"
 					HorizontalAlignment="Right"
 					FontFamily="Consolas, Microsoft YaHei UI"
 					MaxLength="9"
-					Style="{StaticResource DesktopTextBoxStyle}"
 					Tag="#RRGGBB"
 					Text="{Binding IconColorHex, UpdateSourceTrigger=PropertyChanged}"/>
 			</DockPanel>
@@ -435,10 +422,10 @@
 				</Grid.ColumnDefinitions>
 				<Grid Grid.Column="0">
 					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
 						Height="28"
 						FontFamily="Consolas, Microsoft YaHei UI"
 						MaxLength="{x:Static shared:InputLimits.Path}"
-						Style="{StaticResource DesktopTextBoxStyle}"
 						Text="{Binding ExternalFilePath, UpdateSourceTrigger=PropertyChanged}"/>
 					<TextBlock
 						Margin="9,0,8,0"
@@ -450,11 +437,11 @@
 						Visibility="{Binding ExternalPathPlaceholderVisibility}"/>
 				</Grid>
 				<Button
+					Style="{StaticResource DesktopToolButtonStyle}"
 					Grid.Column="2"
 					Height="28"
 					Command="{Binding BrowseExternalFileCommand}"
-					Content="浏览(_B)..."
-					Style="{StaticResource DesktopToolButtonStyle}"/>
+					Content="浏览(_B)..."/>
 			</Grid>
 
 			<!-- 系统常用图标库快捷入口 + 计数 -->
@@ -474,49 +461,49 @@
 						Foreground="{DynamicResource Brush.Text.Secondary}"
 						Text="系统图标库"/>
 					<Button
+						Style="{StaticResource DesktopToolButtonStyle}"
 						Height="24"
 						Margin="0,0,6,0"
 						Padding="8,0"
 						Command="{Binding LoadSystemIconLibraryCommand}"
 						CommandParameter="shell32.dll"
-						Content="shell32.dll"
-						Style="{StaticResource DesktopToolButtonStyle}"/>
+						Content="shell32.dll"/>
 					<Button
+						Style="{StaticResource DesktopToolButtonStyle}"
 						Height="24"
 						Margin="0,0,6,0"
 						Padding="8,0"
 						Command="{Binding LoadSystemIconLibraryCommand}"
 						CommandParameter="imageres.dll"
-						Content="imageres.dll"
-						Style="{StaticResource DesktopToolButtonStyle}"/>
+						Content="imageres.dll"/>
 					<Button
+						Style="{StaticResource DesktopToolButtonStyle}"
 						Height="24"
 						Padding="8,0"
 						Command="{Binding LoadSystemIconLibraryCommand}"
 						CommandParameter="ddores.dll"
-						Content="ddores.dll"
-						Style="{StaticResource DesktopToolButtonStyle}"/>
+						Content="ddores.dll"/>
 				</StackPanel>
 			</DockPanel>
 
 			<!-- 外部文件提取出的图标帧网格 -->
 			<Border
 				Grid.Row="4"
-				Background="{DynamicResource Brush.Surface.Input}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Input}"
 				CornerRadius="6">
 				<Grid>
 					<ListBox
-						Background="Transparent"
 						BorderThickness="0"
-						ItemsSource="{Binding ExternalFrameRows}"
+						Background="Transparent"
 						ScrollViewer.CanContentScroll="True"
 						ScrollViewer.HorizontalScrollBarVisibility="Disabled"
 						ScrollViewer.VerticalScrollBarVisibility="Auto"
 						VirtualizingPanel.IsVirtualizing="True"
 						VirtualizingPanel.ScrollUnit="Item"
-						VirtualizingPanel.VirtualizationMode="Recycling">
+						VirtualizingPanel.VirtualizationMode="Recycling"
+						ItemsSource="{Binding ExternalFrameRows}">
 						<ListBox.ItemContainerStyle>
 							<Style TargetType="ListBoxItem">
 								<Setter Property="Focusable" Value="False"/>
@@ -541,15 +528,15 @@
 									<ItemsControl.ItemTemplate>
 										<DataTemplate DataType="{x:Type local:ExternalIconFrameCell}">
 											<Button
+												Style="{StaticResource PickerIconTileButtonStyle}"
 												Click="ExternalFrameTile_Click"
 												MouseDoubleClick="ExternalFrameTile_MouseDoubleClick"
-												Style="{StaticResource PickerIconTileButtonStyle}"
 												Tag="{Binding}">
 												<Border
 													Padding="2"
-													Background="{Binding SelectionBackground}"
-													BorderBrush="{Binding SelectionBorderBrush}"
 													BorderThickness="1"
+													BorderBrush="{Binding SelectionBorderBrush}"
+													Background="{Binding SelectionBackground}"
 													CornerRadius="4">
 													<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
 														<Image

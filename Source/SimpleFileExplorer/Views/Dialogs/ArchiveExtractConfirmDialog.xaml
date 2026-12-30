@@ -6,11 +6,11 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	d:DataContext="{d:DesignInstance Type=local:ArchiveExtractConfirmDialogViewModel}"
+	Style="{StaticResource DialogStyle.Base}"
 	Width="560"
 	Padding="18,14,18,14"
-	d:DataContext="{d:DesignInstance Type=local:ArchiveExtractConfirmDialogViewModel}"
 	SnapsToDevicePixels="True"
-	Style="{StaticResource DialogStyle.Base}"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
@@ -25,15 +25,13 @@
 			<Setter Property="Template">
 				<Setter.Value>
 					<ControlTemplate TargetType="ProgressBar">
-						<Border
-							x:Name="PART_Track"
-							Background="{TemplateBinding Background}"
-							BorderBrush="{TemplateBinding BorderBrush}"
+						<Border x:Name="PART_Track"
 							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
 							CornerRadius="4"
 							SnapsToDevicePixels="True">
-							<Border
-								x:Name="PART_Indicator"
+							<Border x:Name="PART_Indicator"
 								HorizontalAlignment="Left"
 								Background="{TemplateBinding Foreground}"
 								CornerRadius="3"
@@ -56,9 +54,9 @@
 				<Border
 					Padding="6,1"
 					VerticalAlignment="Center"
-					Background="{DynamicResource Brush.Surface.Toolbar}"
-					BorderBrush="{DynamicResource Brush.Border.Default}"
 					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					Background="{DynamicResource Brush.Surface.Toolbar}"
 					CornerRadius="3">
 					<TextBlock
 						FontFamily="Consolas, Microsoft YaHei UI"
@@ -104,9 +102,9 @@
 			<Border
 				Margin="0,0,0,12"
 				Padding="12,9"
-				Background="{DynamicResource Brush.Surface.Input}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Input}"
 				CornerRadius="4">
 				<Grid>
 					<Grid.RowDefinitions>
@@ -195,9 +193,9 @@
 				<Border
 					Grid.Column="0"
 					Padding="8,5"
-					Background="{DynamicResource Brush.Surface.Input}"
-					BorderBrush="{DynamicResource Brush.Border.Default}"
 					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					Background="{DynamicResource Brush.Surface.Input}"
 					CornerRadius="4">
 					<DockPanel>
 						<icons:IconView
@@ -219,19 +217,19 @@
 				</Border>
 
 				<Button
+					Style="{StaticResource DesktopToolButtonStyle}"
 					Grid.Column="2"
 					Height="28"
 					Padding="10,0"
 					Command="{Binding BrowseTargetDirectoryCommand}"
-					Content="更改..."
-					Style="{StaticResource DesktopToolButtonStyle}"/>
+					Content="更改..."/>
 			</Grid>
 
 			<!-- 同名子文件夹选项 + 冲突处理策略 -->
 			<CheckBox
+				Style="{StaticResource DesktopCheckBoxStyle}"
 				Margin="0,0,0,8"
 				IsChecked="{Binding ExtractIntoNamedSubfolder}"
-				Style="{StaticResource DesktopCheckBoxStyle}"
 				Visibility="{Binding SubfolderCheckBoxVisibility}">
 				<TextBlock
 					FontSize="12"
@@ -251,25 +249,24 @@
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
 					Text="重名冲突处理:"/>
-				<ComboBox
-					x:Name="ConflictPolicyComboBox"
+				<ComboBox x:Name="ConflictPolicyComboBox"
+					Style="{StaticResource DesktopComboBoxStyle}"
 					Grid.Column="1"
 					Width="220"
 					HorizontalAlignment="Left"
 					DisplayMemberPath="Label"
-					ItemsSource="{Binding ConflictPolicyChoices}"
 					SelectedValue="{Binding SelectedConflictPolicy}"
 					SelectedValuePath="Value"
-					Style="{StaticResource DesktopComboBoxStyle}"/>
+					ItemsSource="{Binding ConflictPolicyChoices}"/>
 			</Grid>
 
 			<!-- 风险与提示条（仅异常/已存在时显示） -->
 			<Border
 				Margin="0,0,0,10"
 				Padding="10,7"
-				Background="{DynamicResource Brush.Banner.Archive.Background}"
-				BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+				Background="{DynamicResource Brush.Banner.Archive.Background}"
 				CornerRadius="4"
 				Visibility="{Binding WarningVisibility}">
 				<DockPanel>
@@ -293,25 +290,24 @@
 			<Border
 				Margin="-18,4,-18,-14"
 				Padding="18,10"
-				Background="{DynamicResource Brush.Surface.StatusBar}"
+				BorderThickness="0,1,0,0"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
-				BorderThickness="0,1,0,0">
+				Background="{DynamicResource Brush.Surface.StatusBar}">
 				<StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-					<Button
-						x:Name="StartExtractButton"
+					<Button x:Name="StartExtractButton"
+						Style="{StaticResource DialogPrimaryButtonStyle}"
 						MinWidth="96"
 						Margin="0,0,8,0"
 						Command="{Binding StartExtractCommand}"
-						IsDefault="True"
-						Style="{StaticResource DialogPrimaryButtonStyle}">
+						IsDefault="True">
 						<AccessText Text="开始解压(_E)"/>
 					</Button>
 					<Button
+						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="76"
 						Command="{Binding CancelBeforeStartCommand}"
 						Content="取消"
-						IsCancel="True"
-						Style="{StaticResource DialogActionButtonStyle}"/>
+						IsCancel="True"/>
 				</StackPanel>
 			</Border>
 		</StackPanel>
@@ -339,10 +335,10 @@
 			</DockPanel>
 
 			<ProgressBar
-				Margin="0,0,0,8"
-				Maximum="100"
-				Minimum="0"
 				Style="{StaticResource ExtractProgressBarStyle}"
+				Margin="0,0,0,8"
+				Minimum="0"
+				Maximum="100"
 				Value="{Binding ProgressPercent, Mode=OneWay}"/>
 
 			<DockPanel Margin="0,0,0,10">
@@ -366,9 +362,9 @@
 			<Border
 				Margin="0,0,0,12"
 				Padding="8,6"
-				Background="{DynamicResource Brush.Surface.Input}"
-				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Input}"
 				CornerRadius="4">
 				<TextBlock
 					FontFamily="Consolas, Microsoft YaHei UI"
@@ -382,18 +378,17 @@
 			<Border
 				Margin="-18,4,-18,-14"
 				Padding="18,10"
-				Background="{DynamicResource Brush.Surface.StatusBar}"
+				BorderThickness="0,1,0,0"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
-				BorderThickness="0,1,0,0">
+				Background="{DynamicResource Brush.Surface.StatusBar}">
 				<DockPanel>
-					<Button
-						x:Name="CancelExtractingButton"
+					<Button x:Name="CancelExtractingButton"
+						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="96"
 						Command="{Binding CancelExtractingCommand}"
 						Content="{Binding CancelExtractingButtonText}"
 						DockPanel.Dock="Right"
-						IsEnabled="{Binding CanRequestCancelExtracting}"
-						Style="{StaticResource DialogActionButtonStyle}"/>
+						IsEnabled="{Binding CanRequestCancelExtracting}"/>
 					<TextBlock
 						VerticalAlignment="Center"
 						FontSize="12"
@@ -435,9 +430,9 @@
 			<Border
 				Margin="0,0,0,10"
 				Padding="8,6"
-				Background="{DynamicResource Brush.Surface.Input}"
-				BorderBrush="{DynamicResource Brush.Border.Default}"
 				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Default}"
+				Background="{DynamicResource Brush.Surface.Input}"
 				CornerRadius="4">
 				<TextBlock
 					FontFamily="Consolas, Microsoft YaHei UI"
@@ -458,9 +453,9 @@
 				<Border
 					Grid.Column="0"
 					Padding="10,8"
-					Background="{DynamicResource Brush.Surface.Input}"
-					BorderBrush="{DynamicResource Brush.Border.Subtle}"
 					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					Background="{DynamicResource Brush.Surface.Input}"
 					CornerRadius="4">
 					<StackPanel>
 						<TextBlock
@@ -486,9 +481,9 @@
 				<Border
 					Grid.Column="2"
 					Padding="10,8"
-					Background="{DynamicResource Brush.Surface.Input}"
-					BorderBrush="{DynamicResource Brush.Border.Subtle}"
 					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					Background="{DynamicResource Brush.Surface.Input}"
 					CornerRadius="4">
 					<StackPanel>
 						<TextBlock
@@ -513,45 +508,41 @@
 			</Grid>
 
 			<CheckBox
+				Style="{StaticResource DesktopCheckBoxStyle}"
 				Margin="0,0,0,10"
 				Content="应用于后续全部重名冲突"
-				IsChecked="{Binding ApplyConflictToAll}"
-				Style="{StaticResource DesktopCheckBoxStyle}"/>
+				IsChecked="{Binding ApplyConflictToAll}"/>
 
 			<Border
 				Margin="-18,4,-18,-14"
 				Padding="18,10"
-				Background="{DynamicResource Brush.Surface.StatusBar}"
+				BorderThickness="0,1,0,0"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
-				BorderThickness="0,1,0,0">
+				Background="{DynamicResource Brush.Surface.StatusBar}">
 				<StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-					<Button
-						x:Name="ConflictOverwriteButton"
+					<Button x:Name="ConflictOverwriteButton"
+						Style="{StaticResource DialogPrimaryButtonStyle}"
 						MinWidth="76"
 						Margin="0,0,6,0"
 						Command="{Binding ResolveConflictOverwriteCommand}"
-						Content="覆盖"
-						Style="{StaticResource DialogPrimaryButtonStyle}"/>
-					<Button
-						x:Name="ConflictSkipButton"
+						Content="覆盖"/>
+					<Button x:Name="ConflictSkipButton"
+						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="76"
 						Margin="0,0,6,0"
 						Command="{Binding ResolveConflictSkipCommand}"
-						Content="跳过"
-						Style="{StaticResource DialogActionButtonStyle}"/>
-					<Button
-						x:Name="ConflictRenameButton"
+						Content="跳过"/>
+					<Button x:Name="ConflictRenameButton"
+						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="88"
 						Margin="0,0,6,0"
 						Command="{Binding ResolveConflictRenameCommand}"
-						Content="自动重命名"
-						Style="{StaticResource DialogActionButtonStyle}"/>
-					<Button
-						x:Name="ConflictCancelButton"
+						Content="自动重命名"/>
+					<Button x:Name="ConflictCancelButton"
+						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="72"
 						Command="{Binding ResolveConflictCancelCommand}"
-						Content="取消"
-						Style="{StaticResource DialogActionButtonStyle}"/>
+						Content="取消"/>
 				</StackPanel>
 			</Border>
 		</StackPanel>

@@ -4,20 +4,18 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:c="clr-namespace:SimpleFileExplorer.Framework.Controls"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	Style="{StaticResource WindowBaseStyle}"
 	MinWidth="380"
 	MaxWidth="560"
 	Background="{DynamicResource Brush.Surface}"
+	PreviewKeyDown="ThemedMessageBoxWindow_PreviewKeyDown"
 	ShowInTaskbar="False"
 	SizeToContent="WidthAndHeight"
 	SnapsToDevicePixels="True"
-	Style="{StaticResource WindowBaseStyle}"
 	UseLayoutRounding="True"
-	WindowStyle="SingleBorderWindow"
-	PreviewKeyDown="ThemedMessageBoxWindow_PreviewKeyDown">
+	WindowStyle="SingleBorderWindow">
 
-	<Border
-		Background="{DynamicResource Brush.Surface}"
-		SnapsToDevicePixels="True">
+	<Border Background="{DynamicResource Brush.Surface}" SnapsToDevicePixels="True">
 		<Grid>
 			<Grid.RowDefinitions>
 				<RowDefinition Height="*"/>
@@ -31,8 +29,7 @@
 					<ColumnDefinition Width="*"/>
 				</Grid.ColumnDefinitions>
 
-				<Border
-					x:Name="SemanticIconContainer"
+				<Border x:Name="SemanticIconContainer"
 					Grid.Column="0"
 					Width="32"
 					Height="32"
@@ -41,22 +38,20 @@
 					BorderThickness="1"
 					CornerRadius="6"
 					SnapsToDevicePixels="True">
-					<icons:IconView
-						x:Name="SemanticIconView"
+					<icons:IconView x:Name="SemanticIconView"
 						HorizontalAlignment="Center"
 						VerticalAlignment="Center"
 						FontSize="20"/>
 				</Border>
 
-				<TextBox
-					x:Name="MessageTextBox"
+				<TextBox x:Name="MessageTextBox"
 					Grid.Column="1"
 					MaxHeight="340"
 					Margin="0,4,0,0"
 					Padding="0"
 					VerticalAlignment="Center"
-					Background="Transparent"
 					BorderThickness="0"
+					Background="Transparent"
 					CaretBrush="{DynamicResource Brush.Text.Primary}"
 					FocusVisualStyle="{x:Null}"
 					FontSize="14"
@@ -76,29 +71,26 @@
 			<Border
 				Grid.Row="1"
 				Padding="14,10"
-				Background="{DynamicResource Brush.Surface.StatusBar}"
+				BorderThickness="0,1,0,0"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
-				BorderThickness="0,1,0,0">
+				Background="{DynamicResource Brush.Surface.StatusBar}">
 				<DockPanel>
-					<Button
-						x:Name="CopyContentButton"
+					<Button x:Name="CopyContentButton"
+						Style="{StaticResource ExplorerPillButtonStyle}"
 						Height="30"
 						Padding="8,0"
 						Click="CopyContentButton_Click"
 						DockPanel.Dock="Left"
 						Focusable="False"
-						Style="{StaticResource ExplorerPillButtonStyle}"
 						ToolTip="复制完整提示内容 (Ctrl+C)">
 						<StackPanel Orientation="Horizontal">
-							<icons:IconView
-								x:Name="CopyButtonIcon"
+							<icons:IconView x:Name="CopyButtonIcon"
 								Margin="0,0,6,0"
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
 								Icon="Copy_Regular"/>
-							<TextBlock
-								x:Name="CopyButtonLabel"
+							<TextBlock x:Name="CopyButtonLabel"
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
@@ -107,8 +99,7 @@
 						</StackPanel>
 					</Button>
 
-					<StackPanel
-						x:Name="ButtonsHostPanel"
+					<StackPanel x:Name="ButtonsHostPanel"
 						HorizontalAlignment="Right"
 						DockPanel.Dock="Right"
 						Orientation="Horizontal"/>
