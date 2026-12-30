@@ -686,6 +686,61 @@ public sealed class PolishAndUtilitiesTests {
 			ThumbnailDiskCacheStats afterClear = await ThumbnailCacheService.Instance.QueryDiskCacheStatsAsync();
 			Assert.Equal(0, afterClear.FileCount);
 			Assert.Equal(0L, afterClear.TotalBytes);
+
+			// 6. 对抗测试 C：伪造后缀/坏文件头（HTML 网页存成 .jpg、加密资产存成 .png、WebM/MP4 存成 .gif）零异常预检与持久化负缓存墓碑
+			Assert.Equal(
+				ThumbnailCacheService.SniffedHeaderKind.UnrecognizedOrCorrupt,
+				ThumbnailCacheService.SniffImageOrMediaHeader("<!DOCTYPE html><html>Error</html>"u8, out _)
+			);
+			Assert.Equal(
+				ThumbnailCacheService.SniffedHeaderKind.MisnamedVideoContainer,
+				ThumbnailCacheService.SniffImageOrMediaHeader([0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81], out _)
+			);
+			Assert.Equal(
+				ThumbnailCacheService.SniffedHeaderKind.MisnamedVideoContainer,
+				ThumbnailCacheService.SniffImageOrMediaHeader([0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'i', (byte)'s', (byte)'o', (byte)'m'], out _)
+			);
+			Assert.Equal(
+				ThumbnailCacheService.SniffedHeaderKind.OptionalWicCodecImage,
+				ThumbnailCacheService.SniffImageOrMediaHeader([0x00, 0x00, 0x00, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c'], out uint heicBrand)
+			);
+			Assert.Equal(0x68656963U, heicBrand);
+
+			string badImgPath = Path.Combine(rootSandbox, "FakeHtmlAsImage.jpg");
+			await File.WriteAllTextAsync(badImgPath, "<!DOCTYPE html><html><body>404 Not Found</body></html>");
+			FileInfo badFi = new(badImgPath);
+			FileEntry badEntry = new(
+				Name: badFi.Name,
+				FullPath: badFi.FullName,
+				Extension: ".jpg",
+				Kind: FileEntryKind.File,
+				Attributes: FileAttributes.Normal,
+				SizeBytes: badFi.Length,
+				ModifiedTime: badFi.LastWriteTime,
+				CreatedTime: badFi.CreationTime
+			);
+
+			_ = ThumbnailCacheService.Instance.ResolveThumbnail(in badEntry, 384, autoQueue: true);
+			long badDeadline = Environment.TickCount64 + 3000;
+			bool negativeRecorded = false;
+			while (Environment.TickCount64 < badDeadline) {
+				ThumbnailVisualSnapshot badSnap = ThumbnailCacheService.Instance.ResolveThumbnail(in badEntry, 384, autoQueue: false);
+				if (!badSnap.IsPending && badSnap.Thumbnail is null) {
+					negativeRecorded = true;
+					break;
+				}
+				await Task.Delay(15);
+			}
+			Assert.True(negativeRecorded);
+
+			// 刷盘模拟重启并删掉原坏文件：重启后负缓存墓碑仍在，且不会污染「已缓存有效缩略图项数」统计
+			ThumbnailCacheService.Instance.ClearCache();
+			File.Delete(badImgPath);
+
+			ThumbnailPackStore reopenedAfterBad = ThumbnailCacheService.Instance.GetOrOpenPackStore(migrateDir, autoStartCompaction: false);
+			Assert.True(reopenedAfterBad.IsKnownUnreadable(badEntry.FullPath, badEntry.SizeBytes, badEntry.ModifiedTime.Ticks));
+			Assert.True(reopenedAfterBad.ContainsSatisfying(badEntry.FullPath, badEntry.SizeBytes, badEntry.ModifiedTime.Ticks, 384));
+			Assert.Equal(0, reopenedAfterBad.EntryCount);
 		} finally {
 			ThumbnailCacheService.Instance.ClearCache();
 			settings.EnableThumbnailDiskCache = origEnableDisk;

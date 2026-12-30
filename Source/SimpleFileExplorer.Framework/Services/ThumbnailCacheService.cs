@@ -135,6 +135,22 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	private static readonly int DiskWriterWorkerCount = 2;
 
 	private static readonly ConcurrentDictionary<string, byte> EnsuredShardDirectories = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly ConcurrentDictionary<uint, byte> SessionUnsupportedOptionalBrands = new();
+
+	internal enum SniffedHeaderKind : byte {
+		UnrecognizedOrCorrupt = 0,
+		StandardWicImage = 1,
+		OptionalWicCodecImage = 2,
+		MisnamedVideoContainer = 3,
+	}
+
+	private enum WicDecodeFailureKind : byte {
+		None = 0,
+		InvalidImageData = 1,
+		MisnamedVideoContainer = 2,
+		MissingOptionalCodec = 3,
+		IoOrTransientError = 4,
+	}
 
 	public static ThumbnailCacheService Instance { get; } = new();
 
@@ -620,6 +636,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			viewportStack.Clear();
 			viewportMap.Clear();
 		}
+		SessionUnsupportedOptionalBrands.Clear();
 
 		WaitForPendingDiskWrites(timeoutMs: 300);
 		ThumbnailPackStore? oldStore;
@@ -1039,7 +1056,13 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				return;
 			}
 
-			// 1B. 视口高优请求（或预生成前 256 项暖机）：优先从分卷 .pak 按偏移无锁并发读取，归并过渡期无缝回退未归并的 .sfet
+			// 1B. 视口高优请求（或预生成前 256 项暖机）：优先从分卷 .pak 按偏移无锁并发读取，已知损坏文件直接命中负缓存跳过重读
+			if (IsKnownUnreadableInDiskCache(in req, cacheRootDir)) {
+				StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, null, 0, 0, isHighPriority, hasDiskCacheBackup: true);
+				EnqueueUiNotification(req.FullPath);
+				return;
+			}
+
 			if (TryReadBestDiskCache(in req, cacheRootDir, out BitmapSource? diskBmp, out int cachedNatW, out int cachedNatH, out int cachedEdgePx)
 				&& diskBmp is not null) {
 				StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, cachedEdgePx, diskBmp, cachedNatW, cachedNatH, isHighPriority, hasDiskCacheBackup: true);
@@ -1052,6 +1075,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		int natW = 0;
 		int natH = 0;
 		BitmapSource? decoded = null;
+		WicDecodeFailureKind wicFailure = WicDecodeFailureKind.None;
 
 		if (ExplorerLocation.TryParseArchiveVirtualPath(req.FullPath, out string archFile, out string archInner)) {
 			if (IsRasterImageExtension(req.Extension) && req.SizeBytes <= MaxMemoryBufferedImageBytes) {
@@ -1064,12 +1088,26 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 					out _
 				);
 				if (archBytes is not null && !archTruncated && archBytes.Length > 0) {
-					try {
-						_ = TryReadImageDimensionsFromSpan(archBytes, req.Extension, out natW, out natH);
-						using MemoryStream archMs = new(archBytes, writable: false);
-						decoded = DecodeBitmapFromStream(archMs, req.DecodeBucketPx, ref natW, ref natH);
-					} catch (Exception ex) {
-						Debug.WriteLine(ex);
+					SniffedHeaderKind archKind = SniffImageOrMediaHeader(archBytes, out uint archBrand);
+					if (archKind == SniffedHeaderKind.StandardWicImage
+						|| (archKind == SniffedHeaderKind.OptionalWicCodecImage && !SessionUnsupportedOptionalBrands.ContainsKey(archBrand))) {
+						try {
+							_ = TryReadImageDimensionsFromSpan(archBytes, req.Extension, out natW, out natH);
+							using MemoryStream archMs = new(archBytes, writable: false);
+							decoded = DecodeBitmapFromStream(archMs, req.DecodeBucketPx, ref natW, ref natH);
+						} catch (NotSupportedException) {
+							if (archKind == SniffedHeaderKind.OptionalWicCodecImage && archBrand != 0) {
+								_ = SessionUnsupportedOptionalBrands.TryAdd(archBrand, 0);
+							}
+							wicFailure = WicDecodeFailureKind.MissingOptionalCodec;
+						} catch (Exception ex) when (ex is FileFormatException or ArgumentException or OverflowException) {
+							wicFailure = WicDecodeFailureKind.InvalidImageData;
+						} catch (Exception ex) {
+							Debug.WriteLine(ex);
+							wicFailure = WicDecodeFailureKind.IoOrTransientError;
+						}
+					} else if (archKind == SniffedHeaderKind.UnrecognizedOrCorrupt) {
+						wicFailure = WicDecodeFailureKind.InvalidImageData;
 					}
 				}
 			}
@@ -1078,15 +1116,20 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			EnqueueUiNotification(req.FullPath);
 			if (decoded is not null && cacheRootDir is not null) {
 				EnqueueDiskCacheWrite(cacheRootDir, in req, decoded, natW, natH);
+			} else if (decoded is null && wicFailure == WicDecodeFailureKind.InvalidImageData && cacheRootDir is not null) {
+				RecordUnreadableInDiskCache(cacheRootDir, in req, natW, natH);
 			}
 			return;
 		}
 
 		if (IsRasterImageExtension(req.Extension)) {
-			decoded = TryDecodeWicThumbnailZeroLock(req.FullPath, req.Extension, req.SizeBytes, req.DecodeBucketPx, ref natW, ref natH);
+			decoded = TryDecodeWicThumbnailZeroLock(req.FullPath, req.Extension, req.SizeBytes, req.DecodeBucketPx, ref natW, ref natH, out wicFailure);
 		}
 
-		if (decoded is null && ShellThumbnailFallbackExtensions.Contains(req.Extension)) {
+		// 原生视频后缀、被错误改名为 .gif/.jpg/.png 的 WebM/MP4 视频容器、或系统未装 WIC 插件但可能装有 Shell 缩略图扩展的格式，交由 Shell 提取缩略图
+		if (decoded is null
+			&& (ShellThumbnailFallbackExtensions.Contains(req.Extension)
+				|| wicFailure is WicDecodeFailureKind.MisnamedVideoContainer or WicDecodeFailureKind.MissingOptionalCodec)) {
 			decoded = TryExtractShellThumbnailOnly(req.FullPath, req.DecodeBucketPx);
 		}
 
@@ -1098,6 +1141,24 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			if (cacheRootDir is not null) {
 				EnqueueDiskCacheWrite(cacheRootDir, in req, decoded, natW, natH);
 			}
+		} else if (wicFailure == WicDecodeFailureKind.InvalidImageData && cacheRootDir is not null) {
+			// 对确认文件头非图像或像素流损坏的文件写入 40B 负缓存墓碑记录（大小或修改时间不变时重启不再重复扫盘与抛异常）
+			RecordUnreadableInDiskCache(cacheRootDir, in req, natW, natH);
+		}
+	}
+
+	private bool IsKnownUnreadableInDiskCache(in ThumbnailRequest req, string cacheRootDir) {
+		ThumbnailPackStore store = GetOrOpenPackStore(cacheRootDir, autoStartCompaction: true);
+		return store.IsKnownUnreadable(req.FullPath, req.SizeBytes, req.ModifiedTicks);
+	}
+
+	private void RecordUnreadableInDiskCache(string cacheRootDir, in ThumbnailRequest req, int natW, int natH) {
+		try {
+			ThumbnailPackStore store = GetOrOpenPackStore(cacheRootDir, autoStartCompaction: true);
+			ThumbnailPackKey key = ThumbnailPackStore.ComputeKey(req.FullPath, req.SizeBytes, req.ModifiedTicks, optionalBucketPx: 0);
+			_ = store.TryRecordUnreadable(key, natW, natH);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
 		}
 	}
 
@@ -1563,14 +1624,145 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			|| format == PixelFormats.Indexed2
 			|| format == PixelFormats.Indexed1;
 
+	/// <summary>
+	/// 零异常容器魔数嗅探：在进入 WPF WIC <see cref="BitmapDecoder"/> 前预先甄别非图像坏头、伪装成图片后缀的 WebM/MP4 视频及可选编解码器格式，
+	/// 彻底避免海量坏文件/假后缀触发 <c>0x88982F61</c> / <c>0x88982F50</c> 首次机会异常刷屏。
+	/// </summary>
+	internal static SniffedHeaderKind SniffImageOrMediaHeader(ReadOnlySpan<byte> head, out uint optionalCodecBrand) {
+		optionalCodecBrand = 0;
+		if (head.Length < 4) {
+			return SniffedHeaderKind.UnrecognizedOrCorrupt;
+		}
+
+		// JPEG / JFIF / Exif: FF D8 FF
+		if (head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF) {
+			return SniffedHeaderKind.StandardWicImage;
+		}
+
+		// PNG: 89 50 4E 47 0D 0A 1A 0A
+		if (head.Length >= 8
+			&& head[0] == 0x89 && head[1] == 0x50 && head[2] == 0x4E && head[3] == 0x47
+			&& head[4] == 0x0D && head[5] == 0x0A && head[6] == 0x1A && head[7] == 0x0A) {
+			return SniffedHeaderKind.StandardWicImage;
+		}
+
+		// GIF87a / GIF89a
+		if (head.Length >= 6
+			&& head[0] == (byte)'G' && head[1] == (byte)'I' && head[2] == (byte)'F'
+			&& head[3] == (byte)'8' && (head[4] == (byte)'7' || head[4] == (byte)'9') && head[5] == (byte)'a') {
+			return SniffedHeaderKind.StandardWicImage;
+		}
+
+		// RIFF 容器: WebP 图像 vs AVI 视频
+		if (head.Length >= 12
+			&& head[0] == (byte)'R' && head[1] == (byte)'I' && head[2] == (byte)'F' && head[3] == (byte)'F') {
+			if (head[8] == (byte)'W' && head[9] == (byte)'E' && head[10] == (byte)'B' && head[11] == (byte)'P') {
+				return SniffedHeaderKind.StandardWicImage;
+			}
+			if (head[8] == (byte)'A' && head[9] == (byte)'V' && head[10] == (byte)'I' && head[11] == (byte)' ') {
+				return SniffedHeaderKind.MisnamedVideoContainer;
+			}
+		}
+
+		// BMP: 'BM' + 合法 DIB 头尺寸
+		if (head.Length >= 26 && head[0] == (byte)'B' && head[1] == (byte)'M') {
+			uint dibSize = BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(14, 4));
+			if (dibSize is 12 or 16 or 40 or 52 or 56 or 64 or 108 or 124) {
+				return SniffedHeaderKind.StandardWicImage;
+			}
+		}
+
+		// TIFF (LE/BE/BigTIFF) 与 JPEG XR (II BC 00/01)
+		if (head[0] == 0x49 && head[1] == 0x49) {
+			if ((head[2] == 0x2A || head[2] == 0x2B) && head[3] == 0x00) {
+				return SniffedHeaderKind.StandardWicImage;
+			}
+			if (head[2] == 0xBC && (head[3] == 0x00 || head[3] == 0x01)) {
+				return SniffedHeaderKind.StandardWicImage;
+			}
+		}
+		if (head[0] == 0x4D && head[1] == 0x4D && head[2] == 0x00 && (head[3] == 0x2A || head[3] == 0x2B)) {
+			return SniffedHeaderKind.StandardWicImage;
+		}
+
+		// ICO / CUR: 00 00 01/02 00 + 合法图标目录边界
+		if (head.Length >= 22
+			&& head[0] == 0x00 && head[1] == 0x00 && (head[2] == 0x01 || head[2] == 0x02) && head[3] == 0x00) {
+			ushort iconCount = BinaryPrimitives.ReadUInt16LittleEndian(head.Slice(4, 2));
+			uint bytesInRes = BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(14, 4));
+			uint imgOffset = BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(18, 4));
+			if (iconCount is >= 1 and <= 256 && bytesInRes > 0 && imgOffset >= 6U + ((uint)iconCount * 16U)) {
+				return SniffedHeaderKind.StandardWicImage;
+			}
+		}
+
+		// DirectDraw Surface (DDS ): Windows 内置 WIC DdsDecoder
+		if (head.Length >= 12
+			&& head[0] == (byte)'D' && head[1] == (byte)'D' && head[2] == (byte)'S' && head[3] == (byte)' '
+			&& BinaryPrimitives.ReadUInt32LittleEndian(head.Slice(4, 4)) == 124U) {
+			return SniffedHeaderKind.StandardWicImage;
+		}
+
+		// Matroska / WebM EBML (常被网页/下载器存成 .gif/.webp/.png)
+		if (head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) {
+			return SniffedHeaderKind.MisnamedVideoContainer;
+		}
+
+		// FLV / Ogg 视频容器
+		if ((head[0] == (byte)'F' && head[1] == (byte)'L' && head[2] == (byte)'V' && head[3] == 0x01)
+			|| (head[0] == (byte)'O' && head[1] == (byte)'g' && head[2] == (byte)'g' && head[3] == (byte)'S')) {
+			return SniffedHeaderKind.MisnamedVideoContainer;
+		}
+
+		// ISO Base Media File Format (....ftyp): 区分 HEIF/AVIF 图像与 MP4/MOV 视频
+		if (head.Length >= 12
+			&& head[4] == (byte)'f' && head[5] == (byte)'t' && head[6] == (byte)'y' && head[7] == (byte)'p') {
+			uint brand = BinaryPrimitives.ReadUInt32BigEndian(head.Slice(8, 4));
+			if (IsIsoImageBrand(brand)) {
+				optionalCodecBrand = brand;
+				return SniffedHeaderKind.OptionalWicCodecImage;
+			}
+			return SniffedHeaderKind.MisnamedVideoContainer;
+		}
+
+		// JPEG XL 裸码流或容器 (可选 WIC 扩展)
+		if ((head[0] == 0xFF && head[1] == 0x0A)
+			|| (head.Length >= 12
+				&& head[0] == 0x00 && head[1] == 0x00 && head[2] == 0x00 && head[3] == 0x0C
+				&& head[4] == (byte)'J' && head[5] == (byte)'X' && head[6] == (byte)'L' && head[7] == (byte)' ')) {
+			optionalCodecBrand = 0x6A786C20U; // "jxl "
+			return SniffedHeaderKind.OptionalWicCodecImage;
+		}
+
+		return SniffedHeaderKind.UnrecognizedOrCorrupt;
+	}
+
+	private static bool IsIsoImageBrand(uint brand) => brand
+		is 0x68656963U // "heic"
+		or 0x68656978U // "heix"
+		or 0x68657663U // "hevc"
+		or 0x68657678U // "hevx"
+		or 0x68656973U // "heis"
+		or 0x6865696DU // "heim"
+		or 0x6D696631U // "mif1"
+		or 0x6D736631U // "msf1"
+		or 0x61766966U // "avif"
+		or 0x61766973U // "avis"
+		or 0x6176696FU; // "avio"
+
 	private static BitmapSource? TryDecodeWicThumbnailZeroLock(
 		string fullPath,
 		string? extension,
 		long sizeBytes,
 		int targetEdgePx,
 		ref int naturalWidth,
-		ref int naturalHeight
+		ref int naturalHeight,
+		out WicDecodeFailureKind failureKind
 	) {
+		failureKind = WicDecodeFailureKind.None;
+		SniffedHeaderKind headerKind = SniffedHeaderKind.UnrecognizedOrCorrupt;
+		uint optionalBrand = 0;
+
 		try {
 			if (sizeBytes <= MaxMemoryBufferedImageBytes) {
 				byte[]? rented = null;
@@ -1586,6 +1778,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 					)) {
 						int len = (int)Math.Min(fs.Length, MaxMemoryBufferedImageBytes);
 						if (len <= 0) {
+							failureKind = WicDecodeFailureKind.InvalidImageData;
 							return null;
 						}
 						rented = ArrayPool<byte>.Shared.Rent(len);
@@ -1601,12 +1794,30 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 					}
 
 					if (actualRead <= 0 || rented is null) {
+						failureKind = WicDecodeFailureKind.InvalidImageData;
+						return null;
+					}
+
+					ReadOnlySpan<byte> fileSpan = rented.AsSpan(0, actualRead);
+					headerKind = SniffImageOrMediaHeader(fileSpan, out optionalBrand);
+					if (headerKind == SniffedHeaderKind.UnrecognizedOrCorrupt) {
+						failureKind = WicDecodeFailureKind.InvalidImageData;
+						return null;
+					}
+					if (headerKind == SniffedHeaderKind.MisnamedVideoContainer) {
+						failureKind = WicDecodeFailureKind.MisnamedVideoContainer;
+						return null;
+					}
+					if (headerKind == SniffedHeaderKind.OptionalWicCodecImage
+						&& optionalBrand != 0
+						&& SessionUnsupportedOptionalBrands.ContainsKey(optionalBrand)) {
+						failureKind = WicDecodeFailureKind.MissingOptionalCodec;
 						return null;
 					}
 
 					// 内存内零 syscall 嗅探原图分辨率，彻底消除二次打开文件
 					if (naturalWidth <= 0 || naturalHeight <= 0) {
-						_ = TryReadImageDimensionsFromSpan(rented.AsSpan(0, actualRead), extension, out naturalWidth, out naturalHeight);
+						_ = TryReadImageDimensionsFromSpan(fileSpan, extension, out naturalWidth, out naturalHeight);
 					}
 
 					using MemoryStream ms = new(rented, 0, actualRead, writable: false);
@@ -1626,13 +1837,52 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				bufferSize: 131072,
 				FileOptions.SequentialScan
 			);
+			Span<byte> headBuf = stackalloc byte[32];
+			int headRead = 0;
+			while (headRead < headBuf.Length) {
+				int r = largeStream.Read(headBuf[headRead..]);
+				if (r <= 0) {
+					break;
+				}
+				headRead += r;
+			}
+			largeStream.Position = 0;
+
+			headerKind = SniffImageOrMediaHeader(headBuf[..headRead], out optionalBrand);
+			if (headerKind == SniffedHeaderKind.UnrecognizedOrCorrupt) {
+				failureKind = WicDecodeFailureKind.InvalidImageData;
+				return null;
+			}
+			if (headerKind == SniffedHeaderKind.MisnamedVideoContainer) {
+				failureKind = WicDecodeFailureKind.MisnamedVideoContainer;
+				return null;
+			}
+			if (headerKind == SniffedHeaderKind.OptionalWicCodecImage
+				&& optionalBrand != 0
+				&& SessionUnsupportedOptionalBrands.ContainsKey(optionalBrand)) {
+				failureKind = WicDecodeFailureKind.MissingOptionalCodec;
+				return null;
+			}
+
 			if (naturalWidth <= 0 || naturalHeight <= 0) {
 				_ = TryReadImageDimensionsFromStream(largeStream, extension, out naturalWidth, out naturalHeight);
 				largeStream.Position = 0;
 			}
 			return DecodeBitmapFromStream(largeStream, targetEdgePx, ref naturalWidth, ref naturalHeight);
+		} catch (NotSupportedException ex) {
+			if (headerKind == SniffedHeaderKind.OptionalWicCodecImage && optionalBrand != 0) {
+				_ = SessionUnsupportedOptionalBrands.TryAdd(optionalBrand, 0);
+			}
+			failureKind = WicDecodeFailureKind.MissingOptionalCodec;
+			AppLogger.Trace(AppLogCategory.Preview, $"系统缺少可选图像编解码组件，跳过 WIC 解码: \"{fullPath}\" ({ex.Message})");
+			return null;
+		} catch (Exception ex) when (ex is FileFormatException or ArgumentException or OverflowException) {
+			failureKind = WicDecodeFailureKind.InvalidImageData;
+			AppLogger.Trace(AppLogCategory.Preview, $"图像内容损坏，已记入负缓存跳过后续重扫: \"{fullPath}\" ({ex.Message})");
+			return null;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
+			failureKind = WicDecodeFailureKind.IoOrTransientError;
 			return null;
 		}
 	}
