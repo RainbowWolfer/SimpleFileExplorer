@@ -88,6 +88,15 @@ public sealed class ThemeManager : INotifyPropertyChanged {
 
 	private ResourceDictionary? activeThemeDict;
 	private bool hookedSystemEvents;
+	private static int lastAppliedNativeMenuDarkState = -1;
+
+	private enum PreferredAppMode {
+		Default = 0,
+		AllowDark = 1,
+		ForceDark = 2,
+		ForceLight = 3,
+		Max = 4,
+	}
 
 	public AppTheme Theme { get; private set; } = AppTheme.Dark;
 	public bool IsDark { get; private set; } = true;
@@ -121,6 +130,7 @@ public sealed class ThemeManager : INotifyPropertyChanged {
 		bool changed = force || theme != Theme || dark != IsDark || activeThemeDict is null;
 		Theme = theme;
 		IsDark = dark;
+		SyncNativeAppAndMenuTheme(forceFlush: changed);
 		if (!changed) {
 			return;
 		}
@@ -191,8 +201,42 @@ public sealed class ThemeManager : INotifyPropertyChanged {
 		if (hwnd == nint.Zero) {
 			return;
 		}
-		int useDark = Instance.IsDark ? 1 : 0;
+		bool isDark = Instance.IsDark;
+		int useDark = isDark ? 1 : 0;
 		_ = DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int));
+		SyncNativeAppAndMenuTheme(hwnd, forceFlush: false);
+	}
+
+	/// <summary>
+	/// 同步 Win32 进程级深浅色菜单主题（uxtheme.dll #133 / #135 / #136），
+	/// 使原生系统右键菜单（IContextMenu / TrackPopupMenuEx）与窗口系统菜单始终遵循应用当前深浅主题。
+	/// </summary>
+	public static void SyncNativeAppAndMenuTheme(nint ownerHwnd = 0, bool forceFlush = false) {
+		if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362)) {
+			return;
+		}
+
+		bool isDark = Instance.IsDark;
+		int desiredState = isDark ? 1 : 0;
+		bool stateChanged = lastAppliedNativeMenuDarkState != desiredState;
+
+		try {
+			if (stateChanged || forceFlush) {
+				PreferredAppMode targetMode = isDark ? PreferredAppMode.ForceDark : PreferredAppMode.ForceLight;
+				_ = SetPreferredAppMode(targetMode);
+				lastAppliedNativeMenuDarkState = desiredState;
+			}
+
+			if (ownerHwnd != 0) {
+				_ = AllowDarkModeForWindow(ownerHwnd, isDark);
+			}
+
+			if (stateChanged || forceFlush || ownerHwnd != 0) {
+				FlushMenuThemes();
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
 	}
 
 	public void EnsureSystemHook() {
@@ -212,4 +256,14 @@ public sealed class ThemeManager : INotifyPropertyChanged {
 
 	[DllImport("dwmapi.dll")]
 	private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int attrValue, int attrSize);
+
+	[DllImport("uxtheme.dll", EntryPoint = "#133", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool AllowDarkModeForWindow(nint hWnd, [MarshalAs(UnmanagedType.Bool)] bool allow);
+
+	[DllImport("uxtheme.dll", EntryPoint = "#135", SetLastError = true)]
+	private static extern PreferredAppMode SetPreferredAppMode(PreferredAppMode appMode);
+
+	[DllImport("uxtheme.dll", EntryPoint = "#136", SetLastError = true)]
+	private static extern void FlushMenuThemes();
 }

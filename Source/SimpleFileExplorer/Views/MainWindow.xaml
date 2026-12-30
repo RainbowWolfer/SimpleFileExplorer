@@ -3058,6 +3058,8 @@
 							HorizontalAlignment="Center"
 							VerticalAlignment="Center"
 							MouseLeftButtonDown="EmptyOrErrorOverlay_MouseLeftButtonDown"
+							MouseRightButtonDown="EmptyOrErrorOverlay_MouseRightButtonDown"
+							MouseRightButtonUp="EmptyOrErrorOverlay_MouseRightButtonUp"
 							Visibility="{Binding EmptyOverlayVisibility}">
 							<f:CircleProgressBar
 								x:Name="EmptyOverlaySpinner"

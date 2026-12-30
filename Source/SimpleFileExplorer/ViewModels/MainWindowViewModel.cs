@@ -6856,7 +6856,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = ShellIntegrationService.Instance.RevealPathsInSystemExplorer(targetPaths);
 	}
 
-	public void ShowNativeShellMenu(
+	public bool ShowNativeShellMenu(
 		IReadOnlyList<string> targetPaths,
 		Point screenPixelPoint,
 		bool isFolderBackground,
@@ -6864,9 +6864,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	) {
 		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
 		if (hwnd == 0 || targetPaths is null || targetPaths.Count == 0) {
-			return;
+			return false;
 		}
-		_ = ShellIntegrationService.Instance.ShowNativeContextMenu(
+		return ShellIntegrationService.Instance.ShowNativeContextMenu(
 			hwnd,
 			targetPaths,
 			screenPixelPoint,

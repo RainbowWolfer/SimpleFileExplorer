@@ -496,7 +496,7 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.MoreHorizontal_Regular,
 				() => {
 					_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
-						vm.ShowNativeShellMenu(
+						_ = vm.ShowNativeShellMenu(
 							allSelectedPaths,
 							screenPixelPoint,
 							isFolderBackground: false,
@@ -687,7 +687,7 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.MoreHorizontal_Regular,
 				() => {
 					_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
-						vm.ShowNativeShellMenu(
+						_ = vm.ShowNativeShellMenu(
 							[localDir],
 							screenPixelPoint,
 							isFolderBackground: true,
@@ -716,7 +716,9 @@ internal static class ExplorerContextMenuBuilder {
 	public static ContextMenu BuildBreadcrumbSegmentMenu(
 		UIElement placementTarget,
 		MainWindowViewModel vm,
-		ExplorerLocation location
+		ExplorerLocation location,
+		Dispatcher? uiDispatcher = null,
+		Point? screenPixelPoint = null
 	) {
 		ContextMenu menu = CreateBasePopupMenu(placementTarget);
 		menu.Placement = PlacementMode.Bottom;
@@ -849,6 +851,23 @@ internal static class ExplorerContextMenuBuilder {
 					() => vm.ShowPropertiesForPath(archiveFilePath),
 					recognizeAccessKey: true
 				));
+				if (isArchiveRoot && uiDispatcher is not null && screenPixelPoint is { } archivePt) {
+					_ = menu.Items.Add(CreateActionItem(
+						"系统菜单...",
+						"Shift+右键",
+						IconNameEnum.MoreHorizontal_Regular,
+						() => {
+							_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+								_ = vm.ShowNativeShellMenu(
+									[archiveFilePath],
+									archivePt,
+									isFolderBackground: false,
+									includeExtendedVerbs: true
+								);
+							});
+						}
+					));
+				}
 			}
 
 			return menu;
@@ -912,6 +931,23 @@ internal static class ExplorerContextMenuBuilder {
 				() => vm.ShowPropertiesForPath(location.Path),
 				recognizeAccessKey: true
 			));
+			if (uiDispatcher is not null && screenPixelPoint is { } localPt) {
+				_ = menu.Items.Add(CreateActionItem(
+					"系统菜单...",
+					"Shift+右键",
+					IconNameEnum.MoreHorizontal_Regular,
+					() => {
+						_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+							_ = vm.ShowNativeShellMenu(
+								[location.Path],
+								localPt,
+								isFolderBackground: false,
+								includeExtendedVerbs: true
+							);
+						});
+					}
+				));
+			}
 		} else {
 			if (!string.IsNullOrWhiteSpace(location.AddressText)) {
 				_ = menu.Items.Add(new Separator());
@@ -924,6 +960,25 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.FileExplorer,
 				() => vm.OpenLocationInSystemExplorer(location)
 			));
+			if (uiDispatcher is not null
+				&& screenPixelPoint is { } virtualPt
+				&& ShellIntegrationService.TryResolveNativeShellMenuTarget(location, isFolderBackground: false, out string virtualShellTarget)) {
+				_ = menu.Items.Add(CreateActionItem(
+					"系统菜单...",
+					"Shift+右键",
+					IconNameEnum.MoreHorizontal_Regular,
+					() => {
+						_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+							_ = vm.ShowNativeShellMenu(
+								[virtualShellTarget],
+								virtualPt,
+								isFolderBackground: false,
+								includeExtendedVerbs: true
+							);
+						});
+					}
+				));
+			}
 		}
 
 		return menu;
@@ -1262,7 +1317,7 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.MoreHorizontal_Regular,
 				() => {
 					_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
-						vm.ShowNativeShellMenu(
+						_ = vm.ShowNativeShellMenu(
 							[nodePath],
 							screenPixelPoint,
 							isFolderBackground: false,

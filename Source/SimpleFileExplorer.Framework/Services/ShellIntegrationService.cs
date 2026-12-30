@@ -73,12 +73,70 @@ public interface IShellIntegrationService {
 /// 3. Windows Terminal / PowerShell / CMD / 提权管理员终端启动与系统 Explorer 定位。
 /// </summary>
 public sealed class ShellIntegrationService : IShellIntegrationService {
+	public const string ThisPcShellParsingName = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
+	public const string RecycleBinShellParsingName = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+	public const string QuickAccessShellParsingName = "shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}";
+
 	private const uint CmdIdFirst = 1;
 	private const uint CmdIdLast = 0x7FFF;
 
 	public static ShellIntegrationService Instance { get; } = new();
 
 	private ShellIntegrationService() {
+	}
+
+	public static bool IsShellNamespaceParsingName(string? path) {
+		if (string.IsNullOrWhiteSpace(path)) {
+			return false;
+		}
+		string trimmed = path.Trim();
+		return trimmed.StartsWith("::", StringComparison.Ordinal)
+			|| trimmed.StartsWith("shell:", StringComparison.OrdinalIgnoreCase);
+	}
+
+	public static bool TryResolveNativeShellMenuTarget(
+		ExplorerLocation location,
+		bool isFolderBackground,
+		out string shellTarget
+	) {
+		shellTarget = string.Empty;
+		switch (location.Kind) {
+			case LocationKind.LocalPath:
+				if (!string.IsNullOrWhiteSpace(location.Path)) {
+					shellTarget = location.Path;
+					return true;
+				}
+				return false;
+
+			case LocationKind.ThisPc:
+				shellTarget = ThisPcShellParsingName;
+				return true;
+
+			case LocationKind.RecycleBin:
+				shellTarget = RecycleBinShellParsingName;
+				return true;
+
+			case LocationKind.QuickAccess:
+				// Windows Shell 的快速访问虚拟目录未实现背景 IContextMenu（CreateViewObject 返回 E_NOINTERFACE），仅节点本身支持外壳菜单
+				if (!isFolderBackground) {
+					shellTarget = QuickAccessShellParsingName;
+					return true;
+				}
+				return false;
+
+			case LocationKind.Custom:
+				if (location.IsArchiveLocation
+					&& !isFolderBackground
+					&& string.IsNullOrEmpty(ExplorerLocation.NormalizeArchiveInnerPath(location.Query))
+					&& !string.IsNullOrWhiteSpace(location.Path)) {
+					shellTarget = location.Path;
+					return true;
+				}
+				return false;
+
+			default:
+				return false;
+		}
 	}
 
 	public bool ShowPropertiesDialog(nint ownerHwnd, string targetPath) {
@@ -656,6 +714,8 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		HwndSourceHook? hook = null;
 
 		try {
+			ThemeManager.SyncNativeAppAndMenuTheme(ownerHwnd, forceFlush: true);
+
 			if (!TryAcquireShellContextMenu(ownerHwnd, targetPaths, isFolderBackground, allocatedPidls, comObjects, out ShellContextMenuNative.IContextMenu? contextMenu, out string workingDirectory)
 				|| contextMenu is null) {
 				return false;
@@ -854,8 +914,11 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		workingDirectory = string.Empty;
 
 		if (isFolderBackground) {
-			string folderPath = ExplorerLocation.NormalizeLocalPath(targetPaths[0]);
-			workingDirectory = folderPath;
+			bool isVirtualShell = IsShellNamespaceParsingName(targetPaths[0]);
+			string folderPath = isVirtualShell
+				? targetPaths[0].Trim()
+				: ExplorerLocation.NormalizeLocalPath(targetPaths[0]);
+			workingDirectory = isVirtualShell ? string.Empty : folderPath;
 
 			int hrParse = ShellContextMenuNative.SHParseDisplayName(folderPath, 0, out nint folderPidl, 0, out _);
 			if (hrParse < 0 || folderPidl == 0) {
@@ -883,9 +946,12 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			return false;
 		}
 
-		string firstNorm = ExplorerLocation.NormalizeLocalPath(targetPaths[0]);
+		bool firstIsVirtualShell = IsShellNamespaceParsingName(targetPaths[0]);
+		string firstNorm = firstIsVirtualShell
+			? targetPaths[0].Trim()
+			: ExplorerLocation.NormalizeLocalPath(targetPaths[0]);
 		// 对条目本身弹出外壳菜单时，工作目录应取其所属父目录（而非被选中的目标文件夹自身），避免外壳扩展调用 SetCurrentDirectoryW 锁死该文件夹
-		workingDirectory = Path.GetDirectoryName(firstNorm) ?? firstNorm;
+		workingDirectory = firstIsVirtualShell ? string.Empty : (Path.GetDirectoryName(firstNorm) ?? firstNorm);
 
 		int hrFirst = ShellContextMenuNative.SHParseDisplayName(firstNorm, 0, out nint firstPidl, 0, out _);
 		if (hrFirst < 0 || firstPidl == 0) {
@@ -904,10 +970,13 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		}
 		comObjects.Add(parentFolder);
 
-		string? firstParentDir = Path.GetDirectoryName(firstNorm);
+		string? firstParentDir = firstIsVirtualShell ? null : Path.GetDirectoryName(firstNorm);
 		List<nint> childPidls = [firstChildPidl];
 
 		for (int i = 1; i < targetPaths.Count; i++) {
+			if (firstIsVirtualShell || IsShellNamespaceParsingName(targetPaths[i])) {
+				continue;
+			}
 			string norm = ExplorerLocation.NormalizeLocalPath(targetPaths[i]);
 			// IShellFolder.GetUIObjectOf 要求所有子项位于同一个父文件夹下
 			if (!string.Equals(Path.GetDirectoryName(norm), firstParentDir, StringComparison.OrdinalIgnoreCase)) {

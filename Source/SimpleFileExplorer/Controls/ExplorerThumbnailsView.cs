@@ -1422,6 +1422,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	private bool shiftHeldOnRightButtonDown;
+
+	protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) {
+		base.OnMouseRightButtonDown(e);
+		shiftHeldOnRightButtonDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+	}
+
 	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonUp(e);
 		_ = Focus();
@@ -1453,7 +1460,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			sel?.ClearSelection(keepFocus: true);
 		}
 
-		bool shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		shiftHeldOnRightButtonDown = false;
 		ContextMenuRequested?.Invoke(new DetailsContextMenuRequest(
 			IsBlankArea: isBlank,
 			LocalPoint: pos,
@@ -1859,7 +1867,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				IsBlankArea: !hasSelectedFocus,
 				LocalPoint: localAnchor,
 				ScreenPixelPoint: SafePointToScreenPixels(localAnchor),
-				PreferNativeShellMenu: false
+				PreferNativeShellMenu: e.Key == Key.Apps && shift && !ctrl
 			));
 			e.Handled = true;
 			return;

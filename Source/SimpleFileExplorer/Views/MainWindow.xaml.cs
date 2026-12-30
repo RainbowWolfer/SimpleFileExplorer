@@ -209,10 +209,7 @@ public partial class MainWindow : WindowBase {
 				_ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: true);
 			}
 		};
-		AddressBar.BreadcrumbContextMenuRequested += (segmentBtn, loc) => {
-			ContextMenu menu = ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(segmentBtn, this.viewModel, loc);
-			menu.IsOpen = true;
-		};
+		AddressBar.BreadcrumbContextMenuRequested += OnBreadcrumbContextMenuRequested;
 		AddressBar.FilesDropped += ScheduleIncomingFileDrop;
 		AddressBar.AddressSubmitted += raw => {
 			forceFocusNextWorkspaceSync = true;
@@ -2447,11 +2444,43 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
+	private bool shiftHeldOnEmptyOverlayRightDown;
+
 	private void EmptyOrErrorOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
 		if (e.OriginalSource is DependencyObject src && ViewHelper.FindVisualParent<Button>(src) is not null) {
 			return;
 		}
 		FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+	}
+
+	private void EmptyOrErrorOverlay_MouseRightButtonDown(object sender, MouseButtonEventArgs e) {
+		if (e.OriginalSource is DependencyObject src && ViewHelper.FindVisualParent<Button>(src) is not null) {
+			shiftHeldOnEmptyOverlayRightDown = false;
+			return;
+		}
+		shiftHeldOnEmptyOverlayRightDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+	}
+
+	private void EmptyOrErrorOverlay_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		bool shiftHeld = shiftHeldOnEmptyOverlayRightDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		shiftHeldOnEmptyOverlayRightDown = false;
+		if (e.OriginalSource is DependencyObject src && ViewHelper.FindVisualParent<Button>(src) is not null) {
+			return;
+		}
+		Point localPt = e.GetPosition(ActiveItemsView);
+		Point screenPixels;
+		try {
+			screenPixels = EmptyOrErrorOverlay.PointToScreen(e.GetPosition(EmptyOrErrorOverlay));
+		} catch {
+			screenPixels = localPt;
+		}
+		OnDetailsContextMenuRequested(new DetailsContextMenuRequest(
+			IsBlankArea: true,
+			LocalPoint: localPt,
+			ScreenPixelPoint: screenPixels,
+			PreferNativeShellMenu: shiftHeld
+		));
+		e.Handled = true;
 	}
 
 	private void BeginInlineRenameForFullPath(string targetFullPath) {
@@ -2700,35 +2729,62 @@ public partial class MainWindow : WindowBase {
 		});
 	}
 
+	private void OnBreadcrumbContextMenuRequested(BreadcrumbContextMenuRequest request) {
+		RenameOverlay.CancelEdit(returnFocusToList: false);
+
+		if (request.PreferNativeShellMenu
+			&& ShellIntegrationService.TryResolveNativeShellMenuTarget(request.Location, isFolderBackground: false, out string shellTarget)
+			&& viewModel.ShowNativeShellMenu(
+				[shellTarget],
+				request.ScreenPixelPoint,
+				isFolderBackground: false,
+				includeExtendedVerbs: true
+			)) {
+			return;
+		}
+
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
+			request.SegmentButton,
+			viewModel,
+			request.Location,
+			Dispatcher,
+			request.ScreenPixelPoint
+		);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
 	private void OnDetailsContextMenuRequested(DetailsContextMenuRequest request) {
 		RenameOverlay.CancelEdit(returnFocusToList: false);
 
 		if (request.PreferNativeShellMenu) {
 			if (request.IsBlankArea) {
-				if (!string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
-					viewModel.ShowNativeShellMenu(
-						[viewModel.CurrentLocalDirectoryPath],
+				if (ShellIntegrationService.TryResolveNativeShellMenuTarget(viewModel.CurrentLocation, isFolderBackground: true, out string bgTarget)
+					&& viewModel.ShowNativeShellMenu(
+						[bgTarget],
 						request.ScreenPixelPoint,
 						isFolderBackground: true,
 						includeExtendedVerbs: true
-					);
+					)) {
 					return;
 				}
 			} else if (viewModel.ActiveTab is not null) {
 				List<FileEntry> selected = viewModel.ActiveTab.SelectionModel.GetSelectedEntries(viewModel.ActiveTab.Entries);
 				List<string> paths = new(selected.Count);
 				foreach (FileEntry entry in selected) {
-					if (!string.IsNullOrWhiteSpace(entry.FullPath)) {
+					if (!string.IsNullOrWhiteSpace(entry.FullPath)
+						&& !entry.FullPath.StartsWith($"{ExplorerLocation.SchemeArchive}://", StringComparison.OrdinalIgnoreCase)) {
 						paths.Add(entry.FullPath);
 					}
 				}
-				if (paths.Count > 0) {
-					viewModel.ShowNativeShellMenu(
+				if (paths.Count > 0
+					&& viewModel.ShowNativeShellMenu(
 						paths,
 						request.ScreenPixelPoint,
 						isFolderBackground: false,
 						includeExtendedVerbs: true
-					);
+					)) {
 					return;
 				}
 			}
@@ -2748,14 +2804,13 @@ public partial class MainWindow : WindowBase {
 		RenameOverlay.CancelEdit(returnFocusToList: false);
 
 		if (request.PreferNativeShellMenu
-			&& request.Node.Location.Kind == LocationKind.LocalPath
-			&& !string.IsNullOrEmpty(request.Node.Location.Path)) {
-			viewModel.ShowNativeShellMenu(
-				[request.Node.Location.Path],
+			&& ShellIntegrationService.TryResolveNativeShellMenuTarget(request.Node.Location, isFolderBackground: false, out string treeTarget)
+			&& viewModel.ShowNativeShellMenu(
+				[treeTarget],
 				request.ScreenPixelPoint,
 				isFolderBackground: false,
 				includeExtendedVerbs: true
-			);
+			)) {
 			return;
 		}
 

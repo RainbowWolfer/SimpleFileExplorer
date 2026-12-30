@@ -159,6 +159,18 @@ public sealed class ShellMenuAndDirectoryWatcherTests {
 					Assert.True(bgOk);
 					Assert.True(bgCount > 0);
 
+					bool thisPcItemOk = svc.TryProbeNativeContextMenuCount([ShellIntegrationService.ThisPcShellParsingName], isFolderBackground: false, out int thisPcItemCount);
+					Assert.True(thisPcItemOk);
+					Assert.True(thisPcItemCount > 0);
+
+					bool thisPcBgOk = svc.TryProbeNativeContextMenuCount([ShellIntegrationService.ThisPcShellParsingName], isFolderBackground: true, out int thisPcBgCount);
+					Assert.True(thisPcBgOk);
+					Assert.True(thisPcBgCount > 0);
+
+					bool rbBgOk = svc.TryProbeNativeContextMenuCount([ShellIntegrationService.RecycleBinShellParsingName], isFolderBackground: true, out int rbBgCount);
+					Assert.True(rbBgOk);
+					Assert.True(rbBgCount > 0);
+
 					tcs.SetResult(true);
 				} catch (Exception ex) {
 					tcs.SetException(ex);
@@ -202,6 +214,70 @@ public sealed class ShellMenuAndDirectoryWatcherTests {
 				}
 			} catch {
 			}
+		}
+	}
+
+	[Fact]
+	public void ShellIntegrationService_ResolvesNativeMenuTargetsAndSyncsNativeMenuThemeSafely() {
+		Assert.True(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.FromLocalPath(@"C:\Windows"),
+			isFolderBackground: true,
+			out string localBg
+		));
+		Assert.Equal(@"C:\Windows", localBg);
+
+		Assert.True(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.ThisPc,
+			isFolderBackground: true,
+			out string thisPcBg
+		));
+		Assert.Equal(ShellIntegrationService.ThisPcShellParsingName, thisPcBg);
+
+		Assert.True(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.RecycleBin,
+			isFolderBackground: true,
+			out string rbBg
+		));
+		Assert.Equal(ShellIntegrationService.RecycleBinShellParsingName, rbBg);
+
+		Assert.False(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.QuickAccess,
+			isFolderBackground: true,
+			out _
+		));
+		Assert.True(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.QuickAccess,
+			isFolderBackground: false,
+			out string qaItem
+		));
+		Assert.Equal(ShellIntegrationService.QuickAccessShellParsingName, qaItem);
+
+		Assert.True(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.CreateArchive(@"D:\demo.zip", null),
+			isFolderBackground: false,
+			out string archiveRoot
+		));
+		Assert.Equal(@"D:\demo.zip", archiveRoot);
+
+		Assert.False(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.CreateArchive(@"D:\demo.zip", "sub"),
+			isFolderBackground: false,
+			out _
+		));
+		Assert.False(ShellIntegrationService.TryResolveNativeShellMenuTarget(
+			ExplorerLocation.CreateSearch(ExplorerLocation.FromLocalPath(@"C:\Windows"), "*.exe"),
+			isFolderBackground: true,
+			out _
+		));
+
+		Framework.Enums.AppTheme originalTheme = ThemeManager.Instance.Theme;
+		try {
+			ThemeManager.Instance.SetTheme(Framework.Enums.AppTheme.Dark, force: true);
+			ThemeManager.SyncNativeAppAndMenuTheme(forceFlush: true);
+			ThemeManager.Instance.SetTheme(Framework.Enums.AppTheme.Light, force: true);
+			ThemeManager.SyncNativeAppAndMenuTheme(forceFlush: true);
+		} finally {
+			ThemeManager.Instance.SetTheme(originalTheme, force: true);
 		}
 	}
 }

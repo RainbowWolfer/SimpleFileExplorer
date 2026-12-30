@@ -38,6 +38,13 @@ public sealed record BreadcrumbViewItem(
 	public Visibility TextSeparatorVisibility => ShowDropdownArrow && !UseVectorSeparator ? Visibility.Visible : Visibility.Collapsed;
 }
 
+public readonly record struct BreadcrumbContextMenuRequest(
+	Button SegmentButton,
+	ExplorerLocation Location,
+	Point ScreenPixelPoint,
+	bool PreferNativeShellMenu
+);
+
 /// <summary>
 /// 二合一智能分段面包屑与明文路径地址栏：
 /// 1. 常态展示分段可点击面包屑（左键跳转、中键新标签页打开、小箭头异步弹出子文件夹直达菜单）；
@@ -65,7 +72,7 @@ public partial class SmartAddressBar : UserControl {
 
 	public event Action<ExplorerLocation, bool>? BreadcrumbNavigateRequested;
 
-	public event Action<Button, ExplorerLocation>? BreadcrumbContextMenuRequested;
+	public event Action<BreadcrumbContextMenuRequest>? BreadcrumbContextMenuRequested;
 
 	public event Action<string>? AddressSubmitted;
 
@@ -366,9 +373,28 @@ public partial class SmartAddressBar : UserControl {
 		}
 	}
 
+	private bool shiftHeldOnSegmentRightDown;
+
+	private void SegmentButton_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) {
+		shiftHeldOnSegmentRightDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+	}
+
 	private void SegmentButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		bool shiftHeld = shiftHeldOnSegmentRightDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		shiftHeldOnSegmentRightDown = false;
 		if (sender is Button { Tag: BreadcrumbViewItem item } button) {
-			BreadcrumbContextMenuRequested?.Invoke(button, item.Location);
+			Point screenPixels;
+			try {
+				screenPixels = button.PointToScreen(e.GetPosition(button));
+			} catch {
+				screenPixels = e.GetPosition(button);
+			}
+			BreadcrumbContextMenuRequested?.Invoke(new BreadcrumbContextMenuRequest(
+				SegmentButton: button,
+				Location: item.Location,
+				ScreenPixelPoint: screenPixels,
+				PreferNativeShellMenu: shiftHeld
+			));
 			e.Handled = true;
 		}
 	}

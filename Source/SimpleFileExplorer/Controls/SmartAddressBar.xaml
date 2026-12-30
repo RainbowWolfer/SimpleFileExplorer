@@ -135,6 +135,7 @@
 											Drop="SegmentButton_Drop"
 											MouseRightButtonUp="SegmentButton_MouseRightButtonUp"
 											MouseUp="SegmentButton_MouseUp"
+											PreviewMouseRightButtonDown="SegmentButton_PreviewMouseRightButtonDown"
 											Style="{StaticResource BreadcrumbSegmentButtonStyle}"
 											Tag="{Binding}"
 											ToolTip="{Binding ToolTip}">

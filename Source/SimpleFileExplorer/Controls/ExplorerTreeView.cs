@@ -952,6 +952,13 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	private bool shiftHeldOnRightButtonDown;
+
+	protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) {
+		base.OnMouseRightButtonDown(e);
+		shiftHeldOnRightButtonDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+	}
+
 	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonUp(e);
 		_ = Focus();
@@ -975,7 +982,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			screenPixels = pos;
 		}
 
-		bool shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		shiftHeldOnRightButtonDown = false;
 		NodeContextMenuRequested?.Invoke(new TreeContextMenuRequest(
 			Node: hitNode,
 			LocalPoint: pos,
