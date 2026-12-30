@@ -601,6 +601,84 @@
 				</Grid>
 			</ScrollViewer>
 
+			<!-- B2. 高性能虚拟化十六进制视图（双向联动框选 + 吸顶列头 + 底部流式加载与选区偏移） -->
+			<Grid Visibility="{Binding BinaryHexViewVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="*"/>
+					<RowDefinition Height="Auto"/>
+				</Grid.RowDefinitions>
+
+				<ScrollViewer
+					x:Name="HexPreviewScrollViewer"
+					Grid.Row="0"
+					CanContentScroll="True"
+					HorizontalScrollBarVisibility="Auto"
+					PanningMode="Both"
+					Stylus.IsFlicksEnabled="False"
+					VerticalScrollBarVisibility="Auto">
+					<local:HexPreviewControl
+						x:Name="HexPreviewView"
+						BytesSource="{Binding BinaryHexBytes}"
+						SelectionChanged="HexPreviewView_SelectionChanged"/>
+				</ScrollViewer>
+
+				<Border
+					Grid.Row="1"
+					Padding="10,6,12,6"
+					Background="{DynamicResource Brush.Surface.Sidebar}"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					BorderThickness="0,1,0,0"
+					Visibility="{Binding BinaryHexFooterVisibility}">
+					<DockPanel LastChildFill="False">
+						<StackPanel
+							DockPanel.Dock="Left"
+							Orientation="Horizontal"
+							Visibility="{Binding TextCodeTruncationFooterVisibility}">
+							<Button
+								x:Name="HexLoadMoreButton"
+								Height="26"
+								Margin="0,0,10,0"
+								Padding="10,0"
+								Command="{Binding LoadMorePreviewCommand}"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								ToolTip="{Binding LoadMoreButtonTooltip}"
+								Visibility="{Binding LoadMoreButtonVisibility}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="Add_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding LoadMoreButtonLabel}"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Text="{Binding TruncationProgressText}"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+
+						<TextBlock
+							Margin="10,0,0,0"
+							DockPanel.Dock="Right"
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Text="{Binding HexSelectionSummary}"
+							TextWrapping="NoWrap"
+							Visibility="{Binding HexSelectionSummaryVisibility}"/>
+					</DockPanel>
+				</Border>
+			</Grid>
+
 			<!-- C. Markdown 结构化排版预览 -->
 			<ScrollViewer
 				HorizontalScrollBarVisibility="Disabled"

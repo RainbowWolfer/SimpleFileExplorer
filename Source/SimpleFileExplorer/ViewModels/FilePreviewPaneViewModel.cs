@@ -296,6 +296,24 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		private set => SetProperty(() => RawTextContent, value);
 	}
 
+	public byte[] BinaryHexBytes {
+		get => GetProperty(() => BinaryHexBytes) ?? [];
+		private set => SetProperty(() => BinaryHexBytes, value);
+	}
+
+	public string HexSelectionSummary {
+		get => GetProperty(() => HexSelectionSummary) ?? string.Empty;
+		set {
+			if (SetProperty(() => HexSelectionSummary, value)) {
+				RaisePropertyChanged(nameof(HexSelectionSummaryVisibility));
+				RaisePropertyChanged(nameof(BinaryHexFooterVisibility));
+			}
+		}
+	}
+
+	public Visibility HexSelectionSummaryVisibility =>
+		string.IsNullOrEmpty(HexSelectionSummary) ? Visibility.Collapsed : Visibility.Visible;
+
 	public bool IsTruncated {
 		get => GetProperty(() => IsTruncated);
 		private set {
@@ -361,7 +379,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public Visibility TextCodeTruncationFooterVisibility =>
-		(TextCodeViewVisibility == Visibility.Visible && IsTruncated)
+		((TextCodeViewVisibility == Visibility.Visible || BinaryHexViewVisibility == Visibility.Visible) && IsTruncated)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility BinaryHexFooterVisibility =>
+		(BinaryHexViewVisibility == Visibility.Visible && (IsTruncated || !string.IsNullOrEmpty(HexSelectionSummary)))
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -741,8 +764,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public Visibility EmptySelectionVisibility => ActiveKind == FilePreviewKind.None ? Visibility.Visible : Visibility.Collapsed;
 
 	public Visibility TextCodeViewVisibility =>
-		(ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.BinaryHex
+		(ActiveKind == FilePreviewKind.PlainText
 			|| (ShowRawSourceOverride && ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.StructuredJson))
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility BinaryHexViewVisibility =>
+		ActiveKind == FilePreviewKind.BinaryHex
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -834,7 +862,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			: Visibility.Collapsed;
 
 	public Visibility PreviewFindButtonVisibility =>
-		TextCodeViewVisibility == Visibility.Visible
+		(TextCodeViewVisibility == Visibility.Visible || BinaryHexViewVisibility == Visibility.Visible)
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -1078,6 +1106,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(LoadMoreButtonLabel));
 		RaisePropertyChanged(nameof(LoadMoreButtonTooltip));
 		RaisePropertyChanged(nameof(TextCodeTruncationFooterVisibility));
+		RaisePropertyChanged(nameof(BinaryHexFooterVisibility));
 		RaisePropertyChanged(nameof(MarkdownTruncationFooterVisibility));
 		RaisePropertyChanged(nameof(LoadMoreButtonVisibility));
 		LoadMorePreviewCommand.RaiseCanExecuteChanged();
@@ -1173,6 +1202,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		SubtitleMeta = snap.SubtitleMeta;
 		LineNumbersGutter = snap.LineNumbersGutter;
 		RawTextContent = snap.RawTextContent;
+		BinaryHexBytes = snap.BinaryBytes ?? [];
+		if (snap.Kind != FilePreviewKind.BinaryHex) {
+			HexSelectionSummary = string.Empty;
+		}
 		IsTruncated = snap.IsTruncated;
 		CanLoadMore = snap.CanLoadMore;
 		LoadedBytes = snap.LoadedBytes;
@@ -1265,6 +1298,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		SubtitleMeta = string.Empty;
 		LineNumbersGutter = string.Empty;
 		RawTextContent = string.Empty;
+		BinaryHexBytes = [];
+		HexSelectionSummary = string.Empty;
 		IsTruncated = false;
 		CanLoadMore = false;
 		IsLoadingMore = false;
@@ -1351,6 +1386,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private void RaiseModeVisibilities() {
 		RaisePropertyChanged(nameof(EmptySelectionVisibility));
 		RaisePropertyChanged(nameof(TextCodeViewVisibility));
+		RaisePropertyChanged(nameof(BinaryHexViewVisibility));
+		RaisePropertyChanged(nameof(BinaryHexFooterVisibility));
 		RaisePropertyChanged(nameof(MarkdownViewVisibility));
 		RaisePropertyChanged(nameof(CsvTableViewVisibility));
 		RaisePropertyChanged(nameof(StructuredJsonViewVisibility));

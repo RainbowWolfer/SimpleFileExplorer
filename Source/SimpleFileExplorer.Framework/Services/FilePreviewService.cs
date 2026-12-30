@@ -130,6 +130,8 @@ public sealed class FilePreviewSnapshot {
 
 	public string RawTextContent { get; init; } = string.Empty;
 
+	public byte[]? BinaryBytes { get; init; }
+
 	public IReadOnlyList<MarkdownPreviewBlock> MarkdownBlocks { get; init; } = [];
 
 	public TabularPreviewData? TabularData { get; init; }
@@ -1966,6 +1968,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 		bool isTruncated = totalBytes > len;
 		bool canLoadMore = isTruncated && len < MaxCumulativeBinaryHexBytes;
+		byte[] binarySlice = len == buffer.Length ? buffer : buffer[..len];
 
 		return new FilePreviewSnapshot {
 			Kind = FilePreviewKind.BinaryHex,
@@ -1982,6 +1985,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			RequestedTextLines = DefaultTextPreviewLines,
 			LineNumbersGutter = gutterSb.ToString(),
 			RawTextContent = hexSb.ToString(),
+			BinaryBytes = binarySlice,
 		};
 	}
 

@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -39,6 +40,7 @@ public partial class FilePreviewPane : UserControl {
 	private Window? lastKnownHostWindow;
 	private readonly DispatcherTimer mediaProgressTimer;
 	private readonly List<int> findMatchOffsets = [];
+	private readonly List<HexByteRange> hexFindMatches = [];
 	private int currentFindMatchIndex = -1;
 	private bool themeHooked;
 
@@ -185,8 +187,8 @@ public partial class FilePreviewPane : UserControl {
 			return;
 		}
 
-		if (e.PropertyName == nameof(FilePreviewPaneViewModel.TextCodeViewVisibility)) {
-			if (attachedVm?.TextCodeViewVisibility != Visibility.Visible && PreviewFindBar.Visibility == Visibility.Visible) {
+		if (e.PropertyName is nameof(FilePreviewPaneViewModel.TextCodeViewVisibility) or nameof(FilePreviewPaneViewModel.BinaryHexViewVisibility)) {
+			if (!IsFindSupportedInCurrentView() && PreviewFindBar.Visibility == Visibility.Visible) {
 				ClosePreviewFindBar(returnFocusToWorkspace: false);
 			}
 			return;
@@ -209,8 +211,19 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
+	private bool IsFindSupportedInCurrentView() {
+		return attachedVm is not null
+			&& (attachedVm.TextCodeViewVisibility == Visibility.Visible || attachedVm.BinaryHexViewVisibility == Visibility.Visible);
+	}
+
+	private void HexPreviewView_SelectionChanged() {
+		if (attachedVm is not null) {
+			attachedVm.HexSelectionSummary = HexPreviewView.GetSelectionSummaryText();
+		}
+	}
+
 	private void OnRawTextReloaded() {
-		if (attachedVm is null || attachedVm.TextCodeViewVisibility != Visibility.Visible) {
+		if (!IsFindSupportedInCurrentView()) {
 			if (PreviewFindBar.Visibility == Visibility.Visible) {
 				ClosePreviewFindBar(returnFocusToWorkspace: false);
 			}
@@ -245,7 +258,7 @@ public partial class FilePreviewPane : UserControl {
 		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
 		if (actualKey == Key.F
 			&& Keyboard.Modifiers == ModifierKeys.Control
-			&& attachedVm is { TextCodeViewVisibility: Visibility.Visible }) {
+			&& IsFindSupportedInCurrentView()) {
 			OpenPreviewFindBar();
 			e.Handled = true;
 			return;
@@ -266,15 +279,23 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OpenPreviewFindBar() {
-		if (attachedVm is null || attachedVm.TextCodeViewVisibility != Visibility.Visible) {
+		if (!IsFindSupportedInCurrentView()) {
 			return;
 		}
 		string seededSelection = string.Empty;
-		if (!string.IsNullOrEmpty(PreviewCodeTextBox.SelectedText) && !PreviewCodeTextBox.SelectedText.Contains('\n')) {
-			seededSelection = PreviewCodeTextBox.SelectedText;
-		}
-		if (PreviewCodeTextBox.SelectionLength > 0) {
-			PreviewCodeTextBox.Select(PreviewCodeTextBox.SelectionStart, 0);
+		if (attachedVm?.BinaryHexViewVisibility == Visibility.Visible) {
+			if (HexPreviewView.HasSelection && HexPreviewView.SelectionByteCount <= 32) {
+				seededSelection = HexPreviewView.ActiveSelectionPane == HexSelectionPane.Ascii
+					? HexPreviewView.GetSelectedAsciiText()
+					: HexPreviewView.GetSelectedHexText();
+			}
+		} else {
+			if (!string.IsNullOrEmpty(PreviewCodeTextBox.SelectedText) && !PreviewCodeTextBox.SelectedText.Contains('\n')) {
+				seededSelection = PreviewCodeTextBox.SelectedText;
+			}
+			if (PreviewCodeTextBox.SelectionLength > 0) {
+				PreviewCodeTextBox.Select(PreviewCodeTextBox.SelectionStart, 0);
+			}
 		}
 
 		PreviewFindBar.Visibility = Visibility.Visible;
@@ -292,6 +313,7 @@ public partial class FilePreviewPane : UserControl {
 	private void ClosePreviewFindBar(bool returnFocusToWorkspace) {
 		PreviewFindBar.Visibility = Visibility.Collapsed;
 		findMatchOffsets.Clear();
+		hexFindMatches.Clear();
 		currentFindMatchIndex = -1;
 		PreviewFindMatchCountText.Text = string.Empty;
 		PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text.Muted");
@@ -341,6 +363,7 @@ public partial class FilePreviewPane : UserControl {
 			: -1;
 
 		findMatchOffsets.Clear();
+		hexFindMatches.Clear();
 		currentFindMatchIndex = -1;
 
 		string query = PreviewFindTextBox.Text ?? string.Empty;
@@ -351,18 +374,27 @@ public partial class FilePreviewPane : UserControl {
 			return;
 		}
 
-		string source = PreviewCodeTextBox.Text ?? string.Empty;
-		if (source.Length > 0) {
-			int searchFrom = 0;
-			while (searchFrom <= source.Length - query.Length) {
-				int found = source.IndexOf(query, searchFrom, StringComparison.OrdinalIgnoreCase);
-				if (found < 0) {
-					break;
-				}
-				findMatchOffsets.Add(found);
-				searchFrom = found + Math.Max(1, query.Length);
-				if (findMatchOffsets.Count >= 10000) {
-					break;
+		bool isHexMode = attachedVm?.BinaryHexViewVisibility == Visibility.Visible;
+		if (isHexMode) {
+			byte[] bytes = attachedVm?.BinaryHexBytes ?? [];
+			SearchHexOrAsciiBytes(bytes, query, hexFindMatches);
+			for (int i = 0; i < hexFindMatches.Count; i++) {
+				findMatchOffsets.Add(hexFindMatches[i].ByteOffset);
+			}
+		} else {
+			string source = PreviewCodeTextBox.Text ?? string.Empty;
+			if (source.Length > 0) {
+				int searchFrom = 0;
+				while (searchFrom <= source.Length - query.Length) {
+					int found = source.IndexOf(query, searchFrom, StringComparison.OrdinalIgnoreCase);
+					if (found < 0) {
+						break;
+					}
+					findMatchOffsets.Add(found);
+					searchFrom = found + Math.Max(1, query.Length);
+					if (findMatchOffsets.Count >= 10000) {
+						break;
+					}
 				}
 			}
 		}
@@ -389,7 +421,113 @@ public partial class FilePreviewPane : UserControl {
 		SyncFindHighlightOverlay();
 
 		if (scrollToMatch || !preservedExistingAnchor) {
-			ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
+			if (isHexMode) {
+				HexPreviewView.ScrollByteIntoView(hexFindMatches[currentFindMatchIndex].ByteOffset, onlyIfOutsideViewport: true);
+			} else {
+				ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
+			}
+		}
+	}
+
+	private static void SearchHexOrAsciiBytes(byte[] bytes, string rawQuery, List<HexByteRange> results) {
+		if (bytes.Length == 0 || string.IsNullOrWhiteSpace(rawQuery)) {
+			return;
+		}
+
+		// 1. 若输入符合十六进制字节序列（如 "4D 53 46" 或 "0x4D53"），优先按字节匹配
+		if (TryParseHexBytePattern(rawQuery, out byte[] hexPattern) && hexPattern.Length > 0) {
+			FindExactBytePattern(bytes, hexPattern, results);
+			if (results.Count > 0) {
+				return;
+			}
+		}
+
+		// 2. 回退为不区分大小写的 ASCII 字节序列匹配
+		byte[] asciiLower = new byte[rawQuery.Length];
+		for (int i = 0; i < rawQuery.Length; i++) {
+			char ch = rawQuery[i];
+			if (ch > 127) {
+				return;
+			}
+			asciiLower[i] = (byte)char.ToLowerInvariant(ch);
+		}
+
+		int maxStart = bytes.Length - asciiLower.Length;
+		for (int pos = 0; pos <= maxStart; pos++) {
+			bool matched = true;
+			for (int j = 0; j < asciiLower.Length; j++) {
+				byte b = bytes[pos + j];
+				byte folded = (b >= (byte)'A' && b <= (byte)'Z') ? (byte)(b + 32) : b;
+				if (folded != asciiLower[j]) {
+					matched = false;
+					break;
+				}
+			}
+			if (matched) {
+				results.Add(new HexByteRange(pos, asciiLower.Length));
+				pos += asciiLower.Length - 1;
+				if (results.Count >= 10000) {
+					break;
+				}
+			}
+		}
+	}
+
+	private static bool TryParseHexBytePattern(string raw, out byte[] pattern) {
+		pattern = [];
+		string trimmed = raw.Trim();
+		if (trimmed.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) {
+			trimmed = trimmed[2..];
+		}
+
+		List<byte> parsed = [];
+		string[] tokens = trimmed.Split([' ', '\t', '-', ','], StringSplitOptions.RemoveEmptyEntries);
+		if (tokens.Length == 0) {
+			return false;
+		}
+
+		if (tokens.Length == 1 && tokens[0].Length >= 2 && (tokens[0].Length % 2) == 0) {
+			string compact = tokens[0];
+			// 仅当包含空格/0x 前缀或全部是偶数位纯十六进制字符时按字节解析
+			for (int i = 0; i < compact.Length; i += 2) {
+				if (!byte.TryParse(compact.AsSpan(i, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte b)) {
+					return false;
+				}
+				parsed.Add(b);
+			}
+			pattern = parsed.ToArray();
+			return true;
+		}
+
+		foreach (string tok in tokens) {
+			string clean = tok.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? tok[2..] : tok;
+			if (clean.Length is < 1 or > 2
+				|| !byte.TryParse(clean, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte b)) {
+				return false;
+			}
+			parsed.Add(b);
+		}
+		pattern = parsed.ToArray();
+		return parsed.Count > 0;
+	}
+
+	private static void FindExactBytePattern(byte[] haystack, byte[] needle, List<HexByteRange> results) {
+		int maxStart = haystack.Length - needle.Length;
+		for (int pos = 0; pos <= maxStart; pos++) {
+			bool ok = true;
+			for (int j = 0; j < needle.Length; j++) {
+				if (haystack[pos + j] != needle[j]) {
+					ok = false;
+					break;
+				}
+			}
+			if (ok) {
+				results.Add(new HexByteRange(pos, needle.Length));
+				pos += needle.Length - 1;
+				if (results.Count >= 10000) {
+					break;
+				}
+			}
 		}
 	}
 
@@ -406,7 +544,13 @@ public partial class FilePreviewPane : UserControl {
 		currentFindMatchIndex = (currentFindMatchIndex + delta + findMatchOffsets.Count) % findMatchOffsets.Count;
 		UpdateFindMatchCounterText();
 		SyncFindHighlightOverlay();
-		ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
+		if (attachedVm?.BinaryHexViewVisibility == Visibility.Visible) {
+			if ((uint)currentFindMatchIndex < (uint)hexFindMatches.Count) {
+				HexPreviewView.ScrollByteIntoView(hexFindMatches[currentFindMatchIndex].ByteOffset, onlyIfOutsideViewport: true);
+			}
+		} else {
+			ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
+		}
 	}
 
 	private void UpdateFindMatchCounterText() {
@@ -425,6 +569,14 @@ public partial class FilePreviewPane : UserControl {
 		bool active = PreviewFindBar.Visibility == Visibility.Visible
 			&& query.Length > 0
 			&& findMatchOffsets.Count > 0;
+
+		if (attachedVm?.BinaryHexViewVisibility == Visibility.Visible) {
+			PreviewFindHighlightLayer.UpdateMatches(false, [], 0, -1);
+			HexPreviewView.SetSearchHighlights(active ? hexFindMatches : [], active ? currentFindMatchIndex : -1);
+			return;
+		}
+
+		HexPreviewView.SetSearchHighlights([], -1);
 		PreviewFindHighlightLayer.UpdateMatches(
 			active,
 			findMatchOffsets,

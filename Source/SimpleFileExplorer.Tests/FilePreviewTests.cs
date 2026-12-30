@@ -1,9 +1,11 @@
+using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -221,6 +223,67 @@ public sealed class FilePreviewTests {
 			} catch {
 			}
 		}
+	}
+
+	[Fact]
+	public void HexPreviewControl_LinksSelectionAcrossHexAndAsciiAndPreservesStateOnLoadMore() {
+		Exception? staFailure = null;
+		Thread sta = new(() => {
+			try {
+				byte[] payload = Encoding.ASCII.GetBytes(
+					"[gd_resource type=\"Resource\" script_class=\"PlayerData\" load_steps=2 format=3]\r\n[ext_resource type=\"Script\"]"
+				);
+
+				HexPreviewControl ctrl = new() {
+					Width = 680.0,
+					Height = 320.0,
+					BytesSource = payload,
+				};
+				ctrl.Measure(new Size(680.0, 320.0));
+				ctrl.Arrange(new Rect(0.0, 0.0, 680.0, 320.0));
+
+				// 1. 跨行联动选区（对应 load_steps=2 format=3]..[ext_resource ）
+				int start = Encoding.ASCII.GetString(payload).IndexOf("_steps", StringComparison.Ordinal);
+				int end = start + 35;
+				ctrl.SelectByteRange(start, end, HexSelectionPane.Hex);
+
+				Assert.True(ctrl.HasSelection);
+				Assert.Equal(start, ctrl.SelectionStartByte);
+				Assert.Equal(end, ctrl.SelectionEndByte);
+				Assert.Equal(36, ctrl.SelectionByteCount);
+				Assert.StartsWith("5F 73 74 65 70 73", ctrl.GetSelectedHexText(), StringComparison.Ordinal);
+				Assert.StartsWith("_steps=2 format=3]..", ctrl.GetSelectedAsciiText(), StringComparison.Ordinal);
+				Assert.Contains("(36 B)", ctrl.GetSelectionSummaryText(), StringComparison.Ordinal);
+
+				// 2. HitTest 区分左侧 Hex 列与右侧 ASCII 列
+				Assert.True(ctrl.HitTestPoint(new Point(110.0, 40.0), out int hexHit, out HexSelectionPane hexPane));
+				Assert.Equal(HexSelectionPane.Hex, hexPane);
+				Assert.InRange(hexHit, 0, payload.Length - 1);
+
+				Assert.True(ctrl.HitTestPoint(new Point(470.0, 40.0), out int asciiHit, out HexSelectionPane asciiPane));
+				Assert.Equal(HexSelectionPane.Ascii, asciiPane);
+				Assert.InRange(asciiHit, 0, payload.Length - 1);
+
+				// 3. 模拟点击“加载更多”追加字节：保留已有选区与滚动状态
+				byte[] extended = new byte[payload.Length + 512];
+				Buffer.BlockCopy(payload, 0, extended, 0, payload.Length);
+				ctrl.BytesSource = extended;
+				Assert.True(ctrl.HasSelection);
+				Assert.Equal(start, ctrl.SelectionStartByte);
+				Assert.Equal(end, ctrl.SelectionEndByte);
+
+				// 4. 切换全新文件字节：自动清空选区并复位滚动位置
+				ctrl.BytesSource = [0xDE, 0xAD, 0xBE, 0xEF];
+				Assert.False(ctrl.HasSelection);
+				Assert.Equal(string.Empty, ctrl.GetSelectionSummaryText());
+			} catch (Exception ex) {
+				staFailure = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		Assert.Null(staFailure);
 	}
 
 	private static void WriteTinyTestPng(string filePath, int width, int height) {
