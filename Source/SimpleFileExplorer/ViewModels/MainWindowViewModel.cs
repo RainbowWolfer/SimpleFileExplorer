@@ -174,6 +174,72 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public event Action? RecentLocationsPopupRequested;
 
+	public event Action<Controls.UndoToastNotification>? UndoToastRequested;
+
+	private void PublishUndoToast(
+		string message,
+		IconNameEnum icon,
+		Func<Task>? undoAsync,
+		string undoButtonText = "撤销",
+		int durationMs = 7000
+	) {
+		if (string.IsNullOrWhiteSpace(message)) {
+			return;
+		}
+		UndoToastRequested?.Invoke(new Controls.UndoToastNotification(
+			Message: message,
+			Icon: icon,
+			UndoAsync: undoAsync,
+			UndoButtonText: undoButtonText,
+			DurationMs: durationMs
+		));
+	}
+
+	private void PublishFileOperationUndoToast(string message, IconNameEnum icon) {
+		if (!FileOperationService.Instance.CanUndo) {
+			return;
+		}
+		string? expectedDesc = FileOperationService.Instance.NextUndoDescription;
+		int expectedDepth = FileOperationService.Instance.GetUndoHistoryDescriptions(64).Count;
+		PublishUndoToast(
+			message,
+			icon,
+			async () => {
+				if (FileOperationService.Instance.CanUndo
+					&& FileOperationService.Instance.GetUndoHistoryDescriptions(64).Count == expectedDepth
+					&& string.Equals(FileOperationService.Instance.NextUndoDescription, expectedDesc, StringComparison.Ordinal)) {
+					await UndoLastFileOperationAsync();
+				}
+			}
+		);
+	}
+
+	public void ClearRecentVisitedLocationsWithUndo() {
+		IReadOnlyList<RecentVisitedLocationEntry> snapshot = RecentVisitedLocationsService.Instance.GetSnapshot();
+		if (snapshot.Count == 0) {
+			return;
+		}
+
+		RecentVisitedLocationsService.Instance.ClearAll();
+		StatusMetricsText = $"已清除 {snapshot.Count} 条最近访问标记";
+		PublishUndoToast(
+			$"已清除 {snapshot.Count} 条最近访问标记",
+			IconNameEnum.History_Regular,
+			() => {
+				RecentVisitedLocationsService.Instance.RestoreSnapshot(snapshot);
+				StatusMetricsText = $"已恢复 {snapshot.Count} 条最近访问标记";
+				return Task.CompletedTask;
+			}
+		);
+	}
+
+	private void RestoreClosedTabsBatch(int count) {
+		int toRestore = Math.Min(count, closedTabsStack.Count);
+		for (int i = 0; i < toRestore; i++) {
+			_ = RestoreLastClosedTab();
+		}
+	}
+
 	public void RequestOpenRecentLocationsPopup() {
 		RecentLocationsPopupRequested?.Invoke();
 	}
@@ -3230,10 +3296,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		// 关闭最后一个标签页时绝不退出窗口，自动重置回“此电脑”（原生替代 XYplorer Close last tab 脚本）
 		if (Tabs.Count == 1) {
+			bool recordedClosed = false;
+			string closedTitle = tab.Title;
 			if (tab.CurrentLocation.Kind != LocationKind.ThisPc || tab.History.CanGoBack) {
 				CaptureOutgoingScrollOffsets();
 				RecordTabSelectionMemory(tab);
 				PushClosedTabSnapshot(tab, 0);
+				recordedClosed = true;
 			}
 			tab.History.Clear();
 			tab.PendingTreeSnapshot = null;
@@ -3244,10 +3313,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			UpdateNavigationCommandStates();
 			_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: !IsIndependentTreePerTab);
 			SaveTabsAndColumnsToSession();
+			if (recordedClosed) {
+				PublishUndoToast(
+					$"已关闭标签页“{closedTitle}”",
+					IconNameEnum.TabDesktop_Regular,
+					() => {
+						RestoreClosedTabsBatch(1);
+						return Task.CompletedTask;
+					}
+				);
+			}
 			return;
 		}
 
 		int idx = Tabs.IndexOf(tab);
+		string closedTabTitle = tab.Title;
 		bool wasActive = ReferenceEquals(tab, activeTab);
 		if (wasActive) {
 			CaptureOutgoingScrollOffsets();
@@ -3268,6 +3348,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		SaveTabsAndColumnsToSession();
+		PublishUndoToast(
+			$"已关闭标签页“{closedTabTitle}”",
+			IconNameEnum.TabDesktop_Regular,
+			() => {
+				RestoreClosedTabsBatch(1);
+				return Task.CompletedTask;
+			}
+		);
 	}
 
 	public void DuplicateTab(ExplorerTabViewModel? sourceTab) {
@@ -3386,6 +3474,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		SaveTabsAndColumnsToSession();
+		int closedOtherCount = toClose.Count;
+		string closedOtherMsg = closedOtherCount == 1
+			? $"已关闭标签页“{toClose[0].Title}”"
+			: $"已关闭其他 {closedOtherCount} 个标签页";
+		PublishUndoToast(
+			closedOtherMsg,
+			IconNameEnum.TabDesktop_Regular,
+			() => {
+				RestoreClosedTabsBatch(closedOtherCount);
+				return Task.CompletedTask;
+			}
+		);
 	}
 
 	public void CloseTabsToRight(ExplorerTabViewModel? pivotTab) {
@@ -3422,6 +3522,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		SaveTabsAndColumnsToSession();
+		int closedRightCount = toClose.Count;
+		PublishUndoToast(
+			$"已关闭右侧 {closedRightCount} 个标签页",
+			IconNameEnum.TabDesktop_Regular,
+			() => {
+				RestoreClosedTabsBatch(closedRightCount);
+				return Task.CompletedTask;
+			}
+		);
 	}
 
 	public void CloseTabsToLeft(ExplorerTabViewModel? pivotTab) {
@@ -3458,7 +3567,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		SaveTabsAndColumnsToSession();
-		StatusMetricsText = $"已关闭左侧 {toClose.Count} 个标签页";
+		int closedLeftCount = toClose.Count;
+		StatusMetricsText = $"已关闭左侧 {closedLeftCount} 个标签页";
+		PublishUndoToast(
+			$"已关闭左侧 {closedLeftCount} 个标签页",
+			IconNameEnum.TabDesktop_Regular,
+			() => {
+				RestoreClosedTabsBatch(closedLeftCount);
+				return Task.CompletedTask;
+			}
+		);
 	}
 
 	public void CloseAllUnlockedTabs() {
@@ -3479,15 +3597,29 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (keepFallback is null) {
 			// 全部未锁定时，保留当前最后一个重置为「此电脑」，绝不关闭窗口
 			ExplorerTabViewModel survivor = activeTab ?? Tabs[0];
+			int removedExtra = 0;
 			for (int i = Tabs.Count - 1; i >= 0; i--) {
 				ExplorerTabViewModel t = Tabs[i];
 				if (!ReferenceEquals(t, survivor)) {
 					PushClosedTabSnapshot(t, i);
 					_ = Tabs.Remove(t);
 					t.Dispose();
+					removedExtra++;
 				}
 			}
+			bool survivorRecorded = survivor.CurrentLocation.Kind != LocationKind.ThisPc || survivor.History.CanGoBack;
 			CloseTab(survivor);
+			int totalBatch = removedExtra + (survivorRecorded ? 1 : 0);
+			if (totalBatch > 1) {
+				PublishUndoToast(
+					$"已关闭 {totalBatch} 个未锁定标签页",
+					IconNameEnum.TabDesktop_Regular,
+					() => {
+						RestoreClosedTabsBatch(totalBatch);
+						return Task.CompletedTask;
+					}
+				);
+			}
 			return;
 		}
 
@@ -3505,7 +3637,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		SaveTabsAndColumnsToSession();
-		StatusMetricsText = $"已关闭 {toClose.Count} 个未锁定标签页";
+		int closedAllCount = toClose.Count;
+		StatusMetricsText = $"已关闭 {closedAllCount} 个未锁定标签页";
+		PublishUndoToast(
+			$"已关闭 {closedAllCount} 个未锁定标签页",
+			IconNameEnum.TabDesktop_Regular,
+			() => {
+				RestoreClosedTabsBatch(closedAllCount);
+				return Task.CompletedTask;
+			}
+		);
 	}
 
 	public int CloseDuplicatePathTabs() {
@@ -3547,8 +3688,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		SaveTabsAndColumnsToSession();
-		StatusMetricsText = $"已关闭 {toClose.Count} 个重复路径标签页";
-		return toClose.Count;
+		int closedDupCount = toClose.Count;
+		StatusMetricsText = $"已关闭 {closedDupCount} 个重复路径标签页";
+		PublishUndoToast(
+			$"已关闭 {closedDupCount} 个重复标签页",
+			IconNameEnum.TabDesktop_Regular,
+			() => {
+				RestoreClosedTabsBatch(closedDupCount);
+				return Task.CompletedTask;
+			}
+		);
+		return closedDupCount;
 	}
 
 	public void MoveTabByDelta(ExplorerTabViewModel? tab, int delta) {
@@ -6012,6 +6162,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: anyDirectory);
+		PublishFileOperationUndoToast($"已批量重命名 {param.ResultOperations.Count} 项", IconNameEnum.Rename_Regular);
 	}
 
 	private bool IsLocalDirectoryOpenInOtherTabs(string localDirPath, ExplorerTabViewModel excludingTab) {
@@ -6187,6 +6338,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true, autoBeginInlineRenamePath: nextRenameFullPath);
+		PublishFileOperationUndoToast($"已重命名为“{newName}”", IconNameEnum.Rename_Regular);
 	}
 
 	internal static string? ResolveAdjacentRenameTargetPath(FileEntry[]? entries, string currentFullPath, int stepDelta) {
@@ -6551,6 +6703,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			ExplorerClipboardService.Instance.CompletePendingCutOperation();
 			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
+			string moveMsg = payload.FilePaths.Count == 1
+				? $"已移动“{Path.GetFileName(payload.FilePaths[0])}”"
+				: $"已移动 {payload.FilePaths.Count} 项";
+			PublishFileOperationUndoToast(moveMsg, IconNameEnum.FolderArrowRight_Regular);
 			return;
 		}
 
@@ -6612,6 +6768,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: hasDirectory, fallbackSelectIndex: anchorRowAfterDelete);
+		if (!permanent) {
+			string delMsg = paths.Count == 1
+				? $"已将“{Path.GetFileName(paths[0])}”移至回收站"
+				: $"已将 {paths.Count} 项移至回收站";
+			PublishFileOperationUndoToast(delMsg, IconNameEnum.Delete_Regular);
+		}
 	}
 
 	public Task UndoLastFileOperationAsync() {
@@ -6762,6 +6924,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
+		if (request.TargetIsRecycleBin || effectiveChoice == DragDropConfirmChoice.MoveToRecycleBin) {
+			string trashMsg = request.SourcePaths.Count == 1
+				? $"已将“{Path.GetFileName(request.SourcePaths[0])}”移至回收站"
+				: $"已将 {request.SourcePaths.Count} 项移至回收站";
+			PublishFileOperationUndoToast(trashMsg, IconNameEnum.Delete_Regular);
+		} else if (effectiveChoice == DragDropConfirmChoice.Move) {
+			string dropMoveMsg = request.SourcePaths.Count == 1
+				? $"已移动“{Path.GetFileName(request.SourcePaths[0])}”"
+				: $"已移动 {request.SourcePaths.Count} 项";
+			PublishFileOperationUndoToast(dropMoveMsg, IconNameEnum.FolderArrowRight_Regular);
+		}
 	}
 
 	private DragDropConfirmChoice ShowThemedDragDropConfirmation(FileDropRequest request) {
@@ -7097,9 +7270,29 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (QuickAccessService.Instance.IsPinned(directoryPath)) {
+		if (QuickAccessService.Instance.TryGetItem(directoryPath, out QuickAccessItemModel? existingPin, out int existingIndex)
+			&& existingPin is not null) {
+			string capturedPath = existingPin.Path;
+			string capturedTitle = string.IsNullOrWhiteSpace(existingPin.Title) ? Path.GetFileName(capturedPath) : existingPin.Title;
+			IconNameEnum capturedIcon = existingPin.Icon;
+			int capturedIndex = existingIndex;
+
 			if (QuickAccessService.Instance.Unpin(directoryPath)) {
-				StatusMetricsText = $"已从快速访问取消固定: {Path.GetFileName(directoryPath)}";
+				StatusMetricsText = $"已取消固定“{capturedTitle}”";
+				PublishUndoToast(
+					$"已取消固定“{capturedTitle}”",
+					IconNameEnum.PinOff_Regular,
+					() => {
+						if (QuickAccessService.Instance.PinAt(capturedPath, capturedIndex, capturedTitle, capturedIcon)) {
+							StatusMetricsText = $"已恢复快速访问“{capturedTitle}”";
+							if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+								_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+							}
+							RaiseCommandBarContextualStateChanged();
+						}
+						return Task.CompletedTask;
+					}
+				);
 			}
 		} else {
 			if (QuickAccessService.Instance.Pin(directoryPath, customTitle)) {
@@ -7282,6 +7475,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			ExplorerClipboardService.Instance.CompletePendingCutOperation();
 			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
+			string folderMoveMsg = payload.FilePaths.Count == 1
+				? $"已移动“{Path.GetFileName(payload.FilePaths[0])}”"
+				: $"已移动 {payload.FilePaths.Count} 项";
+			PublishFileOperationUndoToast(folderMoveMsg, IconNameEnum.FolderArrowRight_Regular);
 			return;
 		}
 
@@ -7363,6 +7560,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
+		if (!permanent) {
+			string leaf = Path.GetFileName(targetPath);
+			PublishFileOperationUndoToast(
+				$"已将“{(string.IsNullOrEmpty(leaf) ? targetPath : leaf)}”移至回收站",
+				IconNameEnum.Delete_Regular
+			);
+		}
 	}
 
 	public void CopyFormattedSinglePathToClipboard(string fullPath, bool isDirectoryLike, PathCopyFormat format) {
@@ -10660,9 +10864,27 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		string removedTitle = activeTab.MatchedFolderViewRuleTitle ?? activeTab.MatchedFolderViewRuleId;
-		if (FolderViewProfileService.Instance.RemoveRuleById(activeTab.MatchedFolderViewRuleId)) {
+		if (FolderViewProfileService.Instance.TryRemoveRuleById(
+			activeTab.MatchedFolderViewRuleId,
+			out FolderViewRuleModel? removedRule,
+			out int removedIndex
+		)) {
 			ReapplyFolderViewProfilesAcrossOpenTabs();
-			StatusMetricsText = $"已移除专属视图规则“{removedTitle}”并恢复默认视图";
+			StatusMetricsText = $"已移除视图规则“{removedTitle}”";
+			if (removedRule is not null) {
+				FolderViewRuleModel capturedRule = removedRule;
+				int capturedIndex = removedIndex;
+				PublishUndoToast(
+					$"已移除视图规则“{removedTitle}”",
+					IconNameEnum.Bookmark_Regular,
+					() => {
+						FolderViewProfileService.Instance.InsertRuleAt(capturedRule, capturedIndex);
+						ReapplyFolderViewProfilesAcrossOpenTabs();
+						StatusMetricsText = $"已恢复视图规则“{removedTitle}”";
+						return Task.CompletedTask;
+					}
+				);
+			}
 		}
 	}
 

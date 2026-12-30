@@ -129,6 +129,7 @@ public partial class MainWindow : WindowBase {
 		FolderTreeView.NodeContextMenuRequested += OnTreeNodeContextMenuRequested;
 		FolderTreeView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 		this.viewModel.RecentLocationsPopupRequested += OnRecentLocationsPopupRequested;
+		this.viewModel.UndoToastRequested += OnUndoToastRequested;
 
 		FileDetailsView.ItemActivated += this.viewModel.ActivateItem;
 		FileDetailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
@@ -1354,7 +1355,7 @@ public partial class MainWindow : WindowBase {
 				viewModel.ToggleCurrentDirectoryQuickAccessPin();
 				return true;
 			case ShortcutActionIds.ToolsClearTreeRecentLocations:
-				RecentVisitedLocationsService.Instance.ClearAll();
+				viewModel.ClearRecentVisitedLocationsWithUndo();
 				return true;
 			case ShortcutActionIds.ToolsCycleTheme:
 				viewModel.CycleThemeCommand.Execute(null);
@@ -2331,6 +2332,14 @@ public partial class MainWindow : WindowBase {
 
 	private void RecentLocationsButton_Click(object sender, RoutedEventArgs e) {
 		ShowRecentLocationsMenu(RecentLocationsButton);
+	}
+
+	private void OnUndoToastRequested(UndoToastNotification notification) {
+		if (Dispatcher.CheckAccess()) {
+			ActionUndoToast.ShowToast(notification);
+		} else {
+			_ = Dispatcher.BeginInvoke(() => ActionUndoToast.ShowToast(notification));
+		}
 	}
 
 	private void OnRecentLocationsPopupRequested() {

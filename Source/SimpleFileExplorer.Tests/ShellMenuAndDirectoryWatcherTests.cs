@@ -348,4 +348,57 @@ public sealed class ShellMenuAndDirectoryWatcherTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task UndoToast_UnpinQuickAccessAndClearRecentRestoreExactState() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_UndoToast_" + Guid.NewGuid().ToString("N"));
+		string dir = Path.Combine(sandbox, "PinnedSample");
+		_ = Directory.CreateDirectory(dir);
+		const string alias = "测试别名";
+
+		using MainWindowViewModel vm = new();
+		Controls.UndoToastNotification? lastToast = null;
+		vm.UndoToastRequested += n => lastToast = n;
+
+		try {
+			Assert.True(QuickAccessService.Instance.PinAt(dir, 0, alias, RW.Icons.IconNameEnum.Star_Regular));
+			Assert.Equal(0, QuickAccessService.Instance.IndexOf(dir));
+
+			// 1. 取消固定触发 Undo Toast，点击撤销后按原位置、原别名、原图标精准还原
+			vm.ToggleQuickAccessPin(dir);
+			Assert.False(QuickAccessService.Instance.IsPinned(dir));
+			Assert.NotNull(lastToast);
+			Assert.Contains(alias, lastToast!.Message);
+			Assert.NotNull(lastToast.UndoAsync);
+
+			await lastToast.UndoAsync!();
+			Assert.True(QuickAccessService.Instance.TryGetItem(dir, out QuickAccessItemModel? restored, out int restoredIdx));
+			Assert.Equal(0, restoredIdx);
+			Assert.Equal(alias, restored!.Title);
+			Assert.Equal(RW.Icons.IconNameEnum.Star_Regular, restored.Icon);
+
+			// 2. 清除最近访问标记触发 Undo Toast 并可一键恢复
+			RecentVisitedLocationsService.Instance.RecordVisit(ExplorerLocation.FromLocalPath(dir));
+			int countBeforeClear = RecentVisitedLocationsService.Instance.Count;
+			Assert.True(countBeforeClear > 0);
+
+			lastToast = null;
+			vm.ClearRecentVisitedLocationsWithUndo();
+			Assert.Equal(0, RecentVisitedLocationsService.Instance.Count);
+			Assert.NotNull(lastToast);
+			Assert.NotNull(lastToast!.UndoAsync);
+
+			await lastToast.UndoAsync!();
+			Assert.Equal(countBeforeClear, RecentVisitedLocationsService.Instance.Count);
+		} finally {
+			_ = QuickAccessService.Instance.Unpin(dir);
+			RecentVisitedLocationsService.Instance.Remove(dir);
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

@@ -32,6 +32,8 @@ public interface IQuickAccessService {
 
 	bool PinManyAt(IReadOnlyList<string> localPaths, int insertIndex, out int addedCount, out int movedCount);
 
+	bool TryGetItem(string localPath, out QuickAccessItemModel? item, out int index);
+
 	bool Unpin(string localPath);
 
 	bool Rename(string localPath, string newTitle);
@@ -247,6 +249,21 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 			return false;
 		}
 		return MoveItem(idx, target);
+	}
+
+	public bool TryGetItem(string localPath, out QuickAccessItemModel? item, out int index) {
+		item = null;
+		index = IndexOf(localPath);
+		if (index < 0 || index >= Model.Items.Count) {
+			return false;
+		}
+		QuickAccessItemModel src = Model.Items[index];
+		item = new QuickAccessItemModel {
+			Title = src.Title,
+			Path = src.Path,
+			Icon = src.Icon,
+		};
+		return true;
 	}
 
 	public bool Unpin(string localPath) {

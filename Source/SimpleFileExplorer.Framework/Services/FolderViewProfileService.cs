@@ -687,6 +687,17 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 	}
 
 	public bool RemoveRuleById(string ruleId, AppSettingsModel? settingsOverride = null) {
+		return TryRemoveRuleById(ruleId, out _, out _, settingsOverride);
+	}
+
+	public bool TryRemoveRuleById(
+		string ruleId,
+		out FolderViewRuleModel? removedRule,
+		out int removedIndex,
+		AppSettingsModel? settingsOverride = null
+	) {
+		removedRule = null;
+		removedIndex = -1;
 		if (string.IsNullOrWhiteSpace(ruleId)) {
 			return false;
 		}
@@ -694,6 +705,8 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
 		for (int i = settings.FolderViewRules.Count - 1; i >= 0; i--) {
 			if (string.Equals(settings.FolderViewRules[i]?.Id, ruleId, StringComparison.Ordinal)) {
+				removedRule = settings.FolderViewRules[i];
+				removedIndex = i;
 				settings.FolderViewRules.RemoveAt(i);
 				if (settingsOverride is null) {
 					AppSettingsService.Instance.SaveAndNotify();
@@ -702,6 +715,26 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			}
 		}
 		return false;
+	}
+
+	public void InsertRuleAt(FolderViewRuleModel rule, int index, AppSettingsModel? settingsOverride = null) {
+		if (rule is null) {
+			return;
+		}
+
+		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
+		for (int i = 0; i < settings.FolderViewRules.Count; i++) {
+			if (string.Equals(settings.FolderViewRules[i]?.Id, rule.Id, StringComparison.Ordinal)) {
+				return;
+			}
+		}
+
+		rule.NormalizeInPlace();
+		int clamped = Math.Clamp(index, 0, settings.FolderViewRules.Count);
+		settings.FolderViewRules.Insert(clamped, rule);
+		if (settingsOverride is null) {
+			AppSettingsService.Instance.SaveAndNotify();
+		}
 	}
 
 	public static string GetCanonicalPatternForLocation(ExplorerLocation location) {

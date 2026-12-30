@@ -276,6 +276,40 @@ public sealed class RecentVisitedLocationsService : IRecentVisitedLocationsServi
 		}
 	}
 
+	public void RestoreSnapshot(IReadOnlyList<RecentVisitedLocationEntry> entries) {
+		if (entries is null || entries.Count == 0) {
+			return;
+		}
+
+		bool restored = false;
+		lock (syncGate) {
+			foreach (RecentVisitedLocationEntry entry in entries) {
+				string key = NormalizeDirectoryKey(entry.NormalizedPath);
+				if (key.Length == 0 || rankIndex.ContainsKey(key)) {
+					continue;
+				}
+				string displayName = string.IsNullOrWhiteSpace(entry.DisplayName)
+					? ResolveDisplayName(key)
+					: entry.DisplayName;
+				ordered.Add(new RecentVisitedLocationEntry(key, displayName, entry.LastVisitedUtcTicks));
+				restored = true;
+			}
+			if (restored) {
+				ordered.Sort(static (a, b) => b.LastVisitedUtcTicks.CompareTo(a.LastVisitedUtcTicks));
+				if (ordered.Count > maxCount) {
+					ordered.RemoveRange(maxCount, ordered.Count - maxCount);
+				}
+				RebuildIndexLocked();
+				isDirty = true;
+				ScheduleDebouncedSaveLocked();
+			}
+		}
+
+		if (restored) {
+			Changed?.Invoke();
+		}
+	}
+
 	public void ApplyMaxCount(int newMaxCount) {
 		int clamped = Math.Clamp(newMaxCount, MinMaxCount, MaxAllowedCount);
 		bool trimmed = false;

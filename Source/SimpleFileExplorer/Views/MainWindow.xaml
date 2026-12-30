@@ -3328,6 +3328,16 @@
 						Visibility="{Binding PaneVisibility}"/>
 				</Grid>
 			</DockPanel>
+
+			<!-- Gmail 风格底部右下角非阻塞撤销 Toast（紧贴状态栏上方，不抢键盘焦点） -->
+			<controls:UndoToastBar
+				x:Name="ActionUndoToast"
+				Grid.Column="0"
+				Grid.ColumnSpan="3"
+				Margin="16,0,16,12"
+				HorizontalAlignment="Right"
+				VerticalAlignment="Bottom"
+				Panel.ZIndex="90"/>
 		</Grid>
 		</DockPanel>
 	</Border>

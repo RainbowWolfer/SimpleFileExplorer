@@ -1387,7 +1387,7 @@ internal static class ExplorerContextMenuBuilder {
 			"清除最近访问标记",
 			recentCount > 0 ? $"{recentCount} 条" : null,
 			IconNameEnum.Delete_Regular,
-			() => RecentVisitedLocationsService.Instance.ClearAll()
+			vm.ClearRecentVisitedLocationsWithUndo
 		);
 		clearItem.IsEnabled = recentCount > 0;
 		_ = root.Items.Add(clearItem);
