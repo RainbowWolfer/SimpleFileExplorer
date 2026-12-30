@@ -97,10 +97,14 @@ public interface IThumbnailCacheService {
 /// </summary>
 public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	private const int MaxCacheEntries = 1536;
+	private const int WarmRamDuringPreGenCap = 256;
+	private const int MaxViewportQueueDepth = 96;
 	private const long MaxMemoryBufferedImageBytes = 20L * 1024L * 1024L;
 	private const long MaxDecodableImageBytes = 128L * 1024L * 1024L;
 	private const int SyncPreGenCountThreshold = 4096;
 	private const int ProgressUiMinIntervalMs = 50;
+
+	private static readonly int[] AllDecodeBucketsAscending = [256, 384, 512, 768, 1024];
 
 	// "SFET" = 0x54454653 LE
 	private const uint DiskCacheMagic = 0x54454653U;
@@ -182,8 +186,11 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		new(MaxCacheEntries, StringComparer.OrdinalIgnoreCase);
 	private readonly LinkedList<CachedThumbnailRecord> lruOrder = new();
 
-	private readonly ConcurrentDictionary<string, int> pendingHighPriorityBuckets = new(StringComparer.OrdinalIgnoreCase);
-	private readonly Channel<ThumbnailRequest> highPriorityChannel;
+	private readonly object viewportGate = new();
+	private readonly LinkedList<ThumbnailRequest> viewportStack = new();
+	private readonly Dictionary<string, LinkedListNode<ThumbnailRequest>> viewportMap =
+		new(MaxViewportQueueDepth + 8, StringComparer.OrdinalIgnoreCase);
+
 	private readonly Channel<DiskCacheWriteJob> diskWriteChannel;
 	private readonly SemaphoreSlim batchWakeSignal = new(0, int.MaxValue);
 	private readonly string?[] activeWorkerPaths;
@@ -206,12 +213,6 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 	private ThumbnailCacheService() {
 		activeWorkerPaths = new string?[TotalDecodeWorkerCount];
-
-		highPriorityChannel = Channel.CreateBounded<ThumbnailRequest>(new BoundedChannelOptions(512) {
-			SingleReader = false,
-			SingleWriter = false,
-			FullMode = BoundedChannelFullMode.DropOldest,
-		});
 
 		diskWriteChannel = Channel.CreateBounded<DiskCacheWriteJob>(new BoundedChannelOptions(256) {
 			SingleReader = false,
@@ -468,17 +469,16 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	}
 
 	private void FilterQueuedRequests(IReadOnlyList<string> normalizedTargets) {
-		List<ThumbnailRequest> retainedHigh = [];
-		while (highPriorityChannel.Reader.TryRead(out ThumbnailRequest req)) {
-			if (ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(req.FullPath, normalizedTargets)) {
-				_ = pendingHighPriorityBuckets.TryRemove(req.FullPath, out _);
-			} else {
-				retainedHigh.Add(req);
+		lock (viewportGate) {
+			LinkedListNode<ThumbnailRequest>? node = viewportStack.First;
+			while (node is not null) {
+				LinkedListNode<ThumbnailRequest>? next = node.Next;
+				if (ExplorerSelfHandleCoordinator.IsSameOrDescendantOfAny(node.Value.FullPath, normalizedTargets)) {
+					viewportStack.Remove(node);
+					_ = viewportMap.Remove(node.Value.FullPath);
+				}
+				node = next;
 			}
-		}
-
-		for (int i = 0; i < retainedHigh.Count; i++) {
-			_ = highPriorityChannel.Writer.TryWrite(retainedHigh[i]);
 		}
 
 		BatchPreGenSession? batch;
@@ -541,20 +541,49 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		int bucketPx,
 		bool isSearchContext
 	) {
-		while (true) {
-			if (pendingHighPriorityBuckets.TryGetValue(fullPath, out int queuedBucket)) {
-				if (queuedBucket >= bucketPx) {
-					return;
+		ThumbnailRequest req = new(fullPath, ext, modTicks, sizeBytes, bucketPx, isSearchContext);
+		lock (viewportGate) {
+			if (viewportMap.TryGetValue(fullPath, out LinkedListNode<ThumbnailRequest>? existing)) {
+				if (existing.Value.DecodeBucketPx < bucketPx) {
+					existing.Value = req;
 				}
-				if (pendingHighPriorityBuckets.TryUpdate(fullPath, bucketPx, queuedBucket)) {
-					break;
+				if (!ReferenceEquals(viewportStack.First, existing)) {
+					viewportStack.Remove(existing);
+					viewportStack.AddFirst(existing);
 				}
-			} else if (pendingHighPriorityBuckets.TryAdd(fullPath, bucketPx)) {
-				break;
+				return;
 			}
-		}
 
-		_ = highPriorityChannel.Writer.TryWrite(new ThumbnailRequest(fullPath, ext, modTicks, sizeBytes, bucketPx, isSearchContext));
+			if (viewportMap.Count >= MaxViewportQueueDepth && viewportStack.Last is not null) {
+				LinkedListNode<ThumbnailRequest> oldest = viewportStack.Last;
+				viewportStack.RemoveLast();
+				_ = viewportMap.Remove(oldest.Value.FullPath);
+			}
+
+			viewportMap[fullPath] = viewportStack.AddFirst(req);
+			Monitor.Pulse(viewportGate);
+		}
+	}
+
+	private bool TryPopViewportRequest(bool waitIfEmpty, out ThumbnailRequest request) {
+		lock (viewportGate) {
+			if (!waitIfEmpty) {
+				if (viewportStack.First is null) {
+					request = default;
+					return false;
+				}
+			} else {
+				while (viewportStack.First is null) {
+					Monitor.Wait(viewportGate);
+				}
+			}
+
+			LinkedListNode<ThumbnailRequest> top = viewportStack.First!;
+			viewportStack.RemoveFirst();
+			_ = viewportMap.Remove(top.Value.FullPath);
+			request = top.Value;
+			return true;
+		}
 	}
 
 	private void ReleaseBatchSignals(int count) {
@@ -574,7 +603,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			lruMap.Clear();
 			lruOrder.Clear();
 		}
-		pendingHighPriorityBuckets.Clear();
+		lock (viewportGate) {
+			viewportStack.Clear();
+			viewportMap.Clear();
+		}
 	}
 
 	public string GetEffectiveDiskCacheDirectory(AppSettingsModel? settingsOverride = null) {
@@ -644,31 +676,26 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	}
 
 	private void RunViewportWorkerLoop(int workerSlot) {
-		ChannelReader<ThumbnailRequest> highReader = highPriorityChannel.Reader;
-		try {
-			while (highReader.WaitToReadAsync().AsTask().GetAwaiter().GetResult()) {
-				while (highReader.TryRead(out ThumbnailRequest highReq)) {
+		while (true) {
+			try {
+				if (TryPopViewportRequest(waitIfEmpty: true, out ThumbnailRequest highReq)) {
 					ProcessHighPriorityRequest(workerSlot, highReq);
 				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
 			}
-		} catch (Exception ex) {
-			Debug.WriteLine(ex);
 		}
 	}
 
 	private void ProcessHighPriorityRequest(int workerSlot, ThumbnailRequest highReq) {
 		try {
-			if (pendingHighPriorityBuckets.TryGetValue(highReq.FullPath, out int latestBucket) && latestBucket > highReq.DecodeBucketPx) {
-				highReq = highReq with { DecodeBucketPx = latestBucket };
-			}
-			_ = pendingHighPriorityBuckets.TryRemove(new KeyValuePair<string, int>(highReq.FullPath, highReq.DecodeBucketPx));
 			if (ExplorerSelfHandleCoordinator.IsPathBlocked(highReq.FullPath)) {
 				return;
 			}
 			Volatile.Write(ref activeWorkerPaths[workerSlot], highReq.FullPath);
 			try {
 				if (!ExplorerSelfHandleCoordinator.IsPathBlocked(highReq.FullPath)) {
-					DecodeSingleThumbnailSafe(in highReq, isHighPriority: true);
+					DecodeSingleThumbnailSafe(in highReq, isHighPriority: true, forceDiskReencode: false);
 					CreditHighPriorityCompletionToActiveBatch(in highReq);
 				}
 			} finally {
@@ -680,11 +707,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	}
 
 	private void RunBatchWorkerLoop(int workerSlot) {
-		ChannelReader<ThumbnailRequest> highReader = highPriorityChannel.Reader;
 		while (true) {
 			try {
-				// 1. 后台预生成线程每次开工前同样先协助排空高优视口队列
-				while (highReader.TryRead(out ThumbnailRequest highReq)) {
+				// 1. 后台预生成线程每次开工前同样先协助排空当前屏幕可见的 LIFO 视口栈
+				while (TryPopViewportRequest(waitIfEmpty: false, out ThumbnailRequest highReq)) {
 					ProcessHighPriorityRequest(workerSlot, highReq);
 				}
 
@@ -710,7 +736,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 									try {
 										if (!ExplorerSelfHandleCoordinator.IsPathBlocked(lowReq.FullPath)
 											&& !IsBlockedByBatchPrefixes(batch, lowReq.FullPath)) {
-											DecodeSingleThumbnailSafe(in lowReq, isHighPriority: false);
+											DecodeSingleThumbnailSafe(in lowReq, isHighPriority: false, forceDiskReencode: batch.ForceAll);
 										}
 									} finally {
 										Volatile.Write(ref activeWorkerPaths[workerSlot], null);
@@ -871,7 +897,13 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		}
 	}
 
-	private void DecodeSingleThumbnailSafe(in ThumbnailRequest req, bool isHighPriority) {
+	private int GetCurrentRamCacheCount() {
+		lock (lruGate) {
+			return lruMap.Count;
+		}
+	}
+
+	private void DecodeSingleThumbnailSafe(in ThumbnailRequest req, bool isHighPriority, bool forceDiskReencode) {
 		if (req.SizeBytes is <= 0 or > MaxDecodableImageBytes) {
 			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, null, 0, 0, isHighPriority, hasDiskCacheBackup: false);
 			return;
@@ -879,20 +911,29 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		bool allowDiskCache = ShouldUseDiskCacheForRequest(in req, settings);
-		string? diskCacheFilePath = allowDiskCache ? BuildDiskCacheFilePath(in req, settings) : null;
+		string? cacheRootDir = allowDiskCache ? GetEffectiveDiskCacheDirectory(settings) : null;
 
-		// 1. 先查集中式磁盘缓存（命中直接还原缩略图与内联原图宽高，免访问原文件）
-		if (diskCacheFilePath is not null
-			&& TryReadFromDiskCache(diskCacheFilePath, out BitmapSource? diskBmp, out int cachedNatW, out int cachedNatH, out int cachedEdgePx)
-			&& diskBmp is not null
-			&& cachedEdgePx >= req.DecodeBucketPx) {
-			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, cachedEdgePx, diskBmp, cachedNatW, cachedNatH, isHighPriority, hasDiskCacheBackup: true);
-			AppLogger.Trace(AppLogCategory.Preview, $"缩略图磁盘缓存命中: \"{req.FullPath}\" ({cachedNatW}x{cachedNatH}, edge={cachedEdgePx}px)");
-			if (isHighPriority) {
-				EnqueueUiNotification(req.FullPath);
+		if (cacheRootDir is not null && !forceDiskReencode) {
+			// 1A. 低优后台预生成且内存首屏热区已满时：只要磁盘上已有 >= 当前分桶的 .sfet 缓存（含更高分桶如 _768.sfet），直接微秒级跳过，零读取、零 WIC 解码！
+			if (!isHighPriority
+				&& GetCurrentRamCacheCount() >= WarmRamDuringPreGenCap
+				&& HasSatisfyingDiskCacheOnDisk(in req, cacheRootDir)) {
+				return;
 			}
-			return;
+
+			// 1B. 视口高优请求（或预生成前 256 项暖机）：优先命中统一缓存或任意 >= 当前分桶的已存在 .sfet（如之前生成的 768 分桶可直接秒供 256/384/512 视图）
+			if (TryReadBestDiskCacheForRequest(in req, cacheRootDir, out BitmapSource? diskBmp, out int cachedNatW, out int cachedNatH, out int cachedEdgePx)
+				&& diskBmp is not null) {
+				StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, cachedEdgePx, diskBmp, cachedNatW, cachedNatH, isHighPriority, hasDiskCacheBackup: true);
+				AppLogger.Trace(AppLogCategory.Preview, $"缩略图磁盘缓存命中: \"{req.FullPath}\" ({cachedNatW}x{cachedNatH}, edge={cachedEdgePx}px)");
+				EnqueueUiNotification(req.FullPath);
+				return;
+			}
 		}
+
+		string? writeDiskCachePath = cacheRootDir is not null
+			? BuildUnifiedDiskCacheFilePathCore(req.FullPath, req.SizeBytes, req.ModifiedTicks, cacheRootDir)
+			: null;
 
 		int natW = 0;
 		int natH = 0;
@@ -919,10 +960,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				}
 			}
 
-			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: diskCacheFilePath is not null);
+			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: writeDiskCachePath is not null);
 			EnqueueUiNotification(req.FullPath);
-			if (decoded is not null && diskCacheFilePath is not null) {
-				EnqueueDiskCacheWrite(diskCacheFilePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
+			if (decoded is not null && writeDiskCachePath is not null) {
+				EnqueueDiskCacheWrite(writeDiskCachePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
 			}
 			return;
 		}
@@ -935,14 +976,104 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			decoded = TryExtractShellThumbnailOnly(req.FullPath, req.DecodeBucketPx);
 		}
 
-		StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: diskCacheFilePath is not null);
+		StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: writeDiskCachePath is not null);
 		EnqueueUiNotification(req.FullPath);
 
 		if (decoded is not null) {
 			AppLogger.Trace(AppLogCategory.Preview, $"缩略图解码完成: \"{req.FullPath}\" ({natW}x{natH}, bucket={req.DecodeBucketPx}px)");
-			if (diskCacheFilePath is not null) {
-				EnqueueDiskCacheWrite(diskCacheFilePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
+			if (writeDiskCachePath is not null) {
+				EnqueueDiskCacheWrite(writeDiskCachePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
 			}
+		}
+	}
+
+	private static bool HasSatisfyingDiskCacheOnDisk(in ThumbnailRequest req, string cacheRootDir) {
+		string unifiedPath = BuildUnifiedDiskCacheFilePathCore(req.FullPath, req.SizeBytes, req.ModifiedTicks, cacheRootDir);
+		if (TryReadDiskCacheHeaderEdgePx(unifiedPath, out int unifiedEdge) && unifiedEdge >= req.DecodeBucketPx) {
+			return true;
+		}
+
+		for (int i = AllDecodeBucketsAscending.Length - 1; i >= 0; i--) {
+			int bucket = AllDecodeBucketsAscending[i];
+			if (bucket < req.DecodeBucketPx) {
+				break;
+			}
+			string legacyPath = BuildDiskCacheFilePathCore(req.FullPath, req.SizeBytes, req.ModifiedTicks, bucket, cacheRootDir);
+			if (File.Exists(legacyPath)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static bool TryReadBestDiskCacheForRequest(
+		in ThumbnailRequest req,
+		string cacheRootDir,
+		out BitmapSource? bitmap,
+		out int naturalWidth,
+		out int naturalHeight,
+		out int decodedEdgePx
+	) {
+		string unifiedPath = BuildUnifiedDiskCacheFilePathCore(req.FullPath, req.SizeBytes, req.ModifiedTicks, cacheRootDir);
+		if (TryReadFromDiskCache(unifiedPath, out bitmap, out naturalWidth, out naturalHeight, out decodedEdgePx)
+			&& bitmap is not null
+			&& decodedEdgePx >= req.DecodeBucketPx) {
+			return true;
+		}
+
+		// 兼容并直接复用已存在的分桶缓存文件（优先精确分桶，其次向上复用更高清分桶如 _768.sfet）
+		for (int i = 0; i < AllDecodeBucketsAscending.Length; i++) {
+			int bucket = AllDecodeBucketsAscending[i];
+			if (bucket < req.DecodeBucketPx) {
+				continue;
+			}
+			string legacyPath = BuildDiskCacheFilePathCore(req.FullPath, req.SizeBytes, req.ModifiedTicks, bucket, cacheRootDir);
+			if (TryReadFromDiskCache(legacyPath, out bitmap, out naturalWidth, out naturalHeight, out decodedEdgePx)
+				&& bitmap is not null
+				&& decodedEdgePx >= req.DecodeBucketPx) {
+				return true;
+			}
+		}
+
+		bitmap = null;
+		naturalWidth = 0;
+		naturalHeight = 0;
+		decodedEdgePx = 0;
+		return false;
+	}
+
+	private static bool TryReadDiskCacheHeaderEdgePx(string cacheFilePath, out int decodedEdgePx) {
+		decodedEdgePx = 0;
+		if (!File.Exists(cacheFilePath)) {
+			return false;
+		}
+		try {
+			using FileStream fs = new(
+				cacheFilePath,
+				FileMode.Open,
+				FileAccess.Read,
+				FileShare.ReadWrite | FileShare.Delete,
+				bufferSize: DiskCacheHeaderSize,
+				FileOptions.SequentialScan
+			);
+			Span<byte> hdr = stackalloc byte[DiskCacheHeaderSize];
+			int offset = 0;
+			while (offset < DiskCacheHeaderSize) {
+				int r = fs.Read(hdr[offset..]);
+				if (r <= 0) {
+					return false;
+				}
+				offset += r;
+			}
+			if (BinaryPrimitives.ReadUInt32LittleEndian(hdr[..4]) != DiskCacheMagic
+				|| BinaryPrimitives.ReadInt32LittleEndian(hdr.Slice(4, 4)) != DiskCacheVersion) {
+				return false;
+			}
+			decodedEdgePx = BinaryPrimitives.ReadInt32LittleEndian(hdr.Slice(8, 4));
+			return decodedEdgePx > 0;
+		} catch {
+			return false;
 		}
 	}
 
@@ -998,13 +1129,20 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		return settings.CacheThumbnailsLocalDisk;
 	}
 
-	private string BuildDiskCacheFilePath(in ThumbnailRequest req, AppSettingsModel? settingsOverride = null) => BuildDiskCacheFilePathCore(
-			req.FullPath,
-			req.SizeBytes,
-			req.ModifiedTicks,
-			req.DecodeBucketPx,
-			GetEffectiveDiskCacheDirectory(settingsOverride)
-		);
+	public static string BuildUnifiedDiskCacheFilePathCore(
+		string fullPath,
+		long sizeBytes,
+		long modifiedTicks,
+		string cacheRootDir
+	) {
+		string keyString = $"{fullPath.ToUpperInvariant()}|{sizeBytes}|{modifiedTicks}";
+		byte[] utf8 = Encoding.UTF8.GetBytes(keyString);
+		string hashHex = XxHash3Algorithm.HashToHex(utf8);
+		string shard = hashHex[..2];
+		ulong lengthMix = (ulong)sizeBytes ^ ((ulong)modifiedTicks * 0x9E3779B185EBCA87UL);
+		string fileName = $"{hashHex}_{lengthMix:x16}.sfet";
+		return Path.Combine(cacheRootDir, shard, fileName);
+	}
 
 	public static string BuildDiskCacheFilePathCore(
 		string fullPath,
@@ -1031,6 +1169,11 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		int naturalHeight
 	) {
 		try {
+			// 若统一缓存文件已存在更高分辨率版本，不降级覆盖
+			if (TryReadDiskCacheHeaderEdgePx(cacheFilePath, out int existingEdge) && existingEdge > decodedEdgePx) {
+				return true;
+			}
+
 			string? parentDir = Path.GetDirectoryName(cacheFilePath);
 			if (string.IsNullOrEmpty(parentDir)) {
 				return false;
@@ -1421,7 +1564,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		if (Interlocked.CompareExchange(ref uiFlushScheduled, 1, 0) == 0) {
 			Dispatcher? uiDisp = Application.Current?.Dispatcher;
 			if (uiDisp is not null && !uiDisp.HasShutdownStarted) {
-				_ = uiDisp.BeginInvoke(FlushUiNotifications, DispatcherPriority.Background);
+				_ = uiDisp.BeginInvoke(FlushUiNotifications, DispatcherPriority.Loaded);
 			} else {
 				FlushUiNotifications();
 			}

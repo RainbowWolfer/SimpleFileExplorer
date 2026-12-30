@@ -520,6 +520,23 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		);
 	}
 
+	private int FindFirstVisibleGroupIndex(double documentY) {
+		int lo = 0;
+		int hi = groupMetrics.Length - 1;
+		int firstCandidate = groupMetrics.Length;
+		while (lo <= hi) {
+			int mid = (lo + hi) >> 1;
+			ref readonly ThumbGroupMetric m = ref groupMetrics[mid];
+			if (Math.Max(m.CardsBottom, m.HeaderBottom) >= documentY) {
+				firstCandidate = mid;
+				hi = mid - 1;
+			} else {
+				lo = mid + 1;
+			}
+		}
+		return firstCandidate;
+	}
+
 	private (int FirstIndex, int LastIndex) GetVisibleItemRange(in GridMetrics gm, int totalCount, double viewHeight) {
 		if (totalCount <= 0 || viewHeight <= 0.0) {
 			return (0, -1);
@@ -531,17 +548,26 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				double vBottom = VerticalOffset + viewHeight;
 				int first = totalCount;
 				int last = -1;
-				for (int g = 0; g < groupMetrics.Length; g++) {
+				int startGroup = FindFirstVisibleGroupIndex(vTop);
+				for (int g = startGroup; g < groupMetrics.Length; g++) {
 					ref readonly ThumbGroupMetric m = ref groupMetrics[g];
-					if (m.IsCollapsed || m.Count <= 0 || m.CardsBottom < vTop || m.CardsTop > vBottom) {
+					if (m.HeaderTop > vBottom) {
+						break;
+					}
+					if (m.IsCollapsed || m.Count <= 0 || m.RowCount <= 0 || m.CardsBottom < vTop || m.CardsTop > vBottom) {
 						continue;
 					}
-					if (m.StartIndex < first) {
-						first = m.StartIndex;
+					int firstLocalRow = Math.Max(0, (int)Math.Floor((vTop - m.CardsTop) / gm.RowStride));
+					int lastLocalRow = Math.Min(m.RowCount - 1, (int)Math.Floor((vBottom - m.CardsTop) / gm.RowStride));
+					int startLocal = Math.Clamp(firstLocalRow * gm.Columns, 0, m.Count - 1);
+					int endLocal = Math.Clamp(((lastLocalRow + 1) * gm.Columns) - 1, 0, m.Count - 1);
+					int gFirst = m.StartIndex + startLocal;
+					int gLast = m.StartIndex + endLocal;
+					if (gFirst < first) {
+						first = gFirst;
 					}
-					int gEnd = m.StartIndex + m.Count - 1;
-					if (gEnd > last) {
-						last = gEnd;
+					if (gLast > last) {
+						last = gLast;
 					}
 				}
 				return first <= last ? (Math.Max(0, first), Math.Min(totalCount - 1, last)) : (0, -1);
@@ -768,14 +794,15 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			FileEntryGroupSection[] sections = GroupSections;
 			double vTop = VerticalOffset;
 			double vBottom = VerticalOffset + size.Height;
+			int startGroup = FindFirstVisibleGroupIndex(vTop);
 
-			for (int g = 0; g < groupMetrics.Length && g < sections.Length; g++) {
+			for (int g = startGroup; g < groupMetrics.Length && g < sections.Length; g++) {
 				ref readonly ThumbGroupMetric m = ref groupMetrics[g];
-				if (m.CardsBottom < vTop && m.HeaderBottom < vTop) {
-					continue;
-				}
 				if (m.HeaderTop > vBottom) {
 					break;
+				}
+				if (m.CardsBottom < vTop && m.HeaderBottom < vTop) {
+					continue;
 				}
 
 				if (m.HeaderBottom >= vTop && m.HeaderTop <= vBottom) {

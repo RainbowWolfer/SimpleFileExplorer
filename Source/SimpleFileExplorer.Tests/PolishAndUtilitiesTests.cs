@@ -378,4 +378,137 @@ public sealed class PolishAndUtilitiesTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task ThumbnailCacheService_ReusesHigherBucketDiskCacheWithoutSourceReadAndPreventsViewportZombieDrop() {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		bool origEnableDisk = settings.EnableThumbnailDiskCache;
+		bool origCacheLocal = settings.CacheThumbnailsLocalDisk;
+		string origCustomCacheDir = settings.CustomThumbnailCacheDirectory;
+
+		string cacheSandbox = Path.Combine(Path.GetTempPath(), "SFE_CrossBucketLifo_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(cacheSandbox);
+
+		try {
+			settings.EnableThumbnailDiskCache = true;
+			settings.CacheThumbnailsLocalDisk = true;
+			settings.CustomThumbnailCacheDirectory = cacheSandbox;
+			ThumbnailCacheService.Instance.ClearCache();
+
+			byte[] samplePixels = new byte[24 * 24 * 4];
+			for (int i = 0; i < samplePixels.Length; i += 4) {
+				samplePixels[i] = 80;
+				samplePixels[i + 1] = 160;
+				samplePixels[i + 2] = 240;
+				samplePixels[i + 3] = 255;
+			}
+			System.Windows.Media.Imaging.BitmapSource sampleBmp = System.Windows.Media.Imaging.BitmapSource.Create(
+				24, 24, 96, 96, PixelFormats.Bgra32, null, samplePixels, 24 * 4
+			);
+			sampleBmp.Freeze();
+
+			// 1. 统一缓存防降级覆盖：已有 768 分桶缓存时，256 写入不得覆盖高清缓存
+			DateTime fixedMtime = new(2026, 12, 30, 20, 0, 0, DateTimeKind.Utc);
+			string unifiedFile = ThumbnailCacheService.BuildUnifiedDiskCacheFilePathCore(
+				@"C:\VirtualCollection\UnifiedHiRes.jpg",
+				sizeBytes: 1_048_576L,
+				modifiedTicks: fixedMtime.Ticks,
+				cacheRootDir: cacheSandbox
+			);
+			Assert.True(ThumbnailCacheService.TryWriteToDiskCache(unifiedFile, sampleBmp, ".jpg", 768, 2048, 1536));
+			Assert.True(ThumbnailCacheService.TryWriteToDiskCache(unifiedFile, sampleBmp, ".jpg", 256, 2048, 1536));
+			Assert.True(ThumbnailCacheService.TryReadFromDiskCache(unifiedFile, out _, out _, out _, out int keptEdge));
+			Assert.Equal(768, keptEdge);
+
+			// 2. 跨分桶复用与 LIFO 溢出零僵死验证：预置 300 个旧版 _768.sfet（源文件根本不存在，确保 100% 走磁盘缓存而非重读源盘）
+			const int totalItems = 300;
+			FileEntry[] entries = new FileEntry[totalItems];
+			for (int i = 0; i < totalItems; i++) {
+				string virtualSourcePath = $@"C:\VirtualCollection\Sub\{i:D8}.jpg";
+				long sizeBytes = 500_000L + i;
+				string legacy768Path = ThumbnailCacheService.BuildDiskCacheFilePathCore(
+					virtualSourcePath,
+					sizeBytes,
+					fixedMtime.Ticks,
+					decodeBucketPx: 768,
+					cacheRootDir: cacheSandbox
+				);
+				Assert.True(ThumbnailCacheService.TryWriteToDiskCache(legacy768Path, sampleBmp, ".jpg", 768, 1920, 1080));
+				entries[i] = new FileEntry(
+					Name: $"{i:D8}.jpg",
+					FullPath: virtualSourcePath,
+					Extension: ".jpg",
+					Kind: FileEntryKind.File,
+					Attributes: FileAttributes.Normal,
+					SizeBytes: sizeBytes,
+					ModifiedTime: fixedMtime,
+					CreatedTime: fixedMtime
+				);
+			}
+
+			// 模拟快速拖滚动条瞬间滑过 180 张卡片（远超 MaxViewportQueueDepth = 96，迫使前排 0..8 被栈尾淘汰）
+			for (int i = 0; i < 180; i++) {
+				_ = ThumbnailCacheService.Instance.ResolveThumbnail(in entries[i], requestedDecodePixelEdge: 384, autoQueue: true);
+			}
+
+			// 模拟滚回顶部重新请求被淘汰的 0..8 号卡片，验证绝不会因溢出丢弃而永久卡在占位符（零僵死）且 384 请求直接命中 _768.sfet
+			for (int i = 0; i < 9; i++) {
+				_ = ThumbnailCacheService.Instance.ResolveThumbnail(in entries[i], requestedDecodePixelEdge: 384, autoQueue: true);
+			}
+
+			long deadline = Environment.TickCount64 + 4000;
+			bool allTopNineReady = false;
+			while (Environment.TickCount64 < deadline) {
+				allTopNineReady = true;
+				for (int i = 0; i < 9; i++) {
+					ThumbnailVisualSnapshot snap = ThumbnailCacheService.Instance.ResolveThumbnail(
+						in entries[i],
+						requestedDecodePixelEdge: 384,
+						autoQueue: false
+					);
+					if (snap.IsPending || snap.Thumbnail is null || snap.NaturalWidth != 1920 || snap.NaturalHeight != 1080) {
+						allTopNineReady = false;
+						break;
+					}
+				}
+				if (allTopNineReady) {
+					break;
+				}
+				await Task.Delay(15);
+			}
+			Assert.True(allTopNineReady, "滚回曾被视口队列淘汰的卡片后，应以 384 分桶直接复用已有 _768.sfet 并迅速就绪，不得卡死在占位图标。");
+
+			// 3. 重启预生成快速跳过验证：300 个已有 _768.sfet 的条目（无源文件）在 384 分桶预生成下应瞬间全部完成
+			ThumbnailCacheService.Instance.ClearCache();
+			TaskCompletionSource<ThumbnailPreGenProgress> doneTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			void OnProgress(ThumbnailPreGenProgress p) {
+				if (!p.IsRunning && p.TotalCount == totalItems && p.CompletedCount == totalItems) {
+					_ = doneTcs.TrySetResult(p);
+				}
+			}
+
+			ThumbnailCacheService.Instance.PreGenerationProgressChanged += OnProgress;
+			try {
+				ThumbnailCacheService.Instance.StartFolderPreGeneration(entries, requestedDecodePixelEdge: 384);
+				Task completedTask = await Task.WhenAny(doneTcs.Task, Task.Delay(4000));
+				Assert.Same(doneTcs.Task, completedTask);
+				ThumbnailPreGenProgress finalProg = await doneTcs.Task;
+				Assert.Equal(totalItems, finalProg.CompletedCount);
+				Assert.Equal(totalItems, finalProg.TotalCount);
+			} finally {
+				ThumbnailCacheService.Instance.PreGenerationProgressChanged -= OnProgress;
+			}
+		} finally {
+			ThumbnailCacheService.Instance.ClearCache();
+			settings.EnableThumbnailDiskCache = origEnableDisk;
+			settings.CacheThumbnailsLocalDisk = origCacheLocal;
+			settings.CustomThumbnailCacheDirectory = origCustomCacheDir;
+			try {
+				if (Directory.Exists(cacheSandbox)) {
+					Directory.Delete(cacheSandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }
