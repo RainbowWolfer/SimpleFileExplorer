@@ -3590,7 +3590,26 @@
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="缩放填充与叠加角标"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="尺寸、缩放与叠加角标"/>
+					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="336"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="默认缩略图尺寸:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedDefaultThumbnailCardSize}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding DefaultThumbnailSizeOptions}"/>
+					</Grid>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="132"/>

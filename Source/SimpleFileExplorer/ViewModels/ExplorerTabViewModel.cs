@@ -183,7 +183,9 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public ExplorerViewMode ViewMode { get; internal set; } = ExplorerViewMode.Details;
 
-	public int ThumbnailCardSize { get; internal set; } = 144;
+	public int ThumbnailCardSize { get; internal set; } = Math.Clamp(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
+
+	public bool HasExplicitThumbnailSizeOverride { get; internal set; }
 
 	public int ListFontSize { get; internal set; } = 14;
 

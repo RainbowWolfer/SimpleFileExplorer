@@ -379,6 +379,41 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	});
 
+	public int DefaultThumbnailCardSize =>
+		Math.Clamp(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
+
+	public void SetDefaultThumbnailCardSize(int sizePx) {
+		int clamped = Math.Clamp(sizePx, 96, 280);
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		model.DefaultDirectoryView.ThumbnailCardSize = clamped;
+		model.ThumbnailCardSize = clamped;
+		AppSettingsService.Instance.SaveAndNotify();
+
+		if (ActiveTab is not null && string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
+			ActiveTab.HasExplicitThumbnailSizeOverride = false;
+		}
+		PropagateDefaultThumbnailCardSizeToOpenTabs(clamped);
+		StatusMetricsText = $"已将默认缩略图尺寸设为 {clamped} px";
+	}
+
+	private void PropagateDefaultThumbnailCardSizeToOpenTabs(int defaultSizePx) {
+		int clamped = Math.Clamp(defaultSizePx, 96, 280);
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (string.IsNullOrEmpty(tab.MatchedFolderViewRuleId) && !tab.HasExplicitThumbnailSizeOverride) {
+				tab.ThumbnailCardSize = clamped;
+			}
+		}
+
+		if (ActiveTab is not null
+			&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
+			&& !ActiveTab.HasExplicitThumbnailSizeOverride) {
+			ThumbnailCardSize = clamped;
+			if (IsThumbnailsView) {
+				SyncFolderThumbnailPreGeneration(forceAll: false);
+			}
+		}
+	}
+
 	public void SetViewMode(ExplorerViewMode nextMode) {
 		if (CurrentLocation.Kind != LocationKind.ThisPc
 			&& nextMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
@@ -386,6 +421,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (ActiveTab is not null) {
+			if (nextMode == ExplorerViewMode.Thumbnails
+				&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
+				&& !ActiveTab.HasExplicitThumbnailSizeOverride) {
+				int defaultCard = DefaultThumbnailCardSize;
+				ActiveTab.ThumbnailCardSize = defaultCard;
+				ThumbnailCardSize = defaultCard;
+			}
 			ActiveTab.ViewMode = nextMode;
 			ActiveTab.HorizontalScrollOffset = 0.0;
 			ActiveTab.VerticalScrollOffset = 0.0;
@@ -485,6 +527,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThumbnailCardSize = clamped;
 		if (ActiveTab is not null) {
 			ActiveTab.ThumbnailCardSize = clamped;
+			ActiveTab.HasExplicitThumbnailSizeOverride = true;
 			ActiveTab.HasAdHocViewTweaks = true;
 		}
 		if (CurrentViewMode != ExplorerViewMode.Thumbnails) {
@@ -508,6 +551,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThumbnailCardSize = nextSize;
 		if (ActiveTab is not null) {
 			ActiveTab.ThumbnailCardSize = nextSize;
+			ActiveTab.HasExplicitThumbnailSizeOverride = true;
 			ActiveTab.HasAdHocViewTweaks = true;
 			TryAutoSaveActiveTabRule();
 			RaiseFolderViewRuleStatusChanged();
@@ -9570,6 +9614,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (updated.DefaultDirectoryView is not null) {
 			model.DefaultDirectoryView = updated.DefaultDirectoryView.Clone();
 			model.DefaultDirectoryView.NormalizeInPlace(isThisPc: false);
+			model.ThumbnailCardSize = model.DefaultDirectoryView.ThumbnailCardSize;
+			PropagateDefaultThumbnailCardSizeToOpenTabs(model.DefaultDirectoryView.ThumbnailCardSize);
 		}
 		if (updated.DefaultThisPcView is not null) {
 			model.DefaultThisPcView = updated.DefaultThisPcView.Clone();
@@ -10196,7 +10242,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (IsThumbnailsView) {
 			int defaultCard = Math.Clamp(settings.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
 			ThumbnailCardSize = defaultCard;
-			ActiveTab?.ThumbnailCardSize = defaultCard;
+			if (ActiveTab is not null) {
+				ActiveTab.ThumbnailCardSize = defaultCard;
+				ActiveTab.HasExplicitThumbnailSizeOverride = false;
+			}
 			StatusMetricsText = $"缩略图尺寸已复位为 {defaultCard} px";
 		} else {
 			int defaultFont = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
@@ -10437,11 +10486,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void SetThumbnailSizePreset(int sizePx) {
 		int clamped = Math.Clamp(sizePx, 96, 280);
-		SetViewMode(ExplorerViewMode.Thumbnails);
-		ThumbnailCardSize = clamped;
 		if (ActiveTab is not null) {
 			ActiveTab.ThumbnailCardSize = clamped;
+			ActiveTab.HasExplicitThumbnailSizeOverride = true;
 			ActiveTab.HasAdHocViewTweaks = true;
+		}
+		ThumbnailCardSize = clamped;
+		SetViewMode(ExplorerViewMode.Thumbnails);
+		if (ActiveTab is not null) {
 			TryAutoSaveActiveTabRule();
 			RaiseFolderViewRuleStatusChanged();
 		}
@@ -10551,6 +10603,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.ViewMode = resolved.ViewMode;
 		tab.ListFontSize = NormalizeEvenFontSize(resolved.ListFontSize);
 		tab.ThumbnailCardSize = Math.Clamp(resolved.ThumbnailCardSize, 96, 280);
+		tab.HasExplicitThumbnailSizeOverride = false;
 		tab.SortOptions = resolved.SortOptions;
 		tab.GroupOptions = resolved.GroupOptions;
 

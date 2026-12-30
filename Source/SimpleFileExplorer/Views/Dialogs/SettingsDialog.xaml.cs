@@ -2541,6 +2541,42 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	// ==================== M22 缩略图缓存、缩放模式与预生成绑定字段 ====================
 
+	public int SelectedDefaultThumbnailCardSize {
+		get => GetProperty(() => SelectedDefaultThumbnailCardSize);
+		set {
+			int clamped = Math.Clamp(value, 96, 280);
+			if (SetProperty(() => SelectedDefaultThumbnailCardSize, clamped)) {
+				editingDefaultDirectoryView.ThumbnailCardSize = clamped;
+				RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
+				RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
+				RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
+			}
+		}
+	}
+
+	public IReadOnlyList<SettingChoiceItem<int>> DefaultThumbnailSizeOptions {
+		get {
+			List<SettingChoiceItem<int>> list = [
+				new SettingChoiceItem<int>(96, "小缩略图 96 px"),
+				new SettingChoiceItem<int>(144, "标准缩略图 144 px"),
+				new SettingChoiceItem<int>(208, "大缩略图 208 px"),
+				new SettingChoiceItem<int>(280, "最大缩略图 280 px"),
+			];
+			int cur = SelectedDefaultThumbnailCardSize;
+			bool hasExact = false;
+			foreach (SettingChoiceItem<int> item in list) {
+				if (item.Value == cur) {
+					hasExact = true;
+					break;
+				}
+			}
+			if (!hasExact && cur is >= 96 and <= 280) {
+				list.Add(new SettingChoiceItem<int>(cur, $"自定义 {cur} px"));
+			}
+			return list;
+		}
+	}
+
 	public ThumbnailStretchMode SelectedThumbnailStretchMode {
 		get => GetProperty(() => SelectedThumbnailStretchMode);
 		set => SetProperty(() => SelectedThumbnailStretchMode, value);
@@ -4039,6 +4075,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultDefaultProfile is not null) {
 			editingDefaultDirectoryView = param.ResultDefaultProfile;
 			SelectedFontSize = editingDefaultDirectoryView.ListFontSize;
+			SelectedDefaultThumbnailCardSize = Math.Clamp(editingDefaultDirectoryView.ThumbnailCardSize, 96, 280);
 			RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
 			RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
 		}
@@ -4213,7 +4250,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "缩略图",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Image_Regular,
-				SearchKeywords = "缩略图 磁盘缓存 一次性生成 预生成 裁剪 StretchToFill UniformToFill Uniform Fill 分辨率 thumbnail cache stretch",
+				SearchKeywords = "缩略图 默认尺寸 卡片尺寸 大小 磁盘缓存 一次性生成 预生成 裁剪 StretchToFill UniformToFill Uniform Fill 分辨率 thumbnail size cache stretch",
 			}),
 
 			// 2. 外观与布局 (3 项)
@@ -4338,6 +4375,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedRecentVisitedMaxCount = RecentVisitedLocationsService.DefaultMaxCount;
 		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
 		EnableFolderViewRules = true;
+		SelectedDefaultThumbnailCardSize = 144;
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 		EnableThumbnailDiskCache = true;
 		CacheThumbnailsLocalDisk = true;
@@ -4526,6 +4564,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 		SelectedFolderViewRule = FolderViewRules.Count > 0 ? FolderViewRules[0] : null;
 
+		SelectedDefaultThumbnailCardSize = Math.Clamp(editingDefaultDirectoryView.ThumbnailCardSize, 96, 280);
 		SelectedThumbnailStretchMode = Parameter.ThumbnailStretchMode;
 		EnableThumbnailDiskCache = Parameter.EnableThumbnailDiskCache;
 		CacheThumbnailsLocalDisk = Parameter.CacheThumbnailsLocalDisk;
@@ -4867,9 +4906,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			exportedSysTree.Add(sysVm.ToModel());
 		}
 
-		// 若用户在“主题与字体”页改了默认字号，同步写回导出目录默认视图字号（保持只读快照构建无副作用）
+		// 若用户在“主题与字体”或“缩略图”页改了默认字号/默认缩略图尺寸，同步写回导出目录默认视图（保持只读快照构建无副作用）
 		DefaultFolderViewModel exportedDirView = editingDefaultDirectoryView.Clone();
 		exportedDirView.ListFontSize = SelectedFontSize;
+		exportedDirView.ThumbnailCardSize = Math.Clamp(SelectedDefaultThumbnailCardSize, 96, 280);
 
 		UiSpacingSettingsModel exportedSpacing = editingUiSpacing.Clone();
 		exportedSpacing.NormalizeInPlace();
@@ -4979,6 +5019,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		PersistDialogGeometryQuietly();
 
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
+		editingDefaultDirectoryView.ThumbnailCardSize = Math.Clamp(SelectedDefaultThumbnailCardSize, 96, 280);
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		Parameter?.ApplyCallback?.Invoke(snapshot);
 		RefreshAllRulePreviews();
@@ -4993,6 +5034,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 		PersistDialogGeometryQuietly();
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
+		editingDefaultDirectoryView.ThumbnailCardSize = Math.Clamp(SelectedDefaultThumbnailCardSize, 96, 280);
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		Parameter?.Result = snapshot;
 		result.CloseWindow = true;
@@ -5168,6 +5210,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(FolderContextMenuStatusText)
 			or nameof(IsFolderContextMenuRegistered)
 			or nameof(EmptyCustomIconRulesVisibility)
+			or nameof(DefaultThumbnailSizeOptions)
 			or nameof(DefaultDirectoryViewChips)
 			or nameof(DefaultThisPcViewChips)
 			or nameof(TreePathLinePreviewBrush)

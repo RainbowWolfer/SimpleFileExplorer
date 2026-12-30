@@ -227,4 +227,56 @@ public sealed class PolishAndUtilitiesTests {
 			SystemToolsService.FormatReconnectSummaryMessage(new NetworkDriveReconnectSummary(3, 1, 1, 1, ["Z:"]))
 		);
 	}
+
+	[Fact]
+	public async Task DefaultThumbnailCardSize_AppliesOnViewModeToggleAndRespectsExplicitZoom() {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		int origDefault = model.DefaultDirectoryView.ThumbnailCardSize;
+		int origLegacy = model.ThumbnailCardSize;
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_DefThumb_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+
+		try {
+			using MainWindowViewModel vm = new();
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false);
+			vm.ActiveTab!.MatchedFolderViewRuleId = null;
+			vm.ActiveTab.HasExplicitThumbnailSizeOverride = false;
+			vm.SetViewMode(ExplorerViewMode.Details);
+
+			vm.SetDefaultThumbnailCardSize(208);
+			Assert.Equal(208, model.DefaultDirectoryView.ThumbnailCardSize);
+			Assert.Equal(208, model.ThumbnailCardSize);
+
+			// 从列表切到缩略图应使用配置的默认尺寸
+			vm.ToggleViewModeCommand.Execute(null);
+			Assert.Equal(ExplorerViewMode.Thumbnails, vm.CurrentViewMode);
+			Assert.Equal(208, vm.ThumbnailCardSize);
+
+			// 在当前目录手动缩放后，来回切换列表/缩略图应保留当前自定义尺寸
+			vm.AdjustThumbnailCardSizeDelta(24);
+			Assert.Equal(232, vm.ThumbnailCardSize);
+			Assert.True(vm.ActiveTab.HasExplicitThumbnailSizeOverride);
+
+			vm.ToggleViewModeCommand.Execute(null);
+			Assert.Equal(ExplorerViewMode.Details, vm.CurrentViewMode);
+			vm.ToggleViewModeCommand.Execute(null);
+			Assert.Equal(ExplorerViewMode.Thumbnails, vm.CurrentViewMode);
+			Assert.Equal(232, vm.ThumbnailCardSize);
+
+			// 复位尺寸后回到默认缩略图尺寸 208 px
+			vm.ResetCurrentViewSizeToDefault();
+			Assert.Equal(208, vm.ThumbnailCardSize);
+			Assert.False(vm.ActiveTab.HasExplicitThumbnailSizeOverride);
+		} finally {
+			model.DefaultDirectoryView.ThumbnailCardSize = origDefault;
+			model.ThumbnailCardSize = origLegacy;
+			AppSettingsService.Instance.SaveAndNotify();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

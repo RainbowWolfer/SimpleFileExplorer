@@ -1884,6 +1884,7 @@ internal static class ExplorerContextMenuBuilder {
 		PopulateViewModeChoiceItems(menu.Items, vm);
 		if (vm.CurrentLocation.Kind != LocationKind.ThisPc) {
 			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(BuildDefaultThumbnailSizeSubmenu(vm));
 			_ = menu.Items.Add(BuildThumbnailStretchSubmenu(vm));
 			_ = menu.Items.Add(CreateActionItem(
 				"生成全部缩略图",
@@ -2082,10 +2083,12 @@ internal static class ExplorerContextMenuBuilder {
 		));
 
 		int curThumbSize = vm.ThumbnailCardSize;
+		int defaultThumbSize = vm.DefaultThumbnailCardSize;
 		bool isThumbs = curMode == ExplorerViewMode.Thumbnails;
 
-		void AddThumbPreset(string label, string? gesture, int sizePx, int matchLo, int matchHi) {
+		void AddThumbPreset(string label, int sizePx, int matchLo, int matchHi) {
 			bool active = isThumbs && curThumbSize >= matchLo && curThumbSize <= matchHi;
+			string? gesture = defaultThumbSize >= matchLo && defaultThumbSize <= matchHi ? "Ctrl+Shift+2" : null;
 			_ = items.Add(CreateActionItem(
 				label,
 				gesture,
@@ -2094,10 +2097,56 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
-		AddThumbPreset("小缩略图 96 px", null, 96, 96, 119);
-		AddThumbPreset("标准缩略图 144 px", "Ctrl+Shift+2", 144, 120, 176);
-		AddThumbPreset("大缩略图 208 px", null, 208, 177, 244);
-		AddThumbPreset("最大缩略图 280 px", null, 280, 245, 280);
+		AddThumbPreset("小缩略图 96 px", 96, 96, 119);
+		AddThumbPreset("标准缩略图 144 px", 144, 120, 176);
+		AddThumbPreset("大缩略图 208 px", 208, 177, 244);
+		AddThumbPreset("最大缩略图 280 px", 280, 245, 280);
+	}
+
+	private static MenuItem BuildDefaultThumbnailSizeSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("默认缩略图尺寸", IconNameEnum.Grid_Regular);
+		int curDefault = vm.DefaultThumbnailCardSize;
+		bool matchedPreset = false;
+
+		void AddDefaultOption(string label, int sizePx) {
+			bool isCur = curDefault == sizePx;
+			if (isCur) {
+				matchedPreset = true;
+			}
+			_ = root.Items.Add(CreateActionItem(
+				label,
+				null,
+				isCur ? IconNameEnum.Checkmark_Regular : null,
+				() => vm.SetDefaultThumbnailCardSize(sizePx)
+			));
+		}
+
+		AddDefaultOption("小缩略图 96 px", 96);
+		AddDefaultOption("标准缩略图 144 px", 144);
+		AddDefaultOption("大缩略图 208 px", 208);
+		AddDefaultOption("最大缩略图 280 px", 280);
+
+		if (!matchedPreset) {
+			_ = root.Items.Add(CreateActionItem(
+				$"自定义 {curDefault} px",
+				null,
+				IconNameEnum.Checkmark_Regular,
+				() => vm.SetDefaultThumbnailCardSize(curDefault)
+			));
+		}
+
+		if (vm.IsThumbnailsView && vm.ThumbnailCardSize != curDefault) {
+			int curSize = vm.ThumbnailCardSize;
+			_ = root.Items.Add(new Separator());
+			_ = root.Items.Add(CreateActionItem(
+				$"将当前尺寸 {curSize} px 设为默认",
+				null,
+				IconNameEnum.Pin_Regular,
+				() => vm.SetDefaultThumbnailCardSize(curSize)
+			));
+		}
+
+		return root;
 	}
 
 	private static MenuItem BuildThumbnailStretchSubmenu(MainWindowViewModel vm) {
