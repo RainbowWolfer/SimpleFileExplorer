@@ -1694,13 +1694,13 @@ internal static class ExplorerContextMenuBuilder {
 		MenuItem positionSubmenu = CreateSubmenuHeader("按钮位置", IconNameEnum.LayoutCellFour_Regular);
 		TabStripButtonsPosition currentPos = AppSettingsService.Instance.Model.TabStripButtonsPosition;
 		_ = positionSubmenu.Items.Add(CreateActionItem(
-			"固定在标签栏右侧",
+			"固定右侧",
 			null,
 			currentPos == TabStripButtonsPosition.FixedRight ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.FixedRight)
 		));
 		_ = positionSubmenu.Items.Add(CreateActionItem(
-			"紧跟最后一个标签页右侧",
+			"标签末尾",
 			null,
 			currentPos == TabStripButtonsPosition.AfterLastTab ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.AfterLastTab)

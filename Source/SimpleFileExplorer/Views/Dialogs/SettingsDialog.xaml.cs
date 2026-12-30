@@ -2158,8 +2158,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IReadOnlyList<SettingChoiceItem<SearchTargetKind>> HideTargetKindOptions => BuiltInHideTargetKindOptions;
 
 	private static readonly IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> BuiltInTabStripButtonsPositionOptions = [
-		new(TabStripButtonsPosition.FixedRight, "固定在标签栏右侧"),
-		new(TabStripButtonsPosition.AfterLastTab, "紧跟最后一个标签页右侧"),
+		new(TabStripButtonsPosition.FixedRight, "固定右侧"),
+		new(TabStripButtonsPosition.AfterLastTab, "标签末尾"),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> TabStripButtonsPositionOptions =>
