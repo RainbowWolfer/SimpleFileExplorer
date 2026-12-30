@@ -1035,17 +1035,33 @@ internal static class ExplorerContextMenuBuilder {
 
 		if (node.Kind == FolderTreeNodeKind.QuickAccessRoot) {
 			_ = menu.Items.Add(CreateActionItem(
-				node.IsExpanded ? "折叠快速访问" : "展开快速访问",
+				"打开快速访问",
 				null,
 				IconNameEnum.Star_Regular,
-				() => _ = vm.TreeController.ToggleExpandAsync(node),
+				() => {
+					vm.TreeController.SelectNode(node, scrollIntoView: false);
+					_ = vm.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: false);
+				},
 				isPrimaryAction: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"打开快速访问",
+				"在新标签页中打开",
+				"中键",
+				IconNameEnum.TabDesktopNewPage_Regular,
+				() => _ = vm.OpenNewTabFromTreeNode(ExplorerLocation.QuickAccess, fromQuickAccessBranch: true)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在新窗口中打开",
 				null,
-				IconNameEnum.Open_Regular,
-				() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: false)
+				IconNameEnum.WindowNew_Regular,
+				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(ExplorerLocation.QuickAccess.AddressText)
+			));
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				node.IsExpanded ? "折叠快速访问" : "展开快速访问",
+				null,
+				node.IsExpanded ? IconNameEnum.ChevronUp_Regular : IconNameEnum.ChevronDown_Regular,
+				() => _ = vm.TreeController.ToggleExpandAsync(node)
 			));
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(

@@ -830,13 +830,6 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		// 单击“快速访问”分区标题头：切换折叠展开
-		if (node.Kind == FolderTreeNodeKind.QuickAccessRoot) {
-			_ = ctrl.ToggleExpandAsync(node);
-			e.Handled = true;
-			return;
-		}
-
 		if (node.Kind == FolderTreeNodeKind.QuickAccessPin && e.ClickCount == 1) {
 			pendingQuickAccessDragNode = node;
 			quickAccessMouseDownPoint = pos;
@@ -954,10 +947,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		int idx = HitTestRowIndex(e.GetPosition(this).Y);
 		if (idx >= 0 && idx < ctrl.VisibleNodes.Count) {
 			FolderTreeNode node = ctrl.VisibleNodes[idx];
-			if (node.Kind != FolderTreeNodeKind.QuickAccessRoot) {
-				OpenInNewTabRequested?.Invoke(node.Location, FolderTreeController.IsInQuickAccessSubtree(node));
-				e.Handled = true;
-			}
+			OpenInNewTabRequested?.Invoke(node.Location, FolderTreeController.IsInQuickAccessSubtree(node));
+			e.Handled = true;
 		}
 	}
 
@@ -1093,11 +1084,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				typeAhead.Clear();
 				if (curIdx >= 0) {
 					FolderTreeNode cur = nodes[curIdx];
-					if (cur.Kind == FolderTreeNodeKind.QuickAccessRoot) {
-						_ = ctrl.ToggleExpandAsync(cur);
-					} else {
-						NavigateRequested?.Invoke(cur.Location);
-					}
+					NavigateRequested?.Invoke(cur.Location);
 					e.Handled = true;
 				}
 				break;
