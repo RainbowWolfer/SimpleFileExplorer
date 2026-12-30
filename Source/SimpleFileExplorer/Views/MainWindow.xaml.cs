@@ -125,6 +125,7 @@ public partial class MainWindow : WindowBase {
 		FolderTreeView.NavigateRequested += loc => _ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: false);
 		FolderTreeView.OpenInNewTabRequested += (loc, fromQa) => _ = this.viewModel.OpenNewTabFromTreeNode(loc, fromQa);
 		FolderTreeView.FilesDropped += ScheduleIncomingFileDrop;
+		FolderTreeView.QuickAccessPinDropped += req => this.viewModel.PinDirectoriesToQuickAccessAt(req.DirectoryPaths, req.InsertIndex);
 		FolderTreeView.NodeContextMenuRequested += OnTreeNodeContextMenuRequested;
 		FolderTreeView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 		this.viewModel.RecentLocationsPopupRequested += OnRecentLocationsPopupRequested;
@@ -1421,6 +1422,32 @@ public partial class MainWindow : WindowBase {
 
 	private void TabCard_MouseMove(object sender, MouseEventArgs e) {
 		if (draggingTab is null || draggingTabBorder is null || e.LeftButton != MouseButtonState.Pressed) {
+			return;
+		}
+
+		// 若拖拽轨迹离开标签栏（向下、向上或向左拖向侧边栏），且当前标签为本地目录，平滑转入 OLE 目录拖拽以支持固定到快速访问
+		Point posInHost = e.GetPosition(TabStripHostPanel);
+		double hostHeight = TabStripHostPanel.ActualHeight > 0.0 ? TabStripHostPanel.ActualHeight : 34.0;
+		bool draggedOutOfTabStrip = posInHost.Y > hostHeight + 12.0
+			|| posInHost.Y < -16.0
+			|| posInHost.X < -16.0;
+
+		if (draggedOutOfTabStrip
+			&& draggingTab.CurrentLocation.Kind == LocationKind.LocalPath
+			&& !string.IsNullOrWhiteSpace(draggingTab.CurrentLocation.Path)
+			&& Directory.Exists(draggingTab.CurrentLocation.Path)) {
+			Border dragSource = draggingTabBorder;
+			string tabDirPath = draggingTab.CurrentLocation.Path;
+			if (dragSource.IsMouseCaptured) {
+				dragSource.ReleaseMouseCapture();
+			}
+			draggingTab = null;
+			draggingTabBorder = null;
+			isTabDragging = false;
+
+			DataObject dataObj = ExplorerDropHelper.CreateDirectoryReferenceDataObject(tabDirPath);
+			_ = DragDrop.DoDragDrop(dragSource, dataObj, DragDropEffects.Link | DragDropEffects.Copy);
+			e.Handled = true;
 			return;
 		}
 

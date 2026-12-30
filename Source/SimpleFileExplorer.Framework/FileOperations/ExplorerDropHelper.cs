@@ -20,6 +20,57 @@ public readonly record struct FileDropRequest(
 /// </summary>
 public static class ExplorerDropHelper {
 	public const double TouchSafeDragThresholdDip = 12.0;
+	public const string QuickAccessPinSourceFormat = "SimpleFileExplorer.QuickAccessPinSource";
+
+	public static DataObject CreateDirectoryReferenceDataObject(string localDirectoryPath) {
+		string normalized = ExplorerLocation.NormalizeLocalPath(localDirectoryPath);
+		DataObject data = new();
+		data.SetData(DataFormats.FileDrop, new[] { normalized });
+		data.SetData(QuickAccessPinSourceFormat, true);
+		return data;
+	}
+
+	public static bool IsQuickAccessPinSource(IDataObject? data) {
+		return data is not null && data.GetDataPresent(QuickAccessPinSourceFormat);
+	}
+
+	public static DragDropEffects ResolveQuickAccessPinDropEffect(
+		IDataObject? data,
+		DragDropEffects allowedEffects,
+		out List<string> directoryPaths
+	) {
+		directoryPaths = [];
+		if ((allowedEffects & (DragDropEffects.Link | DragDropEffects.Copy | DragDropEffects.Move)) == 0) {
+			return DragDropEffects.None;
+		}
+
+		if (!TryExtractFileDropPaths(data, out List<string> extracted)) {
+			return DragDropEffects.None;
+		}
+
+		HashSet<string> dedupe = new(StringComparer.OrdinalIgnoreCase);
+		foreach (string src in extracted) {
+			if (!dedupe.Add(src)) {
+				continue;
+			}
+			string extSrc = Win32FileSystemNative.ToExtendedLengthPath(src);
+			if (Directory.Exists(extSrc)) {
+				directoryPaths.Add(src);
+			}
+		}
+
+		if (directoryPaths.Count == 0) {
+			return DragDropEffects.None;
+		}
+
+		if ((allowedEffects & DragDropEffects.Link) != 0) {
+			return DragDropEffects.Link;
+		}
+		if ((allowedEffects & DragDropEffects.Copy) != 0) {
+			return DragDropEffects.Copy;
+		}
+		return DragDropEffects.Move;
+	}
 
 	public static bool TryExtractFileDropPaths(IDataObject? data, out List<string> normalizedPaths) {
 		normalizedPaths = [];
@@ -58,9 +109,16 @@ public static class ExplorerDropHelper {
 			return DragDropEffects.None;
 		}
 
-		string normTarget = ExplorerLocation.NormalizeLocalPath(targetDirectory);
 		bool ctrl = (keyStates & DragDropKeyStates.ControlKey) != 0;
 		bool shift = (keyStates & DragDropKeyStates.ShiftKey) != 0;
+
+		// 从标签页头或面包屑拖出的目录引用默认仅用于固定到快速访问，禁止在普通文件夹上意外触发移动/复制（按住 Ctrl 显式复制除外）
+		if (IsQuickAccessPinSource(data) && !ctrl) {
+			sourcePaths = [];
+			return DragDropEffects.None;
+		}
+
+		string normTarget = ExplorerLocation.NormalizeLocalPath(targetDirectory);
 
 		DragDropEffects preferred;
 		if (ctrl && !shift) {
@@ -119,6 +177,9 @@ public static class ExplorerDropHelper {
 		out List<string> sourcePaths
 	) {
 		sourcePaths = [];
+		if (IsQuickAccessPinSource(data)) {
+			return DragDropEffects.None;
+		}
 		if ((allowedEffects & DragDropEffects.Move) == 0 && (allowedEffects & DragDropEffects.Copy) == 0) {
 			return DragDropEffects.None;
 		}

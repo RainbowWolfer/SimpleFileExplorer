@@ -23,6 +23,11 @@ public readonly record struct TreeContextMenuRequest(
 	bool PreferNativeShellMenu
 );
 
+public readonly record struct QuickAccessPinDropRequest(
+	IReadOnlyList<string> DirectoryPaths,
+	int InsertIndex
+);
+
 /// <summary>
 /// 扁平虚拟化自绘目录树控件：
 /// 1. 实现像素级 <see cref="IScrollInfo"/>，支持平滑滚轮与 Surface 触控惯性滑动；
@@ -66,6 +71,10 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private bool isReorderingQuickAccess;
 	private double quickAccessInsertLineY = -1.0;
 	private int quickAccessInsertSlot = -1;
+	private bool isExternalQuickAccessPinDrop;
+	private int externalQuickAccessInsertSlot = -1;
+	private double externalQuickAccessInsertLineY = -1.0;
+	private bool highlightQuickAccessRootForPin;
 	private DispatcherTimer? dragHoverExpandTimer;
 	private FolderTreeNode? pendingDragExpandNode;
 	private ExplorerPalette cachedPalette;
@@ -89,6 +98,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	public event Action<ExplorerLocation, bool>? OpenInNewTabRequested;
 
 	public event Action<FileDropRequest>? FilesDropped;
+
+	public event Action<QuickAccessPinDropRequest>? QuickAccessPinDropped;
 
 	public event Action<TreeContextMenuRequest>? NodeContextMenuRequested;
 
@@ -580,11 +591,45 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 		}
 
-		if (isReorderingQuickAccess && quickAccessInsertLineY >= 0.0 && quickAccessInsertLineY <= fullRect.Height) {
+		bool showExternalPinCue = isExternalQuickAccessPinDrop && (highlightQuickAccessRootForPin || externalQuickAccessInsertLineY >= 0.0);
+		if (showExternalPinCue) {
+			for (int i = firstIndex; i <= lastIndex; i++) {
+				if (nodes[i].Kind != FolderTreeNodeKind.QuickAccessRoot) {
+					continue;
+				}
+				double qaY = (i * rowH) - verticalOffset;
+				if (highlightQuickAccessRootForPin) {
+					Rect qaRect = new(CurrentRowHorizontalInset, qaY + 1.0, Math.Max(0.0, fullRect.Width - (CurrentRowHorizontalInset * 2.0)), Math.Max(0.0, rowH - 2.0));
+					dc.DrawRoundedRectangle(brushes.DropTargetFill, brushes.DropTargetPen, qaRect, 4.0, 4.0);
+				}
+
+				string cueLabel = highlightQuickAccessRootForPin ? "固定到快速访问" : "固定到此处";
+				FormattedText cueFt = new(
+					cueLabel,
+					CultureInfo.CurrentUICulture,
+					FlowDirection.LeftToRight,
+					cachedSemiBoldTypeface,
+					12.0,
+					brushes.DriveIcon,
+					pixelsPerDip
+				) {
+					MaxLineCount = 1,
+				};
+				double cueX = Math.Max(EffectiveBaseLeftPadding + 96.0, fullRect.Width - cueFt.Width - 12.0);
+				double cueY = qaY + ((rowH - cueFt.Height) * 0.5);
+				dc.DrawText(cueFt, new Point(cueX, cueY));
+				break;
+			}
+		}
+
+		double activeInsertLineY = isReorderingQuickAccess
+			? quickAccessInsertLineY
+			: (isExternalQuickAccessPinDrop ? externalQuickAccessInsertLineY : -1.0);
+		if (activeInsertLineY >= 0.0 && activeInsertLineY <= fullRect.Height) {
 			double lineLeft = Math.Max(2.0, EffectiveBaseLeftPadding + indentStep);
 			double lineRight = Math.Max(lineLeft + 24.0, fullRect.Width - 8.0);
-			dc.DrawLine(brushes.DropTargetPen, new Point(lineLeft, quickAccessInsertLineY), new Point(lineRight, quickAccessInsertLineY));
-			dc.DrawEllipse(brushes.DriveIcon, null, new Point(lineLeft, quickAccessInsertLineY), 2.5, 2.5);
+			dc.DrawLine(brushes.DropTargetPen, new Point(lineLeft, activeInsertLineY), new Point(lineRight, activeInsertLineY));
+			dc.DrawEllipse(brushes.DriveIcon, null, new Point(lineLeft, activeInsertLineY), 2.5, 2.5);
 		}
 	}
 
@@ -1173,11 +1218,35 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	protected override void OnDrop(DragEventArgs e) {
 		base.OnDrop(e);
+		Point pos = e.GetPosition(this);
 		FolderTreeController? ctrl = Controller;
-		int idx = HitTestRowIndex(e.GetPosition(this).Y);
+		int idx = HitTestRowIndex(pos.Y);
 		FolderTreeNode? hitNode = (ctrl is not null && idx >= 0 && idx < ctrl.VisibleNodes.Count)
 			? ctrl.VisibleNodes[idx]
 			: null;
+
+		if (TryEvaluateQuickAccessPinDrop(
+			ctrl,
+			hitNode,
+			idx,
+			pos.Y,
+			e.Data,
+			e.KeyStates,
+			e.AllowedEffects,
+			out DragDropEffects pinEffect,
+			out List<string> pinDirs,
+			out int pinInsertSlot,
+			out _,
+			out _
+		)) {
+			ClearTreeDropTarget();
+			e.Effects = pinEffect;
+			e.Handled = true;
+			if (pinDirs.Count > 0 && pinInsertSlot >= 0) {
+				QuickAccessPinDropped?.Invoke(new QuickAccessPinDropRequest(pinDirs, pinInsertSlot));
+			}
+			return;
+		}
 
 		if (hitNode is not null && hitNode.Kind == FolderTreeNodeKind.RecycleBinRoot) {
 			DragDropEffects recycleResolved = ExplorerDropHelper.ResolveRecycleBinDropEffect(
@@ -1228,11 +1297,54 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	}
 
 	private void EvaluateTreeIncomingDrag(DragEventArgs e) {
+		Point pos = e.GetPosition(this);
 		FolderTreeController? ctrl = Controller;
-		int idx = HitTestRowIndex(e.GetPosition(this).Y);
+		int idx = HitTestRowIndex(pos.Y);
 		FolderTreeNode? hitNode = (ctrl is not null && idx >= 0 && idx < ctrl.VisibleNodes.Count)
 			? ctrl.VisibleNodes[idx]
 			: null;
+
+		if (TryEvaluateQuickAccessPinDrop(
+			ctrl,
+			hitNode,
+			idx,
+			pos.Y,
+			e.Data,
+			e.KeyStates,
+			e.AllowedEffects,
+			out DragDropEffects pinEffect,
+			out _,
+			out int pinInsertSlot,
+			out double pinInsertLineY,
+			out bool pinHighlightRoot
+		)) {
+			StopDragHoverExpandTimer();
+			bool visualChanged = dropTargetIndex != -1
+				|| !isExternalQuickAccessPinDrop
+				|| externalQuickAccessInsertSlot != pinInsertSlot
+				|| Math.Abs(externalQuickAccessInsertLineY - pinInsertLineY) > 0.25
+				|| highlightQuickAccessRootForPin != pinHighlightRoot;
+			dropTargetIndex = -1;
+			isExternalQuickAccessPinDrop = true;
+			externalQuickAccessInsertSlot = pinInsertSlot;
+			externalQuickAccessInsertLineY = pinInsertLineY;
+			highlightQuickAccessRootForPin = pinHighlightRoot;
+			if (visualChanged) {
+				InvalidateVisual();
+			}
+			e.Effects = pinEffect;
+			e.Handled = true;
+			return;
+		}
+
+		bool clearedExternalPin = false;
+		if (isExternalQuickAccessPinDrop || highlightQuickAccessRootForPin || externalQuickAccessInsertLineY >= 0.0) {
+			isExternalQuickAccessPinDrop = false;
+			externalQuickAccessInsertSlot = -1;
+			externalQuickAccessInsertLineY = -1.0;
+			highlightQuickAccessRootForPin = false;
+			clearedExternalPin = true;
+		}
 
 		if (hitNode is not null && hitNode.Kind == FolderTreeNodeKind.RecycleBinRoot) {
 			StopDragHoverExpandTimer();
@@ -1242,7 +1354,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				out _
 			);
 			int nextRecycleIdx = recycleResolved != DragDropEffects.None ? idx : -1;
-			if (nextRecycleIdx != dropTargetIndex) {
+			if (nextRecycleIdx != dropTargetIndex || clearedExternalPin) {
 				dropTargetIndex = nextRecycleIdx;
 				InvalidateVisual();
 			}
@@ -1270,13 +1382,145 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		);
 
 		int nextDropIdx = resolved != DragDropEffects.None ? idx : -1;
-		if (nextDropIdx != dropTargetIndex) {
+		if (nextDropIdx != dropTargetIndex || clearedExternalPin) {
 			dropTargetIndex = nextDropIdx;
 			InvalidateVisual();
 		}
 
 		e.Effects = resolved;
 		e.Handled = true;
+	}
+
+	private bool TryEvaluateQuickAccessPinDrop(
+		FolderTreeController? ctrl,
+		FolderTreeNode? hitNode,
+		int hitRowIndex,
+		double localY,
+		IDataObject data,
+		DragDropKeyStates keyStates,
+		DragDropEffects allowedEffects,
+		out DragDropEffects effect,
+		out List<string> directoryPaths,
+		out int insertSlot,
+		out double insertLineY,
+		out bool highlightRoot
+	) {
+		effect = DragDropEffects.None;
+		directoryPaths = [];
+		insertSlot = -1;
+		insertLineY = -1.0;
+		highlightRoot = false;
+
+		if (ctrl is null || hitNode is null) {
+			return false;
+		}
+
+		bool isInQuickAccessArea = hitNode.Kind == FolderTreeNodeKind.QuickAccessRoot
+			|| hitNode.Kind == FolderTreeNodeKind.QuickAccessPin
+			|| FolderTreeController.IsInQuickAccessSubtree(hitNode);
+		if (!isInQuickAccessArea) {
+			return false;
+		}
+
+		DragDropEffects pinResolved = ExplorerDropHelper.ResolveQuickAccessPinDropEffect(data, allowedEffects, out List<string> dirs);
+		if (pinResolved == DragDropEffects.None || dirs.Count == 0) {
+			return false;
+		}
+
+		bool isPinSourceOnly = ExplorerDropHelper.IsQuickAccessPinSource(data);
+		double rowH = CurrentRowHeight;
+
+		// 1. 拖到「快速访问」根节点标题行：固定到末尾并高亮该行（Ubuntu 书签拖放体验）
+		if (hitNode.Kind == FolderTreeNodeKind.QuickAccessRoot) {
+			effect = pinResolved;
+			directoryPaths = dirs;
+			insertSlot = QuickAccessService.Instance.GetItems().Count;
+			insertLineY = -1.0;
+			highlightRoot = true;
+			return true;
+		}
+
+		// 2. 拖到快速访问展开后的二级子目录：仅标签/面包屑引用源转固定，普通列表拖入仍按常规移动/复制到该子目录
+		if (hitNode.Kind != FolderTreeNodeKind.QuickAccessPin) {
+			if (!isPinSourceOnly) {
+				return false;
+			}
+		} else if (!isPinSourceOnly) {
+			// 普通列表/外部资源管理器拖入某个固定项行：上下 30% 边缘区触发“插入线固定”，中间 40% 保留常规移入/复制到该目录
+			double contentY = localY + verticalOffset;
+			double rowTop = hitRowIndex * rowH;
+			double frac = rowH > 0.0 ? (contentY - rowTop) / rowH : 0.5;
+			if (frac > 0.30 && frac < 0.70) {
+				string? pinTargetDir = hitNode.Location.Kind == LocationKind.LocalPath ? hitNode.Location.Path : null;
+				DragDropEffects normalEffect = ExplorerDropHelper.ResolveDropEffect(data, keyStates, allowedEffects, pinTargetDir, out _);
+				if (normalEffect != DragDropEffects.None) {
+					return false;
+				}
+			}
+		}
+
+		if (TryComputeQuickAccessInsertIndicator(ctrl, localY, out int slot, out double lineY)) {
+			effect = pinResolved;
+			directoryPaths = dirs;
+			insertSlot = slot;
+			insertLineY = lineY;
+			highlightRoot = false;
+			return true;
+		}
+
+		effect = pinResolved;
+		directoryPaths = dirs;
+		insertSlot = QuickAccessService.Instance.GetItems().Count;
+		insertLineY = -1.0;
+		highlightRoot = true;
+		return true;
+	}
+
+	private bool TryComputeQuickAccessInsertIndicator(
+		FolderTreeController ctrl,
+		double localY,
+		out int bestSlot,
+		out double lineY
+	) {
+		bestSlot = -1;
+		lineY = -1.0;
+
+		IReadOnlyList<FolderTreeNode> visible = ctrl.VisibleNodes;
+		List<int> pinRowIndices = [];
+		int endAfterQuickAccessRow = -1;
+
+		for (int i = 0; i < visible.Count; i++) {
+			FolderTreeNode candidate = visible[i];
+			if (candidate.Kind == FolderTreeNodeKind.QuickAccessPin) {
+				pinRowIndices.Add(i);
+				endAfterQuickAccessRow = i + 1;
+			} else if (pinRowIndices.Count > 0 && FolderTreeController.IsInQuickAccessSubtree(candidate)) {
+				endAfterQuickAccessRow = i + 1;
+			}
+		}
+
+		if (pinRowIndices.Count == 0) {
+			return false;
+		}
+
+		double rowH = CurrentRowHeight;
+		double contentY = localY + verticalOffset;
+		bestSlot = 0;
+		double bestBoundaryRow = pinRowIndices[0];
+		double bestDist = Math.Abs(contentY - (bestBoundaryRow * rowH));
+
+		for (int slot = 1; slot <= pinRowIndices.Count; slot++) {
+			int boundaryRow = slot < pinRowIndices.Count ? pinRowIndices[slot] : endAfterQuickAccessRow;
+			double dist = Math.Abs(contentY - (boundaryRow * rowH));
+			if (dist < bestDist) {
+				bestDist = dist;
+				bestSlot = slot;
+				bestBoundaryRow = boundaryRow;
+			}
+		}
+
+		lineY = Math.Floor((bestBoundaryRow * rowH) - verticalOffset) + 0.5;
+		return true;
 	}
 
 	private void ArmDragHoverExpandTimer(FolderTreeNode node) {
@@ -1313,8 +1557,17 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private void ClearTreeDropTarget() {
 		StopDragHoverExpandTimer();
-		if (dropTargetIndex != -1) {
-			dropTargetIndex = -1;
+		bool changed = dropTargetIndex != -1
+			|| isExternalQuickAccessPinDrop
+			|| externalQuickAccessInsertSlot != -1
+			|| externalQuickAccessInsertLineY >= 0.0
+			|| highlightQuickAccessRootForPin;
+		dropTargetIndex = -1;
+		isExternalQuickAccessPinDrop = false;
+		externalQuickAccessInsertSlot = -1;
+		externalQuickAccessInsertLineY = -1.0;
+		highlightQuickAccessRootForPin = false;
+		if (changed) {
 			InvalidateVisual();
 		}
 	}

@@ -10,6 +10,7 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -87,6 +88,10 @@ public partial class SmartAddressBar : UserControl {
 	public event Action? PromptCustomBreadcrumbSeparatorRequested;
 
 	private Button? activeDropSegmentButton;
+	private Button? pendingDragSourceButton;
+	private string? pendingDragDirectoryPath;
+	private Point pendingDragStartPoint;
+	private bool suppressNextDragSourceClick;
 
 	public SmartAddressBar() {
 		TextBoxContextMenuManager.EnsureInitialized();
@@ -264,7 +269,79 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	private void LeadingIconButton_Click(object sender, RoutedEventArgs e) {
+		if (suppressNextDragSourceClick) {
+			suppressNextDragSourceClick = false;
+			return;
+		}
 		EnterEditMode();
+	}
+
+	private void LeadingIconButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
+		suppressNextDragSourceClick = false;
+		if (sender is Button button
+			&& Location.Kind == LocationKind.LocalPath
+			&& !string.IsNullOrWhiteSpace(Location.Path)
+			&& Directory.Exists(Location.Path)) {
+			pendingDragSourceButton = button;
+			pendingDragDirectoryPath = Location.Path;
+			pendingDragStartPoint = e.GetPosition(this);
+		} else {
+			ClearPendingBreadcrumbDrag();
+		}
+	}
+
+	private void SegmentButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
+		suppressNextDragSourceClick = false;
+		if (sender is Button { Tag: BreadcrumbViewItem item } button
+			&& item.Location.Kind == LocationKind.LocalPath
+			&& !string.IsNullOrWhiteSpace(item.Location.Path)
+			&& Directory.Exists(item.Location.Path)) {
+			pendingDragSourceButton = button;
+			pendingDragDirectoryPath = item.Location.Path;
+			pendingDragStartPoint = e.GetPosition(this);
+		} else {
+			ClearPendingBreadcrumbDrag();
+		}
+	}
+
+	private void BreadcrumbDragSource_PreviewMouseMove(object sender, MouseEventArgs e) {
+		if (pendingDragSourceButton is null || string.IsNullOrEmpty(pendingDragDirectoryPath)) {
+			return;
+		}
+
+		if (e.LeftButton != MouseButtonState.Pressed) {
+			ClearPendingBreadcrumbDrag();
+			return;
+		}
+
+		Point cur = e.GetPosition(this);
+		if (Math.Abs(cur.X - pendingDragStartPoint.X) < ExplorerDropHelper.TouchSafeDragThresholdDip
+			&& Math.Abs(cur.Y - pendingDragStartPoint.Y) < ExplorerDropHelper.TouchSafeDragThresholdDip) {
+			return;
+		}
+
+		Button dragSource = pendingDragSourceButton;
+		string dirPath = pendingDragDirectoryPath;
+		ClearPendingBreadcrumbDrag();
+		suppressNextDragSourceClick = true;
+
+		if (dragSource.IsMouseCaptured) {
+			dragSource.ReleaseMouseCapture();
+		}
+
+		DataObject dataObj = ExplorerDropHelper.CreateDirectoryReferenceDataObject(dirPath);
+		_ = DragDrop.DoDragDrop(dragSource, dataObj, DragDropEffects.Link | DragDropEffects.Copy);
+		suppressNextDragSourceClick = false;
+		e.Handled = true;
+	}
+
+	private void BreadcrumbDragSource_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		ClearPendingBreadcrumbDrag();
+	}
+
+	private void ClearPendingBreadcrumbDrag() {
+		pendingDragSourceButton = null;
+		pendingDragDirectoryPath = null;
 	}
 
 	private void BlankArea_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
@@ -360,6 +437,10 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	private void SegmentButton_Click(object sender, RoutedEventArgs e) {
+		if (suppressNextDragSourceClick) {
+			suppressNextDragSourceClick = false;
+			return;
+		}
 		if (sender is Button { Tag: BreadcrumbViewItem item }) {
 			bool openNewTab = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
 			BreadcrumbNavigateRequested?.Invoke(item.Location, openNewTab);

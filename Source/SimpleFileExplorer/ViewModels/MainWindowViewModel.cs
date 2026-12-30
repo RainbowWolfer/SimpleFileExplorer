@@ -7114,6 +7114,35 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaiseCommandBarContextualStateChanged();
 	}
 
+	public void PinDirectoriesToQuickAccessAt(IReadOnlyList<string> directoryPaths, int insertIndex) {
+		if (directoryPaths is null || directoryPaths.Count == 0) {
+			return;
+		}
+
+		bool changed = QuickAccessService.Instance.PinManyAt(directoryPaths, insertIndex, out int addedCount, out int movedCount);
+		if (!TreeController.QuickAccessRoot.IsExpanded) {
+			_ = TreeController.ExpandNodeAsync(TreeController.QuickAccessRoot);
+		}
+
+		if (changed) {
+			if (addedCount == 1 && movedCount == 0) {
+				ExplorerLocation loc = ExplorerLocation.FromLocalPath(directoryPaths[0]);
+				StatusMetricsText = $"已固定到快速访问: {loc.DisplayName}";
+			} else if (addedCount > 1) {
+				StatusMetricsText = $"已固定 {addedCount} 个文件夹到快速访问";
+			} else if (movedCount > 0) {
+				StatusMetricsText = "已调整快速访问排序";
+			}
+
+			if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+				_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+			}
+			RaiseCommandBarContextualStateChanged();
+		} else {
+			StatusMetricsText = "该文件夹已在快速访问中";
+		}
+	}
+
 	public void PromptRenameQuickAccessPin(string directoryPath, string currentTitle) {
 		if (string.IsNullOrWhiteSpace(directoryPath)) {
 			return;

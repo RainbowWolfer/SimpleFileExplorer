@@ -28,6 +28,10 @@ public interface IQuickAccessService {
 
 	bool Pin(string localPath, string? customTitle = null, IconNameEnum icon = IconNameEnum.Folder_Regular);
 
+	bool PinAt(string localPath, int insertIndex, string? customTitle = null, IconNameEnum icon = IconNameEnum.Folder_Regular);
+
+	bool PinManyAt(IReadOnlyList<string> localPaths, int insertIndex, out int addedCount, out int movedCount);
+
 	bool Unpin(string localPath);
 
 	bool Rename(string localPath, string newTitle);
@@ -95,6 +99,84 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 			Path = normalized,
 			Icon = effectiveIcon,
 		});
+		SaveSettings();
+		Changed?.Invoke();
+		return true;
+	}
+
+	public bool PinAt(string localPath, int insertIndex, string? customTitle = null, IconNameEnum icon = IconNameEnum.Folder_Regular) {
+		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
+		if (normalized.Length == 0) {
+			return false;
+		}
+
+		int existingIdx = IndexOf(normalized);
+		if (existingIdx >= 0) {
+			int targetIdx = insertIndex > existingIdx ? (insertIndex - 1) : insertIndex;
+			return MoveItem(existingIdx, Math.Clamp(targetIdx, 0, Math.Max(0, Model.Items.Count - 1)));
+		}
+
+		ExplorerLocation loc = ExplorerLocation.FromLocalPath(normalized);
+		string title = string.IsNullOrWhiteSpace(customTitle) ? loc.DisplayName : customTitle.Trim();
+		IconNameEnum effectiveIcon = icon == IconNameEnum.Folder_Regular
+			? ResolveSemanticPinIcon(normalized)
+			: icon;
+
+		int clampedInsert = Math.Clamp(insertIndex, 0, Model.Items.Count);
+		Model.Items.Insert(clampedInsert, new QuickAccessItemModel {
+			Title = title,
+			Path = normalized,
+			Icon = effectiveIcon,
+		});
+		SaveSettings();
+		Changed?.Invoke();
+		return true;
+	}
+
+	public bool PinManyAt(IReadOnlyList<string> localPaths, int insertIndex, out int addedCount, out int movedCount) {
+		addedCount = 0;
+		movedCount = 0;
+		if (localPaths is null || localPaths.Count == 0) {
+			return false;
+		}
+
+		int cursor = Math.Clamp(insertIndex, 0, Model.Items.Count);
+		HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+		foreach (string raw in localPaths) {
+			string normalized = ExplorerLocation.NormalizeLocalPath(raw);
+			if (normalized.Length == 0 || !seen.Add(normalized)) {
+				continue;
+			}
+
+			int existingIdx = IndexOf(normalized);
+			if (existingIdx >= 0) {
+				int targetIdx = cursor > existingIdx ? (cursor - 1) : cursor;
+				targetIdx = Math.Clamp(targetIdx, 0, Math.Max(0, Model.Items.Count - 1));
+				if (targetIdx != existingIdx) {
+					QuickAccessItemModel moving = Model.Items[existingIdx];
+					Model.Items.RemoveAt(existingIdx);
+					Model.Items.Insert(targetIdx, moving);
+					movedCount++;
+				}
+				cursor = Math.Min(Model.Items.Count, targetIdx + 1);
+			} else {
+				ExplorerLocation loc = ExplorerLocation.FromLocalPath(normalized);
+				int clampedInsert = Math.Clamp(cursor, 0, Model.Items.Count);
+				Model.Items.Insert(clampedInsert, new QuickAccessItemModel {
+					Title = loc.DisplayName,
+					Path = normalized,
+					Icon = ResolveSemanticPinIcon(normalized),
+				});
+				addedCount++;
+				cursor = clampedInsert + 1;
+			}
+		}
+
+		if (addedCount == 0 && movedCount == 0) {
+			return false;
+		}
+
 		SaveSettings();
 		Changed?.Invoke();
 		return true;

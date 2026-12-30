@@ -64,7 +64,7 @@
 		BorderThickness="1"
 		CornerRadius="4">
 		<DockPanel>
-			<!-- 左侧当前位置图标（点击也可切入路径编辑态） -->
+			<!-- 左侧当前位置图标（点击切入路径编辑态，拖拽可固定当前目录到快速访问） -->
 			<Button
 				Width="26"
 				Height="24"
@@ -74,6 +74,9 @@
 				DockPanel.Dock="Left"
 				Focusable="False"
 				MouseRightButtonUp="BlankArea_MouseRightButtonUp"
+				PreviewMouseLeftButtonDown="LeadingIconButton_PreviewMouseLeftButtonDown"
+				PreviewMouseLeftButtonUp="BreadcrumbDragSource_PreviewMouseLeftButtonUp"
+				PreviewMouseMove="BreadcrumbDragSource_PreviewMouseMove"
 				Style="{DynamicResource ExplorerIconButtonStyle}"
 				ToolTip="编辑路径 (Ctrl+L)">
 				<icons:IconView
@@ -135,6 +138,9 @@
 											Drop="SegmentButton_Drop"
 											MouseRightButtonUp="SegmentButton_MouseRightButtonUp"
 											MouseUp="SegmentButton_MouseUp"
+											PreviewMouseLeftButtonDown="SegmentButton_PreviewMouseLeftButtonDown"
+											PreviewMouseLeftButtonUp="BreadcrumbDragSource_PreviewMouseLeftButtonUp"
+											PreviewMouseMove="BreadcrumbDragSource_PreviewMouseMove"
 											PreviewMouseRightButtonDown="SegmentButton_PreviewMouseRightButtonDown"
 											Style="{StaticResource BreadcrumbSegmentButtonStyle}"
 											Tag="{Binding}"

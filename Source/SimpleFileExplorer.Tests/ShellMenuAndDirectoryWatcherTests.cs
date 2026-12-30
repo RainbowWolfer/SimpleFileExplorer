@@ -280,4 +280,72 @@ public sealed class ShellMenuAndDirectoryWatcherTests {
 			ThemeManager.Instance.SetTheme(originalTheme, force: true);
 		}
 	}
+
+	[Fact]
+	public void QuickAccessDragPin_ResolvesDirectoriesSafelyAndInsertsAtSlot() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_QA_DragPin_" + Guid.NewGuid().ToString("N"));
+		string dirA = Path.Combine(sandbox, "FolderA");
+		string dirB = Path.Combine(sandbox, "FolderB");
+		string file1 = Path.Combine(sandbox, "note.txt");
+		_ = Directory.CreateDirectory(dirA);
+		_ = Directory.CreateDirectory(dirB);
+		File.WriteAllText(file1, "hello");
+
+		try {
+			// 1. 混合文件与文件夹拖入快速访问：仅提取有效目录
+			System.Windows.DataObject mixedData = new(System.Windows.DataFormats.FileDrop, new[] { dirA, file1, dirB });
+			System.Windows.DragDropEffects pinEff = Framework.FileOperations.ExplorerDropHelper.ResolveQuickAccessPinDropEffect(
+				mixedData,
+				System.Windows.DragDropEffects.Copy | System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Link,
+				out System.Collections.Generic.List<string> extractedDirs
+			);
+			Assert.Equal(System.Windows.DragDropEffects.Link, pinEff);
+			Assert.Equal(2, extractedDirs.Count);
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(dirA), extractedDirs[0], ignoreCase: true);
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(dirB), extractedDirs[1], ignoreCase: true);
+
+			// 2. 纯文件拖入快速访问拒绝固定
+			System.Windows.DataObject fileOnly = new(System.Windows.DataFormats.FileDrop, new[] { file1 });
+			Assert.Equal(
+				System.Windows.DragDropEffects.None,
+				Framework.FileOperations.ExplorerDropHelper.ResolveQuickAccessPinDropEffect(fileOnly, System.Windows.DragDropEffects.Link, out _)
+			);
+
+			// 3. 标签页/面包屑引用拖拽安全护栏：禁止回收站删除与无 Ctrl 移入普通文件夹
+			System.Windows.DataObject refData = Framework.FileOperations.ExplorerDropHelper.CreateDirectoryReferenceDataObject(dirA);
+			Assert.True(Framework.FileOperations.ExplorerDropHelper.IsQuickAccessPinSource(refData));
+			Assert.Equal(
+				System.Windows.DragDropEffects.None,
+				Framework.FileOperations.ExplorerDropHelper.ResolveRecycleBinDropEffect(refData, System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Copy, out _)
+			);
+			Assert.Equal(
+				System.Windows.DragDropEffects.None,
+				Framework.FileOperations.ExplorerDropHelper.ResolveDropEffect(refData, System.Windows.DragDropKeyStates.None, System.Windows.DragDropEffects.Copy | System.Windows.DragDropEffects.Link, dirB, out _)
+			);
+			Assert.Equal(
+				System.Windows.DragDropEffects.Copy,
+				Framework.FileOperations.ExplorerDropHelper.ResolveDropEffect(refData, System.Windows.DragDropKeyStates.ControlKey, System.Windows.DragDropEffects.Copy | System.Windows.DragDropEffects.Link, dirB, out _)
+			);
+
+			// 4. PinManyAt 按槽位插入并支持已有项重排不重复
+			Assert.True(QuickAccessService.Instance.PinManyAt([dirA, dirB], insertIndex: 0, out int added, out int moved));
+			Assert.Equal(2, added);
+			Assert.Equal(0, moved);
+			Assert.Equal(0, QuickAccessService.Instance.IndexOf(dirA));
+			Assert.Equal(1, QuickAccessService.Instance.IndexOf(dirB));
+
+			Assert.True(QuickAccessService.Instance.PinAt(dirB, insertIndex: 0));
+			Assert.Equal(0, QuickAccessService.Instance.IndexOf(dirB));
+			Assert.Equal(1, QuickAccessService.Instance.IndexOf(dirA));
+		} finally {
+			_ = QuickAccessService.Instance.Unpin(dirA);
+			_ = QuickAccessService.Instance.Unpin(dirB);
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }
