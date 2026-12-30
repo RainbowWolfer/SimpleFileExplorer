@@ -38,6 +38,13 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		EnsureInitializedDefaults();
 	}
 
+	public void ReplaceModelAndSave(AppSettingsModel replacement) {
+		Model = replacement ?? GetDefaultModel();
+		EnsureInitializedDefaults();
+		SaveSettings();
+		SettingsChanged?.Invoke();
+	}
+
 	private void EnsureInitializedDefaults() {
 		AppSettingsModel m = Model;
 		if (!m.ColorFilterRulesInitialized && m.ColorFilterRules.Count == 0) {

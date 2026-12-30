@@ -83,6 +83,24 @@
 					Icon="Desktop_Regular"/>
 			</Button>
 
+			<!-- 编辑态：右侧一键跳转按钮（免键盘/触屏可鼠标直点转到目标路径） -->
+			<Button x:Name="GoPathButton"
+				Style="{DynamicResource ExplorerIconButtonStyle}"
+				Width="24"
+				Height="24"
+				Margin="0,0,2,0"
+				VerticalAlignment="Center"
+				Click="GoPathButton_Click"
+				DockPanel.Dock="Right"
+				Focusable="False"
+				ToolTip="转到该路径 (Enter)"
+				Visibility="Collapsed">
+				<icons:IconView
+					FontSize="14"
+					Foreground="{DynamicResource Brush.Accent.Text}"
+					Icon="ArrowRight_Regular"/>
+			</Button>
+
 			<!-- 右侧常驻一键复制路径按钮 -->
 			<Button
 				Style="{DynamicResource ExplorerIconButtonStyle}"

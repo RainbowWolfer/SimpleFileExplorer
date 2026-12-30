@@ -71,6 +71,36 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 
 	public IReadOnlyList<QuickAccessItemModel> GetItems() => Model.Items;
 
+	public void ReplaceAllItems(QuickAccessConfigModel? replacement) {
+		List<QuickAccessItemModel> cleaned = [];
+		HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+		if (replacement?.Items is not null) {
+			foreach (QuickAccessItemModel item in replacement.Items) {
+				if (item is null || string.IsNullOrWhiteSpace(item.Path)) {
+					continue;
+				}
+				string normalized = ExplorerLocation.NormalizeLocalPath(item.Path);
+				if (normalized.Length == 0 || !seen.Add(normalized)) {
+					continue;
+				}
+				cleaned.Add(new QuickAccessItemModel {
+					Title = string.IsNullOrWhiteSpace(item.Title)
+						? ExplorerLocation.FromLocalPath(normalized).DisplayName
+						: item.Title.Trim(),
+					Path = normalized,
+					Icon = item.Icon,
+				});
+			}
+		}
+
+		Model = new QuickAccessConfigModel {
+			InitializedDefaults = true,
+			Items = cleaned,
+		};
+		SaveSettings();
+		Changed?.Invoke();
+	}
+
 	public bool IsPinned(string localPath) {
 		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
 		if (normalized.Length == 0) {

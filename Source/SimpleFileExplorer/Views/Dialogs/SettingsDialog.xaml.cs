@@ -3169,6 +3169,107 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RefreshLogPreviewAndStats();
 	}
 
+	public IDelegateCommand ExportSettingsBundleCommand => field ??= new DelegateCommand(ExportSettingsBundleInteractive);
+
+	public IDelegateCommand ImportSettingsBundleCommand => field ??= new DelegateCommand(ImportSettingsBundleInteractive);
+
+	private void ExportSettingsBundleInteractive() {
+		SaveFileDialog dialog = new() {
+			Title = "导出配置与规则备份",
+			Filter = "JSON 配置文件 (*.json)|*.json",
+			DefaultExt = ".json",
+			AddExtension = true,
+			FileName = $"SimpleFileExplorer-Config-{DateTime.Now:yyyyMMdd}.json",
+			InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+		};
+
+		string? selectedPath = null;
+		try {
+			bool? ok = hostWindow is not null ? dialog.ShowDialog(hostWindow) : dialog.ShowDialog();
+			if (ok == true && !string.IsNullOrWhiteSpace(dialog.FileName)) {
+				selectedPath = dialog.FileName;
+			}
+		} finally {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		}
+
+		if (string.IsNullOrWhiteSpace(selectedPath)) {
+			return;
+		}
+
+		if (SettingsBundleService.ExportToFile(selectedPath, out string? err)) {
+			if (hostWindow is not null) {
+				_ = ThemedMessageBox.Show(
+					hostWindow,
+					$"配置与规则已导出至：\n{selectedPath}",
+					"导出配置成功",
+					MessageBoxButton.OK,
+					MessageBoxImage.Information
+				);
+			}
+		} else if (hostWindow is not null) {
+			_ = ThemedMessageBox.Show(
+				hostWindow,
+				$"导出配置失败：\n{err ?? "未知错误"}",
+				"导出配置失败",
+				MessageBoxButton.OK,
+				MessageBoxImage.Error
+			);
+		}
+	}
+
+	private void ImportSettingsBundleInteractive() {
+		OpenFileDialog dialog = new() {
+			Title = "导入配置与规则备份",
+			Filter = "JSON 配置文件 (*.json)|*.json|所有文件 (*.*)|*.*",
+			DefaultExt = ".json",
+			CheckFileExists = true,
+			InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+		};
+
+		string? selectedPath = null;
+		try {
+			bool? ok = hostWindow is not null ? dialog.ShowDialog(hostWindow) : dialog.ShowDialog();
+			if (ok == true && !string.IsNullOrWhiteSpace(dialog.FileName)) {
+				selectedPath = dialog.FileName;
+			}
+		} finally {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		}
+
+		if (string.IsNullOrWhiteSpace(selectedPath)) {
+			return;
+		}
+
+		if (!ConfirmHighCostActionIfInteractive("导入配置备份将覆盖当前全部软件设置、自定义规则与快速访问列表，并立即生效。确定继续吗？")) {
+			return;
+		}
+
+		if (SettingsBundleService.ImportFromFile(selectedPath, out SettingsImportSummary? summary, out string? err) && summary is not null) {
+			if (hostWindow is not null) {
+				string msg = $"配置导入成功并已立即生效。\n\n颜色规则: {summary.ColorFilterRuleCount} 条\n图标规则: {summary.CustomIconRuleCount} 条\n隐藏规则: {summary.CustomHideRuleCount} 条\n视图规则: {summary.FolderViewRuleCount} 条\n快速访问: {summary.QuickAccessItemCount} 项\n工作区快照: {summary.SavedWorkspaceCount} 组";
+				_ = ThemedMessageBox.Show(
+					hostWindow,
+					msg,
+					"导入配置成功",
+					MessageBoxButton.OK,
+					MessageBoxImage.Information
+				);
+				// 关闭配置窗避免旧表单内存快照覆盖刚导入的配置
+				hostWindow.DialogResult = false;
+				hostWindow.Close();
+			}
+		} else if (hostWindow is not null) {
+			_ = ThemedMessageBox.Show(
+				hostWindow,
+				$"导入配置失败：\n{err ?? "未知错误"}",
+				"导入配置失败",
+				MessageBoxButton.OK,
+				MessageBoxImage.Error
+			);
+		}
+	}
+
 	public bool ConfirmDragDrop {
 		get => GetProperty(() => ConfirmDragDrop);
 		set => SetProperty(() => ConfirmDragDrop, value);

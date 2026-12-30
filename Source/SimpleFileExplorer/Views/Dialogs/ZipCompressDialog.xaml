@@ -1,0 +1,192 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.Dialogs.ZipCompressDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	d:DataContext="{d:DesignInstance Type=local:ZipCompressDialogViewModel}"
+	Style="{StaticResource DialogStyle.Base}"
+	Width="500"
+	Padding="18,14,18,14"
+	SnapsToDevicePixels="True"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<UserControl.Resources>
+		<Style x:Key="ZipProgressBarStyle" TargetType="ProgressBar">
+			<Setter Property="Height" Value="8"/>
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="ProgressBar">
+						<Border x:Name="PART_Track"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<Border x:Name="PART_Indicator"
+								HorizontalAlignment="Left"
+								Background="{TemplateBinding Foreground}"
+								CornerRadius="3"
+								SnapsToDevicePixels="True"/>
+						</Border>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+	</UserControl.Resources>
+
+	<StackPanel>
+		<DockPanel Margin="0,0,0,12">
+			<TextBlock
+				Margin="10,0,0,0"
+				VerticalAlignment="Center"
+				DockPanel.Dock="Right"
+				FontFamily="Consolas, Microsoft YaHei UI"
+				FontSize="12"
+				FontWeight="SemiBold"
+				Foreground="{DynamicResource Brush.Accent.Text}"
+				Text="{Binding StageBadgeText}"
+				TextWrapping="NoWrap"/>
+
+			<DockPanel>
+				<icons:IconView
+					Margin="0,0,8,0"
+					VerticalAlignment="Center"
+					DockPanel.Dock="Left"
+					FontSize="20"
+					Foreground="{DynamicResource Brush.Accent.Text}"
+					Icon="FolderZip_Regular"/>
+				<TextBlock
+					VerticalAlignment="Center"
+					FontSize="16"
+					FontWeight="SemiBold"
+					Foreground="{DynamicResource Brush.Text.Primary}"
+					Text="{Binding HeaderSummaryText}"
+					TextTrimming="CharacterEllipsis"/>
+			</DockPanel>
+		</DockPanel>
+
+		<!-- 状态 1：压缩配置 -->
+		<StackPanel Visibility="{Binding ConfirmStageVisibility}">
+			<Grid Margin="0,0,0,10">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="10"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="10"/>
+					<RowDefinition Height="Auto"/>
+				</Grid.RowDefinitions>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="76"/>
+					<ColumnDefinition Width="*"/>
+				</Grid.ColumnDefinitions>
+
+				<TextBlock
+					Grid.Row="0"
+					Grid.Column="0"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="文件名:"/>
+				<TextBox x:Name="ZipNameTextBox"
+					Style="{StaticResource DesktopTextBoxStyle}"
+					Grid.Row="0"
+					Grid.Column="1"
+					Height="28"
+					Padding="8,0"
+					VerticalContentAlignment="Center"
+					FontSize="12"
+					MaxLength="{x:Static shared:InputLimits.FileName}"
+					PreviewKeyDown="ZipNameTextBox_PreviewKeyDown"
+					Text="{Binding OutputFileName, UpdateSourceTrigger=PropertyChanged}"/>
+
+				<TextBlock
+					Grid.Row="2"
+					Grid.Column="0"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="压缩级别:"/>
+				<ComboBox
+					Style="{StaticResource DesktopComboBoxStyle}"
+					Grid.Row="2"
+					Grid.Column="1"
+					Height="28"
+					DisplayMemberPath="Label"
+					ItemsSource="{Binding CompressionLevelChoices}"
+					SelectedValue="{Binding SelectedCompressionLevel}"
+					SelectedValuePath="Value"/>
+
+				<TextBlock
+					Grid.Row="4"
+					Grid.Column="0"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="保存位置:"/>
+				<TextBlock
+					Grid.Row="4"
+					Grid.Column="1"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					Text="{Binding DestinationDirectory}"
+					TextTrimming="CharacterEllipsis"
+					ToolTip="{Binding DestinationDirectory}"/>
+			</Grid>
+
+			<Border
+				Margin="0,2,0,0"
+				Padding="10,6"
+				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Danger}"
+				Background="{DynamicResource Brush.Surface.Input}"
+				CornerRadius="4"
+				Visibility="{Binding ValidationErrorVisibility}">
+				<TextBlock
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Danger}"
+					Text="{Binding ValidationErrorText}"
+					TextWrapping="Wrap"/>
+			</Border>
+		</StackPanel>
+
+		<!-- 状态 2：正在压缩进度 -->
+		<StackPanel Visibility="{Binding ProgressStageVisibility}">
+			<ProgressBar
+				Style="{StaticResource ZipProgressBarStyle}"
+				Margin="0,4,0,8"
+				Maximum="100"
+				Minimum="0"
+				Value="{Binding ProgressPercent}"/>
+
+			<DockPanel Margin="0,0,0,4">
+				<TextBlock
+					DockPanel.Dock="Right"
+					FontFamily="Consolas, Microsoft YaHei UI"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="{Binding ProgressBytesText}"/>
+				<TextBlock
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Primary}"
+					Text="{Binding ProgressCountText}"/>
+			</DockPanel>
+
+			<TextBlock
+				FontSize="12"
+				Foreground="{DynamicResource Brush.Text.Muted}"
+				Text="{Binding CurrentEntryText}"
+				TextTrimming="CharacterEllipsis"
+				ToolTip="{Binding CurrentEntryText}"/>
+		</StackPanel>
+	</StackPanel>
+</UserControl>

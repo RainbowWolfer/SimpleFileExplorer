@@ -1,7 +1,10 @@
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Helpers;
 using SimpleFileExplorer.Framework.NtfsIndex;
+using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Services;
 using System;
+using System.Threading.Tasks;
 
 namespace SimpleFileExplorer;
 
@@ -26,6 +29,14 @@ public static class Program {
 
 		using SingleInstanceCoordinator? coordinator = singleInstance;
 		AppManagerEx.Instance.SetStartupArgs(args);
+
+		// 3. 在构造 WPF Application 与解析主题 XAML 期间，后台并行预读 JSON 配置与解压 RW.Icons 二进制索引
+		_ = Task.Run(static () => {
+			_ = AppSettingsService.Instance;
+			_ = QuickAccessService.Instance;
+			_ = FolderSizeService.Instance;
+			IconHelper.EnsureLoaded();
+		});
 
 		App app = new(args, coordinator);
 		app.InitializeComponent();

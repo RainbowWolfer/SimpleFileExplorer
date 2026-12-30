@@ -176,6 +176,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private int pendingDeferredSingleSelectIndex = -1;
 	private int pendingGutterCtrlToggleRow = -1;
 	private readonly VirtualItemToolTipController toolTipController;
+	private readonly DetailsTextLayoutCache textLayoutCache = new();
 	private bool isFileDragCandidate;
 	private Point fileDragStartPoint;
 	private bool isDropViewportActive;
@@ -407,6 +408,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		FileExtendedMetadataService.Instance.MetadataUpdated -= OnFolderSizeOrSettingsUpdated;
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnFolderSizeOrSettingsUpdated;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrSettingsUpdated;
+		textLayoutCache.Clear();
 		StopAutoScrollTimer();
 		typeAhead.Clear();
 		typeAhead.Dispose();
@@ -435,6 +437,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	private void OnThemeChanged() {
 		paletteBrushes = null;
+		textLayoutCache.Clear();
 		InvalidateVisual();
 	}
 
@@ -1523,7 +1526,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private static void DrawAlignedSingleLineText(
+	private void DrawAlignedSingleLineText(
 		DrawingContext dc,
 		string text,
 		Typeface typeface,
@@ -1540,29 +1543,124 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		FormattedText ft = new(
+		FormattedText ft = textLayoutCache.GetOrCreate(
 			text,
-			CultureInfo.CurrentUICulture,
-			FlowDirection.LeftToRight,
 			typeface,
 			fontSize,
 			foreground,
-			pixelsPerDip
-		) {
-			MaxTextWidth = availWidth,
-			MaxTextHeight = cellRect.Height,
-			MaxLineCount = 1,
-			Trimming = TextTrimming.CharacterEllipsis,
-			TextAlignment = rightAligned ? TextAlignment.Right : TextAlignment.Left,
-		};
-
-		if (mutedPrefixLength > 0 && mutedPrefixBrush is not null && mutedPrefixLength <= text.Length) {
-			ft.SetForegroundBrush(mutedPrefixBrush, 0, mutedPrefixLength);
-		}
+			availWidth,
+			cellRect.Height,
+			rightAligned,
+			pixelsPerDip,
+			mutedPrefixLength,
+			mutedPrefixBrush
+		);
 
 		double x = cellRect.X + CellHorizontalPadding;
 		double y = cellRect.Y + ((cellRect.Height - ft.Height) * 0.5);
 		dc.DrawText(ft, new Point(x, y));
+	}
+
+	/// <summary>
+	/// 有界双代帧间 FormattedText 排版缓存（UI 线程专用，O(1) 命中且无链表节点分配），
+	/// 显著降低详情列表悬停切行与高刷滚动期间的文本排版 CPU 与 Gen0 GC 分配。
+	/// </summary>
+	internal sealed class DetailsTextLayoutCache {
+		private const int GenerationCapacity = 384;
+
+		private readonly record struct CacheKey(
+			string Text,
+			int FontSizeTenths,
+			int AvailWidthPx,
+			int CellHeightPx,
+			int TypefaceId,
+			int ForegroundId,
+			int MutedPrefixBrushId,
+			int MutedPrefixLength,
+			bool RightAligned,
+			int DpiHundredths
+		);
+
+		private Dictionary<CacheKey, FormattedText> currentGen = new(GenerationCapacity);
+		private Dictionary<CacheKey, FormattedText> previousGen = [];
+
+		public int CachedCount => currentGen.Count + previousGen.Count;
+
+		public FormattedText GetOrCreate(
+			string text,
+			Typeface typeface,
+			double fontSize,
+			Brush foreground,
+			double availWidth,
+			double cellHeight,
+			bool rightAligned,
+			double pixelsPerDip,
+			int mutedPrefixLength,
+			Brush? mutedPrefixBrush
+		) {
+			int effectiveMutedLen = mutedPrefixLength > 0 && mutedPrefixBrush is not null && mutedPrefixLength <= text.Length
+				? mutedPrefixLength
+				: 0;
+
+			CacheKey key = new(
+				Text: text,
+				FontSizeTenths: (int)Math.Round(fontSize * 10.0),
+				AvailWidthPx: (int)Math.Round(availWidth),
+				CellHeightPx: (int)Math.Round(cellHeight),
+				TypefaceId: System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(typeface),
+				ForegroundId: System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(foreground),
+				MutedPrefixBrushId: effectiveMutedLen > 0 ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(mutedPrefixBrush!) : 0,
+				MutedPrefixLength: effectiveMutedLen,
+				RightAligned: rightAligned,
+				DpiHundredths: (int)Math.Round(pixelsPerDip * 100.0)
+			);
+
+			if (currentGen.TryGetValue(key, out FormattedText? hit)) {
+				return hit;
+			}
+
+			if (previousGen.TryGetValue(key, out FormattedText? promoted)) {
+				RollGenerationIfNeeded();
+				currentGen[key] = promoted;
+				return promoted;
+			}
+
+			FormattedText ft = new(
+				text,
+				CultureInfo.CurrentUICulture,
+				FlowDirection.LeftToRight,
+				typeface,
+				fontSize,
+				foreground,
+				pixelsPerDip
+			) {
+				MaxTextWidth = availWidth,
+				MaxTextHeight = cellHeight,
+				MaxLineCount = 1,
+				Trimming = TextTrimming.CharacterEllipsis,
+				TextAlignment = rightAligned ? TextAlignment.Right : TextAlignment.Left,
+			};
+
+			if (effectiveMutedLen > 0 && mutedPrefixBrush is not null) {
+				ft.SetForegroundBrush(mutedPrefixBrush, 0, effectiveMutedLen);
+			}
+
+			RollGenerationIfNeeded();
+			currentGen[key] = ft;
+			return ft;
+		}
+
+		public void Clear() {
+			currentGen.Clear();
+			previousGen.Clear();
+		}
+
+		private void RollGenerationIfNeeded() {
+			if (currentGen.Count >= GenerationCapacity) {
+				previousGen = currentGen;
+				currentGen = new Dictionary<CacheKey, FormattedText>(GenerationCapacity);
+			}
+		}
 	}
 
 	#region Mouse & Marquee Interaction

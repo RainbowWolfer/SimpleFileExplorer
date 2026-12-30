@@ -223,6 +223,7 @@
 		<f:DialogService x:Name="FolderViewRuleDialog" ContentType="{x:Type dialogs:FolderViewRuleDialog}"/>
 		<f:DialogService x:Name="DragDropConfirmDialog" ContentType="{x:Type dialogs:DragDropConfirmDialog}"/>
 		<f:DialogService x:Name="ArchiveExtractConfirmDialog" ContentType="{x:Type dialogs:ArchiveExtractConfirmDialog}"/>
+		<f:DialogService x:Name="ZipCompressDialog" ContentType="{x:Type dialogs:ZipCompressDialog}"/>
 		<f:DialogService x:Name="FileCompareDialog" ContentType="{x:Type dialogs:FileCompareDialog}"/>
 
 		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
@@ -1577,6 +1578,7 @@
 									Style="{StaticResource ToolbarIconButtonStyle}"
 									Command="{Binding GoBackCommand}"
 									MouseRightButtonUp="BackButton_MouseRightButtonUp"
+									PreviewMouseUp="BackButton_PreviewMouseUp"
 									ToolTip="后退 (Alt+Left)">
 									<icons:IconView FontSize="16" Icon="ArrowLeft_Regular"/>
 								</Button>
@@ -1584,10 +1586,15 @@
 									Style="{StaticResource ToolbarIconButtonStyle}"
 									Command="{Binding GoForwardCommand}"
 									MouseRightButtonUp="ForwardButton_MouseRightButtonUp"
+									PreviewMouseUp="ForwardButton_PreviewMouseUp"
 									ToolTip="前进 (Alt+Right)">
 									<icons:IconView FontSize="16" Icon="ArrowRight_Regular"/>
 								</Button>
-								<Button Style="{StaticResource ToolbarIconButtonStyle}" Command="{Binding GoUpCommand}" ToolTip="返回上级 (Alt+Up / Backspace)">
+								<Button x:Name="UpButton"
+									Style="{StaticResource ToolbarIconButtonStyle}"
+									Command="{Binding GoUpCommand}"
+									PreviewMouseUp="UpButton_PreviewMouseUp"
+									ToolTip="返回上级 (Alt+Up / Backspace)">
 									<icons:IconView FontSize="16" Icon="ArrowUp_Regular"/>
 								</Button>
 								<Button Style="{StaticResource ToolbarIconButtonStyle}" Command="{Binding RefreshCommand}" ToolTip="刷新 (F5)">
@@ -3197,6 +3204,12 @@
 					HorizontalAlignment="Right"
 					VerticalAlignment="Bottom"
 					Panel.ZIndex="90"/>
+
+				<!-- 全局快速跳转面板（Ctrl+P / Ctrl+K） -->
+				<controls:QuickJumpOverlay x:Name="QuickJumpPalette"
+					Grid.Column="0"
+					Grid.ColumnSpan="3"
+					Panel.ZIndex="95"/>
 			</Grid>
 		</DockPanel>
 	</Border>

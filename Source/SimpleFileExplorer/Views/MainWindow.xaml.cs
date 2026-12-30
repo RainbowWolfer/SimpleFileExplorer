@@ -243,6 +243,7 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.FocusSearchWorkbenchInputRequested += FocusWorkbenchQueryInput;
 		RightPreviewPane.ForwardedMediaHostKeyDown += (_, args) => MainWindow_PreviewKeyDown(this, args);
 		RightPreviewPane.FocusReturnRequested += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
+		QuickJumpPalette.Closed += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 
 		Closing += MainWindow_Closing;
 		Closed += MainWindow_Closed;
@@ -255,6 +256,8 @@ public partial class MainWindow : WindowBase {
 
 	private HwndSource? titleBarHookSource;
 	private DispatcherTimer? maxButtonHoverPollTimer;
+	private DispatcherTimer? deviceChangeDebounceTimer;
+	private bool pendingDeviceChangeWasRemoval;
 	private bool isMaxButtonHovered;
 	private bool isMaxButtonPressed;
 
@@ -277,6 +280,7 @@ public partial class MainWindow : WindowBase {
 
 	private void MainWindow_Closed(object? sender, EventArgs e) {
 		StopMaxButtonHoverPollTimer();
+		deviceChangeDebounceTimer?.Stop();
 		titleBarHookSource?.RemoveHook(TitleBarSnapLayoutWndProc);
 		titleBarHookSource = null;
 	}
@@ -363,12 +367,24 @@ public partial class MainWindow : WindowBase {
 	private const int WmNcLButtonDown = 0x00A1;
 	private const int WmNcLButtonUp = 0x00A2;
 	private const int WmMouseMove = 0x0200;
+	private const int WmDeviceChange = 0x0219;
 	private const int WmNcMouseLeave = 0x02A2;
+	private const int DbtDevNodesChanged = 0x0007;
+	private const int DbtDeviceArrival = 0x8000;
+	private const int DbtDeviceRemoveComplete = 0x8004;
 	private const int HtMaxButton = 9;
 	private const uint MonitorDefaultToNearest = 2;
 
 	private nint TitleBarSnapLayoutWndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled) {
 		switch (msg) {
+			case WmDeviceChange: {
+				int eventCode = (int)(wParam.ToInt64() & 0xFFFF);
+				if (eventCode is DbtDeviceArrival or DbtDeviceRemoveComplete or DbtDevNodesChanged) {
+					ScheduleDeviceChangeRefresh(isRemoval: eventCode == DbtDeviceRemoveComplete);
+				}
+				break;
+			}
+
 			case WmNcHitTest:
 				if (IsScreenPointInsideMaxRestoreButton(lParam)) {
 					handled = true;
@@ -1000,6 +1016,9 @@ public partial class MainWindow : WindowBase {
 				return true;
 			case ShortcutActionIds.NavRecentLocations:
 				ShowRecentLocationsMenu(RecentLocationsButton);
+				return true;
+			case ShortcutActionIds.NavQuickJumpPalette:
+				ToggleQuickJumpPalette();
 				return true;
 			case ShortcutActionIds.NavGoThisPc:
 				_ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true);
@@ -1891,6 +1910,7 @@ public partial class MainWindow : WindowBase {
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
 		));
+		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSystemToolsSubmenu(viewModel));
 		_ = menu.Items.Add(CreateMenuItem(
 			"新建窗口",
 			"Ctrl+N",
@@ -2450,6 +2470,211 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
+	private void ToggleQuickJumpPalette() {
+		if (QuickJumpPalette.IsOpen) {
+			QuickJumpPalette.Close(notifyClosed: true);
+			return;
+		}
+		QuickJumpPalette.Open(BuildQuickJumpItems());
+	}
+
+	private List<QuickJumpItem> BuildQuickJumpItems() {
+		List<QuickJumpItem> items = [];
+		HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
+
+		// 1. 已打开标签页
+		foreach (ExplorerTabViewModel tab in viewModel.Tabs) {
+			ExplorerTabViewModel capturedTab = tab;
+			string subtitle = tab.CurrentLocation.Kind == LocationKind.LocalPath
+				? tab.CurrentLocation.Path
+				: tab.AddressText;
+			if (!string.IsNullOrEmpty(subtitle)) {
+				_ = seenPaths.Add(subtitle);
+			}
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.OpenTab,
+				Title: tab.Title,
+				Subtitle: subtitle,
+				CategoryLabel: tab.IsActive ? "当前标签" : "标签",
+				Icon: tab.TabIcon,
+				ShortcutText: null,
+				Execute: _ => viewModel.ActivateTab(capturedTab),
+				BasePriority: 60,
+				ExtraKeywords: "tab 标签"
+			));
+		}
+
+		// 2. 快速访问固定目录
+		foreach (QuickAccessItemModel pin in QuickAccessService.Instance.GetItems()) {
+			string pinPath = pin.Path;
+			string displayTitle = !string.IsNullOrWhiteSpace(pin.Title)
+				? pin.Title
+				: Path.GetFileName(pinPath.TrimEnd('\\', '/'));
+			if (string.IsNullOrWhiteSpace(displayTitle)) {
+				displayTitle = pinPath;
+			}
+			_ = seenPaths.Add(pinPath);
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.QuickAccess,
+				Title: displayTitle,
+				Subtitle: pinPath,
+				CategoryLabel: "快速访问",
+				Icon: pin.Icon,
+				ShortcutText: null,
+				Execute: newTab => {
+					ExplorerLocation loc = ExplorerLocation.FromLocalPath(pinPath);
+					if (newTab) {
+						_ = viewModel.OpenNewTab(loc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+					}
+				},
+				BasePriority: 45,
+				ExtraKeywords: "quick access pin 收藏 快速访问"
+			));
+		}
+
+		// 3. 最近访问目录
+		foreach (RecentVisitedLocationEntry recent in RecentVisitedLocationsService.Instance.GetSnapshot()) {
+			if (!seenPaths.Add(recent.NormalizedPath)) {
+				continue;
+			}
+			string targetPath = recent.NormalizedPath;
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.RecentLocation,
+				Title: recent.DisplayName,
+				Subtitle: targetPath,
+				CategoryLabel: "最近",
+				Icon: IconNameEnum.History_Regular,
+				ShortcutText: null,
+				Execute: newTab => {
+					ExplorerLocation loc = ExplorerLocation.FromLocalPath(targetPath);
+					if (newTab) {
+						_ = viewModel.OpenNewTab(loc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+					}
+				},
+				BasePriority: 30,
+				ExtraKeywords: "recent history 最近 历史"
+			));
+		}
+
+		// 4. 工作区快照
+		foreach (TabWorkspaceSnapshotModel ws in AppSettingsService.Instance.Model.SavedTabWorkspaces) {
+			TabWorkspaceSnapshotModel capturedWs = ws;
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.Workspace,
+				Title: ws.Name,
+				Subtitle: $"{ws.Tabs.Count} 个标签页",
+				CategoryLabel: "工作区",
+				Icon: IconNameEnum.BookmarkMultiple_Regular,
+				ShortcutText: null,
+				Execute: _unused => { _ = viewModel.RestoreTabWorkspaceAsync(capturedWs); },
+				BasePriority: 20,
+				ExtraKeywords: "workspace snapshot 工作区 快照"
+			));
+		}
+
+		// 5. 高频快捷命令
+		void AddCmd(string title, string subtitle, IconNameEnum icon, string? shortcut, Action action, string keywords) {
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.Command,
+				Title: title,
+				Subtitle: subtitle,
+				CategoryLabel: "命令",
+				Icon: icon,
+				ShortcutText: shortcut,
+				Execute: _ => action(),
+				BasePriority: 10,
+				ExtraKeywords: keywords
+			));
+		}
+
+		AddCmd("选项设置", "打开配置中心", IconNameEnum.Settings_Regular, "Ctrl+,", () => viewModel.ShowSettingsCommand.Execute(null), "settings config 设置 配置");
+		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, "Ctrl+T", () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
+		AddCmd("存储分析与重复文件查杀", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, "Ctrl+Shift+D", () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
+		AddCmd("切换预览面板", "展开或隐藏右侧/底部预览栏", IconNameEnum.PanelRight_Regular, "F3", () => viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen, "preview 预览");
+		AddCmd("在目录树中定位", "展开左侧树并选中当前位置", IconNameEnum.MyLocation_Regular, "Alt+L", () => _ = viewModel.LocateSelectedOrCurrentInTreeAsync(), "locate tree 定位 目录树");
+		AddCmd("批量重命名", "打开多选可视化批量重命名器", IconNameEnum.Rename_Regular, "Ctrl+M", () => _ = viewModel.ShowBatchRenameForSelectionAsync(), "batch rename 批量 重命名");
+		AddCmd("压缩所选项为 .zip", "将当前选中文件或文件夹打包为 ZIP", IconNameEnum.FolderZip_Regular, null, () => _ = viewModel.PromptAndCompressSelectionToZipAsync(), "zip compress archive 压缩 打包");
+		AddCmd("保存当前工作区快照", "保存当前全部标签页组合", IconNameEnum.BookmarkMultiple_Regular, "Ctrl+Shift+S", viewModel.PromptSaveCurrentWorkspace, "save workspace 保存 工作区");
+		AddCmd("切换深浅色主题", "在深色与浅色主题间即时切换", IconNameEnum.DarkTheme_Regular, null, () => viewModel.CycleThemeCommand.Execute(null), "theme dark light 主题 深色 浅色");
+		AddCmd("切换显示隐藏项目", "显示或隐藏带有隐藏属性的文件与文件夹", IconNameEnum.Eye_Regular, null, () => viewModel.ToggleHiddenItemsCommand.Execute(null), "hidden 隐藏");
+		AddCmd("跳转此电脑", "打开磁盘与系统目录总览", IconNameEnum.Desktop_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true), "this pc computer 此电脑");
+		AddCmd("跳转快速访问", "打开快速访问视图", IconNameEnum.Star_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: true), "quick access 快速访问");
+		AddCmd("跳转回收站", "打开系统回收站视图", IconNameEnum.Delete_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true), "recycle bin trash 回收站");
+		AddCmd("映射网络驱动器", "打开 Windows 映射网络驱动器向导", IconNameEnum.Link_Regular, null, () => _ = viewModel.ShowMapNetworkDriveDialogAsync(), "map network drive smb nas 映射 网络 驱动器 磁盘");
+		AddCmd("断开网络驱动器", "选择并断开已映射的网络驱动器", IconNameEnum.PlugDisconnected_Regular, null, () => _ = viewModel.ShowDisconnectNetworkDriveDialogAsync(), "disconnect network drive 断开 网络 驱动器 磁盘");
+		AddCmd("重新连接全部网络驱动器", "后台尝试重连所有持久映射的网络盘", IconNameEnum.ArrowSync_Regular, null, () => _ = viewModel.ReconnectAllNetworkDrivesAsync(), "reconnect network drives 重连 网络 驱动器 磁盘");
+		AddCmd("打开系统网络邻居", "在系统资源管理器中浏览局域网共享", IconNameEnum.Globe_Regular, null, viewModel.OpenNetworkNeighborhood, "network neighborhood smb lan 网络 邻居 服务器");
+		AddCmd("Windows 设置", "打开 Windows 系统设置", IconNameEnum.Settings_Regular, null, viewModel.OpenWindowsSettings, "windows settings 系统 设置");
+		AddCmd("控制面板", "打开经典 Windows 控制面板", IconNameEnum.Options_Regular, null, viewModel.OpenControlPanel, "control panel 控制面板");
+		AddCmd("磁盘管理", "打开 Windows 磁盘管理", IconNameEnum.HardDrive_Regular, null, viewModel.OpenDiskManagement, "disk management diskmgmt 磁盘管理 分区");
+
+		return items;
+	}
+
+	private void ScheduleDeviceChangeRefresh(bool isRemoval) {
+		if (isRemoval) {
+			pendingDeviceChangeWasRemoval = true;
+		}
+		if (deviceChangeDebounceTimer is null) {
+			deviceChangeDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) {
+				Interval = TimeSpan.FromMilliseconds(350),
+			};
+			deviceChangeDebounceTimer.Tick += (_, _) => {
+				deviceChangeDebounceTimer?.Stop();
+				bool hadRemoval = pendingDeviceChangeWasRemoval;
+				pendingDeviceChangeWasRemoval = false;
+				_ = viewModel.HandleSystemDeviceVolumesChangedAsync(hadRemoval);
+			};
+		}
+		deviceChangeDebounceTimer.Stop();
+		deviceChangeDebounceTimer.Start();
+	}
+
+	private void BackButton_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null || !tab.History.CanGoBack || tab.History.BackStack.Count == 0) {
+			return;
+		}
+		ExplorerLocation target = tab.History.BackStack[^1].Location;
+		e.Handled = true;
+		_ = viewModel.OpenNewTab(target, activate: true);
+	}
+
+	private void ForwardButton_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null || !tab.History.CanGoForward || tab.History.ForwardStack.Count == 0) {
+			return;
+		}
+		ExplorerLocation target = tab.History.ForwardStack[^1].Location;
+		e.Handled = true;
+		_ = viewModel.OpenNewTab(target, activate: true);
+	}
+
+	private void UpButton_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null) {
+			return;
+		}
+		ExplorerLocation? parent = tab.CurrentLocation.GetParent();
+		if (parent is not null) {
+			e.Handled = true;
+			_ = viewModel.OpenNewTab(parent.Value, activate: true);
+		}
+	}
+
 	private void BackButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
 		ExplorerTabViewModel? tab = viewModel.ActiveTab;
 		if (tab is null || !tab.History.CanGoBack) {
@@ -2468,8 +2693,19 @@ public partial class MainWindow : WindowBase {
 			NavigationHistoryEntry entry = backList[i];
 			IconNameEnum icon = entry.IsSearchEntry ? IconNameEnum.Search_Regular : ExplorerTabViewModel.ResolveLocationIcon(entry.Location);
 			MenuItem item = CreateMenuItem(entry.GetHistoryDisplayTitle(), null, icon, () => {
-				viewModel.JumpBackToHistoryIndex(targetIndex);
+				if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) {
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				} else {
+					viewModel.JumpBackToHistoryIndex(targetIndex);
+				}
 			});
+			item.PreviewMouseUp += (_, args) => {
+				if (args.ChangedButton == MouseButton.Middle) {
+					args.Handled = true;
+					menu.IsOpen = false;
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				}
+			};
 			_ = menu.Items.Add(item);
 		}
 
@@ -2495,8 +2731,19 @@ public partial class MainWindow : WindowBase {
 			NavigationHistoryEntry entry = fwdList[i];
 			IconNameEnum icon = entry.IsSearchEntry ? IconNameEnum.Search_Regular : ExplorerTabViewModel.ResolveLocationIcon(entry.Location);
 			MenuItem item = CreateMenuItem(entry.GetHistoryDisplayTitle(), null, icon, () => {
-				viewModel.JumpForwardToHistoryIndex(targetIndex);
+				if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) {
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				} else {
+					viewModel.JumpForwardToHistoryIndex(targetIndex);
+				}
 			});
+			item.PreviewMouseUp += (_, args) => {
+				if (args.ChangedButton == MouseButton.Middle) {
+					args.Handled = true;
+					menu.IsOpen = false;
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				}
+			};
 			_ = menu.Items.Add(item);
 		}
 

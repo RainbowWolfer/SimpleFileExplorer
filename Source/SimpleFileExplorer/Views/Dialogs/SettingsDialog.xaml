@@ -256,6 +256,54 @@
 					Visibility="{Binding SearchPlaceholderVisibility}"/>
 			</Grid>
 
+			<!-- 底部配置与规则一键导出 / 导入 -->
+			<Border
+				Padding="8,8"
+				BorderThickness="0,1,0,0"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				DockPanel.Dock="Bottom">
+				<UniformGrid Columns="2">
+					<Button
+						Style="{StaticResource DesktopToolButtonStyle}"
+						Margin="0,0,4,0"
+						Padding="6,5"
+						Command="{Binding ExportSettingsBundleCommand}"
+						ToolTip="导出全部配置、规则与快速访问">
+						<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,5,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Icon="ArrowExportUp_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Text="导出配置"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Button>
+					<Button
+						Style="{StaticResource DesktopToolButtonStyle}"
+						Margin="4,0,0,0"
+						Padding="6,5"
+						Command="{Binding ImportSettingsBundleCommand}"
+						ToolTip="从配置备份文件恢复全部配置与规则">
+						<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,5,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Icon="ArrowImport_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Text="导入配置"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Button>
+				</UniformGrid>
+			</Border>
+
 			<ScrollViewer x:Name="NavTreeScrollViewer"
 				HorizontalScrollBarVisibility="Disabled"
 				PanningMode="VerticalOnly"

@@ -418,6 +418,13 @@ internal static class ExplorerContextMenuBuilder {
 			if (isSingle) {
 				_ = menu.Items.Add(CreateActionItem("重命名", "F2", IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry));
 			}
+
+			_ = menu.Items.Add(CreateActionItem(
+				"压缩为 .zip...",
+				null,
+				IconNameEnum.FolderZip_Regular,
+				() => _ = vm.PromptAndCompressSelectionToZipAsync()
+			));
 		}
 
 		// ③ 终端、固定、复制路径与分析诊断（共享统一块）
@@ -452,6 +459,17 @@ internal static class ExplorerContextMenuBuilder {
 				"Delete",
 				IconNameEnum.Delete_Regular,
 				() => _ = vm.DeleteSelectionAsync(permanent: false)
+			));
+		}
+
+		if (isSingle && primary.Kind == FileEntryKind.Drive && primary.DriveKind == DriveKind.Network) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"断开此网络驱动器",
+				null,
+				IconNameEnum.PlugDisconnected_Regular,
+				() => _ = vm.DisconnectSpecificNetworkDriveAsync(primary.FullPath),
+				isDestructiveAction: true
 			));
 		}
 
@@ -696,7 +714,10 @@ internal static class ExplorerContextMenuBuilder {
 					});
 				}
 			));
-		} else if (vm.CurrentLocation.Kind != LocationKind.ThisPc) {
+		} else if (vm.CurrentLocation.Kind == LocationKind.ThisPc) {
+			_ = menu.Items.Add(new Separator());
+			AppendNetworkDriveManagementItems(menu.Items, vm);
+		} else {
 			_ = menu.Items.Add(new Separator());
 			MenuItem nonLocalAnalysis = CreateSubmenuHeader("分析与诊断", IconNameEnum.DataPie_Regular);
 			_ = nonLocalAnalysis.Items.Add(CreateActionItem(
@@ -1296,6 +1317,18 @@ internal static class ExplorerContextMenuBuilder {
 				));
 			}
 
+			if (node.Kind == FolderTreeNodeKind.Drive
+				&& !string.IsNullOrWhiteSpace(LocalFileSystemProvider.TryGetNetworkDriveRemotePath(nodePath))) {
+				_ = menu.Items.Add(new Separator());
+				_ = menu.Items.Add(CreateActionItem(
+					"断开此网络驱动器",
+					null,
+					IconNameEnum.PlugDisconnected_Regular,
+					() => _ = vm.DisconnectSpecificNetworkDriveAsync(nodePath),
+					isDestructiveAction: true
+				));
+			}
+
 			// ⑤ 系统定位、属性(R) 与 Win32 系统菜单
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
@@ -1328,10 +1361,87 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
+		if (node.Kind == FolderTreeNodeKind.ThisPcRoot) {
+			_ = menu.Items.Add(new Separator());
+			AppendNetworkDriveManagementItems(menu.Items, vm);
+		}
+
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildTreeRecentLocationsSubmenu(vm));
 
 		return menu;
+	}
+
+	public static MenuItem BuildSystemToolsSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("系统工具", IconNameEnum.Wrench_Regular);
+
+		AppendNetworkDriveManagementItems(root.Items, vm);
+		_ = root.Items.Add(CreateActionItem(
+			"打开系统网络邻居",
+			null,
+			IconNameEnum.Globe_Regular,
+			vm.OpenNetworkNeighborhood
+		));
+
+		_ = root.Items.Add(new Separator());
+		_ = root.Items.Add(CreateActionItem(
+			"打开回收站",
+			null,
+			IconNameEnum.BinRecycle_Regular,
+			() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true)
+		));
+		MenuItem emptyBinItem = CreateActionItem(
+			"清空回收站...",
+			null,
+			IconNameEnum.Delete_Regular,
+			() => _ = vm.EmptyRecycleBinWithConfirmAsync(),
+			isDestructiveAction: true
+		);
+		emptyBinItem.IsEnabled = RecycleBinService.Instance.QuerySummary().HasItems;
+		_ = root.Items.Add(emptyBinItem);
+
+		_ = root.Items.Add(new Separator());
+		_ = root.Items.Add(CreateActionItem(
+			"Windows 设置",
+			null,
+			IconNameEnum.Settings_Regular,
+			vm.OpenWindowsSettings
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"控制面板",
+			null,
+			IconNameEnum.Options_Regular,
+			vm.OpenControlPanel
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"磁盘管理",
+			null,
+			IconNameEnum.HardDrive_Regular,
+			vm.OpenDiskManagement
+		));
+
+		return root;
+	}
+
+	private static void AppendNetworkDriveManagementItems(ItemCollection items, MainWindowViewModel vm) {
+		_ = items.Add(CreateActionItem(
+			"映射网络驱动器...",
+			null,
+			IconNameEnum.Link_Regular,
+			() => _ = vm.ShowMapNetworkDriveDialogAsync()
+		));
+		_ = items.Add(CreateActionItem(
+			"断开网络驱动器...",
+			null,
+			IconNameEnum.PlugDisconnected_Regular,
+			() => _ = vm.ShowDisconnectNetworkDriveDialogAsync()
+		));
+		_ = items.Add(CreateActionItem(
+			"重新连接全部网络驱动器",
+			null,
+			IconNameEnum.ArrowSync_Regular,
+			() => _ = vm.ReconnectAllNetworkDrivesAsync()
+		));
 	}
 
 	private static MenuItem BuildTreeRecentLocationsSubmenu(MainWindowViewModel vm) {

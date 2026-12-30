@@ -85,6 +85,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDialogServiceEx ArchiveExtractConfirmDialog => GetService<IDialogServiceEx>(nameof(ArchiveExtractConfirmDialog));
 
+	public IDialogServiceEx ZipCompressDialog => GetService<IDialogServiceEx>(nameof(ZipCompressDialog));
+
 	public IDialogServiceEx FileCompareDialog => GetService<IDialogServiceEx>(nameof(FileCompareDialog));
 
 	private readonly FolderTreeController sharedTreeController = new();
@@ -10884,6 +10886,249 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(CanRevertOrRemoveFolderView));
 		RaisePropertyChanged(nameof(ActiveFolderViewRuleStatusText));
 		RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+	}
+
+	/// <summary>
+	/// 压缩当前选中文件/文件夹为 .zip（带重名校验、压缩级别选择、分块进度与随时取消）。
+	/// </summary>
+	public async Task PromptAndCompressSelectionToZipAsync() {
+		ExplorerTabViewModel? tab = ActiveTab;
+		if (tab is null || tab.CurrentLocation.Kind != LocationKind.LocalPath) {
+			return;
+		}
+
+		List<FileEntry> selected = tab.SelectionModel.GetSelectedEntries(tab.Entries);
+		if (selected.Count == 0) {
+			return;
+		}
+
+		List<string> paths = new(selected.Count);
+		foreach (FileEntry item in selected) {
+			if (!string.IsNullOrWhiteSpace(item.FullPath)) {
+				paths.Add(item.FullPath);
+			}
+		}
+		if (paths.Count == 0) {
+			return;
+		}
+
+		string destDir = tab.CurrentLocation.Path;
+		string suggestedName = ZipCompressionService.SuggestDefaultZipFileName(paths, destDir);
+		ZipCompressDialogParameter param = new(paths, destDir, suggestedName);
+
+		// 等待右键 ContextMenu 完整关闭并归还主窗焦点后再弹模态窗，避免弹窗被菜单收尾抢走激活态
+		await Task.Yield();
+
+		_ = ZipCompressDialog.ShowDialog(this, param);
+		if (param.Result is not { IsSuccess: true } res) {
+			if (param.Result is { IsCancelled: true }) {
+				StatusSummaryText = "已取消压缩";
+			}
+			return;
+		}
+
+		if (ActiveTab is not null && !string.IsNullOrEmpty(res.OutputZipPath)) {
+			await NavigateTabAsync(
+				ActiveTab,
+				ActiveTab.CurrentLocation,
+				recordHistory: false,
+				selectChildFullPath: res.OutputZipPath,
+				syncTree: false,
+				isInPlaceRefresh: true
+			);
+		} else {
+			await RefreshActiveTabAsync();
+		}
+
+		string zipName = Path.GetFileName(res.OutputZipPath);
+		string ratioPart = res.SourceTotalBytes > 0
+			? $"，压缩率 {Math.Clamp((double)res.OutputZipBytes / res.SourceTotalBytes * 100.0, 0.0, 999.9):F0}%"
+			: string.Empty;
+		StatusSummaryText = $"已创建 {zipName} ({FileFormatHelper.FormatSize(res.OutputZipBytes)}{ratioPart})";
+	}
+
+	/// <summary>
+	/// 响应 Win32 WM_DEVICECHANGE（U 盘 / 移动硬盘 / ISO 镜像热插拔）：
+	/// 刷新左侧目录树与「此电脑」标签，并将停留在已拔出盘符上的标签安全退回「此电脑」。
+	/// </summary>
+	public async Task HandleSystemDeviceVolumesChangedAsync(bool isRemoval) {
+		if (isDisposed) {
+			return;
+		}
+
+		HashSet<string> activeDriveRoots = await Task.Run(static () => {
+			HashSet<string> roots = new(StringComparer.OrdinalIgnoreCase);
+			try {
+				foreach (DriveInfo d in DriveInfo.GetDrives()) {
+					if (!string.IsNullOrWhiteSpace(d.Name)) {
+						_ = roots.Add(d.Name);
+					}
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+			return roots;
+		});
+
+		if (isDisposed) {
+			return;
+		}
+
+		try {
+			await sharedTreeController.RefreshDrivesAndExpandedAsync();
+			if (AppSettingsService.Instance.Model.IndependentTreePerTab
+				&& ActiveTab is not null
+				&& !ReferenceEquals(ActiveTab.TreeController, sharedTreeController)) {
+				await ActiveTab.TreeController.RefreshDrivesAndExpandedAsync();
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
+		List<ExplorerTabViewModel> tabSnapshot = [.. Tabs];
+		foreach (ExplorerTabViewModel tab in tabSnapshot) {
+			if (isDisposed) {
+				return;
+			}
+			if (tab.CurrentLocation.Kind == LocationKind.ThisPc && !tab.IsShowingSearchResults) {
+				_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: false, isInPlaceRefresh: true);
+				continue;
+			}
+
+			if (isRemoval
+				&& activeDriveRoots.Count > 0
+				&& ShouldFallbackEjectedLocation(tab.CurrentLocation, activeDriveRoots, out string? ejectedRoot)) {
+				bool isActive = ReferenceEquals(tab, ActiveTab);
+				_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: isActive);
+				if (isActive && !string.IsNullOrEmpty(ejectedRoot)) {
+					StatusSummaryText = $"驱动器 {ejectedRoot} 已移除，已返回此电脑";
+				}
+			}
+		}
+	}
+
+	internal static bool ShouldFallbackEjectedLocation(
+		ExplorerLocation location,
+		IReadOnlySet<string> activeDriveRoots,
+		out string? ejectedRoot
+	) {
+		ejectedRoot = null;
+		string? localPath = location.Kind switch {
+			LocationKind.LocalPath => location.Path,
+			LocationKind.Custom when string.Equals(location.Scheme, ExplorerLocation.SchemeArchive, StringComparison.OrdinalIgnoreCase) => location.Path,
+			_ => null,
+		};
+
+		if (string.IsNullOrWhiteSpace(localPath) || localPath.StartsWith(@"\\", StringComparison.Ordinal)) {
+			return false;
+		}
+
+		string? root = Path.GetPathRoot(localPath);
+		if (string.IsNullOrWhiteSpace(root) || root.Length < 2 || root[1] != ':') {
+			return false;
+		}
+
+		string normalizedRoot = root.EndsWith('\\') ? root : root + "\\";
+		if (!activeDriveRoots.Contains(normalizedRoot)) {
+			ejectedRoot = normalizedRoot;
+			return true;
+		}
+		return false;
+	}
+
+	private bool isReconnectingNetworkDrives;
+
+	public async Task ShowMapNetworkDriveDialogAsync() {
+		await Task.Yield();
+		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
+		SystemToolActionResult res = SystemToolsService.Instance.ShowMapNetworkDriveDialog(hwnd);
+		if (res.WasCancelled) {
+			return;
+		}
+
+		StatusSummaryText = res.StatusMessage;
+		if (res.IsSuccess) {
+			await HandleSystemDeviceVolumesChangedAsync(isRemoval: false);
+		} else if (!string.IsNullOrEmpty(res.ErrorMessage)) {
+			MessageBoxService.ShowError(res.ErrorMessage);
+		}
+	}
+
+	public async Task ShowDisconnectNetworkDriveDialogAsync() {
+		await Task.Yield();
+		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
+		SystemToolActionResult res = SystemToolsService.Instance.ShowDisconnectNetworkDriveDialog(hwnd);
+		if (res.WasCancelled) {
+			return;
+		}
+
+		StatusSummaryText = res.StatusMessage;
+		if (res.IsSuccess) {
+			await HandleSystemDeviceVolumesChangedAsync(isRemoval: true);
+		} else if (!string.IsNullOrEmpty(res.ErrorMessage)) {
+			MessageBoxService.ShowError(res.ErrorMessage);
+		}
+	}
+
+	public async Task DisconnectSpecificNetworkDriveAsync(string drivePath) {
+		if (!SystemToolsService.TryNormalizeDriveLetterName(drivePath, out string driveName)) {
+			return;
+		}
+
+		await Task.Yield();
+		if (!MessageBoxService.ShowYesNoWarning($"确定要断开网络驱动器 {driveName} 吗？")) {
+			return;
+		}
+
+		SystemToolActionResult res = await SystemToolsService.Instance.DisconnectNetworkDriveAsync(driveName, force: false);
+		if (!res.IsSuccess && res.Win32ErrorCode is SystemToolsService.ErrorOpenFiles or SystemToolsService.ErrorDeviceInUse) {
+			if (MessageBoxService.ShowYesNoWarning($"网络驱动器 {driveName} 中仍有打开的文件或占用句柄。\n\n是否强制断开连接？")) {
+				res = await SystemToolsService.Instance.DisconnectNetworkDriveAsync(driveName, force: true);
+			} else {
+				return;
+			}
+		}
+
+		StatusSummaryText = res.StatusMessage;
+		if (res.IsSuccess) {
+			await HandleSystemDeviceVolumesChangedAsync(isRemoval: true);
+		} else if (!string.IsNullOrEmpty(res.ErrorMessage)) {
+			MessageBoxService.ShowError(res.ErrorMessage);
+		}
+	}
+
+	public async Task ReconnectAllNetworkDrivesAsync() {
+		if (isReconnectingNetworkDrives) {
+			return;
+		}
+
+		isReconnectingNetworkDrives = true;
+		StatusSummaryText = "正在重新连接网络驱动器...";
+		try {
+			NetworkDriveReconnectSummary summary = await SystemToolsService.Instance.ReconnectAllNetworkDrivesAsync();
+			if (summary.TotalPersistent > 0) {
+				await HandleSystemDeviceVolumesChangedAsync(isRemoval: false);
+			}
+			StatusSummaryText = SystemToolsService.FormatReconnectSummaryMessage(summary);
+		} finally {
+			isReconnectingNetworkDrives = false;
+		}
+	}
+
+	public void OpenWindowsSettings() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenWindowsSettings);
+
+	public void OpenControlPanel() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenControlPanel);
+
+	public void OpenDiskManagement() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenDiskManagement);
+
+	public void OpenNetworkNeighborhood() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenNetworkNeighborhood);
+
+	private void ExecuteSystemToolLauncher(Func<SystemToolActionResult> launcher) {
+		SystemToolActionResult res = launcher();
+		StatusSummaryText = res.StatusMessage;
+		if (!res.IsSuccess && !string.IsNullOrEmpty(res.ErrorMessage)) {
+			MessageBoxService.ShowError(res.ErrorMessage);
+		}
 	}
 
 	#endregion

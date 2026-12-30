@@ -55,7 +55,12 @@ internal sealed class MarkdownBlockItemViewModel {
 }
 
 internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
+	private const int RapidSwitchWindowMs = 180;
+	private const int RapidSwitchDebounceMs = 75;
+
 	private CancellationTokenSource? loadCts;
+	private System.Windows.Threading.DispatcherTimer? rapidSwitchDebounceTimer;
+	private long lastTargetUpdateTickMs = -1000;
 	private FileEntry? pendingOrCurrentEntry;
 	private bool hasPendingEntry;
 	private Action? requestCloseCallback;
@@ -1124,10 +1129,47 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		hasPendingEntry = true;
 		pendingOrCurrentEntry = entry;
 
-		if (IsOpen) {
+		if (!IsOpen) {
+			return;
+		}
+
+		long now = Environment.TickCount64;
+		bool isRapidSweep = now - lastTargetUpdateTickMs < RapidSwitchWindowMs;
+		lastTargetUpdateTickMs = now;
+
+		if (isRapidSweep && Application.Current?.Dispatcher is { } uiDisp) {
+			// 快速连按方向键翻页时即时刷新标题与图标，并按 75ms 防抖延迟昂贵的图片/PDF/视频解码
+			UpdateHeaderIconForEntry(in entry);
+			HeaderTitle = string.IsNullOrEmpty(entry.Name) ? entry.FullPath : entry.Name;
+			ScheduleDebouncedPreviewLoad(uiDisp);
+		} else {
+			StopRapidSwitchDebounceTimer();
 			_ = LoadEntryPreviewAsync(entry);
 		}
 	}
+
+	private void ScheduleDebouncedPreviewLoad(System.Windows.Threading.Dispatcher dispatcher) {
+		if (rapidSwitchDebounceTimer is null) {
+			rapidSwitchDebounceTimer = new System.Windows.Threading.DispatcherTimer(
+				TimeSpan.FromMilliseconds(RapidSwitchDebounceMs),
+				System.Windows.Threading.DispatcherPriority.Background,
+				OnRapidSwitchDebounceTick,
+				dispatcher
+			);
+		} else {
+			rapidSwitchDebounceTimer.Stop();
+			rapidSwitchDebounceTimer.Start();
+		}
+	}
+
+	private void OnRapidSwitchDebounceTick(object? sender, EventArgs e) {
+		StopRapidSwitchDebounceTimer();
+		if (IsOpen && hasPendingEntry && pendingOrCurrentEntry is FileEntry entry) {
+			_ = LoadEntryPreviewAsync(entry);
+		}
+	}
+
+	private void StopRapidSwitchDebounceTimer() => rapidSwitchDebounceTimer?.Stop();
 
 	public async Task LoadEntryPreviewAsync(FileEntry entry) {
 		hasPendingEntry = true;
@@ -1404,6 +1446,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	private void CancelActiveLoad() {
+		StopRapidSwitchDebounceTimer();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, null);
 		if (prev is not null) {
 			try {

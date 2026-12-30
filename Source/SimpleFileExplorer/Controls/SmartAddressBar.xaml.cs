@@ -162,6 +162,7 @@ public partial class SmartAddressBar : UserControl {
 		suppressAutoCompleteOnTextChange = false;
 		BreadcrumbScroller.Visibility = Visibility.Collapsed;
 		AddressTextBox.Visibility = Visibility.Visible;
+		GoPathButton.Visibility = Visibility.Visible;
 		OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Accent");
 
 		_ = Dispatcher.BeginInvoke(() => {
@@ -179,6 +180,7 @@ public partial class SmartAddressBar : UserControl {
 		IsEditing = false;
 		CloseAutoCompletePopup();
 		AddressTextBox.Visibility = Visibility.Collapsed;
+		GoPathButton.Visibility = Visibility.Collapsed;
 		BreadcrumbScroller.Visibility = Visibility.Visible;
 		ApplyContextBorderBrush();
 	}
@@ -785,11 +787,7 @@ public partial class SmartAddressBar : UserControl {
 		}
 
 		if (actualKey == Key.Enter) {
-			string submitted = (AutoCompletePopup.IsOpen && AutoCompleteListBox.SelectedItem is AddressSuggestionItem chosen)
-				? chosen.FullPath
-				: AddressTextBox.Text;
-			ExitEditMode();
-			AddressSubmitted?.Invoke(submitted);
+			SubmitCurrentEditAddress();
 			e.Handled = true;
 			return;
 		}
@@ -803,6 +801,22 @@ public partial class SmartAddressBar : UserControl {
 			}
 			e.Handled = true;
 		}
+	}
+
+	private void GoPathButton_Click(object sender, RoutedEventArgs e) {
+		if (!IsEditing) {
+			return;
+		}
+		SubmitCurrentEditAddress();
+		e.Handled = true;
+	}
+
+	private void SubmitCurrentEditAddress() {
+		string submitted = (AutoCompletePopup.IsOpen && AutoCompleteListBox.SelectedItem is AddressSuggestionItem chosen)
+			? chosen.FullPath
+			: AddressTextBox.Text;
+		ExitEditMode();
+		AddressSubmitted?.Invoke(submitted);
 	}
 
 	private void SuggestionRow_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
