@@ -1966,6 +1966,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				NewFolderCommand.RaiseCanExecuteChanged();
 				NewTextFileCommand.RaiseCanExecuteChanged();
 				OpenInVsCodeCommand.RaiseCanExecuteChanged();
+				RaiseCommandBarContextualStateChanged();
 				RefreshDeveloperAndGitContext();
 				RefreshContextBanner();
 			}
@@ -2064,6 +2065,219 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool CanModifyCurrentDirectory => CurrentLocation.Kind == LocationKind.LocalPath;
 
+	public bool HasCurrentEntries => CurrentEntries is not null && CurrentEntries.Length > 0;
+
+	public bool IsGroupingActive => GroupOptions.IsGrouped;
+
+	public bool CanMutateSelectedItems {
+		get {
+			if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+				return false;
+			}
+			List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+			if (selected.Count == 0) {
+				return false;
+			}
+			foreach (FileEntry item in selected) {
+				if (item.Kind == FileEntryKind.Drive || string.IsNullOrWhiteSpace(item.FullPath)) {
+					return false;
+				}
+			}
+			return true;
+		}
+	}
+
+	public bool CanCopySelectedItems {
+		get {
+			if (activeTab is null) {
+				return false;
+			}
+			if (activeTab.CurrentLocation.IsArchiveLocation) {
+				return activeTab.SelectionModel.SelectedCount > 0;
+			}
+			return GetSelectedOperableEntries().Count > 0;
+		}
+	}
+
+	public string RenameCommandBarTooltip =>
+		ActiveSelectedCount > 1 ? "批量重命名... (Ctrl+M)" : "重命名 (F2)";
+
+	public string? ResolveCommandBarTerminalDirectory() {
+		if (activeTab is null || activeTab.CurrentLocation.IsArchiveLocation) {
+			return null;
+		}
+
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (selected.Count > 0) {
+			FileEntry primary = selected[0];
+			int focusedIdx = activeTab.SelectionModel.FocusedIndex;
+			if ((uint)focusedIdx < (uint)activeTab.Entries.Length && activeTab.SelectionModel.IsSelected(focusedIdx)) {
+				primary = activeTab.Entries[focusedIdx];
+			}
+
+			string? candidate = primary.IsDirectoryLike
+				? primary.FullPath
+				: Path.GetDirectoryName(primary.FullPath);
+			if (!string.IsNullOrWhiteSpace(candidate) && Directory.Exists(candidate)) {
+				return candidate;
+			}
+		}
+
+		if (!string.IsNullOrWhiteSpace(CurrentLocalDirectoryPath) && Directory.Exists(CurrentLocalDirectoryPath)) {
+			return CurrentLocalDirectoryPath;
+		}
+		return null;
+	}
+
+	public bool CanOpenCommandBarTerminal => !string.IsNullOrEmpty(ResolveCommandBarTerminalDirectory());
+
+	public bool CanCopyCommandBarPath {
+		get {
+			if (activeTab is null) {
+				return false;
+			}
+			if (activeTab.SelectionModel.SelectedCount > 0) {
+				return true;
+			}
+			return !string.IsNullOrWhiteSpace(activeTab.AddressText);
+		}
+	}
+
+	public string? ResolveCommandBarQuickAccessPinTarget(out string? customAlias) {
+		customAlias = null;
+		if (activeTab is null || activeTab.CurrentLocation.IsArchiveLocation) {
+			return null;
+		}
+
+		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (selected.Count == 1) {
+			FileEntry single = selected[0];
+			if (single.IsDirectoryLike
+				&& single.Kind != FileEntryKind.Drive
+				&& !string.IsNullOrWhiteSpace(single.FullPath)
+				&& Directory.Exists(single.FullPath)) {
+				if (activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+					customAlias = single.Name;
+				}
+				return single.FullPath;
+			}
+		}
+
+		if (CurrentLocation.Kind == LocationKind.LocalPath
+			&& !CurrentLocation.IsDriveRoot
+			&& !string.IsNullOrWhiteSpace(CurrentLocation.Path)
+			&& Directory.Exists(CurrentLocation.Path)) {
+			return CurrentLocation.Path;
+		}
+		return null;
+	}
+
+	public bool CanToggleCommandBarQuickAccessPin => !string.IsNullOrEmpty(ResolveCommandBarQuickAccessPinTarget(out _));
+
+	public bool IsCommandBarQuickAccessPinned {
+		get {
+			string? target = ResolveCommandBarQuickAccessPinTarget(out _);
+			return !string.IsNullOrEmpty(target) && QuickAccessService.Instance.IsPinned(target);
+		}
+	}
+
+	public IconNameEnum CommandBarPinIcon =>
+		IsCommandBarQuickAccessPinned ? IconNameEnum.Pin_Filled : IconNameEnum.Pin_Regular;
+
+	public string CommandBarPinTooltip =>
+		IsCommandBarQuickAccessPinned ? "从快速访问取消固定" : "固定到快速访问";
+
+	public bool CanShowCommandBarProperties {
+		get {
+			if (activeTab is null || activeTab.CurrentLocation.IsArchiveLocation) {
+				return false;
+			}
+			List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+			foreach (FileEntry item in selected) {
+				if (!string.IsNullOrWhiteSpace(item.FullPath) && !ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out _)) {
+					return true;
+				}
+			}
+			return !string.IsNullOrWhiteSpace(CurrentLocalDirectoryPath);
+		}
+	}
+
+	public IDelegateCommand CutSelectionCommand => field ??= new DelegateCommand(
+		CutSelectionToClipboard,
+		() => CanMutateSelectedItems
+	);
+
+	public IDelegateCommand CopySelectionCommand => field ??= new DelegateCommand(
+		CopySelectionToClipboard,
+		() => CanCopySelectedItems
+	);
+
+	public IDelegateCommand PasteCommandBarCommand => field ??= new DelegateCommand(
+		() => _ = PasteOrSmartJumpFromClipboardAsync(),
+		() => CanModifyCurrentDirectory
+	);
+
+	public IDelegateCommand RenameOrBatchRenameCommand => field ??= new DelegateCommand(() => {
+		if (ActiveSelectedCount > 1) {
+			_ = ShowBatchRenameForSelectionAsync();
+		} else {
+			RequestRenameSelectedEntry();
+		}
+	}, () => CanMutateSelectedItems);
+
+	public IDelegateCommand DeleteSelectionCommand => field ??= new DelegateCommand(
+		() => _ = DeleteSelectionAsync(permanent: false),
+		() => CanMutateSelectedItems
+	);
+
+	public IDelegateCommand OpenCommandBarTerminalCommand => field ??= new DelegateCommand(() => {
+		string? dir = ResolveCommandBarTerminalDirectory();
+		if (!string.IsNullOrEmpty(dir)) {
+			OpenTerminalAt(dir, TerminalKind.AutoPreferred);
+		}
+	}, () => CanOpenCommandBarTerminal);
+
+	public IDelegateCommand CopyCommandBarPathCommand => field ??= new DelegateCommand(
+		CopySelectedPathsAsText,
+		() => CanCopyCommandBarPath
+	);
+
+	public IDelegateCommand ToggleCommandBarQuickAccessPinCommand => field ??= new DelegateCommand(() => {
+		string? target = ResolveCommandBarQuickAccessPinTarget(out string? customAlias);
+		if (!string.IsNullOrEmpty(target)) {
+			ToggleQuickAccessPin(target, customAlias);
+		}
+	}, () => CanToggleCommandBarQuickAccessPin);
+
+	public IDelegateCommand ShowCommandBarPropertiesCommand => field ??= new DelegateCommand(
+		ShowPropertiesForSelectedOrCurrent,
+		() => CanShowCommandBarProperties
+	);
+
+	private void RaiseCommandBarContextualStateChanged() {
+		RaisePropertyChanged(nameof(HasCurrentEntries));
+		RaisePropertyChanged(nameof(IsGroupingActive));
+		RaisePropertyChanged(nameof(CanMutateSelectedItems));
+		RaisePropertyChanged(nameof(CanCopySelectedItems));
+		RaisePropertyChanged(nameof(RenameCommandBarTooltip));
+		RaisePropertyChanged(nameof(CanOpenCommandBarTerminal));
+		RaisePropertyChanged(nameof(CanCopyCommandBarPath));
+		RaisePropertyChanged(nameof(CanToggleCommandBarQuickAccessPin));
+		RaisePropertyChanged(nameof(IsCommandBarQuickAccessPinned));
+		RaisePropertyChanged(nameof(CommandBarPinIcon));
+		RaisePropertyChanged(nameof(CommandBarPinTooltip));
+		RaisePropertyChanged(nameof(CanShowCommandBarProperties));
+		CutSelectionCommand.RaiseCanExecuteChanged();
+		CopySelectionCommand.RaiseCanExecuteChanged();
+		PasteCommandBarCommand.RaiseCanExecuteChanged();
+		RenameOrBatchRenameCommand.RaiseCanExecuteChanged();
+		DeleteSelectionCommand.RaiseCanExecuteChanged();
+		OpenCommandBarTerminalCommand.RaiseCanExecuteChanged();
+		CopyCommandBarPathCommand.RaiseCanExecuteChanged();
+		ToggleCommandBarQuickAccessPinCommand.RaiseCanExecuteChanged();
+		ShowCommandBarPropertiesCommand.RaiseCanExecuteChanged();
+	}
+
 	public bool CanUndoFileOperation {
 		get => GetProperty(() => CanUndoFileOperation);
 		private set => SetProperty(() => CanUndoFileOperation, value);
@@ -2117,6 +2331,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => CurrentEntries, value)) {
 				RaiseEmptyOverlayPropertiesChanged();
+				RaiseCommandBarContextualStateChanged();
 			}
 		}
 	}
@@ -2131,6 +2346,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => GroupOptions, value)) {
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+				RaisePropertyChanged(nameof(IsGroupingActive));
 			}
 		}
 	}
@@ -5119,6 +5335,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void UpdateSelectionSummary() {
 		SyncFocusedEntryToPreviewPane();
+		RaiseCommandBarContextualStateChanged();
 
 		if (activeTab is null || activeTab.SelectionModel.SelectedCount == 0) {
 			SelectionSummaryText = string.Empty;
@@ -6894,6 +7111,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
 			_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 		}
+		RaiseCommandBarContextualStateChanged();
 	}
 
 	public void PromptRenameQuickAccessPin(string directoryPath, string currentTitle) {

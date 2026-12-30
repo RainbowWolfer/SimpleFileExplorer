@@ -1795,6 +1795,139 @@ internal static class ExplorerContextMenuBuilder {
 		return menu;
 	}
 
+	private static void MoveSubmenuItemsToContextMenu(MenuItem sourceSubmenu, ContextMenu targetMenu) {
+		List<object> detached = new(sourceSubmenu.Items.Count);
+		foreach (object item in sourceSubmenu.Items) {
+			detached.Add(item);
+		}
+		sourceSubmenu.Items.Clear();
+		foreach (object item in detached) {
+			_ = targetMenu.Items.Add(item);
+		}
+	}
+
+	public static ContextMenu BuildTopToolbarTerminalMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		string? dir = vm.ResolveCommandBarTerminalDirectory();
+		if (string.IsNullOrEmpty(dir)) {
+			return menu;
+		}
+		MenuItem sub = BuildTerminalSubmenu(vm, dir, GetShortcutGesture(ShortcutActionIds.ToolsOpenTerminal));
+		MoveSubmenuItemsToContextMenu(sub, menu);
+		return menu;
+	}
+
+	public static ContextMenu BuildTopToolbarCopyPathMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		ExplorerTabViewModel? tab = vm.ActiveTab;
+		if (tab is null) {
+			return menu;
+		}
+
+		List<FileEntry> selected = tab.SelectionModel.GetSelectedEntries(tab.Entries);
+		if (selected.Count > 0) {
+			MenuItem sub = BuildCopyPathSubmenu(vm, selected);
+			MoveSubmenuItemsToContextMenu(sub, menu);
+			return menu;
+		}
+
+		string targetText = tab.CurrentLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(tab.CurrentLocation.Path)
+			? tab.CurrentLocation.Path
+			: tab.AddressText;
+		if (!string.IsNullOrWhiteSpace(targetText)) {
+			MenuItem sub = BuildSinglePathCopySubmenu(vm, targetText, isDirectoryLike: true);
+			MoveSubmenuItemsToContextMenu(sub, menu);
+		}
+		return menu;
+	}
+
+	public static ContextMenu BuildTopToolbarSelectionMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		MenuItem sub = BuildSelectionSubmenu(vm);
+		MoveSubmenuItemsToContextMenu(sub, menu);
+		return menu;
+	}
+
+	public static ContextMenu BuildTopToolbarAnalysisMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		ExplorerTabViewModel? tab = vm.ActiveTab;
+		if (tab is null) {
+			return menu;
+		}
+
+		List<FileEntry> selected = tab.SelectionModel.GetSelectedEntries(tab.Entries);
+		if (selected.Count > 0 && tab.CurrentLocation.Kind != LocationKind.RecycleBin) {
+			FileEntry primary = selected[0];
+			int focusedIdx = tab.SelectionModel.FocusedIndex;
+			if ((uint)focusedIdx < (uint)tab.Entries.Length && tab.SelectionModel.IsSelected(focusedIdx)) {
+				primary = tab.Entries[focusedIdx];
+			}
+			bool isSingle = selected.Count == 1;
+			bool isPrimaryDirLike = primary.IsDirectoryLike;
+			bool isInArchive = tab.CurrentLocation.IsArchiveLocation;
+			bool canMutateSelected = tab.CurrentLocation.Kind == LocationKind.LocalPath && primary.Kind != FileEntryKind.Drive;
+			string? terminalDir = isInArchive
+				? null
+				: (isPrimaryDirLike ? primary.FullPath : Path.GetDirectoryName(primary.FullPath));
+			string? realDirPath = !string.IsNullOrEmpty(terminalDir) && Directory.Exists(terminalDir) ? terminalDir : null;
+
+			MenuItem selSub = BuildSelectionAnalysisSubmenu(vm, selected, primary, isSingle, isPrimaryDirLike, canMutateSelected, realDirPath);
+			if (selSub.Items.Count > 0) {
+				MoveSubmenuItemsToContextMenu(selSub, menu);
+				return menu;
+			}
+		}
+
+		string? localDir = vm.CurrentLocalDirectoryPath;
+		if (!string.IsNullOrEmpty(localDir) && Directory.Exists(localDir)) {
+			MenuItem dirSub = BuildDirectoryAnalysisSubmenu(vm, localDir, includeAllTabFolderSizes: true, includeLockCheck: false);
+			MoveSubmenuItemsToContextMenu(dirSub, menu);
+			return menu;
+		}
+
+		if (tab.CurrentLocation.Kind != LocationKind.ThisPc) {
+			_ = menu.Items.Add(CreateActionItem(
+				"计算文件夹大小",
+				"Shift+F5",
+				IconNameEnum.Calculator_Regular,
+				() => _ = vm.CalculateAllFolderSizesInActiveTabAsync()
+			));
+		}
+		return menu;
+	}
+
+	public static ContextMenu BuildTopToolbarSortMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		MenuItem sub = BuildSortBySubmenu(vm);
+		MoveSubmenuItemsToContextMenu(sub, menu);
+		return menu;
+	}
+
+	public static ContextMenu BuildTopToolbarGroupMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		MenuItem sub = BuildGroupBySubmenu(vm);
+		MoveSubmenuItemsToContextMenu(sub, menu);
+		return menu;
+	}
+
 	private static MenuItem BuildViewModeSubmenu(MainWindowViewModel vm) {
 		MenuItem root = CreateSubmenuHeader("视图布局", vm.ViewModeButtonIcon);
 		PopulateViewModeChoiceItems(root.Items, vm);

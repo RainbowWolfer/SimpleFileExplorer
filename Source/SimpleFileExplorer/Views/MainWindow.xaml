@@ -395,7 +395,7 @@
 				</DockPanel>
 			</Border>
 
-			<!-- 全宽紧凑命令工具栏（左：新建/撤销重做/工具/树定位/资源管理器；右：视图/展开/预览/设置/更多） -->
+			<!-- 全宽紧凑命令工具栏（5 组分层：创建撤销 / 文件编辑 / 终端路径属性 / 选择分析定位 / 右侧排序分组视图全局） -->
 			<Border
 				x:Name="TopCommandBar"
 				Height="{Binding UiToolbarHeight}"
@@ -410,6 +410,7 @@
 						VerticalAlignment="Center"
 						DockPanel.Dock="Left"
 						Orientation="Horizontal">
+						<!-- ① 创建与撤销重做（常驻） -->
 						<StackPanel
 							x:Name="NewItemSplitContainer"
 							VerticalAlignment="Center"
@@ -475,7 +476,144 @@
 								<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 							</Button>
 						</StackPanel>
+
+						<!-- ② 文件剪贴板与基础编辑（中等及以上窗宽可见） -->
+						<StackPanel
+							x:Name="CommandBarEditGroup"
+							VerticalAlignment="Center"
+							Orientation="Horizontal">
+							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<Button
+								x:Name="CutSelectionButton"
+								Command="{Binding CutSelectionCommand}"
+								Style="{StaticResource ToolbarIconButtonStyle}"
+								ToolTip="剪切 (Ctrl+X)">
+								<icons:IconView FontSize="16" Icon="Cut_Regular"/>
+							</Button>
+							<Button
+								x:Name="CopySelectionButton"
+								Command="{Binding CopySelectionCommand}"
+								Style="{StaticResource ToolbarIconButtonStyle}"
+								ToolTip="复制 (Ctrl+C)">
+								<icons:IconView FontSize="16" Icon="Copy_Regular"/>
+							</Button>
+							<Button
+								x:Name="PasteToolbarButton"
+								Command="{Binding PasteCommandBarCommand}"
+								Style="{StaticResource ToolbarIconButtonStyle}"
+								ToolTip="粘贴 (Ctrl+V)">
+								<icons:IconView FontSize="16" Icon="ClipboardPaste_Regular"/>
+							</Button>
+							<Button
+								x:Name="RenameSelectionButton"
+								Command="{Binding RenameOrBatchRenameCommand}"
+								Style="{StaticResource ToolbarIconButtonStyle}"
+								ToolTip="{Binding RenameCommandBarTooltip}">
+								<icons:IconView FontSize="16" Icon="Rename_Regular"/>
+							</Button>
+							<Button
+								x:Name="DeleteSelectionButton"
+								Command="{Binding DeleteSelectionCommand}"
+								Style="{StaticResource ToolbarIconButtonStyle}"
+								ToolTip="移至回收站 (Delete)">
+								<icons:IconView FontSize="16" Icon="Delete_Regular"/>
+							</Button>
+						</StackPanel>
+
+						<!-- ③ 终端、路径、固定与属性（宽窗可见） -->
+						<StackPanel
+							x:Name="CommandBarPathGroup"
+							VerticalAlignment="Center"
+							Orientation="Horizontal">
+							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<StackPanel
+								x:Name="TerminalSplitContainer"
+								Margin="0,0,2,0"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button
+									x:Name="TerminalPrimaryButton"
+									Command="{Binding OpenCommandBarTerminalCommand}"
+									IsEnabled="{Binding CanOpenCommandBarTerminal}"
+									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+									ToolTip="打开默认终端">
+									<icons:IconView FontSize="16" Icon="WindowConsole_Regular"/>
+								</Button>
+								<Button
+									x:Name="TerminalDropdownButton"
+									Click="TerminalDropdownButton_Click"
+									IsEnabled="{Binding CanOpenCommandBarTerminal}"
+									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+									ToolTip="选择终端">
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+							</StackPanel>
+							<StackPanel
+								x:Name="CopyPathSplitContainer"
+								Margin="0,0,2,0"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button
+									x:Name="CopyPathPrimaryButton"
+									Command="{Binding CopyCommandBarPathCommand}"
+									IsEnabled="{Binding CanCopyCommandBarPath}"
+									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+									ToolTip="复制完整路径 (Ctrl+Shift+C)">
+									<icons:IconView FontSize="16" Icon="ClipboardLink_Regular"/>
+								</Button>
+								<Button
+									x:Name="CopyPathDropdownButton"
+									Click="CopyPathDropdownButton_Click"
+									IsEnabled="{Binding CanCopyCommandBarPath}"
+									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+									ToolTip="更多路径格式">
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+							</StackPanel>
+							<Button
+								x:Name="QuickAccessPinToolbarButton"
+								Command="{Binding ToggleCommandBarQuickAccessPinCommand}"
+								Focusable="False"
+								ToolTip="{Binding CommandBarPinTooltip}">
+								<Button.Style>
+									<Style BasedOn="{StaticResource ToolbarIconButtonStyle}" TargetType="Button">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsCommandBarQuickAccessPinned}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+								<icons:IconView FontSize="16" Icon="{Binding CommandBarPinIcon}"/>
+							</Button>
+							<Button
+								x:Name="PropertiesToolbarButton"
+								Command="{Binding ShowCommandBarPropertiesCommand}"
+								Style="{StaticResource ToolbarIconButtonStyle}"
+								ToolTip="属性 (Alt+Enter)">
+								<icons:IconView FontSize="16" Icon="Info_Regular"/>
+							</Button>
+						</StackPanel>
+
+						<!-- ④ 选择、分析、工具与外部定位 -->
 						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<Button
+							x:Name="SelectionPopupToolbarButton"
+							Click="SelectionPopupToolbarButton_Click"
+							IsEnabled="{Binding HasCurrentEntries}"
+							Style="{StaticResource ToolbarPopupIconButtonStyle}"
+							ToolTip="选择">
+							<icons:IconView FontSize="16" Icon="SelectAllOn_Regular"/>
+						</Button>
+						<Button
+							x:Name="AnalysisPopupToolbarButton"
+							Click="AnalysisPopupToolbarButton_Click"
+							Style="{StaticResource ToolbarPopupIconButtonStyle}"
+							ToolTip="分析与诊断">
+							<icons:IconView FontSize="16" Icon="DataPie_Regular"/>
+						</Button>
 						<Button
 							x:Name="DevAndEditToolsButton"
 							Click="DevAndEditToolsButton_Click"
@@ -499,11 +637,58 @@
 						</Button>
 					</StackPanel>
 
+					<!-- ⑤ 右侧：排序 / 分组 / 隐藏项 + 视图 / 展开 / 预览 + 设置 / 更多 -->
 					<StackPanel
 						x:Name="CommandBarRightStack"
 						VerticalAlignment="Center"
 						DockPanel.Dock="Right"
 						Orientation="Horizontal">
+						<Button
+							x:Name="SortByPopupToolbarButton"
+							Click="SortByPopupToolbarButton_Click"
+							Style="{StaticResource ToolbarPopupIconButtonStyle}"
+							ToolTip="排序方式">
+							<icons:IconView FontSize="16" Icon="ArrowSort_Regular"/>
+						</Button>
+						<Button
+							x:Name="GroupByPopupToolbarButton"
+							Margin="2,0,0,0"
+							Click="GroupByPopupToolbarButton_Click"
+							Focusable="False"
+							ToolTip="分组依据">
+							<Button.Style>
+								<Style BasedOn="{StaticResource ToolbarPopupIconButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsGroupingActive}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+							<icons:IconView FontSize="16" Icon="GroupList_Regular"/>
+						</Button>
+						<Button
+							x:Name="ShowHiddenToolbarButton"
+							Margin="2,0,0,0"
+							Command="{Binding ToggleHiddenItemsCommand}"
+							Focusable="False"
+							ToolTip="{Binding HiddenToggleTooltip}">
+							<Button.Style>
+								<Style BasedOn="{StaticResource ToolbarIconButtonStyle}" TargetType="Button">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding ShowHiddenItems}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+							<icons:IconView FontSize="16" Icon="{Binding HiddenToggleIcon}"/>
+						</Button>
+						<Border x:Name="CommandBarRightDisplaySep" Style="{StaticResource Separator.Horizontal}"/>
 						<StackPanel Orientation="Horizontal">
 							<Button
 								x:Name="ViewModeToggleButton"

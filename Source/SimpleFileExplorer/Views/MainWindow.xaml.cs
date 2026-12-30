@@ -766,11 +766,32 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void UpdateResponsiveChromeAndPanes() {
+		ApplyCommandBarResponsiveness();
 		ApplyNarrowSidebarResponsiveness();
 		ApplyFilterBoxResponsiveWidth();
 		if (viewModel.IsPreviewPaneOpen && ActualWidth > 0) {
 			ApplyPreviewPaneLayout(isOpen: true);
 		}
+	}
+
+	private void ApplyCommandBarResponsiveness() {
+		if (CommandBarEditGroup is null || CommandBarPathGroup is null) {
+			return;
+		}
+
+		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
+		Visibility tier2Vis = winW >= 720.0 ? Visibility.Visible : Visibility.Collapsed;
+		Visibility tier3Vis = winW >= 960.0 ? Visibility.Visible : Visibility.Collapsed;
+
+		CommandBarEditGroup.Visibility = tier2Vis;
+		ShowHiddenToolbarButton.Visibility = tier2Vis;
+		CommandBarRightDisplaySep.Visibility = tier2Vis;
+
+		CommandBarPathGroup.Visibility = tier3Vis;
+		SelectionPopupToolbarButton.Visibility = tier3Vis;
+		AnalysisPopupToolbarButton.Visibility = tier3Vis;
+		SortByPopupToolbarButton.Visibility = tier3Vis;
+		GroupByPopupToolbarButton.Visibility = tier3Vis;
 	}
 
 	private void ApplyPreviewPaneLayout(bool isOpen) {
@@ -1908,6 +1929,48 @@ public partial class MainWindow : WindowBase {
 	private void ViewOptionsDropdownButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(ViewOptionsDropdownButton, viewModel);
 		menu.IsOpen = true;
+	}
+
+	private void TerminalDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarTerminalMenu(TerminalSplitContainer, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void CopyPathDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CopyPathSplitContainer, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void SelectionPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSelectionMenu(SelectionPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void AnalysisPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarAnalysisMenu(AnalysisPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void SortByPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSortMenu(SortByPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void GroupByPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarGroupMenu(GroupByPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
 	}
 
 	private void BannerBranchOptionsButton_Click(object sender, RoutedEventArgs e) {
