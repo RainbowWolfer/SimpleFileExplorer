@@ -275,6 +275,28 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 		}
 	}
 
+	[Fact]
+	public void SystemTreeEntryConfigModel_DefaultEntriesMatchExpectedOrderAndFlags() {
+		List<SystemTreeEntryConfigModel> defaults = SystemTreeEntryConfigModel.CreateDefaultEntries();
+		Assert.Equal(8, defaults.Count);
+
+		(SystemTreeFolderKind Kind, bool Enabled)[] expected = [
+			(SystemTreeFolderKind.OneDrive, false),
+			(SystemTreeFolderKind.UserProfile, true),
+			(SystemTreeFolderKind.Desktop, true),
+			(SystemTreeFolderKind.Documents, true),
+			(SystemTreeFolderKind.Downloads, true),
+			(SystemTreeFolderKind.Pictures, true),
+			(SystemTreeFolderKind.Videos, true),
+			(SystemTreeFolderKind.Music, true),
+		];
+
+		for (int i = 0; i < expected.Length; i++) {
+			Assert.Equal(expected[i].Kind, defaults[i].Kind);
+			Assert.Equal(expected[i].Enabled, defaults[i].IsEnabled);
+		}
+	}
+
 	private static void WriteDollarIV2Header(string filePath, long originalSize, DateTime deletedUtc, string originalFullPath) {
 		string nullTerminated = originalFullPath + '\0';
 		byte[] pathBytes = Encoding.Unicode.GetBytes(nullTerminated);

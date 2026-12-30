@@ -395,6 +395,7 @@ public enum SystemTreeFolderKind : byte {
 /// </summary>
 public sealed class SystemTreeEntryConfigModel {
 	private static readonly Guid DownloadsKnownFolderGuid = new("374DE290-123F-4565-9164-39C4925E467B");
+	private static readonly Guid OneDriveKnownFolderGuid = new("A52BBA46-E9E1-435F-B3D9-28D9F864C522");
 
 	public SystemTreeFolderKind Kind { get; set; }
 
@@ -407,14 +408,14 @@ public sealed class SystemTreeEntryConfigModel {
 
 	public static List<SystemTreeEntryConfigModel> CreateDefaultEntries() {
 		return [
+			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.OneDrive, IsEnabled = false },
+			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.UserProfile, IsEnabled = true },
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Desktop, IsEnabled = true },
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Documents, IsEnabled = true },
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Downloads, IsEnabled = true },
-			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.OneDrive, IsEnabled = true },
-			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.UserProfile, IsEnabled = true },
-			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Pictures, IsEnabled = false },
-			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Videos, IsEnabled = false },
-			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Music, IsEnabled = false },
+			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Pictures, IsEnabled = true },
+			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Videos, IsEnabled = true },
+			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Music, IsEnabled = true },
 		];
 	}
 
@@ -526,6 +527,23 @@ public sealed class SystemTreeEntryConfigModel {
 	}
 
 	private static string? ResolveOneDriveFolderPath() {
+		// 优先走 Windows Known Folder (FOLDERID_SkyDrive)，精准感知用户迁至其他磁盘的 OneDrive 目录
+		try {
+			int hr = SHGetKnownFolderPath(in OneDriveKnownFolderGuid, 0, nint.Zero, out nint pszPath);
+			if (hr == 0 && pszPath != nint.Zero) {
+				try {
+					string? known = Marshal.PtrToStringUni(pszPath);
+					if (!string.IsNullOrWhiteSpace(known) && Directory.Exists(known)) {
+						return known;
+					}
+				} finally {
+					Marshal.FreeCoTaskMem(pszPath);
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
 		string? env = Environment.GetEnvironmentVariable("OneDriveConsumer");
 		if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env)) {
 			return env;
