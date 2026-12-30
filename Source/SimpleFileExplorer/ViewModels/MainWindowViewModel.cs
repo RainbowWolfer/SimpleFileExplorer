@@ -1877,6 +1877,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public double UiTabStripHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveTabStripHeight;
 
+	public bool DockTabStripButtonsToRight =>
+		AppSettingsService.Instance.Model.TabStripButtonsPosition == TabStripButtonsPosition.FixedRight;
+
+	public void SetTabStripButtonsPosition(TabStripButtonsPosition position) {
+		TabStripButtonsPosition normalized = Enum.IsDefined(position)
+			? position
+			: TabStripButtonsPosition.FixedRight;
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.TabStripButtonsPosition == normalized) {
+			return;
+		}
+		model.TabStripButtonsPosition = normalized;
+		AppSettingsService.Instance.SaveAndNotify();
+	}
+
 	public Thickness UiTabItemPadding {
 		get {
 			int pad = Math.Max(0, AppSettingsService.Instance.Model.UiSpacing.TabItemHorizontalPadding);
@@ -1926,6 +1941,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void RaiseUiSpacingPropertiesChanged() {
 		RaisePropertyChanged(nameof(UiTabStripHeight));
+		RaisePropertyChanged(nameof(DockTabStripButtonsToRight));
 		RaisePropertyChanged(nameof(UiTabItemPadding));
 		RaisePropertyChanged(nameof(UiTabInactiveMargin));
 		RaisePropertyChanged(nameof(UiTabActiveMargin));
@@ -9037,6 +9053,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.EnableStatusBarQuickActions = updated.EnableStatusBarQuickActions;
 		model.ShowTopmostButtonInTitleBar = updated.ShowTopmostButtonInTitleBar;
 		ShowTopmostButtonInTitleBar = updated.ShowTopmostButtonInTitleBar;
+		model.TabStripButtonsPosition = Enum.IsDefined(updated.TabStripButtonsPosition)
+			? updated.TabStripButtonsPosition
+			: TabStripButtonsPosition.FixedRight;
+		RaisePropertyChanged(nameof(DockTabStripButtonsToRight));
 		model.DetailsGridLines = updated.DetailsGridLines;
 		model.ShowAlternatingRowColors = updated.ShowAlternatingRowColors;
 		model.PreviewTextWordWrap = updated.PreviewTextWordWrap;
@@ -9614,6 +9634,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			AutoSyncTreeOnNavigation: cur.AutoSyncTreeOnNavigation,
 			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: cur.ShowTopmostButtonInTitleBar,
+			TabStripButtonsPosition: cur.TabStripButtonsPosition,
 			EnableCustomHideRules: cur.EnableCustomHideRules,
 			CustomHideRules: clonedHideRules,
 			IconStyleMode: cur.IconStyleMode,

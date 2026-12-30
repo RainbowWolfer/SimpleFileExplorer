@@ -2121,11 +2121,30 @@
 							Style="{StaticResource DesktopComboBoxStyle}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="窗口标题栏"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="窗口标题栏与标签栏"/>
 					<CheckBox
 						Content="在标题栏右侧控制按钮旁显示窗口置顶按钮"
 						IsChecked="{Binding ShowTopmostButtonInTitleBar}"
 						Style="{StaticResource DesktopCheckBoxStyle}"/>
+					<Grid Margin="0,8,0,0">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="220"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="标签栏按钮位置:"/>
+						<ComboBox
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding TabStripButtonsPositionOptions}"
+							SelectedValue="{Binding SelectedTabStripButtonsPosition}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+					</Grid>
 				</StackPanel>
 			</ScrollViewer>
 

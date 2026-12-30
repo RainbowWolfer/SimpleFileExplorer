@@ -1479,13 +1479,24 @@ public partial class MainWindow : WindowBase {
 		OpenTabQuickSwitcherPopup(AllTabsDropdownButton);
 	}
 
+	private double ComputeTabQuickSwitcherHorizontalOffset(FrameworkElement anchor, double popupWidth) {
+		try {
+			Point rightEdge = anchor.TransformToAncestor(this).Transform(new Point(anchor.ActualWidth, 0.0));
+			if (rightEdge.X < popupWidth + 8.0) {
+				return 0.0;
+			}
+		} catch {
+		}
+		return Math.Min(0.0, anchor.ActualWidth - popupWidth);
+	}
+
 	private void OpenTabQuickSwitcherPopup(UIElement anchorTarget) {
 		TabQuickSwitcherPopup.PlacementTarget = anchorTarget;
 		TabQuickSwitcherPopup.Placement = ReferenceEquals(anchorTarget, StatusTabsCountButton)
 			? PlacementMode.Top
 			: PlacementMode.Bottom;
 		if (anchorTarget is FrameworkElement fe) {
-			TabQuickSwitcherPopup.HorizontalOffset = Math.Min(0.0, fe.ActualWidth - 376.0);
+			TabQuickSwitcherPopup.HorizontalOffset = ComputeTabQuickSwitcherHorizontalOffset(fe, 376.0);
 		} else {
 			TabQuickSwitcherPopup.HorizontalOffset = 0.0;
 		}
@@ -1508,7 +1519,7 @@ public partial class MainWindow : WindowBase {
 			double popupWidth = TabQuickSwitcherPopup.Child is FrameworkElement child && child.ActualWidth > 0
 				? child.ActualWidth
 				: 376.0;
-			TabQuickSwitcherPopup.HorizontalOffset = Math.Min(0.0, fe.ActualWidth - popupWidth);
+			TabQuickSwitcherPopup.HorizontalOffset = ComputeTabQuickSwitcherHorizontalOffset(fe, popupWidth);
 		}
 	}
 

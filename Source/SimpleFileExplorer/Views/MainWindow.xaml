@@ -916,34 +916,39 @@
 							</Button>
 						</StackPanel>
 
-						<!-- 固定标签控制组：永不随标签滚动隐藏 -->
-						<StackPanel
-							Margin="2,0,0,0"
-							VerticalAlignment="Center"
-							DockPanel.Dock="Right"
-							Orientation="Horizontal">
-							<Button
-								x:Name="NewTabStripButton"
-								Width="{Binding UiTabStripButtonSize}"
-								Height="{Binding UiTabStripButtonSize}"
-								Command="{Binding NewTabCommand}"
-								Focusable="False"
-								MouseRightButtonUp="NewTabStripButton_MouseRightButtonUp"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="新建标签页 (Ctrl+T) · 右键新建搜索标签页">
-								<icons:IconView FontSize="14" Icon="Add_Regular"/>
-							</Button>
-							<Button
-								x:Name="AllTabsDropdownButton"
-								Width="{Binding UiTabStripButtonSize}"
-								Height="{Binding UiTabStripButtonSize}"
-								Margin="2,0,0,0"
-								Click="AllTabsDropdownButton_Click"
-								Focusable="False"
-								Style="{StaticResource ExplorerIconButtonStyle}"
-								ToolTip="切换标签页 (Ctrl+Shift+A)">
-								<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
-							</Button>
+						<!-- 标签列表与「+ / v」操作按钮组（支持固定在最右侧或紧跟最后一个标签页） -->
+						<controls:TabStripDockPanel
+							x:Name="TabStripHostPanel"
+							DockTrailingToRight="{Binding DockTabStripButtonsToRight}"
+							TrailingSpacing="4">
+							<!-- 标签控制组：永不随标签滚动隐藏 -->
+							<StackPanel
+								x:Name="TabStripActionButtonsHost"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button
+									x:Name="NewTabStripButton"
+									Width="{Binding UiTabStripButtonSize}"
+									Height="{Binding UiTabStripButtonSize}"
+									Command="{Binding NewTabCommand}"
+									Focusable="False"
+									MouseRightButtonUp="NewTabStripButton_MouseRightButtonUp"
+									Style="{StaticResource ExplorerIconButtonStyle}"
+									ToolTip="新建标签页 (Ctrl+T) · 右键更多选项">
+									<icons:IconView FontSize="14" Icon="Add_Regular"/>
+								</Button>
+								<Button
+									x:Name="AllTabsDropdownButton"
+									Width="{Binding UiTabStripButtonSize}"
+									Height="{Binding UiTabStripButtonSize}"
+									Margin="2,0,0,0"
+									Click="AllTabsDropdownButton_Click"
+									Focusable="False"
+									MouseRightButtonUp="NewTabStripButton_MouseRightButtonUp"
+									Style="{StaticResource ExplorerIconButtonStyle}"
+									ToolTip="切换标签页 (Ctrl+Shift+A)">
+									<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
+								</Button>
 							<Popup
 								x:Name="TabQuickSwitcherPopup"
 								AllowsTransparency="True"
@@ -1385,6 +1390,7 @@
 								</ItemsControl.ItemTemplate>
 							</ItemsControl>
 						</ScrollViewer>
+						</controls:TabStripDockPanel>
 					</DockPanel>
 				</Grid>
 

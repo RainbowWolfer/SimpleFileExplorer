@@ -540,6 +540,59 @@ public sealed class TabAndNavigationTests {
 		}
 	}
 
+	[Fact]
+	public void TabStripDockPanel_PositionsTrailingButtonsFixedRightAfterLastTabAndClampsOnOverflow() {
+		Exception? staFailure = null;
+		Thread sta = new(() => {
+			try {
+				System.Windows.Controls.Border trailing = new() { Width = 60.0, Height = 28.0 };
+				System.Windows.Controls.Border shortTabsContent = new() { Width = 180.0, Height = 32.0 };
+				System.Windows.Controls.ScrollViewer scroller = new() {
+					HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Hidden,
+					VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled,
+					Content = shortTabsContent,
+				};
+
+				TabStripDockPanel panel = new() {
+					Width = 600.0,
+					Height = 36.0,
+					TrailingSpacing = 4.0,
+					DockTrailingToRight = true,
+				};
+				_ = panel.Children.Add(trailing);
+				_ = panel.Children.Add(scroller);
+
+				// 1. 固定在右侧：按钮停靠于最右侧 x = 600 - 60 = 540
+				panel.Measure(new Size(600.0, 36.0));
+				panel.Arrange(new Rect(0.0, 0.0, 600.0, 36.0));
+				Point fixedPos = trailing.TransformToAncestor(panel).Transform(new Point(0.0, 0.0));
+				Assert.Equal(540.0, fixedPos.X, 1);
+
+				// 2. 紧跟最后一个标签页（未溢出）：按钮紧跟于 180 + 4 = 184
+				panel.DockTrailingToRight = false;
+				panel.Measure(new Size(600.0, 36.0));
+				panel.Arrange(new Rect(0.0, 0.0, 600.0, 36.0));
+				Point afterPos = trailing.TransformToAncestor(panel).Transform(new Point(0.0, 0.0));
+				Assert.Equal(184.0, afterPos.X, 1);
+
+				// 3. 紧跟最后一个标签页（标签页溢出 1200px > 600px）：自动吸附右边缘 x = 540，不滚出视野
+				shortTabsContent.Width = 1200.0;
+				panel.UpdateLayout();
+				panel.Measure(new Size(600.0, 36.0));
+				panel.Arrange(new Rect(0.0, 0.0, 600.0, 36.0));
+				Point clampedPos = trailing.TransformToAncestor(panel).Transform(new Point(0.0, 0.0));
+				Assert.Equal(540.0, clampedPos.X, 1);
+				Assert.Equal(536.0, scroller.ActualWidth, 1);
+			} catch (Exception ex) {
+				staFailure = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		Assert.Null(staFailure);
+	}
+
 	private static async Task WaitNavigationIdleAsync(MainWindowViewModel vm, ExplorerLocation expectedLocation) {
 		for (int i = 0; i < 60; i++) {
 			ExplorerTabViewModel? tab = vm.ActiveTab;

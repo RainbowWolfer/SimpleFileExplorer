@@ -1432,6 +1432,7 @@ internal sealed record SettingsDialogResult(
 	bool IndependentTreePerTab = true,
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
+	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
 	bool AutoSyncTreeOnNavigation = true,
@@ -1506,6 +1507,7 @@ internal sealed record SettingsDialogParameter(
 	bool IndependentTreePerTab = true,
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
+	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
 	bool AutoSyncTreeOnNavigation = true,
@@ -2154,6 +2156,19 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	public IReadOnlyList<SettingChoiceItem<SearchTargetKind>> HideTargetKindOptions => BuiltInHideTargetKindOptions;
+
+	private static readonly IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> BuiltInTabStripButtonsPositionOptions = [
+		new(TabStripButtonsPosition.FixedRight, "固定在标签栏右侧"),
+		new(TabStripButtonsPosition.AfterLastTab, "紧跟最后一个标签页右侧"),
+	];
+
+	public IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> TabStripButtonsPositionOptions =>
+		BuiltInTabStripButtonsPositionOptions;
+
+	public TabStripButtonsPosition SelectedTabStripButtonsPosition {
+		get => GetProperty(() => SelectedTabStripButtonsPosition);
+		set => SetProperty(() => SelectedTabStripButtonsPosition, value);
+	}
 
 	public bool ShowTopmostButtonInTitleBar {
 		get => GetProperty(() => ShowTopmostButtonInTitleBar);
@@ -4054,7 +4069,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "主题与字体",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DarkTheme_Regular,
-				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 标题栏 窗口置顶 置顶按钮 theme dark light font topmost pin titlebar",
+				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 标题栏 窗口置顶 置顶按钮 标签栏 加号 新建 切换 按钮位置 右侧 最后一个标签 theme dark light font topmost pin titlebar tab strip button position",
 			}),
 			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.UiSpacing,
@@ -4157,6 +4172,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		AutoSyncTreeOnNavigation = true;
 		IncludeSystemShellNewItems = true;
 		ShowTopmostButtonInTitleBar = true;
+		SelectedTabStripButtonsPosition = TabStripButtonsPosition.FixedRight;
 		EnableCustomHideRules = false;
 		SelectedIconStyleMode = FileIconStyleMode.SystemNative;
 		EnableCustomIconRules = false;
@@ -4279,6 +4295,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ConfirmDragDrop = Parameter.ConfirmDragDrop;
 		IncludeSystemShellNewItems = Parameter.IncludeSystemShellNewItems;
 		ShowTopmostButtonInTitleBar = Parameter.ShowTopmostButtonInTitleBar;
+		SelectedTabStripButtonsPosition = Enum.IsDefined(Parameter.TabStripButtonsPosition)
+			? Parameter.TabStripButtonsPosition
+			: TabStripButtonsPosition.FixedRight;
 		EnableCustomHideRules = Parameter.EnableCustomHideRules;
 		LoadCustomHideRuleModels(Parameter.CustomHideRules ?? AppSettingsService.Instance.Model.CustomHideRules);
 		SelectedIconStyleMode = Enum.IsDefined(Parameter.IconStyleMode)
@@ -4768,6 +4787,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			IndependentTreePerTab: IndependentTreePerTab,
 			IncludeSystemShellNewItems: IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: ShowTopmostButtonInTitleBar,
+			TabStripButtonsPosition: SelectedTabStripButtonsPosition,
 			EnableCustomHideRules: EnableCustomHideRules,
 			CustomHideRules: exportedHideRules,
 			AutoSyncTreeOnNavigation: AutoSyncTreeOnNavigation,
