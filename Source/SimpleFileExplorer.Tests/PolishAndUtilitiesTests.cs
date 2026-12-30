@@ -278,15 +278,36 @@ public sealed class PolishAndUtilitiesTests {
 			Assert.Equal(135, vm.ThumbnailCardHeight);
 			Assert.False(vm.ActiveTab.HasExplicitThumbnailSizeOverride);
 
-			// 支持更大范围（如 640×480）及预设规范化
+			// 支持更大范围（如 640×480）及预设规范化与槽位去重
 			List<ThumbnailSizePresetModel> normalized = ThumbnailSizePresetModel.NormalizePresets([
-				new ThumbnailSizePresetModel { Id = "p1", Name = "海报竖图", Width = 360, Height = 540 },
-				new ThumbnailSizePresetModel { Id = "p2", Name = "超大图", Width = 2000, Height = 10 },
+				new ThumbnailSizePresetModel { Id = "p1", Name = "海报竖图", Width = 360, Height = 540, ShortcutSlot = 1 },
+				new ThumbnailSizePresetModel { Id = "p2", Name = "超大图", Width = 2000, Height = 10, ShortcutSlot = 1 },
+				new ThumbnailSizePresetModel { Id = "p3", Name = "宽屏", Width = 320, Height = 180, ShortcutSlot = 3 },
 			]);
-			Assert.Equal(2, normalized.Count);
+			Assert.Equal(3, normalized.Count);
 			Assert.Equal("海报竖图 360×540 px", normalized[0].DisplayLabel);
+			Assert.Equal(1, normalized[0].ShortcutSlot);
 			Assert.Equal(ThumbnailSizePresetModel.MaxDimension, normalized[1].Width);
 			Assert.Equal(ThumbnailSizePresetModel.MinDimension, normalized[1].Height);
+			Assert.Equal(0, normalized[1].ShortcutSlot);
+			Assert.Equal(3, normalized[2].ShortcutSlot);
+
+			// 验证快捷槽位直切对应自定义缩略图尺寸，未绑定槽位安全提示
+			List<ThumbnailSizePresetModel> origPresets = ThumbnailSizePresetModel.NormalizePresets(model.ThumbnailSizePresets);
+			try {
+				model.ThumbnailSizePresets = normalized;
+				vm.SetViewMode(ExplorerViewMode.Details);
+				vm.ApplyThumbnailPresetByShortcutSlot(3);
+				Assert.Equal(ExplorerViewMode.Thumbnails, vm.CurrentViewMode);
+				Assert.Equal(320, vm.ThumbnailCardSize);
+				Assert.Equal(180, vm.ThumbnailCardHeight);
+				Assert.Contains("宽屏", vm.StatusMetricsText);
+
+				vm.ApplyThumbnailPresetByShortcutSlot(2);
+				Assert.Contains("槽位 2", vm.StatusMetricsText);
+			} finally {
+				model.ThumbnailSizePresets = origPresets;
+			}
 		} finally {
 			model.DefaultDirectoryView.ThumbnailCardSize = origDefaultW;
 			model.DefaultDirectoryView.ThumbnailCardHeight = origDefaultH;

@@ -739,9 +739,14 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 
 	public string Category => Definition.Category;
 
-	public string Title => Definition.Title;
+	public string Title => owner.ResolveDynamicShortcutTitle(Definition);
 
-	public string Description => Definition.Description;
+	public string Description => owner.ResolveDynamicShortcutDescription(Definition);
+
+	public void RaiseTitleAndDescriptionChanged() {
+		RaisePropertyChanged(nameof(Title));
+		RaisePropertyChanged(nameof(Description));
+	}
 
 	public string ScopeBadgeText => Definition.Scope == ShortcutScope.Global ? "全局" : "列表";
 
@@ -1389,6 +1394,11 @@ public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
 		set => SetProperty(() => HeightText, value ?? string.Empty);
 	}
 
+	public int ShortcutSlot {
+		get => GetProperty(() => ShortcutSlot);
+		set => SetProperty(() => ShortcutSlot, Math.Clamp(value, 0, ThumbnailSizePresetModel.MaxShortcutSlot));
+	}
+
 	public bool IsDefault {
 		get => GetProperty(() => IsDefault);
 		set {
@@ -1405,6 +1415,7 @@ public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
 		Name = model.Name;
 		WidthText = ThumbnailSizePresetModel.ClampDimension(model.Width).ToString(CultureInfo.InvariantCulture);
 		HeightText = ThumbnailSizePresetModel.ResolveHeight(model.Width, model.Height).ToString(CultureInfo.InvariantCulture);
+		ShortcutSlot = Math.Clamp(model.ShortcutSlot, 0, ThumbnailSizePresetModel.MaxShortcutSlot);
 	}
 
 	public bool TryParseDimensions(out int width, out int height) {
@@ -1434,6 +1445,7 @@ public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
 			Name = trimmedName.Length > 0 ? trimmedName : $"{w}×{h}",
 			Width = w,
 			Height = h,
+			ShortcutSlot = ShortcutSlot,
 		};
 	}
 }
@@ -2613,6 +2625,15 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private int selectedDefaultThumbnailWidth = ThumbnailSizePresetModel.DefaultWidth;
 	private int selectedDefaultThumbnailHeight = ThumbnailSizePresetModel.DefaultHeight;
 
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInThumbnailShortcutSlotOptions = [
+		new SettingChoiceItem<int>(0, "无"),
+		new SettingChoiceItem<int>(1, "槽位 1"),
+		new SettingChoiceItem<int>(2, "槽位 2"),
+		new SettingChoiceItem<int>(3, "槽位 3"),
+	];
+
+	public IReadOnlyList<SettingChoiceItem<int>> ThumbnailShortcutSlotOptions => BuiltInThumbnailShortcutSlotOptions;
+
 	public ObservableCollection<ThumbnailSizePresetItemViewModel> ThumbnailSizePresets { get; } = [];
 
 	public ThumbnailSizePresetItemViewModel? SelectedThumbnailSizePreset {
@@ -2730,7 +2751,68 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
 		RaisePropertyChanged(nameof(SelectedDefaultThumbnailKey));
 		RaiseThumbnailPresetSelectionChanged();
+		RefreshThumbnailSlotShortcutDescriptions();
 	}
+
+	internal string ResolveDynamicShortcutTitle(ShortcutActionDefinition def) {
+		int slot = def.Id switch {
+			ShortcutActionIds.ViewThumbSlot1 => 1,
+			ShortcutActionIds.ViewThumbSlot2 => 2,
+			ShortcutActionIds.ViewThumbSlot3 => 3,
+			_ => 0,
+		};
+		if (slot == 0) {
+			return def.Title;
+		}
+		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
+			if (item.ShortcutSlot == slot) {
+				string name = string.IsNullOrWhiteSpace(item.Name) ? "未命名预设" : item.Name.Trim();
+				string dim = item.TryParseDimensions(out int w, out int h)
+					? $"{w}×{h}"
+					: $"{item.WidthText}×{item.HeightText}";
+				return $"缩略图槽位 {slot}：{name} {dim}";
+			}
+		}
+		return $"缩略图槽位 {slot}：未绑定";
+	}
+
+	internal string ResolveDynamicShortcutDescription(ShortcutActionDefinition def) {
+		int slot = def.Id switch {
+			ShortcutActionIds.ViewThumbSlot1 => 1,
+			ShortcutActionIds.ViewThumbSlot2 => 2,
+			ShortcutActionIds.ViewThumbSlot3 => 3,
+			_ => 0,
+		};
+		if (slot == 0) {
+			return def.Description;
+		}
+		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
+			if (item.ShortcutSlot == slot) {
+				string name = string.IsNullOrWhiteSpace(item.Name) ? "未命名预设" : item.Name.Trim();
+				string dim = item.TryParseDimensions(out int w, out int h)
+					? $"{w}×{h} px"
+					: $"{item.WidthText}×{item.HeightText}";
+				return $"切至「{name}」 {dim}";
+			}
+		}
+		return $"未绑定预设，可在缩略图设置中指定槽位 {slot}";
+	}
+
+	private void RefreshThumbnailSlotShortcutDescriptions() {
+		foreach (ShortcutEntryViewModel entry in allShortcutEntries) {
+			if (entry.ActionId is ShortcutActionIds.ViewThumbSlot1
+				or ShortcutActionIds.ViewThumbSlot2
+				or ShortcutActionIds.ViewThumbSlot3) {
+				entry.RaiseTitleAndDescriptionChanged();
+			}
+		}
+	}
+
+	public IDelegateCommand OpenThumbnailShortcutsCommand => field ??= new DelegateCommand(() => {
+		RefreshThumbnailSlotShortcutDescriptions();
+		SelectedCategoryKey = SettingsCategoryKeys.KeyboardShortcuts;
+		ShortcutSearchText = "缩略图";
+	});
 
 	private void RaiseThumbnailPresetSelectionChanged() {
 		RaisePropertyChanged(nameof(CanDeleteThumbnailSizePreset));
@@ -2771,6 +2853,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			RaisePropertyChanged(nameof(DefaultThumbnailSizeOptions));
 			RaisePropertyChanged(nameof(SelectedDefaultThumbnailKey));
 			RaiseThumbnailPresetSelectionChanged();
+			RefreshThumbnailSlotShortcutDescriptions();
 		}
 	}, () => CanDeleteThumbnailSizePreset);
 
@@ -5401,6 +5484,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			return;
 		}
 		if (sender is ThumbnailSizePresetItemViewModel editedPreset) {
+			if (prop == nameof(ThumbnailSizePresetItemViewModel.ShortcutSlot) && editedPreset.ShortcutSlot > 0) {
+				int claimedSlot = editedPreset.ShortcutSlot;
+				foreach (ThumbnailSizePresetItemViewModel other in ThumbnailSizePresets) {
+					if (!ReferenceEquals(other, editedPreset) && other.ShortcutSlot == claimedSlot) {
+						other.ShortcutSlot = 0;
+					}
+				}
+			}
 			if (editedPreset.IsDefault
 				&& prop is nameof(ThumbnailSizePresetItemViewModel.WidthText) or nameof(ThumbnailSizePresetItemViewModel.HeightText)
 				&& editedPreset.TryParseDimensions(out int newW, out int newH)) {
@@ -5411,6 +5502,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				RaisePropertyChanged(nameof(SelectedDefaultThumbnailKey));
 				RaiseThumbnailPresetSelectionChanged();
 			}
+			RefreshThumbnailSlotShortcutDescriptions();
 		}
 		RefreshPendingChangesState();
 	}
@@ -5521,7 +5613,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				.Append(item.Id).Append('=')
 				.Append(item.Name).Append(':')
 				.Append(item.WidthText).Append('x')
-				.Append(item.HeightText).Append(';');
+				.Append(item.HeightText).Append('#')
+				.Append(item.ShortcutSlot).Append(';');
 		}
 		return JsonSerializer.Serialize(normalized)
 			+ "|hex:" + hexState

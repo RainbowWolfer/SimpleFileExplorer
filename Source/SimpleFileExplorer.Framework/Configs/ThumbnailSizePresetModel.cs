@@ -11,6 +11,7 @@ public sealed class ThumbnailSizePresetModel {
 	public const int MaxDimension = 1024;
 	public const int DefaultWidth = 144;
 	public const int DefaultHeight = 104;
+	public const int MaxShortcutSlot = 3;
 
 	public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
@@ -19,6 +20,9 @@ public sealed class ThumbnailSizePresetModel {
 	public int Width { get; set; } = DefaultWidth;
 
 	public int Height { get; set; } = DefaultHeight;
+
+	/// <summary>绑定的缩略图快捷槽位：0 表示未绑定，1~3 对应快捷键「缩略图快捷槽位 1~3」。</summary>
+	public int ShortcutSlot { get; set; } = 0;
 
 	public string DisplayLabel =>
 		string.IsNullOrWhiteSpace(Name)
@@ -49,6 +53,7 @@ public sealed class ThumbnailSizePresetModel {
 		Name = (Name ?? string.Empty).Trim();
 		Width = ClampDimension(Width <= 0 ? DefaultWidth : Width);
 		Height = ResolveHeight(Width, Height);
+		ShortcutSlot = Math.Clamp(ShortcutSlot, 0, MaxShortcutSlot);
 	}
 
 	public ThumbnailSizePresetModel Clone() => new() {
@@ -56,6 +61,7 @@ public sealed class ThumbnailSizePresetModel {
 		Name = Name,
 		Width = Width,
 		Height = Height,
+		ShortcutSlot = ShortcutSlot,
 	};
 
 	public static List<ThumbnailSizePresetModel> CreateDefaultPresets() => [
@@ -72,6 +78,7 @@ public sealed class ThumbnailSizePresetModel {
 
 		List<ThumbnailSizePresetModel> list = new(raw.Count);
 		HashSet<string> seenIds = new(StringComparer.Ordinal);
+		HashSet<int> usedSlots = [];
 		foreach (ThumbnailSizePresetModel? item in raw) {
 			if (item is null) {
 				continue;
@@ -82,6 +89,9 @@ public sealed class ThumbnailSizePresetModel {
 				copy.Id = Guid.NewGuid().ToString("N");
 				_ = seenIds.Add(copy.Id);
 			}
+			if (copy.ShortcutSlot > 0 && !usedSlots.Add(copy.ShortcutSlot)) {
+				copy.ShortcutSlot = 0;
+			}
 			if (string.IsNullOrEmpty(copy.Name)) {
 				copy.Name = $"{copy.Width}×{copy.Height}";
 			}
@@ -89,6 +99,22 @@ public sealed class ThumbnailSizePresetModel {
 		}
 
 		return list.Count > 0 ? list : CreateDefaultPresets();
+	}
+
+	public static ThumbnailSizePresetModel? FindByShortcutSlot(
+		IReadOnlyList<ThumbnailSizePresetModel> presets,
+		int slot
+	) {
+		if (slot is < 1 or > MaxShortcutSlot) {
+			return null;
+		}
+		for (int i = 0; i < presets.Count; i++) {
+			ThumbnailSizePresetModel p = presets[i];
+			if (p.ShortcutSlot == slot) {
+				return p;
+			}
+		}
+		return null;
 	}
 
 	public static ThumbnailSizePresetModel? FindExactMatch(

@@ -413,11 +413,17 @@ public static class ShortcutActionIds {
 	public const string ViewGroupsExpandAll = "view.groups_expand_all";
 	public const string ViewZoomIn = "view.zoom_in";
 	public const string ViewZoomOut = "view.zoom_out";
-	public const string ViewThumbSmall = "view.thumb_small";
-	public const string ViewThumbMedium = "view.thumb_medium";
-	public const string ViewThumbLarge = "view.thumb_large";
-	public const string ViewThumbXLarge = "view.thumb_xlarge";
+	public const string ViewThumbSlot1 = "view.thumb_slot_1";
+	public const string ViewThumbSlot2 = "view.thumb_slot_2";
+	public const string ViewThumbSlot3 = "view.thumb_slot_3";
 	public const string ViewThumbCycleStretch = "view.thumb_cycle_stretch";
+
+	public static string? GetThumbnailSlotActionId(int slot) => slot switch {
+		1 => ViewThumbSlot1,
+		2 => ViewThumbSlot2,
+		3 => ViewThumbSlot3,
+		_ => null,
+	};
 	public const string ViewSaveFolderRule = "view.save_folder_rule";
 	public const string ViewRevertFolderRule = "view.revert_folder_rule";
 
@@ -573,10 +579,9 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.ViewGroupsExpandAll, CategoryViewBranch, "展开全部分组", "一次性展开当前视图全部组标题", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewZoomIn, CategoryViewBranch, "放大字号 / 缩略图", "放大偶数字号阶梯或缩略图卡片尺寸", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewZoomOut, CategoryViewBranch, "缩小字号 / 缩略图", "缩小偶数字号阶梯或缩略图卡片尺寸", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbSmall, CategoryViewBranch, "缩略图尺寸：小", "切至缩略图模式并设为 96px 紧凑网格", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbMedium, CategoryViewBranch, "缩略图尺寸：中", "切至缩略图模式并设为 144px 标准网格", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbLarge, CategoryViewBranch, "缩略图尺寸：大", "切至缩略图模式并设为 200px 大图网格", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbXLarge, CategoryViewBranch, "缩略图尺寸：特大", "切至缩略图模式并设为 280px 预览网格", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewThumbSlot1, CategoryViewBranch, "缩略图快捷槽位 1", "切至绑定到槽位 1 的自定义缩略图尺寸预设", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewThumbSlot2, CategoryViewBranch, "缩略图快捷槽位 2", "切至绑定到槽位 2 的自定义缩略图尺寸预设", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewThumbSlot3, CategoryViewBranch, "缩略图快捷槽位 3", "切至绑定到槽位 3 的自定义缩略图尺寸预设", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewThumbCycleStretch, CategoryViewBranch, "切换缩略图裁剪模式", "循环切换铺满 / 适应 / 拉伸 / 仅缩小", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewSaveFolderRule, CategoryViewBranch, "保存为当前目录视图规则", "将当前视图模式、列宽与分组保存为专属规则", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+V", null),
 		new(ShortcutActionIds.ViewRevertFolderRule, CategoryViewBranch, "还原目录默认视图", "清除临时调整，还原关联规则或默认视图", ShortcutScope.WorkspaceOnly, null, null),

@@ -576,14 +576,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public void ApplyThumbnailPresetByIndex(int index, int fallbackWidth, int fallbackHeight) {
-		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
-		if ((uint)index < (uint)presets.Count) {
-			ThumbnailSizePresetModel preset = presets[index];
-			SetThumbnailPresetSize(preset.Width, preset.Height);
-		} else {
-			SetThumbnailPresetSize(fallbackWidth, fallbackHeight);
+	public void ApplyThumbnailPresetByShortcutSlot(int slot) {
+		ThumbnailSizePresetModel? preset = ThumbnailSizePresetModel.FindByShortcutSlot(
+			AppSettingsService.Instance.Model.ThumbnailSizePresets,
+			slot
+		);
+		if (preset is null) {
+			StatusMetricsText = $"缩略图快捷槽位 {slot} 尚未绑定预设，请在配置 → 缩略图中指定";
+			return;
 		}
+		SetThumbnailPresetSize(preset.Width, preset.Height);
+		StatusMetricsText = $"已切换至「{preset.Name}」 {preset.Width}×{preset.Height} px";
 	}
 
 	public void AdjustThumbnailCardSizeDelta(int pixelDelta) {

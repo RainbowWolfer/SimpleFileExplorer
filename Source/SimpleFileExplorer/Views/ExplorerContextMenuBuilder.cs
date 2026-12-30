@@ -2077,7 +2077,7 @@ internal static class ExplorerContextMenuBuilder {
 
 		_ = items.Add(CreateActionItem(
 			"详细信息表格",
-			"Ctrl+Shift+1",
+			GetShortcutGesture(ShortcutActionIds.ViewDetails),
 			curMode == ExplorerViewMode.Details ? IconNameEnum.Checkmark_Regular : IconNameEnum.AppsListDetail_Regular,
 			() => vm.SetViewMode(ExplorerViewMode.Details)
 		));
@@ -2088,20 +2088,24 @@ internal static class ExplorerContextMenuBuilder {
 		int defaultThumbH = vm.DefaultThumbnailCardHeight;
 		bool isThumbs = curMode == ExplorerViewMode.Thumbnails;
 		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
-		bool assignedShortcut = false;
+		string? defaultThumbGesture = GetShortcutGesture(ShortcutActionIds.ViewThumbnails);
+		bool assignedDefaultGesture = false;
 
 		for (int i = 0; i < presets.Count; i++) {
 			ThumbnailSizePresetModel preset = presets[i];
 			int pw = preset.Width;
 			int ph = preset.Height;
 			bool active = isThumbs && curThumbW == pw && curThumbH == ph;
-			bool isDefault = !assignedShortcut && defaultThumbW == pw && defaultThumbH == ph;
-			if (isDefault) {
-				assignedShortcut = true;
+			string? slotActionId = ShortcutActionIds.GetThumbnailSlotActionId(preset.ShortcutSlot);
+			string? slotGesture = slotActionId is not null ? GetShortcutGesture(slotActionId) : null;
+			string? gesture = slotGesture;
+			if (string.IsNullOrEmpty(gesture) && !assignedDefaultGesture && defaultThumbW == pw && defaultThumbH == ph) {
+				gesture = defaultThumbGesture;
+				assignedDefaultGesture = true;
 			}
 			_ = items.Add(CreateActionItem(
 				preset.DisplayLabel,
-				isDefault ? "Ctrl+Shift+2" : null,
+				gesture,
 				active ? IconNameEnum.Checkmark_Regular : IconNameEnum.Grid_Regular,
 				() => vm.SetThumbnailPresetSize(pw, ph)
 			));
