@@ -63,6 +63,8 @@ public interface IThumbnailCacheService {
 
 	bool TryReadImageDimensionsFast(string fullPath, string? extension, out int width, out int height);
 
+	bool TryLookupCachedDimensions(string fullPath, long sizeBytes, long modifiedTicks, out int width, out int height);
+
 	void StartFolderPreGeneration(
 		IReadOnlyList<FileEntry> entries,
 		int requestedDecodePixelEdge,
@@ -83,6 +85,8 @@ public interface IThumbnailCacheService {
 	Task<int> ClearDiskCacheAsync(AppSettingsModel? settingsOverride = null);
 
 	void ClearCache();
+
+	void FlushDiskCacheToDisk();
 
 	event Action<IReadOnlyList<string>>? ThumbnailsUpdated;
 
@@ -144,7 +148,8 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	);
 
 	private readonly record struct DiskCacheWriteJob(
-		string CacheFilePath,
+		string CacheRootDirectory,
+		ThumbnailPackKey Key,
 		BitmapSource Bitmap,
 		string SourceExtension,
 		int DecodedEdgePx,
@@ -192,6 +197,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		new(MaxViewportQueueDepth + 8, StringComparer.OrdinalIgnoreCase);
 
 	private readonly Channel<DiskCacheWriteJob> diskWriteChannel;
+	private int activeDiskWriteJobs;
+	private readonly object packStoreGate = new();
+	private ThumbnailPackStore? activePackStore;
+	private int asyncPackStoreInitScheduled;
 	private readonly SemaphoreSlim batchWakeSignal = new(0, int.MaxValue);
 	private readonly string?[] activeWorkerPaths;
 
@@ -291,6 +300,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		if (TryGetCachedInMemory(entry.FullPath, modTicks, sizeBytes, bucketPx, out BitmapSource? existingBitmap, out int natW, out int natH, out bool foundExactOrHigher)
 			&& foundExactOrHigher) {
 			return new ThumbnailVisualSnapshot(existingBitmap, natW, natH, isRaster, IsPending: false);
+		}
+
+		if ((natW <= 0 || natH <= 0) && isRaster) {
+			_ = TryLookupCachedDimensions(entry.FullPath, sizeBytes, modTicks, out natW, out natH);
 		}
 
 		if (autoQueue && !ExplorerSelfHandleCoordinator.IsPathBlocked(entry.FullPath)) {
@@ -607,6 +620,101 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			viewportStack.Clear();
 			viewportMap.Clear();
 		}
+
+		WaitForPendingDiskWrites(timeoutMs: 300);
+		ThumbnailPackStore? oldStore;
+		lock (packStoreGate) {
+			oldStore = activePackStore;
+			activePackStore = null;
+		}
+		oldStore?.Dispose();
+	}
+
+	public void FlushDiskCacheToDisk() {
+		WaitForPendingDiskWrites(timeoutMs: 400);
+		ThumbnailPackStore? current;
+		lock (packStoreGate) {
+			current = activePackStore;
+		}
+		current?.FlushAndReleaseHandles(forceCheckpoint: true);
+	}
+
+	private void WaitForPendingDiskWrites(int timeoutMs) {
+		long deadline = Environment.TickCount64 + Math.Max(10, timeoutMs);
+		while ((diskWriteChannel.Reader.Count > 0 || Volatile.Read(ref activeDiskWriteJobs) > 0)
+			&& Environment.TickCount64 < deadline) {
+			Thread.Sleep(8);
+		}
+	}
+
+	internal ThumbnailPackStore GetOrOpenPackStore(string cacheRootDir, bool autoStartCompaction = true) {
+		string normalized = ExplorerLocation.NormalizeLocalPath(cacheRootDir);
+		lock (packStoreGate) {
+			if (activePackStore is not null
+				&& string.Equals(activePackStore.RootDirectory, normalized, StringComparison.OrdinalIgnoreCase)) {
+				if (autoStartCompaction && activePackStore.HasPendingLegacySfetFiles) {
+					activePackStore.StartBackgroundLegacyCompactionIfNeeded();
+				}
+				return activePackStore;
+			}
+
+			ThumbnailPackStore? replaced = activePackStore;
+			activePackStore = new ThumbnailPackStore(normalized, ThumbnailPackStore.DefaultMaxPackFileBytes, autoStartCompaction);
+			replaced?.Dispose();
+			return activePackStore;
+		}
+	}
+
+	private ThumbnailPackStore? TryGetReadyPackStoreNonBlocking(string cacheRootDir) {
+		ThumbnailPackStore? ready;
+		lock (packStoreGate) {
+			ready = activePackStore;
+		}
+		if (ready is not null && string.Equals(ready.RootDirectory, cacheRootDir, StringComparison.OrdinalIgnoreCase)) {
+			return ready;
+		}
+
+		if (Interlocked.CompareExchange(ref asyncPackStoreInitScheduled, 1, 0) == 0) {
+			string targetDir = cacheRootDir;
+			_ = Task.Run(() => {
+				try {
+					_ = GetOrOpenPackStore(targetDir, autoStartCompaction: true);
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+				} finally {
+					_ = Interlocked.Exchange(ref asyncPackStoreInitScheduled, 0);
+				}
+			});
+		}
+		return null;
+	}
+
+	public bool TryLookupCachedDimensions(string fullPath, long sizeBytes, long modifiedTicks, out int width, out int height) {
+		width = 0;
+		height = 0;
+		if (string.IsNullOrEmpty(fullPath) || sizeBytes <= 0) {
+			return false;
+		}
+
+		lock (lruGate) {
+			if (lruMap.TryGetValue(fullPath, out LinkedListNode<CachedThumbnailRecord>? node)) {
+				CachedThumbnailRecord rec = node.Value;
+				if (rec.ModifiedTicks == modifiedTicks && rec.SizeBytes == sizeBytes && rec.NaturalWidth > 0 && rec.NaturalHeight > 0) {
+					width = rec.NaturalWidth;
+					height = rec.NaturalHeight;
+					return true;
+				}
+			}
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		if (!settings.EnableThumbnailDiskCache) {
+			return false;
+		}
+
+		string cacheDir = GetEffectiveDiskCacheDirectory(settings);
+		ThumbnailPackStore? readyStore = TryGetReadyPackStoreNonBlocking(cacheDir);
+		return readyStore is not null && readyStore.TryLookupDimensions(fullPath, sizeBytes, modifiedTicks, out width, out height);
 	}
 
 	public string GetEffectiveDiskCacheDirectory(AppSettingsModel? settingsOverride = null) {
@@ -626,52 +734,37 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	}
 
 	public Task<ThumbnailDiskCacheStats> QueryDiskCacheStatsAsync(AppSettingsModel? settingsOverride = null) {
-		string dir = GetEffectiveDiskCacheDirectory(settingsOverride);
+		string dir = ExplorerLocation.NormalizeLocalPath(GetEffectiveDiskCacheDirectory(settingsOverride));
 		return Task.Run(() => {
-			int count = 0;
-			long bytes = 0;
-			try {
-				if (Directory.Exists(dir)) {
-					foreach (string file in Directory.EnumerateFiles(dir, "*.sfet", SearchOption.AllDirectories)) {
-						try {
-							FileInfo fi = new(file);
-							if (fi.Exists) {
-								count++;
-								bytes += fi.Length;
-							}
-						} catch (Exception ex) {
-							Debug.WriteLine(ex);
-						}
-					}
-				}
-			} catch (Exception ex) {
-				Debug.WriteLine(ex);
+			ThumbnailPackStore? active;
+			lock (packStoreGate) {
+				active = activePackStore;
 			}
-			return new ThumbnailDiskCacheStats(count, bytes, dir);
+			if (active is not null && string.Equals(active.RootDirectory, dir, StringComparison.OrdinalIgnoreCase)) {
+				return active.QueryStats();
+			}
+
+			using ThumbnailPackStore tempStore = new(dir, ThumbnailPackStore.DefaultMaxPackFileBytes, autoStartCompaction: false);
+			return tempStore.QueryStats();
 		});
 	}
 
 	public Task<int> ClearDiskCacheAsync(AppSettingsModel? settingsOverride = null) {
-		string dir = GetEffectiveDiskCacheDirectory(settingsOverride);
+		string dir = ExplorerLocation.NormalizeLocalPath(GetEffectiveDiskCacheDirectory(settingsOverride));
 		return Task.Run(() => {
-			int deleted = 0;
+			WaitForPendingDiskWrites(timeoutMs: 300);
 			EnsuredShardDirectories.Clear();
-			try {
-				if (Directory.Exists(dir)) {
-					foreach (string file in Directory.EnumerateFiles(dir, "*.sfet", SearchOption.AllDirectories)) {
-						try {
-							File.SetAttributes(file, FileAttributes.Normal);
-							File.Delete(file);
-							deleted++;
-						} catch (Exception ex) {
-							Debug.WriteLine(ex);
-						}
-					}
-				}
-			} catch (Exception ex) {
-				Debug.WriteLine(ex);
+
+			ThumbnailPackStore? active;
+			lock (packStoreGate) {
+				active = activePackStore;
 			}
-			return deleted;
+			if (active is not null && string.Equals(active.RootDirectory, dir, StringComparison.OrdinalIgnoreCase)) {
+				return active.ClearAllDiskFiles();
+			}
+
+			using ThumbnailPackStore tempStore = new(dir, ThumbnailPackStore.DefaultMaxPackFileBytes, autoStartCompaction: false);
+			return tempStore.ClearAllDiskFiles();
 		});
 	}
 
@@ -853,22 +946,47 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 	private void RunDiskCacheWriterLoop() {
 		ChannelReader<DiskCacheWriteJob> reader = diskWriteChannel.Reader;
+		using MemoryStream reusableEncodeStream = new(32768);
 		try {
 			while (reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult()) {
 				while (reader.TryRead(out DiskCacheWriteJob job)) {
-					_ = TryWriteToDiskCache(
-						job.CacheFilePath,
-						job.Bitmap,
-						job.SourceExtension,
-						job.DecodedEdgePx,
-						job.NaturalWidth,
-						job.NaturalHeight
-					);
+					_ = Interlocked.Increment(ref activeDiskWriteJobs);
+					try {
+						WriteThumbnailToPackStore(in job, reusableEncodeStream);
+					} catch (Exception ex) {
+						Debug.WriteLine(ex);
+					} finally {
+						_ = Interlocked.Decrement(ref activeDiskWriteJobs);
+					}
 				}
 			}
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
+	}
+
+	private void WriteThumbnailToPackStore(in DiskCacheWriteJob job, MemoryStream payloadStream) {
+		ThumbnailPackStore store = GetOrOpenPackStore(job.CacheRootDirectory, autoStartCompaction: true);
+		payloadStream.Position = 0;
+		payloadStream.SetLength(0);
+
+		if (!TryEncodeThumbnailPayload(job.Bitmap, job.SourceExtension, payloadStream, out byte payloadFormat)) {
+			return;
+		}
+
+		if (!payloadStream.TryGetBuffer(out ArraySegment<byte> seg) || seg.Array is null || seg.Count <= 0) {
+			return;
+		}
+
+		_ = store.TryAppendPayload(
+			job.Key,
+			seg.Array.AsSpan(seg.Offset, seg.Count),
+			payloadFormat,
+			ThumbnailPackStore.EntryFlagNone,
+			job.DecodedEdgePx,
+			job.NaturalWidth,
+			job.NaturalHeight
+		);
 	}
 
 	private void PublishPreGenProgress(ThumbnailPreGenProgress progress, bool forceImmediate = false) {
@@ -914,15 +1032,15 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		string? cacheRootDir = allowDiskCache ? GetEffectiveDiskCacheDirectory(settings) : null;
 
 		if (cacheRootDir is not null && !forceDiskReencode) {
-			// 1A. 低优后台预生成且内存首屏热区已满时：只要磁盘上已有 >= 当前分桶的 .sfet 缓存（含更高分桶如 _768.sfet），直接微秒级跳过，零读取、零 WIC 解码！
+			// 1A. 低优后台预生成且内存首屏热区已满时：通过常驻内存索引表 0 系统调用判定是否已有 >= 当前分桶的缓存，瞬间跳过！
 			if (!isHighPriority
 				&& GetCurrentRamCacheCount() >= WarmRamDuringPreGenCap
-				&& HasSatisfyingDiskCacheOnDisk(in req, cacheRootDir)) {
+				&& HasSatisfyingDiskCache(in req, cacheRootDir)) {
 				return;
 			}
 
-			// 1B. 视口高优请求（或预生成前 256 项暖机）：优先命中统一缓存或任意 >= 当前分桶的已存在 .sfet（如之前生成的 768 分桶可直接秒供 256/384/512 视图）
-			if (TryReadBestDiskCacheForRequest(in req, cacheRootDir, out BitmapSource? diskBmp, out int cachedNatW, out int cachedNatH, out int cachedEdgePx)
+			// 1B. 视口高优请求（或预生成前 256 项暖机）：优先从分卷 .pak 按偏移无锁并发读取，归并过渡期无缝回退未归并的 .sfet
+			if (TryReadBestDiskCache(in req, cacheRootDir, out BitmapSource? diskBmp, out int cachedNatW, out int cachedNatH, out int cachedEdgePx)
 				&& diskBmp is not null) {
 				StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, cachedEdgePx, diskBmp, cachedNatW, cachedNatH, isHighPriority, hasDiskCacheBackup: true);
 				AppLogger.Trace(AppLogCategory.Preview, $"缩略图磁盘缓存命中: \"{req.FullPath}\" ({cachedNatW}x{cachedNatH}, edge={cachedEdgePx}px)");
@@ -930,10 +1048,6 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				return;
 			}
 		}
-
-		string? writeDiskCachePath = cacheRootDir is not null
-			? BuildUnifiedDiskCacheFilePathCore(req.FullPath, req.SizeBytes, req.ModifiedTicks, cacheRootDir)
-			: null;
 
 		int natW = 0;
 		int natH = 0;
@@ -960,10 +1074,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				}
 			}
 
-			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: writeDiskCachePath is not null);
+			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: cacheRootDir is not null);
 			EnqueueUiNotification(req.FullPath);
-			if (decoded is not null && writeDiskCachePath is not null) {
-				EnqueueDiskCacheWrite(writeDiskCachePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
+			if (decoded is not null && cacheRootDir is not null) {
+				EnqueueDiskCacheWrite(cacheRootDir, in req, decoded, natW, natH);
 			}
 			return;
 		}
@@ -976,18 +1090,72 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			decoded = TryExtractShellThumbnailOnly(req.FullPath, req.DecodeBucketPx);
 		}
 
-		StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: writeDiskCachePath is not null);
+		StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: cacheRootDir is not null);
 		EnqueueUiNotification(req.FullPath);
 
 		if (decoded is not null) {
 			AppLogger.Trace(AppLogCategory.Preview, $"缩略图解码完成: \"{req.FullPath}\" ({natW}x{natH}, bucket={req.DecodeBucketPx}px)");
-			if (writeDiskCachePath is not null) {
-				EnqueueDiskCacheWrite(writeDiskCachePath, decoded, req.Extension, req.DecodeBucketPx, natW, natH);
+			if (cacheRootDir is not null) {
+				EnqueueDiskCacheWrite(cacheRootDir, in req, decoded, natW, natH);
 			}
 		}
 	}
 
-	private static bool HasSatisfyingDiskCacheOnDisk(in ThumbnailRequest req, string cacheRootDir) {
+	private bool HasSatisfyingDiskCache(in ThumbnailRequest req, string cacheRootDir) {
+		ThumbnailPackStore store = GetOrOpenPackStore(cacheRootDir, autoStartCompaction: true);
+		if (store.ContainsSatisfying(req.FullPath, req.SizeBytes, req.ModifiedTicks, req.DecodeBucketPx)) {
+			return true;
+		}
+		return store.HasPendingLegacySfetFiles && HasSatisfyingLegacySfetOnDisk(in req, cacheRootDir);
+	}
+
+	private bool TryReadBestDiskCache(
+		in ThumbnailRequest req,
+		string cacheRootDir,
+		out BitmapSource? bitmap,
+		out int naturalWidth,
+		out int naturalHeight,
+		out int decodedEdgePx
+	) {
+		ThumbnailPackStore store = GetOrOpenPackStore(cacheRootDir, autoStartCompaction: true);
+		if (store.TryReadBestThumbnail(
+			req.FullPath,
+			req.SizeBytes,
+			req.ModifiedTicks,
+			req.DecodeBucketPx,
+			out bitmap,
+			out naturalWidth,
+			out naturalHeight,
+			out decodedEdgePx) && bitmap is not null) {
+			return true;
+		}
+
+		if (!store.HasPendingLegacySfetFiles) {
+			bitmap = null;
+			naturalWidth = 0;
+			naturalHeight = 0;
+			decodedEdgePx = 0;
+			return false;
+		}
+
+		if (TryReadBestLegacySfetForRequest(in req, cacheRootDir, out bitmap, out naturalWidth, out naturalHeight, out decodedEdgePx)
+			&& bitmap is not null) {
+			return true;
+		}
+
+		// 防后台归并瞬态切换：若该 .sfet 恰好刚迁入 .pak 并删除原文件，重查一次内存索引即可零漏读命中
+		return store.TryReadBestThumbnail(
+			req.FullPath,
+			req.SizeBytes,
+			req.ModifiedTicks,
+			req.DecodeBucketPx,
+			out bitmap,
+			out naturalWidth,
+			out naturalHeight,
+			out decodedEdgePx) && bitmap is not null;
+	}
+
+	private static bool HasSatisfyingLegacySfetOnDisk(in ThumbnailRequest req, string cacheRootDir) {
 		string unifiedPath = BuildUnifiedDiskCacheFilePathCore(req.FullPath, req.SizeBytes, req.ModifiedTicks, cacheRootDir);
 		if (TryReadDiskCacheHeaderEdgePx(unifiedPath, out int unifiedEdge) && unifiedEdge >= req.DecodeBucketPx) {
 			return true;
@@ -1007,7 +1175,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		return false;
 	}
 
-	private static bool TryReadBestDiskCacheForRequest(
+	private static bool TryReadBestLegacySfetForRequest(
 		in ThumbnailRequest req,
 		string cacheRootDir,
 		out BitmapSource? bitmap,
@@ -1022,7 +1190,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			return true;
 		}
 
-		// 兼容并直接复用已存在的分桶缓存文件（优先精确分桶，其次向上复用更高清分桶如 _768.sfet）
+		// 兼容并直接复用尚未归并完毕的分桶缓存文件（优先精确分桶，其次向上复用更高清分桶如 _768.sfet）
 		for (int i = 0; i < AllDecodeBucketsAscending.Length; i++) {
 			int bucket = AllDecodeBucketsAscending[i];
 			if (bucket < req.DecodeBucketPx) {
@@ -1078,20 +1246,23 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	}
 
 	private void EnqueueDiskCacheWrite(
-		string cacheFilePath,
+		string cacheRootDirectory,
+		in ThumbnailRequest req,
 		BitmapSource bitmap,
-		string sourceExtension,
-		int decodedEdgePx,
 		int naturalWidth,
 		int naturalHeight
-	) => _ = diskWriteChannel.Writer.TryWrite(new DiskCacheWriteJob(
-		cacheFilePath,
-		bitmap,
-		sourceExtension,
-		decodedEdgePx,
-		naturalWidth,
-		naturalHeight
-	));
+	) {
+		ThumbnailPackKey key = ThumbnailPackStore.ComputeKey(req.FullPath, req.SizeBytes, req.ModifiedTicks, optionalBucketPx: 0);
+		_ = diskWriteChannel.Writer.TryWrite(new DiskCacheWriteJob(
+			cacheRootDirectory,
+			key,
+			bitmap,
+			req.Extension,
+			req.DecodeBucketPx,
+			naturalWidth,
+			naturalHeight
+		));
+	}
 
 	private bool ShouldUseDiskCacheForRequest(in ThumbnailRequest req, AppSettingsModel settings) {
 		if (!settings.EnableThumbnailDiskCache) {
@@ -1160,6 +1331,37 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		return Path.Combine(cacheRootDir, shard, fileName);
 	}
 
+	private static bool TryEncodeThumbnailPayload(
+		BitmapSource bitmap,
+		string? sourceExtension,
+		MemoryStream payloadStream,
+		out byte payloadFormat
+	) {
+		// 仅在真正包含半透明/全透明像素时使用 PNG，纯不透明 PNG/WebP 改用高速 JPEG 编码（体积减 4~10 倍、编码快 10 倍）
+		bool keepAlpha = !string.IsNullOrEmpty(sourceExtension)
+			&& AlphaCapableExtensions.Contains(sourceExtension)
+			&& HasAlphaChannel(bitmap.Format)
+			&& HasAnyTransparentPixel(bitmap);
+
+		payloadFormat = keepAlpha ? PayloadFormatPng : PayloadFormatJpeg;
+		BitmapEncoder encoder = keepAlpha
+			? new PngBitmapEncoder()
+			: new JpegBitmapEncoder { QualityLevel = 84 };
+		encoder.Frames.Add(BitmapFrame.Create(bitmap));
+		encoder.Save(payloadStream);
+		return payloadStream.Length is > 0 and <= (16 * 1024 * 1024);
+	}
+
+	private void NotifyExternalLegacySfetWritten(string sfetPath) {
+		ThumbnailPackStore? current;
+		lock (packStoreGate) {
+			current = activePackStore;
+		}
+		if (current is not null && sfetPath.StartsWith(current.RootDirectory, StringComparison.OrdinalIgnoreCase)) {
+			current.NotifyExternalLegacySfetAdded(triggerCompaction: false);
+		}
+	}
+
 	public static bool TryWriteToDiskCache(
 		string cacheFilePath,
 		BitmapSource bitmap,
@@ -1182,21 +1384,8 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				_ = Directory.CreateDirectory(parentDir);
 			}
 
-			// 仅在真正包含半透明/全透明像素时使用 PNG，纯不透明 PNG/WebP 改用高速 JPEG 编码（体积减 4~10 倍、编码快 10 倍）
-			bool keepAlpha = !string.IsNullOrEmpty(sourceExtension)
-				&& AlphaCapableExtensions.Contains(sourceExtension)
-				&& HasAlphaChannel(bitmap.Format)
-				&& HasAnyTransparentPixel(bitmap);
-
-			byte payloadFormat = keepAlpha ? PayloadFormatPng : PayloadFormatJpeg;
-			BitmapEncoder encoder = keepAlpha
-				? new PngBitmapEncoder()
-				: new JpegBitmapEncoder { QualityLevel = 84 };
-			encoder.Frames.Add(BitmapFrame.Create(bitmap));
-
 			using MemoryStream payloadStream = new(32768);
-			encoder.Save(payloadStream);
-			if (payloadStream.Length is <= 0 or > (16 * 1024 * 1024)) {
+			if (!TryEncodeThumbnailPayload(bitmap, sourceExtension, payloadStream, out byte payloadFormat)) {
 				return false;
 			}
 
@@ -1217,6 +1406,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 					payloadStream.CopyTo(fs);
 				}
 				File.Move(tempPath, cacheFilePath, overwrite: true);
+				Instance.NotifyExternalLegacySfetWritten(cacheFilePath);
 				return true;
 			} catch (DirectoryNotFoundException) {
 				_ = Directory.CreateDirectory(parentDir);
@@ -1227,6 +1417,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 					payloadStream.CopyTo(fs);
 				}
 				File.Move(tempPath, cacheFilePath, overwrite: true);
+				Instance.NotifyExternalLegacySfetWritten(cacheFilePath);
 				return true;
 			} finally {
 				if (File.Exists(tempPath)) {

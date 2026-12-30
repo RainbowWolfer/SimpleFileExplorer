@@ -220,6 +220,24 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 			}
 		}
 
+		if ((missingMask & MetadataFieldMask.Dimensions) != 0
+			&& ThumbnailCacheService.Instance.IsRasterImageExtension(ext)
+			&& ThumbnailCacheService.Instance.TryLookupCachedDimensions(entry.FullPath, sizeBytes, modTicks, out int idxW, out int idxH)) {
+			string resolvedDimText = FormatDimensionsWithAspectRatio(idxW, idxH);
+			long resolvedPixelArea = (long)idxW * idxH;
+			lock (cacheGate) {
+				CachedMetadataRecord rec = GetOrCreateRecordLocked(entry.FullPath, modTicks, sizeBytes);
+				rec.DimensionsText = resolvedDimText;
+				rec.PixelArea = resolvedPixelArea;
+				rec.ResolvedMask |= MetadataFieldMask.Dimensions;
+			}
+			missingMask &= ~MetadataFieldMask.Dimensions;
+			snapshot = snapshot with {
+				DimensionsText = resolvedDimText,
+				PixelArea = resolvedPixelArea,
+			};
+		}
+
 		if (missingMask != MetadataFieldMask.None && autoQueue && !ExplorerSelfHandleCoordinator.IsPathBlocked(entry.FullPath)) {
 			QueueMetadataExtraction(entry.FullPath, ext, modTicks, sizeBytes, missingMask);
 		}

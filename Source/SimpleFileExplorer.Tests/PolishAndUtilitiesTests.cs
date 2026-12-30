@@ -511,4 +511,191 @@ public sealed class PolishAndUtilitiesTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task ThumbnailPackStore_SupportsVolumeRollingConcurrentReadsCrashRecoveryAndLegacySfetCompaction() {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		bool origEnableDisk = settings.EnableThumbnailDiskCache;
+		string origCustomCacheDir = settings.CustomThumbnailCacheDirectory;
+
+		string rootSandbox = Path.Combine(Path.GetTempPath(), "SFE_PackEngine_" + Guid.NewGuid().ToString("N"));
+		string packDir = Path.Combine(rootSandbox, "PackVolTest");
+		string migrateDir = Path.Combine(rootSandbox, "LegacyMigrateTest");
+		_ = Directory.CreateDirectory(packDir);
+		_ = Directory.CreateDirectory(migrateDir);
+
+		try {
+			DateTime mtime = new(2026, 12, 31, 4, 0, 0, DateTimeKind.Utc);
+
+			// 1. 校验零分配哈希键与旧版 .sfet 文件名（含中文与特殊字符路径）100% 比特级一致
+			string unicodePath = @"F:\Collection\手办 & 3D Models\角色_[测试01].png";
+			string unifiedSfet = ThumbnailCacheService.BuildUnifiedDiskCacheFilePathCore(unicodePath, 987_654L, mtime.Ticks, packDir);
+			Assert.True(ThumbnailPackStore.TryParseLegacySfetFileName(unifiedSfet, out ThumbnailPackKey parsedUnifiedKey, out byte unifiedFlags, out int unifiedBucket));
+			Assert.Equal(ThumbnailPackStore.EntryFlagNone, unifiedFlags);
+			Assert.Equal(0, unifiedBucket);
+			Assert.Equal(ThumbnailPackStore.ComputeKey(unicodePath, 987_654L, mtime.Ticks, 0), parsedUnifiedKey);
+
+			string legacySfet = ThumbnailCacheService.BuildDiskCacheFilePathCore(unicodePath, 987_654L, mtime.Ticks, 768, packDir);
+			Assert.True(ThumbnailPackStore.TryParseLegacySfetFileName(legacySfet, out ThumbnailPackKey parsedLegacyKey, out byte legacyFlags, out int legacyBucket));
+			Assert.Equal(ThumbnailPackStore.EntryFlagLegacyBucket, legacyFlags);
+			Assert.Equal(768, legacyBucket);
+			Assert.Equal(ThumbnailPackStore.ComputeKey(unicodePath, 987_654L, mtime.Ticks, 768), parsedLegacyKey);
+
+			// 准备一段合法 JPEG 缩略图字节流供多卷写入测试
+			byte[] pixels = new byte[48 * 48 * 4];
+			for (int i = 0; i < pixels.Length; i += 4) {
+				pixels[i] = (byte)(i & 0xFF);
+				pixels[i + 1] = (byte)((i * 3) & 0xFF);
+				pixels[i + 2] = (byte)((i * 7) & 0xFF);
+				pixels[i + 3] = 255;
+			}
+			System.Windows.Media.Imaging.BitmapSource testBmp = System.Windows.Media.Imaging.BitmapSource.Create(
+				48, 48, 96, 96, PixelFormats.Bgra32, null, pixels, 48 * 4
+			);
+			testBmp.Freeze();
+
+			byte[] jpegPayload;
+			using (MemoryStream ms = new()) {
+				System.Windows.Media.Imaging.JpegBitmapEncoder enc = new() { QualityLevel = 84 };
+				enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(testBmp));
+				enc.Save(ms);
+				jpegPayload = ms.ToArray();
+			}
+
+			// 2. 分卷自动切包（设单卷上限 32 KB）+ 多线程无锁并发 RandomAccess.Read 压测
+			const int initialCount = 60;
+			using (ThumbnailPackStore store = new(packDir, maxPackBytes: 32 * 1024, autoStartCompaction: false)) {
+				for (int i = 0; i < initialCount; i++) {
+					string p = $@"F:\Collection\PackItem_{i:D5}.jpg";
+					ThumbnailPackKey k = ThumbnailPackStore.ComputeKey(p, 100_000L + i, mtime.Ticks);
+					Assert.True(store.TryAppendPayload(k, jpegPayload, payloadFormat: 1, flags: 0, decodedEdgePx: 512, naturalWidth: 2560 + i, naturalHeight: 1440));
+				}
+
+				store.FlushAndReleaseHandles(forceCheckpoint: true);
+				string[] pakFiles = Directory.GetFiles(packDir, "thumbpack_*.pak", SearchOption.TopDirectoryOnly);
+				Assert.True(pakFiles.Length >= 2, $"预期自动切分为至少 2 个 .pak 分卷，实际为 {pakFiles.Length}");
+				Assert.Empty(Directory.GetFiles(packDir, "*.sfet", SearchOption.AllDirectories));
+
+				Task[] readers = new Task[8];
+				for (int r = 0; r < readers.Length; r++) {
+					int workerIdx = r;
+					readers[r] = Task.Run(() => {
+						for (int step = 0; step < initialCount; step++) {
+							int itemIdx = (step + (workerIdx * 7)) % initialCount;
+							string p = $@"F:\Collection\PackItem_{itemIdx:D5}.jpg";
+							Assert.True(store.TryReadBestThumbnail(p, 100_000L + itemIdx, mtime.Ticks, 384, out System.Windows.Media.Imaging.BitmapSource? bmp, out int nw, out int nh, out int edge));
+							Assert.NotNull(bmp);
+							Assert.Equal(2560 + itemIdx, nw);
+							Assert.Equal(1440, nh);
+							Assert.Equal(512, edge);
+						}
+					});
+				}
+				await Task.WhenAll(readers);
+
+				// 3. 对抗测试 A：再追加 12 条仅写 .jnl 不写 .idx 快照，模拟进程强退并在 .jnl 尾部注入 19 字节断电残缺记录
+				for (int i = initialCount; i < initialCount + 12; i++) {
+					string p = $@"F:\Collection\PackItem_{i:D5}.jpg";
+					ThumbnailPackKey k = ThumbnailPackStore.ComputeKey(p, 100_000L + i, mtime.Ticks);
+					Assert.True(store.TryAppendPayload(k, jpegPayload, payloadFormat: 1, flags: 0, decodedEdgePx: 512, naturalWidth: 2560 + i, naturalHeight: 1440, flushImmediately: true));
+				}
+				store.SimulateUngracefulCloseWithoutCheckpointForTesting();
+			}
+
+			string jnlPath = Path.Combine(packDir, "thumbpack.jnl");
+			Assert.True(File.Exists(jnlPath));
+			using (FileStream corruptStream = new(jnlPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) {
+				corruptStream.Write(new byte[19]);
+			}
+
+			using (ThumbnailPackStore recoveredFromJnl = new(packDir, maxPackBytes: 32 * 1024, autoStartCompaction: false)) {
+				Assert.Equal(initialCount + 12, recoveredFromJnl.EntryCount);
+				string lastPath = $@"F:\Collection\PackItem_{initialCount + 11:D5}.jpg";
+				Assert.True(recoveredFromJnl.TryLookupDimensions(lastPath, 100_000L + initialCount + 11, mtime.Ticks, out int recW, out int recH));
+				Assert.Equal(2560 + initialCount + 11, recW);
+				Assert.Equal(1440, recH);
+			}
+
+			// 4. 对抗测试 B：彻底删除 thumbpack.idx 与 thumbpack.jnl，验证仅凭 .pak 自描述记录头 100% 自愈重建索引
+			File.Delete(Path.Combine(packDir, "thumbpack.idx"));
+			if (File.Exists(jnlPath)) {
+				File.Delete(jnlPath);
+			}
+
+			using (ThumbnailPackStore rebuiltStore = new(packDir, maxPackBytes: 32 * 1024, autoStartCompaction: false)) {
+				Assert.Equal(initialCount + 12, rebuiltStore.EntryCount);
+				Assert.True(File.Exists(Path.Combine(packDir, "thumbpack.idx")));
+				Assert.True(rebuiltStore.TryReadBestThumbnail(@"F:\Collection\PackItem_00068.jpg", 100_068L, mtime.Ticks, 512, out System.Windows.Media.Imaging.BitmapSource? rbBmp, out int rbW, out _, out _));
+				Assert.NotNull(rbBmp);
+				Assert.Equal(2560 + 68, rbW);
+			}
+
+			// 5. 旧版散落 00..FF\*.sfet 零损归并 + 同键低分桶去重 + 空分片目录自动清理 + FileExtendedMetadataService 零 IO 分辨率直查
+			const int legacyFileCount = 36;
+			for (int i = 0; i < legacyFileCount; i++) {
+				string vPath = $@"F:\Collection\LegacySub\Photo_{i:D4}.png";
+				long sz = 800_000L + i;
+				string sfet768 = ThumbnailCacheService.BuildDiskCacheFilePathCore(vPath, sz, mtime.Ticks, 768, migrateDir);
+				Assert.True(ThumbnailCacheService.TryWriteToDiskCache(sfet768, testBmp, ".png", 768, 3840, 2160));
+				if (i < 8) {
+					string sfet384 = ThumbnailCacheService.BuildDiskCacheFilePathCore(vPath, sz, mtime.Ticks, 384, migrateDir);
+					Assert.True(ThumbnailCacheService.TryWriteToDiskCache(sfet384, testBmp, ".png", 384, 3840, 2160));
+				}
+			}
+
+			Assert.Equal(legacyFileCount + 8, Directory.GetFiles(migrateDir, "*.sfet", SearchOption.AllDirectories).Length);
+
+			settings.EnableThumbnailDiskCache = true;
+			settings.CustomThumbnailCacheDirectory = migrateDir;
+			ThumbnailCacheService.Instance.ClearCache();
+
+			ThumbnailPackStore activeStore = ThumbnailCacheService.Instance.GetOrOpenPackStore(migrateDir, autoStartCompaction: false);
+			int migratedFiles = activeStore.CompactAllLegacySfetFilesSynchronously();
+			Assert.Equal(legacyFileCount + 8, migratedFiles);
+			Assert.False(activeStore.HasPendingLegacySfetFiles);
+			Assert.Empty(Directory.GetFiles(migrateDir, "*.sfet", SearchOption.AllDirectories));
+			Assert.Empty(Directory.GetDirectories(migrateDir));
+
+			// 源文件根本不存在于磁盘，但详细信息列表的「尺寸」列直接通过常驻内存索引 0 IO 秒出 "3840×2160 (16:9)"
+			FileEntry virtualEntry = new(
+				Name: "Photo_0005.png",
+				FullPath: @"F:\Collection\LegacySub\Photo_0005.png",
+				Extension: ".png",
+				Kind: FileEntryKind.File,
+				Attributes: FileAttributes.Normal,
+				SizeBytes: 800_005L,
+				ModifiedTime: mtime,
+				CreatedTime: mtime
+			);
+			FileExtendedMetadata meta = FileExtendedMetadataService.Instance.QueryMetadata(
+				in virtualEntry,
+				needDimensions: true,
+				needMediaInfo: false,
+				needFileVersion: false,
+				autoQueue: false
+			);
+			Assert.Equal("3840×2160 (16:9)", meta.DimensionsText);
+			Assert.Equal(3840L * 2160L, meta.PixelArea);
+
+			ThumbnailDiskCacheStats stats = await ThumbnailCacheService.Instance.QueryDiskCacheStatsAsync();
+			Assert.Equal(legacyFileCount + 8, stats.FileCount);
+			Assert.True(stats.TotalBytes > 1024);
+
+			int cleared = await ThumbnailCacheService.Instance.ClearDiskCacheAsync();
+			Assert.Equal(legacyFileCount + 8, cleared);
+			ThumbnailDiskCacheStats afterClear = await ThumbnailCacheService.Instance.QueryDiskCacheStatsAsync();
+			Assert.Equal(0, afterClear.FileCount);
+			Assert.Equal(0L, afterClear.TotalBytes);
+		} finally {
+			ThumbnailCacheService.Instance.ClearCache();
+			settings.EnableThumbnailDiskCache = origEnableDisk;
+			settings.CustomThumbnailCacheDirectory = origCustomCacheDir;
+			try {
+				if (Directory.Exists(rootSandbox)) {
+					Directory.Delete(rootSandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }
