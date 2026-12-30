@@ -24,9 +24,7 @@ public class WindowBase : Window {
 	public nint WindowHandle { get; private set; }
 	public HwndSource? HwndSource { get; private set; }
 
-	static WindowBase() {
-		DefaultStyleKeyProperty.OverrideMetadata(typeof(WindowBase), new FrameworkPropertyMetadata(typeof(Window)));
-	}
+	static WindowBase() => DefaultStyleKeyProperty.OverrideMetadata(typeof(WindowBase), new FrameworkPropertyMetadata(typeof(Window)));
 
 	public Window? CenterToOwner {
 		get => (Window?)GetValue(CenterToOwnerProperty);

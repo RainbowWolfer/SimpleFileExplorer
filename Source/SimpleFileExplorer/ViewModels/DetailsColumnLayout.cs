@@ -552,9 +552,7 @@ public sealed class DetailsColumnLayout {
 		RebuildVisible();
 	}
 
-	public void SetMode(bool isThisPcMode) {
-		SetColumnMode(isThisPcMode ? DetailsColumnMode.ThisPc : DetailsColumnMode.NormalDirectory);
-	}
+	public void SetMode(bool isThisPcMode) => SetColumnMode(isThisPcMode ? DetailsColumnMode.ThisPc : DetailsColumnMode.NormalDirectory);
 
 	public void SetColumnMode(DetailsColumnMode nextMode) {
 		if (Mode == nextMode) {
@@ -636,9 +634,7 @@ public sealed class DetailsColumnLayout {
 		}
 	}
 
-	public static string FormatHashColumnHeader(FileHashAlgorithm algorithm) {
-		return algorithm == FileHashAlgorithm.Sha256 ? "SHA-256 哈希" : "XXH3 哈希";
-	}
+	public static string FormatHashColumnHeader(FileHashAlgorithm algorithm) => algorithm == FileHashAlgorithm.Sha256 ? "SHA-256 哈希" : "XXH3 哈希";
 
 	public void ResetCurrentColumnWidths() {
 		ResetColumnsToFactory(Mode);
@@ -691,14 +687,12 @@ public sealed class DetailsColumnLayout {
 		return true;
 	}
 
-	private List<DetailsColumnDefinition> GetMutableList(DetailsColumnMode mode) {
-		return mode switch {
-			DetailsColumnMode.ThisPc => thisPcColumns,
-			DetailsColumnMode.SearchResults => searchResultColumns,
-			DetailsColumnMode.RecycleBin => recycleBinColumns,
-			_ => directoryColumns,
-		};
-	}
+	private List<DetailsColumnDefinition> GetMutableList(DetailsColumnMode mode) => mode switch {
+		DetailsColumnMode.ThisPc => thisPcColumns,
+		DetailsColumnMode.SearchResults => searchResultColumns,
+		DetailsColumnMode.RecycleBin => recycleBinColumns,
+		_ => directoryColumns,
+	};
 
 	private static readonly DetailsColumnKind[] FactoryDirectoryOrder = [
 		DetailsColumnKind.RowNumber,

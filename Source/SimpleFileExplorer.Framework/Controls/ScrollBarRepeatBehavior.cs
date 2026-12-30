@@ -73,13 +73,9 @@ public static class ScrollBarRepeatBehavior {
 		}
 	}
 
-	private static void OnButtonPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-		StartSessionFor(sender as RepeatButton);
-	}
+	private static void OnButtonPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) => StartSessionFor(sender as RepeatButton);
 
-	private static void OnButtonPreviewTouchDown(object? sender, TouchEventArgs e) {
-		StartSessionFor(sender as RepeatButton);
-	}
+	private static void OnButtonPreviewTouchDown(object? sender, TouchEventArgs e) => StartSessionFor(sender as RepeatButton);
 
 	private static void StartSessionFor(RepeatButton? button) {
 		if (button is null || !button.IsEnabled) {
@@ -105,25 +101,15 @@ public static class ScrollBarRepeatBehavior {
 		session.Start();
 	}
 
-	private static void OnButtonPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
-		StopSessionFor(sender as RepeatButton);
-	}
+	private static void OnButtonPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) => StopSessionFor(sender as RepeatButton);
 
-	private static void OnButtonPreviewTouchUp(object? sender, TouchEventArgs e) {
-		StopSessionFor(sender as RepeatButton);
-	}
+	private static void OnButtonPreviewTouchUp(object? sender, TouchEventArgs e) => StopSessionFor(sender as RepeatButton);
 
-	private static void OnButtonLostMouseCapture(object sender, MouseEventArgs e) {
-		StopSessionFor(sender as RepeatButton);
-	}
+	private static void OnButtonLostMouseCapture(object sender, MouseEventArgs e) => StopSessionFor(sender as RepeatButton);
 
-	private static void OnButtonLostTouchCapture(object? sender, TouchEventArgs e) {
-		StopSessionFor(sender as RepeatButton);
-	}
+	private static void OnButtonLostTouchCapture(object? sender, TouchEventArgs e) => StopSessionFor(sender as RepeatButton);
 
-	private static void OnButtonUnloaded(object sender, RoutedEventArgs e) {
-		StopSessionFor(sender as RepeatButton);
-	}
+	private static void OnButtonUnloaded(object sender, RoutedEventArgs e) => StopSessionFor(sender as RepeatButton);
 
 	private static void OnButtonIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (e.NewValue is false) {
@@ -202,7 +188,7 @@ public static class ScrollBarRepeatBehavior {
 			double dt = (double)(nowTick - lastFrameTick) / Stopwatch.Frequency;
 			lastFrameTick = nowTick;
 
-			if (dt <= 0.0 || dt > 0.25) {
+			if (dt is <= 0.0 or > 0.25) {
 				dt = 1.0 / 60.0;
 			}
 

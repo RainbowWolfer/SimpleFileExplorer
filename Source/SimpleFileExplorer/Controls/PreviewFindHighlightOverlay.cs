@@ -196,7 +196,7 @@ internal sealed class PreviewFindHighlightOverlay : FrameworkElement {
 
 		for (int c = startOffset; c <= lastCharIdx; c++) {
 			char ch = text[c];
-			if (ch == '\r' || ch == '\n') {
+			if (ch is '\r' or '\n') {
 				if (hasSegment) {
 					targetBucket.Add(BuildLineMatchRect(segStart, segEnd));
 					hasSegment = false;

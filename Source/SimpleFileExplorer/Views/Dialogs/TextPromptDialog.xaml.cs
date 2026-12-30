@@ -60,9 +60,7 @@ internal sealed class TextPromptDialogViewModel : DialogViewModelOkCancel<TextPr
 	}
 
 	protected override bool OnConfirmed() {
-		if (Parameter is not null) {
-			Parameter.ResultText = InputValue.Trim();
-		}
+		Parameter?.ResultText = InputValue.Trim();
 		return true;
 	}
 }

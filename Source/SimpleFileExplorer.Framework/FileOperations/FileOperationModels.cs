@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 
 namespace SimpleFileExplorer.Framework.FileOperations;
@@ -54,20 +53,16 @@ public sealed class FileOperationResult {
 
 	public bool IsSuccess => Status is FileOperationStatus.Success or FileOperationStatus.NoOp;
 
-	public static FileOperationResult CreateInvalid(FileOperationKind kind, string errorMessage) {
-		return new FileOperationResult {
-			Kind = kind,
-			Status = FileOperationStatus.InvalidTarget,
-			ErrorMessage = errorMessage,
-		};
-	}
+	public static FileOperationResult CreateInvalid(FileOperationKind kind, string errorMessage) => new() {
+		Kind = kind,
+		Status = FileOperationStatus.InvalidTarget,
+		ErrorMessage = errorMessage,
+	};
 
-	public static FileOperationResult CreateNoOp(FileOperationKind kind, string? message = null, IReadOnlyList<string>? paths = null) {
-		return new FileOperationResult {
-			Kind = kind,
-			Status = FileOperationStatus.NoOp,
-			AffectedDestinationPaths = paths ?? [],
-			StatusMessage = message,
-		};
-	}
+	public static FileOperationResult CreateNoOp(FileOperationKind kind, string? message = null, IReadOnlyList<string>? paths = null) => new() {
+		Kind = kind,
+		Status = FileOperationStatus.NoOp,
+		AffectedDestinationPaths = paths ?? [],
+		StatusMessage = message,
+	};
 }

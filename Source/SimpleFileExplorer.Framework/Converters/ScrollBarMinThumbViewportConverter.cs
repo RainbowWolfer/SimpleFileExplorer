@@ -48,7 +48,5 @@ public sealed class ScrollBarMinThumbViewportConverter : IMultiValueConverter {
 		return Math.Max(viewport, minViewport);
 	}
 
-	public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) {
-		throw new NotSupportedException();
-	}
+	public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

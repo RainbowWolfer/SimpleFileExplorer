@@ -14,7 +14,6 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -278,10 +277,8 @@ public partial class MainWindow : WindowBase {
 
 	private void MainWindow_Closed(object? sender, EventArgs e) {
 		StopMaxButtonHoverPollTimer();
-		if (titleBarHookSource is not null) {
-			titleBarHookSource.RemoveHook(TitleBarSnapLayoutWndProc);
-			titleBarHookSource = null;
-		}
+		titleBarHookSource?.RemoveHook(TitleBarSnapLayoutWndProc);
+		titleBarHookSource = null;
 	}
 
 	protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) {
@@ -289,15 +286,11 @@ public partial class MainWindow : WindowBase {
 		UpdateWindowChromeStateVisuals();
 	}
 
-	private void MainWindow_StateChanged(object? sender, EventArgs e) {
-		UpdateWindowChromeStateVisuals();
-	}
+	private void MainWindow_StateChanged(object? sender, EventArgs e) => UpdateWindowChromeStateVisuals();
 
 	private void UpdateWindowChromeStateVisuals() {
 		bool isMax = WindowState == WindowState.Maximized;
-		if (TitleBarMaxRestoreIcon is not null) {
-			TitleBarMaxRestoreIcon.Icon = isMax ? IconNameEnum.SquareMultiple_Regular : IconNameEnum.Maximize_Regular;
-		}
+		TitleBarMaxRestoreIcon?.Icon = isMax ? IconNameEnum.SquareMultiple_Regular : IconNameEnum.Maximize_Regular;
 		if (TitleBarMaxRestoreButton is not null) {
 			System.Windows.Automation.AutomationProperties.SetName(
 				TitleBarMaxRestoreButton,
@@ -351,13 +344,9 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void TitleBarMinimizeButton_Click(object sender, RoutedEventArgs e) {
-		SystemCommands.MinimizeWindow(this);
-	}
+	private void TitleBarMinimizeButton_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
 
-	private void TitleBarMaxRestoreButton_Click(object sender, RoutedEventArgs e) {
-		ToggleWindowMaximizeRestore();
-	}
+	private void TitleBarMaxRestoreButton_Click(object sender, RoutedEventArgs e) => ToggleWindowMaximizeRestore();
 
 	private void ToggleWindowMaximizeRestore() {
 		if (WindowState == WindowState.Maximized) {
@@ -367,9 +356,7 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void TitleBarCloseButton_Click(object sender, RoutedEventArgs e) {
-		Close();
-	}
+	private void TitleBarCloseButton_Click(object sender, RoutedEventArgs e) => Close();
 
 	private const int WmNcHitTest = 0x0084;
 	private const int WmNcMouseMove = 0x00A0;
@@ -567,17 +554,17 @@ public partial class MainWindow : WindowBase {
 	private void ApplySavedWindowPlacement() {
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
 
-		if (session.SidebarWidth >= 136.0 && session.SidebarWidth <= 520.0) {
+		if (session.SidebarWidth is >= 136.0 and <= 520.0) {
 			rememberedSidebarWidth = session.SidebarWidth;
 			SidebarColumn.Width = new GridLength(session.SidebarWidth);
 		}
-		if (session.FilterBoxWidth >= 148.0 && session.FilterBoxWidth <= 640.0) {
+		if (session.FilterBoxWidth is >= 148.0 and <= 640.0) {
 			rememberedFilterBoxWidth = session.FilterBoxWidth;
 		}
-		if (session.PreviewPaneWidth >= 220.0 && session.PreviewPaneWidth <= 720.0) {
+		if (session.PreviewPaneWidth is >= 220.0 and <= 720.0) {
 			rememberedPreviewPaneWidth = session.PreviewPaneWidth;
 		}
-		if (session.PreviewPaneHeight >= 140.0 && session.PreviewPaneHeight <= 640.0) {
+		if (session.PreviewPaneHeight is >= 140.0 and <= 640.0) {
 			rememberedPreviewPaneHeight = session.PreviewPaneHeight;
 		}
 
@@ -754,9 +741,7 @@ public partial class MainWindow : WindowBase {
 		double effectiveAddressMin = rawAvailable >= 308.0
 			? 160.0
 			: Math.Max(56.0, Math.Floor(rawAvailable * 0.48));
-		if (AddressBarColumn is not null) {
-			AddressBarColumn.MinWidth = effectiveAddressMin;
-		}
+		AddressBarColumn?.MinWidth = effectiveAddressMin;
 
 		double maxFilterWidth = Math.Min(640.0, Math.Max(56.0, rawAvailable - effectiveAddressMin));
 		double minFilterWidth = Math.Min(148.0, maxFilterWidth);
@@ -1588,16 +1573,14 @@ public partial class MainWindow : WindowBase {
 		e.Handled = true;
 	}
 
-	private void FocusWorkbenchQueryInput() {
-		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
-			SearchWorkbenchPanel.UpdateLayout();
-			if (SearchWorkbenchPanel.IsVisible && WorkbenchQueryTextBox.IsVisible) {
-				_ = WorkbenchQueryTextBox.Focus();
-				Keyboard.Focus(WorkbenchQueryTextBox);
-				WorkbenchQueryTextBox.SelectAll();
-			}
-		});
-	}
+	private void FocusWorkbenchQueryInput() => _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+		SearchWorkbenchPanel.UpdateLayout();
+		if (SearchWorkbenchPanel.IsVisible && WorkbenchQueryTextBox.IsVisible) {
+			_ = WorkbenchQueryTextBox.Focus();
+			Keyboard.Focus(WorkbenchQueryTextBox);
+			WorkbenchQueryTextBox.SelectAll();
+		}
+	});
 
 	private void WorkbenchInput_PreviewKeyDown(object sender, KeyEventArgs e) {
 		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -1750,13 +1733,9 @@ public partial class MainWindow : WindowBase {
 		_ = viewModel.RestoreLastClosedTab();
 	}
 
-	private void TabQuickSwitcherPopup_Closed(object? sender, EventArgs e) {
-		FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
-	}
+	private void TabQuickSwitcherPopup_Closed(object? sender, EventArgs e) => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 
-	private void StatusSelectionSummary_Click(object sender, RoutedEventArgs e) {
-		viewModel.HandleStatusBarSelectionClick();
-	}
+	private void StatusSelectionSummary_Click(object sender, RoutedEventArgs e) => viewModel.HandleStatusBarSelectionClick();
 
 	private void StatusSelectionSummary_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
 		if (!viewModel.HasSelectionSummary) {
@@ -1816,9 +1795,7 @@ public partial class MainWindow : WindowBase {
 		e.Handled = true;
 	}
 
-	private void StatusGitBranch_Click(object sender, RoutedEventArgs e) {
-		viewModel.CopyCurrentGitBranchName();
-	}
+	private void StatusGitBranch_Click(object sender, RoutedEventArgs e) => viewModel.CopyCurrentGitBranchName();
 
 	private void StatusGitBranch_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
 		if (!viewModel.HasGitRepository) {
@@ -1847,9 +1824,7 @@ public partial class MainWindow : WindowBase {
 		e.Handled = true;
 	}
 
-	private void StatusTabsCount_Click(object sender, RoutedEventArgs e) {
-		OpenTabQuickSwitcherPopup(StatusTabsCountButton);
-	}
+	private void StatusTabsCount_Click(object sender, RoutedEventArgs e) => OpenTabQuickSwitcherPopup(StatusTabsCountButton);
 
 	private void StatusViewSize_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
@@ -1878,9 +1853,7 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
-	private void StatusTopmostPin_Click(object sender, RoutedEventArgs e) {
-		viewModel.ToggleWindowTopmost();
-	}
+	private void StatusTopmostPin_Click(object sender, RoutedEventArgs e) => viewModel.ToggleWindowTopmost();
 
 	private void MoreToolbarButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
@@ -2292,7 +2265,7 @@ public partial class MainWindow : WindowBase {
 			"全选",
 			"Ctrl+A",
 			IconNameEnum.SelectAllOn_Regular,
-			() => viewModel.ActiveSelectionModel.SelectAll()
+			viewModel.ActiveSelectionModel.SelectAll
 		));
 		_ = selectSub.Items.Add(CreateMenuItem(
 			"反选",
@@ -2388,9 +2361,7 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
-	private void RecentLocationsButton_Click(object sender, RoutedEventArgs e) {
-		ShowRecentLocationsMenu(RecentLocationsButton);
-	}
+	private void RecentLocationsButton_Click(object sender, RoutedEventArgs e) => ShowRecentLocationsMenu(RecentLocationsButton);
 
 	private void OnUndoToastRequested(UndoToastNotification notification) {
 		if (Dispatcher.CheckAccess()) {
@@ -2400,9 +2371,7 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void OnRecentLocationsPopupRequested() {
-		ShowRecentLocationsMenu(RecentLocationsButton);
-	}
+	private void OnRecentLocationsPopupRequested() => ShowRecentLocationsMenu(RecentLocationsButton);
 
 	private void ShowRecentLocationsMenu(UIElement placementTarget) {
 		ContextMenu menu = new() {
@@ -2474,7 +2443,7 @@ public partial class MainWindow : WindowBase {
 				"清除最近访问记录",
 				null,
 				IconNameEnum.Delete_Regular,
-				() => RecentVisitedLocationsService.Instance.ClearAll()
+				RecentVisitedLocationsService.Instance.ClearAll
 			));
 		}
 
@@ -2741,20 +2710,15 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
-	private void ScheduleIncomingFileDrop(FileDropRequest request) {
+	private void ScheduleIncomingFileDrop(FileDropRequest request) =>
 		// 严禁在 OLE OnDrop 同步栈帧中弹窗或跑耗时 IO，否则会冻住拖拽来源进程（如系统桌面/微信）
 		_ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () => {
 			_ = viewModel.ExecuteFileDropAsync(request);
 		});
-	}
 
-	private void TabCard_DragEnter(object sender, DragEventArgs e) {
-		EvaluateTabCardIncomingDrag(sender as Border, e);
-	}
+	private void TabCard_DragEnter(object sender, DragEventArgs e) => EvaluateTabCardIncomingDrag(sender as Border, e);
 
-	private void TabCard_DragOver(object sender, DragEventArgs e) {
-		EvaluateTabCardIncomingDrag(sender as Border, e);
-	}
+	private void TabCard_DragOver(object sender, DragEventArgs e) => EvaluateTabCardIncomingDrag(sender as Border, e);
 
 	private void TabCard_DragLeave(object sender, DragEventArgs e) {
 		ClearTabDropHighlight();
@@ -2877,14 +2841,12 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void ScrollTabIndexIntoView(int tabIndex) {
-		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
-			if ((uint)tabIndex < (uint)viewModel.Tabs.Count
-				&& TabsItemsControl.ItemContainerGenerator.ContainerFromIndex(tabIndex) is FrameworkElement container) {
-				container.BringIntoView();
-			}
-		});
-	}
+	private void ScrollTabIndexIntoView(int tabIndex) => _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
+		if ((uint)tabIndex < (uint)viewModel.Tabs.Count
+			&& TabsItemsControl.ItemContainerGenerator.ContainerFromIndex(tabIndex) is FrameworkElement container) {
+			container.BringIntoView();
+		}
+	});
 
 	private void OnBreadcrumbContextMenuRequested(BreadcrumbContextMenuRequest request) {
 		RenameOverlay.CancelEdit(returnFocusToList: false);

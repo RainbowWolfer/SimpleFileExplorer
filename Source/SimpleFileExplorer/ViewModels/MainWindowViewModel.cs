@@ -59,7 +59,6 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private readonly ActiveDirectoryWatchController directoryWatcher;
 	private readonly IFolderSelectionMemoryService selectionMemory;
 	private readonly bool autoPersistSession;
-	private ExplorerTabViewModel? activeTab;
 	private Guid? previousActiveTabId;
 	private DirectoryChangeBatch? deferredWatchBatch;
 	private bool suppressSessionAutoSave;
@@ -91,8 +90,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private readonly FolderTreeController sharedTreeController = new();
 
 	public FolderTreeController TreeController =>
-		IsIndependentTreePerTab && activeTab is not null
-			? activeTab.TreeController
+		IsIndependentTreePerTab && ActiveTab is not null
+			? ActiveTab.TreeController
 			: sharedTreeController;
 
 	public bool IsIndependentTreePerTab => AppSettingsService.Instance.Model.IndependentTreePerTab;
@@ -129,9 +128,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	private void RefreshRecycleBinBadgeAcrossTrees() {
-		_ = RefreshRecycleBinBadgeAcrossTreesCoreAsync();
-	}
+	private void RefreshRecycleBinBadgeAcrossTrees() => _ = RefreshRecycleBinBadgeAcrossTreesCoreAsync();
 
 	private async Task RefreshRecycleBinBadgeAcrossTreesCoreAsync() {
 		await sharedTreeController.RefreshRecycleBinBadgeAsync();
@@ -240,9 +237,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public void RequestOpenRecentLocationsPopup() {
-		RecentLocationsPopupRequested?.Invoke();
-	}
+	public void RequestOpenRecentLocationsPopup() => RecentLocationsPopupRequested?.Invoke();
 
 	public IDelegateCommand LocateInTreeCommand => field ??= new DelegateCommand(() => {
 		_ = LocateSelectedOrCurrentInTreeAsync();
@@ -285,20 +280,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ => IconNameEnum.AppsListDetail_Regular,
 	};
 
-	public bool HasMatchedFolderViewRule => !string.IsNullOrEmpty(activeTab?.MatchedFolderViewRuleId);
+	public bool HasMatchedFolderViewRule => !string.IsNullOrEmpty(ActiveTab?.MatchedFolderViewRuleId);
 
 	public bool CanRevertOrRemoveFolderView =>
-		activeTab is not null && (activeTab.HasAdHocViewTweaks || !string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId));
+		ActiveTab is not null && (ActiveTab.HasAdHocViewTweaks || !string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId));
 
 	public string ActiveFolderViewRuleStatusText {
 		get {
-			if (activeTab is null) {
+			if (ActiveTab is null) {
 				return "默认视图";
 			}
-			if (!string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleTitle)) {
-				return $"当前命中规则: {activeTab.MatchedFolderViewRuleTitle}";
+			if (!string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleTitle)) {
+				return $"当前命中规则: {ActiveTab.MatchedFolderViewRuleTitle}";
 			}
-			return activeTab.CurrentLocation.Kind == LocationKind.ThisPc
+			return ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc
 				? "当前使用: 此电脑默认视图"
 				: "当前使用: 全局默认文件夹视图";
 		}
@@ -316,7 +311,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				? $" · 按{FileGroupOptions.GetDisplayLabel(GroupOptions.GroupBy, CurrentLocation.Kind == LocationKind.ThisPc)}分组"
 				: string.Empty;
 			string rulePart = HasMatchedFolderViewRule
-				? $" · {activeTab?.MatchedFolderViewRuleTitle}"
+				? $" · {ActiveTab?.MatchedFolderViewRuleTitle}"
 				: string.Empty;
 			return $"{modeName}{grpPart}{rulePart}";
 		}
@@ -374,36 +369,36 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			nextMode = ExplorerViewMode.Details;
 		}
 
-		if (activeTab is not null) {
-			activeTab.ViewMode = nextMode;
-			activeTab.HorizontalScrollOffset = 0.0;
-			activeTab.VerticalScrollOffset = 0.0;
+		if (ActiveTab is not null) {
+			ActiveTab.ViewMode = nextMode;
+			ActiveTab.HorizontalScrollOffset = 0.0;
+			ActiveTab.VerticalScrollOffset = 0.0;
 
-			if (activeTab.IsBranchViewActive) {
+			if (ActiveTab.IsBranchViewActive) {
 				if (nextMode == ExplorerViewMode.Thumbnails) {
-					activeTab.GroupOptions = FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory);
-					if (!activeTab.BranchIncludeFoldersUserOverride) {
-						activeTab.BranchIncludeFolders = false;
+					ActiveTab.GroupOptions = FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory);
+					if (!ActiveTab.BranchIncludeFoldersUserOverride) {
+						ActiveTab.BranchIncludeFolders = false;
 					}
 				} else if (nextMode == ExplorerViewMode.Details) {
-					activeTab.GroupOptions = FileGroupOptions.None;
-					activeTab.SortOptions = new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true);
-					if (!activeTab.BranchIncludeFoldersUserOverride) {
-						activeTab.BranchIncludeFolders = true;
+					ActiveTab.GroupOptions = FileGroupOptions.None;
+					ActiveTab.SortOptions = new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true);
+					if (!ActiveTab.BranchIncludeFoldersUserOverride) {
+						ActiveTab.BranchIncludeFolders = true;
 					}
 				}
-				SortOptions = activeTab.SortOptions;
-				GroupOptions = activeTab.GroupOptions;
-				BranchIncludeFolders = activeTab.BranchIncludeFolders;
-				_ = ScheduleBranchViewRecomputeAsync(activeTab, resetScroll: true, preserveSelection: true, isFinalSnapshot: !activeTab.IsBranchScanning);
+				SortOptions = ActiveTab.SortOptions;
+				GroupOptions = ActiveTab.GroupOptions;
+				BranchIncludeFolders = ActiveTab.BranchIncludeFolders;
+				_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: true, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 			} else {
-				activeTab.HasAdHocViewTweaks = true;
+				ActiveTab.HasAdHocViewTweaks = true;
 				TryAutoSaveActiveTabRule();
 				RaiseFolderViewRuleStatusChanged();
 			}
 		}
 		if (CurrentViewMode == nextMode) {
-			if (activeTab?.IsBranchViewActive == true) {
+			if (ActiveTab?.IsBranchViewActive == true) {
 				RaiseBranchViewProperties();
 			}
 			return;
@@ -413,8 +408,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		CurrentViewMode = nextMode;
 		RaiseBranchViewProperties();
 		ApplyScrollOffsetsRequested?.Invoke(0.0, 0.0);
-		if (activeTab is not null && activeTab.SelectionModel.FocusedIndex >= 0) {
-			ScrollRowIntoViewRequested?.Invoke(activeTab.SelectionModel.FocusedIndex);
+		if (ActiveTab is not null && ActiveTab.SelectionModel.FocusedIndex >= 0) {
+			ScrollRowIntoViewRequested?.Invoke(ActiveTab.SelectionModel.FocusedIndex);
 		}
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 		ActiveViewModeChanged?.Invoke(nextMode);
@@ -439,7 +434,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void GenerateAllThumbnailsInActiveTab() {
-		if (activeTab is null || activeTab.Entries.Length == 0) {
+		if (ActiveTab is null || ActiveTab.Entries.Length == 0) {
 			StatusMetricsText = "当前目录没有可预生成缩略图的项目";
 			return;
 		}
@@ -450,7 +445,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void SyncFolderThumbnailPreGeneration(bool forceAll) {
-		if (isDisposed || activeTab is null || activeTab.ViewMode != ExplorerViewMode.Thumbnails || activeTab.Entries.Length == 0) {
+		if (isDisposed || ActiveTab is null || ActiveTab.ViewMode != ExplorerViewMode.Thumbnails || ActiveTab.Entries.Length == 0) {
 			ThumbnailCacheService.Instance.CancelFolderPreGeneration();
 			return;
 		}
@@ -460,11 +455,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		int targetDecodePx = Math.Clamp((int)Math.Round(activeTab.ThumbnailCardSize * 2.0), 256, 512);
+		int targetDecodePx = Math.Clamp((int)Math.Round(ActiveTab.ThumbnailCardSize * 2.0), 256, 512);
 		ThumbnailCacheService.Instance.StartFolderPreGeneration(
-			activeTab.Entries,
+			ActiveTab.Entries,
 			targetDecodePx,
-			isSearchContext: activeTab.IsShowingSearchResults,
+			isSearchContext: ActiveTab.IsShowingSearchResults,
 			forceAll: forceAll
 		);
 	}
@@ -472,9 +467,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public void SetThumbnailPresetSize(int targetCardSize) {
 		int clamped = Math.Clamp(targetCardSize, 96, 280);
 		ThumbnailCardSize = clamped;
-		if (activeTab is not null) {
-			activeTab.ThumbnailCardSize = clamped;
-			activeTab.HasAdHocViewTweaks = true;
+		if (ActiveTab is not null) {
+			ActiveTab.ThumbnailCardSize = clamped;
+			ActiveTab.HasAdHocViewTweaks = true;
 		}
 		if (CurrentViewMode != ExplorerViewMode.Thumbnails) {
 			SetViewMode(ExplorerViewMode.Thumbnails);
@@ -495,9 +490,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		ThumbnailCardSize = nextSize;
-		if (activeTab is not null) {
-			activeTab.ThumbnailCardSize = nextSize;
-			activeTab.HasAdHocViewTweaks = true;
+		if (ActiveTab is not null) {
+			ActiveTab.ThumbnailCardSize = nextSize;
+			ActiveTab.HasAdHocViewTweaks = true;
 			TryAutoSaveActiveTabRule();
 			RaiseFolderViewRuleStatusChanged();
 		}
@@ -536,13 +531,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public void TogglePreviewPaneDockPosition() {
-		SetPreviewPaneDockPosition(
+	public void TogglePreviewPaneDockPosition() => SetPreviewPaneDockPosition(
 			PreviewPane.DockPosition == PreviewPaneDockPosition.Bottom
 				? PreviewPaneDockPosition.Right
 				: PreviewPaneDockPosition.Bottom
 		);
-	}
 
 	public void SetPreviewPaneDockPosition(PreviewPaneDockPosition position) {
 		bool changed = PreviewPane.DockPosition != position;
@@ -750,10 +743,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand ToggleBranchViewCommand => field ??= new DelegateCommand(
 		() => {
-			if (activeTab is null) {
+			if (ActiveTab is null) {
 				return;
 			}
-			if (activeTab.IsBranchViewActive) {
+			if (ActiveTab.IsBranchViewActive) {
 				ExitBranchViewInActiveTab(reloadCurrentDirectory: true);
 			} else {
 				_ = EnterBranchViewInActiveTabAsync();
@@ -763,30 +756,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	);
 
 	public IDelegateCommand ToggleBranchIncludeFoldersCommand => field ??= new DelegateCommand(() => {
-		if (activeTab is null || !activeTab.IsBranchViewActive) {
+		if (ActiveTab is null || !ActiveTab.IsBranchViewActive) {
 			return;
 		}
-		SetBranchIncludeFolders(!activeTab.BranchIncludeFolders);
+		SetBranchIncludeFolders(!ActiveTab.BranchIncludeFolders);
 	});
 
 	public void SetBranchIncludeFolders(bool includeFolders) {
-		if (activeTab is null || !activeTab.IsBranchViewActive) {
+		if (ActiveTab is null || !ActiveTab.IsBranchViewActive) {
 			return;
 		}
-		if (activeTab.BranchIncludeFolders == includeFolders && activeTab.BranchIncludeFoldersUserOverride) {
+		if (ActiveTab.BranchIncludeFolders == includeFolders && ActiveTab.BranchIncludeFoldersUserOverride) {
 			return;
 		}
-		activeTab.BranchIncludeFoldersUserOverride = true;
-		activeTab.BranchIncludeFolders = includeFolders;
+		ActiveTab.BranchIncludeFoldersUserOverride = true;
+		ActiveTab.BranchIncludeFolders = includeFolders;
 		BranchIncludeFolders = includeFolders;
-		_ = ScheduleBranchViewRecomputeAsync(activeTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !activeTab.IsBranchScanning);
+		_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 	}
 
 	public IDelegateCommand CycleBranchMaxDepthCommand => field ??= new DelegateCommand(() => {
-		if (activeTab is null || !activeTab.IsBranchViewActive) {
+		if (ActiveTab is null || !ActiveTab.IsBranchViewActive) {
 			return;
 		}
-		int nextDepth = activeTab.BranchMaxDepth switch {
+		int nextDepth = ActiveTab.BranchMaxDepth switch {
 			0 => 1,
 			1 => 2,
 			2 => 3,
@@ -797,37 +790,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	});
 
 	public void SetBranchMaxDepth(int maxDepth) {
-		if (activeTab is null || !activeTab.IsBranchViewActive) {
+		if (ActiveTab is null || !ActiveTab.IsBranchViewActive) {
 			return;
 		}
 		int clamped = Math.Max(0, maxDepth);
-		if (activeTab.BranchMaxDepth == clamped) {
+		if (ActiveTab.BranchMaxDepth == clamped) {
 			return;
 		}
-		activeTab.BranchMaxDepth = clamped;
+		ActiveTab.BranchMaxDepth = clamped;
 		BranchMaxDepth = clamped;
-		_ = RunBranchScanAsync(activeTab);
+		_ = RunBranchScanAsync(ActiveTab);
 	}
 
 	public IDelegateCommand ToggleBranchIncludeArchivesCommand => field ??= new DelegateCommand(() => {
-		if (activeTab is null || !activeTab.IsBranchViewActive || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+		if (ActiveTab is null || !ActiveTab.IsBranchViewActive || ActiveTab.CurrentLocation.Kind != LocationKind.LocalPath) {
 			return;
 		}
-		SetBranchIncludeArchives(!activeTab.BranchIncludeArchives);
+		SetBranchIncludeArchives(!ActiveTab.BranchIncludeArchives);
 	});
 
 	public void SetBranchIncludeArchives(bool includeArchives) {
-		if (activeTab is null || !activeTab.IsBranchViewActive || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+		if (ActiveTab is null || !ActiveTab.IsBranchViewActive || ActiveTab.CurrentLocation.Kind != LocationKind.LocalPath) {
 			return;
 		}
-		if (activeTab.BranchIncludeArchives == includeArchives) {
+		if (ActiveTab.BranchIncludeArchives == includeArchives) {
 			return;
 		}
-		activeTab.BranchIncludeArchives = includeArchives;
+		ActiveTab.BranchIncludeArchives = includeArchives;
 		BranchIncludeArchives = includeArchives;
 		AppSettingsService.Instance.Model.BranchViewIncludeArchives = includeArchives;
 		AppSettingsService.Instance.SaveSettings();
-		_ = RunBranchScanAsync(activeTab);
+		_ = RunBranchScanAsync(ActiveTab);
 	}
 
 	public IDelegateCommand StopBranchScanCommand => field ??= new DelegateCommand(() => {
@@ -835,12 +828,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	});
 
 	public bool StopActiveBranchScan() {
-		if (activeTab is null || !activeTab.IsBranchScanning) {
+		if (ActiveTab is null || !ActiveTab.IsBranchScanning) {
 			return false;
 		}
-		activeTab.BranchScanWasCancelled = true;
-		activeTab.StopActiveBranchScanOnly();
-		activeTab.IsBranchProcessing = true;
+		ActiveTab.BranchScanWasCancelled = true;
+		ActiveTab.StopActiveBranchScanOnly();
+		ActiveTab.IsBranchProcessing = true;
 		IsBranchScanning = false;
 		IsBranchProcessing = true;
 		RefreshContextBanner();
@@ -865,7 +858,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public async Task EnterBranchViewInActiveTabAsync() {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is null || (tab.CurrentLocation.Kind != LocationKind.LocalPath && !tab.CurrentLocation.IsArchiveLocation)) {
 			return;
 		}
@@ -914,7 +907,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ExitBranchViewInActiveTab(bool reloadCurrentDirectory = true) {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is null || !tab.IsBranchViewActive) {
 			return;
 		}
@@ -993,7 +986,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.IsErrorState = false;
 		tab.EmptyMessage = "正在扫描子目录...";
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			IsBranchScanning = true;
 			IsBranchProcessing = false;
 			CurrentEntries = [];
@@ -1065,7 +1058,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 									tab.BranchElapsedMilliseconds = BitConverter.Int64BitsToDouble(Volatile.Read(ref latestElapsedBits));
 									string? rawDir = Volatile.Read(ref latestCurrentDir);
 									tab.BranchCurrentDirectoryText = FormatBranchRelativeDirHint(rawDir, rootAddress);
-									if (ReferenceEquals(tab, activeTab)) {
+									if (ReferenceEquals(tab, ActiveTab)) {
 										RefreshContextBanner();
 									}
 								} finally {
@@ -1132,7 +1125,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.BranchCurrentDirectoryText = string.Empty;
 		tab.HasLoadedOnce = true;
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			IsBranchScanning = false;
 			RefreshContextBanner();
 		}
@@ -1193,7 +1186,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			prevSelected = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out focusToKeep);
 		}
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			IsBranchProcessing = true;
 			RefreshContextBanner();
 		}
@@ -1352,7 +1345,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			Debug.WriteLine(ex);
 			if (!isDisposed && branchVer == tab.CurrentBranchVersion && computeVer == tab.CurrentBranchComputeVersion) {
 				tab.IsBranchProcessing = false;
-				if (ReferenceEquals(tab, activeTab)) {
+				if (ReferenceEquals(tab, ActiveTab)) {
 					IsBranchProcessing = false;
 					RefreshContextBanner();
 				}
@@ -1408,7 +1401,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.HorizontalScrollOffset = 0.0;
 		}
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			PushBranchSnapshotToActiveWorkspace(tab, resetScroll, isFinalSnapshot);
 		}
 	}
@@ -1555,7 +1548,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set => SetProperty(() => ArchiveDirectoryCountText, value);
 	}
 
-	public int ActiveSelectedCount => activeTab?.SelectionModel.SelectedCount ?? 0;
+	public int ActiveSelectedCount => ActiveTab?.SelectionModel.SelectedCount ?? 0;
 
 	public bool CanExtractCurrentArchive {
 		get => GetProperty(() => CanExtractCurrentArchive);
@@ -1715,7 +1708,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private int recycleBannerQuerySequence;
 
 	public void RefreshContextBanner() {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is not null && (tab.IsDedicatedSearchTab || tab.IsShowingSearchResults)) {
 			ContextBannerKind = ExplorerContextBannerKind.SearchResults;
 			CanExtractCurrentArchive = false;
@@ -1824,7 +1817,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				HasArchiveDiskReadOnlyHint = false;
 				HasStructuredArchiveBannerMeta = false;
 				ArchiveCompressionRatioText = string.Empty;
-				bool loadFailed = activeTab is not null && activeTab.HasLoadedOnce && activeTab.IsErrorState;
+				bool loadFailed = ActiveTab is not null && ActiveTab.HasLoadedOnce && ActiveTab.IsErrorState;
 				ContextBannerMetaText = loadFailed ? "无法读取归档信息" : "正在读取归档信息...";
 				ContextBannerTooltip = $"正在浏览压缩归档：{loc.Path}";
 			}
@@ -1841,15 +1834,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			HasStructuredArchiveBannerMeta = false;
 			ContextBannerTooltip = "回收站";
 
-			if (activeTab is null || !activeTab.HasLoadedOnce) {
+			if (ActiveTab is null || !ActiveTab.HasLoadedOnce) {
 				CanActOnRecycleBinBanner = false;
 				ContextBannerMetaText = "正在读取回收站...";
 				return;
 			}
 
-			int itemCount = activeTab.UnfilteredEntries.Length;
+			int itemCount = ActiveTab.UnfilteredEntries.Length;
 			long listedBytes = 0L;
-			foreach (FileEntry entry in activeTab.UnfilteredEntries) {
+			foreach (FileEntry entry in ActiveTab.UnfilteredEntries) {
 				if (entry.SizeBytes > 0L) {
 					listedBytes += entry.SizeBytes;
 				}
@@ -1873,7 +1866,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 								if (!isDisposed
 									&& seq == Volatile.Read(ref recycleBannerQuerySequence)
 									&& CurrentLocation.Kind == LocationKind.RecycleBin
-									&& activeTab?.HasLoadedOnce == true) {
+									&& ActiveTab?.HasLoadedOnce == true) {
 									ContextBannerMetaText = $"共 {bestCount:N0} 项 · 占用 {FileFormatHelper.FormatSize(bestBytes)}";
 								}
 							});
@@ -1898,7 +1891,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public ObservableCollection<ExplorerTabViewModel> Tabs { get; } = [];
 
-	public ExplorerTabViewModel? ActiveTab => activeTab;
+	public ExplorerTabViewModel? ActiveTab { get; private set; }
 
 	private static readonly string CachedFullVersionLabel = ResolveFullVersionForTitle();
 
@@ -2137,10 +2130,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool CanMutateSelectedItems {
 		get {
-			if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+			if (ActiveTab is null || ActiveTab.CurrentLocation.Kind != LocationKind.LocalPath) {
 				return false;
 			}
-			List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+			List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 			if (selected.Count == 0) {
 				return false;
 			}
@@ -2155,11 +2148,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool CanCopySelectedItems {
 		get {
-			if (activeTab is null) {
+			if (ActiveTab is null) {
 				return false;
 			}
-			if (activeTab.CurrentLocation.IsArchiveLocation) {
-				return activeTab.SelectionModel.SelectedCount > 0;
+			if (ActiveTab.CurrentLocation.IsArchiveLocation) {
+				return ActiveTab.SelectionModel.SelectedCount > 0;
 			}
 			return GetSelectedOperableEntries().Count > 0;
 		}
@@ -2169,16 +2162,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ActiveSelectedCount > 1 ? "批量重命名... (Ctrl+M)" : "重命名 (F2)";
 
 	public string? ResolveCommandBarTerminalDirectory() {
-		if (activeTab is null || activeTab.CurrentLocation.IsArchiveLocation) {
+		if (ActiveTab is null || ActiveTab.CurrentLocation.IsArchiveLocation) {
 			return null;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count > 0) {
 			FileEntry primary = selected[0];
-			int focusedIdx = activeTab.SelectionModel.FocusedIndex;
-			if ((uint)focusedIdx < (uint)activeTab.Entries.Length && activeTab.SelectionModel.IsSelected(focusedIdx)) {
-				primary = activeTab.Entries[focusedIdx];
+			int focusedIdx = ActiveTab.SelectionModel.FocusedIndex;
+			if ((uint)focusedIdx < (uint)ActiveTab.Entries.Length && ActiveTab.SelectionModel.IsSelected(focusedIdx)) {
+				primary = ActiveTab.Entries[focusedIdx];
 			}
 
 			string? candidate = primary.IsDirectoryLike
@@ -2199,30 +2192,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool CanCopyCommandBarPath {
 		get {
-			if (activeTab is null) {
+			if (ActiveTab is null) {
 				return false;
 			}
-			if (activeTab.SelectionModel.SelectedCount > 0) {
+			if (ActiveTab.SelectionModel.SelectedCount > 0) {
 				return true;
 			}
-			return !string.IsNullOrWhiteSpace(activeTab.AddressText);
+			return !string.IsNullOrWhiteSpace(ActiveTab.AddressText);
 		}
 	}
 
 	public string? ResolveCommandBarQuickAccessPinTarget(out string? customAlias) {
 		customAlias = null;
-		if (activeTab is null || activeTab.CurrentLocation.IsArchiveLocation) {
+		if (ActiveTab is null || ActiveTab.CurrentLocation.IsArchiveLocation) {
 			return null;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count == 1) {
 			FileEntry single = selected[0];
 			if (single.IsDirectoryLike
 				&& single.Kind != FileEntryKind.Drive
 				&& !string.IsNullOrWhiteSpace(single.FullPath)
 				&& Directory.Exists(single.FullPath)) {
-				if (activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+				if (ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
 					customAlias = single.Name;
 				}
 				return single.FullPath;
@@ -2255,10 +2248,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool CanShowCommandBarProperties {
 		get {
-			if (activeTab is null || activeTab.CurrentLocation.IsArchiveLocation) {
+			if (ActiveTab is null || ActiveTab.CurrentLocation.IsArchiveLocation) {
 				return false;
 			}
-			List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+			List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 			foreach (FileEntry item in selected) {
 				if (!string.IsNullOrWhiteSpace(item.FullPath) && !ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out _)) {
 					return true;
@@ -2451,8 +2444,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private bool IsEmptyBecauseCustomHide =>
 		IsCustomHideRulesEnabled
-		&& activeTab is not null
-		&& activeTab.UnfilteredEntries.Length > 0
+		&& ActiveTab is not null
+		&& ActiveTab.UnfilteredEntries.Length > 0
 		&& (CurrentEntries is null || CurrentEntries.Length == 0)
 		&& !IsErrorState
 		&& !HasActiveFilterOrSearch;
@@ -2622,8 +2615,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get => GetProperty(() => ActiveQueryText) ?? string.Empty;
 		set {
 			if (SetProperty(() => ActiveQueryText, value)) {
-				if (!suppressWorkspaceSync && activeTab is not null) {
-					activeTab.PendingSearchInputText = value;
+				if (!suppressWorkspaceSync && ActiveTab is not null) {
+					ActiveTab.PendingSearchInputText = value;
 				}
 				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
@@ -2643,7 +2636,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				return FileQueryMatcher.Empty;
 			}
 			if (IsShowingSearchResults || IsSearchRunning) {
-				return activeTab?.ActiveSearchMatcher ?? FileQueryMatcher.Empty;
+				return ActiveTab?.ActiveSearchMatcher ?? FileQueryMatcher.Empty;
 			}
 			string q = ActiveQueryText;
 			return string.IsNullOrWhiteSpace(q) ? FileQueryMatcher.Empty : new FileQueryMatcher(q);
@@ -2655,10 +2648,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		set {
 			RecursiveSearchFilterProfile next = value ?? RecursiveSearchFilterProfile.Default;
 			if (SetProperty(() => ActiveSearchFilterProfile, next)) {
-				if (!suppressWorkspaceSync && activeTab is not null) {
-					activeTab.SearchFilterProfile = next;
-					activeTab.RefreshTabVisualIdentity();
-					CurrentTabTitle = activeTab.Title;
+				if (!suppressWorkspaceSync && ActiveTab is not null) {
+					ActiveTab.SearchFilterProfile = next;
+					ActiveTab.RefreshTabVisualIdentity();
+					CurrentTabTitle = ActiveTab.Title;
 				}
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
 				RaiseSearchWorkbenchProperties();
@@ -2697,10 +2690,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get => GetProperty(() => IsRecursiveSearchMode);
 		set {
 			if (SetProperty(() => IsRecursiveSearchMode, value)) {
-				if (!suppressWorkspaceSync && activeTab is not null) {
-					activeTab.IsRecursiveSearchMode = value;
-					if (value && !activeTab.IsShowingSearchResults && !string.IsNullOrEmpty(activeTab.FilterOrSearchQuery)) {
-						ClearLocalFilterWhenEnteringRecursiveMode(activeTab);
+				if (!suppressWorkspaceSync && ActiveTab is not null) {
+					ActiveTab.IsRecursiveSearchMode = value;
+					if (value && !ActiveTab.IsShowingSearchResults && !string.IsNullOrEmpty(ActiveTab.FilterOrSearchQuery)) {
+						ClearLocalFilterWhenEnteringRecursiveMode(ActiveTab);
 					}
 				}
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
@@ -2994,9 +2987,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return new MainWindowViewModel([new ExplorerTabViewModel(loc)], activeIndex: 0, autoPersistSession: false, selectionMemory: FolderSelectionMemoryService.Instance);
 	}
 
-	public static MainWindowViewModel CreateWithAdoptedTab(ExplorerTabViewModel adoptedTab) {
-		return new MainWindowViewModel([adoptedTab], activeIndex: 0, autoPersistSession: false, selectionMemory: FolderSelectionMemoryService.Instance);
-	}
+	public static MainWindowViewModel CreateWithAdoptedTab(ExplorerTabViewModel adoptedTab) => new([adoptedTab], activeIndex: 0, autoPersistSession: false, selectionMemory: FolderSelectionMemoryService.Instance);
 
 	protected override void LoadedOnce() {
 		base.LoadedOnce();
@@ -3023,7 +3014,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 		ColumnLayout.LayoutChanged -= OnColumnLayoutChanged;
-		DetachActiveTabSubscriptions(activeTab);
+		DetachActiveTabSubscriptions(ActiveTab);
 		foreach (ExplorerTabViewModel tab in Tabs) {
 			tab.Dispose();
 		}
@@ -3079,7 +3070,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		foreach (ExplorerTabViewModel tab in Tabs) {
 			if (tab.CurrentLocation.Kind == LocationKind.RecycleBin) {
 				tab.ApplyLocationMetadata(ExplorerLocation.RecycleBin);
-				if (ReferenceEquals(tab, activeTab)) {
+				if (ReferenceEquals(tab, ActiveTab)) {
 					_ = NavigateTabAsync(tab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
 				} else {
 					tab.HasLoadedOnce = false;
@@ -3093,12 +3084,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			_ = EnsureNtfsIndexerConnectedOnStartupAsync();
 		}
 		await sharedTreeController.InitializeDrivesAsync();
-		if (activeTab is not null) {
-			activeTab.TreeController.SeedTopLevelFrom(sharedTreeController);
-			if (activeTab.HasLoadedOnce) {
-				SyncActiveTabStateToWorkspace(activeTab, syncTree: !IsIndependentTreePerTab || !activeTab.HasTreeSyncedOnce);
+		if (ActiveTab is not null) {
+			ActiveTab.TreeController.SeedTopLevelFrom(sharedTreeController);
+			if (ActiveTab.HasLoadedOnce) {
+				SyncActiveTabStateToWorkspace(ActiveTab, syncTree: !IsIndependentTreePerTab || !ActiveTab.HasTreeSyncedOnce);
 			} else {
-				await NavigateTabAsync(activeTab, activeTab.CurrentLocation, recordHistory: false, syncTree: true, clearPendingTreeSnapshot: false);
+				await NavigateTabAsync(ActiveTab, ActiveTab.CurrentLocation, recordHistory: false, syncTree: true, clearPendingTreeSnapshot: false);
 			}
 		}
 	}
@@ -3184,7 +3175,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public ExplorerLocation ResolveLocateInTreeTargetLocation() {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is null) {
 			return ExplorerLocation.ThisPc;
 		}
@@ -3222,23 +3213,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public Task LocateSelectedOrCurrentInTreeAsync() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return Task.CompletedTask;
 		}
 		ExplorerLocation targetLoc = ResolveLocateInTreeTargetLocation();
-		return LocateSpecificLocationInTreeAsync(targetLoc, activeTab);
+		return LocateSpecificLocationInTreeAsync(targetLoc, ActiveTab);
 	}
 
 	public async Task LocateSpecificLocationInTreeAsync(ExplorerLocation targetLocation, ExplorerTabViewModel? ownerTab = null) {
-		if (ownerTab is not null && !ReferenceEquals(ownerTab, activeTab) && Tabs.Contains(ownerTab)) {
+		if (ownerTab is not null && !ReferenceEquals(ownerTab, ActiveTab) && Tabs.Contains(ownerTab)) {
 			ActivateTab(ownerTab);
 		}
 
 		TreeFocusRequested?.Invoke();
 		FolderTreeNode? located = await TreeController.LocateInRealTreeAsync(targetLocation);
-		if (activeTab is not null) {
-			activeTab.HasTreeSyncedOnce = true;
-		}
+		ActiveTab?.HasTreeSyncedOnce = true;
 		if (located is not null) {
 			TreeFocusRequested?.Invoke();
 			StatusMetricsText = $"已在目录树定位：{located.Title}";
@@ -3246,7 +3235,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ActivateTab(ExplorerTabViewModel? tab) {
-		if (tab is null || ReferenceEquals(tab, activeTab) || !Tabs.Contains(tab)) {
+		if (tab is null || ReferenceEquals(tab, ActiveTab) || !Tabs.Contains(tab)) {
 			return;
 		}
 		ActivateTabCore(tab, triggerLoadIfNeeded: true, syncTree: true);
@@ -3254,19 +3243,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void ActivateTabCore(ExplorerTabViewModel tab, bool triggerLoadIfNeeded, bool syncTree) {
-		if (activeTab is not null && !ReferenceEquals(activeTab, tab)) {
-			previousActiveTabId = activeTab.Id;
+		if (ActiveTab is not null && !ReferenceEquals(ActiveTab, tab)) {
+			previousActiveTabId = ActiveTab.Id;
 		}
 		CancelInlineRenameRequested?.Invoke();
 		CaptureOutgoingScrollOffsets();
-		RecordTabSelectionMemory(activeTab);
-		DetachActiveTabSubscriptions(activeTab);
+		RecordTabSelectionMemory(ActiveTab);
+		DetachActiveTabSubscriptions(ActiveTab);
 
 		foreach (ExplorerTabViewModel item in Tabs) {
 			item.IsActive = ReferenceEquals(item, tab);
 		}
 
-		activeTab = tab;
+		ActiveTab = tab;
 		AttachActiveTabSubscriptions(tab);
 		RaisePropertyChanged(nameof(TreeController));
 
@@ -3328,7 +3317,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		int idx = Tabs.IndexOf(tab);
 		string closedTabTitle = tab.Title;
-		bool wasActive = ReferenceEquals(tab, activeTab);
+		bool wasActive = ReferenceEquals(tab, ActiveTab);
 		if (wasActive) {
 			CaptureOutgoingScrollOffsets();
 		}
@@ -3336,7 +3325,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		PushClosedTabSnapshot(tab, idx);
 		if (wasActive) {
 			DetachActiveTabSubscriptions(tab);
-			activeTab = null;
+			ActiveTab = null;
 		}
 
 		_ = Tabs.Remove(tab);
@@ -3462,7 +3451,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (!ReferenceEquals(activeTab, keepTab)) {
+		if (!ReferenceEquals(ActiveTab, keepTab)) {
 			ActivateTabCore(keepTab, triggerLoadIfNeeded: true, syncTree: true);
 		}
 
@@ -3508,7 +3497,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		bool activeRemoved = activeTab is not null && toClose.Contains(activeTab);
+		bool activeRemoved = ActiveTab is not null && toClose.Contains(ActiveTab);
 		if (activeRemoved) {
 			CaptureOutgoingScrollOffsets();
 			ActivateTabCore(pivotTab, triggerLoadIfNeeded: true, syncTree: true);
@@ -3553,7 +3542,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		bool activeRemoved = activeTab is not null && toClose.Contains(activeTab);
+		bool activeRemoved = ActiveTab is not null && toClose.Contains(ActiveTab);
 		if (activeRemoved) {
 			CaptureOutgoingScrollOffsets();
 			ActivateTabCore(pivotTab, triggerLoadIfNeeded: true, syncTree: true);
@@ -3596,7 +3585,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (keepFallback is null) {
 			// 全部未锁定时，保留当前最后一个重置为「此电脑」，绝不关闭窗口
-			ExplorerTabViewModel survivor = activeTab ?? Tabs[0];
+			ExplorerTabViewModel survivor = ActiveTab ?? Tabs[0];
 			int removedExtra = 0;
 			for (int i = Tabs.Count - 1; i >= 0; i--) {
 				ExplorerTabViewModel t = Tabs[i];
@@ -3623,7 +3612,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		bool activeRemoved = activeTab is not null && toClose.Contains(activeTab);
+		bool activeRemoved = ActiveTab is not null && toClose.Contains(ActiveTab);
 		if (activeRemoved) {
 			CaptureOutgoingScrollOffsets();
 			ActivateTabCore(keepFallback, triggerLoadIfNeeded: true, syncTree: true);
@@ -3661,8 +3650,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				keeperByAddress.TryAdd(t.CurrentLocation.AddressText, t);
 			}
 		}
-		if (activeTab is not null) {
-			keeperByAddress.TryAdd(activeTab.CurrentLocation.AddressText, activeTab);
+		if (ActiveTab is not null) {
+			keeperByAddress.TryAdd(ActiveTab.CurrentLocation.AddressText, ActiveTab);
 		}
 
 		List<ExplorerTabViewModel> toClose = [];
@@ -3702,7 +3691,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void MoveTabByDelta(ExplorerTabViewModel? tab, int delta) {
-		ExplorerTabViewModel? target = tab ?? activeTab;
+		ExplorerTabViewModel? target = tab ?? ActiveTab;
 		if (target is null || delta == 0 || Tabs.Count <= 1) {
 			return;
 		}
@@ -3741,7 +3730,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void PromptRenameTabAlias(ExplorerTabViewModel? tab) {
-		ExplorerTabViewModel? target = tab ?? activeTab;
+		ExplorerTabViewModel? target = tab ?? ActiveTab;
 		if (target is null) {
 			return;
 		}
@@ -3759,30 +3748,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		string? nextAlias = string.IsNullOrWhiteSpace(param.ResultText) ? null : param.ResultText.Trim();
 		target.CustomTitle = nextAlias;
-		if (ReferenceEquals(target, activeTab)) {
+		if (ReferenceEquals(target, ActiveTab)) {
 			CurrentTabTitle = target.Title;
 		}
 		SaveTabsAndColumnsToSession();
 	}
 
 	public void ClearTabAlias(ExplorerTabViewModel? tab) {
-		ExplorerTabViewModel? target = tab ?? activeTab;
+		ExplorerTabViewModel? target = tab ?? ActiveTab;
 		if (target is null || !target.HasCustomTitle) {
 			return;
 		}
 		target.CustomTitle = null;
-		if (ReferenceEquals(target, activeTab)) {
+		if (ReferenceEquals(target, ActiveTab)) {
 			CurrentTabTitle = target.Title;
 		}
 		SaveTabsAndColumnsToSession();
 	}
 
 	public void ToggleBranchViewForTab(ExplorerTabViewModel? tab) {
-		ExplorerTabViewModel? target = tab ?? activeTab;
+		ExplorerTabViewModel? target = tab ?? ActiveTab;
 		if (target is null) {
 			return;
 		}
-		if (!ReferenceEquals(target, activeTab)) {
+		if (!ReferenceEquals(target, ActiveTab)) {
 			ActivateTab(target);
 		}
 		if (ToggleBranchViewCommand.CanExecute(null)) {
@@ -3791,19 +3780,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void OpenTabDirectoryInTerminal(ExplorerTabViewModel? tab, TerminalKind? kindOverride = null) {
-		ExplorerTabViewModel? target = tab ?? activeTab;
+		ExplorerTabViewModel? target = tab ?? ActiveTab;
 		string? dir = ResolveLocalDirectoryForTab(target);
 		if (!string.IsNullOrEmpty(dir)) {
 			OpenTerminalAt(dir, kindOverride ?? AppSettingsService.Instance.Model.DefaultTerminal);
 		}
 	}
 
-	public string? ResolveTabLocalDirectoryPath(ExplorerTabViewModel? tab) {
-		return ResolveLocalDirectoryForTab(tab ?? activeTab);
-	}
+	public string? ResolveTabLocalDirectoryPath(ExplorerTabViewModel? tab) => ResolveLocalDirectoryForTab(tab ?? ActiveTab);
 
 	public void OpenTabDirectoryInSystemExplorer(ExplorerTabViewModel? tab) {
-		ExplorerTabViewModel? target = tab ?? activeTab;
+		ExplorerTabViewModel? target = tab ?? ActiveTab;
 		if (target is null) {
 			return;
 		}
@@ -3811,11 +3798,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void OpenTabInNewWindowCopy(ExplorerTabViewModel? tab) {
-		ExplorerTabViewModel? target = tab ?? activeTab;
+		ExplorerTabViewModel? target = tab ?? ActiveTab;
 		if (target is null) {
 			return;
 		}
-		if (ReferenceEquals(target, activeTab)) {
+		if (ReferenceEquals(target, ActiveTab)) {
 			CaptureOutgoingScrollOffsets();
 		}
 		RecordTabSelectionMemory(target);
@@ -3844,15 +3831,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		: null;
 
 	private void PushClosedTabSnapshot(ExplorerTabViewModel victim, int originalIndex) {
-		List<NavigationHistoryEntry> backCopy = new(victim.History.BackStack.Count);
-		foreach (NavigationHistoryEntry item in victim.History.BackStack) {
-			backCopy.Add(item);
-		}
+		List<NavigationHistoryEntry> backCopy = [.. victim.History.BackStack];
 
-		List<NavigationHistoryEntry> fwdCopy = new(victim.History.ForwardStack.Count);
-		foreach (NavigationHistoryEntry item in victim.History.ForwardStack) {
-			fwdCopy.Add(item);
-		}
+		List<NavigationHistoryEntry> fwdCopy = [.. victim.History.ForwardStack];
 
 		if (closedTabsStack.Count >= MaxClosedTabSnapshots) {
 			closedTabsStack.RemoveAt(0);
@@ -3996,16 +3977,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			CaptureOutgoingScrollOffsets();
 		}
 		RecordTabSelectionMemory(tab);
 
 		int idx = Tabs.IndexOf(tab);
-		bool wasActive = ReferenceEquals(tab, activeTab);
+		bool wasActive = ReferenceEquals(tab, ActiveTab);
 		if (wasActive) {
 			DetachActiveTabSubscriptions(tab);
-			activeTab = null;
+			ActiveTab = null;
 		}
 
 		_ = Tabs.Remove(tab);
@@ -4029,10 +4010,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void SwitchRelativeTab(int delta) {
-		if (Tabs.Count <= 1 || activeTab is null) {
+		if (Tabs.Count <= 1 || ActiveTab is null) {
 			return;
 		}
-		int cur = Tabs.IndexOf(activeTab);
+		int cur = Tabs.IndexOf(ActiveTab);
 		if (cur < 0) {
 			return;
 		}
@@ -4065,12 +4046,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string? selectChildFullPath = null,
 		bool syncTree = true
 	) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return Task.CompletedTask;
 		}
 
 		// 已锁定标签页导航至其他目录时，保持原锁定目录不变，自动激活已有目标标签或在其右侧派生新标签
-		if (activeTab.IsLocked && activeTab.HasLoadedOnce && activeTab.CurrentLocation != targetLocation) {
+		if (ActiveTab.IsLocked && ActiveTab.HasLoadedOnce && ActiveTab.CurrentLocation != targetLocation) {
 			int existingIdx = FindTabIndexByLocation(Tabs, targetLocation);
 			if (existingIdx >= 0) {
 				ExplorerTabViewModel existingTab = Tabs[existingIdx];
@@ -4081,7 +4062,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				return Task.CompletedTask;
 			}
 
-			int curIdx = Tabs.IndexOf(activeTab);
+			int curIdx = Tabs.IndexOf(ActiveTab);
 			int insertIdx = curIdx >= 0 ? curIdx + 1 : Tabs.Count;
 			bool fromQuickAccess = !syncTree && FolderTreeController.IsInQuickAccessSubtree(TreeController.SelectedNode);
 			FolderTreeController sourceTree = TreeController;
@@ -4104,7 +4085,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		return NavigateTabAsync(
-			activeTab,
+			ActiveTab,
 			targetLocation,
 			recordHistory: recordHistory,
 			selectChildFullPath: selectChildFullPath,
@@ -4130,7 +4111,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (clearPendingTreeSnapshot && !isInPlaceRefresh) {
 			tab.PendingTreeSnapshot = null;
 		}
-		bool isCurrentlyActive = ReferenceEquals(tab, activeTab);
+		bool isCurrentlyActive = ReferenceEquals(tab, ActiveTab);
 		if (isCurrentlyActive) {
 			CancelInlineRenameRequested?.Invoke();
 			CaptureOutgoingScrollOffsets();
@@ -4241,7 +4222,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.HasLoadedOnce = true;
 			tab.IsLoading = false;
 
-			if (ReferenceEquals(tab, activeTab)) {
+			if (ReferenceEquals(tab, ActiveTab)) {
 				SyncActiveTabStateToWorkspace(tab, syncTree);
 			}
 			return;
@@ -4358,7 +4339,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.HasTreeSyncedOnce = true;
 		}
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree);
 			if (targetSelectIndex >= 0
 				&& (restoreVerticalOffset is null
@@ -4417,8 +4398,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				return;
 			}
 			bool connected = await NtfsIndexClientService.Instance.StartOrConnectDaemonAsync(allowUacPrompt: s.AutoLaunchNtfsIndexerOnStartup);
-			if (connected && !isDisposed && activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath) {
-				_ = await NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(activeTab.CurrentLocation.Path);
+			if (connected && !isDisposed && ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath) {
+				_ = await NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(ActiveTab.CurrentLocation.Path);
 			}
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
@@ -4480,11 +4461,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
 
 			if (AppSettingsService.Instance.Model.EnableNtfsMftIndex
-				&& activeTab is not null
-				&& !activeTab.IsShowingSearchResults
-				&& activeTab.CurrentLocation.Kind == LocationKind.LocalPath
-				&& !string.IsNullOrEmpty(activeTab.CurrentLocation.Path)) {
-				_ = NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(activeTab.CurrentLocation.Path);
+				&& ActiveTab is not null
+				&& !ActiveTab.IsShowingSearchResults
+				&& ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath
+				&& !string.IsNullOrEmpty(ActiveTab.CurrentLocation.Path)) {
+				_ = NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(ActiveTab.CurrentLocation.Path);
 			}
 		}
 
@@ -4497,7 +4478,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void SubmitAddressInput(string? rawInput) {
-		if (string.IsNullOrWhiteSpace(rawInput) || activeTab is null) {
+		if (string.IsNullOrWhiteSpace(rawInput) || ActiveTab is null) {
 			return;
 		}
 
@@ -4537,9 +4518,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = NavigateActiveTabAsync(parsed, recordHistory: true, selectChildFullPath: null, syncTree: true);
 	}
 
-	public void NotifyPathCopied(string copiedPath) {
-		StatusMetricsText = $"已复制路径: {copiedPath}";
-	}
+	public void NotifyPathCopied(string copiedPath) => StatusMetricsText = $"已复制路径: {copiedPath}";
 
 	public void ActivateItem(FileEntry entry) {
 		if (CurrentLocation.Kind == LocationKind.RecycleBin) {
@@ -4553,10 +4532,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (entry.IsDirectoryLike) {
-			if (activeTab is not null
-				&& activeTab.IsDedicatedSearchTab
+			if (ActiveTab is not null
+				&& ActiveTab.IsDedicatedSearchTab
 				&& AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab) {
-				int nextInsert = Tabs.IndexOf(activeTab) + 1;
+				int nextInsert = Tabs.IndexOf(ActiveTab) + 1;
 				_ = OpenNewTab(entry.ToLocation(), activate: true, insertIndex: nextInsert);
 				return;
 			}
@@ -4570,10 +4549,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (ArchiveFileSystemProvider.IsSupportedArchiveFile(entry.FullPath)) {
-			if (activeTab is not null
-				&& activeTab.IsDedicatedSearchTab
+			if (ActiveTab is not null
+				&& ActiveTab.IsDedicatedSearchTab
 				&& AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab) {
-				int nextInsert = Tabs.IndexOf(activeTab) + 1;
+				int nextInsert = Tabs.IndexOf(ActiveTab) + 1;
 				_ = OpenNewTab(ExplorerLocation.CreateArchive(entry.FullPath), activate: true, insertIndex: nextInsert);
 				return;
 			}
@@ -4666,10 +4645,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public Task ExtractAllArchiveEntriesToChosenFolderAsync() {
-		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+		if (ActiveTab is null || !ActiveTab.CurrentLocation.IsArchiveLocation) {
 			return Task.CompletedTask;
 		}
-		return ExtractArchiveToChosenFolderAsync(activeTab.CurrentLocation.Path);
+		return ExtractArchiveToChosenFolderAsync(ActiveTab.CurrentLocation.Path);
 	}
 
 	public async Task ExtractArchiveToChosenFolderAsync(string archiveLocalPath) {
@@ -4783,10 +4762,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void RevealCurrentArchiveInSystemExplorer() {
-		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+		if (ActiveTab is null || !ActiveTab.CurrentLocation.IsArchiveLocation) {
 			return;
 		}
-		string normArchive = ExplorerLocation.NormalizeLocalPath(activeTab.CurrentLocation.Path);
+		string normArchive = ExplorerLocation.NormalizeLocalPath(ActiveTab.CurrentLocation.Path);
 		if (!string.IsNullOrEmpty(normArchive) && File.Exists(normArchive)) {
 			RevealPathInSystemExplorer(normArchive, selectTarget: true);
 		}
@@ -4829,11 +4808,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public async Task ExtractSelectedArchiveEntriesAsync(string? explicitDestinationDirectory = null) {
-		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+		if (ActiveTab is null || !ActiveTab.CurrentLocation.IsArchiveLocation) {
 			return;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		List<string> inners = [];
 		foreach (FileEntry item in selected) {
 			if (ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out string inner) && inner.Length > 0) {
@@ -4841,7 +4820,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		string archivePath = activeTab.CurrentLocation.Path;
+		string archivePath = ActiveTab.CurrentLocation.Path;
 		string? defaultDir = Path.GetDirectoryName(archivePath);
 		string? targetDir = explicitDestinationDirectory;
 
@@ -4858,7 +4837,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			targetDir = dlg.FolderName;
 		}
 
-		string baseStrip = inners.Count > 0 ? activeTab.CurrentLocation.Query : string.Empty;
+		string baseStrip = inners.Count > 0 ? ActiveTab.CurrentLocation.Query : string.Empty;
 		StatusMetricsText = $"正在从压缩包解压到 {targetDir} ...";
 		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 			archivePath,
@@ -4936,14 +4915,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ExitCurrentArchiveToHostDirectory() {
-		if (activeTab is null || !activeTab.CurrentLocation.IsArchiveLocation) {
+		if (ActiveTab is null || !ActiveTab.CurrentLocation.IsArchiveLocation) {
 			return;
 		}
-		string archivePath = activeTab.CurrentLocation.Path;
+		string archivePath = ActiveTab.CurrentLocation.Path;
 		string? hostDir = Path.GetDirectoryName(archivePath);
 		if (!string.IsNullOrEmpty(hostDir)) {
 			_ = NavigateTabAsync(
-				activeTab,
+				ActiveTab,
 				ExplorerLocation.FromLocalPath(hostDir),
 				recordHistory: true,
 				selectChildFullPath: archivePath,
@@ -4953,84 +4932,84 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ApplyColumnSort(FileSortColumn column) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
-		bool nextAscending = activeTab.SortOptions.Column == column
-			? !activeTab.SortOptions.Ascending
+		bool nextAscending = ActiveTab.SortOptions.Column == column
+			? !ActiveTab.SortOptions.Ascending
 			: NaturalSortComparer.GetInitialSortAscending(column, AppSettingsService.Instance.Model.ColumnClickSortOrder);
 		SetExplicitSort(column, nextAscending);
 	}
 
 	public void SetExplicitSort(FileSortColumn column, bool ascending) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 		CancelInlineRenameRequested?.Invoke();
 
 		FileSortOptions nextSort = new(column, Ascending: ascending, FoldersFirst: true);
-		activeTab.SortOptions = nextSort;
+		ActiveTab.SortOptions = nextSort;
 		SortOptions = nextSort;
 
-		if (activeTab.IsBranchViewActive) {
+		if (ActiveTab.IsBranchViewActive) {
 			RaiseBranchViewProperties();
-			_ = ScheduleBranchViewRecomputeAsync(activeTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !activeTab.IsBranchScanning);
+			_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 			return;
 		}
 
-		activeTab.HasAdHocViewTweaks = true;
+		ActiveTab.HasAdHocViewTweaks = true;
 		TryAutoSaveActiveTabRule();
 		RaiseFolderViewRuleStatusChanged();
 		SaveTabsAndColumnsToSession();
 
 		FileEntryComparer comparer = CreateEntryComparer(nextSort, branchTreeRootPath: null);
-		if (activeTab.UnfilteredEntries.Length > 1 && !ReferenceEquals(activeTab.UnfilteredEntries, activeTab.Entries)) {
-			Array.Sort(activeTab.UnfilteredEntries, comparer);
+		if (ActiveTab.UnfilteredEntries.Length > 1 && !ReferenceEquals(ActiveTab.UnfilteredEntries, ActiveTab.Entries)) {
+			Array.Sort(ActiveTab.UnfilteredEntries, comparer);
 		}
 
-		FileEntry[] current = activeTab.Entries;
+		FileEntry[] current = ActiveTab.Entries;
 		if (current is null || current.Length == 0) {
 			return;
 		}
 
-		HashSet<string> selectedPaths = activeTab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
+		HashSet<string> selectedPaths = ActiveTab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
 
 		FileEntry[] sorted = new FileEntry[current.Length];
 		Array.Copy(current, sorted, current.Length);
-		if (!activeTab.GroupOptions.IsGrouped && sorted.Length > 1) {
+		if (!ActiveTab.GroupOptions.IsGrouped && sorted.Length > 1) {
 			Array.Sort(sorted, comparer);
 		}
 
-		if (ReferenceEquals(activeTab.UnfilteredEntries, current)) {
-			activeTab.UnfilteredEntries = sorted;
+		if (ReferenceEquals(ActiveTab.UnfilteredEntries, current)) {
+			ActiveTab.UnfilteredEntries = sorted;
 		}
-		ApplyGroupingToTabEntries(activeTab, sorted);
-		CurrentEntries = activeTab.Entries;
-		CurrentGroupSections = activeTab.GroupSections;
-		activeTab.SelectionModel.RestoreByPaths(activeTab.Entries, selectedPaths, focusedPath);
+		ApplyGroupingToTabEntries(ActiveTab, sorted);
+		CurrentEntries = ActiveTab.Entries;
+		CurrentGroupSections = ActiveTab.GroupSections;
+		ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, selectedPaths, focusedPath);
 
-		if (activeTab.SelectionModel.FocusedIndex >= 0) {
-			ScrollRowIntoViewRequested?.Invoke(activeTab.SelectionModel.FocusedIndex);
+		if (ActiveTab.SelectionModel.FocusedIndex >= 0) {
+			ScrollRowIntoViewRequested?.Invoke(ActiveTab.SelectionModel.FocusedIndex);
 		}
 	}
 
 	public void JumpBackToHistoryIndex(int backIndex) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 		CaptureOutgoingScrollOffsets();
-		if (activeTab.History.TryJumpToBackIndex(backIndex, activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
-			RestoreHistoryEntry(activeTab, target);
+		if (ActiveTab.History.TryJumpToBackIndex(backIndex, ActiveTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			RestoreHistoryEntry(ActiveTab, target);
 		}
 	}
 
 	public void JumpForwardToHistoryIndex(int forwardIndex) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 		CaptureOutgoingScrollOffsets();
-		if (activeTab.History.TryJumpToForwardIndex(forwardIndex, activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
-			RestoreHistoryEntry(activeTab, target);
+		if (ActiveTab.History.TryJumpToForwardIndex(forwardIndex, ActiveTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			RestoreHistoryEntry(ActiveTab, target);
 		}
 	}
 
@@ -5059,7 +5038,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		bool rememberSelection
 	) {
 		CancelInlineRenameRequested?.Invoke();
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			directoryWatcher.StopWatching();
 		}
 
@@ -5123,7 +5102,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		tab.RefreshTabVisualIdentity();
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree: false);
 		}
 		SaveTabsAndColumnsToSession();
@@ -5147,10 +5126,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void CaptureOutgoingScrollOffsets() {
-		if (activeTab is not null && QueryCurrentScrollOffsets is not null) {
+		if (ActiveTab is not null && QueryCurrentScrollOffsets is not null) {
 			(double h, double v) = QueryCurrentScrollOffsets();
-			activeTab.HorizontalScrollOffset = h;
-			activeTab.VerticalScrollOffset = v;
+			ActiveTab.HorizontalScrollOffset = h;
+			ActiveTab.VerticalScrollOffset = v;
 		}
 	}
 
@@ -5296,9 +5275,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void UpdateNavigationCommandStates() {
-		CanGoBack = activeTab?.History.CanGoBack ?? false;
-		CanGoForward = activeTab?.History.CanGoForward ?? false;
-		CanGoUp = activeTab?.CurrentLocation.GetParent() is not null;
+		CanGoBack = ActiveTab?.History.CanGoBack ?? false;
+		CanGoForward = ActiveTab?.History.CanGoForward ?? false;
+		CanGoUp = ActiveTab?.CurrentLocation.GetParent() is not null;
 
 		GoBackCommand.RaiseCanExecuteChanged();
 		GoForwardCommand.RaiseCanExecuteChanged();
@@ -5309,7 +5288,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int idx = FindEntryIndexByFullPath(tab.Entries, fullPath);
 		if (idx >= 0) {
 			tab.SelectionModel.SelectSingle(idx);
-			if (scrollIntoView && ReferenceEquals(tab, activeTab)) {
+			if (scrollIntoView && ReferenceEquals(tab, ActiveTab)) {
 				ScrollRowIntoViewRequested?.Invoke(idx);
 			}
 		}
@@ -5354,11 +5333,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void OnColumnLayoutChanged() {
-		if (!suppressColumnMutationTracking && activeTab is not null && !activeTab.IsShowingSearchResults) {
+		if (!suppressColumnMutationTracking && ActiveTab is not null && !ActiveTab.IsShowingSearchResults) {
 			(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
-			activeTab.DirectoryColumnSnapshots = dirCols;
-			activeTab.ThisPcColumnSnapshots = pcCols;
-			activeTab.HasAdHocViewTweaks = true;
+			ActiveTab.DirectoryColumnSnapshots = dirCols;
+			ActiveTab.ThisPcColumnSnapshots = pcCols;
+			ActiveTab.HasAdHocViewTweaks = true;
 			TryAutoSaveActiveTabRule();
 			RaiseFolderViewRuleStatusChanged();
 		}
@@ -5376,7 +5355,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		for (int i = 0; i < Tabs.Count; i++) {
 			ExplorerTabViewModel t = Tabs[i];
-			if (ReferenceEquals(t, activeTab)) {
+			if (ReferenceEquals(t, ActiveTab)) {
 				activeIdx = i;
 			}
 			TabSessionItemModel item = new() {
@@ -5399,9 +5378,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (IsIndependentTreePerTab) {
 				FolderTreeStateSnapshot? treeSnap = t.PendingTreeSnapshot ?? (t.HasTreeSyncedOnce ? t.TreeController.ExportStateSnapshot() : null);
 				if (treeSnap is not null) {
-					item.ExpandedTreePaths = new List<string>(treeSnap.ExpandedLocalPaths);
+					item.ExpandedTreePaths = [.. treeSnap.ExpandedLocalPaths];
 					item.ExpandedQuickAccessTreePaths = treeSnap.ExpandedQuickAccessPaths is not null
-						? new List<string>(treeSnap.ExpandedQuickAccessPaths)
+						? [.. treeSnap.ExpandedQuickAccessPaths]
 						: [];
 					item.TreeSelectedPath = treeSnap.SelectedLocation?.AddressText;
 					item.TreeSelectedInQuickAccess = treeSnap.IsSelectedInQuickAccess;
@@ -5443,16 +5422,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			session.WindowTop = Math.Round(top);
 		}
 		session.IsMaximized = isMaximized;
-		if (sidebarWidth >= 140 && sidebarWidth <= 600) {
+		if (sidebarWidth is >= 140 and <= 600) {
 			session.SidebarWidth = Math.Round(sidebarWidth);
 		}
-		if (previewPaneWidth >= 220 && previewPaneWidth <= 760) {
+		if (previewPaneWidth is >= 220 and <= 760) {
 			session.PreviewPaneWidth = Math.Round(previewPaneWidth);
 		}
-		if (previewPaneHeight >= 140 && previewPaneHeight <= 680) {
+		if (previewPaneHeight is >= 140 and <= 680) {
 			session.PreviewPaneHeight = Math.Round(previewPaneHeight);
 		}
-		if (filterBoxWidth >= 140 && filterBoxWidth <= 680) {
+		if (filterBoxWidth is >= 140 and <= 680) {
 			session.FilterBoxWidth = Math.Round(filterBoxWidth);
 		}
 		FlushActiveSelectionMemory();
@@ -5471,9 +5450,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		ListFontSize = nextSize;
-		if (activeTab is not null) {
-			activeTab.ListFontSize = nextSize;
-			activeTab.HasAdHocViewTweaks = true;
+		if (ActiveTab is not null) {
+			ActiveTab.ListFontSize = nextSize;
+			ActiveTab.HasAdHocViewTweaks = true;
 			TryAutoSaveActiveTabRule();
 			RaiseFolderViewRuleStatusChanged();
 		}
@@ -5487,16 +5466,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		SyncFocusedEntryToPreviewPane();
 		RaiseCommandBarContextualStateChanged();
 
-		if (activeTab is null || activeTab.SelectionModel.SelectedCount == 0) {
+		if (ActiveTab is null || ActiveTab.SelectionModel.SelectedCount == 0) {
 			SelectionSummaryText = string.Empty;
 			return;
 		}
 
-		FileSelectionStats stats = activeTab.SelectionModel.ComputeStats(
-			activeTab.Entries,
+		FileSelectionStats stats = ActiveTab.SelectionModel.ComputeStats(
+			ActiveTab.Entries,
 			static dirPath => FolderSizeService.Instance.TryGetCachedMetrics(dirPath, out FolderSizeMetrics m) ? m.TotalBytes : -1L
 		);
-		if (activeTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
 			SelectionSummaryText = $"已选择 {stats.SelectedCount} 个驱动器";
 			return;
 		}
@@ -5519,18 +5498,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void SyncFocusedEntryToPreviewPane() {
-		if (activeTab is null || activeTab.SelectionModel.SelectedCount == 0 || activeTab.Entries.Length == 0) {
+		if (ActiveTab is null || ActiveTab.SelectionModel.SelectedCount == 0 || ActiveTab.Entries.Length == 0) {
 			PreviewPane.UpdateTargetEntry(null);
 			return;
 		}
 
-		int focused = activeTab.SelectionModel.FocusedIndex;
-		if ((uint)focused < (uint)activeTab.Entries.Length && activeTab.SelectionModel.IsSelected(focused)) {
-			PreviewPane.UpdateTargetEntry(activeTab.Entries[focused]);
+		int focused = ActiveTab.SelectionModel.FocusedIndex;
+		if ((uint)focused < (uint)ActiveTab.Entries.Length && ActiveTab.SelectionModel.IsSelected(focused)) {
+			PreviewPane.UpdateTargetEntry(ActiveTab.Entries[focused]);
 			return;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		PreviewPane.UpdateTargetEntry(selected.Count > 0 ? selected[0] : null);
 	}
 
@@ -5638,14 +5617,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		void ApplyOnUi() {
-			if (isDisposed || activeTab is null) {
+			if (isDisposed || ActiveTab is null) {
 				return;
 			}
-			if (activeTab.SortOptions.Column is FileSortColumn.ImageDimensions
+			if (ActiveTab.SortOptions.Column is FileSortColumn.ImageDimensions
 				or FileSortColumn.MediaDuration
 				or FileSortColumn.FileVersion
 				or FileSortColumn.FileHash) {
-				ResortTabEntriesInPlace(activeTab);
+				ResortTabEntriesInPlace(ActiveTab);
 			}
 		}
 
@@ -5658,10 +5637,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public Task CalculateAllFileHashesInActiveTabAsync() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return Task.CompletedTask;
 		}
-		if (activeTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
 			StatusMetricsText = "请先进入具体目录后再计算文件哈希";
 			return Task.CompletedTask;
 		}
@@ -5670,15 +5649,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			_ = ColumnLayout.EnsureColumnVisible(DetailsColumnKind.FileHash);
 		}
 
-		return CalculateFileHashesForTabCoreAsync(activeTab, activeTab.Entries);
+		return CalculateFileHashesForTabCoreAsync(ActiveTab, ActiveTab.Entries);
 	}
 
 	public Task CalculateSelectedFileHashesAsync() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return Task.CompletedTask;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		List<FileEntry> fileOnly = new(selected.Count);
 		foreach (FileEntry item in selected) {
 			if (item.Kind == FileEntryKind.File && !string.IsNullOrEmpty(item.FullPath)) {
@@ -5695,26 +5674,26 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			_ = ColumnLayout.EnsureColumnVisible(DetailsColumnKind.FileHash);
 		}
 
-		return CalculateFileHashesForTabCoreAsync(activeTab, fileOnly);
+		return CalculateFileHashesForTabCoreAsync(ActiveTab, fileOnly);
 	}
 
 	public bool StopActiveHashCalculation() {
-		if (activeTab is null || !activeTab.IsCalculatingHashes) {
+		if (ActiveTab is null || !ActiveTab.IsCalculatingHashes) {
 			return false;
 		}
-		activeTab.CancelHashCalculation();
-		activeTab.StatusMetricsText = "已中止文件哈希计算";
-		StatusMetricsText = activeTab.StatusMetricsText;
+		ActiveTab.CancelHashCalculation();
+		ActiveTab.StatusMetricsText = "已中止文件哈希计算";
+		StatusMetricsText = ActiveTab.StatusMetricsText;
 		return true;
 	}
 
 	public void CopySelectedFileHashesToClipboard() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
 		FileHashAlgorithm algo = AppSettingsService.Instance.Model.PreferredHashAlgorithm;
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		List<(string Name, string Hash)> pairs = [];
 		foreach (FileEntry item in selected) {
 			if (item.Kind == FileEntryKind.File) {
@@ -5754,8 +5733,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void ClearAllFileHashCache() {
 		FileExtendedMetadataService.Instance.ClearHashCache();
-		if (activeTab is not null && activeTab.SortOptions.Column == FileSortColumn.FileHash) {
-			ResortTabEntriesInPlace(activeTab);
+		if (ActiveTab is not null && ActiveTab.SortOptions.Column == FileSortColumn.FileHash) {
+			ResortTabEntriesInPlace(ActiveTab);
 		}
 		StatusMetricsText = "已清除所有文件哈希缓存";
 	}
@@ -5781,7 +5760,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		Stopwatch sw = Stopwatch.StartNew();
 
 		tab.StatusMetricsText = $"正在计算 {files.Count} 个文件 {algoLabel} 哈希... (Esc 中止)";
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			StatusMetricsText = tab.StatusMetricsText;
 		}
 
@@ -5797,7 +5776,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 							_ = uiDisp.BeginInvoke(() => {
 								if (!isDisposed && tab.IsCalculatingHashes && calcVer == tab.CurrentHashCalcVersion) {
 									tab.StatusMetricsText = $"正在计算 {algoLabel} ({currentIdx}/{totalCount}): {fileName} (Esc 中止)";
-									if (ReferenceEquals(tab, activeTab)) {
+									if (ReferenceEquals(tab, ActiveTab)) {
 										StatusMetricsText = tab.StatusMetricsText;
 									}
 								}
@@ -5830,27 +5809,27 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.StatusMetricsText = $"已计算 {completedCount} 个文件 {algoLabel} 哈希 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})";
 		}
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			StatusMetricsText = tab.StatusMetricsText;
 		}
 	}
 
 	public Task CalculateAllFolderSizesInActiveTabAsync() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return Task.CompletedTask;
 		}
-		if (activeTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
 			StatusMetricsText = "“此电脑”视图已直接展示各驱动器容量";
 			return Task.CompletedTask;
 		}
 
-		List<string> dirs = CollectDirectoryPaths(activeTab.Entries, onlyUncached: false);
+		List<string> dirs = CollectDirectoryPaths(ActiveTab.Entries, onlyUncached: false);
 		if (dirs.Count == 0) {
 			StatusMetricsText = "当前视图没有需要计算大小的文件夹";
 			return Task.CompletedTask;
 		}
 
-		return CalculateFolderSizesForTabCoreAsync(activeTab, dirs, isSilentAutoRun: false);
+		return CalculateFolderSizesForTabCoreAsync(ActiveTab, dirs, isSilentAutoRun: false);
 	}
 
 	public async Task CalculateSelectedOrSpecificFoldersAsync(IReadOnlyList<string> folderPaths) {
@@ -5858,8 +5837,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (activeTab is not null) {
-			await CalculateFolderSizesForTabCoreAsync(activeTab, folderPaths, isSilentAutoRun: false);
+		if (ActiveTab is not null) {
+			await CalculateFolderSizesForTabCoreAsync(ActiveTab, folderPaths, isSilentAutoRun: false);
 			return;
 		}
 
@@ -5867,12 +5846,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public bool StopActiveFolderSizeCalculation() {
-		if (activeTab is null || !activeTab.IsCalculatingFolderSizes) {
+		if (ActiveTab is null || !ActiveTab.IsCalculatingFolderSizes) {
 			return false;
 		}
-		activeTab.CancelFolderSizeCalculation();
-		activeTab.StatusMetricsText = "已中止文件夹大小计算";
-		StatusMetricsText = activeTab.StatusMetricsText;
+		ActiveTab.CancelFolderSizeCalculation();
+		ActiveTab.StatusMetricsText = "已中止文件夹大小计算";
+		StatusMetricsText = ActiveTab.StatusMetricsText;
 		return true;
 	}
 
@@ -5881,16 +5860,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 		FolderSizeService.Instance.ClearDirectoryChildrenCache(CurrentLocalDirectoryPath);
-		if (activeTab is not null && activeTab.SortOptions.Column == FileSortColumn.Size) {
-			ResortTabEntriesInPlace(activeTab);
+		if (ActiveTab is not null && ActiveTab.SortOptions.Column == FileSortColumn.Size) {
+			ResortTabEntriesInPlace(ActiveTab);
 		}
 		StatusMetricsText = "已清除当前目录文件夹大小缓存";
 	}
 
 	public void ClearAllFolderSizeCache() {
 		FolderSizeService.Instance.ClearAllCache();
-		if (activeTab is not null && activeTab.SortOptions.Column == FileSortColumn.Size) {
-			ResortTabEntriesInPlace(activeTab);
+		if (ActiveTab is not null && ActiveTab.SortOptions.Column == FileSortColumn.Size) {
+			ResortTabEntriesInPlace(ActiveTab);
 		}
 		StatusMetricsText = "已清除所有文件夹大小缓存";
 	}
@@ -5921,7 +5900,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (!isSilentAutoRun) {
 			tab.StatusMetricsText = $"正在计算 {targets.Count} 个文件夹大小... (Esc 中止)";
-			if (ReferenceEquals(tab, activeTab)) {
+			if (ReferenceEquals(tab, ActiveTab)) {
 				StatusMetricsText = tab.StatusMetricsText;
 			}
 		}
@@ -5937,7 +5916,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 							_ = uiDisp.BeginInvoke(() => {
 								if (!isDisposed && tab.IsCalculatingFolderSizes && calcVer == tab.CurrentFolderSizeVersion) {
 									tab.StatusMetricsText = $"正在计算文件夹大小 ({done}/{targets.Count})... (Esc 中止)";
-									if (ReferenceEquals(tab, activeTab)) {
+									if (ReferenceEquals(tab, ActiveTab)) {
 										StatusMetricsText = tab.StatusMetricsText;
 									}
 								}
@@ -5963,12 +5942,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.StatusMetricsText = targets.Count == 1
 				? $"已计算“{Path.GetFileName(targets[0]) switch { { Length: > 0 } n => n, _ => targets[0] }}”大小 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})"
 				: $"已计算 {targets.Count} 个文件夹大小 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})";
-			if (ReferenceEquals(tab, activeTab)) {
+			if (ReferenceEquals(tab, ActiveTab)) {
 				StatusMetricsText = tab.StatusMetricsText;
 			}
 		}
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			UpdateSelectionSummary();
 		}
 	}
@@ -5984,7 +5963,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			CaptureOutgoingScrollOffsets();
 		}
 		HashSet<string> selectedPaths = tab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
@@ -6001,7 +5980,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ApplyGroupingToTabEntries(tab, sorted);
 		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			CurrentEntries = tab.Entries;
 			CurrentGroupSections = tab.GroupSections;
 			ApplyScrollOffsetsRequested?.Invoke(tab.HorizontalScrollOffset, tab.VerticalScrollOffset);
@@ -6051,21 +6030,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return EvenFontSizeLadder[^1];
 	}
 
-	private void OnThemeChanged() {
-		UpdateThemeLabel();
-	}
+	private void OnThemeChanged() => UpdateThemeLabel();
 
-	private void OnWindowsChanged() {
-		UpdateWindowCount();
-	}
+	private void OnWindowsChanged() => UpdateWindowCount();
 
-	private void UpdateThemeLabel() {
-		CurrentThemeLabel = ThemeManager.Instance.Theme switch {
-			AppTheme.Dark => "深色主题",
-			AppTheme.Light => "浅色主题",
-			_ => "跟随系统",
-		};
-	}
+	private void UpdateThemeLabel() => CurrentThemeLabel = ThemeManager.Instance.Theme switch {
+		AppTheme.Dark => "深色主题",
+		AppTheme.Light => "浅色主题",
+		_ => "跟随系统",
+	};
 
 	private void UpdateWindowCount() {
 		int count = ExplorerWindowManager.Instance.WindowCount;
@@ -6083,11 +6056,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public List<FileEntry> GetSelectedOperableEntries() {
-		if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+		if (ActiveTab is null || ActiveTab.CurrentLocation.Kind != LocationKind.LocalPath) {
 			return [];
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		List<FileEntry> operable = new(selected.Count);
 		foreach (FileEntry entry in selected) {
 			if (entry.Kind != FileEntryKind.Drive && !string.IsNullOrWhiteSpace(entry.FullPath)) {
@@ -6098,7 +6071,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void RequestRenameSelectedEntry() {
-		if (activeTab is null || !CanModifyCurrentDirectory || activeTab.Entries.Length == 0) {
+		if (ActiveTab is null || !CanModifyCurrentDirectory || ActiveTab.Entries.Length == 0) {
 			return;
 		}
 
@@ -6108,8 +6081,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		int targetIdx = activeTab.SelectionModel.FocusedIndex;
-		if ((uint)targetIdx >= (uint)activeTab.Entries.Length || !activeTab.SelectionModel.IsSelected(targetIdx)) {
+		int targetIdx = ActiveTab.SelectionModel.FocusedIndex;
+		if ((uint)targetIdx >= (uint)ActiveTab.Entries.Length || !ActiveTab.SelectionModel.IsSelected(targetIdx)) {
 			if (selected.Count == 0) {
 				return;
 			}
@@ -6117,14 +6090,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		FileEntry entry = activeTab.Entries[targetIdx];
+		FileEntry entry = ActiveTab.Entries[targetIdx];
 		if (entry.Kind != FileEntryKind.Drive) {
 			RequestInlineRenameForPath?.Invoke(entry.FullPath);
 		}
 	}
 
 	public async Task ShowBatchRenameForSelectionAsync() {
-		if (activeTab is null || !CanModifyCurrentDirectory) {
+		if (ActiveTab is null || !CanModifyCurrentDirectory) {
 			return;
 		}
 
@@ -6225,24 +6198,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void ResumeDirectoryWatcherAfterMutationOnUi() {
-		if (isDisposed || activeTab is null) {
+		if (isDisposed || ActiveTab is null) {
 			return;
 		}
 
-		if (activeTab.CurrentLocation.Kind == LocationKind.LocalPath
-			&& !string.IsNullOrEmpty(activeTab.CurrentLocation.Path)) {
-			if (!ExplorerSelfHandleCoordinator.DirectoryExistsLocal(activeTab.CurrentLocation.Path)) {
-				ExplorerLocation? fallbackAncestor = activeTab.CurrentLocation.GetParent();
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath
+			&& !string.IsNullOrEmpty(ActiveTab.CurrentLocation.Path)) {
+			if (!ExplorerSelfHandleCoordinator.DirectoryExistsLocal(ActiveTab.CurrentLocation.Path)) {
+				ExplorerLocation? fallbackAncestor = ActiveTab.CurrentLocation.GetParent();
 				while (fallbackAncestor is { Kind: LocationKind.LocalPath } localAnc
 					&& !ExplorerSelfHandleCoordinator.DirectoryExistsLocal(localAnc.Path)) {
 					fallbackAncestor = localAnc.GetParent();
 				}
-				_ = NavigateTabAsync(activeTab, fallbackAncestor ?? ExplorerLocation.ThisPc, recordHistory: false, syncTree: true);
+				_ = NavigateTabAsync(ActiveTab, fallbackAncestor ?? ExplorerLocation.ThisPc, recordHistory: false, syncTree: true);
 				return;
 			}
 
-			if (!activeTab.IsShowingSearchResults && !activeTab.IsBranchViewActive) {
-				directoryWatcher.WatchLocation(activeTab.CurrentLocation);
+			if (!ActiveTab.IsShowingSearchResults && !ActiveTab.IsBranchViewActive) {
+				directoryWatcher.WatchLocation(ActiveTab.CurrentLocation);
 			}
 		}
 	}
@@ -6462,8 +6435,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void OpenCurrentDirectoryInSystemExplorer() {
-		if (activeTab is not null) {
-			OpenTabWithSelectionInSystemExplorer(activeTab);
+		if (ActiveTab is not null) {
+			OpenTabWithSelectionInSystemExplorer(ActiveTab);
 			return;
 		}
 		OpenLocationInSystemExplorer(CurrentLocation);
@@ -6523,8 +6496,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void CopySelectionToClipboard() {
-		if (activeTab is not null && activeTab.CurrentLocation.IsArchiveLocation) {
-			List<FileEntry> archSelected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (ActiveTab is not null && ActiveTab.CurrentLocation.IsArchiveLocation) {
+			List<FileEntry> archSelected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 			List<string> inners = [];
 			foreach (FileEntry item in archSelected) {
 				if (ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out string inner) && inner.Length > 0) {
@@ -6532,8 +6505,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				}
 			}
 			if (inners.Count > 0 && ExplorerClipboardService.Instance.SetArchiveEntriesClipboard(
-				activeTab.CurrentLocation.Path,
-				activeTab.CurrentLocation.Query,
+				ActiveTab.CurrentLocation.Path,
+				ActiveTab.CurrentLocation.Query,
 				inners
 			)) {
 				StatusMetricsText = $"已复制压缩包内 {inners.Count} 个项目";
@@ -6573,14 +6546,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void CopySelectedPathsAsText() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count == 0) {
-			if (ExplorerClipboardService.Instance.SetPlainText(activeTab.AddressText)) {
-				NotifyPathCopied(activeTab.AddressText);
+			if (ExplorerClipboardService.Instance.SetPlainText(ActiveTab.AddressText)) {
+				NotifyPathCopied(ActiveTab.AddressText);
 			}
 			return;
 		}
@@ -6725,11 +6698,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public async Task DeleteSelectionAsync(bool permanent) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		if (activeTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
 			await PermanentDeleteSelectedRecycleBinItemsAsync();
 			return;
 		}
@@ -6743,7 +6716,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		int anchorRowAfterDelete = Math.Max(0, activeTab.SelectionModel.FocusedIndex);
+		int anchorRowAfterDelete = Math.Max(0, ActiveTab.SelectionModel.FocusedIndex);
 		List<string> paths = new(selected.Count);
 		bool hasDirectory = false;
 		foreach (FileEntry entry in selected) {
@@ -6776,9 +6749,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public Task UndoLastFileOperationAsync() {
-		return UndoFileOperationStepsAsync(1);
-	}
+	public Task UndoLastFileOperationAsync() => UndoFileOperationStepsAsync(1);
 
 	public async Task UndoFileOperationStepsAsync(int stepCount) {
 		if (stepCount <= 0 || !FileOperationService.Instance.CanUndo) {
@@ -6800,9 +6771,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
 	}
 
-	public Task RedoLastFileOperationAsync() {
-		return RedoFileOperationStepsAsync(1);
-	}
+	public Task RedoLastFileOperationAsync() => RedoFileOperationStepsAsync(1);
 
 	public async Task RedoFileOperationStepsAsync(int stepCount) {
 		if (stepCount <= 0 || !FileOperationService.Instance.CanRedo) {
@@ -6957,10 +6926,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	// ==================== M24 原生“回收站”还原 / 彻底删除 / 清空操作 ====================
 
 	public async Task RestoreSelectedRecycleBinItemsAsync() {
-		if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.RecycleBin) {
+		if (ActiveTab is null || ActiveTab.CurrentLocation.Kind != LocationKind.RecycleBin) {
 			return;
 		}
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count == 0) {
 			return;
 		}
@@ -6972,11 +6941,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public async Task RestoreAllRecycleBinItemsAsync() {
-		if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.RecycleBin || activeTab.Entries.Length == 0) {
+		if (ActiveTab is null || ActiveTab.CurrentLocation.Kind != LocationKind.RecycleBin || ActiveTab.Entries.Length == 0) {
 			return;
 		}
-		List<string> paths = new(activeTab.Entries.Length);
-		foreach (FileEntry e in activeTab.Entries) {
+		List<string> paths = new(ActiveTab.Entries.Length);
+		foreach (FileEntry e in ActiveTab.Entries) {
 			paths.Add(e.FullPath);
 		}
 		await RestoreRecycleBinPathsAsync(paths);
@@ -6992,16 +6961,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			await RefreshAffectedDirectoriesAsync(res.AffectedDirectories);
 			ExplorerWindowManager.Instance.BroadcastDirectoriesChanged(res.AffectedDirectories, initiator: this);
 		}
-		if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
-			await NavigateTabAsync(activeTab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
+		if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			await NavigateTabAsync(ActiveTab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
 		}
 	}
 
 	public async Task PermanentDeleteSelectedRecycleBinItemsAsync() {
-		if (activeTab is null || activeTab.CurrentLocation.Kind != LocationKind.RecycleBin) {
+		if (ActiveTab is null || ActiveTab.CurrentLocation.Kind != LocationKind.RecycleBin) {
 			return;
 		}
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count == 0) {
 			return;
 		}
@@ -7021,8 +6990,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (!res.IsSuccess && !string.IsNullOrEmpty(res.ErrorMessage)) {
 			MessageBoxService.ShowError(res.ErrorMessage);
 		}
-		if (activeTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
-			await NavigateTabAsync(activeTab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
+			await NavigateTabAsync(ActiveTab, ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
 		}
 	}
 
@@ -7102,7 +7071,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				continue;
 			}
 
-			if (ReferenceEquals(tab, activeTab)) {
+			if (ReferenceEquals(tab, ActiveTab)) {
 				CaptureOutgoingScrollOffsets();
 				double prevVertical = tab.VerticalScrollOffset;
 				string? prevFocus = tab.GetFocusedItemPath();
@@ -7187,11 +7156,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ShowPropertiesForSelectedOrCurrent() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count > 0) {
 			List<string> paths = new(selected.Count);
 			foreach (FileEntry item in selected) {
@@ -7238,13 +7207,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	public void RevealPathInSystemExplorer(string targetPath, bool selectTarget = true) {
-		_ = ShellIntegrationService.Instance.RevealInSystemExplorer(targetPath, selectTarget);
-	}
+	public void RevealPathInSystemExplorer(string targetPath, bool selectTarget = true) => _ = ShellIntegrationService.Instance.RevealInSystemExplorer(targetPath, selectTarget);
 
-	public void RevealPathsInSystemExplorer(IReadOnlyList<string> targetPaths) {
-		_ = ShellIntegrationService.Instance.RevealPathsInSystemExplorer(targetPaths);
-	}
+	public void RevealPathsInSystemExplorer(IReadOnlyList<string> targetPaths) => _ = ShellIntegrationService.Instance.RevealPathsInSystemExplorer(targetPaths);
 
 	public bool ShowNativeShellMenu(
 		IReadOnlyList<string> targetPaths,
@@ -7285,8 +7250,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					() => {
 						if (QuickAccessService.Instance.PinAt(capturedPath, capturedIndex, capturedTitle, capturedIcon)) {
 							StatusMetricsText = $"已恢复快速访问“{capturedTitle}”";
-							if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
-								_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+							if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+								_ = NavigateTabAsync(ActiveTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 							}
 							RaiseCommandBarContextualStateChanged();
 						}
@@ -7301,8 +7266,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		// 若当前正打开“快速访问”虚拟视图，同步刷新列表
-		if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
-			_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+		if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+			_ = NavigateTabAsync(ActiveTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 		}
 		RaiseCommandBarContextualStateChanged();
 	}
@@ -7327,8 +7292,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				StatusMetricsText = "已调整快速访问排序";
 			}
 
-			if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
-				_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+			if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+				_ = NavigateTabAsync(ActiveTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 			}
 			RaiseCommandBarContextualStateChanged();
 		} else {
@@ -7354,8 +7319,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (QuickAccessService.Instance.Rename(directoryPath, param.ResultText)) {
 			StatusMetricsText = $"已更新快速访问别名: {param.ResultText.Trim()}";
-			if (activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
-				_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+			if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+				_ = NavigateTabAsync(ActiveTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 			}
 		}
 	}
@@ -7365,9 +7330,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 		if (QuickAccessService.Instance.MoveRelative(directoryPath, delta)
-			&& activeTab is not null
-			&& activeTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
-			_ = NavigateTabAsync(activeTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
+			&& ActiveTab is not null
+			&& ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+			_ = NavigateTabAsync(ActiveTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 		}
 	}
 
@@ -7418,14 +7383,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		string? parentDir = Path.GetDirectoryName(normPath);
 		string newFullPath = !string.IsNullOrEmpty(parentDir) ? Path.Combine(parentDir, trimmed) : normPath;
-		bool activeWasRenamedDir = activeTab is not null
-			&& activeTab.CurrentLocation.Kind == LocationKind.LocalPath
-			&& string.Equals(activeTab.CurrentLocation.Path, normPath, StringComparison.OrdinalIgnoreCase);
+		bool activeWasRenamedDir = ActiveTab is not null
+			&& ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath
+			&& string.Equals(ActiveTab.CurrentLocation.Path, normPath, StringComparison.OrdinalIgnoreCase);
 
 		await CommitInlineRenameAsync(normPath, trimmed);
 
-		if (activeWasRenamedDir && activeTab is not null && Directory.Exists(newFullPath)) {
-			await NavigateTabAsync(activeTab, ExplorerLocation.FromLocalPath(newFullPath), recordHistory: false, syncTree: true);
+		if (activeWasRenamedDir && ActiveTab is not null && Directory.Exists(newFullPath)) {
+			await NavigateTabAsync(ActiveTab, ExplorerLocation.FromLocalPath(newFullPath), recordHistory: false, syncTree: true);
 		}
 	}
 
@@ -7550,12 +7515,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		// 若被删除的目录正是当前打开的目录，自动回退到其父目录
-		if (activeTab is not null
-			&& activeTab.CurrentLocation.Kind == LocationKind.LocalPath
-			&& string.Equals(activeTab.CurrentLocation.Path, ExplorerLocation.NormalizeLocalPath(targetPath), StringComparison.OrdinalIgnoreCase)) {
-			ExplorerLocation? parentLoc = activeTab.CurrentLocation.GetParent();
+		if (ActiveTab is not null
+			&& ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath
+			&& string.Equals(ActiveTab.CurrentLocation.Path, ExplorerLocation.NormalizeLocalPath(targetPath), StringComparison.OrdinalIgnoreCase)) {
+			ExplorerLocation? parentLoc = ActiveTab.CurrentLocation.GetParent();
 			if (parentLoc is not null) {
-				await NavigateTabAsync(activeTab, parentLoc.Value, recordHistory: false, syncTree: true);
+				await NavigateTabAsync(ActiveTab, parentLoc.Value, recordHistory: false, syncTree: true);
 			}
 		}
 
@@ -7602,11 +7567,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void CopyFormattedPathsToClipboard(PathCopyFormat format) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count == 0) {
 			CopySelectedPathsAsText();
 			return;
@@ -7673,7 +7638,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	internal async Task ApplyLiveDirectoryWatchBatchAsync(DirectoryChangeBatch batch) {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is null
 			|| !tab.HasLoadedOnce
 			|| tab.IsLoading
@@ -7697,7 +7662,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		);
 
 		if (isDisposed
-			|| !ReferenceEquals(tab, activeTab)
+			|| !ReferenceEquals(tab, ActiveTab)
 			|| tab.IsLoading
 			|| observedVersion != tab.CurrentNavigationVersion) {
 			return;
@@ -7831,7 +7796,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	#region M6 实时过滤（Live Filter）、流式递归搜索与设置持久化
 
 	public void ApplyLiveFilterToActiveTab(string? rawQuery) {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is null) {
 			return;
 		}
@@ -7951,8 +7916,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get => GetProperty(() => IsSearchWorkbenchExpanded);
 		set {
 			if (SetProperty(() => IsSearchWorkbenchExpanded, value)) {
-				if (!suppressWorkspaceSync && activeTab is not null) {
-					activeTab.IsSearchWorkbenchExpanded = value;
+				if (!suppressWorkspaceSync && ActiveTab is not null) {
+					ActiveTab.IsSearchWorkbenchExpanded = value;
 					SaveTabsAndColumnsToSession();
 				}
 				RaiseSearchWorkbenchProperties();
@@ -8004,10 +7969,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get => GetProperty(() => WorkbenchRootPathText) ?? string.Empty;
 		set {
 			if (SetProperty(() => WorkbenchRootPathText, value)) {
-				if (!suppressWorkspaceSync && activeTab is not null && (activeTab.IsDedicatedSearchTab || activeTab.IsShowingSearchResults)) {
-					activeTab.SearchRootPath = (value ?? string.Empty).Trim();
-					activeTab.RefreshTabVisualIdentity();
-					CurrentTabTitle = activeTab.Title;
+				if (!suppressWorkspaceSync && ActiveTab is not null && (ActiveTab.IsDedicatedSearchTab || ActiveTab.IsShowingSearchResults)) {
+					ActiveTab.SearchRootPath = (value ?? string.Empty).Trim();
+					ActiveTab.RefreshTabVisualIdentity();
+					CurrentTabTitle = ActiveTab.Title;
 				}
 				RaiseSearchWorkbenchValidationProperties();
 			}
@@ -8138,7 +8103,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand DetachSearchToNewTabCommand => field ??= new DelegateCommand(
 		() => _ = DetachActiveSearchToNewTab(),
-		() => activeTab is not null && activeTab.IsShowingSearchResults && !activeTab.IsDedicatedSearchTab
+		() => ActiveTab is not null && ActiveTab.IsShowingSearchResults && !ActiveTab.IsDedicatedSearchTab
 	);
 
 	public IDelegateCommand StopActiveSearchCommand => field ??= new DelegateCommand(
@@ -8148,12 +8113,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand ExitInPlaceSearchCommand => field ??= new DelegateCommand(
 		ClearFilterOrExitSearch,
-		() => activeTab is not null && !activeTab.IsDedicatedSearchTab && activeTab.IsShowingSearchResults
+		() => ActiveTab is not null && !ActiveTab.IsDedicatedSearchTab && ActiveTab.IsShowingSearchResults
 	);
 
 	public IDelegateCommand OpenSearchRootFolderInNewTabCommand => field ??= new DelegateCommand(
 		OpenSearchRootFolderInNewTab,
-		() => activeTab is not null && (activeTab.IsDedicatedSearchTab || activeTab.IsShowingSearchResults)
+		() => ActiveTab is not null && (ActiveTab.IsDedicatedSearchTab || ActiveTab.IsShowingSearchResults)
 	);
 
 	public IDelegateCommand ExecuteWorkbenchSearchCommand => field ??= new DelegateCommand(
@@ -8230,14 +8195,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (explicitScope is ExplorerLocation given && IsLocationRecursivelySearchable(given)) {
 			return given;
 		}
-		if (activeTab is not null) {
-			if (!string.IsNullOrWhiteSpace(activeTab.SearchRootPath)
-				&& ExplorerLocation.TryParse(activeTab.SearchRootPath, out ExplorerLocation parsedRoot)
+		if (ActiveTab is not null) {
+			if (!string.IsNullOrWhiteSpace(ActiveTab.SearchRootPath)
+				&& ExplorerLocation.TryParse(ActiveTab.SearchRootPath, out ExplorerLocation parsedRoot)
 				&& IsLocationRecursivelySearchable(parsedRoot)) {
 				return parsedRoot;
 			}
-			if (IsLocationRecursivelySearchable(activeTab.CurrentLocation)) {
-				return activeTab.CurrentLocation;
+			if (IsLocationRecursivelySearchable(ActiveTab.CurrentLocation)) {
+				return ActiveTab.CurrentLocation;
 			}
 		}
 		string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -8247,9 +8212,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return ExplorerLocation.FromLocalPath(Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\");
 	}
 
-	private static bool IsLocationRecursivelySearchable(ExplorerLocation loc) {
-		return loc.IsArchiveLocation || (loc.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(loc.Path));
-	}
+	private static bool IsLocationRecursivelySearchable(ExplorerLocation loc) => loc.IsArchiveLocation || (loc.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(loc.Path));
 
 	public async Task<ExplorerTabViewModel> OpenNewDedicatedSearchTabAsync(
 		ExplorerLocation? scopeLocation = null,
@@ -8266,10 +8229,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			&& IsLocationRecursivelySearchable(scope)
 			&& (trimmedQuery.Length > 0 || resolvedProfile.CanRunWithoutNameQuery);
 
-		int insertIdx = activeTab is not null && Tabs.Contains(activeTab)
-			? Tabs.IndexOf(activeTab) + 1
+		int insertIdx = ActiveTab is not null && Tabs.Contains(ActiveTab)
+			? Tabs.IndexOf(ActiveTab) + 1
 			: Tabs.Count;
-		bool cloneTree = IsIndependentTreePerTab && activeTab is not null && activeTab.HasTreeSyncedOnce;
+		bool cloneTree = IsIndependentTreePerTab && ActiveTab is not null && ActiveTab.HasTreeSyncedOnce;
 
 		ExplorerTabViewModel created = new(
 			scope,
@@ -8298,8 +8261,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (GetDriveDonorController() is FolderTreeController donor) {
 			created.TreeController.SeedTopLevelFrom(donor);
 		}
-		if (cloneTree && activeTab is not null) {
-			created.TreeController.CloneFullStateFrom(activeTab.TreeController);
+		if (cloneTree && ActiveTab is not null) {
+			created.TreeController.CloneFullStateFrom(ActiveTab.TreeController);
 			created.HasTreeSyncedOnce = true;
 		}
 		created.RefreshTabVisualIdentity();
@@ -8320,7 +8283,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string? rawQuery,
 		RecursiveSearchFilterProfile? explicitProfile = null
 	) {
-		ExplorerTabViewModel? sourceTab = activeTab;
+		ExplorerTabViewModel? sourceTab = ActiveTab;
 		RecursiveSearchFilterProfile profileToUse = explicitProfile
 			?? sourceTab?.SearchFilterProfile
 			?? ActiveSearchFilterProfile;
@@ -8346,7 +8309,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public ExplorerTabViewModel? DetachActiveSearchToNewTab() {
-		ExplorerTabViewModel? sourceTab = activeTab;
+		ExplorerTabViewModel? sourceTab = ActiveTab;
 		if (sourceTab is null || sourceTab.IsDedicatedSearchTab || !sourceTab.IsShowingSearchResults) {
 			return null;
 		}
@@ -8476,7 +8439,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public async Task ExecuteWorkbenchSearchAsync(bool openInNewTab) {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is null) {
 			return;
 		}
@@ -8559,16 +8522,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void OpenSearchRootFolderInNewTab() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
-		string rootRaw = !string.IsNullOrWhiteSpace(activeTab.SearchRootPath)
-			? activeTab.SearchRootPath
-			: activeTab.CurrentLocation.AddressText;
+		string rootRaw = !string.IsNullOrWhiteSpace(ActiveTab.SearchRootPath)
+			? ActiveTab.SearchRootPath
+			: ActiveTab.CurrentLocation.AddressText;
 		ExplorerLocation targetLoc = ExplorerLocation.TryParse(rootRaw, out ExplorerLocation parsed)
 			? parsed
-			: activeTab.CurrentLocation;
-		int insertIdx = Tabs.IndexOf(activeTab) + 1;
+			: ActiveTab.CurrentLocation;
+		int insertIdx = Tabs.IndexOf(ActiveTab) + 1;
 		_ = OpenNewTab(targetLoc, activate: true, insertIndex: insertIdx);
 	}
 
@@ -8576,10 +8539,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string? rawQuery,
 		RecursiveSearchFilterProfile? explicitProfile = null
 	) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return Task.CompletedTask;
 		}
-		return StartRecursiveSearchInTabAsync(activeTab, rawQuery, explicitProfile, explicitSearchScope: null);
+		return StartRecursiveSearchInTabAsync(ActiveTab, rawQuery, explicitProfile, explicitSearchScope: null);
 	}
 
 	public async Task StartRecursiveSearchInTabAsync(
@@ -8645,7 +8608,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				&& tab.Entries.Length == 0
 				&& string.IsNullOrEmpty(tab.FilterOrSearchStatusBadge);
 			if (!isBlankFreshSearchTab) {
-				if (ReferenceEquals(tab, activeTab)) {
+				if (ReferenceEquals(tab, ActiveTab)) {
 					CaptureOutgoingScrollOffsets();
 				}
 				NavigationHistoryEntry outgoingSnap = tab.CaptureHistorySnapshot();
@@ -8670,12 +8633,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		tab.SearchFilterProfile = rawProfile;
 		tab.LastExecutedSearchFilterProfile = effectiveProfile;
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			ActiveSearchFilterProfile = rawProfile;
 		}
 
 		CancelInlineRenameRequested?.Invoke();
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			directoryWatcher.StopWatching();
 		}
 
@@ -8711,7 +8674,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			$"启动递归搜索 (Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\", ActiveConds={activeCondCount}, DedicatedTab={tab.IsDedicatedSearchTab}"
 		);
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			SyncActiveTabStateToWorkspace(tab, syncTree: false);
 		}
 		SaveTabsAndColumnsToSession();
@@ -8760,7 +8723,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				: $"包内搜索: {archHits.Length:N0} 项{condSuffix} · {archDur}";
 			tab.StatusSummaryText = $"{archHits.Length:N0} 个匹配项目";
 
-			if (ReferenceEquals(tab, activeTab)) {
+			if (ReferenceEquals(tab, ActiveTab)) {
 				IsSearchRunning = false;
 				EmptyMessage = tab.EmptyMessage;
 				CurrentEntries = tab.Entries;
@@ -8871,7 +8834,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					$"递归搜索完成 (MFT 通道, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {mftEntries.Length:N0} 项, 耗时 {elapsedMftMs:F1} ms"
 				);
 
-				if (ReferenceEquals(tab, activeTab)) {
+				if (ReferenceEquals(tab, ActiveTab)) {
 					IsSearchRunning = false;
 					EmptyMessage = tab.EmptyMessage;
 					CurrentEntries = tab.Entries;
@@ -8909,7 +8872,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					snapshot = collectedMatches.ToArray();
 				}
 
-				if (ReferenceEquals(tab, activeTab)) {
+				if (ReferenceEquals(tab, ActiveTab)) {
 					CaptureOutgoingScrollOffsets();
 				}
 				HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
@@ -8921,7 +8884,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
 				}
 
-				if (ReferenceEquals(tab, activeTab)) {
+				if (ReferenceEquals(tab, ActiveTab)) {
 					CurrentEntries = tab.Entries;
 					CurrentGroupSections = tab.GroupSections;
 					if (wasEmptyBefore && tab.Entries.Length > 0) {
@@ -8932,7 +8895,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 			tab.FilterOrSearchStatusBadge = $"正在搜索: {progress.TotalMatchedSoFar:N0} 项 · {progress.ScannedDirectoryCount:N0} 目录{condSuffix}";
 			tab.StatusSummaryText = $"正在搜索 ({progress.TotalMatchedSoFar:N0} 项)";
-			if (ReferenceEquals(tab, activeTab)) {
+			if (ReferenceEquals(tab, ActiveTab)) {
 				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 				StatusSummaryText = tab.StatusSummaryText;
 				RefreshContextBanner();
@@ -9013,7 +8976,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			$"递归搜索结束 (Win32 流式, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {finalEntries.Length:N0} 项, 目录={summary.ScannedDirectoryCount:N0}, 已取消={effectiveCancelled}, 耗时 {summary.ElapsedMilliseconds:F1} ms"
 		);
 
-		if (ReferenceEquals(tab, activeTab)) {
+		if (ReferenceEquals(tab, ActiveTab)) {
 			IsSearchRunning = false;
 			EmptyMessage = tab.EmptyMessage;
 			CurrentEntries = tab.Entries;
@@ -9026,20 +8989,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void StopActiveSearch() {
-		if (activeTab is null || !activeTab.IsSearchRunning) {
+		if (ActiveTab is null || !ActiveTab.IsSearchRunning) {
 			return;
 		}
-		activeTab.StopActiveSearchOnly();
+		ActiveTab.StopActiveSearchOnly();
 		IsSearchRunning = false;
-		activeTab.FilterOrSearchStatusBadge = $"搜索已停止: {activeTab.Entries.Length:N0} 项";
-		activeTab.StatusSummaryText = $"已停止 ({activeTab.Entries.Length:N0} 个匹配项目)";
-		FilterOrSearchBadgeText = activeTab.FilterOrSearchStatusBadge;
-		StatusSummaryText = activeTab.StatusSummaryText;
+		ActiveTab.FilterOrSearchStatusBadge = $"搜索已停止: {ActiveTab.Entries.Length:N0} 项";
+		ActiveTab.StatusSummaryText = $"已停止 ({ActiveTab.Entries.Length:N0} 个匹配项目)";
+		FilterOrSearchBadgeText = ActiveTab.FilterOrSearchStatusBadge;
+		StatusSummaryText = ActiveTab.StatusSummaryText;
 		RefreshContextBanner();
 	}
 
 	public void ClearFilterOrExitSearch() {
-		ExplorerTabViewModel? tab = activeTab;
+		ExplorerTabViewModel? tab = ActiveTab;
 		if (tab is null) {
 			return;
 		}
@@ -9216,8 +9179,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		if (activeTab is not null) {
-			SyncActiveTabStateToWorkspace(activeTab, syncTree: false);
+		if (ActiveTab is not null) {
+			SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
 		}
 		if (announceStatus) {
 			StatusMetricsText = IsCustomHideRulesEnabled ? "已启用自定义隐藏规则" : "已暂停自定义隐藏规则";
@@ -9293,7 +9256,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		for (int i = 0; i < Tabs.Count; i++) {
 			ExplorerTabViewModel t = Tabs[i];
-			if (ReferenceEquals(t, activeTab)) {
+			if (ReferenceEquals(t, ActiveTab)) {
 				activeIdx = i;
 			}
 			savedTabs.Add(new WorkspaceTabEntryModel {
@@ -9313,8 +9276,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void PromptSaveCurrentWorkspace() {
-		string suggestedName = activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath
-			? $"{Path.GetFileName(activeTab.CurrentLocation.Path) switch { { Length: > 0 } n => n, _ => activeTab.Title }} 工作区"
+		string suggestedName = ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath
+			? $"{Path.GetFileName(ActiveTab.CurrentLocation.Path) switch { { Length: > 0 } n => n, _ => ActiveTab.Title }} 工作区"
 			: $"工作区 ({Tabs.Count} 个标签)";
 
 		TextPromptDialogParameter param = new(
@@ -9376,8 +9339,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		suppressSessionAutoSave = true;
 
 		List<ExplorerTabViewModel> oldTabs = [.. Tabs];
-		DetachActiveTabSubscriptions(activeTab);
-		activeTab = null;
+		DetachActiveTabSubscriptions(ActiveTab);
+		ActiveTab = null;
 		Tabs.Clear();
 		foreach (ExplorerTabViewModel old in oldTabs) {
 			old.Dispose();
@@ -9404,7 +9367,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void LaunchCustomQuickTool(CustomQuickToolModel tool) {
-		string? selectedPath = activeTab?.GetFocusedItemPath();
+		string? selectedPath = ActiveTab?.GetFocusedItemPath();
 		if (DeveloperQuickToolsService.Instance.LaunchCustomTool(
 			tool,
 			CurrentLocalDirectoryPath,
@@ -9470,8 +9433,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ExplorerLocation archFolderLoc = ExplorerLocation.CreateArchive(archFile, parentInner);
 			if (inNewTab) {
 				_ = OpenNewTab(archFolderLoc, activate: true, selectChildFullPath: entry.FullPath);
-			} else if (activeTab is not null) {
-				_ = NavigateTabAsync(activeTab, archFolderLoc, recordHistory: true, selectChildFullPath: entry.FullPath, syncTree: false);
+			} else if (ActiveTab is not null) {
+				_ = NavigateTabAsync(ActiveTab, archFolderLoc, recordHistory: true, selectChildFullPath: entry.FullPath, syncTree: false);
 			}
 			return;
 		}
@@ -9484,8 +9447,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerLocation folderLoc = ExplorerLocation.FromLocalPath(parentDir);
 		if (inNewTab) {
 			_ = OpenNewTab(folderLoc, activate: true, selectChildFullPath: entry.FullPath);
-		} else if (activeTab is not null) {
-			_ = NavigateTabAsync(activeTab, folderLoc, recordHistory: true, selectChildFullPath: entry.FullPath, syncTree: true);
+		} else if (ActiveTab is not null) {
+			_ = NavigateTabAsync(ActiveTab, folderLoc, recordHistory: true, selectChildFullPath: entry.FullPath, syncTree: true);
 		}
 	}
 
@@ -9622,7 +9585,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ShowRecycleBinInTree = updated.ShowRecycleBinInTree;
 		if (updated.ThisPcSystemFolders is not null) {
 			model.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(
-				new List<SystemTreeEntryConfigModel>(updated.ThisPcSystemFolders)
+				[.. updated.ThisPcSystemFolders]
 			);
 		}
 
@@ -9677,28 +9640,28 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (ntfsEnabledJustTurnedOn) {
 			_ = EnsureNtfsIndexerConnectedOnStartupAsync();
-		} else if (model.EnableNtfsMftIndex && activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath) {
-			_ = NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(activeTab.CurrentLocation.Path);
+		} else if (model.EnableNtfsMftIndex && ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath) {
+			_ = NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(ActiveTab.CurrentLocation.Path);
 		}
 
 		if (model.EnableColorFilters
 			&& FileNameColorFilterService.Instance.HasActiveFolderStructureRule(model)
-			&& activeTab is not null
-			&& ShouldAutoCalculateLocation(activeTab.CurrentLocation)) {
-			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(activeTab.UnfilteredEntries);
+			&& ActiveTab is not null
+			&& ShouldAutoCalculateLocation(ActiveTab.CurrentLocation)) {
+			_ = FileNameColorFilterService.Instance.ProbeDirectoryChildFoldersAsync(ActiveTab.UnfilteredEntries);
 		}
 
 		if (independentTreeChanged) {
 			if (model.IndependentTreePerTab) {
-				if (activeTab is not null) {
-					activeTab.TreeController.CloneFullStateFrom(sharedTreeController);
-					activeTab.HasTreeSyncedOnce = true;
+				if (ActiveTab is not null) {
+					ActiveTab.TreeController.CloneFullStateFrom(sharedTreeController);
+					ActiveTab.HasTreeSyncedOnce = true;
 				}
-			} else if (activeTab is not null) {
-				if (activeTab.HasTreeSyncedOnce) {
-					sharedTreeController.CloneFullStateFrom(activeTab.TreeController);
+			} else if (ActiveTab is not null) {
+				if (ActiveTab.HasTreeSyncedOnce) {
+					sharedTreeController.CloneFullStateFrom(ActiveTab.TreeController);
 				} else {
-					_ = sharedTreeController.SyncToLocationAsync(activeTab.CurrentLocation);
+					_ = sharedTreeController.SyncToLocationAsync(ActiveTab.CurrentLocation);
 				}
 			}
 			RaisePropertyChanged(nameof(TreeController));
@@ -9707,7 +9670,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (visibilityFlagsChanged) {
 			RefreshDrivesAcrossLoadedTrees();
 			foreach (ExplorerTabViewModel tab in Tabs) {
-				if (ReferenceEquals(tab, activeTab)) {
+				if (ReferenceEquals(tab, ActiveTab)) {
 					CaptureOutgoingScrollOffsets();
 					_ = NavigateTabAsync(
 						tab,
@@ -9751,7 +9714,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		field ??= new DelegateCommand<ExplorerTabViewModel>(CloseTab);
 
 	public IDelegateCommand CloseActiveTabCommand =>
-		field ??= new DelegateCommand(() => CloseTab(activeTab));
+		field ??= new DelegateCommand(() => CloseTab(ActiveTab));
 
 	public IDelegateCommand RestoreLastClosedTabCommand =>
 		field ??= new DelegateCommand(() => _ = RestoreLastClosedTab(), () => CanRestoreClosedTab);
@@ -9760,12 +9723,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		field ??= new DelegateCommand(GoBack, () => CanGoBack);
 
 	public void GoBack() {
-		if (activeTab is null || !activeTab.History.CanGoBack) {
+		if (ActiveTab is null || !ActiveTab.History.CanGoBack) {
 			return;
 		}
 		CaptureOutgoingScrollOffsets();
-		if (activeTab.History.TryGoBack(activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
-			RestoreHistoryEntry(activeTab, target);
+		if (ActiveTab.History.TryGoBack(ActiveTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			RestoreHistoryEntry(ActiveTab, target);
 		}
 	}
 
@@ -9773,12 +9736,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		field ??= new DelegateCommand(GoForward, () => CanGoForward);
 
 	public void GoForward() {
-		if (activeTab is null || !activeTab.History.CanGoForward) {
+		if (ActiveTab is null || !ActiveTab.History.CanGoForward) {
 			return;
 		}
 		CaptureOutgoingScrollOffsets();
-		if (activeTab.History.TryGoForward(activeTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
-			RestoreHistoryEntry(activeTab, target);
+		if (ActiveTab.History.TryGoForward(ActiveTab.CaptureHistorySnapshot(), out NavigationHistoryEntry target)) {
+			RestoreHistoryEntry(ActiveTab, target);
 		}
 	}
 
@@ -9786,10 +9749,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		field ??= new DelegateCommand(GoUp, () => CanGoUp);
 
 	public void GoUp() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
-		ExplorerLocation previous = activeTab.CurrentLocation;
+		ExplorerLocation previous = ActiveTab.CurrentLocation;
 		ExplorerLocation? parent = previous.GetParent();
 		if (parent is not null) {
 			string? childPathToFocus = previous.Kind == LocationKind.LocalPath
@@ -9797,7 +9760,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				: (previous.IsArchiveLocation
 					? (string.IsNullOrEmpty(previous.Query) ? previous.Path : previous.AddressText)
 					: null);
-			_ = NavigateTabAsync(activeTab, parent.Value, recordHistory: true, selectChildFullPath: childPathToFocus, syncTree: true);
+			_ = NavigateTabAsync(ActiveTab, parent.Value, recordHistory: true, selectChildFullPath: childPathToFocus, syncTree: true);
 		}
 	}
 
@@ -9805,38 +9768,38 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		field ??= new DelegateCommand(() => _ = RefreshActiveTabAsync());
 
 	public Task RefreshActiveTabAsync() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return Task.CompletedTask;
 		}
-		if (activeTab.IsDedicatedSearchTab || activeTab.IsShowingSearchResults) {
-			string refreshQuery = !string.IsNullOrWhiteSpace(activeTab.FilterOrSearchQuery)
-				? activeTab.FilterOrSearchQuery
-				: (activeTab.PendingSearchInputText ?? string.Empty);
-			RecursiveSearchFilterProfile refreshProfile = activeTab.SearchFilterProfile;
+		if (ActiveTab.IsDedicatedSearchTab || ActiveTab.IsShowingSearchResults) {
+			string refreshQuery = !string.IsNullOrWhiteSpace(ActiveTab.FilterOrSearchQuery)
+				? ActiveTab.FilterOrSearchQuery
+				: (ActiveTab.PendingSearchInputText ?? string.Empty);
+			RecursiveSearchFilterProfile refreshProfile = ActiveTab.SearchFilterProfile;
 			if (string.IsNullOrWhiteSpace(refreshQuery) && !refreshProfile.CanRunWithoutNameQuery) {
 				return Task.CompletedTask;
 			}
-			string rootText = !string.IsNullOrWhiteSpace(activeTab.SearchRootPath)
-				? activeTab.SearchRootPath
-				: activeTab.CurrentLocation.AddressText;
+			string rootText = !string.IsNullOrWhiteSpace(ActiveTab.SearchRootPath)
+				? ActiveTab.SearchRootPath
+				: ActiveTab.CurrentLocation.AddressText;
 			ExplorerLocation? scopeOverride = TryResolveSearchWorkbenchScope(rootText, out ExplorerLocation parsedScope, out _)
 				? parsedScope
 				: null;
-			return StartRecursiveSearchInTabAsync(activeTab, refreshQuery, refreshProfile, scopeOverride, recordHistory: false);
+			return StartRecursiveSearchInTabAsync(ActiveTab, refreshQuery, refreshProfile, scopeOverride, recordHistory: false);
 		}
-		if (activeTab.IsBranchViewActive) {
-			return RunBranchScanAsync(activeTab);
+		if (ActiveTab.IsBranchViewActive) {
+			return RunBranchScanAsync(ActiveTab);
 		}
 		CaptureOutgoingScrollOffsets();
-		CaptureTabSelectionForInPlaceRefresh(activeTab, out string? focusedPath, out List<string>? selectedPaths);
-		double prevVertical = activeTab.VerticalScrollOffset;
+		CaptureTabSelectionForInPlaceRefresh(ActiveTab, out string? focusedPath, out List<string>? selectedPaths);
+		double prevVertical = ActiveTab.VerticalScrollOffset;
 		_ = TreeController.RefreshDrivesAndExpandedAsync();
 		if (IsIndependentTreePerTab && !ReferenceEquals(TreeController, sharedTreeController)) {
 			_ = sharedTreeController.InitializeDrivesAsync();
 		}
 		return NavigateTabAsync(
-			activeTab,
-			activeTab.CurrentLocation,
+			ActiveTab,
+			ActiveTab.CurrentLocation,
 			recordHistory: false,
 			selectChildFullPath: focusedPath,
 			restoreVerticalOffset: prevVertical,
@@ -9886,7 +9849,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		RefreshDrivesAcrossLoadedTrees();
 		foreach (ExplorerTabViewModel tab in Tabs) {
-			if (ReferenceEquals(tab, activeTab)) {
+			if (ReferenceEquals(tab, ActiveTab)) {
 				CaptureOutgoingScrollOffsets();
 				CaptureTabSelectionForInPlaceRefresh(tab, out string? focusedPath, out List<string>? selectedPaths);
 				_ = NavigateTabAsync(
@@ -9910,15 +9873,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void OpenNewWindow() {
 		CaptureOutgoingScrollOffsets();
-		RecordTabSelectionMemory(activeTab);
+		RecordTabSelectionMemory(ActiveTab);
 		_ = ExplorerWindowManager.Instance.CreateAndShowWindow(CurrentLocation.AddressText);
 	}
 
 	public IDelegateCommand CycleThemeCommand => field ??= new DelegateCommand(CycleTheme);
 
-	private void CycleTheme() {
-		_ = ThemeManager.Instance.CycleNextTheme();
-	}
+	private void CycleTheme() => _ = ThemeManager.Instance.CycleNextTheme();
 
 	public void SetAppTheme(AppTheme theme) {
 		ThemeManager.Instance.SetTheme(theme);
@@ -9941,8 +9902,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (string.IsNullOrWhiteSpace(targetDir)) {
 			targetDir = CurrentLocalDirectoryPath;
 		}
-		if (string.IsNullOrWhiteSpace(targetDir) && activeTab is not null) {
-			List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		if (string.IsNullOrWhiteSpace(targetDir) && ActiveTab is not null) {
+			List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 			if (selected.Count > 0 && selected[0].IsDirectoryLike && !string.IsNullOrWhiteSpace(selected[0].FullPath)) {
 				targetDir = selected[0].FullPath;
 			}
@@ -9960,7 +9921,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		);
 
 		_ = StorageAnalysisDialog.ShowDialog(this, param);
-		if (param.AnyFilesDeleted && activeTab is not null && activeTab.CurrentLocation.Kind == LocationKind.LocalPath) {
+		if (param.AnyFilesDeleted && ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath) {
 			RefreshCommand.Execute(null);
 		}
 	}
@@ -9982,9 +9943,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
-	private void ShowAbout() {
-		ShowSettingsAtCategory(SettingsCategoryKeys.About);
-	}
+	private void ShowAbout() => ShowSettingsAtCategory(SettingsCategoryKeys.About);
 
 	public IDelegateCommand ShowSettingsCommand => field ??= new DelegateCommand(() => ShowSettingsAtCategory(null));
 
@@ -9993,7 +9952,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			FlushActiveSelectionMemory();
 		} else {
 			CaptureOutgoingScrollOffsets();
-			RecordTabSelectionMemory(activeTab);
+			RecordTabSelectionMemory(ActiveTab);
 		}
 		AppSettingsModel cur = AppSettingsService.Instance.Model;
 		List<ColorFilterRuleModel> clonedRules = new(cur.ColorFilterRules.Count);
@@ -10172,10 +10131,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void HandleStatusBarSelectionClick() {
-		if (!IsStatusBarQuickActionsEnabled || activeTab is null) {
+		if (!IsStatusBarQuickActionsEnabled || ActiveTab is null) {
 			return;
 		}
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count == 0) {
 			return;
 		}
@@ -10221,17 +10180,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (IsThumbnailsView) {
 			int defaultCard = Math.Clamp(settings.DefaultDirectoryView.ThumbnailCardSize, 96, 280);
 			ThumbnailCardSize = defaultCard;
-			if (activeTab is not null) {
-				activeTab.ThumbnailCardSize = defaultCard;
-			}
+			ActiveTab?.ThumbnailCardSize = defaultCard;
 			StatusMetricsText = $"缩略图尺寸已复位为 {defaultCard} px";
 		} else {
 			int defaultFont = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
 			if (ListFontSize != defaultFont) {
 				ListFontSize = defaultFont;
-				if (activeTab is not null) {
-					activeTab.ListFontSize = defaultFont;
-				}
+				ActiveTab?.ListFontSize = defaultFont;
 			}
 			StatusMetricsText = $"字号已复位为 {defaultFont} px";
 		}
@@ -10248,10 +10203,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public bool CanCompareSelectedTwoItems(out string leftPath, out string rightPath) {
 		leftPath = string.Empty;
 		rightPath = string.Empty;
-		if (activeTab is null || activeTab.Entries.Length < 2) {
+		if (ActiveTab is null || ActiveTab.Entries.Length < 2) {
 			return false;
 		}
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		if (selected.Count != 2) {
 			return false;
 		}
@@ -10302,9 +10257,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = FileCompareDialog.ShowDialog(this, param);
 	}
 
-	public void InvertSelectionInActiveTab() {
-		activeTab?.SelectionModel.InvertSelection();
-	}
+	public void InvertSelectionInActiveTab() => ActiveTab?.SelectionModel.InvertSelection();
 
 	internal static List<int> FindSameExtensionIndices(FileEntry[]? entries, int anchorIndex, out string matchedLabel) {
 		matchedLabel = string.Empty;
@@ -10358,15 +10311,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public int SelectSameExtensionInActiveTab() {
-		if (activeTab is null || activeTab.Entries.Length == 0) {
+		if (ActiveTab is null || ActiveTab.Entries.Length == 0) {
 			return 0;
 		}
 
-		int anchorIdx = activeTab.SelectionModel.FocusedIndex;
-		if ((uint)anchorIdx >= (uint)activeTab.Entries.Length) {
+		int anchorIdx = ActiveTab.SelectionModel.FocusedIndex;
+		if ((uint)anchorIdx >= (uint)ActiveTab.Entries.Length) {
 			anchorIdx = -1;
-			for (int i = 0; i < activeTab.Entries.Length; i++) {
-				if (activeTab.SelectionModel.IsSelected(i)) {
+			for (int i = 0; i < ActiveTab.Entries.Length; i++) {
+				if (ActiveTab.SelectionModel.IsSelected(i)) {
 					anchorIdx = i;
 					break;
 				}
@@ -10377,37 +10330,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return 0;
 		}
 
-		List<int> matched = FindSameExtensionIndices(activeTab.Entries, anchorIdx, out string label);
-		int count = activeTab.SelectionModel.SelectIndices(matched);
+		List<int> matched = FindSameExtensionIndices(ActiveTab.Entries, anchorIdx, out string label);
+		int count = ActiveTab.SelectionModel.SelectIndices(matched);
 		StatusMetricsText = $"已选中 {count:N0} 个 {label}";
 		return count;
 	}
 
 	public int SelectByWildcardPatternInActiveTab(string pattern) {
-		if (activeTab is null || activeTab.Entries.Length == 0 || string.IsNullOrWhiteSpace(pattern)) {
+		if (ActiveTab is null || ActiveTab.Entries.Length == 0 || string.IsNullOrWhiteSpace(pattern)) {
 			return 0;
 		}
 
-		List<int> matched = FindPatternMatchingIndices(activeTab.Entries, pattern);
+		List<int> matched = FindPatternMatchingIndices(ActiveTab.Entries, pattern);
 		if (matched.Count == 0) {
 			StatusMetricsText = $"未找到匹配“{pattern.Trim()}”的项目";
 			return 0;
 		}
 
-		int count = activeTab.SelectionModel.SelectIndices(matched);
+		int count = ActiveTab.SelectionModel.SelectIndices(matched);
 		StatusMetricsText = $"已按“{pattern.Trim()}”选中 {count:N0} 项";
 		return count;
 	}
 
 	public void PromptSelectByPatternInActiveTab() {
-		if (activeTab is null || activeTab.Entries.Length == 0) {
+		if (ActiveTab is null || ActiveTab.Entries.Length == 0) {
 			return;
 		}
 
 		string initialPattern = "*.png;*.jpg";
-		int focused = activeTab.SelectionModel.FocusedIndex;
-		if ((uint)focused < (uint)activeTab.Entries.Length && !activeTab.Entries[focused].IsDirectoryLike) {
-			string ext = Path.GetExtension(activeTab.Entries[focused].Name);
+		int focused = ActiveTab.SelectionModel.FocusedIndex;
+		if ((uint)focused < (uint)ActiveTab.Entries.Length && !ActiveTab.Entries[focused].IsDirectoryLike) {
+			string ext = Path.GetExtension(ActiveTab.Entries[focused].Name);
 			if (!string.IsNullOrEmpty(ext)) {
 				initialPattern = $"*{ext}";
 			}
@@ -10425,10 +10378,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void OpenSelectedFolderInNewTab() {
-		if (activeTab is null || activeTab.SelectionModel.SelectedCount == 0 || activeTab.Entries.Length == 0) {
+		if (ActiveTab is null || ActiveTab.SelectionModel.SelectedCount == 0 || ActiveTab.Entries.Length == 0) {
 			return;
 		}
-		List<FileEntry> selected = activeTab.SelectionModel.GetSelectedEntries(activeTab.Entries);
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
 		foreach (FileEntry item in selected) {
 			if (item.Kind == FileEntryKind.Directory && !string.IsNullOrEmpty(item.FullPath)) {
 				_ = OpenNewTab(ExplorerLocation.FromLocalPath(item.FullPath), activate: false);
@@ -10470,9 +10423,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int clamped = Math.Clamp(sizePx, 96, 280);
 		SetViewMode(ExplorerViewMode.Thumbnails);
 		ThumbnailCardSize = clamped;
-		if (activeTab is not null) {
-			activeTab.ThumbnailCardSize = clamped;
-			activeTab.HasAdHocViewTweaks = true;
+		if (ActiveTab is not null) {
+			ActiveTab.ThumbnailCardSize = clamped;
+			ActiveTab.HasAdHocViewTweaks = true;
 			TryAutoSaveActiveTabRule();
 			RaiseFolderViewRuleStatusChanged();
 		}
@@ -10505,8 +10458,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void RevealSelectedOrCurrentInSystemExplorer() {
-		if (activeTab is not null && activeTab.SelectionModel.SelectedCount > 0) {
-			string? focused = activeTab.GetFocusedItemPath();
+		if (ActiveTab is not null && ActiveTab.SelectionModel.SelectedCount > 0) {
+			string? focused = ActiveTab.GetFocusedItemPath();
 			if (!string.IsNullOrEmpty(focused) && !ExplorerLocation.TryParseArchiveVirtualPath(focused, out _, out _)) {
 				RevealPathInSystemExplorer(focused, selectTarget: true);
 				return;
@@ -10518,17 +10471,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ShowOpenWithForSelected() {
-		string? focused = activeTab?.GetFocusedItemPath();
+		string? focused = ActiveTab?.GetFocusedItemPath();
 		if (!string.IsNullOrEmpty(focused) && !ExplorerLocation.TryParseArchiveVirtualPath(focused, out _, out _) && File.Exists(focused)) {
 			ShowOpenWithForPath(focused);
 		}
 	}
 
 	public void ToggleSortByColumnFromShortcut(FileSortColumn column) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
-		bool nextAsc = activeTab.SortOptions.Column == column ? !activeTab.SortOptions.Ascending : true;
+		bool nextAsc = ActiveTab.SortOptions.Column != column || !ActiveTab.SortOptions.Ascending;
 		SetExplicitSort(column, nextAsc);
 	}
 
@@ -10602,7 +10555,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void SetGrouping(FileGroupBy groupBy, bool? ascendingOverride = null) {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 		CancelInlineRenameRequested?.Invoke();
@@ -10612,23 +10565,23 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			nextGroup = FileGroupOptions.None;
 		} else if (ascendingOverride is bool explicitAsc) {
 			nextGroup = new FileGroupOptions(groupBy, explicitAsc);
-		} else if (activeTab.GroupOptions.GroupBy == groupBy) {
-			nextGroup = new FileGroupOptions(groupBy, !activeTab.GroupOptions.Ascending);
+		} else if (ActiveTab.GroupOptions.GroupBy == groupBy) {
+			nextGroup = new FileGroupOptions(groupBy, !ActiveTab.GroupOptions.Ascending);
 		} else {
 			nextGroup = FileGroupOptions.CreateDefaultFor(groupBy);
 		}
 
-		activeTab.GroupOptions = nextGroup;
-		activeTab.CollapsedGroupKeys.Clear();
+		ActiveTab.GroupOptions = nextGroup;
+		ActiveTab.CollapsedGroupKeys.Clear();
 		GroupOptions = nextGroup;
 
-		if (activeTab.IsBranchViewActive) {
+		if (ActiveTab.IsBranchViewActive) {
 			RaiseBranchViewProperties();
-			_ = ScheduleBranchViewRecomputeAsync(activeTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !activeTab.IsBranchScanning);
+			_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 			return;
 		}
 
-		activeTab.HasAdHocViewTweaks = true;
+		ActiveTab.HasAdHocViewTweaks = true;
 
 		TryAutoSaveActiveTabRule();
 		RaiseFolderViewRuleStatusChanged();
@@ -10637,76 +10590,76 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void ToggleGroupCollapsed(string? groupKey) {
-		if (activeTab is null || string.IsNullOrEmpty(groupKey) || activeTab.GroupSections.Length == 0) {
+		if (ActiveTab is null || string.IsNullOrEmpty(groupKey) || ActiveTab.GroupSections.Length == 0) {
 			return;
 		}
 
-		if (!activeTab.CollapsedGroupKeys.Remove(groupKey)) {
-			_ = activeTab.CollapsedGroupKeys.Add(groupKey);
+		if (!ActiveTab.CollapsedGroupKeys.Remove(groupKey)) {
+			_ = ActiveTab.CollapsedGroupKeys.Add(groupKey);
 		}
 
-		FileEntryGroupSection[] updated = new FileEntryGroupSection[activeTab.GroupSections.Length];
-		for (int i = 0; i < activeTab.GroupSections.Length; i++) {
-			FileEntryGroupSection sec = activeTab.GroupSections[i];
-			updated[i] = sec with { IsCollapsed = activeTab.CollapsedGroupKeys.Contains(sec.Key) };
+		FileEntryGroupSection[] updated = new FileEntryGroupSection[ActiveTab.GroupSections.Length];
+		for (int i = 0; i < ActiveTab.GroupSections.Length; i++) {
+			FileEntryGroupSection sec = ActiveTab.GroupSections[i];
+			updated[i] = sec with { IsCollapsed = ActiveTab.CollapsedGroupKeys.Contains(sec.Key) };
 		}
-		activeTab.GroupSections = updated;
+		ActiveTab.GroupSections = updated;
 		CurrentGroupSections = updated;
 	}
 
 	public void SetAllGroupsCollapsed(bool collapseAll) {
-		if (activeTab is null || activeTab.GroupSections.Length == 0) {
+		if (ActiveTab is null || ActiveTab.GroupSections.Length == 0) {
 			return;
 		}
 
-		activeTab.CollapsedGroupKeys.Clear();
+		ActiveTab.CollapsedGroupKeys.Clear();
 		if (collapseAll) {
-			for (int i = 0; i < activeTab.GroupSections.Length; i++) {
-				_ = activeTab.CollapsedGroupKeys.Add(activeTab.GroupSections[i].Key);
+			for (int i = 0; i < ActiveTab.GroupSections.Length; i++) {
+				_ = ActiveTab.CollapsedGroupKeys.Add(ActiveTab.GroupSections[i].Key);
 			}
 		}
 
-		FileEntryGroupSection[] updated = new FileEntryGroupSection[activeTab.GroupSections.Length];
-		for (int i = 0; i < activeTab.GroupSections.Length; i++) {
-			FileEntryGroupSection sec = activeTab.GroupSections[i];
+		FileEntryGroupSection[] updated = new FileEntryGroupSection[ActiveTab.GroupSections.Length];
+		for (int i = 0; i < ActiveTab.GroupSections.Length; i++) {
+			FileEntryGroupSection sec = ActiveTab.GroupSections[i];
 			updated[i] = sec with { IsCollapsed = collapseAll };
 		}
-		activeTab.GroupSections = updated;
+		ActiveTab.GroupSections = updated;
 		CurrentGroupSections = updated;
 	}
 
 	private void ResortAndRegroupActiveTab() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		FileEntry[] current = activeTab.Entries;
+		FileEntry[] current = ActiveTab.Entries;
 		if (current is null || current.Length == 0) {
-			activeTab.GroupSections = [];
+			ActiveTab.GroupSections = [];
 			CurrentGroupSections = [];
 			return;
 		}
 
-		HashSet<string> selectedPaths = activeTab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
+		HashSet<string> selectedPaths = ActiveTab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
 		FileEntry[] copy = new FileEntry[current.Length];
 		Array.Copy(current, copy, current.Length);
-		if (!activeTab.GroupOptions.IsGrouped && copy.Length > 1) {
-			string? treeRoot = activeTab.IsBranchViewActive && activeTab.SortOptions.Column == FileSortColumn.ParentPath
-				? activeTab.SearchRootPath
+		if (!ActiveTab.GroupOptions.IsGrouped && copy.Length > 1) {
+			string? treeRoot = ActiveTab.IsBranchViewActive && ActiveTab.SortOptions.Column == FileSortColumn.ParentPath
+				? ActiveTab.SearchRootPath
 				: null;
-			Array.Sort(copy, CreateEntryComparer(activeTab.SortOptions, treeRoot));
+			Array.Sort(copy, CreateEntryComparer(ActiveTab.SortOptions, treeRoot));
 		}
 
-		ApplyGroupingToTabEntries(activeTab, copy);
-		CurrentEntries = activeTab.Entries;
-		CurrentGroupSections = activeTab.GroupSections;
-		activeTab.SelectionModel.RestoreByPaths(activeTab.Entries, selectedPaths, focusedPath);
+		ApplyGroupingToTabEntries(ActiveTab, copy);
+		CurrentEntries = ActiveTab.Entries;
+		CurrentGroupSections = ActiveTab.GroupSections;
+		ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, selectedPaths, focusedPath);
 	}
 
 	private CurrentFolderViewSnapshot CaptureCurrentTabViewSnapshot(ExplorerTabViewModel tab) {
 		bool isThisPc = tab.CurrentLocation.Kind == LocationKind.ThisPc;
 		List<ColumnStateSnapshot> cols;
-		if (ReferenceEquals(tab, activeTab) && !tab.IsShowingSearchResults) {
+		if (ReferenceEquals(tab, ActiveTab) && !tab.IsShowingSearchResults) {
 			(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
 			cols = isThisPc ? pcCols : dirCols;
 		} else {
@@ -10729,70 +10682,68 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	private void TryAutoSaveActiveTabRule() {
-		if (activeTab is null || string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId)) {
+		if (ActiveTab is null || string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
 			return;
 		}
-		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
-		_ = FolderViewProfileService.Instance.TryAutoSaveMatchedRule(activeTab.MatchedFolderViewRuleId, in snap);
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(ActiveTab);
+		_ = FolderViewProfileService.Instance.TryAutoSaveMatchedRule(ActiveTab.MatchedFolderViewRuleId, in snap);
 	}
 
 	public void SaveCurrentViewAsFolderRule() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(ActiveTab);
 		FolderViewRuleModel saved = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(
-			activeTab.CurrentLocation,
+			ActiveTab.CurrentLocation,
 			in snap
 		);
-		activeTab.MatchedFolderViewRuleId = saved.Id;
-		activeTab.MatchedFolderViewRuleTitle = saved.GetDisplayTitle();
-		activeTab.HasAdHocViewTweaks = false;
+		ActiveTab.MatchedFolderViewRuleId = saved.Id;
+		ActiveTab.MatchedFolderViewRuleTitle = saved.GetDisplayTitle();
+		ActiveTab.HasAdHocViewTweaks = false;
 		RaiseFolderViewRuleStatusChanged();
 		StatusMetricsText = $"已保存当前文件夹视图规则：{saved.Pattern} ({saved.GetAppliedSummary()})";
 	}
 
 	public void PromptEditCurrentFolderViewRule() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		FolderViewRuleModel? existing = null;
-		if (!string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId)) {
+		if (!string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
 			foreach (FolderViewRuleModel r in settings.FolderViewRules) {
-				if (string.Equals(r.Id, activeTab.MatchedFolderViewRuleId, StringComparison.Ordinal)) {
+				if (string.Equals(r.Id, ActiveTab.MatchedFolderViewRuleId, StringComparison.Ordinal)) {
 					existing = r.Clone();
 					break;
 				}
 			}
 		}
 
-		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
-		if (existing is null) {
-			existing = new FolderViewRuleModel {
-				Id = Guid.NewGuid().ToString("N"),
-				IsEnabled = true,
-				Name = activeTab.CurrentLocation.DisplayName,
-				Pattern = FolderViewProfileService.GetCanonicalPatternForLocation(activeTab.CurrentLocation),
-				IncludeSubfolders = false,
-				AutoSaveChanges = false,
-				ApplyViewModeAndSize = true,
-				ViewMode = snap.ViewMode,
-				ListFontSize = snap.ListFontSize,
-				ThumbnailCardSize = snap.ThumbnailCardSize,
-				ApplySortAndGroup = true,
-				SortColumn = snap.SortOptions.Column,
-				SortAscending = snap.SortOptions.Ascending,
-				GroupBy = snap.GroupOptions.GroupBy,
-				GroupAscending = snap.GroupOptions.Ascending,
-				ApplyColumnLayout = snap.ViewMode == ExplorerViewMode.Details,
-				Columns = FolderViewProfileService.CloneColumnSnapshots(snap.Columns),
-				ApplyVisualFilter = !string.IsNullOrWhiteSpace(snap.VisualFilter),
-				VisualFilter = snap.VisualFilter,
-			};
-		}
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(ActiveTab);
+		existing ??= new FolderViewRuleModel {
+			Id = Guid.NewGuid().ToString("N"),
+			IsEnabled = true,
+			Name = ActiveTab.CurrentLocation.DisplayName,
+			Pattern = FolderViewProfileService.GetCanonicalPatternForLocation(ActiveTab.CurrentLocation),
+			IncludeSubfolders = false,
+			AutoSaveChanges = false,
+			ApplyViewModeAndSize = true,
+			ViewMode = snap.ViewMode,
+			ListFontSize = snap.ListFontSize,
+			ThumbnailCardSize = snap.ThumbnailCardSize,
+			ApplySortAndGroup = true,
+			SortColumn = snap.SortOptions.Column,
+			SortAscending = snap.SortOptions.Ascending,
+			GroupBy = snap.GroupOptions.GroupBy,
+			GroupAscending = snap.GroupOptions.Ascending,
+			ApplyColumnLayout = snap.ViewMode == ExplorerViewMode.Details,
+			Columns = FolderViewProfileService.CloneColumnSnapshots(snap.Columns),
+			ApplyVisualFilter = !string.IsNullOrWhiteSpace(snap.VisualFilter),
+			VisualFilter = snap.VisualFilter,
+		};
 
 		FolderViewRuleDialogParameter param = new(
 			EditKind: FolderViewEditKind.CustomRule,
@@ -10827,12 +10778,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void SaveCurrentViewAsGlobalDefault() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		bool isThisPc = activeTab.CurrentLocation.Kind == LocationKind.ThisPc;
-		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(activeTab);
+		bool isThisPc = ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc;
+		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(ActiveTab);
 		FolderViewProfileService.Instance.SaveAsGlobalDefault(isThisPc, in snap);
 
 		// 将当前视图同步应用至未命中专属规则的其他同类型标签页
@@ -10843,31 +10794,31 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void RevertCurrentFolderViewToProfile() {
-		if (activeTab is null) {
+		if (ActiveTab is null) {
 			return;
 		}
 
-		HashSet<string> keepSel = activeTab.SelectionModel.CaptureSelectedPaths(activeTab.Entries, out string? keepFocus);
-		ApplyResolvedFolderViewProfileToTab(activeTab, activeTab.CurrentLocation, allowVisualFilter: true);
-		FileEntry[] visible = ComputeLocalVisibleEntries(activeTab, out _);
-		if (!activeTab.GroupOptions.IsGrouped && visible.Length > 1) {
-			Array.Sort(visible, CreateEntryComparer(activeTab.SortOptions));
+		HashSet<string> keepSel = ActiveTab.SelectionModel.CaptureSelectedPaths(ActiveTab.Entries, out string? keepFocus);
+		ApplyResolvedFolderViewProfileToTab(ActiveTab, ActiveTab.CurrentLocation, allowVisualFilter: true);
+		FileEntry[] visible = ComputeLocalVisibleEntries(ActiveTab, out _);
+		if (!ActiveTab.GroupOptions.IsGrouped && visible.Length > 1) {
+			Array.Sort(visible, CreateEntryComparer(ActiveTab.SortOptions));
 		}
-		ApplyGroupingToTabEntries(activeTab, visible);
-		activeTab.SelectionModel.RestoreByPaths(activeTab.Entries, keepSel, keepFocus);
-		SyncActiveTabStateToWorkspace(activeTab, syncTree: false);
+		ApplyGroupingToTabEntries(ActiveTab, visible);
+		ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, keepSel, keepFocus);
+		SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
 		SaveTabsAndColumnsToSession();
 		StatusMetricsText = "已还原为当前目录关联的视图配置";
 	}
 
 	public void RemoveCurrentMatchedFolderRule() {
-		if (activeTab is null || string.IsNullOrEmpty(activeTab.MatchedFolderViewRuleId)) {
+		if (ActiveTab is null || string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
 			return;
 		}
 
-		string removedTitle = activeTab.MatchedFolderViewRuleTitle ?? activeTab.MatchedFolderViewRuleId;
+		string removedTitle = ActiveTab.MatchedFolderViewRuleTitle ?? ActiveTab.MatchedFolderViewRuleId;
 		if (FolderViewProfileService.Instance.TryRemoveRuleById(
-			activeTab.MatchedFolderViewRuleId,
+			ActiveTab.MatchedFolderViewRuleId,
 			out FolderViewRuleModel? removedRule,
 			out int removedIndex
 		)) {
@@ -10907,7 +10858,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (tab.IsShowingSearchResults) {
 				continue;
 			}
-			if (preserveActiveIfMatchedRule && ReferenceEquals(tab, activeTab) && !string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)) {
+			if (preserveActiveIfMatchedRule && ReferenceEquals(tab, ActiveTab) && !string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)) {
 				continue;
 			}
 			ApplyResolvedFolderViewProfileToTab(tab, tab.CurrentLocation, allowVisualFilter: false);
@@ -10922,8 +10873,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		if (activeTab is not null) {
-			SyncActiveTabStateToWorkspace(activeTab, syncTree: false);
+		if (ActiveTab is not null) {
+			SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
 		}
 		SaveTabsAndColumnsToSession();
 	}

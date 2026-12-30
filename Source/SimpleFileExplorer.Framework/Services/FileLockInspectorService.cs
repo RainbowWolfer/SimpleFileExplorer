@@ -86,15 +86,13 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 	private FileLockInspectorService() {
 	}
 
-	public bool IsLikelyLockHResult(int hResult) {
-		return hResult is
+	public bool IsLikelyLockHResult(int hResult) => hResult is
 			unchecked((int)0x80070020) or // ERROR_SHARING_VIOLATION
 			unchecked((int)0x80070021) or // ERROR_LOCK_VIOLATION
 			unchecked((int)0x80070005) or // E_ACCESSDENIED (常由独占映射或目录句柄占用引起)
 			unchecked((int)0x80070091) or // ERROR_DIR_NOT_EMPTY
 			unchecked((int)0x80270021) or // COPYENGINE_E_IN_USE
 			unchecked((int)0x80270027);   // COPYENGINE_E_SHARING_VIOLATION_SRC
-	}
 
 	public bool HasImmediateDeleteSharingViolation(IReadOnlyList<string> targetPaths) {
 		if (targetPaths is null || targetPaths.Count == 0) {
@@ -149,9 +147,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 	public Task<IReadOnlyList<LockingProcessInfo>> InspectLocksAsync(
 		IReadOnlyList<string> targetPaths,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(() => InspectLocksCore(targetPaths, cancellationToken), cancellationToken);
-	}
+	) => Task.Run(() => InspectLocksCore(targetPaths, cancellationToken), cancellationToken);
 
 	private static IReadOnlyList<LockingProcessInfo> InspectLocksCore(
 		IReadOnlyList<string> targetPaths,
@@ -290,10 +286,9 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 				}
 			}
 
-			uint needed = 0;
 			uint countReturned = 0;
 			uint rebootReasons = 0;
-			int listErr = RmGetList(sessionHandle, out needed, ref countReturned, null, ref rebootReasons);
+			int listErr = RmGetList(sessionHandle, out uint needed, ref countReturned, null, ref rebootReasons);
 			if (listErr == 0 && needed == 0) {
 				return;
 			}
@@ -443,9 +438,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 	public Task<ProcessTerminationSummary> TerminateProcessesAsync(
 		IReadOnlyList<LockingProcessInfo> processes,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(() => TerminateProcessesCore(processes, cancellationToken), cancellationToken);
-	}
+	) => Task.Run(() => TerminateProcessesCore(processes, cancellationToken), cancellationToken);
 
 	private static ProcessTerminationSummary TerminateProcessesCore(
 		IReadOnlyList<LockingProcessInfo> processes,
@@ -534,9 +527,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 		}
 	}
 
-	private static long FileTimeToTicks(FILETIME ft) {
-		return ((long)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime;
-	}
+	private static long FileTimeToTicks(FILETIME ft) => ((long)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime;
 
 	private sealed class MutableLockAccumulator {
 		private readonly int pid;
@@ -578,8 +569,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 			}
 		}
 
-		public LockingProcessInfo ToImmutable() {
-			return new LockingProcessInfo(
+		public LockingProcessInfo ToImmutable() => new(
 				ProcessId: pid,
 				ProcessStartTimeFileTime: startTicks,
 				ProcessName: processName,
@@ -591,7 +581,6 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 				IsCriticalSystem: isCriticalSystem,
 				LockedTargetSamples: [.. samples]
 			);
-		}
 	}
 
 	#region Win32 P/Invoke (rstrtmgr.dll + kernel32.dll)

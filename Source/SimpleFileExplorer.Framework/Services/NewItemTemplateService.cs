@@ -221,9 +221,7 @@ public sealed class NewItemTemplateService : INewItemTemplateService {
 			return folderTemplates;
 		}
 
-		List<NewItemTemplateEntry> combined = new(fileTemplates.Count + folderTemplates.Count);
-		combined.AddRange(fileTemplates);
-		combined.AddRange(folderTemplates);
+		List<NewItemTemplateEntry> combined = [.. fileTemplates, .. folderTemplates];
 		return combined;
 	}
 
@@ -266,7 +264,7 @@ public sealed class NewItemTemplateService : INewItemTemplateService {
 		List<NewItemTemplateEntry> discovered = [];
 		try {
 			HashSet<string> candidateExtensions = CollectCandidateShellNewExtensions();
-			List<string> orderedExts = new(candidateExtensions);
+			List<string> orderedExts = [.. candidateExtensions];
 			orderedExts.Sort(StringComparer.OrdinalIgnoreCase);
 
 			foreach (string rawExt in orderedExts) {
@@ -548,11 +546,9 @@ public sealed class NewItemTemplateService : INewItemTemplateService {
 		return FileIconService.Instance.ResolveVisual(in synthetic, autoQueueNativeIcon: false).FallbackIcon;
 	}
 
-	private static bool IsIgnoredMetadataFileName(string name) {
-		return string.IsNullOrWhiteSpace(name)
+	private static bool IsIgnoredMetadataFileName(string name) => string.IsNullOrWhiteSpace(name)
 			|| name.StartsWith("~$", StringComparison.Ordinal)
 			|| string.Equals(name, "desktop.ini", StringComparison.OrdinalIgnoreCase)
 			|| string.Equals(name, "Thumbs.db", StringComparison.OrdinalIgnoreCase)
 			|| string.Equals(name, ".DS_Store", StringComparison.OrdinalIgnoreCase);
-	}
 }

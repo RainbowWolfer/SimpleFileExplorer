@@ -19,16 +19,14 @@ public sealed class CustomHideRuleModel {
 
 	public bool CaseSensitive { get; set; }
 
-	public CustomHideRuleModel Clone() {
-		return new CustomHideRuleModel {
-			IsEnabled = IsEnabled,
-			Name = Name,
-			Expression = Expression,
-			TargetKind = TargetKind,
-			UseRegex = UseRegex,
-			CaseSensitive = CaseSensitive,
-		};
-	}
+	public CustomHideRuleModel Clone() => new() {
+		IsEnabled = IsEnabled,
+		Name = Name,
+		Expression = Expression,
+		TargetKind = TargetKind,
+		UseRegex = UseRegex,
+		CaseSensitive = CaseSensitive,
+	};
 
 	public void NormalizeInPlace() {
 		Name = (Name ?? string.Empty).Trim();
@@ -41,8 +39,7 @@ public sealed class CustomHideRuleModel {
 		}
 	}
 
-	public static List<CustomHideRuleModel> CreateDefaultRules() {
-		return [
+	public static List<CustomHideRuleModel> CreateDefaultRules() => [
 			new CustomHideRuleModel {
 				IsEnabled = true,
 				Name = "临时与备份锁文件",
@@ -68,7 +65,6 @@ public sealed class CustomHideRuleModel {
 				TargetKind = SearchTargetKind.FilesOnly,
 			},
 		];
-	}
 }
 
 /// <summary>
@@ -85,9 +81,7 @@ public sealed class CompiledCustomHideFilter {
 
 	public int ActiveRuleCount => rules.Length;
 
-	private CompiledCustomHideFilter(CompiledRule[] rules) {
-		this.rules = rules;
-	}
+	private CompiledCustomHideFilter(CompiledRule[] rules) => this.rules = rules;
 
 	public static CompiledCustomHideFilter Compile(IReadOnlyList<CustomHideRuleModel>? sourceRules) {
 		if (sourceRules is null || sourceRules.Count == 0) {

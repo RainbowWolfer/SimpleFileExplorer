@@ -81,21 +81,19 @@ public static class NaturalSortComparer {
 	/// 计算首次点击未激活列头时的默认排序方向（<c>true</c> = 升序，<c>false</c> = 降序）。
 	/// 智能模式下：大小、修改/创建日期、图像尺寸、媒体时长、剩余空间默认先降序；名称、类型、扩展名等文本列默认先升序。
 	/// </summary>
-	public static bool GetInitialSortAscending(FileSortColumn column, ColumnClickSortOrderMode mode) {
-		return mode switch {
-			ColumnClickSortOrderMode.DescendingFirst => false,
-			ColumnClickSortOrderMode.AscendingFirst => true,
-			_ => column switch {
-				FileSortColumn.Size
-				or FileSortColumn.ModifiedTime
-				or FileSortColumn.CreatedTime
-				or FileSortColumn.ImageDimensions
-				or FileSortColumn.MediaDuration
-				or FileSortColumn.DriveFreeSpace => false,
-				_ => true,
-			},
-		};
-	}
+	public static bool GetInitialSortAscending(FileSortColumn column, ColumnClickSortOrderMode mode) => mode switch {
+		ColumnClickSortOrderMode.DescendingFirst => false,
+		ColumnClickSortOrderMode.AscendingFirst => true,
+		_ => column switch {
+			FileSortColumn.Size
+			or FileSortColumn.ModifiedTime
+			or FileSortColumn.CreatedTime
+			or FileSortColumn.ImageDimensions
+			or FileSortColumn.MediaDuration
+			or FileSortColumn.DriveFreeSpace => false,
+			_ => true,
+		},
+	};
 
 	public static int CompareNatural(ReadOnlySpan<char> a, ReadOnlySpan<char> b) {
 		int ia = 0;
@@ -182,12 +180,12 @@ public static class NaturalSortComparer {
 			return (1U << 16) | c;
 		}
 		if (char.IsAsciiLetter(c)) {
-			return (2U << 16) | (uint)char.ToUpperInvariant(c);
+			return (2U << 16) | char.ToUpperInvariant(c);
 		}
 		if (char.IsWhiteSpace(c) || char.IsPunctuation(c) || char.IsSymbol(c)) {
 			return c;
 		}
-		return (3U << 16) | (uint)char.ToUpperInvariant(c);
+		return (3U << 16) | char.ToUpperInvariant(c);
 	}
 }
 

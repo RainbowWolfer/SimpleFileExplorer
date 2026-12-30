@@ -27,16 +27,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private long branchComputeVersion;
 	private long folderSizeVersion;
 	private long hashCalcVersion;
-	private ExplorerLocation currentLocation;
-	private string title = string.Empty;
-	private string? customTitle;
-	private string addressText = string.Empty;
-	private IconNameEnum tabIcon = IconNameEnum.Desktop_Regular;
-	private ImageSource? tabNativeIcon;
-	private Brush? tabCustomIconBrush;
-	private bool isActive;
 	private bool isLocked;
-	private bool isLoading;
 
 	public Guid Id { get; } = Guid.NewGuid();
 
@@ -51,63 +42,63 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public FolderTreeStateSnapshot? PendingTreeSnapshot { get; internal set; }
 
 	public ExplorerLocation CurrentLocation {
-		get => currentLocation;
-		private set => SetProperty(ref currentLocation, value, nameof(CurrentLocation));
+		get;
+		private set => SetProperty(ref field, value, nameof(CurrentLocation));
 	}
 
 	public string Title {
-		get => title;
-		private set => SetProperty(ref title, value, nameof(Title));
-	}
+		get;
+		private set => SetProperty(ref field, value, nameof(Title));
+	} = string.Empty;
 
 	public string? CustomTitle {
-		get => customTitle;
+		get;
 		set {
 			string? normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-			if (SetProperty(ref customTitle, normalized, nameof(CustomTitle))) {
+			if (SetProperty(ref field, normalized, nameof(CustomTitle))) {
 				RaisePropertyChanged(nameof(HasCustomTitle));
 				RefreshTabTitle();
 			}
 		}
 	}
 
-	public bool HasCustomTitle => !string.IsNullOrEmpty(customTitle);
+	public bool HasCustomTitle => !string.IsNullOrEmpty(CustomTitle);
 
 	public string AddressText {
-		get => addressText;
-		private set => SetProperty(ref addressText, value, nameof(AddressText));
-	}
+		get;
+		private set => SetProperty(ref field, value, nameof(AddressText));
+	} = string.Empty;
 
 	public IconNameEnum TabIcon {
-		get => tabIcon;
-		private set => SetProperty(ref tabIcon, value, nameof(TabIcon));
-	}
+		get;
+		private set => SetProperty(ref field, value, nameof(TabIcon));
+	} = IconNameEnum.Desktop_Regular;
 
 	public ImageSource? TabNativeIcon {
-		get => tabNativeIcon;
+		get;
 		private set {
-			if (SetProperty(ref tabNativeIcon, value, nameof(TabNativeIcon))) {
+			if (SetProperty(ref field, value, nameof(TabNativeIcon))) {
 				RaisePropertyChanged(nameof(HasTabNativeIcon));
 			}
 		}
 	}
 
-	public bool HasTabNativeIcon => tabNativeIcon is not null;
+	public bool HasTabNativeIcon => TabNativeIcon is not null;
 
 	public Brush? TabCustomIconBrush {
-		get => tabCustomIconBrush;
+		get;
 		private set {
-			if (SetProperty(ref tabCustomIconBrush, value, nameof(TabCustomIconBrush))) {
+			if (SetProperty(ref field, value, nameof(TabCustomIconBrush))) {
 				RaisePropertyChanged(nameof(HasTabCustomIconBrush));
 			}
 		}
 	}
 
-	public bool HasTabCustomIconBrush => tabCustomIconBrush is not null;
+	public bool HasTabCustomIconBrush => TabCustomIconBrush is not null;
 
 	public bool IsActive {
-		get => isActive;
-		internal set => SetProperty(ref isActive, value, nameof(IsActive));
+		get;
+		internal set => SetProperty(ref field, value, nameof(IsActive));
 	}
 
 	public bool IsLocked {
@@ -116,8 +107,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	}
 
 	public bool IsLoading {
-		get => isLoading;
-		internal set => SetProperty(ref isLoading, value, nameof(IsLoading));
+		get;
+		internal set => SetProperty(ref field, value, nameof(IsLoading));
 	}
 
 	public FileEntry[] Entries { get; internal set; } = [];
@@ -256,9 +247,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		RefreshTabVisualIdentity();
 	}
 
-	public void RefreshTabTitle() {
-		RefreshTabVisualIdentity();
-	}
+	public void RefreshTabTitle() => RefreshTabVisualIdentity();
 
 	public void RefreshTabIconOnly() {
 		if (IsSearchTabVisual) {
@@ -280,7 +269,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(IsSearchTabVisual));
 
 		if (HasCustomTitle) {
-			Title = customTitle!;
+			Title = CustomTitle!;
 			return;
 		}
 
@@ -323,7 +312,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 			return null;
 		}
 		if (rawSet.Count <= maxItems) {
-			return new List<string>(rawSet);
+			return [.. rawSet];
 		}
 
 		List<string> capped = new(maxItems);
@@ -458,9 +447,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		IsBranchScanning = false;
 	}
 
-	public void CancelActiveBranchScan() {
-		CancelAllBranchWork();
-	}
+	public void CancelActiveBranchScan() => CancelAllBranchWork();
 
 	public void CancelAllBranchWork() {
 		_ = Interlocked.Increment(ref branchVersion);

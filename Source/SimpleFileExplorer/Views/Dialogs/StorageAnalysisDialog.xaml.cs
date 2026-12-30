@@ -133,9 +133,7 @@ internal sealed class DuplicateFlatRowViewModel : BindableBase {
 
 	public string ActionBadgeText => IsMarkedForRecycle ? "待清理" : "保留";
 
-	public DuplicateFlatRowViewModel(Action? onCheckedChanged = null) {
-		this.onCheckedChanged = onCheckedChanged;
-	}
+	public DuplicateFlatRowViewModel(Action? onCheckedChanged = null) => this.onCheckedChanged = onCheckedChanged;
 }
 
 internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAnalysisDialogParameter> {
@@ -667,7 +665,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	private async Task RecycleCheckedDuplicatesCoreAsync() {
 		List<string> toRecycle = [];
-		Dictionary<int, (int Total, int Checked)> groupCheckStats = new();
+		Dictionary<int, (int Total, int Checked)> groupCheckStats = [];
 
 		foreach (DuplicateFlatRowViewModel row in DuplicateRows) {
 			if (row.IsGroupHeader) {
@@ -715,9 +713,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		);
 
 		if (delRes.IsSuccess) {
-			if (Parameter is not null) {
-				Parameter.AnyFilesDeleted = true;
-			}
+			Parameter?.AnyFilesDeleted = true;
 			await RunDuplicateScanAsync(TargetDirectory);
 		}
 	}

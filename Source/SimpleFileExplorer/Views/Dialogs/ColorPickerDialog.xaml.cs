@@ -252,7 +252,7 @@ internal sealed class ColorPickerDialogViewModel : DialogViewModelOkCancel<Color
 
 		SvCursorLeft = Math.Clamp((saturation * SvCanvasWidth) - 6.0, -4.0, SvCanvasWidth - 8.0);
 		SvCursorTop = Math.Clamp(((1.0 - valueBrightness) * SvCanvasHeight) - 6.0, -4.0, SvCanvasHeight - 8.0);
-		HueIndicatorTop = Math.Clamp(((hueDegrees / 360.0) * HueBarHeight) - 2.5, 0.0, HueBarHeight - 5.0);
+		HueIndicatorTop = Math.Clamp((hueDegrees / 360.0 * HueBarHeight) - 2.5, 0.0, HueBarHeight - 5.0);
 
 		suppressSync = true;
 		try {
@@ -281,9 +281,7 @@ internal sealed class ColorPickerDialogViewModel : DialogViewModelOkCancel<Color
 	}
 
 	protected override bool OnConfirmed() {
-		if (Parameter is not null) {
-			Parameter.ResultHexColor = ColorHexHelper.ToHexRgb(currentColor);
-		}
+		Parameter?.ResultHexColor = ColorHexHelper.ToHexRgb(currentColor);
 		return true;
 	}
 

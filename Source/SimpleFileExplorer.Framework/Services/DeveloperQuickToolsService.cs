@@ -14,13 +14,11 @@ public sealed class CustomQuickToolModel {
 	/// <summary>支持占位符：<c>{dir}</c> 当前目录、<c>{file}</c> 当前选中文件（无则回退至目录）、<c>{sln}</c> 最近解决方案路径。</summary>
 	public string ArgumentsTemplate { get; set; } = "\"{dir}\"";
 
-	public CustomQuickToolModel Clone() {
-		return new CustomQuickToolModel {
-			Name = Name,
-			ExecutablePath = ExecutablePath,
-			ArgumentsTemplate = ArgumentsTemplate,
-		};
-	}
+	public CustomQuickToolModel Clone() => new() {
+		Name = Name,
+		ExecutablePath = ExecutablePath,
+		ArgumentsTemplate = ArgumentsTemplate,
+	};
 }
 
 public sealed class WorkspaceTabEntryModel {

@@ -190,15 +190,13 @@ public sealed class FileCompareService : IFileCompareService {
 		ExternalCompareToolPreset preset,
 		string? customExecutablePath,
 		string? customArgumentsTemplate
-	) {
-		return preset switch {
-			ExternalCompareToolPreset.VsCode => DetectVsCode(),
-			ExternalCompareToolPreset.WinMerge => DetectWinMerge(),
-			ExternalCompareToolPreset.BeyondCompare => DetectBeyondCompare(),
-			ExternalCompareToolPreset.Custom => ResolveCustomTool(customExecutablePath, customArgumentsTemplate),
-			_ => DetectVsCode() ?? DetectWinMerge() ?? DetectBeyondCompare(),
-		};
-	}
+	) => preset switch {
+		ExternalCompareToolPreset.VsCode => DetectVsCode(),
+		ExternalCompareToolPreset.WinMerge => DetectWinMerge(),
+		ExternalCompareToolPreset.BeyondCompare => DetectBeyondCompare(),
+		ExternalCompareToolPreset.Custom => ResolveCustomTool(customExecutablePath, customArgumentsTemplate),
+		_ => DetectVsCode() ?? DetectWinMerge() ?? DetectBeyondCompare(),
+	};
 
 	public string BuildExternalToolArguments(string argumentsTemplate, string leftPath, string rightPath) {
 		string template = string.IsNullOrWhiteSpace(argumentsTemplate)
@@ -277,42 +275,40 @@ public sealed class FileCompareService : IFileCompareService {
 		string rightPath,
 		bool ignoreWhitespace = false,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(async () => {
-			try {
-				if (string.IsNullOrWhiteSpace(leftPath) || string.IsNullOrWhiteSpace(rightPath)) {
-					return CreateErrorSnapshot(leftPath, rightPath, "请选择两个有效的本地文件或文件夹。");
-				}
-
-				bool leftIsDir = Directory.Exists(leftPath);
-				bool rightIsDir = Directory.Exists(rightPath);
-				bool leftIsFile = !leftIsDir && File.Exists(leftPath);
-				bool rightIsFile = !rightIsDir && File.Exists(rightPath);
-
-				if (!leftIsDir && !leftIsFile) {
-					return CreateErrorSnapshot(leftPath, rightPath, $"左侧路径不存在：{leftPath}");
-				}
-				if (!rightIsDir && !rightIsFile) {
-					return CreateErrorSnapshot(leftPath, rightPath, $"右侧路径不存在：{rightPath}");
-				}
-				if (leftIsDir != rightIsDir) {
-					return CreateErrorSnapshot(leftPath, rightPath, "无法将文件与文件夹直接对比，请选择两个文件或两个文件夹。");
-				}
-
-				if (leftIsDir) {
-					return CompareDirectoriesCore(leftPath, rightPath, cancellationToken);
-				}
-
-				return await CompareFilesCoreAsync(leftPath, rightPath, ignoreWhitespace, cancellationToken).ConfigureAwait(false);
-			} catch (OperationCanceledException) {
-				throw;
-			} catch (Exception ex) {
-				Debug.WriteLine(ex);
-				AppLogger.Error(AppLogCategory.FileOps, $"对比失败: {leftPath} <-> {rightPath}", ex);
-				return CreateErrorSnapshot(leftPath, rightPath, $"读取对比内容失败：{ex.Message}");
+	) => Task.Run(async () => {
+		try {
+			if (string.IsNullOrWhiteSpace(leftPath) || string.IsNullOrWhiteSpace(rightPath)) {
+				return CreateErrorSnapshot(leftPath, rightPath, "请选择两个有效的本地文件或文件夹。");
 			}
-		}, cancellationToken);
-	}
+
+			bool leftIsDir = Directory.Exists(leftPath);
+			bool rightIsDir = Directory.Exists(rightPath);
+			bool leftIsFile = !leftIsDir && File.Exists(leftPath);
+			bool rightIsFile = !rightIsDir && File.Exists(rightPath);
+
+			if (!leftIsDir && !leftIsFile) {
+				return CreateErrorSnapshot(leftPath, rightPath, $"左侧路径不存在：{leftPath}");
+			}
+			if (!rightIsDir && !rightIsFile) {
+				return CreateErrorSnapshot(leftPath, rightPath, $"右侧路径不存在：{rightPath}");
+			}
+			if (leftIsDir != rightIsDir) {
+				return CreateErrorSnapshot(leftPath, rightPath, "无法将文件与文件夹直接对比，请选择两个文件或两个文件夹。");
+			}
+
+			if (leftIsDir) {
+				return CompareDirectoriesCore(leftPath, rightPath, cancellationToken);
+			}
+
+			return await CompareFilesCoreAsync(leftPath, rightPath, ignoreWhitespace, cancellationToken).ConfigureAwait(false);
+		} catch (OperationCanceledException) {
+			throw;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			AppLogger.Error(AppLogCategory.FileOps, $"对比失败: {leftPath} <-> {rightPath}", ex);
+			return CreateErrorSnapshot(leftPath, rightPath, $"读取对比内容失败：{ex.Message}");
+		}
+	}, cancellationToken);
 
 	private static async Task<FileCompareSnapshot> CompareFilesCoreAsync(
 		string leftPath,
@@ -557,7 +553,7 @@ public sealed class FileCompareService : IFileCompareService {
 			_ = allKeys.Add(k);
 		}
 
-		List<string> sortedKeys = new(allKeys);
+		List<string> sortedKeys = [.. allKeys];
 		sortedKeys.Sort(StringComparer.OrdinalIgnoreCase);
 
 		List<FolderDiffItem> items = new(sortedKeys.Count);
@@ -727,11 +723,11 @@ public sealed class FileCompareService : IFileCompareService {
 				if (b == 0) {
 					return true;
 				}
-				if (b < 0x09 || (b > 0x0D && b < 0x20)) {
+				if (b is < 0x09 or (> 0x0D and < 0x20)) {
 					controlBytes++;
 				}
 			}
-			return (controlBytes * 100) / read >= 15;
+			return controlBytes * 100 / read >= 15;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return true;
@@ -762,14 +758,12 @@ public sealed class FileCompareService : IFileCompareService {
 		}
 	}
 
-	private static FileCompareSnapshot CreateErrorSnapshot(string leftPath, string rightPath, string errorMessage) {
-		return new FileCompareSnapshot {
-			Kind = FileCompareResultKind.Error,
-			LeftPath = leftPath ?? string.Empty,
-			RightPath = rightPath ?? string.Empty,
-			ErrorMessage = errorMessage,
-		};
-	}
+	private static FileCompareSnapshot CreateErrorSnapshot(string leftPath, string rightPath, string errorMessage) => new() {
+		Kind = FileCompareResultKind.Error,
+		LeftPath = leftPath ?? string.Empty,
+		RightPath = rightPath ?? string.Empty,
+		ErrorMessage = errorMessage,
+	};
 
 	private static ResolvedExternalCompareTool? ResolveCustomTool(string? path, string? argsTemplate) {
 		string trimmed = (path ?? string.Empty).Trim().Trim('"');

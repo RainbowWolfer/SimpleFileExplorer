@@ -55,12 +55,6 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		typeof(ExplorerTreeView),
 		new PropertyMetadata(null, OnControllerChanged)
 	);
-
-	private ScrollViewer? scrollOwner;
-	private bool canVerticallyScroll;
-	private bool canHorizontallyScroll;
-	private double verticalOffset;
-	private double horizontalOffset;
 	private Size extent;
 	private Size viewport;
 
@@ -207,8 +201,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			oldCtrl.TreeInvalidated -= view.OnTreeInvalidated;
 			oldCtrl.ScrollNodeIntoViewRequested -= view.OnScrollNodeIntoViewRequested;
 			if (view.viewport.Height > 0.0) {
-				oldCtrl.VerticalScrollOffset = view.verticalOffset;
-				oldCtrl.HorizontalScrollOffset = view.horizontalOffset;
+				oldCtrl.VerticalScrollOffset = view.VerticalOffset;
+				oldCtrl.HorizontalScrollOffset = view.HorizontalOffset;
 			}
 		}
 
@@ -233,9 +227,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		extent = new Size(Math.Max(0.0, viewport.Width), totalHeight);
 
 		if (ctrl is null) {
-			verticalOffset = 0.0;
-			horizontalOffset = 0.0;
-			scrollOwner?.InvalidateScrollInfo();
+			VerticalOffset = 0.0;
+			HorizontalOffset = 0.0;
+			ScrollOwner?.InvalidateScrollInfo();
 			return;
 		}
 
@@ -245,16 +239,16 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (viewport.Height > 0.0) {
 			double maxV = Math.Max(0.0, extent.Height - viewport.Height);
 			double maxH = Math.Max(0.0, extent.Width - viewport.Width);
-			verticalOffset = Math.Clamp(targetV, 0.0, maxV);
-			horizontalOffset = Math.Clamp(targetH, 0.0, maxH);
-			ctrl.VerticalScrollOffset = verticalOffset;
-			ctrl.HorizontalScrollOffset = horizontalOffset;
+			VerticalOffset = Math.Clamp(targetV, 0.0, maxV);
+			HorizontalOffset = Math.Clamp(targetH, 0.0, maxH);
+			ctrl.VerticalScrollOffset = VerticalOffset;
+			ctrl.HorizontalScrollOffset = HorizontalOffset;
 		} else {
-			verticalOffset = targetV;
-			horizontalOffset = targetH;
+			VerticalOffset = targetV;
+			HorizontalOffset = targetH;
 		}
 
-		scrollOwner?.InvalidateScrollInfo();
+		ScrollOwner?.InvalidateScrollInfo();
 
 		if (viewport.Height > 0.0 && ctrl.PendingScrollIntoViewNode is FolderTreeNode pending) {
 			ctrl.PendingScrollIntoViewNode = null;
@@ -301,11 +295,11 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		double rowH = CurrentRowHeight;
 		double rowTop = idx * rowH;
 		double rowBottom = rowTop + rowH;
-		if (rowTop < verticalOffset || rowBottom > verticalOffset + viewport.Height) {
+		if (rowTop < VerticalOffset || rowBottom > VerticalOffset + viewport.Height) {
 			if (viewport.Height > rowH * 2.0) {
 				double centeredTarget = rowTop - Math.Max(0.0, (viewport.Height - rowH) * 0.38);
 				SetVerticalOffset(centeredTarget);
-			} else if (rowTop < verticalOffset) {
+			} else if (rowTop < VerticalOffset) {
 				SetVerticalOffset(rowTop);
 			} else if (viewport.Height > 0) {
 				SetVerticalOffset(rowBottom - viewport.Height);
@@ -326,9 +320,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		return finalSize;
 	}
 
-	private void UpdateScrollMetrics() {
-		UpdateViewportAndExtent(RenderSize);
-	}
+	private void UpdateScrollMetrics() => UpdateViewportAndExtent(RenderSize);
 
 	private void UpdateViewportAndExtent(Size newViewport) {
 		double totalHeight = Math.Max(0.0, VisibleNodeCount * CurrentRowHeight);
@@ -341,17 +333,15 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		FolderTreeController? ctrl = Controller;
 		if (viewport.Height > 0.0) {
 			double maxOffset = Math.Max(0.0, extent.Height - viewport.Height);
-			if (verticalOffset > maxOffset) {
-				verticalOffset = maxOffset;
+			if (VerticalOffset > maxOffset) {
+				VerticalOffset = maxOffset;
 				changed = true;
 			}
-			if (ctrl is not null) {
-				ctrl.VerticalScrollOffset = verticalOffset;
-			}
+			ctrl?.VerticalScrollOffset = VerticalOffset;
 		}
 
 		if (changed) {
-			scrollOwner?.InvalidateScrollInfo();
+			ScrollOwner?.InvalidateScrollInfo();
 		}
 
 		if (viewport.Height > 0.0 && ctrl?.PendingScrollIntoViewNode is FolderTreeNode pending) {
@@ -383,13 +373,13 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		double indentStep = CurrentIndentStep;
 		double pillInset = CurrentRowHorizontalInset;
 		double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-		int firstIndex = Math.Max(0, (int)Math.Floor(verticalOffset / rowH));
-		int lastIndex = Math.Min(nodes.Count - 1, (int)Math.Ceiling((verticalOffset + fullRect.Height) / rowH));
+		int firstIndex = Math.Max(0, (int)Math.Floor(VerticalOffset / rowH));
+		int lastIndex = Math.Min(nodes.Count - 1, (int)Math.Ceiling((VerticalOffset + fullRect.Height) / rowH));
 
 		// 1. 先绘制可见行的悬停 / 选中 / 拖拽胶囊底色，避免遮断上层连续路径追踪线
 		for (int i = firstIndex; i <= lastIndex; i++) {
 			FolderTreeNode node = nodes[i];
-			double y = (i * rowH) - verticalOffset;
+			double y = (i * rowH) - VerticalOffset;
 			double pillLeft = Math.Max(0.0, pillInset);
 			double pillWidth = Math.Max(1.0, fullRect.Width - (pillLeft * 2.0));
 			Rect rowPillRect = new(pillLeft, y + 0.5, pillWidth, Math.Max(1.0, rowH - 1.0));
@@ -461,7 +451,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 		for (int i = firstIndex; i <= lastIndex; i++) {
 			FolderTreeNode node = nodes[i];
-			double y = (i * rowH) - verticalOffset;
+			double y = (i * rowH) - VerticalOffset;
 			bool isSelected = ReferenceEquals(node, ctrl.SelectedNode);
 
 			double x = Math.Max(1.0, baseLeft + (node.Depth * indentStep));
@@ -606,7 +596,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				if (nodes[i].Kind != FolderTreeNodeKind.QuickAccessRoot) {
 					continue;
 				}
-				double qaY = (i * rowH) - verticalOffset;
+				double qaY = (i * rowH) - VerticalOffset;
 				if (highlightQuickAccessRootForPin) {
 					Rect qaRect = new(CurrentRowHorizontalInset, qaY + 1.0, Math.Max(0.0, fullRect.Width - (CurrentRowHorizontalInset * 2.0)), Math.Max(0.0, rowH - 2.0));
 					dc.DrawRoundedRectangle(brushes.DropTargetFill, brushes.DropTargetPen, qaRect, 4.0, 4.0);
@@ -642,9 +632,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private static double GetChevronCenterX(int depth, double indentStep) {
-		return Math.Floor(Math.Max(1.0, EffectiveBaseLeftPadding + (depth * indentStep)) + (ChevronSlotWidth * 0.5)) + 0.5;
-	}
+	private static double GetChevronCenterX(int depth, double indentStep) => Math.Floor(Math.Max(1.0, EffectiveBaseLeftPadding + (depth * indentStep)) + (ChevronSlotWidth * 0.5)) + 0.5;
 
 	private void DrawRecentVisitedIndicators(
 		DrawingContext dc,
@@ -691,7 +679,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 				dotAlpha = 115;
 			}
 
-			double centerY = Math.Floor(((i * rowH) - verticalOffset) + (rowH * 0.5)) + 0.5;
+			double centerY = Math.Floor((i * rowH) - VerticalOffset + (rowH * 0.5)) + 0.5;
 
 			if (drawLeader) {
 				double nodeLeft = Math.Max(1.0, baseLeft + (node.Depth * indentStep));
@@ -768,8 +756,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 
 			double trunkX = GetChevronCenterX(parentNode.Depth, indentStep);
-			double yStart = ((parentRow * rowH) - verticalOffset) + rowH - 4.0;
-			double yEnd = Math.Floor(((childRow * rowH) - verticalOffset) + (rowH * 0.5)) + 0.5;
+			double yStart = (parentRow * rowH) - VerticalOffset + rowH - 4.0;
+			double yEnd = Math.Floor((childRow * rowH) - VerticalOffset + (rowH * 0.5)) + 0.5;
 
 			double childChevronLeft = Math.Max(1.0, EffectiveBaseLeftPadding + (childNode.Depth * indentStep));
 			double xEnd = childNode.CanExpand
@@ -1034,7 +1022,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		double rowH = CurrentRowHeight;
-		double contentY = localY + verticalOffset;
+		double contentY = localY + VerticalOffset;
 		int bestSlot = 0;
 		double bestBoundaryRow = pinRowIndices[0];
 		double bestDist = Math.Abs(contentY - (bestBoundaryRow * rowH));
@@ -1050,7 +1038,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		quickAccessInsertSlot = bestSlot;
-		quickAccessInsertLineY = Math.Floor((bestBoundaryRow * rowH) - verticalOffset) + 0.5;
+		quickAccessInsertLineY = Math.Floor((bestBoundaryRow * rowH) - VerticalOffset) + 0.5;
 		InvalidateVisual();
 	}
 
@@ -1138,7 +1126,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
 		double dy = e.DeltaManipulation.Translation.Y;
 		if (Math.Abs(dy) > 0.01) {
-			SetVerticalOffset(verticalOffset - dy);
+			SetVerticalOffset(VerticalOffset - dy);
 		}
 		e.Handled = true;
 	}
@@ -1288,7 +1276,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (ctrl is null || localY < 0 || localY > RenderSize.Height) {
 			return -1;
 		}
-		int idx = (int)Math.Floor((localY + verticalOffset) / CurrentRowHeight);
+		int idx = (int)Math.Floor((localY + VerticalOffset) / CurrentRowHeight);
 		return idx >= 0 && idx < ctrl.VisibleNodes.Count ? idx : -1;
 	}
 
@@ -1539,10 +1527,10 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 		} else if (!isPinSourceOnly) {
 			// 普通列表/外部资源管理器拖入某个固定项行：上下 30% 边缘区触发“插入线固定”，中间 40% 保留常规移入/复制到该目录
-			double contentY = localY + verticalOffset;
+			double contentY = localY + VerticalOffset;
 			double rowTop = hitRowIndex * rowH;
 			double frac = rowH > 0.0 ? (contentY - rowTop) / rowH : 0.5;
-			if (frac > 0.30 && frac < 0.70) {
+			if (frac is > 0.30 and < 0.70) {
 				string? pinTargetDir = hitNode.Location.Kind == LocationKind.LocalPath ? hitNode.Location.Path : null;
 				DragDropEffects normalEffect = ExplorerDropHelper.ResolveDropEffect(data, keyStates, allowedEffects, pinTargetDir, out _);
 				if (normalEffect != DragDropEffects.None) {
@@ -1596,7 +1584,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		double rowH = CurrentRowHeight;
-		double contentY = localY + verticalOffset;
+		double contentY = localY + VerticalOffset;
 		bestSlot = 0;
 		double bestBoundaryRow = pinRowIndices[0];
 		double bestDist = Math.Abs(contentY - (bestBoundaryRow * rowH));
@@ -1611,7 +1599,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 		}
 
-		lineY = Math.Floor((bestBoundaryRow * rowH) - verticalOffset) + 0.5;
+		lineY = Math.Floor((bestBoundaryRow * rowH) - VerticalOffset) + 0.5;
 		return true;
 	}
 
@@ -1642,9 +1630,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private void StopDragHoverExpandTimer() {
 		pendingDragExpandNode = null;
-		if (dragHoverExpandTimer is not null) {
-			dragHoverExpandTimer.Stop();
-		}
+		dragHoverExpandTimer?.Stop();
 	}
 
 	private void UpdateDragEdgeAutoScroll(double localY) {
@@ -1656,9 +1642,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		double dir = 0.0;
-		if (localY < edgeZone && verticalOffset > 0.0) {
+		if (localY < edgeZone && VerticalOffset > 0.0) {
 			dir = -Math.Max(4.0, (edgeZone - Math.Max(0.0, localY)) * 0.45);
-		} else if (localY > RenderSize.Height - edgeZone && verticalOffset < maxV) {
+		} else if (localY > RenderSize.Height - edgeZone && VerticalOffset < maxV) {
 			dir = Math.Max(4.0, (Math.Min(RenderSize.Height, localY) - (RenderSize.Height - edgeZone)) * 0.45);
 		}
 
@@ -1684,18 +1670,16 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			StopDragEdgeAutoScroll();
 			return;
 		}
-		double before = verticalOffset;
-		SetVerticalOffset(verticalOffset + dragEdgeScrollDirection);
-		if (Math.Abs(verticalOffset - before) < 0.1) {
+		double before = VerticalOffset;
+		SetVerticalOffset(VerticalOffset + dragEdgeScrollDirection);
+		if (Math.Abs(VerticalOffset - before) < 0.1) {
 			StopDragEdgeAutoScroll();
 		}
 	}
 
 	private void StopDragEdgeAutoScroll() {
 		dragEdgeScrollDirection = 0.0;
-		if (dragEdgeScrollTimer is not null) {
-			dragEdgeScrollTimer.Stop();
-		}
+		dragEdgeScrollTimer?.Stop();
 	}
 
 	private void ClearTreeDropTarget() {
@@ -1731,15 +1715,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	#region IScrollInfo
 
-	public bool CanVerticallyScroll {
-		get => canVerticallyScroll;
-		set => canVerticallyScroll = value;
-	}
+	public bool CanVerticallyScroll { get; set; }
 
-	public bool CanHorizontallyScroll {
-		get => canHorizontallyScroll;
-		set => canHorizontallyScroll = value;
-	}
+	public bool CanHorizontallyScroll { get; set; }
 
 	public double ExtentWidth => extent.Width;
 
@@ -1749,48 +1727,43 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	public double ViewportHeight => viewport.Height;
 
-	public double HorizontalOffset => horizontalOffset;
+	public double HorizontalOffset { get; private set; }
 
-	public double VerticalOffset => verticalOffset;
+	public double VerticalOffset { get; private set; }
 
-	public ScrollViewer? ScrollOwner {
-		get => scrollOwner;
-		set => scrollOwner = value;
-	}
+	public ScrollViewer? ScrollOwner { get; set; }
 
-	public void LineUp() => SetVerticalOffset(verticalOffset - CurrentRowHeight);
+	public void LineUp() => SetVerticalOffset(VerticalOffset - CurrentRowHeight);
 
-	public void LineDown() => SetVerticalOffset(verticalOffset + CurrentRowHeight);
+	public void LineDown() => SetVerticalOffset(VerticalOffset + CurrentRowHeight);
 
-	public void LineLeft() => SetHorizontalOffset(horizontalOffset - 16.0);
+	public void LineLeft() => SetHorizontalOffset(HorizontalOffset - 16.0);
 
-	public void LineRight() => SetHorizontalOffset(horizontalOffset + 16.0);
+	public void LineRight() => SetHorizontalOffset(HorizontalOffset + 16.0);
 
-	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(CurrentRowHeight, viewport.Height - CurrentRowHeight));
+	public void PageUp() => SetVerticalOffset(VerticalOffset - Math.Max(CurrentRowHeight, viewport.Height - CurrentRowHeight));
 
-	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(CurrentRowHeight, viewport.Height - CurrentRowHeight));
+	public void PageDown() => SetVerticalOffset(VerticalOffset + Math.Max(CurrentRowHeight, viewport.Height - CurrentRowHeight));
 
-	public void PageLeft() => SetHorizontalOffset(horizontalOffset - viewport.Width);
+	public void PageLeft() => SetHorizontalOffset(HorizontalOffset - viewport.Width);
 
-	public void PageRight() => SetHorizontalOffset(horizontalOffset + viewport.Width);
+	public void PageRight() => SetHorizontalOffset(HorizontalOffset + viewport.Width);
 
-	public void MouseWheelUp() => SetVerticalOffset(verticalOffset - (CurrentRowHeight * 3.0));
+	public void MouseWheelUp() => SetVerticalOffset(VerticalOffset - (CurrentRowHeight * 3.0));
 
-	public void MouseWheelDown() => SetVerticalOffset(verticalOffset + (CurrentRowHeight * 3.0));
+	public void MouseWheelDown() => SetVerticalOffset(VerticalOffset + (CurrentRowHeight * 3.0));
 
-	public void MouseWheelLeft() => SetHorizontalOffset(horizontalOffset - 48.0);
+	public void MouseWheelLeft() => SetHorizontalOffset(HorizontalOffset - 48.0);
 
-	public void MouseWheelRight() => SetHorizontalOffset(horizontalOffset + 48.0);
+	public void MouseWheelRight() => SetHorizontalOffset(HorizontalOffset + 48.0);
 
 	public void SetHorizontalOffset(double offset) {
 		double max = Math.Max(0.0, extent.Width - viewport.Width);
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
-		if (Math.Abs(clamped - horizontalOffset) > 0.01) {
-			horizontalOffset = clamped;
-			if (Controller is not null) {
-				Controller.HorizontalScrollOffset = horizontalOffset;
-			}
-			scrollOwner?.InvalidateScrollInfo();
+		if (Math.Abs(clamped - HorizontalOffset) > 0.01) {
+			HorizontalOffset = clamped;
+			Controller?.HorizontalScrollOffset = HorizontalOffset;
+			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 		}
 	}
@@ -1798,12 +1771,10 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	public void SetVerticalOffset(double offset) {
 		double max = Math.Max(0.0, extent.Height - viewport.Height);
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
-		if (Math.Abs(clamped - verticalOffset) > 0.01) {
-			verticalOffset = clamped;
-			if (Controller is not null) {
-				Controller.VerticalScrollOffset = verticalOffset;
-			}
-			scrollOwner?.InvalidateScrollInfo();
+		if (Math.Abs(clamped - VerticalOffset) > 0.01) {
+			VerticalOffset = clamped;
+			Controller?.VerticalScrollOffset = VerticalOffset;
+			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 		}
 	}

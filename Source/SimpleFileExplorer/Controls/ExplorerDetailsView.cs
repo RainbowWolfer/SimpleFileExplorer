@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -152,11 +151,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		bool IsCollapsed
 	);
 
-	private ScrollViewer? scrollOwner;
-	private bool canVerticallyScroll;
-	private bool canHorizontallyScroll;
-	private double verticalOffset;
-	private double horizontalOffset;
 	private Size extent;
 	private Size viewport;
 
@@ -181,7 +175,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	// 点击延迟单选（保留多选以便直接拖拽多个已选文件）、序列号列 Ctrl 延迟切换、触屏安全拖拽源与虚线框选状态
 	private int pendingDeferredSingleSelectIndex = -1;
 	private int pendingGutterCtrlToggleRow = -1;
-	private int editingRowIndex = -1;
 	private readonly VirtualItemToolTipController toolTipController;
 	private bool isFileDragCandidate;
 	private Point fileDragStartPoint;
@@ -290,14 +283,14 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	}
 
 	public int EditingRowIndex {
-		get => editingRowIndex;
+		get;
 		set {
-			if (editingRowIndex != value) {
-				editingRowIndex = value;
+			if (field != value) {
+				field = value;
 				InvalidateVisual();
 			}
 		}
-	}
+	} = -1;
 
 	public double RowHeight => AppSettingsService.Instance.Model.UiSpacing.ComputeEffectiveDetailsRowHeight(RowFontSize);
 
@@ -369,7 +362,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		Unloaded += OnUnloaded;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
-		toolTipController = new VirtualItemToolTipController(this, () => IsPointerInteracting || editingRowIndex >= 0);
+		toolTipController = new VirtualItemToolTipController(this, () => IsPointerInteracting || EditingRowIndex >= 0);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -438,9 +431,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		ViewportOrLayoutChanged?.Invoke();
 	}
 
-	private void OnClipboardCutPathsChanged() {
-		_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
-	}
+	private void OnClipboardCutPathsChanged() => _ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
 
 	private void OnThemeChanged() {
 		paletteBrushes = null;
@@ -458,8 +449,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		int first = 0;
 		int last = items.Length - 1;
 		if (!HasActiveGroups) {
-			first = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
-			last = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
+			first = Math.Max(0, (int)Math.Floor(VerticalOffset / rh));
+			last = Math.Min(items.Length - 1, (int)Math.Ceiling((VerticalOffset + bodyHeight) / rh));
 		}
 
 		for (int i = first; i <= last; i++) {
@@ -683,8 +674,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (!TryGetRowDocumentTop(rowIndex, out double docTop)) {
 			return false;
 		}
-		double rowY = HeaderHeight + docTop - verticalOffset;
-		double colX = -horizontalOffset;
+		double rowY = HeaderHeight + docTop - VerticalOffset;
+		double colX = -HorizontalOffset;
 
 		for (int i = 0; i < cols.Count; i++) {
 			DetailsColumnDefinition col = cols[i];
@@ -702,11 +693,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		return false;
 	}
 
-	public void ScrollToTop() {
-		SetVerticalOffset(0.0);
-	}
+	public void ScrollToTop() => SetVerticalOffset(0.0);
 
-	public (double Horizontal, double Vertical) GetScrollOffsets() => (horizontalOffset, verticalOffset);
+	public (double Horizontal, double Vertical) GetScrollOffsets() => (HorizontalOffset, VerticalOffset);
 
 	public void SetScrollOffsets(double horizontal, double vertical) {
 		SetHorizontalOffset(horizontal);
@@ -739,9 +728,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 		double rowBottom = rowTop + rh;
-		if (rowTop < verticalOffset) {
+		if (rowTop < VerticalOffset) {
 			SetVerticalOffset(rowTop);
-		} else if (rowBottom > verticalOffset + bodyHeight) {
+		} else if (rowBottom > VerticalOffset + bodyHeight) {
 			SetVerticalOffset(rowBottom - bodyHeight);
 		}
 	}
@@ -758,9 +747,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		return finalSize;
 	}
 
-	private void UpdateScrollMetrics() {
-		UpdateViewportAndExtent(RenderSize);
-	}
+	private void UpdateScrollMetrics() => UpdateViewportAndExtent(RenderSize);
 
 	private void UpdateViewportAndExtent(Size controlSize) {
 		double bodyHeight = Math.Max(0.0, controlSize.Height - HeaderHeight);
@@ -777,19 +764,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		extent = newExtent;
 
 		double maxV = Math.Max(0.0, extent.Height - viewport.Height);
-		if (verticalOffset > maxV) {
-			verticalOffset = maxV;
+		if (VerticalOffset > maxV) {
+			VerticalOffset = maxV;
 			changed = true;
 		}
 
 		double maxH = Math.Max(0.0, extent.Width - viewport.Width);
-		if (horizontalOffset > maxH) {
-			horizontalOffset = maxH;
+		if (HorizontalOffset > maxH) {
+			HorizontalOffset = maxH;
 			changed = true;
 		}
 
 		if (changed) {
-			scrollOwner?.InvalidateScrollInfo();
+			ScrollOwner?.InvalidateScrollInfo();
 			ViewportOrLayoutChanged?.Invoke();
 		}
 	}
@@ -836,7 +823,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					if (!drawVerticalGridLines || bandBottom <= bandTop || cols.Count == 0) {
 						return;
 					}
-					double gx = -horizontalOffset;
+					double gx = -HorizontalOffset;
 					for (int c = 0; c < cols.Count; c++) {
 						gx += cols[c].Width;
 						if (gx < 0.0) {
@@ -852,7 +839,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 				void DrawSingleRowAt(int rowIndex, double rowY) {
 					ref readonly FileEntry entry = ref items[rowIndex];
-					Rect rowBgRect = new(-horizontalOffset, rowY, rowSpanWidth, rh);
+					Rect rowBgRect = new(-HorizontalOffset, rowY, rowSpanWidth, rh);
 
 					bool isSelected = sel is not null && sel.IsSelected(rowIndex);
 					bool isFocused = sel is not null && sel.FocusedIndex == rowIndex;
@@ -891,7 +878,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						dc.PushOpacity(0.45);
 					}
 
-					double colX = -horizontalOffset;
+					double colX = -HorizontalOffset;
 					for (int c = 0; c < cols.Count; c++) {
 						DetailsColumnDefinition col = cols[c];
 						double colW = col.Width;
@@ -908,17 +895,17 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				}
 
 				if (!HasActiveGroups || groupMetrics.Length == 0) {
-					int firstRow = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
-					int lastRow = Math.Min(items.Length - 1, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh));
+					int firstRow = Math.Max(0, (int)Math.Floor(VerticalOffset / rh));
+					int lastRow = Math.Min(items.Length - 1, (int)Math.Ceiling((VerticalOffset + bodyHeight) / rh));
 					for (int rowIndex = firstRow; rowIndex <= lastRow; rowIndex++) {
-						double rowY = HeaderHeight + (rowIndex * rh) - verticalOffset;
+						double rowY = HeaderHeight + (rowIndex * rh) - VerticalOffset;
 						DrawSingleRowAt(rowIndex, rowY);
 					}
 					DrawVerticalGridLinesBand(HeaderHeight, fullRect.Height);
 				} else {
 					FileEntryGroupSection[] sections = GroupSections;
-					double viewDocTop = verticalOffset;
-					double viewDocBottom = verticalOffset + bodyHeight;
+					double viewDocTop = VerticalOffset;
+					double viewDocBottom = VerticalOffset + bodyHeight;
 
 					for (int g = 0; g < groupMetrics.Length && g < sections.Length; g++) {
 						ref readonly DetailsGroupMetric gm = ref groupMetrics[g];
@@ -932,7 +919,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						if (gm.HeaderBottom >= viewDocTop && gm.HeaderTop <= viewDocBottom) {
 							Rect hdrRect = new(
 								0.0,
-								HeaderHeight + gm.HeaderTop - verticalOffset,
+								HeaderHeight + gm.HeaderTop - VerticalOffset,
 								fullRect.Width,
 								ExplorerGroupHeaderRenderer.GroupHeaderHeight
 							);
@@ -959,12 +946,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 							for (int local = firstLocal; local <= lastLocal; local++) {
 								int entryIdx = gm.StartIndex + local;
 								if ((uint)entryIdx < (uint)items.Length) {
-									double rowY = HeaderHeight + gm.RowsTop + (local * rh) - verticalOffset;
+									double rowY = HeaderHeight + gm.RowsTop + (local * rh) - VerticalOffset;
 									DrawSingleRowAt(entryIdx, rowY);
 								}
 							}
-							double groupVisTop = Math.Max(HeaderHeight, HeaderHeight + gm.RowsTop - verticalOffset);
-							double groupVisBottom = Math.Min(fullRect.Height, HeaderHeight + gm.RowsBottom - verticalOffset);
+							double groupVisTop = Math.Max(HeaderHeight, HeaderHeight + gm.RowsTop - VerticalOffset);
+							double groupVisBottom = Math.Min(fullRect.Height, HeaderHeight + gm.RowsBottom - VerticalOffset);
 							DrawVerticalGridLinesBand(groupVisTop, groupVisBottom);
 						}
 					}
@@ -1052,8 +1039,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				}
 
 				double textLeft = x + RowIconSize + 8.0;
-				double availWidth = (cellRect.Right - CellHorizontalPadding) - textLeft;
-				if (availWidth > 6.0 && rowIndex != editingRowIndex) {
+				double availWidth = cellRect.Right - CellHorizontalPadding - textLeft;
+				if (availWidth > 6.0 && rowIndex != EditingRowIndex) {
 					Brush nameBrush = rowColorStyle.ForegroundBrush
 						?? (entry.IsOverlongPath ? brushes.DangerText : brushes.TextPrimary);
 					Typeface nameTypeface = (rowColorStyle.IsBold || (!rowColorStyle.IsMatched && entry.IsOverlongPath))
@@ -1140,7 +1127,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 							badgeBrush,
 							pixelsPerDip
 						);
-						double badgeX = (cellRect.Right - CellHorizontalPadding) - badgeFt.WidthIncludingTrailingWhitespace;
+						double badgeX = cellRect.Right - CellHorizontalPadding - badgeFt.WidthIncludingTrailingWhitespace;
 						double badgeY = cellRect.Y + ((cellRect.Height - badgeFt.Height) * 0.5);
 						dc.DrawText(badgeFt, new Point(badgeX, badgeY));
 					}
@@ -1460,7 +1447,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		Rect headerStripRect = new(0.0, 0.0, controlWidth, HeaderHeight);
 		dc.DrawRectangle(brushes.HeaderBackground, null, headerStripRect);
 
-		double x = -horizontalOffset;
+		double x = -HorizontalOffset;
 		FileSortOptions sort = SortOptions;
 
 		for (int i = 0; i < cols.Count; i++) {
@@ -1508,7 +1495,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		if (isReorderingColumn && (uint)headerPressColIndex < (uint)cols.Count) {
 			DetailsColumnDefinition draggingCol = cols[headerPressColIndex];
-			double insertX = -horizontalOffset;
+			double insertX = -HorizontalOffset;
 			int clampedIns = Math.Clamp(reorderInsertVisIndex, 0, cols.Count);
 			for (int i = 0; i < clampedIns; i++) {
 				insertX += cols[i].Width;
@@ -1683,7 +1670,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			InvalidateVisual();
 		}
 
-		HitTestBodyDocumentY((pos.Y - HeaderHeight) + verticalOffset, out int rowIdx, out int grpIdx);
+		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int rowIdx, out int grpIdx);
 		if (rowIdx != hoverRowIndex || grpIdx != hoverGroupIndex) {
 			hoverRowIndex = rowIdx;
 			hoverGroupIndex = grpIdx;
@@ -1799,7 +1786,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		bool shift = (mods & ModifierKeys.Shift) != 0;
 		bool alt = (mods & ModifierKeys.Alt) != 0;
 
-		HitTestBodyDocumentY((pos.Y - HeaderHeight) + verticalOffset, out int hitRow, out int hitGroup);
+		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int hitRow, out int hitGroup);
 		if (!alt && hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
 			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
 			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X, groupSec.Depth) || e.ClickCount >= 2) {
@@ -1811,7 +1798,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
-		bool isPastRightEdge = (pos.X + horizontalOffset) > totalColsWidth;
+		bool isPastRightEdge = (pos.X + HorizontalOffset) > totalColsWidth;
 
 		// 按住 Alt 任意位置拖拽、点击空白行下方、或点击列最右侧空白区：启动虚线框选候选（触控点击不抢占鼠标捕获，留给原生惯性滑动）
 		if (alt || hitRow < 0 || isPastRightEdge) {
@@ -1909,10 +1896,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		Vector t = e.DeltaManipulation.Translation;
 		if (Math.Abs(t.Y) > 0.01) {
-			SetVerticalOffset(verticalOffset - t.Y);
+			SetVerticalOffset(VerticalOffset - t.Y);
 		}
 		if (Math.Abs(t.X) > 0.01) {
-			SetHorizontalOffset(horizontalOffset - t.X);
+			SetHorizontalOffset(HorizontalOffset - t.X);
 		}
 		e.Handled = true;
 	}
@@ -2166,7 +2153,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		HitTestBodyDocumentY((pos.Y - HeaderHeight) + verticalOffset, out int hitRow, out int hitGroup);
+		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int hitRow, out int hitGroup);
 		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
 			ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
 				this,
@@ -2179,7 +2166,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
-		bool isPastRightEdge = (pos.X + horizontalOffset) > totalColsWidth;
+		bool isPastRightEdge = (pos.X + HorizontalOffset) > totalColsWidth;
 		bool isBlankArea = hitRow < 0 || isPastRightEdge;
 
 		FileSelectionModel? sel = SelectionModel;
@@ -2291,7 +2278,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			int firstLocal = Math.Max(0, (int)Math.Floor((docTop - gm.RowsTop) / rh));
-			int lastLocal = Math.Min(gm.Count - 1, (int)Math.Floor(Math.Max(0.0, (docBottom - gm.RowsTop) - 0.01) / rh));
+			int lastLocal = Math.Min(gm.Count - 1, (int)Math.Floor(Math.Max(0.0, docBottom - gm.RowsTop - 0.01) / rh));
 			for (int local = firstLocal; local <= lastLocal; local++) {
 				int idx = gm.StartIndex + local;
 				if ((uint)idx < (uint)totalCount) {
@@ -2309,8 +2296,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	}
 
 	private Rect GetCurrentMarqueeScreenRect() {
-		double startScreenX = marqueeStartDoc.X - horizontalOffset;
-		double startScreenY = marqueeStartDoc.Y - verticalOffset + HeaderHeight;
+		double startScreenX = marqueeStartDoc.X - HorizontalOffset;
+		double startScreenY = marqueeStartDoc.Y - VerticalOffset + HeaderHeight;
 
 		double left = Math.Min(startScreenX, marqueeCurrentScreen.X);
 		double right = Math.Max(startScreenX, marqueeCurrentScreen.X);
@@ -2320,12 +2307,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		return new Rect(left, top, Math.Max(0.0, right - left), Math.Max(0.0, bottom - top));
 	}
 
-	private Point ScreenToDocumentPoint(Point screenPoint) {
-		return new Point(
-			screenPoint.X + horizontalOffset,
-			(screenPoint.Y - HeaderHeight) + verticalOffset
+	private Point ScreenToDocumentPoint(Point screenPoint) => new(
+			screenPoint.X + HorizontalOffset,
+			screenPoint.Y - HeaderHeight + VerticalOffset
 		);
-	}
 
 	private void UpdateAutoScrollTimer(Point pos) {
 		bool needVerticalScroll = pos.Y < HeaderHeight || pos.Y > RenderSize.Height;
@@ -2371,10 +2356,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (Math.Abs(dy) > 0.1) {
-			SetVerticalOffset(verticalOffset + dy);
+			SetVerticalOffset(VerticalOffset + dy);
 		}
 		if (Math.Abs(dx) > 0.1) {
-			SetHorizontalOffset(horizontalOffset + dx);
+			SetHorizontalOffset(HorizontalOffset + dx);
 		}
 
 		UpdateMarqueeSelectionFromScreenPoint(marqueeCurrentScreen);
@@ -2727,8 +2712,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		double rh = RowHeight;
 		double bodyHeight = Math.Max(rh, RenderSize.Height - HeaderHeight);
-		int first = Math.Max(0, (int)Math.Floor(verticalOffset / rh));
-		int last = Math.Min(items.Length - 1, Math.Max(first + 60, (int)Math.Ceiling((verticalOffset + bodyHeight) / rh)));
+		int first = Math.Max(0, (int)Math.Floor(VerticalOffset / rh));
+		int last = Math.Min(items.Length - 1, Math.Max(first + 60, (int)Math.Ceiling((VerticalOffset + bodyHeight) / rh)));
 
 		for (int i = first; i <= last; i++) {
 			ref readonly FileEntry entry = ref items[i];
@@ -3256,7 +3241,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (screenY <= HeaderHeight || screenY > RenderSize.Height) {
 			return -1;
 		}
-		double docY = (screenY - HeaderHeight) + verticalOffset;
+		double docY = screenY - HeaderHeight + VerticalOffset;
 		HitTestBodyDocumentY(docY, out int hitRow, out _);
 		return hitRow;
 	}
@@ -3267,7 +3252,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return -1;
 		}
 
-		double x = -horizontalOffset;
+		double x = -HorizontalOffset;
 		for (int i = 0; i < cols.Count; i++) {
 			double mid = x + (cols[i].Width * 0.5);
 			if (screenX < mid) {
@@ -3352,7 +3337,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	private int HitTestHeaderColumnIndex(double screenX) {
 		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
-		double x = -horizontalOffset;
+		double x = -HorizontalOffset;
 		for (int i = 0; i < cols.Count; i++) {
 			double right = x + cols[i].Width;
 			if (screenX >= x && screenX < right) {
@@ -3366,7 +3351,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private bool TryHitColumnDivider(double screenX, out DetailsColumnDefinition? column) {
 		column = null;
 		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
-		double x = -horizontalOffset;
+		double x = -HorizontalOffset;
 		for (int i = 0; i < cols.Count; i++) {
 			x += cols[i].Width;
 			if (Math.Abs(screenX - x) <= ColumnDividerHitRadius) {
@@ -3381,15 +3366,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	#region IScrollInfo
 
-	public bool CanVerticallyScroll {
-		get => canVerticallyScroll;
-		set => canVerticallyScroll = value;
-	}
+	public bool CanVerticallyScroll { get; set; }
 
-	public bool CanHorizontallyScroll {
-		get => canHorizontallyScroll;
-		set => canHorizontallyScroll = value;
-	}
+	public bool CanHorizontallyScroll { get; set; }
 
 	public double ExtentWidth => extent.Width;
 
@@ -3399,37 +3378,34 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	public double ViewportHeight => viewport.Height;
 
-	public double HorizontalOffset => horizontalOffset;
+	public double HorizontalOffset { get; private set; }
 
-	public double VerticalOffset => verticalOffset;
+	public double VerticalOffset { get; private set; }
 
-	public ScrollViewer? ScrollOwner {
-		get => scrollOwner;
-		set => scrollOwner = value;
-	}
+	public ScrollViewer? ScrollOwner { get; set; }
 
-	public void LineUp() => SetVerticalOffset(verticalOffset - RowHeight);
+	public void LineUp() => SetVerticalOffset(VerticalOffset - RowHeight);
 
-	public void LineDown() => SetVerticalOffset(verticalOffset + RowHeight);
+	public void LineDown() => SetVerticalOffset(VerticalOffset + RowHeight);
 
-	public void LineLeft() => SetHorizontalOffset(horizontalOffset - 24.0);
+	public void LineLeft() => SetHorizontalOffset(HorizontalOffset - 24.0);
 
-	public void LineRight() => SetHorizontalOffset(horizontalOffset + 24.0);
+	public void LineRight() => SetHorizontalOffset(HorizontalOffset + 24.0);
 
-	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(RowHeight, viewport.Height - RowHeight));
+	public void PageUp() => SetVerticalOffset(VerticalOffset - Math.Max(RowHeight, viewport.Height - RowHeight));
 
-	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(RowHeight, viewport.Height - RowHeight));
+	public void PageDown() => SetVerticalOffset(VerticalOffset + Math.Max(RowHeight, viewport.Height - RowHeight));
 
-	public void PageLeft() => SetHorizontalOffset(horizontalOffset - viewport.Width);
+	public void PageLeft() => SetHorizontalOffset(HorizontalOffset - viewport.Width);
 
-	public void PageRight() => SetHorizontalOffset(horizontalOffset + viewport.Width);
+	public void PageRight() => SetHorizontalOffset(HorizontalOffset + viewport.Width);
 
 	public void MouseWheelUp() {
 		if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) {
 			MouseWheelLeft();
 			return;
 		}
-		SetVerticalOffset(verticalOffset - (RowHeight * 3.0));
+		SetVerticalOffset(VerticalOffset - (RowHeight * 3.0));
 	}
 
 	public void MouseWheelDown() {
@@ -3437,19 +3413,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			MouseWheelRight();
 			return;
 		}
-		SetVerticalOffset(verticalOffset + (RowHeight * 3.0));
+		SetVerticalOffset(VerticalOffset + (RowHeight * 3.0));
 	}
 
-	public void MouseWheelLeft() => SetHorizontalOffset(horizontalOffset - 64.0);
+	public void MouseWheelLeft() => SetHorizontalOffset(HorizontalOffset - 64.0);
 
-	public void MouseWheelRight() => SetHorizontalOffset(horizontalOffset + 64.0);
+	public void MouseWheelRight() => SetHorizontalOffset(HorizontalOffset + 64.0);
 
 	public void SetHorizontalOffset(double offset) {
 		double max = Math.Max(0.0, extent.Width - viewport.Width);
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
-		if (Math.Abs(clamped - horizontalOffset) > 0.01) {
-			horizontalOffset = clamped;
-			scrollOwner?.InvalidateScrollInfo();
+		if (Math.Abs(clamped - HorizontalOffset) > 0.01) {
+			HorizontalOffset = clamped;
+			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 			ViewportOrLayoutChanged?.Invoke();
 		}
@@ -3458,9 +3434,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	public void SetVerticalOffset(double offset) {
 		double max = Math.Max(0.0, extent.Height - viewport.Height);
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
-		if (Math.Abs(clamped - verticalOffset) > 0.01) {
-			verticalOffset = clamped;
-			scrollOwner?.InvalidateScrollInfo();
+		if (Math.Abs(clamped - VerticalOffset) > 0.01) {
+			VerticalOffset = clamped;
+			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 			ViewportOrLayoutChanged?.Invoke();
 		}
@@ -3579,21 +3555,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			FileBlockOutlinePen = CreateFrozenPen(isDark ? Color.FromRgb(64, 162, 248) : Color.FromRgb(29, 78, 216), 1.0);
 		}
 
-		public Brush GetIconTintBrush(FileIconTintKind kind) {
-			return kind switch {
-				FileIconTintKind.Folder => folderTint,
-				FileIconTintKind.Drive => driveTint,
-				FileIconTintKind.Code => codeTint,
-				FileIconTintKind.Config => configTint,
-				FileIconTintKind.Data => dataTint,
-				FileIconTintKind.Document => documentTint,
-				FileIconTintKind.Archive => archiveTint,
-				FileIconTintKind.Media => mediaTint,
-				FileIconTintKind.Executable => executableTint,
-				FileIconTintKind.Warning => WarningIcon,
-				_ => TextSecondary,
-			};
-		}
+		public Brush GetIconTintBrush(FileIconTintKind kind) => kind switch {
+			FileIconTintKind.Folder => folderTint,
+			FileIconTintKind.Drive => driveTint,
+			FileIconTintKind.Code => codeTint,
+			FileIconTintKind.Config => configTint,
+			FileIconTintKind.Data => dataTint,
+			FileIconTintKind.Document => documentTint,
+			FileIconTintKind.Archive => archiveTint,
+			FileIconTintKind.Media => mediaTint,
+			FileIconTintKind.Executable => executableTint,
+			FileIconTintKind.Warning => WarningIcon,
+			_ => TextSecondary,
+		};
 
 		private static SolidColorBrush CreateFrozen(Color color) {
 			SolidColorBrush brush = new(color);

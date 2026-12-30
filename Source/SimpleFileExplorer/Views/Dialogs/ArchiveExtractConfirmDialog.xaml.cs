@@ -2,7 +2,6 @@ using DevExpress.Mvvm;
 using Microsoft.Win32;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
-using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
 using System;
 using System.Collections.Generic;
@@ -311,10 +310,8 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 	}
 
 	public override void OnWindowClosed() {
-		if (hostWindow is not null) {
-			hostWindow.Closing -= OnHostWindowClosing;
-			hostWindow = null;
-		}
+		hostWindow?.Closing -= OnHostWindowClosing;
+		hostWindow = null;
 		RequestCancelExtraction();
 		base.OnWindowClosed();
 	}
@@ -451,9 +448,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 	}
 
 	private void CancelBeforeStart() {
-		if (Parameter is not null) {
-			Parameter.Confirmed = false;
-		}
+		Parameter?.Confirmed = false;
 		CloseHostWindow(dialogResultFlag: false);
 	}
 
@@ -551,9 +546,9 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 		double pct;
 		if (p.TotalBytes > 0) {
-			pct = Math.Clamp((p.ExtractedBytes * 100.0) / p.TotalBytes, 0.0, 100.0);
+			pct = Math.Clamp(p.ExtractedBytes * 100.0 / p.TotalBytes, 0.0, 100.0);
 		} else if (p.TotalFileCount > 0) {
-			pct = Math.Clamp((p.CompletedFileCount * 100.0) / p.TotalFileCount, 0.0, 100.0);
+			pct = Math.Clamp(p.CompletedFileCount * 100.0 / p.TotalFileCount, 0.0, 100.0);
 		} else {
 			pct = 0.0;
 		}
@@ -701,9 +696,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		return $"预计剩余约 {mins} 分 {remSec} 秒";
 	}
 
-	private static Brush GetThemeBrush(string key, Brush fallback) {
-		return Application.Current?.TryFindResource(key) as Brush ?? fallback;
-	}
+	private static Brush GetThemeBrush(string key, Brush fallback) => Application.Current?.TryFindResource(key) as Brush ?? fallback;
 
 	private static long? TryQueryAvailableFreeSpace(string directoryPath) {
 		if (string.IsNullOrWhiteSpace(directoryPath)) {

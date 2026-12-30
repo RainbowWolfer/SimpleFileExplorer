@@ -184,12 +184,10 @@ public sealed class FolderTreeController : IDisposable {
 		ApplyTreeStructureSettingsIfChanged();
 	}
 
-	private void OnRecycleBinChanged() {
-		_ = RefreshRecycleBinBadgeAsync();
-	}
+	private void OnRecycleBinChanged() => _ = RefreshRecycleBinBadgeAsync();
 
 	public async Task RefreshRecycleBinBadgeAsync() {
-		RecycleBinSummary summary = await Task.Run(() => RecycleBinService.Instance.QuerySummary()).ConfigureAwait(false);
+		RecycleBinSummary summary = await Task.Run(RecycleBinService.Instance.QuerySummary).ConfigureAwait(false);
 		cachedRecycleBinIconState = summary.HasItems ? 2 : 1;
 		IconNameEnum targetIcon = summary.HasItems ? IconNameEnum.BinRecycleFull_Regular : IconNameEnum.BinRecycle_Regular;
 
@@ -375,9 +373,7 @@ public sealed class FolderTreeController : IDisposable {
 		}
 	}
 
-	public async Task InitializeDrivesAsync(CancellationToken cancellationToken = default) {
-		await LoadNodeChildrenAsync(ThisPcRoot, forceReload: true, cancellationToken);
-	}
+	public async Task InitializeDrivesAsync(CancellationToken cancellationToken = default) => await LoadNodeChildrenAsync(ThisPcRoot, forceReload: true, cancellationToken);
 
 	public void SelectNode(FolderTreeNode? node, bool scrollIntoView = false) {
 		bool selectionChanged = !ReferenceEquals(SelectedNode, node);

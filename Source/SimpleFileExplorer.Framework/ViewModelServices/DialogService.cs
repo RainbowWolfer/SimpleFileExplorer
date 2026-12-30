@@ -1,10 +1,10 @@
 ﻿using DevExpress.Mvvm.Native;
 using DevExpress.Mvvm.UI;
-using SimpleFileExplorer.Framework.Controls;
-using SimpleFileExplorer.Framework.ViewModels;
 using RW.Common.Helpers;
 using RW.Common.WPF.Extensions;
 using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Framework.Controls;
+using SimpleFileExplorer.Framework.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -211,8 +211,6 @@ public class DialogService : ServiceBase, IDialogServiceEx {
 		}
 	}
 
-	protected virtual Window CreateWindow() {
-		return new WindowBase();
-	}
+	protected virtual Window CreateWindow() => new WindowBase();
 
 }

@@ -42,9 +42,7 @@ public partial class SettingsDialog : UserControl {
 		Loaded += SettingsDialog_Loaded;
 	}
 
-	private void SettingsDialog_Loaded(object sender, RoutedEventArgs e) {
-		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ScrollSelectedNavNodeIntoView);
-	}
+	private void SettingsDialog_Loaded(object sender, RoutedEventArgs e) => _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ScrollSelectedNavNodeIntoView);
 
 	private void ScrollSelectedNavNodeIntoView() {
 		if (DataContext is not SettingsDialogViewModel vm) {
@@ -1770,9 +1768,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShortcutValidationMessage = string.Empty;
 	}
 
-	public void SetShortcutValidationError(string message) {
-		ShortcutValidationMessage = message;
-	}
+	public void SetShortcutValidationError(string message) => ShortcutValidationMessage = message;
 
 	public void CommitRecordedShortcut(ShortcutChord chord) {
 		ShortcutEntryViewModel? target = recordingShortcutEntry;
@@ -2047,7 +2043,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		if (!int.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out int candidate)) {
 			return false;
 		}
-		if (candidate < FilePreviewService.MinBinaryHexPreviewBytes || candidate > FilePreviewService.MaxBinaryHexPreviewStepBytes) {
+		if (candidate is < FilePreviewService.MinBinaryHexPreviewBytes or > FilePreviewService.MaxBinaryHexPreviewStepBytes) {
 			return false;
 		}
 		parsedBytes = candidate;
@@ -2107,14 +2103,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		LoadCustomIconRuleModels(CustomIconRuleModel.CreateDefaultRules());
 	});
 
-	private CustomIconRuleItemViewModel CreateCustomIconRuleVm(CustomIconRuleModel model) {
-		return new CustomIconRuleItemViewModel(
+	private CustomIconRuleItemViewModel CreateCustomIconRuleVm(CustomIconRuleModel model) => new(
 			model,
 			PickIconForCustomRule,
 			MoveCustomIconRule,
 			RemoveCustomIconRuleItem
 		);
-	}
 
 	private void PickIconForCustomRule(CustomIconRuleItemViewModel item) {
 		IconPickerDialogParameter param = new(
@@ -2141,9 +2135,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		CustomIconRules.Move(idx, target);
 	}
 
-	private void RemoveCustomIconRuleItem(CustomIconRuleItemViewModel item) {
-		_ = CustomIconRules.Remove(item);
-	}
+	private void RemoveCustomIconRuleItem(CustomIconRuleItemViewModel item) => _ = CustomIconRules.Remove(item);
 
 	private void LoadCustomIconRuleModels(IReadOnlyList<CustomIconRuleModel>? source) {
 		CustomIconRules.Clear();
@@ -2202,9 +2194,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		LoadCustomHideRuleModels(CustomHideRuleModel.CreateDefaultRules());
 	});
 
-	private void RemoveCustomHideRuleItem(CustomHideRuleItemViewModel item) {
-		_ = CustomHideRules.Remove(item);
-	}
+	private void RemoveCustomHideRuleItem(CustomHideRuleItemViewModel item) => _ = CustomHideRules.Remove(item);
 
 	private void LoadCustomHideRuleModels(IReadOnlyList<CustomHideRuleModel>? source) {
 		CustomHideRules.Clear();
@@ -4453,7 +4443,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SystemTreeEntries.Clear();
 		List<SystemTreeEntryConfigModel> srcSysEntries = SystemTreeEntryConfigModel.NormalizeEntries(
 			Parameter.ThisPcSystemFolders is not null
-				? new List<SystemTreeEntryConfigModel>(Parameter.ThisPcSystemFolders)
+				? [.. Parameter.ThisPcSystemFolders]
 				: AppSettingsService.Instance.Model.ThisPcSystemFolders
 		);
 		foreach (SystemTreeEntryConfigModel sysEntry in srcSysEntries) {
@@ -4482,9 +4472,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedColorRule = ColorRules.Count > 0 ? ColorRules[0] : null;
 	}
 
-	private ColorFilterRuleItemViewModel CreateRuleItemVm(ColorFilterRuleModel model) {
-		return new ColorFilterRuleItemViewModel(model);
-	}
+	private ColorFilterRuleItemViewModel CreateRuleItemVm(ColorFilterRuleModel model) => new(model);
 
 	private void AddColorRule() {
 		ColorFilterRuleDialogParameter param = new(ExistingRule: null);
@@ -4601,10 +4589,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 			bool isGroupExpanded = isFiltering || !collapsedGroupKeys.Contains(groupKey);
 			if (!string.Equals(currentGroupKey, groupKey, StringComparison.Ordinal)) {
-				if (lastLeafInGroup is not null) {
-					lastLeafInGroup.IsLastInGroup = true;
-					lastLeafInGroup = null;
-				}
+				lastLeafInGroup?.IsLastInGroup = true;
+				lastLeafInGroup = null;
 				currentGroupKey = groupKey;
 				VisibleNavigationNodes.Add(new SettingsNavNode {
 					Key = "group:" + groupKey,
@@ -4628,9 +4614,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			}
 		}
 
-		if (lastLeafInGroup is not null) {
-			lastLeafInGroup.IsLastInGroup = true;
-		}
+		lastLeafInGroup?.IsLastInGroup = true;
 
 		if (autoSelectFirstMatch && !activeStillVisible && firstMatchedLeaf is not null) {
 			SelectedCategoryKey = firstMatchedLeaf.Key;
@@ -4902,9 +4886,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		PersistDialogGeometryQuietly();
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
-		if (Parameter is not null) {
-			Parameter.Result = snapshot;
-		}
+		Parameter?.Result = snapshot;
 		result.CloseWindow = true;
 		result.DialogResultFlag = true;
 	}

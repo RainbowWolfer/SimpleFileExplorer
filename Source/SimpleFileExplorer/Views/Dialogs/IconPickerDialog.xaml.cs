@@ -127,9 +127,7 @@ internal sealed class BuiltInIconCell : BindableBase {
 internal sealed class BuiltInIconRow {
 	public IReadOnlyList<BuiltInIconCell> Cells { get; }
 
-	public BuiltInIconRow(IReadOnlyList<BuiltInIconCell> cells) {
-		Cells = cells;
-	}
+	public BuiltInIconRow(IReadOnlyList<BuiltInIconCell> cells) => Cells = cells;
 }
 
 internal sealed class ExternalIconFrameCell : BindableBase {
@@ -169,9 +167,7 @@ internal sealed class ExternalIconFrameCell : BindableBase {
 internal sealed class ExternalIconFrameRow {
 	public IReadOnlyList<ExternalIconFrameCell> Cells { get; }
 
-	public ExternalIconFrameRow(IReadOnlyList<ExternalIconFrameCell> cells) {
-		Cells = cells;
-	}
+	public ExternalIconFrameRow(IReadOnlyList<ExternalIconFrameCell> cells) => Cells = cells;
 }
 
 internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPickerDialogParameter> {
@@ -194,15 +190,10 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	private bool isVariantAll = true;
 	private bool isVariantRegular;
 	private bool isVariantFilled;
-	private string builtInSearchQuery = string.Empty;
 	private IconNameEnum selectedBuiltInIcon = IconNameEnum.Folder_Regular;
 	private string iconColorHex = string.Empty;
 	private string externalFilePath = string.Empty;
 	private int selectedExternalIndex;
-	private ImageSource? previewExternalImage;
-	private string builtInMatchCountText = string.Empty;
-	private string externalFrameStatusText = string.Empty;
-	private string externalEmptyMessage = "请选择 .ico / .png / .exe / .dll 图标文件";
 	private bool hasExternalFrames;
 
 	public ObservableCollection<BuiltInIconRow> BuiltInRows { get; } = [];
@@ -283,18 +274,18 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	}
 
 	public string BuiltInSearchQuery {
-		get => builtInSearchQuery;
+		get;
 		set {
 			string next = value ?? string.Empty;
-			if (SetProperty(ref builtInSearchQuery, next, nameof(BuiltInSearchQuery))) {
+			if (SetProperty(ref field, next, nameof(BuiltInSearchQuery))) {
 				RaisePropertyChanged(nameof(BuiltInSearchPlaceholderVisibility));
 				RebuildBuiltInGrid();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility BuiltInSearchPlaceholderVisibility =>
-		string.IsNullOrEmpty(builtInSearchQuery) ? Visibility.Visible : Visibility.Collapsed;
+		string.IsNullOrEmpty(BuiltInSearchQuery) ? Visibility.Visible : Visibility.Collapsed;
 
 	public IconNameEnum SelectedBuiltInIcon {
 		get => selectedBuiltInIcon;
@@ -350,19 +341,19 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	}
 
 	public ImageSource? PreviewExternalImage {
-		get => previewExternalImage;
+		get;
 		private set {
-			if (SetProperty(ref previewExternalImage, value, nameof(PreviewExternalImage))) {
+			if (SetProperty(ref field, value, nameof(PreviewExternalImage))) {
 				RaisePreviewChanged();
 			}
 		}
 	}
 
-	public Visibility PreviewBuiltInVisibility => (isBuiltInTabSelected || previewExternalImage is null)
+	public Visibility PreviewBuiltInVisibility => (isBuiltInTabSelected || PreviewExternalImage is null)
 		? Visibility.Visible
 		: Visibility.Collapsed;
 
-	public Visibility PreviewExternalVisibility => (!isBuiltInTabSelected && previewExternalImage is not null)
+	public Visibility PreviewExternalVisibility => (!isBuiltInTabSelected && PreviewExternalImage is not null)
 		? Visibility.Visible
 		: Visibility.Collapsed;
 
@@ -381,19 +372,19 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	}
 
 	public string BuiltInMatchCountText {
-		get => builtInMatchCountText;
-		private set => SetProperty(ref builtInMatchCountText, value, nameof(BuiltInMatchCountText));
-	}
+		get;
+		private set => SetProperty(ref field, value, nameof(BuiltInMatchCountText));
+	} = string.Empty;
 
 	public string ExternalFrameStatusText {
-		get => externalFrameStatusText;
-		private set => SetProperty(ref externalFrameStatusText, value, nameof(ExternalFrameStatusText));
-	}
+		get;
+		private set => SetProperty(ref field, value, nameof(ExternalFrameStatusText));
+	} = string.Empty;
 
 	public string ExternalEmptyMessage {
-		get => externalEmptyMessage;
-		private set => SetProperty(ref externalEmptyMessage, value, nameof(ExternalEmptyMessage));
-	}
+		get;
+		private set => SetProperty(ref field, value, nameof(ExternalEmptyMessage));
+	} = "请选择 .ico / .png / .exe / .dll 图标文件";
 
 	public Visibility ExternalEmptyVisibility => hasExternalFrames ? Visibility.Collapsed : Visibility.Visible;
 
@@ -498,7 +489,7 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	}
 
 	private void RebuildBuiltInGrid() {
-		string query = builtInSearchQuery.Trim();
+		string query = BuiltInSearchQuery.Trim();
 		string[] tokens = string.IsNullOrEmpty(query)
 			? []
 			: query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

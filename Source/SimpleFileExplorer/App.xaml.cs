@@ -26,9 +26,7 @@ public partial class App : Application {
 	private readonly string[] startupArgs;
 	private readonly SingleInstanceCoordinator? singleInstance;
 
-	static App() {
-		FileActionHelper.OnException = FileActionHelperOnException;
-	}
+	static App() => FileActionHelper.OnException = FileActionHelperOnException;
 
 	public App() : this([], null) {
 	}

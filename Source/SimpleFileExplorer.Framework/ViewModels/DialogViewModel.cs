@@ -166,9 +166,7 @@ public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
 
 	}
 
-	public void InitializeDialogCommands() {
-		DialogCommands = [.. GetDialogCommands()];
-	}
+	public void InitializeDialogCommands() => DialogCommands = [.. GetDialogCommands()];
 
 	protected override void OnParameterChanged(object parameter) {
 		base.OnParameterChanged(parameter);
@@ -236,9 +234,7 @@ public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
 public abstract class DialogViewModelOk<T> : DialogViewModel<T> {
 	protected DialogCommand ConfirmDialogCommand { get; }
 
-	public DialogViewModelOk() {
-		ConfirmDialogCommand = new DialogCommand(MessageBoxResult.OK, "OK", ConfirmCommand);
-	}
+	public DialogViewModelOk() => ConfirmDialogCommand = new DialogCommand(MessageBoxResult.OK, "OK", ConfirmCommand);
 
 	protected override IEnumerable<DialogCommand> GetDialogCommands() {
 		yield return ConfirmDialogCommand;
@@ -305,14 +301,10 @@ public abstract class DialogViewModelOkCancel<T> : DialogViewModel<T> {
 		return true;
 	}
 
-	protected virtual void ShowErrorDialog(string message) {
-		MessageBoxService.ShowError(message);
-	}
+	protected virtual void ShowErrorDialog(string message) => MessageBoxService.ShowError(message);
 
 
-	protected virtual bool OnConfirmed() {
-		return true;
-	}
+	protected virtual bool OnConfirmed() => true;
 }
 
 

@@ -21,7 +21,7 @@ public sealed class ShellMenuAndDirectoryWatcherTests {
 
 		ConcurrentQueue<DirectoryChangeBatch> batches = new();
 		ActiveDirectoryWatchController watcher = new(
-			batch => batches.Enqueue(batch),
+			batches.Enqueue,
 			debounceMilliseconds: 90,
 			maxCoalesceWindowMilliseconds: 400
 		);

@@ -160,9 +160,7 @@ public static class BranchPathHelper {
 		return ascending ? byFull : -byFull;
 	}
 
-	private static bool IsArchiveLike(string? path) {
-		return !string.IsNullOrEmpty(path) && path.Contains("!/", StringComparison.Ordinal);
-	}
+	private static bool IsArchiveLike(string? path) => !string.IsNullOrEmpty(path) && path.Contains("!/", StringComparison.Ordinal);
 
 	private static ReadOnlySpan<char> ExtractRelativeLocalSpan(ReadOnlySpan<char> fullPath, ReadOnlySpan<char> rootPath) {
 		ReadOnlySpan<char> cleanFull = fullPath.Trim();

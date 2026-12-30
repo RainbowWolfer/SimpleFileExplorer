@@ -311,7 +311,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 			}
 		).ConfigureAwait(false);
 
-		Dictionary<(long Size, ulong EdgeHash), List<(FileEntry Entry, bool IsAlreadyFullHash)>> edgeBuckets = new();
+		Dictionary<(long Size, ulong EdgeHash), List<(FileEntry Entry, bool IsAlreadyFullHash)>> edgeBuckets = [];
 		foreach ((FileEntry entry, ulong edgeHash, bool isFull) in edgeResults) {
 			(long, ulong) key = (entry.SizeBytes, edgeHash);
 			if (!edgeBuckets.TryGetValue(key, out List<(FileEntry, bool)>? list)) {
@@ -373,7 +373,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 			}
 		).ConfigureAwait(false);
 
-		Dictionary<(long Size, ulong FullHash), List<FileEntry>> finalBuckets = new();
+		Dictionary<(long Size, ulong FullHash), List<FileEntry>> finalBuckets = [];
 		foreach ((FileEntry entry, ulong fullHash) in verified) {
 			(long, ulong) key = (entry.SizeBytes, fullHash);
 			if (!finalBuckets.TryGetValue(key, out List<FileEntry>? list)) {

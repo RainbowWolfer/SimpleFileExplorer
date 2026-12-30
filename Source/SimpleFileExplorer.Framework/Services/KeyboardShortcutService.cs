@@ -49,42 +49,35 @@ public sealed record ShortcutConflictInfo(
 public readonly record struct ShortcutChord(ModifierKeys Modifiers, Key Key) {
 	public bool IsEmpty => Key == Key.None;
 
-	public static Key NormalizeKey(Key key) {
-		return key switch {
-			Key.NumPad0 => Key.D0,
-			Key.NumPad1 => Key.D1,
-			Key.NumPad2 => Key.D2,
-			Key.NumPad3 => Key.D3,
-			Key.NumPad4 => Key.D4,
-			Key.NumPad5 => Key.D5,
-			Key.NumPad6 => Key.D6,
-			Key.NumPad7 => Key.D7,
-			Key.NumPad8 => Key.D8,
-			Key.NumPad9 => Key.D9,
-			Key.Return => Key.Enter,
-			Key.Back => Key.Back,
-			Key.Next => Key.PageDown,
-			Key.Prior => Key.PageUp,
-			Key.Snapshot => Key.PrintScreen,
-			_ => key,
-		};
-	}
+	public static Key NormalizeKey(Key key) => key switch {
+		Key.NumPad0 => Key.D0,
+		Key.NumPad1 => Key.D1,
+		Key.NumPad2 => Key.D2,
+		Key.NumPad3 => Key.D3,
+		Key.NumPad4 => Key.D4,
+		Key.NumPad5 => Key.D5,
+		Key.NumPad6 => Key.D6,
+		Key.NumPad7 => Key.D7,
+		Key.NumPad8 => Key.D8,
+		Key.NumPad9 => Key.D9,
+		Key.Return => Key.Enter,
+		Key.Back => Key.Back,
+		Key.Next => Key.PageDown,
+		Key.Prior => Key.PageUp,
+		Key.Snapshot => Key.PrintScreen,
+		_ => key,
+	};
 
-	public static ModifierKeys NormalizeModifiers(ModifierKeys mods) {
-		return mods & (ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt);
-	}
+	public static ModifierKeys NormalizeModifiers(ModifierKeys mods) => mods & (ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt);
 
-	public static bool IsModifierKey(Key key) {
-		return key is Key.LeftCtrl or Key.RightCtrl
+	public static bool IsModifierKey(Key key) => key is Key.LeftCtrl or Key.RightCtrl
 			or Key.LeftShift or Key.RightShift
 			or Key.LeftAlt or Key.RightAlt
 			or Key.LWin or Key.RWin
 			or Key.System
 			or Key.DeadCharProcessed;
-	}
 
-	public static bool IsAllowedUnmodifiedKey(Key key) {
-		return key is >= Key.F1 and <= Key.F12
+	public static bool IsAllowedUnmodifiedKey(Key key) => key is (>= Key.F1 and <= Key.F12)
 			or Key.Space
 			or Key.Back
 			or Key.Delete
@@ -100,7 +93,6 @@ public readonly record struct ShortcutChord(ModifierKeys Modifiers, Key Key) {
 			or Key.BrowserForward
 			or Key.BrowserRefresh
 			or Key.BrowserHome;
-	}
 
 	public static bool ValidateForBinding(ModifierKeys rawModifiers, Key rawKey, out ShortcutChord normalizedChord, out string rejectReason) {
 		normalizedChord = default;
@@ -622,9 +614,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 
 	public event Action? ShortcutsChanged;
 
-	private KeyboardShortcutService() {
-		ReloadFromSettings(notify: false);
-	}
+	private KeyboardShortcutService() => ReloadFromSettings(notify: false);
 
 	private static Dictionary<string, ShortcutActionDefinition> BuildDefinitionMap() {
 		Dictionary<string, ShortcutActionDefinition> map = new(AllDefinitions.Count, StringComparer.Ordinal);
@@ -634,13 +624,9 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		return map;
 	}
 
-	public static ShortcutActionDefinition? GetDefinition(string actionId) {
-		return DefinitionMap.TryGetValue(actionId, out ShortcutActionDefinition? def) ? def : null;
-	}
+	public static ShortcutActionDefinition? GetDefinition(string actionId) => DefinitionMap.TryGetValue(actionId, out ShortcutActionDefinition? def) ? def : null;
 
-	public void ReloadFromSettings() {
-		ReloadFromSettings(notify: true);
-	}
+	public void ReloadFromSettings() => ReloadFromSettings(notify: true);
 
 	private void ReloadFromSettings(bool notify) {
 		Dictionary<string, ShortcutBindingModel>? overrides = AppSettingsService.Instance.Model.CustomShortcuts;

@@ -214,35 +214,34 @@ public sealed class TabAndNavigationTests {
 			Assert.True(File.Exists(memoryJsonPath));
 
 			// 第 2 次运行会话（模拟重启软件从 JSON 重新加载记忆）
-			using (FolderSelectionMemoryService mem2 = new(memoryJsonPath)) {
-				Assert.True(mem2.RememberedFolderCount >= 3);
-				using MainWindowViewModel vm2 = new(mem2);
+			using FolderSelectionMemoryService mem2 = new(memoryJsonPath);
+			Assert.True(mem2.RememberedFolderCount >= 3);
+			using MainWindowViewModel vm2 = new(mem2);
 
-				// 重启后首次进入 DirA：精确还原多选（beta.txt + gamma.txt）、焦点项（gamma.txt）与滚动偏移（168.0）
-				await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: false, syncTree: false);
-				Assert.Equal(2, vm2.ActiveSelectionModel.SelectedCount);
-				Assert.Equal(fileGamma, vm2.ActiveTab!.GetFocusedItemPath(), ignoreCase: true);
-				Assert.Equal(168.0, vm2.ActiveTab.VerticalScrollOffset);
-				List<FileEntry> restoredMulti = vm2.ActiveSelectionModel.GetSelectedEntries(vm2.CurrentEntries);
-				Assert.Contains(restoredMulti, e => string.Equals(e.FullPath, fileBeta, StringComparison.OrdinalIgnoreCase));
-				Assert.Contains(restoredMulti, e => string.Equals(e.FullPath, fileGamma, StringComparison.OrdinalIgnoreCase));
+			// 重启后首次进入 DirA：精确还原多选（beta.txt + gamma.txt）、焦点项（gamma.txt）与滚动偏移（168.0）
+			await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: false, syncTree: false);
+			Assert.Equal(2, vm2.ActiveSelectionModel.SelectedCount);
+			Assert.Equal(fileGamma, vm2.ActiveTab!.GetFocusedItemPath(), ignoreCase: true);
+			Assert.Equal(168.0, vm2.ActiveTab.VerticalScrollOffset);
+			List<FileEntry> restoredMulti = vm2.ActiveSelectionModel.GetSelectedEntries(vm2.CurrentEntries);
+			Assert.Contains(restoredMulti, e => string.Equals(e.FullPath, fileBeta, StringComparison.OrdinalIgnoreCase));
+			Assert.Contains(restoredMulti, e => string.Equals(e.FullPath, fileGamma, StringComparison.OrdinalIgnoreCase));
 
-				// 逆流程 1：外部删除了 DirB 上次记忆的 two.bin，再次进入 DirB 应安全回退选中首项 one.bin 而非空选
-				File.Delete(dirBTwo);
-				await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirB), recordHistory: true, syncTree: false);
-				Assert.Equal(1, vm2.ActiveSelectionModel.SelectedCount);
-				Assert.Equal(dirBOne, vm2.ActiveTab.GetFocusedItemPath(), ignoreCase: true);
+			// 逆流程 1：外部删除了 DirB 上次记忆的 two.bin，再次进入 DirB 应安全回退选中首项 one.bin 而非空选
+			File.Delete(dirBTwo);
+			await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirB), recordHistory: true, syncTree: false);
+			Assert.Equal(1, vm2.ActiveSelectionModel.SelectedCount);
+			Assert.Equal(dirBOne, vm2.ActiveTab.GetFocusedItemPath(), ignoreCase: true);
 
-				// 逆流程 2：关闭“记住目录选中项”开关后，无论是普通跳转还是后退（GoBack），均不再恢复历史记忆项，统一回首项
-				AppSettingsService.Instance.Model.RememberFolderSelection = false;
-				await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sub1), recordHistory: true, syncTree: false);
-				Assert.Equal(1, vm2.ActiveSelectionModel.SelectedCount);
-				Assert.Equal(0, vm2.ActiveSelectionModel.FocusedIndex);
+			// 逆流程 2：关闭“记住目录选中项”开关后，无论是普通跳转还是后退（GoBack），均不再恢复历史记忆项，统一回首项
+			AppSettingsService.Instance.Model.RememberFolderSelection = false;
+			await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sub1), recordHistory: true, syncTree: false);
+			Assert.Equal(1, vm2.ActiveSelectionModel.SelectedCount);
+			Assert.Equal(0, vm2.ActiveSelectionModel.FocusedIndex);
 
-				vm2.GoBack();
-				await WaitNavigationIdleAsync(vm2, ExplorerLocation.FromLocalPath(dirB));
-				Assert.Equal(0, vm2.ActiveSelectionModel.FocusedIndex);
-			}
+			vm2.GoBack();
+			await WaitNavigationIdleAsync(vm2, ExplorerLocation.FromLocalPath(dirB));
+			Assert.Equal(0, vm2.ActiveSelectionModel.FocusedIndex);
 		} finally {
 			AppSettingsService.Instance.Model.RememberFolderSelection = prevRemember;
 			try {

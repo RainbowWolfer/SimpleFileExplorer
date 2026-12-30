@@ -1042,7 +1042,7 @@ internal static class ExplorerContextMenuBuilder {
 			"全选",
 			GetShortcutGesture(ShortcutActionIds.FileSelectAll),
 			IconNameEnum.SelectAllOn_Regular,
-			() => vm.ActiveSelectionModel.SelectAll()
+			vm.ActiveSelectionModel.SelectAll
 		);
 		selectAllItem.IsEnabled = hasItems;
 		_ = sub.Items.Add(selectAllItem);
@@ -1796,10 +1796,7 @@ internal static class ExplorerContextMenuBuilder {
 	}
 
 	private static void MoveSubmenuItemsToContextMenu(MenuItem sourceSubmenu, ContextMenu targetMenu) {
-		List<object> detached = new(sourceSubmenu.Items.Count);
-		foreach (object item in sourceSubmenu.Items) {
-			detached.Add(item);
-		}
+		List<object> detached = [.. sourceSubmenu.Items];
 		sourceSubmenu.Items.Clear();
 		foreach (object item in detached) {
 			_ = targetMenu.Items.Add(item);
@@ -1996,14 +1993,12 @@ internal static class ExplorerContextMenuBuilder {
 		MenuItem root = CreateSubmenuHeader("缩略图填充模式", IconNameEnum.Crop_Regular);
 		ThumbnailStretchMode cur = AppSettingsService.Instance.Model.ThumbnailStretchMode;
 
-		void AddStretchOption(string label, ThumbnailStretchMode mode) {
-			_ = root.Items.Add(CreateActionItem(
+		void AddStretchOption(string label, ThumbnailStretchMode mode) => _ = root.Items.Add(CreateActionItem(
 				label,
 				null,
 				cur == mode ? IconNameEnum.Checkmark_Regular : null,
 				() => vm.SetThumbnailStretchMode(mode)
 			));
-		}
 
 		AddStretchOption("等比裁剪铺满", ThumbnailStretchMode.UniformToFill);
 		AddStretchOption("等比完整适应", ThumbnailStretchMode.Uniform);
@@ -2264,22 +2259,18 @@ internal static class ExplorerContextMenuBuilder {
 		return string.IsNullOrEmpty(text) ? null : text;
 	}
 
-	private static ContextMenu CreateBasePopupMenu(UIElement placementTarget) {
-		return new ContextMenu {
-			PlacementTarget = placementTarget,
-			Placement = PlacementMode.MousePoint,
-		};
-	}
+	private static ContextMenu CreateBasePopupMenu(UIElement placementTarget) => new() {
+		PlacementTarget = placementTarget,
+		Placement = PlacementMode.MousePoint,
+	};
 
-	private static MenuItem CreateSubmenuHeader(string title, IconNameEnum? icon) {
-		return new MenuItem {
-			Header = new TextBlock {
-				Text = title,
-				FontSize = 12.0,
-			},
-			Icon = icon is IconNameEnum ic ? new IconView { Icon = ic, FontSize = 16.0 } : null,
-		};
-	}
+	private static MenuItem CreateSubmenuHeader(string title, IconNameEnum? icon) => new() {
+		Header = new TextBlock {
+			Text = title,
+			FontSize = 12.0,
+		},
+		Icon = icon is IconNameEnum ic ? new IconView { Icon = ic, FontSize = 16.0 } : null,
+	};
 
 	private static MenuItem CreateActionItem(
 		string title,

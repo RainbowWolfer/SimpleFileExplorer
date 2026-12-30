@@ -64,16 +64,8 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 	private double offsetColX;
 	private double hexColX;
 	private double asciiColX;
-	private double contentWidth;
-	private double contentHeight;
-	private double viewportWidth;
-	private double viewportHeight;
-	private double horizontalOffset;
-	private double verticalOffset;
-
 	private int selectionAnchorByte = -1;
 	private int selectionEndByte = -1;
-	private HexSelectionPane activePane = HexSelectionPane.Hex;
 	private int hoveredByte = -1;
 	private bool isDraggingSelection;
 	private DispatcherTimer? dragAutoScrollTimer;
@@ -100,7 +92,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 
 	public int SelectionByteCount => HasSelection ? (SelectionEndByte - SelectionStartByte + 1) : 0;
 
-	public HexSelectionPane ActiveSelectionPane => activePane;
+	public HexSelectionPane ActiveSelectionPane { get; private set; } = HexSelectionPane.Hex;
 
 	public event Action? SelectionChanged;
 
@@ -147,8 +139,8 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 			hoveredByte = -1;
 			searchHighlights = [];
 			activeSearchMatchIndex = -1;
-			verticalOffset = 0.0;
-			horizontalOffset = 0.0;
+			VerticalOffset = 0.0;
+			HorizontalOffset = 0.0;
 			RaiseSelectionChanged();
 		} else if (HasSelection) {
 			selectionAnchorByte = Math.Clamp(selectionAnchorByte, 0, data.Length - 1);
@@ -186,7 +178,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		int clampedEnd = Math.Clamp(endByte, 0, data.Length - 1);
 		selectionAnchorByte = clampedStart;
 		selectionEndByte = clampedEnd;
-		activePane = pane;
+		ActiveSelectionPane = pane;
 		RaiseSelectionChanged();
 		InvalidateVisual();
 	}
@@ -214,9 +206,9 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		int row = byteIndex / BytesPerRow;
 		double rowTop = DataTopPaddingDip + (row * RowHeightDip);
 		double rowBottom = rowTop + RowHeightDip;
-		double dataViewportH = Math.Max(RowHeightDip, viewportHeight - HeaderHeightDip);
+		double dataViewportH = Math.Max(RowHeightDip, ViewportHeight - HeaderHeightDip);
 
-		if (onlyIfOutsideViewport && rowTop >= verticalOffset && rowBottom <= verticalOffset + dataViewportH) {
+		if (onlyIfOutsideViewport && rowTop >= VerticalOffset && rowBottom <= VerticalOffset + dataViewportH) {
 			return;
 		}
 
@@ -270,7 +262,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		if (!HasSelection) {
 			return false;
 		}
-		string payload = activePane == HexSelectionPane.Ascii
+		string payload = ActiveSelectionPane == HexSelectionPane.Ascii
 			? GetSelectedAsciiText()
 			: GetSelectedHexText();
 		return TrySetClipboardText(payload);
@@ -288,9 +280,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private void RaiseSelectionChanged() {
-		SelectionChanged?.Invoke();
-	}
+	private void RaiseSelectionChanged() => SelectionChanged?.Invoke();
 
 	private void MeasureFontMetrics() {
 		double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -313,10 +303,10 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		hexColX = offsetColX + (11.5 * charWidth);
 		// 16 字节：前 8 字节占 8*3=24 字符 + 组间 1 字符空隙 + 后 8 字节占 8*3=24 字符 = 49 字符，再留 2 字符间距
 		asciiColX = hexColX + (51.0 * charWidth);
-		contentWidth = Math.Ceiling(asciiColX + (BytesPerRow * charWidth) + RightPaddingDip);
+		ExtentWidth = Math.Ceiling(asciiColX + (BytesPerRow * charWidth) + RightPaddingDip);
 
 		int totalRows = data.Length == 0 ? 0 : ((data.Length + BytesPerRow - 1) / BytesPerRow);
-		contentHeight = HeaderHeightDip + DataTopPaddingDip + (totalRows * RowHeightDip) + DataBottomPaddingDip;
+		ExtentHeight = HeaderHeightDip + DataTopPaddingDip + (totalRows * RowHeightDip) + DataBottomPaddingDip;
 
 		ClampOffsets();
 	}
@@ -326,35 +316,25 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		return hexColX + (col * 3.0 * charWidth) + extraGroupGap;
 	}
 
-	private double GetHexSelectionLeftX(int col) {
-		return Math.Floor(GetHexByteLeftX(col) - (charWidth * 0.42)) + 0.5;
-	}
+	private double GetHexSelectionLeftX(int col) => Math.Floor(GetHexByteLeftX(col) - (charWidth * 0.42)) + 0.5;
 
-	private double GetHexSelectionRightX(int col) {
-		return Math.Ceiling(GetHexByteLeftX(col) + (2.0 * charWidth) + (charWidth * 0.42)) + 0.5;
-	}
+	private double GetHexSelectionRightX(int col) => Math.Ceiling(GetHexByteLeftX(col) + (2.0 * charWidth) + (charWidth * 0.42)) + 0.5;
 
-	private double GetAsciiSelectionLeftX(int col) {
-		return Math.Floor(asciiColX + (col * charWidth) - 1.0) + 0.5;
-	}
+	private double GetAsciiSelectionLeftX(int col) => Math.Floor(asciiColX + (col * charWidth) - 1.0) + 0.5;
 
-	private double GetAsciiSelectionRightX(int col) {
-		return Math.Ceiling(asciiColX + ((col + 1) * charWidth) + 1.0) + 0.5;
-	}
+	private double GetAsciiSelectionRightX(int col) => Math.Ceiling(asciiColX + ((col + 1) * charWidth) + 1.0) + 0.5;
 
-	private double GetRowTopY(int row) {
-		return HeaderHeightDip + DataTopPaddingDip + (row * RowHeightDip) - verticalOffset;
-	}
+	private double GetRowTopY(int row) => HeaderHeightDip + DataTopPaddingDip + (row * RowHeightDip) - VerticalOffset;
 
 	internal bool HitTestPoint(Point pt, out int byteIndex, out HexSelectionPane pane) {
 		byteIndex = -1;
-		pane = activePane;
+		pane = ActiveSelectionPane;
 		if (data.Length == 0 || pt.Y < HeaderHeightDip) {
 			return false;
 		}
 
 		int totalRows = (data.Length + BytesPerRow - 1) / BytesPerRow;
-		double dataY = pt.Y - HeaderHeightDip - DataTopPaddingDip + verticalOffset;
+		double dataY = pt.Y - HeaderHeightDip - DataTopPaddingDip + VerticalOffset;
 		int row = (int)Math.Floor(dataY / RowHeightDip);
 		if (row < 0) {
 			row = 0;
@@ -362,7 +342,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 			row = totalRows - 1;
 		}
 
-		double contentX = pt.X + horizontalOffset;
+		double contentX = pt.X + HorizontalOffset;
 		double hexEndX = GetHexByteLeftX(15) + (2.0 * charWidth);
 		double dividerMidX = (hexEndX + asciiColX) * 0.5;
 
@@ -374,7 +354,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		} else {
 			pane = HexSelectionPane.Hex;
 			double relHex = contentX - hexColX;
-			double midGapStart = (8.0 * 3.0 * charWidth);
+			double midGapStart = 8.0 * 3.0 * charWidth;
 			if (relHex >= midGapStart) {
 				relHex = Math.Max(midGapStart, relHex - charWidth);
 			}
@@ -391,15 +371,15 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 	}
 
 	protected override Size MeasureOverride(Size availableSize) {
-		double w = double.IsInfinity(availableSize.Width) ? contentWidth : availableSize.Width;
-		double h = double.IsInfinity(availableSize.Height) ? Math.Min(contentHeight, 400.0) : availableSize.Height;
+		double w = double.IsInfinity(availableSize.Width) ? ExtentWidth : availableSize.Width;
+		double h = double.IsInfinity(availableSize.Height) ? Math.Min(ExtentHeight, 400.0) : availableSize.Height;
 		return new Size(Math.Max(0.0, w), Math.Max(0.0, h));
 	}
 
 	protected override Size ArrangeOverride(Size finalSize) {
-		if (Math.Abs(viewportWidth - finalSize.Width) > 0.25 || Math.Abs(viewportHeight - finalSize.Height) > 0.25) {
-			viewportWidth = finalSize.Width;
-			viewportHeight = finalSize.Height;
+		if (Math.Abs(ViewportWidth - finalSize.Width) > 0.25 || Math.Abs(ViewportHeight - finalSize.Height) > 0.25) {
+			ViewportWidth = finalSize.Width;
+			ViewportHeight = finalSize.Height;
 			ClampOffsets();
 			ScrollOwner?.InvalidateScrollInfo();
 		}
@@ -429,12 +409,12 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		// 1. 数据视口区（严格裁剪在吸顶表头下方）
 		Rect dataClipRect = new(0.0, HeaderHeightDip, vw, Math.Max(0.0, vh - HeaderHeightDip));
 		dc.PushClip(new RectangleGeometry(dataClipRect));
-		dc.PushTransform(new TranslateTransform(-horizontalOffset, 0.0));
+		dc.PushTransform(new TranslateTransform(-HorizontalOffset, 0.0));
 
 		int totalRows = data.Length == 0 ? 0 : ((data.Length + BytesPerRow - 1) / BytesPerRow);
 		if (totalRows > 0 && dataClipRect.Height > 0.0) {
-			int firstRow = Math.Max(0, (int)Math.Floor((verticalOffset - DataTopPaddingDip) / RowHeightDip));
-			int lastRow = Math.Min(totalRows - 1, (int)Math.Ceiling((verticalOffset + dataClipRect.Height - DataTopPaddingDip) / RowHeightDip));
+			int firstRow = Math.Max(0, (int)Math.Floor((VerticalOffset - DataTopPaddingDip) / RowHeightDip));
+			int lastRow = Math.Min(totalRows - 1, (int)Math.Ceiling((VerticalOffset + dataClipRect.Height - DataTopPaddingDip) / RowHeightDip));
 
 			// 1A. 悬停单字节微亮（双侧同步）
 			if (hoveredByte >= 0 && hoveredByte < data.Length && !isDraggingSelection) {
@@ -541,7 +521,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		dc.DrawLine(headerBottomPen, new Point(0.0, headerLineY), new Point(vw, headerLineY));
 
 		dc.PushClip(new RectangleGeometry(headerRect));
-		dc.PushTransform(new TranslateTransform(-horizontalOffset, 0.0));
+		dc.PushTransform(new TranslateTransform(-HorizontalOffset, 0.0));
 
 		double headerTextY = Math.Floor((HeaderHeightDip - FontSizeDip - 2.0) * 0.5);
 		FormattedText addrHeader = new(
@@ -637,7 +617,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		activePen.Freeze();
 		mirrorPen.Freeze();
 
-		bool hexIsPrimary = activePane == HexSelectionPane.Hex;
+		bool hexIsPrimary = ActiveSelectionPane == HexSelectionPane.Hex;
 		DrawRangeOverlayForPane(
 			dc,
 			start,
@@ -754,7 +734,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		activePane = hitPane;
+		ActiveSelectionPane = hitPane;
 
 		if (e.ClickCount >= 2) {
 			if (hitPane == HexSelectionPane.Ascii && IsAsciiWordChar(data[hitByte])) {
@@ -857,7 +837,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 			if (!HasSelection || hitByte < SelectionStartByte || hitByte > SelectionEndByte) {
 				selectionAnchorByte = hitByte;
 				selectionEndByte = hitByte;
-				activePane = hitPane;
+				ActiveSelectionPane = hitPane;
 				RaiseSelectionChanged();
 				InvalidateVisual();
 			}
@@ -879,7 +859,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		MenuItem copyHexItem = new() {
 			Header = new TextBlock { Text = "复制十六进制字节", FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.Copy_Regular, FontSize = 16.0 },
-			InputGestureText = activePane == HexSelectionPane.Hex ? "Ctrl+C" : string.Empty,
+			InputGestureText = ActiveSelectionPane == HexSelectionPane.Hex ? "Ctrl+C" : string.Empty,
 			IsEnabled = hasSel,
 		};
 		copyHexItem.Click += (_, _) => _ = TrySetClipboardText(GetSelectedHexText());
@@ -888,7 +868,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		MenuItem copyAsciiItem = new() {
 			Header = new TextBlock { Text = "复制 ASCII 文本", FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.DocumentText_Regular, FontSize = 16.0 },
-			InputGestureText = activePane == HexSelectionPane.Ascii ? "Ctrl+C" : string.Empty,
+			InputGestureText = ActiveSelectionPane == HexSelectionPane.Ascii ? "Ctrl+C" : string.Empty,
 			IsEnabled = hasSel,
 		};
 		copyAsciiItem.Click += (_, _) => _ = TrySetClipboardText(GetSelectedAsciiText());
@@ -916,7 +896,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		};
 		selectAllItem.Click += (_, _) => {
 			if (data.Length > 0) {
-				SelectByteRange(0, data.Length - 1, activePane);
+				SelectByteRange(0, data.Length - 1, ActiveSelectionPane);
 			}
 		};
 		_ = menu.Items.Add(selectAllItem);
@@ -938,7 +918,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 			return;
 		}
 		if (mods == ModifierKeys.Control && e.Key == Key.A) {
-			SelectByteRange(0, data.Length - 1, activePane);
+			SelectByteRange(0, data.Length - 1, ActiveSelectionPane);
 			e.Handled = true;
 			return;
 		}
@@ -953,8 +933,8 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 			Key.Right => 1,
 			Key.Up => -BytesPerRow,
 			Key.Down => BytesPerRow,
-			Key.PageUp => -Math.Max(BytesPerRow, (int)(Math.Max(RowHeightDip, viewportHeight - HeaderHeightDip) / RowHeightDip) * BytesPerRow),
-			Key.PageDown => Math.Max(BytesPerRow, (int)(Math.Max(RowHeightDip, viewportHeight - HeaderHeightDip) / RowHeightDip) * BytesPerRow),
+			Key.PageUp => -Math.Max(BytesPerRow, (int)(Math.Max(RowHeightDip, ViewportHeight - HeaderHeightDip) / RowHeightDip) * BytesPerRow),
+			Key.PageDown => Math.Max(BytesPerRow, (int)(Math.Max(RowHeightDip, ViewportHeight - HeaderHeightDip) / RowHeightDip) * BytesPerRow),
 			_ => 0,
 		};
 
@@ -962,11 +942,11 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 			int cur = selectionEndByte >= 0 ? selectionEndByte : 0;
 			int next;
 			if (e.Key == Key.Home) {
-				next = (mods & ModifierKeys.Control) != 0 ? 0 : (cur / BytesPerRow) * BytesPerRow;
+				next = (mods & ModifierKeys.Control) != 0 ? 0 : cur / BytesPerRow * BytesPerRow;
 			} else if (e.Key == Key.End) {
 				next = (mods & ModifierKeys.Control) != 0
 					? data.Length - 1
-					: Math.Min(data.Length - 1, ((cur / BytesPerRow) * BytesPerRow) + BytesPerRow - 1);
+					: Math.Min(data.Length - 1, (cur / BytesPerRow * BytesPerRow) + BytesPerRow - 1);
 			} else {
 				next = Math.Clamp(cur + step, 0, data.Length - 1);
 			}
@@ -985,12 +965,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private static bool IsAsciiWordChar(byte b) {
-		return (b >= 'a' && b <= 'z')
-			|| (b >= 'A' && b <= 'Z')
-			|| (b >= '0' && b <= '9')
-			|| b == '_';
-	}
+	private static bool IsAsciiWordChar(byte b) => b is (>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9') or (byte)'_';
 
 	private void EndDragSelection() {
 		isDraggingSelection = false;
@@ -1011,7 +986,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 					StopDragAutoScroll();
 					return;
 				}
-				SetVerticalOffset(verticalOffset + dragAutoScrollDeltaY);
+				SetVerticalOffset(VerticalOffset + dragAutoScrollDeltaY);
 				Point pt = Mouse.GetPosition(this);
 				Point clamped = new(pt.X, Math.Clamp(pt.Y, HeaderHeightDip + 1.0, Math.Max(HeaderHeightDip + 1.0, ActualHeight - 1.0)));
 				if (HitTestPoint(clamped, out int b, out _) && b != selectionEndByte) {
@@ -1026,13 +1001,9 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private void StopDragAutoScroll() {
-		dragAutoScrollTimer?.Stop();
-	}
+	private void StopDragAutoScroll() => dragAutoScrollTimer?.Stop();
 
-	private Brush ResolveBrush(string resourceKey, Brush fallback) {
-		return TryFindResource(resourceKey) as Brush ?? fallback;
-	}
+	private Brush ResolveBrush(string resourceKey, Brush fallback) => TryFindResource(resourceKey) as Brush ?? fallback;
 
 	private static Brush CreateAlphaBrush(Brush source, byte alpha) {
 		Color baseColor = source is SolidColorBrush scb ? scb.Color : Colors.DodgerBlue;
@@ -1047,68 +1018,66 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 
 	public bool CanHorizontallyScroll { get; set; } = true;
 
-	public double ExtentWidth => contentWidth;
+	public double ExtentWidth { get; private set; }
 
-	public double ExtentHeight => contentHeight;
+	public double ExtentHeight { get; private set; }
 
-	public double ViewportWidth => viewportWidth;
+	public double ViewportWidth { get; private set; }
 
-	public double ViewportHeight => viewportHeight;
+	public double ViewportHeight { get; private set; }
 
-	public double HorizontalOffset => horizontalOffset;
+	public double HorizontalOffset { get; private set; }
 
-	public double VerticalOffset => verticalOffset;
+	public double VerticalOffset { get; private set; }
 
 	public ScrollViewer? ScrollOwner { get; set; }
 
-	public void LineUp() => SetVerticalOffset(verticalOffset - RowHeightDip);
+	public void LineUp() => SetVerticalOffset(VerticalOffset - RowHeightDip);
 
-	public void LineDown() => SetVerticalOffset(verticalOffset + RowHeightDip);
+	public void LineDown() => SetVerticalOffset(VerticalOffset + RowHeightDip);
 
-	public void LineLeft() => SetHorizontalOffset(horizontalOffset - (charWidth * 3.0));
+	public void LineLeft() => SetHorizontalOffset(HorizontalOffset - (charWidth * 3.0));
 
-	public void LineRight() => SetHorizontalOffset(horizontalOffset + (charWidth * 3.0));
+	public void LineRight() => SetHorizontalOffset(HorizontalOffset + (charWidth * 3.0));
 
-	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(RowHeightDip, viewportHeight - HeaderHeightDip));
+	public void PageUp() => SetVerticalOffset(VerticalOffset - Math.Max(RowHeightDip, ViewportHeight - HeaderHeightDip));
 
-	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(RowHeightDip, viewportHeight - HeaderHeightDip));
+	public void PageDown() => SetVerticalOffset(VerticalOffset + Math.Max(RowHeightDip, ViewportHeight - HeaderHeightDip));
 
-	public void PageLeft() => SetHorizontalOffset(horizontalOffset - Math.Max(charWidth * 4.0, viewportWidth * 0.8));
+	public void PageLeft() => SetHorizontalOffset(HorizontalOffset - Math.Max(charWidth * 4.0, ViewportWidth * 0.8));
 
-	public void PageRight() => SetHorizontalOffset(horizontalOffset + Math.Max(charWidth * 4.0, viewportWidth * 0.8));
+	public void PageRight() => SetHorizontalOffset(HorizontalOffset + Math.Max(charWidth * 4.0, ViewportWidth * 0.8));
 
-	public void MouseWheelUp() => SetVerticalOffset(verticalOffset - (RowHeightDip * 3.0));
+	public void MouseWheelUp() => SetVerticalOffset(VerticalOffset - (RowHeightDip * 3.0));
 
-	public void MouseWheelDown() => SetVerticalOffset(verticalOffset + (RowHeightDip * 3.0));
+	public void MouseWheelDown() => SetVerticalOffset(VerticalOffset + (RowHeightDip * 3.0));
 
-	public void MouseWheelLeft() => SetHorizontalOffset(horizontalOffset - (charWidth * 6.0));
+	public void MouseWheelLeft() => SetHorizontalOffset(HorizontalOffset - (charWidth * 6.0));
 
-	public void MouseWheelRight() => SetHorizontalOffset(horizontalOffset + (charWidth * 6.0));
+	public void MouseWheelRight() => SetHorizontalOffset(HorizontalOffset + (charWidth * 6.0));
 
 	public void SetHorizontalOffset(double offset) {
-		double clamped = Math.Clamp(offset, 0.0, Math.Max(0.0, contentWidth - viewportWidth));
-		if (Math.Abs(clamped - horizontalOffset) > 0.1) {
-			horizontalOffset = clamped;
+		double clamped = Math.Clamp(offset, 0.0, Math.Max(0.0, ExtentWidth - ViewportWidth));
+		if (Math.Abs(clamped - HorizontalOffset) > 0.1) {
+			HorizontalOffset = clamped;
 			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 		}
 	}
 
 	public void SetVerticalOffset(double offset) {
-		double clamped = Math.Clamp(offset, 0.0, Math.Max(0.0, contentHeight - viewportHeight));
-		if (Math.Abs(clamped - verticalOffset) > 0.1) {
-			verticalOffset = clamped;
+		double clamped = Math.Clamp(offset, 0.0, Math.Max(0.0, ExtentHeight - ViewportHeight));
+		if (Math.Abs(clamped - VerticalOffset) > 0.1) {
+			VerticalOffset = clamped;
 			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 		}
 	}
 
-	public Rect MakeVisible(Visual visual, Rect rectangle) {
-		return rectangle;
-	}
+	public Rect MakeVisible(Visual visual, Rect rectangle) => rectangle;
 
 	private void ClampOffsets() {
-		horizontalOffset = Math.Clamp(horizontalOffset, 0.0, Math.Max(0.0, contentWidth - viewportWidth));
-		verticalOffset = Math.Clamp(verticalOffset, 0.0, Math.Max(0.0, contentHeight - viewportHeight));
+		HorizontalOffset = Math.Clamp(HorizontalOffset, 0.0, Math.Max(0.0, ExtentWidth - ViewportWidth));
+		VerticalOffset = Math.Clamp(VerticalOffset, 0.0, Math.Max(0.0, ExtentHeight - ViewportHeight));
 	}
 }

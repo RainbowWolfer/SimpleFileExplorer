@@ -1,8 +1,8 @@
-﻿using SimpleFileExplorer.Strings;
-using RW.Common.Interfaces;
+﻿using RW.Common.Interfaces;
 using RW.Common.Utilities;
 using RW.Common.WPF.Converters;
 using RW.Common.WPF.Utilities;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 
@@ -17,9 +17,7 @@ public class EnumDisplayService : IEnumDisplayService {
 
 	EnumDisplayManagerBase IEnumDisplayService.EnumDisplayManager => EnumDisplayManager;
 
-	public static void Initialize() {
-		EnumDisplayConverter.EnumDisplayManager = EnumDisplayManager;
-	}
+	public static void Initialize() => EnumDisplayConverter.EnumDisplayManager = EnumDisplayManager;
 
 	private class _EnumDisplayManager() : EnumDisplayManagerWPF(typeof(AppStrings)) {
 		protected override Dictionary<Type, IEnumDisplayHandler> GetDefaultHandlers() {
@@ -30,7 +28,5 @@ public class EnumDisplayService : IEnumDisplayService {
 }
 
 public static class EnumDisplayExtensions {
-	public static string GetEnumDisplay(this Enum @enum) {
-		return EnumDisplayService.EnumDisplayManager.GetDisplayText(@enum);
-	}
+	public static string GetEnumDisplay(this Enum @enum) => EnumDisplayService.EnumDisplayManager.GetDisplayText(@enum);
 }

@@ -28,9 +28,7 @@ internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 	private long mutationVersion = 1;
 	private bool isDisposed;
 
-	public NtfsIndexEngineCoordinator(bool isWindowsServiceHost = false) {
-		this.isWindowsServiceHost = isWindowsServiceHost;
-	}
+	public NtfsIndexEngineCoordinator(bool isWindowsServiceHost = false) => this.isWindowsServiceHost = isWindowsServiceHost;
 
 	public long MutationVersion => Interlocked.Read(ref mutationVersion);
 
@@ -550,11 +548,10 @@ public static class NtfsIndexerDaemonHost {
 		}
 	}
 
-	internal static string BuildMachineWideServicePipeSddl() {
+	internal static string BuildMachineWideServicePipeSddl() =>
 		// Windows 系统服务模式：授权 SYSTEM、Administrators 与本机已验证用户 (AU) 连接管道，
 		// 同时搭配 PipeRejectRemoteClients 与 S:(ML;;NW;;;ME) 允许普通权限桌面 UI 零 UAC 直连并阻断远程/沙盒客户端。
-		return "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;AU)S:(ML;;NW;;;ME)";
-	}
+		"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;AU)S:(ML;;NW;;;ME)";
 
 	private static string ValidateOrFallbackSid(string? candidateSid) {
 		if (!string.IsNullOrWhiteSpace(candidateSid)) {

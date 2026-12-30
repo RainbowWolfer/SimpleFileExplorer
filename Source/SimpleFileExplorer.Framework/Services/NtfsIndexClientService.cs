@@ -95,13 +95,9 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 		}
 	}
 
-	public NtfsWindowsServiceInfo QueryWindowsServiceInfo() {
-		return NtfsWindowsServiceManager.QueryServiceInfo();
-	}
+	public NtfsWindowsServiceInfo QueryWindowsServiceInfo() => NtfsWindowsServiceManager.QueryServiceInfo();
 
-	public void BeginStatusObservation() {
-		_ = Interlocked.Increment(ref statusObserverCount);
-	}
+	public void BeginStatusObservation() => _ = Interlocked.Increment(ref statusObserverCount);
 
 	public void EndStatusObservation() {
 		int next = Interlocked.Decrement(ref statusObserverCount);

@@ -484,12 +484,10 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		return segments;
 	}
 
-	public bool Equals(ExplorerLocation other) {
-		return Kind == other.Kind
+	public bool Equals(ExplorerLocation other) => Kind == other.Kind
 			&& string.Equals(Scheme, other.Scheme, StringComparison.OrdinalIgnoreCase)
 			&& string.Equals(Path, other.Path, StringComparison.OrdinalIgnoreCase)
 			&& string.Equals(Query, other.Query, StringComparison.Ordinal);
-	}
 
 	public override bool Equals(object? obj) => obj is ExplorerLocation other && Equals(other);
 
@@ -508,30 +506,24 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 
 	public override string ToString() => AddressText;
 
-	private static bool IsThisPcAlias(string text) {
-		return text.Equals("此电脑", StringComparison.OrdinalIgnoreCase)
+	private static bool IsThisPcAlias(string text) => text.Equals("此电脑", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("计算机", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("我的电脑", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("This PC", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("My Computer", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("this-pc://", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("this-pc", StringComparison.OrdinalIgnoreCase);
-	}
 
-	private static bool IsQuickAccessAlias(string text) {
-		return text.Equals("快速访问", StringComparison.OrdinalIgnoreCase)
+	private static bool IsQuickAccessAlias(string text) => text.Equals("快速访问", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("Quick Access", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("quick-access://", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("quick-access", StringComparison.OrdinalIgnoreCase);
-	}
 
-	private static bool IsRecycleBinAlias(string text) {
-		return text.Equals("回收站", StringComparison.OrdinalIgnoreCase)
+	private static bool IsRecycleBinAlias(string text) => text.Equals("回收站", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("Recycle Bin", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("recycle-bin://", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("recycle-bin", StringComparison.OrdinalIgnoreCase)
 			|| text.Equals("shell:RecycleBinFolder", StringComparison.OrdinalIgnoreCase);
-	}
 
 	private static bool IsPlausibleWindowsPath(string normalized) {
 		if (normalized.Length >= 3 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':' && normalized[2] == '\\') {

@@ -322,11 +322,9 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 		return IconNameEnum.Folder_Regular;
 	}
 
-	public static FileIconTintKind ResolvePinTintKind(IconNameEnum icon) {
-		return icon == IconNameEnum.Folder_Regular
+	public static FileIconTintKind ResolvePinTintKind(IconNameEnum icon) => icon == IconNameEnum.Folder_Regular
 			? FileIconTintKind.Folder
 			: FileIconTintKind.Drive;
-	}
 
 	private void TryAddCandidate(string title, string? candidatePath, IconNameEnum icon) {
 		if (string.IsNullOrWhiteSpace(candidatePath)) {

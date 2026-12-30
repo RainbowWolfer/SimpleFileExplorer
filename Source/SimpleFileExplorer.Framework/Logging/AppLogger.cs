@@ -39,19 +39,17 @@ public readonly record struct AppLogEntry(
 		return $"{timePart} [{sevPart}] [{threadPart}] [{catPart}] {Message}";
 	}
 
-	public static string FormatCategoryTag(AppLogCategory category) {
-		return category switch {
-			AppLogCategory.Lifecycle => "Lifecycle ",
-			AppLogCategory.Navigation => "Navigation",
-			AppLogCategory.FileSystem => "FileSystem",
-			AppLogCategory.FileOps => "FileOps   ",
-			AppLogCategory.Archive => "Archive   ",
-			AppLogCategory.Preview => "Preview   ",
-			AppLogCategory.NtfsAndMeta => "NtfsMeta  ",
-			AppLogCategory.UiAndInput => "UiInput   ",
-			_ => "General   ",
-		};
-	}
+	public static string FormatCategoryTag(AppLogCategory category) => category switch {
+		AppLogCategory.Lifecycle => "Lifecycle ",
+		AppLogCategory.Navigation => "Navigation",
+		AppLogCategory.FileSystem => "FileSystem",
+		AppLogCategory.FileOps => "FileOps   ",
+		AppLogCategory.Archive => "Archive   ",
+		AppLogCategory.Preview => "Preview   ",
+		AppLogCategory.NtfsAndMeta => "NtfsMeta  ",
+		AppLogCategory.UiAndInput => "UiInput   ",
+		_ => "General   ",
+	};
 }
 
 public readonly record struct AppLogDiskStats(
@@ -184,9 +182,7 @@ public sealed class AppLogService : IAppLogService {
 
 	public int RetentionDays => retentionDays;
 
-	public void BindUiThread(int managedThreadId) {
-		uiThreadId = managedThreadId;
-	}
+	public void BindUiThread(int managedThreadId) => uiThreadId = managedThreadId;
 
 	public void SetFilePrefix(string prefix) {
 		if (!string.IsNullOrWhiteSpace(prefix)) {
@@ -657,9 +653,7 @@ public sealed class AppLogService : IAppLogService {
 /// </summary>
 public static class AppLogger {
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	public static bool IsEnabled(AppLogSeverity severity, AppLogCategory category) {
-		return AppLogService.Instance.IsEnabled(severity, category);
-	}
+	public static bool IsEnabled(AppLogSeverity severity, AppLogCategory category) => AppLogService.Instance.IsEnabled(severity, category);
 
 	public static void Trace(AppLogCategory category, string message) {
 		if (AppLogService.Instance.IsEnabled(AppLogSeverity.Trace, category)) {

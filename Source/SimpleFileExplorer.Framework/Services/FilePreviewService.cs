@@ -242,9 +242,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	public static FilePreviewService Instance { get; } = new();
 
-	static FilePreviewService() {
-		Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-	}
+	static FilePreviewService() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
 	private FilePreviewService() {
 	}
@@ -351,13 +349,11 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 	}
 
-	private static FilePreviewSnapshot CreateCancelledSnapshot(in FileEntry entry) {
-		return new FilePreviewSnapshot {
-			Kind = FilePreviewKind.None,
-			FullPath = entry.FullPath,
-			FileName = entry.Name,
-		};
-	}
+	private static FilePreviewSnapshot CreateCancelledSnapshot(in FileEntry entry) => new() {
+		Kind = FilePreviewKind.None,
+		FullPath = entry.FullPath,
+		FileName = entry.Name,
+	};
 
 	private static async Task<FilePreviewSnapshot> BuildPreviewCoreAsync(
 		FileEntry entry,
@@ -737,18 +733,14 @@ public sealed class FilePreviewService : IFilePreviewService {
 			};
 		}
 
-		long duration100Ns = 0;
-		uint bitrateBps = 0;
-		int videoWidth = 0;
-		int videoHeight = 0;
 		_ = FileExtendedMetadataService.TryReadMediaMetadataFastOrShell(
 			normPath,
 			ext,
 			fileSizeBytes,
-			out duration100Ns,
-			out bitrateBps,
-			out videoWidth,
-			out videoHeight
+			out long duration100Ns,
+			out uint bitrateBps,
+			out int videoWidth,
+			out int videoHeight
 		);
 
 		BitmapSource? poster = null;
@@ -943,15 +935,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 		};
 	}
 
-	private static bool HasGifSignature(ReadOnlySpan<byte> data) {
-		return data.Length >= 10
+	private static bool HasGifSignature(ReadOnlySpan<byte> data) => data.Length >= 10
 			&& data[0] == (byte)'G'
 			&& data[1] == (byte)'I'
 			&& data[2] == (byte)'F'
 			&& data[3] == (byte)'8'
 			&& (data[4] == (byte)'7' || data[4] == (byte)'9')
 			&& data[5] == (byte)'a';
-	}
 
 	private static bool TryReadGifLogicalDimensions(ReadOnlySpan<byte> data, out int width, out int height) {
 		if (HasGifSignature(data)) {
@@ -1142,15 +1132,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 		};
 	}
 
-	private static string FormatSubsystem(Subsystem subsys) {
-		return subsys switch {
-			Subsystem.WindowsGui => "Windows GUI",
-			Subsystem.WindowsCui => "Windows 控制台",
-			Subsystem.Native or Subsystem.NativeWindows => "Windows 内核驱动",
-			Subsystem.EfiApplication => "UEFI 应用程序",
-			_ => subsys.ToString(),
-		};
-	}
+	private static string FormatSubsystem(Subsystem subsys) => subsys switch {
+		Subsystem.WindowsGui => "Windows GUI",
+		Subsystem.WindowsCui => "Windows 控制台",
+		Subsystem.Native or Subsystem.NativeWindows => "Windows 内核驱动",
+		Subsystem.EfiApplication => "UEFI 应用程序",
+		_ => subsys.ToString(),
+	};
 
 	private static string? TryReadTargetFrameworkAttribute(MetadataReader mr) {
 		foreach (CustomAttributeHandle caHandle in mr.CustomAttributes) {
@@ -1478,21 +1466,21 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00) {
-			int evenLen = ((bytes.Length - 4) / 4) * 4;
+			int evenLen = (bytes.Length - 4) / 4 * 4;
 			decoded = Encoding.UTF32.GetString(bytes, 4, evenLen);
 			encodingLabel = "UTF-32 LE";
 			return true;
 		}
 
 		if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
-			int evenLen = ((bytes.Length - 2) / 2) * 2;
+			int evenLen = (bytes.Length - 2) / 2 * 2;
 			decoded = Encoding.Unicode.GetString(bytes, 2, evenLen);
 			encodingLabel = "UTF-16 LE";
 			return true;
 		}
 
 		if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
-			int evenLen = ((bytes.Length - 2) / 2) * 2;
+			int evenLen = (bytes.Length - 2) / 2 * 2;
 			decoded = Encoding.BigEndianUnicode.GetString(bytes, 2, evenLen);
 			encodingLabel = "UTF-16 BE";
 			return true;
@@ -1513,13 +1501,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		if (oddNulls > sampleLen / 5 && evenNulls == 0) {
-			int evenLen = (bytes.Length / 2) * 2;
+			int evenLen = bytes.Length / 2 * 2;
 			decoded = Encoding.Unicode.GetString(bytes, 0, evenLen);
 			encodingLabel = "UTF-16 LE 无 BOM";
 			return true;
 		}
 		if (evenNulls > sampleLen / 5 && oddNulls == 0) {
-			int evenLen = (bytes.Length / 2) * 2;
+			int evenLen = bytes.Length / 2 * 2;
 			decoded = Encoding.BigEndianUnicode.GetString(bytes, 0, evenLen);
 			encodingLabel = "UTF-16 BE 无 BOM";
 			return true;
@@ -1605,7 +1593,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		int weirdCtrl = 0;
 		for (int i = 0; i < checkLen; i++) {
 			char c = sample[i];
-			if (c < 32 && c is not ('\r' or '\n' or '\t' or '\f' or '\b')) {
+			if (c is < (char)32 and not ('\r' or '\n' or '\t' or '\f' or '\b')) {
 				weirdCtrl++;
 			}
 		}
@@ -1938,7 +1926,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		int len = Math.Min(buffer.Length, clampedLimit);
 		string offsetFmt = len > 0x10000 ? "X6" : "X4";
 		StringBuilder hexSb = new(len * 4);
-		StringBuilder gutterSb = new(Math.Max(256, (len / 16 + 1) * 8));
+		StringBuilder gutterSb = new(Math.Max(256, ((len / 16) + 1) * 8));
 
 		for (int offset = 0; offset < len; offset += 16) {
 			if (offset > 0) {

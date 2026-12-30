@@ -83,9 +83,7 @@ public static class XxHash3Algorithm {
 		return MergeAccs(acc, secret.Slice(11, 64), (ulong)len * Prime64_1);
 	}
 
-	public static string HashToHex(ReadOnlySpan<byte> input) {
-		return FormatUInt64Hex(HashToUInt64(input));
-	}
+	public static string HashToHex(ReadOnlySpan<byte> input) => FormatUInt64Hex(HashToUInt64(input));
 
 	public static async Task<string> HashStreamToHexAsync(Stream stream, CancellationToken cancellationToken = default) {
 		ulong hash = await HashStreamToUInt64Async(stream, cancellationToken).ConfigureAwait(false);
@@ -125,9 +123,9 @@ public static class XxHash3Algorithm {
 				int srcPos = 0;
 				// 先将 holdBuf 凑满超过 1024 字节（严格保留最后至少 1 字节在流尾，确保最后一块不提前 Scramble）
 				if (holdLen > 0) {
-					int fill = Math.Min(incoming.Length, (BlockLen + 1) - holdLen);
+					int fill = Math.Min(incoming.Length, BlockLen + 1 - holdLen);
 					if (fill > 0 && holdLen <= BlockLen) {
-						incoming.Slice(0, fill).CopyTo(holdBuf.AsSpan(holdLen));
+						incoming[..fill].CopyTo(holdBuf.AsSpan(holdLen));
 						holdLen += fill;
 						srcPos += fill;
 					}
@@ -142,7 +140,7 @@ public static class XxHash3Algorithm {
 				}
 
 				// 处理 incoming 中间所有完整且后面仍有剩余字节的 1024 字节块
-				while ((incoming.Length - srcPos) + holdLen > BlockLen) {
+				while (incoming.Length - srcPos + holdLen > BlockLen) {
 					if (holdLen > 0) {
 						int need = BlockLen - holdLen;
 						incoming.Slice(srcPos, need).CopyTo(holdBuf.AsSpan(holdLen));
@@ -313,19 +311,19 @@ public static class XxHash3Algorithm {
 	private static ulong HashLen0To16(ReadOnlySpan<byte> input, ReadOnlySpan<byte> secret) {
 		int len = input.Length;
 		if (len > 8) {
-			ulong bitflipl = ReadLE64(secret.Slice(24)) ^ ReadLE64(secret.Slice(32));
-			ulong bitfliph = ReadLE64(secret.Slice(40)) ^ ReadLE64(secret.Slice(48));
+			ulong bitflipl = ReadLE64(secret[24..]) ^ ReadLE64(secret[32..]);
+			ulong bitfliph = ReadLE64(secret[40..]) ^ ReadLE64(secret[48..]);
 			ulong inputLo = ReadLE64(input) ^ bitflipl;
-			ulong inputHi = ReadLE64(input.Slice(len - 8)) ^ bitfliph;
+			ulong inputHi = ReadLE64(input[(len - 8)..]) ^ bitfliph;
 			ulong acc = (ulong)len + BinaryPrimitives.ReverseEndianness(inputLo) + inputHi + Mul128Fold64(inputLo, inputHi);
 			return AvalancheXxh3(acc);
 		}
 
 		if (len >= 4) {
 			ulong input1 = ReadLE32(input);
-			ulong input2 = ReadLE32(input.Slice(len - 4));
+			ulong input2 = ReadLE32(input[(len - 4)..]);
 			ulong input64 = input2 + (input1 << 32);
-			ulong bitflip = ReadLE64(secret.Slice(8)) ^ ReadLE64(secret.Slice(16));
+			ulong bitflip = ReadLE64(secret[8..]) ^ ReadLE64(secret[16..]);
 			return Rrmxmx(input64 ^ bitflip, (ulong)len);
 		}
 
@@ -334,11 +332,11 @@ public static class XxHash3Algorithm {
 			uint c2 = input[len >> 1];
 			uint c3 = input[len - 1];
 			uint combined = c3 | ((uint)len << 8) | (c1 << 16) | (c2 << 24);
-			ulong bitflip = ReadLE32(secret) ^ ReadLE32(secret.Slice(4));
+			ulong bitflip = ReadLE32(secret) ^ ReadLE32(secret[4..]);
 			return AvalancheXxh64(combined ^ bitflip);
 		}
 
-		return AvalancheXxh64(ReadLE64(secret.Slice(56)) ^ ReadLE64(secret.Slice(64)));
+		return AvalancheXxh64(ReadLE64(secret[56..]) ^ ReadLE64(secret[64..]));
 	}
 
 	private static ulong HashLen17To128(ReadOnlySpan<byte> input, ReadOnlySpan<byte> secret) {
@@ -348,18 +346,18 @@ public static class XxHash3Algorithm {
 		if (len > 32) {
 			if (len > 64) {
 				if (len > 96) {
-					acc += Mix16B(input.Slice(48), secret.Slice(96));
-					acc += Mix16B(input.Slice(len - 64), secret.Slice(112));
+					acc += Mix16B(input[48..], secret[96..]);
+					acc += Mix16B(input[(len - 64)..], secret[112..]);
 				}
-				acc += Mix16B(input.Slice(32), secret.Slice(64));
-				acc += Mix16B(input.Slice(len - 48), secret.Slice(80));
+				acc += Mix16B(input[32..], secret[64..]);
+				acc += Mix16B(input[(len - 48)..], secret[80..]);
 			}
-			acc += Mix16B(input.Slice(16), secret.Slice(32));
-			acc += Mix16B(input.Slice(len - 32), secret.Slice(48));
+			acc += Mix16B(input[16..], secret[32..]);
+			acc += Mix16B(input[(len - 32)..], secret[48..]);
 		}
 
 		acc += Mix16B(input, secret);
-		acc += Mix16B(input.Slice(len - 16), secret.Slice(16));
+		acc += Mix16B(input[(len - 16)..], secret[16..]);
 		return AvalancheXxh3(acc);
 	}
 
@@ -369,15 +367,15 @@ public static class XxHash3Algorithm {
 		int nbRounds = len / 16;
 
 		for (int i = 0; i < 8; i++) {
-			acc += Mix16B(input.Slice(16 * i), secret.Slice(16 * i));
+			acc += Mix16B(input[(16 * i)..], secret[(16 * i)..]);
 		}
 		acc = AvalancheXxh3(acc);
 
 		for (int i = 8; i < nbRounds; i++) {
-			acc += Mix16B(input.Slice(16 * i), secret.Slice((16 * (i - 8)) + 3));
+			acc += Mix16B(input[(16 * i)..], secret[((16 * (i - 8)) + 3)..]);
 		}
 
-		acc += Mix16B(input.Slice(len - 16), secret.Slice(119));
+		acc += Mix16B(input[(len - 16)..], secret[119..]);
 		return AvalancheXxh3(acc);
 	}
 
@@ -389,16 +387,16 @@ public static class XxHash3Algorithm {
 
 	private static void Accumulate512(Span<ulong> acc, ReadOnlySpan<byte> stripe, ReadOnlySpan<byte> secret) {
 		for (int i = 0; i < 8; i++) {
-			ulong dataVal = ReadLE64(stripe.Slice(8 * i));
-			ulong dataKey = dataVal ^ ReadLE64(secret.Slice(8 * i));
+			ulong dataVal = ReadLE64(stripe[(8 * i)..]);
+			ulong dataKey = dataVal ^ ReadLE64(secret[(8 * i)..]);
 			acc[i ^ 1] += dataVal;
-			acc[i] += (ulong)(uint)dataKey * (dataKey >> 32);
+			acc[i] += (uint)dataKey * (dataKey >> 32);
 		}
 	}
 
 	private static void ScrambleAcc(Span<ulong> acc, ReadOnlySpan<byte> secret) {
 		for (int i = 0; i < 8; i++) {
-			ulong key64 = ReadLE64(secret.Slice(8 * i));
+			ulong key64 = ReadLE64(secret[(8 * i)..]);
 			ulong acc64 = acc[i];
 			acc64 ^= acc64 >> 47;
 			acc64 ^= key64;
@@ -411,16 +409,16 @@ public static class XxHash3Algorithm {
 		ulong result64 = start;
 		for (int i = 0; i < 4; i++) {
 			int idx = i * 2;
-			ReadOnlySpan<byte> sec = secret.Slice(16 * i);
-			result64 += Mul128Fold64(acc[idx] ^ ReadLE64(sec), acc[idx + 1] ^ ReadLE64(sec.Slice(8)));
+			ReadOnlySpan<byte> sec = secret[(16 * i)..];
+			result64 += Mul128Fold64(acc[idx] ^ ReadLE64(sec), acc[idx + 1] ^ ReadLE64(sec[8..]));
 		}
 		return AvalancheXxh3(result64);
 	}
 
 	private static ulong Mix16B(ReadOnlySpan<byte> input, ReadOnlySpan<byte> secret) {
 		ulong lo = ReadLE64(input);
-		ulong hi = ReadLE64(input.Slice(8));
-		return Mul128Fold64(lo ^ ReadLE64(secret), hi ^ ReadLE64(secret.Slice(8)));
+		ulong hi = ReadLE64(input[8..]);
+		return Mul128Fold64(lo ^ ReadLE64(secret), hi ^ ReadLE64(secret[8..]));
 	}
 
 	private static ulong Mul128Fold64(ulong lhs, ulong rhs) {

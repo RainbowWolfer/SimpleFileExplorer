@@ -2,11 +2,9 @@ using DevExpress.Mvvm;
 using DiffPlex.DiffBuilder.Model;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
-using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
-using SimpleFileExplorer.Framework.ViewModelServices;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -697,7 +695,5 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 		}
 	}
 
-	private static Brush GetThemeBrush(string key, Brush fallback) {
-		return Application.Current?.TryFindResource(key) as Brush ?? fallback;
-	}
+	private static Brush GetThemeBrush(string key, Brush fallback) => Application.Current?.TryFindResource(key) as Brush ?? fallback;
 }

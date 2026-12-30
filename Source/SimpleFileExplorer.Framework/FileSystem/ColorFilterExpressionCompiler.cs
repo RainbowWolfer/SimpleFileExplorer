@@ -183,15 +183,13 @@ public static class ColorFilterExpressionCompiler {
 		return raw[..idx];
 	}
 
-	private static CompiledColorFilterExpression Invalid(string error) {
-		return new CompiledColorFilterExpression(
+	private static CompiledColorFilterExpression Invalid(string error) => new(
 			isValid: false,
 			needsFolderStructureProbe: false,
 			errorMessage: error,
 			humanSummary: error,
 			orBranches: []
 		);
-	}
 
 	private static List<string> SplitTopLevelOrBranches(string code) {
 		// 注意：attr:hidden|system 内部的 '|' 是属性位或，顶层两边有空格的 ' | ' 或独立 '|'（不在紧跟冒号的属性列表中）才拆分支
@@ -952,17 +950,15 @@ public static class ColorFilterExpressionCompiler {
 		return remainder.Length > 0;
 	}
 
-	private static bool EvaluateLongCompare(long lhs, NumericCompareOp op, long rhs) {
-		return op switch {
-			NumericCompareOp.Equal => lhs == rhs,
-			NumericCompareOp.NotEqual => lhs != rhs,
-			NumericCompareOp.Greater => lhs > rhs,
-			NumericCompareOp.GreaterOrEqual => lhs >= rhs,
-			NumericCompareOp.Less => lhs < rhs,
-			NumericCompareOp.LessOrEqual => lhs <= rhs,
-			_ => false,
-		};
-	}
+	private static bool EvaluateLongCompare(long lhs, NumericCompareOp op, long rhs) => op switch {
+		NumericCompareOp.Equal => lhs == rhs,
+		NumericCompareOp.NotEqual => lhs != rhs,
+		NumericCompareOp.Greater => lhs > rhs,
+		NumericCompareOp.GreaterOrEqual => lhs >= rhs,
+		NumericCompareOp.Less => lhs < rhs,
+		NumericCompareOp.LessOrEqual => lhs <= rhs,
+		_ => false,
+	};
 
 	private static bool TryParseByteSizeLiteral(string raw, out long bytes) {
 		bytes = 0;

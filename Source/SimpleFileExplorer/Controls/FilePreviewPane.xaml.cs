@@ -18,7 +18,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace SimpleFileExplorer.Controls;
@@ -41,12 +40,11 @@ public partial class FilePreviewPane : UserControl {
 	private readonly DispatcherTimer mediaProgressTimer;
 	private readonly List<int> findMatchOffsets = [];
 	private readonly List<HexByteRange> hexFindMatches = [];
-	private int currentFindMatchIndex = -1;
 	private bool themeHooked;
 
 	internal IReadOnlyList<int> DebugFindMatchOffsets => findMatchOffsets;
 
-	internal int DebugCurrentFindMatchIndex => currentFindMatchIndex;
+	internal int DebugCurrentFindMatchIndex { get; private set; } = -1;
 
 	public event EventHandler<KeyEventArgs>? ForwardedMediaHostKeyDown;
 
@@ -135,17 +133,11 @@ public partial class FilePreviewPane : UserControl {
 		SyncImageViewportAndGifToVm();
 	}
 
-	private void OnImageFitModeRequested(PreviewImageFitMode mode) {
-		PreviewImageCanvas.ApplyFitModeImmediate(mode);
-	}
+	private void OnImageFitModeRequested(PreviewImageFitMode mode) => PreviewImageCanvas.ApplyFitModeImmediate(mode);
 
-	private void OnGifTogglePlayPauseRequested() {
-		PreviewImageCanvas.ToggleGifPlayPause();
-	}
+	private void OnGifTogglePlayPauseRequested() => PreviewImageCanvas.ToggleGifPlayPause();
 
-	private void OnGifRewindRequested() {
-		PreviewImageCanvas.RewindGif();
-	}
+	private void OnGifRewindRequested() => PreviewImageCanvas.RewindGif();
 
 	private void OnPreviewImageViewportStateChanged() {
 		if (attachedVm is null) {
@@ -155,13 +147,9 @@ public partial class FilePreviewPane : UserControl {
 		attachedVm.CurrentImageFitMode = PreviewImageCanvas.ActiveFitMode;
 	}
 
-	private void OnPreviewImageGifStateChanged() {
-		SyncImageViewportAndGifToVm();
-	}
+	private void OnPreviewImageGifStateChanged() => SyncImageViewportAndGifToVm();
 
-	private void OnPreviewImageCopyRequested() {
-		attachedVm?.CopyPreviewImageCommand.Execute(null);
-	}
+	private void OnPreviewImageCopyRequested() => attachedVm?.CopyPreviewImageCommand.Execute(null);
 
 	private void SyncImageViewportAndGifToVm() {
 		if (attachedVm is null) {
@@ -211,16 +199,10 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private bool IsFindSupportedInCurrentView() {
-		return attachedVm is not null
+	private bool IsFindSupportedInCurrentView() => attachedVm is not null
 			&& (attachedVm.TextCodeViewVisibility == Visibility.Visible || attachedVm.BinaryHexViewVisibility == Visibility.Visible);
-	}
 
-	private void HexPreviewView_SelectionChanged() {
-		if (attachedVm is not null) {
-			attachedVm.HexSelectionSummary = HexPreviewView.GetSelectionSummaryText();
-		}
-	}
+	private void HexPreviewView_SelectionChanged() => attachedVm?.HexSelectionSummary = HexPreviewView.GetSelectionSummaryText();
 
 	private void OnRawTextReloaded() {
 		if (!IsFindSupportedInCurrentView()) {
@@ -314,7 +296,7 @@ public partial class FilePreviewPane : UserControl {
 		PreviewFindBar.Visibility = Visibility.Collapsed;
 		findMatchOffsets.Clear();
 		hexFindMatches.Clear();
-		currentFindMatchIndex = -1;
+		DebugCurrentFindMatchIndex = -1;
 		PreviewFindMatchCountText.Text = string.Empty;
 		PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text.Muted");
 		SyncFindHighlightOverlay();
@@ -345,26 +327,20 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private void PreviewFindPrevButton_Click(object sender, RoutedEventArgs e) {
-		NavigateFindMatch(-1);
-	}
+	private void PreviewFindPrevButton_Click(object sender, RoutedEventArgs e) => NavigateFindMatch(-1);
 
-	private void PreviewFindNextButton_Click(object sender, RoutedEventArgs e) {
-		NavigateFindMatch(1);
-	}
+	private void PreviewFindNextButton_Click(object sender, RoutedEventArgs e) => NavigateFindMatch(1);
 
-	private void PreviewFindCloseButton_Click(object sender, RoutedEventArgs e) {
-		ClosePreviewFindBar(returnFocusToWorkspace: false);
-	}
+	private void PreviewFindCloseButton_Click(object sender, RoutedEventArgs e) => ClosePreviewFindBar(returnFocusToWorkspace: false);
 
 	private void RecomputeFindMatches(bool scrollToMatch, bool preserveCurrentMatchOffset) {
-		int previousAnchorOffset = (preserveCurrentMatchOffset && (uint)currentFindMatchIndex < (uint)findMatchOffsets.Count)
-			? findMatchOffsets[currentFindMatchIndex]
+		int previousAnchorOffset = (preserveCurrentMatchOffset && (uint)DebugCurrentFindMatchIndex < (uint)findMatchOffsets.Count)
+			? findMatchOffsets[DebugCurrentFindMatchIndex]
 			: -1;
 
 		findMatchOffsets.Clear();
 		hexFindMatches.Clear();
-		currentFindMatchIndex = -1;
+		DebugCurrentFindMatchIndex = -1;
 
 		string query = PreviewFindTextBox.Text ?? string.Empty;
 		if (query.Length == 0) {
@@ -416,13 +392,13 @@ public partial class FilePreviewPane : UserControl {
 			}
 		}
 
-		currentFindMatchIndex = resolvedIndex;
+		DebugCurrentFindMatchIndex = resolvedIndex;
 		UpdateFindMatchCounterText();
 		SyncFindHighlightOverlay();
 
 		if (scrollToMatch || !preservedExistingAnchor) {
 			if (isHexMode) {
-				HexPreviewView.ScrollByteIntoView(hexFindMatches[currentFindMatchIndex].ByteOffset, onlyIfOutsideViewport: true);
+				HexPreviewView.ScrollByteIntoView(hexFindMatches[DebugCurrentFindMatchIndex].ByteOffset, onlyIfOutsideViewport: true);
 			} else {
 				ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
 			}
@@ -457,7 +433,7 @@ public partial class FilePreviewPane : UserControl {
 			bool matched = true;
 			for (int j = 0; j < asciiLower.Length; j++) {
 				byte b = bytes[pos + j];
-				byte folded = (b >= (byte)'A' && b <= (byte)'Z') ? (byte)(b + 32) : b;
+				byte folded = (b is >= ((byte)'A') and <= ((byte)'Z')) ? (byte)(b + 32) : b;
 				if (folded != asciiLower[j]) {
 					matched = false;
 					break;
@@ -541,12 +517,12 @@ public partial class FilePreviewPane : UserControl {
 			return;
 		}
 
-		currentFindMatchIndex = (currentFindMatchIndex + delta + findMatchOffsets.Count) % findMatchOffsets.Count;
+		DebugCurrentFindMatchIndex = (DebugCurrentFindMatchIndex + delta + findMatchOffsets.Count) % findMatchOffsets.Count;
 		UpdateFindMatchCounterText();
 		SyncFindHighlightOverlay();
 		if (attachedVm?.BinaryHexViewVisibility == Visibility.Visible) {
-			if ((uint)currentFindMatchIndex < (uint)hexFindMatches.Count) {
-				HexPreviewView.ScrollByteIntoView(hexFindMatches[currentFindMatchIndex].ByteOffset, onlyIfOutsideViewport: true);
+			if ((uint)DebugCurrentFindMatchIndex < (uint)hexFindMatches.Count) {
+				HexPreviewView.ScrollByteIntoView(hexFindMatches[DebugCurrentFindMatchIndex].ByteOffset, onlyIfOutsideViewport: true);
 			}
 		} else {
 			ScrollToCurrentMatch(query.Length, onlyIfOutsideViewport: true);
@@ -554,13 +530,13 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void UpdateFindMatchCounterText() {
-		if (findMatchOffsets.Count == 0 || currentFindMatchIndex < 0) {
+		if (findMatchOffsets.Count == 0 || DebugCurrentFindMatchIndex < 0) {
 			PreviewFindMatchCountText.Text = "无匹配";
 			PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Danger");
 			return;
 		}
 		string suffix = findMatchOffsets.Count >= 10000 ? "+" : string.Empty;
-		PreviewFindMatchCountText.Text = $"{currentFindMatchIndex + 1} / {findMatchOffsets.Count}{suffix}";
+		PreviewFindMatchCountText.Text = $"{DebugCurrentFindMatchIndex + 1} / {findMatchOffsets.Count}{suffix}";
 		PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text.Secondary");
 	}
 
@@ -572,7 +548,7 @@ public partial class FilePreviewPane : UserControl {
 
 		if (attachedVm?.BinaryHexViewVisibility == Visibility.Visible) {
 			PreviewFindHighlightLayer.UpdateMatches(false, [], 0, -1);
-			HexPreviewView.SetSearchHighlights(active ? hexFindMatches : [], active ? currentFindMatchIndex : -1);
+			HexPreviewView.SetSearchHighlights(active ? hexFindMatches : [], active ? DebugCurrentFindMatchIndex : -1);
 			return;
 		}
 
@@ -581,20 +557,20 @@ public partial class FilePreviewPane : UserControl {
 			active,
 			findMatchOffsets,
 			query.Length,
-			currentFindMatchIndex
+			DebugCurrentFindMatchIndex
 		);
 	}
 
 	private void ScrollToCurrentMatch(int matchLength, bool onlyIfOutsideViewport) {
-		if ((uint)currentFindMatchIndex >= (uint)findMatchOffsets.Count || matchLength <= 0) {
+		if ((uint)DebugCurrentFindMatchIndex >= (uint)findMatchOffsets.Count || matchLength <= 0) {
 			return;
 		}
-		int offset = findMatchOffsets[currentFindMatchIndex];
+		int offset = findMatchOffsets[DebugCurrentFindMatchIndex];
 		if (!TryScrollToOffsetImmediate(offset, matchLength, onlyIfOutsideViewport)) {
-			int capturedIndex = currentFindMatchIndex;
+			int capturedIndex = DebugCurrentFindMatchIndex;
 			_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
 				if (PreviewFindBar.Visibility == Visibility.Visible
-					&& currentFindMatchIndex == capturedIndex
+					&& DebugCurrentFindMatchIndex == capturedIndex
 					&& (uint)capturedIndex < (uint)findMatchOffsets.Count) {
 					_ = TryScrollToOffsetImmediate(findMatchOffsets[capturedIndex], matchLength, onlyIfOutsideViewport);
 					PreviewFindHighlightLayer.InvalidateVisual();
@@ -782,13 +758,11 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private void MediaHostWindow_FocusStolen(object? sender, EventArgs e) {
-		_ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
-			if (!mediaDisposed) {
-				ReclaimFocusFromMediaHostIfNeeded();
-			}
-		});
-	}
+	private void MediaHostWindow_FocusStolen(object? sender, EventArgs e) => _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+		if (!mediaDisposed) {
+			ReclaimFocusFromMediaHostIfNeeded();
+		}
+	});
 
 	private void DetachSurfaceHooks() {
 		if (hookedSurfaceWindow is not null) {
@@ -1021,7 +995,7 @@ public partial class FilePreviewPane : UserControl {
 		(bool engineReady, FileStream? openedStream, string? streamError) = await System.Threading.Tasks.Task.Run(() => {
 			bool started = FlyleafMediaEngine.EnsureStarted();
 			if (!started) {
-				return (false, (FileStream?)null, (string?)null);
+				return (false, null, null);
 			}
 
 			try {
@@ -1039,10 +1013,10 @@ public partial class FilePreviewPane : UserControl {
 					bufferSize: 65536,
 					FileOptions.RandomAccess
 				);
-				return (true, (FileStream?)fs, (string?)null);
+				return (true, fs, (string?)null);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
-				return (true, (FileStream?)null, ex.Message);
+				return (true, null, ex.Message);
 			}
 		});
 
@@ -1163,7 +1137,7 @@ public partial class FilePreviewPane : UserControl {
 		} else if (data.BitrateBps > 0) {
 			bitrateKbps = data.BitrateBps / 1000.0;
 		} else if (durationSec >= 0.2 && data.FileSizeBytes > 0) {
-			bitrateKbps = (data.FileSizeBytes * 8.0) / (durationSec * 1000.0);
+			bitrateKbps = data.FileSizeBytes * 8.0 / (durationSec * 1000.0);
 		}
 
 		string rateText = bitrateKbps >= 2500.0
@@ -1440,9 +1414,7 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private void MediaPlayPauseButton_Click(object sender, RoutedEventArgs e) {
-		ToggleMediaPlayPause();
-	}
+	private void MediaPlayPauseButton_Click(object sender, RoutedEventArgs e) => ToggleMediaPlayPause();
 
 	private void MediaLoopButton_Click(object sender, RoutedEventArgs e) {
 		if (attachedVm is null) {
@@ -1450,9 +1422,7 @@ public partial class FilePreviewPane : UserControl {
 		}
 		bool next = !attachedVm.IsMediaLoopEnabled;
 		attachedVm.IsMediaLoopEnabled = next;
-		if (mediaPlayer is not null) {
-			mediaPlayer.LoopPlayback = next;
-		}
+		mediaPlayer?.LoopPlayback = next;
 	}
 
 	private void MediaMuteButton_Click(object sender, RoutedEventArgs e) {
@@ -1461,9 +1431,7 @@ public partial class FilePreviewPane : UserControl {
 		}
 		bool next = !attachedVm.IsMediaMuted;
 		attachedVm.IsMediaMuted = next;
-		if (mediaPlayer is not null) {
-			mediaPlayer.Audio.Mute = next;
-		}
+		mediaPlayer?.Audio.Mute = next;
 	}
 
 	private void MediaVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {

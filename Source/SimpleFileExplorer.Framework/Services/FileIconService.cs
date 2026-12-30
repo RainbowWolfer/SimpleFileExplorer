@@ -434,9 +434,7 @@ public sealed class FileIconService : IIconCacheService {
 		return new FileIconVisual(fallbackIcon, fallbackTint, null, NeedsAsyncNativeIcon: true);
 	}
 
-	private static string BuildExternalIconCacheKey(string filePath, int iconIndex) {
-		return $"{ExternalFileCacheKeyPrefix}{filePath.Trim()}|{Math.Max(0, iconIndex)}";
-	}
+	private static string BuildExternalIconCacheKey(string filePath, int iconIndex) => $"{ExternalFileCacheKeyPrefix}{filePath.Trim()}|{Math.Max(0, iconIndex)}";
 
 	public string GetTypeDescription(in FileEntry entry) {
 		if (entry.Kind == FileEntryKind.Drive) {
@@ -718,7 +716,7 @@ public sealed class FileIconService : IIconCacheService {
 				BufferSize = 8192,
 				Options = FileOptions.SequentialScan,
 			});
-			if (fs.Length <= 0 || fs.Length > 16L * 1024L * 1024L) {
+			if (fs.Length is <= 0 or > (16L * 1024L * 1024L)) {
 				return null;
 			}
 			byte[] bytes = new byte[fs.Length];

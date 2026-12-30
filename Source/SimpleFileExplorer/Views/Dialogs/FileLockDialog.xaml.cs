@@ -493,23 +493,19 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 	}
 
 	private void OnCloseExecuted(DialogCommandResult result) {
-		if (Parameter is not null) {
-			Parameter.ShouldRetryOperation = false;
-		}
+		Parameter?.ShouldRetryOperation = false;
 		result.CloseWindow = true;
 		result.DialogResultFlag = false;
 	}
 
-	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
-		Application.Current?.Dispatcher.BeginInvoke(() => {
-			foreach (LockingProcessRowViewModel row in Processes) {
-				if (row.NativeIcon is null
-					&& !string.IsNullOrEmpty(row.Model.ExecutablePath)
-					&& FileIconService.Instance.TryGetCachedNativeIcon(row.Model.ExecutablePath, out ImageSource? icon)
-					&& icon is not null) {
-					row.NativeIcon = icon;
-				}
+	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) => Application.Current?.Dispatcher.BeginInvoke(() => {
+		foreach (LockingProcessRowViewModel row in Processes) {
+			if (row.NativeIcon is null
+				&& !string.IsNullOrEmpty(row.Model.ExecutablePath)
+				&& FileIconService.Instance.TryGetCachedNativeIcon(row.Model.ExecutablePath, out ImageSource? icon)
+				&& icon is not null) {
+				row.NativeIcon = icon;
 			}
-		});
-	}
+		}
+	});
 }

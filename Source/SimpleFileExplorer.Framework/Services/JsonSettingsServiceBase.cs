@@ -3,7 +3,6 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Interfaces;
 using SimpleFileExplorer.Framework.Logging;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -18,15 +17,13 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 		Converters = { new JsonStringEnumConverter() },
 	};
 
-	private T? model;
-
 	/// <inheritdoc/>
 	public abstract string FilePath { get; }
 
 	/// <inheritdoc/>
 	public T Model {
-		get => model ??= GetDefaultModel();
-		protected set => model = value ?? GetDefaultModel();
+		get => field ??= GetDefaultModel();
+		protected set => field = value ?? GetDefaultModel();
 	}
 
 	protected JsonSettingsServiceBase() {
@@ -51,9 +48,7 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 	}
 
 	/// <inheritdoc/>
-	public virtual async Task LoadSettingsAsync() {
-		await Task.Run(LoadSettings);
-	}
+	public virtual async Task LoadSettingsAsync() => await Task.Run(LoadSettings);
 
 	/// <inheritdoc/>
 	public virtual void SaveSettings() {
@@ -71,15 +66,9 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 	}
 
 	/// <inheritdoc/>
-	public virtual async Task SaveSettingsAsync() {
-		await Task.Run(SaveSettings);
-	}
+	public virtual async Task SaveSettingsAsync() => await Task.Run(SaveSettings);
 
-	protected virtual void LoadSettingsException(Exception exception) {
-		AppLogger.Error(AppLogCategory.Lifecycle, "LoadSettings", exception, $"读取配置文件失败: {FilePath}");
-	}
+	protected virtual void LoadSettingsException(Exception exception) => AppLogger.Error(AppLogCategory.Lifecycle, "LoadSettings", exception, $"读取配置文件失败: {FilePath}");
 
-	protected virtual void SaveSettingsException(Exception exception) {
-		AppLogger.Error(AppLogCategory.Lifecycle, "SaveSettings", exception, $"保存配置文件失败: {FilePath}");
-	}
+	protected virtual void SaveSettingsException(Exception exception) => AppLogger.Error(AppLogCategory.Lifecycle, "SaveSettings", exception, $"保存配置文件失败: {FilePath}");
 }

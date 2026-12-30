@@ -190,14 +190,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		}
 	}
 
-	public bool IsRasterImageExtension(string? extension) {
-		return !string.IsNullOrEmpty(extension) && RasterImageExtensions.Contains(extension);
-	}
+	public bool IsRasterImageExtension(string? extension) => !string.IsNullOrEmpty(extension) && RasterImageExtensions.Contains(extension);
 
-	public bool IsThumbnailSupportedExtension(string? extension) {
-		return !string.IsNullOrEmpty(extension)
+	public bool IsThumbnailSupportedExtension(string? extension) => !string.IsNullOrEmpty(extension)
 			&& (RasterImageExtensions.Contains(extension) || ShellThumbnailFallbackExtensions.Contains(extension));
-	}
 
 	public ThumbnailVisualSnapshot ResolveThumbnail(
 		in FileEntry entry,
@@ -645,7 +641,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	}
 
 	private void DecodeSingleThumbnailSafe(in ThumbnailRequest req) {
-		if (req.SizeBytes <= 0 || req.SizeBytes > MaxDecodableImageBytes) {
+		if (req.SizeBytes is <= 0 or > MaxDecodableImageBytes) {
 			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, null, 0, 0);
 			return;
 		}
@@ -752,15 +748,13 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		return settings.CacheThumbnailsLocalDisk;
 	}
 
-	private string BuildDiskCacheFilePath(in ThumbnailRequest req, AppSettingsModel? settingsOverride = null) {
-		return BuildDiskCacheFilePathCore(
+	private string BuildDiskCacheFilePath(in ThumbnailRequest req, AppSettingsModel? settingsOverride = null) => BuildDiskCacheFilePathCore(
 			req.FullPath,
 			req.SizeBytes,
 			req.ModifiedTicks,
 			req.DecodeBucketPx,
 			GetEffectiveDiskCacheDirectory(settingsOverride)
 		);
-	}
 
 	public static string BuildDiskCacheFilePathCore(
 		string fullPath,
@@ -805,13 +799,13 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 			using MemoryStream payloadStream = new();
 			encoder.Save(payloadStream);
-			if (payloadStream.Length <= 0 || payloadStream.Length > 16 * 1024 * 1024) {
+			if (payloadStream.Length is <= 0 or > (16 * 1024 * 1024)) {
 				return false;
 			}
 
 			Span<byte> hdr = stackalloc byte[DiskCacheHeaderSize];
 			hdr.Clear();
-			BinaryPrimitives.WriteUInt32LittleEndian(hdr.Slice(0, 4), DiskCacheMagic);
+			BinaryPrimitives.WriteUInt32LittleEndian(hdr[..4], DiskCacheMagic);
 			BinaryPrimitives.WriteInt32LittleEndian(hdr.Slice(4, 4), DiskCacheVersion);
 			BinaryPrimitives.WriteInt32LittleEndian(hdr.Slice(8, 4), decodedEdgePx);
 			BinaryPrimitives.WriteInt32LittleEndian(hdr.Slice(12, 4), naturalWidth);
@@ -868,7 +862,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				bufferSize: 16384,
 				FileOptions.SequentialScan
 			)) {
-				if (fs.Length <= DiskCacheHeaderSize || fs.Length > 16 * 1024 * 1024) {
+				if (fs.Length is <= DiskCacheHeaderSize or > (16 * 1024 * 1024)) {
 					return false;
 				}
 				allBytes = new byte[(int)fs.Length];
@@ -883,7 +877,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			}
 
 			ReadOnlySpan<byte> hdr = allBytes.AsSpan(0, DiskCacheHeaderSize);
-			if (BinaryPrimitives.ReadUInt32LittleEndian(hdr.Slice(0, 4)) != DiskCacheMagic
+			if (BinaryPrimitives.ReadUInt32LittleEndian(hdr[..4]) != DiskCacheMagic
 				|| BinaryPrimitives.ReadInt32LittleEndian(hdr.Slice(4, 4)) != DiskCacheVersion) {
 				return false;
 			}
@@ -909,8 +903,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		}
 	}
 
-	private static bool HasAlphaChannel(PixelFormat format) {
-		return format == PixelFormats.Bgra32
+	private static bool HasAlphaChannel(PixelFormat format) => format == PixelFormats.Bgra32
 			|| format == PixelFormats.Pbgra32
 			|| format == PixelFormats.Rgba64
 			|| format == PixelFormats.Prgba64
@@ -919,7 +912,6 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			|| format == PixelFormats.Indexed4
 			|| format == PixelFormats.Indexed2
 			|| format == PixelFormats.Indexed1;
-	}
 
 	private static BitmapSource? TryDecodeWicThumbnailZeroLock(
 		string fullPath,
@@ -1183,7 +1175,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			if (string.Equals(extension, ".ico", StringComparison.OrdinalIgnoreCase)
 				&& hdr[0] == 0 && hdr[1] == 0 && hdr[2] == 1 && hdr[3] == 0) {
 				int count = BinaryPrimitives.ReadUInt16LittleEndian(hdr.Slice(4, 2));
-				if (count > 0 && count <= 64) {
+				if (count is > 0 and <= 64) {
 					fs.Position = 6;
 					Span<byte> dirEntry = stackalloc byte[16];
 					int bestW = 0;
@@ -1237,28 +1229,25 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				marker = fs.ReadByte();
 			} while (marker == 0xFF);
 
-			if (marker < 0 || marker is 0xD9 or 0xDA) {
+			if (marker is < 0 or 0xD9 or 0xDA) {
 				return false;
 			}
-			if (marker == 0x00 || (marker >= 0xD0 && marker <= 0xD8)) {
+			if (marker is 0x00 or (>= 0xD0 and <= 0xD8)) {
 				continue;
 			}
 
-			if (fs.Read(markerBuf.Slice(0, 2)) < 2) {
+			if (fs.Read(markerBuf[..2]) < 2) {
 				return false;
 			}
-			int segLen = BinaryPrimitives.ReadUInt16BigEndian(markerBuf.Slice(0, 2));
+			int segLen = BinaryPrimitives.ReadUInt16BigEndian(markerBuf[..2]);
 			if (segLen < 2) {
 				return false;
 			}
 
-			bool isSof = (marker >= 0xC0 && marker <= 0xC3)
-				|| (marker >= 0xC5 && marker <= 0xC7)
-				|| (marker >= 0xC9 && marker <= 0xCB)
-				|| (marker >= 0xCD && marker <= 0xCF);
+			bool isSof = marker is (>= 0xC0 and <= 0xC3) or (>= 0xC5 and <= 0xC7) or (>= 0xC9 and <= 0xCB) or (>= 0xCD and <= 0xCF);
 
 			if (isSof && segLen >= 7) {
-				if (fs.Read(markerBuf.Slice(0, 5)) < 5) {
+				if (fs.Read(markerBuf[..5]) < 5) {
 					return false;
 				}
 				int h = BinaryPrimitives.ReadUInt16BigEndian(markerBuf.Slice(1, 2));

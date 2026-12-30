@@ -140,22 +140,20 @@ public sealed class UiSpacingSettingsModel {
 
 	public bool UseVectorBreadcrumbSeparator => BreadcrumbSeparatorStyle == BreadcrumbSeparatorStyle.ChevronIcon;
 
-	public string ResolveBreadcrumbSeparatorText() {
-		return BreadcrumbSeparatorStyle switch {
-			BreadcrumbSeparatorStyle.Slash => "/",
-			BreadcrumbSeparatorStyle.Backslash => "\\",
-			BreadcrumbSeparatorStyle.SingleAngle => "›",
-			BreadcrumbSeparatorStyle.DoubleAngle => "»",
-			BreadcrumbSeparatorStyle.AsciiGreater => ">",
-			BreadcrumbSeparatorStyle.Triangle => "▸",
-			BreadcrumbSeparatorStyle.Arrow => "→",
-			BreadcrumbSeparatorStyle.Dot => "•",
-			BreadcrumbSeparatorStyle.CustomText => string.IsNullOrWhiteSpace(BreadcrumbCustomSeparator)
-				? ">"
-				: BreadcrumbCustomSeparator.Trim(),
-			_ => ">",
-		};
-	}
+	public string ResolveBreadcrumbSeparatorText() => BreadcrumbSeparatorStyle switch {
+		BreadcrumbSeparatorStyle.Slash => "/",
+		BreadcrumbSeparatorStyle.Backslash => "\\",
+		BreadcrumbSeparatorStyle.SingleAngle => "›",
+		BreadcrumbSeparatorStyle.DoubleAngle => "»",
+		BreadcrumbSeparatorStyle.AsciiGreater => ">",
+		BreadcrumbSeparatorStyle.Triangle => "▸",
+		BreadcrumbSeparatorStyle.Arrow => "→",
+		BreadcrumbSeparatorStyle.Dot => "•",
+		BreadcrumbSeparatorStyle.CustomText => string.IsNullOrWhiteSpace(BreadcrumbCustomSeparator)
+			? ">"
+			: BreadcrumbCustomSeparator.Trim(),
+		_ => ">",
+	};
 
 	public double EffectiveStatusBarHeight => Math.Clamp(StatusBarHeight, 18, 52);
 
@@ -172,40 +170,38 @@ public sealed class UiSpacingSettingsModel {
 
 	public double EffectiveThisPcRowHeight => Math.Clamp(ThisPcRowHeight, 36, 96);
 
-	public UiSpacingSettingsModel Clone() {
-		return new UiSpacingSettingsModel {
-			Preset = Preset,
-			TabStripHeight = TabStripHeight,
-			TabItemHorizontalPadding = TabItemHorizontalPadding,
-			TabItemGap = TabItemGap,
-			ToolbarHeight = ToolbarHeight,
-			ToolbarHorizontalPadding = ToolbarHorizontalPadding,
-			ToolbarButtonSize = ToolbarButtonSize,
-			AddressBarHeight = AddressBarHeight,
-			BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle,
-			BreadcrumbCustomSeparator = BreadcrumbCustomSeparator,
-			BreadcrumbSeparatorSize = BreadcrumbSeparatorSize,
-			BreadcrumbSeparatorMargin = BreadcrumbSeparatorMargin,
-			BreadcrumbSeparatorPadding = BreadcrumbSeparatorPadding,
-			BreadcrumbSegmentHorizontalPadding = BreadcrumbSegmentHorizontalPadding,
-			StatusBarHeight = StatusBarHeight,
-			StatusBarHorizontalPadding = StatusBarHorizontalPadding,
-			TreeRowHeight = TreeRowHeight,
-			TreeIndentStep = TreeIndentStep,
-			TreeOuterVerticalPadding = TreeOuterVerticalPadding,
-			TreeRowHorizontalInset = TreeRowHorizontalInset,
-			DetailsHeaderHeight = DetailsHeaderHeight,
-			DetailsRowVerticalPadding = DetailsRowVerticalPadding,
-			DetailsCellHorizontalPadding = DetailsCellHorizontalPadding,
-			ThumbnailOuterPadding = ThumbnailOuterPadding,
-			ThumbnailCardGap = ThumbnailCardGap,
-			ThumbnailCardInnerPadding = ThumbnailCardInnerPadding,
-			ThumbnailTitleTopSpacing = ThumbnailTitleTopSpacing,
-			ThisPcRowHeight = ThisPcRowHeight,
-			ThisPcOuterPadding = ThisPcOuterPadding,
-			ThisPcTileGap = ThisPcTileGap,
-		};
-	}
+	public UiSpacingSettingsModel Clone() => new() {
+		Preset = Preset,
+		TabStripHeight = TabStripHeight,
+		TabItemHorizontalPadding = TabItemHorizontalPadding,
+		TabItemGap = TabItemGap,
+		ToolbarHeight = ToolbarHeight,
+		ToolbarHorizontalPadding = ToolbarHorizontalPadding,
+		ToolbarButtonSize = ToolbarButtonSize,
+		AddressBarHeight = AddressBarHeight,
+		BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle,
+		BreadcrumbCustomSeparator = BreadcrumbCustomSeparator,
+		BreadcrumbSeparatorSize = BreadcrumbSeparatorSize,
+		BreadcrumbSeparatorMargin = BreadcrumbSeparatorMargin,
+		BreadcrumbSeparatorPadding = BreadcrumbSeparatorPadding,
+		BreadcrumbSegmentHorizontalPadding = BreadcrumbSegmentHorizontalPadding,
+		StatusBarHeight = StatusBarHeight,
+		StatusBarHorizontalPadding = StatusBarHorizontalPadding,
+		TreeRowHeight = TreeRowHeight,
+		TreeIndentStep = TreeIndentStep,
+		TreeOuterVerticalPadding = TreeOuterVerticalPadding,
+		TreeRowHorizontalInset = TreeRowHorizontalInset,
+		DetailsHeaderHeight = DetailsHeaderHeight,
+		DetailsRowVerticalPadding = DetailsRowVerticalPadding,
+		DetailsCellHorizontalPadding = DetailsCellHorizontalPadding,
+		ThumbnailOuterPadding = ThumbnailOuterPadding,
+		ThumbnailCardGap = ThumbnailCardGap,
+		ThumbnailCardInnerPadding = ThumbnailCardInnerPadding,
+		ThumbnailTitleTopSpacing = ThumbnailTitleTopSpacing,
+		ThisPcRowHeight = ThisPcRowHeight,
+		ThisPcOuterPadding = ThisPcOuterPadding,
+		ThisPcTileGap = ThisPcTileGap,
+	};
 
 	public static UiSpacingSettingsModel CreateForPreset(UiDensityPreset preset) {
 		UiSpacingSettingsModel m = new() { Preset = preset == UiDensityPreset.Custom ? UiDensityPreset.Compact : preset };
@@ -406,8 +402,7 @@ public sealed class SystemTreeEntryConfigModel {
 		IsEnabled = IsEnabled,
 	};
 
-	public static List<SystemTreeEntryConfigModel> CreateDefaultEntries() {
-		return [
+	public static List<SystemTreeEntryConfigModel> CreateDefaultEntries() => [
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.OneDrive, IsEnabled = false },
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.UserProfile, IsEnabled = true },
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Desktop, IsEnabled = true },
@@ -417,7 +412,6 @@ public sealed class SystemTreeEntryConfigModel {
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Videos, IsEnabled = true },
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.Music, IsEnabled = true },
 		];
-	}
 
 	public static List<SystemTreeEntryConfigModel> NormalizeEntries(List<SystemTreeEntryConfigModel>? raw) {
 		List<SystemTreeEntryConfigModel> defaults = CreateDefaultEntries();
@@ -445,47 +439,41 @@ public sealed class SystemTreeEntryConfigModel {
 		return result;
 	}
 
-	public static string GetSettingLabel(SystemTreeFolderKind kind) {
-		return kind switch {
-			SystemTreeFolderKind.Desktop => "桌面",
-			SystemTreeFolderKind.Documents => "文档",
-			SystemTreeFolderKind.Downloads => "下载",
-			SystemTreeFolderKind.OneDrive => "OneDrive 云盘目录",
-			SystemTreeFolderKind.UserProfile => $"用户主目录 ({ResolveUserProfileDisplayName()})",
-			SystemTreeFolderKind.Pictures => "图片",
-			SystemTreeFolderKind.Videos => "视频",
-			SystemTreeFolderKind.Music => "音乐",
-			_ => kind.ToString(),
-		};
-	}
+	public static string GetSettingLabel(SystemTreeFolderKind kind) => kind switch {
+		SystemTreeFolderKind.Desktop => "桌面",
+		SystemTreeFolderKind.Documents => "文档",
+		SystemTreeFolderKind.Downloads => "下载",
+		SystemTreeFolderKind.OneDrive => "OneDrive 云盘目录",
+		SystemTreeFolderKind.UserProfile => $"用户主目录 ({ResolveUserProfileDisplayName()})",
+		SystemTreeFolderKind.Pictures => "图片",
+		SystemTreeFolderKind.Videos => "视频",
+		SystemTreeFolderKind.Music => "音乐",
+		_ => kind.ToString(),
+	};
 
-	public static string GetTreeDisplayTitle(SystemTreeFolderKind kind) {
-		return kind switch {
-			SystemTreeFolderKind.Desktop => "桌面",
-			SystemTreeFolderKind.Documents => "文档",
-			SystemTreeFolderKind.Downloads => "下载",
-			SystemTreeFolderKind.OneDrive => "OneDrive",
-			SystemTreeFolderKind.UserProfile => ResolveUserProfileDisplayName(),
-			SystemTreeFolderKind.Pictures => "图片",
-			SystemTreeFolderKind.Videos => "视频",
-			SystemTreeFolderKind.Music => "音乐",
-			_ => kind.ToString(),
-		};
-	}
+	public static string GetTreeDisplayTitle(SystemTreeFolderKind kind) => kind switch {
+		SystemTreeFolderKind.Desktop => "桌面",
+		SystemTreeFolderKind.Documents => "文档",
+		SystemTreeFolderKind.Downloads => "下载",
+		SystemTreeFolderKind.OneDrive => "OneDrive",
+		SystemTreeFolderKind.UserProfile => ResolveUserProfileDisplayName(),
+		SystemTreeFolderKind.Pictures => "图片",
+		SystemTreeFolderKind.Videos => "视频",
+		SystemTreeFolderKind.Music => "音乐",
+		_ => kind.ToString(),
+	};
 
-	public static IconNameEnum GetIcon(SystemTreeFolderKind kind) {
-		return kind switch {
-			SystemTreeFolderKind.Desktop => IconNameEnum.Desktop_Regular,
-			SystemTreeFolderKind.Documents => IconNameEnum.Document_Regular,
-			SystemTreeFolderKind.Downloads => IconNameEnum.ArrowDownload_Regular,
-			SystemTreeFolderKind.OneDrive => IconNameEnum.Cloud_Regular,
-			SystemTreeFolderKind.UserProfile => IconNameEnum.Person_Regular,
-			SystemTreeFolderKind.Pictures => IconNameEnum.Image_Regular,
-			SystemTreeFolderKind.Videos => IconNameEnum.Video_Regular,
-			SystemTreeFolderKind.Music => IconNameEnum.MusicNote2_Regular,
-			_ => IconNameEnum.Folder_Regular,
-		};
-	}
+	public static IconNameEnum GetIcon(SystemTreeFolderKind kind) => kind switch {
+		SystemTreeFolderKind.Desktop => IconNameEnum.Desktop_Regular,
+		SystemTreeFolderKind.Documents => IconNameEnum.Document_Regular,
+		SystemTreeFolderKind.Downloads => IconNameEnum.ArrowDownload_Regular,
+		SystemTreeFolderKind.OneDrive => IconNameEnum.Cloud_Regular,
+		SystemTreeFolderKind.UserProfile => IconNameEnum.Person_Regular,
+		SystemTreeFolderKind.Pictures => IconNameEnum.Image_Regular,
+		SystemTreeFolderKind.Videos => IconNameEnum.Video_Regular,
+		SystemTreeFolderKind.Music => IconNameEnum.MusicNote2_Regular,
+		_ => IconNameEnum.Folder_Regular,
+	};
 
 	public static string? TryResolvePhysicalPath(SystemTreeFolderKind kind) {
 		try {

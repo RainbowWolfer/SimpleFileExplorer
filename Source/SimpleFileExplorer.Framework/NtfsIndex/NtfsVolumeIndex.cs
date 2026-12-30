@@ -68,8 +68,6 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 		public List<ParsedFileNameLink> ExtraLinks = [];
 	}
 
-	private readonly char driveLetter;
-	private readonly string driveRoot; // e.g. "C:\"
 	private readonly string drivePrefixNoSlash; // e.g. "C:"
 	private readonly ReaderWriterLockSlim rwLock = new(LockRecursionPolicy.NoRecursion);
 
@@ -91,23 +89,23 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 	private readonly Dictionary<int, List<int>> childDirectoriesByParent = [];
 	private List<(int FileRecordIndex, int ExtraParentRecordIndex, string Name)> extraHardLinks = [];
 
-	public string DriveRoot => driveRoot;
+	public string DriveRoot { get; }
 
-	public char DriveLetter => driveLetter;
+	public char DriveLetter { get; }
 
 	public bool IsReady => Volatile.Read(ref isReady);
 
 	public NtfsVolumeIndex(char driveLetter) {
-		this.driveLetter = char.ToUpperInvariant(driveLetter);
-		drivePrefixNoSlash = $"{this.driveLetter}:";
-		driveRoot = $"{this.driveLetter}:\\";
+		DriveLetter = char.ToUpperInvariant(driveLetter);
+		drivePrefixNoSlash = $"{DriveLetter}:";
+		DriveRoot = $"{DriveLetter}:\\";
 	}
 
 	public NtfsVolumeStatusItem GetStatusSnapshot() {
 		rwLock.EnterReadLock();
 		try {
 			return new NtfsVolumeStatusItem {
-				DriveRoot = driveRoot,
+				DriveRoot = DriveRoot,
 				IsReady = isReady,
 				IsUsnJournalActive = isUsnActive,
 				FileCount = activeFileCount,
@@ -150,7 +148,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 		Stopwatch sw = Stopwatch.StartNew();
 		CloseVolumeHandle();
 
-		string devicePath = $@"\\.\{driveLetter}:";
+		string devicePath = $@"\\.\{DriveLetter}:";
 		nint hVol = NtfsMftNative.CreateFileW(
 			devicePath,
 			NtfsMftNative.GenericRead,
@@ -261,9 +259,9 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 						break;
 					}
 
-					long runByteOffset = run.PhysicalLcn * (long)clusterSize;
-					long runTotalBytes = Math.Min(remainingValidBytes, run.ClusterCount * (long)clusterSize);
-					long baseRecordIndexOfRun = (run.StartingVcn * (long)clusterSize) / recordSize;
+					long runByteOffset = run.PhysicalLcn * clusterSize;
+					long runTotalBytes = Math.Min(remainingValidBytes, run.ClusterCount * clusterSize);
+					long baseRecordIndexOfRun = run.StartingVcn * clusterSize / recordSize;
 
 					if (!NtfsMftNative.SetFilePointerEx(hVol, runByteOffset, out _, 0)) {
 						continue;
@@ -293,7 +291,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 						for (int r = 0; r < recordsInChunk; r++) {
 							int recIdx = firstRecIdxInChunk + r;
 							// 跳过系统保留元数据槽位 0..23（仅保留 #5 根目录 "."）
-							if (recIdx < NtfsMftNative.FirstUserRecordIndex && recIdx != NtfsMftNative.RootDirectoryRecordIndex) {
+							if (recIdx is < NtfsMftNative.FirstUserRecordIndex and not NtfsMftNative.RootDirectoryRecordIndex) {
 								continue;
 							}
 
@@ -315,7 +313,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 							IngestParsedRecordIntoStaging(reusableParsed, ref nextSlots, extensions, nextHardLinks);
 						}
 
-						consumedInRun += (long)recordsInChunk * recordSize;
+						consumedInRun += recordsInChunk * recordSize;
 					}
 
 					remainingValidBytes -= runTotalBytes;
@@ -357,8 +355,8 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 		using MemoryStream ms = new();
 		byte[] buf = new byte[65536];
 		foreach (NtfsDataRun run in runs) {
-			long offset = run.PhysicalLcn * (long)clusterSize;
-			long remain = Math.Min(maxBytes - ms.Length, run.ClusterCount * (long)clusterSize);
+			long offset = run.PhysicalLcn * clusterSize;
+			long remain = Math.Min(maxBytes - ms.Length, run.ClusterCount * clusterSize);
 			if (remain <= 0 || !NtfsMftNative.SetFilePointerEx(hVol, offset, out _, 0)) {
 				break;
 			}
@@ -385,7 +383,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 		List<(int FileRecordIndex, int ExtraParentRecordIndex, string Name)> nextHardLinks
 	) {
 		int targetBase = parsed.BaseRecordIndex;
-		if (targetBase < NtfsMftNative.FirstUserRecordIndex && targetBase != NtfsMftNative.RootDirectoryRecordIndex) {
+		if (targetBase is < NtfsMftNative.FirstUserRecordIndex and not NtfsMftNative.RootDirectoryRecordIndex) {
 			return;
 		}
 
@@ -704,7 +702,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 
 				if (!ok) {
 					int err = Marshal.GetLastWin32Error();
-					if (err == NtfsMftNative.ErrorJournalEntryDeleted || err == NtfsMftNative.ErrorJournalNotActive) {
+					if (err is NtfsMftNative.ErrorJournalEntryDeleted or NtfsMftNative.ErrorJournalNotActive) {
 						requiresFullRebuild = true;
 					}
 					break;
@@ -723,7 +721,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 				int pos = 8;
 				while (pos + 60 <= (int)bytesReturned) {
 					ReadOnlySpan<byte> span = buffer.AsSpan(pos);
-					uint recLen = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(0, 4));
+					uint recLen = BinaryPrimitives.ReadUInt32LittleEndian(span[..4]);
 					if (recLen < 60 || (pos + (int)recLen) > (int)bytesReturned) {
 						break;
 					}
@@ -1289,7 +1287,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 		}
 
 		string norm = ExplorerLocation.NormalizeLocalPath(rawPath);
-		if (norm.Length < 2 || char.ToUpperInvariant(norm[0]) != driveLetter || norm[1] != ':') {
+		if (norm.Length < 2 || char.ToUpperInvariant(norm[0]) != DriveLetter || norm[1] != ':') {
 			return false;
 		}
 
@@ -1307,8 +1305,8 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 				seg = rel;
 				rel = ReadOnlySpan<char>.Empty;
 			} else {
-				seg = rel.Slice(0, slash);
-				rel = rel.Slice(slash + 1);
+				seg = rel[..slash];
+				rel = rel[(slash + 1)..];
 			}
 
 			if (seg.IsEmpty) {
@@ -1327,7 +1325,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 
 	private string? ReconstructFullPathLocked(int recordIdx) {
 		if (recordIdx == NtfsMftNative.RootDirectoryRecordIndex) {
-			return driveRoot;
+			return DriveRoot;
 		}
 		if ((uint)recordIdx >= (uint)slots.Length || !slots[recordIdx].IsReachable) {
 			return null;
@@ -1365,7 +1363,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 	}
 
 	private static DateTime ToSafeLocalDateTime(long fileTimeUtc) {
-		if (fileTimeUtc <= 0 || fileTimeUtc > 2650467743999999999L) {
+		if (fileTimeUtc is <= 0 or > 2650467743999999999L) {
 			return default;
 		}
 		try {

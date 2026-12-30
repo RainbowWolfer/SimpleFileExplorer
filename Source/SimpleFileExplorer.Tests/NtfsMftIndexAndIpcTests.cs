@@ -21,7 +21,7 @@ public sealed class NtfsMftIndexAndIpcTests {
 		Span<byte> rec = rawRec;
 
 		// 1. 构造带跨扇区 USA Fixup 的 1024 字节 NTFS FILE 记录头
-		BinaryPrimitives.WriteUInt32LittleEndian(rec.Slice(0, 4), 0x454C4946U); // "FILE"
+		BinaryPrimitives.WriteUInt32LittleEndian(rec[..4], 0x454C4946U); // "FILE"
 		BinaryPrimitives.WriteUInt16LittleEndian(rec.Slice(4, 2), 48); // UsaOffset = 48
 		BinaryPrimitives.WriteUInt16LittleEndian(rec.Slice(6, 2), 3);  // UsaCount = 1 + 2 sectors
 		BinaryPrimitives.WriteUInt16LittleEndian(rec.Slice(16, 2), 7); // SequenceNumber = 7
@@ -47,10 +47,10 @@ public sealed class NtfsMftIndexAndIpcTests {
 		cursor += 72;
 
 		// 属性 2: $FILE_NAME DOS 8.3 短名 (Namespace = 2, "PROGRA~1.BIN", Parent = #30)
-		cursor += WriteFileNameAttribute(rec.Slice(cursor), parentRecordIdx: 30, nameSpace: 2, "PROGRA~1.BIN");
+		cursor += WriteFileNameAttribute(rec[cursor..], parentRecordIdx: 30, nameSpace: 2, "PROGRA~1.BIN");
 
 		// 属性 3: $FILE_NAME Win32 长名 (Namespace = 1, "Program_Release_Package.bin", Parent = #30) -> 应覆盖同父目录 8.3 短名
-		cursor += WriteFileNameAttribute(rec.Slice(cursor), parentRecordIdx: 30, nameSpace: 1, "Program_Release_Package.bin");
+		cursor += WriteFileNameAttribute(rec[cursor..], parentRecordIdx: 30, nameSpace: 1, "Program_Release_Package.bin");
 
 		// 属性 4: 主未命名非驻留 $DATA (0x80, NameLength=0, StartingVcn=0, RealSize=104,857,600)
 		BinaryPrimitives.WriteUInt32LittleEndian(rec.Slice(cursor, 4), 0x80U);
@@ -379,12 +379,11 @@ public sealed class NtfsMftIndexAndIpcTests {
 			// 截断最后 1 字节模拟旧版守护进程响应
 			ms.SetLength(ms.Length - 1);
 			ms.Position = 0;
-			using (BinaryReader legacyReader = new(ms, Encoding.UTF8, leaveOpen: true)) {
-				NtfsIndexerStatusSnapshot legacyDecoded = NtfsIndexIpcProtocol.ReadStatusSnapshot(legacyReader);
-				Assert.True(legacyDecoded.IsConnected);
-				Assert.False(legacyDecoded.IsWindowsService);
-				Assert.Equal(4321, legacyDecoded.DaemonPid);
-			}
+			using BinaryReader legacyReader = new(ms, Encoding.UTF8, leaveOpen: true);
+			NtfsIndexerStatusSnapshot legacyDecoded = NtfsIndexIpcProtocol.ReadStatusSnapshot(legacyReader);
+			Assert.True(legacyDecoded.IsConnected);
+			Assert.False(legacyDecoded.IsWindowsService);
+			Assert.Equal(4321, legacyDecoded.DaemonPid);
 		}
 
 		// 5. 以 Windows Service 模式启动的协调器必须回传 IsWindowsService=true 并拒绝普通用户通过管道关闭服务
@@ -441,14 +440,14 @@ public sealed class NtfsMftIndexAndIpcTests {
 		int payloadLen = 66 + nameBytes;
 		int totalAttrLen = (24 + payloadLen + 7) & ~7;
 
-		BinaryPrimitives.WriteUInt32LittleEndian(dest.Slice(0, 4), 0x30U); // $FILE_NAME
+		BinaryPrimitives.WriteUInt32LittleEndian(dest[..4], 0x30U); // $FILE_NAME
 		BinaryPrimitives.WriteUInt32LittleEndian(dest.Slice(4, 4), (uint)totalAttrLen);
 		dest[8] = 0; // Resident
 		BinaryPrimitives.WriteUInt32LittleEndian(dest.Slice(16, 4), (uint)payloadLen);
 		BinaryPrimitives.WriteUInt16LittleEndian(dest.Slice(20, 2), 24);
 
 		Span<byte> payload = dest.Slice(24, payloadLen);
-		BinaryPrimitives.WriteUInt64LittleEndian(payload.Slice(0, 8), (ulong)(uint)parentRecordIdx | (1UL << 48));
+		BinaryPrimitives.WriteUInt64LittleEndian(payload[..8], (uint)parentRecordIdx | (1UL << 48));
 		payload[64] = (byte)fileName.Length;
 		payload[65] = nameSpace;
 		_ = Encoding.Unicode.GetBytes(fileName, payload.Slice(66, nameBytes));
@@ -477,19 +476,17 @@ public sealed class NtfsMftIndexAndIpcTests {
 		long sizeBytes,
 		long modFt,
 		FileAttributes extraAttrs = FileAttributes.Normal
-	) {
-		return new ParsedMftRecord {
-			RecordIndex = recIdx,
-			BaseRecordIndex = recIdx,
-			IsInUse = true,
-			IsDirectory = false,
-			HasStandardInfo = true,
-			FileAttributes = (uint)extraAttrs,
-			ModificationFileTime = modFt,
-			CreationFileTime = modFt,
-			HasPrimaryDataStreamSize = true,
-			PrimaryDataSizeBytes = sizeBytes,
-			NameLinks = { new ParsedFileNameLink(parentIdx, 1, name) },
-		};
-	}
+	) => new() {
+		RecordIndex = recIdx,
+		BaseRecordIndex = recIdx,
+		IsInUse = true,
+		IsDirectory = false,
+		HasStandardInfo = true,
+		FileAttributes = (uint)extraAttrs,
+		ModificationFileTime = modFt,
+		CreationFileTime = modFt,
+		HasPrimaryDataStreamSize = true,
+		PrimaryDataSizeBytes = sizeBytes,
+		NameLinks = { new ParsedFileNameLink(parentIdx, 1, name) },
+	};
 }

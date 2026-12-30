@@ -58,8 +58,6 @@ public partial class SmartAddressBar : UserControl {
 		typeof(SmartAddressBar),
 		new PropertyMetadata(ExplorerLocation.ThisPc, OnLocationChanged)
 	);
-
-	private bool isEditing;
 	private bool suppressAutoCompleteOnTextChange;
 	private CancellationTokenSource? autoCompleteCts;
 	private readonly SmoothHorizontalScrollController breadcrumbSmoothScroll;
@@ -69,7 +67,7 @@ public partial class SmartAddressBar : UserControl {
 		set => SetValue(LocationProperty, value);
 	}
 
-	public bool IsEditing => isEditing;
+	public bool IsEditing { get; private set; }
 
 	public event Action<ExplorerLocation, bool>? BreadcrumbNavigateRequested;
 
@@ -110,9 +108,7 @@ public partial class SmartAddressBar : UserControl {
 		RebuildBreadcrumbVisuals();
 	}
 
-	private void SmartAddressBar_Unloaded(object sender, RoutedEventArgs e) {
-		AppSettingsService.Instance.SettingsChanged -= OnAppSettingsChanged;
-	}
+	private void SmartAddressBar_Unloaded(object sender, RoutedEventArgs e) => AppSettingsService.Instance.SettingsChanged -= OnAppSettingsChanged;
 
 	private void OnAppSettingsChanged() {
 		if (Dispatcher.CheckAccess()) {
@@ -130,39 +126,37 @@ public partial class SmartAddressBar : UserControl {
 		AddressSubmitted?.Invoke(pastedAddress);
 	}
 
-	private void OnAddressTextBoxContextMenuClosed(bool actionExecuted) {
-		_ = Dispatcher.BeginInvoke(() => {
-			if (!isEditing
-				|| AddressTextBox.IsKeyboardFocusWithin
-				|| TextBoxContextMenuManager.GetIsContextMenuOpen(AddressTextBox)) {
-				return;
-			}
-			if (actionExecuted) {
-				_ = AddressTextBox.Focus();
-				_ = Keyboard.Focus(AddressTextBox);
-				return;
-			}
+	private void OnAddressTextBoxContextMenuClosed(bool actionExecuted) => _ = Dispatcher.BeginInvoke(() => {
+		if (!IsEditing
+			|| AddressTextBox.IsKeyboardFocusWithin
+			|| TextBoxContextMenuManager.GetIsContextMenuOpen(AddressTextBox)) {
+			return;
+		}
+		if (actionExecuted) {
+			_ = AddressTextBox.Focus();
+			_ = Keyboard.Focus(AddressTextBox);
+			return;
+		}
 
-			IInputElement? focused = Keyboard.FocusedElement;
-			if (focused is DependencyObject focusedDep
-				&& focused is not Window
-				&& ViewHelper.FindVisualParent<SmartAddressBar>(focusedDep) is null) {
-				ExitEditMode();
-			} else {
-				_ = AddressTextBox.Focus();
-				_ = Keyboard.Focus(AddressTextBox);
-			}
-		}, DispatcherPriority.Input);
-	}
+		IInputElement? focused = Keyboard.FocusedElement;
+		if (focused is DependencyObject focusedDep
+			&& focused is not Window
+			&& ViewHelper.FindVisualParent<SmartAddressBar>(focusedDep) is null) {
+			ExitEditMode();
+		} else {
+			_ = AddressTextBox.Focus();
+			_ = Keyboard.Focus(AddressTextBox);
+		}
+	}, DispatcherPriority.Input);
 
 	public void EnterEditMode() {
-		if (isEditing) {
+		if (IsEditing) {
 			AddressTextBox.SelectAll();
 			_ = AddressTextBox.Focus();
 			return;
 		}
 
-		isEditing = true;
+		IsEditing = true;
 		suppressAutoCompleteOnTextChange = true;
 		AddressTextBox.Text = Location.AddressText;
 		suppressAutoCompleteOnTextChange = false;
@@ -177,12 +171,12 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	public void ExitEditMode() {
-		if (!isEditing) {
+		if (!IsEditing) {
 			CloseAutoCompletePopup();
 			return;
 		}
 
-		isEditing = false;
+		IsEditing = false;
 		CloseAutoCompletePopup();
 		AddressTextBox.Visibility = Visibility.Collapsed;
 		BreadcrumbScroller.Visibility = Visibility.Visible;
@@ -190,7 +184,7 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	private void ApplyContextBorderBrush() {
-		if (isEditing) {
+		if (IsEditing) {
 			OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Accent");
 			return;
 		}
@@ -207,7 +201,7 @@ public partial class SmartAddressBar : UserControl {
 
 	private static void OnLocationChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is SmartAddressBar bar) {
-			if (bar.isEditing) {
+			if (bar.IsEditing) {
 				bar.ExitEditMode();
 			}
 			bar.RebuildBreadcrumbVisuals();
@@ -335,9 +329,7 @@ public partial class SmartAddressBar : UserControl {
 		e.Handled = true;
 	}
 
-	private void BreadcrumbDragSource_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
-		ClearPendingBreadcrumbDrag();
-	}
+	private void BreadcrumbDragSource_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) => ClearPendingBreadcrumbDrag();
 
 	private void ClearPendingBreadcrumbDrag() {
 		pendingDragSourceButton = null;
@@ -456,9 +448,7 @@ public partial class SmartAddressBar : UserControl {
 
 	private bool shiftHeldOnSegmentRightDown;
 
-	private void SegmentButton_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) {
-		shiftHeldOnSegmentRightDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-	}
+	private void SegmentButton_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) => shiftHeldOnSegmentRightDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 
 	private void SegmentButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
 		bool shiftHeld = shiftHeldOnSegmentRightDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
@@ -633,27 +623,23 @@ public partial class SmartAddressBar : UserControl {
 		AppSettingsService.Instance.SaveAndNotify();
 	}
 
-	private static MenuItem CreateSubmenuItem(string title, string? rightSummary, IconNameEnum icon) {
-		return new MenuItem {
-			Header = new TextBlock {
-				Text = title,
-				FontSize = 12.0,
-			},
-			InputGestureText = rightSummary ?? string.Empty,
-			Icon = new IconView {
-				Icon = icon,
-				FontSize = 16.0,
-			},
-		};
-	}
+	private static MenuItem CreateSubmenuItem(string title, string? rightSummary, IconNameEnum icon) => new() {
+		Header = new TextBlock {
+			Text = title,
+			FontSize = 12.0,
+		},
+		InputGestureText = rightSummary ?? string.Empty,
+		Icon = new IconView {
+			Icon = icon,
+			FontSize = 16.0,
+		},
+	};
 
 	private static MenuItem CreateOptionMenuItem(string label, string? gesture, bool isChecked, Action onClick) {
 		IconView? checkIcon = isChecked
 			? new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 }
 			: null;
-		if (checkIcon is not null) {
-			checkIcon.SetResourceReference(IconView.ForegroundProperty, "Brush.Accent.Text");
-		}
+		checkIcon?.SetResourceReference(IconView.ForegroundProperty, "Brush.Accent.Text");
 		MenuItem item = new() {
 			Header = new TextBlock {
 				Text = label,
@@ -746,7 +732,7 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	private void AddressTextBox_TextChanged(object sender, TextChangedEventArgs e) {
-		if (!isEditing || suppressAutoCompleteOnTextChange) {
+		if (!IsEditing || suppressAutoCompleteOnTextChange) {
 			return;
 		}
 		_ = RefreshAutoCompleteSuggestionsAsync(AddressTextBox.Text, forceShowRecentsWhenUnchanged: false);
@@ -844,7 +830,7 @@ public partial class SmartAddressBar : UserControl {
 				cancellationToken: token
 			);
 
-			if (token.IsCancellationRequested || !isEditing) {
+			if (token.IsCancellationRequested || !IsEditing) {
 				return;
 			}
 
@@ -881,17 +867,11 @@ public partial class SmartAddressBar : UserControl {
 		ExitEditMode();
 	}
 
-	private void SegmentButton_DragEnter(object sender, DragEventArgs e) {
-		EvaluateSegmentIncomingDrag(sender as Button, e);
-	}
+	private void SegmentButton_DragEnter(object sender, DragEventArgs e) => EvaluateSegmentIncomingDrag(sender as Button, e);
 
-	private void SegmentButton_DragOver(object sender, DragEventArgs e) {
-		EvaluateSegmentIncomingDrag(sender as Button, e);
-	}
+	private void SegmentButton_DragOver(object sender, DragEventArgs e) => EvaluateSegmentIncomingDrag(sender as Button, e);
 
-	private void SegmentButton_DragLeave(object sender, DragEventArgs e) {
-		ClearSegmentDropHighlight();
-	}
+	private void SegmentButton_DragLeave(object sender, DragEventArgs e) => ClearSegmentDropHighlight();
 
 	private void SegmentButton_Drop(object sender, DragEventArgs e) {
 		ClearSegmentDropHighlight();
@@ -970,9 +950,7 @@ public partial class SmartAddressBar : UserControl {
 	}
 
 	private void ClearSegmentDropHighlight() {
-		if (activeDropSegmentButton is not null) {
-			activeDropSegmentButton.Background = Brushes.Transparent;
-			activeDropSegmentButton = null;
-		}
+		activeDropSegmentButton?.Background = Brushes.Transparent;
+		activeDropSegmentButton = null;
 	}
 }

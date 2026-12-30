@@ -347,16 +347,16 @@ public sealed class ThumbnailsAndExtendedColumnsTests {
 		byte[] buf = new byte[20 + 116];
 		Span<byte> span = buf;
 
-		BinaryPrimitives.WriteUInt32BigEndian(span.Slice(0, 4), 20U);
+		BinaryPrimitives.WriteUInt32BigEndian(span[..4], 20U);
 		"ftyp"u8.CopyTo(span.Slice(4, 4));
 		"isom"u8.CopyTo(span.Slice(8, 4));
 
-		Span<byte> moov = span.Slice(20);
-		BinaryPrimitives.WriteUInt32BigEndian(moov.Slice(0, 4), 116U);
+		Span<byte> moov = span[20..];
+		BinaryPrimitives.WriteUInt32BigEndian(moov[..4], 116U);
 		"moov"u8.CopyTo(moov.Slice(4, 4));
 
-		Span<byte> mvhd = moov.Slice(8);
-		BinaryPrimitives.WriteUInt32BigEndian(mvhd.Slice(0, 4), 108U);
+		Span<byte> mvhd = moov[8..];
+		BinaryPrimitives.WriteUInt32BigEndian(mvhd[..4], 108U);
 		"mvhd"u8.CopyTo(mvhd.Slice(4, 4));
 		mvhd[8] = 0; // version 0
 		BinaryPrimitives.WriteUInt32BigEndian(mvhd.Slice(20, 4), timescale);

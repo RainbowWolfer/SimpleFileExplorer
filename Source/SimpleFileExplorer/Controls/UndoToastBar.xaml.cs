@@ -203,16 +203,12 @@ public partial class UndoToastBar : UserControl {
 		}
 	}
 
-	private void DismissToastButton_Click(object sender, RoutedEventArgs e) {
-		Dismiss();
-	}
+	private void DismissToastButton_Click(object sender, RoutedEventArgs e) => Dismiss();
 
 	private void UndoToastBar_Unloaded(object sender, RoutedEventArgs e) {
 		StopCountdownTimer();
-		if (countdownTimer is not null) {
-			countdownTimer.Tick -= CountdownTimer_Tick;
-			countdownTimer = null;
-		}
+		countdownTimer?.Tick -= CountdownTimer_Tick;
+		countdownTimer = null;
 		activeNotification = null;
 	}
 }

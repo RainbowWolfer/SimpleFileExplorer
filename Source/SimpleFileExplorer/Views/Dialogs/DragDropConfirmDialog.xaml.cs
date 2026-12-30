@@ -105,9 +105,7 @@ internal sealed class DragDropConfirmDialogViewModel : DialogViewModel<DragDropC
 			IsPrimary = true,
 		};
 		cancelCommand = new DialogCommand(MessageBoxResult.Cancel, "取消", new DelegateCommand<DialogCommandResult>(r => {
-			if (Parameter is not null) {
-				Parameter.Choice = DragDropConfirmChoice.Cancel;
-			}
+			Parameter?.Choice = DragDropConfirmChoice.Cancel;
 			r.CloseWindow = true;
 			r.DialogResultFlag = false;
 		}));

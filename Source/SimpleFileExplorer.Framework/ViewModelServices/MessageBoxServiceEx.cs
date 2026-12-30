@@ -28,9 +28,7 @@ public class MessageBoxServiceEx : ServiceBase, IMessageBoxServiceEx {
 
 	public string MessageTitle { get; set; } = string.Empty;
 
-	public MessageBoxServiceEx() {
-		MessageTitle = AppConfig.AppDisplayName;
-	}
+	public MessageBoxServiceEx() => MessageTitle = AppConfig.AppDisplayName;
 
 	public virtual MessageResult Show(string messageBoxText, string caption, MessageButton button, MessageIcon icon, MessageResult defaultResult) {
 		Window? window = AssociatedObject is not null ? Window.GetWindow(AssociatedObject) : null;
@@ -44,13 +42,9 @@ public class MessageBoxServiceEx : ServiceBase, IMessageBoxServiceEx {
 		).ToMessageResult();
 	}
 
-	public void ShowInformation(string content) {
-		_ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Information, MessageResult.OK);
-	}
+	public void ShowInformation(string content) => _ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Information, MessageResult.OK);
 
-	public void ShowWarning(string content) {
-		_ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Warning, MessageResult.OK);
-	}
+	public void ShowWarning(string content) => _ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Warning, MessageResult.OK);
 
 	public void ShowError(string content, Exception exception) {
 		if (exception is null) {
@@ -60,9 +54,7 @@ public class MessageBoxServiceEx : ServiceBase, IMessageBoxServiceEx {
 		}
 	}
 
-	public void ShowError(string content) {
-		_ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Error, MessageResult.OK);
-	}
+	public void ShowError(string content) => _ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Error, MessageResult.OK);
 
 	public bool ShowYesNoQuestion(string content) {
 		MessageResult result = this.ShowMessage(content, MessageTitle, MessageButton.YesNo, MessageIcon.Question, MessageResult.No);
@@ -94,16 +86,10 @@ public class MessageBoxServiceEx : ServiceBase, IMessageBoxServiceEx {
 		return result == MessageResult.OK;
 	}
 
-	public MessageResult ShowYesNoCancelQuestion(string content) {
-		return this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Question, MessageResult.Cancel);
-	}
+	public MessageResult ShowYesNoCancelQuestion(string content) => this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Question, MessageResult.Cancel);
 
-	public MessageResult ShowYesNoCancelWarning(string content) {
-		return this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Warning, MessageResult.Cancel);
-	}
+	public MessageResult ShowYesNoCancelWarning(string content) => this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Warning, MessageResult.Cancel);
 
-	public MessageResult ShowYesNoCancelError(string content) {
-		return this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Error, MessageResult.Cancel);
-	}
+	public MessageResult ShowYesNoCancelError(string content) => this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Error, MessageResult.Cancel);
 
 }

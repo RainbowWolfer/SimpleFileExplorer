@@ -51,12 +51,8 @@ internal sealed class PreviewImageViewer : Border {
 
 	private double naturalPixelWidth;
 	private double naturalPixelHeight;
-	private double currentScale = 1.0;
 	private Thickness currentMargin;
 	private int quarterTurns;
-	private bool isFlippedHorizontal;
-	private bool isFlippedVertical;
-	private PreviewImageFitMode activeFitMode = PreviewImageFitMode.FitWindow;
 	private bool needsInitialFit = true;
 	private Size lastViewportSize;
 
@@ -126,15 +122,15 @@ internal sealed class PreviewImageViewer : Border {
 
 	public bool HasImage => naturalPixelWidth >= 1.0 && naturalPixelHeight >= 1.0;
 
-	public double ImageScale => currentScale;
+	public double ImageScale { get; private set; } = 1.0;
 
 	public Thickness ImageMargin => currentMargin;
 
-	public double DisplayedWidth => GetOrientedDimensions().Width * currentScale;
+	public double DisplayedWidth => GetOrientedDimensions().Width * ImageScale;
 
-	public double DisplayedHeight => GetOrientedDimensions().Height * currentScale;
+	public double DisplayedHeight => GetOrientedDimensions().Height * ImageScale;
 
-	public PreviewImageFitMode ActiveFitMode => activeFitMode;
+	public PreviewImageFitMode ActiveFitMode { get; private set; } = PreviewImageFitMode.FitWindow;
 
 	public bool IsAnimatedGif { get; private set; }
 
@@ -144,9 +140,9 @@ internal sealed class PreviewImageViewer : Border {
 
 	public int GifFrameCount { get; private set; } = 1;
 
-	public bool IsFlippedHorizontal => isFlippedHorizontal;
+	public bool IsFlippedHorizontal { get; private set; }
 
-	public bool IsFlippedVertical => isFlippedVertical;
+	public bool IsFlippedVertical { get; private set; }
 
 	public int RotationDegrees => ((quarterTurns % 4) + 4) % 4 * 90;
 
@@ -157,7 +153,7 @@ internal sealed class PreviewImageViewer : Border {
 		&& (DisplayedWidth > ActualWidth + 1.0 || DisplayedHeight > ActualHeight + 1.0);
 
 	public void SetContent(ImagePreviewData? data, bool preserveViewportMode = false) {
-		PreviewImageFitMode previousMode = activeFitMode;
+		PreviewImageFitMode previousMode = ActiveFitMode;
 		StopZoomAnimation();
 		EndPan();
 		ReleaseGifResources();
@@ -176,8 +172,8 @@ internal sealed class PreviewImageViewer : Border {
 			GifCurrentFrame = 1;
 			GifFrameCount = 1;
 			quarterTurns = 0;
-			isFlippedHorizontal = false;
-			isFlippedVertical = false;
+			IsFlippedHorizontal = false;
+			IsFlippedVertical = false;
 			SyncTransforms();
 			needsInitialFit = true;
 			UpdateHoverCursor();
@@ -193,8 +189,8 @@ internal sealed class PreviewImageViewer : Border {
 
 		if (!preserveViewportMode) {
 			quarterTurns = 0;
-			isFlippedHorizontal = false;
-			isFlippedVertical = false;
+			IsFlippedHorizontal = false;
+			IsFlippedVertical = false;
 			SyncTransforms();
 		}
 
@@ -226,7 +222,7 @@ internal sealed class PreviewImageViewer : Border {
 		if (ActualWidth >= 1.0 && ActualHeight >= 1.0) {
 			ApplyFitModeImmediate(targetMode);
 		} else {
-			activeFitMode = targetMode;
+			ActiveFitMode = targetMode;
 			needsInitialFit = true;
 		}
 
@@ -251,7 +247,7 @@ internal sealed class PreviewImageViewer : Border {
 
 	public void ApplyFitModeImmediate(PreviewImageFitMode mode) {
 		StopZoomAnimation();
-		activeFitMode = mode == PreviewImageFitMode.Custom ? PreviewImageFitMode.FitWindow : mode;
+		ActiveFitMode = mode == PreviewImageFitMode.Custom ? PreviewImageFitMode.FitWindow : mode;
 		if (!HasImage || ActualWidth < 1.0 || ActualHeight < 1.0) {
 			needsInitialFit = true;
 			ViewportStateChanged?.Invoke();
@@ -262,7 +258,7 @@ internal sealed class PreviewImageViewer : Border {
 		Size viewport = new(ActualWidth, ActualHeight);
 		(double orientedW, double orientedH) = GetOrientedDimensions();
 
-		switch (activeFitMode) {
+		switch (ActiveFitMode) {
 			case PreviewImageFitMode.FitWidth: {
 				(double scale, Thickness margin) = ComputeFitWidthLayout(orientedW, orientedH, viewport, alignTop: true);
 				ApplyLayoutImmediate(scale, margin);
@@ -274,7 +270,7 @@ internal sealed class PreviewImageViewer : Border {
 				break;
 			}
 			default: {
-				activeFitMode = PreviewImageFitMode.FitWindow;
+				ActiveFitMode = PreviewImageFitMode.FitWindow;
 				double scale = GetFitWindowScale(viewport, downOnly: true);
 				double dispW = orientedW * scale;
 				double dispH = orientedH * scale;
@@ -293,12 +289,12 @@ internal sealed class PreviewImageViewer : Border {
 		StopZoomAnimation();
 		Size viewport = new(ActualWidth, ActualHeight);
 		double fitWin = GetFitWindowScale(viewport, downOnly: true);
-		bool currentlyAtFit = Math.Abs(currentScale - fitWin) <= Math.Max(fitWin * FitEpsilon, 0.002);
+		bool currentlyAtFit = Math.Abs(ImageScale - fitWin) <= Math.Max(fitWin * FitEpsilon, 0.002);
 
 		if (currentlyAtFit && Math.Abs(fitWin - 1.0) > 0.01) {
-			activeFitMode = PreviewImageFitMode.ActualSize;
+			ActiveFitMode = PreviewImageFitMode.ActualSize;
 			if (anchor is Point pt) {
-				ZoomAtImmediate(pt, 1.0 / Math.Max(1e-6, currentScale), exactTargetScaleOverride: 1.0);
+				ZoomAtImmediate(pt, 1.0 / Math.Max(1e-6, ImageScale), exactTargetScaleOverride: 1.0);
 			} else {
 				(double orientedW, double orientedH) = GetOrientedDimensions();
 				(double scale, Thickness margin) = ComputeActualSizeLayout(orientedW, orientedH, viewport, alignTopIfTall: true);
@@ -328,21 +324,21 @@ internal sealed class PreviewImageViewer : Border {
 	public void RotateRight() => SetQuarterTurns(quarterTurns + 1);
 
 	public void ToggleFlipHorizontal() {
-		isFlippedHorizontal = !isFlippedHorizontal;
+		IsFlippedHorizontal = !IsFlippedHorizontal;
 		SyncTransforms();
 		ViewportStateChanged?.Invoke();
 	}
 
 	public void ToggleFlipVertical() {
-		isFlippedVertical = !isFlippedVertical;
+		IsFlippedVertical = !IsFlippedVertical;
 		SyncTransforms();
 		ViewportStateChanged?.Invoke();
 	}
 
 	public void ResetOrientationAndFit() {
 		quarterTurns = 0;
-		isFlippedHorizontal = false;
-		isFlippedVertical = false;
+		IsFlippedHorizontal = false;
+		IsFlippedVertical = false;
 		SyncTransforms();
 		ApplyFitModeImmediate(PreviewImageFitMode.FitWindow);
 	}
@@ -381,25 +377,23 @@ internal sealed class PreviewImageViewer : Border {
 		PanByImmediate(dx, dy);
 	}
 
-	internal void StepZoomAnimationForTesting(double dtSeconds) {
-		AdvanceSmoothZoom(dtSeconds, useFixedDt: true);
-	}
+	internal void StepZoomAnimationForTesting(double dtSeconds) => AdvanceSmoothZoom(dtSeconds, useFixedDt: true);
 
 	private void SetQuarterTurns(int nextTurns) {
 		quarterTurns = ((nextTurns % 4) + 4) % 4;
 		SyncTransforms();
 		if (HasImage && ActualWidth >= 1.0 && ActualHeight >= 1.0) {
-			PreviewImageFitMode reapply = activeFitMode == PreviewImageFitMode.Custom
+			PreviewImageFitMode reapply = ActiveFitMode == PreviewImageFitMode.Custom
 				? PreviewImageFitMode.FitWindow
-				: activeFitMode;
+				: ActiveFitMode;
 			ApplyFitModeImmediate(reapply);
 		}
 	}
 
 	private void SyncTransforms() {
 		rotateTransform.Angle = RotationDegrees;
-		flipTransform.ScaleX = isFlippedHorizontal ? -1.0 : 1.0;
-		flipTransform.ScaleY = isFlippedVertical ? -1.0 : 1.0;
+		flipTransform.ScaleX = IsFlippedHorizontal ? -1.0 : 1.0;
+		flipTransform.ScaleY = IsFlippedVertical ? -1.0 : 1.0;
 	}
 
 	private void OnViewerLoaded(object sender, RoutedEventArgs e) {
@@ -411,7 +405,7 @@ internal sealed class PreviewImageViewer : Border {
 		}
 
 		if (HasImage && ActualWidth >= 1.0 && ActualHeight >= 1.0 && needsInitialFit) {
-			ApplyFitModeImmediate(activeFitMode);
+			ApplyFitModeImmediate(ActiveFitMode);
 		}
 	}
 
@@ -435,7 +429,7 @@ internal sealed class PreviewImageViewer : Border {
 			EndPan();
 			StopZoomAnimation();
 		} else if (HasImage && ActualWidth >= 1.0 && ActualHeight >= 1.0 && needsInitialFit) {
-			ApplyFitModeImmediate(activeFitMode);
+			ApplyFitModeImmediate(ActiveFitMode);
 		}
 		SyncGifPlaybackState();
 	}
@@ -565,7 +559,7 @@ internal sealed class PreviewImageViewer : Border {
 		}
 
 		if (needsInitialFit || lastViewportSize.Width < 1.0 || lastViewportSize.Height < 1.0) {
-			ApplyFitModeImmediate(activeFitMode);
+			ApplyFitModeImmediate(ActiveFitMode);
 			return;
 		}
 
@@ -573,18 +567,18 @@ internal sealed class PreviewImageViewer : Border {
 		Size prev = lastViewportSize;
 		Size next = new(ActualWidth, ActualHeight);
 		if (Math.Abs(prev.Width - next.Width) < 0.5 && Math.Abs(prev.Height - next.Height) < 0.5) {
-			ApplyLayoutImmediate(currentScale, ClampMargin(currentMargin, DisplayedWidth, DisplayedHeight, next));
+			ApplyLayoutImmediate(ImageScale, ClampMargin(currentMargin, DisplayedWidth, DisplayedHeight, next));
 			return;
 		}
 
-		if (activeFitMode == PreviewImageFitMode.FitWindow) {
+		if (ActiveFitMode == PreviewImageFitMode.FitWindow) {
 			ApplyFitModeImmediate(PreviewImageFitMode.FitWindow);
 			return;
 		}
 
 		(double orientedW, double orientedH) = GetOrientedDimensions();
-		if (activeFitMode == PreviewImageFitMode.FitWidth) {
-			double oldDisplayedH = orientedH * currentScale;
+		if (ActiveFitMode == PreviewImageFitMode.FitWidth) {
+			double oldDisplayedH = orientedH * ImageScale;
 			bool wasPinnedTop = Math.Abs(currentMargin.Top) <= 1.0;
 			double normY = oldDisplayedH > 0.001
 				? Math.Clamp(((prev.Height * 0.5) - currentMargin.Top) / oldDisplayedH, 0.0, 1.0)
@@ -599,8 +593,8 @@ internal sealed class PreviewImageViewer : Border {
 			return;
 		}
 
-		double prevDispW = orientedW * currentScale;
-		double prevDispH = orientedH * currentScale;
+		double prevDispW = orientedW * ImageScale;
+		double prevDispH = orientedH * ImageScale;
 		double centerNormX = prevDispW > 0.001
 			? Math.Clamp(((prev.Width * 0.5) - currentMargin.Left) / prevDispW, 0.0, 1.0)
 			: 0.5;
@@ -609,13 +603,13 @@ internal sealed class PreviewImageViewer : Border {
 			: 0.5;
 
 		double preservedScale;
-		if (activeFitMode == PreviewImageFitMode.ActualSize) {
+		if (ActiveFitMode == PreviewImageFitMode.ActualSize) {
 			preservedScale = 1.0;
 		} else {
 			double oldFit = GetFitWindowScale(prev, downOnly: true);
 			double newFit = GetFitWindowScale(next, downOnly: true);
-			double rel = oldFit > 1e-6 ? (currentScale / oldFit) : 1.0;
-			preservedScale = ClampScale(rel >= 1.0 ? Math.Max(newFit, currentScale) : (newFit * rel), next);
+			double rel = oldFit > 1e-6 ? (ImageScale / oldFit) : 1.0;
+			preservedScale = ClampScale(rel >= 1.0 ? Math.Max(newFit, ImageScale) : (newFit * rel), next);
 		}
 
 		double newDispW = orientedW * preservedScale;
@@ -695,7 +689,7 @@ internal sealed class PreviewImageViewer : Border {
 				DisplayedHeight,
 				viewport
 			);
-			ApplyLayoutImmediate(currentScale, next);
+			ApplyLayoutImmediate(ImageScale, next);
 			e.Handled = true;
 			return;
 		}
@@ -853,12 +847,12 @@ internal sealed class PreviewImageViewer : Border {
 		}
 
 		Size viewport = new(ActualWidth, ActualHeight);
-		double baseScale = isZoomAnimating ? targetZoomScale : currentScale;
+		double baseScale = isZoomAnimating ? targetZoomScale : ImageScale;
 		double nextTarget = ClampScale(baseScale * factor, viewport);
 
 		UpdateFitModeClassificationForScale(nextTarget, viewport);
 
-		if (Math.Abs(nextTarget - currentScale) < 1e-5) {
+		if (Math.Abs(nextTarget - ImageScale) < 1e-5) {
 			StopZoomAnimation();
 			ViewportStateChanged?.Invoke();
 			return;
@@ -891,18 +885,18 @@ internal sealed class PreviewImageViewer : Border {
 			: Math.Clamp((now - lastZoomTickTimestamp) / (double)Stopwatch.Frequency, 0.001, 0.05);
 		lastZoomTickTimestamp = now;
 
-		double diff = targetZoomScale - currentScale;
+		double diff = targetZoomScale - ImageScale;
 		double snapEps = Math.Max(0.0005, targetZoomScale * 0.0025);
 		if (Math.Abs(diff) <= snapEps) {
 			double finalScale = targetZoomScale;
 			StopZoomAnimation();
-			ZoomAtImmediate(zoomAnchorPoint, finalScale / Math.Max(1e-6, currentScale), exactTargetScaleOverride: finalScale);
+			ZoomAtImmediate(zoomAnchorPoint, finalScale / Math.Max(1e-6, ImageScale), exactTargetScaleOverride: finalScale);
 			return;
 		}
 
 		double alpha = 1.0 - Math.Exp(-SmoothZoomDecayRate * dt);
-		double nextScale = currentScale + (diff * alpha);
-		ZoomAtImmediate(zoomAnchorPoint, nextScale / Math.Max(1e-6, currentScale), exactTargetScaleOverride: nextScale);
+		double nextScale = ImageScale + (diff * alpha);
+		ZoomAtImmediate(zoomAnchorPoint, nextScale / Math.Max(1e-6, ImageScale), exactTargetScaleOverride: nextScale);
 	}
 
 	private void StopZoomAnimation() {
@@ -918,7 +912,7 @@ internal sealed class PreviewImageViewer : Border {
 		}
 
 		Size viewport = new(ActualWidth, ActualHeight);
-		double oldScale = currentScale;
+		double oldScale = ImageScale;
 		double newScale = exactTargetScaleOverride is double exact
 			? ClampScale(exact, viewport)
 			: ClampScale(oldScale * factor, viewport);
@@ -955,22 +949,22 @@ internal sealed class PreviewImageViewer : Border {
 			DisplayedHeight,
 			viewport
 		);
-		ApplyLayoutImmediate(currentScale, next);
+		ApplyLayoutImmediate(ImageScale, next);
 	}
 
 	private void UpdateFitModeClassificationForScale(double scale, Size viewport) {
 		double fitWin = GetFitWindowScale(viewport, downOnly: true);
 		if (Math.Abs(scale - fitWin) <= Math.Max(fitWin * FitEpsilon, 0.002)) {
-			activeFitMode = PreviewImageFitMode.FitWindow;
+			ActiveFitMode = PreviewImageFitMode.FitWindow;
 		} else if (Math.Abs(scale - 1.0) <= 0.01) {
-			activeFitMode = PreviewImageFitMode.ActualSize;
+			ActiveFitMode = PreviewImageFitMode.ActualSize;
 		} else {
-			activeFitMode = PreviewImageFitMode.Custom;
+			ActiveFitMode = PreviewImageFitMode.Custom;
 		}
 	}
 
 	private void ApplyLayoutImmediate(double scale, Thickness margin) {
-		currentScale = scale;
+		ImageScale = scale;
 		currentMargin = margin;
 		(double orientedW, double orientedH) = GetOrientedDimensions();
 		imageHostBorder.Width = Math.Max(1.0, orientedW * scale);
@@ -1087,19 +1081,19 @@ internal sealed class PreviewImageViewer : Border {
 		_ = menu.Items.Add(CreateMenuItem(
 			"适应窗口",
 			"中键",
-			activeFitMode == PreviewImageFitMode.FitWindow ? IconNameEnum.Checkmark_Regular : IconNameEnum.ZoomFit_Regular,
+			ActiveFitMode == PreviewImageFitMode.FitWindow ? IconNameEnum.Checkmark_Regular : IconNameEnum.ZoomFit_Regular,
 			() => ApplyFitModeImmediate(PreviewImageFitMode.FitWindow)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"适应宽度",
 			null,
-			activeFitMode == PreviewImageFitMode.FitWidth ? IconNameEnum.Checkmark_Regular : IconNameEnum.AutoFitWidth_Regular,
+			ActiveFitMode == PreviewImageFitMode.FitWidth ? IconNameEnum.Checkmark_Regular : IconNameEnum.AutoFitWidth_Regular,
 			() => ApplyFitModeImmediate(PreviewImageFitMode.FitWidth)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"原始比例 1:1",
 			"双击",
-			activeFitMode == PreviewImageFitMode.ActualSize ? IconNameEnum.Checkmark_Regular : null,
+			ActiveFitMode == PreviewImageFitMode.ActualSize ? IconNameEnum.Checkmark_Regular : null,
 			() => ApplyFitModeImmediate(PreviewImageFitMode.ActualSize)
 		));
 
@@ -1119,13 +1113,13 @@ internal sealed class PreviewImageViewer : Border {
 		_ = menu.Items.Add(CreateMenuItem(
 			"水平翻转",
 			null,
-			isFlippedHorizontal ? IconNameEnum.Checkmark_Regular : IconNameEnum.FlipHorizontal_Regular,
+			IsFlippedHorizontal ? IconNameEnum.Checkmark_Regular : IconNameEnum.FlipHorizontal_Regular,
 			ToggleFlipHorizontal
 		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"垂直翻转",
 			null,
-			isFlippedVertical ? IconNameEnum.Checkmark_Regular : IconNameEnum.FlipVertical_Regular,
+			IsFlippedVertical ? IconNameEnum.Checkmark_Regular : IconNameEnum.FlipVertical_Regular,
 			ToggleFlipVertical
 		));
 

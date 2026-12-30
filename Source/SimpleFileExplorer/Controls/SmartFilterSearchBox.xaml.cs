@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace SimpleFileExplorer.Controls;
@@ -422,17 +421,13 @@ public partial class SmartFilterSearchBox : UserControl {
 		UpdateVisualState();
 	}
 
-	private void PopupCardBorder_ContextMenuOpening(object sender, ContextMenuEventArgs e) {
-		SearchOptionsPopup.StaysOpen = true;
-	}
+	private void PopupCardBorder_ContextMenuOpening(object sender, ContextMenuEventArgs e) => SearchOptionsPopup.StaysOpen = true;
 
-	private void PopupCardBorder_ContextMenuClosing(object sender, ContextMenuEventArgs e) {
-		_ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () => {
-			if (SearchOptionsPopup.IsOpen) {
-				SearchOptionsPopup.StaysOpen = false;
-			}
-		});
-	}
+	private void PopupCardBorder_ContextMenuClosing(object sender, ContextMenuEventArgs e) => _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () => {
+		if (SearchOptionsPopup.IsOpen) {
+			SearchOptionsPopup.StaysOpen = false;
+		}
+	});
 
 	private void PopupCardBorder_PreviewKeyDown(object sender, KeyEventArgs e) {
 		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -577,17 +572,11 @@ public partial class SmartFilterSearchBox : UserControl {
 		ConfigureCustomHideRulesRequested?.Invoke();
 	}
 
-	private void ResetFiltersButton_Click(object sender, RoutedEventArgs e) {
-		ApplyProfileMutation(RecursiveSearchFilterProfile.Default);
-	}
+	private void ResetFiltersButton_Click(object sender, RoutedEventArgs e) => ApplyProfileMutation(RecursiveSearchFilterProfile.Default);
 
-	private void RunSearchFromPopupButton_Click(object sender, RoutedEventArgs e) {
-		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: false);
-	}
+	private void RunSearchFromPopupButton_Click(object sender, RoutedEventArgs e) => TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: false);
 
-	private void RunSearchNewTabFromPopupButton_Click(object sender, RoutedEventArgs e) {
-		TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
-	}
+	private void RunSearchNewTabFromPopupButton_Click(object sender, RoutedEventArgs e) => TrySubmitRecursiveSearchFromUi(closePopupIfOpen: true, openInNewTab: true);
 
 	private void RunSearchButton_Click(object sender, RoutedEventArgs e) {
 		bool openInNewTab = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
@@ -635,9 +624,7 @@ public partial class SmartFilterSearchBox : UserControl {
 		}
 	}
 
-	private void StopSearchButton_Click(object sender, RoutedEventArgs e) {
-		StopSearchRequested?.Invoke();
-	}
+	private void StopSearchButton_Click(object sender, RoutedEventArgs e) => StopSearchRequested?.Invoke();
 
 	private void ClearQueryButton_Click(object sender, RoutedEventArgs e) {
 		ClearRequested?.Invoke();
@@ -658,17 +645,11 @@ public partial class SmartFilterSearchBox : UserControl {
 		}
 	}
 
-	private void QueryTextBox_PreviewTextInputStart(object sender, TextCompositionEventArgs e) {
-		isImeComposing = true;
-	}
+	private void QueryTextBox_PreviewTextInputStart(object sender, TextCompositionEventArgs e) => isImeComposing = true;
 
-	private void QueryTextBox_PreviewTextInputUpdate(object sender, TextCompositionEventArgs e) {
-		isImeComposing = !string.IsNullOrEmpty(e.TextComposition?.CompositionText);
-	}
+	private void QueryTextBox_PreviewTextInputUpdate(object sender, TextCompositionEventArgs e) => isImeComposing = !string.IsNullOrEmpty(e.TextComposition?.CompositionText);
 
-	private void QueryTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e) {
-		isImeComposing = false;
-	}
+	private void QueryTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e) => isImeComposing = false;
 
 	private void QueryTextBox_PreviewKeyDown(object sender, KeyEventArgs e) {
 		if (e.Key == Key.ImeProcessed || isImeComposing) {
@@ -722,9 +703,7 @@ public partial class SmartFilterSearchBox : UserControl {
 		}
 	}
 
-	private void QueryTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
-		UpdateVisualState();
-	}
+	private void QueryTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => UpdateVisualState();
 
 	private void QueryTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
 		isImeComposing = false;

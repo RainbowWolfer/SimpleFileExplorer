@@ -100,9 +100,7 @@ internal static class ShellFileOperationNative {
 
 	public const uint ClsctxInprocServer = 0x1;
 
-	public static bool IsCancelledHResult(int hr) {
-		return hr is HrErrorCancelled or HrCopyEngineUserCancelled;
-	}
+	public static bool IsCancelledHResult(int hr) => hr is HrErrorCancelled or HrCopyEngineUserCancelled;
 
 	public static string NormalizeForShellParsing(string path) {
 		if (string.IsNullOrWhiteSpace(path)) {
@@ -447,9 +445,7 @@ internal static class ShellFileOperationNative {
 
 		public string? CreatedParsingName { get; private set; }
 
-		public SingleItemProgressSink(string sourcePath) {
-			SourcePath = sourcePath;
-		}
+		public SingleItemProgressSink(string sourcePath) => SourcePath = sourcePath;
 
 		public int StartOperations() => 0;
 

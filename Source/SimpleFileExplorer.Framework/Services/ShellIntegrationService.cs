@@ -531,10 +531,10 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 
 			ProcessStartInfo psi = new("explorer.exe") {
 				UseShellExecute = true,
+				Arguments = selectTarget
+					? $"/select,\"{normalized}\""
+					: $"\"{normalized}\""
 			};
-			psi.Arguments = selectTarget
-				? $"/select,\"{normalized}\""
-				: $"\"{normalized}\"";
 			_ = Process.Start(psi);
 			return true;
 		} catch (Exception ex) {
@@ -791,7 +791,7 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 				hook = null;
 			}
 
-			if (selectedCmd < CmdIdFirst || selectedCmd > CmdIdLast) {
+			if (selectedCmd is < CmdIdFirst or > CmdIdLast) {
 				return true;
 			}
 
@@ -1021,9 +1021,7 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		return FindExecutableInPath("wt.exe");
 	}
 
-	private static string ResolvePowerShellExecutable() {
-		return FindExecutableInPath("pwsh.exe") ?? "powershell.exe";
-	}
+	private static string ResolvePowerShellExecutable() => FindExecutableInPath("pwsh.exe") ?? "powershell.exe";
 
 	private static string? FindExecutableInPath(string exeName) {
 		string? pathEnv = Environment.GetEnvironmentVariable("PATH");

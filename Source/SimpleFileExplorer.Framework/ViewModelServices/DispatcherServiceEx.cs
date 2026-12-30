@@ -15,12 +15,8 @@ public class DispatcherServiceEx : DispatcherService, IDispatcherServiceEx {
 	public static IDispatcherService Instance { get; } = new _DispatcherService(Application.Current.Dispatcher);
 
 	private class _DispatcherService(Dispatcher dispatcher) : IDispatcherService {
-		public async Task BeginInvoke(Action action) {
-			await dispatcher.BeginInvoke(action);
-		}
+		public async Task BeginInvoke(Action action) => await dispatcher.BeginInvoke(action);
 
-		public void Invoke(Action action) {
-			dispatcher.Invoke(action);
-		}
+		public void Invoke(Action action) => dispatcher.Invoke(action);
 	}
 }

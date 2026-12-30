@@ -8,7 +8,6 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -118,11 +117,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	);
 
 	private static readonly Typeface CachedMonoTypeface = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-
-	private ScrollViewer? scrollOwner;
-	private bool canVerticallyScroll;
-	private bool canHorizontallyScroll;
-	private double verticalOffset;
 	private Size extent;
 	private Size viewport;
 
@@ -132,7 +126,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private int groupMetricsCachedCols = -1;
 	private double groupMetricsCachedCardHeight = -1.0;
 	private double groupedTotalExtentHeight;
-	private int editingRowIndex = -1;
 	private int pendingDeferredSingleSelectIndex = -1;
 	private bool isFileDragCandidate;
 	private Point fileDragStartPoint;
@@ -213,14 +206,14 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	}
 
 	public int EditingRowIndex {
-		get => editingRowIndex;
+		get;
 		set {
-			if (editingRowIndex != value) {
-				editingRowIndex = value;
+			if (field != value) {
+				field = value;
 				InvalidateVisual();
 			}
 		}
-	}
+	} = -1;
 
 	public int ItemCount => Entries?.Length ?? 0;
 
@@ -261,7 +254,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		Unloaded += OnUnloaded;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
-		toolTipController = new VirtualItemToolTipController(this, () => isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate || editingRowIndex >= 0);
+		toolTipController = new VirtualItemToolTipController(this, () => isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate || EditingRowIndex >= 0);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -511,8 +504,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (HasActiveGroups) {
 			EnsureGroupMetrics(in gm);
 			if (groupMetrics.Length > 0) {
-				double vTop = verticalOffset;
-				double vBottom = verticalOffset + viewHeight;
+				double vTop = VerticalOffset;
+				double vBottom = VerticalOffset + viewHeight;
 				int first = totalCount;
 				int last = -1;
 				for (int g = 0; g < groupMetrics.Length; g++) {
@@ -533,8 +526,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		int totalRows = (totalCount + gm.Columns - 1) / gm.Columns;
-		int firstRow = Math.Max(0, (int)Math.Floor((verticalOffset - OuterPadding) / gm.RowStride));
-		int lastRow = Math.Min(totalRows - 1, (int)Math.Floor(((verticalOffset + viewHeight) - OuterPadding) / gm.RowStride));
+		int firstRow = Math.Max(0, (int)Math.Floor((VerticalOffset - OuterPadding) / gm.RowStride));
+		int lastRow = Math.Min(totalRows - 1, (int)Math.Floor((VerticalOffset + viewHeight - OuterPadding) / gm.RowStride));
 		int firstIdx = Math.Min(totalCount - 1, firstRow * gm.Columns);
 		int lastIdx = Math.Min(totalCount - 1, ((lastRow + 1) * gm.Columns) - 1);
 		return (firstIdx, lastIdx);
@@ -589,7 +582,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private Rect GetCardScreenRect(in GridMetrics gm, int index) {
 		Rect doc = GetCardDocumentRect(in gm, index);
-		return new Rect(doc.X, doc.Y - verticalOffset, doc.Width, doc.Height);
+		return new Rect(doc.X, doc.Y - VerticalOffset, doc.Width, doc.Height);
 	}
 
 	public bool TryGetNameCellTextBounds(int itemIndex, out Rect textBounds) {
@@ -603,17 +596,15 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (!TryGetCardDocumentRect(in gm, itemIndex, out Rect doc)) {
 			return false;
 		}
-		Rect cardRect = new(doc.X, doc.Y - verticalOffset, doc.Width, doc.Height);
+		Rect cardRect = new(doc.X, doc.Y - VerticalOffset, doc.Width, doc.Height);
 		double labelTop = cardRect.Y + 6.0 + gm.PreviewHeight + 4.0;
 		textBounds = new Rect(cardRect.X + 4.0, labelTop, Math.Max(72.0, cardRect.Width - 8.0), Math.Max(26.0, gm.LabelZoneHeight));
 		return true;
 	}
 
-	public (double Horizontal, double Vertical) GetScrollOffsets() => (0.0, verticalOffset);
+	public (double Horizontal, double Vertical) GetScrollOffsets() => (0.0, VerticalOffset);
 
-	public void SetScrollOffsets(double horizontal, double vertical) {
-		SetVerticalOffset(vertical);
-	}
+	public void SetScrollOffsets(double horizontal, double vertical) => SetVerticalOffset(vertical);
 
 	public void ScrollRowIntoView(int itemIndex) {
 		FileEntry[] items = Entries;
@@ -638,9 +629,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		double topMargin = docRect.Top - OuterPadding;
 		double bottomMargin = docRect.Bottom + OuterPadding;
 
-		if (topMargin < verticalOffset) {
+		if (topMargin < VerticalOffset) {
 			SetVerticalOffset(Math.Max(0.0, topMargin));
-		} else if (bottomMargin > verticalOffset + viewport.Height) {
+		} else if (bottomMargin > VerticalOffset + viewport.Height) {
 			SetVerticalOffset(bottomMargin - viewport.Height);
 		}
 	}
@@ -685,13 +676,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		extent = nextExtent;
 
 		double maxV = Math.Max(0.0, extent.Height - viewport.Height);
-		if (verticalOffset > maxV) {
-			verticalOffset = maxV;
+		if (VerticalOffset > maxV) {
+			VerticalOffset = maxV;
 			changed = true;
 		}
 
 		if (changed) {
-			scrollOwner?.InvalidateScrollInfo();
+			ScrollOwner?.InvalidateScrollInfo();
 		}
 	}
 
@@ -752,8 +743,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		} else {
 			EnsureGroupMetrics(in gm);
 			FileEntryGroupSection[] sections = GroupSections;
-			double vTop = verticalOffset;
-			double vBottom = verticalOffset + size.Height;
+			double vTop = VerticalOffset;
+			double vBottom = VerticalOffset + size.Height;
 
 			for (int g = 0; g < groupMetrics.Length && g < sections.Length; g++) {
 				ref readonly ThumbGroupMetric m = ref groupMetrics[g];
@@ -765,7 +756,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				}
 
 				if (m.HeaderBottom >= vTop && m.HeaderTop <= vBottom) {
-					Rect hdrRect = new(4.0, m.HeaderTop - verticalOffset, Math.Max(32.0, size.Width - 8.0), ExplorerGroupHeaderRenderer.GroupHeaderHeight);
+					Rect hdrRect = new(4.0, m.HeaderTop - VerticalOffset, Math.Max(32.0, size.Width - 8.0), ExplorerGroupHeaderRenderer.GroupHeaderHeight);
 					bool grpHovered = g == hoverGroupIndex;
 					ExplorerGroupHeaderRenderer.DrawGroupHeader(
 						dc,
@@ -798,7 +789,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 						int lc = local % gm.Columns;
 						Rect cardRect = new(
 							OuterPadding + (lc * gm.ColStride),
-							(m.CardsTop + (lr * gm.RowStride)) - verticalOffset,
+							m.CardsTop + (lr * gm.RowStride) - VerticalOffset,
 							gm.CardWidth,
 							gm.CardHeight
 						);
@@ -1025,7 +1016,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		// 4. 底部双行居中文件名标签（支持颜色过滤器与 F2 原位编辑让位）
-		if (index != editingRowIndex) {
+		if (index != EditingRowIndex) {
 			ResolvedColorFilterStyle colorStyle = useColorFilter
 				? FileNameColorFilterService.Instance.ResolveEntryStyle(in entry, settings, isDarkTheme, nowLocal)
 				: ResolvedColorFilterStyle.None;
@@ -1154,7 +1145,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		GridMetrics gm = ComputeGridMetrics(RenderSize.Width);
 		if (!HasActiveGroups) {
 			double docX = screenPos.X - OuterPadding;
-			double docY = (screenPos.Y + verticalOffset) - OuterPadding;
+			double docY = screenPos.Y + VerticalOffset - OuterPadding;
 			if (docX < 0.0 || docY < 0.0) {
 				return;
 			}
@@ -1177,7 +1168,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 
 		EnsureGroupMetrics(in gm);
-		double rawDocY = screenPos.Y + verticalOffset;
+		double rawDocY = screenPos.Y + VerticalOffset;
 		for (int g = 0; g < groupMetrics.Length; g++) {
 			ref readonly ThumbGroupMetric m = ref groupMetrics[g];
 			if (rawDocY < m.HeaderTop) {
@@ -1249,7 +1240,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		double dy = e.DeltaManipulation.Translation.Y;
 		if (Math.Abs(dy) > 0.01) {
-			SetVerticalOffset(verticalOffset - dy);
+			SetVerticalOffset(VerticalOffset - dy);
 		}
 		e.Handled = true;
 	}
@@ -1511,7 +1502,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		marqueeBaseline = invertBaseline ? sel.CaptureBaselineSnapshot() : [];
 		marqueeMouseDownScreen = screenPos;
 		marqueeCurrentScreen = screenPos;
-		marqueeStartDoc = new Point(screenPos.X, screenPos.Y + verticalOffset);
+		marqueeStartDoc = new Point(screenPos.X, screenPos.Y + VerticalOffset);
 		_ = CaptureMouse();
 	}
 
@@ -1528,7 +1519,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			Array.Clear(marqueeHitMask, 0, count);
 		}
 
-		Point curDoc = new(currentScreenPos.X, currentScreenPos.Y + verticalOffset);
+		Point curDoc = new(currentScreenPos.X, currentScreenPos.Y + VerticalOffset);
 		Rect boxDoc = new(
 			Math.Min(marqueeStartDoc.X, curDoc.X),
 			Math.Min(marqueeStartDoc.Y, curDoc.Y),
@@ -1604,7 +1595,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	}
 
 	private Rect GetCurrentMarqueeScreenRect() {
-		double startScreenY = marqueeStartDoc.Y - verticalOffset;
+		double startScreenY = marqueeStartDoc.Y - VerticalOffset;
 		double left = Math.Max(0.0, Math.Min(marqueeStartDoc.X, marqueeCurrentScreen.X));
 		double right = Math.Min(RenderSize.Width, Math.Max(marqueeStartDoc.X, marqueeCurrentScreen.X));
 		double top = Math.Max(0.0, Math.Min(startScreenY, marqueeCurrentScreen.Y));
@@ -1640,7 +1631,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			dy = Math.Max(8.0, Math.Min(120.0, marqueeCurrentScreen.Y - RenderSize.Height) * 0.35);
 		}
 		if (Math.Abs(dy) > 0.1) {
-			SetVerticalOffset(verticalOffset + dy);
+			SetVerticalOffset(VerticalOffset + dy);
 		}
 		Update2DMarqueeSelection(marqueeCurrentScreen);
 		InvalidateVisual();
@@ -2019,7 +2010,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		EnsureGroupMetrics(in gm);
 		for (int g = groupMetrics.Length - 1; g >= 0; g--) {
 			if (!groupMetrics[g].IsCollapsed && groupMetrics[g].Count > 0) {
-				return (groupMetrics[g].StartIndex + groupMetrics[g].Count) - 1;
+				return groupMetrics[g].StartIndex + groupMetrics[g].Count - 1;
 			}
 		}
 		return total - 1;
@@ -2112,15 +2103,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	#region IScrollInfo
 
-	public bool CanVerticallyScroll {
-		get => canVerticallyScroll;
-		set => canVerticallyScroll = value;
-	}
+	public bool CanVerticallyScroll { get; set; }
 
-	public bool CanHorizontallyScroll {
-		get => canHorizontallyScroll;
-		set => canHorizontallyScroll = value;
-	}
+	public bool CanHorizontallyScroll { get; set; }
 
 	public double ExtentWidth => extent.Width;
 
@@ -2132,18 +2117,15 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	public double HorizontalOffset => 0.0;
 
-	public double VerticalOffset => verticalOffset;
+	public double VerticalOffset { get; private set; }
 
-	public ScrollViewer? ScrollOwner {
-		get => scrollOwner;
-		set => scrollOwner = value;
-	}
+	public ScrollViewer? ScrollOwner { get; set; }
 
 	private double RowScrollStep => ComputeGridMetrics(Math.Max(MinCardSize, viewport.Width)).RowStride * 0.5;
 
-	public void LineUp() => SetVerticalOffset(verticalOffset - 36.0);
+	public void LineUp() => SetVerticalOffset(VerticalOffset - 36.0);
 
-	public void LineDown() => SetVerticalOffset(verticalOffset + 36.0);
+	public void LineDown() => SetVerticalOffset(VerticalOffset + 36.0);
 
 	public void LineLeft() {
 	}
@@ -2151,9 +2133,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	public void LineRight() {
 	}
 
-	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(96.0, viewport.Height - 48.0));
+	public void PageUp() => SetVerticalOffset(VerticalOffset - Math.Max(96.0, viewport.Height - 48.0));
 
-	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(96.0, viewport.Height - 48.0));
+	public void PageDown() => SetVerticalOffset(VerticalOffset + Math.Max(96.0, viewport.Height - 48.0));
 
 	public void PageLeft() {
 	}
@@ -2161,9 +2143,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	public void PageRight() {
 	}
 
-	public void MouseWheelUp() => SetVerticalOffset(verticalOffset - Math.Max(72.0, RowScrollStep));
+	public void MouseWheelUp() => SetVerticalOffset(VerticalOffset - Math.Max(72.0, RowScrollStep));
 
-	public void MouseWheelDown() => SetVerticalOffset(verticalOffset + Math.Max(72.0, RowScrollStep));
+	public void MouseWheelDown() => SetVerticalOffset(VerticalOffset + Math.Max(72.0, RowScrollStep));
 
 	public void MouseWheelLeft() {
 	}
@@ -2177,9 +2159,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	public void SetVerticalOffset(double offset) {
 		double max = Math.Max(0.0, extent.Height - viewport.Height);
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
-		if (Math.Abs(clamped - verticalOffset) > 0.01) {
-			verticalOffset = clamped;
-			scrollOwner?.InvalidateScrollInfo();
+		if (Math.Abs(clamped - VerticalOffset) > 0.01) {
+			VerticalOffset = clamped;
+			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 			ViewportOrLayoutChanged?.Invoke();
 		}
@@ -2292,21 +2274,19 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			DropTargetPen = CreateFrozenPen(p.Accent, 1.5);
 		}
 
-		public Brush GetIconTintBrush(FileIconTintKind kind) {
-			return kind switch {
-				FileIconTintKind.Folder => folderTint,
-				FileIconTintKind.Drive => driveTint,
-				FileIconTintKind.Code => codeTint,
-				FileIconTintKind.Config => configTint,
-				FileIconTintKind.Data => dataTint,
-				FileIconTintKind.Document => documentTint,
-				FileIconTintKind.Archive => archiveTint,
-				FileIconTintKind.Media => mediaTint,
-				FileIconTintKind.Executable => executableTint,
-				FileIconTintKind.Warning => WarningIcon,
-				_ => TextSecondary,
-			};
-		}
+		public Brush GetIconTintBrush(FileIconTintKind kind) => kind switch {
+			FileIconTintKind.Folder => folderTint,
+			FileIconTintKind.Drive => driveTint,
+			FileIconTintKind.Code => codeTint,
+			FileIconTintKind.Config => configTint,
+			FileIconTintKind.Data => dataTint,
+			FileIconTintKind.Document => documentTint,
+			FileIconTintKind.Archive => archiveTint,
+			FileIconTintKind.Media => mediaTint,
+			FileIconTintKind.Executable => executableTint,
+			FileIconTintKind.Warning => WarningIcon,
+			_ => TextSecondary,
+		};
 
 		private static SolidColorBrush CreateFrozen(Color color) {
 			SolidColorBrush brush = new(color);

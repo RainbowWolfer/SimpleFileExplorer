@@ -96,7 +96,7 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		);
 		RecentVisitedLocationsService.Instance.ApplyMaxCount(m.RecentVisitedLocationsMaxCount);
 
-		if (m.ThumbnailCardSize < 96 || m.ThumbnailCardSize > 280) {
+		if (m.ThumbnailCardSize is < 96 or > 280) {
 			m.ThumbnailCardSize = 144;
 		}
 
@@ -357,21 +357,19 @@ public class AppSettingsModel {
 
 	public double SettingsWindowHeight { get; set; } = 640.0;
 
-	public static AppSettingsModel CreateWithDefaults() {
-		return new AppSettingsModel {
-			IconStyleMode = FileIconStyleMode.SystemNative,
-			EnableCustomIconRules = false,
-			CustomIconRulesInitialized = true,
-			CustomIconRules = CustomIconRuleModel.CreateDefaultRules(),
-			ColorFilterRulesInitialized = true,
-			ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules(),
-			CustomHideRulesInitialized = true,
-			CustomHideRules = CustomHideRuleModel.CreateDefaultRules(),
-			ThisPcSystemFolders = SystemTreeEntryConfigModel.CreateDefaultEntries(),
-			LogSettingsInitialized = true,
-			LogVerbosity = AppLogVerbosity.Debug,
-			EnabledLogCategories = AppLogCategory.All,
-			LogRetentionDays = 30,
-		};
-	}
+	public static AppSettingsModel CreateWithDefaults() => new() {
+		IconStyleMode = FileIconStyleMode.SystemNative,
+		EnableCustomIconRules = false,
+		CustomIconRulesInitialized = true,
+		CustomIconRules = CustomIconRuleModel.CreateDefaultRules(),
+		ColorFilterRulesInitialized = true,
+		ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules(),
+		CustomHideRulesInitialized = true,
+		CustomHideRules = CustomHideRuleModel.CreateDefaultRules(),
+		ThisPcSystemFolders = SystemTreeEntryConfigModel.CreateDefaultEntries(),
+		LogSettingsInitialized = true,
+		LogVerbosity = AppLogVerbosity.Debug,
+		EnabledLogCategories = AppLogCategory.All,
+		LogRetentionDays = 30,
+	};
 }

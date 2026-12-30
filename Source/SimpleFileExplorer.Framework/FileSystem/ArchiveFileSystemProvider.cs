@@ -55,9 +55,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 
 	public bool CanHandle(ExplorerLocation location) => location.IsArchiveLocation;
 
-	public static bool IsSupportedArchiveFile(string? filePathOrName) {
-		return filePathOrName is not null && IsSupportedArchiveFile(filePathOrName.AsSpan());
-	}
+	public static bool IsSupportedArchiveFile(string? filePathOrName) => filePathOrName is not null && IsSupportedArchiveFile(filePathOrName.AsSpan());
 
 	public static bool IsSupportedArchiveFile(ReadOnlySpan<char> filePathOrName) {
 		ReadOnlySpan<char> span = filePathOrName.Trim();
@@ -181,8 +179,8 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			return string.Empty;
 		}
 		double safeCompressed = Math.Max(0L, compressedBytes);
-		double ratioPercent = (safeCompressed * 100.0) / uncompressedBytes;
-		if (ratioPercent > 0.0 && ratioPercent < 1.0) {
+		double ratioPercent = safeCompressed * 100.0 / uncompressedBytes;
+		if (ratioPercent is > 0.0 and < 1.0) {
 			return "压缩率 <1%";
 		}
 		return $"压缩率 {Math.Round(ratioPercent):0}%";
@@ -283,9 +281,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		ExplorerLocation location,
 		DirectoryLoadOptions options,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(() => LoadDirectoryCore(location, options, cancellationToken));
-	}
+	) => Task.Run(() => LoadDirectoryCore(location, options, cancellationToken));
 
 	public Task<IReadOnlyList<FileEntry>> LoadChildDirectoriesAsync(
 		ExplorerLocation location,
@@ -874,12 +870,10 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		string? baseInnerFolderToStrip = null,
 		CancellationToken cancellationToken = default,
 		ArchiveExtractOptions? options = null
-	) {
-		return Task.Run(
+	) => Task.Run(
 			() => ExtractItemsToDirectoryCore(archiveLocalPath, selectedInnerPaths, destinationDirectory, baseInnerFolderToStrip, cancellationToken, options),
 			cancellationToken
 		);
-	}
 
 	public async Task<string?> ExtractSingleFileForExternalOpenAsync(
 		string archiveLocalPath,
@@ -1741,8 +1735,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			Depth = depth;
 		}
 
-		public FileEntry ToFileEntry(string archiveLocalPath) {
-			return new FileEntry(
+		public FileEntry ToFileEntry(string archiveLocalPath) => new(
 				Name: Name,
 				FullPath: ExplorerLocation.FormatArchiveVirtualPath(archiveLocalPath, InnerPath),
 				Extension: string.Empty,
@@ -1752,7 +1745,6 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				ModifiedTime: ModifiedTime,
 				CreatedTime: ModifiedTime
 			);
-		}
 	}
 
 	private sealed record ArchiveFileNode(

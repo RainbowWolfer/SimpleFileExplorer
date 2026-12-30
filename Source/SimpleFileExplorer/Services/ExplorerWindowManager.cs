@@ -3,7 +3,6 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
-using SimpleFileExplorer.Services;
 using SimpleFileExplorer.ViewModels;
 using SimpleFileExplorer.Views;
 using System;
@@ -30,9 +29,7 @@ public sealed class ExplorerWindowManager {
 
 	public event Action? WindowsChanged;
 
-	private ExplorerWindowManager() {
-		ExplorerSelfHandleCoordinator.RegisterUiReleaseHandler(ReleaseHandlesAcrossAllWindowsAsync);
-	}
+	private ExplorerWindowManager() => ExplorerSelfHandleCoordinator.RegisterUiReleaseHandler(ReleaseHandlesAcrossAllWindowsAsync);
 
 	public bool IsDirectoryViewedInAnyOpenTab(string localDirectoryPath, ExplorerTabViewModel? excludingTab = null) {
 		if (string.IsNullOrWhiteSpace(localDirectoryPath)) {
@@ -190,9 +187,7 @@ public sealed class ExplorerWindowManager {
 		openWindows.Add(window);
 		LastActiveWindow = window;
 
-		if (Application.Current is not null) {
-			Application.Current.MainWindow = window;
-		}
+		Application.Current?.MainWindow = window;
 
 		// 若刚注册的是新建子窗口，暂时保留 previousActive 的坐标供 OffsetSecondaryWindow 参考
 		window.Tag = previousActive;
@@ -220,9 +215,7 @@ public sealed class ExplorerWindowManager {
 	private void Window_Activated(object? sender, EventArgs e) {
 		if (sender is MainWindow window) {
 			LastActiveWindow = window;
-			if (Application.Current is not null) {
-				Application.Current.MainWindow = window;
-			}
+			Application.Current?.MainWindow = window;
 		}
 	}
 

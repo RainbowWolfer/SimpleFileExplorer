@@ -1,3 +1,6 @@
+using Microsoft.Win32;
+using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.Logging;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -5,9 +8,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
-using SimpleFileExplorer.Framework.Enums;
-using SimpleFileExplorer.Framework.Logging;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
 
@@ -28,9 +28,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 	private LocalFileSystemProvider() {
 	}
 
-	public bool CanHandle(ExplorerLocation location) {
-		return location.Kind is LocationKind.ThisPc or LocationKind.LocalPath;
-	}
+	public bool CanHandle(ExplorerLocation location) => location.Kind is LocationKind.ThisPc or LocationKind.LocalPath;
 
 	public async Task<DirectoryLoadResult> LoadDirectoryAsync(
 		ExplorerLocation location,
@@ -719,27 +717,23 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		return true;
 	}
 
-	private static DriveKind MapDriveKind(uint rawType) {
-		return rawType switch {
-			Win32FileSystemNative.DriveFixed => DriveKind.Fixed,
-			Win32FileSystemNative.DriveRemovable => DriveKind.Removable,
-			Win32FileSystemNative.DriveRemote => DriveKind.Network,
-			Win32FileSystemNative.DriveCdRom => DriveKind.CdRom,
-			Win32FileSystemNative.DriveRamDisk => DriveKind.Ram,
-			_ => DriveKind.Unknown,
-		};
-	}
+	private static DriveKind MapDriveKind(uint rawType) => rawType switch {
+		Win32FileSystemNative.DriveFixed => DriveKind.Fixed,
+		Win32FileSystemNative.DriveRemovable => DriveKind.Removable,
+		Win32FileSystemNative.DriveRemote => DriveKind.Network,
+		Win32FileSystemNative.DriveCdRom => DriveKind.CdRom,
+		Win32FileSystemNative.DriveRamDisk => DriveKind.Ram,
+		_ => DriveKind.Unknown,
+	};
 
-	private static string GetDefaultDriveLabel(DriveKind kind) {
-		return kind switch {
-			DriveKind.Fixed => "本地磁盘",
-			DriveKind.Removable => "可移动磁盘",
-			DriveKind.Network => "网络驱动器",
-			DriveKind.CdRom => "CD 驱动器",
-			DriveKind.Ram => "RAM 磁盘",
-			_ => "磁盘",
-		};
-	}
+	private static string GetDefaultDriveLabel(DriveKind kind) => kind switch {
+		DriveKind.Fixed => "本地磁盘",
+		DriveKind.Removable => "可移动磁盘",
+		DriveKind.Network => "网络驱动器",
+		DriveKind.CdRom => "CD 驱动器",
+		DriveKind.Ram => "RAM 磁盘",
+		_ => "磁盘",
+	};
 
 	private static string InternCommonFileSystem(ReadOnlySpan<char> fsSpan) {
 		if (fsSpan.IsEmpty) {
@@ -760,20 +754,18 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		return fsSpan.ToString();
 	}
 
-	private static (DirectoryLoadStatus Status, string Message) ClassifyWin32Error(int win32Error, string path) {
-		return win32Error switch {
-			Win32FileSystemNative.ErrorAccessDenied or Win32FileSystemNative.ErrorLogonFailure =>
-				(DirectoryLoadStatus.AccessDenied, $"拒绝访问路径：{path}"),
-			Win32FileSystemNative.ErrorFileNotFound
-				or Win32FileSystemNative.ErrorPathNotFound
-				or Win32FileSystemNative.ErrorInvalidName
-				or Win32FileSystemNative.ErrorDirectory
-				or Win32FileSystemNative.ErrorBadNetPath
-				or Win32FileSystemNative.ErrorBadNetName =>
-				(DirectoryLoadStatus.NotFound, $"找不到路径：{path}"),
-			Win32FileSystemNative.ErrorNotReady =>
-				(DirectoryLoadStatus.Error, $"设备未就绪：{path}"),
-			_ => (DirectoryLoadStatus.Error, $"无法打开目录（Win32 错误码 {win32Error}）：{path}"),
-		};
-	}
+	private static (DirectoryLoadStatus Status, string Message) ClassifyWin32Error(int win32Error, string path) => win32Error switch {
+		Win32FileSystemNative.ErrorAccessDenied or Win32FileSystemNative.ErrorLogonFailure =>
+			(DirectoryLoadStatus.AccessDenied, $"拒绝访问路径：{path}"),
+		Win32FileSystemNative.ErrorFileNotFound
+			or Win32FileSystemNative.ErrorPathNotFound
+			or Win32FileSystemNative.ErrorInvalidName
+			or Win32FileSystemNative.ErrorDirectory
+			or Win32FileSystemNative.ErrorBadNetPath
+			or Win32FileSystemNative.ErrorBadNetName =>
+			(DirectoryLoadStatus.NotFound, $"找不到路径：{path}"),
+		Win32FileSystemNative.ErrorNotReady =>
+			(DirectoryLoadStatus.Error, $"设备未就绪：{path}"),
+		_ => (DirectoryLoadStatus.Error, $"无法打开目录（Win32 错误码 {win32Error}）：{path}"),
+	};
 }

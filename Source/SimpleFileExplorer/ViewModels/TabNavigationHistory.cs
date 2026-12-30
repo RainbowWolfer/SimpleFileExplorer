@@ -1,4 +1,3 @@
-using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Generic;
@@ -17,12 +16,10 @@ public sealed record SearchHistorySnapshot(
 	string StatusSummaryText,
 	bool WasRunningWhenLeft
 ) {
-	public bool HasSameCriteriaAs(SearchHistorySnapshot? other) {
-		return other is not null
+	public bool HasSameCriteriaAs(SearchHistorySnapshot? other) => other is not null
 			&& string.Equals(RootPath, other.RootPath, StringComparison.OrdinalIgnoreCase)
 			&& string.Equals(Query, other.Query, StringComparison.Ordinal)
 			&& Equals(FilterProfile, other.FilterProfile);
-	}
 }
 
 public readonly record struct NavigationHistoryEntry(
@@ -100,9 +97,7 @@ public sealed class TabNavigationHistory {
 
 	public event Action? HistoryChanged;
 
-	public void RecordBeforeNavigate(NavigationHistoryEntry currentSnapshot, ExplorerLocation destination) {
-		RecordBeforeNavigate(currentSnapshot, new NavigationHistoryEntry(destination));
-	}
+	public void RecordBeforeNavigate(NavigationHistoryEntry currentSnapshot, ExplorerLocation destination) => RecordBeforeNavigate(currentSnapshot, new NavigationHistoryEntry(destination));
 
 	public void RecordBeforeNavigate(NavigationHistoryEntry currentSnapshot, NavigationHistoryEntry destinationMarker) {
 		if (currentSnapshot.RepresentsSameNavigationTarget(destinationMarker)) {

@@ -7,7 +7,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -112,10 +111,6 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		bool IsCollapsed
 	);
 
-	private ScrollViewer? scrollOwner;
-	private bool canVerticallyScroll;
-	private bool canHorizontallyScroll;
-	private double verticalOffset;
 	private Size extent;
 	private Size viewport;
 
@@ -329,9 +324,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 	private bool HasActiveGroups => GroupSections is { Length: > 0 };
 
-	private void InvalidateMetricsCache() {
-		cachedMetricsWidth = -1.0;
-	}
+	private void InvalidateMetricsCache() => cachedMetricsWidth = -1.0;
 
 	private LayoutMetrics ComputeLayoutMetrics(double controlWidth) {
 		double innerW = Math.Max(220.0, controlWidth - (OuterHorizontalPadding * 2.0));
@@ -469,7 +462,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		}
 
 		EnsureSectionMetrics(RenderSize.Width, out LayoutMetrics lm);
-		double docY = screenPos.Y + verticalOffset;
+		double docY = screenPos.Y + VerticalOffset;
 
 		for (int s = 0; s < sectionMetrics.Length; s++) {
 			ref readonly SectionMetric sm = ref sectionMetrics[s];
@@ -506,11 +499,9 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	public (double Horizontal, double Vertical) GetScrollOffsets() => (0.0, verticalOffset);
+	public (double Horizontal, double Vertical) GetScrollOffsets() => (0.0, VerticalOffset);
 
-	public void SetScrollOffsets(double horizontal, double vertical) {
-		SetVerticalOffset(vertical);
-	}
+	public void SetScrollOffsets(double horizontal, double vertical) => SetVerticalOffset(vertical);
 
 	public void ScrollRowIntoView(int itemIndex) {
 		if ((uint)itemIndex >= (uint)ItemCount || viewport.Height <= 0.0) {
@@ -533,9 +524,9 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 		double top = Math.Max(0.0, docRect.Top - 8.0);
 		double bottom = docRect.Bottom + 8.0;
-		if (top < verticalOffset) {
+		if (top < VerticalOffset) {
 			SetVerticalOffset(top);
-		} else if (bottom > verticalOffset + viewport.Height) {
+		} else if (bottom > VerticalOffset + viewport.Height) {
 			SetVerticalOffset(bottom - viewport.Height);
 		}
 	}
@@ -568,13 +559,13 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		extent = nextExtent;
 
 		double maxV = Math.Max(0.0, extent.Height - viewport.Height);
-		if (verticalOffset > maxV) {
-			verticalOffset = maxV;
+		if (VerticalOffset > maxV) {
+			VerticalOffset = maxV;
 			changed = true;
 		}
 
 		if (changed) {
-			scrollOwner?.InvalidateScrollInfo();
+			ScrollOwner?.InvalidateScrollInfo();
 		}
 	}
 
@@ -598,8 +589,8 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		EnsureSectionMetrics(size.Width, out LayoutMetrics lm);
 		FileSelectionModel? sel = SelectionModel;
 		bool controlFocused = IsKeyboardFocusWithin;
-		double vTop = verticalOffset;
-		double vBottom = verticalOffset + size.Height;
+		double vTop = VerticalOffset;
+		double vBottom = VerticalOffset + size.Height;
 		FileEntryGroupSection[] groups = GroupSections;
 
 		for (int s = 0; s < sectionMetrics.Length; s++) {
@@ -615,7 +606,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 				&& sm.HeaderBottom >= vTop && sm.HeaderTop <= vBottom) {
 				Rect hdrRect = new(
 					6.0,
-					sm.HeaderTop - verticalOffset,
+					sm.HeaderTop - VerticalOffset,
 					Math.Max(32.0, size.Width - 12.0),
 					ExplorerGroupHeaderRenderer.GroupHeaderHeight
 				);
@@ -651,7 +642,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 					int c = local % lm.Columns;
 					Rect itemRect = new(
 						OuterHorizontalPadding + (c * lm.ColStride),
-						(sm.ItemsTop + (r * lm.RowStride)) - verticalOffset,
+						sm.ItemsTop + (r * lm.RowStride) - VerticalOffset,
 						lm.ItemWidth,
 						lm.ItemHeight
 					);
@@ -937,14 +928,12 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private static string GetFallbackDriveKindText(DriveKind kind) {
-		return kind switch {
-			DriveKind.Network => "网络驱动器",
-			DriveKind.Removable => "可移动磁盘",
-			DriveKind.CdRom => "光盘驱动器",
-			_ => "本地磁盘",
-		};
-	}
+	private static string GetFallbackDriveKindText(DriveKind kind) => kind switch {
+		DriveKind.Network => "网络驱动器",
+		DriveKind.Removable => "可移动磁盘",
+		DriveKind.CdRom => "光盘驱动器",
+		_ => "本地磁盘",
+	};
 
 	private void DrawEmptyOrErrorOverlay(DrawingContext dc, ThisPcPaletteBrushes brushes, Size size, double pixelsPerDip) {
 		if (string.IsNullOrEmpty(EmptyMessage)) {
@@ -1269,7 +1258,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		marqueeBaseline = invertBaseline ? sel.CaptureBaselineSnapshot() : [];
 		marqueeMouseDownScreen = screenPos;
 		marqueeCurrentScreen = screenPos;
-		marqueeStartDoc = new Point(screenPos.X, screenPos.Y + verticalOffset);
+		marqueeStartDoc = new Point(screenPos.X, screenPos.Y + VerticalOffset);
 		_ = CaptureMouse();
 	}
 
@@ -1286,7 +1275,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			Array.Clear(marqueeHitMask, 0, count);
 		}
 
-		Point curDoc = new(currentScreenPos.X, currentScreenPos.Y + verticalOffset);
+		Point curDoc = new(currentScreenPos.X, currentScreenPos.Y + VerticalOffset);
 		Rect boxDoc = new(
 			Math.Min(marqueeStartDoc.X, curDoc.X),
 			Math.Min(marqueeStartDoc.Y, curDoc.Y),
@@ -1311,7 +1300,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	}
 
 	private Rect GetCurrentMarqueeScreenRect() {
-		double startScreenY = marqueeStartDoc.Y - verticalOffset;
+		double startScreenY = marqueeStartDoc.Y - VerticalOffset;
 		double left = Math.Max(0.0, Math.Min(marqueeStartDoc.X, marqueeCurrentScreen.X));
 		double right = Math.Min(RenderSize.Width, Math.Max(marqueeStartDoc.X, marqueeCurrentScreen.X));
 		double top = Math.Max(0.0, Math.Min(startScreenY, marqueeCurrentScreen.Y));
@@ -1347,7 +1336,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			dy = Math.Max(8.0, Math.Min(120.0, marqueeCurrentScreen.Y - RenderSize.Height) * 0.35);
 		}
 		if (Math.Abs(dy) > 0.1) {
-			SetVerticalOffset(verticalOffset + dy);
+			SetVerticalOffset(VerticalOffset + dy);
 		}
 		UpdateMarqueeSelection(marqueeCurrentScreen);
 		InvalidateVisual();
@@ -1385,7 +1374,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
 		double dy = e.DeltaManipulation.Translation.Y;
 		if (Math.Abs(dy) > 0.01) {
-			SetVerticalOffset(verticalOffset - dy);
+			SetVerticalOffset(VerticalOffset - dy);
 		}
 		e.Handled = true;
 	}
@@ -1442,7 +1431,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			bool hasSel = sel.SelectedCount > 0 && (uint)sel.FocusedIndex < (uint)items.Length;
 			Point anchor = new(36.0, 36.0);
 			if (hasSel && TryGetItemDocumentRect(RenderSize.Width, sel.FocusedIndex, out Rect doc)) {
-				anchor = new Point(doc.X + 24.0, Math.Clamp((doc.Bottom - verticalOffset) - 4.0, 8.0, Math.Max(8.0, RenderSize.Height - 8.0)));
+				anchor = new Point(doc.X + 24.0, Math.Clamp(doc.Bottom - VerticalOffset - 4.0, 8.0, Math.Max(8.0, RenderSize.Height - 8.0)));
 			}
 			ContextMenuRequested?.Invoke(new DetailsContextMenuRequest(
 				IsBlankArea: !hasSel,
@@ -1614,7 +1603,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	private int FindLastVisibleIndex() {
 		for (int s = sectionMetrics.Length - 1; s >= 0; s--) {
 			if (!sectionMetrics[s].IsCollapsed && sectionMetrics[s].Count > 0) {
-				return (sectionMetrics[s].StartIndex + sectionMetrics[s].Count) - 1;
+				return sectionMetrics[s].StartIndex + sectionMetrics[s].Count - 1;
 			}
 		}
 		return ItemCount > 0 ? (ItemCount - 1) : -1;
@@ -1685,15 +1674,9 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 	#region IScrollInfo
 
-	public bool CanVerticallyScroll {
-		get => canVerticallyScroll;
-		set => canVerticallyScroll = value;
-	}
+	public bool CanVerticallyScroll { get; set; }
 
-	public bool CanHorizontallyScroll {
-		get => canHorizontallyScroll;
-		set => canHorizontallyScroll = value;
-	}
+	public bool CanHorizontallyScroll { get; set; }
 
 	public double ExtentWidth => extent.Width;
 
@@ -1705,16 +1688,13 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 	public double HorizontalOffset => 0.0;
 
-	public double VerticalOffset => verticalOffset;
+	public double VerticalOffset { get; private set; }
 
-	public ScrollViewer? ScrollOwner {
-		get => scrollOwner;
-		set => scrollOwner = value;
-	}
+	public ScrollViewer? ScrollOwner { get; set; }
 
-	public void LineUp() => SetVerticalOffset(verticalOffset - 36.0);
+	public void LineUp() => SetVerticalOffset(VerticalOffset - 36.0);
 
-	public void LineDown() => SetVerticalOffset(verticalOffset + 36.0);
+	public void LineDown() => SetVerticalOffset(VerticalOffset + 36.0);
 
 	public void LineLeft() {
 	}
@@ -1722,9 +1702,9 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	public void LineRight() {
 	}
 
-	public void PageUp() => SetVerticalOffset(verticalOffset - Math.Max(96.0, viewport.Height - 48.0));
+	public void PageUp() => SetVerticalOffset(VerticalOffset - Math.Max(96.0, viewport.Height - 48.0));
 
-	public void PageDown() => SetVerticalOffset(verticalOffset + Math.Max(96.0, viewport.Height - 48.0));
+	public void PageDown() => SetVerticalOffset(VerticalOffset + Math.Max(96.0, viewport.Height - 48.0));
 
 	public void PageLeft() {
 	}
@@ -1732,9 +1712,9 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	public void PageRight() {
 	}
 
-	public void MouseWheelUp() => SetVerticalOffset(verticalOffset - (ContentBarRowHeight * 1.5));
+	public void MouseWheelUp() => SetVerticalOffset(VerticalOffset - (ContentBarRowHeight * 1.5));
 
-	public void MouseWheelDown() => SetVerticalOffset(verticalOffset + (ContentBarRowHeight * 1.5));
+	public void MouseWheelDown() => SetVerticalOffset(VerticalOffset + (ContentBarRowHeight * 1.5));
 
 	public void MouseWheelLeft() {
 	}
@@ -1748,9 +1728,9 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	public void SetVerticalOffset(double offset) {
 		double max = Math.Max(0.0, extent.Height - viewport.Height);
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
-		if (Math.Abs(clamped - verticalOffset) > 0.01) {
-			verticalOffset = clamped;
-			scrollOwner?.InvalidateScrollInfo();
+		if (Math.Abs(clamped - VerticalOffset) > 0.01) {
+			VerticalOffset = clamped;
+			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 		}
 	}

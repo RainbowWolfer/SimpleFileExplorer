@@ -226,7 +226,7 @@ internal static class NtfsMftNative {
 		if (record.Length < 48) {
 			return false;
 		}
-		if (BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(0, 4)) != FileRecordMagic) {
+		if (BinaryPrimitives.ReadUInt32LittleEndian(record[..4]) != FileRecordMagic) {
 			return false;
 		}
 
@@ -269,7 +269,7 @@ internal static class NtfsMftNative {
 		if (record.Length < 48) {
 			return false;
 		}
-		if (BinaryPrimitives.ReadUInt32LittleEndian(record.Slice(0, 4)) != FileRecordMagic) {
+		if (BinaryPrimitives.ReadUInt32LittleEndian(record[..4]) != FileRecordMagic) {
 			return false;
 		}
 
@@ -342,7 +342,7 @@ internal static class NtfsMftNative {
 
 		ReadOnlySpan<byte> payload = attr.Slice(valOff, (int)valLen);
 		dest.HasStandardInfo = true;
-		dest.CreationFileTime = BinaryPrimitives.ReadInt64LittleEndian(payload.Slice(0, 8));
+		dest.CreationFileTime = BinaryPrimitives.ReadInt64LittleEndian(payload[..8]);
 		dest.ModificationFileTime = BinaryPrimitives.ReadInt64LittleEndian(payload.Slice(8, 8));
 		dest.FileAttributes |= BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(32, 4));
 	}
@@ -358,7 +358,7 @@ internal static class NtfsMftNative {
 		}
 
 		ReadOnlySpan<byte> payload = attr.Slice(valOff, (int)valLen);
-		ulong parentFrn = BinaryPrimitives.ReadUInt64LittleEndian(payload.Slice(0, 8));
+		ulong parentFrn = BinaryPrimitives.ReadUInt64LittleEndian(payload[..8]);
 		int parentIdx = (int)(parentFrn & FrnIndexMask);
 
 		if (!dest.HasStandardInfo) {
@@ -398,15 +398,13 @@ internal static class NtfsMftNative {
 		links.Add(candidate);
 	}
 
-	private static int GetNamespacePriority(byte ns) {
-		return ns switch {
-			3 => 4, // Win32 & DOS
-			1 => 3, // Win32
-			0 => 2, // POSIX
-			2 => 1, // DOS 8.3 short alias
-			_ => 0,
-		};
-	}
+	private static int GetNamespacePriority(byte ns) => ns switch {
+		3 => 4, // Win32 & DOS
+		1 => 3, // Win32
+		0 => 2, // POSIX
+		2 => 1, // DOS 8.3 short alias
+		_ => 0,
+	};
 
 	private static void ParseUnnamedDataAttribute(ReadOnlySpan<byte> attr, byte nonResident, ParsedMftRecord dest) {
 		if (nonResident == 0) {
@@ -446,7 +444,7 @@ internal static class NtfsMftNative {
 		nonResidentAttrListRuns = [];
 
 		if (unfixedOrFixedRecord.Length < 48
-			|| BinaryPrimitives.ReadUInt32LittleEndian(unfixedOrFixedRecord.Slice(0, 4)) != FileRecordMagic) {
+			|| BinaryPrimitives.ReadUInt32LittleEndian(unfixedOrFixedRecord[..4]) != FileRecordMagic) {
 			return runs;
 		}
 
@@ -476,7 +474,7 @@ internal static class NtfsMftNative {
 				long startVcn = (long)BinaryPrimitives.ReadUInt64LittleEndian(attr.Slice(16, 8));
 				ushort runOff = BinaryPrimitives.ReadUInt16LittleEndian(attr.Slice(32, 2));
 				if (runOff >= 64 && runOff < attr.Length) {
-					DecodeDataRunsPayload(attr.Slice(runOff), startVcn, runs);
+					DecodeDataRunsPayload(attr[runOff..], startVcn, runs);
 				}
 			} else if (attrType == AttrAttributeList) {
 				if (nonResident == 0 && attr.Length >= 24) {
@@ -489,7 +487,7 @@ internal static class NtfsMftNative {
 					long startVcn = (long)BinaryPrimitives.ReadUInt64LittleEndian(attr.Slice(16, 8));
 					ushort runOff = BinaryPrimitives.ReadUInt16LittleEndian(attr.Slice(32, 2));
 					if (runOff >= 64 && runOff < attr.Length) {
-						DecodeDataRunsPayload(attr.Slice(runOff), startVcn, nonResidentAttrListRuns);
+						DecodeDataRunsPayload(attr[runOff..], startVcn, nonResidentAttrListRuns);
 					}
 				}
 			}

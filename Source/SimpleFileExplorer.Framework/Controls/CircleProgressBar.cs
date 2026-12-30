@@ -70,7 +70,6 @@ public sealed class CircleProgressBar : FrameworkElement {
 	private readonly Path trackPath;
 	private readonly Path arcPath;
 	private readonly RotateTransform arcRotateTransform;
-	private bool isSpinning;
 
 	public bool IsIndeterminate {
 		get => (bool)GetValue(IsIndeterminateProperty);
@@ -107,7 +106,7 @@ public sealed class CircleProgressBar : FrameworkElement {
 		set => SetValue(TrackBrushProperty, value);
 	}
 
-	public bool IsSpinningActive => isSpinning;
+	public bool IsSpinningActive { get; private set; }
 
 	public CircleProgressBar() {
 		IsHitTestVisible = false;
@@ -197,21 +196,13 @@ public sealed class CircleProgressBar : FrameworkElement {
 		SyncSpinAnimation();
 	}
 
-	private void OnUnloaded(object sender, RoutedEventArgs e) {
-		StopSpinAnimation();
-	}
+	private void OnUnloaded(object sender, RoutedEventArgs e) => StopSpinAnimation();
 
-	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
-		SyncSpinAnimation();
-	}
+	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => SyncSpinAnimation();
 
-	private void OnSizeChanged(object sender, SizeChangedEventArgs e) {
-		RebuildGeometry(GetCurrentSize());
-	}
+	private void OnSizeChanged(object sender, SizeChangedEventArgs e) => RebuildGeometry(GetCurrentSize());
 
-	private double GetCurrentSize() {
-		return Math.Max(0.0, Math.Min(ActualWidth, ActualHeight));
-	}
+	private double GetCurrentSize() => Math.Max(0.0, Math.Min(ActualWidth, ActualHeight));
 
 	private void ApplyBrushes() {
 		Brush fg = Foreground ?? Brushes.DodgerBlue;
@@ -293,12 +284,12 @@ public sealed class CircleProgressBar : FrameworkElement {
 	private void SyncSpinAnimation() {
 		bool shouldSpin = IsIndeterminate && IsVisible && IsLoaded;
 		if (shouldSpin) {
-			if (!isSpinning) {
+			if (!IsSpinningActive) {
 				DoubleAnimation anim = new(0.0, 360.0, SpinDuration) {
 					RepeatBehavior = RepeatBehavior.Forever,
 				};
 				arcRotateTransform.BeginAnimation(RotateTransform.AngleProperty, anim, HandoffBehavior.SnapshotAndReplace);
-				isSpinning = true;
+				IsSpinningActive = true;
 			}
 		} else {
 			StopSpinAnimation();
@@ -306,11 +297,11 @@ public sealed class CircleProgressBar : FrameworkElement {
 	}
 
 	private void StopSpinAnimation() {
-		if (!isSpinning && Math.Abs(arcRotateTransform.Angle) < 0.001) {
+		if (!IsSpinningActive && Math.Abs(arcRotateTransform.Angle) < 0.001) {
 			return;
 		}
 		arcRotateTransform.BeginAnimation(RotateTransform.AngleProperty, null);
 		arcRotateTransform.Angle = 0.0;
-		isSpinning = false;
+		IsSpinningActive = false;
 	}
 }

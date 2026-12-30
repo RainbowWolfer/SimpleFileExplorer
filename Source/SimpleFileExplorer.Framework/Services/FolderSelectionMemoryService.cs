@@ -328,9 +328,7 @@ public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService
 		}
 	}
 
-	private void OnSaveDebounceTimerTick(object? _) {
-		FlushToDisk();
-	}
+	private void OnSaveDebounceTimerTick(object? _) => FlushToDisk();
 
 	private PersistedFolderSelectionDocument ExportDocumentLocked() {
 		List<PersistedFolderSelectionEntry> exported = new(entries.Count);
@@ -339,7 +337,7 @@ public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService
 			exported.Add(new PersistedFolderSelectionEntry {
 				LocationKey = kv.Key,
 				FocusedPath = snap.FocusedPath,
-				SelectedPaths = new List<string>(snap.SelectedPaths),
+				SelectedPaths = [.. snap.SelectedPaths],
 				VerticalOffset = snap.VerticalOffset,
 				LastUpdatedUtcTicks = snap.LastUpdatedUtcTicks,
 			});

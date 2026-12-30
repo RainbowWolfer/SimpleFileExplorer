@@ -114,8 +114,7 @@ internal sealed class BatchRenameRowItemViewModel : BindableBase {
 		));
 	}
 
-	public BatchRenameSourceItem ToSourceItem() {
-		return new BatchRenameSourceItem(
+	public BatchRenameSourceItem ToSourceItem() => new(
 			FullPath: FullPath,
 			ParentDirectory: ParentDirectory,
 			OriginalName: OriginalName,
@@ -123,7 +122,6 @@ internal sealed class BatchRenameRowItemViewModel : BindableBase {
 			ModifiedTime: ModifiedTime,
 			IsIncluded: IsIncluded
 		);
-	}
 
 	public void ApplyComputedRow(BatchRenamePreviewRow row) {
 		bool isDark = ThemeManager.Instance.IsDark;

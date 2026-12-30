@@ -22,7 +22,6 @@ namespace SimpleFileExplorer.Controls;
 /// </summary>
 public partial class InlineRenameOverlay : UserControl {
 	private int activeRowIndex = -1;
-	private string sourceFullPath = string.Empty;
 	private string parentDirectory = string.Empty;
 	private string originalName = string.Empty;
 	private bool isDirectory;
@@ -32,7 +31,7 @@ public partial class InlineRenameOverlay : UserControl {
 
 	public int ActiveRowIndex => IsEditing ? activeRowIndex : -1;
 
-	public string SourceFullPath => sourceFullPath;
+	public string SourceFullPath { get; private set; } = string.Empty;
 
 	public double TopViewportInset { get; set; } = ExplorerDetailsView.HeaderHeight;
 
@@ -51,37 +50,35 @@ public partial class InlineRenameOverlay : UserControl {
 		TextBoxContextMenuManager.AttachContextMenuClosedCallback(RenameTextBox, OnRenameTextBoxContextMenuClosed);
 	}
 
-	private void OnRenameTextBoxContextMenuClosed(bool actionExecuted) {
-		_ = Dispatcher.BeginInvoke(() => {
-			if (isClosing
-				|| !IsEditing
-				|| RenameTextBox.IsKeyboardFocusWithin
-				|| TextBoxContextMenuManager.GetIsContextMenuOpen(RenameTextBox)) {
-				return;
-			}
-			if (actionExecuted) {
-				_ = RenameTextBox.Focus();
-				_ = Keyboard.Focus(RenameTextBox);
-				return;
-			}
+	private void OnRenameTextBoxContextMenuClosed(bool actionExecuted) => _ = Dispatcher.BeginInvoke(() => {
+		if (isClosing
+			|| !IsEditing
+			|| RenameTextBox.IsKeyboardFocusWithin
+			|| TextBoxContextMenuManager.GetIsContextMenuOpen(RenameTextBox)) {
+			return;
+		}
+		if (actionExecuted) {
+			_ = RenameTextBox.Focus();
+			_ = Keyboard.Focus(RenameTextBox);
+			return;
+		}
 
-			IInputElement? focused = Keyboard.FocusedElement;
-			if (focused is DependencyObject focusedDep
-				&& focused is not Window
-				&& ViewHelper.FindVisualParent<InlineRenameOverlay>(focusedDep) is null) {
-				TryCommitOrClose(fromFocusLoss: true);
-			} else {
-				_ = RenameTextBox.Focus();
-				_ = Keyboard.Focus(RenameTextBox);
-			}
-		}, DispatcherPriority.Input);
-	}
+		IInputElement? focused = Keyboard.FocusedElement;
+		if (focused is DependencyObject focusedDep
+			&& focused is not Window
+			&& ViewHelper.FindVisualParent<InlineRenameOverlay>(focusedDep) is null) {
+			TryCommitOrClose(fromFocusLoss: true);
+		} else {
+			_ = RenameTextBox.Focus();
+			_ = Keyboard.Focus(RenameTextBox);
+		}
+	}, DispatcherPriority.Input);
 
 	public void BeginEdit(int rowIndex, in FileEntry entry, Rect anchorBounds, Size hostViewportSize, int evenFontSize) {
 		isClosing = true;
 
 		activeRowIndex = rowIndex;
-		sourceFullPath = entry.FullPath;
+		SourceFullPath = entry.FullPath;
 		parentDirectory = Path.GetDirectoryName(entry.FullPath) ?? string.Empty;
 		originalName = entry.Name;
 		isDirectory = entry.IsDirectoryLike;
@@ -146,7 +143,7 @@ public partial class InlineRenameOverlay : UserControl {
 
 		isClosing = true;
 		activeRowIndex = -1;
-		sourceFullPath = string.Empty;
+		SourceFullPath = string.Empty;
 		Visibility = Visibility.Collapsed;
 		isClosing = false;
 
@@ -172,7 +169,7 @@ public partial class InlineRenameOverlay : UserControl {
 		}
 
 		if (validation.IsUnchanged) {
-			string currentSource = sourceFullPath;
+			string currentSource = SourceFullPath;
 			bool returnFocus = !fromFocusLoss && adjacentStepDelta == 0;
 			CancelEdit(returnFocusToList: returnFocus);
 			if (adjacentStepDelta != 0) {
@@ -181,10 +178,10 @@ public partial class InlineRenameOverlay : UserControl {
 			return;
 		}
 
-		string targetSource = sourceFullPath;
+		string targetSource = SourceFullPath;
 		isClosing = true;
 		activeRowIndex = -1;
-		sourceFullPath = string.Empty;
+		SourceFullPath = string.Empty;
 		Visibility = Visibility.Collapsed;
 		isClosing = false;
 

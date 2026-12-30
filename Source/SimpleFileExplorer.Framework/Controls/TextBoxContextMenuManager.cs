@@ -43,13 +43,9 @@ public static class TextBoxContextMenuManager {
 		new PropertyMetadata(null)
 	);
 
-	public static bool GetIsContextMenuOpen(DependencyObject element) {
-		return element is not null && (bool)element.GetValue(IsContextMenuOpenProperty);
-	}
+	public static bool GetIsContextMenuOpen(DependencyObject element) => element is not null && (bool)element.GetValue(IsContextMenuOpenProperty);
 
-	private static void SetIsContextMenuOpen(DependencyObject element, bool value) {
-		element?.SetValue(IsContextMenuOpenProperty, value);
-	}
+	private static void SetIsContextMenuOpen(DependencyObject element, bool value) => element?.SetValue(IsContextMenuOpenProperty, value);
 
 	public static void AttachPasteAndSubmitHandler(TextBox textBox, Action<string> onPasteAndSubmit, string title = "粘贴并转到") {
 		if (textBox is null || onPasteAndSubmit is null) {
@@ -117,9 +113,7 @@ public static class TextBoxContextMenuManager {
 		};
 	}
 
-	private static bool IsManagedContextMenu(ContextMenu? menu) {
-		return menu is not null && ReferenceEquals(menu.Tag, ManagedMenuTag);
-	}
+	private static bool IsManagedContextMenu(ContextMenu? menu) => menu is not null && ReferenceEquals(menu.Tag, ManagedMenuTag);
 
 	private static void OnTargetContextMenuOpening(object sender, ContextMenuEventArgs e) {
 		if (sender is not FrameworkElement fe) {
@@ -133,9 +127,7 @@ public static class TextBoxContextMenuManager {
 		}
 
 		bool actionExecuted = false;
-		void MarkExecuted() {
-			actionExecuted = true;
-		}
+		void MarkExecuted() => actionExecuted = true;
 
 		if (fe is TextBox textBox) {
 			PopulateTextBoxMenuItems(menu, textBox, MarkExecuted);

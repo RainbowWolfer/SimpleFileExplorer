@@ -86,13 +86,11 @@ internal sealed class QuickToolEditDialogViewModel : DialogViewModelOkCancel<Qui
 	}
 
 	protected override bool OnConfirmed() {
-		if (Parameter is not null) {
-			Parameter.ResultTool = new CustomQuickToolModel {
-				Name = ToolName.Trim(),
-				ExecutablePath = ExecutablePath.Trim(),
-				ArgumentsTemplate = ArgumentsTemplate.Trim(),
-			};
-		}
+		Parameter?.ResultTool = new CustomQuickToolModel {
+			Name = ToolName.Trim(),
+			ExecutablePath = ExecutablePath.Trim(),
+			ArgumentsTemplate = ArgumentsTemplate.Trim(),
+		};
 		return true;
 	}
 }

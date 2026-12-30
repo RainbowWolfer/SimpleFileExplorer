@@ -19,9 +19,8 @@ public readonly record struct FileSelectionStats(
 /// </summary>
 public sealed class FileSelectionModel {
 	private bool[] flags = [];
-	private int count;
 
-	public int ItemCount => count;
+	public int ItemCount { get; private set; }
 
 	public int SelectedCount { get; private set; }
 
@@ -32,33 +31,31 @@ public sealed class FileSelectionModel {
 	public event Action? SelectionChanged;
 
 	public void Reset(int newItemCount, int initialSelectedIndex = -1) {
-		count = Math.Max(0, newItemCount);
-		if (flags.Length < count) {
-			flags = new bool[Math.Max(count, 256)];
-		} else if (count > 0) {
-			Array.Clear(flags, 0, count);
+		ItemCount = Math.Max(0, newItemCount);
+		if (flags.Length < ItemCount) {
+			flags = new bool[Math.Max(ItemCount, 256)];
+		} else if (ItemCount > 0) {
+			Array.Clear(flags, 0, ItemCount);
 		}
 
 		SelectedCount = 0;
-		if (initialSelectedIndex >= 0 && initialSelectedIndex < count) {
+		if (initialSelectedIndex >= 0 && initialSelectedIndex < ItemCount) {
 			flags[initialSelectedIndex] = true;
 			SelectedCount = 1;
 			FocusedIndex = initialSelectedIndex;
 			AnchorIndex = initialSelectedIndex;
 		} else {
-			FocusedIndex = count > 0 ? 0 : -1;
+			FocusedIndex = ItemCount > 0 ? 0 : -1;
 			AnchorIndex = FocusedIndex;
 		}
 
 		SelectionChanged?.Invoke();
 	}
 
-	public bool IsSelected(int index) {
-		return (uint)index < (uint)count && flags[index];
-	}
+	public bool IsSelected(int index) => (uint)index < (uint)ItemCount && flags[index];
 
 	public void SelectSingle(int index) {
-		if ((uint)index >= (uint)count) {
+		if ((uint)index >= (uint)ItemCount) {
 			ClearSelection();
 			return;
 		}
@@ -69,7 +66,7 @@ public sealed class FileSelectionModel {
 			return;
 		}
 
-		Array.Clear(flags, 0, count);
+		Array.Clear(flags, 0, ItemCount);
 		flags[index] = true;
 		SelectedCount = 1;
 		FocusedIndex = index;
@@ -78,16 +75,16 @@ public sealed class FileSelectionModel {
 	}
 
 	public int SelectIndices(IReadOnlyList<int> indices) {
-		if (count == 0 || indices is null || indices.Count == 0) {
+		if (ItemCount == 0 || indices is null || indices.Count == 0) {
 			return 0;
 		}
 
-		Array.Clear(flags, 0, count);
+		Array.Clear(flags, 0, ItemCount);
 		int selected = 0;
 		int firstValid = -1;
 		for (int i = 0; i < indices.Count; i++) {
 			int idx = indices[i];
-			if ((uint)idx < (uint)count && !flags[idx]) {
+			if ((uint)idx < (uint)ItemCount && !flags[idx]) {
 				flags[idx] = true;
 				selected++;
 				if (firstValid < 0) {
@@ -106,7 +103,7 @@ public sealed class FileSelectionModel {
 	}
 
 	public void MoveFocusOnly(int index) {
-		if ((uint)index >= (uint)count || FocusedIndex == index) {
+		if ((uint)index >= (uint)ItemCount || FocusedIndex == index) {
 			return;
 		}
 		FocusedIndex = index;
@@ -114,7 +111,7 @@ public sealed class FileSelectionModel {
 	}
 
 	public void ToggleAt(int index) {
-		if ((uint)index >= (uint)count) {
+		if ((uint)index >= (uint)ItemCount) {
 			return;
 		}
 
@@ -132,15 +129,15 @@ public sealed class FileSelectionModel {
 	}
 
 	public void SelectRangeTo(int targetIndex, bool keepExisting) {
-		if (count == 0) {
+		if (ItemCount == 0) {
 			return;
 		}
 
-		int clampedTarget = Math.Clamp(targetIndex, 0, count - 1);
-		int anchor = AnchorIndex >= 0 && AnchorIndex < count ? AnchorIndex : clampedTarget;
+		int clampedTarget = Math.Clamp(targetIndex, 0, ItemCount - 1);
+		int anchor = AnchorIndex >= 0 && AnchorIndex < ItemCount ? AnchorIndex : clampedTarget;
 
 		if (!keepExisting) {
-			Array.Clear(flags, 0, count);
+			Array.Clear(flags, 0, ItemCount);
 			SelectedCount = 0;
 		}
 
@@ -162,19 +159,19 @@ public sealed class FileSelectionModel {
 	/// 选中单个分组对应的连续条目切片（普通单击仅选该组；按住 Ctrl 时追加选中该组；若按住 Ctrl 且该组已全选则取消该组选中）。
 	/// </summary>
 	public void SelectContiguousGroup(int startIndex, int groupCount, bool appendOrToggle) {
-		if (count == 0 || groupCount <= 0) {
+		if (ItemCount == 0 || groupCount <= 0) {
 			return;
 		}
 
-		int lo = Math.Clamp(startIndex, 0, count - 1);
-		int hi = Math.Clamp(startIndex + groupCount - 1, lo, count - 1);
+		int lo = Math.Clamp(startIndex, 0, ItemCount - 1);
+		int hi = Math.Clamp(startIndex + groupCount - 1, lo, ItemCount - 1);
 
 		if (!appendOrToggle) {
-			Array.Clear(flags, 0, count);
+			Array.Clear(flags, 0, ItemCount);
 			for (int i = lo; i <= hi; i++) {
 				flags[i] = true;
 			}
-			SelectedCount = (hi - lo) + 1;
+			SelectedCount = hi - lo + 1;
 			AnchorIndex = lo;
 			FocusedIndex = lo;
 			SelectionChanged?.Invoke();
@@ -211,11 +208,11 @@ public sealed class FileSelectionModel {
 	}
 
 	public void SelectAll() {
-		if (count == 0 || SelectedCount == count) {
+		if (ItemCount == 0 || SelectedCount == ItemCount) {
 			return;
 		}
-		Array.Fill(flags, true, 0, count);
-		SelectedCount = count;
+		Array.Fill(flags, true, 0, ItemCount);
+		SelectedCount = ItemCount;
 		if (FocusedIndex < 0) {
 			FocusedIndex = 0;
 		}
@@ -223,11 +220,11 @@ public sealed class FileSelectionModel {
 	}
 
 	public void InvertSelection() {
-		if (count == 0) {
+		if (ItemCount == 0) {
 			return;
 		}
 		int newSelectedCount = 0;
-		for (int i = 0; i < count; i++) {
+		for (int i = 0; i < ItemCount; i++) {
 			bool next = !flags[i];
 			flags[i] = next;
 			if (next) {
@@ -242,8 +239,8 @@ public sealed class FileSelectionModel {
 		if (SelectedCount == 0 && (keepFocus || FocusedIndex == -1)) {
 			return;
 		}
-		if (count > 0) {
-			Array.Clear(flags, 0, count);
+		if (ItemCount > 0) {
+			Array.Clear(flags, 0, ItemCount);
 		}
 		SelectedCount = 0;
 		if (!keepFocus) {
@@ -254,11 +251,11 @@ public sealed class FileSelectionModel {
 	}
 
 	public bool[] CaptureBaselineSnapshot() {
-		if (count == 0) {
+		if (ItemCount == 0) {
 			return [];
 		}
-		bool[] snap = new bool[count];
-		Array.Copy(flags, 0, snap, 0, count);
+		bool[] snap = new bool[ItemCount];
+		Array.Copy(flags, 0, snap, 0, ItemCount);
 		return snap;
 	}
 
@@ -272,18 +269,18 @@ public sealed class FileSelectionModel {
 		ReadOnlySpan<bool> baseline,
 		int focusCandidateIndex = -1
 	) {
-		if (count == 0) {
+		if (ItemCount == 0) {
 			return;
 		}
 
-		bool hasHit = firstHitIndex >= 0 && lastHitIndex >= firstHitIndex && firstHitIndex < count;
+		bool hasHit = firstHitIndex >= 0 && lastHitIndex >= firstHitIndex && firstHitIndex < ItemCount;
 		int lo = hasHit ? Math.Max(0, firstHitIndex) : 0;
-		int hi = hasHit ? Math.Min(count - 1, lastHitIndex) : -1;
+		int hi = hasHit ? Math.Min(ItemCount - 1, lastHitIndex) : -1;
 
 		int newSelectedCount = 0;
 		bool anyChanged = false;
 
-		for (int i = 0; i < count; i++) {
+		for (int i = 0; i < ItemCount; i++) {
 			bool inBox = hasHit && i >= lo && i <= hi;
 			bool baseVal = invertBaseline && i < baseline.Length && baseline[i];
 			bool nextVal = invertBaseline ? (inBox ? !baseVal : baseVal) : inBox;
@@ -298,7 +295,7 @@ public sealed class FileSelectionModel {
 		}
 
 		SelectedCount = newSelectedCount;
-		if (focusCandidateIndex >= 0 && focusCandidateIndex < count && FocusedIndex != focusCandidateIndex) {
+		if (focusCandidateIndex >= 0 && focusCandidateIndex < ItemCount && FocusedIndex != focusCandidateIndex) {
 			FocusedIndex = focusCandidateIndex;
 			anyChanged = true;
 		}
@@ -317,14 +314,14 @@ public sealed class FileSelectionModel {
 		ReadOnlySpan<bool> baseline,
 		int focusCandidateIndex = -1
 	) {
-		if (count == 0) {
+		if (ItemCount == 0) {
 			return;
 		}
 
 		int newSelectedCount = 0;
 		bool anyChanged = false;
 
-		for (int i = 0; i < count; i++) {
+		for (int i = 0; i < ItemCount; i++) {
 			bool inBox = i < inBoxMask.Length && inBoxMask[i];
 			bool baseVal = invertBaseline && i < baseline.Length && baseline[i];
 			bool nextVal = invertBaseline ? (inBox ? !baseVal : baseVal) : inBox;
@@ -339,7 +336,7 @@ public sealed class FileSelectionModel {
 		}
 
 		SelectedCount = newSelectedCount;
-		if (focusCandidateIndex >= 0 && focusCandidateIndex < count && FocusedIndex != focusCandidateIndex) {
+		if (focusCandidateIndex >= 0 && focusCandidateIndex < ItemCount && FocusedIndex != focusCandidateIndex) {
 			FocusedIndex = focusCandidateIndex;
 			anyChanged = true;
 		}
@@ -352,7 +349,7 @@ public sealed class FileSelectionModel {
 	public HashSet<string> CaptureSelectedPaths(ReadOnlySpan<FileEntry> entries, out string? focusedPath) {
 		focusedPath = (uint)FocusedIndex < (uint)entries.Length ? entries[FocusedIndex].FullPath : null;
 		HashSet<string> set = new(SelectedCount, StringComparer.OrdinalIgnoreCase);
-		int limit = Math.Min(count, entries.Length);
+		int limit = Math.Min(ItemCount, entries.Length);
 		for (int i = 0; i < limit; i++) {
 			if (flags[i]) {
 				_ = set.Add(entries[i].FullPath);
@@ -362,17 +359,17 @@ public sealed class FileSelectionModel {
 	}
 
 	public void RestoreByPaths(ReadOnlySpan<FileEntry> entries, HashSet<string>? selectedPaths, string? preferredFocusedPath) {
-		count = entries.Length;
-		if (flags.Length < count) {
-			flags = new bool[Math.Max(count, 256)];
-		} else if (count > 0) {
-			Array.Clear(flags, 0, count);
+		ItemCount = entries.Length;
+		if (flags.Length < ItemCount) {
+			flags = new bool[Math.Max(ItemCount, 256)];
+		} else if (ItemCount > 0) {
+			Array.Clear(flags, 0, ItemCount);
 		}
 
 		SelectedCount = 0;
 		int nextFocus = -1;
 
-		for (int i = 0; i < count; i++) {
+		for (int i = 0; i < ItemCount; i++) {
 			string path = entries[i].FullPath;
 			if (selectedPaths is not null && selectedPaths.Contains(path)) {
 				flags[i] = true;
@@ -386,7 +383,7 @@ public sealed class FileSelectionModel {
 			}
 		}
 
-		if (nextFocus < 0 && count > 0) {
+		if (nextFocus < 0 && ItemCount > 0) {
 			nextFocus = 0;
 		}
 
@@ -399,25 +396,25 @@ public sealed class FileSelectionModel {
 	/// 直接应用后台线程预计算的选中索引与焦点索引，避免在 UI 线程遍历数十万条目做路径哈希查找。
 	/// </summary>
 	public void RestoreByIndices(int newItemCount, int[] selectedIndices, int focusedIndex) {
-		count = Math.Max(0, newItemCount);
-		if (flags.Length < count) {
-			flags = new bool[Math.Max(count, 256)];
-		} else if (count > 0) {
-			Array.Clear(flags, 0, count);
+		ItemCount = Math.Max(0, newItemCount);
+		if (flags.Length < ItemCount) {
+			flags = new bool[Math.Max(ItemCount, 256)];
+		} else if (ItemCount > 0) {
+			Array.Clear(flags, 0, ItemCount);
 		}
 
 		SelectedCount = 0;
 		for (int i = 0; i < selectedIndices.Length; i++) {
 			int idx = selectedIndices[i];
-			if ((uint)idx < (uint)count && !flags[idx]) {
+			if ((uint)idx < (uint)ItemCount && !flags[idx]) {
 				flags[idx] = true;
 				SelectedCount++;
 			}
 		}
 
-		int nextFocus = (uint)focusedIndex < (uint)count
+		int nextFocus = (uint)focusedIndex < (uint)ItemCount
 			? focusedIndex
-			: (count > 0 ? 0 : -1);
+			: (ItemCount > 0 ? 0 : -1);
 		FocusedIndex = nextFocus;
 		AnchorIndex = nextFocus;
 		SelectionChanged?.Invoke();
@@ -425,7 +422,7 @@ public sealed class FileSelectionModel {
 
 	public List<FileEntry> GetSelectedEntries(ReadOnlySpan<FileEntry> entries) {
 		List<FileEntry> list = new(SelectedCount);
-		int limit = Math.Min(count, entries.Length);
+		int limit = Math.Min(ItemCount, entries.Length);
 		for (int i = 0; i < limit; i++) {
 			if (flags[i]) {
 				list.Add(entries[i]);
@@ -444,7 +441,7 @@ public sealed class FileSelectionModel {
 		int fileCount = 0;
 		long fileBytes = 0;
 		long totalKnownBytes = 0;
-		int limit = Math.Min(count, entries.Length);
+		int limit = Math.Min(ItemCount, entries.Length);
 
 		for (int i = 0; i < limit; i++) {
 			if (!flags[i]) {

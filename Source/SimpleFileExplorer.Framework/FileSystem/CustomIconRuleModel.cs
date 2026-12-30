@@ -45,21 +45,19 @@ public sealed class CustomIconRuleModel {
 	/// <summary>从 <c>.exe / .dll</c> 等多图标容器中提取的 0 基图标索引。</summary>
 	public int ExternalIconIndex { get; set; }
 
-	public CustomIconRuleModel Clone() {
-		return new CustomIconRuleModel {
-			IsEnabled = IsEnabled,
-			Name = Name,
-			Expression = Expression,
-			TargetKind = TargetKind,
-			UseRegex = UseRegex,
-			CaseSensitive = CaseSensitive,
-			SourceKind = SourceKind,
-			BuiltInIcon = BuiltInIcon,
-			IconColorHex = IconColorHex,
-			ExternalIconPath = ExternalIconPath,
-			ExternalIconIndex = ExternalIconIndex,
-		};
-	}
+	public CustomIconRuleModel Clone() => new() {
+		IsEnabled = IsEnabled,
+		Name = Name,
+		Expression = Expression,
+		TargetKind = TargetKind,
+		UseRegex = UseRegex,
+		CaseSensitive = CaseSensitive,
+		SourceKind = SourceKind,
+		BuiltInIcon = BuiltInIcon,
+		IconColorHex = IconColorHex,
+		ExternalIconPath = ExternalIconPath,
+		ExternalIconIndex = ExternalIconIndex,
+	};
 
 	public void NormalizeInPlace() {
 		Name = (Name ?? string.Empty).Trim();
@@ -83,8 +81,7 @@ public sealed class CustomIconRuleModel {
 		}
 	}
 
-	public static List<CustomIconRuleModel> CreateDefaultRules() {
-		return [
+	public static List<CustomIconRuleModel> CreateDefaultRules() => [
 			new CustomIconRuleModel {
 				IsEnabled = true,
 				Name = "源码与仓库目录",
@@ -122,7 +119,6 @@ public sealed class CustomIconRuleModel {
 				IconColorHex = "#34D399",
 			},
 		];
-	}
 }
 
 public readonly record struct CompiledCustomIconMatch(
@@ -152,9 +148,7 @@ public sealed class CompiledCustomIconRuleEngine {
 
 	public int ActiveRuleCount => rules.Length;
 
-	private CompiledCustomIconRuleEngine(CompiledRule[] rules) {
-		this.rules = rules;
-	}
+	private CompiledCustomIconRuleEngine(CompiledRule[] rules) => this.rules = rules;
 
 	public static CompiledCustomIconRuleEngine Compile(IReadOnlyList<CustomIconRuleModel>? sourceRules) {
 		if (sourceRules is null || sourceRules.Count == 0) {

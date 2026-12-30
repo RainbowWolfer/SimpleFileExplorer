@@ -51,9 +51,7 @@ internal sealed class MarkdownBlockItemViewModel {
 	public Visibility QuoteVisibility => Block.Kind == MarkdownBlockKind.Quote ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility CodeVisibility => Block.Kind == MarkdownBlockKind.CodeBlock ? Visibility.Visible : Visibility.Collapsed;
 
-	public MarkdownBlockItemViewModel(MarkdownPreviewBlock block) {
-		Block = block;
-	}
+	public MarkdownBlockItemViewModel(MarkdownPreviewBlock block) => Block = block;
 }
 
 internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
@@ -106,13 +104,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public string TextWordWrapTooltip => IsTextWordWrapEnabled ? "关闭自动换行" : "开启自动换行";
 
-	public void AttachStatusNotificationHandler(Action<string> callback) {
-		statusNotificationCallback = callback;
-	}
+	public void AttachStatusNotificationHandler(Action<string> callback) => statusNotificationCallback = callback;
 
-	public void SyncDefaultWordWrapFromSettings() {
-		IsTextWordWrapEnabled = AppSettingsService.Instance.Model.PreviewTextWordWrap;
-	}
+	public void SyncDefaultWordWrapFromSettings() => IsTextWordWrapEnabled = AppSettingsService.Instance.Model.PreviewTextWordWrap;
 
 	public PreviewPaneDockPosition DockPosition {
 		get => GetProperty(() => DockPosition);
@@ -270,7 +264,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 		for (int i = 0; i < segment.Length; i++) {
 			char c = segment[i];
-			if ((c < '0' || c > '9') && c != ':') {
+			if (c is (< '0' or > '9') and not ':') {
 				return false;
 			}
 		}
@@ -1032,13 +1026,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			: $"{ts.Minutes:D2}:{ts.Seconds:D2}";
 	}
 
-	public void AttachCloseHandler(Action onCloseRequested) {
-		requestCloseCallback = onCloseRequested;
-	}
+	public void AttachCloseHandler(Action onCloseRequested) => requestCloseCallback = onCloseRequested;
 
-	public void AttachDockPositionToggleHandler(Action onToggleRequested) {
-		requestDockPositionToggleCallback = onToggleRequested;
-	}
+	public void AttachDockPositionToggleHandler(Action onToggleRequested) => requestDockPositionToggleCallback = onToggleRequested;
 
 	public void ReloadCurrentEntryIfOpen() {
 		if (IsOpen && hasPendingEntry && pendingOrCurrentEntry is FileEntry entry) {
@@ -1423,7 +1413,5 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public void Dispose() {
-		CancelActiveLoad();
-	}
+	public void Dispose() => CancelActiveLoad();
 }

@@ -33,9 +33,7 @@ public readonly record struct FileExtendedMetadata(
 	string? Sha256Hex,
 	bool IsHashing
 ) {
-	public string? GetHashHex(FileHashAlgorithm algorithm) {
-		return algorithm == FileHashAlgorithm.Sha256 ? Sha256Hex : XxHash3Hex;
-	}
+	public string? GetHashHex(FileHashAlgorithm algorithm) => algorithm == FileHashAlgorithm.Sha256 ? Sha256Hex : XxHash3Hex;
 }
 
 public interface IFileExtendedMetadataService {
@@ -797,7 +795,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 			);
 
 			Span<byte> hdr = stackalloc byte[16];
-			if (fs.Read(hdr.Slice(0, 12)) < 12) {
+			if (fs.Read(hdr[..12]) < 12) {
 				return false;
 			}
 			if (hdr[0] != (byte)'R' || hdr[1] != (byte)'I' || hdr[2] != (byte)'F' || hdr[3] != (byte)'F'
@@ -808,12 +806,12 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 			uint byteRate = 0;
 			uint dataBytes = 0;
 			for (int chunkIdx = 0; chunkIdx < 16 && fs.Position <= fs.Length - 8; chunkIdx++) {
-				if (fs.Read(hdr.Slice(0, 8)) < 8) {
+				if (fs.Read(hdr[..8]) < 8) {
 					break;
 				}
 				uint chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(hdr.Slice(4, 4));
 				if (hdr[0] == (byte)'f' && hdr[1] == (byte)'m' && hdr[2] == (byte)'t' && hdr[3] == (byte)' ' && chunkSize >= 16) {
-					if (fs.Read(hdr.Slice(0, 16)) < 16) {
+					if (fs.Read(hdr[..16]) < 16) {
 						break;
 					}
 					byteRate = BinaryPrimitives.ReadUInt32LittleEndian(hdr.Slice(8, 4));
@@ -865,11 +863,11 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 
 			for (int guard = 0; guard < 64 && fs.Position <= len - 8; guard++) {
 				long boxStart = fs.Position;
-				if (fs.Read(boxHdr.Slice(0, 8)) < 8) {
+				if (fs.Read(boxHdr[..8]) < 8) {
 					break;
 				}
 
-				long boxSize = BinaryPrimitives.ReadUInt32BigEndian(boxHdr.Slice(0, 4));
+				long boxSize = BinaryPrimitives.ReadUInt32BigEndian(boxHdr[..4]);
 				uint boxType = BinaryPrimitives.ReadUInt32BigEndian(boxHdr.Slice(4, 4));
 				int headerLen = 8;
 
@@ -892,10 +890,10 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 					long moovEnd = boxStart + boxSize;
 					while (fs.Position <= moovEnd - 8) {
 						long childStart = fs.Position;
-						if (fs.Read(boxHdr.Slice(0, 8)) < 8) {
+						if (fs.Read(boxHdr[..8]) < 8) {
 							break;
 						}
-						long childSize = BinaryPrimitives.ReadUInt32BigEndian(boxHdr.Slice(0, 4));
+						long childSize = BinaryPrimitives.ReadUInt32BigEndian(boxHdr[..4]);
 						uint childType = BinaryPrimitives.ReadUInt32BigEndian(boxHdr.Slice(4, 4));
 						if (childSize < 8 || childStart + childSize > moovEnd) {
 							break;
@@ -903,7 +901,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 
 						// 'mvhd' == 0x6D766864
 						if (childType == 0x6D766864U && childSize >= 32) {
-							if (fs.Read(boxHdr.Slice(0, 24)) < 24) {
+							if (fs.Read(boxHdr[..24]) < 24) {
 								break;
 							}
 							byte version = boxHdr[0];
@@ -924,7 +922,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 								double seconds = (double)units / timescale;
 								duration100Ns = (long)(seconds * 10_000_000.0);
 								if (seconds >= 0.1 && fileSizeBytes > 0) {
-									bitrateBps = (uint)Math.Min(uint.MaxValue, Math.Round((fileSizeBytes * 8.0) / seconds));
+									bitrateBps = (uint)Math.Min(uint.MaxValue, Math.Round(fileSizeBytes * 8.0 / seconds));
 								}
 								return true;
 							}

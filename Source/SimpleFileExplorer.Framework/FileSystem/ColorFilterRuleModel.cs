@@ -47,8 +47,7 @@ public sealed class ColorFilterRuleModel {
 		return copy;
 	}
 
-	public static List<ColorFilterRuleModel> CreateDefaultRules() {
-		return [
+	public static List<ColorFilterRuleModel> CreateDefaultRules() => [
 			new ColorFilterRuleModel {
 				IsEnabled = true,
 				Name = "超长路径",
@@ -194,7 +193,6 @@ public sealed class ColorFilterRuleModel {
 				IsBold = false,
 			},
 		];
-	}
 }
 
 public static class ColorHexHelper {
@@ -231,9 +229,7 @@ public static class ColorHexHelper {
 		return false;
 	}
 
-	public static string ToHexRgb(Color color) {
-		return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
-	}
+	public static string ToHexRgb(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
 	/// <summary>
 	/// 当无背景胶囊的纯文本颜色在当前深色/浅色底板上亮度过近时，保持原色相与饱和度，自动微调 HSL 明度保证清晰可读。
@@ -292,7 +288,7 @@ public static class ColorHexHelper {
 			return Color.FromRgb(gray, gray, gray);
 		}
 
-		double q = l < 0.5 ? l * (1.0 + s) : (l + s) - (l * s);
+		double q = l < 0.5 ? l * (1.0 + s) : l + s - (l * s);
 		double p = (2.0 * l) - q;
 
 		byte r = (byte)Math.Clamp(Math.Round(HueToRgb(p, q, h + (1.0 / 3.0)) * 255.0), 0.0, 255.0);
@@ -339,7 +335,7 @@ public static class ColorHexHelper {
 
 		double h;
 		if (Math.Abs(max - r) < 1e-6) {
-			h = ((g - b) / d) % 6.0;
+			h = (g - b) / d % 6.0;
 		} else if (Math.Abs(max - g) < 1e-6) {
 			h = ((b - r) / d) + 2.0;
 		} else {
@@ -358,7 +354,7 @@ public static class ColorHexHelper {
 		v = Math.Clamp(v, 0.0, 1.0);
 
 		double c = v * s;
-		double x = c * (1.0 - Math.Abs(((hDeg / 60.0) % 2.0) - 1.0));
+		double x = c * (1.0 - Math.Abs((hDeg / 60.0 % 2.0) - 1.0));
 		double m = v - c;
 
 		double r1;

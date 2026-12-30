@@ -41,20 +41,14 @@ public static class AppConfig {
 	public const string DiscussionsUrl = "https://github.com/RainbowWolfer/SimpleFileExplorer/discussions";
 
 	/// <summary> 是否是发布版本 </summary>
-	public static bool IsRelease {
-		get {
+	public static bool IsRelease =>
 #if RELEASE
-			return true;
+		true;
 #else
-			return false;
+		false;
 #endif
-		}
-	}
 
-	public static string BuildMode {
-		get {
-			return IsRelease ? "Release" : "Debug";
-		}
-	}
+
+	public static string BuildMode => IsRelease ? "Release" : "Debug";
 
 }

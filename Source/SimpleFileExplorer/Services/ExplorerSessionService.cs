@@ -1,7 +1,6 @@
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
-using SimpleFileExplorer.ViewModels;
 using System.Collections.Generic;
 using System.IO;
 

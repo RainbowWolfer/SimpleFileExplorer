@@ -1,5 +1,4 @@
 using DiffPlex.DiffBuilder.Model;
-using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
@@ -338,13 +337,11 @@ public sealed class QolAndCompareTests {
 		s.Write(bytes, 0, bytes.Length);
 	}
 
-	private static FileEntry CreateEntry(string fullPath, string name, FileEntryKind kind) {
-		return new FileEntry {
-			FullPath = fullPath,
-			Name = name,
-			Kind = kind,
-		};
-	}
+	private static FileEntry CreateEntry(string fullPath, string name, FileEntryKind kind) => new() {
+		FullPath = fullPath,
+		Name = name,
+		Kind = kind,
+	};
 
 	private static void TryDeleteDirectory(string path) {
 		try {

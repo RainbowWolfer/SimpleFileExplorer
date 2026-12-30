@@ -13,8 +13,6 @@ namespace SimpleFileExplorer.Framework.Configs;
 public sealed class AppManagerEx {
 	public static AppManagerEx Instance { get; } = new();
 
-	private IReadOnlyList<string> startupArgs = [];
-
 	public Guid SessionID { get; }
 
 	public DateTime AppStartTime { get; }
@@ -43,7 +41,7 @@ public sealed class AppManagerEx {
 
 	public bool IsRelease => AppConfig.IsRelease;
 
-	public IReadOnlyList<string> StartupArgs => startupArgs;
+	public IReadOnlyList<string> StartupArgs { get; private set; } = [];
 
 	private AppManagerEx() {
 		SessionID = Guid.NewGuid();
@@ -87,12 +85,9 @@ public sealed class AppManagerEx {
 		AppFullVersion = string.Join(" - ", BuildFullVersionSegments());
 	}
 
-	public void SetStartupArgs(IReadOnlyList<string>? args) {
-		startupArgs = args is null || args.Count == 0 ? [] : [.. args];
-	}
+	public void SetStartupArgs(IReadOnlyList<string>? args) => StartupArgs = args is null || args.Count == 0 ? [] : [.. args];
 
-	public string GetDebugInfo() {
-		return string.Join(Environment.NewLine, [
+	public string GetDebugInfo() => string.Join(Environment.NewLine, [
 			$"{FileVersionInfo}",
 			$"Session: {SessionID}",
 			$"StartTime: {AppStartTime}",
@@ -101,7 +96,6 @@ public sealed class AppManagerEx {
 			$"IsRelease: {IsRelease}",
 			$"FullProductString: {FullProductString}",
 		]);
-	}
 
 	private IEnumerable<string> BuildFullVersionSegments() {
 		yield return AppVersion.FullVersion;

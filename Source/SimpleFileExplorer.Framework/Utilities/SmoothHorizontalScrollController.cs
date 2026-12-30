@@ -18,13 +18,12 @@ public sealed class SmoothHorizontalScrollController : IDisposable {
 	private readonly ScrollViewer scrollViewer;
 	private readonly double wheelStepScale;
 	private readonly double dampingRate;
-	private bool isAnimating;
 	private bool disposed;
 	private double targetOffset;
 	private double lastAppliedOffset;
 	private long lastFrameTimestamp;
 
-	public bool IsAnimating => isAnimating;
+	public bool IsAnimating { get; private set; }
 
 	public SmoothHorizontalScrollController(
 		ScrollViewer scrollViewer,
@@ -49,9 +48,9 @@ public sealed class SmoothHorizontalScrollController : IDisposable {
 			return false;
 		}
 
-		double baseOffset = isAnimating ? targetOffset : scrollViewer.HorizontalOffset;
+		double baseOffset = IsAnimating ? targetOffset : scrollViewer.HorizontalOffset;
 		double nextTarget = Math.Clamp(baseOffset - (wheelDelta * wheelStepScale), 0.0, maxScroll);
-		if (!isAnimating && Math.Abs(nextTarget - scrollViewer.HorizontalOffset) < SettleEpsilon) {
+		if (!IsAnimating && Math.Abs(nextTarget - scrollViewer.HorizontalOffset) < SettleEpsilon) {
 			return true;
 		}
 
@@ -84,10 +83,10 @@ public sealed class SmoothHorizontalScrollController : IDisposable {
 
 	/// <summary>立即停止缓动并解绑渲染回调。</summary>
 	public void Stop() {
-		if (!isAnimating) {
+		if (!IsAnimating) {
 			return;
 		}
-		isAnimating = false;
+		IsAnimating = false;
 		CompositionTarget.Rendering -= OnCompositionRendering;
 	}
 
@@ -117,16 +116,16 @@ public sealed class SmoothHorizontalScrollController : IDisposable {
 	}
 
 	private void StartAnimationIfNeeded() {
-		if (isAnimating) {
+		if (IsAnimating) {
 			return;
 		}
-		isAnimating = true;
+		IsAnimating = true;
 		lastFrameTimestamp = Stopwatch.GetTimestamp();
 		CompositionTarget.Rendering += OnCompositionRendering;
 	}
 
 	private void OnCompositionRendering(object? sender, EventArgs e) {
-		if (disposed || !isAnimating || !scrollViewer.IsVisible) {
+		if (disposed || !IsAnimating || !scrollViewer.IsVisible) {
 			Stop();
 			return;
 		}
@@ -158,9 +157,7 @@ public sealed class SmoothHorizontalScrollController : IDisposable {
 		}
 	}
 
-	private void OnScrollViewerUnloaded(object sender, System.Windows.RoutedEventArgs e) {
-		Stop();
-	}
+	private void OnScrollViewerUnloaded(object sender, System.Windows.RoutedEventArgs e) => Stop();
 
 	public void Dispose() {
 		if (disposed) {

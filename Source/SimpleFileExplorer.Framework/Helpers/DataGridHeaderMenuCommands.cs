@@ -201,20 +201,16 @@ public static class DataGridHeaderMenuCommands {
 	/// <summary>
 	/// 去掉 DesiredValue / DisplayValue，只保留设计时的 Value + UnitType。
 	/// </summary>
-	private static DataGridLength NormalizeLength(DataGridLength width) {
-		return new DataGridLength(width.Value, width.UnitType);
-	}
+	private static DataGridLength NormalizeLength(DataGridLength width) => new(width.Value, width.UnitType);
 
 	/// <summary>
 	/// 右键菜单的 CommandParameter 通常是列头；由此向上找到 DataGrid。
 	/// </summary>
-	private static DataGrid ResolveDataGrid(object parameter) {
-		return parameter switch {
-			DataGrid grid => grid,
-			DataGridColumnHeader header => header.FindVisualParent<DataGrid>()
-				?? ItemsControl.ItemsControlFromItemContainer(header) as DataGrid,
-			FrameworkElement element => element.FindVisualParent<DataGrid>(),
-			_ => null,
-		};
-	}
+	private static DataGrid ResolveDataGrid(object parameter) => parameter switch {
+		DataGrid grid => grid,
+		DataGridColumnHeader header => header.FindVisualParent<DataGrid>()
+			?? ItemsControl.ItemsControlFromItemContainer(header) as DataGrid,
+		FrameworkElement element => element.FindVisualParent<DataGrid>(),
+		_ => null,
+	};
 }

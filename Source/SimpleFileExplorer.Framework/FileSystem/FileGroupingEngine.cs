@@ -33,19 +33,17 @@ public readonly record struct FileGroupOptions(
 		return new FileGroupOptions(groupBy, defaultAscending);
 	}
 
-	public static string GetDisplayLabel(FileGroupBy groupBy, bool isThisPc = false) {
-		return groupBy switch {
-			FileGroupBy.None => "不分组",
-			FileGroupBy.ModifiedTime => "修改日期",
-			FileGroupBy.CreatedTime => "创建日期",
-			FileGroupBy.Type => isThisPc ? "文件系统" : "类型",
-			FileGroupBy.Size => isThisPc ? "总容量" : "大小分级",
-			FileGroupBy.NameInitial => "名称首字母",
-			FileGroupBy.ParentDirectory => "所在文件夹",
-			FileGroupBy.DriveType => "驱动器类型",
-			_ => "无",
-		};
-	}
+	public static string GetDisplayLabel(FileGroupBy groupBy, bool isThisPc = false) => groupBy switch {
+		FileGroupBy.None => "不分组",
+		FileGroupBy.ModifiedTime => "修改日期",
+		FileGroupBy.CreatedTime => "创建日期",
+		FileGroupBy.Type => isThisPc ? "文件系统" : "类型",
+		FileGroupBy.Size => isThisPc ? "总容量" : "大小分级",
+		FileGroupBy.NameInitial => "名称首字母",
+		FileGroupBy.ParentDirectory => "所在文件夹",
+		FileGroupBy.DriveType => "驱动器类型",
+		_ => "无",
+	};
 }
 
 public readonly record struct FileEntryGroupSection(
@@ -342,7 +340,7 @@ public static class FileGroupingEngine {
 			string letter = ch.ToString();
 			return new BucketDescriptor(false, 100 + (ch - 'A'), "init:" + letter, letter);
 		}
-		if (ch >= 0x4E00 && ch <= 0x9FFF) {
+		if (ch is >= (char)0x4E00 and <= (char)0x9FFF) {
 			return new BucketDescriptor(false, 500, "init:cjk", "中文名称");
 		}
 		return new BucketDescriptor(false, 5, "init:sym", "符号与特殊前缀");
@@ -374,12 +372,10 @@ public static class FileGroupingEngine {
 		return new BucketDescriptor(false, 10, "dir:" + parent.ToUpperInvariant(), parent, Depth: 0);
 	}
 
-	private static BucketDescriptor ComputeDriveTypeBucket(in FileEntry entry) {
-		return entry.DriveKind switch {
-			DriveKind.Fixed or DriveKind.Ram => new BucketDescriptor(false, 100, "drv:fixed", "设备和驱动器"),
-			DriveKind.Removable or DriveKind.CdRom => new BucketDescriptor(false, 200, "drv:removable", "可移动存储"),
-			DriveKind.Network => new BucketDescriptor(false, 300, "drv:network", "网络位置"),
-			_ => new BucketDescriptor(false, 400, "drv:other", "其他位置"),
-		};
-	}
+	private static BucketDescriptor ComputeDriveTypeBucket(in FileEntry entry) => entry.DriveKind switch {
+		DriveKind.Fixed or DriveKind.Ram => new BucketDescriptor(false, 100, "drv:fixed", "设备和驱动器"),
+		DriveKind.Removable or DriveKind.CdRom => new BucketDescriptor(false, 200, "drv:removable", "可移动存储"),
+		DriveKind.Network => new BucketDescriptor(false, 300, "drv:network", "网络位置"),
+		_ => new BucketDescriptor(false, 400, "drv:other", "其他位置"),
+	};
 }

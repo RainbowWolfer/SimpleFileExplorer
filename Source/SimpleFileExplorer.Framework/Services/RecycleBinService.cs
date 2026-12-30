@@ -102,14 +102,10 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		}
 	}
 
-	public bool CanHandle(ExplorerLocation location) {
-		return location.Kind == LocationKind.RecycleBin
+	public bool CanHandle(ExplorerLocation location) => location.Kind == LocationKind.RecycleBin
 			|| string.Equals(location.Scheme, ExplorerLocation.SchemeRecycleBin, StringComparison.OrdinalIgnoreCase);
-	}
 
-	public void NotifyChanged() {
-		Changed?.Invoke();
-	}
+	public void NotifyChanged() => Changed?.Invoke();
 
 	public RecycleBinSummary QuerySummary() {
 		try {
@@ -150,9 +146,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		ExplorerLocation location,
 		DirectoryLoadOptions options,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(() => LoadRecycleBinCore(location, options.Sort, cancellationToken), cancellationToken);
-	}
+	) => Task.Run(() => LoadRecycleBinCore(location, options.Sort, cancellationToken), cancellationToken);
 
 	public Task<IReadOnlyList<FileEntry>> LoadChildDirectoriesAsync(
 		ExplorerLocation location,
@@ -160,9 +154,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		bool includeProtectedSystem = false,
 		int timeoutMilliseconds = 4000,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.FromResult<IReadOnlyList<FileEntry>>([]);
-	}
+	) => Task.FromResult<IReadOnlyList<FileEntry>>([]);
 
 	private DirectoryLoadResult LoadRecycleBinCore(
 		ExplorerLocation location,
@@ -320,7 +312,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 				FileAccess.Read,
 				FileShare.ReadWrite | FileShare.Delete
 			)) {
-				if (fs.Length < 28 || fs.Length > 131072) {
+				if (fs.Length is < 28 or > 131072) {
 					return false;
 				}
 				bytes = new byte[(int)fs.Length];
@@ -358,14 +350,14 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 			return false;
 		}
 
-		long version = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(0, 8));
+		long version = BinaryPrimitives.ReadInt64LittleEndian(data[..8]);
 		long fileSize = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(8, 8));
 		long deletedFileTime = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(16, 8));
 
 		ReadOnlySpan<byte> pathBytes;
 		if (version == 2) {
 			uint charCount = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(24, 4));
-			if (charCount == 0 || charCount > 32768) {
+			if (charCount is 0 or > 32768) {
 				return false;
 			}
 			int byteLen = (int)charCount * 2;
@@ -413,9 +405,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 	public Task<RecycleBinOperationResult> RestoreItemsAsync(
 		IReadOnlyList<string> backingDataPaths,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(() => RestoreItemsCore(backingDataPaths, cancellationToken), cancellationToken);
-	}
+	) => Task.Run(() => RestoreItemsCore(backingDataPaths, cancellationToken), cancellationToken);
 
 	private RecycleBinOperationResult RestoreItemsCore(
 		IReadOnlyList<string> backingDataPaths,
@@ -486,9 +476,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 	public Task<RecycleBinOperationResult> DeletePermanentlyAsync(
 		IReadOnlyList<string> backingDataPaths,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(() => DeletePermanentlyCore(backingDataPaths, cancellationToken), cancellationToken);
-	}
+	) => Task.Run(() => DeletePermanentlyCore(backingDataPaths, cancellationToken), cancellationToken);
 
 	private RecycleBinOperationResult DeletePermanentlyCore(
 		IReadOnlyList<string> backingDataPaths,
@@ -544,33 +532,31 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		nint ownerHwnd = 0,
 		bool silent = true,
 		CancellationToken cancellationToken = default
-	) {
-		return Task.Run(() => {
-			try {
-				uint flags = silent
-					? (SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND)
-					: 0u;
-				int hr = SHEmptyRecycleBinW(ownerHwnd, null, flags);
-				// S_OK (0) 或 E_UNEXPECTED (-2147418113，回收站本就为空时 Windows 返回该值) 均视为成功
-				bool ok = hr == 0 || hr == unchecked((int)0x8000FFFF);
-				metadataByBackingPath.Clear();
-				Changed?.Invoke();
+	) => Task.Run(() => {
+		try {
+			uint flags = silent
+				? (SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND)
+				: 0u;
+			int hr = SHEmptyRecycleBinW(ownerHwnd, null, flags);
+			// S_OK (0) 或 E_UNEXPECTED (0x8000FFFF，回收站本就为空时 Windows 返回该值) 均视为成功
+			bool ok = (uint)hr is 0u or 0x8000FFFFu;
+			metadataByBackingPath.Clear();
+			Changed?.Invoke();
 
-				return new RecycleBinOperationResult {
-					IsSuccess = ok,
-					StatusMessage = ok ? "已清空回收站" : $"清空回收站失败 (0x{hr:X8})",
-					ErrorMessage = ok ? null : $"系统清空回收站返回错误码 0x{hr:X8}",
-				};
-			} catch (Exception ex) {
-				Debug.WriteLine(ex);
-				return new RecycleBinOperationResult {
-					IsSuccess = false,
-					StatusMessage = "清空回收站失败",
-					ErrorMessage = ex.Message,
-				};
-			}
-		}, cancellationToken);
-	}
+			return new RecycleBinOperationResult {
+				IsSuccess = ok,
+				StatusMessage = ok ? "已清空回收站" : $"清空回收站失败 (0x{hr:X8})",
+				ErrorMessage = ok ? null : $"系统清空回收站返回错误码 0x{hr:X8}",
+			};
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return new RecycleBinOperationResult {
+				IsSuccess = false,
+				StatusMessage = "清空回收站失败",
+				ErrorMessage = ex.Message,
+			};
+		}
+	}, cancellationToken);
 
 	private RecycleBinEntryMetadata? ResolveOrLoadMetadata(string backingDataPath) {
 		if (metadataByBackingPath.TryGetValue(backingDataPath, out RecycleBinEntryMetadata? cached)) {

@@ -26,8 +26,6 @@ public sealed class DirectoryChangeBatch {
 /// </summary>
 public sealed class ActiveDirectoryWatchController : IDisposable {
 	private readonly object gate = new();
-	private readonly int debounceMilliseconds;
-	private readonly int maxCoalesceWindowMilliseconds;
 	private readonly Action<DirectoryChangeBatch> onBatchReady;
 
 	private FileSystemWatcher? watcher;
@@ -40,9 +38,9 @@ public sealed class ActiveDirectoryWatchController : IDisposable {
 	private Dictionary<string, string> pendingRenames = new(StringComparer.OrdinalIgnoreCase);
 	private bool isDisposed;
 
-	public int DebounceMilliseconds => debounceMilliseconds;
+	public int DebounceMilliseconds { get; }
 
-	public int MaxCoalesceWindowMilliseconds => maxCoalesceWindowMilliseconds;
+	public int MaxCoalesceWindowMilliseconds { get; }
 
 	public string? CurrentWatchedPath {
 		get {
@@ -59,8 +57,8 @@ public sealed class ActiveDirectoryWatchController : IDisposable {
 	) {
 		ArgumentNullException.ThrowIfNull(onBatchReady);
 		this.onBatchReady = onBatchReady;
-		this.debounceMilliseconds = Math.Max(40, debounceMilliseconds);
-		this.maxCoalesceWindowMilliseconds = Math.Max(this.debounceMilliseconds, maxCoalesceWindowMilliseconds);
+		DebounceMilliseconds = Math.Max(40, debounceMilliseconds);
+		MaxCoalesceWindowMilliseconds = Math.Max(DebounceMilliseconds, maxCoalesceWindowMilliseconds);
 	}
 
 	public void WatchLocation(ExplorerLocation location) {
@@ -136,17 +134,11 @@ public sealed class ActiveDirectoryWatchController : IDisposable {
 		DisposeWatcherQuietly(oldWatcher);
 	}
 
-	private void OnCreatedOrDeleted(object sender, FileSystemEventArgs e) {
-		RecordIncomingEvent(isStructural: true, isOverflow: false, oldFullPath: null, newFullPath: null);
-	}
+	private void OnCreatedOrDeleted(object sender, FileSystemEventArgs e) => RecordIncomingEvent(isStructural: true, isOverflow: false, oldFullPath: null, newFullPath: null);
 
-	private void OnRenamed(object sender, RenamedEventArgs e) {
-		RecordIncomingEvent(isStructural: true, isOverflow: false, oldFullPath: e.OldFullPath, newFullPath: e.FullPath);
-	}
+	private void OnRenamed(object sender, RenamedEventArgs e) => RecordIncomingEvent(isStructural: true, isOverflow: false, oldFullPath: e.OldFullPath, newFullPath: e.FullPath);
 
-	private void OnChanged(object sender, FileSystemEventArgs e) {
-		RecordIncomingEvent(isStructural: false, isOverflow: false, oldFullPath: null, newFullPath: null);
-	}
+	private void OnChanged(object sender, FileSystemEventArgs e) => RecordIncomingEvent(isStructural: false, isOverflow: false, oldFullPath: null, newFullPath: null);
 
 	private void OnError(object sender, ErrorEventArgs e) {
 		Exception? errEx = e.GetException();
@@ -193,8 +185,8 @@ public sealed class ActiveDirectoryWatchController : IDisposable {
 			}
 
 			long elapsedSinceFirst = Math.Max(0, nowTick - batchFirstEventTick);
-			long remainingToCeiling = Math.Max(15, maxCoalesceWindowMilliseconds - elapsedSinceFirst);
-			int dueMs = (int)Math.Min(debounceMilliseconds, remainingToCeiling);
+			long remainingToCeiling = Math.Max(15, MaxCoalesceWindowMilliseconds - elapsedSinceFirst);
+			int dueMs = (int)Math.Min(DebounceMilliseconds, remainingToCeiling);
 
 			if (flushTimer is null) {
 				flushTimer = new Timer(OnFlushTimerCallback, null, dueMs, Timeout.Infinite);

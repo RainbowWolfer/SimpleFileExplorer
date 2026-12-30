@@ -15,7 +15,6 @@ internal static class FlyleafMediaEngine {
 	private static readonly object Gate = new();
 	private static bool initialized;
 	private static bool available;
-	private static string? lastError;
 
 	public static bool IsInitialized {
 		get {
@@ -36,9 +35,11 @@ internal static class FlyleafMediaEngine {
 	public static string? LastError {
 		get {
 			lock (Gate) {
-				return lastError;
+				return field;
 			}
 		}
+
+		private set;
 	}
 
 	public static Task<bool> EnsureStartedAsync() {
@@ -60,7 +61,7 @@ internal static class FlyleafMediaEngine {
 			string ffmpegDir = Path.Combine(AppContext.BaseDirectory, "FFmpeg");
 			if (!Directory.Exists(ffmpegDir)) {
 				available = false;
-				lastError = "未找到 FFmpeg 运行库目录，请使用外部播放器打开";
+				LastError = "未找到 FFmpeg 运行库目录，请使用外部播放器打开";
 				return false;
 			}
 
@@ -82,7 +83,7 @@ internal static class FlyleafMediaEngine {
 				};
 				Engine.Start(config);
 				available = Engine.Config is not null;
-				lastError = available ? null : "媒体引擎配置初始化失败，请使用外部播放器打开";
+				LastError = available ? null : "媒体引擎配置初始化失败，请使用外部播放器打开";
 				AppLogger.Info(
 					AppLogCategory.Preview,
 					$"Flyleaf/FFmpeg 媒体引擎初始化完成: Available={available}, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
@@ -91,7 +92,7 @@ internal static class FlyleafMediaEngine {
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				available = false;
-				lastError = $"媒体引擎初始化失败：{ex.Message}";
+				LastError = $"媒体引擎初始化失败：{ex.Message}";
 				AppLogger.Warn(AppLogCategory.Preview, $"Flyleaf/FFmpeg 媒体引擎初始化失败 ({sw.Elapsed.TotalMilliseconds:F1} ms)", ex);
 				return false;
 			}

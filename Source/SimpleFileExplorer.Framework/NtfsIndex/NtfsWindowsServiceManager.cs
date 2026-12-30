@@ -81,7 +81,7 @@ public static class NtfsWindowsServiceManager {
 		}
 
 		if (norm.Length >= 2 && norm[1] == ':' && char.IsAsciiLetter(norm[0])) {
-			string driveName = norm.Substring(0, 2);
+			string driveName = norm[..2];
 			if (IsSubstDrive(driveName)) {
 				return true;
 			}
@@ -666,7 +666,7 @@ public static class NtfsWindowsServiceManager {
 
 	private static string QueryServiceBinaryPath(nint svc) {
 		_ = QueryServiceConfigW(svc, 0, 0, out uint needed);
-		if (needed == 0 || needed > 65536) {
+		if (needed is 0 or > 65536) {
 			return string.Empty;
 		}
 		nint buf = Marshal.AllocHGlobal((int)needed);

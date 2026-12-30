@@ -493,53 +493,52 @@ public sealed class FilterSearchAndSettingsTests {
 		File.WriteAllText(dummyDump, "<ErrorModel/>");
 
 		try {
-			using (AppLogService svc = new(logDir, Path.Combine(sandbox, "Debug"), filePrefix: "sfe-test", maxSingleFileBytes: 4200)) {
-				svc.BindUiThread(Environment.CurrentManagedThreadId);
-				svc.ApplyConfiguration(AppLogVerbosity.Info, AppLogCategory.FileOps, retentionDaysValue: 14);
+			using AppLogService svc = new(logDir, Path.Combine(sandbox, "Debug"), filePrefix: "sfe-test", maxSingleFileBytes: 4200);
+			svc.BindUiThread(Environment.CurrentManagedThreadId);
+			svc.ApplyConfiguration(AppLogVerbosity.Info, AppLogCategory.FileOps, retentionDaysValue: 14);
 
-				// 1) 低级别 (Debug / Trace) 与未勾选分类 (Navigation Info) 均被门控拦截，Error 穿透未勾选分类
-				svc.Enqueue(AppLogSeverity.Debug, AppLogCategory.FileOps, "should_not_appear_debug");
-				svc.Enqueue(AppLogSeverity.Info, AppLogCategory.Navigation, "should_not_appear_nav");
-				svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, "allowed_fileops_info");
-				svc.Enqueue(AppLogSeverity.Error, AppLogCategory.Navigation, "critical_nav_error_bypasses_filter");
+			// 1) 低级别 (Debug / Trace) 与未勾选分类 (Navigation Info) 均被门控拦截，Error 穿透未勾选分类
+			svc.Enqueue(AppLogSeverity.Debug, AppLogCategory.FileOps, "should_not_appear_debug");
+			svc.Enqueue(AppLogSeverity.Info, AppLogCategory.Navigation, "should_not_appear_nav");
+			svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, "allowed_fileops_info");
+			svc.Enqueue(AppLogSeverity.Error, AppLogCategory.Navigation, "critical_nav_error_bypasses_filter");
 
-				Assert.True(svc.Flush(2000));
-				Assert.False(File.Exists(expiredLog));
+			Assert.True(svc.Flush(2000));
+			Assert.False(File.Exists(expiredLog));
 
-				IReadOnlyList<AppLogEntry> recent = svc.GetRecentEntriesSnapshot();
-				Assert.Equal(2, recent.Count);
-				Assert.Equal("allowed_fileops_info", recent[0].Message);
-				Assert.True(recent[0].IsUiThread);
-				Assert.Equal("critical_nav_error_bypasses_filter", recent[1].Message);
+			IReadOnlyList<AppLogEntry> recent = svc.GetRecentEntriesSnapshot();
+			Assert.Equal(2, recent.Count);
+			Assert.Equal("allowed_fileops_info", recent[0].Message);
+			Assert.True(recent[0].IsUiThread);
+			Assert.Equal("critical_nav_error_bypasses_filter", recent[1].Message);
 
-				// 2) 连续写入超过 4.2 KB 触发分卷 (.log -> .1.log)，且写流打开期间外部可并发读取
-				string padding = new('X', 220);
-				for (int i = 0; i < 24; i++) {
-					svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, $"bulk-{i:D2}-{padding}");
-				}
-				Assert.True(svc.Flush(2000));
-
-				string[] logFiles = Directory.GetFiles(logDir, "sfe-test-*.log");
-				Assert.True(logFiles.Length >= 2);
-				using (FileStream concurrentRead = new(logFiles[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
-					Assert.True(concurrentRead.Length > 0);
-				}
-
-				AppLogDiskStats statsBeforeClear = svc.QueryDiskStats();
-				Assert.True(statsBeforeClear.LogFileCount >= 2);
-				Assert.Equal(1, statsBeforeClear.DebugDumpCount);
-
-				// 3) 一键清空全部日志与 Debug 快照后可无缝继续写入新日志
-				svc.ClearAllLogs();
-				AppLogDiskStats statsAfterClear = svc.QueryDiskStats();
-				Assert.Equal(0, statsAfterClear.LogFileCount);
-				Assert.Equal(0, statsAfterClear.DebugDumpCount);
-				Assert.Empty(svc.GetRecentEntriesSnapshot());
-
-				svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, "fresh_after_clear");
-				Assert.True(svc.Flush(2000));
-				Assert.Equal(1, svc.QueryDiskStats().LogFileCount);
+			// 2) 连续写入超过 4.2 KB 触发分卷 (.log -> .1.log)，且写流打开期间外部可并发读取
+			string padding = new('X', 220);
+			for (int i = 0; i < 24; i++) {
+				svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, $"bulk-{i:D2}-{padding}");
 			}
+			Assert.True(svc.Flush(2000));
+
+			string[] logFiles = Directory.GetFiles(logDir, "sfe-test-*.log");
+			Assert.True(logFiles.Length >= 2);
+			using (FileStream concurrentRead = new(logFiles[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+				Assert.True(concurrentRead.Length > 0);
+			}
+
+			AppLogDiskStats statsBeforeClear = svc.QueryDiskStats();
+			Assert.True(statsBeforeClear.LogFileCount >= 2);
+			Assert.Equal(1, statsBeforeClear.DebugDumpCount);
+
+			// 3) 一键清空全部日志与 Debug 快照后可无缝继续写入新日志
+			svc.ClearAllLogs();
+			AppLogDiskStats statsAfterClear = svc.QueryDiskStats();
+			Assert.Equal(0, statsAfterClear.LogFileCount);
+			Assert.Equal(0, statsAfterClear.DebugDumpCount);
+			Assert.Empty(svc.GetRecentEntriesSnapshot());
+
+			svc.Enqueue(AppLogSeverity.Info, AppLogCategory.FileOps, "fresh_after_clear");
+			Assert.True(svc.Flush(2000));
+			Assert.Equal(1, svc.QueryDiskStats().LogFileCount);
 		} finally {
 			try {
 				Directory.Delete(sandbox, recursive: true);
@@ -1248,7 +1247,7 @@ public sealed class FilterSearchAndSettingsTests {
 		AppSettingsModel model = AppSettingsService.Instance.Model;
 		FileIconStyleMode prevMode = model.IconStyleMode;
 		bool prevEnabled = model.EnableCustomIconRules;
-		List<CustomIconRuleModel> prevRules = new(model.CustomIconRules);
+		List<CustomIconRuleModel> prevRules = [.. model.CustomIconRules];
 		try {
 			// 1) MinimalVector 模式不返回原生图标
 			model.IconStyleMode = FileIconStyleMode.MinimalVector;

@@ -287,15 +287,13 @@ public static class ExplorerSelfHandleCoordinator {
 		};
 	}
 
-	private static Task QuiesceBackgroundServicesAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds) {
-		return Task.WhenAll(
+	private static Task QuiesceBackgroundServicesAsync(IReadOnlyList<string> normalizedTargets, int timeoutMilliseconds) => Task.WhenAll(
 			ThumbnailCacheService.Instance.QuiescePathsAsync(normalizedTargets, timeoutMilliseconds),
 			FileExtendedMetadataService.Instance.QuiescePathsAsync(normalizedTargets, timeoutMilliseconds),
 			FileIconService.Instance.QuiescePathsAsync(normalizedTargets, timeoutMilliseconds),
 			FolderSizeService.Instance.QuiescePathsAsync(normalizedTargets, timeoutMilliseconds),
 			FileNameColorFilterService.Instance.QuiescePathsAsync(normalizedTargets, timeoutMilliseconds)
 		);
-	}
 
 	private static IDisposable AddBlockedPrefixes(IReadOnlyList<string> normalizedTargets) {
 		lock (Gate) {
@@ -349,9 +347,7 @@ public static class ExplorerSelfHandleCoordinator {
 	private sealed class BlockedPrefixesToken : IDisposable {
 		private IReadOnlyList<string>? targets;
 
-		public BlockedPrefixesToken(IReadOnlyList<string> targets) {
-			this.targets = targets;
-		}
+		public BlockedPrefixesToken(IReadOnlyList<string> targets) => this.targets = targets;
 
 		public void Dispose() {
 			IReadOnlyList<string>? captured = Interlocked.Exchange(ref targets, null);
@@ -364,9 +360,7 @@ public static class ExplorerSelfHandleCoordinator {
 	private sealed class TransientHookToken : IDisposable {
 		private Func<IReadOnlyList<string>, bool, Task<Action?>>? hook;
 
-		public TransientHookToken(Func<IReadOnlyList<string>, bool, Task<Action?>> hook) {
-			this.hook = hook;
-		}
+		public TransientHookToken(Func<IReadOnlyList<string>, bool, Task<Action?>> hook) => this.hook = hook;
 
 		public void Dispose() {
 			Func<IReadOnlyList<string>, bool, Task<Action?>>? captured = Interlocked.Exchange(ref hook, null);

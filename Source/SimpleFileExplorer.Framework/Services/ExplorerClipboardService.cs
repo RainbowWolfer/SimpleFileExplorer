@@ -477,7 +477,7 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		}
 
 		string unquoted = Environment.ExpandEnvironmentVariables(trimmed.Trim('"').Trim());
-		if (unquoted.Length == 0 || unquoted.Length > 4096) {
+		if (unquoted.Length is 0 or > 4096) {
 			return false;
 		}
 

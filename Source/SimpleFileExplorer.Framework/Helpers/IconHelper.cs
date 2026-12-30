@@ -15,33 +15,25 @@ public static class IconHelper {
 		}
 	}
 
-	public static IconView ToContextMenuIcon(this IconNameEnum icon) {
-		return new IconView {
-			Icon = icon,
-			FontSize = 16.0,
-		};
-	}
+	public static IconView ToContextMenuIcon(this IconNameEnum icon) => new() {
+		Icon = icon,
+		FontSize = 16.0,
+	};
 
-	public static Image ToContextMenuIcon(this ImageSource? imageSource) {
-		return new Image {
-			Source = imageSource,
-			Height = 16,
-			Width = 16,
-		};
-	}
+	public static Image ToContextMenuIcon(this ImageSource? imageSource) => new() {
+		Source = imageSource,
+		Height = 16,
+		Width = 16,
+	};
 
-	public static ImageSource? ToIcon(this object? obj) {
-		return obj switch {
-			null => null,
-			IconNameEnum iconNameEnum => iconNameEnum.GetImageSource(),
-			ImageSource imageSource => imageSource,
-			_ => null,
-		};
-	}
+	public static ImageSource? ToIcon(this object? obj) => obj switch {
+		null => null,
+		IconNameEnum iconNameEnum => iconNameEnum.GetImageSource(),
+		ImageSource imageSource => imageSource,
+		_ => null,
+	};
 
-	public static Image ToImage(this ImageSource? imageSource) {
-		return new Image {
-			Source = imageSource,
-		};
-	}
+	public static Image ToImage(this ImageSource? imageSource) => new() {
+		Source = imageSource,
+	};
 }

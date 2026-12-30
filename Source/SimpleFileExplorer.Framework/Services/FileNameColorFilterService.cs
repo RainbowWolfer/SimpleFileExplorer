@@ -1,4 +1,3 @@
-using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -85,13 +84,9 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 
 	public event Action? StructureCacheUpdated;
 
-	private FileNameColorFilterService() {
-		AppSettingsService.Instance.SettingsChanged += InvalidateCompiledRules;
-	}
+	private FileNameColorFilterService() => AppSettingsService.Instance.SettingsChanged += InvalidateCompiledRules;
 
-	public void InvalidateCompiledRules() {
-		cachedSnapshot = null;
-	}
+	public void InvalidateCompiledRules() => cachedSnapshot = null;
 
 	public bool HasActiveFolderStructureRule(AppSettingsModel settings) {
 		if (settings is null || !settings.EnableColorFilters) {

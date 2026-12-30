@@ -30,9 +30,7 @@ public static class ExplorerDropHelper {
 		return data;
 	}
 
-	public static bool IsQuickAccessPinSource(IDataObject? data) {
-		return data is not null && data.GetDataPresent(QuickAccessPinSourceFormat);
-	}
+	public static bool IsQuickAccessPinSource(IDataObject? data) => data is not null && data.GetDataPresent(QuickAccessPinSourceFormat);
 
 	public static DragDropEffects ResolveQuickAccessPinDropEffect(
 		IDataObject? data,
@@ -78,8 +76,7 @@ public static class ExplorerDropHelper {
 			return false;
 		}
 
-		string[]? rawPaths = data.GetData(DataFormats.FileDrop) as string[];
-		if (rawPaths is null || rawPaths.Length == 0) {
+		if (data.GetData(DataFormats.FileDrop) is not string[] rawPaths || rawPaths.Length == 0) {
 			return false;
 		}
 

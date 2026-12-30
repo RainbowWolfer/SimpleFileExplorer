@@ -25,9 +25,7 @@ public static class ThemedMessageBox {
 		MessageBoxButton button = MessageBoxButton.OK,
 		MessageBoxImage icon = MessageBoxImage.None,
 		MessageBoxResult defaultResult = MessageBoxResult.None
-	) {
-		return Show(owner: null, messageBoxText, caption, button, icon, defaultResult);
-	}
+	) => Show(owner: null, messageBoxText, caption, button, icon, defaultResult);
 
 	public static MessageBoxResult Show(
 		Window? owner,
@@ -59,31 +57,27 @@ public static class ThemedMessageBox {
 		return ShowCoreOnUiThread(owner, safeText, safeCaption, button, icon, resolvedDefault);
 	}
 
-	internal static MessageBoxResult ResolveDefaultResult(MessageBoxButton button, MessageBoxResult requestedDefault) {
-		return button switch {
-			MessageBoxButton.OK => MessageBoxResult.OK,
-			MessageBoxButton.OKCancel => requestedDefault is MessageBoxResult.Cancel
-				? MessageBoxResult.Cancel
-				: MessageBoxResult.OK,
-			MessageBoxButton.YesNo => requestedDefault is MessageBoxResult.No
-				? MessageBoxResult.No
-				: MessageBoxResult.Yes,
-			MessageBoxButton.YesNoCancel => requestedDefault is MessageBoxResult.No or MessageBoxResult.Cancel
-				? requestedDefault
-				: MessageBoxResult.Yes,
-			_ => MessageBoxResult.OK,
-		};
-	}
+	internal static MessageBoxResult ResolveDefaultResult(MessageBoxButton button, MessageBoxResult requestedDefault) => button switch {
+		MessageBoxButton.OK => MessageBoxResult.OK,
+		MessageBoxButton.OKCancel => requestedDefault is MessageBoxResult.Cancel
+			? MessageBoxResult.Cancel
+			: MessageBoxResult.OK,
+		MessageBoxButton.YesNo => requestedDefault is MessageBoxResult.No
+			? MessageBoxResult.No
+			: MessageBoxResult.Yes,
+		MessageBoxButton.YesNoCancel => requestedDefault is MessageBoxResult.No or MessageBoxResult.Cancel
+			? requestedDefault
+			: MessageBoxResult.Yes,
+		_ => MessageBoxResult.OK,
+	};
 
-	internal static MessageBoxResult ResolveCancelOrCloseResult(MessageBoxButton button) {
-		return button switch {
-			MessageBoxButton.OK => MessageBoxResult.OK,
-			MessageBoxButton.YesNo => MessageBoxResult.No,
-			MessageBoxButton.OKCancel => MessageBoxResult.Cancel,
-			MessageBoxButton.YesNoCancel => MessageBoxResult.Cancel,
-			_ => MessageBoxResult.Cancel,
-		};
-	}
+	internal static MessageBoxResult ResolveCancelOrCloseResult(MessageBoxButton button) => button switch {
+		MessageBoxButton.OK => MessageBoxResult.OK,
+		MessageBoxButton.YesNo => MessageBoxResult.No,
+		MessageBoxButton.OKCancel => MessageBoxResult.Cancel,
+		MessageBoxButton.YesNoCancel => MessageBoxResult.Cancel,
+		_ => MessageBoxResult.Cancel,
+	};
 
 	private static MessageBoxResult ShowCoreOnUiThread(
 		Window? owner,
@@ -174,10 +168,8 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 	}
 
 	private void ThemedMessageBoxWindow_Closed(object? sender, EventArgs e) {
-		if (copyFeedbackTimer is not null) {
-			copyFeedbackTimer.Stop();
-			copyFeedbackTimer = null;
-		}
+		copyFeedbackTimer?.Stop();
+		copyFeedbackTimer = null;
 	}
 
 	private void ConfigureSemanticIcon(MessageBoxImage icon) {
@@ -215,7 +207,7 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 
 	private void BuildActionButtons(MessageBoxButton button, MessageBoxImage icon, MessageBoxResult defaultResult) {
 		ButtonsHostPanel.Children.Clear();
-		bool hasCautionTone = icon == MessageBoxImage.Warning || icon == MessageBoxImage.Error;
+		bool hasCautionTone = icon is MessageBoxImage.Warning or MessageBoxImage.Error;
 
 		switch (button) {
 			case MessageBoxButton.OK:
@@ -332,9 +324,7 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 		}
 	}
 
-	private void CopyContentButton_Click(object sender, RoutedEventArgs e) {
-		CopyFullMessageToClipboard();
-	}
+	private void CopyContentButton_Click(object sender, RoutedEventArgs e) => CopyFullMessageToClipboard();
 
 	private void CopyFullMessageToClipboard() {
 		try {

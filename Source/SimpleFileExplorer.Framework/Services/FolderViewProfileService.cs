@@ -60,31 +60,27 @@ public sealed class DefaultFolderViewModel {
 		};
 	}
 
-	public static DefaultFolderViewModel CreateDirectoryDefault() {
-		return new DefaultFolderViewModel {
-			ViewMode = ExplorerViewMode.Details,
-			ListFontSize = 14,
-			ThumbnailCardSize = 144,
-			SortColumn = FileSortColumn.Name,
-			SortAscending = true,
-			GroupBy = FileGroupBy.None,
-			GroupAscending = true,
-			Columns = [],
-		};
-	}
+	public static DefaultFolderViewModel CreateDirectoryDefault() => new() {
+		ViewMode = ExplorerViewMode.Details,
+		ListFontSize = 14,
+		ThumbnailCardSize = 144,
+		SortColumn = FileSortColumn.Name,
+		SortAscending = true,
+		GroupBy = FileGroupBy.None,
+		GroupAscending = true,
+		Columns = [],
+	};
 
-	public static DefaultFolderViewModel CreateThisPcDefault() {
-		return new DefaultFolderViewModel {
-			ViewMode = ExplorerViewMode.ThisPcContentBars,
-			ListFontSize = 14,
-			ThumbnailCardSize = 144,
-			SortColumn = FileSortColumn.Name,
-			SortAscending = true,
-			GroupBy = FileGroupBy.DriveType,
-			GroupAscending = true,
-			Columns = [],
-		};
-	}
+	public static DefaultFolderViewModel CreateThisPcDefault() => new() {
+		ViewMode = ExplorerViewMode.ThisPcContentBars,
+		ListFontSize = 14,
+		ThumbnailCardSize = 144,
+		SortColumn = FileSortColumn.Name,
+		SortAscending = true,
+		GroupBy = FileGroupBy.DriveType,
+		GroupAscending = true,
+		Columns = [],
+	};
 }
 
 /// <summary>
@@ -235,42 +231,38 @@ public sealed class FolderViewRuleModel {
 		return parts.Count > 0 ? string.Join(" · ", parts) : "继承默认视图";
 	}
 
-	public static string GetSortColumnShortName(FileSortColumn col) {
-		return col switch {
-			FileSortColumn.Name => "名称",
-			FileSortColumn.ModifiedTime => "修改时间",
-			FileSortColumn.CreatedTime => "创建时间",
-			FileSortColumn.Type => "类型",
-			FileSortColumn.Size => "大小",
-			FileSortColumn.Extension => "扩展名",
-			FileSortColumn.ParentPath => "路径",
-			FileSortColumn.ImageDimensions => "尺寸",
-			FileSortColumn.MediaDuration => "时长",
-			FileSortColumn.FileVersion => "版本",
-			FileSortColumn.FileHash => "哈希",
-			FileSortColumn.DriveFreeSpace => "可用空间",
-			_ => "名称",
-		};
-	}
+	public static string GetSortColumnShortName(FileSortColumn col) => col switch {
+		FileSortColumn.Name => "名称",
+		FileSortColumn.ModifiedTime => "修改时间",
+		FileSortColumn.CreatedTime => "创建时间",
+		FileSortColumn.Type => "类型",
+		FileSortColumn.Size => "大小",
+		FileSortColumn.Extension => "扩展名",
+		FileSortColumn.ParentPath => "路径",
+		FileSortColumn.ImageDimensions => "尺寸",
+		FileSortColumn.MediaDuration => "时长",
+		FileSortColumn.FileVersion => "版本",
+		FileSortColumn.FileHash => "哈希",
+		FileSortColumn.DriveFreeSpace => "可用空间",
+		_ => "名称",
+	};
 
-	public static string GetColumnDisplayTitle(DetailsColumnKind kind) {
-		return kind switch {
-			DetailsColumnKind.RowNumber => "#",
-			DetailsColumnKind.Name => "名称",
-			DetailsColumnKind.Type => "类型",
-			DetailsColumnKind.Size => "大小",
-			DetailsColumnKind.ModifiedTime => "修改时间",
-			DetailsColumnKind.CreatedTime => "创建时间",
-			DetailsColumnKind.DriveFreeSpace => "可用空间",
-			DetailsColumnKind.DriveUsageBar => "空间占用",
-			DetailsColumnKind.ParentPath => "所在路径",
-			DetailsColumnKind.ImageDimensions => "分辨率",
-			DetailsColumnKind.MediaInfo => "音视频时长",
-			DetailsColumnKind.FileVersion => "产品版本",
-			DetailsColumnKind.FileHash => "文件校验",
-			_ => kind.ToString(),
-		};
-	}
+	public static string GetColumnDisplayTitle(DetailsColumnKind kind) => kind switch {
+		DetailsColumnKind.RowNumber => "#",
+		DetailsColumnKind.Name => "名称",
+		DetailsColumnKind.Type => "类型",
+		DetailsColumnKind.Size => "大小",
+		DetailsColumnKind.ModifiedTime => "修改时间",
+		DetailsColumnKind.CreatedTime => "创建时间",
+		DetailsColumnKind.DriveFreeSpace => "可用空间",
+		DetailsColumnKind.DriveUsageBar => "空间占用",
+		DetailsColumnKind.ParentPath => "所在路径",
+		DetailsColumnKind.ImageDimensions => "分辨率",
+		DetailsColumnKind.MediaInfo => "音视频时长",
+		DetailsColumnKind.FileVersion => "产品版本",
+		DetailsColumnKind.FileHash => "文件校验",
+		_ => kind.ToString(),
+	};
 }
 
 public enum FolderRuleMatchTier : byte {
@@ -686,9 +678,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		return true;
 	}
 
-	public bool RemoveRuleById(string ruleId, AppSettingsModel? settingsOverride = null) {
-		return TryRemoveRuleById(ruleId, out _, out _, settingsOverride);
-	}
+	public bool RemoveRuleById(string ruleId, AppSettingsModel? settingsOverride = null) => TryRemoveRuleById(ruleId, out _, out _, settingsOverride);
 
 	public bool TryRemoveRuleById(
 		string ruleId,
@@ -803,9 +793,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		return list;
 	}
 
-	private static string NormalizeSlashes(string text) {
-		return text.Replace('/', '\\');
-	}
+	private static string NormalizeSlashes(string text) => text.Replace('/', '\\');
 
 	private static string CanonicalizePathForComparison(string raw) {
 		if (string.IsNullOrWhiteSpace(raw)) {
@@ -854,7 +842,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			}
 		}
 
-		StringBuilder rx = new(normalizedGlob.Length * 2 + 4);
+		StringBuilder rx = new((normalizedGlob.Length * 2) + 4);
 		_ = rx.Append('^');
 		for (int i = 0; i < normalizedGlob.Length; i++) {
 			char ch = normalizedGlob[i];

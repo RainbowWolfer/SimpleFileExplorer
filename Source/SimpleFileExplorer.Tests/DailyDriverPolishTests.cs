@@ -366,7 +366,7 @@ public sealed class DailyDriverPolishTests {
 			CultureInfo.InvariantCulture
 		);
 		double computedThumbLength = trackLength * (effectiveViewport / (hugeRange + effectiveViewport));
-		Assert.True(computedThumbLength >= 27.99 && computedThumbLength <= 28.01, $"Expected ~28px thumb, got {computedThumbLength}");
+		Assert.True(computedThumbLength is >= 27.99 and <= 28.01, $"Expected ~28px thumb, got {computedThumbLength}");
 
 		// 2. 中等长度列表：原生滑块已大于 28px，必须原样保留自然比例
 		double mediumViewport = 300.0;
@@ -391,7 +391,7 @@ public sealed class DailyDriverPolishTests {
 			CultureInfo.InvariantCulture
 		);
 		double shortThumb = shortTrack * (shortEffective / (10_000.0 + shortEffective));
-		Assert.True(shortThumb >= 19.99 && shortThumb <= 20.01, $"Expected ~20px clamped thumb, got {shortThumb}");
+		Assert.True(shortThumb is >= 19.99 and <= 20.01, $"Expected ~20px clamped thumb, got {shortThumb}");
 	}
 
 	[Fact]
@@ -406,8 +406,9 @@ public sealed class DailyDriverPolishTests {
 		Assert.True(previewVm.IsBottomDocked);
 		Assert.Equal(IconNameEnum.PanelRight_Regular, previewVm.DockToggleIcon);
 
-		SettingsDialogViewModel settingsVm = new();
-		settingsVm.SearchFilterText = "停靠";
+		SettingsDialogViewModel settingsVm = new() {
+			SearchFilterText = "停靠"
+		};
 		Assert.Contains(settingsVm.VisibleNavigationNodes, n => n.Key == SettingsCategoryKeys.TreeAndList);
 	}
 
@@ -462,9 +463,8 @@ public sealed class DailyDriverPolishTests {
 		try {
 			using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
 				ZipArchiveEntry item = zip.CreateEntry("info.txt");
-				using (StreamWriter sw = new(item.Open(), Encoding.UTF8)) {
-					sw.Write("banner vm test");
-				}
+				using StreamWriter sw = new(item.Open(), Encoding.UTF8);
+				sw.Write("banner vm test");
 			}
 
 			using MainWindowViewModel vm = new();
@@ -815,8 +815,8 @@ public sealed class DailyDriverPolishTests {
 		DateTime stamp = new(2026, 12, 28, 1, 0, 0);
 		for (int i = 0; i < total; i++) {
 			int g1 = i % 25;
-			int g2 = (i / 25) % 20;
-			int g3 = (i / 500) % 10;
+			int g2 = i / 25 % 20;
+			int g3 = i / 500 % 10;
 			string path = $@"{root}\Group{g1}\Sub{g2}\Deep{g3}\file_{i}.dat";
 			entries[i] = new FileEntry(
 				Name: $"file_{i}.dat",
@@ -944,8 +944,8 @@ public sealed class DailyDriverPolishTests {
 		FileEntry[] big = new FileEntry[total];
 		for (int i = 0; i < total; i++) {
 			int g1 = i % 40;
-			int g2 = (i / 40) % 25;
-			int g3 = (i / 1000) % 10;
+			int g2 = i / 40 % 25;
+			int g3 = i / 1000 % 10;
 			string path = $@"C:\BigRoot\G{g1}\S{g2}\D{g3}\item_{i}.bin";
 			big[i] = new FileEntry($"item_{i}.bin", path, ".bin", FileEntryKind.File, FileAttributes.Normal, total - i, now, now);
 		}

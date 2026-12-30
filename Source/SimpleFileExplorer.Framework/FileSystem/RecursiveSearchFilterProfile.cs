@@ -184,16 +184,14 @@ public sealed record RecursiveSearchFilterProfile(
 		}
 	}
 
-	public DateTime? ResolveMinModifiedLocalTime(DateTime referenceLocalNow) {
-		return DatePreset switch {
-			SearchDatePreset.Today => referenceLocalNow.Date,
-			SearchDatePreset.Last24Hours => referenceLocalNow.AddHours(-24),
-			SearchDatePreset.Last7Days => referenceLocalNow.AddDays(-7),
-			SearchDatePreset.Last30Days => referenceLocalNow.AddDays(-30),
-			SearchDatePreset.Last1Year => referenceLocalNow.AddYears(-1),
-			_ => null,
-		};
-	}
+	public DateTime? ResolveMinModifiedLocalTime(DateTime referenceLocalNow) => DatePreset switch {
+		SearchDatePreset.Today => referenceLocalNow.Date,
+		SearchDatePreset.Last24Hours => referenceLocalNow.AddHours(-24),
+		SearchDatePreset.Last7Days => referenceLocalNow.AddDays(-7),
+		SearchDatePreset.Last30Days => referenceLocalNow.AddDays(-30),
+		SearchDatePreset.Last1Year => referenceLocalNow.AddYears(-1),
+		_ => null,
+	};
 
 	public static bool MatchesSizeBounds(long fileSizeBytes, long? minBytes, long? maxBytes) {
 		if (fileSizeBytes < 0) {
@@ -434,20 +432,19 @@ public sealed class FileContentSearchMatcher {
 		Gb18030FallbackEncoding = fallback;
 	}
 
-	private readonly string needle;
 	private readonly StringComparison comparison;
 
-	public string Needle => needle;
+	public string Needle { get; }
 
 	public bool CaseSensitive { get; }
 
 	public FileContentSearchMatcher(string rawContentQuery, bool caseSensitive) {
-		needle = rawContentQuery?.Trim() ?? string.Empty;
+		Needle = rawContentQuery?.Trim() ?? string.Empty;
 		CaseSensitive = caseSensitive;
 		comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 	}
 
-	public bool IsEmpty => needle.Length == 0;
+	public bool IsEmpty => Needle.Length == 0;
 
 	public static bool ShouldFastSkipByExtension(ReadOnlySpan<char> fileNameOrExtension) {
 		if (fileNameOrExtension.IsEmpty) {
@@ -463,10 +460,10 @@ public sealed class FileContentSearchMatcher {
 	}
 
 	public bool FileContainsText(string localFilePath, long knownFileSizeBytes, CancellationToken cancellationToken) {
-		if (needle.Length == 0 || cancellationToken.IsCancellationRequested) {
+		if (Needle.Length == 0 || cancellationToken.IsCancellationRequested) {
 			return false;
 		}
-		if (knownFileSizeBytes <= 0 || knownFileSizeBytes > MaxContentScanFileBytes) {
+		if (knownFileSizeBytes is <= 0 or > MaxContentScanFileBytes) {
 			return false;
 		}
 		if (ShouldFastSkipByExtension(localFilePath.AsSpan())) {
@@ -489,10 +486,10 @@ public sealed class FileContentSearchMatcher {
 	}
 
 	public bool StreamContainsText(Stream stream, long declaredLength, CancellationToken cancellationToken) {
-		if (needle.Length == 0 || cancellationToken.IsCancellationRequested) {
+		if (Needle.Length == 0 || cancellationToken.IsCancellationRequested) {
 			return false;
 		}
-		if (declaredLength == 0 || declaredLength > MaxContentScanFileBytes) {
+		if (declaredLength is 0 or > MaxContentScanFileBytes) {
 			return false;
 		}
 
@@ -531,12 +528,12 @@ public sealed class FileContentSearchMatcher {
 	}
 
 	private bool ScanReaderSliding(StreamReader reader, CancellationToken cancellationToken) {
-		int overlapTarget = Math.Max(0, needle.Length - 1);
-		int rentLen = Math.Max(CharChunkSize, needle.Length * 4);
+		int overlapTarget = Math.Max(0, Needle.Length - 1);
+		int rentLen = Math.Max(CharChunkSize, Needle.Length * 4);
 		char[] charBuf = ArrayPool<char>.Shared.Rent(rentLen);
 		try {
 			int carryCount = 0;
-			ReadOnlySpan<char> needleSpan = needle.AsSpan();
+			ReadOnlySpan<char> needleSpan = Needle.AsSpan();
 
 			while (!cancellationToken.IsCancellationRequested) {
 				int readCount = reader.Read(charBuf, carryCount, rentLen - carryCount);

@@ -177,10 +177,10 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 			static m => m.DetailsRowVerticalPadding,
 			static (m, v) => m.DetailsRowVerticalPadding = v,
 			() => mutated = true
-		);
-
-		// 输入单独负号 "-" 过渡态不抛错且不破坏原值，继续输入 "-4" 立即生效
-		field.TextValue = "-";
+		) {
+			// 输入单独负号 "-" 过渡态不抛错且不破坏原值，继续输入 "-4" 立即生效
+			TextValue = "-"
+		};
 		Assert.Equal(10, model.DetailsRowVerticalPadding);
 
 		field.TextValue = "-4";
