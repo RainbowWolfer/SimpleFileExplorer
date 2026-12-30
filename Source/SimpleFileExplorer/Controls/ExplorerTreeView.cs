@@ -109,6 +109,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	public event Action<TreeContextMenuRequest>? NodeContextMenuRequested;
 
 	private readonly TypeAheadFindController typeAhead = new();
+	private readonly VirtualItemToolTipController toolTipController;
 	private IReadOnlyList<FolderTreeNode>? lastVisibleNodesRef;
 
 	public event Action<string, bool>? TypeAheadStateChanged;
@@ -126,6 +127,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		Unloaded += OnUnloaded;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
+		toolTipController = new VirtualItemToolTipController(this, () => isReorderingQuickAccess || isTreeDragOutCandidate);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -213,7 +215,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		view.CancelQuickAccessReorder();
 		view.ClearTreeDropTarget();
 		view.hoverIndex = -1;
-		view.ToolTip = null;
+		view.toolTipController.Hide();
 		view.typeAhead.Clear();
 
 		FolderTreeController? newCtrl = e.NewValue as FolderTreeController;
@@ -845,16 +847,19 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 						tipText = $"{tipText}\n最近访问: {rel}";
 					}
 				}
-				ToolTip = tipText;
+				toolTipController.UpdateHover((idx, hovered.Location.AddressText), tipText, pos);
 			} else {
-				ToolTip = null;
+				toolTipController.Hide();
 			}
 			InvalidateVisual();
+		} else if (idx >= 0) {
+			toolTipController.OnPointerMovedInCurrentItem(pos);
 		}
 	}
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
 		base.OnMouseLeave(e);
+		toolTipController.Hide();
 		if (hoverIndex != -1) {
 			hoverIndex = -1;
 			InvalidateVisual();

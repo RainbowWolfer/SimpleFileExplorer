@@ -182,6 +182,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private int pendingDeferredSingleSelectIndex = -1;
 	private int pendingGutterCtrlToggleRow = -1;
 	private int editingRowIndex = -1;
+	private readonly VirtualItemToolTipController toolTipController;
 	private bool isFileDragCandidate;
 	private Point fileDragStartPoint;
 	private bool isDropViewportActive;
@@ -368,6 +369,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		Unloaded += OnUnloaded;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
+		toolTipController = new VirtualItemToolTipController(this, () => IsPointerInteracting || editingRowIndex >= 0);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -430,7 +432,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		UpdateScrollMetrics();
 		RecomputeMaxEntryBytes();
 		if (hoverRowIndex >= 0) {
-			UpdateHoverTooltip(hoverRowIndex);
+			RefreshHoverTooltipContent(hoverRowIndex);
 		}
 		InvalidateVisual();
 		ViewportOrLayoutChanged?.Invoke();
@@ -476,6 +478,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			view.typeAhead.Clear();
 			view.hoverRowIndex = -1;
 			view.hoverGroupIndex = -1;
+			view.toolTipController.Hide();
 			view.RecomputeMaxEntryBytes();
 			view.RebuildGroupMetrics();
 			view.UpdateScrollMetrics();
@@ -487,6 +490,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (d is ExplorerDetailsView view) {
 			view.hoverRowIndex = -1;
 			view.hoverGroupIndex = -1;
+			view.toolTipController.Hide();
 			view.RebuildGroupMetrics();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
@@ -1669,7 +1673,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					InvalidateVisual();
 				}
 			}
-			ToolTip = null;
+			toolTipController.Hide();
 			return;
 		}
 
@@ -1683,27 +1687,28 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (rowIdx != hoverRowIndex || grpIdx != hoverGroupIndex) {
 			hoverRowIndex = rowIdx;
 			hoverGroupIndex = grpIdx;
-			UpdateHoverTooltip(rowIdx);
+			UpdateHoverTooltip(rowIdx, pos);
 			InvalidateVisual();
+		} else if (rowIdx >= 0) {
+			toolTipController.OnPointerMovedInCurrentItem(pos);
 		}
 	}
 
-	private void UpdateHoverTooltip(int rowIdx) {
+	private string? BuildRowTooltipText(int rowIdx, out object? itemKey) {
 		FileEntry[] items = Entries;
 		if (rowIdx < 0 || items is null || rowIdx >= items.Length) {
-			ToolTip = null;
-			return;
+			itemKey = null;
+			return null;
 		}
 
 		ref readonly FileEntry entry = ref items[rowIdx];
+		itemKey = (rowIdx, entry.FullPath);
 		if (entry.Kind == FileEntryKind.Directory) {
 			if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)) {
 				string prefix = m.IsPartialInProgress ? "正在计算: ~" : "大小: ";
-				ToolTip = $"{entry.Name}\n{prefix}{FileFormatHelper.FormatSize(m.TotalBytes)} ({m.TotalBytes:N0} 字节)\n包含: {m.FileCount:N0} 个文件，{m.SubdirectoryCount:N0} 个子文件夹";
-			} else {
-				ToolTip = entry.Name;
+				return $"{entry.Name}\n{prefix}{FileFormatHelper.FormatSize(m.TotalBytes)} ({m.TotalBytes:N0} 字节)\n包含: {m.FileCount:N0} 个文件，{m.SubdirectoryCount:N0} 个子文件夹";
 			}
-			return;
+			return entry.Name;
 		}
 
 		if (entry.Kind == FileEntryKind.File && entry.SizeBytes >= 0) {
@@ -1714,15 +1719,25 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				string algoName = algo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
 				tip += $"\n{algoName}: {cachedHash}";
 			}
-			ToolTip = tip;
-			return;
+			return tip;
 		}
 
-		ToolTip = entry.Name;
+		return entry.Name;
+	}
+
+	private void UpdateHoverTooltip(int rowIdx, Point pointerPos) {
+		string? tipText = BuildRowTooltipText(rowIdx, out object? itemKey);
+		toolTipController.UpdateHover(itemKey, tipText, pointerPos);
+	}
+
+	private void RefreshHoverTooltipContent(int rowIdx) {
+		string? tipText = BuildRowTooltipText(rowIdx, out object? itemKey);
+		toolTipController.RefreshContentIfMatching(itemKey, tipText);
 	}
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
 		base.OnMouseLeave(e);
+		toolTipController.Hide();
 		if (!isResizingColumn && !isReorderingColumn && headerPressColIndex < 0 && !isMarqueeDragging) {
 			Cursor = Cursors.Arrow;
 			if (hoverRowIndex != -1 || hoverGroupIndex != -1 || hoverHeaderIndex != -1) {

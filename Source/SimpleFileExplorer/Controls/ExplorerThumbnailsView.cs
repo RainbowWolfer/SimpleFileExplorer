@@ -150,6 +150,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private DispatcherTimer? autoScrollTimer;
 
 	private readonly TypeAheadFindController typeAhead = new();
+	private readonly VirtualItemToolTipController toolTipController;
 	private readonly List<TextHighlightSpan> highlightSpanBuffer = [];
 	private FileQueryMatcher highlightMatcher = FileQueryMatcher.Empty;
 	private double pinchCardSizeAccumulator;
@@ -260,6 +261,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		Unloaded += OnUnloaded;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
+		toolTipController = new VirtualItemToolTipController(this, () => isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate || editingRowIndex >= 0);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -360,6 +362,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			view.typeAhead.Clear();
 			view.hoverIndex = -1;
 			view.hoverGroupIndex = -1;
+			view.toolTipController.Hide();
 			view.InvalidateGroupMetricsCache();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
@@ -370,6 +373,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (d is ExplorerThumbnailsView view) {
 			view.hoverIndex = -1;
 			view.hoverGroupIndex = -1;
+			view.toolTipController.Hide();
 			view.InvalidateGroupMetricsCache();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
@@ -1298,30 +1302,35 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (hit != hoverIndex || hitGroup != hoverGroupIndex) {
 			hoverIndex = hit;
 			hoverGroupIndex = hitGroup;
-			UpdateHoverTooltip(hit);
+			UpdateHoverTooltip(hit, pos);
 			InvalidateVisual();
+		} else if (hit >= 0) {
+			toolTipController.OnPointerMovedInCurrentItem(pos);
 		}
 	}
 
-	private void UpdateHoverTooltip(int idx) {
+	private void UpdateHoverTooltip(int idx, Point pointerPos) {
 		FileEntry[] items = Entries;
 		if (items is null || (uint)idx >= (uint)items.Length) {
-			ToolTip = null;
+			toolTipController.Hide();
 			return;
 		}
 
 		ref readonly FileEntry entry = ref items[idx];
+		string tipText;
 		if (entry.Kind == FileEntryKind.File && entry.SizeBytes >= 0) {
 			ThumbnailVisualSnapshot snap = ThumbnailCacheService.Instance.ResolveThumbnail(in entry, 256, autoQueue: false);
 			string dimLine = snap.HasDimensions ? $"\n分辨率: {snap.NaturalWidth} × {snap.NaturalHeight}" : string.Empty;
-			ToolTip = $"{entry.Name}{dimLine}\n大小: {FileFormatHelper.FormatSize(entry.SizeBytes)}";
-			return;
+			tipText = $"{entry.Name}{dimLine}\n大小: {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+		} else {
+			tipText = entry.Name;
 		}
-		ToolTip = entry.Name;
+		toolTipController.UpdateHover((idx, entry.FullPath), tipText, pointerPos);
 	}
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
 		base.OnMouseLeave(e);
+		toolTipController.Hide();
 		if (!isMarqueeDragging && (hoverIndex != -1 || hoverGroupIndex != -1)) {
 			hoverIndex = -1;
 			hoverGroupIndex = -1;

@@ -139,6 +139,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	private double cachedMetricsWidth = -1.0;
 
 	private readonly TypeAheadFindController typeAhead = new();
+	private readonly VirtualItemToolTipController toolTipController;
 	private readonly List<TextHighlightSpan> highlightSpanBuffer = [];
 	private FileQueryMatcher highlightMatcher = FileQueryMatcher.Empty;
 
@@ -218,6 +219,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		Unloaded += OnUnloaded;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
+		toolTipController = new VirtualItemToolTipController(this, () => isMarqueeCandidate || isMarqueeDragging);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -305,6 +307,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			view.typeAhead.Clear();
 			view.hoverIndex = -1;
 			view.hoverGroupIndex = -1;
+			view.toolTipController.Hide();
 			view.InvalidateMetricsCache();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
@@ -993,34 +996,38 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		if (hitIdx != hoverIndex || hitGrp != hoverGroupIndex) {
 			hoverIndex = hitIdx;
 			hoverGroupIndex = hitGrp;
-			UpdateHoverToolTip(hitIdx);
+			UpdateHoverToolTip(hitIdx, pos);
 			InvalidateVisual();
+		} else if (hitIdx >= 0) {
+			toolTipController.OnPointerMovedInCurrentItem(pos);
 		}
 	}
 
-	private void UpdateHoverToolTip(int itemIndex) {
+	private void UpdateHoverToolTip(int itemIndex, Point pointerPos) {
 		FileEntry[] items = Entries;
 		if (items is null || (uint)itemIndex >= (uint)items.Length) {
-			ToolTip = null;
+			toolTipController.Hide();
 			return;
 		}
 		ref readonly FileEntry entry = ref items[itemIndex];
+		string tipText;
 		if (entry.Kind == FileEntryKind.Drive && entry.DriveKind == DriveKind.Network) {
 			string? remoteUnc = LocalFileSystemProvider.TryGetNetworkDriveRemotePath(entry.FullPath);
-			ToolTip = !string.IsNullOrEmpty(remoteUnc)
+			tipText = !string.IsNullOrEmpty(remoteUnc)
 				? $"{entry.Name}\n{remoteUnc}"
 				: entry.Name;
-			return;
+		} else {
+			tipText = entry.Name;
 		}
-		ToolTip = entry.Name;
+		toolTipController.UpdateHover((itemIndex, entry.FullPath), tipText, pointerPos);
 	}
 
 	protected override void OnMouseLeave(MouseEventArgs e) {
 		base.OnMouseLeave(e);
+		toolTipController.Hide();
 		if (!isMarqueeDragging && (hoverIndex != -1 || hoverGroupIndex != -1)) {
 			hoverIndex = -1;
 			hoverGroupIndex = -1;
-			ToolTip = null;
 			InvalidateVisual();
 		}
 	}
