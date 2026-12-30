@@ -1402,6 +1402,14 @@
 							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
 							<Setter Property="Focusable" Value="False"/>
 						</Style>
+						<Style
+							x:Key="ToolbarPopupIconButtonStyle"
+							BasedOn="{StaticResource ExplorerPopupIconButtonStyle}"
+							TargetType="Button">
+							<Setter Property="Width" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
+							<Setter Property="Focusable" Value="False"/>
+						</Style>
 						<Style x:Key="ToolbarSplitPrimaryButtonStyle" TargetType="Button">
 							<Setter Property="Width" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
 							<Setter Property="Height" Value="{Binding Data.UiToolbarButtonSize, Source={StaticResource ViewModelProxy}}"/>
@@ -1525,6 +1533,7 @@
 							<Button
 								x:Name="RecentLocationsButton"
 								Click="RecentLocationsButton_Click"
+								Style="{StaticResource ToolbarPopupIconButtonStyle}"
 								ToolTip="{Binding RecentLocationsTooltip}">
 								<icons:IconView FontSize="16" Icon="History_Regular"/>
 							</Button>
@@ -1597,6 +1606,7 @@
 							<Button
 								x:Name="DevAndEditToolsButton"
 								Click="DevAndEditToolsButton_Click"
+								Style="{StaticResource ToolbarPopupIconButtonStyle}"
 								ToolTip="工具">
 								<icons:IconView FontSize="16" Icon="Apps_Regular"/>
 							</Button>
