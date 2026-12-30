@@ -103,7 +103,6 @@
 						SnapsToDevicePixels="True">
 						<Grid>
 							<ContentPresenter
-								Margin="-1,-1,1,1"
 								HorizontalAlignment="Center"
 								VerticalAlignment="Center"/>
 							<Path
