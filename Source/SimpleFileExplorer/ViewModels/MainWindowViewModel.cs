@@ -543,8 +543,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		int maxEdge = Math.Max(ActiveTab.ThumbnailCardSize, ActiveTab.ThumbnailCardHeight);
-		int targetDecodePx = Math.Clamp((int)Math.Round(maxEdge * 2.0), 256, 1024);
+		int targetDecodePx = ThumbnailCacheService.ComputeTargetDecodeEdgePx(
+			ActiveTab.ThumbnailCardSize,
+			ActiveTab.ThumbnailCardHeight,
+			QueryPixelsPerDip?.Invoke() ?? 1.0
+		);
 		ThumbnailCacheService.Instance.StartFolderPreGeneration(
 			ActiveTab.Entries,
 			targetDecodePx,
@@ -2907,6 +2910,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public Func<(double Horizontal, double Vertical)>? QueryCurrentScrollOffsets { get; set; }
 
 	public Func<nint>? QueryOwnerHwnd { get; set; }
+
+	public Func<double>? QueryPixelsPerDip { get; set; }
 
 	public Func<bool>? QueryIsUserInteracting { get; set; }
 

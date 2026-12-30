@@ -737,7 +737,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		bool useColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFileList;
 		bool isDarkTheme = ThemeManager.Instance.IsDark;
 		DateTime nowLocal = DateTime.Now;
-		int targetDecodeEdgePx = (int)Math.Ceiling(Math.Max(gm.CardWidth, gm.PreviewHeight) * Math.Max(1.0, pixelsPerDip));
+		int targetDecodeEdgePx = ThumbnailCacheService.ComputeTargetDecodeEdgePx(CardSize, CardHeight, pixelsPerDip);
 
 		if (!HasActiveGroups) {
 			(int firstIdx, int lastIdx) = GetVisibleItemRange(in gm, items.Length, size.Height);

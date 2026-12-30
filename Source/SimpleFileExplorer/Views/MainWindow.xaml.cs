@@ -67,6 +67,7 @@ public partial class MainWindow : WindowBase {
 				? FileThumbnailsView.GetScrollOffsets()
 				: FileDetailsView.GetScrollOffsets());
 		this.viewModel.QueryOwnerHwnd = () => new WindowInteropHelper(this).Handle;
+		this.viewModel.QueryPixelsPerDip = () => VisualTreeHelper.GetDpi(this).PixelsPerDip;
 		this.viewModel.QueryIsUserInteracting = () => RenameOverlay.IsEditing
 			|| FileDetailsView.IsPointerInteracting
 			|| FileThumbnailsView.IsPointerInteracting

@@ -322,4 +322,60 @@ public sealed class PolishAndUtilitiesTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void ThumbnailCacheService_UnifiesDecodeBucketAndOptimizesOpaqueVsTransparentAlpha() {
+		Assert.Equal(256, ThumbnailCacheService.ComputeTargetDecodeEdgePx(144, 104, 1.5));
+		Assert.Equal(384, ThumbnailCacheService.ComputeTargetDecodeEdgePx(208, 150, 1.5));
+		Assert.Equal(512, ThumbnailCacheService.ComputeTargetDecodeEdgePx(280, 202, 1.5));
+		Assert.Equal(1024, ThumbnailCacheService.ComputeTargetDecodeEdgePx(640, 480, 1.5));
+
+		string tempDir = Path.Combine(Path.GetTempPath(), "SFE_ThumbAlpha_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(tempDir);
+		try {
+			// 1. 纯不透明 BGRA32 PNG 缓存应自动走紧凑 JPEG 负载（payloadFormat = 1）
+			byte[] opaquePixels = new byte[32 * 32 * 4];
+			for (int i = 0; i < opaquePixels.Length; i += 4) {
+				opaquePixels[i] = 40;
+				opaquePixels[i + 1] = 120;
+				opaquePixels[i + 2] = 220;
+				opaquePixels[i + 3] = 255;
+			}
+			System.Windows.Media.Imaging.BitmapSource opaqueBmp = System.Windows.Media.Imaging.BitmapSource.Create(
+				32, 32, 96, 96, PixelFormats.Bgra32, null, opaquePixels, 32 * 4
+			);
+			opaqueBmp.Freeze();
+
+			string opaqueCache = Path.Combine(tempDir, "opaque.sfet");
+			Assert.True(ThumbnailCacheService.TryWriteToDiskCache(opaqueCache, opaqueBmp, ".png", 256, 32, 32));
+			byte[] opaqueHeader = File.ReadAllBytes(opaqueCache);
+			Assert.Equal(1, opaqueHeader[20]);
+			Assert.True(ThumbnailCacheService.TryReadFromDiskCache(opaqueCache, out System.Windows.Media.Imaging.BitmapSource? opaqueRead, out int ow, out int oh, out int oe));
+			Assert.NotNull(opaqueRead);
+			Assert.Equal(32, ow);
+			Assert.Equal(32, oh);
+			Assert.Equal(256, oe);
+
+			// 2. 含真实半透明像素的 PNG 必须保留 PNG 负载（payloadFormat = 2）与透明通道
+			byte[] alphaPixels = new byte[32 * 32 * 4];
+			Array.Copy(opaquePixels, alphaPixels, opaquePixels.Length);
+			alphaPixels[3] = 64;
+			System.Windows.Media.Imaging.BitmapSource alphaBmp = System.Windows.Media.Imaging.BitmapSource.Create(
+				32, 32, 96, 96, PixelFormats.Bgra32, null, alphaPixels, 32 * 4
+			);
+			alphaBmp.Freeze();
+
+			string alphaCache = Path.Combine(tempDir, "alpha.sfet");
+			Assert.True(ThumbnailCacheService.TryWriteToDiskCache(alphaCache, alphaBmp, ".png", 256, 32, 32));
+			byte[] alphaHeader = File.ReadAllBytes(alphaCache);
+			Assert.Equal(2, alphaHeader[20]);
+		} finally {
+			try {
+				if (Directory.Exists(tempDir)) {
+					Directory.Delete(tempDir, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }
