@@ -745,7 +745,7 @@ public partial class MainWindow : WindowBase {
 
 		double navW = (ToolbarNavStack is not null && ToolbarNavStack.ActualWidth > 0.0)
 			? ToolbarNavStack.ActualWidth + 4.0
-			: 336.0;
+			: 152.0;
 		const double splitterWidth = 8.0;
 
 		double rawAvailable = Math.Max(112.0, gridW - navW - splitterWidth);
