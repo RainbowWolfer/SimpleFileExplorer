@@ -166,6 +166,8 @@ public sealed class FilePreviewTests {
 			await paneVm.LoadEntryPreviewAsync(binEntry);
 
 			Assert.Equal(FilePreviewKind.BinaryHex, paneVm.ActiveKind);
+			string firstHexLine = paneVm.RawTextContent.Split('\n')[0].TrimEnd('\r');
+			Assert.DoesNotContain('|', firstHexLine);
 			Assert.DoesNotContain("前", paneVm.SubtitleMeta, StringComparison.Ordinal);
 			Assert.DoesNotContain("速览", paneVm.SubtitleMeta, StringComparison.Ordinal);
 			Assert.True(paneVm.IsTruncated);

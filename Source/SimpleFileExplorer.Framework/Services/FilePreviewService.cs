@@ -1957,12 +1957,11 @@ public sealed class FilePreviewService : IFilePreviewService {
 				}
 			}
 
-			_ = hexSb.Append(" |");
+			_ = hexSb.Append("  ");
 			for (int b = 0; b < rowCount; b++) {
 				byte val = buffer[offset + b];
 				_ = hexSb.Append(val is >= 32 and <= 126 ? (char)val : '.');
 			}
-			_ = hexSb.Append('|');
 		}
 
 		bool isTruncated = totalBytes > len;
