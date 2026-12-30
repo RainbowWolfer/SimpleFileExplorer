@@ -396,12 +396,12 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			}
 		}
 
-		// 2. 绘制当前激活路径 L 型阶梯彩色追踪线（支持任意自定义颜色）
+		// 2. 绘制当前激活路径 L 型阶梯追踪线（默认跟随主题强调色，支持自定义颜色）
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		if (settings.ShowTreeActivePathLine && ctrl.SelectedNode is not null) {
 			Color lineColor = ColorHexHelper.TryParseHexColor(settings.TreeActivePathLineColorHex, out Color parsedLine)
 				? parsedLine
-				: Color.FromRgb(217, 70, 239);
+				: ThemeManager.Instance.Palette.Accent;
 			SolidColorBrush trackDotBrush = FileNameColorFilterService.Instance.GetFrozenBrush(lineColor);
 			if (cachedTrackLinePen is null || cachedTrackLineColor != lineColor) {
 				cachedTrackLineColor = lineColor;

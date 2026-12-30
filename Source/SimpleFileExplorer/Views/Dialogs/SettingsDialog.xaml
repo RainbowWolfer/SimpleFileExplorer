@@ -603,10 +603,10 @@
 						<TextBlock
 							Width="68"
 							VerticalAlignment="Center"
-							FontFamily="Consolas"
+							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="{Binding TreeActivePathLineColorHex}"/>
+							Text="{Binding TreeActivePathLineColorDisplayText}"/>
 						<Button
 							Margin="4,0,6,0"
 							Command="{Binding PickTreePathLineColorCommand}"
@@ -614,7 +614,7 @@
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 						<Button
 							Command="{Binding ResetTreePathLineColorCommand}"
-							Content="还原默认洋红"
+							Content="跟随主题色"
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</StackPanel>
 

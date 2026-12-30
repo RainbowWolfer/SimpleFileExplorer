@@ -1390,7 +1390,7 @@ internal sealed record SettingsDialogResult(
 	bool ApplyColorFilterToFolderTree = true,
 	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
 	bool ShowTreeActivePathLine = true,
-	string TreeActivePathLineColorHex = "#D946EF",
+	string TreeActivePathLineColorHex = "",
 	bool EnableNtfsMftIndex = false,
 	bool AutoLaunchNtfsIndexerOnStartup = true,
 	bool KeepNtfsIndexerResident = true,
@@ -1458,7 +1458,7 @@ internal sealed record SettingsDialogParameter(
 	bool ApplyColorFilterToFolderTree = true,
 	IReadOnlyList<ColorFilterRuleModel>? ColorFilterRules = null,
 	bool ShowTreeActivePathLine = true,
-	string TreeActivePathLineColorHex = "#D946EF",
+	string TreeActivePathLineColorHex = "",
 	bool EnableNtfsMftIndex = false,
 	bool AutoLaunchNtfsIndexerOnStartup = true,
 	bool KeepNtfsIndexerResident = true,
@@ -3319,19 +3319,24 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	}
 
 	public string TreeActivePathLineColorHex {
-		get => GetProperty(() => TreeActivePathLineColorHex) ?? "#D946EF";
+		get => GetProperty(() => TreeActivePathLineColorHex) ?? string.Empty;
 		set {
-			if (SetProperty(() => TreeActivePathLineColorHex, value)) {
+			string normalized = (value ?? string.Empty).Trim();
+			if (SetProperty(() => TreeActivePathLineColorHex, normalized)) {
 				RaisePropertyChanged(nameof(TreePathLinePreviewBrush));
+				RaisePropertyChanged(nameof(TreeActivePathLineColorDisplayText));
 			}
 		}
 	}
+
+	public string TreeActivePathLineColorDisplayText =>
+		string.IsNullOrWhiteSpace(TreeActivePathLineColorHex) ? "跟随主题" : TreeActivePathLineColorHex;
 
 	public SolidColorBrush TreePathLinePreviewBrush {
 		get {
 			Color c = ColorHexHelper.TryParseHexColor(TreeActivePathLineColorHex, out Color parsed)
 				? parsed
-				: Color.FromRgb(217, 70, 239);
+				: ThemeManager.Instance.Palette.Accent;
 			return FileNameColorFilterService.Instance.GetFrozenBrush(c);
 		}
 	}
@@ -3565,14 +3570,18 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	});
 
 	public IDelegateCommand PickTreePathLineColorCommand => field ??= new DelegateCommand(() => {
-		ColorPickerDialogParameter param = new("选择目录树追踪线颜色", TreeActivePathLineColorHex);
+		Color accent = ThemeManager.Instance.Palette.Accent;
+		string seedHex = ColorHexHelper.TryParseHexColor(TreeActivePathLineColorHex, out _)
+			? TreeActivePathLineColorHex
+			: $"#{accent.R:X2}{accent.G:X2}{accent.B:X2}";
+		ColorPickerDialogParameter param = new("选择目录树追踪线颜色", seedHex);
 		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			TreeActivePathLineColorHex = param.ResultHexColor;
 		}
 	});
 
 	public IDelegateCommand ResetTreePathLineColorCommand => field ??= new DelegateCommand(() => {
-		TreeActivePathLineColorHex = "#D946EF";
+		TreeActivePathLineColorHex = string.Empty;
 	});
 
 	public IDelegateCommand ClearAllFolderSizeCacheCommand => field ??= new DelegateCommand(() => {
@@ -3947,7 +3956,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		EnableCustomHideRules = false;
 		SelectedIconStyleMode = FileIconStyleMode.SystemNative;
 		EnableCustomIconRules = false;
-		TreeActivePathLineColorHex = "#D946EF";
+		TreeActivePathLineColorHex = string.Empty;
 		EnableFolderViewRules = true;
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 		EnableThumbnailDiskCache = true;
@@ -4098,9 +4107,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			: FilePreviewService.DefaultBinaryHexPreviewBytes;
 		BinaryHexPreviewBytesText = initialHexBytes.ToString(CultureInfo.InvariantCulture);
 		InitializeShortcutEntries(Parameter.CustomShortcuts ?? AppSettingsService.Instance.Model.CustomShortcuts);
-		TreeActivePathLineColorHex = string.IsNullOrWhiteSpace(Parameter.TreeActivePathLineColorHex)
-			? "#D946EF"
-			: Parameter.TreeActivePathLineColorHex;
+		TreeActivePathLineColorHex = (Parameter.TreeActivePathLineColorHex ?? string.Empty).Trim();
 
 		EnableNtfsMftIndex = Parameter.EnableNtfsMftIndex;
 		AutoLaunchNtfsIndexerOnStartup = Parameter.AutoLaunchNtfsIndexerOnStartup;
@@ -4754,7 +4761,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(IsFolderContextMenuRegistered)
 			or nameof(EmptyCustomIconRulesVisibility)
 			or nameof(DefaultDirectoryViewChips)
-			or nameof(DefaultThisPcViewChips);
+			or nameof(DefaultThisPcViewChips)
+			or nameof(TreePathLinePreviewBrush)
+			or nameof(TreeActivePathLineColorDisplayText);
 	}
 
 	private string ComputeSettingsFingerprint() {

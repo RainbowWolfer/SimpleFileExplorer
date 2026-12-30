@@ -75,9 +75,13 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 			}
 		}
 
-		if (string.IsNullOrWhiteSpace(m.TreeActivePathLineColorHex)) {
-			m.TreeActivePathLineColorHex = "#D946EF";
+		if (!m.TreeActivePathLineThemeMigrated) {
+			if (string.Equals(m.TreeActivePathLineColorHex, "#D946EF", StringComparison.OrdinalIgnoreCase)) {
+				m.TreeActivePathLineColorHex = string.Empty;
+			}
+			m.TreeActivePathLineThemeMigrated = true;
 		}
+		m.TreeActivePathLineColorHex ??= string.Empty;
 
 		if (m.ThumbnailCardSize < 96 || m.ThumbnailCardSize > 280) {
 			m.ThumbnailCardSize = 144;
@@ -221,7 +225,9 @@ public class AppSettingsModel {
 
 	public bool ShowTreeActivePathLine { get; set; } = true;
 
-	public string TreeActivePathLineColorHex { get; set; } = "#D946EF";
+	public string TreeActivePathLineColorHex { get; set; } = string.Empty;
+
+	public bool TreeActivePathLineThemeMigrated { get; set; } = true;
 
 	public bool IndependentTreePerTab { get; set; } = true;
 
