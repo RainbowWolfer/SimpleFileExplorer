@@ -450,7 +450,7 @@ public sealed class SystemTreeEntryConfigModel {
 			SystemTreeFolderKind.Documents => "文档",
 			SystemTreeFolderKind.Downloads => "下载",
 			SystemTreeFolderKind.OneDrive => "OneDrive 云盘目录",
-			SystemTreeFolderKind.UserProfile => $"用户主目录 · {ResolveUserProfileDisplayName()}",
+			SystemTreeFolderKind.UserProfile => $"用户主目录 ({ResolveUserProfileDisplayName()})",
 			SystemTreeFolderKind.Pictures => "图片",
 			SystemTreeFolderKind.Videos => "视频",
 			SystemTreeFolderKind.Music => "音乐",

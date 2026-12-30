@@ -49,8 +49,8 @@ public readonly record struct NavigationHistoryEntry(
 			? SearchState.Query
 			: SearchState.FilterProfile.DescribeCriteriaForDisplay();
 		return string.IsNullOrEmpty(q)
-			? $"搜索 · {SearchState.RootPath}"
-			: $"搜索: {q} · {SearchState.RootPath}";
+			? $"搜索: {SearchState.RootPath}"
+			: $"搜索: {q} ({SearchState.RootPath})";
 	}
 }
 

@@ -104,7 +104,7 @@
 						Click="StopSearchButton_Click"
 						Focusable="False"
 						Style="{DynamicResource ExplorerIconButtonStyle}"
-						ToolTip="停止递归搜索 · Esc"
+						ToolTip="停止搜索 (Esc)"
 						Visibility="Collapsed">
 						<icons:IconView
 							FontSize="14"
@@ -118,7 +118,7 @@
 						Click="ClearQueryButton_Click"
 						Focusable="False"
 						Style="{DynamicResource ExplorerIconButtonStyle}"
-						ToolTip="清空过滤或退出搜索 · Esc"
+						ToolTip="清空 (Esc)"
 						Visibility="Collapsed">
 						<icons:IconView
 							FontSize="12"
@@ -133,7 +133,7 @@
 						Focusable="False"
 						MouseUp="RunSearchButton_MouseUp"
 						Style="{DynamicResource ExplorerIconButtonStyle}"
-						ToolTip="开始搜索 · Enter / 中键新标签"
+						ToolTip="搜索 (Enter)"
 						Visibility="Collapsed">
 						<icons:IconView
 							FontSize="14"
@@ -316,7 +316,7 @@
 									Cursor="Hand"
 									Focusable="False"
 									Style="{DynamicResource ExplorerIconButtonStyle}"
-									ToolTip="关闭 · Esc">
+									ToolTip="关闭 (Esc)">
 									<icons:IconView
 										FontSize="12"
 										Foreground="{DynamicResource Brush.Text.Muted}"
@@ -778,7 +778,7 @@
 									Click="RunSearchNewTabFromPopupButton_Click"
 									Cursor="Hand"
 									Focusable="False"
-									ToolTip="在新标签页执行递归搜索 · Alt+Enter">
+									ToolTip="在新标签页搜索 (Alt+Enter)">
 									<Button.Style>
 										<Style TargetType="Button">
 											<Setter Property="Background" Value="Transparent"/>

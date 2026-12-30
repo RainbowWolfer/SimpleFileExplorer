@@ -589,13 +589,13 @@ internal static class ExplorerContextMenuBuilder {
 
 			if (vm.CanUndoFileOperation) {
 				string undoTitle = FileOperationService.Instance.NextUndoDescription is string uDesc && uDesc.Length > 0
-					? $"撤销 · {uDesc}"
+					? $"撤销 {uDesc}"
 					: "撤销";
 				_ = menu.Items.Add(CreateActionItem(undoTitle, "Ctrl+Z", IconNameEnum.ArrowUndo_Regular, () => _ = vm.UndoLastFileOperationAsync()));
 			}
 			if (vm.CanRedoFileOperation) {
 				string redoTitle = FileOperationService.Instance.NextRedoDescription is string rDesc && rDesc.Length > 0
-					? $"重做 · {rDesc}"
+					? $"重做 {rDesc}"
 					: "重做";
 				_ = menu.Items.Add(CreateActionItem(redoTitle, "Ctrl+Y", IconNameEnum.ArrowRedo_Regular, () => _ = vm.RedoLastFileOperationAsync()));
 			}
@@ -1630,8 +1630,8 @@ internal static class ExplorerContextMenuBuilder {
 		if (selectedFileCount > 0) {
 			string algoShort = activeAlgo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
 			string hashLabel = selectedFileCount == 1
-				? $"计算文件哈希 · {algoShort}"
-				: $"计算所选 {selectedFileCount:N0} 个文件哈希 · {algoShort}";
+				? $"计算 {algoShort} 哈希"
+				: $"计算所选 {selectedFileCount:N0} 项 {algoShort} 哈希";
 			_ = analysisSub.Items.Add(CreateActionItem(
 				hashLabel,
 				null,
@@ -1798,10 +1798,10 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
-		AddThumbPreset("小缩略图 · 96 px", null, 96, 96, 119);
-		AddThumbPreset("标准缩略图 · 144 px", "Ctrl+Shift+2", 144, 120, 176);
-		AddThumbPreset("大缩略图 · 208 px", null, 208, 177, 244);
-		AddThumbPreset("最大缩略图 · 280 px", null, 280, 245, 280);
+		AddThumbPreset("小缩略图 96 px", null, 96, 96, 119);
+		AddThumbPreset("标准缩略图 144 px", "Ctrl+Shift+2", 144, 120, 176);
+		AddThumbPreset("大缩略图 208 px", null, 208, 177, 244);
+		AddThumbPreset("最大缩略图 280 px", null, 280, 245, 280);
 	}
 
 	private static MenuItem BuildThumbnailStretchSubmenu(MainWindowViewModel vm) {
@@ -2048,10 +2048,10 @@ internal static class ExplorerContextMenuBuilder {
 
 		(string ascLabel, string descLabel) = currentSort.Column switch {
 			FileSortColumn.Size or FileSortColumn.DriveFreeSpace or FileSortColumn.ImageDimensions or FileSortColumn.MediaDuration
-				=> ("升序 · 从小到大", "降序 · 从大到小"),
+				=> ("升序 从小到大", "降序 从大到小"),
 			FileSortColumn.ModifiedTime or FileSortColumn.CreatedTime
-				=> ("升序 · 从旧到新", "降序 · 从新到旧"),
-			_ => isThisPc ? ("升序 · C 到 Z", "降序 · Z 到 C") : ("升序 · A 到 Z", "降序 · Z 到 A"),
+				=> ("升序 从旧到新", "降序 从新到旧"),
+			_ => isThisPc ? ("升序 C 到 Z", "降序 Z 到 C") : ("升序 A 到 Z", "降序 Z 到 A"),
 		};
 
 		_ = root.Items.Add(new Separator());

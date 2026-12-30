@@ -290,8 +290,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 				? FilterOrSearchQuery.Trim()
 				: (SearchFilterProfile.HasActiveFilters ? SearchFilterProfile.DescribeCriteriaForDisplay() : string.Empty);
 			Title = string.IsNullOrEmpty(queryPart)
-				? $"搜索 · {rootShort}"
-				: $"搜索: {queryPart} · {rootShort}";
+				? $"搜索: {rootShort}"
+				: $"搜索: {queryPart} ({rootShort})";
 			return;
 		}
 

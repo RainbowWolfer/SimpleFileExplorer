@@ -157,8 +157,8 @@ public sealed class FolderSizeService : IFolderSizeService {
 			return;
 		}
 
-		// M12 极速通道：若后台 NTFS MFT 索引守护在线且覆盖所请求卷，直接 < 0.5ms 批量返回，无需爬盘
-		if (AppSettingsService.Instance.Model.EnableNtfsMftIndex) {
+		// M12 极速通道：仅在全局单例且后台 NTFS MFT 索引守护在线时直接 < 0.5ms 批量回填，独立测试实例走真实磁盘扫描
+		if (ReferenceEquals(this, Instance) && AppSettingsService.Instance.Model.EnableNtfsMftIndex) {
 			try {
 				bool allFromMft = await NtfsIndexClientService.Instance
 					.TryPopulateSpecificFolderSizesAsync(normalizedTargets, cancellationToken)

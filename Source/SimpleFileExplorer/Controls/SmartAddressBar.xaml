@@ -75,7 +75,7 @@
 				Focusable="False"
 				MouseRightButtonUp="BlankArea_MouseRightButtonUp"
 				Style="{DynamicResource ExplorerIconButtonStyle}"
-				ToolTip="点击编辑明文路径 (Ctrl+L)">
+				ToolTip="编辑路径 (Ctrl+L)">
 				<icons:IconView
 					x:Name="LeadingIcon"
 					FontSize="16"

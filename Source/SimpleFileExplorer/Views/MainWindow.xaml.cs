@@ -1608,7 +1608,7 @@ public partial class MainWindow : WindowBase {
 
 		if (viewModel.CanRestoreClosedTab) {
 			TabQuickRestoreLabel.Text = viewModel.NextClosedTabTitle is { Length: > 0 } closedTitle
-				? $"恢复关闭的标签页 · {closedTitle}"
+				? $"恢复关闭的标签页: {closedTitle}"
 				: "恢复关闭的标签页";
 			TabQuickRestorePanel.Visibility = Visibility.Visible;
 		} else {
@@ -2295,7 +2295,7 @@ public partial class MainWindow : WindowBase {
 					Header = new TextBlock { Text = entry.DisplayName, FontSize = 12.0 },
 					InputGestureText = relTime,
 					Icon = itemIcon,
-					ToolTip = $"{targetPath}\n左键跳转 · 中键或 Ctrl+点击在新标签页打开",
+					ToolTip = targetPath,
 				};
 				item.Click += (_, _) => {
 					ExplorerLocation loc = ExplorerLocation.FromLocalPath(targetPath);

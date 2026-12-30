@@ -211,11 +211,11 @@ public partial class SmartFilterSearchBox : UserControl {
 		);
 
 		ModeToggleButton.ToolTip = isRecursive
-			? "递归搜索子目录 · Ctrl+F"
-			: "实时过滤本目录 · Ctrl+Shift+F";
+			? "递归搜索子目录 (Ctrl+F)"
+			: "实时过滤本目录 (Ctrl+Shift+F)";
 
 		WatermarkText.Text = isRecursive
-			? (profile.CanRunWithoutNameQuery ? "按已设条件搜索 · 回车执行" : "递归搜索子目录...")
+			? (profile.CanRunWithoutNameQuery ? "按已设条件搜索..." : "递归搜索子目录...")
 			: "实时过滤本目录...";
 		WatermarkText.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
 
@@ -240,7 +240,7 @@ public partial class SmartFilterSearchBox : UserControl {
 			highlightOptionsBtn ? "Brush.Accent.Text" : "Brush.Text.Muted"
 		);
 		SearchOptionsButton.ToolTip = hasAdvFilters
-			? $"递归搜索条件 · 已启用 {profile.ActiveFilterCount} 项"
+			? $"递归搜索条件 (已启用 {profile.ActiveFilterCount} 项)"
 			: "递归搜索条件";
 
 		bool hasFocus = QueryTextBox.IsKeyboardFocusWithin || SearchOptionsPopup.IsOpen;

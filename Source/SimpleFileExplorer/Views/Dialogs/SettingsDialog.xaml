@@ -1044,7 +1044,7 @@
 				VerticalScrollBarVisibility="Auto"
 				Visibility="{Binding PageNtfsIndexVisibility}">
 				<StackPanel>
-					<StackPanel Orientation="Horizontal">
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
@@ -1058,12 +1058,6 @@
 							Foreground="{DynamicResource Brush.Text.Primary}"
 							Text="NTFS 秒级索引"/>
 					</StackPanel>
-					<TextBlock
-						Margin="0,4,0,10"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="通过独立后台服务读取本地 NTFS 卷 MFT 索引，主窗口维持普通用户权限。"
-						TextWrapping="Wrap"/>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
@@ -1084,33 +1078,37 @@
 					</StackPanel>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 系统服务"/>
-					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
-						<icons:IconView
-							Margin="0,0,6,0"
-							VerticalAlignment="Center"
-							FontSize="14"
-							Icon="ShieldCheckmark_Regular">
-							<icons:IconView.Style>
-								<Style TargetType="icons:IconView">
-									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+					<WrapPanel
+						Margin="0,0,0,10"
+						VerticalAlignment="Center"
+						ToolTip="{Binding NtfsWindowsServiceTooltip}">
+						<Ellipse
+							Width="8"
+							Height="8"
+							Margin="0,0,7,0"
+							VerticalAlignment="Center">
+							<Ellipse.Style>
+								<Style TargetType="Ellipse">
+									<Setter Property="Fill" Value="{DynamicResource Brush.Text.Muted}"/>
 									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsNtfsWindowsServiceInstalled}" Value="True">
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										<DataTrigger Binding="{Binding IsNtfsWindowsServiceRunning}" Value="True">
+											<Setter Property="Fill" Value="{DynamicResource Brush.Accent.Text}"/>
 										</DataTrigger>
 									</Style.Triggers>
 								</Style>
-							</icons:IconView.Style>
-						</icons:IconView>
+							</Ellipse.Style>
+						</Ellipse>
 						<TextBlock
+							Margin="0,0,12,0"
 							VerticalAlignment="Center"
 							FontSize="12"
 							Text="{Binding NtfsWindowsServiceStatusText}"
-							TextWrapping="Wrap">
+							TextWrapping="NoWrap">
 							<TextBlock.Style>
 								<Style TargetType="TextBlock">
 									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
 									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsNtfsWindowsServiceInstalled}" Value="True">
+										<DataTrigger Binding="{Binding IsNtfsWindowsServiceRunning}" Value="True">
 											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 											<Setter Property="FontWeight" Value="SemiBold"/>
 										</DataTrigger>
@@ -1118,7 +1116,15 @@
 								</Style>
 							</TextBlock.Style>
 						</TextBlock>
-					</StackPanel>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding NtfsWindowsServicePidText}"
+							TextWrapping="NoWrap"
+							Visibility="{Binding NtfsWindowsServicePidVisibility}"/>
+					</WrapPanel>
 
 					<WrapPanel>
 						<Button
@@ -1146,7 +1152,7 @@
 					</WrapPanel>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="引擎连接状态与控制"/>
-					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+					<WrapPanel Margin="0,0,0,10" VerticalAlignment="Center">
 						<icons:IconView
 							Margin="0,0,6,0"
 							VerticalAlignment="Center"
@@ -1164,10 +1170,11 @@
 							</icons:IconView.Style>
 						</icons:IconView>
 						<TextBlock
+							Margin="0,0,12,0"
 							VerticalAlignment="Center"
 							FontSize="12"
 							Text="{Binding NtfsDaemonStatusText}"
-							TextWrapping="Wrap">
+							TextWrapping="NoWrap">
 							<TextBlock.Style>
 								<Style TargetType="TextBlock">
 									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
@@ -1180,7 +1187,33 @@
 								</Style>
 							</TextBlock.Style>
 						</TextBlock>
-					</StackPanel>
+						<TextBlock
+							Margin="0,0,12,0"
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding NtfsDaemonPidText}"
+							TextWrapping="NoWrap"
+							Visibility="{Binding NtfsDaemonMetricsVisibility}"/>
+						<TextBlock
+							Margin="0,0,12,0"
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding NtfsDaemonVolumesText}"
+							TextWrapping="NoWrap"
+							Visibility="{Binding NtfsDaemonMetricsVisibility}"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding NtfsDaemonMemoryText}"
+							TextWrapping="NoWrap"
+							Visibility="{Binding NtfsDaemonMetricsVisibility}"/>
+					</WrapPanel>
 
 					<WrapPanel>
 						<Button

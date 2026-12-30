@@ -662,7 +662,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (BranchIncludeArchives && CurrentLocation.Kind == LocationKind.LocalPath) {
 				tags.Add("含包");
 			}
-			return tags.Count == 0 ? "选项" : $"选项 · {string.Join(" · ", tags)}";
+			return tags.Count == 0 ? "选项" : $"选项 ({string.Join("，", tags)})";
 		}
 	}
 
@@ -1997,8 +1997,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get {
 			NtfsIndexerStatusSnapshot st = NtfsIndexClientService.Instance.LatestStatus;
 			return st.IsConnected
-				? $"NTFS MFT / USN 秒级索引已就绪 (PID {st.DaemonPid} · {st.TotalIndexedFiles:N0} 文件) · 文件夹大小 0ms 秒显，点击管理配置"
-				: "管理 NTFS MFT / USN 秒级索引引擎";
+				? $"NTFS 索引运行中 (PID {st.DaemonPid}，{st.TotalIndexedFiles:N0} 文件)"
+				: "NTFS 秒级索引";
 		}
 	}
 
@@ -3979,7 +3979,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 				? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 				: string.Empty;
-			string cleanPart = hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
+			string cleanPart = hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
 			tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
 			tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
@@ -7308,7 +7308,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 			? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 			: string.Empty;
-		string cleanPart = hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
+		string cleanPart = hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
 		tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
 		tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
@@ -7517,7 +7517,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public string SearchWorkbenchToggleLabel {
 		get {
 			int count = ActiveSearchFilterProfile.ActiveFilterCount;
-			return count > 0 ? $"条件 · {count}" : "条件";
+			return count > 0 ? $"条件 ({count})" : "条件";
 		}
 	}
 
@@ -8015,7 +8015,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			: tab.UnfilteredEmptyMessage;
 		tab.StatusSummaryText = !string.IsNullOrEmpty(tab.UnfilteredStatusSummaryText)
 			? tab.UnfilteredStatusSummaryText
-			: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
+			: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
 		if (tab.Entries.Length > 0) {
 			tab.SelectionModel.SelectSingle(0);
 		} else {
@@ -8654,7 +8654,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (wasInSearch) {
 			tab.StatusSummaryText = !string.IsNullOrEmpty(tab.UnfilteredStatusSummaryText)
 				? tab.UnfilteredStatusSummaryText
-				: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $" · 已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
+				: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
 		}
 		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
 		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
@@ -8757,7 +8757,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				? $"已按自定义规则隐藏 {hiddenCount} 项"
 				: tab.UnfilteredEmptyMessage;
 
-			string cleanPart = hiddenCount > 0 ? $" · 已按规则隐藏 {hiddenCount} 项" : string.Empty;
+			string cleanPart = hiddenCount > 0 ? $"，已按规则隐藏 {hiddenCount} 项" : string.Empty;
 			tab.StatusSummaryText = $"{visible.Length} 个项目{cleanPart}";
 			tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
 			if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
@@ -9700,7 +9700,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get {
 			string gesture = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.WindowToggleTopmost);
 			string baseText = IsWindowTopmost ? "取消窗口置顶" : "窗口置顶";
-			return string.IsNullOrEmpty(gesture) ? baseText : $"{baseText} · {gesture}";
+			return string.IsNullOrEmpty(gesture) ? baseText : $"{baseText} ({gesture})";
 		}
 	}
 

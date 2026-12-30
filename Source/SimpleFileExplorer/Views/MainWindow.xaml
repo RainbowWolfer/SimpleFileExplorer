@@ -344,7 +344,7 @@
 							Focusable="False"
 							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="点击复制选中统计">
+							ToolTip="复制选中统计">
 							<TextBlock
 								VerticalAlignment="Center"
 								FontSize="12"
@@ -449,7 +449,7 @@
 							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 							MouseRightButtonUp="StatusGitBranch_MouseRightButtonUp"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="复制分支名 · 右键菜单">
+							ToolTip="复制分支名">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,5,0"
@@ -534,7 +534,7 @@
 						Focusable="False"
 						IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 						Style="{StaticResource ExplorerPillButtonStyle}"
-						ToolTip="当前已打开标签页数 · 点击快速检索 (Ctrl+Shift+A)">
+						ToolTip="切换标签页 (Ctrl+Shift+A)">
 						<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 							<icons:IconView
 								Margin="0,0,4,0"
@@ -611,7 +611,7 @@
 							Click="StatusTopmostPin_Click"
 							Focusable="False"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							ToolTip="当前窗口已置顶，点击取消置顶">
+							ToolTip="取消窗口置顶">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,4,0"
@@ -934,7 +934,7 @@
 									Focusable="False"
 									MouseRightButtonUp="NewTabStripButton_MouseRightButtonUp"
 									Style="{StaticResource ExplorerIconButtonStyle}"
-									ToolTip="新建标签页 (Ctrl+T) · 右键更多选项">
+									ToolTip="新建标签页 (Ctrl+T)">
 									<icons:IconView FontSize="14" Icon="Add_Regular"/>
 								</Button>
 								<Button
@@ -1654,8 +1654,7 @@
 							MouseDoubleClick="FilterBoxGridSplitter_MouseDoubleClick"
 							ResizeBehavior="PreviousAndNext"
 							ResizeDirection="Columns"
-							ShowsPreview="False"
-							ToolTip="拖拽调整搜索框宽度 · 双击还原">
+							ShowsPreview="False">
 							<GridSplitter.Template>
 								<ControlTemplate TargetType="GridSplitter">
 									<Grid Background="Transparent">
@@ -2112,7 +2111,7 @@
 										x:Name="BannerSearchStopButton"
 										Command="{Binding StopActiveSearchCommand}"
 										Style="{StaticResource SearchBannerActionButtonStyle}"
-										ToolTip="停止当前搜索 · Esc"
+										ToolTip="停止搜索 (Esc)"
 										Visibility="{Binding SearchBannerStopVisibility}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="14" Icon="Stop_Regular"/>
@@ -2741,7 +2740,7 @@
 											Command="{Binding ExecuteWorkbenchSearchCommand}"
 											Cursor="Hand"
 											Focusable="False"
-											ToolTip="在当前标签页执行搜索 · Enter">
+											ToolTip="搜索 (Enter)">
 											<Button.Style>
 												<Style TargetType="Button">
 													<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
@@ -2797,7 +2796,7 @@
 											Command="{Binding ExecuteWorkbenchSearchInNewTabCommand}"
 											Focusable="False"
 											Style="{StaticResource ExplorerPillButtonStyle}"
-											ToolTip="在新搜索标签页中执行此条件 · Alt+Enter">
+											ToolTip="在新标签页搜索 (Alt+Enter)">
 											<icons:IconView
 												HorizontalAlignment="Center"
 												VerticalAlignment="Center"
