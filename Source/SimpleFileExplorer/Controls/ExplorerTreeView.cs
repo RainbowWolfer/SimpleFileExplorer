@@ -31,8 +31,12 @@ public readonly record struct TreeContextMenuRequest(
 /// </summary>
 public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private const double BaseLeftPadding = 6.0;
+	private const double RecentGutterExtraPadding = 6.0;
 	private const double ChevronSlotWidth = 18.0;
 	private const double IconSize = 16.0;
+
+	private static double EffectiveBaseLeftPadding =>
+		BaseLeftPadding + (AppSettingsService.Instance.Model.ShowTreeRecentLocations ? RecentGutterExtraPadding : 0.0);
 
 	public static double CurrentRowHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveTreeRowHeight;
 
@@ -118,6 +122,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		AppSettingsService.Instance.SettingsChanged += OnSettingsChanged;
 		FileNameColorFilterService.Instance.StructureCacheUpdated += OnSettingsChanged;
 		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
+		RecentVisitedLocationsService.Instance.Changed += OnRecentLocationsChanged;
 		FontFamily family = TextBlock.GetFontFamily(this);
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -129,12 +134,24 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		AppSettingsService.Instance.SettingsChanged -= OnSettingsChanged;
 		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnSettingsChanged;
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
+		RecentVisitedLocationsService.Instance.Changed -= OnRecentLocationsChanged;
 		StopDragHoverExpandTimer();
 		typeAhead.Clear();
 		typeAhead.Dispose();
 	}
 
 	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
+		if (!IsVisible) {
+			return;
+		}
+		if (!Dispatcher.CheckAccess()) {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, InvalidateVisual);
+			return;
+		}
+		InvalidateVisual();
+	}
+
+	private void OnRecentLocationsChanged() {
 		if (!IsVisible) {
 			return;
 		}
@@ -382,7 +399,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 						double endY = hasMoreSiblingsBelow ? (y + rowH) : (y + (rowH * 0.5));
 						dc.DrawLine(brushes.GuideLinePen, new Point(guideX, y), new Point(guideX, endY));
 						if (!node.CanExpand) {
-							double armEnd = Math.Max(guideX + 2.0, BaseLeftPadding + (node.Depth * indentStep) + ChevronSlotWidth - 4.0);
+							double armEnd = Math.Max(guideX + 2.0, EffectiveBaseLeftPadding + (node.Depth * indentStep) + ChevronSlotWidth - 4.0);
 							double midY = Math.Floor(y + (rowH * 0.5)) + 0.5;
 							dc.DrawLine(brushes.GuideLinePen, new Point(guideX, midY), new Point(armEnd, midY));
 						}
@@ -411,17 +428,23 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			DrawActiveBranchTrackingLine(dc, nodes, ctrl.SelectedNode, cachedTrackLinePen, trackDotBrush, fullRect.Height);
 		}
 
+		// 2B. 绘制最近访问位置指示器（方案 A：左侧边沿热度圆点 / 方案 B：经典圆点 + 柔和横引线）
+		if (settings.ShowTreeRecentLocations && RecentVisitedLocationsService.Instance.Count > 0) {
+			DrawRecentVisitedIndicators(dc, nodes, firstIndex, lastIndex, rowH, indentStep, settings);
+		}
+
 		// 3. 绘制可见行的箭头、语义图标与节点标题文本（可选应用颜色过滤器）
 		bool isDark = ThemeManager.Instance.IsDark;
 		bool applyTreeColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFolderTree;
 		DateTime nowLocal = DateTime.Now;
+		double baseLeft = EffectiveBaseLeftPadding;
 
 		for (int i = firstIndex; i <= lastIndex; i++) {
 			FolderTreeNode node = nodes[i];
 			double y = (i * rowH) - verticalOffset;
 			bool isSelected = ReferenceEquals(node, ctrl.SelectedNode);
 
-			double x = Math.Max(1.0, BaseLeftPadding + (node.Depth * indentStep));
+			double x = Math.Max(1.0, baseLeft + (node.Depth * indentStep));
 
 			// 展开/折叠箭头（12px 偶数网格）
 			if (node.CanExpand) {
@@ -558,7 +581,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		if (isReorderingQuickAccess && quickAccessInsertLineY >= 0.0 && quickAccessInsertLineY <= fullRect.Height) {
-			double lineLeft = Math.Max(2.0, BaseLeftPadding + indentStep);
+			double lineLeft = Math.Max(2.0, EffectiveBaseLeftPadding + indentStep);
 			double lineRight = Math.Max(lineLeft + 24.0, fullRect.Width - 8.0);
 			dc.DrawLine(brushes.DropTargetPen, new Point(lineLeft, quickAccessInsertLineY), new Point(lineRight, quickAccessInsertLineY));
 			dc.DrawEllipse(brushes.DriveIcon, null, new Point(lineLeft, quickAccessInsertLineY), 2.5, 2.5);
@@ -566,7 +589,80 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	}
 
 	private static double GetChevronCenterX(int depth, double indentStep) {
-		return Math.Floor(Math.Max(1.0, BaseLeftPadding + (depth * indentStep)) + (ChevronSlotWidth * 0.5)) + 0.5;
+		return Math.Floor(Math.Max(1.0, EffectiveBaseLeftPadding + (depth * indentStep)) + (ChevronSlotWidth * 0.5)) + 0.5;
+	}
+
+	private void DrawRecentVisitedIndicators(
+		DrawingContext dc,
+		IReadOnlyList<FolderTreeNode> visibleNodes,
+		int firstIndex,
+		int lastIndex,
+		double rowH,
+		double indentStep,
+		AppSettingsModel settings
+	) {
+		Color baseColor = ColorHexHelper.TryParseHexColor(settings.TreeRecentIndicatorColorHex, out Color parsed)
+			? parsed
+			: Color.FromRgb(192, 132, 252);
+		bool drawLeader = settings.TreeRecentIndicatorStyle == TreeRecentIndicatorStyle.DotsWithLeaderLine;
+		double baseLeft = EffectiveBaseLeftPadding;
+		double dotX = 6.0;
+
+		for (int i = firstIndex; i <= lastIndex; i++) {
+			FolderTreeNode node = visibleNodes[i];
+			if (node.Location.Kind != LocationKind.LocalPath
+				|| string.IsNullOrEmpty(node.Location.Path)
+				|| node.Kind is not (FolderTreeNodeKind.Directory or FolderTreeNodeKind.Drive or FolderTreeNodeKind.SystemSpecialFolder)
+				|| FolderTreeController.IsInQuickAccessSubtree(node)) {
+				continue;
+			}
+
+			if (!RecentVisitedLocationsService.Instance.TryGetRecency(node.Location.Path, out int rank, out int _, out _)) {
+				continue;
+			}
+
+			double radius;
+			byte dotAlpha;
+			if (rank == 0) {
+				radius = 3.0;
+				dotAlpha = 255;
+			} else if (rank <= 2) {
+				radius = 2.4;
+				dotAlpha = 215;
+			} else if (rank <= 6) {
+				radius = 2.0;
+				dotAlpha = 165;
+			} else {
+				radius = 1.6;
+				dotAlpha = 115;
+			}
+
+			double centerY = Math.Floor(((i * rowH) - verticalOffset) + (rowH * 0.5)) + 0.5;
+
+			if (drawLeader) {
+				double nodeLeft = Math.Max(1.0, baseLeft + (node.Depth * indentStep));
+				double leaderStart = dotX + radius + 2.0;
+				double leaderEnd = node.CanExpand ? (nodeLeft + 1.0) : (nodeLeft + ChevronSlotWidth - 2.0);
+				if (leaderEnd - leaderStart >= 3.0) {
+					byte lineAlpha = (byte)Math.Min(175, (int)dotAlpha);
+					Color lineColor = Color.FromArgb(lineAlpha, baseColor.R, baseColor.G, baseColor.B);
+					SolidColorBrush lineBrush = FileNameColorFilterService.Instance.GetFrozenBrush(lineColor);
+					Pen leaderPen = new(lineBrush, 1.0);
+					leaderPen.Freeze();
+					dc.DrawLine(leaderPen, new Point(leaderStart, centerY), new Point(leaderEnd, centerY));
+				}
+			}
+
+			if (rank == 0) {
+				Color haloColor = Color.FromArgb(56, baseColor.R, baseColor.G, baseColor.B);
+				SolidColorBrush haloBrush = FileNameColorFilterService.Instance.GetFrozenBrush(haloColor);
+				dc.DrawEllipse(haloBrush, null, new Point(dotX, centerY), 5.0, 5.0);
+			}
+
+			Color dotColor = Color.FromArgb(dotAlpha, baseColor.R, baseColor.G, baseColor.B);
+			SolidColorBrush dotBrush = FileNameColorFilterService.Instance.GetFrozenBrush(dotColor);
+			dc.DrawEllipse(dotBrush, null, new Point(dotX, centerY), radius, radius);
+		}
 	}
 
 	private void DrawActiveBranchTrackingLine(
@@ -621,7 +717,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			double yStart = ((parentRow * rowH) - verticalOffset) + rowH - 4.0;
 			double yEnd = Math.Floor(((childRow * rowH) - verticalOffset) + (rowH * 0.5)) + 0.5;
 
-			double childChevronLeft = Math.Max(1.0, BaseLeftPadding + (childNode.Depth * indentStep));
+			double childChevronLeft = Math.Max(1.0, EffectiveBaseLeftPadding + (childNode.Depth * indentStep));
 			double xEnd = childNode.CanExpand
 				? (childChevronLeft + 1.5)
 				: (childChevronLeft + ChevronSlotWidth - 3.5);
@@ -667,14 +763,24 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			hoverIndex = idx;
 			if (idx >= 0 && Controller is not null && idx < Controller.VisibleNodes.Count) {
 				FolderTreeNode hovered = Controller.VisibleNodes[idx];
+				string tipText;
 				if (hovered.Kind == FolderTreeNodeKind.Drive) {
 					string? remoteUnc = LocalFileSystemProvider.TryGetNetworkDriveRemotePath(hovered.Location.Path);
-					ToolTip = !string.IsNullOrEmpty(remoteUnc)
+					tipText = !string.IsNullOrEmpty(remoteUnc)
 						? $"{hovered.Title}\n{remoteUnc}"
 						: hovered.Title;
 				} else {
-					ToolTip = hovered.Location.AddressText;
+					tipText = hovered.Location.AddressText;
 				}
+				if (AppSettingsService.Instance.Model.ShowTreeRecentLocations
+					&& hovered.Location.Kind == LocationKind.LocalPath
+					&& RecentVisitedLocationsService.Instance.TryGetRecency(hovered.Location.Path, out _, out _, out long visitedTicks)) {
+					string rel = RecentVisitedLocationsService.FormatRelativeVisitedTime(visitedTicks);
+					if (!string.IsNullOrEmpty(rel)) {
+						tipText = $"{tipText}\n最近访问: {rel}";
+					}
+				}
+				ToolTip = tipText;
 			} else {
 				ToolTip = null;
 			}
@@ -707,7 +813,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		}
 
 		FolderTreeNode node = ctrl.VisibleNodes[idx];
-		double chevronLeft = Math.Max(1.0, BaseLeftPadding + (node.Depth * CurrentIndentStep));
+		double chevronLeft = Math.Max(1.0, EffectiveBaseLeftPadding + (node.Depth * CurrentIndentStep));
 		double chevronRight = chevronLeft + ChevronSlotWidth;
 
 		// 点击展开箭头槽位：仅展开/折叠，不强制切走主列表

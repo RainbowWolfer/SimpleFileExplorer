@@ -86,6 +86,8 @@ public partial class App : ApplicationBase {
 			AppLogger.Warn(AppLogCategory.NtfsAndMeta, "退出时通知 NTFS 索引守护停止失败", ex);
 		}
 		NtfsIndexClientService.Instance.Dispose();
+		FolderSelectionMemoryService.Instance.FlushToDisk();
+		RecentVisitedLocationsService.Instance.FlushToDisk();
 		SimpleFileExplorer.Framework.FileSystem.ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
 #if DEBUG
 		StopMcpProbes();

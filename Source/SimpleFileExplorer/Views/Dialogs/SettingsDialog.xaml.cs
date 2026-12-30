@@ -1438,7 +1438,11 @@ internal sealed record SettingsDialogResult(
 	bool OpenFoldersInNewTabFromSearchTab = true,
 	FileIconStyleMode IconStyleMode = FileIconStyleMode.SystemNative,
 	bool EnableCustomIconRules = false,
-	IReadOnlyList<CustomIconRuleModel>? CustomIconRules = null
+	IReadOnlyList<CustomIconRuleModel>? CustomIconRules = null,
+	bool ShowTreeRecentLocations = true,
+	TreeRecentIndicatorStyle TreeRecentIndicatorStyle = TreeRecentIndicatorStyle.EdgeDots,
+	string TreeRecentIndicatorColorHex = "#C084FC",
+	int RecentVisitedLocationsMaxCount = RecentVisitedLocationsService.DefaultMaxCount
 );
 
 internal sealed record SettingsDialogParameter(
@@ -1508,7 +1512,11 @@ internal sealed record SettingsDialogParameter(
 	bool OpenFoldersInNewTabFromSearchTab = true,
 	FileIconStyleMode IconStyleMode = FileIconStyleMode.SystemNative,
 	bool EnableCustomIconRules = false,
-	IReadOnlyList<CustomIconRuleModel>? CustomIconRules = null
+	IReadOnlyList<CustomIconRuleModel>? CustomIconRules = null,
+	bool ShowTreeRecentLocations = true,
+	TreeRecentIndicatorStyle TreeRecentIndicatorStyle = TreeRecentIndicatorStyle.EdgeDots,
+	string TreeRecentIndicatorColorHex = "#C084FC",
+	int RecentVisitedLocationsMaxCount = RecentVisitedLocationsService.DefaultMaxCount
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -1524,6 +1532,18 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.SystemNative, "系统原生优先（默认）"),
 		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.Hybrid, "智能混合"),
 		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.MinimalVector, "RW 极简线性"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<TreeRecentIndicatorStyle>> BuiltInTreeRecentIndicatorStyleOptions = [
+		new SettingChoiceItem<TreeRecentIndicatorStyle>(TreeRecentIndicatorStyle.EdgeDots, "左侧热度圆点"),
+		new SettingChoiceItem<TreeRecentIndicatorStyle>(TreeRecentIndicatorStyle.DotsWithLeaderLine, "经典圆点引线"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInRecentVisitedMaxCountOptions = [
+		new SettingChoiceItem<int>(10, "10 条"),
+		new SettingChoiceItem<int>(20, "20 条"),
+		new SettingChoiceItem<int>(30, "30 条"),
+		new SettingChoiceItem<int>(50, "50 条"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeOptions = [
@@ -3341,6 +3361,60 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 	}
 
+	public IReadOnlyList<SettingChoiceItem<TreeRecentIndicatorStyle>> TreeRecentIndicatorStyleOptions => BuiltInTreeRecentIndicatorStyleOptions;
+
+	public IReadOnlyList<SettingChoiceItem<int>> RecentVisitedMaxCountOptions => BuiltInRecentVisitedMaxCountOptions;
+
+	public bool ShowTreeRecentLocations {
+		get => GetProperty(() => ShowTreeRecentLocations);
+		set => SetProperty(() => ShowTreeRecentLocations, value);
+	}
+
+	public TreeRecentIndicatorStyle SelectedTreeRecentIndicatorStyle {
+		get => GetProperty(() => SelectedTreeRecentIndicatorStyle);
+		set => SetProperty(() => SelectedTreeRecentIndicatorStyle, value);
+	}
+
+	public string TreeRecentIndicatorColorHex {
+		get => GetProperty(() => TreeRecentIndicatorColorHex) ?? "#C084FC";
+		set {
+			string normalized = string.IsNullOrWhiteSpace(value) ? "#C084FC" : value.Trim();
+			if (SetProperty(() => TreeRecentIndicatorColorHex, normalized)) {
+				RaisePropertyChanged(nameof(TreeRecentIndicatorPreviewBrush));
+			}
+		}
+	}
+
+	public SolidColorBrush TreeRecentIndicatorPreviewBrush {
+		get {
+			Color c = ColorHexHelper.TryParseHexColor(TreeRecentIndicatorColorHex, out Color parsed)
+				? parsed
+				: Color.FromRgb(192, 132, 252);
+			return FileNameColorFilterService.Instance.GetFrozenBrush(c);
+		}
+	}
+
+	public int SelectedRecentVisitedMaxCount {
+		get => GetProperty(() => SelectedRecentVisitedMaxCount);
+		set => SetProperty(() => SelectedRecentVisitedMaxCount, value);
+	}
+
+	public int RecentVisitedLocationCount {
+		get => GetProperty(() => RecentVisitedLocationCount);
+		private set {
+			if (SetProperty(() => RecentVisitedLocationCount, value)) {
+				RaisePropertyChanged(nameof(HasRecentVisitedLocations));
+				RaisePropertyChanged(nameof(ClearRecentVisitedButtonLabel));
+				ClearRecentVisitedLocationsCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool HasRecentVisitedLocations => RecentVisitedLocationCount > 0;
+
+	public string ClearRecentVisitedButtonLabel =>
+		RecentVisitedLocationCount > 0 ? $"清除记录 ({RecentVisitedLocationCount})" : "清除记录";
+
 	// ==================== M12 NTFS 秒级索引配置与实时守护状态 ====================
 
 	public bool EnableNtfsMftIndex {
@@ -3583,6 +3657,22 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IDelegateCommand ResetTreePathLineColorCommand => field ??= new DelegateCommand(() => {
 		TreeActivePathLineColorHex = string.Empty;
 	});
+
+	public IDelegateCommand PickTreeRecentIndicatorColorCommand => field ??= new DelegateCommand(() => {
+		ColorPickerDialogParameter param = new("选择最近访问指示颜色", TreeRecentIndicatorColorHex);
+		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+			TreeRecentIndicatorColorHex = param.ResultHexColor;
+		}
+	});
+
+	public IDelegateCommand ResetTreeRecentIndicatorColorCommand => field ??= new DelegateCommand(() => {
+		TreeRecentIndicatorColorHex = "#C084FC";
+	});
+
+	public IDelegateCommand ClearRecentVisitedLocationsCommand => field ??= new DelegateCommand(() => {
+		RecentVisitedLocationsService.Instance.ClearAll();
+		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
+	}, () => HasRecentVisitedLocations);
 
 	public IDelegateCommand ClearAllFolderSizeCacheCommand => field ??= new DelegateCommand(() => {
 		int count = FolderSizeService.Instance.CachedCount;
@@ -3957,6 +4047,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedIconStyleMode = FileIconStyleMode.SystemNative;
 		EnableCustomIconRules = false;
 		TreeActivePathLineColorHex = string.Empty;
+		ShowTreeRecentLocations = true;
+		SelectedTreeRecentIndicatorStyle = TreeRecentIndicatorStyle.EdgeDots;
+		TreeRecentIndicatorColorHex = "#C084FC";
+		SelectedRecentVisitedMaxCount = RecentVisitedLocationsService.DefaultMaxCount;
+		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
 		EnableFolderViewRules = true;
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 		EnableThumbnailDiskCache = true;
@@ -4108,6 +4203,17 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		BinaryHexPreviewBytesText = initialHexBytes.ToString(CultureInfo.InvariantCulture);
 		InitializeShortcutEntries(Parameter.CustomShortcuts ?? AppSettingsService.Instance.Model.CustomShortcuts);
 		TreeActivePathLineColorHex = (Parameter.TreeActivePathLineColorHex ?? string.Empty).Trim();
+		ShowTreeRecentLocations = Parameter.ShowTreeRecentLocations;
+		SelectedTreeRecentIndicatorStyle = Enum.IsDefined(Parameter.TreeRecentIndicatorStyle)
+			? Parameter.TreeRecentIndicatorStyle
+			: TreeRecentIndicatorStyle.EdgeDots;
+		TreeRecentIndicatorColorHex = string.IsNullOrWhiteSpace(Parameter.TreeRecentIndicatorColorHex)
+			? "#C084FC"
+			: Parameter.TreeRecentIndicatorColorHex;
+		SelectedRecentVisitedMaxCount = Parameter.RecentVisitedLocationsMaxCount is 10 or 20 or 30 or 50
+			? Parameter.RecentVisitedLocationsMaxCount
+			: RecentVisitedLocationsService.DefaultMaxCount;
+		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
 
 		EnableNtfsMftIndex = Parameter.EnableNtfsMftIndex;
 		AutoLaunchNtfsIndexerOnStartup = Parameter.AutoLaunchNtfsIndexerOnStartup;
@@ -4554,7 +4660,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			OpenFoldersInNewTabFromSearchTab: OpenFoldersInNewTabFromSearchTab,
 			IconStyleMode: SelectedIconStyleMode,
 			EnableCustomIconRules: EnableCustomIconRules,
-			CustomIconRules: exportedIconRules
+			CustomIconRules: exportedIconRules,
+			ShowTreeRecentLocations: ShowTreeRecentLocations,
+			TreeRecentIndicatorStyle: SelectedTreeRecentIndicatorStyle,
+			TreeRecentIndicatorColorHex: TreeRecentIndicatorColorHex,
+			RecentVisitedLocationsMaxCount: SelectedRecentVisitedMaxCount
 		);
 	}
 
@@ -4763,7 +4873,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			or nameof(DefaultDirectoryViewChips)
 			or nameof(DefaultThisPcViewChips)
 			or nameof(TreePathLinePreviewBrush)
-			or nameof(TreeActivePathLineColorDisplayText);
+			or nameof(TreeActivePathLineColorDisplayText)
+			or nameof(TreeRecentIndicatorPreviewBrush)
+			or nameof(RecentVisitedLocationCount)
+			or nameof(HasRecentVisitedLocations)
+			or nameof(ClearRecentVisitedButtonLabel);
 	}
 
 	private string ComputeSettingsFingerprint() {

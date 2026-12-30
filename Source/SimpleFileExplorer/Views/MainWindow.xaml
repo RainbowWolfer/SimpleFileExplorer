@@ -1522,6 +1522,12 @@
 								ToolTip="刷新 (F5)">
 								<icons:IconView FontSize="16" Icon="ArrowClockwise_Regular"/>
 							</Button>
+							<Button
+								x:Name="RecentLocationsButton"
+								Click="RecentLocationsButton_Click"
+								ToolTip="{Binding RecentLocationsTooltip}">
+								<icons:IconView FontSize="16" Icon="History_Regular"/>
+							</Button>
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<StackPanel
 								x:Name="UndoSplitContainer"

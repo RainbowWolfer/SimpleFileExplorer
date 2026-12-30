@@ -127,6 +127,7 @@ public partial class MainWindow : WindowBase {
 		FolderTreeView.FilesDropped += ScheduleIncomingFileDrop;
 		FolderTreeView.NodeContextMenuRequested += OnTreeNodeContextMenuRequested;
 		FolderTreeView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
+		this.viewModel.RecentLocationsPopupRequested += OnRecentLocationsPopupRequested;
 
 		FileDetailsView.ItemActivated += this.viewModel.ActivateItem;
 		FileDetailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
@@ -992,6 +993,9 @@ public partial class MainWindow : WindowBase {
 			case ShortcutActionIds.NavLocateInTree:
 				_ = viewModel.LocateSelectedOrCurrentInTreeAsync();
 				return true;
+			case ShortcutActionIds.NavRecentLocations:
+				ShowRecentLocationsMenu(RecentLocationsButton);
+				return true;
 			case ShortcutActionIds.NavGoThisPc:
 				_ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true);
 				return true;
@@ -1329,6 +1333,9 @@ public partial class MainWindow : WindowBase {
 				return true;
 			case ShortcutActionIds.ToolsToggleQuickAccessPin:
 				viewModel.ToggleCurrentDirectoryQuickAccessPin();
+				return true;
+			case ShortcutActionIds.ToolsClearTreeRecentLocations:
+				RecentVisitedLocationsService.Instance.ClearAll();
 				return true;
 			case ShortcutActionIds.ToolsCycleTheme:
 				viewModel.CycleThemeCommand.Execute(null);
@@ -2219,6 +2226,91 @@ public partial class MainWindow : WindowBase {
 				));
 			}
 			_ = menu.Items.Add(manageSub);
+		}
+
+		menu.IsOpen = true;
+	}
+
+	private void RecentLocationsButton_Click(object sender, RoutedEventArgs e) {
+		ShowRecentLocationsMenu(RecentLocationsButton);
+	}
+
+	private void OnRecentLocationsPopupRequested() {
+		ShowRecentLocationsMenu(RecentLocationsButton);
+	}
+
+	private void ShowRecentLocationsMenu(UIElement placementTarget) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+
+		IReadOnlyList<RecentVisitedLocationEntry> recent = RecentVisitedLocationsService.Instance.GetSnapshot();
+		if (recent.Count == 0) {
+			MenuItem emptyItem = new() {
+				Header = new TextBlock { Text = "暂无最近访问目录", FontSize = 12.0 },
+				IsEnabled = false,
+				Icon = new IconView { Icon = IconNameEnum.History_Regular, FontSize = 16.0 },
+			};
+			_ = menu.Items.Add(emptyItem);
+		} else {
+			DateTime nowUtc = DateTime.UtcNow;
+			for (int i = 0; i < recent.Count; i++) {
+				RecentVisitedLocationEntry entry = recent[i];
+				string targetPath = entry.NormalizedPath;
+				string relTime = RecentVisitedLocationsService.FormatRelativeVisitedTime(entry.LastVisitedUtcTicks, nowUtc);
+				FileIconVisual iconVis = FileIconService.Instance.ResolveDirectoryVisual(
+					targetPath,
+					entry.DisplayName,
+					FileAttributes.Directory,
+					IconNameEnum.Folder_Regular,
+					FileIconTintKind.Folder,
+					autoQueueNativeIcon: true,
+					forceNativeShellProbe: true
+				);
+				object itemIcon = iconVis.NativeIcon is not null
+					? new Image {
+						Source = iconVis.NativeIcon,
+						Width = 16.0,
+						Height = 16.0,
+						SnapsToDevicePixels = true,
+					}
+					: new IconView {
+						Icon = iconVis.FallbackIcon,
+						FontSize = 16.0,
+					};
+
+				MenuItem item = new() {
+					Header = new TextBlock { Text = entry.DisplayName, FontSize = 12.0 },
+					InputGestureText = relTime,
+					Icon = itemIcon,
+					ToolTip = $"{targetPath}\n左键跳转 · 中键或 Ctrl+点击在新标签页打开",
+				};
+				item.Click += (_, _) => {
+					ExplorerLocation loc = ExplorerLocation.FromLocalPath(targetPath);
+					if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) {
+						_ = viewModel.OpenNewTab(loc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+					}
+				};
+				item.PreviewMouseUp += (_, args) => {
+					if (args.ChangedButton == MouseButton.Middle) {
+						args.Handled = true;
+						menu.IsOpen = false;
+						_ = viewModel.OpenNewTab(ExplorerLocation.FromLocalPath(targetPath), activate: true);
+					}
+				};
+				_ = menu.Items.Add(item);
+			}
+
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateMenuItem(
+				"清除最近访问记录",
+				null,
+				IconNameEnum.Delete_Regular,
+				() => RecentVisitedLocationsService.Instance.ClearAll()
+			));
 		}
 
 		menu.IsOpen = true;

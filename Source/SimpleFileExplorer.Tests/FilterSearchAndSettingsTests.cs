@@ -1305,4 +1305,60 @@ public sealed class FilterSearchAndSettingsTests {
 			FileIconService.Instance.ReloadFromSettings();
 		}
 	}
+
+	[Fact]
+	public void RecentVisitedLocationsService_ShouldTrackMruPersistAndResolveCtrlHShortcut() {
+		string tempFile = Path.Combine(Path.GetTempPath(), $"sfe_recent_{Guid.NewGuid():N}.json");
+		try {
+			using (RecentVisitedLocationsService svc = new(tempFile, initialMaxCount: 5)) {
+				svc.RecordVisit(ExplorerLocation.ThisPc);
+				svc.RecordLocalPath(@"D:\Alpha\");
+				svc.RecordLocalPath(@"D:\Beta");
+				svc.RecordLocalPath(@"D:\Gamma");
+				svc.RecordLocalPath(@"D:\Alpha");
+				svc.RecordLocalPath(@"D:\Archive.zip::inner");
+				Assert.Equal(3, svc.Count);
+
+				Assert.True(svc.TryGetRecency(@"D:\Alpha", out int alphaRank, out int total, out long alphaTicks));
+				Assert.Equal(0, alphaRank);
+				Assert.Equal(3, total);
+				Assert.Equal("刚刚", RecentVisitedLocationsService.FormatRelativeVisitedTime(alphaTicks, DateTime.UtcNow));
+
+				Assert.True(svc.TryGetRecency(@"D:\Gamma", out int gammaRank, out _, out _));
+				Assert.Equal(1, gammaRank);
+
+				svc.RecordLocalPath(@"D:\Delta");
+				svc.RecordLocalPath(@"D:\Epsilon");
+				svc.RecordLocalPath(@"D:\Zeta");
+				Assert.Equal(5, svc.Count);
+				Assert.False(svc.TryGetRecency(@"D:\Beta", out _, out _, out _));
+
+				svc.FlushToDisk();
+			}
+
+			// 模拟重启恢复持久化记录
+			using (RecentVisitedLocationsService reloaded = new(tempFile, initialMaxCount: 5)) {
+				Assert.Equal(5, reloaded.Count);
+				IReadOnlyList<RecentVisitedLocationEntry> snap = reloaded.GetSnapshot();
+				Assert.Equal(@"D:\Zeta", snap[0].NormalizedPath);
+				Assert.Equal("Zeta", snap[0].DisplayName);
+
+				reloaded.ClearAll();
+				Assert.Equal(0, reloaded.Count);
+			}
+
+			// 校验 Ctrl+H 快捷键默认绑定无冲突
+			Dictionary<string, ShortcutBindingModel> defaults = KeyboardShortcutService.BuildMergedBindings(null);
+			Assert.True(defaults.TryGetValue(ShortcutActionIds.NavRecentLocations, out ShortcutBindingModel? recentBinding));
+			Assert.NotNull(recentBinding);
+			Assert.Equal("Ctrl+H", recentBinding!.Primary);
+		} finally {
+			try {
+				if (File.Exists(tempFile)) {
+					File.Delete(tempFile);
+				}
+			} catch {
+			}
+		}
+	}
 }

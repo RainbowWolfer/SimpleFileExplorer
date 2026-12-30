@@ -40,6 +40,7 @@ public static class FolderConfig {
 	public static string QuickAccessFilePath => Path.Combine(DataFolder, "QuickAccess.json");
 	public static string FolderSizeCacheFilePath => Path.Combine(DataFolder, "FolderSizeCache.json");
 	public static string FolderSelectionMemoryFilePath => Path.Combine(DataFolder, "FolderSelectionMemory.json");
+	public static string RecentVisitedLocationsFilePath => Path.Combine(DataFolder, "RecentVisitedLocations.json");
 
 
 	private static string GetFolderPath(string path) {

@@ -1256,7 +1256,71 @@ internal static class ExplorerContextMenuBuilder {
 			));
 		}
 
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(BuildTreeRecentLocationsSubmenu(vm));
+
 		return menu;
+	}
+
+	private static MenuItem BuildTreeRecentLocationsSubmenu(MainWindowViewModel vm) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		MenuItem root = CreateSubmenuHeader("最近访问位置", IconNameEnum.History_Regular);
+
+		MenuItem toggleItem = CreateActionItem(
+			"指示最近访问位置",
+			null,
+			settings.ShowTreeRecentLocations ? IconNameEnum.Checkmark_Regular : IconNameEnum.Empty,
+			() => {
+				settings.ShowTreeRecentLocations = !settings.ShowTreeRecentLocations;
+				AppSettingsService.Instance.SaveAndNotify();
+			}
+		);
+		_ = root.Items.Add(toggleItem);
+
+		MenuItem dotsStyleItem = CreateActionItem(
+			"样式：左侧热度圆点",
+			null,
+			settings.TreeRecentIndicatorStyle == TreeRecentIndicatorStyle.EdgeDots ? IconNameEnum.Checkmark_Regular : IconNameEnum.Empty,
+			() => {
+				settings.ShowTreeRecentLocations = true;
+				settings.TreeRecentIndicatorStyle = TreeRecentIndicatorStyle.EdgeDots;
+				AppSettingsService.Instance.SaveAndNotify();
+			}
+		);
+		_ = root.Items.Add(dotsStyleItem);
+
+		MenuItem leaderStyleItem = CreateActionItem(
+			"样式：经典圆点引线",
+			null,
+			settings.TreeRecentIndicatorStyle == TreeRecentIndicatorStyle.DotsWithLeaderLine ? IconNameEnum.Checkmark_Regular : IconNameEnum.Empty,
+			() => {
+				settings.ShowTreeRecentLocations = true;
+				settings.TreeRecentIndicatorStyle = TreeRecentIndicatorStyle.DotsWithLeaderLine;
+				AppSettingsService.Instance.SaveAndNotify();
+			}
+		);
+		_ = root.Items.Add(leaderStyleItem);
+
+		_ = root.Items.Add(new Separator());
+		string openKeys = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavRecentLocations);
+		_ = root.Items.Add(CreateActionItem(
+			"打开最近访问目录...",
+			string.IsNullOrEmpty(openKeys) ? null : openKeys,
+			IconNameEnum.History_Regular,
+			vm.RequestOpenRecentLocationsPopup
+		));
+
+		int recentCount = RecentVisitedLocationsService.Instance.Count;
+		MenuItem clearItem = CreateActionItem(
+			"清除最近访问标记",
+			recentCount > 0 ? $"{recentCount} 条" : null,
+			IconNameEnum.Delete_Regular,
+			() => RecentVisitedLocationsService.Instance.ClearAll()
+		);
+		clearItem.IsEnabled = recentCount > 0;
+		_ = root.Items.Add(clearItem);
+
+		return root;
 	}
 
 	// ==================== 跨场景共享菜单块（全软件唯一权威定义） ====================

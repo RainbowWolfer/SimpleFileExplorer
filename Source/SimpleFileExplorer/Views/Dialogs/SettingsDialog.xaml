@@ -618,6 +618,94 @@
 							Style="{StaticResource DesktopToolButtonStyle}"/>
 					</StackPanel>
 
+					<CheckBox
+						Margin="0,8,0,0"
+						Content="在目录树左侧指示最近访问位置"
+						IsChecked="{Binding ShowTreeRecentLocations}"
+						Style="{StaticResource DesktopCheckBoxStyle}"/>
+
+					<StackPanel
+						Margin="24,6,0,0"
+						IsEnabled="{Binding ShowTreeRecentLocations}">
+						<Grid Margin="0,0,0,6">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto"/>
+								<ColumnDefinition Width="8"/>
+								<ColumnDefinition Width="168"/>
+								<ColumnDefinition Width="14"/>
+								<ColumnDefinition Width="Auto"/>
+								<ColumnDefinition Width="8"/>
+								<ColumnDefinition Width="86"/>
+								<ColumnDefinition Width="*"/>
+							</Grid.ColumnDefinitions>
+							<TextBlock
+								Grid.Column="0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="指示样式:"/>
+							<ComboBox
+								Grid.Column="2"
+								DisplayMemberPath="Label"
+								ItemsSource="{Binding TreeRecentIndicatorStyleOptions}"
+								SelectedValue="{Binding SelectedTreeRecentIndicatorStyle}"
+								SelectedValuePath="Value"
+								Style="{StaticResource DesktopComboBoxStyle}"/>
+							<TextBlock
+								Grid.Column="4"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="保留数量:"/>
+							<ComboBox
+								Grid.Column="6"
+								DisplayMemberPath="Label"
+								ItemsSource="{Binding RecentVisitedMaxCountOptions}"
+								SelectedValue="{Binding SelectedRecentVisitedMaxCount}"
+								SelectedValuePath="Value"
+								Style="{StaticResource DesktopComboBoxStyle}"/>
+						</Grid>
+
+						<StackPanel Orientation="Horizontal">
+							<TextBlock
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="指示颜色:"/>
+							<Border
+								Width="22"
+								Height="22"
+								Margin="0,0,8,0"
+								Background="{Binding TreeRecentIndicatorPreviewBrush}"
+								BorderBrush="{DynamicResource Brush.Border.Default}"
+								BorderThickness="1"
+								CornerRadius="2"/>
+							<TextBlock
+								Width="68"
+								VerticalAlignment="Center"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="{Binding TreeRecentIndicatorColorHex}"/>
+							<Button
+								Margin="4,0,6,0"
+								Command="{Binding PickTreeRecentIndicatorColorCommand}"
+								Content="选择颜色..."
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Margin="0,0,6,0"
+								Command="{Binding ResetTreeRecentIndicatorColorCommand}"
+								Content="默认颜色"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+							<Button
+								Command="{Binding ClearRecentVisitedLocationsCommand}"
+								Content="{Binding ClearRecentVisitedButtonLabel}"
+								IsEnabled="{Binding HasRecentVisitedLocations}"
+								Style="{StaticResource DesktopToolButtonStyle}"/>
+						</StackPanel>
+					</StackPanel>
+
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联预览面板"/>
 					<Grid Margin="0,4,0,6">
 						<Grid.RowDefinitions>

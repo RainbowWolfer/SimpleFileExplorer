@@ -165,6 +165,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	public string RecentLocationsTooltip {
+		get {
+			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.NavRecentLocations);
+			return string.IsNullOrEmpty(keys) ? "最近访问目录" : $"最近访问目录 ({keys})";
+		}
+	}
+
+	public event Action? RecentLocationsPopupRequested;
+
+	public void RequestOpenRecentLocationsPopup() {
+		RecentLocationsPopupRequested?.Invoke();
+	}
+
 	public IDelegateCommand LocateInTreeCommand => field ??= new DelegateCommand(() => {
 		_ = LocateSelectedOrCurrentInTreeAsync();
 	});
@@ -2734,6 +2747,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 		RaisePropertyChanged(nameof(LocateInTreeTooltip));
+		RaisePropertyChanged(nameof(RecentLocationsTooltip));
 		RaisePropertyChanged(nameof(BranchToggleTooltip));
 		SyncUndoRedoStateFromService();
 	}
@@ -3853,6 +3867,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (targetLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(targetLocation.Path)) {
 			AddressAutoCompleteService.Instance.RecordVisitedDirectory(targetLocation.Path);
+			RecentVisitedLocationsService.Instance.RecordVisit(targetLocation);
 		}
 
 		FileEntry[] entries = result.Entries;
@@ -9081,6 +9096,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		model.ShowTreeActivePathLine = updated.ShowTreeActivePathLine;
 		model.TreeActivePathLineColorHex = updated.TreeActivePathLineColorHex;
+		model.ShowTreeRecentLocations = updated.ShowTreeRecentLocations;
+		model.TreeRecentIndicatorStyle = Enum.IsDefined(updated.TreeRecentIndicatorStyle)
+			? updated.TreeRecentIndicatorStyle
+			: TreeRecentIndicatorStyle.EdgeDots;
+		model.TreeRecentIndicatorColorHex = string.IsNullOrWhiteSpace(updated.TreeRecentIndicatorColorHex)
+			? "#C084FC"
+			: updated.TreeRecentIndicatorColorHex.Trim();
+		model.RecentVisitedLocationsMaxCount = Math.Clamp(
+			updated.RecentVisitedLocationsMaxCount,
+			RecentVisitedLocationsService.MinMaxCount,
+			RecentVisitedLocationsService.MaxAllowedCount
+		);
 		bool independentTreeChanged = model.IndependentTreePerTab != updated.IndependentTreePerTab;
 		model.IndependentTreePerTab = updated.IndependentTreePerTab;
 		model.AutoSyncTreeOnNavigation = updated.AutoSyncTreeOnNavigation;
@@ -9591,7 +9618,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			CustomHideRules: clonedHideRules,
 			IconStyleMode: cur.IconStyleMode,
 			EnableCustomIconRules: cur.EnableCustomIconRules,
-			CustomIconRules: clonedIconRules
+			CustomIconRules: clonedIconRules,
+			ShowTreeRecentLocations: cur.ShowTreeRecentLocations,
+			TreeRecentIndicatorStyle: cur.TreeRecentIndicatorStyle,
+			TreeRecentIndicatorColorHex: cur.TreeRecentIndicatorColorHex,
+			RecentVisitedLocationsMaxCount: cur.RecentVisitedLocationsMaxCount
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);

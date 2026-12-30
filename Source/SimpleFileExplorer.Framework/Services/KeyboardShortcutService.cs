@@ -327,6 +327,7 @@ public static class ShortcutActionIds {
 	public const string NavFocusAddress = "nav.focus_address";
 	public const string NavRefresh = "nav.refresh";
 	public const string NavLocateInTree = "nav.locate_in_tree";
+	public const string NavRecentLocations = "nav.recent_locations";
 	public const string NavGoThisPc = "nav.go_this_pc";
 	public const string NavGoQuickAccess = "nav.go_quick_access";
 	public const string NavGoRecycleBin = "nav.go_recycle_bin";
@@ -445,6 +446,7 @@ public static class ShortcutActionIds {
 	public const string ToolsToggleHidden = "tools.toggle_hidden";
 	public const string ToolsOpenTerminal = "tools.open_terminal";
 	public const string ToolsToggleQuickAccessPin = "tools.toggle_quick_access_pin";
+	public const string ToolsClearTreeRecentLocations = "tools.clear_tree_recent_locations";
 	public const string ToolsCycleTheme = "tools.cycle_theme";
 	public const string ToolsOpenSettings = "tools.open_settings";
 }
@@ -484,6 +486,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.NavFocusAddress, CategoryNavigation, "编辑地址栏", "切换地址栏到明文路径编辑态", ShortcutScope.Global, "Ctrl+L", "Alt+D"),
 		new(ShortcutActionIds.NavRefresh, CategoryNavigation, "刷新目录", "原位刷新当前目录与左侧目录树", ShortcutScope.Global, "F5", "Ctrl+R"),
 		new(ShortcutActionIds.NavLocateInTree, CategoryNavigation, "在目录树中定位", "在左侧目录树真实路径下展开并选中当前列表选中项或当前目录", ShortcutScope.Global, "Alt+L", null),
+		new(ShortcutActionIds.NavRecentLocations, CategoryNavigation, "最近访问目录", "打开最近访问目录快捷列表，支持一键跳转与新标签打开", ShortcutScope.Global, "Ctrl+H", null),
 		new(ShortcutActionIds.NavGoThisPc, CategoryNavigation, "跳转「此电脑」", "在当前标签页直接打开此电脑", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.NavGoQuickAccess, CategoryNavigation, "跳转「快速访问」", "在当前标签页打开快速访问视图", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.NavGoRecycleBin, CategoryNavigation, "跳转「回收站」", "在当前标签页打开回收站视图", ShortcutScope.WorkspaceOnly, null, null),
@@ -602,6 +605,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.ToolsToggleHidden, CategoryToolsAppearance, "显示 / 隐藏隐藏文件", "切换当前窗口隐藏项目可见性", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsOpenTerminal, CategoryToolsAppearance, "在默认终端打开当前目录", "启动配置的终端并定位到当前文件夹", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsToggleQuickAccessPin, CategoryToolsAppearance, "固定 / 取消固定到快速访问", "切换当前目录在左侧快速访问栏的固定状态", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ToolsClearTreeRecentLocations, CategoryToolsAppearance, "清除最近访问目录标记", "清空最近访问目录记录与目录树左侧热度圆点", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsCycleTheme, CategoryToolsAppearance, "循环切换主题", "在深色 / 浅色 / 跟随系统之间切换", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ToolsOpenSettings, CategoryToolsAppearance, "打开配置中心", "打开设置与快捷键配置对话框", ShortcutScope.Global, "Ctrl+,", null),
 	];

@@ -83,6 +83,19 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		}
 		m.TreeActivePathLineColorHex ??= string.Empty;
 
+		if (!Enum.IsDefined(m.TreeRecentIndicatorStyle)) {
+			m.TreeRecentIndicatorStyle = TreeRecentIndicatorStyle.EdgeDots;
+		}
+		if (string.IsNullOrWhiteSpace(m.TreeRecentIndicatorColorHex)) {
+			m.TreeRecentIndicatorColorHex = "#C084FC";
+		}
+		m.RecentVisitedLocationsMaxCount = Math.Clamp(
+			m.RecentVisitedLocationsMaxCount <= 0 ? RecentVisitedLocationsService.DefaultMaxCount : m.RecentVisitedLocationsMaxCount,
+			RecentVisitedLocationsService.MinMaxCount,
+			RecentVisitedLocationsService.MaxAllowedCount
+		);
+		RecentVisitedLocationsService.Instance.ApplyMaxCount(m.RecentVisitedLocationsMaxCount);
+
 		if (m.ThumbnailCardSize < 96 || m.ThumbnailCardSize > 280) {
 			m.ThumbnailCardSize = 144;
 		}
@@ -137,6 +150,7 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		AppSettingsModel m = Model;
 		AppLogService.Instance.ApplyConfiguration(m.LogVerbosity, m.EnabledLogCategories, m.LogRetentionDays);
 		FileIconService.Instance.ReloadFromSettings();
+		RecentVisitedLocationsService.Instance.ApplyMaxCount(m.RecentVisitedLocationsMaxCount);
 		SaveSettings();
 		SettingsChanged?.Invoke();
 	}
@@ -227,7 +241,15 @@ public class AppSettingsModel {
 
 	public string TreeActivePathLineColorHex { get; set; } = string.Empty;
 
-	public bool TreeActivePathLineThemeMigrated { get; set; } = true;
+	public bool TreeActivePathLineThemeMigrated { get; set; } = false;
+
+	public bool ShowTreeRecentLocations { get; set; } = true;
+
+	public TreeRecentIndicatorStyle TreeRecentIndicatorStyle { get; set; } = TreeRecentIndicatorStyle.EdgeDots;
+
+	public string TreeRecentIndicatorColorHex { get; set; } = "#C084FC";
+
+	public int RecentVisitedLocationsMaxCount { get; set; } = RecentVisitedLocationsService.DefaultMaxCount;
 
 	public bool IndependentTreePerTab { get; set; } = true;
 
