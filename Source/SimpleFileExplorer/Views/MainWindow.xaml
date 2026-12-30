@@ -843,6 +843,7 @@
 							Click="StatusSelectionSummary_Click"
 							Focusable="False"
 							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
+							MouseRightButtonUp="StatusSelectionSummary_MouseRightButtonUp"
 							Style="{StaticResource ExplorerPillButtonStyle}"
 							ToolTip="复制选中统计">
 							<TextBlock

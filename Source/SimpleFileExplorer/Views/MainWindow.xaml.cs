@@ -1758,6 +1758,64 @@ public partial class MainWindow : WindowBase {
 		viewModel.HandleStatusBarSelectionClick();
 	}
 
+	private void StatusSelectionSummary_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (!viewModel.HasSelectionSummary) {
+			return;
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		ContextMenu menu = new() {
+			PlacementTarget = StatusSelectionSummaryButton,
+			Placement = PlacementMode.Top,
+		};
+
+		_ = menu.Items.Add(CreateMenuItem(
+			"复制选中统计",
+			null,
+			IconNameEnum.Copy_Regular,
+			viewModel.HandleStatusBarSelectionClick
+		));
+		_ = menu.Items.Add(new Separator());
+
+		void AddUnitChoice(ItemCollection targetItems, string label, FileSizeUnitMode mode) {
+			bool active = settings.StatusBarSizeUnitMode == mode;
+			MenuItem unitItem = new() {
+				Header = new TextBlock { Text = label, FontSize = 12.0 },
+				Icon = active ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+			};
+			unitItem.Click += (_, _) => {
+				if (settings.StatusBarSizeUnitMode != mode) {
+					settings.StatusBarSizeUnitMode = mode;
+					AppSettingsService.Instance.SaveAndNotify();
+				}
+			};
+			_ = targetItems.Add(unitItem);
+		}
+
+		AddUnitChoice(menu.Items, "动态自适应", FileSizeUnitMode.Dynamic);
+		AddUnitChoice(menu.Items, "动态取整", FileSizeUnitMode.DynamicRounded);
+		AddUnitChoice(menu.Items, "KB 向上取整", FileSizeUnitMode.KbCeiling);
+		AddUnitChoice(menu.Items, "字节", FileSizeUnitMode.BytesFormatted);
+		AddUnitChoice(menu.Items, "原始字节数", FileSizeUnitMode.RawBytes);
+
+		bool isFixedSubActive = settings.StatusBarSizeUnitMode is FileSizeUnitMode.FixedKb
+			or FileSizeUnitMode.FixedMb
+			or FileSizeUnitMode.FixedGb
+			or FileSizeUnitMode.FixedTb;
+		MenuItem fixedUnitSubmenu = new() {
+			Header = new TextBlock { Text = "固定单位", FontSize = 12.0 },
+			Icon = isFixedSubActive ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+		};
+		AddUnitChoice(fixedUnitSubmenu.Items, "KB", FileSizeUnitMode.FixedKb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "MB", FileSizeUnitMode.FixedMb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "GB", FileSizeUnitMode.FixedGb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "TB", FileSizeUnitMode.FixedTb);
+		_ = menu.Items.Add(fixedUnitSubmenu);
+
+		menu.IsOpen = true;
+		e.Handled = true;
+	}
+
 	private void StatusGitBranch_Click(object sender, RoutedEventArgs e) {
 		viewModel.CopyCurrentGitBranchName();
 	}

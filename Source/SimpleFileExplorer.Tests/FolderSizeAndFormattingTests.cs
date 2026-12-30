@@ -40,6 +40,18 @@ public sealed class FolderSizeAndFormattingTests {
 	}
 
 	[Fact]
+	public void AppSettingsModel_StatusBarSizeUnitMode_DefaultsToDynamicIndependentlyOfListUnitMode() {
+		AppSettingsModel model = new();
+		Assert.Equal(FileSizeUnitMode.KbCeiling, model.SizeUnitMode);
+		Assert.Equal(FileSizeUnitMode.Dynamic, model.StatusBarSizeUnitMode);
+
+		long sampleBytes = 137_298L * 1024L;
+		Assert.Equal("137,298 KB", FileFormatHelper.FormatSizeByMode(sampleBytes, model.SizeUnitMode));
+		Assert.Equal("134 MB", FileFormatHelper.FormatSizeByMode(sampleBytes, model.StatusBarSizeUnitMode));
+		Assert.Equal("2.63 MB", FileFormatHelper.FormatSizeByMode(2_690L * 1024L, model.StatusBarSizeUnitMode));
+	}
+
+	[Fact]
 	public void ComputeMagnitudeBlockSpec_FollowsBinaryTierOrderOfMagnitude() {
 		MagnitudeBlockSpec zeroSpec = FileFormatHelper.ComputeMagnitudeBlockSpec(0);
 		Assert.Equal(0, zeroSpec.FullBlockCount);

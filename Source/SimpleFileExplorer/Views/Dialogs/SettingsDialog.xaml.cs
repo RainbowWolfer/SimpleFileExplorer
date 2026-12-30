@@ -1381,6 +1381,7 @@ internal sealed record SettingsDialogResult(
 	bool ConfirmDragDrop,
 	TerminalKind DefaultTerminal,
 	FileSizeUnitMode SizeUnitMode = FileSizeUnitMode.KbCeiling,
+	FileSizeUnitMode StatusBarSizeUnitMode = FileSizeUnitMode.Dynamic,
 	SizeGraphicStyle SizeGraphicStyle = SizeGraphicStyle.MagnitudeBlocks,
 	bool ShowFolderFileCount = true,
 	bool CacheFolderSizes = true,
@@ -1454,6 +1455,7 @@ internal sealed record SettingsDialogParameter(
 	bool ConfirmDragDrop,
 	TerminalKind DefaultTerminal,
 	FileSizeUnitMode SizeUnitMode = FileSizeUnitMode.KbCeiling,
+	FileSizeUnitMode StatusBarSizeUnitMode = FileSizeUnitMode.Dynamic,
 	SizeGraphicStyle SizeGraphicStyle = SizeGraphicStyle.MagnitudeBlocks,
 	bool ShowFolderFileCount = true,
 	bool CacheFolderSizes = true,
@@ -3319,6 +3321,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		set => SetProperty(() => SelectedSizeUnitMode, value);
 	}
 
+	public FileSizeUnitMode SelectedStatusBarSizeUnitMode {
+		get => GetProperty(() => SelectedStatusBarSizeUnitMode);
+		set => SetProperty(() => SelectedStatusBarSizeUnitMode, value);
+	}
+
 	public SizeGraphicStyle SelectedSizeGraphicStyle {
 		get => GetProperty(() => SelectedSizeGraphicStyle);
 		set => SetProperty(() => SelectedSizeGraphicStyle, value);
@@ -4104,7 +4111,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "大小与排序",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DataBarVertical_Regular,
-				SearchKeywords = "文件夹大小 Shift+F5 数量级小方块 占比条 单位 KB MB GB 缓存 文件数 size unit cache",
+				SearchKeywords = "文件夹大小 Shift+F5 数量级小方块 占比条 单位 状态栏 动态单位 KB MB GB 缓存 文件数 size unit status bar dynamic cache",
 			}),
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Thumbnails,
@@ -4214,6 +4221,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedFontSize = 14;
 		SelectedTerminal = TerminalKind.WindowsTerminal;
 		SelectedSizeUnitMode = FileSizeUnitMode.KbCeiling;
+		SelectedStatusBarSizeUnitMode = FileSizeUnitMode.Dynamic;
 		SelectedSizeGraphicStyle = SizeGraphicStyle.MagnitudeBlocks;
 		ShowFolderFileCount = true;
 		CacheFolderSizes = true;
@@ -4370,6 +4378,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			: Parameter.DefaultTerminal;
 
 		SelectedSizeUnitMode = Parameter.SizeUnitMode;
+		SelectedStatusBarSizeUnitMode = Parameter.StatusBarSizeUnitMode;
 		SelectedSizeGraphicStyle = Parameter.SizeGraphicStyle;
 		SelectedColumnClickSortOrder = Parameter.ColumnClickSortOrder;
 		ShowFolderFileCount = Parameter.ShowFolderFileCount;
@@ -4785,6 +4794,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ConfirmDragDrop: ConfirmDragDrop,
 			DefaultTerminal: SelectedTerminal,
 			SizeUnitMode: SelectedSizeUnitMode,
+			StatusBarSizeUnitMode: SelectedStatusBarSizeUnitMode,
 			SizeGraphicStyle: SelectedSizeGraphicStyle,
 			ShowFolderFileCount: ShowFolderFileCount,
 			CacheFolderSizes: CacheFolderSizes,

@@ -952,6 +952,8 @@
 							<RowDefinition Height="Auto"/>
 							<RowDefinition Height="8"/>
 							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="8"/>
+							<RowDefinition Height="Auto"/>
 						</Grid.RowDefinitions>
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="140"/>
@@ -964,7 +966,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="大小显示单位:"/>
+							Text="列表大小显示单位:"/>
 						<ComboBox
 							Grid.Row="0"
 							Grid.Column="1"
@@ -980,9 +982,25 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="右侧大小图形可视化:"/>
+							Text="状态栏大小单位:"/>
 						<ComboBox
 							Grid.Row="2"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding SizeUnitOptions}"
+							SelectedValue="{Binding SelectedStatusBarSizeUnitMode}"
+							SelectedValuePath="Value"
+							Style="{StaticResource DesktopComboBoxStyle}"/>
+
+						<TextBlock
+							Grid.Row="4"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="右侧大小图形可视化:"/>
+						<ComboBox
+							Grid.Row="4"
 							Grid.Column="1"
 							DisplayMemberPath="Label"
 							ItemsSource="{Binding SizeGraphicOptions}"

@@ -5501,7 +5501,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		FileSizeUnitMode unitMode = AppSettingsService.Instance.Model.SizeUnitMode;
+		FileSizeUnitMode unitMode = AppSettingsService.Instance.Model.StatusBarSizeUnitMode;
 		if (stats.SelectedFileCount > 0 && stats.SelectedDirectoryCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
 			SelectionSummaryText = $"已选择 {stats.SelectedCount} 项 ({stats.SelectedDirectoryCount} 文件夹, {stats.SelectedFileCount} 文件 · {sizePart})";
@@ -9522,6 +9522,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.DefaultTerminal = updated.DefaultTerminal;
 
 		model.SizeUnitMode = updated.SizeUnitMode;
+		model.StatusBarSizeUnitMode = updated.StatusBarSizeUnitMode;
 		model.SizeGraphicStyle = updated.SizeGraphicStyle;
 		model.ColumnClickSortOrder = updated.ColumnClickSortOrder;
 		bool cachePolicyChanged = model.CacheFolderSizes != updated.CacheFolderSizes;
@@ -10030,6 +10031,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ConfirmDragDrop: cur.ConfirmDragDrop,
 			DefaultTerminal: cur.DefaultTerminal,
 			SizeUnitMode: cur.SizeUnitMode,
+			StatusBarSizeUnitMode: cur.StatusBarSizeUnitMode,
 			SizeGraphicStyle: cur.SizeGraphicStyle,
 			ShowFolderFileCount: cur.ShowFolderFileCount,
 			CacheFolderSizes: cur.CacheFolderSizes,

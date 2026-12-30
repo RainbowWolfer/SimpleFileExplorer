@@ -205,6 +205,8 @@ public class AppSettingsModel {
 
 	public FileSizeUnitMode SizeUnitMode { get; set; } = FileSizeUnitMode.KbCeiling;
 
+	public FileSizeUnitMode StatusBarSizeUnitMode { get; set; } = FileSizeUnitMode.Dynamic;
+
 	public SizeGraphicStyle SizeGraphicStyle { get; set; } = SizeGraphicStyle.MagnitudeBlocks;
 
 	public ColumnClickSortOrderMode ColumnClickSortOrder { get; set; } = ColumnClickSortOrderMode.SmartByColumn;
