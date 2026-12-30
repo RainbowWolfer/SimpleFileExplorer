@@ -1359,7 +1359,7 @@ public partial class MainWindow : WindowBase {
 				viewModel.ToggleCurrentDirectoryQuickAccessPin();
 				return true;
 			case ShortcutActionIds.ToolsClearTreeRecentLocations:
-				viewModel.ClearRecentVisitedLocationsWithUndo();
+				_ = viewModel.PromptAndClearRecentVisitedLocationsWithUndoAsync();
 				return true;
 			case ShortcutActionIds.ToolsCycleTheme:
 				viewModel.CycleThemeCommand.Execute(null);
@@ -2460,10 +2460,10 @@ public partial class MainWindow : WindowBase {
 
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateMenuItem(
-				"清除最近访问记录",
+				"清除最近访问记录...",
 				null,
 				IconNameEnum.Delete_Regular,
-				RecentVisitedLocationsService.Instance.ClearAll
+				() => _ = viewModel.PromptAndClearRecentVisitedLocationsWithUndoAsync()
 			));
 		}
 

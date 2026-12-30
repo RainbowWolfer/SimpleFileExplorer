@@ -1494,10 +1494,11 @@ internal static class ExplorerContextMenuBuilder {
 
 		int recentCount = RecentVisitedLocationsService.Instance.Count;
 		MenuItem clearItem = CreateActionItem(
-			"清除最近访问标记",
+			"清除最近访问标记...",
 			recentCount > 0 ? $"{recentCount} 条" : null,
 			IconNameEnum.Delete_Regular,
-			vm.ClearRecentVisitedLocationsWithUndo
+			() => _ = vm.PromptAndClearRecentVisitedLocationsWithUndoAsync(),
+			isDestructiveAction: true
 		);
 		clearItem.IsEnabled = recentCount > 0;
 		_ = root.Items.Add(clearItem);

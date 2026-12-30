@@ -3946,6 +3946,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	});
 
 	public IDelegateCommand ClearRecentVisitedLocationsCommand => field ??= new DelegateCommand(() => {
+		int count = RecentVisitedLocationsService.Instance.Count;
+		if (count <= 0) {
+			return;
+		}
+		if (!ConfirmHighCostActionIfInteractive($"确定要清除全部 {count:N0} 条最近访问记录吗？\n\n将同时清空目录树中的最近访问标记。")) {
+			return;
+		}
 		RecentVisitedLocationsService.Instance.ClearAll();
 		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
 	}, () => HasRecentVisitedLocations);
