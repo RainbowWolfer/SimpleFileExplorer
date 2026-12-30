@@ -1147,6 +1147,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		naturalHeight = 0;
 		decodedEdgePx = 0;
 
+		if (!File.Exists(cacheFilePath)) {
+			return false;
+		}
+
 		try {
 			byte[]? rented = null;
 			int totalLen;
