@@ -3174,7 +3174,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		if (progress.IsRunning && progress.TotalCount > 0) {
 			HasThumbnailPreGenProgress = true;
-			ThumbnailPreGenStatusText = $"缩略图 {progress.CompletedCount}/{progress.TotalCount}";
+			ThumbnailPreGenStatusText = $"缩略图 {progress.CompletedCount:N0}/{progress.TotalCount:N0}";
 		} else {
 			HasThumbnailPreGenProgress = false;
 			ThumbnailPreGenStatusText = string.Empty;
