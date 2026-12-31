@@ -1652,7 +1652,13 @@
 					Grid.Row="1"
 					Grid.Column="2"
 					Height="{Binding UiTabStripHeight}"
-					Background="{DynamicResource Brush.Surface.TabStrip}">
+					AllowDrop="True"
+					Background="{DynamicResource Brush.Surface.TabStrip}"
+					DragOver="TabStrip_DragOver"
+					PreviewDragEnter="TabStrip_PreviewDragEnter"
+					PreviewDragLeave="TabStrip_PreviewDragLeave"
+					PreviewDragOver="TabStrip_PreviewDragOver"
+					PreviewDrop="TabStrip_PreviewDrop">
 						<Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Border.Subtle}"/>
 
 						<DockPanel Margin="6,0,8,1">

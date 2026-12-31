@@ -34,8 +34,12 @@ public partial class MainWindow : WindowBase {
 	private const double TabDragThresholdDip = 12.0;
 	private const double DefaultFilterBoxWidth = 240.0;
 
+	private const string InternalTabReorderDragFormat = "SimpleFileExplorer.InternalTabReorder";
+
 	private readonly MainWindowViewModel viewModel;
 	private ExplorerTabViewModel? draggingTab;
+	private ExplorerTabViewModel? oleDraggingTab;
+	private bool isOleTabOverTabStrip;
 	private Border? draggingTabBorder;
 	private Point tabMouseDownInStrip;
 	private bool isTabDragging;
@@ -2143,23 +2147,54 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
-		// 若拖拽轨迹离开标签栏（向下、向上或向左拖向侧边栏），且当前标签为本地目录，平滑转入 OLE 目录拖拽以支持固定到快速访问
+		// 若拖拽轨迹离开标签栏（向下、向上或向左拖向侧边栏），且当前标签为本地目录，平滑转入 OLE 目录拖拽以支持固定到快速访问；
+		// 若用户在中途把鼠标拖回标签栏，仍无缝恢复标签重排指示器与邻近让位体验，避免出现禁止图标或指示器丢失
 		Point posInHost = e.GetPosition(TabStripHostPanel);
 		double hostHeight = TabStripHostPanel.ActualHeight > 0.0 ? TabStripHostPanel.ActualHeight : 34.0;
 		bool draggedOutOfTabStrip = posInHost.Y > hostHeight + 12.0
 			|| posInHost.Y < -16.0
-			|| posInHost.X < -16.0;
+			|| posInHost.X < -24.0;
 
 		if (draggedOutOfTabStrip
 			&& draggingTab.CurrentLocation.Kind == LocationKind.LocalPath
 			&& !string.IsNullOrWhiteSpace(draggingTab.CurrentLocation.Path)
 			&& Directory.Exists(draggingTab.CurrentLocation.Path)) {
 			Border dragSource = draggingTabBorder;
-			string tabDirPath = draggingTab.CurrentLocation.Path;
+			ExplorerTabViewModel tab = draggingTab;
+			string tabDirPath = tab.CurrentLocation.Path;
 			CancelTabReorderDrag();
 
+			oleDraggingTab = tab;
+			isOleTabOverTabStrip = false;
+			if (FindTabMotionHostForItem(tab) is TabHeaderMotionHost oleSrcHost) {
+				oleSrcHost.SetDragGhostState(true);
+			}
+
+			void OnTabOleGiveFeedback(object s, GiveFeedbackEventArgs args) {
+				if (isOleTabOverTabStrip) {
+					if (args.Effects == DragDropEffects.None || !IsCursorInsideTabStripRoot()) {
+						LeaveOleTabStripHover();
+						return;
+					}
+					args.UseDefaultCursors = false;
+					Mouse.SetCursor(Cursors.Arrow);
+					args.Handled = true;
+				}
+			}
+
 			DataObject dataObj = ExplorerDropHelper.CreateDirectoryReferenceDataObject(tabDirPath);
-			_ = DragDrop.DoDragDrop(dragSource, dataObj, DragDropEffects.Link | DragDropEffects.Copy);
+			dataObj.SetData(InternalTabReorderDragFormat, true);
+			dragSource.GiveFeedback += OnTabOleGiveFeedback;
+			try {
+				_ = DragDrop.DoDragDrop(dragSource, dataObj, DragDropEffects.Link | DragDropEffects.Copy);
+			} finally {
+				dragSource.GiveFeedback -= OnTabOleGiveFeedback;
+				LeaveOleTabStripHover();
+				if (oleDraggingTab is not null && FindTabMotionHostForItem(oleDraggingTab) is TabHeaderMotionHost endHost) {
+					endHost.SetDragGhostState(false);
+				}
+				oleDraggingTab = null;
+			}
 			e.Handled = true;
 			return;
 		}
@@ -2181,18 +2216,122 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
-		// 拖到标签滚动区边缘时自动微幅滚动，方便超多标签跨屏重排
-		Point posInScroller = e.GetPosition(TabStripScroller);
-		if (TabStripScroller.ScrollableWidth > 0.5) {
-			if (posInScroller.X < 28.0 && TabStripScroller.HorizontalOffset > 0.0) {
-				TabStripScroller.ScrollToHorizontalOffset(Math.Max(0.0, TabStripScroller.HorizontalOffset - 12.0));
-			} else if (posInScroller.X > TabStripScroller.ViewportWidth - 28.0
-				&& TabStripScroller.HorizontalOffset < TabStripScroller.ScrollableWidth) {
-				TabStripScroller.ScrollToHorizontalOffset(Math.Min(TabStripScroller.ScrollableWidth, TabStripScroller.HorizontalOffset + 12.0));
+		AutoScrollTabStripNearEdges(e.GetPosition(TabStripScroller));
+		UpdateTabReorderDropVisuals(fromIndex, curPos.X);
+	}
+
+	private void AutoScrollTabStripNearEdges(Point posInScroller) {
+		if (TabStripScroller.ScrollableWidth <= 0.5) {
+			return;
+		}
+		if (posInScroller.X < 28.0 && TabStripScroller.HorizontalOffset > 0.0) {
+			TabStripScroller.ScrollToHorizontalOffset(Math.Max(0.0, TabStripScroller.HorizontalOffset - 12.0));
+		} else if (posInScroller.X > TabStripScroller.ViewportWidth - 28.0
+			&& TabStripScroller.HorizontalOffset < TabStripScroller.ScrollableWidth) {
+			TabStripScroller.ScrollToHorizontalOffset(Math.Min(TabStripScroller.ScrollableWidth, TabStripScroller.HorizontalOffset + 12.0));
+		}
+	}
+
+	private bool IsInternalTabReorderOleDrag(IDataObject? data) =>
+		oleDraggingTab is not null && data is not null && data.GetDataPresent(InternalTabReorderDragFormat);
+
+	private void LeaveOleTabStripHover() {
+		if (!isOleTabOverTabStrip && pendingTabInsertSlot < 0 && tabDropInsertAdorner is null) {
+			return;
+		}
+		isOleTabOverTabStrip = false;
+		pendingTabInsertSlot = -1;
+		HideTabDropInsertAdorner();
+		ApplyTabNeighborParting(-1, -1);
+	}
+
+	private void TabStrip_PreviewDragEnter(object sender, DragEventArgs e) => HandleOleTabReorderDragOver(e);
+
+	private void TabStrip_PreviewDragOver(object sender, DragEventArgs e) => HandleOleTabReorderDragOver(e);
+
+	private void HandleOleTabReorderDragOver(DragEventArgs e) {
+		if (!IsInternalTabReorderOleDrag(e.Data)) {
+			return;
+		}
+
+		ClearTabDropHighlight();
+		StopTabDragSwitchTimer();
+
+		int fromIndex = oleDraggingTab is not null ? viewModel.Tabs.IndexOf(oleDraggingTab) : -1;
+		if (fromIndex < 0) {
+			LeaveOleTabStripHover();
+			e.Effects = DragDropEffects.None;
+			e.Handled = true;
+			return;
+		}
+
+		isOleTabOverTabStrip = true;
+		if (FindTabMotionHostAtIndex(fromIndex) is TabHeaderMotionHost srcHost) {
+			srcHost.SetDragGhostState(true);
+		}
+
+		AutoScrollTabStripNearEdges(e.GetPosition(TabStripScroller));
+		UpdateTabReorderDropVisuals(fromIndex, e.GetPosition(TabsItemsControl).X);
+		e.Effects = DragDropEffects.Link;
+		e.Handled = true;
+	}
+
+	private bool IsCursorInsideTabStripRoot() {
+		if (!GetCursorPos(out NativePoint screenPt) || !TabStripRootGrid.IsVisible) {
+			return false;
+		}
+		try {
+			Point local = TabStripRootGrid.PointFromScreen(new Point(screenPt.X, screenPt.Y));
+			return local.X >= 0.0
+				&& local.Y >= 0.0
+				&& local.X <= TabStripRootGrid.ActualWidth
+				&& local.Y <= TabStripRootGrid.ActualHeight;
+		} catch {
+			return false;
+		}
+	}
+
+	private void TabStrip_PreviewDragLeave(object sender, DragEventArgs e) {
+		if (!IsInternalTabReorderOleDrag(e.Data)) {
+			return;
+		}
+
+		if (!IsCursorInsideTabStripRoot()) {
+			LeaveOleTabStripHover();
+		}
+		e.Handled = true;
+	}
+
+	private void TabStrip_PreviewDrop(object sender, DragEventArgs e) {
+		if (!IsInternalTabReorderOleDrag(e.Data)) {
+			return;
+		}
+
+		ExplorerTabViewModel? movedTab = oleDraggingTab;
+		int finalSlot = pendingTabInsertSlot;
+		LeaveOleTabStripHover();
+		if (movedTab is not null && FindTabMotionHostForItem(movedTab) is TabHeaderMotionHost dropSrcHost) {
+			dropSrcHost.SetDragGhostState(false);
+		}
+
+		if (movedTab is not null && finalSlot >= 0) {
+			int fromIndex = viewModel.Tabs.IndexOf(movedTab);
+			if (TabReorderDropMath.IsEffectiveMove(fromIndex, finalSlot, viewModel.Tabs.Count)) {
+				int targetIndex = TabReorderDropMath.ComputeFinalTargetIndex(fromIndex, finalSlot, viewModel.Tabs.Count);
+				viewModel.ReorderTab(fromIndex, targetIndex);
 			}
 		}
 
-		UpdateTabReorderDropVisuals(fromIndex, curPos.X);
+		e.Effects = DragDropEffects.Link;
+		e.Handled = true;
+	}
+
+	private void TabStrip_DragOver(object sender, DragEventArgs e) {
+		// 外部文件拖过标签栏空白处（未命中任何 TabCardBorder）时明确禁用放置
+		if (!IsInternalTabReorderOleDrag(e.Data)) {
+			e.Effects = DragDropEffects.None;
+			e.Handled = true;
+		}
 	}
 
 	private void TabCard_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
