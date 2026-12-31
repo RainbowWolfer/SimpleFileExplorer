@@ -29,8 +29,21 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private long folderSizeVersion;
 	private long hashCalcVersion;
 	private bool isLocked;
+	private bool shouldAnimateEnter;
 
 	public Guid Id { get; } = Guid.NewGuid();
+
+	public bool IsClosing { get; internal set; }
+
+	public void MarkAnimateEnter() => shouldAnimateEnter = true;
+
+	public bool ConsumeEnterAnimation() {
+		if (!shouldAnimateEnter) {
+			return false;
+		}
+		shouldAnimateEnter = false;
+		return true;
+	}
 
 	public TabNavigationHistory History { get; } = new();
 

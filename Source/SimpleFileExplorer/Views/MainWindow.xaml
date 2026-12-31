@@ -1984,86 +1984,89 @@
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.ItemTemplate>
 											<DataTemplate DataType="{x:Type vms:ExplorerTabViewModel}">
-												<Border x:Name="TabCardBorder"
-													MinWidth="118"
-													MaxWidth="228"
-													Padding="{Binding Data.UiTabItemPadding, Source={StaticResource ViewModelProxy}}"
-													BorderThickness="1,1,1,0"
-													BorderBrush="{DynamicResource Brush.Border.Subtle}"
-													AllowDrop="True"
-													CornerRadius="6,6,0,0"
-													DragEnter="TabCard_DragEnter"
-													DragLeave="TabCard_DragLeave"
-													DragOver="TabCard_DragOver"
-													Drop="TabCard_Drop"
-													MouseLeftButtonDown="TabCard_MouseLeftButtonDown"
-													MouseLeftButtonUp="TabCard_MouseLeftButtonUp"
-													MouseMove="TabCard_MouseMove"
-													MouseRightButtonUp="TabCard_MouseRightButtonUp"
-													MouseUp="TabCard_MouseUp"
-													Tag="{Binding}"
-													ToolTip="{Binding AddressText}">
-													<Border.Style>
-														<Style TargetType="Border">
-															<Setter Property="Background" Value="{DynamicResource Brush.Surface.TabInactive}"/>
-															<Setter Property="Margin" Value="{Binding Data.UiTabInactiveMargin, Source={StaticResource ViewModelProxy}}"/>
-															<Style.Triggers>
-																<Trigger Property="IsMouseOver" Value="True">
-																	<Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-																</Trigger>
-																<DataTrigger Binding="{Binding IsActive}" Value="True">
-																	<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
-																	<Setter Property="Margin" Value="{Binding Data.UiTabActiveMargin, Source={StaticResource ViewModelProxy}}"/>
-																</DataTrigger>
-															</Style.Triggers>
-														</Style>
-													</Border.Style>
+												<controls:TabHeaderMotionHost x:Name="TabCardMotionHost">
+													<Border x:Name="TabCardBorder"
+														MinWidth="118"
+														MaxWidth="228"
+														Padding="{Binding Data.UiTabItemPadding, Source={StaticResource ViewModelProxy}}"
+														BorderThickness="1,1,1,0"
+														BorderBrush="{DynamicResource Brush.Border.Subtle}"
+														AllowDrop="True"
+														CornerRadius="6,6,0,0"
+														DragEnter="TabCard_DragEnter"
+														DragLeave="TabCard_DragLeave"
+														DragOver="TabCard_DragOver"
+														Drop="TabCard_Drop"
+														LostMouseCapture="TabCard_LostMouseCapture"
+														MouseLeftButtonDown="TabCard_MouseLeftButtonDown"
+														MouseLeftButtonUp="TabCard_MouseLeftButtonUp"
+														MouseMove="TabCard_MouseMove"
+														MouseRightButtonUp="TabCard_MouseRightButtonUp"
+														MouseUp="TabCard_MouseUp"
+														Tag="{Binding}"
+														ToolTip="{Binding AddressText}">
+														<Border.Style>
+															<Style TargetType="Border">
+																<Setter Property="Background" Value="{DynamicResource Brush.Surface.TabInactive}"/>
+																<Setter Property="Margin" Value="{Binding Data.UiTabInactiveMargin, Source={StaticResource ViewModelProxy}}"/>
+																<Style.Triggers>
+																	<Trigger Property="IsMouseOver" Value="True">
+																		<Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																	</Trigger>
+																	<DataTrigger Binding="{Binding IsActive}" Value="True">
+																		<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+																		<Setter Property="Margin" Value="{Binding Data.UiTabActiveMargin, Source={StaticResource ViewModelProxy}}"/>
+																	</DataTrigger>
+																</Style.Triggers>
+															</Style>
+														</Border.Style>
 
-													<DockPanel VerticalAlignment="Center">
-														<!-- 右侧：锁定图标 或 关闭按钮 -->
-														<Grid
-															Width="20"
-															Height="20"
-															Margin="6,0,0,0"
-															DockPanel.Dock="Right">
-															<icons:IconView x:Name="LockedBadge"
+														<DockPanel VerticalAlignment="Center">
+															<!-- 右侧：锁定图标 或 关闭按钮 -->
+															<Grid
+																Width="20"
+																Height="20"
+																Margin="6,0,0,0"
+																DockPanel.Dock="Right">
+																<icons:IconView x:Name="LockedBadge"
+																	FontSize="12"
+																	Foreground="{DynamicResource Brush.Accent.Text}"
+																	Icon="LockClosed_Regular"
+																	ToolTip="标签页已锁定"
+																	Visibility="Collapsed"/>
+																<Button x:Name="CloseTabBtn"
+																	Style="{StaticResource TabCloseButtonStyle}"
+																	Command="{Binding Data.CloseTabCommand, Source={StaticResource ViewModelProxy}}"
+																	CommandParameter="{Binding}"
+																	ToolTip="关闭标签页 (Ctrl+W / 中键)">
+																	<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+																</Button>
+															</Grid>
+
+															<Grid Width="16" Height="16" VerticalAlignment="Center">
+																<Image x:Name="TabCardNativeIcon"
+																	Width="16"
+																	Height="16"
+																	RenderOptions.BitmapScalingMode="HighQuality"
+																	SnapsToDevicePixels="True"
+																	Source="{Binding TabNativeIcon}"
+																	Visibility="Collapsed"/>
+																<icons:IconView x:Name="TabCardIcon"
+																	FontSize="16"
+																	Foreground="{DynamicResource Brush.Folder}"
+																	Icon="{Binding TabIcon}"/>
+															</Grid>
+
+															<TextBlock x:Name="TabTitleText"
+																Margin="8,0,0,0"
+																VerticalAlignment="Center"
 																FontSize="12"
-																Foreground="{DynamicResource Brush.Accent.Text}"
-																Icon="LockClosed_Regular"
-																ToolTip="标签页已锁定"
-																Visibility="Collapsed"/>
-															<Button x:Name="CloseTabBtn"
-																Style="{StaticResource TabCloseButtonStyle}"
-																Command="{Binding Data.CloseTabCommand, Source={StaticResource ViewModelProxy}}"
-																CommandParameter="{Binding}"
-																ToolTip="关闭标签页 (Ctrl+W / 中键)">
-																<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
-															</Button>
-														</Grid>
-
-														<Grid Width="16" Height="16" VerticalAlignment="Center">
-															<Image x:Name="TabCardNativeIcon"
-																Width="16"
-																Height="16"
-																RenderOptions.BitmapScalingMode="HighQuality"
-																SnapsToDevicePixels="True"
-																Source="{Binding TabNativeIcon}"
-																Visibility="Collapsed"/>
-															<icons:IconView x:Name="TabCardIcon"
-																FontSize="16"
-																Foreground="{DynamicResource Brush.Folder}"
-																Icon="{Binding TabIcon}"/>
-														</Grid>
-
-														<TextBlock x:Name="TabTitleText"
-															Margin="8,0,0,0"
-															VerticalAlignment="Center"
-															FontSize="12"
-															Foreground="{DynamicResource Brush.Text.Secondary}"
-															Text="{Binding Title}"
-															TextTrimming="CharacterEllipsis"/>
-													</DockPanel>
-												</Border>
+																Foreground="{DynamicResource Brush.Text.Secondary}"
+																Text="{Binding Title}"
+																TextTrimming="CharacterEllipsis"/>
+														</DockPanel>
+													</Border>
+												</controls:TabHeaderMotionHost>
 												<DataTemplate.Triggers>
 													<DataTrigger Binding="{Binding HasTabCustomIconBrush}" Value="True">
 														<Setter TargetName="TabCardIcon" Property="Foreground" Value="{Binding TabCustomIconBrush}"/>

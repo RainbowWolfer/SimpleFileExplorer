@@ -228,6 +228,8 @@ internal static class ExplorerContextMenuBuilder {
 			IconNameEnum.Open_Regular,
 			() => vm.OpenTabInNewWindowCopy(tab)
 		));
+		_ = sub.Items.Add(new Separator());
+		_ = sub.Items.Add(BuildTabAnimationStyleSubmenu(vm));
 		return sub;
 	}
 
@@ -2356,7 +2358,26 @@ internal static class ExplorerContextMenuBuilder {
 			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.AfterLastTab)
 		));
 		_ = menu.Items.Add(positionSubmenu);
+		_ = menu.Items.Add(BuildTabAnimationStyleSubmenu(vm));
 		return menu;
+	}
+
+	private static MenuItem BuildTabAnimationStyleSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("标签开关动效", IconNameEnum.Sparkle_Regular);
+		TabAnimationStyle current = AppSettingsService.Instance.Model.TabAnimationStyle;
+
+		void AddOpt(string label, TabAnimationStyle style) => _ = root.Items.Add(CreateActionItem(
+			label,
+			null,
+			current == style ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetTabAnimationStyle(style)
+		));
+
+		AddOpt("平滑伸缩", TabAnimationStyle.SmoothSlide);
+		AddOpt("微幅上浮", TabAnimationStyle.FluentRise);
+		AddOpt("轻快微弹", TabAnimationStyle.SubtleSpring);
+		AddOpt("关闭", TabAnimationStyle.None);
+		return root;
 	}
 
 	public static ContextMenu BuildTopCommandBarContextMenu(UIElement placementTarget, MainWindowViewModel vm) {

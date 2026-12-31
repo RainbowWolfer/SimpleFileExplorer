@@ -2482,6 +2482,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		AppSettingsService.Instance.SaveAndNotify();
 	}
 
+	public void SetTabAnimationStyle(TabAnimationStyle style) {
+		TabAnimationStyle normalized = Enum.IsDefined(style)
+			? style
+			: TabAnimationStyle.SmoothSlide;
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.TabAnimationStyle == normalized) {
+			return;
+		}
+		model.TabAnimationStyle = normalized;
+		AppSettingsService.Instance.SaveAndNotify();
+		string label = normalized switch {
+			TabAnimationStyle.FluentRise => "微幅上浮",
+			TabAnimationStyle.SubtleSpring => "轻快微弹",
+			TabAnimationStyle.None => "关闭",
+			_ => "平滑伸缩",
+		};
+		StatusMetricsText = $"标签开关动效：{label}";
+	}
+
 	public void SetCommandBarPlacement(CommandBarPlacement placement) {
 		CommandBarPlacement normalized = Enum.IsDefined(placement)
 			? placement
@@ -3714,6 +3733,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	#region 多标签生命周期管理
 
+	public Action<ExplorerTabViewModel, Action>? AnimateTabCloseRequested { get; set; }
+
 	public ExplorerTabViewModel OpenNewTab(
 		ExplorerLocation location,
 		bool activate = true,
@@ -3725,9 +3746,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	) {
 		location = location.WithCanonicalCasing();
 		ExplorerTabViewModel created = new(location, isLocked: false);
+		if (!suppressSessionAutoSave) {
+			created.MarkAnimateEnter();
+		}
 		if (GetDriveDonorController() is FolderTreeController donor) {
 			created.TreeController.SeedTopLevelFrom(donor);
 		}
+		created.MarkAnimateEnter();
 		if (sortOptions is not null || viewMode is not null) {
 			ApplyResolvedFolderViewProfileToTab(created, location, allowVisualFilter: true);
 			if (sortOptions is not null) {
@@ -3874,7 +3899,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void CloseTab(ExplorerTabViewModel? tab) {
-		if (tab is null || !Tabs.Contains(tab)) {
+		if (tab is null || tab.IsClosing || !Tabs.Contains(tab)) {
 			return;
 		}
 
@@ -3883,8 +3908,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		int liveTabCount = 0;
+		for (int i = 0; i < Tabs.Count; i++) {
+			if (!Tabs[i].IsClosing) {
+				liveTabCount++;
+			}
+		}
+
 		// 关闭最后一个标签页时绝不退出窗口，自动重置回“此电脑”（原生替代 XYplorer Close last tab 脚本）
-		if (Tabs.Count == 1) {
+		if (liveTabCount <= 1) {
 			bool recordedClosed = false;
 			string closedTitle = tab.Title;
 			if (tab.CurrentLocation.Kind != LocationKind.ThisPc || tab.History.CanGoBack) {
@@ -3923,20 +3955,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		RecordTabSelectionMemory(tab);
 		PushClosedTabSnapshot(tab, idx);
+		tab.IsClosing = true;
+
 		if (wasActive) {
 			DetachActiveTabSubscriptions(tab);
 			ActiveTab = null;
+			ExplorerTabViewModel? nextTab = FindNearestLiveTab(idx);
+			if (nextTab is not null) {
+				ActivateTabCore(nextTab, triggerLoadIfNeeded: true, syncTree: true);
+			}
 		}
 
-		_ = Tabs.Remove(tab);
-		tab.Dispose();
-
-		if (wasActive && Tabs.Count > 0) {
-			int nextIdx = Math.Min(idx, Tabs.Count - 1);
-			ActivateTabCore(Tabs[nextIdx], triggerLoadIfNeeded: true, syncTree: true);
+		Action<ExplorerTabViewModel, Action>? animator = AnimateTabCloseRequested;
+		if (animator is not null && AppSettingsService.Instance.Model.TabAnimationStyle != TabAnimationStyle.None) {
+			SaveTabsAndColumnsToSession();
+			animator(tab, () => FinalizeClosingTabRemoval(tab));
+		} else {
+			FinalizeClosingTabRemoval(tab);
 		}
 
-		SaveTabsAndColumnsToSession();
 		PublishUndoToast(
 			$"已关闭标签页“{closedTabTitle}”",
 			IconNameEnum.TabDesktop_Regular,
@@ -3945,6 +3982,44 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				return Task.CompletedTask;
 			}
 		);
+	}
+
+	private ExplorerTabViewModel? FindNearestLiveTab(int removedIndex) {
+		for (int i = removedIndex + 1; i < Tabs.Count; i++) {
+			if (!Tabs[i].IsClosing) {
+				return Tabs[i];
+			}
+		}
+		for (int i = removedIndex - 1; i >= 0; i--) {
+			if (!Tabs[i].IsClosing) {
+				return Tabs[i];
+			}
+		}
+		return null;
+	}
+
+	private void FinalizeClosingTabRemoval(ExplorerTabViewModel tab) {
+		if (Tabs.Remove(tab)) {
+			tab.Dispose();
+			SaveTabsAndColumnsToSession();
+		}
+	}
+
+	public void FinalizeAllClosingTabsImmediately() {
+		List<ExplorerTabViewModel>? closing = null;
+		for (int i = 0; i < Tabs.Count; i++) {
+			if (Tabs[i].IsClosing) {
+				closing ??= [];
+				closing.Add(Tabs[i]);
+			}
+		}
+		if (closing is not null) {
+			for (int i = 0; i < closing.Count; i++) {
+				if (Tabs.Remove(closing[i])) {
+					closing[i].Dispose();
+				}
+			}
+		}
 	}
 
 	public void DuplicateTab(ExplorerTabViewModel? sourceTab) {
@@ -3998,6 +4073,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			HashSet<string> selPaths = sourceTab.SelectionModel.CaptureSelectedPaths(sourceTab.Entries, out string? focusPath);
 			dupSearch.SelectionModel.RestoreByPaths(dupSearch.Entries, selPaths, focusPath);
 			dupSearch.RefreshTabVisualIdentity();
+			dupSearch.MarkAnimateEnter();
 			Tabs.Insert(insertPos, dupSearch);
 			ActivateTab(dupSearch);
 			return;
@@ -4504,6 +4580,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ResolvedFolderViewProfile matched = FolderViewProfileService.Instance.ResolveProfile(snap.Location);
 		restored.MatchedFolderViewRuleId = matched.MatchedRule?.Id;
 		restored.MatchedFolderViewRuleTitle = matched.MatchedRule?.GetDisplayTitle();
+		restored.MarkAnimateEnter();
 		restored.History.RestoreStacks(snap.BackHistory, snap.ForwardHistory);
 		restored.PendingTreeSnapshot = snap.TreeSnapshot;
 		if (GetDriveDonorController() is FolderTreeController donor) {
@@ -6070,8 +6147,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		for (int i = 0; i < Tabs.Count; i++) {
 			ExplorerTabViewModel t = Tabs[i];
+			if (t.IsClosing) {
+				continue;
+			}
 			if (ReferenceEquals(t, ActiveTab)) {
-				activeIdx = i;
+				activeIdx = session.Tabs.Count;
 			}
 			TabSessionItemModel item = new() {
 				Path = t.CurrentLocation.AddressText,
@@ -9204,6 +9284,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (GetDriveDonorController() is FolderTreeController donor) {
 			created.TreeController.SeedTopLevelFrom(donor);
 		}
+		created.MarkAnimateEnter();
 		if (cloneTree && ActiveTab is not null) {
 			created.TreeController.CloneFullStateFrom(ActiveTab.TreeController);
 			created.HasTreeSyncedOnce = true;
@@ -9328,6 +9409,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		detached.SearchBuffer.AddRange(bufferSnapshot);
+		detached.MarkAnimateEnter();
 		ApplyGroupingToTabEntries(detached, entriesSnapshot);
 		detached.SelectionModel.RestoreByPaths(detached.Entries, selectedPaths, focusedPath);
 		if (detached.SelectionModel.SelectedCount == 0 && detached.Entries.Length > 0) {
@@ -10211,8 +10293,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		for (int i = 0; i < Tabs.Count; i++) {
 			ExplorerTabViewModel t = Tabs[i];
+			if (t.IsClosing) {
+				continue;
+			}
 			if (ReferenceEquals(t, ActiveTab)) {
-				activeIdx = i;
+				activeIdx = savedTabs.Count;
 			}
 			savedTabs.Add(new WorkspaceTabEntryModel {
 				Path = t.CurrentLocation.AddressText,
@@ -10426,6 +10511,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.TabStripButtonsPosition = Enum.IsDefined(updated.TabStripButtonsPosition)
 			? updated.TabStripButtonsPosition
 			: TabStripButtonsPosition.FixedRight;
+		model.TabAnimationStyle = Enum.IsDefined(updated.TabAnimationStyle)
+			? updated.TabAnimationStyle
+			: TabAnimationStyle.SmoothSlide;
 		model.CommandBarPlacement = Enum.IsDefined(updated.CommandBarPlacement)
 			? updated.CommandBarPlacement
 			: CommandBarPlacement.FullWidth;
@@ -11271,6 +11359,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ShowTopmostButtonInTitleBar: cur.ShowTopmostButtonInTitleBar,
 			ShowSidebarTree: cur.ShowSidebarTree,
 			TabStripButtonsPosition: cur.TabStripButtonsPosition,
+			TabAnimationStyle: cur.TabAnimationStyle,
 			CommandBarPlacement: cur.CommandBarPlacement,
 			StatusBarSpanMode: cur.StatusBarSpanMode,
 			EnableCustomHideRules: cur.EnableCustomHideRules,

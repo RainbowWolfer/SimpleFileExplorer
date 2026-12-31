@@ -22,6 +22,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -38,6 +39,9 @@ public partial class MainWindow : WindowBase {
 	private Border? draggingTabBorder;
 	private Point tabMouseDownInStrip;
 	private bool isTabDragging;
+	private int pendingTabInsertSlot = -1;
+	private TabDropInsertAdorner? tabDropInsertAdorner;
+	private AdornerLayer? tabDropAdornerLayer;
 	private DispatcherTimer? tabDragHoverSwitchTimer;
 	private ExplorerTabViewModel? pendingDragSwitchTab;
 	private Border? highlightedDropTabBorder;
@@ -104,6 +108,7 @@ public partial class MainWindow : WindowBase {
 		};
 		this.viewModel.RequestInlineRenameForPath += BeginInlineRenameForFullPath;
 		this.viewModel.CancelInlineRenameRequested += () => RenameOverlay.CancelEdit(returnFocusToList: false);
+		this.viewModel.AnimateTabCloseRequested = AnimateTabCloseHeader;
 		this.viewModel.ActiveTabIndexChanged += ScrollTabIndexIntoView;
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneLayout;
 		this.viewModel.PreviewPaneLayoutChanged += () => {
@@ -655,6 +660,8 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void MainWindow_Closing(object? sender, CancelEventArgs e) {
+		CancelTabReorderDrag();
+		viewModel.FinalizeAllClosingTabsImmediately();
 		CloseQuickLookWindowIfOpen();
 		RightPreviewPane.DisposeMediaResources();
 		FileWaterfallView.DisposeMediaResources();
@@ -1620,6 +1627,11 @@ public partial class MainWindow : WindowBase {
 		}
 
 		if (!isTextInputFocused && mods == ModifierKeys.None && actualKey == Key.Escape) {
+			if (draggingTab is not null) {
+				CancelTabReorderDrag();
+				e.Handled = true;
+				return;
+			}
 			if (ClipboardInspectorPopup.IsOpen) {
 				ClipboardInspectorPopup.IsOpen = false;
 				e.Handled = true;
@@ -2101,7 +2113,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void TabCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-		if (sender is not Border { Tag: ExplorerTabViewModel tab } border) {
+		if (sender is not Border { Tag: ExplorerTabViewModel tab } border || tab.IsClosing) {
 			return;
 		}
 
@@ -2120,6 +2132,7 @@ public partial class MainWindow : WindowBase {
 		draggingTab = tab;
 		draggingTabBorder = border;
 		isTabDragging = false;
+		pendingTabInsertSlot = -1;
 		tabMouseDownInStrip = e.GetPosition(TabsItemsControl);
 		_ = border.CaptureMouse();
 		e.Handled = true;
@@ -2143,12 +2156,7 @@ public partial class MainWindow : WindowBase {
 			&& Directory.Exists(draggingTab.CurrentLocation.Path)) {
 			Border dragSource = draggingTabBorder;
 			string tabDirPath = draggingTab.CurrentLocation.Path;
-			if (dragSource.IsMouseCaptured) {
-				dragSource.ReleaseMouseCapture();
-			}
-			draggingTab = null;
-			draggingTabBorder = null;
-			isTabDragging = false;
+			CancelTabReorderDrag();
 
 			DataObject dataObj = ExplorerDropHelper.CreateDirectoryReferenceDataObject(tabDirPath);
 			_ = DragDrop.DoDragDrop(dragSource, dataObj, DragDropEffects.Link | DragDropEffects.Copy);
@@ -2162,36 +2170,214 @@ public partial class MainWindow : WindowBase {
 				return;
 			}
 			isTabDragging = true;
+			if (FindTabMotionHostForItem(draggingTab) is TabHeaderMotionHost srcHost) {
+				srcHost.SetDragGhostState(true);
+			}
 		}
 
 		int fromIndex = viewModel.Tabs.IndexOf(draggingTab);
 		if (fromIndex < 0) {
+			CancelTabReorderDrag();
 			return;
 		}
 
-		for (int i = 0; i < viewModel.Tabs.Count; i++) {
-			if (i == fromIndex) {
-				continue;
+		// 拖到标签滚动区边缘时自动微幅滚动，方便超多标签跨屏重排
+		Point posInScroller = e.GetPosition(TabStripScroller);
+		if (TabStripScroller.ScrollableWidth > 0.5) {
+			if (posInScroller.X < 28.0 && TabStripScroller.HorizontalOffset > 0.0) {
+				TabStripScroller.ScrollToHorizontalOffset(Math.Max(0.0, TabStripScroller.HorizontalOffset - 12.0));
+			} else if (posInScroller.X > TabStripScroller.ViewportWidth - 28.0
+				&& TabStripScroller.HorizontalOffset < TabStripScroller.ScrollableWidth) {
+				TabStripScroller.ScrollToHorizontalOffset(Math.Min(TabStripScroller.ScrollableWidth, TabStripScroller.HorizontalOffset + 12.0));
 			}
-			if (TabsItemsControl.ItemContainerGenerator.ContainerFromIndex(i) is FrameworkElement container
-				&& container.ActualWidth > 0) {
-				Point containerLeft = container.TranslatePoint(new Point(0, 0), TabsItemsControl);
-				double midX = containerLeft.X + (container.ActualWidth * 0.5);
-				if ((fromIndex < i && curPos.X > midX) || (fromIndex > i && curPos.X < midX)) {
-					viewModel.ReorderTab(fromIndex, i);
-					break;
-				}
+		}
+
+		UpdateTabReorderDropVisuals(fromIndex, curPos.X);
+	}
+
+	private void TabCard_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		ExplorerTabViewModel? movedTab = draggingTab;
+		bool wasDragging = isTabDragging;
+		int finalSlot = pendingTabInsertSlot;
+
+		CancelTabReorderDrag();
+
+		if (wasDragging && movedTab is not null && finalSlot >= 0) {
+			int fromIndex = viewModel.Tabs.IndexOf(movedTab);
+			if (TabReorderDropMath.IsEffectiveMove(fromIndex, finalSlot, viewModel.Tabs.Count)) {
+				int targetIndex = TabReorderDropMath.ComputeFinalTargetIndex(fromIndex, finalSlot, viewModel.Tabs.Count);
+				viewModel.ReorderTab(fromIndex, targetIndex);
 			}
 		}
 	}
 
-	private void TabCard_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+	private void TabCard_LostMouseCapture(object sender, MouseEventArgs e) {
+		if (draggingTab is not null) {
+			CancelTabReorderDrag();
+		}
+	}
+
+	private void UpdateTabReorderDropVisuals(int fromIndex, double pointerXInItems) {
+		int count = viewModel.Tabs.Count;
+		if (count <= 1) {
+			pendingTabInsertSlot = -1;
+			HideTabDropInsertAdorner();
+			ApplyTabNeighborParting(-1, fromIndex);
+			return;
+		}
+
+		(double Left, double Width)[] bounds = new (double Left, double Width)[count];
+		int validCount = 0;
+		for (int i = 0; i < count; i++) {
+			if (TabsItemsControl.ItemContainerGenerator.ContainerFromIndex(i) is FrameworkElement container
+				&& container.ActualWidth > 0.0) {
+				Point leftPt = container.TranslatePoint(new Point(0.0, 0.0), TabsItemsControl);
+				bounds[i] = (leftPt.X, container.ActualWidth);
+				validCount++;
+			} else {
+				double fallbackLeft = i > 0 ? bounds[i - 1].Left + bounds[i - 1].Width : 0.0;
+				bounds[i] = (fallbackLeft, 120.0);
+			}
+		}
+		if (validCount == 0) {
+			return;
+		}
+
+		int slot = TabReorderDropMath.ComputeInsertionSlot(pointerXInItems, bounds);
+		pendingTabInsertSlot = slot;
+
+		if (!TabReorderDropMath.IsEffectiveMove(fromIndex, slot, count)) {
+			HideTabDropInsertAdorner();
+			ApplyTabNeighborParting(-1, fromIndex);
+			return;
+		}
+
+		double gapXInItems;
+		if (slot <= 0) {
+			gapXInItems = bounds[0].Left - 1.0;
+		} else if (slot >= count) {
+			gapXInItems = bounds[count - 1].Left + bounds[count - 1].Width + 1.0;
+		} else {
+			double prevRight = bounds[slot - 1].Left + bounds[slot - 1].Width;
+			double nextLeft = bounds[slot].Left;
+			gapXInItems = (prevRight + nextLeft) * 0.5;
+		}
+
+		Point gapInHost = TabsItemsControl.TranslatePoint(new Point(gapXInItems, 0.0), TabStripHostPanel);
+		Point scrollerTopLeft = TabStripScroller.TranslatePoint(new Point(0.0, 0.0), TabStripHostPanel);
+		double scrollerRight = scrollerTopLeft.X + TabStripScroller.ActualWidth;
+		double hostH = TabStripHostPanel.ActualHeight > 0.0 ? TabStripHostPanel.ActualHeight : 34.0;
+
+		EnsureTabDropInsertAdorner();
+		tabDropInsertAdorner?.UpdatePosition(
+			targetX: gapInHost.X,
+			topY: Math.Max(2.0, scrollerTopLeft.Y - 1.0),
+			bottomY: hostH - 1.0,
+			visibleLeft: scrollerTopLeft.X,
+			visibleRight: scrollerRight
+		);
+
+		ApplyTabNeighborParting(slot, fromIndex);
+	}
+
+	private void ApplyTabNeighborParting(int insertSlot, int draggingFromIndex) {
+		const double partShiftDip = 3.0;
+		int count = viewModel.Tabs.Count;
+		for (int i = 0; i < count; i++) {
+			TabHeaderMotionHost? host = FindTabMotionHostAtIndex(i);
+			if (host is null) {
+				continue;
+			}
+			double targetOffset = 0.0;
+			if (insertSlot >= 0 && i != draggingFromIndex) {
+				if (i == insertSlot - 1) {
+					targetOffset = -partShiftDip;
+				} else if (i == insertSlot) {
+					targetOffset = partShiftDip;
+				}
+			}
+			host.SetDragPartOffset(targetOffset, animate: true);
+		}
+	}
+
+	private void EnsureTabDropInsertAdorner() {
+		if (tabDropInsertAdorner is not null) {
+			return;
+		}
+		AdornerLayer? layer = AdornerLayer.GetAdornerLayer(TabStripHostPanel);
+		if (layer is null) {
+			return;
+		}
+		tabDropAdornerLayer = layer;
+		tabDropInsertAdorner = new TabDropInsertAdorner(TabStripHostPanel);
+		layer.Add(tabDropInsertAdorner);
+	}
+
+	private void HideTabDropInsertAdorner() {
+		if (tabDropInsertAdorner is not null) {
+			tabDropInsertAdorner.Reset();
+			tabDropAdornerLayer?.Remove(tabDropInsertAdorner);
+			tabDropInsertAdorner = null;
+			tabDropAdornerLayer = null;
+		}
+	}
+
+	private void CancelTabReorderDrag() {
 		if (draggingTabBorder is not null && draggingTabBorder.IsMouseCaptured) {
 			draggingTabBorder.ReleaseMouseCapture();
 		}
+		if (draggingTab is not null && FindTabMotionHostForItem(draggingTab) is TabHeaderMotionHost srcHost) {
+			srcHost.SetDragGhostState(false);
+		}
+		HideTabDropInsertAdorner();
+		ApplyTabNeighborParting(-1, -1);
 		draggingTab = null;
 		draggingTabBorder = null;
 		isTabDragging = false;
+		pendingTabInsertSlot = -1;
+	}
+
+	private void AnimateTabCloseHeader(ExplorerTabViewModel tab, Action onCompleted) {
+		TabAnimationStyle style = AppSettingsService.Instance.Model.TabAnimationStyle;
+		if (style == TabAnimationStyle.None) {
+			onCompleted();
+			return;
+		}
+		TabHeaderMotionHost? host = FindTabMotionHostForItem(tab);
+		if (host is null) {
+			onCompleted();
+			return;
+		}
+		host.PlayExitAnimation(style, onCompleted);
+	}
+
+	private TabHeaderMotionHost? FindTabMotionHostForItem(ExplorerTabViewModel tab) {
+		if (TabsItemsControl.ItemContainerGenerator.ContainerFromItem(tab) is DependencyObject container) {
+			return FindVisualChildMotionHost(container);
+		}
+		return null;
+	}
+
+	private TabHeaderMotionHost? FindTabMotionHostAtIndex(int index) {
+		if (TabsItemsControl.ItemContainerGenerator.ContainerFromIndex(index) is DependencyObject container) {
+			return FindVisualChildMotionHost(container);
+		}
+		return null;
+	}
+
+	private static TabHeaderMotionHost? FindVisualChildMotionHost(DependencyObject root) {
+		int count = VisualTreeHelper.GetChildrenCount(root);
+		for (int i = 0; i < count; i++) {
+			DependencyObject child = VisualTreeHelper.GetChild(root, i);
+			if (child is TabHeaderMotionHost host) {
+				return host;
+			}
+			TabHeaderMotionHost? nested = FindVisualChildMotionHost(child);
+			if (nested is not null) {
+				return nested;
+			}
+		}
+		return null;
 	}
 
 	private void TabCard_MouseUp(object sender, MouseButtonEventArgs e) {

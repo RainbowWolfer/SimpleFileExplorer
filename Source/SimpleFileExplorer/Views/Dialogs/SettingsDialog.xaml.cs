@@ -1668,6 +1668,7 @@ internal sealed record SettingsDialogResult(
 	bool ShowTopmostButtonInTitleBar = true,
 	bool ShowSidebarTree = true,
 	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
+	TabAnimationStyle TabAnimationStyle = TabAnimationStyle.SmoothSlide,
 	CommandBarPlacement CommandBarPlacement = CommandBarPlacement.FullWidth,
 	StatusBarSpanMode StatusBarSpanMode = StatusBarSpanMode.FullWidth,
 	bool EnableCustomHideRules = false,
@@ -1756,6 +1757,7 @@ internal sealed record SettingsDialogParameter(
 	bool ShowTopmostButtonInTitleBar = true,
 	bool ShowSidebarTree = true,
 	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
+	TabAnimationStyle TabAnimationStyle = TabAnimationStyle.SmoothSlide,
 	CommandBarPlacement CommandBarPlacement = CommandBarPlacement.FullWidth,
 	StatusBarSpanMode StatusBarSpanMode = StatusBarSpanMode.FullWidth,
 	bool EnableCustomHideRules = false,
@@ -2452,6 +2454,21 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public TabStripButtonsPosition SelectedTabStripButtonsPosition {
 		get => GetProperty(() => SelectedTabStripButtonsPosition);
 		set => SetProperty(() => SelectedTabStripButtonsPosition, value);
+	}
+
+	private static readonly IReadOnlyList<SettingChoiceItem<TabAnimationStyle>> BuiltInTabAnimationStyleOptions = [
+		new(TabAnimationStyle.SmoothSlide, "平滑伸缩"),
+		new(TabAnimationStyle.FluentRise, "微幅上浮"),
+		new(TabAnimationStyle.SubtleSpring, "轻快微弹"),
+		new(TabAnimationStyle.None, "关闭"),
+	];
+
+	public IReadOnlyList<SettingChoiceItem<TabAnimationStyle>> TabAnimationStyleOptions =>
+		BuiltInTabAnimationStyleOptions;
+
+	public TabAnimationStyle SelectedTabAnimationStyle {
+		get => GetProperty(() => SelectedTabAnimationStyle);
+		set => SetProperty(() => SelectedTabAnimationStyle, value);
 	}
 
 	private static readonly IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> BuiltInCommandBarPlacementOptions = [
@@ -5179,6 +5196,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowTopmostButtonInTitleBar = true;
 		ShowSidebarTree = true;
 		SelectedTabStripButtonsPosition = TabStripButtonsPosition.FixedRight;
+		SelectedTabAnimationStyle = TabAnimationStyle.SmoothSlide;
 		SelectedCommandBarPlacement = CommandBarPlacement.FullWidth;
 		SelectedStatusBarSpanMode = StatusBarSpanMode.FullWidth;
 		EnableCustomHideRules = false;
@@ -5317,6 +5335,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedTabStripButtonsPosition = Enum.IsDefined(Parameter.TabStripButtonsPosition)
 			? Parameter.TabStripButtonsPosition
 			: TabStripButtonsPosition.FixedRight;
+		SelectedTabAnimationStyle = Enum.IsDefined(Parameter.TabAnimationStyle)
+			? Parameter.TabAnimationStyle
+			: TabAnimationStyle.SmoothSlide;
 		SelectedCommandBarPlacement = Enum.IsDefined(Parameter.CommandBarPlacement)
 			? Parameter.CommandBarPlacement
 			: CommandBarPlacement.FullWidth;
@@ -5847,6 +5868,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ShowTopmostButtonInTitleBar: ShowTopmostButtonInTitleBar,
 			ShowSidebarTree: ShowSidebarTree,
 			TabStripButtonsPosition: SelectedTabStripButtonsPosition,
+			TabAnimationStyle: SelectedTabAnimationStyle,
 			CommandBarPlacement: SelectedCommandBarPlacement,
 			StatusBarSpanMode: SelectedStatusBarSpanMode,
 			EnableCustomHideRules: EnableCustomHideRules,

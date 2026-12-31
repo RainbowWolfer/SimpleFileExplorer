@@ -2273,6 +2273,7 @@
 							<RowDefinition Height="34"/>
 							<RowDefinition Height="34"/>
 							<RowDefinition Height="34"/>
+							<RowDefinition Height="34"/>
 						</Grid.RowDefinitions>
 						<TextBlock
 							Grid.Row="0"
@@ -2296,15 +2297,15 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="顶部命令栏位置:"/>
+							Text="标签开关动效:"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="1"
 							Grid.Column="1"
 							DisplayMemberPath="Label"
-							SelectedValue="{Binding SelectedCommandBarPlacement}"
+							SelectedValue="{Binding SelectedTabAnimationStyle}"
 							SelectedValuePath="Value"
-							ItemsSource="{Binding CommandBarPlacementOptions}"/>
+							ItemsSource="{Binding TabAnimationStyleOptions}"/>
 
 						<TextBlock
 							Grid.Row="2"
@@ -2312,10 +2313,26 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="底部状态栏跨度:"/>
+							Text="顶部命令栏位置:"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="2"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedCommandBarPlacement}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding CommandBarPlacementOptions}"/>
+
+						<TextBlock
+							Grid.Row="3"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="底部状态栏跨度:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="3"
 							Grid.Column="1"
 							DisplayMemberPath="Label"
 							SelectedValue="{Binding SelectedStatusBarSpanMode}"

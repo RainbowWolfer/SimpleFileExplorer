@@ -155,6 +155,9 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		if (!Enum.IsDefined(m.TabStripButtonsPosition)) {
 			m.TabStripButtonsPosition = TabStripButtonsPosition.FixedRight;
 		}
+		if (!Enum.IsDefined(m.TabAnimationStyle)) {
+			m.TabAnimationStyle = TabAnimationStyle.SmoothSlide;
+		}
 		if (!Enum.IsDefined(m.CommandBarPlacement)) {
 			m.CommandBarPlacement = CommandBarPlacement.FullWidth;
 		}
@@ -229,6 +232,8 @@ public class AppSettingsModel {
 	public bool ShowSidebarTree { get; set; } = true;
 
 	public TabStripButtonsPosition TabStripButtonsPosition { get; set; } = TabStripButtonsPosition.FixedRight;
+
+	public TabAnimationStyle TabAnimationStyle { get; set; } = TabAnimationStyle.SmoothSlide;
 
 	public CommandBarPlacement CommandBarPlacement { get; set; } = CommandBarPlacement.FullWidth;
 
