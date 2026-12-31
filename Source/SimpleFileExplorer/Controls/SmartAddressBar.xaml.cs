@@ -285,7 +285,8 @@ public partial class SmartAddressBar : UserControl {
 
 	private void LeadingIconButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
 		suppressNextDragSourceClick = false;
-		if (sender is Button button
+		if (!TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)
+			&& sender is Button button
 			&& Location.Kind == LocationKind.LocalPath
 			&& !string.IsNullOrWhiteSpace(Location.Path)
 			&& Directory.Exists(Location.Path)) {
@@ -299,7 +300,8 @@ public partial class SmartAddressBar : UserControl {
 
 	private void SegmentButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
 		suppressNextDragSourceClick = false;
-		if (sender is Button { Tag: BreadcrumbViewItem item } button
+		if (!TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)
+			&& sender is Button { Tag: BreadcrumbViewItem item } button
 			&& item.Location.Kind == LocationKind.LocalPath
 			&& !string.IsNullOrWhiteSpace(item.Location.Path)
 			&& Directory.Exists(item.Location.Path)) {

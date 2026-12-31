@@ -96,10 +96,29 @@ public sealed class GitDiffViewControl : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	private readonly TouchTapHoldRecognizer touchRecognizer;
+
 	public GitDiffViewControl() {
 		Focusable = true;
 		ClipToBounds = true;
 		SnapsToDevicePixels = true;
+		IsManipulationEnabled = true;
+
+		touchRecognizer = new TouchTapHoldRecognizer(
+			this,
+			onTap: pos => {
+				_ = Focus();
+				SelectRowAt(pos.Y);
+			},
+			onDoubleTap: pos => {
+				_ = Focus();
+				SelectRowAt(pos.Y);
+			},
+			onLongPress: pos => {
+				SelectRowAt(pos.Y);
+				OpenContextMenuAt(pos);
+			}
+		);
 
 		RefreshThemeBrushes();
 		MeasureFontMetrics();
@@ -548,6 +567,9 @@ public sealed class GitDiffViewControl : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
 		_ = Focus();
 		int total = RowCount;
 		if (total == 0) {
@@ -590,6 +612,25 @@ public sealed class GitDiffViewControl : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonUp(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
+		OpenContextMenuAt(e.GetPosition(this));
+		e.Handled = true;
+	}
+
+	private void SelectRowAt(double localY) {
+		int total = RowCount;
+		if (total == 0) {
+			return;
+		}
+		int row = Math.Clamp((int)Math.Floor((localY - TopPadDip + VerticalOffset) / RowHeightDip), 0, total - 1);
+		selectedStartRow = row;
+		selectedEndRow = row;
+		InvalidateVisual();
+	}
+
+	private void OpenContextMenuAt(Point localPos) {
 		_ = Focus();
 		ContextMenu menu = new();
 		MenuItem copyItem = new() {
@@ -616,7 +657,49 @@ public sealed class GitDiffViewControl : FrameworkElement, IScrollInfo {
 		};
 		_ = menu.Items.Add(selectAll);
 		menu.PlacementTarget = this;
+		menu.Placement = PlacementMode.Relative;
+		menu.HorizontalOffset = localPos.X;
+		menu.VerticalOffset = localPos.Y;
 		menu.IsOpen = true;
+	}
+
+	protected override void OnPreviewTouchDown(TouchEventArgs e) {
+		base.OnPreviewTouchDown(e);
+		touchRecognizer.HandlePreviewTouchDown(e);
+	}
+
+	protected override void OnPreviewTouchMove(TouchEventArgs e) {
+		base.OnPreviewTouchMove(e);
+		touchRecognizer.HandlePreviewTouchMove(e);
+	}
+
+	protected override void OnPreviewTouchUp(TouchEventArgs e) {
+		base.OnPreviewTouchUp(e);
+		touchRecognizer.HandlePreviewTouchUp(e);
+	}
+
+	protected override void OnManipulationStarting(ManipulationStartingEventArgs e) {
+		e.ManipulationContainer = this;
+		e.Mode = IsSideBySideMode ? ManipulationModes.TranslateY : ManipulationModes.Translate;
+		e.Handled = true;
+	}
+
+	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
+		Vector t = e.DeltaManipulation.Translation;
+		if (Math.Abs(t.X) > 1.0 || Math.Abs(t.Y) > 1.0) {
+			touchRecognizer.NotifyManipulationMovement();
+		}
+		if (Math.Abs(t.Y) > 0.01) {
+			SetVerticalOffset(VerticalOffset - t.Y);
+		}
+		if (!IsSideBySideMode && Math.Abs(t.X) > 0.01) {
+			SetHorizontalOffset(HorizontalOffset - t.X);
+		}
+		e.Handled = true;
+	}
+
+	protected override void OnManipulationInertiaStarting(ManipulationInertiaStartingEventArgs e) {
+		e.TranslationBehavior.DesiredDeceleration = 10.0 * 96.0 / (1000.0 * 1000.0);
 		e.Handled = true;
 	}
 

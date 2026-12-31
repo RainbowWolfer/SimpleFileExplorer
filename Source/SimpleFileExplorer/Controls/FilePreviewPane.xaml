@@ -177,7 +177,9 @@
 										BorderThickness="0"
 										Background="Transparent"
 										PreviewMouseLeftButtonUp="PreviewLanguageListBox_PreviewMouseLeftButtonUp"
-										ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+										ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+										ScrollViewer.PanningMode="VerticalOnly"
+										Stylus.IsFlicksEnabled="False">
 										<ListBox.ItemContainerStyle>
 											<Style TargetType="ListBoxItem">
 												<Setter Property="Padding" Value="8,4"/>
@@ -2238,7 +2240,9 @@
 							Background="Transparent"
 							ItemsSource="{Binding GitSubPane.ChangeItems}"
 							ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+							ScrollViewer.PanningMode="VerticalOnly"
 							SelectedItem="{Binding GitSubPane.SelectedChange, Mode=TwoWay}"
+							Stylus.IsFlicksEnabled="False"
 							Visibility="{Binding GitSubPane.ChangesListVisibility}">
 							<ListBox.ItemContainerStyle>
 								<Style TargetType="ListBoxItem">

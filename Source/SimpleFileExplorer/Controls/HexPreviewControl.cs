@@ -94,13 +94,33 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 
 	public HexSelectionPane ActiveSelectionPane { get; private set; } = HexSelectionPane.Hex;
 
+	private readonly TouchTapHoldRecognizer touchRecognizer;
+
 	public event Action? SelectionChanged;
 
 	public HexPreviewControl() {
 		Focusable = true;
 		ClipToBounds = true;
 		SnapsToDevicePixels = true;
+		IsManipulationEnabled = true;
 		Cursor = Cursors.IBeam;
+
+		touchRecognizer = new TouchTapHoldRecognizer(
+			this,
+			onTap: pos => {
+				_ = Focus();
+				if (HitTestPoint(pos, out int hitByte, out HexSelectionPane hitPane)) {
+					SelectByteRange(hitByte, hitByte, hitPane);
+				}
+			},
+			onDoubleTap: pos => {
+				_ = Focus();
+				if (HitTestPoint(pos, out int hitByte, out HexSelectionPane hitPane)) {
+					SelectByteRange(hitByte, hitByte, hitPane);
+				}
+			},
+			onLongPress: pos => OpenContextMenuAt(pos)
+		);
 
 		MeasureFontMetrics();
 		Loaded += (_, _) => {
@@ -727,6 +747,9 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
 		_ = Focus();
 
 		Point pt = e.GetPosition(this);
@@ -830,9 +853,16 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonUp(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
+		OpenContextMenuAt(e.GetPosition(this));
+		e.Handled = true;
+	}
+
+	private void OpenContextMenuAt(Point pt) {
 		_ = Focus();
 
-		Point pt = e.GetPosition(this);
 		if (HitTestPoint(pt, out int hitByte, out HexSelectionPane hitPane)) {
 			if (!HasSelection || hitByte < SelectionStartByte || hitByte > SelectionEndByte) {
 				selectionAnchorByte = hitByte;
@@ -844,7 +874,49 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		}
 
 		ContextMenu menu = BuildContextMenu();
+		menu.Placement = PlacementMode.Relative;
+		menu.HorizontalOffset = pt.X;
+		menu.VerticalOffset = pt.Y;
 		menu.IsOpen = true;
+	}
+
+	protected override void OnPreviewTouchDown(TouchEventArgs e) {
+		base.OnPreviewTouchDown(e);
+		touchRecognizer.HandlePreviewTouchDown(e);
+	}
+
+	protected override void OnPreviewTouchMove(TouchEventArgs e) {
+		base.OnPreviewTouchMove(e);
+		touchRecognizer.HandlePreviewTouchMove(e);
+	}
+
+	protected override void OnPreviewTouchUp(TouchEventArgs e) {
+		base.OnPreviewTouchUp(e);
+		touchRecognizer.HandlePreviewTouchUp(e);
+	}
+
+	protected override void OnManipulationStarting(ManipulationStartingEventArgs e) {
+		e.ManipulationContainer = this;
+		e.Mode = ManipulationModes.Translate;
+		e.Handled = true;
+	}
+
+	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
+		Vector t = e.DeltaManipulation.Translation;
+		if (Math.Abs(t.X) > 1.0 || Math.Abs(t.Y) > 1.0) {
+			touchRecognizer.NotifyManipulationMovement();
+		}
+		if (Math.Abs(t.Y) > 0.01) {
+			SetVerticalOffset(VerticalOffset - t.Y);
+		}
+		if (Math.Abs(t.X) > 0.01) {
+			SetHorizontalOffset(HorizontalOffset - t.X);
+		}
+		e.Handled = true;
+	}
+
+	protected override void OnManipulationInertiaStarting(ManipulationInertiaStartingEventArgs e) {
+		e.TranslationBehavior.DesiredDeceleration = 10.0 * 96.0 / (1000.0 * 1000.0);
 		e.Handled = true;
 	}
 

@@ -104,6 +104,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	private readonly TypeAheadFindController typeAhead = new();
 	private readonly VirtualItemToolTipController toolTipController;
+	private readonly TouchTapHoldRecognizer touchRecognizer;
 	private IReadOnlyList<FolderTreeNode>? lastVisibleNodesRef;
 
 	public event Action<string, bool>? TypeAheadStateChanged;
@@ -122,6 +123,12 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
 		toolTipController = new VirtualItemToolTipController(this, () => isReorderingQuickAccess || isTreeDragOutCandidate);
+		touchRecognizer = new TouchTapHoldRecognizer(
+			this,
+			onTap: pos => HandleTouchTap(pos, isDoubleTap: false),
+			onDoubleTap: pos => HandleTouchTap(pos, isDoubleTap: true),
+			onLongPress: pos => OpenContextMenuAt(pos, preferNativeShellMenu: false)
+		);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -856,6 +863,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
 		typeAhead.Clear();
 		_ = Focus();
 
@@ -1084,6 +1094,16 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonUp(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
+		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		shiftHeldOnRightButtonDown = false;
+		OpenContextMenuAt(e.GetPosition(this), shiftHeld);
+		e.Handled = true;
+	}
+
+	private void OpenContextMenuAt(Point pos, bool preferNativeShellMenu) {
 		_ = Focus();
 
 		FolderTreeController? ctrl = Controller;
@@ -1091,7 +1111,6 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		Point pos = e.GetPosition(this);
 		int idx = HitTestRowIndex(pos.Y);
 		if (idx < 0 || idx >= ctrl.VisibleNodes.Count) {
 			return;
@@ -1105,15 +1124,57 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			screenPixels = pos;
 		}
 
-		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-		shiftHeldOnRightButtonDown = false;
 		NodeContextMenuRequested?.Invoke(new TreeContextMenuRequest(
 			Node: hitNode,
 			LocalPoint: pos,
 			ScreenPixelPoint: screenPixels,
-			PreferNativeShellMenu: shiftHeld
+			PreferNativeShellMenu: preferNativeShellMenu
 		));
-		e.Handled = true;
+	}
+
+	protected override void OnPreviewTouchDown(TouchEventArgs e) {
+		base.OnPreviewTouchDown(e);
+		touchRecognizer.HandlePreviewTouchDown(e);
+	}
+
+	protected override void OnPreviewTouchMove(TouchEventArgs e) {
+		base.OnPreviewTouchMove(e);
+		touchRecognizer.HandlePreviewTouchMove(e);
+	}
+
+	protected override void OnPreviewTouchUp(TouchEventArgs e) {
+		base.OnPreviewTouchUp(e);
+		touchRecognizer.HandlePreviewTouchUp(e);
+	}
+
+	private void HandleTouchTap(Point pos, bool isDoubleTap) {
+		typeAhead.Clear();
+		_ = Focus();
+		FolderTreeController? ctrl = Controller;
+		if (ctrl is null) {
+			return;
+		}
+		int idx = HitTestRowIndex(pos.Y);
+		if (idx < 0 || idx >= ctrl.VisibleNodes.Count) {
+			return;
+		}
+		FolderTreeNode node = ctrl.VisibleNodes[idx];
+		double chevronLeft = Math.Max(1.0, EffectiveBaseLeftPadding + (node.Depth * CurrentIndentStep));
+		double chevronRight = chevronLeft + ChevronSlotWidth;
+
+		// 触控展开箭头放大热区 (+6 DIP)
+		if (node.CanExpand && pos.X >= chevronLeft - 6.0 && pos.X <= chevronRight + 6.0) {
+			_ = ctrl.ToggleExpandAsync(node);
+			return;
+		}
+		if (isDoubleTap && node.CanExpand) {
+			_ = ctrl.ToggleExpandAsync(node);
+			return;
+		}
+
+		ClearPendingTreeNodeInteraction();
+		ctrl.SelectNode(node, scrollIntoView: false);
+		NavigateRequested?.Invoke(node.Location);
 	}
 
 	protected override void OnManipulationStarting(ManipulationStartingEventArgs e) {
@@ -1125,6 +1186,9 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
 		double dy = e.DeltaManipulation.Translation.Y;
+		if (Math.Abs(dy) > 1.0) {
+			touchRecognizer.NotifyManipulationMovement();
+		}
 		if (Math.Abs(dy) > 0.01) {
 			SetVerticalOffset(VerticalOffset - dy);
 		}

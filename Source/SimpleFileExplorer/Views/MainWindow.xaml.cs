@@ -2063,6 +2063,10 @@ public partial class MainWindow : WindowBase {
 		forceFocusNextWorkspaceSync = true;
 		viewModel.ActivateTab(tab);
 
+		if (Controls.TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
+
 		draggingTab = tab;
 		draggingTabBorder = border;
 		isTabDragging = false;

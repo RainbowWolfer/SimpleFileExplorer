@@ -350,6 +350,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	public event Action<bool>? AllGroupsCollapseStateRequested;
 
+	private readonly TouchTapHoldRecognizer touchRecognizer;
+
 	public event Action<GroupHeaderContextMenuRequest>? GroupHeaderContextMenuRequested;
 
 	public ExplorerDetailsView() {
@@ -366,6 +368,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
 		toolTipController = new VirtualItemToolTipController(this, () => IsPointerInteracting || EditingRowIndex >= 0);
+		touchRecognizer = new TouchTapHoldRecognizer(
+			this,
+			onTap: pos => HandleTouchTap(pos, isDoubleTap: false),
+			onDoubleTap: pos => HandleTouchTap(pos, isDoubleTap: true),
+			onLongPress: pos => OpenContextMenuAt(pos, preferNativeShellMenu: false)
+		);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -1887,6 +1895,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
 		typeAhead.Clear();
 		_ = Focus();
 		Point pos = e.GetPosition(this);
@@ -2020,6 +2031,66 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		e.Handled = e.StylusDevice is null;
 	}
 
+	protected override void OnPreviewTouchDown(TouchEventArgs e) {
+		base.OnPreviewTouchDown(e);
+		touchRecognizer.HandlePreviewTouchDown(e);
+	}
+
+	protected override void OnPreviewTouchMove(TouchEventArgs e) {
+		base.OnPreviewTouchMove(e);
+		touchRecognizer.HandlePreviewTouchMove(e);
+	}
+
+	protected override void OnPreviewTouchUp(TouchEventArgs e) {
+		base.OnPreviewTouchUp(e);
+		touchRecognizer.HandlePreviewTouchUp(e);
+	}
+
+	private void HandleTouchTap(Point pos, bool isDoubleTap) {
+		typeAhead.Clear();
+		_ = Focus();
+
+		if (pos.Y <= HeaderHeight) {
+			if (!isDoubleTap && ColumnLayout is not null) {
+				int hdrIdx = HitTestHeaderColumnIndex(pos.X);
+				IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout.VisibleColumns;
+				if (hdrIdx >= 0 && hdrIdx < cols.Count && cols[hdrIdx].SortColumn is FileSortColumn sortCol) {
+					SortColumnClicked?.Invoke(sortCol);
+				}
+			}
+			return;
+		}
+
+		FileSelectionModel? sel = SelectionModel;
+		FileEntry[] items = Entries;
+		if (sel is null || items is null) {
+			return;
+		}
+
+		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int hitRow, out int hitGroup);
+		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
+			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
+			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X, groupSec.Depth) || isDoubleTap) {
+				GroupToggleCollapseRequested?.Invoke(groupSec.Key);
+			} else {
+				sel.SelectContiguousGroup(groupSec.StartIndex, groupSec.Count, appendOrToggle: false);
+			}
+			return;
+		}
+
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+		bool isPastRightEdge = (pos.X + HorizontalOffset) > totalColsWidth;
+		if (hitRow < 0 || isPastRightEdge) {
+			sel.ClearSelection(keepFocus: true);
+			return;
+		}
+
+		sel.SelectSingle(hitRow);
+		if (isDoubleTap) {
+			ItemActivated?.Invoke(items[hitRow]);
+		}
+	}
+
 	protected override void OnManipulationStarting(ManipulationStartingEventArgs e) {
 		e.ManipulationContainer = this;
 		e.Mode = ManipulationModes.Translate | ManipulationModes.Scale;
@@ -2032,6 +2103,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
 		double scaleFactor = (e.DeltaManipulation.Scale.X + e.DeltaManipulation.Scale.Y) * 0.5;
+		Vector t = e.DeltaManipulation.Translation;
+		if (Math.Abs(scaleFactor - 1.0) > 0.01 || Math.Abs(t.X) > 1.0 || Math.Abs(t.Y) > 1.0) {
+			touchRecognizer.NotifyManipulationMovement();
+		}
 		if (Math.Abs(scaleFactor - 1.0) > 0.005) {
 			touchScaleAccumulator *= scaleFactor;
 			if (touchScaleAccumulator >= 1.16) {
@@ -2043,7 +2118,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 		}
 
-		Vector t = e.DeltaManipulation.Translation;
 		if (Math.Abs(t.Y) > 0.01) {
 			SetVerticalOffset(VerticalOffset - t.Y);
 		}
@@ -2288,8 +2362,17 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonUp(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
+		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		shiftHeldOnRightButtonDown = false;
+		OpenContextMenuAt(e.GetPosition(this), shiftHeld);
+		e.Handled = true;
+	}
+
+	private void OpenContextMenuAt(Point pos, bool preferNativeShellMenu) {
 		_ = Focus();
-		Point pos = e.GetPosition(this);
 
 		if (pos.Y <= HeaderHeight && ColumnLayout is not null) {
 			int hdrIdx = HitTestHeaderColumnIndex(pos.X);
@@ -2307,13 +2390,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			} else {
 				OpenHeaderContextMenu(ColumnLayout);
 			}
-			e.Handled = true;
 			return;
 		}
 
 		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int hitRow, out int hitGroup);
 		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
-			bool groupShiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 			if (GroupHeaderContextMenuRequested is not null) {
 				GroupHeaderContextMenuRequested.Invoke(new GroupHeaderContextMenuRequest(
 					PlacementTarget: this,
@@ -2321,7 +2402,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					SelectionModel: SelectionModel,
 					Entries: Entries,
 					ScreenPixelPoint: SafePointToScreenPixels(pos),
-					PreferNativeShellMenu: groupShiftHeld
+					PreferNativeShellMenu: preferNativeShellMenu
 				));
 			} else {
 				ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
@@ -2332,7 +2413,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
 				);
 			}
-			e.Handled = true;
 			return;
 		}
 		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
@@ -2352,16 +2432,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			sel?.ClearSelection(keepFocus: true);
 		}
 
-		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-		shiftHeldOnRightButtonDown = false;
 		Point screenPixels = SafePointToScreenPixels(pos);
 		ContextMenuRequested?.Invoke(new DetailsContextMenuRequest(
 			IsBlankArea: isBlankArea,
 			LocalPoint: pos,
 			ScreenPixelPoint: screenPixels,
-			PreferNativeShellMenu: shiftHeld
+			PreferNativeShellMenu: preferNativeShellMenu
 		));
-		e.Handled = true;
 	}
 
 	private Point SafePointToScreenPixels(Point localPoint) {

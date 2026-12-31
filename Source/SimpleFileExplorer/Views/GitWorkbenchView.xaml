@@ -166,7 +166,9 @@
 									BorderThickness="0"
 									Background="Transparent"
 									ItemsSource="{Binding Branches}"
-									PreviewMouseLeftButtonUp="BranchListBox_PreviewMouseLeftButtonUp">
+									PreviewMouseLeftButtonUp="BranchListBox_PreviewMouseLeftButtonUp"
+									ScrollViewer.PanningMode="VerticalOnly"
+									Stylus.IsFlicksEnabled="False">
 									<ListBox.ItemContainerStyle>
 										<Style TargetType="ListBoxItem">
 											<Setter Property="Padding" Value="6,4"/>
@@ -311,7 +313,7 @@
 										Foreground="{DynamicResource Brush.Text.Muted}"
 										Text="暂无暂存记录"
 										Visibility="{Binding EmptyStashesVisibility}"/>
-									<ListBox MaxHeight="260" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Stashes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+									<ListBox MaxHeight="260" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Stashes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly" Stylus.IsFlicksEnabled="False">
 										<ListBox.ItemContainerStyle>
 											<Style TargetType="ListBoxItem">
 												<Setter Property="Padding" Value="6,4"/>
@@ -428,7 +430,9 @@
 				Background="{DynamicResource Brush.Surface}"
 				ItemsSource="{Binding CommitRows}"
 				ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+				ScrollViewer.PanningMode="VerticalOnly"
 				SelectedItem="{Binding SelectedCommitRow, Mode=TwoWay}"
+				Stylus.IsFlicksEnabled="False"
 				VirtualizingPanel.IsVirtualizing="True"
 				VirtualizingPanel.VirtualizationMode="Recycling">
 				<ListBox.ItemContainerStyle>
@@ -607,7 +611,9 @@
 					BorderThickness="0"
 					Background="{DynamicResource Brush.Surface}"
 					ItemsSource="{Binding SelectedRowFiles}"
-					SelectedItem="{Binding SelectedFile, Mode=TwoWay}">
+					ScrollViewer.PanningMode="VerticalOnly"
+					SelectedItem="{Binding SelectedFile, Mode=TwoWay}"
+					Stylus.IsFlicksEnabled="False">
 					<ListBox.ItemContainerStyle>
 						<Style TargetType="ListBoxItem">
 							<Setter Property="Padding" Value="10,3"/>

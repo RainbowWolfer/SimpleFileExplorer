@@ -793,6 +793,8 @@
 													<ScrollViewer
 														MaxHeight="180"
 														HorizontalScrollBarVisibility="Disabled"
+														PanningMode="VerticalOnly"
+														Stylus.IsFlicksEnabled="False"
 														VerticalScrollBarVisibility="Auto">
 														<TextBlock x:Name="ClipboardTextPreview"
 															FontFamily="Consolas"

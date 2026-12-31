@@ -255,6 +255,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	public event Action<bool>? AllGroupsCollapseStateRequested;
 
+	private readonly TouchTapHoldRecognizer touchRecognizer;
+
 	public event Action<GroupHeaderContextMenuRequest>? GroupHeaderContextMenuRequested;
 
 	public ExplorerThumbnailsView() {
@@ -271,6 +273,12 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
 		toolTipController = new VirtualItemToolTipController(this, () => isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate || EditingRowIndex >= 0);
+		touchRecognizer = new TouchTapHoldRecognizer(
+			this,
+			onTap: pos => HandleTouchTap(pos, isDoubleTap: false),
+			onDoubleTap: pos => HandleTouchTap(pos, isDoubleTap: true),
+			onLongPress: pos => OpenContextMenuAt(pos, preferNativeShellMenu: false)
+		);
 	}
 
 	private void OnTypeAheadStateChanged() {
@@ -1272,6 +1280,49 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	protected override void OnPreviewTouchDown(TouchEventArgs e) {
+		base.OnPreviewTouchDown(e);
+		touchRecognizer.HandlePreviewTouchDown(e);
+	}
+
+	protected override void OnPreviewTouchMove(TouchEventArgs e) {
+		base.OnPreviewTouchMove(e);
+		touchRecognizer.HandlePreviewTouchMove(e);
+	}
+
+	protected override void OnPreviewTouchUp(TouchEventArgs e) {
+		base.OnPreviewTouchUp(e);
+		touchRecognizer.HandlePreviewTouchUp(e);
+	}
+
+	private void HandleTouchTap(Point pos, bool isDoubleTap) {
+		typeAhead.Clear();
+		_ = Focus();
+		FileSelectionModel? sel = SelectionModel;
+		FileEntry[] items = Entries;
+		if (sel is null || items is null) {
+			return;
+		}
+		HitTestBodyPoint(pos, out int hitIdx, out int hitGroup);
+		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
+			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
+			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X - 4.0, groupSec.Depth) || isDoubleTap) {
+				GroupToggleCollapseRequested?.Invoke(groupSec.Key);
+			} else {
+				sel.SelectContiguousGroup(groupSec.StartIndex, groupSec.Count, appendOrToggle: false);
+			}
+			return;
+		}
+		if (hitIdx < 0) {
+			sel.ClearSelection(keepFocus: true);
+			return;
+		}
+		sel.SelectSingle(hitIdx);
+		if (isDoubleTap) {
+			ItemActivated?.Invoke(items[hitIdx]);
+		}
+	}
+
 	protected override void OnManipulationStarting(ManipulationStartingEventArgs e) {
 		e.ManipulationContainer = this;
 		e.Mode = ManipulationModes.TranslateY | ManipulationModes.Scale;
@@ -1283,6 +1334,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnManipulationDelta(ManipulationDeltaEventArgs e) {
 		double scaleFactor = (e.DeltaManipulation.Scale.X + e.DeltaManipulation.Scale.Y) * 0.5;
+		double dy = e.DeltaManipulation.Translation.Y;
+		if (Math.Abs(scaleFactor - 1.0) > 0.01 || Math.Abs(dy) > 1.0) {
+			touchRecognizer.NotifyManipulationMovement();
+		}
 		if (Math.Abs(scaleFactor - 1.0) > 0.004) {
 			pinchCardSizeAccumulator = Math.Clamp(pinchCardSizeAccumulator * scaleFactor, MinCardSize, MaxCardSize);
 			int targetSize = (int)Math.Round(pinchCardSizeAccumulator);
@@ -1292,7 +1347,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			}
 		}
 
-		double dy = e.DeltaManipulation.Translation.Y;
 		if (Math.Abs(dy) > 0.01) {
 			SetVerticalOffset(VerticalOffset - dy);
 		}
@@ -1392,6 +1446,9 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseLeftButtonDown(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
 		typeAhead.Clear();
 		_ = Focus();
 		Point pos = e.GetPosition(this);
@@ -1492,11 +1549,19 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseRightButtonUp(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonUp(e);
+		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
+			return;
+		}
+		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+		shiftHeldOnRightButtonDown = false;
+		OpenContextMenuAt(e.GetPosition(this), shiftHeld);
+		e.Handled = true;
+	}
+
+	private void OpenContextMenuAt(Point pos, bool preferNativeShellMenu) {
 		_ = Focus();
-		Point pos = e.GetPosition(this);
 		HitTestBodyPoint(pos, out int hitIdx, out int hitGroup);
 		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
-			bool groupShiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 			if (GroupHeaderContextMenuRequested is not null) {
 				GroupHeaderContextMenuRequested.Invoke(new GroupHeaderContextMenuRequest(
 					PlacementTarget: this,
@@ -1504,7 +1569,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 					SelectionModel: SelectionModel,
 					Entries: Entries,
 					ScreenPixelPoint: SafePointToScreenPixels(pos),
-					PreferNativeShellMenu: groupShiftHeld
+					PreferNativeShellMenu: preferNativeShellMenu
 				));
 			} else {
 				ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
@@ -1515,7 +1580,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 					collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
 				);
 			}
-			e.Handled = true;
 			return;
 		}
 		bool isBlank = hitIdx < 0;
@@ -1533,15 +1597,12 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			sel?.ClearSelection(keepFocus: true);
 		}
 
-		bool shiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-		shiftHeldOnRightButtonDown = false;
 		ContextMenuRequested?.Invoke(new DetailsContextMenuRequest(
 			IsBlankArea: isBlank,
 			LocalPoint: pos,
 			ScreenPixelPoint: SafePointToScreenPixels(pos),
-			PreferNativeShellMenu: shiftHeld
+			PreferNativeShellMenu: preferNativeShellMenu
 		));
-		e.Handled = true;
 	}
 
 	protected override void OnMouseUp(MouseButtonEventArgs e) {
