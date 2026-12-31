@@ -231,6 +231,34 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
+	public string DockDropdownSwitcherTitle {
+		get {
+			if (ActiveDockPage == InspectorDockPage.Git) {
+				return "Git";
+			}
+			if (ActiveDockPage == InspectorDockPage.Plugin) {
+				foreach (PluginDockTabItemViewModel item in PluginDockPages) {
+					if (item.IsActive) {
+						return item.Title;
+					}
+				}
+				return "插件";
+			}
+			return "预览";
+		}
+	}
+
+	public Visibility DockDropdownGitIconVisibility =>
+		IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility DockDropdownGitBadgeVisibility =>
+		IsGitDockPageActive && GitSubPane.HasChangesBadge ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility HeaderSwitcherDividerVisibility =>
+		IsPreviewDockPageActive && (DockTabBarVisibility == Visibility.Visible || DockDropdownSwitcherVisibility == Visibility.Visible)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
 	public Visibility PreviewPageBodyVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility GitPageBodyVisibility => IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PluginDockPageBodyVisibility => IsPluginDockPageActive ? Visibility.Visible : Visibility.Collapsed;
@@ -245,6 +273,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(DockTabBarVisibility));
 		RaisePropertyChanged(nameof(DockDropdownSwitcherVisibility));
 		RaisePropertyChanged(nameof(DockDropdownSwitcherLabel));
+		RaisePropertyChanged(nameof(DockDropdownSwitcherTitle));
+		RaisePropertyChanged(nameof(DockDropdownGitIconVisibility));
+		RaisePropertyChanged(nameof(DockDropdownGitBadgeVisibility));
+		RaisePropertyChanged(nameof(HeaderSwitcherDividerVisibility));
 		RaisePropertyChanged(nameof(PreviewPageBodyVisibility));
 		RaisePropertyChanged(nameof(GitPageBodyVisibility));
 		RaisePropertyChanged(nameof(PluginDockPageBodyVisibility));
@@ -1302,6 +1334,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			if (args.PropertyName is nameof(GitInspectorSubPaneViewModel.TotalChangedCount)
 				or nameof(GitInspectorSubPaneViewModel.ChangedBadgeText)) {
 				RaisePropertyChanged(nameof(DockDropdownSwitcherLabel));
+				RaisePropertyChanged(nameof(DockDropdownSwitcherTitle));
+				RaisePropertyChanged(nameof(DockDropdownGitBadgeVisibility));
 			}
 		};
 		PluginManagerService.Instance.DockPanelsChanged += OnPluginDockPanelsChanged;

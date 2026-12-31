@@ -5073,10 +5073,19 @@
 									Margin="0,0,0,8"
 									Padding="12,10"
 									BorderThickness="1"
-									BorderBrush="{Binding CardBorderBrush}"
 									Background="{DynamicResource Brush.Surface.Toolbar}"
 									CornerRadius="6"
 									SnapsToDevicePixels="True">
+									<Border.Style>
+										<Style TargetType="Border">
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding State}" Value="Faulted">
+													<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</Border.Style>
 									<StackPanel>
 										<DockPanel LastChildFill="True">
 											<Button
@@ -5127,11 +5136,37 @@
 													Padding="6,1"
 													VerticalAlignment="Center"
 													BorderThickness="1"
-													BorderBrush="{Binding StatusBadgeBorderBrush}"
 													Background="{DynamicResource Brush.Surface}"
 													CornerRadius="3"
 													Visibility="{Binding AbnormalStatusBadgeVisibility}">
-													<TextBlock FontSize="12" Foreground="{Binding StatusBadgeForeground}" Text="{Binding StatusBadgeText}" TextWrapping="NoWrap"/>
+													<Border.Style>
+														<Style TargetType="Border">
+															<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
+															<Style.Triggers>
+																<DataTrigger Binding="{Binding State}" Value="Faulted">
+																	<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+																</DataTrigger>
+																<DataTrigger Binding="{Binding State}" Value="SafeModeSkipped">
+																	<Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}"/>
+																</DataTrigger>
+															</Style.Triggers>
+														</Style>
+													</Border.Style>
+													<TextBlock FontSize="12" Text="{Binding StatusBadgeText}" TextWrapping="NoWrap">
+														<TextBlock.Style>
+															<Style TargetType="TextBlock">
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+																<Style.Triggers>
+																	<DataTrigger Binding="{Binding State}" Value="Faulted">
+																		<Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+																	</DataTrigger>
+																	<DataTrigger Binding="{Binding State}" Value="SafeModeSkipped">
+																		<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+																	</DataTrigger>
+																</Style.Triggers>
+															</Style>
+														</TextBlock.Style>
+													</TextBlock>
 												</Border>
 											</WrapPanel>
 										</DockPanel>

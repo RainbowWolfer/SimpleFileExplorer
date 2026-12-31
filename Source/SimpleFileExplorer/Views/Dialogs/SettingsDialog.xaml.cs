@@ -274,22 +274,6 @@ internal sealed class PluginCardItemViewModel : BindableBase {
 		_ => string.Empty,
 	};
 
-	public Brush StatusBadgeForeground => State switch {
-		PluginRuntimeState.Faulted => TryResolveThemeBrush("Brush.Danger", Color.FromRgb(239, 68, 68)),
-		PluginRuntimeState.SafeModeSkipped => TryResolveThemeBrush("Brush.Warning", Color.FromRgb(245, 158, 11)),
-		_ => TryResolveThemeBrush("Brush.Text.Muted", Color.FromRgb(148, 163, 184)),
-	};
-
-	public Brush StatusBadgeBorderBrush => State switch {
-		PluginRuntimeState.Faulted => TryResolveThemeBrush("Brush.Danger", Color.FromRgb(239, 68, 68)),
-		PluginRuntimeState.SafeModeSkipped => TryResolveThemeBrush("Brush.Warning", Color.FromRgb(245, 158, 11)),
-		_ => TryResolveThemeBrush("Brush.Border.Subtle", Color.FromRgb(71, 85, 105)),
-	};
-
-	public Brush CardBorderBrush => State == PluginRuntimeState.Faulted
-		? TryResolveThemeBrush("Brush.Danger", Color.FromRgb(239, 68, 68))
-		: TryResolveThemeBrush("Brush.Border.Default", Color.FromRgb(63, 68, 79));
-
 	public IDelegateCommand RetryCommand => field ??= new DelegateCommand(() => onRetry(PluginId));
 
 	public IDelegateCommand OpenFolderCommand => field ??= new DelegateCommand(() => {
@@ -322,15 +306,6 @@ internal sealed class PluginCardItemViewModel : BindableBase {
 		LastErrorMessage = desc.LastErrorMessage ?? string.Empty;
 		isEnabled = desc.State != PluginRuntimeState.Disabled;
 		CanToggleEnabled = !isSafeMode;
-	}
-
-	private static Brush TryResolveThemeBrush(string key, Color fallback) {
-		if (Application.Current?.TryFindResource(key) is Brush b) {
-			return b;
-		}
-		SolidColorBrush created = new(fallback);
-		created.Freeze();
-		return created;
 	}
 }
 
@@ -4893,7 +4868,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			: "不分组";
 		string dirArrow = profile.SortAscending ? "↑" : "↓";
 		string sortName = FolderViewRuleModel.GetSortColumnShortName(profile.SortColumn);
-		return $"{mode} · {grp} · 排序:{sortName}{dirArrow}";
+		return $"{mode} / {grp} / 排序:{sortName}{dirArrow}";
 	}
 
 	private void RaiseFolderViewRuleSelectionStateChanged() {

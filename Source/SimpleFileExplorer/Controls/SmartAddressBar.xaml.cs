@@ -222,11 +222,13 @@ public partial class SmartAddressBar : UserControl {
 	private void RebuildBreadcrumbVisuals() {
 		ExplorerLocation loc = Location;
 		LeadingIcon.Icon = ExplorerTabViewModel.ResolveLocationIcon(loc);
-		string iconBrushKey = loc.IsArchiveLocation
-			? "Brush.Warning"
-			: (loc.Kind == LocationKind.RecycleBin
-				? "Brush.Danger"
-				: (loc.Kind == LocationKind.ThisPc || loc.IsDriveRoot ? "Brush.Drive" : "Brush.Folder"));
+		string iconBrushKey = loc.IsGitLocation || loc.IsPluginLocation
+			? "Brush.Accent.Text"
+			: (loc.IsArchiveLocation
+				? "Brush.Warning"
+				: (loc.Kind == LocationKind.RecycleBin
+					? "Brush.Danger"
+					: (loc.Kind == LocationKind.ThisPc || loc.IsDriveRoot ? "Brush.Drive" : "Brush.Folder")));
 		LeadingIcon.SetResourceReference(IconView.ForegroundProperty, iconBrushKey);
 		ApplyContextBorderBrush();
 

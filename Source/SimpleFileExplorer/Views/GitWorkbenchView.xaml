@@ -31,18 +31,37 @@
 			BorderBrush="{DynamicResource Brush.Border.Subtle}"
 			Background="{DynamicResource Brush.Surface.Header}">
 			<DockPanel>
-				<!-- 右侧：搜索提交与 diff 视图切换 -->
+				<!-- 右侧：搜索提交与刷新 -->
 				<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-					<TextBox x:Name="CommitSearchBox"
-						Style="{StaticResource DesktopTextBoxStyle}"
-						Width="180"
-						Height="26"
-						Margin="0,0,8,0"
-						FontSize="12"
-						MaxLength="{x:Static shared:InputLimits.Text}"
-						PreviewKeyDown="CommitSearchBox_PreviewKeyDown"
-						Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"
-						ToolTip="搜索提交说明并按回车"/>
+					<Grid Width="168" Height="26" Margin="0,0,6,0">
+						<TextBox x:Name="CommitSearchBox"
+							Style="{StaticResource DesktopTextBoxStyle}"
+							Height="26"
+							FontSize="12"
+							MaxLength="{x:Static shared:InputLimits.Text}"
+							PreviewKeyDown="CommitSearchBox_PreviewKeyDown"
+							Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"
+							ToolTip="搜索提交说明并按回车"/>
+						<TextBlock
+							Margin="9,0,6,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							IsHitTestVisible="False"
+							Text="搜索提交说明..."
+							TextTrimming="CharacterEllipsis">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Visibility" Value="Collapsed"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding Text, ElementName=CommitSearchBox}" Value="">
+											<Setter Property="Visibility" Value="Visible"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
+					</Grid>
 					<Button
 						Style="{StaticResource ExplorerPillButtonStyle}"
 						Height="26"
@@ -66,7 +85,7 @@
 				<!-- 左侧：仓库名称、分支下拉、Fetch/Pull/Push、暂存架下拉、打开目录 -->
 				<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
 					<Button x:Name="BranchPickerButton"
-						Style="{StaticResource ExplorerPillButtonStyle}"
+						Style="{StaticResource DesktopToolButtonStyle}"
 						Height="26"
 						Padding="8,0"
 						Click="BranchPickerButton_Click"
@@ -74,7 +93,7 @@
 						ToolTip="切换或新建分支">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Branch_Regular"/>
-							<TextBlock VerticalAlignment="Center" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" FontWeight="SemiBold" Text="{Binding BranchName}" TextWrapping="NoWrap"/>
+							<TextBlock MaxWidth="150" VerticalAlignment="Center" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" FontWeight="SemiBold" Text="{Binding BranchName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
 							<icons:IconView Margin="4,0,0,0" VerticalAlignment="Center" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Icon="ChevronDown_Regular"/>
 						</StackPanel>
 					</Button>
@@ -86,13 +105,14 @@
 						StaysOpen="False"
 						VerticalOffset="4">
 						<Border
-							Width="280"
+							Width="288"
 							MaxHeight="380"
 							Padding="8"
 							BorderThickness="1"
 							BorderBrush="{DynamicResource Brush.Border.Default}"
 							Background="{DynamicResource Brush.Surface.Popup}"
 							CornerRadius="6"
+							PreviewKeyDown="PopupBorder_PreviewKeyDown"
 							SnapsToDevicePixels="True">
 							<Grid>
 								<Grid.RowDefinitions>
@@ -111,13 +131,34 @@
 										Click="CreateBranchButton_Click">
 										<TextBlock FontSize="12" Text="新建并切换" TextWrapping="NoWrap"/>
 									</Button>
-									<TextBox x:Name="NewBranchTextBox"
-										Style="{StaticResource DesktopTextBoxStyle}"
-										Height="26"
-										FontSize="12"
-										MaxLength="{x:Static shared:InputLimits.Text}"
-										PreviewKeyDown="NewBranchTextBox_PreviewKeyDown"
-										Text="{Binding NewBranchName, UpdateSourceTrigger=PropertyChanged}"/>
+									<Grid Height="26">
+										<TextBox x:Name="NewBranchTextBox"
+											Style="{StaticResource DesktopTextBoxStyle}"
+											Height="26"
+											FontSize="12"
+											MaxLength="{x:Static shared:InputLimits.Text}"
+											PreviewKeyDown="NewBranchTextBox_PreviewKeyDown"
+											Text="{Binding NewBranchName, UpdateSourceTrigger=PropertyChanged}"/>
+										<TextBlock
+											Margin="9,0,6,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											IsHitTestVisible="False"
+											Text="输入新分支名称..."
+											TextTrimming="CharacterEllipsis">
+											<TextBlock.Style>
+												<Style TargetType="TextBlock">
+													<Setter Property="Visibility" Value="Collapsed"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding Text, ElementName=NewBranchTextBox}" Value="">
+															<Setter Property="Visibility" Value="Visible"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</TextBlock.Style>
+										</TextBlock>
+									</Grid>
 								</DockPanel>
 								<ListBox
 									Grid.Row="1"
@@ -128,7 +169,7 @@
 									PreviewMouseLeftButtonUp="BranchListBox_PreviewMouseLeftButtonUp">
 									<ListBox.ItemContainerStyle>
 										<Style TargetType="ListBoxItem">
-											<Setter Property="Padding" Value="8,4"/>
+											<Setter Property="Padding" Value="6,4"/>
 											<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
 											<Setter Property="Template">
 												<Setter.Value>
@@ -148,23 +189,28 @@
 									</ListBox.ItemContainerStyle>
 									<ListBox.ItemTemplate>
 										<DataTemplate>
-											<DockPanel>
+											<Grid>
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="22"/>
+													<ColumnDefinition Width="*"/>
+												</Grid.ColumnDefinitions>
 												<icons:IconView
-													Width="16"
-													Margin="0,0,6,0"
-													DockPanel.Dock="Left"
+													Grid.Column="0"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Accent.Text}"
 													Icon="Checkmark_Regular"
 													Visibility="{Binding IsCurrent, Converter={StaticResource BooleanToVisibilityConverter}}"/>
 												<TextBlock
+													Grid.Column="1"
 													VerticalAlignment="Center"
 													FontFamily="Consolas, Microsoft YaHei UI"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Primary}"
 													Text="{Binding Name}"
 													TextTrimming="CharacterEllipsis"/>
-											</DockPanel>
+											</Grid>
 										</DataTemplate>
 									</ListBox.ItemTemplate>
 								</ListBox>
@@ -174,18 +220,18 @@
 
 					<Border Width="1" Height="16" Margin="8,0" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<Button Style="{StaticResource ExplorerPillButtonStyle}" Height="26" Margin="0,0,4,0" Padding="8,0" Command="{Binding FetchCommand}">
+					<Button Style="{StaticResource DesktopToolButtonStyle}" Height="26" Margin="0,0,4,0" Padding="8,0" Command="{Binding FetchCommand}">
 						<TextBlock FontSize="12" Text="获取" TextWrapping="NoWrap"/>
 					</Button>
-					<Button Style="{StaticResource ExplorerPillButtonStyle}" Height="26" Margin="0,0,4,0" Padding="8,0" Command="{Binding PullCommand}">
+					<Button Style="{StaticResource DesktopToolButtonStyle}" Height="26" Margin="0,0,4,0" Padding="8,0" Command="{Binding PullCommand}">
 						<TextBlock FontSize="12" Text="{Binding PullButtonLabel}" TextWrapping="NoWrap"/>
 					</Button>
-					<Button Style="{StaticResource ExplorerPillButtonStyle}" Height="26" Margin="0,0,4,0" Padding="8,0" Command="{Binding PushCommand}">
+					<Button Style="{StaticResource DesktopToolButtonStyle}" Height="26" Margin="0,0,4,0" Padding="8,0" Command="{Binding PushCommand}">
 						<TextBlock FontSize="12" Text="{Binding PushButtonLabel}" TextWrapping="NoWrap"/>
 					</Button>
 
 					<Button x:Name="StashPickerButton"
-						Style="{StaticResource ExplorerPillButtonStyle}"
+						Style="{StaticResource DesktopToolButtonStyle}"
 						Height="26"
 						Margin="4,0,0,0"
 						Padding="8,0"
@@ -204,13 +250,14 @@
 						StaysOpen="False"
 						VerticalOffset="4">
 						<Border
-							Width="340"
+							Width="360"
 							MaxHeight="360"
 							Padding="8"
 							BorderThickness="1"
 							BorderBrush="{DynamicResource Brush.Border.Default}"
 							Background="{DynamicResource Brush.Surface.Popup}"
 							CornerRadius="6"
+							PreviewKeyDown="PopupBorder_PreviewKeyDown"
 							SnapsToDevicePixels="True">
 							<Grid>
 								<Grid.RowDefinitions>
@@ -227,45 +274,96 @@
 										Command="{Binding StashPushCommand}">
 										<TextBlock FontSize="12" Text="存入" TextWrapping="NoWrap"/>
 									</Button>
-									<TextBox
-										Style="{StaticResource DesktopTextBoxStyle}"
-										Height="26"
-										FontSize="12"
-										MaxLength="{x:Static shared:InputLimits.Text}"
-										Text="{Binding StashMessage, UpdateSourceTrigger=PropertyChanged}"/>
+									<Grid Height="26">
+										<TextBox x:Name="StashMessageTextBox"
+											Style="{StaticResource DesktopTextBoxStyle}"
+											Height="26"
+											FontSize="12"
+											MaxLength="{x:Static shared:InputLimits.Text}"
+											Text="{Binding StashMessage, UpdateSourceTrigger=PropertyChanged}"/>
+										<TextBlock
+											Margin="9,0,6,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											IsHitTestVisible="False"
+											Text="暂存说明（可选）..."
+											TextTrimming="CharacterEllipsis">
+											<TextBlock.Style>
+												<Style TargetType="TextBlock">
+													<Setter Property="Visibility" Value="Collapsed"/>
+													<Style.Triggers>
+														<DataTrigger Binding="{Binding Text, ElementName=StashMessageTextBox}" Value="">
+															<Setter Property="Visibility" Value="Visible"/>
+														</DataTrigger>
+													</Style.Triggers>
+												</Style>
+											</TextBlock.Style>
+										</TextBlock>
+									</Grid>
 								</DockPanel>
-								<ListBox Grid.Row="1" MaxHeight="260" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Stashes}">
-									<ListBox.ItemTemplate>
-										<DataTemplate>
-											<DockPanel Margin="0,2" LastChildFill="True">
-												<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-													<Button Style="{StaticResource ExplorerPillButtonStyle}" Height="22" Margin="4,0,0,0" Padding="6,0" Click="StashApplyButton_Click" Tag="{Binding}">
-														<TextBlock FontSize="12" Text="应用" TextWrapping="NoWrap"/>
-													</Button>
-													<Button Style="{StaticResource ExplorerPillButtonStyle}" Height="22" Margin="4,0,0,0" Padding="6,0" Click="StashPopButton_Click" Tag="{Binding}">
-														<TextBlock FontSize="12" Text="弹出" TextWrapping="NoWrap"/>
-													</Button>
-													<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Margin="4,0,0,0" Click="StashDropButton_Click" Tag="{Binding}" ToolTip="删除暂存架条目">
-														<icons:IconView FontSize="12" Foreground="{DynamicResource Brush.Danger}" Icon="Delete_Regular"/>
-													</Button>
-												</StackPanel>
-												<TextBlock
-													VerticalAlignment="Center"
-													FontSize="12"
-													Foreground="{DynamicResource Brush.Text.Primary}"
-													Text="{Binding Message}"
-													TextTrimming="CharacterEllipsis"
-													ToolTip="{Binding Reference}"/>
-											</DockPanel>
-										</DataTemplate>
-									</ListBox.ItemTemplate>
-								</ListBox>
+								<Grid Grid.Row="1">
+									<TextBlock
+										Margin="0,12"
+										HorizontalAlignment="Center"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Text.Muted}"
+										Text="暂无暂存记录"
+										Visibility="{Binding EmptyStashesVisibility}"/>
+									<ListBox MaxHeight="260" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Stashes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+										<ListBox.ItemContainerStyle>
+											<Style TargetType="ListBoxItem">
+												<Setter Property="Padding" Value="6,4"/>
+												<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+												<Setter Property="Template">
+													<Setter.Value>
+														<ControlTemplate TargetType="ListBoxItem">
+															<Border x:Name="Bd" Padding="{TemplateBinding Padding}" Background="Transparent" CornerRadius="4">
+																<ContentPresenter/>
+															</Border>
+															<ControlTemplate.Triggers>
+																<Trigger Property="IsMouseOver" Value="True">
+																	<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																</Trigger>
+															</ControlTemplate.Triggers>
+														</ControlTemplate>
+													</Setter.Value>
+												</Setter>
+											</Style>
+										</ListBox.ItemContainerStyle>
+										<ListBox.ItemTemplate>
+											<DataTemplate>
+												<DockPanel LastChildFill="True">
+													<StackPanel DockPanel.Dock="Right" Margin="8,0,0,0" Orientation="Horizontal">
+														<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Margin="0,0,4,0" Padding="7,0" Click="StashApplyButton_Click" Tag="{Binding}">
+															<TextBlock FontSize="12" Text="应用" TextWrapping="NoWrap"/>
+														</Button>
+														<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Margin="0,0,4,0" Padding="7,0" Click="StashPopButton_Click" Tag="{Binding}">
+															<TextBlock FontSize="12" Text="弹出" TextWrapping="NoWrap"/>
+														</Button>
+														<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="StashDropButton_Click" Tag="{Binding}" ToolTip="删除暂存架条目">
+															<icons:IconView FontSize="12" Foreground="{DynamicResource Brush.Danger}" Icon="Delete_Regular"/>
+														</Button>
+													</StackPanel>
+													<TextBlock
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Primary}"
+														Text="{Binding Message}"
+														TextTrimming="CharacterEllipsis"
+														ToolTip="{Binding Reference}"/>
+												</DockPanel>
+											</DataTemplate>
+										</ListBox.ItemTemplate>
+									</ListBox>
+								</Grid>
 							</Grid>
 						</Border>
 					</Popup>
 
 					<Button
-						Style="{StaticResource ExplorerPillButtonStyle}"
+						Style="{StaticResource DesktopToolButtonStyle}"
 						Height="26"
 						Margin="6,0,0,0"
 						Padding="8,0"
@@ -388,12 +486,47 @@
 										<DataTemplate>
 											<Border
 												Margin="0,0,4,0"
-												Padding="4,0"
+												Padding="5,0"
 												BorderThickness="1"
-												BorderBrush="{DynamicResource Brush.Accent}"
-												Background="{DynamicResource Brush.Banner.Branch.Background}"
 												CornerRadius="3">
-												<TextBlock FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Brush.Accent.Text}" Text="{Binding Label}" TextWrapping="NoWrap"/>
+												<Border.Style>
+													<Style TargetType="Border">
+														<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+														<Setter Property="Background" Value="{DynamicResource Brush.Banner.Branch.Background}"/>
+														<Style.Triggers>
+															<DataTrigger Binding="{Binding Kind}" Value="HeadBranch">
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+															</DataTrigger>
+															<DataTrigger Binding="{Binding Kind}" Value="Tag">
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Git.Tag.Border}"/>
+																<Setter Property="Background" Value="{DynamicResource Brush.Git.Tag.Background}"/>
+															</DataTrigger>
+															<DataTrigger Binding="{Binding Kind}" Value="Stash">
+																<Setter Property="BorderBrush" Value="{DynamicResource Brush.Git.Stash.Border}"/>
+																<Setter Property="Background" Value="{DynamicResource Brush.Git.Stash.Background}"/>
+															</DataTrigger>
+														</Style.Triggers>
+													</Style>
+												</Border.Style>
+												<TextBlock FontFamily="Consolas" FontSize="10" Text="{Binding Label}" TextWrapping="NoWrap">
+													<TextBlock.Style>
+														<Style TargetType="TextBlock">
+															<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+															<Style.Triggers>
+																<DataTrigger Binding="{Binding Kind}" Value="HeadBranch">
+																	<Setter Property="FontWeight" Value="SemiBold"/>
+																</DataTrigger>
+																<DataTrigger Binding="{Binding Kind}" Value="Tag">
+																	<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Tag.Text}"/>
+																</DataTrigger>
+																<DataTrigger Binding="{Binding Kind}" Value="Stash">
+																	<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Stash.Text}"/>
+																</DataTrigger>
+															</Style.Triggers>
+														</Style>
+													</TextBlock.Style>
+												</TextBlock>
 											</Border>
 										</DataTemplate>
 									</ItemsControl.ItemTemplate>
@@ -434,11 +567,11 @@
 				</GridSplitter.Template>
 			</GridSplitter>
 
-			<!-- 右栏：变更文件 + Diff 工具栏 + 语法高亮 Diff + 工作区提交栏 -->
+			<!-- 右栏：变更文件 + 可拖拽分隔线 + Diff 工具栏 + 语法高亮 Diff + 工作区提交栏 -->
 			<Grid Grid.Column="2">
 				<Grid.RowDefinitions>
 					<RowDefinition Height="Auto"/>
-					<RowDefinition Height="170" MinHeight="96"/>
+					<RowDefinition Height="142" MinHeight="84"/>
 					<RowDefinition Height="1"/>
 					<RowDefinition Height="Auto"/>
 					<RowDefinition Height="*"/>
@@ -455,10 +588,10 @@
 					<StackPanel>
 						<DockPanel>
 							<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding WorktreeActionBarVisibility}">
-								<Button Style="{StaticResource ExplorerPillButtonStyle}" Height="22" Margin="0,0,4,0" Padding="8,0" Command="{Binding StageAllCommand}" Visibility="{Binding StageAllVisibility}">
+								<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Margin="0,0,4,0" Padding="8,0" Command="{Binding StageAllCommand}" Visibility="{Binding StageAllVisibility}">
 									<TextBlock FontSize="12" Text="全部暂存" TextWrapping="NoWrap"/>
 								</Button>
-								<Button Style="{StaticResource ExplorerPillButtonStyle}" Height="22" Padding="8,0" Command="{Binding UnstageAllCommand}" Visibility="{Binding UnstageAllVisibility}">
+								<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Padding="8,0" Command="{Binding UnstageAllCommand}" Visibility="{Binding UnstageAllVisibility}">
 									<TextBlock FontSize="12" Text="全部取消" TextWrapping="NoWrap"/>
 								</Button>
 							</StackPanel>
@@ -500,26 +633,85 @@
 					</ListBox.ItemContainerStyle>
 					<ListBox.ItemTemplate>
 						<DataTemplate>
-							<DockPanel LastChildFill="True">
-								<TextBlock Width="16" VerticalAlignment="Center" DockPanel.Dock="Left" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Foreground="{Binding StatusBrush}" Text="{Binding StatusCodeText}"/>
-								<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-									<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchStageButton_Click" Tag="{Binding}" ToolTip="暂存" Visibility="{Binding StageButtonVisibility}">
-										<icons:IconView FontSize="12" Icon="Add_Regular"/>
-									</Button>
-									<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchDiscardButton_Click" Tag="{Binding}" ToolTip="放弃更改" Visibility="{Binding DiscardButtonVisibility}">
-										<icons:IconView FontSize="12" Icon="ArrowUndo_Regular"/>
-									</Button>
-									<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchUnstageButton_Click" Tag="{Binding}" ToolTip="取消暂存" Visibility="{Binding UnstageButtonVisibility}">
-										<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
-									</Button>
-								</StackPanel>
-								<TextBlock VerticalAlignment="Center" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis"/>
-							</DockPanel>
+							<StackPanel>
+								<TextBlock
+									Margin="0,2,0,3"
+									FontSize="10"
+									FontWeight="SemiBold"
+									Text="{Binding StageGroupHeaderText}"
+									TextWrapping="NoWrap"
+									Visibility="{Binding StageGroupHeaderVisibility}">
+									<TextBlock.Style>
+										<Style TargetType="TextBlock">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Modified}"/>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding IsStaged}" Value="True">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Staged}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</TextBlock.Style>
+								</TextBlock>
+								<DockPanel LastChildFill="True">
+									<TextBlock Width="16" VerticalAlignment="Center" DockPanel.Dock="Left" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Text="{Binding StatusCodeText}">
+										<TextBlock.Style>
+											<Style TargetType="TextBlock">
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Modified}"/>
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding BadgeKind}" Value="Added">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Added}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding BadgeKind}" Value="Untracked">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Added}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding BadgeKind}" Value="Deleted">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Deleted}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding BadgeKind}" Value="Conflicted">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Conflicted}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding IsStaged}" Value="True">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Git.Staged}"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</TextBlock.Style>
+									</TextBlock>
+									<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchStageButton_Click" Tag="{Binding}" ToolTip="暂存" Visibility="{Binding StageButtonVisibility}">
+											<icons:IconView FontSize="12" Icon="Add_Regular"/>
+										</Button>
+										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchDiscardButton_Click" Tag="{Binding}" ToolTip="放弃更改" Visibility="{Binding DiscardButtonVisibility}">
+											<icons:IconView FontSize="12" Icon="ArrowUndo_Regular"/>
+										</Button>
+										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchUnstageButton_Click" Tag="{Binding}" ToolTip="取消暂存" Visibility="{Binding UnstageButtonVisibility}">
+											<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
+										</Button>
+									</StackPanel>
+									<TextBlock VerticalAlignment="Center" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis"/>
+								</DockPanel>
+							</StackPanel>
 						</DataTemplate>
 					</ListBox.ItemTemplate>
 				</ListBox>
 
-				<Border Grid.Row="2" Background="{DynamicResource Brush.Border.Subtle}"/>
+				<GridSplitter
+					Grid.Row="2"
+					Height="6"
+					Margin="0,-2,0,-3"
+					Panel.ZIndex="10"
+					HorizontalAlignment="Stretch"
+					Background="Transparent"
+					ResizeBehavior="PreviousAndNext"
+					ResizeDirection="Rows">
+					<GridSplitter.Template>
+						<ControlTemplate TargetType="GridSplitter">
+							<Grid Background="Transparent">
+								<Border Height="1" Margin="0,2,0,3" Background="{DynamicResource Brush.Border.Subtle}"/>
+							</Grid>
+						</ControlTemplate>
+					</GridSplitter.Template>
+				</GridSplitter>
 
 				<!-- Diff 视图工具条 -->
 				<Border
@@ -566,7 +758,8 @@
 						</StackPanel>
 						<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
 							<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding ActiveDiff.RelativePath}" TextTrimming="CharacterEllipsis"/>
-							<TextBlock Margin="10,0,0,0" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Text="{Binding DiffStatsText}" TextWrapping="NoWrap"/>
+							<TextBlock Margin="10,0,0,0" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Git.Added}" Text="{Binding DiffAddedText}" TextWrapping="NoWrap"/>
+							<TextBlock Margin="6,0,0,0" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Git.Deleted}" Text="{Binding DiffDeletedText}" TextWrapping="NoWrap"/>
 						</StackPanel>
 					</DockPanel>
 				</Border>
@@ -603,14 +796,35 @@
 							IsEnabled="{Binding CommitButtonEnabled}">
 							<TextBlock FontSize="12" Text="提交" TextWrapping="NoWrap"/>
 						</Button>
-						<TextBox
-							Style="{StaticResource DesktopTextBoxStyle}"
-							Height="28"
-							FontSize="12"
-							MaxLength="{x:Static shared:InputLimits.Text}"
-							PreviewKeyDown="CommitMessageBox_PreviewKeyDown"
-							Text="{Binding CommitMessage, UpdateSourceTrigger=PropertyChanged}"
-							ToolTip="输入提交说明，按 Ctrl+Enter 提交"/>
+						<Grid Height="28">
+							<TextBox x:Name="WorkbenchCommitMessageBox"
+								Style="{StaticResource DesktopTextBoxStyle}"
+								Height="28"
+								FontSize="12"
+								MaxLength="{x:Static shared:InputLimits.Text}"
+								PreviewKeyDown="CommitMessageBox_PreviewKeyDown"
+								Text="{Binding CommitMessage, UpdateSourceTrigger=PropertyChanged}"
+								ToolTip="输入提交说明，按 Ctrl+Enter 提交"/>
+							<TextBlock
+								Margin="9,0,6,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								IsHitTestVisible="False"
+								Text="输入提交说明，Ctrl+Enter 提交"
+								TextTrimming="CharacterEllipsis">
+								<TextBlock.Style>
+									<Style TargetType="TextBlock">
+										<Setter Property="Visibility" Value="Collapsed"/>
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding Text, ElementName=WorkbenchCommitMessageBox}" Value="">
+												<Setter Property="Visibility" Value="Visible"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</TextBlock.Style>
+							</TextBlock>
+						</Grid>
 					</DockPanel>
 				</Border>
 			</Grid>

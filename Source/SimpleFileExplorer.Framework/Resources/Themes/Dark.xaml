@@ -97,6 +97,18 @@
 	<SolidColorBrush x:Key="Brush.Syntax.GutterBackground" Color="#14161B"/>
 	<SolidColorBrush x:Key="Brush.Syntax.SelectionBackground" Color="#663B82F6"/>
 
+	<SolidColorBrush x:Key="Brush.Git.Modified" Color="#FCD34D"/>
+	<SolidColorBrush x:Key="Brush.Git.Added" Color="#6EE7B7"/>
+	<SolidColorBrush x:Key="Brush.Git.Deleted" Color="#FCA5A5"/>
+	<SolidColorBrush x:Key="Brush.Git.Conflicted" Color="#F87171"/>
+	<SolidColorBrush x:Key="Brush.Git.Staged" Color="#4ADE80"/>
+	<SolidColorBrush x:Key="Brush.Git.Tag.Background" Color="#332610"/>
+	<SolidColorBrush x:Key="Brush.Git.Tag.Border" Color="#D97706"/>
+	<SolidColorBrush x:Key="Brush.Git.Tag.Text" Color="#FCD34D"/>
+	<SolidColorBrush x:Key="Brush.Git.Stash.Background" Color="#242832"/>
+	<SolidColorBrush x:Key="Brush.Git.Stash.Border" Color="#4B5563"/>
+	<SolidColorBrush x:Key="Brush.Git.Stash.Text" Color="#9CA3AF"/>
+
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#181A1F"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F3F4F6"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#1E2128"/>

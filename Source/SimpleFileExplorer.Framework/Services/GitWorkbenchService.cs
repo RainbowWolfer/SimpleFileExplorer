@@ -22,6 +22,7 @@ public enum GitRefTagKind : byte {
 	LocalBranch = 1,
 	RemoteBranch = 2,
 	Tag = 3,
+	Stash = 4,
 }
 
 public sealed record GitRefTag(string Label, GitRefTagKind Kind);
@@ -458,6 +459,8 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 				tags.Add(new GitRefTag("HEAD", GitRefTagKind.HeadBranch));
 			} else if (token.StartsWith("tag: ", StringComparison.Ordinal)) {
 				tags.Add(new GitRefTag(token[5..].Trim(), GitRefTagKind.Tag));
+			} else if (token.Equals("refs/stash", StringComparison.Ordinal)) {
+				tags.Add(new GitRefTag("stash", GitRefTagKind.Stash));
 			} else if (token.Contains('/', StringComparison.Ordinal) && !token.Contains(" -> ", StringComparison.Ordinal)) {
 				tags.Add(new GitRefTag(token, GitRefTagKind.RemoteBranch));
 			} else if (!token.Contains(" -> ", StringComparison.Ordinal)) {

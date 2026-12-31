@@ -12,6 +12,18 @@ public partial class GitWorkbenchView : UserControl {
 	public GitWorkbenchView() {
 		InitializeComponent();
 		DataContextChanged += OnDataContextChanged;
+		IsVisibleChanged += OnIsVisibleChanged;
+	}
+
+	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
+		if (!IsVisible) {
+			CloseAllPopups();
+		}
+	}
+
+	private void CloseAllPopups() {
+		BranchPickerPopup.IsOpen = false;
+		StashPickerPopup.IsOpen = false;
 	}
 
 	private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) {
@@ -26,9 +38,24 @@ public partial class GitWorkbenchView : UserControl {
 
 	private void OnScrollDiffToRowRequested(int rowIndex) => WorkbenchDiffView.ScrollToDiffBlock(rowIndex);
 
-	private void BranchPickerButton_Click(object sender, RoutedEventArgs e) => BranchPickerPopup.IsOpen = !BranchPickerPopup.IsOpen;
+	private void BranchPickerButton_Click(object sender, RoutedEventArgs e) {
+		bool next = !BranchPickerPopup.IsOpen;
+		StashPickerPopup.IsOpen = false;
+		BranchPickerPopup.IsOpen = next;
+	}
 
-	private void StashPickerButton_Click(object sender, RoutedEventArgs e) => StashPickerPopup.IsOpen = !StashPickerPopup.IsOpen;
+	private void StashPickerButton_Click(object sender, RoutedEventArgs e) {
+		bool next = !StashPickerPopup.IsOpen;
+		BranchPickerPopup.IsOpen = false;
+		StashPickerPopup.IsOpen = next;
+	}
+
+	private void PopupBorder_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (e.Key == Key.Escape) {
+			CloseAllPopups();
+			e.Handled = true;
+		}
+	}
 
 	private void CreateBranchButton_Click(object sender, RoutedEventArgs e) => BranchPickerPopup.IsOpen = false;
 

@@ -2073,6 +2073,12 @@
 													<DataTrigger Binding="{Binding IsSearchTabVisual}" Value="True">
 														<Setter TargetName="TabCardIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
 													</DataTrigger>
+													<DataTrigger Binding="{Binding IsGitWorkbenchTab}" Value="True">
+														<Setter TargetName="TabCardIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+													</DataTrigger>
+													<DataTrigger Binding="{Binding IsPluginWorkbenchTab}" Value="True">
+														<Setter TargetName="TabCardIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+													</DataTrigger>
 													<DataTrigger Binding="{Binding IsActive}" Value="True">
 														<Setter TargetName="TabTitleText" Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 														<Setter TargetName="TabTitleText" Property="FontWeight" Value="SemiBold"/>

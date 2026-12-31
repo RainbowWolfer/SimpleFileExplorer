@@ -99,7 +99,10 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.CancelInlineRenameRequested += () => RenameOverlay.CancelEdit(returnFocusToList: false);
 		this.viewModel.ActiveTabIndexChanged += ScrollTabIndexIntoView;
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneLayout;
-		this.viewModel.PreviewPaneLayoutChanged += () => ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
+		this.viewModel.PreviewPaneLayoutChanged += () => {
+			ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
+			ApplyFilterBoxResponsiveWidth();
+		};
 		this.viewModel.ChromeLayoutChanged += ApplyChromeBarLayout;
 		this.viewModel.QuickLookToggleRequested += ToggleQuickLookWindow;
 		this.viewModel.QuickLookSelectionSynced += OnQuickLookSelectionSynced;
@@ -741,6 +744,31 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
+		if (viewModel.IsFullCanvasWorkbenchTab) {
+			FilterBoxColumn.MinWidth = 0.0;
+			FilterBoxColumn.MaxWidth = 0.0;
+			FilterBoxColumn.Width = new GridLength(0.0);
+			if (FilterBoxGridSplitter is not null) {
+				FilterBoxGridSplitter.Visibility = Visibility.Collapsed;
+			}
+			if (FilterSearchBox is not null) {
+				FilterSearchBox.Visibility = Visibility.Collapsed;
+			}
+			if (ToolbarLayoutGrid is not null && ToolbarLayoutGrid.ColumnDefinitions.Count >= 3) {
+				ToolbarLayoutGrid.ColumnDefinitions[2].Width = new GridLength(0.0);
+			}
+			return;
+		}
+		if (FilterBoxGridSplitter is not null) {
+			FilterBoxGridSplitter.Visibility = Visibility.Visible;
+		}
+		if (FilterSearchBox is not null) {
+			FilterSearchBox.Visibility = Visibility.Visible;
+		}
+		if (ToolbarLayoutGrid is not null && ToolbarLayoutGrid.ColumnDefinitions.Count >= 3) {
+			ToolbarLayoutGrid.ColumnDefinitions[2].Width = new GridLength(8.0);
+		}
+
 		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
 		double sideW = !viewModel.IsSidebarVisible
 			? 0.0
@@ -1336,7 +1364,8 @@ public partial class MainWindow : WindowBase {
 		appliedPreviewDockPosition = dock;
 		isPreviewLayoutInitialized = true;
 
-		if (!isOpen) {
+		bool effectiveOpen = isOpen && !viewModel.IsFullCanvasWorkbenchTab;
+		if (!effectiveOpen) {
 			PreviewPaneColumn.MinWidth = 0.0;
 			PreviewPaneColumn.MaxWidth = double.PositiveInfinity;
 			PreviewPaneColumn.Width = new GridLength(0.0);

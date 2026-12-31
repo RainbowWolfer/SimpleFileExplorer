@@ -18,25 +18,18 @@ public sealed class GitInspectorChangeItemViewModel {
 	public string FileName => Change.FileName;
 	public string RelativePath => Change.RelativePath;
 	public string StatusCodeText => Change.StatusCodeText;
+	public GitEntryBadgeKind BadgeKind => Change.BadgeKind;
 	public bool IsStaged => Change.StageArea == GitChangeStageArea.Staged;
+	public string StageGroupHeaderText { get; }
+	public Visibility StageGroupHeaderVisibility => string.IsNullOrEmpty(StageGroupHeaderText) ? Visibility.Collapsed : Visibility.Visible;
 	public Visibility StageButtonVisibility => IsStaged ? Visibility.Collapsed : Visibility.Visible;
 	public Visibility UnstageButtonVisibility => IsStaged ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility DiscardButtonVisibility => IsStaged ? Visibility.Collapsed : Visibility.Visible;
 
-	public Brush StatusBrush {
-		get {
-			bool isDark = ThemeManager.Instance.IsDark;
-			Color color = Change.BadgeKind switch {
-				GitEntryBadgeKind.Added or GitEntryBadgeKind.Untracked => isDark ? Color.FromRgb(110, 231, 183) : Color.FromRgb(22, 101, 52),
-				GitEntryBadgeKind.Deleted => isDark ? Color.FromRgb(252, 165, 165) : Color.FromRgb(185, 28, 28),
-				GitEntryBadgeKind.Conflicted => isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38),
-				_ => isDark ? Color.FromRgb(252, 211, 77) : Color.FromRgb(180, 83, 9),
-			};
-			return FileNameColorFilterService.Instance.GetFrozenBrush(color);
-		}
+	public GitInspectorChangeItemViewModel(GitWorkingFileChange change, string stageGroupHeaderText = "") {
+		Change = change;
+		StageGroupHeaderText = stageGroupHeaderText;
 	}
-
-	public GitInspectorChangeItemViewModel(GitWorkingFileChange change) => Change = change;
 }
 
 /// <summary>
@@ -297,11 +290,13 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			GitChangeStageArea? previousArea = SelectedChange?.Change.StageArea;
 
 			ChangeItems.Clear();
-			foreach (GitWorkingFileChange s in status.StagedChanges) {
-				ChangeItems.Add(new GitInspectorChangeItemViewModel(s));
+			for (int i = 0; i < status.StagedChanges.Count; i++) {
+				string header = i == 0 ? $"已暂存 ({status.StagedChanges.Count})" : string.Empty;
+				ChangeItems.Add(new GitInspectorChangeItemViewModel(status.StagedChanges[i], header));
 			}
-			foreach (GitWorkingFileChange u in status.UnstagedChanges) {
-				ChangeItems.Add(new GitInspectorChangeItemViewModel(u));
+			for (int i = 0; i < status.UnstagedChanges.Count; i++) {
+				string header = i == 0 ? $"未暂存 ({status.UnstagedChanges.Count})" : string.Empty;
+				ChangeItems.Add(new GitInspectorChangeItemViewModel(status.UnstagedChanges[i], header));
 			}
 
 			GitInspectorChangeItemViewModel? toSelect = null;

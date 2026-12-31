@@ -91,11 +91,15 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private void PreviewLanguagePillButton_Click(object sender, RoutedEventArgs e) =>
+	private void PreviewLanguagePillButton_Click(object sender, RoutedEventArgs e) {
+		DockPageSwitcherPopup.IsOpen = false;
 		PreviewLanguagePopup.IsOpen = !PreviewLanguagePopup.IsOpen;
+	}
 
-	private void DockPageDropdownButton_Click(object sender, RoutedEventArgs e) =>
+	private void DockPageDropdownButton_Click(object sender, RoutedEventArgs e) {
+		PreviewLanguagePopup.IsOpen = false;
 		DockPageSwitcherPopup.IsOpen = !DockPageSwitcherPopup.IsOpen;
+	}
 
 	private void DockPopupPreviewOption_Click(object sender, RoutedEventArgs e) {
 		if (attachedVm is not null) {
@@ -727,6 +731,8 @@ public partial class FilePreviewPane : UserControl {
 
 	private void OnPaneIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (!IsVisible) {
+			PreviewLanguagePopup.IsOpen = false;
+			DockPageSwitcherPopup.IsOpen = false;
 			ReleaseHiddenMediaStream();
 		} else if (activeMediaData is { IsArchiveEntry: false } data
 			&& attachedVm is { IsOpen: true } vm) {

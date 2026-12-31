@@ -534,6 +534,12 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	}
 
 	public static IconNameEnum ResolveLocationIcon(ExplorerLocation location) {
+		if (location.IsGitLocation) {
+			return IconNameEnum.Branch_Regular;
+		}
+		if (location.IsPluginLocation) {
+			return IconNameEnum.AppsAddIn_Regular;
+		}
 		if (location.IsArchiveLocation) {
 			return IconNameEnum.FolderZip_Regular;
 		}

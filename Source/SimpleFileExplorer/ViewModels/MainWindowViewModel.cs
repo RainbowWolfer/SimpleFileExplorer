@@ -456,6 +456,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public UIElement? ActivePluginTabContent => ActiveTab?.IsPluginWorkbenchTab == true ? ActiveTab.PluginTabContent : null;
 
+	public bool IsFullCanvasWorkbenchTab => ActiveTab?.IsGitWorkbenchTab == true || ActiveTab?.IsPluginWorkbenchTab == true;
+
 	public Visibility PluginTabVisibility => ActiveTab?.IsPluginWorkbenchTab == true ? Visibility.Visible : Visibility.Collapsed;
 
 	private void RaiseGitWorkbenchVisibilityProperties() {
@@ -463,10 +465,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(GitWorkbenchVisibility));
 		RaisePropertyChanged(nameof(ActivePluginTabContent));
 		RaisePropertyChanged(nameof(PluginTabVisibility));
+		RaisePropertyChanged(nameof(IsFullCanvasWorkbenchTab));
 		RaisePropertyChanged(nameof(DetailsViewVisibility));
 		RaisePropertyChanged(nameof(ThumbnailsViewVisibility));
 		RaisePropertyChanged(nameof(ThisPcViewVisibility));
 		RaisePropertyChanged(nameof(EmptyOverlayVisibility));
+		PreviewPaneLayoutChanged?.Invoke();
 	}
 
 	public IconNameEnum ViewModeButtonIcon => CurrentViewMode switch {

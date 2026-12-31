@@ -76,30 +76,20 @@ public sealed class GitWorkbenchFileItemViewModel {
 	public string StatusCodeText { get; }
 	public GitEntryBadgeKind BadgeKind { get; }
 	public bool IsStaged => WorkingChange?.StageArea == GitChangeStageArea.Staged;
+	public string StageGroupHeaderText { get; }
+	public Visibility StageGroupHeaderVisibility => string.IsNullOrEmpty(StageGroupHeaderText) ? Visibility.Collapsed : Visibility.Visible;
 
 	public Visibility StageButtonVisibility => IsWorkingChange && !IsStaged ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility DiscardButtonVisibility => IsWorkingChange && !IsStaged ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility UnstageButtonVisibility => IsWorkingChange && IsStaged ? Visibility.Visible : Visibility.Collapsed;
 
-	public Brush StatusBrush {
-		get {
-			bool isDark = ThemeManager.Instance.IsDark;
-			Color color = BadgeKind switch {
-				GitEntryBadgeKind.Added or GitEntryBadgeKind.Untracked => isDark ? Color.FromRgb(110, 231, 183) : Color.FromRgb(22, 101, 52),
-				GitEntryBadgeKind.Deleted => isDark ? Color.FromRgb(252, 165, 165) : Color.FromRgb(185, 28, 28),
-				GitEntryBadgeKind.Conflicted => isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38),
-				_ => isDark ? Color.FromRgb(252, 211, 77) : Color.FromRgb(180, 83, 9),
-			};
-			return FileNameColorFilterService.Instance.GetFrozenBrush(color);
-		}
-	}
-
-	public GitWorkbenchFileItemViewModel(GitWorkingFileChange workingChange) {
+	public GitWorkbenchFileItemViewModel(GitWorkingFileChange workingChange, string stageGroupHeaderText = "") {
 		WorkingChange = workingChange;
 		FileName = workingChange.FileName;
 		RelativePath = workingChange.RelativePath;
 		StatusCodeText = workingChange.StatusCodeText;
 		BadgeKind = workingChange.BadgeKind;
+		StageGroupHeaderText = stageGroupHeaderText;
 	}
 
 	public GitWorkbenchFileItemViewModel(GitCommitFileChange commitChange) {
@@ -108,6 +98,7 @@ public sealed class GitWorkbenchFileItemViewModel {
 		RelativePath = commitChange.RelativePath;
 		StatusCodeText = commitChange.StatusCode;
 		BadgeKind = commitChange.BadgeKind;
+		StageGroupHeaderText = string.Empty;
 	}
 }
 
@@ -269,6 +260,8 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public ObservableCollection<GitBranchInfo> Branches { get; } = [];
 	public ObservableCollection<GitStashEntry> Stashes { get; } = [];
 
+	public Visibility EmptyStashesVisibility => Stashes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
 	public GitCommitRowViewModel? SelectedCommitRow {
 		get => GetProperty(() => SelectedCommitRow);
 		set {
@@ -317,6 +310,8 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 		private set {
 			if (SetProperty(() => ActiveDiff, value)) {
 				RaisePropertyChanged(nameof(DiffStatsText));
+				RaisePropertyChanged(nameof(DiffAddedText));
+				RaisePropertyChanged(nameof(DiffDeletedText));
 				RaisePropertyChanged(nameof(HasDiffBlocks));
 			}
 		}
@@ -325,6 +320,10 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public string DiffStatsText => ActiveDiff.AddedLineCount > 0 || ActiveDiff.DeletedLineCount > 0
 		? $"+{ActiveDiff.AddedLineCount} -{ActiveDiff.DeletedLineCount}"
 		: string.Empty;
+
+	public string DiffAddedText => ActiveDiff.AddedLineCount > 0 ? $"+{ActiveDiff.AddedLineCount}" : string.Empty;
+
+	public string DiffDeletedText => ActiveDiff.DeletedLineCount > 0 ? $"-{ActiveDiff.DeletedLineCount}" : string.Empty;
 
 	public bool HasDiffBlocks => GetActiveDiffBlocks().Count > 0;
 
@@ -419,6 +418,7 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 			foreach (GitStashEntry s in stashes) {
 				Stashes.Add(s);
 			}
+			RaisePropertyChanged(nameof(EmptyStashesVisibility));
 
 			string? prevHash = SelectedCommitRow?.Commit?.Hash;
 			bool prevWasWorktree = SelectedCommitRow?.IsWorktreeRow == true;
@@ -486,11 +486,13 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 				}
 				StagedCount = st.StagedChanges.Count;
 				UnstagedCount = st.UnstagedChanges.Count;
-				foreach (GitWorkingFileChange s in st.StagedChanges) {
-					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(s));
+				for (int i = 0; i < st.StagedChanges.Count; i++) {
+					string header = i == 0 ? $"已暂存 ({st.StagedChanges.Count})" : string.Empty;
+					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(st.StagedChanges[i], header));
 				}
-				foreach (GitWorkingFileChange u in st.UnstagedChanges) {
-					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(u));
+				for (int i = 0; i < st.UnstagedChanges.Count; i++) {
+					string header = i == 0 ? $"未暂存 ({st.UnstagedChanges.Count})" : string.Empty;
+					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(st.UnstagedChanges[i], header));
 				}
 				SelectedCommitDetailTitle = "工作区变更";
 				SelectedCommitDetailMeta = $"已暂存 {StagedCount} / 未暂存 {UnstagedCount}";
