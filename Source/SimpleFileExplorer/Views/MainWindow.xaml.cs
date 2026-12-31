@@ -798,10 +798,22 @@ public partial class MainWindow : WindowBase {
 		CommandBarRightDisplaySep.Visibility = tier2Vis;
 
 		CommandBarPathGroup.Visibility = tier3Vis;
+		CommandBarSystemGroup.Visibility = tier3Vis;
 		SelectionPopupToolbarButton.Visibility = tier3Vis;
 		AnalysisPopupToolbarButton.Visibility = tier3Vis;
 		SortByPopupToolbarButton.Visibility = tier3Vis;
 		GroupByPopupToolbarButton.Visibility = tier3Vis;
+
+		// 中间靠右的快速跳转有框触发条：宽窗显示“🔍 快速跳转...”，窄窗自动收敛为 28×26 有框搜索图标，避免挤压左右栏
+		bool wideQuickJump = winW >= 1120.0;
+		QuickJumpTriggerLabel.Visibility = wideQuickJump ? Visibility.Visible : Visibility.Collapsed;
+		QuickJumpToolbarButton.Width = wideQuickJump ? 148.0 : 28.0;
+		QuickJumpToolbarButton.Padding = wideQuickJump ? new Thickness(8.0, 0.0, 8.0, 0.0) : new Thickness(0.0);
+		QuickJumpToolbarButton.HorizontalContentAlignment = wideQuickJump ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+		string qjShortcut = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavQuickJumpPalette);
+		QuickJumpToolbarButton.ToolTip = string.IsNullOrEmpty(qjShortcut)
+			? "快速跳转面板"
+			: $"快速跳转面板 ({qjShortcut})";
 	}
 
 	private void ApplyPreviewPaneLayout(bool isOpen) {
@@ -2347,8 +2359,10 @@ public partial class MainWindow : WindowBase {
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
 		));
-		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(viewModel, openInNewTab: false));
-		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSystemToolsSubmenu(viewModel));
+		if (CommandBarSystemGroup.Visibility != Visibility.Visible) {
+			_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(viewModel, openInNewTab: false));
+			_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSystemToolsSubmenu(viewModel));
+		}
 		_ = menu.Items.Add(CreateMenuItem(
 			"打开配置目录",
 			null,
@@ -3072,6 +3086,18 @@ public partial class MainWindow : WindowBase {
 		}
 		e.Handled = true;
 	}
+
+	private void SystemFoldersToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSystemFoldersMenu(SystemFoldersToolbarButton, viewModel);
+		menu.IsOpen = true;
+	}
+
+	private void SystemToolsToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSystemToolsMenu(SystemToolsToolbarButton, viewModel);
+		menu.IsOpen = true;
+	}
+
+	private void QuickJumpToolbarButton_Click(object sender, RoutedEventArgs e) => ToggleQuickJumpPalette();
 
 	private void ToggleQuickJumpPalette() {
 		if (QuickJumpPalette.IsOpen) {

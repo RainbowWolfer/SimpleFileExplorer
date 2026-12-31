@@ -375,7 +375,7 @@
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				Background="{DynamicResource Brush.Surface.Toolbar}"
 				DockPanel.Dock="Top">
-				<DockPanel LastChildFill="False">
+				<DockPanel LastChildFill="True">
 					<StackPanel x:Name="CommandBarLeftStack"
 						VerticalAlignment="Center"
 						DockPanel.Dock="Left"
@@ -970,6 +970,24 @@
 							ToolTip="在资源管理器中打开">
 							<icons:IconView FontSize="16" Icon="FileExplorer"/>
 						</Button>
+
+						<!-- 系统文件夹与系统工具 -->
+						<StackPanel x:Name="CommandBarSystemGroup" Orientation="Horizontal">
+							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<Button x:Name="SystemFoldersToolbarButton"
+								Style="{StaticResource ToolbarPopupIconButtonStyle}"
+								Click="SystemFoldersToolbarButton_Click"
+								ToolTip="系统文件夹">
+								<icons:IconView FontSize="16" Icon="Folder_Regular"/>
+							</Button>
+							<Button x:Name="SystemToolsToolbarButton"
+								Style="{StaticResource ToolbarPopupIconButtonStyle}"
+								Margin="2,0,0,0"
+								Click="SystemToolsToolbarButton_Click"
+								ToolTip="系统工具">
+								<icons:IconView FontSize="16" Icon="Wrench_Regular"/>
+							</Button>
+						</StackPanel>
 					</StackPanel>
 
 					<!-- ⑤ 右侧：排序 / 分组 / 隐藏项 + 视图 / 展开 / 预览 + 设置 / 更多 -->
@@ -1121,6 +1139,64 @@
 							<icons:IconView FontSize="16" Icon="MoreHorizontal_Regular"/>
 						</Button>
 					</StackPanel>
+
+					<!-- 中间自适应区：靠右放置带边框的快速跳转触发条（窄窗自动折叠为纯有框图标） -->
+					<Grid Margin="8,0,8,0" VerticalAlignment="Center">
+						<Button x:Name="QuickJumpToolbarButton"
+							Width="148"
+							Height="26"
+							Padding="8,0"
+							HorizontalAlignment="Right"
+							VerticalAlignment="Center"
+							HorizontalContentAlignment="Left"
+							BorderThickness="1"
+							BorderBrush="{DynamicResource Brush.Border.Default}"
+							Background="{DynamicResource Brush.Surface.Input}"
+							Click="QuickJumpToolbarButton_Click"
+							Cursor="Hand"
+							Focusable="False"
+							FocusVisualStyle="{x:Null}"
+							ToolTip="快速跳转面板 (Ctrl+P)">
+							<Button.Template>
+								<ControlTemplate TargetType="Button">
+									<Border x:Name="TriggerBd"
+										Padding="{TemplateBinding Padding}"
+										BorderThickness="{TemplateBinding BorderThickness}"
+										BorderBrush="{TemplateBinding BorderBrush}"
+										Background="{TemplateBinding Background}"
+										CornerRadius="4"
+										SnapsToDevicePixels="True">
+										<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+									</Border>
+									<ControlTemplate.Triggers>
+										<Trigger Property="IsMouseOver" Value="True">
+											<Setter TargetName="TriggerBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+											<Setter TargetName="TriggerBd" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
+										</Trigger>
+										<Trigger Property="IsPressed" Value="True">
+											<Setter TargetName="TriggerBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+											<Setter TargetName="TriggerBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+										</Trigger>
+									</ControlTemplate.Triggers>
+								</ControlTemplate>
+							</Button.Template>
+							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+								<icons:IconView
+									VerticalAlignment="Center"
+									FontSize="14"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									Icon="Search_Regular"/>
+								<TextBlock x:Name="QuickJumpTriggerLabel"
+									Margin="6,0,0,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Tertiary}"
+									Text="快速跳转..."
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+					</Grid>
 				</DockPanel>
 			</Border>
 

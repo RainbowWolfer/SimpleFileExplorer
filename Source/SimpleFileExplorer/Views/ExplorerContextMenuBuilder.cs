@@ -1669,19 +1669,41 @@ internal static class ExplorerContextMenuBuilder {
 		return root;
 	}
 
+	public static ContextMenu BuildTopToolbarSystemToolsMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		PopulateSystemToolsItems(menu.Items, vm);
+		return menu;
+	}
+
+	public static ContextMenu BuildTopToolbarSystemFoldersMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
+		PopulateSpecialSystemFoldersItems(menu.Items, vm, openInNewTab: false);
+		return menu;
+	}
+
 	public static MenuItem BuildSystemToolsSubmenu(MainWindowViewModel vm) {
 		MenuItem root = CreateSubmenuHeader("系统工具", IconNameEnum.Wrench_Regular);
+		PopulateSystemToolsItems(root.Items, vm);
+		return root;
+	}
 
-		AppendNetworkDriveManagementItems(root.Items, vm);
-		_ = root.Items.Add(CreateActionItem(
+	private static void PopulateSystemToolsItems(ItemCollection items, MainWindowViewModel vm) {
+		AppendNetworkDriveManagementItems(items, vm);
+		_ = items.Add(CreateActionItem(
 			"打开系统网络邻居",
 			null,
 			IconNameEnum.Globe_Regular,
 			vm.OpenNetworkNeighborhood
 		));
 
-		_ = root.Items.Add(new Separator());
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(new Separator());
+		_ = items.Add(CreateActionItem(
 			"打开回收站",
 			null,
 			IconNameEnum.BinRecycle_Regular,
@@ -1695,52 +1717,55 @@ internal static class ExplorerContextMenuBuilder {
 			isDestructiveAction: true
 		);
 		emptyBinItem.IsEnabled = RecycleBinService.Instance.QuerySummary().HasItems;
-		_ = root.Items.Add(emptyBinItem);
+		_ = items.Add(emptyBinItem);
 
-		_ = root.Items.Add(new Separator());
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(new Separator());
+		_ = items.Add(CreateActionItem(
 			"Windows 设置",
 			null,
 			IconNameEnum.Settings_Regular,
 			vm.OpenWindowsSettings
 		));
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(CreateActionItem(
 			"控制面板",
 			null,
 			IconNameEnum.Options_Regular,
 			vm.OpenControlPanel
 		));
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(CreateActionItem(
 			"Windows 工具",
 			null,
 			IconNameEnum.Wrench_Regular,
 			vm.OpenWindowsToolsNative
 		));
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(CreateActionItem(
 			"所有控制面板任务",
 			null,
 			IconNameEnum.Grid_Regular,
 			vm.OpenAllControlPanelTasks
 		));
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(CreateActionItem(
 			"磁盘管理",
 			null,
 			IconNameEnum.HardDrive_Regular,
 			vm.OpenDiskManagement
 		));
-
-		return root;
 	}
 
 	public static MenuItem BuildSpecialSystemFoldersSubmenu(MainWindowViewModel vm, bool openInNewTab = false) {
 		MenuItem root = CreateSubmenuHeader("系统文件夹", IconNameEnum.Folder_Regular);
+		PopulateSpecialSystemFoldersItems(root.Items, vm, openInNewTab);
+		return root;
+	}
+
+	private static void PopulateSpecialSystemFoldersItems(ItemCollection items, MainWindowViewModel vm, bool openInNewTab) {
 		IReadOnlyList<SpecialSystemFolderEntry> folders = SystemToolsService.Instance.GetSpecialSystemFolders();
 
 		SpecialSystemFolderGroup? lastGroup = null;
 		for (int i = 0; i < folders.Count; i++) {
 			SpecialSystemFolderEntry entry = folders[i];
 			if (lastGroup is not null && lastGroup.Value != entry.Group) {
-				_ = root.Items.Add(new Separator());
+				_ = items.Add(new Separator());
 			}
 			lastGroup = entry.Group;
 
@@ -1767,27 +1792,25 @@ internal static class ExplorerContextMenuBuilder {
 				}
 			);
 			item.ToolTip = entry.FullPath;
-			_ = root.Items.Add(item);
+			_ = items.Add(item);
 		}
 
 		if (folders.Count > 0) {
-			_ = root.Items.Add(new Separator());
+			_ = items.Add(new Separator());
 		}
 
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(CreateActionItem(
 			"Windows 工具（系统窗口）",
 			null,
 			IconNameEnum.Wrench_Regular,
 			vm.OpenWindowsToolsNative
 		));
-		_ = root.Items.Add(CreateActionItem(
+		_ = items.Add(CreateActionItem(
 			"控制面板",
 			null,
 			IconNameEnum.Options_Regular,
 			vm.OpenControlPanel
 		));
-
-		return root;
 	}
 
 	private static void AppendNetworkDriveManagementItems(ItemCollection items, MainWindowViewModel vm) {
