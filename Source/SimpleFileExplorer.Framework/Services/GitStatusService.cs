@@ -60,7 +60,7 @@ public sealed class GitRepositorySnapshot {
 				return string.Empty;
 			}
 			return TotalChangedCount > 0
-				? $"{BranchName} · {TotalChangedCount} 变更"
+				? $"{BranchName} ({TotalChangedCount} 变更)"
 				: BranchName;
 		}
 	}

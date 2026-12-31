@@ -324,10 +324,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				_ => "详细信息",
 			};
 			string grpPart = GroupOptions.IsGrouped
-				? $" · 按{FileGroupOptions.GetDisplayLabel(GroupOptions.GroupBy, CurrentLocation.Kind == LocationKind.ThisPc)}分组"
+				? $"，按{FileGroupOptions.GetDisplayLabel(GroupOptions.GroupBy, CurrentLocation.Kind == LocationKind.ThisPc)}分组"
 				: string.Empty;
 			string rulePart = HasMatchedFolderViewRule
-				? $" · {ActiveTab?.MatchedFolderViewRuleTitle}"
+				? $"（{ActiveTab?.MatchedFolderViewRuleTitle}）"
 				: string.Empty;
 			return $"{modeName}{grpPart}{rulePart}";
 		}
@@ -1511,7 +1511,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		tab.SelectionModel.RestoreByIndices(result.Entries.Length, result.SelectedIndices, result.FocusedIndex);
 		tab.StatusSummaryText = includeFolders
-			? $"{result.Entries.Length:N0} 个项目（{result.DirectoryCount:N0} 个文件夹，{result.FileCount:N0} 个文件 · {FileFormatHelper.FormatSize(result.FileBytes)}）"
+			? $"{result.Entries.Length:N0} 个项目（{result.DirectoryCount:N0} 个文件夹，{result.FileCount:N0} 个文件，{FileFormatHelper.FormatSize(result.FileBytes)}）"
 			: $"{result.FileCount:N0} 个文件（共 {FileFormatHelper.FormatSize(result.FileBytes)}）";
 		tab.StatusMetricsText = FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds);
 
@@ -5618,15 +5618,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		FileSizeUnitMode unitMode = AppSettingsService.Instance.Model.StatusBarSizeUnitMode;
 		if (stats.SelectedFileCount > 0 && stats.SelectedDirectoryCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
-			SelectionSummaryText = $"已选择 {stats.SelectedCount} 项 ({stats.SelectedDirectoryCount} 文件夹, {stats.SelectedFileCount} 文件 · {sizePart})";
+			SelectionSummaryText = $"已选择 {stats.SelectedCount} 项（{stats.SelectedDirectoryCount} 文件夹，{stats.SelectedFileCount} 文件，{sizePart}）";
 		} else if (stats.SelectedFileCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalSelectedFileBytes, unitMode);
-			SelectionSummaryText = $"已选择 {stats.SelectedFileCount} 个文件 ({sizePart})";
+			SelectionSummaryText = $"已选择 {stats.SelectedFileCount} 个文件（{sizePart}）";
 		} else if (stats.CalculatedDirectoryCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
 			SelectionSummaryText = stats.CalculatedDirectoryCount == stats.SelectedDirectoryCount
-				? $"已选择 {stats.SelectedDirectoryCount} 个文件夹 ({sizePart})"
-				: $"已选择 {stats.SelectedDirectoryCount} 个文件夹 (已计 {stats.CalculatedDirectoryCount} 项 · {sizePart})";
+				? $"已选择 {stats.SelectedDirectoryCount} 个文件夹（{sizePart}）"
+				: $"已选择 {stats.SelectedDirectoryCount} 个文件夹（已计 {stats.CalculatedDirectoryCount} 项，{sizePart}）";
 		} else {
 			SelectionSummaryText = $"已选择 {stats.SelectedDirectoryCount} 个文件夹";
 		}

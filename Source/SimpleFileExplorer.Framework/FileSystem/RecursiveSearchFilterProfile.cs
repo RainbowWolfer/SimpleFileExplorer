@@ -390,7 +390,7 @@ public sealed record RecursiveSearchFilterProfile(
 		if (SearchInsideArchives) {
 			parts.Add("含压缩包内");
 		}
-		return parts.Count > 0 ? string.Join(" · ", parts) : "当前筛选条件";
+		return parts.Count > 0 ? string.Join("，", parts) : "当前筛选条件";
 	}
 }
 

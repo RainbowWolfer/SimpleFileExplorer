@@ -116,7 +116,7 @@ public sealed class DeveloperWorkflowAndGitTests {
 		);
 
 		Assert.Equal(6, snap.TotalChangedCount);
-		Assert.Equal("main · 6 变更", snap.StatusBarText);
+		Assert.Equal("main (6 变更)", snap.StatusBarText);
 
 		Assert.True(snap.TryGetBadge(@"D:\DemoRepo\src\App\Program.cs", out GitEntryBadgeKind progBadge));
 		Assert.Equal(GitEntryBadgeKind.Modified, progBadge);

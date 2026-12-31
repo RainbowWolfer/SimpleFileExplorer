@@ -141,15 +141,15 @@ internal static class ExplorerGroupHeaderRenderer {
 		string summaryLine;
 		if (m.DriveCount > 0) {
 			summaryLine = m.TotalBytes > 0
-				? $"共 {m.DriveCount:N0} 个驱动器 · 总容量 {FileFormatHelper.FormatSize(m.TotalBytes)}"
+				? $"共 {m.DriveCount:N0} 个驱动器，总容量 {FileFormatHelper.FormatSize(m.TotalBytes)}"
 				: $"共 {m.DriveCount:N0} 个驱动器";
 		} else if (m.DirectoryCount > 0 && m.FileCount > 0) {
-			string sizePart = m.TotalBytes > 0 ? $" · 共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
+			string sizePart = m.TotalBytes > 0 ? $"，共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
 			summaryLine = $"{section.Count:N0} 项（{m.DirectoryCount:N0} 个文件夹，{m.FileCount:N0} 个文件）{sizePart}";
 		} else if (m.DirectoryCount > 0) {
 			summaryLine = $"{m.DirectoryCount:N0} 个文件夹";
 		} else if (m.FileCount > 0) {
-			string sizePart = m.TotalBytes > 0 ? $" · 共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
+			string sizePart = m.TotalBytes > 0 ? $"，共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
 			summaryLine = $"{m.FileCount:N0} 个文件{sizePart}";
 		} else {
 			summaryLine = $"{section.Count:N0} 项";

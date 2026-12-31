@@ -700,7 +700,7 @@ public sealed class FileExtendedMetadataService : IFileExtendedMetadataService {
 		}
 
 		if (durPart.Length > 0 && ratePart.Length > 0) {
-			return $"{durPart} · {ratePart}";
+			return $"{durPart} ({ratePart})";
 		}
 		return durPart.Length > 0 ? durPart : ratePart;
 	}

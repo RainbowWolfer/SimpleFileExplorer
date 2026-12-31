@@ -1768,6 +1768,7 @@ public partial class MainWindow : WindowBase {
 	private sealed record ClipboardInspectorRowItem(
 		string FullPath,
 		string DisplayName,
+		string RightMetaText,
 		string Subtitle,
 		string FullToolTip,
 		IconNameEnum Icon,
@@ -1880,14 +1881,17 @@ public partial class MainWindow : WindowBase {
 
 					IconNameEnum icon;
 					Brush iconBrush;
+					string rightMeta;
 					string subtitle;
 					if (!exists) {
 						icon = IconNameEnum.Warning_Regular;
 						iconBrush = warningBrush;
-						subtitle = string.IsNullOrEmpty(parentDir) ? "项目已不存在" : $"{parentDir} · 不存在";
+						rightMeta = "不存在";
+						subtitle = string.IsNullOrEmpty(parentDir) ? "路径已失效" : parentDir;
 					} else if (isDir) {
 						icon = IconNameEnum.Folder_Regular;
 						iconBrush = folderBrush;
+						rightMeta = string.Empty;
 						subtitle = string.IsNullOrEmpty(parentDir) ? "文件夹" : parentDir;
 					} else {
 						string ext = Path.GetExtension(path);
@@ -1905,14 +1909,15 @@ public partial class MainWindow : WindowBase {
 						FileIconVisual vis = FileIconService.Instance.ResolveVisual(in probe, autoQueueNativeIcon: false);
 						icon = vis.FallbackIcon;
 						iconBrush = vis.CustomFallbackBrush ?? textSecondaryBrush;
-						string sizeText = FileFormatHelper.FormatSize(sizeBytes);
-						subtitle = string.IsNullOrEmpty(parentDir) ? sizeText : $"{parentDir} · {sizeText}";
+						rightMeta = FileFormatHelper.FormatSize(sizeBytes);
+						subtitle = parentDir;
 					}
 
 					string tip = exists ? path : $"{path}\n此路径当前已不存在";
 					rows.Add(new ClipboardInspectorRowItem(
 						FullPath: path,
 						DisplayName: displayName,
+						RightMetaText: rightMeta,
 						Subtitle: subtitle,
 						FullToolTip: tip,
 						Icon: icon,
@@ -1926,8 +1931,8 @@ public partial class MainWindow : WindowBase {
 
 				allClipboardRowItems = rows;
 				string modeLabel = snap.IsMoveEffect ? "剪切" : "复制";
-				string sizeSuffix = totalKnownBytes > 0 ? $" · {FileFormatHelper.FormatSize(totalKnownBytes)}" : string.Empty;
-				ClipboardSummaryBadgeText.Text = $"{modeLabel} · {rows.Count:N0} 项{sizeSuffix}";
+				string sizeSuffix = totalKnownBytes > 0 ? $"（{FileFormatHelper.FormatSize(totalKnownBytes)}）" : string.Empty;
+				ClipboardSummaryBadgeText.Text = $"{modeLabel} {rows.Count:N0} 项{sizeSuffix}";
 				ClipboardSummaryBadgeText.Foreground = snap.IsMoveEffect ? warningBrush : textTertiaryBrush;
 
 				ClipboardToggleModeButton.Visibility = Visibility.Visible;
@@ -1960,6 +1965,7 @@ public partial class MainWindow : WindowBase {
 					rows.Add(new ClipboardInspectorRowItem(
 						FullPath: ExplorerLocation.FormatArchiveVirtualPath(arch.ArchiveLocalPath, inner),
 						DisplayName: leaf,
+						RightMetaText: string.Empty,
 						Subtitle: $"{archName} › {inner}",
 						FullToolTip: $"{arch.ArchiveLocalPath}\n{inner}",
 						Icon: IconNameEnum.FolderZip_Regular,
@@ -1972,7 +1978,7 @@ public partial class MainWindow : WindowBase {
 				}
 
 				allClipboardRowItems = rows;
-				ClipboardSummaryBadgeText.Text = $"压缩包 · {rows.Count:N0} 项";
+				ClipboardSummaryBadgeText.Text = $"压缩包内 {rows.Count:N0} 项";
 				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
 				if (rows.Count > 6) {
 					ClipboardFilterContainer.Visibility = Visibility.Visible;
@@ -1992,8 +1998,8 @@ public partial class MainWindow : WindowBase {
 				if (ExplorerClipboardService.Instance.TryExtractClipboardImagePreview(out ClipboardImagePreviewInfo imgInfo)
 					&& imgInfo.PreviewBitmap is not null) {
 					ClipboardImagePreview.Source = imgInfo.PreviewBitmap;
-					ClipboardImageMetaText.Text = $"{imgInfo.PixelWidth:N0} × {imgInfo.PixelHeight:N0} · {imgInfo.BitsPerPixel}-bit";
-					ClipboardSummaryBadgeText.Text = $"图像 · {imgInfo.PixelWidth:N0}×{imgInfo.PixelHeight:N0}";
+					ClipboardImageMetaText.Text = $"{imgInfo.PixelWidth:N0} × {imgInfo.PixelHeight:N0}，{imgInfo.BitsPerPixel}-bit";
+					ClipboardSummaryBadgeText.Text = $"图像 {imgInfo.PixelWidth:N0}×{imgInfo.PixelHeight:N0}";
 				} else {
 					ClipboardImageMetaText.Text = "剪贴板位图图像";
 					ClipboardSummaryBadgeText.Text = "图像";
@@ -2030,7 +2036,7 @@ public partial class MainWindow : WindowBase {
 			case ClipboardPayloadKind.PlainTextContent when !string.IsNullOrEmpty(snap.RawTextContent): {
 				string raw = snap.RawTextContent;
 				const int maxPreviewChars = 1200;
-				ClipboardSummaryBadgeText.Text = $"文本 · {raw.Length:N0} 字符";
+				ClipboardSummaryBadgeText.Text = $"文本（{raw.Length:N0} 字符）";
 				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
 				ClipboardTextPreview.Text = raw.Length > maxPreviewChars
 					? raw[..maxPreviewChars] + "\n..."

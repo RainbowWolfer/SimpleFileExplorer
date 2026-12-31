@@ -868,7 +868,7 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 		string subText = (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0)
 			? $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用 / {FileFormatHelper.FormatSize(entry.SizeBytes)}"
-				+ (string.IsNullOrWhiteSpace(entry.DriveFormat) ? string.Empty : $" · {entry.DriveFormat}")
+				+ (string.IsNullOrWhiteSpace(entry.DriveFormat) ? string.Empty : $" ({entry.DriveFormat})")
 			: "离线或不可用";
 
 		FormattedText subFt = new(

@@ -679,11 +679,26 @@
 																	Foreground="{Binding IconBrush}"
 																	Icon="{Binding Icon}"/>
 																<StackPanel Grid.Column="1" VerticalAlignment="Center">
-																	<TextBlock
-																		FontSize="12"
-																		Foreground="{DynamicResource Brush.Text.Primary}"
-																		Text="{Binding DisplayName}"
-																		TextTrimming="CharacterEllipsis"/>
+																	<Grid>
+																		<Grid.ColumnDefinitions>
+																			<ColumnDefinition Width="*"/>
+																			<ColumnDefinition Width="Auto"/>
+																		</Grid.ColumnDefinitions>
+																		<TextBlock
+																			Grid.Column="0"
+																			FontSize="12"
+																			Foreground="{DynamicResource Brush.Text.Primary}"
+																			Text="{Binding DisplayName}"
+																			TextTrimming="CharacterEllipsis"/>
+																		<TextBlock
+																			Grid.Column="1"
+																			Margin="8,0,0,0"
+																			VerticalAlignment="Center"
+																			FontSize="12"
+																			Foreground="{DynamicResource Brush.Text.Muted}"
+																			Text="{Binding RightMetaText}"
+																			TextWrapping="NoWrap"/>
+																	</Grid>
 																	<TextBlock
 																		FontSize="12"
 																		Foreground="{DynamicResource Brush.Text.Muted}"
@@ -2794,20 +2809,13 @@
 												Text="{Binding ArchiveFileCountText}"
 												TextWrapping="NoWrap"/>
 											<TextBlock
-												Margin="3,0,0,0"
+												Margin="3,0,8,0"
 												VerticalAlignment="Center"
 												FontSize="12"
 												Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
 												Text="个文件"
 												TextWrapping="NoWrap"/>
 
-											<TextBlock
-												Margin="5,0"
-												VerticalAlignment="Center"
-												FontSize="12"
-												Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
-												Text="·"
-												TextWrapping="NoWrap"/>
 											<TextBlock
 												VerticalAlignment="Center"
 												FontFamily="Consolas, Microsoft YaHei UI"

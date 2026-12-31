@@ -1178,7 +1178,7 @@ public partial class FilePreviewPane : UserControl {
 				> 2 => $"{channels} 声道",
 				_ => string.Empty,
 			};
-			props.Add(new PreviewKeyValueItem("采样率", string.IsNullOrEmpty(chLabel) ? $"{sampleRate:N0} Hz" : $"{sampleRate:N0} Hz · {chLabel}"));
+			props.Add(new PreviewKeyValueItem("采样率", string.IsNullOrEmpty(chLabel) ? $"{sampleRate:N0} Hz" : $"{sampleRate:N0} Hz，{chLabel}"));
 		}
 		if (durationSec > 0.0) {
 			props.Add(new PreviewKeyValueItem("时长", FormatDurationClock(durationSec)));

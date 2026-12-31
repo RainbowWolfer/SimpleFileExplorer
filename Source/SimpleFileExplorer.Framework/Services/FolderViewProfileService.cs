@@ -215,7 +215,7 @@ public sealed class FolderViewRuleModel {
 			string sortCol = GetSortColumnShortName(SortColumn);
 			if (GroupBy != FileGroupBy.None) {
 				string grpName = FileGroupOptions.GetDisplayLabel(GroupBy, ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles);
-				parts.Add($"按{grpName}分组 · {sortCol}{sortDir}");
+				parts.Add($"按{grpName}分组，{sortCol}{sortDir}");
 			} else {
 				parts.Add($"排序:{sortCol}{sortDir}");
 			}
@@ -239,7 +239,7 @@ public sealed class FolderViewRuleModel {
 			parts.Add("自动保存");
 		}
 
-		return parts.Count > 0 ? string.Join(" · ", parts) : "继承默认视图";
+		return parts.Count > 0 ? string.Join("，", parts) : "继承默认视图";
 	}
 
 	public static string GetSortColumnShortName(FileSortColumn col) => col switch {

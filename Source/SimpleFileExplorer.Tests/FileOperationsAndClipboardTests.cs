@@ -429,15 +429,15 @@ public sealed class FileOperationsAndClipboardTests {
 		ExplorerClipboardService svc = ExplorerClipboardService.Instance;
 		Assert.Equal("粘贴 (Ctrl+V)", svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.None, [], false, null)));
 		Assert.Equal(
-			"粘贴 (Ctrl+V) · 剪切 One.png",
+			"粘贴 (Ctrl+V)\n剪切: One.png",
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.FileDrop, [@"F:\Collection\One.png"], IsMoveEffect: true, null))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V) · 复制 3 项",
+			"粘贴 (Ctrl+V)\n复制 3 项",
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.FileDrop, existing, IsMoveEffect: false, null))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V) · 压缩包内 2 项",
+			"粘贴 (Ctrl+V)\n压缩包内 2 项",
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(
 				ClipboardPayloadKind.ArchiveEntries,
 				[],
@@ -447,15 +447,15 @@ public sealed class FileOperationsAndClipboardTests {
 			))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V) · 剪贴板图像",
+			"粘贴 (Ctrl+V)\n剪贴板图像",
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.ImageBitmap, [], false, null))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V) · 路径文本",
+			"粘贴 (Ctrl+V)\n路径文本",
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.NavigableTextPath, [], false, @"C:\Windows"))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V) · 文本 (12 字符)",
+			"粘贴 (Ctrl+V)\n文本（12 字符）",
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.PlainTextContent, [], false, null, RawTextContent: "Hello World!"))
 		);
 

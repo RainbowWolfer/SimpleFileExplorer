@@ -292,14 +292,14 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		ClipboardInspectionResult snap = snapshotOverride ?? InspectClipboard();
 		return snap.Kind switch {
 			ClipboardPayloadKind.FileDrop => snap.FilePaths.Count == 1
-				? $"粘贴 (Ctrl+V) · {(snap.IsMoveEffect ? "剪切" : "复制")} {Path.GetFileName(snap.FilePaths[0])}"
-				: $"粘贴 (Ctrl+V) · {(snap.IsMoveEffect ? "剪切" : "复制")} {snap.FilePaths.Count:N0} 项",
+				? $"粘贴 (Ctrl+V)\n{(snap.IsMoveEffect ? "剪切" : "复制")}: {Path.GetFileName(snap.FilePaths[0])}"
+				: $"粘贴 (Ctrl+V)\n{(snap.IsMoveEffect ? "剪切" : "复制")} {snap.FilePaths.Count:N0} 项",
 			ClipboardPayloadKind.ArchiveEntries when snap.ArchivePayload is not null =>
-				$"粘贴 (Ctrl+V) · 压缩包内 {snap.ArchivePayload.SelectedInnerPaths.Count:N0} 项",
-			ClipboardPayloadKind.ImageBitmap => "粘贴 (Ctrl+V) · 剪贴板图像",
-			ClipboardPayloadKind.NavigableTextPath => "粘贴 (Ctrl+V) · 路径文本",
+				$"粘贴 (Ctrl+V)\n压缩包内 {snap.ArchivePayload.SelectedInnerPaths.Count:N0} 项",
+			ClipboardPayloadKind.ImageBitmap => "粘贴 (Ctrl+V)\n剪贴板图像",
+			ClipboardPayloadKind.NavigableTextPath => "粘贴 (Ctrl+V)\n路径文本",
 			ClipboardPayloadKind.PlainTextContent when !string.IsNullOrEmpty(snap.RawTextContent) =>
-				$"粘贴 (Ctrl+V) · 文本 ({snap.RawTextContent.Length:N0} 字符)",
+				$"粘贴 (Ctrl+V)\n文本（{snap.RawTextContent.Length:N0} 字符）",
 			_ => "粘贴 (Ctrl+V)",
 		};
 	}
