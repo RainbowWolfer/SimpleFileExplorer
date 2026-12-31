@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
 
@@ -249,6 +252,138 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		}
 
 		return s;
+	}
+
+	/// <summary>
+	/// 将真实存在的本地非网络盘路径逐段校准为磁盘上的实际大小写（如 C:\WINDOWS\system32 -> C:\Windows\System32）。
+	/// 使用 FindFirstFileExW 仅查询目录项自身名称，绝不穿透符号链接、Junction 或 subst 虚拟盘；
+	/// UNC 路径、网络映射盘或不存在的路径直接原样返回，避免阻塞 UI。
+	/// </summary>
+	public static string ResolveCanonicalLocalPathCasing(string rawPath) {
+		string normalized = NormalizeLocalPath(rawPath);
+		if (normalized.Length <= 3
+			|| normalized.StartsWith(@"\\", StringComparison.Ordinal)
+			|| !char.IsAsciiLetter(normalized[0])
+			|| normalized[1] != ':'
+			|| normalized[2] != '\\') {
+			return normalized;
+		}
+
+		// 跳过网络映射盘与无效根路径，避免对脱机共享盘触发阻塞性 I/O
+		string root = normalized[..3];
+		uint driveType = PathCasingNative.GetDriveTypeW(root);
+		if (driveType is PathCasingNative.DriveNoRootDir or PathCasingNative.DriveRemote) {
+			return normalized;
+		}
+
+		if (!System.IO.Path.Exists(normalized)) {
+			return normalized;
+		}
+
+		StringBuilder resolved = new(normalized.Length);
+		_ = resolved.Append(normalized, 0, 2); // "C:"
+
+		int segmentStart = 3;
+		int length = normalized.Length;
+		while (segmentStart < length) {
+			int nextSep = normalized.IndexOf('\\', segmentStart);
+			int segmentEnd = nextSep < 0 ? length : nextSep;
+			string segment = normalized[segmentStart..segmentEnd];
+			if (segment.Length > 0) {
+				string canonicalSegment = ResolveSingleSegmentCasing(resolved, segment);
+				_ = resolved.Append('\\').Append(canonicalSegment);
+			}
+			segmentStart = segmentEnd + 1;
+		}
+
+		return resolved.Length == 2 ? root : resolved.ToString();
+	}
+
+	public ExplorerLocation WithCanonicalCasing() {
+		if (Kind == LocationKind.LocalPath && Path.Length > 3) {
+			string canonical = ResolveCanonicalLocalPathCasing(Path);
+			return string.Equals(canonical, Path, StringComparison.Ordinal)
+				? this
+				: new ExplorerLocation(LocationKind.LocalPath, SchemeLocal, canonical, string.Empty);
+		}
+		if (IsArchiveLocation && Path.Length > 3) {
+			string canonicalArchive = ResolveCanonicalLocalPathCasing(Path);
+			return string.Equals(canonicalArchive, Path, StringComparison.Ordinal)
+				? this
+				: new ExplorerLocation(LocationKind.Custom, SchemeArchive, canonicalArchive, Query);
+		}
+		return this;
+	}
+
+	private static string ResolveSingleSegmentCasing(StringBuilder resolvedPrefix, string segment) {
+		if (segment is "." or ".."
+			|| segment.Contains('*', StringComparison.Ordinal)
+			|| segment.Contains('?', StringComparison.Ordinal)) {
+			return segment;
+		}
+
+		string probePath = $"{resolvedPrefix}\\{segment}";
+		string nativeProbe = probePath.Length >= 248 ? @"\\?\" + probePath : probePath;
+		nint handle = PathCasingNative.FindFirstFileExW(
+			nativeProbe,
+			PathCasingNative.FindExInfoBasic,
+			out PathCasingNative.Win32FindDataW findData,
+			PathCasingNative.FindExSearchNameMatch,
+			0,
+			0
+		);
+		if (handle == PathCasingNative.InvalidHandleValue || handle == 0) {
+			return segment;
+		}
+
+		try {
+			return string.IsNullOrEmpty(findData.cFileName) ? segment : findData.cFileName;
+		} finally {
+			_ = PathCasingNative.FindClose(handle);
+		}
+	}
+
+	private static class PathCasingNative {
+		public const nint InvalidHandleValue = -1;
+		public const uint DriveNoRootDir = 1;
+		public const uint DriveRemote = 4;
+		public const int FindExInfoBasic = 1;
+		public const int FindExSearchNameMatch = 0;
+
+		[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+		public struct Win32FindDataW {
+			public uint dwFileAttributes;
+			public FILETIME ftCreationTime;
+			public FILETIME ftLastAccessTime;
+			public FILETIME ftLastWriteTime;
+			public uint nFileSizeHigh;
+			public uint nFileSizeLow;
+			public uint dwReserved0;
+			public uint dwReserved1;
+
+			[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+			public string cFileName;
+
+			[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
+			public string cAlternateFileName;
+		}
+
+		[DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+		public static extern uint GetDriveTypeW(string lpRootPathName);
+
+		[DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+		public static extern nint FindFirstFileExW(
+			string lpFileName,
+			int fInfoLevelId,
+			out Win32FindDataW lpFindFileData,
+			int fSearchOp,
+			nint lpSearchFilter,
+			uint dwAdditionalFlags
+		);
+
+		[DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		public static extern bool FindClose(nint hFindFile);
 	}
 
 	public bool IsDriveRoot =>

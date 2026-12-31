@@ -263,7 +263,7 @@ public sealed class SystemToolsService : ISystemToolsService {
 			if (string.IsNullOrWhiteSpace(rawPath)) {
 				return;
 			}
-			string normalized = FileSystem.ExplorerLocation.NormalizeLocalPath(rawPath);
+			string normalized = FileSystem.ExplorerLocation.ResolveCanonicalLocalPathCasing(rawPath);
 			if (normalized.Length == 0 || !Directory.Exists(normalized) || !seenPaths.Add(normalized)) {
 				return;
 			}

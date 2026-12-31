@@ -44,7 +44,14 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public ExplorerLocation CurrentLocation {
 		get;
-		private set => SetProperty(ref field, value, nameof(CurrentLocation));
+		private set {
+			// ExplorerLocation.Equals 忽略路径大小写，此处额外校验精确大小写，确保磁盘真实大小写校准能刷新地址栏与面包屑
+			if (field == value && string.Equals(field.Path, value.Path, StringComparison.Ordinal)) {
+				return;
+			}
+			field = value;
+			RaisePropertyChanged(nameof(CurrentLocation));
+		}
 	}
 
 	public string Title {

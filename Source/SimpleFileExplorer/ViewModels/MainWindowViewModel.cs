@@ -2269,11 +2269,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(UiTreeOuterPadding));
 	}
 
+	private ExplorerLocation currentLocation = ExplorerLocation.ThisPc;
+
 	public ExplorerLocation CurrentLocation {
-		get => GetProperty(() => CurrentLocation);
+		get => currentLocation;
 		private set {
-			if (SetProperty(() => CurrentLocation, value)) {
-				RaisePropertyChanged(nameof(CurrentLocalDirectoryPath));
+			bool logicalChanged = currentLocation != value;
+			bool exactPathChanged = !string.Equals(currentLocation.Path, value.Path, StringComparison.Ordinal);
+			if (!logicalChanged && !exactPathChanged) {
+				return;
+			}
+			currentLocation = value;
+			RaisePropertyChanged(nameof(CurrentLocation));
+			RaisePropertyChanged(nameof(CurrentLocalDirectoryPath));
+			if (logicalChanged) {
 				RaisePropertyChanged(nameof(CanModifyCurrentDirectory));
 				RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
 				RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
@@ -3387,6 +3396,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ExplorerViewMode? viewMode = null,
 		bool syncTreeOnLoad = true
 	) {
+		location = location.WithCanonicalCasing();
 		ExplorerTabViewModel created = new(location, isLocked: false);
 		if (GetDriveDonorController() is FolderTreeController donor) {
 			created.TreeController.SeedTopLevelFrom(donor);
@@ -4376,6 +4386,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		bool isInPlaceRefresh = false,
 		bool clearPendingTreeSnapshot = true
 	) {
+		targetLocation = targetLocation.WithCanonicalCasing();
 		if (clearPendingTreeSnapshot && !isInPlaceRefresh) {
 			tab.PendingTreeSnapshot = null;
 		}
@@ -5618,6 +5629,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return ExplorerLocation.ThisPc;
 		}
 
+		parsed = parsed.WithCanonicalCasing();
 		if (parsed.Kind == LocationKind.LocalPath && File.Exists(parsed.Path) && !Directory.Exists(parsed.Path)) {
 			string? parent = Path.GetDirectoryName(parsed.Path);
 			if (!string.IsNullOrEmpty(parent)) {

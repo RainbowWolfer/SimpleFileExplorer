@@ -330,4 +330,86 @@ public sealed class FileSystemCoreTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void ExplorerLocation_ResolvesCanonicalOnDiskCasingWithoutExpandingJunctions() {
+		// 1. 校准 Windows 历史全大写/全小写系统路径（如 C:\WINDOWS\system32\drivers\etc -> C:\Windows\System32\drivers\etc）
+		string etcDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc");
+		if (Directory.Exists(etcDir)) {
+			string upperInput = etcDir.ToUpperInvariant();
+			string lowerInput = etcDir.ToLowerInvariant();
+			string canonicalFromUpper = ExplorerLocation.ResolveCanonicalLocalPathCasing(upperInput);
+			string canonicalFromLower = ExplorerLocation.ResolveCanonicalLocalPathCasing(lowerInput);
+			Assert.Equal(canonicalFromUpper, canonicalFromLower, StringComparer.Ordinal);
+			Assert.Contains(@"\Windows\", canonicalFromUpper, StringComparison.Ordinal);
+			Assert.Contains(@"\System32\", canonicalFromUpper, StringComparison.Ordinal);
+		}
+
+		// 2. 系统特殊文件夹列表自动校准大小写
+		IReadOnlyList<SpecialSystemFolderEntry> specialFolders = SystemToolsService.Instance.GetSpecialSystemFolders();
+		foreach (SpecialSystemFolderEntry entry in specialFolders) {
+			if (entry.Id is "windows" or "system32" or "hosts_etc" or "fonts") {
+				Assert.DoesNotContain(@"\WINDOWS", entry.FullPath, StringComparison.Ordinal);
+			}
+		}
+
+		// 3. 混合大小写目录与目录联接点（Junction）校准：还原真实目录名且不穿透展开联接目标
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_Casing_" + Guid.NewGuid().ToString("N"));
+		string targetDir = Path.Combine(sandbox, "RealTargetFolder", "InnerLeaf");
+		string junctionPath = Path.Combine(sandbox, "MyCustomJunction");
+		_ = Directory.CreateDirectory(targetDir);
+
+		try {
+			string wrongCaseTarget = targetDir.ToLowerInvariant();
+			string resolvedTarget = ExplorerLocation.ResolveCanonicalLocalPathCasing(wrongCaseTarget);
+			Assert.EndsWith(@"\RealTargetFolder\InnerLeaf", resolvedTarget, StringComparison.Ordinal);
+
+			// 验证 WithCanonicalCasing 与大小写不敏感相等性保持兼容
+			ExplorerLocation lowerLoc = ExplorerLocation.FromLocalPath(wrongCaseTarget);
+			ExplorerLocation canonicalLoc = lowerLoc.WithCanonicalCasing();
+			Assert.Equal(lowerLoc, canonicalLoc);
+			Assert.EndsWith(@"\RealTargetFolder\InnerLeaf", canonicalLoc.Path, StringComparison.Ordinal);
+
+			// 验证 ExplorerTabViewModel.ApplyLocationMetadata 在仅大小写变化时仍会刷新 CurrentLocation
+			ViewModels.ExplorerTabViewModel tabVm = new(lowerLoc);
+			Assert.Equal(lowerLoc.Path, tabVm.CurrentLocation.Path, StringComparer.Ordinal);
+			tabVm.ApplyLocationMetadata(canonicalLoc);
+			Assert.Equal(canonicalLoc.Path, tabVm.CurrentLocation.Path, StringComparer.Ordinal);
+
+			// 创建目录联接点并验证校准后保留联接点自身名称（不展开成 RealTargetFolder）
+			using System.Diagnostics.Process? mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+				FileName = "cmd.exe",
+				Arguments = $"/c mklink /J \"{junctionPath}\" \"{Path.Combine(sandbox, "RealTargetFolder")}\"",
+				CreateNoWindow = true,
+				UseShellExecute = false,
+			});
+			mklink?.WaitForExit(5000);
+			if (Directory.Exists(junctionPath)) {
+				string junctionInnerWrongCase = Path.Combine(junctionPath, "innerleaf").ToLowerInvariant();
+				string resolvedJunction = ExplorerLocation.ResolveCanonicalLocalPathCasing(junctionInnerWrongCase);
+				Assert.EndsWith(@"\MyCustomJunction\InnerLeaf", resolvedJunction, StringComparison.Ordinal);
+			}
+
+			// 4. 对抗边界：UNC、不存在路径与通配符安全原样放行
+			Assert.Equal(
+				@"\\192.168.31.44\McpTestBench\Apps",
+				ExplorerLocation.ResolveCanonicalLocalPathCasing(@"\\192.168.31.44\McpTestBench\Apps\")
+			);
+			string missing = Path.Combine(sandbox, "NotExist_AbC", "Leaf");
+			Assert.Equal(missing, ExplorerLocation.ResolveCanonicalLocalPathCasing(missing));
+		} finally {
+			try {
+				if (Directory.Exists(junctionPath)) {
+					Directory.Delete(junctionPath, recursive: false);
+				}
+			} catch {
+			}
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }
