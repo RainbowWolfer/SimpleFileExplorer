@@ -401,4 +401,92 @@ public sealed class ShellMenuAndDirectoryWatcherTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task ShellIntegrationService_HandlesCustomShellNamespaceExtensionFolderLikeFonts() {
+		// 1. 回退参数逻辑校验：父目录为自定义外壳命名空间扩展时，直接打开父目录，避免 /select 误跳回桌面
+		Assert.Equal(
+			"\"C:\\Windows\\Fonts\"",
+			ShellIntegrationService.BuildExplorerRevealFallbackArguments(
+				@"C:\Windows\Fonts\8514oem.fon",
+				@"C:\Windows\Fonts",
+				selectTarget: true,
+				ShellIntegrationService.OpenAndSelectPidlResult.ChildNotInShellNamespace
+			)
+		);
+		Assert.Equal(
+			"/select,\"C:\\Windows\\explorer.exe\"",
+			ShellIntegrationService.BuildExplorerRevealFallbackArguments(
+				@"C:\Windows\explorer.exe",
+				@"C:\Windows",
+				selectTarget: true,
+				ShellIntegrationService.OpenAndSelectPidlResult.Failed
+			)
+		);
+		Assert.Equal(
+			"\"C:\\Windows\\Fonts\"",
+			ShellIntegrationService.BuildExplorerRevealFallbackArguments(
+				@"C:\Windows\Fonts",
+				@"C:\Windows",
+				selectTarget: false,
+				ShellIntegrationService.OpenAndSelectPidlResult.Failed
+			)
+		);
+
+		// 2. 真实环境 C:\Windows\Fonts 下的 fontext.dll 命名空间探测与文件系统 PIDL 回退
+		string fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+		if (string.IsNullOrWhiteSpace(fontsDir) || !Directory.Exists(fontsDir)) {
+			return;
+		}
+
+		string[] fontFiles = Directory.GetFiles(fontsDir, "*.fon");
+		if (fontFiles.Length < 2) {
+			fontFiles = Directory.GetFiles(fontsDir, "*.ttf");
+		}
+		if (fontFiles.Length < 2) {
+			return;
+		}
+
+		string fontA = fontFiles[0];
+		string fontB = fontFiles[1];
+
+		TaskCompletionSource<bool> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		Thread sta = new(() => {
+			try {
+				ShellIntegrationService svc = ShellIntegrationService.Instance;
+
+				// C:\Windows\Fonts 的子文件无法被普通 SHParseDisplayName 解析，应被识别为 ChildNotInShellNamespace
+				Assert.True(ShellIntegrationService.IsChildOutsideParentShellNamespace(fontsDir, [fontA]));
+
+				// 普通目录（C:\Windows\explorer.exe）可正常解析，不应误判
+				string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+				string explorerExe = Path.Combine(winDir, "explorer.exe");
+				if (File.Exists(explorerExe)) {
+					Assert.False(ShellIntegrationService.IsChildOutsideParentShellNamespace(winDir, [explorerExe]));
+				}
+
+				// 单个与多选字体文件通过 IFileSystemBindData 回退后，均可获取完整原生外壳菜单（含 properties）与多选 DataObject
+				Assert.True(svc.TryProbeNativeContextMenuCount([fontA], isFolderBackground: false, out int singleCount));
+				Assert.True(singleCount > 0);
+
+				Assert.True(svc.TryProbeNativeContextMenuCount([fontA, fontB], isFolderBackground: false, out int multiCount));
+				Assert.True(multiCount > 0);
+
+				Assert.True(ShellIntegrationService.TryProbeMultiItemPropertiesDataObject([fontA]));
+				Assert.True(ShellIntegrationService.TryProbeMultiItemPropertiesDataObject([fontA, fontB]));
+
+				// 对抗边界：不存在的文件不应触发伪 PIDL
+				Assert.False(ShellIntegrationService.TryProbeMultiItemPropertiesDataObject([Path.Combine(fontsDir, "__nonexistent_font_file__.fon")]));
+
+				tcs.SetResult(true);
+			} catch (Exception ex) {
+				tcs.SetException(ex);
+			}
+		}) {
+			IsBackground = true,
+		};
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		_ = await tcs.Task;
+	}
 }

@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 
 namespace SimpleFileExplorer.Framework.Shell;
 
@@ -11,6 +14,8 @@ internal static class ShellContextMenuNative {
 	public static readonly Guid IidIContextMenu3 = new("BCFCE0A0-EC17-11d0-8D10-00A0C90F2719");
 
 	public const uint ShopFilePath = 0x00000002;
+	public const int StgmCreate = 0x00001000;
+	public const string StrFileSysBindData = "File System Bind Data";
 
 	// OPEN_AS_INFO_FLAGS
 	public const int OaifAllowRegistration = 0x00000001;
@@ -123,6 +128,52 @@ internal static class ShellContextMenuNative {
 	[DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
 	public static extern int SHOpenWithDialog(nint hwndParent, in OpenAsInfo poainfo);
 
+	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+	public struct Win32FindDataW {
+		public uint dwFileAttributes;
+		public FILETIME ftCreationTime;
+		public FILETIME ftLastAccessTime;
+		public FILETIME ftLastWriteTime;
+		public uint nFileSizeHigh;
+		public uint nFileSizeLow;
+		public uint dwReserved0;
+		public uint dwReserved1;
+
+		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+		public string cFileName;
+
+		[MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
+		public string cAlternateFileName;
+	}
+
+	[ComImport]
+	[Guid("01E18D10-4D8B-11d2-855D-006008059367")]
+	[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+	public interface IFileSystemBindData {
+		[PreserveSig]
+		int SetFindData(in Win32FindDataW pfd);
+
+		[PreserveSig]
+		int GetFindData(out Win32FindDataW pfd);
+	}
+
+	private sealed class FileSystemBindData(Win32FindDataW findData) : IFileSystemBindData {
+		private Win32FindDataW _findData = findData;
+
+		public int SetFindData(in Win32FindDataW pfd) {
+			_findData = pfd;
+			return 0;
+		}
+
+		public int GetFindData(out Win32FindDataW pfd) {
+			pfd = _findData;
+			return 0;
+		}
+	}
+
+	[DllImport("ole32.dll", ExactSpelling = true)]
+	public static extern int CreateBindCtx(uint reserved, out IBindCtx ppbc);
+
 	[DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
 	public static extern int SHParseDisplayName(
 		string pszName,
@@ -131,6 +182,120 @@ internal static class ShellContextMenuNative {
 		uint sfgaoIn,
 		out uint psfgaoOut
 	);
+
+	[DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+	public static extern int SHParseDisplayName(
+		string pszName,
+		IBindCtx? pbc,
+		out nint ppidl,
+		uint sfgaoIn,
+		out uint psfgaoOut
+	);
+
+	/// <summary>
+	/// 解析路径为 Shell PIDL。普通解析在自定义外壳命名空间扩展目录（如 C:\Windows\Fonts 的 fontext.dll）
+	/// 下会返回 E_INVALIDARG，此时对真实存在的本地路径回退到 IFileSystemBindData + STGM_CREATE 获取纯文件系统 PIDL。
+	/// </summary>
+	public static bool TryParseDisplayNameWithFsFallback(
+		string path,
+		bool forceFsBindData,
+		out nint pidl,
+		out bool usedFsFallback
+	) {
+		pidl = 0;
+		usedFsFallback = false;
+		if (string.IsNullOrWhiteSpace(path)) {
+			return false;
+		}
+
+		if (!forceFsBindData) {
+			int hrPlain = SHParseDisplayName(path, 0, out pidl, 0, out _);
+			if (hrPlain >= 0 && pidl != 0) {
+				return true;
+			}
+			pidl = 0;
+		}
+
+		// 仅对真实存在的本地文件系统路径启用 IFileSystemBindData 回退，排除虚拟 ::{GUID} 命名空间路径
+		if (path.StartsWith("::", StringComparison.Ordinal) || path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)) {
+			return false;
+		}
+
+		FileSystemInfo? fsInfo = null;
+		try {
+			if (File.Exists(path)) {
+				fsInfo = new FileInfo(path);
+			} else if (Directory.Exists(path)) {
+				fsInfo = new DirectoryInfo(path);
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+
+		if (fsInfo is null) {
+			return false;
+		}
+
+		IBindCtx? bindCtx = null;
+		try {
+			int hrBc = CreateBindCtx(0, out bindCtx);
+			if (hrBc < 0 || bindCtx is null) {
+				return false;
+			}
+
+			BIND_OPTS bindOpts = new() {
+				cbStruct = Marshal.SizeOf<BIND_OPTS>(),
+				grfMode = StgmCreate,
+			};
+			bindCtx.SetBindOptions(ref bindOpts);
+
+			Win32FindDataW findData = BuildWin32FindData(fsInfo);
+			bindCtx.RegisterObjectParam(StrFileSysBindData, new FileSystemBindData(findData));
+
+			int hrFs = SHParseDisplayName(path, bindCtx, out pidl, 0, out _);
+			if (hrFs >= 0 && pidl != 0) {
+				usedFsFallback = true;
+				return true;
+			}
+
+			pidl = 0;
+			return false;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			pidl = 0;
+			return false;
+		} finally {
+			if (bindCtx is not null) {
+				try {
+					_ = Marshal.ReleaseComObject(bindCtx);
+				} catch {
+				}
+			}
+		}
+	}
+
+	private static Win32FindDataW BuildWin32FindData(FileSystemInfo fsInfo) {
+		long fileLength = fsInfo is FileInfo fileInfo ? fileInfo.Length : 0;
+		return new Win32FindDataW {
+			dwFileAttributes = (uint)fsInfo.Attributes,
+			ftCreationTime = ToWin32FileTime(fsInfo.CreationTimeUtc),
+			ftLastAccessTime = ToWin32FileTime(fsInfo.LastAccessTimeUtc),
+			ftLastWriteTime = ToWin32FileTime(fsInfo.LastWriteTimeUtc),
+			nFileSizeHigh = (uint)((ulong)fileLength >> 32),
+			nFileSizeLow = (uint)((ulong)fileLength & 0xFFFFFFFFUL),
+			cFileName = fsInfo.Name,
+			cAlternateFileName = string.Empty,
+		};
+	}
+
+	private static FILETIME ToWin32FileTime(DateTime utcTime) {
+		long raw = utcTime.Year >= 1601 ? utcTime.ToFileTimeUtc() : 0;
+		return new FILETIME {
+			dwLowDateTime = (int)(raw & 0xFFFFFFFFL),
+			dwHighDateTime = (int)(raw >> 32),
+		};
+	}
 
 	[DllImport("shell32.dll", ExactSpelling = true)]
 	public static extern int SHBindToParent(

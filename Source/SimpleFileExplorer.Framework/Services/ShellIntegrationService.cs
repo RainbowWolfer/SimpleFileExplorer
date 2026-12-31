@@ -146,12 +146,22 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 
 		try {
 			string normalized = ExplorerLocation.NormalizeLocalPath(targetPath);
-			return ShellContextMenuNative.SHObjectProperties(
+			if (ShellContextMenuNative.SHObjectProperties(
 				ownerHwnd,
 				ShellContextMenuNative.ShopFilePath,
 				normalized,
 				null
-			);
+			)) {
+				return true;
+			}
+
+			// 自定义外壳命名空间目录（如 C:\Windows\Fonts）下 SHObjectProperties 会因 fontext.dll 拒绝原始文件名而失败，
+			// 回退到带 IFileSystemBindData 的 IContextMenu("properties") / SHMultiFileProperties。
+			if (TryInvokePropertiesViaContextMenu(ownerHwnd, [normalized])) {
+				return true;
+			}
+
+			return TryShowMultiFileProperties([normalized]);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return false;
@@ -189,21 +199,32 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			return true;
 		}
 
-		List<nint> allocatedPidls = new(validPaths.Count + 1);
-		nint dataObjPtr = 0;
 		try {
-			if (!TryCreateMultiItemDataObject(validPaths, allocatedPidls, out dataObjPtr) || dataObjPtr == 0) {
-				return ShowPropertiesDialog(ownerHwnd, validPaths[0]);
-			}
-
-			int hr = ShellContextMenuNative.SHMultiFileProperties(dataObjPtr, 0);
-			if (hr >= 0) {
+			if (TryShowMultiFileProperties(validPaths)) {
 				return true;
 			}
 			return ShowPropertiesDialog(ownerHwnd, validPaths[0]);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return ShowPropertiesDialog(ownerHwnd, validPaths[0]);
+		} finally {
+			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		}
+	}
+
+	private static bool TryShowMultiFileProperties(IReadOnlyList<string> normalizedPaths) {
+		List<nint> allocatedPidls = new(normalizedPaths.Count + 1);
+		nint dataObjPtr = 0;
+		try {
+			if (!TryCreateMultiItemDataObject(normalizedPaths, allocatedPidls, out dataObjPtr) || dataObjPtr == 0) {
+				return false;
+			}
+
+			int hr = ShellContextMenuNative.SHMultiFileProperties(dataObjPtr, 0);
+			return hr >= 0;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
 		} finally {
 			if (dataObjPtr != 0) {
 				_ = Marshal.Release(dataObjPtr);
@@ -213,7 +234,6 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 					Marshal.FreeCoTaskMem(pidl);
 				}
 			}
-			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		}
 	}
 
@@ -351,9 +371,17 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		}
 
 		List<nint> itemFullPidls = new(normalizedPaths.Count);
+		bool usedFsFallback = false;
 		foreach (string p in normalizedPaths) {
-			int hrParse = ShellContextMenuNative.SHParseDisplayName(p, 0, out nint pidl, 0, out _);
-			if (hrParse >= 0 && pidl != 0) {
+			if (ShellContextMenuNative.TryParseDisplayNameWithFsFallback(
+				p,
+				forceFsBindData: usedFsFallback,
+				out nint pidl,
+				out bool itemUsedFallback
+			)) {
+				if (itemUsedFallback) {
+					usedFsFallback = true;
+				}
 				allocatedPidls.Add(pidl);
 				itemFullPidls.Add(pidl);
 			}
@@ -364,8 +392,12 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		}
 
 		if (allSameParent && !string.IsNullOrEmpty(commonParent)) {
-			int hrParent = ShellContextMenuNative.SHParseDisplayName(commonParent, 0, out nint parentPidl, 0, out _);
-			if (hrParent >= 0 && parentPidl != 0) {
+			if (ShellContextMenuNative.TryParseDisplayNameWithFsFallback(
+				commonParent,
+				forceFsBindData: usedFsFallback,
+				out nint parentPidl,
+				out _
+			)) {
 				allocatedPidls.Add(parentPidl);
 				List<nint> relChildren = new(itemFullPidls.Count);
 				foreach (nint fullPidl in itemFullPidls) {
@@ -514,6 +546,12 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		return false;
 	}
 
+	internal enum OpenAndSelectPidlResult {
+		Succeeded,
+		ChildNotInShellNamespace,
+		Failed,
+	}
+
 	public bool RevealInSystemExplorer(string targetPath, bool selectTarget = true) {
 		if (string.IsNullOrWhiteSpace(targetPath)) {
 			return false;
@@ -521,19 +559,19 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 
 		try {
 			string normalized = ExplorerLocation.NormalizeLocalPath(targetPath);
-			if (selectTarget) {
-				string? parentDir = Path.GetDirectoryName(normalized);
-				if (!string.IsNullOrEmpty(parentDir)
-					&& TryOpenFolderAndSelectPidls(parentDir, [normalized])) {
+			OpenAndSelectPidlResult pidlResult = OpenAndSelectPidlResult.Failed;
+			string? parentDir = selectTarget ? Path.GetDirectoryName(normalized) : null;
+			if (selectTarget && !string.IsNullOrEmpty(parentDir)) {
+				pidlResult = TryOpenFolderAndSelectPidls(parentDir, [normalized]);
+				if (pidlResult == OpenAndSelectPidlResult.Succeeded) {
 					return true;
 				}
 			}
 
+			string arguments = BuildExplorerRevealFallbackArguments(normalized, parentDir, selectTarget, pidlResult);
 			ProcessStartInfo psi = new("explorer.exe") {
 				UseShellExecute = true,
-				Arguments = selectTarget
-					? $"/select,\"{normalized}\""
-					: $"\"{normalized}\""
+				Arguments = arguments
 			};
 			_ = Process.Start(psi);
 			return true;
@@ -543,6 +581,25 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		} finally {
 			ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
 		}
+	}
+
+	internal static string BuildExplorerRevealFallbackArguments(
+		string normalizedTarget,
+		string? parentDir,
+		bool selectTarget,
+		OpenAndSelectPidlResult pidlResult
+	) {
+		// 父目录是自定义外壳命名空间扩展（如 C:\Windows\Fonts）时，传 /select,"C:\Windows\Fonts\xxx.fon"
+		// 会被 explorer.exe 视为无效目标并误打开「桌面」，应直接打开父目录本身。
+		if (selectTarget
+			&& pidlResult == OpenAndSelectPidlResult.ChildNotInShellNamespace
+			&& !string.IsNullOrEmpty(parentDir)) {
+			return $"\"{parentDir}\"";
+		}
+
+		return selectTarget
+			? $"/select,\"{normalizedTarget}\""
+			: $"\"{normalizedTarget}\"";
 	}
 
 	public bool RevealPathsInSystemExplorer(IReadOnlyList<string> targetPaths) {
@@ -623,23 +680,59 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			return RevealInSystemExplorer(normFolder, selectTarget: false);
 		}
 
-		if (TryOpenFolderAndSelectPidls(normFolder, matchingChildren)) {
+		OpenAndSelectPidlResult pidlResult = TryOpenFolderAndSelectPidls(normFolder, matchingChildren);
+		if (pidlResult == OpenAndSelectPidlResult.Succeeded) {
 			return true;
+		}
+		if (pidlResult == OpenAndSelectPidlResult.ChildNotInShellNamespace) {
+			return RevealInSystemExplorer(normFolder, selectTarget: false);
 		}
 
 		return RevealInSystemExplorer(matchingChildren[0], selectTarget: true);
 	}
 
-	private static bool TryOpenFolderAndSelectPidls(string normalizedFolder, IReadOnlyList<string> normalizedChildren) {
+	internal static bool IsChildOutsideParentShellNamespace(string normalizedFolder, IReadOnlyList<string> normalizedChildren) {
 		nint folderPidl = 0;
-		List<nint> allocatedChildPidls = new(normalizedChildren.Count);
 		try {
 			int hrFolder = ShellContextMenuNative.SHParseDisplayName(normalizedFolder, 0, out folderPidl, 0, out _);
 			if (hrFolder < 0 || folderPidl == 0) {
 				return false;
 			}
 
+			bool anyExistingChild = false;
+			foreach (string childPath in normalizedChildren) {
+				int hrChild = ShellContextMenuNative.SHParseDisplayName(childPath, 0, out nint fullChildPidl, 0, out _);
+				if (hrChild >= 0 && fullChildPidl != 0) {
+					Marshal.FreeCoTaskMem(fullChildPidl);
+					return false;
+				}
+				if (!anyExistingChild && (File.Exists(childPath) || Directory.Exists(childPath))) {
+					anyExistingChild = true;
+				}
+			}
+
+			return anyExistingChild;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		} finally {
+			if (folderPidl != 0) {
+				Marshal.FreeCoTaskMem(folderPidl);
+			}
+		}
+	}
+
+	private static OpenAndSelectPidlResult TryOpenFolderAndSelectPidls(string normalizedFolder, IReadOnlyList<string> normalizedChildren) {
+		nint folderPidl = 0;
+		List<nint> allocatedChildPidls = new(normalizedChildren.Count);
+		try {
+			int hrFolder = ShellContextMenuNative.SHParseDisplayName(normalizedFolder, 0, out folderPidl, 0, out _);
+			if (hrFolder < 0 || folderPidl == 0) {
+				return OpenAndSelectPidlResult.Failed;
+			}
+
 			List<nint> relativeChildPidls = new(normalizedChildren.Count);
+			bool anyExistingChild = false;
 			foreach (string childPath in normalizedChildren) {
 				int hrChild = ShellContextMenuNative.SHParseDisplayName(childPath, 0, out nint fullChildPidl, 0, out _);
 				if (hrChild >= 0 && fullChildPidl != 0) {
@@ -648,11 +741,15 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 					if (lastId != 0) {
 						relativeChildPidls.Add(lastId);
 					}
+				} else if (!anyExistingChild && (File.Exists(childPath) || Directory.Exists(childPath))) {
+					anyExistingChild = true;
 				}
 			}
 
 			if (relativeChildPidls.Count == 0) {
-				return false;
+				return anyExistingChild
+					? OpenAndSelectPidlResult.ChildNotInShellNamespace
+					: OpenAndSelectPidlResult.Failed;
 			}
 
 			int hrOpen = ShellContextMenuNative.SHOpenFolderAndSelectItems(
@@ -661,10 +758,10 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 				relativeChildPidls.ToArray(),
 				0
 			);
-			return hrOpen >= 0;
+			return hrOpen >= 0 ? OpenAndSelectPidlResult.Succeeded : OpenAndSelectPidlResult.Failed;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			return false;
+			return OpenAndSelectPidlResult.Failed;
 		} finally {
 			foreach (nint p in allocatedChildPidls) {
 				if (p != 0) {
@@ -953,8 +1050,19 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 		// 对条目本身弹出外壳菜单时，工作目录应取其所属父目录（而非被选中的目标文件夹自身），避免外壳扩展调用 SetCurrentDirectoryW 锁死该文件夹
 		workingDirectory = firstIsVirtualShell ? string.Empty : (Path.GetDirectoryName(firstNorm) ?? firstNorm);
 
-		int hrFirst = ShellContextMenuNative.SHParseDisplayName(firstNorm, 0, out nint firstPidl, 0, out _);
-		if (hrFirst < 0 || firstPidl == 0) {
+		nint firstPidl;
+		bool usedFsFallback = false;
+		if (firstIsVirtualShell) {
+			int hrFirst = ShellContextMenuNative.SHParseDisplayName(firstNorm, 0, out firstPidl, 0, out _);
+			if (hrFirst < 0 || firstPidl == 0) {
+				return false;
+			}
+		} else if (!ShellContextMenuNative.TryParseDisplayNameWithFsFallback(
+			firstNorm,
+			forceFsBindData: false,
+			out firstPidl,
+			out usedFsFallback
+		)) {
 			return false;
 		}
 		allocatedPidls.Add(firstPidl);
@@ -982,8 +1090,12 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			if (!string.Equals(Path.GetDirectoryName(norm), firstParentDir, StringComparison.OrdinalIgnoreCase)) {
 				continue;
 			}
-			int hrItem = ShellContextMenuNative.SHParseDisplayName(norm, 0, out nint itemPidl, 0, out _);
-			if (hrItem >= 0 && itemPidl != 0) {
+			if (ShellContextMenuNative.TryParseDisplayNameWithFsFallback(
+				norm,
+				forceFsBindData: usedFsFallback,
+				out nint itemPidl,
+				out _
+			)) {
 				allocatedPidls.Add(itemPidl);
 				nint relChild = ShellContextMenuNative.ILFindLastID(itemPidl);
 				if (relChild != 0) {
