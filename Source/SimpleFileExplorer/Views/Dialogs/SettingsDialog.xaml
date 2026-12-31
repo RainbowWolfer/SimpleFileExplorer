@@ -3895,7 +3895,7 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="缩略图"/>
+							Text="缩略图与瀑布流"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
@@ -3942,6 +3942,103 @@
 
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在缩略图右下角显示图像尺寸角标" IsChecked="{Binding ShowThumbnailDimensionBadge}"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在缩略图左下角叠加小文件类型图标" IsChecked="{Binding ShowThumbnailTypeIconOverlay}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="瀑布流视图"/>
+					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="336"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="排版方向:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedWaterfallOrientation}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding WaterfallOrientationOptions}"/>
+					</Grid>
+					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="336"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="文件名显示:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedWaterfallLabelMode}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding WaterfallLabelModeOptions}"/>
+					</Grid>
+					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="336"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="默认基准尺寸:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedWaterfallBaseSize}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding WaterfallBaseSizeOptions}"/>
+					</Grid>
+					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="336"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="动图播放:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedWaterfallGifPlaybackMode}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding WaterfallPlaybackModeOptions}"/>
+					</Grid>
+					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="336"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="视频动态预览:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedWaterfallVideoPlaybackMode}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding WaterfallPlaybackModeOptions}"/>
+					</Grid>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="缩略图尺寸预设"/>
 					<Border

@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Generic;
@@ -20,6 +21,8 @@ public sealed class DefaultFolderViewModel {
 
 	public int ThumbnailCardHeight { get; set; } = 0;
 
+	public int WaterfallBaseSize { get; set; } = WaterfallViewLimits.DefaultBaseSize;
+
 	public FileSortColumn SortColumn { get; set; } = FileSortColumn.Name;
 
 	public bool SortAscending { get; set; } = true;
@@ -36,9 +39,13 @@ public sealed class DefaultFolderViewModel {
 		}
 		ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(ThumbnailCardSize);
 		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(ThumbnailCardSize, ThumbnailCardHeight);
+		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize);
 
 		if (!isThisPc && ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
 			ViewMode = ExplorerViewMode.Details;
+		}
+		if (isThisPc && ViewMode == ExplorerViewMode.Waterfall) {
+			ViewMode = ExplorerViewMode.ThisPcContentBars;
 		}
 		if (!isThisPc && GroupBy == FileGroupBy.DriveType) {
 			GroupBy = FileGroupBy.None;
@@ -57,6 +64,7 @@ public sealed class DefaultFolderViewModel {
 			ListFontSize = ListFontSize,
 			ThumbnailCardSize = ThumbnailCardSize,
 			ThumbnailCardHeight = ThumbnailCardHeight,
+			WaterfallBaseSize = WaterfallBaseSize,
 			SortColumn = SortColumn,
 			SortAscending = SortAscending,
 			GroupBy = GroupBy,
@@ -121,6 +129,8 @@ public sealed class FolderViewRuleModel {
 
 	public int ThumbnailCardHeight { get; set; } = 0;
 
+	public int WaterfallBaseSize { get; set; } = WaterfallViewLimits.DefaultBaseSize;
+
 	public int ListFontSize { get; set; } = 14;
 
 	// 2. 排序与分组
@@ -156,6 +166,7 @@ public sealed class FolderViewRuleModel {
 		}
 		ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(ThumbnailCardSize);
 		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(ThumbnailCardSize, ThumbnailCardHeight);
+		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize);
 		Columns ??= [];
 	}
 
@@ -177,6 +188,7 @@ public sealed class FolderViewRuleModel {
 			ViewMode = ViewMode,
 			ThumbnailCardSize = ThumbnailCardSize,
 			ThumbnailCardHeight = ThumbnailCardHeight,
+			WaterfallBaseSize = WaterfallBaseSize,
 			ListFontSize = ListFontSize,
 			ApplySortAndGroup = ApplySortAndGroup,
 			SortColumn = SortColumn,
@@ -203,6 +215,7 @@ public sealed class FolderViewRuleModel {
 		if (ApplyViewModeAndSize) {
 			string modeText = ViewMode switch {
 				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)}px)",
+				ExplorerViewMode.Waterfall => $"瀑布流 ({WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize)}px)",
 				ExplorerViewMode.ThisPcContentBars => "此电脑宽容量条",
 				ExplorerViewMode.ThisPcTiles => "此电脑磁贴",
 				_ => $"表格 ({ListFontSize}px)",
@@ -319,6 +332,8 @@ public sealed class ResolvedFolderViewProfile {
 
 	public int ThumbnailCardHeight { get; init; }
 
+	public int WaterfallBaseSize { get; init; } = WaterfallViewLimits.DefaultBaseSize;
+
 	public required FileSortOptions SortOptions { get; init; }
 
 	public required FileGroupOptions GroupOptions { get; init; }
@@ -340,7 +355,8 @@ public readonly record struct CurrentFolderViewSnapshot(
 	FileGroupOptions GroupOptions,
 	IReadOnlyList<ColumnStateSnapshot> Columns,
 	string VisualFilter = "",
-	int ThumbnailCardHeight = 0
+	int ThumbnailCardHeight = 0,
+	int WaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize
 );
 
 public interface IFolderViewProfileService {
@@ -388,6 +404,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		int listFontSize = baseDefault.ListFontSize;
 		int thumbSize = baseDefault.ThumbnailCardSize;
 		int thumbHeight = ThumbnailSizePresetModel.ResolveHeight(baseDefault.ThumbnailCardSize, baseDefault.ThumbnailCardHeight);
+		int waterfallBaseSize = WaterfallViewLimits.ClampBaseSize(baseDefault.WaterfallBaseSize);
 		FileSortOptions sort = new(baseDefault.SortColumn, baseDefault.SortAscending, FoldersFirst: true);
 		FileGroupOptions group = new(baseDefault.GroupBy, baseDefault.GroupAscending);
 		IReadOnlyList<ColumnStateSnapshot> cols = baseDefault.Columns;
@@ -425,6 +442,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 				listFontSize = bestRule.ListFontSize;
 				thumbSize = bestRule.ThumbnailCardSize;
 				thumbHeight = ThumbnailSizePresetModel.ResolveHeight(bestRule.ThumbnailCardSize, bestRule.ThumbnailCardHeight);
+				waterfallBaseSize = WaterfallViewLimits.ClampBaseSize(bestRule.WaterfallBaseSize);
 			}
 
 			if (bestRule.ApplySortAndGroup) {
@@ -447,6 +465,9 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		if (!isThisPc && viewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
 			viewMode = ExplorerViewMode.Details;
 		}
+		if (isThisPc && viewMode == ExplorerViewMode.Waterfall) {
+			viewMode = ExplorerViewMode.ThisPcContentBars;
+		}
 
 		int clampedThumbW = ThumbnailSizePresetModel.ClampDimension(thumbSize);
 		return new ResolvedFolderViewProfile {
@@ -455,6 +476,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			ListFontSize = Math.Clamp(listFontSize, 10, 28),
 			ThumbnailCardSize = clampedThumbW,
 			ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(clampedThumbW, thumbHeight),
+			WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(waterfallBaseSize),
 			SortOptions = sort,
 			GroupOptions = group,
 			Columns = CloneColumnSnapshots(cols),
@@ -566,6 +588,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		target.ListFontSize = snapshot.ListFontSize;
 		target.ThumbnailCardSize = snapshot.ThumbnailCardSize;
 		target.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapshot.ThumbnailCardSize, snapshot.ThumbnailCardHeight);
+		target.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snapshot.WaterfallBaseSize);
 		target.SortColumn = snapshot.SortOptions.Column;
 		target.SortAscending = snapshot.SortOptions.Ascending;
 		target.GroupBy = snapshot.GroupOptions.GroupBy;
@@ -579,6 +602,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			settings.ListFontSize = target.ListFontSize;
 			settings.ThumbnailCardSize = target.ThumbnailCardSize;
 			settings.ThumbnailCardHeight = target.ThumbnailCardHeight;
+			settings.WaterfallBaseSize = target.WaterfallBaseSize;
 		}
 
 		if (settingsOverride is null) {
@@ -631,6 +655,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		existingExact.ListFontSize = snapshot.ListFontSize;
 		existingExact.ThumbnailCardSize = snapshot.ThumbnailCardSize;
 		existingExact.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapshot.ThumbnailCardSize, snapshot.ThumbnailCardHeight);
+		existingExact.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snapshot.WaterfallBaseSize);
 		existingExact.SortColumn = snapshot.SortOptions.Column;
 		existingExact.SortAscending = snapshot.SortOptions.Ascending;
 		existingExact.GroupBy = snapshot.GroupOptions.GroupBy;
@@ -683,6 +708,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			target.ListFontSize = snapshot.ListFontSize;
 			target.ThumbnailCardSize = snapshot.ThumbnailCardSize;
 			target.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapshot.ThumbnailCardSize, snapshot.ThumbnailCardHeight);
+			target.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snapshot.WaterfallBaseSize);
 		}
 		if (target.ApplySortAndGroup) {
 			target.SortColumn = snapshot.SortOptions.Column;

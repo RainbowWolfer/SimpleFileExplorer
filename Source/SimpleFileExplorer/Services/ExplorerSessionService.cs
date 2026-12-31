@@ -25,6 +25,8 @@ public sealed class TabSessionItemModel {
 
 	public int ThumbnailCardHeight { get; set; } = 0;
 
+	public int WaterfallBaseSize { get; set; } = 200;
+
 	public int ListFontSize { get; set; } = 14;
 
 	public string? CustomTitle { get; set; }

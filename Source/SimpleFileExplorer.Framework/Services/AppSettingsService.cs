@@ -121,6 +121,19 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		}
 		m.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(m.ThumbnailCardSize, m.ThumbnailCardHeight);
 		m.ThumbnailSizePresets = ThumbnailSizePresetModel.NormalizePresets(m.ThumbnailSizePresets);
+		m.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(m.WaterfallBaseSize);
+		if (!Enum.IsDefined(m.WaterfallOrientation)) {
+			m.WaterfallOrientation = WaterfallOrientation.Horizontal;
+		}
+		if (!Enum.IsDefined(m.WaterfallLabelMode)) {
+			m.WaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
+		}
+		if (!Enum.IsDefined(m.WaterfallGifPlaybackMode)) {
+			m.WaterfallGifPlaybackMode = WaterfallMediaPlaybackMode.AutoPlayVisible;
+		}
+		if (!Enum.IsDefined(m.WaterfallVideoPlaybackMode)) {
+			m.WaterfallVideoPlaybackMode = WaterfallMediaPlaybackMode.Hover;
+		}
 
 		m.DefaultDirectoryView ??= DefaultFolderViewModel.CreateDirectoryDefault();
 		m.DefaultThisPcView ??= DefaultFolderViewModel.CreateThisPcDefault();
@@ -345,6 +358,18 @@ public class AppSettingsModel {
 	public bool ShowThumbnailDimensionBadge { get; set; } = true;
 
 	public bool ShowThumbnailTypeIconOverlay { get; set; } = false;
+
+	// ==================== 瀑布流视图方向、标签、基准尺寸与动图/视频播放策略 ====================
+
+	public WaterfallOrientation WaterfallOrientation { get; set; } = WaterfallOrientation.Horizontal;
+
+	public WaterfallLabelMode WaterfallLabelMode { get; set; } = WaterfallLabelMode.HoverOverlay;
+
+	public int WaterfallBaseSize { get; set; } = WaterfallViewLimits.DefaultBaseSize;
+
+	public WaterfallMediaPlaybackMode WaterfallGifPlaybackMode { get; set; } = WaterfallMediaPlaybackMode.AutoPlayVisible;
+
+	public WaterfallMediaPlaybackMode WaterfallVideoPlaybackMode { get; set; } = WaterfallMediaPlaybackMode.Hover;
 
 	public FileHashAlgorithm PreferredHashAlgorithm { get; set; } = FileHashAlgorithm.XxHash3;
 

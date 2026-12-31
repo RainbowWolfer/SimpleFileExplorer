@@ -3906,6 +3906,27 @@
 										SelectionModel="{Binding ActiveSelectionModel}"/>
 								</ScrollViewer>
 
+								<ScrollViewer x:Name="WaterfallScrollViewer"
+									CanContentScroll="True"
+									Focusable="False"
+									HorizontalScrollBarVisibility="Disabled"
+									PanningMode="None"
+									Stylus.IsFlicksEnabled="False"
+									VerticalScrollBarVisibility="Auto"
+									Visibility="{Binding WaterfallViewVisibility}">
+									<controls:ExplorerWaterfallView x:Name="FileWaterfallView"
+										BaseSize="{Binding WaterfallBaseSize}"
+										CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
+										EmptyMessage=""
+										Entries="{Binding CurrentEntries}"
+										GitSnapshot="{Binding CurrentGitSnapshot}"
+										GroupSections="{Binding CurrentGroupSections}"
+										HighlightMatcher="{Binding ActiveHighlightMatcher}"
+										HighlightQuery="{Binding ActiveHighlightFilterQuery}"
+										IsErrorState="{Binding IsErrorState}"
+										SelectionModel="{Binding ActiveSelectionModel}"/>
+								</ScrollViewer>
+
 								<ScrollViewer x:Name="ThisPcScrollViewer"
 									CanContentScroll="True"
 									Focusable="False"

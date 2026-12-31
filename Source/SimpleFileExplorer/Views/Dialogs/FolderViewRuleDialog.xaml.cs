@@ -2,6 +2,7 @@ using DevExpress.Mvvm;
 using Microsoft.Win32;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
@@ -43,6 +44,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> DirectoryViewModes = [
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息"),
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Waterfall, "瀑布流"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ThisPcViewModes = [
@@ -59,6 +61,15 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		new SettingChoiceItem<string>("18", "18 px"),
 		new SettingChoiceItem<string>("20", "20 px"),
 		new SettingChoiceItem<string>("24", "24 px"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<string>> WaterfallSizeChoices = [
+		new SettingChoiceItem<string>("120", "120 px 极紧凑"),
+		new SettingChoiceItem<string>("160", "160 px 紧凑"),
+		new SettingChoiceItem<string>("200", "200 px 标准"),
+		new SettingChoiceItem<string>("260", "260 px 舒适"),
+		new SettingChoiceItem<string>("320", "320 px 宽大"),
+		new SettingChoiceItem<string>("380", "380 px 特大"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileSortColumn>> BuiltInSortColumns = [
@@ -101,6 +112,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private bool editingRuleIsEnabled = true;
 	private int storedThumbnailSize = 208;
 	private int storedThumbnailHeight = 150;
+	private int storedWaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize;
 	private int storedListFontSize = 14;
 	private List<ColumnStateSnapshot> capturedColumns = [];
 
@@ -194,15 +206,34 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		}
 	}
 
-	public string SecondarySizeLabel => SelectedViewMode == ExplorerViewMode.Thumbnails ? "卡片尺寸:" : "表格字号:";
+	public string SecondarySizeLabel => SelectedViewMode switch {
+		ExplorerViewMode.Thumbnails => "卡片尺寸:",
+		ExplorerViewMode.Waterfall => "基准尺寸:",
+		_ => "表格字号:",
+	};
 
 	public Visibility SecondarySizeVisibility =>
-		SelectedViewMode is ExplorerViewMode.Details or ExplorerViewMode.Thumbnails
+		SelectedViewMode is ExplorerViewMode.Details or ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
 	public IReadOnlyList<SettingChoiceItem<string>> ActiveSizeChoices {
 		get {
+			if (SelectedViewMode == ExplorerViewMode.Waterfall) {
+				string wfKey = storedWaterfallBaseSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
+				List<SettingChoiceItem<string>> wfList = [.. WaterfallSizeChoices];
+				bool hasWf = false;
+				foreach (SettingChoiceItem<string> item in wfList) {
+					if (string.Equals(item.Value, wfKey, StringComparison.Ordinal)) {
+						hasWf = true;
+						break;
+					}
+				}
+				if (!hasWf) {
+					wfList.Add(new SettingChoiceItem<string>(wfKey, $"自定义 {storedWaterfallBaseSize} px"));
+				}
+				return wfList;
+			}
 			if (SelectedViewMode != ExplorerViewMode.Thumbnails) {
 				return FontSizeChoices;
 			}
@@ -225,9 +256,11 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	}
 
 	public string SelectedSecondarySizeValue {
-		get => SelectedViewMode == ExplorerViewMode.Thumbnails
-			? $"{storedThumbnailSize}|{storedThumbnailHeight}"
-			: storedListFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
+		get => SelectedViewMode switch {
+			ExplorerViewMode.Thumbnails => $"{storedThumbnailSize}|{storedThumbnailHeight}",
+			ExplorerViewMode.Waterfall => storedWaterfallBaseSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
+			_ => storedListFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
+		};
 		set {
 			if (string.IsNullOrWhiteSpace(value)) {
 				return;
@@ -239,6 +272,10 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 					&& int.TryParse(value[(sep + 1)..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int h)) {
 					storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(w);
 					storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, h);
+				}
+			} else if (SelectedViewMode == ExplorerViewMode.Waterfall) {
+				if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int wfPx)) {
+					storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(wfPx);
 				}
 			} else if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int fontPx)) {
 				storedListFontSize = Math.Clamp(fontPx, 12, 24) & ~1;
@@ -409,6 +446,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			storedListFontSize = src.ListFontSize;
 			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(src.ThumbnailCardSize);
 			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, src.ThumbnailCardHeight);
+			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(src.WaterfallBaseSize);
 			SelectedViewMode = src.ViewMode;
 			SelectedSortColumn = src.SortColumn;
 			SortAscending = src.SortAscending;
@@ -437,6 +475,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			storedListFontSize = existing.ListFontSize;
 			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(existing.ThumbnailCardSize);
 			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, existing.ThumbnailCardHeight);
+			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(existing.WaterfallBaseSize);
 			SelectedViewMode = existing.ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles
 				? ExplorerViewMode.Details
 				: existing.ViewMode;
@@ -466,6 +505,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			storedListFontSize = 14;
 			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize);
 			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight);
+			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(AppSettingsService.Instance.Model.WaterfallBaseSize);
 			SelectedViewMode = ExplorerViewMode.Thumbnails;
 			ApplySortAndGroup = true;
 			SelectedSortColumn = FileSortColumn.ModifiedTime;
@@ -529,6 +569,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 				ListFontSize = storedListFontSize,
 				ThumbnailCardSize = storedThumbnailSize,
 				ThumbnailCardHeight = storedThumbnailHeight,
+				WaterfallBaseSize = storedWaterfallBaseSize,
 				SortColumn = SelectedSortColumn,
 				SortAscending = SortAscending,
 				GroupBy = SelectedGroupBy,
@@ -553,6 +594,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			ListFontSize = storedListFontSize,
 			ThumbnailCardSize = storedThumbnailSize,
 			ThumbnailCardHeight = storedThumbnailHeight,
+			WaterfallBaseSize = storedWaterfallBaseSize,
 			ApplySortAndGroup = ApplySortAndGroup,
 			SortColumn = SelectedSortColumn,
 			SortAscending = SortAscending,

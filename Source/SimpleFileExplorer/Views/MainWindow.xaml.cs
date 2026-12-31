@@ -70,18 +70,23 @@ public partial class MainWindow : WindowBase {
 			? FileThisPcView.GetScrollOffsets()
 			: (this.viewModel.IsThumbnailsView
 				? FileThumbnailsView.GetScrollOffsets()
-				: FileDetailsView.GetScrollOffsets());
+				: (this.viewModel.IsWaterfallView
+					? FileWaterfallView.GetScrollOffsets()
+					: FileDetailsView.GetScrollOffsets()));
 		this.viewModel.QueryOwnerHwnd = () => new WindowInteropHelper(this).Handle;
 		this.viewModel.QueryPixelsPerDip = () => VisualTreeHelper.GetDpi(this).PixelsPerDip;
 		this.viewModel.QueryIsUserInteracting = () => RenameOverlay.IsEditing
 			|| FileDetailsView.IsPointerInteracting
 			|| FileThumbnailsView.IsPointerInteracting
+			|| FileWaterfallView.IsPointerInteracting
 			|| FileThisPcView.IsPointerInteracting;
 		this.viewModel.ApplyScrollOffsetsRequested += (h, v) => {
 			if (this.viewModel.IsThisPcSpecialView) {
 				FileThisPcView.SetScrollOffsets(h, v);
 			} else if (this.viewModel.IsThumbnailsView) {
 				FileThumbnailsView.SetScrollOffsets(h, v);
+			} else if (this.viewModel.IsWaterfallView) {
+				FileWaterfallView.SetScrollOffsets(h, v);
 			} else {
 				FileDetailsView.SetScrollOffsets(h, v);
 			}
@@ -91,6 +96,8 @@ public partial class MainWindow : WindowBase {
 				FileThisPcView.ScrollRowIntoView(idx);
 			} else if (this.viewModel.IsThumbnailsView) {
 				FileThumbnailsView.ScrollRowIntoView(idx);
+			} else if (this.viewModel.IsWaterfallView) {
+				FileWaterfallView.ScrollRowIntoView(idx);
 			} else {
 				FileDetailsView.ScrollRowIntoView(idx);
 			}
@@ -187,6 +194,23 @@ public partial class MainWindow : WindowBase {
 			}
 		};
 
+		FileWaterfallView.ItemActivated += this.viewModel.ActivateItem;
+		FileWaterfallView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FileWaterfallView.NavigateUpRequested += this.viewModel.GoUp;
+		FileWaterfallView.BaseSizeZoomDeltaRequested += this.viewModel.AdjustWaterfallBaseSizeDelta;
+		FileWaterfallView.ViewportOrLayoutChanged += SyncRenameOverlayPosition;
+		FileWaterfallView.FilesDropped += ScheduleIncomingFileDrop;
+		FileWaterfallView.ContextMenuRequested += OnDetailsContextMenuRequested;
+		FileWaterfallView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
+		FileWaterfallView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
+		FileWaterfallView.GroupHeaderContextMenuRequested += OnGroupHeaderContextMenuRequested;
+		FileWaterfallView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
+		FileWaterfallView.DragOutCompleted += effect => {
+			if (effect == DragDropEffects.Move) {
+				this.viewModel.RefreshCommand.Execute(null);
+			}
+		};
+
 		FileThisPcView.ItemActivated += this.viewModel.ActivateItem;
 		FileThisPcView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
 		FileThisPcView.FilesDropped += ScheduleIncomingFileDrop;
@@ -213,6 +237,7 @@ public partial class MainWindow : WindowBase {
 		RenameOverlay.EditEnded += returnFocus => {
 			FileDetailsView.EditingRowIndex = -1;
 			FileThumbnailsView.EditingRowIndex = -1;
+			FileWaterfallView.EditingRowIndex = -1;
 			if (returnFocus) {
 				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 			}
@@ -632,6 +657,7 @@ public partial class MainWindow : WindowBase {
 	private void MainWindow_Closing(object? sender, CancelEventArgs e) {
 		CloseQuickLookWindowIfOpen();
 		RightPreviewPane.DisposeMediaResources();
+		FileWaterfallView.DisposeMediaResources();
 		// 关闭最后一个窗口前将完整几何尺寸、左树宽度、列宽及全部打开标签页落盘保存
 		if (ExplorerWindowManager.Instance.WindowCount <= 1) {
 			bool isMax = WindowState == WindowState.Maximized;
@@ -1619,7 +1645,9 @@ public partial class MainWindow : WindowBase {
 				return;
 			}
 			if (viewModel.HasActiveFilterOrSearch) {
-				int activeSelCount = viewModel.IsThumbnailsView ? FileThumbnailsView.SelectedCount : FileDetailsView.SelectedCount;
+				int activeSelCount = viewModel.IsThumbnailsView
+					? FileThumbnailsView.SelectedCount
+					: (viewModel.IsWaterfallView ? FileWaterfallView.SelectedCount : FileDetailsView.SelectedCount);
 				if (viewModel.IsSearchRunning) {
 					viewModel.StopActiveSearch();
 				} else if (activeSelCount == 0) {
@@ -1882,6 +1910,12 @@ public partial class MainWindow : WindowBase {
 				return true;
 			case ShortcutActionIds.ViewThumbnails:
 				viewModel.SetViewMode(ExplorerViewMode.Thumbnails);
+				return true;
+			case ShortcutActionIds.ViewWaterfall:
+				viewModel.SetViewMode(ExplorerViewMode.Waterfall);
+				return true;
+			case ShortcutActionIds.ViewWaterfallToggleOrientation:
+				viewModel.ToggleWaterfallOrientation();
 				return true;
 			case ShortcutActionIds.ViewCycleMode:
 				viewModel.ToggleViewModeCommand.Execute(null);
@@ -4181,7 +4215,9 @@ public partial class MainWindow : WindowBase {
 
 	private FrameworkElement ActiveItemsView => viewModel.IsThisPcSpecialView
 		? FileThisPcView
-		: (viewModel.IsThumbnailsView ? FileThumbnailsView : FileDetailsView);
+		: (viewModel.IsThumbnailsView
+			? FileThumbnailsView
+			: (viewModel.IsWaterfallView ? FileWaterfallView : FileDetailsView));
 
 	private void FocusActiveItemsViewIfAppropriate(bool forceEvenIfTreeFocused) {
 		if (AddressBar.IsEditing || RenameOverlay.IsEditing || FilterSearchBox.IsKeyboardFocusWithin) {
@@ -4276,7 +4312,10 @@ public partial class MainWindow : WindowBase {
 		}
 
 		bool isThumbs = viewModel.IsThumbnailsView;
-		FileEntry[] entries = isThumbs ? FileThumbnailsView.Entries : FileDetailsView.Entries;
+		bool isWaterfall = viewModel.IsWaterfallView;
+		FileEntry[] entries = isThumbs
+			? FileThumbnailsView.Entries
+			: (isWaterfall ? FileWaterfallView.Entries : FileDetailsView.Entries);
 		if (entries is null || entries.Length == 0) {
 			return;
 		}
@@ -4296,6 +4335,9 @@ public partial class MainWindow : WindowBase {
 		if (isThumbs) {
 			FileThumbnailsView.SelectionModel?.SelectSingle(rowIdx);
 			FileThumbnailsView.ScrollRowIntoView(rowIdx);
+		} else if (isWaterfall) {
+			FileWaterfallView.SelectionModel?.SelectSingle(rowIdx);
+			FileWaterfallView.ScrollRowIntoView(rowIdx);
 		} else {
 			FileDetailsView.SelectionModel?.SelectSingle(rowIdx);
 			FileDetailsView.ScrollRowIntoView(rowIdx);
@@ -4303,7 +4345,10 @@ public partial class MainWindow : WindowBase {
 
 		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
 			bool latestIsThumbs = viewModel.IsThumbnailsView;
-			FileEntry[] latest = latestIsThumbs ? FileThumbnailsView.Entries : FileDetailsView.Entries;
+			bool latestIsWaterfall = viewModel.IsWaterfallView;
+			FileEntry[] latest = latestIsThumbs
+				? FileThumbnailsView.Entries
+				: (latestIsWaterfall ? FileWaterfallView.Entries : FileDetailsView.Entries);
 			if (latest is null || (uint)rowIdx >= (uint)latest.Length) {
 				return;
 			}
@@ -4322,6 +4367,14 @@ public partial class MainWindow : WindowBase {
 				FileThumbnailsView.EditingRowIndex = rowIdx;
 				hostSize = FileThumbnailsView.RenderSize;
 				fontSize = FileThumbnailsView.CardSize >= 192 ? 14 : 12;
+			} else if (latestIsWaterfall) {
+				if (!FileWaterfallView.TryGetNameCellTextBounds(rowIdx, out anchorBounds)) {
+					return;
+				}
+				RenameOverlay.TopViewportInset = 2.0;
+				FileWaterfallView.EditingRowIndex = rowIdx;
+				hostSize = FileWaterfallView.RenderSize;
+				fontSize = 12;
 			} else {
 				if (!FileDetailsView.TryGetNameCellTextBounds(rowIdx, out anchorBounds)) {
 					return;
@@ -4345,6 +4398,12 @@ public partial class MainWindow : WindowBase {
 		if (viewModel.IsThumbnailsView) {
 			if (FileThumbnailsView.TryGetNameCellTextBounds(rowIdx, out Rect thumbAnchor)) {
 				RenameOverlay.UpdatePosition(thumbAnchor, FileThumbnailsView.RenderSize);
+			} else {
+				RenameOverlay.CancelEdit(returnFocusToList: false);
+			}
+		} else if (viewModel.IsWaterfallView) {
+			if (FileWaterfallView.TryGetNameCellTextBounds(rowIdx, out Rect wfAnchor)) {
+				RenameOverlay.UpdatePosition(wfAnchor, FileWaterfallView.RenderSize);
 			} else {
 				RenameOverlay.CancelEdit(returnFocusToList: false);
 			}

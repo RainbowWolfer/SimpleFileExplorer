@@ -425,9 +425,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		private set {
 			if (SetProperty(() => CurrentViewMode, value)) {
 				RaisePropertyChanged(nameof(IsThumbnailsView));
+				RaisePropertyChanged(nameof(IsWaterfallView));
 				RaisePropertyChanged(nameof(IsThisPcSpecialView));
 				RaisePropertyChanged(nameof(DetailsViewVisibility));
 				RaisePropertyChanged(nameof(ThumbnailsViewVisibility));
+				RaisePropertyChanged(nameof(WaterfallViewVisibility));
 				RaisePropertyChanged(nameof(ThisPcViewVisibility));
 				RaisePropertyChanged(nameof(ViewModeButtonIcon));
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
@@ -441,12 +443,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool IsThumbnailsView => CurrentViewMode == ExplorerViewMode.Thumbnails;
 
+	public bool IsWaterfallView => CurrentViewMode == ExplorerViewMode.Waterfall;
+
 	public bool IsThisPcSpecialView =>
 		CurrentViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles;
 
 	public Visibility DetailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
 
 	public Visibility ThumbnailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility WaterfallViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Waterfall ? Visibility.Visible : Visibility.Collapsed;
 
 	public Visibility ThisPcViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
 
@@ -468,6 +474,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(IsFullCanvasWorkbenchTab));
 		RaisePropertyChanged(nameof(DetailsViewVisibility));
 		RaisePropertyChanged(nameof(ThumbnailsViewVisibility));
+		RaisePropertyChanged(nameof(WaterfallViewVisibility));
 		RaisePropertyChanged(nameof(ThisPcViewVisibility));
 		RaisePropertyChanged(nameof(EmptyOverlayVisibility));
 		PreviewPaneLayoutChanged?.Invoke();
@@ -475,6 +482,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IconNameEnum ViewModeButtonIcon => CurrentViewMode switch {
 		ExplorerViewMode.Thumbnails => IconNameEnum.Grid_Regular,
+		ExplorerViewMode.Waterfall => IconNameEnum.Board_Regular,
 		ExplorerViewMode.ThisPcContentBars => IconNameEnum.HardDrive_Regular,
 		ExplorerViewMode.ThisPcTiles => IconNameEnum.Apps_Regular,
 		_ => IconNameEnum.AppsListDetail_Regular,
@@ -503,6 +511,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get {
 			string modeName = CurrentViewMode switch {
 				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailSizePresetModel.FormatDimensions(ThumbnailCardSize, ThumbnailCardHeight)})",
+				ExplorerViewMode.Waterfall => AppSettingsService.Instance.Model.WaterfallOrientation == WaterfallOrientation.Vertical
+					? $"纵向瀑布流 ({WaterfallBaseSize} px)"
+					: $"横向瀑布流 ({WaterfallBaseSize} px)",
 				ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
 				ExplorerViewMode.ThisPcTiles => "多列磁贴",
 				_ => "详细信息",
@@ -541,8 +552,23 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	public int WaterfallBaseSize {
+		get => GetProperty(() => WaterfallBaseSize);
+		private set {
+			if (SetProperty(() => WaterfallBaseSize, value)) {
+				RaisePropertyChanged(nameof(ViewSizeStatusText));
+				RaisePropertyChanged(nameof(ViewSizeStatusIcon));
+				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
+				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+			}
+		}
+	}
+
 	public string ViewSizeStatusText => CurrentViewMode switch {
 		ExplorerViewMode.Thumbnails => $"缩略图: {ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)}px",
+		ExplorerViewMode.Waterfall => AppSettingsService.Instance.Model.WaterfallOrientation == WaterfallOrientation.Vertical
+			? $"纵向瀑布: {WaterfallBaseSize}px"
+			: $"横向瀑布: {WaterfallBaseSize}px",
 		ExplorerViewMode.ThisPcContentBars => "视图: 宽容量条",
 		ExplorerViewMode.ThisPcTiles => "视图: 磁贴",
 		_ => $"字号: {ListFontSize}px",
@@ -550,6 +576,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IconNameEnum ViewSizeStatusIcon => CurrentViewMode switch {
 		ExplorerViewMode.Thumbnails => IconNameEnum.Grid_Regular,
+		ExplorerViewMode.Waterfall => IconNameEnum.Board_Regular,
 		ExplorerViewMode.ThisPcContentBars => IconNameEnum.HardDrive_Regular,
 		ExplorerViewMode.ThisPcTiles => IconNameEnum.Apps_Regular,
 		_ => IconNameEnum.TextFontSize_Regular,
@@ -557,6 +584,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string ViewSizeStatusShortText => CurrentViewMode switch {
 		ExplorerViewMode.Thumbnails => ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight),
+		ExplorerViewMode.Waterfall => $"{WaterfallBaseSize}px",
 		ExplorerViewMode.ThisPcContentBars => "宽条",
 		ExplorerViewMode.ThisPcTiles => "磁贴",
 		_ => $"{ListFontSize}px",
@@ -571,7 +599,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			};
 			SetViewMode(nextPcMode);
 		} else {
-			SetViewMode(IsThumbnailsView ? ExplorerViewMode.Details : ExplorerViewMode.Thumbnails);
+			ExplorerViewMode nextMode = CurrentViewMode switch {
+				ExplorerViewMode.Details => ExplorerViewMode.Thumbnails,
+				ExplorerViewMode.Thumbnails => ExplorerViewMode.Waterfall,
+				_ => ExplorerViewMode.Details,
+			};
+			SetViewMode(nextMode);
 		}
 	});
 
@@ -667,6 +700,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			&& nextMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
 			nextMode = ExplorerViewMode.Details;
 		}
+		if (CurrentLocation.Kind == LocationKind.ThisPc && nextMode == ExplorerViewMode.Waterfall) {
+			nextMode = ExplorerViewMode.ThisPcTiles;
+		}
 
 		if (ActiveTab is not null) {
 			if (nextMode == ExplorerViewMode.Thumbnails
@@ -679,13 +715,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ActiveTab.ThumbnailCardHeight = defaultH;
 				ThumbnailCardSize = defaultW;
 				ThumbnailCardHeight = defaultH;
+			} else if (nextMode == ExplorerViewMode.Waterfall
+				&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
+				&& !ActiveTab.HasExplicitWaterfallSizeOverride) {
+				int defaultWf = WaterfallViewLimits.ClampBaseSize(AppSettingsService.Instance.Model.WaterfallBaseSize);
+				ActiveTab.WaterfallBaseSize = defaultWf;
+				WaterfallBaseSize = defaultWf;
 			}
 			ActiveTab.ViewMode = nextMode;
 			ActiveTab.HorizontalScrollOffset = 0.0;
 			ActiveTab.VerticalScrollOffset = 0.0;
 
 			if (ActiveTab.IsBranchViewActive) {
-				if (nextMode == ExplorerViewMode.Thumbnails) {
+				if (nextMode is ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall) {
 					ActiveTab.GroupOptions = FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory);
 					if (!ActiveTab.BranchIncludeFoldersUserOverride) {
 						ActiveTab.BranchIncludeFolders = false;
@@ -748,14 +790,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			StatusMetricsText = "当前目录没有可预生成缩略图的项目";
 			return;
 		}
-		if (CurrentViewMode != ExplorerViewMode.Thumbnails) {
+		if (CurrentViewMode is not (ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall)) {
 			SetViewMode(ExplorerViewMode.Thumbnails);
 		}
 		SyncFolderThumbnailPreGeneration(forceAll: true);
 	}
 
 	private void SyncFolderThumbnailPreGeneration(bool forceAll) {
-		if (isDisposed || ActiveTab is null || ActiveTab.ViewMode != ExplorerViewMode.Thumbnails || ActiveTab.Entries.Length == 0) {
+		if (isDisposed || ActiveTab is null || ActiveTab.ViewMode is not (ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall) || ActiveTab.Entries.Length == 0) {
 			ThumbnailCacheService.Instance.CancelFolderPreGeneration();
 			return;
 		}
@@ -765,17 +807,121 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		int targetDecodePx = ThumbnailCacheService.ComputeTargetDecodeEdgePx(
-			ActiveTab.ThumbnailCardSize,
-			ActiveTab.ThumbnailCardHeight,
-			QueryPixelsPerDip?.Invoke() ?? 1.0
-		);
+		double dpi = QueryPixelsPerDip?.Invoke() ?? 1.0;
+		int targetDecodePx = ActiveTab.ViewMode == ExplorerViewMode.Waterfall
+			? ThumbnailCacheService.QuantizeDecodeBucket((int)Math.Ceiling(Math.Max(WaterfallViewLimits.ClampBaseSize(ActiveTab.WaterfallBaseSize) * 1.4, 240.0) * Math.Max(1.0, dpi)))
+			: ThumbnailCacheService.ComputeTargetDecodeEdgePx(
+				ActiveTab.ThumbnailCardSize,
+				ActiveTab.ThumbnailCardHeight,
+				dpi
+			);
 		ThumbnailCacheService.Instance.StartFolderPreGeneration(
 			ActiveTab.Entries,
 			targetDecodePx,
 			isSearchContext: ActiveTab.IsShowingSearchResults,
 			forceAll: forceAll
 		);
+	}
+
+	public void SetWaterfallOrientation(WaterfallOrientation orientation) {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.WaterfallOrientation == orientation) {
+			return;
+		}
+		model.WaterfallOrientation = orientation;
+		AppSettingsService.Instance.SaveAndNotify();
+		RaisePropertyChanged(nameof(ViewSizeStatusText));
+		RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+		StatusMetricsText = orientation == WaterfallOrientation.Vertical
+			? "瀑布流方向已切换为纵向等宽错落"
+			: "瀑布流方向已切换为横向等高齐边";
+	}
+
+	public void ToggleWaterfallOrientation() {
+		WaterfallOrientation next = AppSettingsService.Instance.Model.WaterfallOrientation == WaterfallOrientation.Horizontal
+			? WaterfallOrientation.Vertical
+			: WaterfallOrientation.Horizontal;
+		SetWaterfallOrientation(next);
+		if (CurrentViewMode != ExplorerViewMode.Waterfall && CurrentLocation.Kind != LocationKind.ThisPc) {
+			SetViewMode(ExplorerViewMode.Waterfall);
+		}
+	}
+
+	public void SetWaterfallLabelMode(WaterfallLabelMode labelMode) {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.WaterfallLabelMode == labelMode) {
+			return;
+		}
+		model.WaterfallLabelMode = labelMode;
+		AppSettingsService.Instance.SaveAndNotify();
+		StatusMetricsText = labelMode == WaterfallLabelMode.AlwaysBottom
+			? "瀑布流文件名已切换为底部常驻"
+			: "瀑布流文件名已切换为纯图悬浮";
+	}
+
+	public void SetWaterfallGifPlaybackMode(WaterfallMediaPlaybackMode playbackMode) {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.WaterfallGifPlaybackMode == playbackMode) {
+			return;
+		}
+		model.WaterfallGifPlaybackMode = playbackMode;
+		AppSettingsService.Instance.SaveAndNotify();
+		string label = FormatWaterfallPlaybackModeLabel(playbackMode);
+		StatusMetricsText = $"瀑布流动图播放策略：{label}";
+	}
+
+	public void SetWaterfallVideoPlaybackMode(WaterfallMediaPlaybackMode playbackMode) {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.WaterfallVideoPlaybackMode == playbackMode) {
+			return;
+		}
+		model.WaterfallVideoPlaybackMode = playbackMode;
+		AppSettingsService.Instance.SaveAndNotify();
+		string label = FormatWaterfallPlaybackModeLabel(playbackMode);
+		StatusMetricsText = $"瀑布流视频播放策略：{label}";
+	}
+
+	private static string FormatWaterfallPlaybackModeLabel(WaterfallMediaPlaybackMode mode) => mode switch {
+		WaterfallMediaPlaybackMode.AutoPlayVisible => "视口内自动播放",
+		WaterfallMediaPlaybackMode.Hover => "鼠标悬停时播放",
+		_ => "关闭",
+	};
+
+	public void SetWaterfallBaseSize(int baseSizePx) {
+		int clamped = WaterfallViewLimits.ClampBaseSize(baseSizePx);
+		WaterfallBaseSize = clamped;
+		if (ActiveTab is not null) {
+			ActiveTab.WaterfallBaseSize = clamped;
+			ActiveTab.HasExplicitWaterfallSizeOverride = true;
+			ActiveTab.HasAdHocViewTweaks = true;
+		}
+		if (CurrentViewMode != ExplorerViewMode.Waterfall && CurrentLocation.Kind != LocationKind.ThisPc) {
+			SetViewMode(ExplorerViewMode.Waterfall);
+		} else {
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+			SaveTabsAndColumnsToSession();
+		}
+	}
+
+	public void AdjustWaterfallBaseSizeDelta(int pixelDelta) {
+		if (pixelDelta == 0) {
+			return;
+		}
+		int cur = WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize);
+		int next = WaterfallViewLimits.ClampBaseSize(cur + pixelDelta);
+		if (next == cur) {
+			return;
+		}
+		WaterfallBaseSize = next;
+		if (ActiveTab is not null) {
+			ActiveTab.WaterfallBaseSize = next;
+			ActiveTab.HasExplicitWaterfallSizeOverride = true;
+			ActiveTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+		}
+		SaveTabsAndColumnsToSession();
 	}
 
 	public void SetThumbnailPresetSize(int targetCardWidth) =>
@@ -1225,7 +1371,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			&& AppSettingsService.Instance.Model.BranchViewIncludeArchives;
 		tab.CollapsedGroupKeys.Clear();
 
-		if (tab.ViewMode == ExplorerViewMode.Thumbnails) {
+		if (tab.ViewMode is ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall) {
 			tab.BranchIncludeFolders = false;
 			tab.GroupOptions = FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory);
 			tab.SortOptions = FileSortOptions.Default;
@@ -3299,6 +3445,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			settings.DefaultDirectoryView.ThumbnailCardSize,
 			settings.DefaultDirectoryView.ThumbnailCardHeight
 		);
+		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(settings.DefaultDirectoryView.WaterfallBaseSize);
 		ColumnLayout.SyncHashColumnHeader(settings.PreferredHashAlgorithm);
 		ShowHiddenItems = settings.ShowHiddenItems;
 		compiledCustomHideFilter = CompiledCustomHideFilter.Compile(settings.CustomHideRules);
@@ -3354,6 +3501,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				GroupOptions = new FileGroupOptions(saved.GroupBy, saved.GroupAscending),
 				ThumbnailCardSize = restoredThumbW,
 				ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(restoredThumbW, saved.ThumbnailCardHeight),
+				WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(saved.WaterfallBaseSize),
 				ListFontSize = NormalizeEvenFontSize(saved.ListFontSize > 0 ? saved.ListFontSize : 14),
 				CustomTitle = saved.CustomTitle,
 			};
@@ -3828,6 +3976,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				GroupOptions = sourceTab.GroupOptions,
 				ThumbnailCardSize = sourceTab.ThumbnailCardSize,
 				ThumbnailCardHeight = sourceTab.ThumbnailCardHeight,
+				WaterfallBaseSize = sourceTab.WaterfallBaseSize,
 				ListFontSize = sourceTab.ListFontSize,
 				DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots),
 				ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots),
@@ -3870,6 +4019,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		dup.GroupOptions = sourceTab.GroupOptions;
 		dup.ThumbnailCardSize = sourceTab.ThumbnailCardSize;
 		dup.ThumbnailCardHeight = sourceTab.ThumbnailCardHeight;
+		dup.WaterfallBaseSize = sourceTab.WaterfallBaseSize;
 		dup.ListFontSize = sourceTab.ListFontSize;
 		dup.DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots);
 		dup.ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots);
@@ -5754,6 +5904,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int tabThumbW = ThumbnailSizePresetModel.ClampDimension(tab.ThumbnailCardSize > 0 ? tab.ThumbnailCardSize : DefaultThumbnailCardSize);
 		ThumbnailCardSize = tabThumbW;
 		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(tabThumbW, tab.ThumbnailCardHeight);
+		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(tab.WaterfallBaseSize);
 		GroupOptions = tab.GroupOptions;
 		CurrentViewMode = tab.ViewMode;
 
@@ -5932,6 +6083,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				GroupAscending = t.GroupOptions.Ascending,
 				ThumbnailCardSize = t.ThumbnailCardSize,
 				ThumbnailCardHeight = t.ThumbnailCardHeight,
+				WaterfallBaseSize = t.WaterfallBaseSize,
 				ListFontSize = t.ListFontSize,
 				CustomTitle = t.CustomTitle,
 				IsDedicatedSearchTab = t.IsDedicatedSearchTab,
@@ -6236,7 +6388,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return Task.CompletedTask;
 		}
 
-		if (!IsThumbnailsView) {
+		if (!IsThumbnailsView && !IsWaterfallView) {
 			_ = ColumnLayout.EnsureColumnVisible(DetailsColumnKind.FileHash);
 		}
 
@@ -6261,7 +6413,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return Task.CompletedTask;
 		}
 
-		if (!IsThumbnailsView) {
+		if (!IsThumbnailsView && !IsWaterfallView) {
 			_ = ColumnLayout.EnsureColumnVisible(DetailsColumnKind.FileHash);
 		}
 
@@ -9156,6 +9308,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			GroupOptions = capturedGroup,
 			ThumbnailCardSize = sourceTab.ThumbnailCardSize,
 			ThumbnailCardHeight = sourceTab.ThumbnailCardHeight,
+			WaterfallBaseSize = sourceTab.WaterfallBaseSize,
 			ListFontSize = sourceTab.ListFontSize,
 			DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots),
 			ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots),
@@ -10412,6 +10565,27 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.PreGenerateAllThumbnailsInFolder = updated.PreGenerateAllThumbnailsInFolder;
 		model.ShowThumbnailDimensionBadge = updated.ShowThumbnailDimensionBadge;
 		model.ShowThumbnailTypeIconOverlay = updated.ShowThumbnailTypeIconOverlay;
+		model.WaterfallOrientation = Enum.IsDefined(updated.WaterfallOrientation) ? updated.WaterfallOrientation : WaterfallOrientation.Horizontal;
+		model.WaterfallLabelMode = Enum.IsDefined(updated.WaterfallLabelMode) ? updated.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		model.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(updated.WaterfallBaseSize);
+		model.DefaultDirectoryView.WaterfallBaseSize = model.WaterfallBaseSize;
+		model.WaterfallGifPlaybackMode = Enum.IsDefined(updated.WaterfallGifPlaybackMode) ? updated.WaterfallGifPlaybackMode : WaterfallMediaPlaybackMode.AutoPlayVisible;
+		model.WaterfallVideoPlaybackMode = Enum.IsDefined(updated.WaterfallVideoPlaybackMode) ? updated.WaterfallVideoPlaybackMode : WaterfallMediaPlaybackMode.Hover;
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.CurrentLocation.Kind != LocationKind.ThisPc
+				&& string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)
+				&& !tab.HasExplicitWaterfallSizeOverride) {
+				tab.WaterfallBaseSize = model.WaterfallBaseSize;
+			}
+		}
+		if (ActiveTab is not null
+			&& ActiveTab.CurrentLocation.Kind != LocationKind.ThisPc
+			&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
+			&& !ActiveTab.HasExplicitWaterfallSizeOverride) {
+			WaterfallBaseSize = model.WaterfallBaseSize;
+		}
+		RaisePropertyChanged(nameof(ViewSizeStatusText));
+		RaisePropertyChanged(nameof(ViewModeToggleTooltip));
 
 		if (updated.UiSpacing is not null) {
 			model.UiSpacing = updated.UiSpacing.Clone();
@@ -11062,6 +11236,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			PreGenerateAllThumbnailsInFolder: cur.PreGenerateAllThumbnailsInFolder,
 			ShowThumbnailDimensionBadge: cur.ShowThumbnailDimensionBadge,
 			ShowThumbnailTypeIconOverlay: cur.ShowThumbnailTypeIconOverlay,
+			WaterfallOrientation: cur.WaterfallOrientation,
+			WaterfallLabelMode: cur.WaterfallLabelMode,
+			WaterfallBaseSize: cur.WaterfallBaseSize,
+			WaterfallGifPlaybackMode: cur.WaterfallGifPlaybackMode,
+			WaterfallVideoPlaybackMode: cur.WaterfallVideoPlaybackMode,
 			UiSpacing: cur.UiSpacing.Clone(),
 			ShowQuickAccessInTree: cur.ShowQuickAccessInTree,
 			ShowRecycleBinInTree: cur.ShowRecycleBinInTree,
@@ -11236,6 +11415,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ActiveTab.HasExplicitThumbnailSizeOverride = false;
 			}
 			StatusMetricsText = $"缩略图尺寸已复位为 {defaultW}×{defaultH} px";
+		} else if (IsWaterfallView) {
+			int defaultWf = WaterfallViewLimits.ClampBaseSize(settings.WaterfallBaseSize);
+			WaterfallBaseSize = defaultWf;
+			if (ActiveTab is not null) {
+				ActiveTab.WaterfallBaseSize = defaultWf;
+				ActiveTab.HasExplicitWaterfallSizeOverride = false;
+			}
+			StatusMetricsText = $"瀑布流基准尺寸已复位为 {defaultWf} px";
 		} else {
 			int defaultFont = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
 			if (ListFontSize != defaultFont) {
@@ -11249,6 +11436,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public void AdjustActiveViewZoom(int stepDirection) {
 		if (IsThumbnailsView) {
 			AdjustThumbnailCardSizeDelta(stepDirection > 0 ? 24 : -24);
+		} else if (IsWaterfallView) {
+			AdjustWaterfallBaseSizeDelta(stepDirection > 0 ? 24 : -24);
 		} else {
 			AdjustListFontSize(stepDirection > 0 ? 1 : -1);
 		}
@@ -11563,6 +11752,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public void ZoomActiveView(int direction) {
 		if (IsThumbnailsView) {
 			AdjustThumbnailCardSizeDelta(direction > 0 ? 24 : -24);
+		} else if (IsWaterfallView) {
+			AdjustWaterfallBaseSizeDelta(direction > 0 ? 24 : -24);
 		} else {
 			AdjustListFontSize(direction > 0 ? 1 : -1);
 		}
@@ -11655,6 +11846,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(resolved.ThumbnailCardSize);
 		tab.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(tab.ThumbnailCardSize, resolved.ThumbnailCardHeight);
 		tab.HasExplicitThumbnailSizeOverride = false;
+		tab.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(resolved.WaterfallBaseSize);
+		tab.HasExplicitWaterfallSizeOverride = false;
 		tab.SortOptions = resolved.SortOptions;
 		tab.GroupOptions = resolved.GroupOptions;
 
@@ -11798,7 +11991,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			GroupOptions: tab.GroupOptions,
 			Columns: cols,
 			VisualFilter: visFilter,
-			ThumbnailCardHeight: tab.ThumbnailCardHeight
+			ThumbnailCardHeight: tab.ThumbnailCardHeight,
+			WaterfallBaseSize: tab.WaterfallBaseSize
 		);
 	}
 
@@ -11864,6 +12058,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ListFontSize = snap.ListFontSize,
 			ThumbnailCardSize = snap.ThumbnailCardSize,
 			ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snap.ThumbnailCardSize, snap.ThumbnailCardHeight),
+			WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snap.WaterfallBaseSize),
 			ApplySortAndGroup = true,
 			SortColumn = snap.SortOptions.Column,
 			SortAscending = snap.SortOptions.Ascending,

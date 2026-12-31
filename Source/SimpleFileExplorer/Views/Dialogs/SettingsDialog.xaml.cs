@@ -1307,6 +1307,7 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 	public IconNameEnum ModeIcon => model.ApplyViewModeAndSize
 		? (model.ViewMode switch {
 			ExplorerViewMode.Thumbnails => IconNameEnum.Grid_Regular,
+			ExplorerViewMode.Waterfall => IconNameEnum.Board_Regular,
 			ExplorerViewMode.ThisPcContentBars => IconNameEnum.HardDrive_Regular,
 			ExplorerViewMode.ThisPcTiles => IconNameEnum.Apps_Regular,
 			_ => IconNameEnum.AppsListDetail_Regular,
@@ -1362,6 +1363,13 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 					IconNameEnum.Grid_Regular,
 					ThumbnailSizePresetModel.FormatDimensionsCompact(rule.ThumbnailCardSize, rule.ThumbnailCardHeight),
 					$"缩略图视图 {ThumbnailSizePresetModel.FormatDimensions(rule.ThumbnailCardSize, rule.ThumbnailCardHeight)}",
+					FolderViewSummaryChipTone.Accent,
+					IsMonospace: true
+				),
+				ExplorerViewMode.Waterfall => new(
+					IconNameEnum.Board_Regular,
+					$"{WaterfallViewLimits.ClampBaseSize(rule.WaterfallBaseSize)}px",
+					$"瀑布流画廊 {WaterfallViewLimits.ClampBaseSize(rule.WaterfallBaseSize)} px",
 					FolderViewSummaryChipTone.Accent,
 					IsMonospace: true
 				),
@@ -1455,6 +1463,13 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 				IconNameEnum.Grid_Regular,
 				ThumbnailSizePresetModel.FormatDimensionsCompact(profile.ThumbnailCardSize, profile.ThumbnailCardHeight),
 				$"缩略图网格 {ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)}",
+				FolderViewSummaryChipTone.Accent,
+				IsMonospace: true
+			),
+			ExplorerViewMode.Waterfall => new(
+				IconNameEnum.Board_Regular,
+				$"{WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)}px",
+				$"瀑布流画廊 {WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)} px",
 				FolderViewSummaryChipTone.Accent,
 				IsMonospace: true
 			),
@@ -1620,6 +1635,11 @@ internal sealed record SettingsDialogResult(
 	bool PreGenerateAllThumbnailsInFolder = true,
 	bool ShowThumbnailDimensionBadge = true,
 	bool ShowThumbnailTypeIconOverlay = false,
+	WaterfallOrientation WaterfallOrientation = WaterfallOrientation.Horizontal,
+	WaterfallLabelMode WaterfallLabelMode = WaterfallLabelMode.HoverOverlay,
+	int WaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize,
+	WaterfallMediaPlaybackMode WaterfallGifPlaybackMode = WaterfallMediaPlaybackMode.AutoPlayVisible,
+	WaterfallMediaPlaybackMode WaterfallVideoPlaybackMode = WaterfallMediaPlaybackMode.Hover,
 	UiSpacingSettingsModel? UiSpacing = null,
 	bool ShowQuickAccessInTree = true,
 	bool ShowRecycleBinInTree = true,
@@ -1703,6 +1723,11 @@ internal sealed record SettingsDialogParameter(
 	bool PreGenerateAllThumbnailsInFolder = true,
 	bool ShowThumbnailDimensionBadge = true,
 	bool ShowThumbnailTypeIconOverlay = false,
+	WaterfallOrientation WaterfallOrientation = WaterfallOrientation.Horizontal,
+	WaterfallLabelMode WaterfallLabelMode = WaterfallLabelMode.HoverOverlay,
+	int WaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize,
+	WaterfallMediaPlaybackMode WaterfallGifPlaybackMode = WaterfallMediaPlaybackMode.AutoPlayVisible,
+	WaterfallMediaPlaybackMode WaterfallVideoPlaybackMode = WaterfallMediaPlaybackMode.Hover,
 	UiSpacingSettingsModel? UiSpacing = null,
 	bool ShowQuickAccessInTree = true,
 	bool ShowRecycleBinInTree = true,
@@ -1863,6 +1888,31 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Uniform, "等比完整适应"),
 		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Fill, "非等比拉伸铺满"),
 		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.ScaleDown, "仅缩小不放大"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<WaterfallOrientation>> BuiltInWaterfallOrientationOptions = [
+		new SettingChoiceItem<WaterfallOrientation>(WaterfallOrientation.Horizontal, "横向等高齐边"),
+		new SettingChoiceItem<WaterfallOrientation>(WaterfallOrientation.Vertical, "纵向等宽错落"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<WaterfallLabelMode>> BuiltInWaterfallLabelModeOptions = [
+		new SettingChoiceItem<WaterfallLabelMode>(WaterfallLabelMode.HoverOverlay, "纯图悬浮名"),
+		new SettingChoiceItem<WaterfallLabelMode>(WaterfallLabelMode.AlwaysBottom, "底部常驻单行名"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInWaterfallBaseSizeOptions = [
+		new SettingChoiceItem<int>(120, "120 px 极紧凑"),
+		new SettingChoiceItem<int>(160, "160 px 紧凑"),
+		new SettingChoiceItem<int>(200, "200 px 标准"),
+		new SettingChoiceItem<int>(260, "260 px 舒适"),
+		new SettingChoiceItem<int>(320, "320 px 宽大"),
+		new SettingChoiceItem<int>(380, "380 px 特大"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<WaterfallMediaPlaybackMode>> BuiltInWaterfallPlaybackModeOptions = [
+		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.AutoPlayVisible, "视口内自动播放"),
+		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.Hover, "鼠标悬停时播放"),
+		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.Off, "关闭"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<SearchTargetKind>> BuiltInHideTargetKindOptions = [
@@ -2603,6 +2653,25 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> ThumbnailStretchOptions => BuiltInThumbnailStretchOptions;
 
+	public IReadOnlyList<SettingChoiceItem<WaterfallOrientation>> WaterfallOrientationOptions => BuiltInWaterfallOrientationOptions;
+
+	public IReadOnlyList<SettingChoiceItem<WaterfallLabelMode>> WaterfallLabelModeOptions => BuiltInWaterfallLabelModeOptions;
+
+	public IReadOnlyList<SettingChoiceItem<int>> WaterfallBaseSizeOptions {
+		get {
+			int cur = WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize);
+			for (int i = 0; i < BuiltInWaterfallBaseSizeOptions.Count; i++) {
+				if (BuiltInWaterfallBaseSizeOptions[i].Value == cur) {
+					return BuiltInWaterfallBaseSizeOptions;
+				}
+			}
+			List<SettingChoiceItem<int>> list = [.. BuiltInWaterfallBaseSizeOptions, new SettingChoiceItem<int>(cur, $"自定义 {cur} px")];
+			return list;
+		}
+	}
+
+	public IReadOnlyList<SettingChoiceItem<WaterfallMediaPlaybackMode>> WaterfallPlaybackModeOptions => BuiltInWaterfallPlaybackModeOptions;
+
 	public string SearchFilterText {
 		get => GetProperty(() => SearchFilterText) ?? string.Empty;
 		set {
@@ -3262,6 +3331,36 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public ThumbnailStretchMode SelectedThumbnailStretchMode {
 		get => GetProperty(() => SelectedThumbnailStretchMode);
 		set => SetProperty(() => SelectedThumbnailStretchMode, value);
+	}
+
+	public WaterfallOrientation SelectedWaterfallOrientation {
+		get => GetProperty(() => SelectedWaterfallOrientation);
+		set => SetProperty(() => SelectedWaterfallOrientation, value);
+	}
+
+	public WaterfallLabelMode SelectedWaterfallLabelMode {
+		get => GetProperty(() => SelectedWaterfallLabelMode);
+		set => SetProperty(() => SelectedWaterfallLabelMode, value);
+	}
+
+	public int SelectedWaterfallBaseSize {
+		get => GetProperty(() => SelectedWaterfallBaseSize);
+		set {
+			int clamped = WaterfallViewLimits.ClampBaseSize(value);
+			if (SetProperty(() => SelectedWaterfallBaseSize, clamped)) {
+				RaisePropertyChanged(nameof(WaterfallBaseSizeOptions));
+			}
+		}
+	}
+
+	public WaterfallMediaPlaybackMode SelectedWaterfallGifPlaybackMode {
+		get => GetProperty(() => SelectedWaterfallGifPlaybackMode);
+		set => SetProperty(() => SelectedWaterfallGifPlaybackMode, value);
+	}
+
+	public WaterfallMediaPlaybackMode SelectedWaterfallVideoPlaybackMode {
+		get => GetProperty(() => SelectedWaterfallVideoPlaybackMode);
+		set => SetProperty(() => SelectedWaterfallVideoPlaybackMode, value);
 	}
 
 	public bool EnableThumbnailDiskCache {
@@ -4859,6 +4958,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private static string FormatDefaultProfileSummary(DefaultFolderViewModel profile, bool isThisPc) {
 		string mode = profile.ViewMode switch {
 			ExplorerViewMode.Thumbnails => $"缩略图网格 ({ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)})",
+			ExplorerViewMode.Waterfall => $"瀑布流画廊 ({WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)} px)",
 			ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
 			ExplorerViewMode.ThisPcTiles => "多列紧凑磁贴",
 			_ => $"详细信息表格 ({profile.ListFontSize} px)",
@@ -4944,10 +5044,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Thumbnails,
 				GroupKey = "Browsing",
-				Title = "缩略图",
+				Title = "缩略图与瀑布流",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Image_Regular,
-				SearchKeywords = "缩略图 默认尺寸 卡片尺寸 大小 磁盘缓存 一次性生成 预生成 裁剪 StretchToFill UniformToFill Uniform Fill 分辨率 thumbnail size cache stretch",
+				SearchKeywords = "缩略图 瀑布流 横向瀑布 纵向瀑布 动图 GIF WebP 视频 悬停 自动播放 默认尺寸 卡片尺寸 大小 磁盘缓存 预生成 裁剪 thumbnail waterfall masonry justified gif video",
 			}),
 
 			// 2. 外观与布局 (3 项)
@@ -5094,6 +5194,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		LoadThumbnailSizePresetModels(ThumbnailSizePresetModel.CreateDefaultPresets());
 		SetDefaultThumbnailDimensions(ThumbnailSizePresetModel.DefaultWidth, ThumbnailSizePresetModel.DefaultHeight);
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
+		SelectedWaterfallOrientation = WaterfallOrientation.Horizontal;
+		SelectedWaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
+		SelectedWaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize;
+		SelectedWaterfallGifPlaybackMode = WaterfallMediaPlaybackMode.AutoPlayVisible;
+		SelectedWaterfallVideoPlaybackMode = WaterfallMediaPlaybackMode.Hover;
 		EnableThumbnailDiskCache = true;
 		CacheThumbnailsLocalDisk = true;
 		CacheThumbnailsRemovableAndNetwork = true;
@@ -5307,6 +5412,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		PreGenerateAllThumbnailsInFolder = Parameter.PreGenerateAllThumbnailsInFolder;
 		ShowThumbnailDimensionBadge = Parameter.ShowThumbnailDimensionBadge;
 		ShowThumbnailTypeIconOverlay = Parameter.ShowThumbnailTypeIconOverlay;
+		SelectedWaterfallOrientation = Enum.IsDefined(Parameter.WaterfallOrientation) ? Parameter.WaterfallOrientation : WaterfallOrientation.Horizontal;
+		SelectedWaterfallLabelMode = Enum.IsDefined(Parameter.WaterfallLabelMode) ? Parameter.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		SelectedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(Parameter.WaterfallBaseSize);
+		SelectedWaterfallGifPlaybackMode = Enum.IsDefined(Parameter.WaterfallGifPlaybackMode) ? Parameter.WaterfallGifPlaybackMode : WaterfallMediaPlaybackMode.AutoPlayVisible;
+		SelectedWaterfallVideoPlaybackMode = Enum.IsDefined(Parameter.WaterfallVideoPlaybackMode) ? Parameter.WaterfallVideoPlaybackMode : WaterfallMediaPlaybackMode.Hover;
 		_ = RefreshThumbnailCacheStatsAsync();
 
 		UiSpacingSettingsModel incomingSpacing = Parameter.UiSpacing?.Clone()
@@ -5700,6 +5810,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			PreGenerateAllThumbnailsInFolder: PreGenerateAllThumbnailsInFolder,
 			ShowThumbnailDimensionBadge: ShowThumbnailDimensionBadge,
 			ShowThumbnailTypeIconOverlay: ShowThumbnailTypeIconOverlay,
+			WaterfallOrientation: SelectedWaterfallOrientation,
+			WaterfallLabelMode: SelectedWaterfallLabelMode,
+			WaterfallBaseSize: WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize),
+			WaterfallGifPlaybackMode: SelectedWaterfallGifPlaybackMode,
+			WaterfallVideoPlaybackMode: SelectedWaterfallVideoPlaybackMode,
 			UiSpacing: exportedSpacing,
 			ShowQuickAccessInTree: ShowQuickAccessInTree,
 			ShowRecycleBinInTree: ShowRecycleBinInTree,
@@ -5795,6 +5910,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
 		editingDefaultDirectoryView.ThumbnailCardSize = selectedDefaultThumbnailWidth;
 		editingDefaultDirectoryView.ThumbnailCardHeight = selectedDefaultThumbnailHeight;
+		editingDefaultDirectoryView.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize);
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		Parameter?.ApplyCallback?.Invoke(snapshot);
 		RefreshAllRulePreviews();
@@ -5811,6 +5927,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
 		editingDefaultDirectoryView.ThumbnailCardSize = selectedDefaultThumbnailWidth;
 		editingDefaultDirectoryView.ThumbnailCardHeight = selectedDefaultThumbnailHeight;
+		editingDefaultDirectoryView.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize);
 		SettingsDialogResult snapshot = BuildCurrentSnapshot();
 		Parameter?.Result = snapshot;
 		result.CloseWindow = true;

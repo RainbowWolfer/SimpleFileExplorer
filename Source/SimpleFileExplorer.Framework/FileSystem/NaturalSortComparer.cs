@@ -10,6 +10,7 @@ public enum ExplorerViewMode : byte {
 	Thumbnails = 1,
 	ThisPcContentBars = 2,
 	ThisPcTiles = 3,
+	Waterfall = 4,
 }
 
 public enum FileSortColumn : byte {

@@ -267,6 +267,8 @@ public sealed class PolishAndUtilitiesTests {
 			Assert.True(vm.ActiveTab.HasExplicitThumbnailSizeOverride);
 
 			vm.ToggleViewModeCommand.Execute(null);
+			Assert.Equal(ExplorerViewMode.Waterfall, vm.CurrentViewMode);
+			vm.ToggleViewModeCommand.Execute(null);
 			Assert.Equal(ExplorerViewMode.Details, vm.CurrentViewMode);
 			vm.ToggleViewModeCommand.Execute(null);
 			Assert.Equal(ExplorerViewMode.Thumbnails, vm.CurrentViewMode);

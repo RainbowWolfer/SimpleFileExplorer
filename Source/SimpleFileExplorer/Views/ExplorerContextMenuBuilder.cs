@@ -734,6 +734,14 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.Image_Regular,
 				vm.GenerateAllThumbnailsInActiveTab
 			));
+		} else if (vm.IsWaterfallView) {
+			_ = menu.Items.Add(BuildWaterfallOptionsSubmenu(vm));
+			_ = menu.Items.Add(CreateActionItem(
+				"生成全部缩略图",
+				null,
+				IconNameEnum.Image_Regular,
+				vm.GenerateAllThumbnailsInActiveTab
+			));
 		}
 		_ = menu.Items.Add(BuildSortBySubmenu(vm));
 		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
@@ -2438,6 +2446,7 @@ internal static class ExplorerContextMenuBuilder {
 		PopulateViewModeChoiceItems(menu.Items, vm);
 		if (vm.CurrentLocation.Kind != LocationKind.ThisPc) {
 			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(BuildWaterfallOptionsSubmenu(vm));
 			_ = menu.Items.Add(BuildDefaultThumbnailSizeSubmenu(vm));
 			_ = menu.Items.Add(BuildThumbnailStretchSubmenu(vm));
 			_ = menu.Items.Add(CreateActionItem(
@@ -2447,7 +2456,7 @@ internal static class ExplorerContextMenuBuilder {
 				vm.GenerateAllThumbnailsInActiveTab
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"缩略图设置...",
+				"缩略图与瀑布流设置...",
 				null,
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.Thumbnails)
@@ -2667,6 +2676,101 @@ internal static class ExplorerContextMenuBuilder {
 				() => vm.SetThumbnailPresetSize(pw, ph)
 			));
 		}
+
+		_ = items.Add(new Separator());
+		_ = items.Add(CreateActionItem(
+			"瀑布流画廊",
+			GetShortcutGesture(ShortcutActionIds.ViewWaterfall),
+			curMode == ExplorerViewMode.Waterfall ? IconNameEnum.Checkmark_Regular : IconNameEnum.Board_Regular,
+			() => vm.SetViewMode(ExplorerViewMode.Waterfall)
+		));
+	}
+
+	private static MenuItem BuildWaterfallOptionsSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("瀑布流选项", IconNameEnum.Board_Regular);
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+
+		_ = root.Items.Add(CreateActionItem(
+			"横向瀑布",
+			settings.WaterfallOrientation == WaterfallOrientation.Vertical ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
+			settings.WaterfallOrientation == WaterfallOrientation.Horizontal ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutRowThree_Regular,
+			() => {
+				vm.SetWaterfallOrientation(WaterfallOrientation.Horizontal);
+				if (vm.CurrentViewMode != ExplorerViewMode.Waterfall && vm.CurrentLocation.Kind != LocationKind.ThisPc) {
+					vm.SetViewMode(ExplorerViewMode.Waterfall);
+				}
+			}
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"纵向瀑布",
+			settings.WaterfallOrientation == WaterfallOrientation.Horizontal ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
+			settings.WaterfallOrientation == WaterfallOrientation.Vertical ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutColumnThree_Regular,
+			() => {
+				vm.SetWaterfallOrientation(WaterfallOrientation.Vertical);
+				if (vm.CurrentViewMode != ExplorerViewMode.Waterfall && vm.CurrentLocation.Kind != LocationKind.ThisPc) {
+					vm.SetViewMode(ExplorerViewMode.Waterfall);
+				}
+			}
+		));
+
+		_ = root.Items.Add(new Separator());
+		_ = root.Items.Add(CreateActionItem(
+			"纯图悬浮文件名",
+			null,
+			settings.WaterfallLabelMode == WaterfallLabelMode.HoverOverlay ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetWaterfallLabelMode(WaterfallLabelMode.HoverOverlay)
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"底部常驻文件名",
+			null,
+			settings.WaterfallLabelMode == WaterfallLabelMode.AlwaysBottom ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetWaterfallLabelMode(WaterfallLabelMode.AlwaysBottom)
+		));
+
+		_ = root.Items.Add(new Separator());
+		MenuItem gifSub = CreateSubmenuHeader("动图播放", IconNameEnum.Gif_Regular);
+		void AddGifOpt(string label, WaterfallMediaPlaybackMode mode) => _ = gifSub.Items.Add(CreateActionItem(
+			label,
+			null,
+			settings.WaterfallGifPlaybackMode == mode ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetWaterfallGifPlaybackMode(mode)
+		));
+		AddGifOpt("视口内自动播放", WaterfallMediaPlaybackMode.AutoPlayVisible);
+		AddGifOpt("鼠标悬停时播放", WaterfallMediaPlaybackMode.Hover);
+		AddGifOpt("关闭", WaterfallMediaPlaybackMode.Off);
+		_ = root.Items.Add(gifSub);
+
+		MenuItem vidSub = CreateSubmenuHeader("视频预览", IconNameEnum.Play_Regular);
+		void AddVidOpt(string label, WaterfallMediaPlaybackMode mode) => _ = vidSub.Items.Add(CreateActionItem(
+			label,
+			null,
+			settings.WaterfallVideoPlaybackMode == mode ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetWaterfallVideoPlaybackMode(mode)
+		));
+		AddVidOpt("鼠标悬停时播放", WaterfallMediaPlaybackMode.Hover);
+		AddVidOpt("视口内自动播放", WaterfallMediaPlaybackMode.AutoPlayVisible);
+		AddVidOpt("关闭", WaterfallMediaPlaybackMode.Off);
+		_ = root.Items.Add(vidSub);
+
+		_ = root.Items.Add(new Separator());
+		(int Size, string Label)[] sizePresets = [
+			(140, "紧凑 140 px"),
+			(200, "标准 200 px"),
+			(260, "舒适 260 px"),
+			(340, "宽大 340 px"),
+		];
+		int curSize = vm.WaterfallBaseSize;
+		foreach ((int sz, string lbl) in sizePresets) {
+			int capturedSize = sz;
+			_ = root.Items.Add(CreateActionItem(
+				lbl,
+				null,
+				vm.IsWaterfallView && curSize == capturedSize ? IconNameEnum.Checkmark_Regular : null,
+				() => vm.SetWaterfallBaseSize(capturedSize)
+			));
+		}
+
+		return root;
 	}
 
 	private static MenuItem BuildThisPcThumbnailSizeSubmenu(MainWindowViewModel vm) {

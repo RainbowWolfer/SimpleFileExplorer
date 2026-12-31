@@ -395,6 +395,8 @@ public static class ShortcutActionIds {
 	// 5. 视图、排序、分组与展开视图
 	public const string ViewDetails = "view.details";
 	public const string ViewThumbnails = "view.thumbnails";
+	public const string ViewWaterfall = "view.waterfall";
+	public const string ViewWaterfallToggleOrientation = "view.waterfall_toggle_orientation";
 	public const string ViewCycleMode = "view.cycle_mode";
 	public const string ViewBranchToggle = "view.branch_toggle";
 	public const string ViewBranchToggleFolders = "view.branch_toggle_folders";
@@ -564,7 +566,9 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		// 5. 视图、排序、分组与展开视图
 		new(ShortcutActionIds.ViewDetails, CategoryViewBranch, "详细信息视图", "切换到虚拟化详细信息表格", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+1", null),
 		new(ShortcutActionIds.ViewThumbnails, CategoryViewBranch, "缩略图视图", "切换到高帧率二维缩略图网格", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+2", null),
-		new(ShortcutActionIds.ViewCycleMode, CategoryViewBranch, "循环切换视图模式", "在详细信息与缩略图视图间切换", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewWaterfall, CategoryViewBranch, "瀑布流视图", "切换到自适应真实比例的横向或纵向瀑布流画廊", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+3", null),
+		new(ShortcutActionIds.ViewWaterfallToggleOrientation, CategoryViewBranch, "切换瀑布流方向", "在横向等高齐边与纵向等宽错落瀑布之间切换", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewCycleMode, CategoryViewBranch, "循环切换视图模式", "在详细信息、缩略图与瀑布流视图间切换", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewBranchToggle, CategoryViewBranch, "展开视图", "开关树状展开列表 / 按子目录分组缩略图", ShortcutScope.WorkspaceOnly, "Ctrl+B", "Alt+4"),
 		new(ShortcutActionIds.ViewToggleSidebar, CategoryViewBranch, "显示/隐藏左侧目录树", "手动显示或隐藏左侧导航目录树面板", ShortcutScope.Global, "F8", null),
 		new(ShortcutActionIds.ViewBranchToggleFolders, CategoryViewBranch, "展开视图：含文件夹 / 仅文件", "展开视图内切换是否包含子文件夹行", ShortcutScope.WorkspaceOnly, null, null),

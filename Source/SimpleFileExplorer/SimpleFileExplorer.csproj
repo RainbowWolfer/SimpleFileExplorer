@@ -11,6 +11,7 @@
 
 		<SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
 		<AllowVeryLargeObjects>true</AllowVeryLargeObjects>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
 		<OutputPath>$(SolutionDir)bin\$(Configuration)\</OutputPath>
 

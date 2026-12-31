@@ -200,6 +200,10 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool HasExplicitThumbnailSizeOverride { get; internal set; }
 
+	public int WaterfallBaseSize { get; internal set; } = Framework.Enums.WaterfallViewLimits.ClampBaseSize(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallBaseSize);
+
+	public bool HasExplicitWaterfallSizeOverride { get; internal set; }
+
 	public int ListFontSize { get; internal set; } = 14;
 
 	public List<ColumnStateSnapshot> DirectoryColumnSnapshots { get; internal set; } = [];
