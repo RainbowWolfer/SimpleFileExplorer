@@ -9,274 +9,375 @@
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
 	d:DataContext="{d:DesignInstance Type=local:FolderViewRuleDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
-	Width="568"
-	Padding="18,14,18,12"
+	Width="560"
+	Padding="16,12,16,12"
 	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
 	<StackPanel>
-		<!-- ==================== 1. 匹配路径与作用范围（默认规则模式下隐藏路径输入框） ==================== -->
-		<StackPanel Visibility="{Binding RulePatternSectionVisibility}">
-			<TextBlock
-				Margin="0,0,0,6"
-				FontSize="12"
-				FontWeight="SemiBold"
-				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="匹配目录与触发条件"/>
+		<!-- ==================== 1. 目录匹配分区（自定义规则模式显示） ==================== -->
+		<Border
+			Margin="0,0,0,10"
+			Padding="12,10,12,10"
+			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			Background="{DynamicResource Brush.Surface.Toolbar}"
+			CornerRadius="4"
+			SnapsToDevicePixels="True"
+			Visibility="{Binding RulePatternSectionVisibility}">
+			<StackPanel>
+				<StackPanel Margin="0,0,0,8" Orientation="Horizontal">
+					<icons:IconView
+						Margin="0,0,6,0"
+						VerticalAlignment="Center"
+						FontSize="14"
+						Foreground="{DynamicResource Brush.Accent.Text}"
+						Icon="Folder_Regular"/>
+					<TextBlock
+						VerticalAlignment="Center"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="目录匹配"/>
+				</StackPanel>
 
-			<Grid Margin="0,0,0,8">
-				<Grid.ColumnDefinitions>
-					<ColumnDefinition Width="96"/>
-					<ColumnDefinition Width="*"/>
-					<ColumnDefinition Width="Auto"/>
-				</Grid.ColumnDefinitions>
-				<TextBlock
-					Grid.Column="0"
-					VerticalAlignment="Center"
-					FontSize="12"
-					Foreground="{DynamicResource Brush.Text.Primary}"
-					Text="路径或表达式:"/>
-				<TextBox
-					Style="{StaticResource DesktopTextBoxStyle}"
-					Grid.Column="1"
-					MaxLength="{x:Static shared:InputLimits.Path}"
-					Text="{Binding Pattern, UpdateSourceTrigger=PropertyChanged}"/>
-				<Button
-					Style="{StaticResource DesktopToolButtonStyle}"
-					Grid.Column="2"
-					Margin="6,0,0,0"
-					Command="{Binding BrowseFolderCommand}"
-					Content="浏览..."/>
-			</Grid>
+				<Grid Margin="0,0,0,8">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="68"/>
+						<ColumnDefinition Width="*"/>
+						<ColumnDefinition Width="Auto"/>
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="目标路径"/>
+					<Grid Grid.Column="1">
+						<TextBox
+							Style="{StaticResource DesktopTextBoxStyle}"
+							Padding="8,0,26,0"
+							MaxLength="{x:Static shared:InputLimits.Path}"
+							Text="{Binding Pattern, UpdateSourceTrigger=PropertyChanged}"/>
+						<icons:IconView
+							Margin="0,0,7,0"
+							HorizontalAlignment="Right"
+							VerticalAlignment="Center"
+							Cursor="Help"
+							FontSize="14"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Icon="QuestionCircle_Regular"
+							ToolTip="支持精确路径、分号多路径通配（如 *\Photos;*\Images）或 regex: 正则表达式"/>
+					</Grid>
+					<Button
+						Style="{StaticResource DesktopToolButtonStyle}"
+						Grid.Column="2"
+						Margin="6,0,0,0"
+						Padding="10,0"
+						Command="{Binding BrowseFolderCommand}">
+						<TextBlock FontSize="12" Text="浏览..." TextWrapping="NoWrap"/>
+					</Button>
+				</Grid>
 
-			<TextBlock
-				Margin="96,0,0,8"
-				FontSize="12"
-				Foreground="{DynamicResource Brush.Text.Muted}"
-				Text="支持精确路径、分号多路径通配或 regex: 正则"
-				TextWrapping="Wrap"/>
+				<Grid Margin="0,0,0,8">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="68"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="备注名称"/>
+					<TextBox
+						Style="{StaticResource DesktopTextBoxStyle}"
+						Grid.Column="1"
+						MaxLength="{x:Static shared:InputLimits.Text}"
+						Text="{Binding RuleName, UpdateSourceTrigger=PropertyChanged}"/>
+				</Grid>
 
-			<Grid Margin="0,0,0,8">
-				<Grid.ColumnDefinitions>
-					<ColumnDefinition Width="96"/>
-					<ColumnDefinition Width="*"/>
-				</Grid.ColumnDefinitions>
-				<TextBlock
-					Grid.Column="0"
-					VerticalAlignment="Center"
-					FontSize="12"
-					Foreground="{DynamicResource Brush.Text.Primary}"
-					Text="备注名称:"/>
-				<TextBox
-					Style="{StaticResource DesktopTextBoxStyle}"
-					Grid.Column="1"
-					MaxLength="{x:Static shared:InputLimits.Text}"
-					Text="{Binding RuleName, UpdateSourceTrigger=PropertyChanged}"/>
-			</Grid>
+				<WrapPanel Margin="68,0,0,0" Orientation="Horizontal">
+					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						Margin="0,2,16,0"
+						Content="包含子文件夹"
+						IsChecked="{Binding IncludeSubfolders}"/>
+					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						Margin="0,2,16,0"
+						Content="自动记住本目录调整"
+						IsChecked="{Binding AutoSaveChanges}"
+						ToolTip="在此目录内调整视图、排序或列宽时自动保存回本规则"/>
+					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						Margin="0,2,0,0"
+						Content="区分大小写"
+						IsChecked="{Binding MatchCase}"
+						Visibility="{Binding MatchCaseOptionVisibility}"/>
+				</WrapPanel>
+			</StackPanel>
+		</Border>
 
-			<WrapPanel Margin="96,0,0,4" Orientation="Horizontal">
-				<CheckBox
-					Style="{StaticResource DesktopCheckBoxStyle}"
-					Margin="0,2,18,2"
-					Content="包括所有子文件夹(_U)"
-					IsChecked="{Binding IncludeSubfolders}"/>
-				<CheckBox
-					Style="{StaticResource DesktopCheckBoxStyle}"
-					Margin="0,2,18,2"
-					Content="区分大小写(_C)"
-					IsChecked="{Binding MatchCase}"/>
-			</WrapPanel>
-
-			<CheckBox
-				Style="{StaticResource DesktopCheckBoxStyle}"
-				Margin="96,2,0,10"
-				Content="在此目录内调整视图、排序或列宽时自动保存回本规则(_A)"
-				IsChecked="{Binding AutoSaveChanges}"/>
-
-			<Border Height="1" Margin="0,2,0,12" Background="{DynamicResource Brush.Border.Subtle}"/>
-		</StackPanel>
-
-		<!-- 默认基准模式顶部说明 -->
-		<StackPanel Visibility="{Binding DefaultProfileHintVisibility}">
-			<TextBlock
-				Margin="0,0,0,10"
-				FontSize="12"
-				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="{Binding DefaultProfileDescription}"
-				TextWrapping="Wrap"/>
-			<Border Height="1" Margin="0,0,0,12" Background="{DynamicResource Brush.Border.Subtle}"/>
-		</StackPanel>
-
-		<!-- ==================== 2. 分项覆盖的视图配置 ==================== -->
+		<!-- 默认基准模式说明 -->
 		<TextBlock
-			Margin="0,0,0,8"
+			Margin="2,0,2,10"
 			FontSize="12"
-			FontWeight="SemiBold"
 			Foreground="{DynamicResource Brush.Text.Secondary}"
-			Text="{Binding OverridesSectionHeader}"/>
+			Text="{Binding DefaultProfileDescription}"
+			TextWrapping="Wrap"
+			Visibility="{Binding DefaultProfileHintVisibility}"/>
 
-		<!-- 2.1 视图模式与尺寸 -->
-		<CheckBox
-			Style="{StaticResource DesktopCheckBoxStyle}"
-			Content="视图模式与缩略图尺寸 / 表格字号(_W)"
-			IsChecked="{Binding ApplyViewModeAndSize}"
-			IsEnabled="{Binding CanToggleOverrideSwitches}"/>
+		<!-- ==================== 2. 视图覆盖项（统一左对齐单表） ==================== -->
+		<Border
+			Padding="12,10,12,10"
+			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			Background="{DynamicResource Brush.Surface.Toolbar}"
+			CornerRadius="4"
+			SnapsToDevicePixels="True">
+			<StackPanel>
+				<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+					<icons:IconView
+						Margin="0,0,6,0"
+						VerticalAlignment="Center"
+						FontSize="14"
+						Foreground="{DynamicResource Brush.Accent.Text}"
+						Icon="Options_Regular"/>
+					<TextBlock
+						VerticalAlignment="Center"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="{Binding OverridesSectionHeader}"/>
+				</StackPanel>
 
-		<Grid Margin="24,6,0,10" IsEnabled="{Binding ApplyViewModeAndSize}">
-			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="72"/>
-				<ColumnDefinition Width="184"/>
-				<ColumnDefinition Width="16"/>
-				<ColumnDefinition Width="72"/>
-				<ColumnDefinition Width="*"/>
-			</Grid.ColumnDefinitions>
+				<Grid>
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="112"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="8"/>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="8"/>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="8"/>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="Auto"/>
+					</Grid.RowDefinitions>
 
-			<TextBlock
-				Grid.Column="0"
-				VerticalAlignment="Center"
-				FontSize="12"
-				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="视图布局:"/>
-			<ComboBox
-				Style="{StaticResource DesktopComboBoxStyle}"
-				Grid.Column="1"
-				DisplayMemberPath="Label"
-				SelectedValue="{Binding SelectedViewMode}"
-				SelectedValuePath="Value"
-				ItemsSource="{Binding ViewModeOptions}"/>
+					<!-- 行 1：视图与尺寸 -->
+					<CheckBox
+						Grid.Row="0"
+						Grid.Column="0"
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						VerticalAlignment="Center"
+						Content="视图与尺寸"
+						IsChecked="{Binding ApplyViewModeAndSize}"
+						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
+					<TextBlock
+						Grid.Row="0"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="视图与尺寸"
+						Visibility="{Binding OverrideStaticLabelVisibility}"/>
+					<Grid Grid.Row="0" Grid.Column="1" IsEnabled="{Binding ApplyViewModeAndSize}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*"/>
+							<ColumnDefinition Width="8"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="0"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedViewMode}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding ViewModeOptions}"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="2"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedSecondarySizeValue}"
+							SelectedValuePath="Value"
+							Visibility="{Binding SecondarySizeVisibility}"
+							ItemsSource="{Binding ActiveSizeChoices}"/>
+					</Grid>
 
-			<TextBlock
-				Grid.Column="3"
-				VerticalAlignment="Center"
-				FontSize="12"
-				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="{Binding SecondarySizeLabel}"
-				Visibility="{Binding SecondarySizeVisibility}"/>
-			<ComboBox
-				Style="{StaticResource DesktopComboBoxStyle}"
-				Grid.Column="4"
-				DisplayMemberPath="Label"
-				SelectedValue="{Binding SelectedSecondarySizeValue}"
-				SelectedValuePath="Value"
-				Visibility="{Binding SecondarySizeVisibility}"
-				ItemsSource="{Binding ActiveSizeChoices}"/>
-		</Grid>
+					<!-- 行 2：排序与分组（排序列 + 一键升降序） -->
+					<CheckBox
+						Grid.Row="2"
+						Grid.Column="0"
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						VerticalAlignment="Center"
+						Content="排序与分组"
+						IsChecked="{Binding ApplySortAndGroup}"
+						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
+					<TextBlock
+						Grid.Row="2"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="排序方式"
+						Visibility="{Binding OverrideStaticLabelVisibility}"/>
+					<Grid Grid.Row="2" Grid.Column="1" IsEnabled="{Binding ApplySortAndGroup}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*"/>
+							<ColumnDefinition Width="8"/>
+							<ColumnDefinition Width="74"/>
+						</Grid.ColumnDefinitions>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="0"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedSortColumn}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding SortColumnOptions}"/>
+						<Button
+							Style="{StaticResource DesktopToolButtonStyle}"
+							Grid.Column="2"
+							Padding="8,0"
+							Command="{Binding ToggleSortDirectionCommand}"
+							ToolTip="点击切换升序或降序">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,4,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Icon="{Binding SortDirectionIcon}"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="{Binding SortDirectionLabel}"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+					</Grid>
 
-		<!-- 2.2 排序与分组 -->
-		<CheckBox
-			Style="{StaticResource DesktopCheckBoxStyle}"
-			Content="排列顺序与分组依据(_O)"
-			IsChecked="{Binding ApplySortAndGroup}"
-			IsEnabled="{Binding CanToggleOverrideSwitches}"/>
+					<!-- 行 3：分组依据 + 一键升降序 -->
+					<TextBlock
+						Grid.Row="4"
+						Grid.Column="0"
+						Margin="22,0,0,0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						IsEnabled="{Binding ApplySortAndGroup}"
+						Text="分组依据"
+						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
+					<TextBlock
+						Grid.Row="4"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="分组依据"
+						Visibility="{Binding OverrideStaticLabelVisibility}"/>
+					<Grid Grid.Row="4" Grid.Column="1" IsEnabled="{Binding ApplySortAndGroup}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*"/>
+							<ColumnDefinition Width="8"/>
+							<ColumnDefinition Width="74"/>
+						</Grid.ColumnDefinitions>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="0"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedGroupBy}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding GroupByOptions}"/>
+						<Button
+							Style="{StaticResource DesktopToolButtonStyle}"
+							Grid.Column="2"
+							Padding="8,0"
+							Command="{Binding ToggleGroupDirectionCommand}"
+							IsEnabled="{Binding HasGroupingSelected}"
+							ToolTip="点击切换分组升序或降序">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,4,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Icon="{Binding GroupDirectionIcon}"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="{Binding GroupDirectionLabel}"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+					</Grid>
 
-		<Grid Margin="24,6,0,10" IsEnabled="{Binding ApplySortAndGroup}">
-			<Grid.RowDefinitions>
-				<RowDefinition Height="Auto"/>
-				<RowDefinition Height="8"/>
-				<RowDefinition Height="Auto"/>
-			</Grid.RowDefinitions>
-			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="72"/>
-				<ColumnDefinition Width="184"/>
-				<ColumnDefinition Width="12"/>
-				<ColumnDefinition Width="*"/>
-			</Grid.ColumnDefinitions>
+					<!-- 行 4：列宽与顺序 -->
+					<CheckBox
+						Grid.Row="6"
+						Grid.Column="0"
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						VerticalAlignment="Center"
+						Content="列宽与顺序"
+						IsChecked="{Binding ApplyColumnLayout}"
+						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
+					<TextBlock
+						Grid.Row="6"
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="列宽与顺序"
+						Visibility="{Binding OverrideStaticLabelVisibility}"/>
+					<DockPanel Grid.Row="6" Grid.Column="1" IsEnabled="{Binding ApplyColumnLayout}">
+						<Button
+							Style="{StaticResource DesktopToolButtonStyle}"
+							Padding="10,0"
+							Command="{Binding CaptureLiveColumnsCommand}"
+							DockPanel.Dock="Right"
+							Visibility="{Binding CanCaptureLiveColumnsVisibility}">
+							<TextBlock FontSize="12" Text="捕获当前列" TextWrapping="NoWrap"/>
+						</Button>
+						<TextBlock
+							Margin="2,0,8,0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding ColumnLayoutSummaryText}"
+							TextTrimming="CharacterEllipsis"
+							ToolTip="{Binding ColumnLayoutSummaryText}"/>
+					</DockPanel>
 
-			<TextBlock
-				Grid.Row="0"
-				Grid.Column="0"
-				VerticalAlignment="Center"
-				FontSize="12"
-				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="排序列:"/>
-			<ComboBox
-				Style="{StaticResource DesktopComboBoxStyle}"
-				Grid.Row="0"
-				Grid.Column="1"
-				DisplayMemberPath="Label"
-				SelectedValue="{Binding SelectedSortColumn}"
-				SelectedValuePath="Value"
-				ItemsSource="{Binding SortColumnOptions}"/>
-			<ComboBox
-				Style="{StaticResource DesktopComboBoxStyle}"
-				Grid.Row="0"
-				Grid.Column="3"
-				DisplayMemberPath="Label"
-				SelectedValue="{Binding SortAscending}"
-				SelectedValuePath="Value"
-				ItemsSource="{Binding DirectionOptions}"/>
-
-			<TextBlock
-				Grid.Row="2"
-				Grid.Column="0"
-				VerticalAlignment="Center"
-				FontSize="12"
-				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="分组依据:"/>
-			<ComboBox
-				Style="{StaticResource DesktopComboBoxStyle}"
-				Grid.Row="2"
-				Grid.Column="1"
-				DisplayMemberPath="Label"
-				SelectedValue="{Binding SelectedGroupBy}"
-				SelectedValuePath="Value"
-				ItemsSource="{Binding GroupByOptions}"/>
-			<ComboBox
-				Style="{StaticResource DesktopComboBoxStyle}"
-				Grid.Row="2"
-				Grid.Column="3"
-				DisplayMemberPath="Label"
-				IsEnabled="{Binding HasGroupingSelected}"
-				SelectedValue="{Binding GroupAscending}"
-				SelectedValuePath="Value"
-				ItemsSource="{Binding DirectionOptions}"/>
-		</Grid>
-
-		<!-- 2.3 表格列布局 -->
-		<CheckBox
-			Style="{StaticResource DesktopCheckBoxStyle}"
-			Content="表格列布局(_L)"
-			IsChecked="{Binding ApplyColumnLayout}"
-			IsEnabled="{Binding CanToggleOverrideSwitches}"/>
-
-		<DockPanel Margin="24,4,0,10" IsEnabled="{Binding ApplyColumnLayout}">
-			<Button
-				Style="{StaticResource DesktopToolButtonStyle}"
-				Command="{Binding CaptureLiveColumnsCommand}"
-				Content="捕获当前窗口列布局"
-				DockPanel.Dock="Right"
-				Visibility="{Binding CanCaptureLiveColumnsVisibility}"/>
-			<TextBlock
-				Margin="0,0,8,0"
-				VerticalAlignment="Center"
-				FontSize="12"
-				Foreground="{DynamicResource Brush.Text.Muted}"
-				Text="{Binding ColumnLayoutSummaryText}"
-				TextTrimming="CharacterEllipsis"/>
-		</DockPanel>
-
-		<!-- 2.4 可选默认可视过滤词（仅目录规则显示） -->
-		<StackPanel Visibility="{Binding RulePatternSectionVisibility}">
-			<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="进入目录时自动填入可视过滤词(_V)" IsChecked="{Binding ApplyVisualFilter}"/>
-			<Grid Margin="24,6,0,2" IsEnabled="{Binding ApplyVisualFilter}">
-				<Grid.ColumnDefinitions>
-					<ColumnDefinition Width="72"/>
-					<ColumnDefinition Width="*"/>
-				</Grid.ColumnDefinitions>
-				<TextBlock
-					Grid.Column="0"
-					VerticalAlignment="Center"
-					FontSize="12"
-					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="过滤表达式:"/>
-				<TextBox
-					Style="{StaticResource DesktopTextBoxStyle}"
-					Grid.Column="1"
-					MaxLength="{x:Static shared:InputLimits.Text}"
-					Text="{Binding VisualFilter, UpdateSourceTrigger=PropertyChanged}"/>
-			</Grid>
-		</StackPanel>
+					<!-- 行 5：默认过滤（仅自定义规则显示） -->
+					<Grid
+						Grid.Row="7"
+						Grid.Column="0"
+						Grid.ColumnSpan="2"
+						Margin="0,8,0,0"
+						Visibility="{Binding RulePatternSectionVisibility}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="112"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+						<CheckBox
+							Grid.Column="0"
+							Style="{StaticResource DesktopCheckBoxStyle}"
+							VerticalAlignment="Center"
+							Content="默认过滤"
+							IsChecked="{Binding ApplyVisualFilter}"/>
+						<TextBox
+							Style="{StaticResource DesktopTextBoxStyle}"
+							Grid.Column="1"
+							IsEnabled="{Binding ApplyVisualFilter}"
+							MaxLength="{x:Static shared:InputLimits.Text}"
+							Text="{Binding VisualFilter, UpdateSourceTrigger=PropertyChanged}"
+							ToolTip="进入该目录时自动填入顶部实时过滤框的关键词"/>
+					</Grid>
+				</Grid>
+			</StackPanel>
+		</Border>
 	</StackPanel>
 
 </UserControl>

@@ -1,5 +1,6 @@
 using DevExpress.Mvvm;
 using Microsoft.Win32;
+using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -40,13 +41,13 @@ internal sealed record FolderViewRuleDialogParameter(
 
 internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<FolderViewRuleDialogParameter> {
 	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> DirectoryViewModes = [
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息表格"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图网格"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图"),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ThisPcOrRuleViewModes = [
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息表格"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图网格"),
+	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ThisPcViewModes = [
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息"),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图"),
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcContentBars, "此电脑宽容量条"),
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcTiles, "此电脑多列磁贴"),
 	];
@@ -104,12 +105,12 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private List<ColumnStateSnapshot> capturedColumns = [];
 
 	public IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ViewModeOptions =>
-		editKind == FolderViewEditKind.DefaultDirectoryProfile ? DirectoryViewModes : ThisPcOrRuleViewModes;
+		editKind == FolderViewEditKind.DefaultThisPcProfile ? ThisPcViewModes : DirectoryViewModes;
 
 	public IReadOnlyList<SettingChoiceItem<FileSortColumn>> SortColumnOptions => BuiltInSortColumns;
 
 	public IReadOnlyList<SettingChoiceItem<FileGroupBy>> GroupByOptions =>
-		editKind == FolderViewEditKind.DefaultDirectoryProfile ? DirectoryGroupOptions : ThisPcAndAllGroupOptions;
+		editKind == FolderViewEditKind.DefaultThisPcProfile ? ThisPcAndAllGroupOptions : DirectoryGroupOptions;
 
 	public IReadOnlyList<SettingChoiceItem<bool>> DirectionOptions => BuiltInDirectionOptions;
 
@@ -121,17 +122,35 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 
 	public bool CanToggleOverrideSwitches => editKind == FolderViewEditKind.CustomRule;
 
+	public Visibility OverrideSwitchCheckBoxVisibility =>
+		editKind == FolderViewEditKind.CustomRule ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility OverrideStaticLabelVisibility =>
+		editKind == FolderViewEditKind.CustomRule ? Visibility.Collapsed : Visibility.Visible;
+
+	public Visibility MatchCaseOptionVisibility =>
+		MatchCase
+		|| Pattern.Contains('*', StringComparison.Ordinal)
+		|| Pattern.Contains(';', StringComparison.Ordinal)
+		|| Pattern.TrimStart().StartsWith("regex:", StringComparison.OrdinalIgnoreCase)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
 	public string DefaultProfileDescription => editKind == FolderViewEditKind.DefaultThisPcProfile
 		? "设置进入“此电脑”时的默认视图样式、驱动器分组与排序基准。"
-		: "设置所有未命中特定规则的普通文件夹的全局默认视图、列宽顺序与排序/分组基准。";
+		: "设置未命中特定规则的普通文件夹的默认视图、列宽顺序与排序分组基准。";
 
 	public string OverridesSectionHeader => editKind == FolderViewEditKind.CustomRule
-		? "覆盖的视图分项"
-		: "全局默认视图参数";
+		? "视图覆盖项"
+		: "默认视图参数";
 
 	public string Pattern {
 		get => GetProperty(() => Pattern) ?? string.Empty;
-		set => SetProperty(() => Pattern, value);
+		set {
+			if (SetProperty(() => Pattern, value)) {
+				RaisePropertyChanged(nameof(MatchCaseOptionVisibility));
+			}
+		}
 	}
 
 	public string RuleName {
@@ -146,7 +165,11 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 
 	public bool MatchCase {
 		get => GetProperty(() => MatchCase);
-		set => SetProperty(() => MatchCase, value);
+		set {
+			if (SetProperty(() => MatchCase, value)) {
+				RaisePropertyChanged(nameof(MatchCaseOptionVisibility));
+			}
+		}
 	}
 
 	public bool AutoSaveChanges {
@@ -236,8 +259,19 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 
 	public bool SortAscending {
 		get => GetProperty(() => SortAscending);
-		set => SetProperty(() => SortAscending, value);
+		set {
+			if (SetProperty(() => SortAscending, value)) {
+				RaisePropertyChanged(nameof(SortDirectionLabel));
+				RaisePropertyChanged(nameof(SortDirectionIcon));
+			}
+		}
 	}
+
+	public string SortDirectionLabel => SortAscending ? "升序" : "降序";
+
+	public IconNameEnum SortDirectionIcon => SortAscending ? IconNameEnum.ArrowUp_Regular : IconNameEnum.ArrowDown_Regular;
+
+	public IDelegateCommand ToggleSortDirectionCommand => field ??= new DelegateCommand(() => SortAscending = !SortAscending);
 
 	public FileGroupBy SelectedGroupBy {
 		get => GetProperty(() => SelectedGroupBy);
@@ -258,8 +292,19 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 
 	public bool GroupAscending {
 		get => GetProperty(() => GroupAscending);
-		set => SetProperty(() => GroupAscending, value);
+		set {
+			if (SetProperty(() => GroupAscending, value)) {
+				RaisePropertyChanged(nameof(GroupDirectionLabel));
+				RaisePropertyChanged(nameof(GroupDirectionIcon));
+			}
+		}
 	}
+
+	public string GroupDirectionLabel => GroupAscending ? "升序" : "降序";
+
+	public IconNameEnum GroupDirectionIcon => GroupAscending ? IconNameEnum.ArrowUp_Regular : IconNameEnum.ArrowDown_Regular;
+
+	public IDelegateCommand ToggleGroupDirectionCommand => field ??= new DelegateCommand(() => GroupAscending = !GroupAscending);
 
 	public bool ApplyColumnLayout {
 		get => GetProperty(() => ApplyColumnLayout);
@@ -294,7 +339,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 					}
 				}
 			}
-			return $"已记录 {vis} 个可见列的顺序与宽度 ({string.Join(" → ", firstFew)}{(vis > 4 ? " ..." : string.Empty)})";
+			return $"已记录 {vis} 列 ({string.Join(" / ", firstFew)}{(vis > 4 ? " ..." : string.Empty)})";
 		}
 	}
 
@@ -327,7 +372,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 
 	public FolderViewRuleDialogViewModel() {
 		DialogTitle = "编辑文件夹视图规则";
-		ConfirmDialogCommand.Content = "确定";
+		ConfirmDialogCommand.Content = "保存";
 		CancelDialogCommand.Content = "取消";
 		ApplyViewModeAndSize = true;
 		ApplySortAndGroup = true;
@@ -346,6 +391,8 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		RaisePropertyChanged(nameof(RulePatternSectionVisibility));
 		RaisePropertyChanged(nameof(DefaultProfileHintVisibility));
 		RaisePropertyChanged(nameof(CanToggleOverrideSwitches));
+		RaisePropertyChanged(nameof(OverrideSwitchCheckBoxVisibility));
+		RaisePropertyChanged(nameof(OverrideStaticLabelVisibility));
 		RaisePropertyChanged(nameof(DefaultProfileDescription));
 		RaisePropertyChanged(nameof(OverridesSectionHeader));
 		RaisePropertyChanged(nameof(CanCaptureLiveColumnsVisibility));
@@ -390,11 +437,13 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			storedListFontSize = existing.ListFontSize;
 			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(existing.ThumbnailCardSize);
 			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, existing.ThumbnailCardHeight);
-			SelectedViewMode = existing.ViewMode;
+			SelectedViewMode = existing.ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles
+				? ExplorerViewMode.Details
+				: existing.ViewMode;
 			ApplySortAndGroup = existing.ApplySortAndGroup;
 			SelectedSortColumn = existing.SortColumn;
 			SortAscending = existing.SortAscending;
-			SetProperty(() => SelectedGroupBy, existing.GroupBy);
+			SetProperty(() => SelectedGroupBy, existing.GroupBy == FileGroupBy.DriveType ? FileGroupBy.None : existing.GroupBy);
 			RaisePropertyChanged(nameof(HasGroupingSelected));
 			GroupAscending = existing.GroupAscending;
 			ApplyColumnLayout = existing.ApplyColumnLayout;
