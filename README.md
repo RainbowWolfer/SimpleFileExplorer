@@ -47,11 +47,11 @@ English | [简体中文](README_zh.md)
 
 ## Highlights
 
-- **Tabs, structured folder tree & virtualized views**: Manage folders side by side with single-process multi-tab and multi-window support (tab locking, custom aliases, workspace snapshots, `Ctrl+Shift+T` restore), an L-shaped active path guide line in the folder tree, smooth virtualized Details, Thumbnails and This PC views, and **Branch View** (`Ctrl+B` / `Alt+4`) to flatten entire directory trees into one list or tree-grouped thumbnail grid.
-- **Instant filtering, type-ahead & dual-slot shortcuts**: Jump directly to matching items with highlighted type-ahead characters, filter large directories in milliseconds (`Ctrl+Shift+F`), autocomplete paths in the breadcrumb bar (`Tab`), and customize **primary + secondary shortcuts** across 106 actions with built-in conflict detection.
+- **Tabs, customizable chrome & virtualized views**: Manage folders side by side with single-process multi-tab and multi-window support (tab locking, custom aliases, workspace snapshots, `Ctrl+Shift+T` restore), flexible top command bar & status bar layouts with automatic `»` overflow, manual sidebar toggle (`F8`), an L-shaped active path guide line in the folder tree, smooth virtualized Details, Thumbnails (with custom size presets & chunked disk cache) and This PC views, and **Branch View** (`Ctrl+B` / `Alt+4`).
+- **Quick Jump, dedicated search tabs & dual-slot shortcuts**: Jump across tabs, Quick Access, path aliases, recent folders and system folders with **Quick Jump** (`Ctrl+P`), filter large directories in milliseconds (`Ctrl+Shift+F`), run multi-criteria recursive searches in dedicated tabs (`Ctrl+Alt+F`), autocomplete paths in the breadcrumb bar (`Tab`), and customize **primary + secondary shortcuts** with conflict detection.
 - **Per-folder view presets & color filter rules**: Keep clean global defaults while binding custom view modes, grouping, column layouts or thumbnail sizes to specific paths, wildcards or regex rules (`Ctrl+Shift+V`). Highlight files and folders by extension, empty/leaf folder status, size, age or pattern.
-- **Dockable inline preview (`F3` / `Alt+P`)**: Inspect code, logs, Markdown, CSV tables, structured JSON outlines, images, audio/video media, fonts, multi-page PDFs and PE/.NET assembly metadata right inside the workspace. Dock the pane on the **Right** or **Bottom** with independent saved dimensions and shared file access that keeps files unlocked on disk.
-- **Inline archive browsing & everyday tools**: Step directly inside `.zip`, `.7z`, `.rar`, `.tar.*` and `.nupkg` archives with context banners and quick extraction; use undoable batch rename (`Ctrl+M`), disk usage & 3-stage duplicate analysis (`Ctrl+Shift+D`), locked-file process lookup, status-bar Git cues, clipboard paste-to-file (`Ctrl+V`), and an optional background NTFS MFT indexer for instant folder sizes and drive-wide search.
+- **Dockable preview pane (`F3` / `Alt+P`) & Quick Look (`Space`)**: Inspect code, logs, Markdown, CSV tables, structured JSON outlines, linked Hex/ASCII bytes, images, audio/video media, fonts, multi-page PDFs and PE/.NET assembly metadata without locking files on disk. Dock the pane on the **Right** or **Bottom**, or press `Space` for a centered floating Quick Look window with `↑`/`↓` stepping.
+- **Inline archive browsing & everyday tools**: Step directly inside `.zip`, `.7z`, `.rar`, `.tar.*` and `.nupkg` archives with context banners, cross-app `Ctrl+C`/`Ctrl+X` copy-paste and drag-out extraction; use the Clipboard Inspector, undoable batch rename (`Ctrl+M`), disk usage & 3-stage duplicate analysis (`Ctrl+Shift+D`), locked-file process lookup, status-bar Git cues, System Folders/Tools menus, and an optional background NTFS MFT indexer.
 
 ---
 
@@ -64,9 +64,10 @@ English | [简体中文](README_zh.md)
 | New tab · Close tab · Restore closed tab | `Ctrl+T` · `Ctrl+W` (or middle-click) · `Ctrl+Shift+T` |
 | Back · Forward · Up one folder | `Alt+Left` · `Alt+Right` · `Alt+Up` |
 | Edit address bar (with `Tab` autocomplete) | `Ctrl+L` / `Alt+D` / `F4` |
-| Type-ahead jump · Live filter · Recursive search | Direct typing · `Ctrl+Shift+F` · `Ctrl+F` |
+| Type-ahead jump · Live filter · Recursive search · Search tab | Direct typing · `Ctrl+Shift+F` · `Ctrl+F` · `Ctrl+Alt+F` |
+| Quick Jump palette · Toggle sidebar tree | `Ctrl+P` · `F8` |
 | Details view · Thumbnails view · Branch View | `Ctrl+Shift+1` · `Ctrl+Shift+2` · `Ctrl+B` (`Alt+4`) |
-| Toggle inline preview pane | `F3` / `Alt+P` |
+| Floating Quick Look · Toggle preview pane | `Space` · `F3` / `Alt+P` |
 | Rename · Batch rename · New folder | `F2` · `Ctrl+M` · `Ctrl+Shift+N` |
 | Calculate folder sizes · Disk usage & duplicates | `Shift+F5` · `Ctrl+Shift+D` |
 | Toggle dev clean mode (hide build noise) | `Ctrl+Shift+B` |

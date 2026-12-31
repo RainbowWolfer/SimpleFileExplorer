@@ -7,18 +7,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
-- Configurable **inline preview pane dock position** (`Right` or `Bottom`):
-  - One-click toggle button in the preview pane header, right-click menu on the toolbar preview toggle button, and a selector in **Settings → Tree & List**.
-  - Independent persisted width (Right) and height (Bottom) with narrow/short window clamping and a compact 2-column key-value summary layout when docked at the bottom.
-- Prominent **context banner** above the file list for non-local browsing states:
-  - **Archive view** (`archive://`): warm-amber banner showing format badge, compressed → uncompressed size, file/folder counts, encrypted-entry hint, and quick **Extract to sibling / Extract to... / Exit** actions, plus matching address bar tint.
-  - **Recycle Bin**: rose banner showing item count and total size with **Restore all** and **Empty Recycle Bin...** actions, plus matching address bar tint.
-- GitHub Pages bilingual website (`docs/`), rewritten bilingual READMEs with real screenshots, MIT license, community governance files, and Issue/PR templates.
+- **Floating Quick Look preview (`Space`)**: press `Space` (or right-click → **Quick Look**) to preview the focused item in a centered, theme-adaptive floating window reusing the full preview engine (images, animated GIF/WebP, SVG, audio/video, PDF, code/text, Hex, metadata) with `↑`/`↓` stepping and instant `Space`/`Esc` dismissal.
+- **Customizable window chrome & automatic command bar overflow**:
+  - Top command bar with exact-width progressive overflow into a dedicated `»` menu so no commands disappear on narrower windows.
+  - Configurable top command bar placement (**Full Width**, **Workspace Top**, **Below Tab Strip**) and bottom status bar span (**Full Width**, **Workspace Only**), switchable via Settings or bar right-click menus.
+  - Manual **Show/Hide Sidebar Tree** toggle (`F8`, toolbar button next to Preview, bar right-click menu, and global Settings sync), replacing automatic narrow-window sidebar hiding/shrinking.
+  - Merged **Settings / More** split button and configurable tab-strip `+`/`∨` button placement (**Fixed Right** or **After Last Tab**).
+- **Productivity & workspace tools**:
+  - **Quick Jump palette (`Ctrl+P`)** with keyboard navigation across open tabs, Quick Access, recent folders, path aliases, and system folders.
+  - **Dedicated recursive search tabs (`Ctrl+Alt+F`)** with multi-criteria workbench, live cancel/supersede, and full browser back/forward history integration.
+  - **Multi-format Clipboard Inspector** popup on the Paste split button (files, image preview with paste-to-PNG, text preview, clear/remove/locate).
+  - **Path aliases**, **frequent copy/move target submenus**, **Select by Rule (`Ctrl+Shift+...`)**, **recent visited/opened files popups**, **Gmail-style Undo Toast**, **System Folders & Windows Tools** toolbar menus, and **Settings bundle export/import (`.json`)**.
+  - **Customizable thumbnail size presets** (named `Width × Height` slots with 3 assignable shortcuts) and independent **This PC** default view sizing.
+  - **Virtualized Hex preview** with linked Hex/ASCII selection, **inline preview pane dock position** (`Right` or `Bottom`), and **Archive / Recycle Bin context banners**.
+  - **Cross-app archive copy/cut & drag-out extraction**: `Ctrl+C` and `Ctrl+X` inside archives both safely copy and stage standard `CF_HDROP` (`FileDrop`) files for direct pasting into Desktop, Windows Explorer, or external apps alongside direct drag-out extraction.
+- **Performance & architecture**:
+  - Stripped `RW.Base.WPF` / Autofac / Mapster in favor of a containerless `Program.Main` single-instance native WPF startup.
+  - Upgraded thumbnail disk caching to a persistent in-memory hash index + chunked `.pak` storage with magic-header pre-checks, corrupt-file negative cache, and LIFO viewport scheduling.
+  - Added canonical on-disk path casing normalization (preserving symlinks/junctions) for local navigation and system folder shortcuts.
 
 ### Fixed
-- Prevented scrollbar thumb caps from clipping into half-circles on very long directories (e.g. `C:\Windows\System32`) by enforcing a minimum effective thumb viewport length.
-- Fixed toolbar preview right-click menu so the active dock option shows a clear accent checkmark instead of being hidden by `MenuItem.Icon`.
-- Disabled archive extract actions and updated banner text to **Unable to read archive info** when an archive fails to load.
+- Fixed Windows **Properties** dialog and **Open in File Explorer** inside custom Shell Namespace Extension folders (such as `C:\Windows\Fonts`) via `IFileSystemBindData` PIDL fallback and direct parent-folder reveal.
+- Fixed native `Shift + Right-click` Shell context menus to follow dark theme and work consistently on directories as well as files.
+- Fixed custom list/tree tooltips freezing in place or disappearing permanently after timeout, and fixed Details view horizontal grid lines extending past the last column.
+- Added in-place invalid-path error hint popup on the address bar instead of silently reverting user input.
+- Fixed status bar pill button height to scale symmetrically with UI density presets (no bottom-edge clipping on hover).
+- Prevented scrollbar thumb caps from clipping into half-circles on very long directories (`C:\Windows\System32`).
+- Fixed flaky recursive search unit test race on fast NVMe drives with a deterministic per-instance test gate.
 
 ## [0.0.2] - 2026-12-27
 
