@@ -2274,19 +2274,19 @@ internal static class ExplorerContextMenuBuilder {
 
 		CommandBarPlacement current = vm.CommandBarPlacement;
 		_ = menu.Items.Add(CreateActionItem(
-			"全宽（贴窗口最左）",
+			"全宽",
 			null,
 			current == CommandBarPlacement.FullWidth ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetCommandBarPlacement(CommandBarPlacement.FullWidth)
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"工作区顶部（树通顶）",
+			"工作区顶部",
 			null,
 			current == CommandBarPlacement.WorkspaceTop ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetCommandBarPlacement(CommandBarPlacement.WorkspaceTop)
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"标签栏下方（树通顶）",
+			"标签栏下方",
 			null,
 			current == CommandBarPlacement.BelowTabStrip ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetCommandBarPlacement(CommandBarPlacement.BelowTabStrip)

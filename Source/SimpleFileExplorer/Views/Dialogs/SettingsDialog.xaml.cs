@@ -2308,8 +2308,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	private static readonly IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> BuiltInCommandBarPlacementOptions = [
 		new(CommandBarPlacement.FullWidth, "全宽"),
-		new(CommandBarPlacement.WorkspaceTop, "工作区顶部（树通顶）"),
-		new(CommandBarPlacement.BelowTabStrip, "标签栏下方（树通顶）"),
+		new(CommandBarPlacement.WorkspaceTop, "工作区顶部"),
+		new(CommandBarPlacement.BelowTabStrip, "标签栏下方"),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> CommandBarPlacementOptions =>
