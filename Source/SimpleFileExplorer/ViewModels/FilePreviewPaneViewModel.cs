@@ -460,10 +460,24 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		private set => SetProperty(() => HeaderIcon, value);
 	}
 
-	public SolidColorBrush HeaderIconBrush {
+	public Brush HeaderIconBrush {
 		get => GetProperty(() => HeaderIconBrush);
 		private set => SetProperty(() => HeaderIconBrush, value);
 	}
+
+	public ImageSource? HeaderNativeIcon {
+		get => GetProperty(() => HeaderNativeIcon);
+		private set {
+			if (SetProperty(() => HeaderNativeIcon, value)) {
+				RaisePropertyChanged(nameof(HeaderNativeIconVisibility));
+				RaisePropertyChanged(nameof(HeaderFallbackIconVisibility));
+			}
+		}
+	}
+
+	public Visibility HeaderNativeIconVisibility => HeaderNativeIcon is not null ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility HeaderFallbackIconVisibility => HeaderNativeIcon is null ? Visibility.Visible : Visibility.Collapsed;
 
 	public string HeaderTitle {
 		get => GetProperty(() => HeaderTitle) ?? "预览";
@@ -1353,6 +1367,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			}
 		};
 		PluginManagerService.Instance.DockPanelsChanged += OnPluginDockPanelsChanged;
+		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
 		RefreshPluginDockPages();
 	}
 
@@ -1737,6 +1752,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	private void ResetToEmptyState() {
+		HeaderNativeIcon = null;
 		HeaderIcon = IconNameEnum.Eye_Regular;
 		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 			ThemeManager.Instance.IsDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(102, 112, 133)
@@ -1786,7 +1802,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	private void UpdateHeaderIconForEntry(in FileEntry entry) {
 		bool isDark = ThemeManager.Instance.IsDark;
-		FileIconVisual visual = FileIconService.Instance.ResolveVisual(in entry, autoQueueNativeIcon: false);
+		FileIconVisual visual = FileIconService.Instance.ResolveVisual(in entry, autoQueueNativeIcon: true);
+		HeaderNativeIcon = visual.NativeIcon;
 		HeaderIcon = visual.FallbackIcon;
 		Color tint = visual.TintKind switch {
 			FileIconTintKind.Folder => isDark ? Color.FromRgb(245, 176, 65) : Color.FromRgb(217, 138, 0),
@@ -1795,7 +1812,35 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			FileIconTintKind.Media => isDark ? Color.FromRgb(249, 115, 22) : Color.FromRgb(194, 65, 12),
 			_ => isDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(71, 84, 103),
 		};
-		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(tint);
+		HeaderIconBrush = visual.CustomFallbackBrush ?? FileNameColorFilterService.Instance.GetFrozenBrush(tint);
+	}
+
+	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
+		if (!hasPendingEntry || pendingOrCurrentEntry is not FileEntry current || loadedPaths.Count == 0) {
+			return;
+		}
+		bool matched = false;
+		for (int i = 0; i < loadedPaths.Count; i++) {
+			if (string.Equals(loadedPaths[i], current.FullPath, StringComparison.OrdinalIgnoreCase)) {
+				matched = true;
+				break;
+			}
+		}
+		if (!matched) {
+			return;
+		}
+
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(() => {
+				if (hasPendingEntry && pendingOrCurrentEntry is FileEntry latest
+					&& string.Equals(latest.FullPath, current.FullPath, StringComparison.OrdinalIgnoreCase)) {
+					UpdateHeaderIconForEntry(in latest);
+				}
+			});
+			return;
+		}
+		UpdateHeaderIconForEntry(in current);
 	}
 
 	private async Task ChangePdfPageAsync(int targetPage) {
@@ -1880,6 +1925,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public void Dispose() {
 		CancelActiveLoad();
 		PluginManagerService.Instance.DockPanelsChanged -= OnPluginDockPanelsChanged;
+		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		GitSubPane.Dispose();
 	}
 }

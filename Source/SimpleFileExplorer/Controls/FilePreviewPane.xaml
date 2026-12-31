@@ -907,13 +907,27 @@
 				<!-- 左侧文件名与编码/像素/架构元数据（底部停靠单行合并，右侧停靠双行不挤压） -->
 				<StackPanel VerticalAlignment="Center" Visibility="{Binding PreviewHeaderTitleVisibility}">
 					<DockPanel>
-						<icons:IconView
+						<Grid
+							Width="16"
+							Height="16"
 							Margin="0,0,6,0"
 							VerticalAlignment="Center"
-							DockPanel.Dock="Left"
-							FontSize="14"
-							Foreground="{Binding HeaderIconBrush}"
-							Icon="{Binding HeaderIcon}"/>
+							DockPanel.Dock="Left">
+							<Image
+								Width="16"
+								Height="16"
+								RenderOptions.BitmapScalingMode="HighQuality"
+								SnapsToDevicePixels="True"
+								Source="{Binding HeaderNativeIcon}"
+								Visibility="{Binding HeaderNativeIconVisibility}"/>
+							<icons:IconView
+								HorizontalAlignment="Center"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{Binding HeaderIconBrush}"
+								Icon="{Binding HeaderIcon}"
+								Visibility="{Binding HeaderFallbackIconVisibility}"/>
+						</Grid>
 						<DockPanel VerticalAlignment="Center">
 							<TextBlock
 								VerticalAlignment="Center"
