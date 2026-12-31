@@ -139,6 +139,15 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 
 		m.UiSpacing ??= UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
 		m.UiSpacing.NormalizeInPlace();
+		if (!Enum.IsDefined(m.TabStripButtonsPosition)) {
+			m.TabStripButtonsPosition = TabStripButtonsPosition.FixedRight;
+		}
+		if (!Enum.IsDefined(m.CommandBarPlacement)) {
+			m.CommandBarPlacement = CommandBarPlacement.FullWidth;
+		}
+		if (!Enum.IsDefined(m.StatusBarSpanMode)) {
+			m.StatusBarSpanMode = StatusBarSpanMode.FullWidth;
+		}
 
 		m.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(m.ThisPcSystemFolders);
 		m.CustomThumbnailCacheDirectory ??= string.Empty;
@@ -200,6 +209,10 @@ public class AppSettingsModel {
 	public bool ShowTopmostButtonInTitleBar { get; set; } = true;
 
 	public TabStripButtonsPosition TabStripButtonsPosition { get; set; } = TabStripButtonsPosition.FixedRight;
+
+	public CommandBarPlacement CommandBarPlacement { get; set; } = CommandBarPlacement.FullWidth;
+
+	public StatusBarSpanMode StatusBarSpanMode { get; set; } = StatusBarSpanMode.FullWidth;
 
 	public DetailsGridLinesMode DetailsGridLines { get; set; } = DetailsGridLinesMode.Vertical;
 

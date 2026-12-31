@@ -1364,4 +1364,77 @@ public sealed class FilterSearchAndSettingsTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void ChromeBarLayout_ComputesAllSixGridCombinationsAndSyncsSettings() {
+		// 1. 校验 3 种顶部命令栏位置 × 2 种底部状态栏跨度的全部 6 种网格坐标组合
+		Views.MainWindow.ChromeGridPlacement fullFull = Views.MainWindow.ComputeChromeGridPlacement(
+			CommandBarPlacement.FullWidth, StatusBarSpanMode.FullWidth);
+		Assert.Equal((0, 0, 3, 1, 1, 2, 0, 3), (
+			fullFull.CommandBarRow, fullFull.CommandBarColumn, fullFull.CommandBarColumnSpan,
+			fullFull.TabStripRow, fullFull.SidebarRow, fullFull.SidebarRowSpan,
+			fullFull.StatusBarColumn, fullFull.StatusBarColumnSpan));
+
+		Views.MainWindow.ChromeGridPlacement topFull = Views.MainWindow.ComputeChromeGridPlacement(
+			CommandBarPlacement.WorkspaceTop, StatusBarSpanMode.FullWidth);
+		Assert.Equal((0, 2, 1, 1, 0, 3, 0, 3), (
+			topFull.CommandBarRow, topFull.CommandBarColumn, topFull.CommandBarColumnSpan,
+			topFull.TabStripRow, topFull.SidebarRow, topFull.SidebarRowSpan,
+			topFull.StatusBarColumn, topFull.StatusBarColumnSpan));
+
+		Views.MainWindow.ChromeGridPlacement belowFull = Views.MainWindow.ComputeChromeGridPlacement(
+			CommandBarPlacement.BelowTabStrip, StatusBarSpanMode.FullWidth);
+		Assert.Equal((1, 2, 1, 0, 0, 3, 0, 3), (
+			belowFull.CommandBarRow, belowFull.CommandBarColumn, belowFull.CommandBarColumnSpan,
+			belowFull.TabStripRow, belowFull.SidebarRow, belowFull.SidebarRowSpan,
+			belowFull.StatusBarColumn, belowFull.StatusBarColumnSpan));
+
+		Views.MainWindow.ChromeGridPlacement fullWs = Views.MainWindow.ComputeChromeGridPlacement(
+			CommandBarPlacement.FullWidth, StatusBarSpanMode.WorkspaceOnly);
+		Assert.Equal((0, 0, 3, 1, 1, 3, 2, 1), (
+			fullWs.CommandBarRow, fullWs.CommandBarColumn, fullWs.CommandBarColumnSpan,
+			fullWs.TabStripRow, fullWs.SidebarRow, fullWs.SidebarRowSpan,
+			fullWs.StatusBarColumn, fullWs.StatusBarColumnSpan));
+
+		Views.MainWindow.ChromeGridPlacement topWs = Views.MainWindow.ComputeChromeGridPlacement(
+			CommandBarPlacement.WorkspaceTop, StatusBarSpanMode.WorkspaceOnly);
+		Assert.Equal((0, 2, 1, 1, 0, 4, 2, 1), (
+			topWs.CommandBarRow, topWs.CommandBarColumn, topWs.CommandBarColumnSpan,
+			topWs.TabStripRow, topWs.SidebarRow, topWs.SidebarRowSpan,
+			topWs.StatusBarColumn, topWs.StatusBarColumnSpan));
+
+		Views.MainWindow.ChromeGridPlacement belowWs = Views.MainWindow.ComputeChromeGridPlacement(
+			CommandBarPlacement.BelowTabStrip, StatusBarSpanMode.WorkspaceOnly);
+		Assert.Equal((1, 2, 1, 0, 0, 4, 2, 1), (
+			belowWs.CommandBarRow, belowWs.CommandBarColumn, belowWs.CommandBarColumnSpan,
+			belowWs.TabStripRow, belowWs.SidebarRow, belowWs.SidebarRowSpan,
+			belowWs.StatusBarColumn, belowWs.StatusBarColumnSpan));
+
+		// 非法枚举值安全回退到默认全宽
+		Views.MainWindow.ChromeGridPlacement fallback = Views.MainWindow.ComputeChromeGridPlacement(
+			(CommandBarPlacement)99, (StatusBarSpanMode)99);
+		Assert.Equal(fullFull, fallback);
+
+		// 2. 校验 ViewModel 切换触发 ChromeLayoutChanged 并同步设置，测试结束还原用户原值
+		CommandBarPlacement origTop = AppSettingsService.Instance.Model.CommandBarPlacement;
+		StatusBarSpanMode origBottom = AppSettingsService.Instance.Model.StatusBarSpanMode;
+		using MainWindowViewModel vm = new();
+		int layoutChangedCount = 0;
+		vm.ChromeLayoutChanged += () => layoutChangedCount++;
+
+		try {
+			vm.SetCommandBarPlacement(CommandBarPlacement.BelowTabStrip);
+			Assert.Equal(CommandBarPlacement.BelowTabStrip, vm.CommandBarPlacement);
+			Assert.True(layoutChangedCount >= 1);
+
+			int countAfterTop = layoutChangedCount;
+			vm.SetStatusBarSpanMode(StatusBarSpanMode.WorkspaceOnly);
+			Assert.Equal(StatusBarSpanMode.WorkspaceOnly, vm.StatusBarSpanMode);
+			Assert.True(layoutChangedCount > countAfterTop);
+		} finally {
+			AppSettingsService.Instance.Model.CommandBarPlacement = origTop;
+			AppSettingsService.Instance.Model.StatusBarSpanMode = origBottom;
+			AppSettingsService.Instance.SaveAndNotify();
+		}
+	}
 }

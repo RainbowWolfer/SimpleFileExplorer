@@ -2241,14 +2241,20 @@
 							ItemsSource="{Binding FontSizeOptions}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="窗口标题栏与标签栏"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="窗口布局与标签栏"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在标题栏右侧控制按钮旁显示窗口置顶按钮" IsChecked="{Binding ShowTopmostButtonInTitleBar}"/>
 					<Grid Margin="0,8,0,0">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="140"/>
 							<ColumnDefinition Width="220"/>
 						</Grid.ColumnDefinitions>
+						<Grid.RowDefinitions>
+							<RowDefinition Height="34"/>
+							<RowDefinition Height="34"/>
+							<RowDefinition Height="34"/>
+						</Grid.RowDefinitions>
 						<TextBlock
+							Grid.Row="0"
 							Grid.Column="0"
 							VerticalAlignment="Center"
 							FontSize="12"
@@ -2256,11 +2262,44 @@
 							Text="标签栏按钮位置:"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="0"
 							Grid.Column="1"
 							DisplayMemberPath="Label"
 							SelectedValue="{Binding SelectedTabStripButtonsPosition}"
 							SelectedValuePath="Value"
 							ItemsSource="{Binding TabStripButtonsPositionOptions}"/>
+
+						<TextBlock
+							Grid.Row="1"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="顶部命令栏位置:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="1"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedCommandBarPlacement}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding CommandBarPlacementOptions}"/>
+
+						<TextBlock
+							Grid.Row="2"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="底部状态栏跨度:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="2"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedStatusBarSpanMode}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding StatusBarSpanModeOptions}"/>
 					</Grid>
 				</StackPanel>
 			</ScrollViewer>

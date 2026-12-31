@@ -2191,8 +2191,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public double UiTabStripHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveTabStripHeight;
 
+	public event Action? ChromeLayoutChanged;
+
 	public bool DockTabStripButtonsToRight =>
 		AppSettingsService.Instance.Model.TabStripButtonsPosition == TabStripButtonsPosition.FixedRight;
+
+	public CommandBarPlacement CommandBarPlacement {
+		get {
+			CommandBarPlacement raw = AppSettingsService.Instance.Model.CommandBarPlacement;
+			return Enum.IsDefined(raw) ? raw : CommandBarPlacement.FullWidth;
+		}
+	}
+
+	public StatusBarSpanMode StatusBarSpanMode {
+		get {
+			StatusBarSpanMode raw = AppSettingsService.Instance.Model.StatusBarSpanMode;
+			return Enum.IsDefined(raw) ? raw : StatusBarSpanMode.FullWidth;
+		}
+	}
 
 	public void SetTabStripButtonsPosition(TabStripButtonsPosition position) {
 		TabStripButtonsPosition normalized = Enum.IsDefined(position)
@@ -2203,6 +2219,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 		model.TabStripButtonsPosition = normalized;
+		AppSettingsService.Instance.SaveAndNotify();
+	}
+
+	public void SetCommandBarPlacement(CommandBarPlacement placement) {
+		CommandBarPlacement normalized = Enum.IsDefined(placement)
+			? placement
+			: CommandBarPlacement.FullWidth;
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.CommandBarPlacement == normalized) {
+			return;
+		}
+		model.CommandBarPlacement = normalized;
+		AppSettingsService.Instance.SaveAndNotify();
+	}
+
+	public void SetStatusBarSpanMode(StatusBarSpanMode mode) {
+		StatusBarSpanMode normalized = Enum.IsDefined(mode)
+			? mode
+			: StatusBarSpanMode.FullWidth;
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.StatusBarSpanMode == normalized) {
+			return;
+		}
+		model.StatusBarSpanMode = normalized;
 		AppSettingsService.Instance.SaveAndNotify();
 	}
 
@@ -2256,6 +2296,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private void RaiseUiSpacingPropertiesChanged() {
 		RaisePropertyChanged(nameof(UiTabStripHeight));
 		RaisePropertyChanged(nameof(DockTabStripButtonsToRight));
+		RaisePropertyChanged(nameof(CommandBarPlacement));
+		RaisePropertyChanged(nameof(StatusBarSpanMode));
+		ChromeLayoutChanged?.Invoke();
 		RaisePropertyChanged(nameof(UiTabItemPadding));
 		RaisePropertyChanged(nameof(UiTabInactiveMargin));
 		RaisePropertyChanged(nameof(UiTabActiveMargin));
@@ -9929,7 +9972,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.TabStripButtonsPosition = Enum.IsDefined(updated.TabStripButtonsPosition)
 			? updated.TabStripButtonsPosition
 			: TabStripButtonsPosition.FixedRight;
+		model.CommandBarPlacement = Enum.IsDefined(updated.CommandBarPlacement)
+			? updated.CommandBarPlacement
+			: CommandBarPlacement.FullWidth;
+		model.StatusBarSpanMode = Enum.IsDefined(updated.StatusBarSpanMode)
+			? updated.StatusBarSpanMode
+			: StatusBarSpanMode.FullWidth;
 		RaisePropertyChanged(nameof(DockTabStripButtonsToRight));
+		RaisePropertyChanged(nameof(CommandBarPlacement));
+		RaisePropertyChanged(nameof(StatusBarSpanMode));
+		ChromeLayoutChanged?.Invoke();
 		model.DetailsGridLines = updated.DetailsGridLines;
 		model.ShowAlternatingRowColors = updated.ShowAlternatingRowColors;
 		model.PreviewTextWordWrap = updated.PreviewTextWordWrap;
@@ -10530,6 +10582,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: cur.ShowTopmostButtonInTitleBar,
 			TabStripButtonsPosition: cur.TabStripButtonsPosition,
+			CommandBarPlacement: cur.CommandBarPlacement,
+			StatusBarSpanMode: cur.StatusBarSpanMode,
 			EnableCustomHideRules: cur.EnableCustomHideRules,
 			CustomHideRules: clonedHideRules,
 			IconStyleMode: cur.IconStyleMode,

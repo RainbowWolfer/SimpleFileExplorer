@@ -1565,6 +1565,8 @@ internal sealed record SettingsDialogResult(
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
 	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
+	CommandBarPlacement CommandBarPlacement = CommandBarPlacement.FullWidth,
+	StatusBarSpanMode StatusBarSpanMode = StatusBarSpanMode.FullWidth,
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
 	bool AutoSyncTreeOnNavigation = true,
@@ -1643,6 +1645,8 @@ internal sealed record SettingsDialogParameter(
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
 	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
+	CommandBarPlacement CommandBarPlacement = CommandBarPlacement.FullWidth,
+	StatusBarSpanMode StatusBarSpanMode = StatusBarSpanMode.FullWidth,
 	bool EnableCustomHideRules = false,
 	IReadOnlyList<CustomHideRuleModel>? CustomHideRules = null,
 	bool AutoSyncTreeOnNavigation = true,
@@ -2300,6 +2304,33 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public TabStripButtonsPosition SelectedTabStripButtonsPosition {
 		get => GetProperty(() => SelectedTabStripButtonsPosition);
 		set => SetProperty(() => SelectedTabStripButtonsPosition, value);
+	}
+
+	private static readonly IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> BuiltInCommandBarPlacementOptions = [
+		new(CommandBarPlacement.FullWidth, "全宽"),
+		new(CommandBarPlacement.WorkspaceTop, "工作区顶部（树通顶）"),
+		new(CommandBarPlacement.BelowTabStrip, "标签栏下方（树通顶）"),
+	];
+
+	public IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> CommandBarPlacementOptions =>
+		BuiltInCommandBarPlacementOptions;
+
+	public CommandBarPlacement SelectedCommandBarPlacement {
+		get => GetProperty(() => SelectedCommandBarPlacement);
+		set => SetProperty(() => SelectedCommandBarPlacement, value);
+	}
+
+	private static readonly IReadOnlyList<SettingChoiceItem<StatusBarSpanMode>> BuiltInStatusBarSpanModeOptions = [
+		new(StatusBarSpanMode.FullWidth, "全宽"),
+		new(StatusBarSpanMode.WorkspaceOnly, "仅右侧工作区"),
+	];
+
+	public IReadOnlyList<SettingChoiceItem<StatusBarSpanMode>> StatusBarSpanModeOptions =>
+		BuiltInStatusBarSpanModeOptions;
+
+	public StatusBarSpanMode SelectedStatusBarSpanMode {
+		get => GetProperty(() => SelectedStatusBarSpanMode);
+		set => SetProperty(() => SelectedStatusBarSpanMode, value);
 	}
 
 	public bool ShowTopmostButtonInTitleBar {
@@ -4814,6 +4845,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		IncludeSystemShellNewItems = true;
 		ShowTopmostButtonInTitleBar = true;
 		SelectedTabStripButtonsPosition = TabStripButtonsPosition.FixedRight;
+		SelectedCommandBarPlacement = CommandBarPlacement.FullWidth;
+		SelectedStatusBarSpanMode = StatusBarSpanMode.FullWidth;
 		EnableCustomHideRules = false;
 		SelectedIconStyleMode = FileIconStyleMode.SystemNative;
 		EnableCustomIconRules = false;
@@ -4941,6 +4974,12 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		SelectedTabStripButtonsPosition = Enum.IsDefined(Parameter.TabStripButtonsPosition)
 			? Parameter.TabStripButtonsPosition
 			: TabStripButtonsPosition.FixedRight;
+		SelectedCommandBarPlacement = Enum.IsDefined(Parameter.CommandBarPlacement)
+			? Parameter.CommandBarPlacement
+			: CommandBarPlacement.FullWidth;
+		SelectedStatusBarSpanMode = Enum.IsDefined(Parameter.StatusBarSpanMode)
+			? Parameter.StatusBarSpanMode
+			: StatusBarSpanMode.FullWidth;
 		EnableCustomHideRules = Parameter.EnableCustomHideRules;
 		LoadCustomHideRuleModels(Parameter.CustomHideRules ?? AppSettingsService.Instance.Model.CustomHideRules);
 		LoadPathAliasModels(Parameter.PathAliases ?? AppSettingsService.Instance.Model.PathAliases);
@@ -5447,6 +5486,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			IncludeSystemShellNewItems: IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: ShowTopmostButtonInTitleBar,
 			TabStripButtonsPosition: SelectedTabStripButtonsPosition,
+			CommandBarPlacement: SelectedCommandBarPlacement,
+			StatusBarSpanMode: SelectedStatusBarSpanMode,
 			EnableCustomHideRules: EnableCustomHideRules,
 			CustomHideRules: exportedHideRules,
 			AutoSyncTreeOnNavigation: AutoSyncTreeOnNavigation,

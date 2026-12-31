@@ -2266,6 +2266,70 @@ internal static class ExplorerContextMenuBuilder {
 		return menu;
 	}
 
+	public static ContextMenu BuildTopCommandBarContextMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.MousePoint,
+		};
+
+		CommandBarPlacement current = vm.CommandBarPlacement;
+		_ = menu.Items.Add(CreateActionItem(
+			"全宽（贴窗口最左）",
+			null,
+			current == CommandBarPlacement.FullWidth ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetCommandBarPlacement(CommandBarPlacement.FullWidth)
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"工作区顶部（树通顶）",
+			null,
+			current == CommandBarPlacement.WorkspaceTop ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetCommandBarPlacement(CommandBarPlacement.WorkspaceTop)
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"标签栏下方（树通顶）",
+			null,
+			current == CommandBarPlacement.BelowTabStrip ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetCommandBarPlacement(CommandBarPlacement.BelowTabStrip)
+		));
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateActionItem(
+			"外观与布局设置...",
+			null,
+			IconNameEnum.Settings_Regular,
+			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.ThemeAndFont)
+		));
+		return menu;
+	}
+
+	public static ContextMenu BuildStatusBarContextMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.MousePoint,
+		};
+
+		StatusBarSpanMode current = vm.StatusBarSpanMode;
+		_ = menu.Items.Add(CreateActionItem(
+			"状态栏全宽",
+			null,
+			current == StatusBarSpanMode.FullWidth ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetStatusBarSpanMode(StatusBarSpanMode.FullWidth)
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"状态栏仅右侧工作区",
+			null,
+			current == StatusBarSpanMode.WorkspaceOnly ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetStatusBarSpanMode(StatusBarSpanMode.WorkspaceOnly)
+		));
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateActionItem(
+			"外观与布局设置...",
+			null,
+			IconNameEnum.Settings_Regular,
+			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.ThemeAndFont)
+		));
+		return menu;
+	}
+
 	public static ContextMenu BuildTopToolbarViewMenu(UIElement placementTarget, MainWindowViewModel vm) {
 		ContextMenu menu = new() {
 			PlacementTarget = placementTarget,

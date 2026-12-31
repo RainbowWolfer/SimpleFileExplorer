@@ -367,14 +367,35 @@
 				</DockPanel>
 			</Border>
 
-			<!-- 全宽紧凑命令工具栏（5 组分层：创建撤销 / 文件编辑 / 终端路径属性 / 选择分析定位 / 右侧排序分组视图全局） -->
+			<!-- 统一 4 行 × 3 列工作区网格（支持顶部命令栏全宽 / 工作区顶部 / 标签栏下方 与 底部状态栏全宽 / 仅右侧工作区 无重挂热切换） -->
+			<Grid x:Name="ChromeBodyGrid">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+					<RowDefinition Height="Auto"/>
+				</Grid.RowDefinitions>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition x:Name="SidebarColumn"
+						Width="248"
+						MinWidth="136"
+						MaxWidth="520"/>
+					<ColumnDefinition x:Name="SidebarSplitterColumn" Width="1"/>
+					<ColumnDefinition x:Name="WorkspaceRightColumn" Width="*" MinWidth="280"/>
+				</Grid.ColumnDefinitions>
+
+			<!-- 紧凑命令工具栏（5 组分层：创建撤销 / 文件编辑 / 终端路径属性 / 选择分析定位 / 右侧排序分组视图全局） -->
 			<Border x:Name="TopCommandBar"
+				Grid.Row="0"
+				Grid.Column="0"
+				Grid.ColumnSpan="3"
 				Height="{Binding UiToolbarHeight}"
 				Padding="{Binding UiToolbarPadding}"
 				BorderThickness="0,0,0,1"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				Background="{DynamicResource Brush.Surface.Toolbar}"
-				DockPanel.Dock="Top">
+				MouseRightButtonUp="TopCommandBar_MouseRightButtonUp"
+				SizeChanged="TopCommandBar_SizeChanged">
 				<DockPanel LastChildFill="True">
 					<StackPanel x:Name="CommandBarLeftStack"
 						VerticalAlignment="Center"
@@ -1199,13 +1220,16 @@
 			</Border>
 
 			<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度，两列防窄窗撞车） -->
-			<Border
+			<Border x:Name="StatusBarBorder"
+				Grid.Row="3"
+				Grid.Column="0"
+				Grid.ColumnSpan="3"
 				Height="{Binding UiStatusBarHeight}"
 				Padding="{Binding UiStatusBarPadding}"
 				BorderThickness="0,1,0,0"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				Background="{DynamicResource Brush.Surface.StatusBar}"
-				DockPanel.Dock="Bottom">
+				MouseRightButtonUp="StatusBarBorder_MouseRightButtonUp">
 				<Grid>
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="*"/>
@@ -1534,19 +1558,10 @@
 				</Grid>
 			</Border>
 
-			<!-- 主体双列分区：左侧扁平虚拟化目录树 + 右侧单栏多标签与自绘虚拟化表格 -->
-			<Grid>
-				<Grid.ColumnDefinitions>
-					<ColumnDefinition x:Name="SidebarColumn"
-						Width="248"
-						MinWidth="136"
-						MaxWidth="520"/>
-					<ColumnDefinition x:Name="SidebarSplitterColumn" Width="1"/>
-					<ColumnDefinition x:Name="WorkspaceRightColumn" Width="*" MinWidth="280"/>
-				</Grid.ColumnDefinitions>
-
 				<!-- 左侧扁平虚拟化目录树 -->
 				<Border x:Name="SidebarBorder"
+					Grid.Row="1"
+					Grid.RowSpan="2"
 					Grid.Column="0"
 					Padding="{Binding UiTreeOuterPadding}"
 					Background="{DynamicResource Brush.Surface.Sidebar}">
@@ -1563,6 +1578,8 @@
 
 				<!-- 分隔拖拽条（布局占位精确 1px 零空隙，负边距溢出 6px 透明触屏/鼠标拖拽热区） -->
 				<GridSplitter x:Name="SidebarGridSplitter"
+					Grid.Row="1"
+					Grid.RowSpan="2"
 					Grid.Column="1"
 					Width="6"
 					Margin="-2,0,-3,0"
@@ -1587,10 +1604,12 @@
 					</GridSplitter.Template>
 				</GridSplitter>
 
-				<!-- 右侧单栏多标签工作区 -->
-				<DockPanel Grid.Column="2" Background="{DynamicResource Brush.Surface}">
-					<!-- 现代卡片式多标签栏 -->
-					<Grid Height="{Binding UiTabStripHeight}" Background="{DynamicResource Brush.Surface.TabStrip}" DockPanel.Dock="Top">
+				<!-- 现代卡片式多标签栏（支持位于命令栏下方或抬升至右侧顶部） -->
+				<Grid x:Name="TabStripRootGrid"
+					Grid.Row="1"
+					Grid.Column="2"
+					Height="{Binding UiTabStripHeight}"
+					Background="{DynamicResource Brush.Surface.TabStrip}">
 						<Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Border.Subtle}"/>
 
 						<DockPanel Margin="6,0,8,1">
@@ -2030,6 +2049,11 @@
 						</DockPanel>
 					</Grid>
 
+				<!-- 右侧工作区主体（导航地址栏 + 提示横幅 + 列表/缩略图 + 预览面板） -->
+				<DockPanel x:Name="WorkspaceContentDockPanel"
+					Grid.Row="2"
+					Grid.Column="2"
+					Background="{DynamicResource Brush.Surface}">
 					<!-- 精简导航（后退/前进/上级/刷新/历史）+ 二合一智能面包屑地址栏 + 过滤搜索栏 -->
 					<Border
 						Height="{Binding UiToolbarHeight}"
@@ -3999,6 +4023,7 @@
 
 				<!-- Gmail 风格底部右下角非阻塞撤销 Toast（紧贴状态栏上方，不抢键盘焦点） -->
 				<controls:UndoToastBar x:Name="ActionUndoToast"
+					Grid.Row="2"
 					Grid.Column="0"
 					Grid.ColumnSpan="3"
 					Margin="16,0,16,12"
@@ -4008,6 +4033,8 @@
 
 				<!-- 全局快速跳转面板（Ctrl+P / Ctrl+K） -->
 				<controls:QuickJumpOverlay x:Name="QuickJumpPalette"
+					Grid.Row="0"
+					Grid.RowSpan="4"
 					Grid.Column="0"
 					Grid.ColumnSpan="3"
 					Panel.ZIndex="95"/>

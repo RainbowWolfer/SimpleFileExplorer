@@ -98,6 +98,7 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.ActiveTabIndexChanged += ScrollTabIndexIntoView;
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneLayout;
 		this.viewModel.PreviewPaneLayoutChanged += () => ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
+		this.viewModel.ChromeLayoutChanged += ApplyChromeBarLayout;
 		this.viewModel.ActiveViewModeChanged += _ => {
 			this.viewModel.UpdateTypeAheadStatus(string.Empty, hasMatch: false);
 			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
@@ -107,6 +108,7 @@ public partial class MainWindow : WindowBase {
 			forceFocusNextWorkspaceSync = false;
 			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: forceFocus);
 		};
+		ApplyChromeBarLayout();
 		ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
 		Loaded += (_, _) => {
 			PromoteSnapLayoutHookToTop();
@@ -787,14 +789,142 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
+	internal readonly record struct ChromeGridPlacement(
+		int CommandBarRow,
+		int CommandBarColumn,
+		int CommandBarColumnSpan,
+		int TabStripRow,
+		int SidebarRow,
+		int SidebarRowSpan,
+		int StatusBarColumn,
+		int StatusBarColumnSpan
+	);
+
+	internal static ChromeGridPlacement ComputeChromeGridPlacement(
+		CommandBarPlacement commandBarPlacement,
+		StatusBarSpanMode statusBarSpanMode
+	) {
+		CommandBarPlacement normTop = Enum.IsDefined(commandBarPlacement)
+			? commandBarPlacement
+			: CommandBarPlacement.FullWidth;
+		StatusBarSpanMode normBottom = Enum.IsDefined(statusBarSpanMode)
+			? statusBarSpanMode
+			: StatusBarSpanMode.FullWidth;
+
+		int commandRow;
+		int commandCol;
+		int commandColSpan;
+		int tabRow;
+		int sidebarStartRow;
+
+		switch (normTop) {
+			case CommandBarPlacement.WorkspaceTop:
+				commandRow = 0;
+				commandCol = 2;
+				commandColSpan = 1;
+				tabRow = 1;
+				sidebarStartRow = 0;
+				break;
+			case CommandBarPlacement.BelowTabStrip:
+				tabRow = 0;
+				commandRow = 1;
+				commandCol = 2;
+				commandColSpan = 1;
+				sidebarStartRow = 0;
+				break;
+			default:
+				commandRow = 0;
+				commandCol = 0;
+				commandColSpan = 3;
+				tabRow = 1;
+				sidebarStartRow = 1;
+				break;
+		}
+
+		int statusCol = normBottom == StatusBarSpanMode.WorkspaceOnly ? 2 : 0;
+		int statusColSpan = normBottom == StatusBarSpanMode.WorkspaceOnly ? 1 : 3;
+		int sidebarEndRow = normBottom == StatusBarSpanMode.WorkspaceOnly ? 3 : 2;
+		int sidebarRowSpan = sidebarEndRow - sidebarStartRow + 1;
+
+		return new ChromeGridPlacement(
+			CommandBarRow: commandRow,
+			CommandBarColumn: commandCol,
+			CommandBarColumnSpan: commandColSpan,
+			TabStripRow: tabRow,
+			SidebarRow: sidebarStartRow,
+			SidebarRowSpan: sidebarRowSpan,
+			StatusBarColumn: statusCol,
+			StatusBarColumnSpan: statusColSpan
+		);
+	}
+
+	private void ApplyChromeBarLayout() {
+		if (TopCommandBar is null
+			|| TabStripRootGrid is null
+			|| SidebarBorder is null
+			|| SidebarGridSplitter is null
+			|| StatusBarBorder is null) {
+			return;
+		}
+
+		ChromeGridPlacement layout = ComputeChromeGridPlacement(
+			viewModel.CommandBarPlacement,
+			viewModel.StatusBarSpanMode
+		);
+
+		Grid.SetRow(TopCommandBar, layout.CommandBarRow);
+		Grid.SetColumn(TopCommandBar, layout.CommandBarColumn);
+		Grid.SetColumnSpan(TopCommandBar, layout.CommandBarColumnSpan);
+
+		Grid.SetRow(TabStripRootGrid, layout.TabStripRow);
+		Grid.SetColumn(TabStripRootGrid, 2);
+
+		Grid.SetRow(SidebarBorder, layout.SidebarRow);
+		Grid.SetRowSpan(SidebarBorder, layout.SidebarRowSpan);
+
+		Grid.SetRow(SidebarGridSplitter, layout.SidebarRow);
+		Grid.SetRowSpan(SidebarGridSplitter, layout.SidebarRowSpan);
+
+		Grid.SetRow(StatusBarBorder, 3);
+		Grid.SetColumn(StatusBarBorder, layout.StatusBarColumn);
+		Grid.SetColumnSpan(StatusBarBorder, layout.StatusBarColumnSpan);
+
+		ApplyCommandBarResponsiveness();
+	}
+
+	private void TopCommandBar_SizeChanged(object sender, SizeChangedEventArgs e) =>
+		ApplyCommandBarResponsiveness();
+
+	private void TopCommandBar_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (e.Handled || ViewHelper.FindVisualParent<ButtonBase>(e.OriginalSource as DependencyObject) is not null) {
+			return;
+		}
+
+		e.Handled = true;
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopCommandBarContextMenu(TopCommandBar, viewModel);
+		menu.IsOpen = true;
+	}
+
+	private void StatusBarBorder_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (e.Handled || ViewHelper.FindVisualParent<ButtonBase>(e.OriginalSource as DependencyObject) is not null) {
+			return;
+		}
+
+		e.Handled = true;
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildStatusBarContextMenu(StatusBarBorder, viewModel);
+		menu.IsOpen = true;
+	}
+
 	private void ApplyCommandBarResponsiveness() {
 		if (CommandBarEditGroup is null || CommandBarPathGroup is null) {
 			return;
 		}
 
-		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
-		Visibility tier2Vis = winW >= 720.0 ? Visibility.Visible : Visibility.Collapsed;
-		Visibility tier3Vis = winW >= 960.0 ? Visibility.Visible : Visibility.Collapsed;
+		double barW = TopCommandBar is not null && TopCommandBar.ActualWidth > 0.0
+			? TopCommandBar.ActualWidth
+			: (ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0));
+		Visibility tier2Vis = barW >= 720.0 ? Visibility.Visible : Visibility.Collapsed;
+		Visibility tier3Vis = barW >= 960.0 ? Visibility.Visible : Visibility.Collapsed;
 
 		CommandBarEditGroup.Visibility = tier2Vis;
 		ShowHiddenToolbarButton.Visibility = tier2Vis;
@@ -808,7 +938,7 @@ public partial class MainWindow : WindowBase {
 		GroupByPopupToolbarButton.Visibility = tier3Vis;
 
 		// 中间靠右的快速跳转有框按钮：按内容自动宽度贴合「🔍 快速跳转」，窄窗自动收敛为 28×26 有框搜索图标
-		bool wideQuickJump = winW >= 1040.0;
+		bool wideQuickJump = barW >= 1040.0;
 		QuickJumpTriggerLabel.Visibility = wideQuickJump ? Visibility.Visible : Visibility.Collapsed;
 		QuickJumpToolbarButton.Width = wideQuickJump ? double.NaN : 28.0;
 		QuickJumpToolbarButton.Padding = wideQuickJump ? new Thickness(8.0, 0.0, 8.0, 0.0) : new Thickness(0.0);
