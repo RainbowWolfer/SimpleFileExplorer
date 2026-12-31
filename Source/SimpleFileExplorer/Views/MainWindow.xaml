@@ -1140,15 +1140,14 @@
 						</Button>
 					</StackPanel>
 
-					<!-- 中间自适应区：靠右放置带边框的快速跳转触发条（窄窗自动折叠为纯有框图标） -->
+					<!-- 中间自适应区：靠右放置带边框的快速跳转触发按钮（自动宽度贴合四字，窄窗自动折叠为纯有框图标） -->
 					<Grid Margin="8,0,8,0" VerticalAlignment="Center">
 						<Button x:Name="QuickJumpToolbarButton"
-							Width="148"
 							Height="26"
 							Padding="8,0"
 							HorizontalAlignment="Right"
 							VerticalAlignment="Center"
-							HorizontalContentAlignment="Left"
+							HorizontalContentAlignment="Center"
 							BorderThickness="1"
 							BorderBrush="{DynamicResource Brush.Border.Default}"
 							Background="{DynamicResource Brush.Surface.Input}"
@@ -1187,12 +1186,11 @@
 									Foreground="{DynamicResource Brush.Accent.Text}"
 									Icon="Search_Regular"/>
 								<TextBlock x:Name="QuickJumpTriggerLabel"
-									Margin="6,0,0,0"
+									Margin="5,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
-									Foreground="{DynamicResource Brush.Text.Tertiary}"
-									Text="快速跳转..."
-									TextTrimming="CharacterEllipsis"
+									Foreground="{DynamicResource Brush.Text.Secondary}"
+									Text="快速跳转"
 									TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>

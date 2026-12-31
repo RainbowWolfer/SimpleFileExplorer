@@ -807,12 +807,12 @@ public partial class MainWindow : WindowBase {
 		SortByPopupToolbarButton.Visibility = tier3Vis;
 		GroupByPopupToolbarButton.Visibility = tier3Vis;
 
-		// 中间靠右的快速跳转有框触发条：宽窗显示“🔍 快速跳转...”，窄窗自动收敛为 28×26 有框搜索图标，避免挤压左右栏
-		bool wideQuickJump = winW >= 1120.0;
+		// 中间靠右的快速跳转有框按钮：按内容自动宽度贴合「🔍 快速跳转」，窄窗自动收敛为 28×26 有框搜索图标
+		bool wideQuickJump = winW >= 1040.0;
 		QuickJumpTriggerLabel.Visibility = wideQuickJump ? Visibility.Visible : Visibility.Collapsed;
-		QuickJumpToolbarButton.Width = wideQuickJump ? 148.0 : 28.0;
+		QuickJumpToolbarButton.Width = wideQuickJump ? double.NaN : 28.0;
 		QuickJumpToolbarButton.Padding = wideQuickJump ? new Thickness(8.0, 0.0, 8.0, 0.0) : new Thickness(0.0);
-		QuickJumpToolbarButton.HorizontalContentAlignment = wideQuickJump ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+		QuickJumpToolbarButton.HorizontalContentAlignment = HorizontalAlignment.Center;
 		string qjShortcut = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavQuickJumpPalette);
 		QuickJumpToolbarButton.ToolTip = string.IsNullOrEmpty(qjShortcut)
 			? "快速跳转面板"
