@@ -811,7 +811,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				DrawEmptyOrErrorOverlay(dc, brushes, bodyClipRect, pixelsPerDip);
 			} else {
 				double rh = RowHeight;
-				double rowSpanWidth = Math.Max(fullRect.Width, layout?.TotalVisibleWidth ?? fullRect.Width);
+				double totalVisibleColsWidth = layout?.TotalVisibleWidth ?? 0.0;
+				double rowSpanWidth = Math.Max(fullRect.Width, totalVisibleColsWidth > 0.0 ? totalVisibleColsWidth : fullRect.Width);
+				double horizontalGridLineEndX = cols.Count > 0
+					? Math.Min(fullRect.Width, Math.Max(0.0, Math.Floor(totalVisibleColsWidth - HorizontalOffset)))
+					: 0.0;
 				bool hasFocus = IsKeyboardFocusWithin;
 				double primaryFontSize = Math.Max(12, RowFontSize);
 				const double metaFontSize = 12.0;
@@ -866,9 +870,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						dc.DrawRectangle(brushes.RowAlternate, null, rowBgRect);
 					}
 
-					if (drawHorizontalGridLines) {
+					if (drawHorizontalGridLines && horizontalGridLineEndX > 0.0) {
 						double lineY = Math.Floor(rowY + rh) - 0.5;
-						dc.DrawLine(brushes.GridLinePen, new Point(0.0, lineY), new Point(fullRect.Width, lineY));
+						dc.DrawLine(brushes.GridLinePen, new Point(0.0, lineY), new Point(horizontalGridLineEndX, lineY));
 					}
 
 					if (isDropRow) {
