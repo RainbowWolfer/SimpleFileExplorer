@@ -321,4 +321,126 @@ public sealed class SyntaxHighlightingAndStressTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void ParseMarkdownBlocks_ParsesGfmTablesWithAlignmentsAndEscapedPipes() {
+		string md = """
+			# 升级说明
+
+			| 常量 | 值 | 用途 |
+			| :--- | :---: | ---: |
+			| `DefaultAutoPadding` | 10 | 左右留白 \| 边距 |
+			| `DefaultMinWidth` | 40 | 最小宽度 |
+
+			普通段落紧跟其后。
+			""";
+
+		IReadOnlyList<MarkdownPreviewBlock> blocks = FilePreviewService.ParseMarkdownBlocks(md);
+		Assert.Equal(3, blocks.Count);
+		Assert.Equal(MarkdownBlockKind.Heading1, blocks[0].Kind);
+		Assert.Equal(MarkdownBlockKind.Table, blocks[1].Kind);
+		Assert.Equal(MarkdownBlockKind.Paragraph, blocks[2].Kind);
+
+		MarkdownPreviewBlock table = blocks[1];
+		Assert.NotNull(table.TableHeaders);
+		Assert.Equal(["常量", "值", "用途"], table.TableHeaders!);
+		Assert.NotNull(table.TableAlignments);
+		Assert.Equal(
+			[MarkdownTableAlignment.Left, MarkdownTableAlignment.Center, MarkdownTableAlignment.Right],
+			table.TableAlignments!
+		);
+		Assert.NotNull(table.TableRows);
+		Assert.Equal(2, table.TableRows!.Count);
+		Assert.Equal(["DefaultAutoPadding", "10", "左右留白 | 边距"], table.TableRows[0]);
+		Assert.Equal(["DefaultMinWidth", "40", "最小宽度"], table.TableRows[1]);
+	}
+
+	[Fact]
+	public void MarkdownBlockTemplateSelector_DispatchesDistinctTemplatePerKind() {
+		System.Windows.DataTemplate h1 = new();
+		System.Windows.DataTemplate h2 = new();
+		System.Windows.DataTemplate h3 = new();
+		System.Windows.DataTemplate para = new();
+		System.Windows.DataTemplate quote = new();
+		System.Windows.DataTemplate code = new();
+		System.Windows.DataTemplate table = new();
+
+		MarkdownBlockTemplateSelector selector = new() {
+			Heading1Template = h1,
+			Heading2Template = h2,
+			Heading3Template = h3,
+			ParagraphTemplate = para,
+			QuoteTemplate = quote,
+			CodeBlockTemplate = code,
+			TableTemplate = table,
+		};
+
+		Assert.Same(h1, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.Heading1, "H1")), new System.Windows.DependencyObject()));
+		Assert.Same(h2, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.Heading2, "H2")), new System.Windows.DependencyObject()));
+		Assert.Same(h3, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.Heading3, "H3")), new System.Windows.DependencyObject()));
+		Assert.Same(para, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.Paragraph, "P")), new System.Windows.DependencyObject()));
+		Assert.Same(para, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.BulletItem, "• B")), new System.Windows.DependencyObject()));
+		Assert.Same(quote, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.Quote, "Q")), new System.Windows.DependencyObject()));
+		Assert.Same(code, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.CodeBlock, "int x;", "cs")), new System.Windows.DependencyObject()));
+		Assert.Same(table, selector.SelectTemplate(new MarkdownBlockItemViewModel(new MarkdownPreviewBlock(MarkdownBlockKind.Table, "A | B")), new System.Windows.DependencyObject()));
+	}
+
+	[Fact]
+	public void FileSelectionModel_SetMarqueeSelecting_RaisesCompletionOnceOnRelease() {
+		FileSelectionModel model = new();
+		model.Reset(10);
+		int completedCount = 0;
+		model.MarqueeSelectionCompleted += () => completedCount++;
+
+		model.SetMarqueeSelecting(false);
+		Assert.False(model.IsMarqueeSelecting);
+		Assert.Equal(0, completedCount);
+
+		model.SetMarqueeSelecting(true);
+		Assert.True(model.IsMarqueeSelecting);
+		Assert.Equal(0, completedCount);
+
+		model.SetMarqueeSelecting(true);
+		Assert.Equal(0, completedCount);
+
+		model.SetMarqueeSelecting(false);
+		Assert.False(model.IsMarqueeSelecting);
+		Assert.Equal(1, completedCount);
+
+		model.SetMarqueeSelecting(false);
+		Assert.Equal(1, completedCount);
+	}
+
+	[Fact]
+	public void FilePreviewPaneViewModel_HidesDuplicateEmptyHeaderTitleWhenDockSwitcherIsVisible() {
+		using FilePreviewPaneViewModel vm = new() {
+			DockPosition = SimpleFileExplorer.Framework.Enums.PreviewPaneDockPosition.Bottom,
+			IsOpen = true,
+		};
+
+		// Git 仓库下底部停靠且未选文件：左侧已有 [预览 | Git] 分段页签，不再重复显示 | 预览面板
+		GitRepositorySnapshot repoSnap = new(
+			isRepository: true,
+			repositoryRoot: @"C:\Repo",
+			branchName: "main",
+			isDetachedHead: false,
+			modifiedCount: 0,
+			addedCount: 0,
+			deletedCount: 0,
+			untrackedCount: 0,
+			conflictedCount: 0,
+			badgesByPath: []
+		);
+		vm.UpdateWorkspaceGitContext(@"C:\Repo", repoSnap);
+
+		Assert.Equal(System.Windows.Visibility.Visible, vm.DockTabBarVisibility);
+		Assert.Equal(System.Windows.Visibility.Collapsed, vm.HeaderSwitcherDividerVisibility);
+		Assert.Equal(System.Windows.Visibility.Collapsed, vm.PreviewHeaderTitleVisibility);
+
+		// 非 Git 仓库（隐藏页签切换器）时，仍保留 "预览面板" 标题防止头部左侧空白
+		vm.UpdateWorkspaceGitContext(@"C:\Plain", GitRepositorySnapshot.NotARepository);
+		if (vm.DockTabBarVisibility == System.Windows.Visibility.Collapsed) {
+			Assert.Equal(System.Windows.Visibility.Visible, vm.PreviewHeaderTitleVisibility);
+		}
+	}
 }

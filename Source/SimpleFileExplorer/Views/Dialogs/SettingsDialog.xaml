@@ -4950,7 +4950,8 @@
 							<Button x:Name="CreateSamplePluginButton"
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Margin="0,0,6,0"
-								Command="{Binding CreateSamplePluginCommand}">
+								Command="{Binding CreateSamplePluginCommand}"
+								Visibility="{Binding PluginsListVisibility}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="Add_Regular"/>
 									<TextBlock VerticalAlignment="Center" FontSize="12" Text="生成示例插件" TextWrapping="NoWrap"/>
@@ -4958,7 +4959,6 @@
 							</Button>
 							<Button x:Name="RefreshPluginsButton"
 								Style="{StaticResource DesktopToolButtonStyle}"
-								Margin="0,0,6,0"
 								Command="{Binding RefreshPluginsCommand}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowSync_Regular"/>
@@ -4967,7 +4967,9 @@
 							</Button>
 							<Button x:Name="OpenPluginsFolderButton"
 								Style="{StaticResource DesktopToolButtonStyle}"
-								Command="{Binding OpenPluginsFolderCommand}">
+								Margin="6,0,0,0"
+								Command="{Binding OpenPluginsFolderCommand}"
+								Visibility="{Binding PluginsListVisibility}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
 									<TextBlock VerticalAlignment="Center" FontSize="12" Text="打开插件目录" TextWrapping="NoWrap"/>

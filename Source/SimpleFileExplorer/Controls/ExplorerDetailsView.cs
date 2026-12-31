@@ -1777,6 +1777,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					isMarqueeDragging = true;
 					pendingDeferredSingleSelectIndex = -1;
 					pendingGutterCtrlToggleRow = -1;
+					SelectionModel?.SetMarqueeSelecting(true);
 				}
 			}
 
@@ -2639,6 +2640,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (IsMouseCaptured) {
 			ReleaseMouseCapture();
 		}
+		SelectionModel?.SetMarqueeSelecting(false);
 		if (wasDragging) {
 			InvalidateVisual();
 		}

@@ -87,6 +87,99 @@
 				</Trigger>
 			</Style.Triggers>
 		</Style>
+
+		<!-- Markdown 分块轻量模板（配合虚拟化 ListBox + TemplateSelector，避免为普通段落实例化 CodePreviewControl） -->
+		<DataTemplate x:Key="MarkdownHeading1Template" DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+			<Border
+				Margin="0,4,0,8"
+				Padding="0,0,0,6"
+				BorderThickness="0,0,0,1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}">
+				<TextBlock
+					FontSize="18"
+					FontWeight="SemiBold"
+					Foreground="{DynamicResource Brush.Text.Primary}"
+					Text="{Binding Text}"
+					TextWrapping="Wrap"/>
+			</Border>
+		</DataTemplate>
+
+		<DataTemplate x:Key="MarkdownHeading2Template" DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+			<TextBlock
+				Margin="0,10,0,4"
+				FontSize="16"
+				FontWeight="SemiBold"
+				Foreground="{DynamicResource Brush.Text.Primary}"
+				Text="{Binding Text}"
+				TextWrapping="Wrap"/>
+		</DataTemplate>
+
+		<DataTemplate x:Key="MarkdownHeading3Template" DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+			<TextBlock
+				Margin="0,8,0,3"
+				FontSize="14"
+				FontWeight="SemiBold"
+				Foreground="{DynamicResource Brush.Text.Primary}"
+				Text="{Binding Text}"
+				TextWrapping="Wrap"/>
+		</DataTemplate>
+
+		<DataTemplate x:Key="MarkdownParagraphTemplate" DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+			<TextBlock
+				Margin="0,0,0,6"
+				FontSize="12"
+				Foreground="{DynamicResource Brush.Text.Primary}"
+				LineHeight="20"
+				Text="{Binding Text}"
+				TextWrapping="Wrap"/>
+		</DataTemplate>
+
+		<DataTemplate x:Key="MarkdownQuoteTemplate" DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+			<Border
+				Margin="0,2,0,8"
+				Padding="10,6"
+				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Default}"
+				Background="{DynamicResource Brush.Surface.Toolbar}"
+				CornerRadius="4">
+				<TextBlock
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					LineHeight="18"
+					Text="{Binding Text}"
+					TextWrapping="Wrap"/>
+			</Border>
+		</DataTemplate>
+
+		<DataTemplate x:Key="MarkdownCodeBlockTemplate" DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+			<Border
+				Margin="0,2,0,8"
+				Padding="4,2"
+				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Input}"
+				CornerRadius="4">
+				<local:CodePreviewControl
+					IsAutoHeightBlock="True"
+					IsWordWrapEnabled="True"
+					LanguageId="{Binding CodeLanguageId}"
+					ShowLineNumbers="False"
+					TextSource="{Binding Text}"/>
+			</Border>
+		</DataTemplate>
+
+		<DataTemplate x:Key="MarkdownTableTemplate" DataType="{x:Type vms:MarkdownBlockItemViewModel}">
+			<local:MarkdownTableControl TableBlock="{Binding Block}"/>
+		</DataTemplate>
+
+		<local:MarkdownBlockTemplateSelector x:Key="MarkdownBlockTemplateSelector"
+			CodeBlockTemplate="{StaticResource MarkdownCodeBlockTemplate}"
+			Heading1Template="{StaticResource MarkdownHeading1Template}"
+			Heading2Template="{StaticResource MarkdownHeading2Template}"
+			Heading3Template="{StaticResource MarkdownHeading3Template}"
+			ParagraphTemplate="{StaticResource MarkdownParagraphTemplate}"
+			QuoteTemplate="{StaticResource MarkdownQuoteTemplate}"
+			TableTemplate="{StaticResource MarkdownTableTemplate}"/>
 	</UserControl.Resources>
 
 	<Grid>
@@ -1113,136 +1206,89 @@
 				</Border>
 			</Grid>
 
-			<!-- C. Markdown 结构化排版预览 -->
-			<ScrollViewer
-				HorizontalScrollBarVisibility="Disabled"
-				PanningMode="VerticalOnly"
-				Stylus.IsFlicksEnabled="False"
-				VerticalScrollBarVisibility="Auto"
-				Visibility="{Binding MarkdownViewVisibility}">
-				<StackPanel>
-					<ItemsControl Margin="14,12,14,12" ItemsSource="{Binding MarkdownItems}">
-						<ItemsControl.ItemTemplate>
-							<DataTemplate DataType="{x:Type vms:MarkdownBlockItemViewModel}">
-								<StackPanel>
-									<Border
-										Margin="0,4,0,8"
-										Padding="0,0,0,6"
-										BorderThickness="0,0,0,1"
-										BorderBrush="{DynamicResource Brush.Border.Subtle}"
-										Visibility="{Binding H1Visibility}">
-										<TextBlock
-											FontSize="18"
-											FontWeight="SemiBold"
-											Foreground="{DynamicResource Brush.Text.Primary}"
-											Text="{Binding Text}"
-											TextWrapping="Wrap"/>
-									</Border>
+			<!-- C. Markdown 结构化排版预览（像素级虚拟化 + 按块分派轻量模板，大文档零卡顿） -->
+			<Grid Visibility="{Binding MarkdownViewVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="*"/>
+					<RowDefinition Height="Auto"/>
+				</Grid.RowDefinitions>
 
-									<TextBlock
-										Margin="0,10,0,4"
-										FontSize="16"
-										FontWeight="SemiBold"
-										Foreground="{DynamicResource Brush.Text.Primary}"
-										Text="{Binding Text}"
-										TextWrapping="Wrap"
-										Visibility="{Binding H2Visibility}"/>
+				<ListBox x:Name="MarkdownPreviewListBox"
+					Grid.Row="0"
+					Padding="14,12,14,12"
+					BorderThickness="0"
+					Background="Transparent"
+					FocusVisualStyle="{x:Null}"
+					ItemTemplateSelector="{StaticResource MarkdownBlockTemplateSelector}"
+					ItemsSource="{Binding MarkdownItems}"
+					ScrollViewer.CanContentScroll="True"
+					ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+					ScrollViewer.PanningMode="VerticalOnly"
+					ScrollViewer.VerticalScrollBarVisibility="Auto"
+					Stylus.IsFlicksEnabled="False"
+					VirtualizingPanel.CacheLength="1,1"
+					VirtualizingPanel.CacheLengthUnit="Page"
+					VirtualizingPanel.IsVirtualizing="True"
+					VirtualizingPanel.ScrollUnit="Pixel"
+					VirtualizingPanel.VirtualizationMode="Standard">
+					<ListBox.ItemContainerStyle>
+						<Style TargetType="ListBoxItem">
+							<Setter Property="Focusable" Value="False"/>
+							<Setter Property="Padding" Value="0"/>
+							<Setter Property="Margin" Value="0"/>
+							<Setter Property="BorderThickness" Value="0"/>
+							<Setter Property="Background" Value="Transparent"/>
+							<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+							<Setter Property="Template">
+								<Setter.Value>
+									<ControlTemplate TargetType="ListBoxItem">
+										<ContentPresenter/>
+									</ControlTemplate>
+								</Setter.Value>
+							</Setter>
+						</Style>
+					</ListBox.ItemContainerStyle>
+				</ListBox>
 
-									<TextBlock
-										Margin="0,8,0,3"
-										FontSize="14"
-										FontWeight="SemiBold"
-										Foreground="{DynamicResource Brush.Text.Primary}"
-										Text="{Binding Text}"
-										TextWrapping="Wrap"
-										Visibility="{Binding H3Visibility}"/>
-
-									<TextBlock
-										Margin="0,0,0,6"
-										FontSize="12"
-										Foreground="{DynamicResource Brush.Text.Primary}"
-										LineHeight="20"
-										Text="{Binding Text}"
-										TextWrapping="Wrap"
-										Visibility="{Binding ParagraphVisibility}"/>
-
-									<!-- 引用块：完整 1px 语义描边 + 微底色，遵守反单侧粗彩条规范 -->
-									<Border
-										Margin="0,2,0,8"
-										Padding="10,6"
-										BorderThickness="1"
-										BorderBrush="{DynamicResource Brush.Border.Default}"
-										Background="{DynamicResource Brush.Surface.Toolbar}"
-										CornerRadius="4"
-										Visibility="{Binding QuoteVisibility}">
-										<TextBlock
-											FontSize="12"
-											Foreground="{DynamicResource Brush.Text.Secondary}"
-											LineHeight="18"
-											Text="{Binding Text}"
-											TextWrapping="Wrap"/>
-									</Border>
-
-									<!-- 围栏代码块（委托 CodePreviewControl 自动语言着色） -->
-									<Border
-										Margin="0,2,0,8"
-										Padding="4,2"
-										BorderThickness="1"
-										BorderBrush="{DynamicResource Brush.Border.Subtle}"
-										Background="{DynamicResource Brush.Surface.Input}"
-										CornerRadius="4"
-										Visibility="{Binding CodeVisibility}">
-										<local:CodePreviewControl
-											IsAutoHeightBlock="True"
-											IsWordWrapEnabled="True"
-											LanguageId="{Binding CodeLanguageId}"
-											ShowLineNumbers="False"
-											TextSource="{Binding Text}"/>
-									</Border>
-								</StackPanel>
-							</DataTemplate>
-						</ItemsControl.ItemTemplate>
-					</ItemsControl>
-
-					<Border
-						Padding="14,7,14,8"
-						BorderThickness="0,1,0,0"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
-						Background="{DynamicResource Brush.Surface.Sidebar}"
-						Visibility="{Binding MarkdownTruncationFooterVisibility}">
-						<StackPanel Orientation="Horizontal">
-							<Button
-								Style="{StaticResource DesktopToolButtonStyle}"
-								Height="26"
-								Margin="0,0,10,0"
-								Padding="10,0"
-								Command="{Binding LoadMorePreviewCommand}"
-								ToolTip="{Binding LoadMoreButtonTooltip}"
-								Visibility="{Binding LoadMoreButtonVisibility}">
-								<StackPanel Orientation="Horizontal">
-									<icons:IconView
-										Margin="0,0,4,0"
-										VerticalAlignment="Center"
-										FontSize="12"
-										Icon="Add_Regular"/>
-									<TextBlock
-										VerticalAlignment="Center"
-										FontSize="12"
-										Text="{Binding LoadMoreButtonLabel}"
-										TextWrapping="NoWrap"/>
-								</StackPanel>
-							</Button>
-							<TextBlock
-								VerticalAlignment="Center"
-								FontFamily="Consolas, Microsoft YaHei UI"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="{Binding TruncationProgressText}"
-								TextWrapping="NoWrap"/>
-						</StackPanel>
-					</Border>
-				</StackPanel>
-			</ScrollViewer>
+				<Border
+					Grid.Row="1"
+					Padding="14,7,14,8"
+					BorderThickness="0,1,0,0"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					Background="{DynamicResource Brush.Surface.Sidebar}"
+					Visibility="{Binding MarkdownTruncationFooterVisibility}">
+					<StackPanel Orientation="Horizontal">
+						<Button
+							Style="{StaticResource DesktopToolButtonStyle}"
+							Height="26"
+							Margin="0,0,10,0"
+							Padding="10,0"
+							Command="{Binding LoadMorePreviewCommand}"
+							ToolTip="{Binding LoadMoreButtonTooltip}"
+							Visibility="{Binding LoadMoreButtonVisibility}">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,4,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Icon="Add_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="{Binding LoadMoreButtonLabel}"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding TruncationProgressText}"
+							TextWrapping="NoWrap"/>
+					</StackPanel>
+				</Border>
+			</Grid>
 
 			<!-- D. CSV / TSV 高密度表格速览 -->
 			<ScrollViewer

@@ -43,12 +43,22 @@ public enum MarkdownBlockKind : byte {
 	BulletItem = 4,
 	Quote = 5,
 	CodeBlock = 6,
+	Table = 7,
+}
+
+public enum MarkdownTableAlignment : byte {
+	Left = 0,
+	Center = 1,
+	Right = 2,
 }
 
 public sealed record MarkdownPreviewBlock(
 	MarkdownBlockKind Kind,
 	string Text,
-	string? LanguageTag = null
+	string? LanguageTag = null,
+	IReadOnlyList<string>? TableHeaders = null,
+	IReadOnlyList<IReadOnlyList<string>>? TableRows = null,
+	IReadOnlyList<MarkdownTableAlignment>? TableAlignments = null
 );
 
 public sealed record PreviewKeyValueItem(
@@ -1871,7 +1881,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	internal static IReadOnlyList<MarkdownPreviewBlock> ParseMarkdownBlocks(string markdownText) {
 		List<MarkdownPreviewBlock> blocks = [];
-		using StringReader reader = new(markdownText);
+		List<string> allLines = SplitLines(markdownText);
 
 		bool inFence = false;
 		string? fenceLang = null;
@@ -1885,8 +1895,8 @@ public sealed class FilePreviewService : IFilePreviewService {
 			}
 		}
 
-		string? line;
-		while ((line = reader.ReadLine()) is not null) {
+		for (int i = 0; i < allLines.Count; i++) {
+			string line = allLines[i];
 			string trimmed = line.TrimStart();
 			if (trimmed.StartsWith("```", StringComparison.Ordinal)) {
 				FlushParagraph();
@@ -1914,6 +1924,45 @@ public sealed class FilePreviewService : IFilePreviewService {
 			if (string.IsNullOrWhiteSpace(trimmed)) {
 				FlushParagraph();
 				continue;
+			}
+
+			// GFM 管道表格：当前行含 '|' 且下一行为对齐分隔线（| --- | :---: | ---: |）
+			if (i + 1 < allLines.Count
+				&& trimmed.Contains('|')
+				&& TryParseMarkdownTableDelimiter(allLines[i + 1], out List<MarkdownTableAlignment> alignments)) {
+				List<string> headers = ParseMarkdownTableRowCells(trimmed);
+				if (headers.Count > 0 && alignments.Count > 0) {
+					FlushParagraph();
+					int colCount = Math.Max(headers.Count, alignments.Count);
+					NormalizeTableRowInPlace(headers, colCount);
+					while (alignments.Count < colCount) {
+						alignments.Add(MarkdownTableAlignment.Left);
+					}
+
+					List<IReadOnlyList<string>> rows = [];
+					int rowIdx = i + 2;
+					while (rowIdx < allLines.Count) {
+						string rowLine = allLines[rowIdx].Trim();
+						if (string.IsNullOrEmpty(rowLine) || !rowLine.Contains('|') || rowLine.StartsWith("```", StringComparison.Ordinal)) {
+							break;
+						}
+						List<string> cells = ParseMarkdownTableRowCells(rowLine);
+						NormalizeTableRowInPlace(cells, colCount);
+						rows.Add(cells);
+						rowIdx++;
+					}
+
+					blocks.Add(new MarkdownPreviewBlock(
+						MarkdownBlockKind.Table,
+						string.Join(" | ", headers),
+						LanguageTag: null,
+						TableHeaders: headers,
+						TableRows: rows,
+						TableAlignments: alignments
+					));
+					i = rowIdx - 1;
+					continue;
+				}
 			}
 
 			if (trimmed.StartsWith("# ", StringComparison.Ordinal)) {
@@ -1960,6 +2009,103 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 		FlushParagraph();
 		return blocks;
+	}
+
+	private static List<string> SplitLines(string text) {
+		List<string> lines = [];
+		using StringReader reader = new(text);
+		string? line;
+		while ((line = reader.ReadLine()) is not null) {
+			lines.Add(line);
+		}
+		return lines;
+	}
+
+	private static bool TryParseMarkdownTableDelimiter(string rawLine, out List<MarkdownTableAlignment> alignments) {
+		alignments = [];
+		string trimmed = rawLine.Trim();
+		if (string.IsNullOrEmpty(trimmed) || !trimmed.Contains('|') || !trimmed.Contains('-')) {
+			return false;
+		}
+
+		List<string> rawCells = SplitPipeCellsRaw(trimmed);
+		if (rawCells.Count == 0) {
+			return false;
+		}
+
+		foreach (string rawCell in rawCells) {
+			string c = rawCell.Trim();
+			if (c.Length < 1) {
+				return false;
+			}
+			bool leftColon = c.StartsWith(':');
+			bool rightColon = c.EndsWith(':');
+			int dashStart = leftColon ? 1 : 0;
+			int dashEnd = rightColon ? c.Length - 1 : c.Length;
+			int dashCount = dashEnd - dashStart;
+			if (dashCount < 1) {
+				return false;
+			}
+			for (int k = dashStart; k < dashEnd; k++) {
+				if (c[k] != '-') {
+					return false;
+				}
+			}
+			MarkdownTableAlignment align = (leftColon, rightColon) switch {
+				(true, true) => MarkdownTableAlignment.Center,
+				(false, true) => MarkdownTableAlignment.Right,
+				_ => MarkdownTableAlignment.Left,
+			};
+			alignments.Add(align);
+		}
+		return alignments.Count > 0;
+	}
+
+	private static List<string> ParseMarkdownTableRowCells(string rawLine) {
+		List<string> rawCells = SplitPipeCellsRaw(rawLine.Trim());
+		List<string> cleaned = new(rawCells.Count);
+		foreach (string cell in rawCells) {
+			cleaned.Add(StripInlineMarkdownNoise(cell.Trim().Replace("\\|", "|", StringComparison.Ordinal)));
+		}
+		return cleaned;
+	}
+
+	private static List<string> SplitPipeCellsRaw(string trimmed) {
+		int start = trimmed.StartsWith('|') ? 1 : 0;
+		int end = trimmed.EndsWith('|') && !(trimmed.Length >= 2 && trimmed[^2] == '\\')
+			? trimmed.Length - 1
+			: trimmed.Length;
+		if (end < start) {
+			return [];
+		}
+
+		List<string> result = [];
+		StringBuilder sb = new();
+		for (int i = start; i < end; i++) {
+			char ch = trimmed[i];
+			if (ch == '\\' && i + 1 < end && trimmed[i + 1] == '|') {
+				_ = sb.Append("\\|");
+				i++;
+				continue;
+			}
+			if (ch == '|') {
+				result.Add(sb.ToString());
+				_ = sb.Clear();
+				continue;
+			}
+			_ = sb.Append(ch);
+		}
+		result.Add(sb.ToString());
+		return result;
+	}
+
+	private static void NormalizeTableRowInPlace(List<string> cells, int colCount) {
+		while (cells.Count < colCount) {
+			cells.Add(string.Empty);
+		}
+		if (cells.Count > colCount) {
+			cells.RemoveRange(colCount, cells.Count - colCount);
+		}
 	}
 
 	private static string StripInlineMarkdownNoise(string raw) {

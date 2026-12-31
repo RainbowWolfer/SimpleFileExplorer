@@ -391,6 +391,10 @@ public partial class FilePreviewPane : UserControl {
 	private void HexPreviewView_SelectionChanged() => attachedVm?.HexSelectionSummary = HexPreviewView.GetSelectionSummaryText();
 
 	private void OnRawTextReloaded() {
+		if (attachedVm?.ActiveKind == FilePreviewKind.Markdown && MarkdownPreviewListBox.Items.Count > 0) {
+			MarkdownPreviewListBox.ScrollIntoView(MarkdownPreviewListBox.Items[0]);
+		}
+
 		if (!IsFindSupportedInCurrentView()) {
 			if (PreviewFindBar.Visibility == Visibility.Visible) {
 				ClosePreviewFindBar(returnFocusToWorkspace: false);

@@ -5667,6 +5667,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void AttachActiveTabSubscriptions(ExplorerTabViewModel tab) {
 		tab.SelectionModel.SelectionChanged += UpdateSelectionSummary;
+		tab.SelectionModel.MarqueeSelectionCompleted += OnActiveTabMarqueeSelectionCompleted;
 		tab.History.HistoryChanged += UpdateNavigationCommandStates;
 	}
 
@@ -5675,8 +5676,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 		tab.SelectionModel.SelectionChanged -= UpdateSelectionSummary;
+		tab.SelectionModel.MarqueeSelectionCompleted -= OnActiveTabMarqueeSelectionCompleted;
 		tab.History.HistoryChanged -= UpdateNavigationCommandStates;
 	}
+
+	private void OnActiveTabMarqueeSelectionCompleted() => PreviewPane.FlushPendingTargetUpdate();
 
 	private void CaptureOutgoingScrollOffsets() {
 		if (ActiveTab is not null && QueryCurrentScrollOffsets is not null) {
@@ -6078,10 +6082,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		PluginManagerService.Instance.NotifyWorkspaceContextChanged(CurrentLocalDirectoryPath, selectedPathsForPlugins);
 
 		int totalCount = ActiveTab.Entries.Length;
+		bool isMarqueeActive = ActiveTab.SelectionModel.IsMarqueeSelecting;
 		int focused = ActiveTab.SelectionModel.FocusedIndex;
 		if ((uint)focused < (uint)totalCount && ActiveTab.SelectionModel.IsSelected(focused)) {
 			FileEntry focusedEntry = ActiveTab.Entries[focused];
-			PreviewPane.UpdateTargetEntry(focusedEntry);
+			PreviewPane.UpdateTargetEntry(focusedEntry, deferForInteraction: isMarqueeActive);
 			QuickLookSelectionSynced?.Invoke(focusedEntry.Kind == FileEntryKind.Drive ? null : focusedEntry, focused, totalCount);
 			return;
 		}
@@ -6089,7 +6094,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		for (int i = 0; i < totalCount; i++) {
 			if (ActiveTab.SelectionModel.IsSelected(i)) {
 				FileEntry firstSelected = ActiveTab.Entries[i];
-				PreviewPane.UpdateTargetEntry(firstSelected);
+				PreviewPane.UpdateTargetEntry(firstSelected, deferForInteraction: isMarqueeActive);
 				QuickLookSelectionSynced?.Invoke(firstSelected.Kind == FileEntryKind.Drive ? null : firstSelected, i, totalCount);
 				return;
 			}

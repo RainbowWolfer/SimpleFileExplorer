@@ -28,7 +28,21 @@ public sealed class FileSelectionModel {
 
 	public int AnchorIndex { get; private set; } = -1;
 
+	public bool IsMarqueeSelecting { get; private set; }
+
 	public event Action? SelectionChanged;
+
+	public event Action? MarqueeSelectionCompleted;
+
+	public void SetMarqueeSelecting(bool isActive) {
+		if (IsMarqueeSelecting == isActive) {
+			return;
+		}
+		IsMarqueeSelecting = isActive;
+		if (!isActive) {
+			MarqueeSelectionCompleted?.Invoke();
+		}
+	}
 
 	public void Reset(int newItemCount, int initialSelectedIndex = -1) {
 		ItemCount = Math.Max(0, newItemCount);

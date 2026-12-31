@@ -77,6 +77,7 @@ internal sealed class PluginDockTabItemViewModel : BindableBase {
 internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private const int RapidSwitchWindowMs = 180;
 	private const int RapidSwitchDebounceMs = 75;
+	private const int MarqueeSwitchDebounceMs = 160;
 
 	private CancellationTokenSource? loadCts;
 	private System.Windows.Threading.DispatcherTimer? rapidSwitchDebounceTimer;
@@ -258,8 +259,14 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public Visibility DockDropdownGitBadgeVisibility =>
 		IsGitDockPageActive && GitSubPane.HasChangesBadge ? Visibility.Visible : Visibility.Collapsed;
 
+	private bool HasDockPageSwitcherVisible =>
+		DockTabBarVisibility == Visibility.Visible || DockDropdownSwitcherVisibility == Visibility.Visible;
+
+	private bool HasActivePreviewTarget =>
+		ActiveKind != FilePreviewKind.None || hasPendingEntry;
+
 	public Visibility HeaderSwitcherDividerVisibility =>
-		IsPreviewDockPageActive && (DockTabBarVisibility == Visibility.Visible || DockDropdownSwitcherVisibility == Visibility.Visible)
+		IsPreviewDockPageActive && HasDockPageSwitcherVisible && HasActivePreviewTarget
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -268,7 +275,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public Visibility PluginDockPageBodyVisibility => IsPluginDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PreviewHeaderToolsVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility GitHeaderToolsVisibility => IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
-	public Visibility PreviewHeaderTitleVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PreviewHeaderTitleVisibility =>
+		IsPreviewDockPageActive && (!HasDockPageSwitcherVisible || HasActivePreviewTarget)
+			? Visibility.Visible
+			: Visibility.Collapsed;
 
 	private void RaiseDockPageProperties() {
 		RaisePropertyChanged(nameof(IsPreviewDockPageActive));
@@ -1450,12 +1460,14 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		LoadMorePreviewCommand.RaiseCanExecuteChanged();
 	}
 
-	public void UpdateTargetEntry(FileEntry? focusedOrSelectedEntry) {
+	public void UpdateTargetEntry(FileEntry? focusedOrSelectedEntry, bool deferForInteraction = false) {
 		if (focusedOrSelectedEntry is null) {
 			hasPendingEntry = false;
 			pendingOrCurrentEntry = null;
 			CancelActiveLoad();
 			ResetToEmptyState();
+			RaisePropertyChanged(nameof(HeaderSwitcherDividerVisibility));
+			RaisePropertyChanged(nameof(PreviewHeaderTitleVisibility));
 			return;
 		}
 
@@ -1469,8 +1481,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			return;
 		}
 
+		bool hadPending = hasPendingEntry;
 		hasPendingEntry = true;
 		pendingOrCurrentEntry = entry;
+		if (!hadPending) {
+			RaisePropertyChanged(nameof(HeaderSwitcherDividerVisibility));
+			RaisePropertyChanged(nameof(PreviewHeaderTitleVisibility));
+		}
 		GitSubPane.OnWorkspaceFocusedEntryChanged(entry);
 
 		if (!IsOpen) {
@@ -1481,27 +1498,38 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		bool isRapidSweep = now - lastTargetUpdateTickMs < RapidSwitchWindowMs;
 		lastTargetUpdateTickMs = now;
 
-		if (isRapidSweep && Application.Current?.Dispatcher is { } uiDisp) {
-			// 快速连按方向键翻页时即时刷新标题与图标，并按 75ms 防抖延迟昂贵的图片/PDF/视频解码
+		if ((deferForInteraction || isRapidSweep) && Application.Current?.Dispatcher is { } uiDisp) {
+			// 快速翻页或虚线框选拖拽中：即时刷新标题与图标，按后台防抖延迟较重的文件解码与渲染，杜绝拖拽卡顿
 			UpdateHeaderIconForEntry(in entry);
 			HeaderTitle = string.IsNullOrEmpty(entry.Name) ? entry.FullPath : entry.Name;
-			ScheduleDebouncedPreviewLoad(uiDisp);
+			ScheduleDebouncedPreviewLoad(uiDisp, deferForInteraction ? MarqueeSwitchDebounceMs : RapidSwitchDebounceMs);
 		} else {
 			StopRapidSwitchDebounceTimer();
 			_ = LoadEntryPreviewAsync(entry);
 		}
 	}
 
-	private void ScheduleDebouncedPreviewLoad(System.Windows.Threading.Dispatcher dispatcher) {
+	public void FlushPendingTargetUpdate() {
+		if (rapidSwitchDebounceTimer is { IsEnabled: true }) {
+			StopRapidSwitchDebounceTimer();
+			if (IsOpen && hasPendingEntry && pendingOrCurrentEntry is FileEntry entry) {
+				_ = LoadEntryPreviewAsync(entry);
+			}
+		}
+	}
+
+	private void ScheduleDebouncedPreviewLoad(System.Windows.Threading.Dispatcher dispatcher, int delayMs) {
+		TimeSpan interval = TimeSpan.FromMilliseconds(delayMs);
 		if (rapidSwitchDebounceTimer is null) {
 			rapidSwitchDebounceTimer = new System.Windows.Threading.DispatcherTimer(
-				TimeSpan.FromMilliseconds(RapidSwitchDebounceMs),
+				interval,
 				System.Windows.Threading.DispatcherPriority.Background,
 				OnRapidSwitchDebounceTick,
 				dispatcher
 			);
 		} else {
 			rapidSwitchDebounceTimer.Stop();
+			rapidSwitchDebounceTimer.Interval = interval;
 			rapidSwitchDebounceTimer.Start();
 		}
 	}
@@ -1805,6 +1833,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	private void RaiseModeVisibilities() {
+		RaisePropertyChanged(nameof(HeaderSwitcherDividerVisibility));
+		RaisePropertyChanged(nameof(PreviewHeaderTitleVisibility));
 		RaisePropertyChanged(nameof(EmptySelectionVisibility));
 		RaisePropertyChanged(nameof(TextCodeViewVisibility));
 		RaisePropertyChanged(nameof(BinaryHexViewVisibility));

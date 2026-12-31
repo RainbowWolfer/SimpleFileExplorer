@@ -295,42 +295,93 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 		InvalidateVisual();
 	}
 
+	private sealed record ThemePaletteCache(
+		bool IsDark,
+		Brush[] TokenBrushes,
+		Brush PlainTextBrush,
+		Brush LineNumberBrush,
+		Brush GutterBgBrush,
+		Brush GutterBorderBrush,
+		Brush SelectionBrush,
+		Brush FindMatchBgBrush,
+		Brush FindMatchBorderBrush,
+		Brush FindActiveBgBrush,
+		Brush FindActiveBorderBrush,
+		Pen GutterBorderPen,
+		Pen FindMatchBorderPen,
+		Pen FindActiveBorderPen
+	);
+
+	private static ThemePaletteCache? cachedThemePalette;
+
 	private void RefreshThemeBrushes() {
 		bool isDark = ThemeManager.Instance.IsDark;
-		Brush[] table = new Brush[14];
+		ThemePaletteCache? cached = cachedThemePalette;
+		if (cached is null || cached.IsDark != isDark) {
+			Brush[] table = new Brush[14];
+			table[(int)SyntaxTokenKind.Plain] = ResolveFrozenBrush("Brush.Syntax.Plain", isDark ? Color.FromRgb(243, 244, 246) : Color.FromRgb(17, 24, 39));
+			table[(int)SyntaxTokenKind.Comment] = ResolveFrozenBrush("Brush.Syntax.Comment", isDark ? Color.FromRgb(106, 153, 85) : Color.FromRgb(46, 125, 50));
+			table[(int)SyntaxTokenKind.Keyword] = ResolveFrozenBrush("Brush.Syntax.Keyword", isDark ? Color.FromRgb(86, 156, 214) : Color.FromRgb(5, 80, 174));
+			table[(int)SyntaxTokenKind.ControlKeyword] = ResolveFrozenBrush("Brush.Syntax.ControlKeyword", isDark ? Color.FromRgb(197, 134, 192) : Color.FromRgb(130, 80, 223));
+			table[(int)SyntaxTokenKind.Type] = ResolveFrozenBrush("Brush.Syntax.Type", isDark ? Color.FromRgb(78, 201, 176) : Color.FromRgb(14, 116, 144));
+			table[(int)SyntaxTokenKind.Function] = ResolveFrozenBrush("Brush.Syntax.Function", isDark ? Color.FromRgb(220, 220, 170) : Color.FromRgb(121, 94, 38));
+			table[(int)SyntaxTokenKind.String] = ResolveFrozenBrush("Brush.Syntax.String", isDark ? Color.FromRgb(206, 145, 120) : Color.FromRgb(163, 21, 21));
+			table[(int)SyntaxTokenKind.Number] = ResolveFrozenBrush("Brush.Syntax.Number", isDark ? Color.FromRgb(181, 206, 168) : Color.FromRgb(9, 134, 88));
+			table[(int)SyntaxTokenKind.Attribute] = ResolveFrozenBrush("Brush.Syntax.Attribute", isDark ? Color.FromRgb(156, 220, 254) : Color.FromRgb(3, 105, 161));
+			table[(int)SyntaxTokenKind.Preprocessor] = ResolveFrozenBrush("Brush.Syntax.Preprocessor", isDark ? Color.FromRgb(167, 139, 250) : Color.FromRgb(109, 40, 217));
+			table[(int)SyntaxTokenKind.Operator] = ResolveFrozenBrush("Brush.Syntax.Operator", isDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(71, 84, 103));
+			table[(int)SyntaxTokenKind.DiffAdded] = ResolveFrozenBrush("Brush.Syntax.DiffAdded", isDark ? Color.FromRgb(110, 231, 183) : Color.FromRgb(22, 101, 52));
+			table[(int)SyntaxTokenKind.DiffDeleted] = ResolveFrozenBrush("Brush.Syntax.DiffDeleted", isDark ? Color.FromRgb(252, 165, 165) : Color.FromRgb(185, 28, 28));
+			table[(int)SyntaxTokenKind.Warning] = ResolveFrozenBrush("Brush.Syntax.Warning", isDark ? Color.FromRgb(252, 211, 77) : Color.FromRgb(180, 83, 9));
 
-		table[(int)SyntaxTokenKind.Plain] = ResolveFrozenBrush("Brush.Syntax.Plain", isDark ? Color.FromRgb(243, 244, 246) : Color.FromRgb(17, 24, 39));
-		table[(int)SyntaxTokenKind.Comment] = ResolveFrozenBrush("Brush.Syntax.Comment", isDark ? Color.FromRgb(106, 153, 85) : Color.FromRgb(46, 125, 50));
-		table[(int)SyntaxTokenKind.Keyword] = ResolveFrozenBrush("Brush.Syntax.Keyword", isDark ? Color.FromRgb(86, 156, 214) : Color.FromRgb(5, 80, 174));
-		table[(int)SyntaxTokenKind.ControlKeyword] = ResolveFrozenBrush("Brush.Syntax.ControlKeyword", isDark ? Color.FromRgb(197, 134, 192) : Color.FromRgb(130, 80, 223));
-		table[(int)SyntaxTokenKind.Type] = ResolveFrozenBrush("Brush.Syntax.Type", isDark ? Color.FromRgb(78, 201, 176) : Color.FromRgb(14, 116, 144));
-		table[(int)SyntaxTokenKind.Function] = ResolveFrozenBrush("Brush.Syntax.Function", isDark ? Color.FromRgb(220, 220, 170) : Color.FromRgb(121, 94, 38));
-		table[(int)SyntaxTokenKind.String] = ResolveFrozenBrush("Brush.Syntax.String", isDark ? Color.FromRgb(206, 145, 120) : Color.FromRgb(163, 21, 21));
-		table[(int)SyntaxTokenKind.Number] = ResolveFrozenBrush("Brush.Syntax.Number", isDark ? Color.FromRgb(181, 206, 168) : Color.FromRgb(9, 134, 88));
-		table[(int)SyntaxTokenKind.Attribute] = ResolveFrozenBrush("Brush.Syntax.Attribute", isDark ? Color.FromRgb(156, 220, 254) : Color.FromRgb(3, 105, 161));
-		table[(int)SyntaxTokenKind.Preprocessor] = ResolveFrozenBrush("Brush.Syntax.Preprocessor", isDark ? Color.FromRgb(167, 139, 250) : Color.FromRgb(109, 40, 217));
-		table[(int)SyntaxTokenKind.Operator] = ResolveFrozenBrush("Brush.Syntax.Operator", isDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(71, 84, 103));
-		table[(int)SyntaxTokenKind.DiffAdded] = ResolveFrozenBrush("Brush.Syntax.DiffAdded", isDark ? Color.FromRgb(110, 231, 183) : Color.FromRgb(22, 101, 52));
-		table[(int)SyntaxTokenKind.DiffDeleted] = ResolveFrozenBrush("Brush.Syntax.DiffDeleted", isDark ? Color.FromRgb(252, 165, 165) : Color.FromRgb(185, 28, 28));
-		table[(int)SyntaxTokenKind.Warning] = ResolveFrozenBrush("Brush.Syntax.Warning", isDark ? Color.FromRgb(252, 211, 77) : Color.FromRgb(180, 83, 9));
+			Brush lnBrush = ResolveFrozenBrush("Brush.Syntax.LineNumber", isDark ? Color.FromRgb(110, 118, 129) : Color.FromRgb(140, 149, 159));
+			Brush gBgBrush = ResolveFrozenBrush("Brush.Syntax.GutterBackground", isDark ? Color.FromRgb(20, 22, 27) : Color.FromRgb(246, 247, 249));
+			Brush gBdBrush = ResolveFrozenBrush("Brush.Border.Subtle", isDark ? Color.FromRgb(39, 43, 52) : Color.FromRgb(228, 231, 236));
+			Brush selBrush = ResolveFrozenBrush("Brush.Syntax.SelectionBackground", isDark ? Color.FromArgb(102, 59, 130, 246) : Color.FromArgb(77, 37, 99, 235));
+			Brush fmBg = ResolveFrozenBrush("Brush.Highlight.FindMatch.Background", isDark ? Color.FromArgb(89, 217, 119, 6) : Color.FromRgb(254, 240, 138));
+			Brush fmBd = ResolveFrozenBrush("Brush.Highlight.FindMatch.Border", isDark ? Color.FromArgb(115, 245, 158, 11) : Color.FromRgb(234, 179, 8));
+			Brush faBg = ResolveFrozenBrush("Brush.Highlight.FindMatch.ActiveBackground", isDark ? Color.FromArgb(194, 180, 83, 9) : Color.FromRgb(253, 186, 116));
+			Brush faBd = ResolveFrozenBrush("Brush.Highlight.FindMatch.ActiveBorder", isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6));
 
-		tokenBrushes = table;
-		plainTextBrush = table[(int)SyntaxTokenKind.Plain];
-		lineNumberBrush = ResolveFrozenBrush("Brush.Syntax.LineNumber", isDark ? Color.FromRgb(110, 118, 129) : Color.FromRgb(140, 149, 159));
-		gutterBgBrush = ResolveFrozenBrush("Brush.Syntax.GutterBackground", isDark ? Color.FromRgb(20, 22, 27) : Color.FromRgb(246, 247, 249));
-		gutterBorderBrush = ResolveFrozenBrush("Brush.Border.Subtle", isDark ? Color.FromRgb(39, 43, 52) : Color.FromRgb(228, 231, 236));
-		selectionBrush = ResolveFrozenBrush("Brush.Syntax.SelectionBackground", isDark ? Color.FromArgb(102, 59, 130, 246) : Color.FromArgb(77, 37, 99, 235));
-		findMatchBgBrush = ResolveFrozenBrush("Brush.Highlight.FindMatch.Background", isDark ? Color.FromArgb(89, 217, 119, 6) : Color.FromRgb(254, 240, 138));
-		findMatchBorderBrush = ResolveFrozenBrush("Brush.Highlight.FindMatch.Border", isDark ? Color.FromArgb(115, 245, 158, 11) : Color.FromRgb(234, 179, 8));
-		findActiveBgBrush = ResolveFrozenBrush("Brush.Highlight.FindMatch.ActiveBackground", isDark ? Color.FromArgb(194, 180, 83, 9) : Color.FromRgb(253, 186, 116));
-		findActiveBorderBrush = ResolveFrozenBrush("Brush.Highlight.FindMatch.ActiveBorder", isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6));
+			Pen gPen = new(gBdBrush, 1.0);
+			gPen.Freeze();
+			Pen fmPen = new(fmBd, 1.0);
+			fmPen.Freeze();
+			Pen faPen = new(faBd, 1.0);
+			faPen.Freeze();
 
-		gutterBorderPen = new Pen(gutterBorderBrush, 1.0);
-		gutterBorderPen.Freeze();
-		findMatchBorderPen = new Pen(findMatchBorderBrush, 1.0);
-		findMatchBorderPen.Freeze();
-		findActiveBorderPen = new Pen(findActiveBorderBrush, 1.0);
-		findActiveBorderPen.Freeze();
+			cached = new ThemePaletteCache(
+				isDark,
+				table,
+				table[(int)SyntaxTokenKind.Plain],
+				lnBrush,
+				gBgBrush,
+				gBdBrush,
+				selBrush,
+				fmBg,
+				fmBd,
+				faBg,
+				faBd,
+				gPen,
+				fmPen,
+				faPen
+			);
+			cachedThemePalette = cached;
+		}
+
+		tokenBrushes = cached.TokenBrushes;
+		plainTextBrush = cached.PlainTextBrush;
+		lineNumberBrush = cached.LineNumberBrush;
+		gutterBgBrush = cached.GutterBgBrush;
+		gutterBorderBrush = cached.GutterBorderBrush;
+		selectionBrush = cached.SelectionBrush;
+		findMatchBgBrush = cached.FindMatchBgBrush;
+		findMatchBorderBrush = cached.FindMatchBorderBrush;
+		findActiveBgBrush = cached.FindActiveBgBrush;
+		findActiveBorderBrush = cached.FindActiveBorderBrush;
+		gutterBorderPen = cached.GutterBorderPen;
+		findMatchBorderPen = cached.FindMatchBorderPen;
+		findActiveBorderPen = cached.FindActiveBorderPen;
 		lineNumberFtCache.Clear();
 	}
 

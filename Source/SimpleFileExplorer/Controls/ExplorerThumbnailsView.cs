@@ -1385,6 +1385,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 				if (Math.Abs(diff.X) >= MarqueeStartThreshold || Math.Abs(diff.Y) >= MarqueeStartThreshold) {
 					isMarqueeDragging = true;
 					pendingDeferredSingleSelectIndex = -1;
+					SelectionModel?.SetMarqueeSelecting(true);
 				}
 			}
 
@@ -1797,6 +1798,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (IsMouseCaptured) {
 			ReleaseMouseCapture();
 		}
+		SelectionModel?.SetMarqueeSelecting(false);
 		if (wasDragging) {
 			InvalidateVisual();
 		}
