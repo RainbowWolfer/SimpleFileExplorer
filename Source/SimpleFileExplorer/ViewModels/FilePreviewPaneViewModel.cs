@@ -248,8 +248,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public Visibility DockDropdownGitIconVisibility =>
-		IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+	public IconNameEnum DockDropdownSwitcherIcon =>
+		ActiveDockPage switch {
+			InspectorDockPage.Git => IconNameEnum.Branch_Regular,
+			InspectorDockPage.Plugin => IconNameEnum.Apps_Regular,
+			_ => IconNameEnum.Eye_Regular,
+		};
 
 	public Visibility DockDropdownGitBadgeVisibility =>
 		IsGitDockPageActive && GitSubPane.HasChangesBadge ? Visibility.Visible : Visibility.Collapsed;
@@ -274,7 +278,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(DockDropdownSwitcherVisibility));
 		RaisePropertyChanged(nameof(DockDropdownSwitcherLabel));
 		RaisePropertyChanged(nameof(DockDropdownSwitcherTitle));
-		RaisePropertyChanged(nameof(DockDropdownGitIconVisibility));
+		RaisePropertyChanged(nameof(DockDropdownSwitcherIcon));
 		RaisePropertyChanged(nameof(DockDropdownGitBadgeVisibility));
 		RaisePropertyChanged(nameof(HeaderSwitcherDividerVisibility));
 		RaisePropertyChanged(nameof(PreviewPageBodyVisibility));

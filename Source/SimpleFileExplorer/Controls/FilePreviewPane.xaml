@@ -51,6 +51,42 @@
 				</DataTrigger>
 			</DataTemplate.Triggers>
 		</DataTemplate>
+
+		<Style x:Key="DockSegmentedTabButtonStyle" TargetType="Button">
+			<Setter Property="Height" Value="22"/>
+			<Setter Property="Padding" Value="8,0"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Focusable" Value="False"/>
+			<Setter Property="SnapsToDevicePixels" Value="True"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="TabBd"
+							Padding="{TemplateBinding Padding}"
+							Background="{TemplateBinding Background}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							CornerRadius="3"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+			<Style.Triggers>
+				<Trigger Property="IsMouseOver" Value="True">
+					<Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+					<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+				</Trigger>
+				<Trigger Property="IsPressed" Value="True">
+					<Setter Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+				</Trigger>
+			</Style.Triggers>
+		</Style>
 	</UserControl.Resources>
 
 	<Grid>
@@ -64,20 +100,11 @@
 		<!-- ==================== 1. 顶部紧凑预览标题与格式工具条 ==================== -->
 		<Border
 			Grid.Row="0"
-			MinHeight="30"
+			MinHeight="32"
+			Padding="8,3,6,3"
 			Background="{DynamicResource Brush.Surface.Header}">
-			<Border.Style>
-				<Style TargetType="Border">
-					<Setter Property="Padding" Value="10,3,6,3"/>
-					<Style.Triggers>
-						<DataTrigger Binding="{Binding IsBottomDocked}" Value="True">
-							<Setter Property="Padding" Value="10,0,6,0"/>
-						</DataTrigger>
-					</Style.Triggers>
-				</Style>
-			</Border.Style>
 			<StackPanel>
-			<DockPanel MinHeight="30">
+			<DockPanel MinHeight="26">
 				<!-- 右侧快捷动作按钮组 -->
 				<StackPanel
 					Margin="6,0,0,0"
@@ -474,166 +501,140 @@
 					</Button>
 				</StackPanel>
 
-				<!-- 左侧：底部停靠横向 Tab 栏 / 右侧停靠紧凑 ButtonPopup 下拉切换器 -->
-				<StackPanel
-					Margin="0,0,8,0"
-					VerticalAlignment="Stretch"
+				<!-- 左侧：底部停靠下沉分段 Tab 槽 / 右侧停靠紧凑 ButtonPopup 下拉切换器 -->
+				<Border
+					Margin="0,0,10,0"
+					Padding="2"
+					VerticalAlignment="Center"
+					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}"
+					Background="{DynamicResource Brush.Surface.SegmentedTrack}"
+					CornerRadius="4"
 					DockPanel.Dock="Left"
-					Orientation="Horizontal"
+					SnapsToDevicePixels="True"
 					Visibility="{Binding DockTabBarVisibility}">
-					<Button x:Name="DockTabPreviewButton"
-						Padding="8,0"
-						VerticalAlignment="Stretch"
-						Background="Transparent"
-						BorderThickness="0,0,0,2"
-						Command="{Binding SelectPreviewDockPageCommand}"
-						Cursor="Hand"
-						Focusable="False">
-						<Button.Style>
-							<Style TargetType="Button">
-								<Setter Property="BorderBrush" Value="Transparent"/>
-								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
-								<Style.Triggers>
-									<DataTrigger Binding="{Binding IsPreviewDockPageActive}" Value="True">
-										<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-										<Setter Property="FontWeight" Value="SemiBold"/>
-									</DataTrigger>
-								</Style.Triggers>
-							</Style>
-						</Button.Style>
-						<Button.Template>
-							<ControlTemplate TargetType="Button">
-								<Border x:Name="TabBd"
-									Padding="{TemplateBinding Padding}"
-									Background="{TemplateBinding Background}"
-									BorderBrush="{TemplateBinding BorderBrush}"
-									BorderThickness="{TemplateBinding BorderThickness}">
-									<ContentPresenter VerticalAlignment="Center"/>
-								</Border>
-								<ControlTemplate.Triggers>
-									<Trigger Property="IsMouseOver" Value="True">
-										<Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-									</Trigger>
-								</ControlTemplate.Triggers>
-							</ControlTemplate>
-						</Button.Template>
-						<TextBlock FontSize="12" Text="预览" TextWrapping="NoWrap"/>
-					</Button>
-					<Button x:Name="DockTabGitButton"
-						Margin="2,0,0,0"
-						Padding="8,0"
-						VerticalAlignment="Stretch"
-						Background="Transparent"
-						BorderThickness="0,0,0,2"
-						Command="{Binding SelectGitDockPageCommand}"
-						Cursor="Hand"
-						Focusable="False">
-						<Button.Style>
-							<Style TargetType="Button">
-								<Setter Property="BorderBrush" Value="Transparent"/>
-								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
-								<Style.Triggers>
-									<DataTrigger Binding="{Binding IsGitDockPageActive}" Value="True">
-										<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-										<Setter Property="FontWeight" Value="SemiBold"/>
-									</DataTrigger>
-								</Style.Triggers>
-							</Style>
-						</Button.Style>
-						<Button.Template>
-							<ControlTemplate TargetType="Button">
-								<Border x:Name="TabBd"
-									Padding="{TemplateBinding Padding}"
-									Background="{TemplateBinding Background}"
-									BorderBrush="{TemplateBinding BorderBrush}"
-									BorderThickness="{TemplateBinding BorderThickness}">
-									<ContentPresenter VerticalAlignment="Center"/>
-								</Border>
-								<ControlTemplate.Triggers>
-									<Trigger Property="IsMouseOver" Value="True">
-										<Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-									</Trigger>
-								</ControlTemplate.Triggers>
-							</ControlTemplate>
-						</Button.Template>
-						<StackPanel Orientation="Horizontal">
-							<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="12" Icon="Branch_Regular"/>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Text="Git" TextWrapping="NoWrap"/>
-							<TextBlock
-								Margin="4,0,0,0"
-								VerticalAlignment="Center"
-								FontFamily="Consolas"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Warning}"
-								Text="{Binding GitSubPane.ChangedBadgeText}"
-								TextWrapping="NoWrap"
-								Visibility="{Binding GitSubPane.HasChangesBadge, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-						</StackPanel>
-					</Button>
-					<ItemsControl ItemsSource="{Binding PluginDockPages}" Focusable="False">
-						<ItemsControl.ItemsPanel>
-							<ItemsPanelTemplate>
-								<StackPanel Orientation="Horizontal"/>
-							</ItemsPanelTemplate>
-						</ItemsControl.ItemsPanel>
-						<ItemsControl.ItemTemplate>
-							<DataTemplate>
-								<Button
-									Margin="2,0,0,0"
-									Padding="8,0"
-									VerticalAlignment="Stretch"
-									Background="Transparent"
-									BorderThickness="0,0,0,2"
-									Click="DockPluginTabButton_Click"
-									Cursor="Hand"
-									Focusable="False"
-									Tag="{Binding}">
-									<Button.Style>
-										<Style TargetType="Button">
-											<Setter Property="BorderBrush" Value="Transparent"/>
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+					<StackPanel Orientation="Horizontal">
+						<Button x:Name="DockTabPreviewButton" Command="{Binding SelectPreviewDockPageCommand}">
+							<Button.Style>
+								<Style TargetType="Button" BasedOn="{StaticResource DockSegmentedTabButtonStyle}">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsPreviewDockPageActive}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.SegmentedActive}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.SegmentedActive}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="12" Icon="Eye_Regular">
+									<icons:IconView.Style>
+										<Style TargetType="icons:IconView">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
 											<Style.Triggers>
-												<DataTrigger Binding="{Binding IsActive}" Value="True">
-													<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-													<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-													<Setter Property="FontWeight" Value="SemiBold"/>
+												<DataTrigger Binding="{Binding IsPreviewDockPageActive}" Value="True">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
 												</DataTrigger>
 											</Style.Triggers>
 										</Style>
-									</Button.Style>
-									<Button.Template>
-										<ControlTemplate TargetType="Button">
-											<Border x:Name="TabBd"
-												Padding="{TemplateBinding Padding}"
-												Background="{TemplateBinding Background}"
-												BorderBrush="{TemplateBinding BorderBrush}"
-												BorderThickness="{TemplateBinding BorderThickness}">
-												<ContentPresenter VerticalAlignment="Center"/>
-											</Border>
-											<ControlTemplate.Triggers>
-												<Trigger Property="IsMouseOver" Value="True">
-													<Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
-												</Trigger>
-											</ControlTemplate.Triggers>
-										</ControlTemplate>
-									</Button.Template>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Title}" TextWrapping="NoWrap"/>
-								</Button>
-							</DataTemplate>
-						</ItemsControl.ItemTemplate>
-					</ItemsControl>
-				</StackPanel>
+									</icons:IconView.Style>
+								</icons:IconView>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="预览" TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+						<Button x:Name="DockTabGitButton" Margin="2,0,0,0" Command="{Binding SelectGitDockPageCommand}">
+							<Button.Style>
+								<Style TargetType="Button" BasedOn="{StaticResource DockSegmentedTabButtonStyle}">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsGitDockPageActive}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.SegmentedActive}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.SegmentedActive}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="12" Icon="Branch_Regular">
+									<icons:IconView.Style>
+										<Style TargetType="icons:IconView">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding IsGitDockPageActive}" Value="True">
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</icons:IconView.Style>
+								</icons:IconView>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="Git" TextWrapping="NoWrap"/>
+								<TextBlock
+									Margin="4,0,0,0"
+									VerticalAlignment="Center"
+									FontFamily="Consolas"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Warning}"
+									Text="{Binding GitSubPane.ChangedBadgeText}"
+									TextWrapping="NoWrap"
+									Visibility="{Binding GitSubPane.HasChangesBadge, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+							</StackPanel>
+						</Button>
+						<ItemsControl ItemsSource="{Binding PluginDockPages}" Focusable="False">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<StackPanel Orientation="Horizontal"/>
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+							<ItemsControl.ItemTemplate>
+								<DataTemplate>
+									<Button
+										Margin="2,0,0,0"
+										Click="DockPluginTabButton_Click"
+										Tag="{Binding}">
+										<Button.Style>
+											<Style TargetType="Button" BasedOn="{StaticResource DockSegmentedTabButtonStyle}">
+												<Style.Triggers>
+													<DataTrigger Binding="{Binding IsActive}" Value="True">
+														<Setter Property="Background" Value="{DynamicResource Brush.Surface.SegmentedActive}"/>
+														<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.SegmentedActive}"/>
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+														<Setter Property="FontWeight" Value="SemiBold"/>
+													</DataTrigger>
+												</Style.Triggers>
+											</Style>
+										</Button.Style>
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="12" Icon="Apps_Regular">
+												<icons:IconView.Style>
+													<Style TargetType="icons:IconView">
+														<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+														<Style.Triggers>
+															<DataTrigger Binding="{Binding IsActive}" Value="True">
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+															</DataTrigger>
+														</Style.Triggers>
+													</Style>
+												</icons:IconView.Style>
+											</icons:IconView>
+											<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Title}" TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</StackPanel>
+				</Border>
 
 				<Grid
-					Margin="0,0,6,0"
+					Margin="0,0,8,0"
 					VerticalAlignment="Center"
 					DockPanel.Dock="Left"
 					Visibility="{Binding DockDropdownSwitcherVisibility}">
 					<Button x:Name="DockPageDropdownButton"
 						Style="{StaticResource ExplorerPillButtonStyle}"
-						Height="22"
+						Height="24"
 						Padding="7,0"
 						Click="DockPageDropdownButton_Click"
 						Focusable="False"
@@ -644,8 +645,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Accent.Text}"
-								Icon="Branch_Regular"
-								Visibility="{Binding DockDropdownGitIconVisibility}"/>
+								Icon="{Binding DockDropdownSwitcherIcon}"/>
 							<TextBlock
 								VerticalAlignment="Center"
 								FontSize="12"
@@ -677,7 +677,7 @@
 						StaysOpen="False"
 						VerticalOffset="4">
 						<Border
-							MinWidth="156"
+							MinWidth="164"
 							Padding="4"
 							BorderThickness="1"
 							BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -707,11 +707,13 @@
 									</Button.Template>
 									<Grid>
 										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="22"/>
+											<ColumnDefinition Width="20"/>
+											<ColumnDefinition Width="18"/>
 											<ColumnDefinition Width="*"/>
 										</Grid.ColumnDefinitions>
 										<icons:IconView Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsPreviewDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-										<TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="预览" TextWrapping="NoWrap"/>
+										<icons:IconView Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Eye_Regular"/>
+										<TextBlock Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="预览" TextWrapping="NoWrap"/>
 									</Grid>
 								</Button>
 								<Button x:Name="DockPopupGitOption"
@@ -736,14 +738,16 @@
 									</Button.Template>
 									<Grid>
 										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="22"/>
+											<ColumnDefinition Width="20"/>
+											<ColumnDefinition Width="18"/>
 											<ColumnDefinition Width="*"/>
 											<ColumnDefinition Width="Auto"/>
 										</Grid.ColumnDefinitions>
 										<icons:IconView Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsGitDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-										<TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="Git 变更" TextWrapping="NoWrap"/>
+										<icons:IconView Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Branch_Regular"/>
+										<TextBlock Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="Git 变更" TextWrapping="NoWrap"/>
 										<TextBlock
-											Grid.Column="2"
+											Grid.Column="3"
 											Margin="8,0,2,0"
 											VerticalAlignment="Center"
 											FontFamily="Consolas"
@@ -780,11 +784,13 @@
 												</Button.Template>
 												<Grid>
 													<Grid.ColumnDefinitions>
-														<ColumnDefinition Width="22"/>
+														<ColumnDefinition Width="20"/>
+														<ColumnDefinition Width="18"/>
 														<ColumnDefinition Width="*"/>
 													</Grid.ColumnDefinitions>
 													<icons:IconView Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-													<TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{Binding Title}" TextWrapping="NoWrap"/>
+													<icons:IconView Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Apps_Regular"/>
+													<TextBlock Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{Binding Title}" TextWrapping="NoWrap"/>
 												</Grid>
 											</Button>
 										</DataTemplate>
@@ -795,14 +801,14 @@
 					</Popup>
 				</Grid>
 
-				<!-- 页面切换区与文件标题之间的 1px 竖线隔断 -->
+				<!-- 页面切换区与文件标题之间的清晰 1px 竖线隔断 -->
 				<Border
 					Width="1"
-					Height="14"
-					Margin="0,0,8,0"
+					Height="16"
+					Margin="0,0,10,0"
 					VerticalAlignment="Center"
 					DockPanel.Dock="Left"
-					Background="{DynamicResource Brush.Border.Subtle}"
+					Background="{DynamicResource Brush.Border.Strong}"
 					Visibility="{Binding HeaderSwitcherDividerVisibility}"/>
 
 				<!-- 左侧文件名与编码/像素/架构元数据（底部停靠单行合并，右侧停靠双行不挤压） -->

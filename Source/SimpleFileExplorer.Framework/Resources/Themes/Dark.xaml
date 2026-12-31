@@ -17,6 +17,9 @@
 	<SolidColorBrush x:Key="Brush.Surface.Pressed" Color="#353B48"/>
 	<SolidColorBrush x:Key="Brush.Surface.Selected" Color="#1E3A5F"/>
 	<SolidColorBrush x:Key="Brush.Surface.SelectedInactive" Color="#252A34"/>
+	<SolidColorBrush x:Key="Brush.Surface.SegmentedTrack" Color="#14161B"/>
+	<SolidColorBrush x:Key="Brush.Surface.SegmentedActive" Color="#2A303C"/>
+	<SolidColorBrush x:Key="Brush.Border.SegmentedActive" Color="#3E4656"/>
 	<SolidColorBrush x:Key="Brush.ScrollThumb" Color="#3E4452"/>
 	<SolidColorBrush x:Key="Brush.ScrollThumb.Hover" Color="#565E70"/>
 	<SolidColorBrush x:Key="Brush.ScrollThumb.Dragging" Color="#737D94"/>
