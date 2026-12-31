@@ -1294,7 +1294,8 @@
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<Button x:Name="StatusSelectionSummaryButton"
 								Style="{StaticResource ExplorerPillButtonStyle}"
-								Height="22"
+								Height="{Binding UiStatusBarButtonHeight}"
+								VerticalAlignment="Center"
 								Padding="5,0"
 								Click="StatusSelectionSummary_Click"
 								Focusable="False"
@@ -1324,7 +1325,8 @@
 								Text="{Binding FilterOrSearchBadgeText}"/>
 							<Button
 								Style="{StaticResource ExplorerPillButtonStyle}"
-								Height="22"
+								Height="{Binding UiStatusBarButtonHeight}"
+								VerticalAlignment="Center"
 								Margin="6,0,0,0"
 								Padding="6,0"
 								Command="{Binding StatusFilterActionCommand}"
@@ -1363,7 +1365,8 @@
 						<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding IsNtfsIndexActiveOnCurrentVolume, Converter={StaticResource BooleanToVisibilityConverter}}">
 							<Button
 								Style="{StaticResource ExplorerPillButtonStyle}"
-								Height="22"
+								Height="{Binding UiStatusBarButtonHeight}"
+								VerticalAlignment="Center"
 								Padding="6,0"
 								Command="{Binding OpenNtfsIndexSettingsCommand}"
 								Focusable="False"
@@ -1389,7 +1392,8 @@
 						<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding HasGitRepository, Converter={StaticResource BooleanToVisibilityConverter}}">
 							<Button x:Name="StatusGitBranchButton"
 								Style="{StaticResource ExplorerPillButtonStyle}"
-								Height="22"
+								Height="{Binding UiStatusBarButtonHeight}"
+								VerticalAlignment="Center"
 								Padding="5,0"
 								Click="StatusGitBranch_Click"
 								Focusable="False"
@@ -1471,7 +1475,8 @@
 						</StackPanel>
 						<Button x:Name="StatusTabsCountButton"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							Height="22"
+							Height="{Binding UiStatusBarButtonHeight}"
+							VerticalAlignment="Center"
 							Padding="5,0"
 							Click="StatusTabsCount_Click"
 							Focusable="False"
@@ -1496,7 +1501,8 @@
 						<Border Style="{StaticResource Separator.Horizontal}"/>
 						<Button x:Name="StatusViewSizeButton"
 							Style="{StaticResource ExplorerPillButtonStyle}"
-							Height="22"
+							Height="{Binding UiStatusBarButtonHeight}"
+							VerticalAlignment="Center"
 							Padding="5,0"
 							Click="StatusViewSize_Click"
 							Focusable="False"
@@ -1544,7 +1550,8 @@
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<Button x:Name="StatusTopmostPinButton"
 								Style="{StaticResource ExplorerPillButtonStyle}"
-								Height="22"
+								Height="{Binding UiStatusBarButtonHeight}"
+								VerticalAlignment="Center"
 								Padding="6,0"
 								Click="StatusTopmostPin_Click"
 								Focusable="False"

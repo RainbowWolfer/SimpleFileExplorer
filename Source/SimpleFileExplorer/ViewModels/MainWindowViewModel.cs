@@ -2302,6 +2302,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public double UiStatusBarHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveStatusBarHeight;
 
+	public double UiStatusBarButtonHeight =>
+		Math.Clamp(AppSettingsService.Instance.Model.UiSpacing.EffectiveStatusBarHeight - 5.0, 16.0, 26.0);
+
 	public Thickness UiStatusBarPadding {
 		get {
 			int pad = Math.Max(0, AppSettingsService.Instance.Model.UiSpacing.StatusBarHorizontalPadding);
@@ -2333,6 +2336,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaisePropertyChanged(nameof(UiTabStripButtonSize));
 		RaisePropertyChanged(nameof(UiAddressBarHeight));
 		RaisePropertyChanged(nameof(UiStatusBarHeight));
+		RaisePropertyChanged(nameof(UiStatusBarButtonHeight));
 		RaisePropertyChanged(nameof(UiStatusBarPadding));
 		RaisePropertyChanged(nameof(UiTreeOuterPadding));
 	}
