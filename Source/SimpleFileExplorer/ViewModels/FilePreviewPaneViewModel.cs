@@ -44,6 +44,8 @@ internal sealed class MarkdownBlockItemViewModel {
 
 	public string Text => Block.Text;
 
+	public string CodeLanguageId { get; }
+
 	public Visibility H1Visibility => Block.Kind == MarkdownBlockKind.Heading1 ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility H2Visibility => Block.Kind == MarkdownBlockKind.Heading2 ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility H3Visibility => Block.Kind == MarkdownBlockKind.Heading3 ? Visibility.Visible : Visibility.Collapsed;
@@ -51,7 +53,12 @@ internal sealed class MarkdownBlockItemViewModel {
 	public Visibility QuoteVisibility => Block.Kind == MarkdownBlockKind.Quote ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility CodeVisibility => Block.Kind == MarkdownBlockKind.CodeBlock ? Visibility.Visible : Visibility.Collapsed;
 
-	public MarkdownBlockItemViewModel(MarkdownPreviewBlock block) => Block = block;
+	public MarkdownBlockItemViewModel(MarkdownPreviewBlock block) {
+		Block = block;
+		CodeLanguageId = block.Kind == MarkdownBlockKind.CodeBlock && !string.IsNullOrWhiteSpace(block.LanguageTag)
+			? SyntaxHighlightingEngine.Instance.ResolveLanguageByIdOrAlias(block.LanguageTag).Id
+			: "plaintext";
+	}
 }
 
 internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
@@ -307,6 +314,57 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string RawTextContent {
 		get => GetProperty(() => RawTextContent) ?? string.Empty;
 		private set => SetProperty(() => RawTextContent, value);
+	}
+
+	public string DetectedSyntaxLanguageId {
+		get => GetProperty(() => DetectedSyntaxLanguageId) ?? "plaintext";
+		private set {
+			if (SetProperty(() => DetectedSyntaxLanguageId, string.IsNullOrWhiteSpace(value) ? "plaintext" : value)) {
+				RaiseSyntaxLanguageProperties();
+			}
+		}
+	}
+
+	public string? OverrideSyntaxLanguageId {
+		get => GetProperty(() => OverrideSyntaxLanguageId);
+		set {
+			string? normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+			if (SetProperty(() => OverrideSyntaxLanguageId, normalized)) {
+				RaiseSyntaxLanguageProperties();
+			}
+		}
+	}
+
+	public string EffectiveSyntaxLanguageId =>
+		!string.IsNullOrWhiteSpace(OverrideSyntaxLanguageId)
+			? OverrideSyntaxLanguageId
+			: DetectedSyntaxLanguageId;
+
+	public string SyntaxLanguagePillLabel {
+		get {
+			SyntaxGrammarDefinition g = SyntaxHighlightingEngine.Instance.ResolveLanguageByIdOrAlias(EffectiveSyntaxLanguageId);
+			return g.ShortLabel;
+		}
+	}
+
+	public string SyntaxLanguagePillTooltip {
+		get {
+			SyntaxGrammarDefinition effective = SyntaxHighlightingEngine.Instance.ResolveLanguageByIdOrAlias(EffectiveSyntaxLanguageId);
+			return !string.IsNullOrWhiteSpace(OverrideSyntaxLanguageId)
+				? $"语法高亮：{effective.DisplayName}（点击切换）"
+				: $"语法高亮：{effective.DisplayName}（自动识别，点击切换）";
+		}
+	}
+
+	public Visibility SyntaxLanguageSelectorVisibility =>
+		TextCodeViewVisibility == Visibility.Visible
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	private void RaiseSyntaxLanguageProperties() {
+		RaisePropertyChanged(nameof(EffectiveSyntaxLanguageId));
+		RaisePropertyChanged(nameof(SyntaxLanguagePillLabel));
+		RaisePropertyChanged(nameof(SyntaxLanguagePillTooltip));
 	}
 
 	public byte[] BinaryHexBytes {
@@ -1247,6 +1305,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		HeaderTitle = string.IsNullOrEmpty(snap.FileName) ? snap.FullPath : snap.FileName;
 		SubtitleMeta = snap.SubtitleMeta;
 		LineNumbersGutter = snap.LineNumbersGutter;
+		if (!preserveRawSourceToggle) {
+			OverrideSyntaxLanguageId = null;
+		}
+		DetectedSyntaxLanguageId = snap.DetectedSyntaxLanguageId;
 		RawTextContent = snap.RawTextContent;
 		BinaryHexBytes = snap.BinaryBytes ?? [];
 		if (snap.Kind != FilePreviewKind.BinaryHex) {
@@ -1343,6 +1405,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		HeaderTitle = "预览面板";
 		SubtitleMeta = string.Empty;
 		LineNumbersGutter = string.Empty;
+		OverrideSyntaxLanguageId = null;
+		DetectedSyntaxLanguageId = "plaintext";
 		RawTextContent = string.Empty;
 		BinaryHexBytes = [];
 		HexSelectionSummary = string.Empty;
@@ -1444,6 +1508,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(RawToggleVisibility));
 		RaisePropertyChanged(nameof(CopyTextButtonVisibility));
 		RaisePropertyChanged(nameof(TextWordWrapToggleVisibility));
+		RaisePropertyChanged(nameof(SyntaxLanguageSelectorVisibility));
 		RaisePropertyChanged(nameof(PreviewFindButtonVisibility));
 		RaisePropertyChanged(nameof(ImageToolbarVisibility));
 		RaisePropertyChanged(nameof(CopyImageButtonVisibility));

@@ -130,6 +130,8 @@ public sealed class FilePreviewSnapshot {
 
 	public string RawTextContent { get; init; } = string.Empty;
 
+	public string DetectedSyntaxLanguageId { get; init; } = "plaintext";
+
 	public byte[]? BinaryBytes { get; init; }
 
 	public IReadOnlyList<MarkdownPreviewBlock> MarkdownBlocks { get; init; } = [];
@@ -231,14 +233,42 @@ public sealed class FilePreviewService : IFilePreviewService {
 	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
 	private static readonly FrozenSet<string> KnownTextExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-		".txt", ".log", ".json", ".jsonc", ".jsonl", ".xml", ".xaml", ".config", ".csproj", ".props", ".targets",
-		".sln", ".slnx", ".editorconfig", ".gitignore", ".gitattributes", ".yml", ".yaml", ".toml", ".ini", ".cfg",
-		".inf", ".reg", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".sh", ".bash", ".cs", ".csx", ".fs", ".vb",
-		".cpp", ".c", ".cc", ".cxx", ".h", ".hpp", ".rs", ".go", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx",
-		".jsx", ".vue", ".svelte", ".html", ".htm", ".css", ".scss", ".less", ".sql", ".graphql", ".proto",
-		".java", ".kt", ".kts", ".swift", ".dart", ".lua", ".php", ".rb", ".pl", ".r", ".iss", ".manifest",
-		".env", ".dockerfile", ".makefile", ".cmake", ".svg",
+		".txt", ".log", ".out", ".err", ".trace", ".json", ".jsonc", ".json5", ".jsonl", ".ndjson",
+		".xml", ".xaml", ".axaml", ".xamlx", ".xsd", ".xsl", ".xslt", ".config", ".csproj", ".vbproj",
+		".fsproj", ".props", ".targets", ".sln", ".slnx", ".nuspec", ".resx", ".plist", ".editorconfig",
+		".gitignore", ".gitattributes", ".gitconfig", ".gitmodules", ".npmrc", ".yarnrc", ".yml", ".yaml",
+		".toml", ".ini", ".cfg", ".conf", ".inf", ".properties", ".reg", ".service", ".desktop", ".bat",
+		".cmd", ".ps1", ".psm1", ".psd1", ".sh", ".bash", ".zsh", ".fish", ".ksh", ".cs", ".csx", ".cake",
+		".fs", ".fsi", ".fsx", ".vb", ".vbs", ".cpp", ".c", ".cc", ".cxx", ".h", ".hh", ".hpp", ".hxx",
+		".inl", ".cu", ".cuh", ".rs", ".go", ".py", ".pyi", ".pyw", ".js", ".mjs", ".cjs", ".ts", ".mts",
+		".cts", ".tsx", ".jsx", ".vue", ".svelte", ".astro", ".cshtml", ".razor", ".html", ".htm", ".xhtml",
+		".css", ".scss", ".sass", ".less", ".sql", ".ddl", ".dml", ".pgsql", ".sqlite", ".graphql", ".gql",
+		".proto", ".prisma", ".java", ".kt", ".kts", ".scala", ".groovy", ".gradle", ".swift", ".dart",
+		".lua", ".luau", ".gd", ".tscn", ".tres", ".php", ".phtml", ".rb", ".rake", ".pl", ".r", ".rmd",
+		".jl", ".iss", ".manifest", ".env", ".dockerfile", ".makefile", ".mk", ".cmake", ".svg", ".diff",
+		".patch", ".tf", ".tfvars", ".hcl", ".bicep", ".hlsl", ".hlsli", ".fx", ".glsl", ".vert", ".frag",
+		".comp", ".wgsl", ".shader", ".zig", ".nim", ".ex", ".exs", ".erl", ".hrl", ".hs", ".clj", ".cljs",
+		".edn", ".asm", ".s", ".inc", ".clang-format", ".clang-tidy", ".prettierrc", ".eslintrc", ".babelrc",
 	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static readonly FrozenSet<string> KnownTextExactFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+		"Dockerfile", "Containerfile", "Makefile", "GNUmakefile", "CMakeLists.txt", "Gemfile", "Rakefile",
+		"PKGBUILD", "go.mod", "go.sum", "Cargo.lock", "Pipfile", "LICENSE", "NOTICE", "AUTHORS", "CHANGELOG",
+		"README", ".gitignore", ".gitattributes", ".gitconfig", ".gitmodules", ".editorconfig", ".bashrc",
+		".zshrc", ".profile", ".bash_profile", ".zprofile", ".npmrc", ".yarnrc", ".env",
+	}.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+	private static bool IsKnownTextFileName(string? fileName) {
+		if (string.IsNullOrWhiteSpace(fileName)) {
+			return false;
+		}
+		if (KnownTextExactFileNames.Contains(fileName)) {
+			return true;
+		}
+		return fileName.StartsWith("Dockerfile.", StringComparison.OrdinalIgnoreCase)
+			|| fileName.StartsWith("Containerfile.", StringComparison.OrdinalIgnoreCase)
+			|| fileName.StartsWith(".env.", StringComparison.OrdinalIgnoreCase);
+	}
 
 	public static FilePreviewService Instance { get; } = new();
 
@@ -1305,7 +1335,10 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 		cancellationToken.ThrowIfCancellationRequested();
 
-		bool forceTextHint = KnownTextExtensions.Contains(ext) || MarkdownExtensions.Contains(ext) || CsvExtensions.Contains(ext);
+		bool forceTextHint = KnownTextExtensions.Contains(ext)
+			|| MarkdownExtensions.Contains(ext)
+			|| CsvExtensions.Contains(ext)
+			|| IsKnownTextFileName(entry.Name);
 		if (!TrySniffAndDecodeText(buffer, truncatedByBytes, forceTextHint, out string decodedText, out string encodingLabel)) {
 			return BuildBinaryHexPreview(normPath, in entry, buffer, totalFileBytes, requestedHexBytes);
 		}
@@ -1350,6 +1383,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			&& (truncatedByLines || effectiveBufferBytes < MaxCumulativeTextPreviewBytes);
 
 		string meta = $"{encodingLabel}  ·  {lineEndingLabel}  ·  {FileFormatHelper.FormatSize(totalFileBytes)}";
+		string detectedLanguageId = SyntaxHighlightingEngine.Instance.DetectLanguage(entry.Name, ext, clampedText);
 
 		if (CsvExtensions.Contains(ext)) {
 			char delimiter = ext.Equals(".tsv", StringComparison.OrdinalIgnoreCase)
@@ -1374,6 +1408,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 					RequestedTextLines = requestedTextLines,
 					LineNumbersGutter = gutterText,
 					RawTextContent = clampedText,
+					DetectedSyntaxLanguageId = detectedLanguageId,
 					TabularData = table,
 				};
 			}
@@ -1400,6 +1435,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 					RequestedTextLines = requestedTextLines,
 					LineNumbersGutter = gutterText,
 					RawTextContent = clampedText,
+					DetectedSyntaxLanguageId = "json",
 					JsonData = jsonData,
 				};
 			}
@@ -1424,6 +1460,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				RequestedTextLines = requestedTextLines,
 				LineNumbersGutter = gutterText,
 				RawTextContent = clampedText,
+				DetectedSyntaxLanguageId = "markdown",
 				MarkdownBlocks = blocks,
 			};
 		}
@@ -1445,6 +1482,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			RequestedTextLines = requestedTextLines,
 			LineNumbersGutter = gutterText,
 			RawTextContent = clampedText,
+			DetectedSyntaxLanguageId = detectedLanguageId,
 		};
 	}
 

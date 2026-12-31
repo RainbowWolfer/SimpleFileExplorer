@@ -79,6 +79,24 @@
 	<SolidColorBrush x:Key="Brush.Diff.Modified.Text" Color="#FDE68A"/>
 	<SolidColorBrush x:Key="Brush.Diff.Imaginary.Background" Color="#15171C"/>
 
+	<SolidColorBrush x:Key="Brush.Syntax.Plain" Color="#F3F4F6"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Comment" Color="#6A9955"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Keyword" Color="#569CD6"/>
+	<SolidColorBrush x:Key="Brush.Syntax.ControlKeyword" Color="#C586C0"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Type" Color="#4EC9B0"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Function" Color="#DCDCAA"/>
+	<SolidColorBrush x:Key="Brush.Syntax.String" Color="#CE9178"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Number" Color="#B5CEA8"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Attribute" Color="#9CDCFE"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Preprocessor" Color="#A78BFA"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Operator" Color="#9CA3AF"/>
+	<SolidColorBrush x:Key="Brush.Syntax.DiffAdded" Color="#6EE7B7"/>
+	<SolidColorBrush x:Key="Brush.Syntax.DiffDeleted" Color="#FCA5A5"/>
+	<SolidColorBrush x:Key="Brush.Syntax.Warning" Color="#FCD34D"/>
+	<SolidColorBrush x:Key="Brush.Syntax.LineNumber" Color="#6E7681"/>
+	<SolidColorBrush x:Key="Brush.Syntax.GutterBackground" Color="#14161B"/>
+	<SolidColorBrush x:Key="Brush.Syntax.SelectionBackground" Color="#663B82F6"/>
+
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#181A1F"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F3F4F6"/>
 	<SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#1E2128"/>

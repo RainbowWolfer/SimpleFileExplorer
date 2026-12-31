@@ -93,6 +93,141 @@
 						</StackPanel>
 					</Button>
 
+					<!-- 语法高亮语言切换胶囊 (ButtonPopup) -->
+					<Grid Margin="2,0,0,0" VerticalAlignment="Center" Visibility="{Binding SyntaxLanguageSelectorVisibility}">
+						<Button x:Name="PreviewLanguagePillButton"
+							Style="{StaticResource ExplorerPillButtonStyle}"
+							Height="22"
+							Padding="6,0"
+							Click="PreviewLanguagePillButton_Click"
+							ToolTip="{Binding SyntaxLanguagePillTooltip}">
+							<StackPanel Orientation="Horizontal">
+								<TextBlock
+									VerticalAlignment="Center"
+									FontFamily="Consolas, Microsoft YaHei UI"
+									FontSize="12"
+									Text="{Binding SyntaxLanguagePillLabel}"
+									TextWrapping="NoWrap"/>
+								<icons:IconView
+									Margin="3,0,0,0"
+									VerticalAlignment="Center"
+									FontSize="10"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									Icon="ChevronDown_Regular"/>
+							</StackPanel>
+						</Button>
+						<Popup x:Name="PreviewLanguagePopup"
+							AllowsTransparency="True"
+							Opened="PreviewLanguagePopup_Opened"
+							Placement="Custom"
+							PlacementTarget="{Binding ElementName=PreviewLanguagePillButton}"
+							PopupAnimation="Fade"
+							StaysOpen="False"
+							VerticalOffset="4">
+							<Border
+								Width="232"
+								MaxHeight="340"
+								Padding="6"
+								BorderThickness="1"
+								BorderBrush="{DynamicResource Brush.Border.Default}"
+								Background="{DynamicResource Brush.Surface.Popup}"
+								CornerRadius="6"
+								PreviewKeyDown="PreviewLanguagePopup_PreviewKeyDown"
+								SnapsToDevicePixels="True">
+								<Grid>
+									<Grid.RowDefinitions>
+										<RowDefinition Height="Auto"/>
+										<RowDefinition Height="*"/>
+									</Grid.RowDefinitions>
+									<Grid Grid.Row="0" Margin="0,0,0,6">
+										<TextBox x:Name="PreviewLanguageFilterTextBox"
+											Height="26"
+											Padding="8,2"
+											VerticalContentAlignment="Center"
+											BorderThickness="1"
+											BorderBrush="{DynamicResource Brush.Border.Default}"
+											Background="{DynamicResource Brush.Surface.Input}"
+											CaretBrush="{DynamicResource Brush.Text.Primary}"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											MaxLength="{x:Static shared:InputLimits.Text}"
+											TextChanged="PreviewLanguageFilterTextBox_TextChanged"/>
+										<TextBlock x:Name="PreviewLanguageFilterPlaceholder"
+											Margin="9,0,0,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											IsHitTestVisible="False"
+											Text="搜索语言..."/>
+									</Grid>
+									<ListBox x:Name="PreviewLanguageListBox"
+										Grid.Row="1"
+										MaxHeight="280"
+										BorderThickness="0"
+										Background="Transparent"
+										PreviewMouseLeftButtonUp="PreviewLanguageListBox_PreviewMouseLeftButtonUp"
+										ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+										<ListBox.ItemContainerStyle>
+											<Style TargetType="ListBoxItem">
+												<Setter Property="Padding" Value="8,4"/>
+												<Setter Property="FontSize" Value="12"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+												<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+												<Setter Property="Template">
+													<Setter.Value>
+														<ControlTemplate TargetType="ListBoxItem">
+															<Border x:Name="ItemBorder"
+																Padding="{TemplateBinding Padding}"
+																Background="Transparent"
+																CornerRadius="4">
+																<ContentPresenter/>
+															</Border>
+															<ControlTemplate.Triggers>
+																<Trigger Property="IsMouseOver" Value="True">
+																	<Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																</Trigger>
+																<Trigger Property="IsSelected" Value="True">
+																	<Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																</Trigger>
+															</ControlTemplate.Triggers>
+														</ControlTemplate>
+													</Setter.Value>
+												</Setter>
+											</Style>
+										</ListBox.ItemContainerStyle>
+										<ListBox.ItemTemplate>
+											<DataTemplate>
+												<DockPanel LastChildFill="True">
+													<TextBlock
+														Width="16"
+														VerticalAlignment="Center"
+														DockPanel.Dock="Left"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Accent.Text}"
+														Text="{Binding CheckMark}"/>
+													<TextBlock
+														Margin="6,0,0,0"
+														VerticalAlignment="Center"
+														DockPanel.Dock="Right"
+														FontFamily="Consolas, Microsoft YaHei UI"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Text="{Binding ShortLabel}"
+														TextWrapping="NoWrap"/>
+													<TextBlock
+														VerticalAlignment="Center"
+														FontSize="12"
+														Text="{Binding DisplayName}"
+														TextTrimming="CharacterEllipsis"/>
+												</DockPanel>
+											</DataTemplate>
+										</ListBox.ItemTemplate>
+									</ListBox>
+								</Grid>
+							</Border>
+						</Popup>
+					</Grid>
+
 					<!-- 文本页内查找 (Ctrl+F) -->
 					<Button x:Name="PreviewFindToggleButton"
 						Style="{StaticResource ExplorerIconButtonStyle}"
@@ -455,132 +590,67 @@
 					Text="选中文件即可实时预览"/>
 			</StackPanel>
 
-			<!-- B. 带行号只读代码 / 文本 / 十六进制预览（双同源 TextBox 锁死零行高漂移 + 独立视口裁剪查找高亮层 + 支持划词复制 + 底部流式加载更多） -->
-			<ScrollViewer x:Name="TextCodeScrollViewer"
-				HorizontalScrollBarVisibility="{Binding TextCodeHorizontalScrollBarVisibility}"
-				PanningMode="Both"
-				ScrollChanged="TextCodeScrollViewer_ScrollChanged"
-				Stylus.IsFlicksEnabled="False"
-				VerticalScrollBarVisibility="Auto"
-				Visibility="{Binding TextCodeViewVisibility}">
-				<Grid>
-					<Grid.RowDefinitions>
-						<RowDefinition Height="Auto"/>
-						<RowDefinition Height="Auto"/>
-					</Grid.RowDefinitions>
-					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="Auto"/>
-						<ColumnDefinition Width="*"/>
-					</Grid.ColumnDefinitions>
+			<!-- B. 高性能虚拟化多语言语法高亮代码 / 文本预览（视口行级词法着色 + 超长单行切片 + 折行保持行号 + 固定底栏） -->
+			<Grid Visibility="{Binding TextCodeViewVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="*"/>
+					<RowDefinition Height="Auto"/>
+				</Grid.RowDefinitions>
 
-					<Border
-						Grid.Row="0"
-						Grid.Column="0"
-						BorderThickness="0,0,1,0"
-						BorderBrush="{DynamicResource Brush.Border.Subtle}"
-						Background="{DynamicResource Brush.Surface.Sidebar}"
-						Visibility="{Binding LineNumbersGutterVisibility}">
-						<TextBox
-							Padding="8,8,8,8"
-							BorderThickness="0"
-							Background="Transparent"
-							Focusable="False"
+				<ScrollViewer x:Name="TextCodeScrollViewer"
+					Grid.Row="0"
+					CanContentScroll="True"
+					HorizontalScrollBarVisibility="{Binding TextCodeHorizontalScrollBarVisibility}"
+					PanningMode="Both"
+					Stylus.IsFlicksEnabled="False"
+					VerticalScrollBarVisibility="Auto">
+					<local:CodePreviewControl x:Name="CodePreviewView"
+						IsWordWrapEnabled="{Binding IsTextWordWrapEnabled}"
+						LanguageId="{Binding EffectiveSyntaxLanguageId}"
+						ShowLineNumbers="True"
+						TextSource="{Binding RawTextContent}"/>
+				</ScrollViewer>
+
+				<!-- 底部截断状态与左侧“加载更多”按钮栏 -->
+				<Border
+					Grid.Row="1"
+					Padding="10,6,12,6"
+					BorderThickness="0,1,0,0"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					Background="{DynamicResource Brush.Surface.Sidebar}"
+					Visibility="{Binding TextCodeTruncationFooterVisibility}">
+					<StackPanel Orientation="Horizontal">
+						<Button x:Name="PreviewLoadMoreButton"
+							Style="{StaticResource DesktopToolButtonStyle}"
+							Height="26"
+							Margin="0,0,10,0"
+							Padding="10,0"
+							Command="{Binding LoadMorePreviewCommand}"
+							ToolTip="{Binding LoadMoreButtonTooltip}"
+							Visibility="{Binding LoadMoreButtonVisibility}">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,4,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Icon="Add_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="{Binding LoadMoreButtonLabel}"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+						<TextBlock
+							VerticalAlignment="Center"
 							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							IsHitTestVisible="False"
-							IsReadOnly="True"
-							IsTabStop="False"
-							Text="{Binding LineNumbersGutter, Mode=OneWay}"
-							TextAlignment="Right"/>
-					</Border>
-
-					<local:PreviewFindHighlightOverlay x:Name="PreviewFindHighlightLayer"
-						Grid.Row="0"
-						Grid.Column="1"
-						HorizontalAlignment="Stretch"
-						VerticalAlignment="Stretch"
-						ClipToBounds="True"/>
-
-					<TextBox x:Name="PreviewCodeTextBox"
-						Grid.Row="0"
-						Grid.Column="1"
-						Padding="10,8,12,8"
-						BorderThickness="0"
-						AcceptsReturn="True"
-						Background="Transparent"
-						CaretBrush="{DynamicResource Brush.Text.Primary}"
-						FocusVisualStyle="{x:Null}"
-						FontFamily="Consolas, Microsoft YaHei UI"
-						FontSize="12"
-						Foreground="{DynamicResource Brush.Text.Primary}"
-						IsReadOnly="True"
-						IsReadOnlyCaretVisible="False"
-						SelectionBrush="{DynamicResource Brush.Accent}"
-						SizeChanged="PreviewCodeTextBox_SizeChanged"
-						Text="{Binding RawTextContent, Mode=OneWay}"
-						TextChanged="PreviewCodeTextBox_TextChanged"
-						TextWrapping="{Binding TextCodeWrapping}"/>
-
-					<!-- 底部未加载完渐隐遮罩提示（使用静态 Alpha OpacityMask 零绑定错误且深浅色自适应） -->
-					<Border
-						Grid.Row="0"
-						Grid.ColumnSpan="2"
-						Height="18"
-						VerticalAlignment="Bottom"
-						Background="{DynamicResource Brush.Surface.Sidebar}"
-						IsHitTestVisible="False"
-						Visibility="{Binding TextCodeTruncationFooterVisibility}">
-						<Border.OpacityMask>
-							<LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-								<GradientStop Offset="0" Color="#00000000"/>
-								<GradientStop Offset="1" Color="#D8000000"/>
-							</LinearGradientBrush>
-						</Border.OpacityMask>
-					</Border>
-
-					<!-- 底部截断状态与左侧“加载更多”按钮栏（底部与右侧预留悬浮滚动条净空，防止叠加遮挡） -->
-					<Border
-						Grid.Row="1"
-						Grid.ColumnSpan="2"
-						Padding="10,8,20,22"
-						BorderThickness="0,1,0,0"
-						BorderBrush="{DynamicResource Brush.Border.Default}"
-						Background="{DynamicResource Brush.Surface.Sidebar}"
-						Visibility="{Binding TextCodeTruncationFooterVisibility}">
-						<StackPanel Orientation="Horizontal">
-							<Button x:Name="PreviewLoadMoreButton"
-								Style="{StaticResource DesktopToolButtonStyle}"
-								Height="26"
-								Margin="0,0,10,0"
-								Padding="10,0"
-								Command="{Binding LoadMorePreviewCommand}"
-								ToolTip="{Binding LoadMoreButtonTooltip}"
-								Visibility="{Binding LoadMoreButtonVisibility}">
-								<StackPanel Orientation="Horizontal">
-									<icons:IconView
-										Margin="0,0,4,0"
-										VerticalAlignment="Center"
-										FontSize="12"
-										Icon="Add_Regular"/>
-									<TextBlock
-										VerticalAlignment="Center"
-										FontSize="12"
-										Text="{Binding LoadMoreButtonLabel}"
-										TextWrapping="NoWrap"/>
-								</StackPanel>
-							</Button>
-							<TextBlock
-								VerticalAlignment="Center"
-								FontFamily="Consolas, Microsoft YaHei UI"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="{Binding TruncationProgressText}"
-								TextWrapping="NoWrap"/>
-						</StackPanel>
-					</Border>
-				</Grid>
-			</ScrollViewer>
+							Text="{Binding TruncationProgressText}"
+							TextWrapping="NoWrap"/>
+					</StackPanel>
+				</Border>
+			</Grid>
 
 			<!-- B2. 高性能虚拟化十六进制视图（双向联动框选 + 吸顶列头 + 底部流式加载与选区偏移） -->
 			<Grid Visibility="{Binding BinaryHexViewVisibility}">
@@ -722,21 +792,21 @@
 											TextWrapping="Wrap"/>
 									</Border>
 
-									<!-- 围栏代码块 -->
+									<!-- 围栏代码块（委托 CodePreviewControl 自动语言着色） -->
 									<Border
 										Margin="0,2,0,8"
-										Padding="10,8"
+										Padding="4,2"
 										BorderThickness="1"
 										BorderBrush="{DynamicResource Brush.Border.Subtle}"
 										Background="{DynamicResource Brush.Surface.Input}"
 										CornerRadius="4"
 										Visibility="{Binding CodeVisibility}">
-										<TextBlock
-											FontFamily="Consolas, Microsoft YaHei UI"
-											FontSize="12"
-											Foreground="{DynamicResource Brush.Text.Primary}"
-											Text="{Binding Text}"
-											TextWrapping="Wrap"/>
+										<local:CodePreviewControl
+											IsAutoHeightBlock="True"
+											IsWordWrapEnabled="True"
+											LanguageId="{Binding CodeLanguageId}"
+											ShowLineNumbers="False"
+											TextSource="{Binding Text}"/>
 									</Border>
 								</StackPanel>
 							</DataTemplate>
@@ -876,22 +946,19 @@
 						Background="{DynamicResource Brush.Surface.Input}"
 						CornerRadius="4"
 						SnapsToDevicePixels="True">
-						<TextBox
-							Padding="10,8"
-							BorderThickness="0"
-							AcceptsReturn="True"
-							Background="Transparent"
-							CaretBrush="{DynamicResource Brush.Text.Primary}"
-							FocusVisualStyle="{x:Null}"
-							FontFamily="Consolas, Microsoft YaHei UI"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Text.Primary}"
+						<ScrollViewer
+							MaxHeight="360"
+							CanContentScroll="True"
 							HorizontalScrollBarVisibility="Auto"
-							IsReadOnly="True"
-							IsReadOnlyCaretVisible="False"
-							SelectionBrush="{DynamicResource Brush.Accent}"
-							Text="{Binding JsonData.PrettyFormattedJson, Mode=OneWay}"
-							TextWrapping="NoWrap"/>
+							PanningMode="Both"
+							Stylus.IsFlicksEnabled="False"
+							VerticalScrollBarVisibility="Auto">
+							<local:CodePreviewControl
+								IsWordWrapEnabled="False"
+								LanguageId="json"
+								ShowLineNumbers="True"
+								TextSource="{Binding JsonData.PrettyFormattedJson}"/>
+						</ScrollViewer>
 					</Border>
 				</StackPanel>
 			</ScrollViewer>

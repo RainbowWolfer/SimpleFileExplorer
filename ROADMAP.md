@@ -180,3 +180,19 @@
 ### M24（✅ 已完成）— 左侧可配置系统目录树与内置原生「回收站」虚拟视图
 - **对齐图 2 的三段式可配置目录树**：顶部 `快速访问`（可开关）→ 中部 `此电脑` 在驱动器上方挂载**可展开子目录树**的系统目录（默认开启 `桌面 / 文档 / 下载 / OneDrive / 用户主目录 <用户名>`，配置中心支持对 8 类系统目录勾选显隐与上下排序）→ 底部独立根节点 `回收站`（默认开启，随空/满状态动态切换图标，支持右键直接清空与拖入文件删除）。
 - **内置原生「回收站」标签页视图（`RecycleBinService` / `recycle-bin://`）**：直读 Windows `$Recycle.Bin\<SID>\$I*`（兼容 v1/v2 元数据头）与 `$R*` 实体，毫秒级展示 **`名称 / 原位置 / 删除日期 / 大小 / 类型`** 专属列并天然兼容缩略图与右侧预览，支持右键与快捷键执行 **「还原选中项（自动重建父目录与防覆盖重命名）」「彻底永久删除」「清空回收站」**。
+
+---
+
+## 七、第六期：多语言代码高亮、多页副面板与 Git 工作台、双轨插件体系（M25 ~ M27）
+
+### M25（✅ 已完成）— 表驱动多语言虚拟化语法高亮引擎与极限性能护栏
+- **表驱动词法引擎（`SyntaxHighlightingEngine` + `BuiltInSyntaxGrammars`）**：内置 40 种语言与配置/日志格式（含 C#、C/C++、XAML/XML 标记扩展、JSON/JSONC、JS/TS、HTML/Vue/Svelte、CSS/SCSS/Less、Python、Rust、Go、Java/Kotlin、PowerShell、Shell、Batch、SQL、YAML、TOML、INI/REG/`.editorconfig`、Inno Setup `.iss` 与 `[Code]` Pascal、Markdown 围栏委托子语言、Diff/Patch、`.log` 日志分级、Dockerfile、CMake/Makefile、Shader、Protobuf/GraphQL/Prisma、HCL/Bicep、Zig/Nim、函数式语言、汇编、CSV/TSV 源码），支持精确文件名、扩展名、Shebang/首行嗅探与运行时 `RegisterCustomGrammarFromJson` 动态语法注册。
+- **高性能虚拟化渲染（`CodePreviewControl`）**：按可见视口行即时词法着色（每行 2 字节跨行状态索引）；`NoWrap` 超长单行执行视口横向字符切片（免疫单行 2 MB `.min.js` 炸弹，单行 > 4,096 字符熔断词法扫描）；`WordWrap` 采用折行前缀和与二分查找定位并保持逻辑行号对齐；同步赋能主预览面板（附可搜索语言切换胶囊）、Markdown 围栏代码块、结构化 JSON 美化区与 `Space` 空格悬浮预览窗，配套双主题语义色板与 `Ctrl+F` 查找高亮。
+
+### M26（规划已对齐）— 多页上下文副面板与独立 `git://` 提交树工作台标签页
+- **多页上下文副面板（Inspector Dock）**：底部停靠态采用横向 `Tab` 栏切换（`预览` / `Git` / 后续插件槽位），右侧停靠态采用紧凑 `ButtonPopup` 下拉菜单切换；非 Git 目录下可在设置中选择 **「自动隐藏并在回到仓库时记忆恢复」** 或 **「常驻保留轻量空状态并提供在此初始化 Git 仓库按钮」**。
+- **独立 `git://` 提交树工作台标签页**：通过状态栏 `⎇ 分支` 胶囊、副面板右上角 `Git 树 ↗`、目录空白处右键 / 顶栏工具菜单与可配置快捷键（默认 `Ctrl+Shift+G`）打开；自绘虚拟化彩色分支泳道图、工作区变更 `Stage / Unstage / Discard（带确认）`、`Commit`、`Fetch / Pull / Push`、分支/Stash 操作及复用 `M25` 语法高亮的 Inline / Side-by-Side Diff。
+
+### M27（规划已对齐）— 核心层 + 轻量层双轨插件体系与崩溃熔断护栏
+- **轻量免编译层（`Plugins/<id>/`）**：支持直接投放 `JSON` 语法定义（对接 `M25`）、深浅色主题色板与接收选中文件路径的外部脚本动作。
+- **核心强类型 SDK（`SimpleFileExplorer.PluginSdk` + `AssemblyLoadContext`）**：无容器强类型扩展预览器、缩略图解码器、虚拟文件系统（SFTP / ADB / ISO）、扩展列、副面板与自定义标签页；启动仅扫 `plugin.json` 清单按需懒加载 DLL，配异常熔断隔离与 `--safe-mode` 安全启动参数。
