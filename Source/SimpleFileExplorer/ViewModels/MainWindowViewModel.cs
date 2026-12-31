@@ -4707,9 +4707,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		SyncOnUi();
 	}
 
-	public void SubmitAddressInput(string? rawInput) {
+	public void SubmitAddressInput(string? rawInput) => _ = TrySubmitAddressInput(rawInput, out _);
+
+	public bool TrySubmitAddressInput(string? rawInput, out string? errorMessage) {
+		errorMessage = null;
 		if (string.IsNullOrWhiteSpace(rawInput) || ActiveTab is null) {
-			return;
+			return true;
 		}
 
 		string trimmedInput = rawInput.Trim().Trim('"').Trim();
@@ -4719,12 +4722,27 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		string expanded = Environment.ExpandEnvironmentVariables(trimmedInput);
 		if (!ExplorerLocation.TryParse(expanded, out ExplorerLocation parsed)) {
-			StatusMetricsText = $"无法识别地址: {rawInput}";
-			return;
+			errorMessage = $"无法识别路径：{trimmedInput}";
+			StatusMetricsText = errorMessage;
+			return false;
 		}
 
-		if (parsed.Kind == LocationKind.LocalPath) {
+		if (parsed.IsArchiveLocation) {
+			string extArchivePath = @"\\?\" + parsed.Path;
+			if (!File.Exists(extArchivePath)) {
+				errorMessage = $"找不到压缩包文件：{parsed.Path}";
+				StatusMetricsText = errorMessage;
+				return false;
+			}
+		} else if (parsed.Kind == LocationKind.LocalPath) {
 			string extPath = @"\\?\" + parsed.Path;
+			bool isUncPath = parsed.Path.StartsWith(@"\\", StringComparison.Ordinal);
+			if (!isUncPath && !Directory.Exists(extPath) && !File.Exists(extPath)) {
+				errorMessage = $"找不到路径：{parsed.Path}";
+				StatusMetricsText = errorMessage;
+				return false;
+			}
+
 			if (File.Exists(extPath) && !Directory.Exists(extPath)) {
 				// 若用户输入的是受支持压缩包文件路径，直接以内联压缩包 VFS 进入
 				if (ArchiveFileSystemProvider.IsSupportedArchiveFile(parsed.Path)) {
@@ -4734,7 +4752,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 						selectChildFullPath: null,
 						syncTree: true
 					);
-					return;
+					return true;
 				}
 
 				string? parentDir = Path.GetDirectoryName(parsed.Path);
@@ -4745,12 +4763,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 						selectChildFullPath: parsed.Path,
 						syncTree: true
 					);
-					return;
+					return true;
 				}
 			}
 		}
 
 		_ = NavigateActiveTabAsync(parsed, recordHistory: true, selectChildFullPath: null, syncTree: true);
+		return true;
 	}
 
 	public void NotifyPathCopied(string copiedPath) => StatusMetricsText = $"已复制路径: {copiedPath}";

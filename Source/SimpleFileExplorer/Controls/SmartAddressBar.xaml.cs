@@ -51,6 +51,8 @@ public readonly record struct BreadcrumbContextMenuRequest(
 /// 1. 常态展示分段可点击面包屑（左键跳转、中键新标签页打开、小箭头异步弹出子文件夹直达菜单）；
 /// 2. 点击空白区/左侧图标或按 Ctrl+L / Alt+D / F4 原位切换为全选明文路径输入框，按 Enter 提交、Esc/失焦平滑切回。
 /// </summary>
+public readonly record struct AddressSubmitOutcome(bool Accepted, string? ErrorMessage = null);
+
 public partial class SmartAddressBar : UserControl {
 	public static readonly DependencyProperty LocationProperty = DependencyProperty.Register(
 		nameof(Location),
@@ -60,6 +62,9 @@ public partial class SmartAddressBar : UserControl {
 	);
 	private bool suppressAutoCompleteOnTextChange;
 	private CancellationTokenSource? autoCompleteCts;
+	private bool hasValidationError;
+
+	public Func<string, AddressSubmitOutcome>? AddressSubmitHandler { get; set; }
 	private readonly SmoothHorizontalScrollController breadcrumbSmoothScroll;
 
 	public ExplorerLocation Location {
@@ -122,8 +127,7 @@ public partial class SmartAddressBar : UserControl {
 		if (string.IsNullOrWhiteSpace(pastedAddress)) {
 			return;
 		}
-		ExitEditMode();
-		AddressSubmitted?.Invoke(pastedAddress);
+		SubmitAddressCore(pastedAddress);
 	}
 
 	private void OnAddressTextBoxContextMenuClosed(bool actionExecuted) => _ = Dispatcher.BeginInvoke(() => {
@@ -174,11 +178,13 @@ public partial class SmartAddressBar : UserControl {
 	public void ExitEditMode() {
 		if (!IsEditing) {
 			CloseAutoCompletePopup();
+			ClearValidationError();
 			return;
 		}
 
 		IsEditing = false;
 		CloseAutoCompletePopup();
+		ClearValidationError();
 		AddressTextBox.Visibility = Visibility.Collapsed;
 		GoPathButton.Visibility = Visibility.Collapsed;
 		BreadcrumbScroller.Visibility = Visibility.Visible;
@@ -187,7 +193,10 @@ public partial class SmartAddressBar : UserControl {
 
 	private void ApplyContextBorderBrush() {
 		if (IsEditing) {
-			OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Accent");
+			OuterBorder.SetResourceReference(
+				Border.BorderBrushProperty,
+				hasValidationError ? "Brush.Danger" : "Brush.Accent"
+			);
 			return;
 		}
 
@@ -737,6 +746,9 @@ public partial class SmartAddressBar : UserControl {
 		if (!IsEditing || suppressAutoCompleteOnTextChange) {
 			return;
 		}
+		if (hasValidationError) {
+			ClearValidationError();
+		}
 		_ = RefreshAutoCompleteSuggestionsAsync(AddressTextBox.Text, forceShowRecentsWhenUnchanged: false);
 	}
 
@@ -815,16 +827,72 @@ public partial class SmartAddressBar : UserControl {
 		string submitted = (AutoCompletePopup.IsOpen && AutoCompleteListBox.SelectedItem is AddressSuggestionItem chosen)
 			? chosen.FullPath
 			: AddressTextBox.Text;
-		ExitEditMode();
-		AddressSubmitted?.Invoke(submitted);
+		SubmitAddressCore(submitted);
 	}
 
 	private void SuggestionRow_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
 		if (sender is FrameworkElement { DataContext: AddressSuggestionItem item }) {
-			ExitEditMode();
-			AddressSubmitted?.Invoke(item.FullPath);
+			SubmitAddressCore(item.FullPath);
 			e.Handled = true;
 		}
+	}
+
+	private void SubmitAddressCore(string rawAddress) {
+		if (string.IsNullOrWhiteSpace(rawAddress)) {
+			ExitEditMode();
+			return;
+		}
+
+		if (AddressSubmitHandler is not null) {
+			AddressSubmitOutcome outcome = AddressSubmitHandler(rawAddress);
+			if (!outcome.Accepted) {
+				string hint = string.IsNullOrWhiteSpace(outcome.ErrorMessage)
+					? $"无法打开路径：{rawAddress.Trim()}"
+					: outcome.ErrorMessage;
+				ShowValidationError(hint);
+				return;
+			}
+			ClearValidationError();
+			ExitEditMode();
+			return;
+		}
+
+		ClearValidationError();
+		ExitEditMode();
+		AddressSubmitted?.Invoke(rawAddress);
+	}
+
+	public void ShowValidationError(string errorMessage) {
+		CloseAutoCompletePopup();
+		hasValidationError = true;
+		ErrorHintText.Text = errorMessage;
+		OuterBorder.SetResourceReference(Border.BorderBrushProperty, "Brush.Danger");
+		ErrorHintPopup.IsOpen = true;
+
+		if (IsEditing) {
+			_ = AddressTextBox.Focus();
+			_ = Keyboard.Focus(AddressTextBox);
+		}
+	}
+
+	public void ClearValidationError() {
+		if (!hasValidationError && !ErrorHintPopup.IsOpen) {
+			return;
+		}
+		hasValidationError = false;
+		if (ErrorHintPopup.IsOpen) {
+			ErrorHintPopup.IsOpen = false;
+		}
+		ApplyContextBorderBrush();
+	}
+
+	private void DismissErrorHintButton_Click(object sender, RoutedEventArgs e) {
+		ClearValidationError();
+		if (IsEditing) {
+			_ = AddressTextBox.Focus();
+			_ = Keyboard.Focus(AddressTextBox);
+		}
+		e.Handled = true;
 	}
 
 	private async Task RefreshAutoCompleteSuggestionsAsync(string queryText, bool forceShowRecentsWhenUnchanged) {
@@ -876,6 +944,9 @@ public partial class SmartAddressBar : UserControl {
 	private void AddressTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
 		if (TextBoxContextMenuManager.GetIsContextMenuOpen(AddressTextBox)) {
 			CloseAutoCompletePopup();
+			if (ErrorHintPopup.IsOpen) {
+				ErrorHintPopup.IsOpen = false;
+			}
 			return;
 		}
 		ExitEditMode();

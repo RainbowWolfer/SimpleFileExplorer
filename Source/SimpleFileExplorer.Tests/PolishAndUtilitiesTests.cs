@@ -954,4 +954,31 @@ public sealed class PolishAndUtilitiesTests {
 		Assert.Equal([4], SelectionRuleMatcher.ComputeResultSelection([0, 2, 4], [0, 2], SelectionRuleApplyMode.Subtract));
 		Assert.Equal([0, 2], SelectionRuleMatcher.ComputeResultSelection([4], [0, 2], SelectionRuleApplyMode.Replace));
 	}
+
+	[Fact]
+	public void TrySubmitAddressInput_RejectsInvalidAndMissingPathsWithReadableError() {
+		Exception? staError = null;
+		Thread sta = new(() => {
+			try {
+				using MainWindowViewModel vm = new();
+				Assert.False(vm.TrySubmitAddressInput(@"\Program Files", out string? badFormatErr));
+				Assert.False(string.IsNullOrWhiteSpace(badFormatErr));
+
+				string missingDir = @"C:\SFE_Definitely_Missing_Path_" + Guid.NewGuid().ToString("N");
+				Assert.False(vm.TrySubmitAddressInput(missingDir, out string? missingErr));
+				Assert.Contains("找不到路径", missingErr ?? string.Empty);
+
+				Assert.True(vm.TrySubmitAddressInput("此电脑", out string? thisPcErr));
+				Assert.Null(thisPcErr);
+			} catch (Exception ex) {
+				staError = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
 }

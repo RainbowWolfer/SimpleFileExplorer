@@ -219,10 +219,13 @@ public partial class MainWindow : WindowBase {
 		};
 		AddressBar.BreadcrumbContextMenuRequested += OnBreadcrumbContextMenuRequested;
 		AddressBar.FilesDropped += ScheduleIncomingFileDrop;
-		AddressBar.AddressSubmitted += raw => {
-			forceFocusNextWorkspaceSync = true;
-			this.viewModel.SubmitAddressInput(raw);
-			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+		AddressBar.AddressSubmitHandler = raw => {
+			if (this.viewModel.TrySubmitAddressInput(raw, out string? errorMessage)) {
+				forceFocusNextWorkspaceSync = true;
+				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+				return new AddressSubmitOutcome(Accepted: true);
+			}
+			return new AddressSubmitOutcome(Accepted: false, ErrorMessage: errorMessage);
 		};
 		AddressBar.EditCancelled += () => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 		AddressBar.PathCopied += this.viewModel.NotifyPathCopied;

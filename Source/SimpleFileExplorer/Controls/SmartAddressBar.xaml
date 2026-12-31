@@ -312,6 +312,59 @@
 						</ListBox>
 					</Border>
 				</Popup>
+
+				<!-- 编辑态：错误地址原位提示浮层（不抢焦点、保留输入内容以便直接修改） -->
+				<Popup x:Name="ErrorHintPopup"
+					AllowsTransparency="True"
+					Focusable="False"
+					Placement="Bottom"
+					PlacementTarget="{Binding ElementName=OuterBorder}"
+					PopupAnimation="Fade"
+					StaysOpen="True"
+					VerticalOffset="3">
+					<Border
+						MinWidth="220"
+						MaxWidth="{Binding ActualWidth, ElementName=OuterBorder}"
+						Padding="10,6"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Danger}"
+						Background="{DynamicResource Brush.Surface.Popup}"
+						CornerRadius="6"
+						SnapsToDevicePixels="True">
+						<Grid>
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto"/>
+								<ColumnDefinition Width="*"/>
+								<ColumnDefinition Width="Auto"/>
+							</Grid.ColumnDefinitions>
+							<icons:IconView
+								Grid.Column="0"
+								Margin="0,0,7,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Danger}"
+								Icon="ErrorCircle_Regular"/>
+							<TextBlock x:Name="ErrorHintText"
+								Grid.Column="1"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								TextWrapping="Wrap"/>
+							<Button
+								Grid.Column="2"
+								Style="{DynamicResource ExplorerIconButtonStyle}"
+								Width="20"
+								Height="20"
+								Margin="6,0,0,0"
+								VerticalAlignment="Center"
+								Click="DismissErrorHintButton_Click"
+								Focusable="False"
+								ToolTip="关闭提示">
+								<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+							</Button>
+						</Grid>
+					</Border>
+				</Popup>
 			</Grid>
 		</DockPanel>
 	</Border>
