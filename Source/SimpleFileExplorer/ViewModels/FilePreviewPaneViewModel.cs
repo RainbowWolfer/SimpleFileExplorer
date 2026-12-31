@@ -70,9 +70,112 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private long lastTargetUpdateTickMs = -1000;
 	private FileEntry? pendingOrCurrentEntry;
 	private bool hasPendingEntry;
+	private bool preferGitPageWhenAvailable;
 	private Action? requestCloseCallback;
 	private Action? requestDockPositionToggleCallback;
 	private Action<string>? statusNotificationCallback;
+
+	public GitInspectorSubPaneViewModel GitSubPane { get; } = new();
+
+	public InspectorDockPage ActiveDockPage {
+		get => GetProperty(() => ActiveDockPage);
+		set {
+			InspectorDockPage resolved = IsFloatingQuickLookMode ? InspectorDockPage.Preview : value;
+			if (SetProperty(() => ActiveDockPage, resolved)) {
+				if (resolved == InspectorDockPage.Git) {
+					preferGitPageWhenAvailable = true;
+					if (IsOpen && GitSubPane.IsRepository) {
+						_ = GitSubPane.RefreshAsync();
+					}
+				} else if (IsGitDockTabAvailable) {
+					preferGitPageWhenAvailable = false;
+				}
+				RaiseDockPageProperties();
+			}
+		}
+	}
+
+	public bool IsGitDockTabAvailable {
+		get => GetProperty(() => IsGitDockTabAvailable);
+		private set {
+			if (SetProperty(() => IsGitDockTabAvailable, value)) {
+				RaiseDockPageProperties();
+			}
+		}
+	}
+
+	public NonGitDockBehavior NonGitBehavior {
+		get => AppSettingsService.Instance.Model.NonGitDockBehavior;
+	}
+
+	public bool IsPreviewDockPageActive => IsFloatingQuickLookMode || ActiveDockPage == InspectorDockPage.Preview;
+	public bool IsGitDockPageActive => !IsFloatingQuickLookMode && ActiveDockPage == InspectorDockPage.Git;
+
+	public Visibility DockTabBarVisibility =>
+		!IsFloatingQuickLookMode && IsBottomDocked && IsGitDockTabAvailable
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility DockDropdownSwitcherVisibility =>
+		!IsFloatingQuickLookMode && !IsBottomDocked && IsGitDockTabAvailable
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public string DockDropdownSwitcherLabel =>
+		ActiveDockPage == InspectorDockPage.Git
+			? (GitSubPane.HasChangesBadge ? $"Git {GitSubPane.ChangedBadgeText}" : "Git")
+			: "预览";
+
+	public Visibility PreviewPageBodyVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility GitPageBodyVisibility => IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PreviewHeaderToolsVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility GitHeaderToolsVisibility => IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PreviewHeaderTitleVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+
+	private void RaiseDockPageProperties() {
+		RaisePropertyChanged(nameof(IsPreviewDockPageActive));
+		RaisePropertyChanged(nameof(IsGitDockPageActive));
+		RaisePropertyChanged(nameof(DockTabBarVisibility));
+		RaisePropertyChanged(nameof(DockDropdownSwitcherVisibility));
+		RaisePropertyChanged(nameof(DockDropdownSwitcherLabel));
+		RaisePropertyChanged(nameof(PreviewPageBodyVisibility));
+		RaisePropertyChanged(nameof(GitPageBodyVisibility));
+		RaisePropertyChanged(nameof(PreviewHeaderToolsVisibility));
+		RaisePropertyChanged(nameof(GitHeaderToolsVisibility));
+		RaisePropertyChanged(nameof(PreviewHeaderTitleVisibility));
+		RaisePropertyChanged(nameof(StackedSubtitleVisibility));
+	}
+
+	public void UpdateWorkspaceGitContext(string? currentLocalDirectoryPath, GitRepositorySnapshot snapshot) {
+		NonGitDockBehavior behavior = AppSettingsService.Instance.Model.NonGitDockBehavior;
+		bool showGitTab = !IsFloatingQuickLookMode && (snapshot.IsRepository || behavior == NonGitDockBehavior.AlwaysShowWithInit);
+		IsGitDockTabAvailable = showGitTab;
+
+		if (snapshot.IsRepository) {
+			if (preferGitPageWhenAvailable && ActiveDockPage != InspectorDockPage.Git) {
+				ActiveDockPage = InspectorDockPage.Git;
+			}
+		} else if (!showGitTab && ActiveDockPage == InspectorDockPage.Git) {
+			// 自动隐藏但保留 preferGitPageWhenAvailable = true，回到仓库时自动恢复
+			if (SetProperty(() => ActiveDockPage, InspectorDockPage.Preview)) {
+				RaiseDockPageProperties();
+			}
+		}
+
+		GitSubPane.UpdateContext(
+			currentLocalDirectoryPath,
+			snapshot,
+			shouldLoadDetails: IsOpen && ActiveDockPage == InspectorDockPage.Git && snapshot.IsRepository
+		);
+		RaiseDockPageProperties();
+	}
+
+	public IDelegateCommand SelectPreviewDockPageCommand => field ??= new DelegateCommand(() => ActiveDockPage = InspectorDockPage.Preview);
+	public IDelegateCommand SelectGitDockPageCommand => field ??= new DelegateCommand(() => {
+		if (IsGitDockTabAvailable) {
+			ActiveDockPage = InspectorDockPage.Git;
+		}
+	});
 	private int currentRequestedHexBytes = FilePreviewService.DefaultBinaryHexPreviewBytes;
 	private int currentRequestedTextBytes = FilePreviewService.DefaultTextPreviewBytes;
 	private int currentRequestedTextLines = FilePreviewService.DefaultTextPreviewLines;
@@ -129,6 +232,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(DockToggleTooltip));
 				RaisePropertyChanged(nameof(InlineSubtitleVisibility));
 				RaisePropertyChanged(nameof(StackedSubtitleVisibility));
+				RaiseDockPageProperties();
 				RebuildKeyValueLayoutRows();
 			}
 		}
@@ -142,6 +246,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			if (SetProperty(() => IsFloatingQuickLookMode, value)) {
 				RaisePropertyChanged(nameof(DockToggleButtonVisibility));
 				RaisePropertyChanged(nameof(ClosePaneButtonVisibility));
+				RaiseDockPageProperties();
 			}
 		}
 	}
@@ -162,6 +267,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				if (value) {
 					if (hasPendingEntry && pendingOrCurrentEntry is FileEntry entry) {
 						_ = LoadEntryPreviewAsync(entry);
+					}
+					if (ActiveDockPage == InspectorDockPage.Git && GitSubPane.IsRepository) {
+						_ = GitSubPane.RefreshAsync();
 					}
 				} else {
 					CancelActiveLoad();
@@ -304,7 +412,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		IsBottomDocked && !string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Visible : Visibility.Collapsed;
 
 	public Visibility StackedSubtitleVisibility =>
-		!IsBottomDocked && !string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Visible : Visibility.Collapsed;
+		IsPreviewDockPageActive && !IsBottomDocked && !string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Visible : Visibility.Collapsed;
 
 	public string LineNumbersGutter {
 		get => GetProperty(() => LineNumbersGutter) ?? string.Empty;
@@ -1082,6 +1190,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		GifFrameCount = 1;
 		MediaVolume = 80;
 		ActiveKind = FilePreviewKind.None;
+		GitSubPane.PropertyChanged += (_, args) => {
+			if (args.PropertyName is nameof(GitInspectorSubPaneViewModel.TotalChangedCount)
+				or nameof(GitInspectorSubPaneViewModel.ChangedBadgeText)) {
+				RaisePropertyChanged(nameof(DockDropdownSwitcherLabel));
+			}
+		};
 	}
 
 	public void UpdateMediaMetadataFromPlayer(string? enrichedSubtitle, IReadOnlyList<PreviewKeyValueItem>? enrichedProperties) {
@@ -1200,6 +1314,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 		hasPendingEntry = true;
 		pendingOrCurrentEntry = entry;
+		GitSubPane.OnWorkspaceFocusedEntryChanged(entry);
 
 		if (!IsOpen) {
 			return;
@@ -1535,5 +1650,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public void Dispose() => CancelActiveLoad();
+	public void Dispose() {
+		CancelActiveLoad();
+		GitSubPane.Dispose();
+	}
 }

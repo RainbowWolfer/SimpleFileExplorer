@@ -113,6 +113,98 @@ public interface IGitStatusService {
 	);
 }
 
+internal static class GitExecutableLocator {
+	private static readonly string[] VsEditions = ["Enterprise", "Professional", "Community", "BuildTools", "Preview"];
+	private static readonly object SyncRoot = new();
+	private static string? cachedExecutablePath;
+
+	public static string ResolveGitExecutable() {
+		lock (SyncRoot) {
+			if (!string.IsNullOrEmpty(cachedExecutablePath) && File.Exists(cachedExecutablePath)) {
+				return cachedExecutablePath;
+			}
+
+			string? detected = ProbeGitExecutable();
+			cachedExecutablePath = detected;
+			return detected ?? "git";
+		}
+	}
+
+	private static string? ProbeGitExecutable() {
+		string? envOverride = Environment.GetEnvironmentVariable("SFE_GIT_EXE");
+		if (!string.IsNullOrWhiteSpace(envOverride) && File.Exists(envOverride)) {
+			return envOverride;
+		}
+
+		string baseDir = AppContext.BaseDirectory;
+		string[] adjacentCandidates = [
+			Path.Combine(baseDir, "MinGit", "cmd", "git.exe"),
+			Path.Combine(baseDir, "MinGit", "bin", "git.exe"),
+		];
+		foreach (string candidate in adjacentCandidates) {
+			if (File.Exists(candidate)) {
+				return candidate;
+			}
+		}
+
+		string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+		if (!string.IsNullOrWhiteSpace(pathEnv)) {
+			foreach (string rawDir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)) {
+				try {
+					string dir = rawDir.Trim().Trim('"');
+					if (dir.Length == 0) {
+						continue;
+					}
+					string candidate = Path.Combine(dir, "git.exe");
+					if (File.Exists(candidate)) {
+						return candidate;
+					}
+				} catch {
+				}
+			}
+		}
+
+		string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+		string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+		string[] standardCandidates = [
+			@"C:\Program Files\Git\cmd\git.exe",
+			Path.Combine(localAppData, "Programs", "Git", "cmd", "git.exe"),
+			@"C:\Program Files (x86)\Git\cmd\git.exe",
+			Path.Combine(userProfile, "scoop", "apps", "git", "current", "cmd", "git.exe"),
+		];
+		foreach (string candidate in standardCandidates) {
+			if (File.Exists(candidate)) {
+				return candidate;
+			}
+		}
+
+		string[] vsYears = ["18", "2022"];
+		foreach (string year in vsYears) {
+			foreach (string edition in VsEditions) {
+				string candidate = Path.Combine(
+					@"C:\Program Files\Microsoft Visual Studio",
+					year,
+					edition,
+					"Common7",
+					"IDE",
+					"CommonExtensions",
+					"Microsoft",
+					"TeamFoundation",
+					"Team Explorer",
+					"Git",
+					"cmd",
+					"git.exe"
+				);
+				if (File.Exists(candidate)) {
+					return candidate;
+				}
+			}
+		}
+
+		return null;
+	}
+}
+
 /// <summary>
 /// 零阻塞 Git 仓库原生感知服务：
 /// 1. 先走纯 C# 父级 <c>.git</c> 与 <c>HEAD</c> 毫秒内无进程嗅探，非仓库目录 0 子进程开销秒退；
@@ -122,8 +214,6 @@ public sealed class GitStatusService : IGitStatusService {
 	private const int GitCommandTimeoutMs = 3500;
 
 	public static GitStatusService Instance { get; } = new();
-
-	private volatile bool gitExecutableMissing;
 
 	private GitStatusService() {
 	}
@@ -237,21 +327,6 @@ public sealed class GitStatusService : IGitStatusService {
 			return GitRepositorySnapshot.NotARepository;
 		}
 
-		if (gitExecutableMissing) {
-			return new GitRepositorySnapshot(
-				isRepository: true,
-				repositoryRoot: repoRoot,
-				branchName: branchName,
-				isDetachedHead: isDetached,
-				modifiedCount: 0,
-				addedCount: 0,
-				deletedCount: 0,
-				untrackedCount: 0,
-				conflictedCount: 0,
-				badgesByPath: []
-			);
-		}
-
 		return await Task.Run(() => RunGitStatusPorcelainCore(repoRoot, branchName, isDetached, cancellationToken)).ConfigureAwait(false);
 	}
 
@@ -273,7 +348,7 @@ public sealed class GitStatusService : IGitStatusService {
 		int conflicted = 0;
 
 		try {
-			ProcessStartInfo psi = new("git") {
+			ProcessStartInfo psi = new(GitExecutableLocator.ResolveGitExecutable()) {
 				UseShellExecute = false,
 				CreateNoWindow = true,
 				RedirectStandardOutput = true,
@@ -348,7 +423,6 @@ public sealed class GitStatusService : IGitStatusService {
 			return GitRepositorySnapshot.NotARepository;
 		} catch (System.ComponentModel.Win32Exception) {
 			// 系统未安装 git CLI 时静默降级为仅显示 .git/HEAD 分支名
-			gitExecutableMissing = true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}

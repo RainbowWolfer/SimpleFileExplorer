@@ -762,9 +762,11 @@
 						</StackPanel>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联预览面板"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联预览与上下文副面板"/>
 					<Grid Margin="0,4,0,6">
 						<Grid.RowDefinitions>
+							<RowDefinition Height="Auto"/>
+							<RowDefinition Height="6"/>
 							<RowDefinition Height="Auto"/>
 							<RowDefinition Height="6"/>
 							<RowDefinition Height="Auto"/>
@@ -798,8 +800,26 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="非 Git 目录 Git 页:"/>
+						<ComboBox x:Name="NonGitDockBehaviorComboBox"
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="2"
+							Grid.Column="1"
+							Width="240"
+							HorizontalAlignment="Left"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedNonGitDockBehavior}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding NonGitDockBehaviorChoices}"/>
+
+						<TextBlock
+							Grid.Row="4"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
 							Text="十六进制单次加载:"/>
-						<StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+						<StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
 							<TextBox x:Name="BinaryHexPreviewBytesTextBox"
 								Style="{StaticResource DesktopTextBoxStyle}"
 								Width="96"

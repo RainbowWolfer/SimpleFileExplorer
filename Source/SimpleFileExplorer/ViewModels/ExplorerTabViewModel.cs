@@ -240,6 +240,10 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public string StatusMetricsText { get; internal set; } = string.Empty;
 
+	public bool IsGitWorkbenchTab => CurrentLocation.IsGitLocation;
+
+	internal GitWorkbenchViewModel? GitWorkbench { get; set; }
+
 	public bool HasLoadedOnce { get; internal set; }
 
 	public ExplorerTabViewModel(
@@ -282,6 +286,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		bool searchVisual = IsSearchTabVisual;
 		RefreshTabIconOnly();
 		RaisePropertyChanged(nameof(IsSearchTabVisual));
+		RaisePropertyChanged(nameof(IsGitWorkbenchTab));
 
 		if (HasCustomTitle) {
 			Title = CustomTitle!;
@@ -546,6 +551,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		CancelHashCalculation();
 		CancellationTokenSource? prevLoad = Interlocked.Exchange(ref loadCts, null);
 		CancelSafe(prevLoad);
+		GitWorkbench?.Dispose();
+		GitWorkbench = null;
 		TreeController.Dispose();
 	}
 }

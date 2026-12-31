@@ -290,6 +290,9 @@ public sealed class FileIconService : IIconCacheService {
 	}
 
 	public FileIconVisual ResolveLocationVisual(ExplorerLocation location, bool autoQueueNativeIcon = true) {
+		if (location.IsGitLocation) {
+			return new FileIconVisual(IconNameEnum.Branch_Regular, FileIconTintKind.Code, null, NeedsAsyncNativeIcon: false);
+		}
 		if (location.IsArchiveLocation) {
 			string archFile = location.Path;
 			string archName = Path.GetFileName(archFile);

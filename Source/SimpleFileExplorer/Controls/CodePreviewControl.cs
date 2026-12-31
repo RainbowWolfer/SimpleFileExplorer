@@ -101,6 +101,10 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 	private readonly Dictionary<int, FormattedText> lineNumberFtCache = new(128);
 	private double cachedLineNumberCacheDpi = -1.0;
 	private Brush? cachedLineNumberCacheBrush;
+	private GlyphTypeface? asciiGlyphTypeface;
+	private ushort[] asciiGlyphMap = [];
+	private double asciiGlyphAdvanceDip;
+	private double asciiBaselineOffsetDip;
 
 	private double charWidth = 6.6;
 	private double gutterWidthDip = 36.0;
@@ -336,7 +340,149 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 			dpiScale
 		);
 		charWidth = Math.Max(5.5, probe.WidthIncludingTrailingWhitespace / 8.0);
+		InitializeAsciiGlyphFastPath();
 		RecalculateMetrics();
+	}
+
+	private void InitializeAsciiGlyphFastPath() {
+		Typeface consolas = new(
+			new FontFamily("Consolas"),
+			FontStyles.Normal,
+			FontWeights.Normal,
+			FontStretches.Normal
+		);
+		if (!consolas.TryGetGlyphTypeface(out GlyphTypeface? gtf) || gtf is null) {
+			asciiGlyphTypeface = null;
+			asciiGlyphMap = [];
+			return;
+		}
+
+		ushort[] map = new ushort[128];
+		for (int c = 0x20; c <= 0x7E; c++) {
+			if (!gtf.CharacterToGlyphMap.TryGetValue(c, out ushort gi) || gi == 0) {
+				asciiGlyphTypeface = null;
+				asciiGlyphMap = [];
+				return;
+			}
+			map[c] = gi;
+		}
+
+		double expectedAdv = gtf.AdvanceWidths[map['0']] * FontSizeDip;
+		if (expectedAdv <= 0.0) {
+			asciiGlyphTypeface = null;
+			asciiGlyphMap = [];
+			return;
+		}
+		for (int c = 0x20; c <= 0x7E; c++) {
+			double adv = gtf.AdvanceWidths[map[c]] * FontSizeDip;
+			if (Math.Abs(adv - expectedAdv) > 0.02) {
+				asciiGlyphTypeface = null;
+				asciiGlyphMap = [];
+				return;
+			}
+		}
+
+		asciiGlyphTypeface = gtf;
+		asciiGlyphMap = map;
+		asciiGlyphAdvanceDip = expectedAdv;
+		charWidth = Math.Max(5.5, expectedAdv);
+		asciiBaselineOffsetDip = Math.Max(FontSizeDip, ((RowHeightDip - (gtf.Height * FontSizeDip)) * 0.5) + (gtf.Baseline * FontSizeDip));
+	}
+
+	private static bool IsPurePrintableAscii(ReadOnlySpan<char> text) {
+		if (text.IsEmpty) {
+			return false;
+		}
+		for (int i = 0; i < text.Length; i++) {
+			char c = text[i];
+			if (c < 0x20 || c > 0x7E) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private void DrawAsciiRun(DrawingContext dc, ReadOnlySpan<char> chars, Brush brush, double x, double baselineY) {
+		if (asciiGlyphTypeface is null || chars.IsEmpty) {
+			return;
+		}
+		bool hasNonSpace = false;
+		for (int i = 0; i < chars.Length; i++) {
+			if (chars[i] != ' ') {
+				hasNonSpace = true;
+				break;
+			}
+		}
+		if (!hasNonSpace) {
+			return;
+		}
+
+		ushort[] indices = new ushort[chars.Length];
+		double[] advances = new double[chars.Length];
+		double adv = asciiGlyphAdvanceDip;
+		for (int i = 0; i < chars.Length; i++) {
+			indices[i] = asciiGlyphMap[chars[i]];
+			advances[i] = adv;
+		}
+
+		GlyphRun run = new(
+			asciiGlyphTypeface,
+			bidiLevel: 0,
+			isSideways: false,
+			renderingEmSize: FontSizeDip,
+			pixelsPerDip: (float)dpiScale,
+			glyphIndices: indices,
+			baselineOrigin: new Point(x, baselineY),
+			advanceWidths: advances,
+			glyphOffsets: null,
+			characters: null,
+			deviceFontName: null,
+			clusterMap: null,
+			caretStops: null,
+			language: null
+		);
+		dc.DrawGlyphRun(brush, run);
+	}
+
+	private void DrawAsciiHighlightedSlice(
+		DrawingContext dc,
+		ReadOnlySpan<char> fullLine,
+		int sliceStart,
+		int sliceEnd,
+		double sliceOriginX,
+		double rowTop
+	) {
+		double baselineY = rowTop + asciiBaselineOffsetDip;
+		int cursor = sliceStart;
+		for (int t = 0; t < reusableSpans.Count; t++) {
+			SyntaxSpan span = reusableSpans[t];
+			int spanStart = span.Start;
+			int spanEnd = spanStart + span.Length;
+			if (spanEnd <= cursor) {
+				continue;
+			}
+			if (spanStart >= sliceEnd) {
+				break;
+			}
+			int clampedStart = Math.Max(spanStart, cursor);
+			int clampedEnd = Math.Min(spanEnd, sliceEnd);
+			if (clampedStart > cursor) {
+				double gapX = sliceOriginX + ((cursor - sliceStart) * asciiGlyphAdvanceDip);
+				DrawAsciiRun(dc, fullLine.Slice(cursor, clampedStart - cursor), plainTextBrush, gapX, baselineY);
+			}
+			if (clampedEnd > clampedStart) {
+				Brush spanBrush = (uint)span.Kind < (uint)tokenBrushes.Length
+					? tokenBrushes[(int)span.Kind]
+					: plainTextBrush;
+				double runX = sliceOriginX + ((clampedStart - sliceStart) * asciiGlyphAdvanceDip);
+				DrawAsciiRun(dc, fullLine.Slice(clampedStart, clampedEnd - clampedStart), spanBrush, runX, baselineY);
+			}
+			cursor = clampedEnd;
+		}
+		if (cursor < sliceEnd) {
+			double tailX = sliceOriginX + ((cursor - sliceStart) * asciiGlyphAdvanceDip);
+			DrawAsciiRun(dc, fullLine.Slice(cursor, sliceEnd - cursor), plainTextBrush, tailX, baselineY);
+		}
 	}
 
 	private void InvalidateWrapCache() {
@@ -855,35 +1001,40 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 					}
 				}
 
-				// 3c. 绘制语法着色文本（利用 FormattedText.SetForegroundBrush 单次排版零碎片漂移）
-				string visibleText = document.Text.Substring(slice.StartOffset + sliceStart, sliceLen);
-				FormattedText ft = new(
-					visibleText,
-					CultureInfo.CurrentUICulture,
-					FlowDirection.LeftToRight,
-					MonoTypeface,
-					FontSizeDip,
-					plainTextBrush,
-					dpiScale
-				);
+				// 3c. 绘制语法着色文本（纯 ASCII 走零分配 GlyphRun 快路；含中文/Tab/Unicode 走 FormattedText）
+				ReadOnlySpan<char> visibleSpan = fullLine.Slice(sliceStart, sliceLen);
+				if (asciiGlyphTypeface is not null && IsPurePrintableAscii(visibleSpan)) {
+					DrawAsciiHighlightedSlice(dc, fullLine, sliceStart, sliceEnd, sliceOriginX, rowTop);
+				} else {
+					string visibleText = document.Text.Substring(slice.StartOffset + sliceStart, sliceLen);
+					FormattedText ft = new(
+						visibleText,
+						CultureInfo.CurrentUICulture,
+						FlowDirection.LeftToRight,
+						MonoTypeface,
+						FontSizeDip,
+						plainTextBrush,
+						dpiScale
+					);
 
-				for (int t = 0; t < reusableSpans.Count; t++) {
-					SyntaxSpan span = reusableSpans[t];
-					if (span.Start + span.Length <= sliceStart) {
-						continue;
+					for (int t = 0; t < reusableSpans.Count; t++) {
+						SyntaxSpan span = reusableSpans[t];
+						if (span.Start + span.Length <= sliceStart) {
+							continue;
+						}
+						if (span.Start >= sliceEnd) {
+							break;
+						}
+						int localStart = Math.Max(span.Start, sliceStart) - sliceStart;
+						int localEnd = Math.Min(span.Start + span.Length, sliceEnd) - sliceStart;
+						if (localEnd > localStart && (uint)span.Kind < (uint)tokenBrushes.Length) {
+							ft.SetForegroundBrush(tokenBrushes[(int)span.Kind], localStart, localEnd - localStart);
+						}
 					}
-					if (span.Start >= sliceEnd) {
-						break;
-					}
-					int localStart = Math.Max(span.Start, sliceStart) - sliceStart;
-					int localEnd = Math.Min(span.Start + span.Length, sliceEnd) - sliceStart;
-					if (localEnd > localStart && (uint)span.Kind < (uint)tokenBrushes.Length) {
-						ft.SetForegroundBrush(tokenBrushes[(int)span.Kind], localStart, localEnd - localStart);
-					}
+
+					double textY = rowTop + Math.Max(0.0, (RowHeightDip - ft.Height) * 0.5);
+					dc.DrawText(ft, new Point(sliceOriginX, textY));
 				}
-
-				double textY = rowTop + Math.Max(0.0, (RowHeightDip - ft.Height) * 0.5);
-				dc.DrawText(ft, new Point(sliceOriginX, textY));
 			}
 		}
 
@@ -898,6 +1049,7 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 			}
 			dc.PushClip(new RectangleGeometry(new Rect(0.0, 0.0, gutterWidthDip - 1.0, height)));
 			double rightEdgeX = gutterWidthDip - GutterRightPadDip;
+			Span<char> numBuf = stackalloc char[16];
 			for (int lineIdx = firstLogicalLine; lineIdx <= lastLogicalLine; lineIdx++) {
 				int vRow = IsWordWrapEnabled && lineIdx < wrapPrefixVisualRows.Length - 1
 					? wrapPrefixVisualRows[lineIdx]
@@ -906,25 +1058,30 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 					continue;
 				}
 				int displayLineNumber = lineIdx + 1;
-				if (!lineNumberFtCache.TryGetValue(displayLineNumber, out FormattedText? numFt)) {
-					if (lineNumberFtCache.Count >= 512) {
-						lineNumberFtCache.Clear();
-					}
-					numFt = new FormattedText(
-						displayLineNumber.ToString(CultureInfo.InvariantCulture),
-						CultureInfo.InvariantCulture,
-						FlowDirection.LeftToRight,
-						MonoTypeface,
-						FontSizeDip,
-						lineNumberBrush,
-						dpiScale
-					);
-					lineNumberFtCache[displayLineNumber] = numFt;
-				}
 				double rowTop = TextTopPaddingDip + (vRow * RowHeightDip) - VerticalOffset;
-				double numY = rowTop + Math.Max(0.0, (RowHeightDip - numFt.Height) * 0.5);
-				double numX = Math.Max(GutterLeftPadDip, rightEdgeX - numFt.WidthIncludingTrailingWhitespace);
-				dc.DrawText(numFt, new Point(numX, numY));
+				if (asciiGlyphTypeface is not null && displayLineNumber.TryFormat(numBuf, out int written, provider: CultureInfo.InvariantCulture)) {
+					double numX = Math.Max(GutterLeftPadDip, rightEdgeX - (written * asciiGlyphAdvanceDip));
+					DrawAsciiRun(dc, numBuf[..written], lineNumberBrush, numX, rowTop + asciiBaselineOffsetDip);
+				} else {
+					if (!lineNumberFtCache.TryGetValue(displayLineNumber, out FormattedText? numFt)) {
+						if (lineNumberFtCache.Count >= 512) {
+							lineNumberFtCache.Clear();
+						}
+						numFt = new FormattedText(
+							displayLineNumber.ToString(CultureInfo.InvariantCulture),
+							CultureInfo.InvariantCulture,
+							FlowDirection.LeftToRight,
+							MonoTypeface,
+							FontSizeDip,
+							lineNumberBrush,
+							dpiScale
+						);
+						lineNumberFtCache[displayLineNumber] = numFt;
+					}
+					double numY = rowTop + Math.Max(0.0, (RowHeightDip - numFt.Height) * 0.5);
+					double numX = Math.Max(GutterLeftPadDip, rightEdgeX - numFt.WidthIncludingTrailingWhitespace);
+					dc.DrawText(numFt, new Point(numX, numY));
+				}
 			}
 			dc.Pop();
 		}

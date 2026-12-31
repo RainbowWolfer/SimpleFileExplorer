@@ -100,6 +100,14 @@ internal static class ExplorerContextMenuBuilder {
 		_ = menu.Items.Add(new Separator());
 		if (hasRealDir && resolvedLocalDir is not null) {
 			_ = menu.Items.Add(BuildTerminalSubmenu(vm, resolvedLocalDir, GetShortcutGesture(ShortcutActionIds.ToolsOpenTerminal)));
+			if (GitStatusService.Instance.TryDiscoverRepositoryFast(resolvedLocalDir, out _, out _, out _)) {
+				_ = menu.Items.Add(CreateActionItem(
+					"打开 Git 工作台",
+					GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench),
+					IconNameEnum.Branch_Regular,
+					() => vm.OpenGitWorkbench(resolvedLocalDir)
+				));
+			}
 			_ = menu.Items.Add(CreateActionItem(
 				"在目录树中定位",
 				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
@@ -451,6 +459,22 @@ internal static class ExplorerContextMenuBuilder {
 		_ = menu.Items.Add(new Separator());
 		if (hasRealTerminalDir && terminalDir is not null) {
 			_ = menu.Items.Add(BuildTerminalSubmenu(vm, terminalDir));
+			if (isSingle && isPrimaryDirLike && !isInArchive
+				&& GitStatusService.Instance.TryDiscoverRepositoryFast(primary.FullPath, out _, out _, out _)) {
+				_ = menu.Items.Add(CreateActionItem(
+					"打开 Git 工作台",
+					GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench),
+					IconNameEnum.Branch_Regular,
+					() => vm.OpenGitWorkbench(primary.FullPath)
+				));
+			} else if (isSingle && !isPrimaryDirLike && !isInArchive && primary.Kind == FileEntryKind.File && vm.HasGitRepository) {
+				_ = menu.Items.Add(CreateActionItem(
+					"查看 Git 文件历史",
+					null,
+					IconNameEnum.History_Regular,
+					() => vm.OpenGitWorkbench(primary.FullPath, filterSingleFile: true)
+				));
+			}
 			if (isSingle && isPrimaryDirLike) {
 				_ = menu.Items.Add(BuildQuickAccessPinItem(
 					vm,
@@ -687,6 +711,14 @@ internal static class ExplorerContextMenuBuilder {
 		if (isLocalDir && localDir is not null) {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(BuildTerminalSubmenu(vm, localDir));
+			if (vm.HasGitRepository) {
+				_ = menu.Items.Add(CreateActionItem(
+					"打开 Git 工作台",
+					GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench),
+					IconNameEnum.Branch_Regular,
+					() => vm.OpenGitWorkbench(localDir)
+				));
+			}
 			if (!vm.CurrentLocation.IsDriveRoot) {
 				_ = menu.Items.Add(BuildQuickAccessPinItem(vm, localDir));
 			}

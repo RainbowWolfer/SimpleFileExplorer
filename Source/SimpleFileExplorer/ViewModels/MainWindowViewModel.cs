@@ -444,11 +444,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public bool IsThisPcSpecialView =>
 		CurrentViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles;
 
-	public Visibility DetailsViewVisibility => CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility DetailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility ThumbnailsViewVisibility => CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ThumbnailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility ThisPcViewVisibility => IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ThisPcViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
+
+	public GitWorkbenchViewModel? ActiveGitWorkbench => ActiveTab?.IsGitWorkbenchTab == true ? ActiveTab.GitWorkbench : null;
+
+	public Visibility GitWorkbenchVisibility => ActiveTab?.IsGitWorkbenchTab == true ? Visibility.Visible : Visibility.Collapsed;
+
+	private void RaiseGitWorkbenchVisibilityProperties() {
+		RaisePropertyChanged(nameof(ActiveGitWorkbench));
+		RaisePropertyChanged(nameof(GitWorkbenchVisibility));
+		RaisePropertyChanged(nameof(DetailsViewVisibility));
+		RaisePropertyChanged(nameof(ThumbnailsViewVisibility));
+		RaisePropertyChanged(nameof(ThisPcViewVisibility));
+		RaisePropertyChanged(nameof(EmptyOverlayVisibility));
+	}
 
 	public IconNameEnum ViewModeButtonIcon => CurrentViewMode switch {
 		ExplorerViewMode.Thumbnails => IconNameEnum.Grid_Regular,
@@ -824,6 +837,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				PreviewPane.IsOpen = value;
 				RaisePropertyChanged(nameof(IsPreviewPaneOpen));
 				RaisePropertyChanged(nameof(PreviewToggleTooltip));
+				if (value) {
+					PreviewPane.UpdateWorkspaceGitContext(CurrentLocalDirectoryPath, CurrentGitSnapshot);
+				}
 				PreviewPaneOpenStateChanged?.Invoke(value);
 				SaveTabsAndColumnsToSession();
 			}
@@ -2440,6 +2456,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				RaisePropertyChanged(nameof(HasGitRepository));
 				RaisePropertyChanged(nameof(GitStatusBarText));
 				RaisePropertyChanged(nameof(IsGitWorkingTreeDirty));
+				PreviewPane.UpdateWorkspaceGitContext(CurrentLocalDirectoryPath, value);
 			}
 		}
 	}
@@ -2860,7 +2877,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		IsEmptyOverlayLoading ? Visibility.Collapsed : Visibility.Visible;
 
 	public Visibility EmptyOverlayVisibility =>
-		(CurrentEntries is null || CurrentEntries.Length == 0)
+		ActiveTab?.IsGitWorkbenchTab != true
+		&& (CurrentEntries is null || CurrentEntries.Length == 0)
 		&& (IsEmptyOverlayLoading || (!string.IsNullOrEmpty(EmptyMessage) && !string.Equals(EmptyMessage, "正在加载...", StringComparison.Ordinal)))
 			? Visibility.Visible
 			: Visibility.Collapsed;
@@ -3246,6 +3264,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		PreviewPane.AttachCloseHandler(() => IsPreviewPaneOpen = false);
 		PreviewPane.AttachDockPositionToggleHandler(TogglePreviewPaneDockPosition);
 		PreviewPane.AttachStatusNotificationHandler(msg => StatusMetricsText = msg);
+		PreviewPane.GitSubPane.AttachHandlers(
+			onOpenWorkbench: repoRoot => OpenGitWorkbench(repoRoot),
+			onStatusMessage: ReportStatusMessage,
+			onConfirmDiscard: msg => MessageBoxService.ShowYesNoQuestion(msg)
+		);
 		if (autoPersistSession && session.IsPreviewPaneOpen) {
 			PreviewPane.IsOpen = true;
 		}
@@ -3300,6 +3323,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThumbnailCacheService.Instance.PreGenerationProgressChanged += OnThumbnailPreGenerationProgressChanged;
 		KeyboardShortcutService.Instance.ShortcutsChanged += OnShortcutsChanged;
 		RecycleBinService.Instance.Changed += OnRecycleBinServiceChanged;
+		GitWorkbenchService.Instance.RepositoryMutated += OnGitRepositoryMutated;
 	}
 
 	public static MainWindowViewModel CreateForInitialSession(string? startupCliPath) {
@@ -3433,6 +3457,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		NtfsIndexClientService.Instance.IndexOrStatusChanged -= OnNtfsIndexOrStatusChanged;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
+		GitWorkbenchService.Instance.RepositoryMutated -= OnGitRepositoryMutated;
 		ThumbnailCacheService.Instance.PreGenerationProgressChanged -= OnThumbnailPreGenerationProgressChanged;
 		KeyboardShortcutService.Instance.ShortcutsChanged -= OnShortcutsChanged;
 		RecycleBinService.Instance.Changed -= OnRecycleBinServiceChanged;
@@ -4593,6 +4618,43 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		tab.ApplyLocationMetadata(targetLocation);
+		if (targetLocation.IsGitLocation) {
+			tab.GitWorkbench ??= CreateGitWorkbenchViewModel();
+			tab.Entries = [];
+			tab.GroupSections = [];
+			tab.UnfilteredEntries = [];
+			tab.IsErrorState = false;
+			tab.EmptyMessage = string.Empty;
+			tab.IsLoading = false;
+			tab.HasLoadedOnce = true;
+			string repoFolderName = Path.GetFileName(targetLocation.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+			tab.StatusSummaryText = string.IsNullOrEmpty(repoFolderName)
+				? "Git 工作台"
+				: $"Git 工作台：{repoFolderName}";
+			tab.StatusMetricsText = string.IsNullOrEmpty(targetLocation.Query) ? string.Empty : targetLocation.Query;
+			if (isCurrentlyActive) {
+				directoryWatcher.StopWatching();
+				SyncActiveTabStateToWorkspace(tab, syncTree: false);
+				if (syncTree) {
+					ExplorerLocation repoFolderLoc = ExplorerLocation.FromLocalPath(targetLocation.Path);
+					if (IsIndependentTreePerTab) {
+						_ = tab.TreeController.SyncToLocationAsync(repoFolderLoc);
+					} else {
+						_ = sharedTreeController.SyncToLocationAsync(repoFolderLoc);
+					}
+				}
+				SaveTabsAndColumnsToSession();
+			}
+			string? filterRel = string.IsNullOrWhiteSpace(targetLocation.Query) ? null : targetLocation.Query;
+			await tab.GitWorkbench.LoadRepositoryAsync(targetLocation.Path, filterRel);
+			if (token.IsCancellationRequested || navVersion != tab.CurrentNavigationVersion) {
+				return;
+			}
+			if (ReferenceEquals(tab, ActiveTab)) {
+				RaiseGitWorkbenchVisibilityProperties();
+			}
+			return;
+		}
 		tab.IsLoading = true;
 
 		if (isCurrentlyActive) {
@@ -5608,6 +5670,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private void SyncActiveTabHeaderOnly(ExplorerTabViewModel tab) {
 		CurrentLocation = tab.CurrentLocation;
 		CurrentTabTitle = tab.Title;
+		RaiseGitWorkbenchVisibilityProperties();
 		UpdateNavigationCommandStates();
 	}
 
@@ -5681,21 +5744,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RefreshContextBanner();
 		RaiseEmptyOverlayPropertiesChanged();
 		ApplyScrollOffsetsRequested?.Invoke(tab.HorizontalScrollOffset, tab.VerticalScrollOffset);
-		if (tab.IsShowingSearchResults || tab.IsBranchViewActive) {
+		if (tab.IsShowingSearchResults || tab.IsBranchViewActive || tab.IsGitWorkbenchTab) {
 			directoryWatcher.StopWatching();
 		} else {
 			directoryWatcher.WatchLocation(tab.CurrentLocation);
 		}
+		RaiseGitWorkbenchVisibilityProperties();
 
 		RaisePropertyChanged(nameof(TreeController));
-		if (IsIndependentTreePerTab) {
-			if (syncTree || tab.HasLoadedOnce) {
-				SyncTabTreeCore(tab, forceLocationSync: syncTree);
+		if (!tab.IsGitWorkbenchTab) {
+			if (IsIndependentTreePerTab) {
+				if (syncTree || tab.HasLoadedOnce) {
+					SyncTabTreeCore(tab, forceLocationSync: syncTree);
+				}
+			} else if (syncTree) {
+				_ = sharedTreeController.SyncToLocationAsync(tab.CurrentLocation);
 			}
-		} else if (syncTree) {
-			_ = sharedTreeController.SyncToLocationAsync(tab.CurrentLocation);
+			SyncFolderThumbnailPreGeneration(forceAll: false);
 		}
-		SyncFolderThumbnailPreGeneration(forceAll: false);
 		WorkspaceSurfaceSynced?.Invoke();
 	}
 
@@ -9874,6 +9940,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		if (!GitStatusService.Instance.TryDiscoverRepositoryFast(localDir, out string repoRoot, out string branchName, out bool isDetached)) {
 			CurrentGitSnapshot = GitRepositorySnapshot.NotARepository;
+			PreviewPane.UpdateWorkspaceGitContext(localDir, GitRepositorySnapshot.NotARepository);
 			return;
 		}
 
@@ -10306,6 +10373,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			FilePreviewService.MaxBinaryHexPreviewStepBytes
 		);
 		SetPreviewPaneDockPosition(updated.PreviewPaneDockPosition);
+		model.NonGitDockBehavior = updated.NonGitDockBehavior;
+		PreviewPane.UpdateWorkspaceGitContext(CurrentLocalDirectoryPath, CurrentGitSnapshot);
 		PreviewPane.SyncDefaultWordWrapFromSettings();
 		if (hexPreviewBytesChanged) {
 			PreviewPane.ReloadCurrentEntryIfOpen();
@@ -10468,12 +10537,112 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	private GitWorkbenchViewModel CreateGitWorkbenchViewModel() {
+		GitWorkbenchViewModel vm = new();
+		vm.AttachHandlers(
+			onConfirmAction: msg => MessageBoxService.ShowYesNoQuestion(msg),
+			onStatusMessage: ReportStatusMessage,
+			onOpenFolder: folderPath => _ = OpenNewTab(ExplorerLocation.FromLocalPath(folderPath), activate: true)
+		);
+		return vm;
+	}
+
+	private void OnGitRepositoryMutated(string mutatedRepoRoot) {
+		if (isDisposed || string.IsNullOrWhiteSpace(mutatedRepoRoot)) {
+			return;
+		}
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		void HandleOnUi() {
+			if (isDisposed) {
+				return;
+			}
+			string? activeLocal = CurrentLocalDirectoryPath;
+			bool currentMatchesRepo =
+				(CurrentGitSnapshot.IsRepository && string.Equals(CurrentGitSnapshot.RepositoryRoot, mutatedRepoRoot, StringComparison.OrdinalIgnoreCase))
+				|| (!string.IsNullOrEmpty(activeLocal) && activeLocal.StartsWith(mutatedRepoRoot, StringComparison.OrdinalIgnoreCase));
+			if (currentMatchesRepo) {
+				RefreshGitStatusAsync();
+			}
+		}
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(HandleOnUi);
+		} else {
+			HandleOnUi();
+		}
+	}
+
+	public void ShowGitInspectorSubPane() {
+		IsPreviewPaneOpen = true;
+		PreviewPane.UpdateWorkspaceGitContext(CurrentLocalDirectoryPath, CurrentGitSnapshot);
+		if (PreviewPane.IsGitDockTabAvailable) {
+			PreviewPane.ActiveDockPage = InspectorDockPage.Git;
+			PreviewPane.UpdateWorkspaceGitContext(CurrentLocalDirectoryPath, CurrentGitSnapshot);
+		}
+	}
+
+	public void OpenGitWorkbench(string? targetDirectoryOrFilePath = null, bool filterSingleFile = false, bool forceNewTab = false) {
+		string? candidatePath = !string.IsNullOrWhiteSpace(targetDirectoryOrFilePath)
+			? targetDirectoryOrFilePath
+			: (CurrentLocalDirectoryPath ?? (ActiveTab?.CurrentLocation.IsGitLocation == true ? ActiveTab.CurrentLocation.Path : null));
+		if (string.IsNullOrWhiteSpace(candidatePath)) {
+			ReportStatusMessage("当前位置不支持打开 Git 工作台");
+			return;
+		}
+
+		bool isFile = File.Exists(candidatePath);
+		string? dirPath = isFile ? Path.GetDirectoryName(candidatePath) : candidatePath;
+		if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath)) {
+			ReportStatusMessage("目标目录不存在，无法打开 Git 工作台");
+			return;
+		}
+
+		if (!GitStatusService.Instance.TryDiscoverRepositoryFast(dirPath, out string repoRoot, out _, out _)) {
+			bool confirmInit = MessageBoxService.ShowYesNoQuestion(
+				$"目录“{dirPath}”尚未初始化 Git 仓库。\n\n是否立即执行 git init 并打开 Git 工作台？"
+			);
+			if (confirmInit) {
+				_ = InitAndOpenGitWorkbenchAsync(dirPath);
+			}
+			return;
+		}
+
+		string? filterRel = filterSingleFile && isFile
+			? Path.GetRelativePath(repoRoot, candidatePath).Replace('\\', '/')
+			: null;
+		ExplorerLocation targetLoc = ExplorerLocation.CreateGitWorkbench(repoRoot, filterRel);
+		if (!forceNewTab) {
+			foreach (ExplorerTabViewModel existing in Tabs) {
+				if (existing.CurrentLocation == targetLoc) {
+					ActivateTab(existing);
+					_ = existing.GitWorkbench?.RefreshAsync();
+					return;
+				}
+			}
+		}
+
+		_ = OpenNewTab(targetLoc, activate: true);
+	}
+
+	private async Task InitAndOpenGitWorkbenchAsync(string directoryPath) {
+		GitOperationResult result = await GitWorkbenchService.Instance.InitRepositoryAsync(directoryPath);
+		if (!result.Success) {
+			ReportStatusMessage(string.IsNullOrWhiteSpace(result.Message) ? "初始化 Git 仓库失败" : result.Message);
+			return;
+		}
+		ReportStatusMessage("已初始化 Git 仓库");
+		RefreshGitStatusAsync();
+		_ = OpenNewTab(ExplorerLocation.CreateGitWorkbench(directoryPath), activate: true);
+	}
+
 	public IDelegateCommand RefreshCommand =>
 		field ??= new DelegateCommand(() => _ = RefreshActiveTabAsync());
 
 	public Task RefreshActiveTabAsync() {
 		if (ActiveTab is null) {
 			return Task.CompletedTask;
+		}
+		if (ActiveTab.IsGitWorkbenchTab) {
+			return ActiveTab.GitWorkbench?.RefreshAsync() ?? Task.CompletedTask;
 		}
 		if (ActiveTab.IsDedicatedSearchTab || ActiveTab.IsShowingSearchResults) {
 			string refreshQuery = !string.IsNullOrWhiteSpace(ActiveTab.FilterOrSearchQuery)
@@ -10730,6 +10899,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ShowRecycleBinInTree: cur.ShowRecycleBinInTree,
 			ThisPcSystemFolders: clonedSysTree,
 			PreviewPaneDockPosition: cur.PreviewPaneDockPosition,
+			NonGitDockBehavior: cur.NonGitDockBehavior,
 			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(KeyboardShortcutService.BuildMergedBindings(cur.CustomShortcuts)),
 			RememberFolderSelection: cur.RememberFolderSelection,
 			OpenFoldersInNewTabFromSearchTab: cur.OpenFoldersInNewTabFromSearchTab,

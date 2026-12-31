@@ -189,9 +189,9 @@
 - **表驱动词法引擎（`SyntaxHighlightingEngine` + `BuiltInSyntaxGrammars`）**：内置 40 种语言与配置/日志格式（含 C#、C/C++、XAML/XML 标记扩展、JSON/JSONC、JS/TS、HTML/Vue/Svelte、CSS/SCSS/Less、Python、Rust、Go、Java/Kotlin、PowerShell、Shell、Batch、SQL、YAML、TOML、INI/REG/`.editorconfig`、Inno Setup `.iss` 与 `[Code]` Pascal、Markdown 围栏委托子语言、Diff/Patch、`.log` 日志分级、Dockerfile、CMake/Makefile、Shader、Protobuf/GraphQL/Prisma、HCL/Bicep、Zig/Nim、函数式语言、汇编、CSV/TSV 源码），支持精确文件名、扩展名、Shebang/首行嗅探与运行时 `RegisterCustomGrammarFromJson` 动态语法注册。
 - **高性能虚拟化渲染（`CodePreviewControl`）**：按可见视口行即时词法着色（每行 2 字节跨行状态索引）；`NoWrap` 超长单行执行视口横向字符切片（免疫单行 2 MB `.min.js` 炸弹，单行 > 4,096 字符熔断词法扫描）；`WordWrap` 采用折行前缀和与二分查找定位并保持逻辑行号对齐；同步赋能主预览面板（附可搜索语言切换胶囊）、Markdown 围栏代码块、结构化 JSON 美化区与 `Space` 空格悬浮预览窗，配套双主题语义色板与 `Ctrl+F` 查找高亮。
 
-### M26（规划已对齐）— 多页上下文副面板与独立 `git://` 提交树工作台标签页
-- **多页上下文副面板（Inspector Dock）**：底部停靠态采用横向 `Tab` 栏切换（`预览` / `Git` / 后续插件槽位），右侧停靠态采用紧凑 `ButtonPopup` 下拉菜单切换；非 Git 目录下可在设置中选择 **「自动隐藏并在回到仓库时记忆恢复」** 或 **「常驻保留轻量空状态并提供在此初始化 Git 仓库按钮」**。
-- **独立 `git://` 提交树工作台标签页**：通过状态栏 `⎇ 分支` 胶囊、副面板右上角 `Git 树 ↗`、目录空白处右键 / 顶栏工具菜单与可配置快捷键（默认 `Ctrl+Shift+G`）打开；自绘虚拟化彩色分支泳道图、工作区变更 `Stage / Unstage / Discard（带确认）`、`Commit`、`Fetch / Pull / Push`、分支/Stash 操作及复用 `M25` 语法高亮的 Inline / Side-by-Side Diff。
+### M26（✅ 已完成）— 多页上下文副面板与独立 `git://` 提交树工作台标签页
+- **多页上下文副面板（Inspector Dock）**：底部停靠态采用横向 `Tab` 栏切换（`预览` / `Git` / 后续插件槽位），右侧停靠态采用紧凑 `ButtonPopup` 下拉菜单切换；非 Git 目录下可在设置中选择 **「自动隐藏」** 或 **「常驻并提供初始化入口」**（附「在此初始化 Git 仓库」按钮）。
+- **独立 `git://` 提交树工作台标签页**：通过状态栏 `⎇ 分支` 胶囊、副面板右上角 `Git 树`、目录空白处右键 / 标签页右键 / 文件历史 / 顶栏工具菜单 / 快速跳转与可配置快捷键（默认 `Ctrl+Shift+G`）打开；自绘虚拟化彩色分支泳道图（`GitGraphCellControl` + `GitCommitGraphLayoutEngine`）、工作区变更 `Stage / Unstage / Discard（带确认）`、`Commit`、`Fetch / Pull / Push`、分支切换与新建、Stash 列表及复用 `M25` 语法高亮的 Inline / Side-by-Side Diff（`GitDiffViewControl`）。
 
 ### M27（规划已对齐）— 核心层 + 轻量层双轨插件体系与崩溃熔断护栏
 - **轻量免编译层（`Plugins/<id>/`）**：支持直接投放 `JSON` 语法定义（对接 `M25`）、深浅色主题色板与接收选中文件路径的外部脚本动作。

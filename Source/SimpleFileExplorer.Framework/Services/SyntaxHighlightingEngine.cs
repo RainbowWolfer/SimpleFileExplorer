@@ -310,6 +310,9 @@ public sealed class SyntaxHighlightingEngine {
 
 	public SyntaxGrammarDefinition PlainTextGrammar => plainTextGrammar;
 
+	public void TokenizeSingleLine(ReadOnlySpan<char> line, SyntaxGrammarDefinition grammar, List<SyntaxSpan> destination) =>
+		TokenizeLineInternal(line, grammar, default, destination);
+
 	public SyntaxGrammarDefinition RegisterCustomGrammar(SyntaxGrammarDefinition definition) {
 		ArgumentNullException.ThrowIfNull(definition);
 		if (string.IsNullOrWhiteSpace(definition.Id)) {

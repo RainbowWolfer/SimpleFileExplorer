@@ -1545,6 +1545,7 @@ internal sealed record SettingsDialogResult(
 	bool ShowRecycleBinInTree = true,
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
+	NonGitDockBehavior NonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore,
 	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
 	bool RememberFolderSelection = true,
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
@@ -1626,6 +1627,7 @@ internal sealed record SettingsDialogParameter(
 	bool ShowRecycleBinInTree = true,
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
+	NonGitDockBehavior NonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore,
 	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
 	bool RememberFolderSelection = true,
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
@@ -1723,6 +1725,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	private static readonly IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> BuiltInPreviewPaneDockOptions = [
 		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Right, "停靠在右侧"),
 		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Bottom, "停靠在底部"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<NonGitDockBehavior>> BuiltInNonGitDockBehaviorOptions = [
+		new SettingChoiceItem<NonGitDockBehavior>(NonGitDockBehavior.AutoHideAndRestore, "自动隐藏"),
+		new SettingChoiceItem<NonGitDockBehavior>(NonGitDockBehavior.AlwaysShowWithInit, "常驻并提供初始化入口"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileCompareMode>> BuiltInCompareModeOptions = [
@@ -2156,6 +2163,13 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public PreviewPaneDockPosition SelectedPreviewPaneDockPosition {
 		get => GetProperty(() => SelectedPreviewPaneDockPosition);
 		set => SetProperty(() => SelectedPreviewPaneDockPosition, value);
+	}
+
+	public IReadOnlyList<SettingChoiceItem<NonGitDockBehavior>> NonGitDockBehaviorChoices => BuiltInNonGitDockBehaviorOptions;
+
+	public NonGitDockBehavior SelectedNonGitDockBehavior {
+		get => GetProperty(() => SelectedNonGitDockBehavior);
+		set => SetProperty(() => SelectedNonGitDockBehavior, value);
 	}
 
 	public string BinaryHexPreviewBytesText {
@@ -4705,7 +4719,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 停靠 右侧 底部 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab",
+				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab init",
 			}),
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -4877,6 +4891,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowQuickAccessInTree = true;
 		ShowRecycleBinInTree = true;
 		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
+		SelectedNonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore;
 		BinaryHexPreviewBytesText = FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
 		RenameTabCyclesAdjacentItem = true;
 		EnableStatusBarQuickActions = true;
@@ -5023,6 +5038,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		IndependentTreePerTab = Parameter.IndependentTreePerTab;
 		AutoSyncTreeOnNavigation = Parameter.AutoSyncTreeOnNavigation;
 		SelectedPreviewPaneDockPosition = Parameter.PreviewPaneDockPosition;
+		SelectedNonGitDockBehavior = Parameter.NonGitDockBehavior;
 		int initialHexBytes = Parameter.BinaryHexPreviewBytes > 0
 			? Math.Clamp(Parameter.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes)
 			: FilePreviewService.DefaultBinaryHexPreviewBytes;
@@ -5471,6 +5487,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ShowRecycleBinInTree: ShowRecycleBinInTree,
 			ThisPcSystemFolders: exportedSysTree,
 			PreviewPaneDockPosition: SelectedPreviewPaneDockPosition,
+			NonGitDockBehavior: SelectedNonGitDockBehavior,
 			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(CollectEffectiveShortcuts()),
 			RememberFolderSelection: RememberFolderSelection,
 			LogVerbosity: SelectedLogVerbosity,

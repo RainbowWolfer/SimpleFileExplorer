@@ -67,6 +67,7 @@
 			MinHeight="28"
 			Padding="10,3,6,3"
 			Background="{DynamicResource Brush.Surface.Header}">
+			<StackPanel>
 			<DockPanel>
 				<!-- 右侧快捷动作按钮组 -->
 				<StackPanel
@@ -76,6 +77,7 @@
 					Orientation="Horizontal">
 
 					<!-- Markdown / CSV 视图 <-> 源码切换 -->
+					<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding PreviewHeaderToolsVisibility}">
 					<Button
 						Style="{StaticResource ExplorerPillButtonStyle}"
 						Height="22"
@@ -398,6 +400,45 @@
 						Visibility="{Binding OpenExternalMediaButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="Open_Regular"/>
 					</Button>
+					</StackPanel>
+
+					<!-- Git 子页右侧专属工具栏 -->
+					<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding GitHeaderToolsVisibility}">
+						<TextBlock
+							Margin="0,0,6,0"
+							VerticalAlignment="Center"
+							FontFamily="Consolas, Microsoft YaHei UI"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Text="{Binding GitSubPane.BranchName}"
+							TextTrimming="CharacterEllipsis"
+							MaxWidth="96"
+							TextWrapping="NoWrap"
+							Visibility="{Binding GitSubPane.OpenWorkbenchButtonVisibility}"/>
+						<Button
+							Style="{StaticResource ExplorerIconButtonStyle}"
+							Width="22"
+							Height="22"
+							Margin="2,0,0,0"
+							Command="{Binding GitSubPane.RefreshCommand}"
+							ToolTip="刷新 Git 状态"
+							Visibility="{Binding GitSubPane.OpenWorkbenchButtonVisibility}">
+							<icons:IconView FontSize="14" Icon="ArrowClockwise_Regular"/>
+						</Button>
+						<Button x:Name="InspectorOpenGitWorkbenchButton"
+							Style="{StaticResource ExplorerPillButtonStyle}"
+							Height="22"
+							Margin="4,0,0,0"
+							Padding="6,0"
+							Command="{Binding GitSubPane.OpenWorkbenchCommand}"
+							ToolTip="在独立标签页打开 Git 提交树工作台 (Ctrl+Shift+G)"
+							Visibility="{Binding GitSubPane.OpenWorkbenchButtonVisibility}">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView Margin="0,0,3,0" VerticalAlignment="Center" FontSize="12" Icon="Branch_Regular"/>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="Git 树" TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+					</StackPanel>
 
 					<Button x:Name="PreviewDockToggleButton"
 						Style="{StaticResource ExplorerIconButtonStyle}"
@@ -422,8 +463,217 @@
 					</Button>
 				</StackPanel>
 
+				<!-- 左侧：底部停靠横向 Tab 栏 / 右侧停靠紧凑 ButtonPopup 下拉切换器 -->
+				<StackPanel
+					Margin="0,0,8,0"
+					VerticalAlignment="Stretch"
+					DockPanel.Dock="Left"
+					Orientation="Horizontal"
+					Visibility="{Binding DockTabBarVisibility}">
+					<Button x:Name="DockTabPreviewButton"
+						Padding="8,0"
+						VerticalAlignment="Stretch"
+						Background="Transparent"
+						BorderThickness="0,0,0,2"
+						Command="{Binding SelectPreviewDockPageCommand}"
+						Cursor="Hand"
+						Focusable="False">
+						<Button.Style>
+							<Style TargetType="Button">
+								<Setter Property="BorderBrush" Value="Transparent"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+								<Style.Triggers>
+									<DataTrigger Binding="{Binding IsPreviewDockPageActive}" Value="True">
+										<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+										<Setter Property="FontWeight" Value="SemiBold"/>
+									</DataTrigger>
+								</Style.Triggers>
+							</Style>
+						</Button.Style>
+						<Button.Template>
+							<ControlTemplate TargetType="Button">
+								<Border x:Name="TabBd"
+									Padding="{TemplateBinding Padding}"
+									Background="{TemplateBinding Background}"
+									BorderBrush="{TemplateBinding BorderBrush}"
+									BorderThickness="{TemplateBinding BorderThickness}">
+									<ContentPresenter VerticalAlignment="Center"/>
+								</Border>
+								<ControlTemplate.Triggers>
+									<Trigger Property="IsMouseOver" Value="True">
+										<Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+									</Trigger>
+								</ControlTemplate.Triggers>
+							</ControlTemplate>
+						</Button.Template>
+						<TextBlock FontSize="12" Text="预览" TextWrapping="NoWrap"/>
+					</Button>
+					<Button x:Name="DockTabGitButton"
+						Margin="2,0,0,0"
+						Padding="8,0"
+						VerticalAlignment="Stretch"
+						Background="Transparent"
+						BorderThickness="0,0,0,2"
+						Command="{Binding SelectGitDockPageCommand}"
+						Cursor="Hand"
+						Focusable="False">
+						<Button.Style>
+							<Style TargetType="Button">
+								<Setter Property="BorderBrush" Value="Transparent"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+								<Style.Triggers>
+									<DataTrigger Binding="{Binding IsGitDockPageActive}" Value="True">
+										<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+										<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+										<Setter Property="FontWeight" Value="SemiBold"/>
+									</DataTrigger>
+								</Style.Triggers>
+							</Style>
+						</Button.Style>
+						<Button.Template>
+							<ControlTemplate TargetType="Button">
+								<Border x:Name="TabBd"
+									Padding="{TemplateBinding Padding}"
+									Background="{TemplateBinding Background}"
+									BorderBrush="{TemplateBinding BorderBrush}"
+									BorderThickness="{TemplateBinding BorderThickness}">
+									<ContentPresenter VerticalAlignment="Center"/>
+								</Border>
+								<ControlTemplate.Triggers>
+									<Trigger Property="IsMouseOver" Value="True">
+										<Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+									</Trigger>
+								</ControlTemplate.Triggers>
+							</ControlTemplate>
+						</Button.Template>
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="12" Icon="Branch_Regular"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Text="Git" TextWrapping="NoWrap"/>
+							<TextBlock
+								Margin="4,0,0,0"
+								VerticalAlignment="Center"
+								FontFamily="Consolas"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Warning}"
+								Text="{Binding GitSubPane.ChangedBadgeText}"
+								TextWrapping="NoWrap"
+								Visibility="{Binding GitSubPane.HasChangesBadge, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+						</StackPanel>
+					</Button>
+				</StackPanel>
+
+				<Grid
+					Margin="0,0,6,0"
+					VerticalAlignment="Center"
+					DockPanel.Dock="Left"
+					Visibility="{Binding DockDropdownSwitcherVisibility}">
+					<Button x:Name="DockPageDropdownButton"
+						Style="{StaticResource ExplorerPillButtonStyle}"
+						Height="22"
+						Padding="7,0"
+						Click="DockPageDropdownButton_Click"
+						Focusable="False"
+						ToolTip="切换副面板页面">
+						<StackPanel Orientation="Horizontal">
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								FontWeight="SemiBold"
+								Text="{Binding DockDropdownSwitcherLabel}"
+								TextWrapping="NoWrap"/>
+							<icons:IconView
+								Margin="3,0,0,0"
+								VerticalAlignment="Center"
+								FontSize="10"
+								Foreground="{DynamicResource Brush.Text.Muted}"
+								Icon="ChevronDown_Regular"/>
+						</StackPanel>
+					</Button>
+					<Popup x:Name="DockPageSwitcherPopup"
+						AllowsTransparency="True"
+						Placement="Bottom"
+						PlacementTarget="{Binding ElementName=DockPageDropdownButton}"
+						PopupAnimation="Fade"
+						StaysOpen="False"
+						VerticalOffset="4">
+						<Border
+							MinWidth="156"
+							Padding="4"
+							BorderThickness="1"
+							BorderBrush="{DynamicResource Brush.Border.Default}"
+							Background="{DynamicResource Brush.Surface.Popup}"
+							CornerRadius="6"
+							SnapsToDevicePixels="True">
+							<StackPanel>
+								<Button x:Name="DockPopupPreviewOption"
+									Padding="8,5"
+									HorizontalContentAlignment="Stretch"
+									Background="Transparent"
+									BorderThickness="0"
+									Click="DockPopupPreviewOption_Click"
+									Cursor="Hand"
+									Focusable="False">
+									<Button.Template>
+										<ControlTemplate TargetType="Button">
+											<Border x:Name="OptBd" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="4">
+												<ContentPresenter/>
+											</Border>
+											<ControlTemplate.Triggers>
+												<Trigger Property="IsMouseOver" Value="True">
+													<Setter TargetName="OptBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+												</Trigger>
+											</ControlTemplate.Triggers>
+										</ControlTemplate>
+									</Button.Template>
+									<DockPanel>
+										<icons:IconView Width="16" Margin="0,0,6,0" DockPanel.Dock="Left" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsPreviewDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+										<Border Width="22" DockPanel.Dock="Left" Visibility="{Binding IsGitDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+										<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="预览" TextWrapping="NoWrap"/>
+									</DockPanel>
+								</Button>
+								<Button x:Name="DockPopupGitOption"
+									Padding="8,5"
+									HorizontalContentAlignment="Stretch"
+									Background="Transparent"
+									BorderThickness="0"
+									Click="DockPopupGitOption_Click"
+									Cursor="Hand"
+									Focusable="False">
+									<Button.Template>
+										<ControlTemplate TargetType="Button">
+											<Border x:Name="OptBd" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="4">
+												<ContentPresenter/>
+											</Border>
+											<ControlTemplate.Triggers>
+												<Trigger Property="IsMouseOver" Value="True">
+													<Setter TargetName="OptBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+												</Trigger>
+											</ControlTemplate.Triggers>
+										</ControlTemplate>
+									</Button.Template>
+									<DockPanel>
+										<icons:IconView Width="16" Margin="0,0,6,0" DockPanel.Dock="Left" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsGitDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+										<Border Width="22" DockPanel.Dock="Left" Visibility="{Binding IsPreviewDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+										<TextBlock
+											VerticalAlignment="Center"
+											DockPanel.Dock="Right"
+											FontFamily="Consolas"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Warning}"
+											Text="{Binding GitSubPane.ChangedBadgeText}"
+											TextWrapping="NoWrap"
+											Visibility="{Binding GitSubPane.HasChangesBadge, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+										<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="Git 变更" TextWrapping="NoWrap"/>
+									</DockPanel>
+								</Button>
+							</StackPanel>
+						</Border>
+					</Popup>
+				</Grid>
+
 				<!-- 左侧文件名与编码/像素/架构元数据（底部停靠单行合并，右侧停靠双行不挤压） -->
-				<StackPanel VerticalAlignment="Center">
+				<StackPanel VerticalAlignment="Center" Visibility="{Binding PreviewHeaderTitleVisibility}">
 					<DockPanel>
 						<icons:IconView
 							Margin="0,0,6,0"
@@ -458,20 +708,22 @@
 						</DockPanel>
 					</DockPanel>
 
-					<ItemsControl
-						Margin="20,3,0,1"
-						Focusable="False"
-						ItemTemplate="{StaticResource PreviewMetaChipTemplate}"
-						Visibility="{Binding StackedSubtitleVisibility}"
-						ItemsSource="{Binding SubtitleChips}">
-						<ItemsControl.ItemsPanel>
-							<ItemsPanelTemplate>
-								<WrapPanel Orientation="Horizontal"/>
-							</ItemsPanelTemplate>
-						</ItemsControl.ItemsPanel>
-					</ItemsControl>
 				</StackPanel>
 			</DockPanel>
+
+			<ItemsControl
+				Margin="2,3,0,1"
+				Focusable="False"
+				ItemTemplate="{StaticResource PreviewMetaChipTemplate}"
+				Visibility="{Binding StackedSubtitleVisibility}"
+				ItemsSource="{Binding SubtitleChips}">
+				<ItemsControl.ItemsPanel>
+					<ItemsPanelTemplate>
+						<WrapPanel Orientation="Horizontal"/>
+					</ItemsPanelTemplate>
+				</ItemsControl.ItemsPanel>
+			</ItemsControl>
+			</StackPanel>
 		</Border>
 
 		<Border Grid.Row="1" Background="{DynamicResource Brush.Border.Subtle}"/>
@@ -569,7 +821,7 @@
 		</Border>
 
 		<!-- ==================== 2. 多模态预览主体区 ==================== -->
-		<Grid Grid.Row="3">
+		<Grid Grid.Row="3" Visibility="{Binding PreviewPageBodyVisibility}">
 
 			<!-- A. 未选中项安静引导 -->
 			<StackPanel
@@ -1621,6 +1873,302 @@
 				</Border>
 			</Grid>
 
+		</Grid>
+
+		<!-- ==================== 3. 副面板内置 Git 变更与 Diff 子页 ==================== -->
+		<Grid Grid.Row="3" Visibility="{Binding GitPageBodyVisibility}">
+			<!-- 非 Git 目录空状态（可一键初始化） -->
+			<StackPanel
+				Margin="20"
+				HorizontalAlignment="Center"
+				VerticalAlignment="Center"
+				Visibility="{Binding GitSubPane.NonRepoEmptyVisibility}">
+				<icons:IconView
+					HorizontalAlignment="Center"
+					FontSize="24"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					Icon="Branch_Regular"/>
+				<TextBlock
+					Margin="0,10,0,12"
+					HorizontalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Secondary}"
+					Text="{Binding GitSubPane.NonRepoHintText}"
+					TextAlignment="Center"
+					TextWrapping="Wrap"/>
+				<Button x:Name="InspectorGitInitButton"
+					Style="{StaticResource DesktopToolButtonStyle}"
+					Height="28"
+					Padding="12,0"
+					HorizontalAlignment="Center"
+					Command="{Binding GitSubPane.InitRepositoryCommand}"
+					Content="在此初始化 Git 仓库"
+					Visibility="{Binding GitSubPane.InitButtonVisibility}"/>
+			</StackPanel>
+
+			<!-- Git 仓库态：右侧停靠上下分栏 / 底部停靠左右双栏（左侧 320px 变更与提交，右侧全高宽幅 Diff） -->
+			<Grid Visibility="{Binding GitSubPane.RepoContentVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+				</Grid.RowDefinitions>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="*"/>
+				</Grid.ColumnDefinitions>
+
+				<!-- 变更列表与批量操作 + 快捷提交容器 -->
+				<DockPanel>
+					<DockPanel.Style>
+						<Style TargetType="DockPanel">
+							<Setter Property="Grid.Row" Value="0"/>
+							<Setter Property="Grid.Column" Value="0"/>
+							<Setter Property="Grid.ColumnSpan" Value="3"/>
+							<Setter Property="Height" Value="208"/>
+							<Setter Property="Width" Value="Auto"/>
+							<Style.Triggers>
+								<DataTrigger Binding="{Binding IsBottomDocked}" Value="True">
+									<Setter Property="Grid.Row" Value="2"/>
+									<Setter Property="Grid.Column" Value="0"/>
+									<Setter Property="Grid.ColumnSpan" Value="1"/>
+									<Setter Property="Width" Value="320"/>
+									<Setter Property="Height" Value="Auto"/>
+								</DataTrigger>
+							</Style.Triggers>
+						</Style>
+					</DockPanel.Style>
+
+					<!-- 批量暂存 / 拉取 / 推送条 -->
+					<Border
+						DockPanel.Dock="Top"
+						Padding="8,4"
+						BorderThickness="0,0,0,1"
+						BorderBrush="{DynamicResource Brush.Border.Subtle}"
+						Background="{DynamicResource Brush.Surface.Sidebar}">
+						<DockPanel LastChildFill="False">
+							<StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+								<Button
+									Style="{StaticResource ExplorerPillButtonStyle}"
+									Height="22"
+									Margin="0,0,4,0"
+									Padding="6,0"
+									Command="{Binding GitSubPane.StageAllCommand}"
+									Visibility="{Binding GitSubPane.StageAllButtonVisibility}">
+									<TextBlock FontSize="12" Text="全部暂存" TextWrapping="NoWrap"/>
+								</Button>
+								<Button
+									Style="{StaticResource ExplorerPillButtonStyle}"
+									Height="22"
+									Padding="6,0"
+									Command="{Binding GitSubPane.UnstageAllCommand}"
+									Visibility="{Binding GitSubPane.UnstageAllButtonVisibility}">
+									<TextBlock FontSize="12" Text="全部取消" TextWrapping="NoWrap"/>
+								</Button>
+							</StackPanel>
+							<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+								<Button
+									Style="{StaticResource ExplorerPillButtonStyle}"
+									Height="22"
+									Margin="0,0,4,0"
+									Padding="6,0"
+									Command="{Binding GitSubPane.PullCommand}">
+									<TextBlock FontSize="12" Text="{Binding GitSubPane.PullButtonLabel}" TextWrapping="NoWrap"/>
+								</Button>
+								<Button
+									Style="{StaticResource ExplorerPillButtonStyle}"
+									Height="22"
+									Padding="6,0"
+									Command="{Binding GitSubPane.PushCommand}">
+									<TextBlock FontSize="12" Text="{Binding GitSubPane.PushButtonLabel}" TextWrapping="NoWrap"/>
+								</Button>
+							</StackPanel>
+						</DockPanel>
+					</Border>
+
+					<!-- 快捷提交输入栏 -->
+					<Border
+						DockPanel.Dock="Bottom"
+						Padding="8,6"
+						BorderThickness="0,1,0,0"
+						BorderBrush="{DynamicResource Brush.Border.Subtle}">
+						<StackPanel>
+							<DockPanel>
+								<Button
+									Margin="6,0,0,0"
+									Padding="10,0"
+									Height="26"
+									DockPanel.Dock="Right"
+									Command="{Binding GitSubPane.CommitCommand}"
+									IsEnabled="{Binding GitSubPane.CommitButtonEnabled}"
+									Style="{StaticResource DesktopToolButtonStyle}">
+									<TextBlock FontSize="12" Text="提交" TextWrapping="NoWrap"/>
+								</Button>
+								<TextBox
+									Style="{StaticResource DesktopTextBoxStyle}"
+									Height="26"
+									FontSize="12"
+									MaxLength="{x:Static shared:InputLimits.Text}"
+									PreviewKeyDown="InspectorGitCommitBox_PreviewKeyDown"
+									Text="{Binding GitSubPane.CommitMessage, UpdateSourceTrigger=PropertyChanged}"/>
+							</DockPanel>
+							<TextBlock
+								Margin="0,4,0,0"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Danger}"
+								Text="{Binding GitSubPane.ErrorMessage}"
+								TextWrapping="Wrap"
+								Visibility="{Binding GitSubPane.ErrorMessageVisibility}"/>
+						</StackPanel>
+					</Border>
+
+					<!-- 变更文件清单 -->
+					<Grid>
+						<TextBlock
+							HorizontalAlignment="Center"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="工作区干净"
+							Visibility="{Binding GitSubPane.EmptyChangesHintVisibility}"/>
+						<ListBox x:Name="InspectorGitChangesListBox"
+							BorderThickness="0"
+							Background="Transparent"
+							ItemsSource="{Binding GitSubPane.ChangeItems}"
+							ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+							SelectedItem="{Binding GitSubPane.SelectedChange, Mode=TwoWay}"
+							Visibility="{Binding GitSubPane.ChangesListVisibility}">
+							<ListBox.ItemContainerStyle>
+								<Style TargetType="ListBoxItem">
+									<Setter Property="Padding" Value="8,3"/>
+									<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+									<Setter Property="Template">
+										<Setter.Value>
+											<ControlTemplate TargetType="ListBoxItem">
+												<Border x:Name="Bd" Padding="{TemplateBinding Padding}" Background="Transparent">
+													<ContentPresenter/>
+												</Border>
+												<ControlTemplate.Triggers>
+													<Trigger Property="IsMouseOver" Value="True">
+														<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+													</Trigger>
+													<Trigger Property="IsSelected" Value="True">
+														<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+													</Trigger>
+												</ControlTemplate.Triggers>
+											</ControlTemplate>
+										</Setter.Value>
+									</Setter>
+								</Style>
+							</ListBox.ItemContainerStyle>
+							<ListBox.ItemTemplate>
+								<DataTemplate>
+									<DockPanel LastChildFill="True">
+										<TextBlock
+											Width="14"
+											VerticalAlignment="Center"
+											DockPanel.Dock="Left"
+											FontFamily="Consolas"
+											FontSize="12"
+											FontWeight="SemiBold"
+											Foreground="{Binding StatusBrush}"
+											Text="{Binding StatusCodeText}"/>
+										<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+											<Button
+												Style="{StaticResource ExplorerIconButtonStyle}"
+												Width="20"
+												Height="20"
+												Click="InspectorGitStageButton_Click"
+												Tag="{Binding}"
+												ToolTip="暂存"
+												Visibility="{Binding StageButtonVisibility}">
+												<icons:IconView FontSize="12" Icon="Add_Regular"/>
+											</Button>
+											<Button
+												Style="{StaticResource ExplorerIconButtonStyle}"
+												Width="20"
+												Height="20"
+												Click="InspectorGitDiscardButton_Click"
+												Tag="{Binding}"
+												ToolTip="放弃更改"
+												Visibility="{Binding DiscardButtonVisibility}">
+												<icons:IconView FontSize="12" Icon="ArrowUndo_Regular"/>
+											</Button>
+											<Button
+												Style="{StaticResource ExplorerIconButtonStyle}"
+												Width="20"
+												Height="20"
+												Click="InspectorGitUnstageButton_Click"
+												Tag="{Binding}"
+												ToolTip="取消暂存"
+												Visibility="{Binding UnstageButtonVisibility}">
+												<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
+											</Button>
+										</StackPanel>
+										<TextBlock
+											Margin="4,0,6,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding FileName}"
+											TextTrimming="CharacterEllipsis"
+											ToolTip="{Binding RelativePath}"/>
+									</DockPanel>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+					</Grid>
+				</DockPanel>
+
+				<!-- 分隔线（右侧停靠横向 / 底部停靠纵向） -->
+				<Border Background="{DynamicResource Brush.Border.Subtle}">
+					<Border.Style>
+						<Style TargetType="Border">
+							<Setter Property="Grid.Row" Value="1"/>
+							<Setter Property="Grid.Column" Value="0"/>
+							<Setter Property="Grid.ColumnSpan" Value="3"/>
+							<Setter Property="Height" Value="1"/>
+							<Setter Property="Width" Value="Auto"/>
+							<Style.Triggers>
+								<DataTrigger Binding="{Binding IsBottomDocked}" Value="True">
+									<Setter Property="Grid.Row" Value="2"/>
+									<Setter Property="Grid.Column" Value="1"/>
+									<Setter Property="Grid.ColumnSpan" Value="1"/>
+									<Setter Property="Width" Value="1"/>
+									<Setter Property="Height" Value="Auto"/>
+								</DataTrigger>
+							</Style.Triggers>
+						</Style>
+					</Border.Style>
+				</Border>
+
+				<!-- 实时语法高亮 Diff -->
+				<ScrollViewer
+					CanContentScroll="True"
+					HorizontalScrollBarVisibility="Auto"
+					PanningMode="Both"
+					Stylus.IsFlicksEnabled="False"
+					VerticalScrollBarVisibility="Auto">
+					<ScrollViewer.Style>
+						<Style TargetType="ScrollViewer">
+							<Setter Property="Grid.Row" Value="2"/>
+							<Setter Property="Grid.Column" Value="0"/>
+							<Setter Property="Grid.ColumnSpan" Value="3"/>
+							<Style.Triggers>
+								<DataTrigger Binding="{Binding IsBottomDocked}" Value="True">
+									<Setter Property="Grid.Row" Value="2"/>
+									<Setter Property="Grid.Column" Value="2"/>
+									<Setter Property="Grid.ColumnSpan" Value="1"/>
+								</DataTrigger>
+							</Style.Triggers>
+						</Style>
+					</ScrollViewer.Style>
+					<local:GitDiffViewControl
+						DiffDocument="{Binding GitSubPane.ActiveDiff}"
+						IsSideBySideMode="False"/>
+				</ScrollViewer>
+			</Grid>
 		</Grid>
 	</Grid>
 

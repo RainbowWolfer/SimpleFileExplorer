@@ -1969,6 +1969,9 @@ public partial class MainWindow : WindowBase {
 			case ShortcutActionIds.ToolsOpenTerminal:
 				viewModel.OpenTabDirectoryInTerminal(viewModel.ActiveTab);
 				return true;
+			case ShortcutActionIds.ToolsOpenGitWorkbench:
+				viewModel.OpenGitWorkbench();
+				return true;
 			case ShortcutActionIds.ToolsToggleQuickAccessPin:
 				viewModel.ToggleCurrentDirectoryQuickAccessPin();
 				return true;
@@ -2840,7 +2843,7 @@ public partial class MainWindow : WindowBase {
 		e.Handled = true;
 	}
 
-	private void StatusGitBranch_Click(object sender, RoutedEventArgs e) => viewModel.CopyCurrentGitBranchName();
+	private void StatusGitBranch_Click(object sender, RoutedEventArgs e) => viewModel.OpenGitWorkbench();
 
 	private void StatusGitBranch_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
 		if (!viewModel.HasGitRepository) {
@@ -2850,6 +2853,19 @@ public partial class MainWindow : WindowBase {
 			PlacementTarget = StatusGitBranchButton,
 			Placement = PlacementMode.Top,
 		};
+		_ = menu.Items.Add(CreateMenuItem(
+			"打开 Git 工作台",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench),
+			IconNameEnum.Branch_Regular,
+			() => viewModel.OpenGitWorkbench()
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"在副面板查看 Git 变更",
+			null,
+			IconNameEnum.PanelRight_Regular,
+			viewModel.ShowGitInspectorSubPane
+		));
+		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
 			$"复制分支名：{viewModel.CurrentGitSnapshot.BranchName}",
 			null,
@@ -3364,6 +3380,15 @@ public partial class MainWindow : WindowBase {
 		slnItem.ToolTip = viewModel.OpenSolutionTooltip;
 		_ = targetItems.Add(slnItem);
 
+		MenuItem gitWorkbenchItem = CreateMenuItem(
+			"打开 Git 工作台",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench),
+			IconNameEnum.Branch_Regular,
+			() => viewModel.OpenGitWorkbench()
+		);
+		gitWorkbenchItem.IsEnabled = viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath);
+		_ = targetItems.Add(gitWorkbenchItem);
+
 		MenuItem vsCodeItem = CreateMenuItem(
 			"用 VS Code 打开",
 			null,
@@ -3857,6 +3882,9 @@ public partial class MainWindow : WindowBase {
 		AddCmd("按规则选中...", "按通配符或正则表达式批量选中匹配项", IconNameEnum.Filter_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
 		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, "Ctrl+T", () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
 		AddCmd("存储分析与重复文件查杀", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, "Ctrl+Shift+D", () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
+		if (viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
+			AddCmd("打开 Git 工作台", "在新标签页查看提交树、分支与代码差异", IconNameEnum.Branch_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench), () => viewModel.OpenGitWorkbench(), "git commit branch diff graph workbench 提交 历史 分支 差异 工作台");
+		}
 		AddCmd("切换预览面板", "展开或隐藏右侧/底部预览栏", IconNameEnum.PanelRight_Regular, "F3", () => viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen, "preview 预览");
 		AddCmd("在目录树中定位", "展开左侧树并选中当前位置", IconNameEnum.MyLocation_Regular, "Alt+L", () => _ = viewModel.LocateSelectedOrCurrentInTreeAsync(), "locate tree 定位 目录树");
 		AddCmd("批量重命名", "打开多选可视化批量重命名器", IconNameEnum.Rename_Regular, "Ctrl+M", () => _ = viewModel.ShowBatchRenameForSelectionAsync(), "batch rename 批量 重命名");

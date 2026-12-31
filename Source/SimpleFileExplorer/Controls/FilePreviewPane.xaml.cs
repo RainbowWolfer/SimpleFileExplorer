@@ -94,6 +94,48 @@ public partial class FilePreviewPane : UserControl {
 	private void PreviewLanguagePillButton_Click(object sender, RoutedEventArgs e) =>
 		PreviewLanguagePopup.IsOpen = !PreviewLanguagePopup.IsOpen;
 
+	private void DockPageDropdownButton_Click(object sender, RoutedEventArgs e) =>
+		DockPageSwitcherPopup.IsOpen = !DockPageSwitcherPopup.IsOpen;
+
+	private void DockPopupPreviewOption_Click(object sender, RoutedEventArgs e) {
+		if (attachedVm is not null) {
+			attachedVm.ActiveDockPage = Framework.Enums.InspectorDockPage.Preview;
+		}
+		DockPageSwitcherPopup.IsOpen = false;
+	}
+
+	private void DockPopupGitOption_Click(object sender, RoutedEventArgs e) {
+		if (attachedVm is not null && attachedVm.IsGitDockTabAvailable) {
+			attachedVm.ActiveDockPage = Framework.Enums.InspectorDockPage.Git;
+		}
+		DockPageSwitcherPopup.IsOpen = false;
+	}
+
+	private void InspectorGitStageButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is FrameworkElement { Tag: GitInspectorChangeItemViewModel item } && attachedVm is not null) {
+			_ = attachedVm.GitSubPane.StageItemAsync(item);
+		}
+	}
+
+	private void InspectorGitUnstageButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is FrameworkElement { Tag: GitInspectorChangeItemViewModel item } && attachedVm is not null) {
+			_ = attachedVm.GitSubPane.UnstageItemAsync(item);
+		}
+	}
+
+	private void InspectorGitDiscardButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is FrameworkElement { Tag: GitInspectorChangeItemViewModel item } && attachedVm is not null) {
+			_ = attachedVm.GitSubPane.DiscardItemAsync(item);
+		}
+	}
+
+	private void InspectorGitCommitBox_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && attachedVm?.GitSubPane.CommitButtonEnabled == true) {
+			attachedVm.GitSubPane.CommitCommand.Execute(null);
+			e.Handled = true;
+		}
+	}
+
 	private CustomPopupPlacement[] PlaceLanguagePopupWithinBounds(Size popupSize, Size targetSize, Point offset) {
 		double rightAlignedX = targetSize.Width - popupSize.Width;
 		double leftAlignedX = 0.0;

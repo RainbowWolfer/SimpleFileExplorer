@@ -28,6 +28,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public const string SchemeSearch = "search";
 	public const string SchemeArchive = "archive";
 	public const string SchemeRecycleBin = "recycle-bin";
+	public const string SchemeGit = "git";
 	public const string ArchiveInnerSeparator = "!/";
 
 	private readonly string? scheme;
@@ -88,8 +89,17 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		return new ExplorerLocation(LocationKind.Custom, SchemeArchive, normArchive, normInner);
 	}
 
+	public static ExplorerLocation CreateGitWorkbench(string repoRootPath, string? filterRelativePath = null) {
+		string normRoot = NormalizeLocalPath(repoRootPath);
+		string normFilter = NormalizeArchiveInnerPath(filterRelativePath);
+		return new ExplorerLocation(LocationKind.Custom, SchemeGit, normRoot, normFilter);
+	}
+
 	public bool IsArchiveLocation =>
 		Kind == LocationKind.Custom && string.Equals(Scheme, SchemeArchive, StringComparison.OrdinalIgnoreCase);
+
+	public bool IsGitLocation =>
+		Kind == LocationKind.Custom && string.Equals(Scheme, SchemeGit, StringComparison.OrdinalIgnoreCase);
 
 	public static string NormalizeArchiveInnerPath(string? rawInner) {
 		if (string.IsNullOrWhiteSpace(rawInner)) {
@@ -159,6 +169,38 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		return true;
 	}
 
+	public static bool TryParseGitVirtualPath(
+		string? rawText,
+		out string repoRootPath,
+		out string filterRelativePath
+	) {
+		repoRootPath = string.Empty;
+		filterRelativePath = string.Empty;
+		if (string.IsNullOrWhiteSpace(rawText)) {
+			return false;
+		}
+
+		string trimmed = rawText.Trim().Trim('"').Trim();
+		const string prefix = "git://";
+		if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
+			return false;
+		}
+
+		string body = trimmed[prefix.Length..];
+		int queryIdx = body.IndexOf("?file=", StringComparison.OrdinalIgnoreCase);
+		string rawRepo = queryIdx >= 0 ? body[..queryIdx] : body;
+		string rawFile = queryIdx >= 0 ? body[(queryIdx + 6)..] : string.Empty;
+
+		string normRepo = NormalizeLocalPath(rawRepo);
+		if (!IsPlausibleWindowsPath(normRepo)) {
+			return false;
+		}
+
+		repoRootPath = normRepo;
+		filterRelativePath = NormalizeArchiveInnerPath(rawFile);
+		return true;
+	}
+
 	public static bool TryParse(string? rawInput, out ExplorerLocation location) {
 		location = ThisPc;
 		if (string.IsNullOrWhiteSpace(rawInput)) {
@@ -191,6 +233,12 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		// 支持 archive://<本地压缩包路径>!/<包内相对路径>
 		if (TryParseArchiveVirtualPath(expanded, out string archiveFile, out string archiveInner)) {
 			location = CreateArchive(archiveFile, archiveInner);
+			return true;
+		}
+
+		// 支持 git://<仓库根目录>[?file=<相对路径>]
+		if (TryParseGitVirtualPath(expanded, out string gitRepoRoot, out string gitFilterFile)) {
+			location = CreateGitWorkbench(gitRepoRoot, gitFilterFile);
 			return true;
 		}
 
@@ -312,6 +360,12 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 				? this
 				: new ExplorerLocation(LocationKind.Custom, SchemeArchive, canonicalArchive, Query);
 		}
+		if (IsGitLocation && Path.Length > 3) {
+			string canonicalRepo = ResolveCanonicalLocalPathCasing(Path);
+			return string.Equals(canonicalRepo, Path, StringComparison.Ordinal)
+				? this
+				: new ExplorerLocation(LocationKind.Custom, SchemeGit, canonicalRepo, Query);
+		}
 		return this;
 	}
 
@@ -414,6 +468,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		LocationKind.LocalPath => Path,
 		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"search://{Query}" : $"{Path} [搜索: {Query}]",
 		LocationKind.Custom when IsArchiveLocation => FormatArchiveVirtualPath(Path, Query),
+		LocationKind.Custom when IsGitLocation => string.IsNullOrEmpty(Query) ? $"{SchemeGit}://{Path}" : $"{SchemeGit}://{Path}?file={Query}",
 		LocationKind.Custom => $"{Scheme}://{Path}",
 		_ => "此电脑",
 	};
@@ -445,6 +500,15 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 					}
 					int archSep = Path.LastIndexOf('\\');
 					return archSep >= 0 && archSep < Path.Length - 1 ? Path[(archSep + 1)..] : Path;
+				case LocationKind.Custom when IsGitLocation:
+					int gitSep = Path.LastIndexOf('\\');
+					string repoLeaf = gitSep >= 0 && gitSep < Path.Length - 1 ? Path[(gitSep + 1)..] : Path;
+					if (!string.IsNullOrEmpty(Query)) {
+						int qSlash = Query.LastIndexOf('/');
+						string qLeaf = qSlash >= 0 && qSlash < Query.Length - 1 ? Query[(qSlash + 1)..] : Query;
+						return $"Git: {qLeaf} ({repoLeaf})";
+					}
+					return $"Git: {repoLeaf}";
 				default:
 					return AddressText;
 			}
@@ -464,6 +528,10 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 			int innerSep = Query.LastIndexOf('/');
 			string innerLeaf = innerSep >= 0 && innerSep < Query.Length - 1 ? Query[(innerSep + 1)..] : Query;
 			return $"{archiveLeaf}: {innerLeaf}";
+		}
+
+		if (IsGitLocation) {
+			return DisplayName;
 		}
 
 		if (Kind != LocationKind.LocalPath) {
@@ -576,6 +644,15 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 					segments.Add(new ExplorerBreadcrumbSegment(part, CreateArchive(Path, runningInner)));
 				}
 			}
+			return segments;
+		}
+
+		if (IsGitLocation) {
+			if (!string.IsNullOrEmpty(Path)) {
+				IReadOnlyList<ExplorerBreadcrumbSegment> repoCrumbs = FromLocalPath(Path).GetBreadcrumbs();
+				segments = [.. repoCrumbs];
+			}
+			segments.Add(new ExplorerBreadcrumbSegment(string.IsNullOrEmpty(Query) ? "Git 工作台" : $"Git 历史: {System.IO.Path.GetFileName(Query)}", this));
 			return segments;
 		}
 

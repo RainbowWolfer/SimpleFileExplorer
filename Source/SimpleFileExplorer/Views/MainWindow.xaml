@@ -10,6 +10,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:views="clr-namespace:SimpleFileExplorer.Views"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	xmlns:wpf="RW.Common.WPF"
 	Title="{Binding TitleName}"
@@ -1399,7 +1400,7 @@
 								Focusable="False"
 								IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 								MouseRightButtonUp="StatusGitBranch_MouseRightButtonUp"
-								ToolTip="复制分支名">
+								ToolTip="打开 Git 工作台 (Ctrl+Shift+G)">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView
 										Margin="0,0,5,0"
@@ -3921,6 +3922,11 @@
 										IsErrorState="{Binding IsErrorState}"
 										SelectionModel="{Binding ActiveSelectionModel}"/>
 								</ScrollViewer>
+
+								<Border Visibility="{Binding GitWorkbenchVisibility}">
+									<views:GitWorkbenchView x:Name="ActiveGitWorkbenchView"
+										DataContext="{Binding ActiveGitWorkbench}"/>
+								</Border>
 
 								<!-- 三段式可执行空状态 / 加载 / 错误恢复浮层 -->
 								<StackPanel x:Name="EmptyOrErrorOverlay"

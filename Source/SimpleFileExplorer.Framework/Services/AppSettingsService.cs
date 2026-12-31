@@ -148,6 +148,9 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		if (!Enum.IsDefined(m.StatusBarSpanMode)) {
 			m.StatusBarSpanMode = StatusBarSpanMode.FullWidth;
 		}
+		if (!Enum.IsDefined(m.NonGitDockBehavior)) {
+			m.NonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore;
+		}
 
 		m.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(m.ThisPcSystemFolders);
 		m.CustomThumbnailCacheDirectory ??= string.Empty;
@@ -221,6 +224,8 @@ public class AppSettingsModel {
 	public bool ShowAlternatingRowColors { get; set; } = true;
 
 	public PreviewPaneDockPosition PreviewPaneDockPosition { get; set; } = PreviewPaneDockPosition.Right;
+
+	public NonGitDockBehavior NonGitDockBehavior { get; set; } = NonGitDockBehavior.AutoHideAndRestore;
 
 	public bool PreviewTextWordWrap { get; set; } = false;
 
