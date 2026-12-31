@@ -2355,6 +2355,7 @@
 																	<ColumnDefinition Width="Auto"/>
 																	<ColumnDefinition Width="*"/>
 																	<ColumnDefinition Width="Auto"/>
+																	<ColumnDefinition Width="Auto"/>
 																</Grid.ColumnDefinitions>
 																<icons:IconView
 																	Grid.Column="0"
@@ -2364,33 +2365,26 @@
 																	Foreground="{Binding IconBrush}"
 																	Icon="{Binding Icon}"/>
 																<StackPanel Grid.Column="1" VerticalAlignment="Center">
-																	<Grid>
-																		<Grid.ColumnDefinitions>
-																			<ColumnDefinition Width="*"/>
-																			<ColumnDefinition Width="Auto"/>
-																		</Grid.ColumnDefinitions>
-																		<TextBlock
-																			Grid.Column="0"
-																			FontSize="12"
-																			Foreground="{DynamicResource Brush.Text.Primary}"
-																			Text="{Binding DisplayName}"
-																			TextTrimming="CharacterEllipsis"/>
-																		<TextBlock
-																			Grid.Column="1"
-																			Margin="8,0,0,0"
-																			VerticalAlignment="Center"
-																			FontSize="12"
-																			Foreground="{DynamicResource Brush.Text.Muted}"
-																			Text="{Binding RelativeTimeText}"
-																			TextWrapping="NoWrap"/>
-																	</Grid>
+																	<TextBlock
+																		FontSize="12"
+																		Foreground="{DynamicResource Brush.Text.Primary}"
+																		Text="{Binding DisplayName}"
+																		TextTrimming="CharacterEllipsis"/>
 																	<TextBlock
 																		FontSize="12"
 																		Foreground="{DynamicResource Brush.Text.Muted}"
 																		Text="{Binding Subtitle}"
 																		TextTrimming="CharacterEllipsis"/>
 																</StackPanel>
-																<StackPanel Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
+																<TextBlock
+																	Grid.Column="2"
+																	Margin="8,0,6,0"
+																	VerticalAlignment="Center"
+																	FontSize="12"
+																	Foreground="{DynamicResource Brush.Text.Muted}"
+																	Text="{Binding RelativeTimeText}"
+																	TextWrapping="NoWrap"/>
+																<StackPanel Grid.Column="3" VerticalAlignment="Center" Orientation="Horizontal">
 																	<Button
 																		Style="{StaticResource ToolbarIconButtonStyle}"
 																		Width="24"
