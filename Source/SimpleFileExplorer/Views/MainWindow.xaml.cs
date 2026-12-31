@@ -2337,6 +2337,7 @@ public partial class MainWindow : WindowBase {
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
 		));
+		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(viewModel, openInNewTab: false));
 		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSystemToolsSubmenu(viewModel));
 		_ = menu.Items.Add(CreateMenuItem(
 			"新建窗口",
@@ -3037,7 +3038,34 @@ public partial class MainWindow : WindowBase {
 		AddCmd("打开系统网络邻居", "在系统资源管理器中浏览局域网共享", IconNameEnum.Globe_Regular, null, viewModel.OpenNetworkNeighborhood, "network neighborhood smb lan 网络 邻居 服务器");
 		AddCmd("Windows 设置", "打开 Windows 系统设置", IconNameEnum.Settings_Regular, null, viewModel.OpenWindowsSettings, "windows settings 系统 设置");
 		AddCmd("控制面板", "打开经典 Windows 控制面板", IconNameEnum.Options_Regular, null, viewModel.OpenControlPanel, "control panel 控制面板");
+		AddCmd("Windows 工具（系统窗口）", "打开 Windows 系统管理工具合集", IconNameEnum.Wrench_Regular, null, viewModel.OpenWindowsToolsNative, "windows tools admin 系统工具 管理工具 控制面板");
+		AddCmd("所有控制面板任务", "打开 Windows 所有控制面板项合集（上帝模式）", IconNameEnum.Grid_Regular, null, viewModel.OpenAllControlPanelTasks, "god mode control panel tasks 上帝模式 控制面板 任务");
 		AddCmd("磁盘管理", "打开 Windows 磁盘管理", IconNameEnum.HardDrive_Regular, null, viewModel.OpenDiskManagement, "disk management diskmgmt 磁盘管理 分区");
+
+		// 6. 系统特殊文件夹（输入 temp / appdata / startup / hosts / system32 / public 等直接跳转）
+		foreach (SpecialSystemFolderEntry sysFolder in SystemToolsService.Instance.GetSpecialSystemFolders()) {
+			if (!seenPaths.Add(sysFolder.FullPath)) {
+				continue;
+			}
+			ExplorerLocation capturedLoc = ExplorerLocation.FromLocalPath(sysFolder.FullPath);
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.QuickAccess,
+				Title: sysFolder.DisplayName,
+				Subtitle: sysFolder.FullPath,
+				CategoryLabel: "系统文件夹",
+				Icon: sysFolder.Id == "windows_tools" ? IconNameEnum.Wrench_Regular : IconNameEnum.Folder_Regular,
+				ShortcutText: null,
+				Execute: openInNewTab => {
+					if (openInNewTab) {
+						_ = viewModel.OpenNewTab(capturedLoc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(capturedLoc, recordHistory: true, syncTree: true);
+					}
+				},
+				BasePriority: 15,
+				ExtraKeywords: $"system folder 系统文件夹 {sysFolder.SearchKeywords}"
+			));
+		}
 
 		return items;
 	}

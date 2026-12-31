@@ -29,6 +29,20 @@ public sealed record NetworkDriveReconnectSummary(
 	IReadOnlyList<string> FailedDrives
 );
 
+public enum SpecialSystemFolderGroup : byte {
+	AppDataAndConfig = 0,
+	SystemAndTools = 1,
+	StartMenuAndPublic = 2,
+}
+
+public sealed record SpecialSystemFolderEntry(
+	string Id,
+	string DisplayName,
+	string FullPath,
+	SpecialSystemFolderGroup Group,
+	string SearchKeywords
+);
+
 public interface ISystemToolsService {
 	SystemToolActionResult ShowMapNetworkDriveDialog(nint ownerHwnd);
 
@@ -38,9 +52,15 @@ public interface ISystemToolsService {
 
 	Task<NetworkDriveReconnectSummary> ReconnectAllNetworkDrivesAsync(CancellationToken ct = default);
 
+	IReadOnlyList<SpecialSystemFolderEntry> GetSpecialSystemFolders();
+
 	SystemToolActionResult OpenWindowsSettings();
 
 	SystemToolActionResult OpenControlPanel();
+
+	SystemToolActionResult OpenWindowsToolsNative();
+
+	SystemToolActionResult OpenAllControlPanelTasks();
 
 	SystemToolActionResult OpenDiskManagement();
 
@@ -235,11 +255,61 @@ public sealed class SystemToolsService : ISystemToolsService {
 		);
 	}
 
+	public IReadOnlyList<SpecialSystemFolderEntry> GetSpecialSystemFolders() {
+		List<SpecialSystemFolderEntry> result = new(18);
+		HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
+
+		void TryAdd(string id, string displayName, string? rawPath, SpecialSystemFolderGroup group, string keywords) {
+			if (string.IsNullOrWhiteSpace(rawPath)) {
+				return;
+			}
+			string normalized = FileSystem.ExplorerLocation.NormalizeLocalPath(rawPath);
+			if (normalized.Length == 0 || !Directory.Exists(normalized) || !seenPaths.Add(normalized)) {
+				return;
+			}
+			result.Add(new SpecialSystemFolderEntry(id, displayName, normalized, group, keywords));
+		}
+
+		// 1. 应用数据与配置（现代 Windows 高频目录）
+		TryAdd("appdata_roaming", "AppData (Roaming)", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), SpecialSystemFolderGroup.AppDataAndConfig, "appdata roaming config 配置 存档");
+		TryAdd("appdata_local", "AppData (Local)", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), SpecialSystemFolderGroup.AppDataAndConfig, "appdata local cache 缓存 日志");
+		TryAdd("temp", "临时文件夹", Path.GetTempPath(), SpecialSystemFolderGroup.AppDataAndConfig, "temp tmp 临时");
+		TryAdd("program_data", "ProgramData", Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), SpecialSystemFolderGroup.AppDataAndConfig, "programdata 全局配置");
+		TryAdd("startup", "启动文件夹", Environment.GetFolderPath(Environment.SpecialFolder.Startup), SpecialSystemFolderGroup.AppDataAndConfig, "startup autostart 启动 自启 开机");
+		TryAdd("common_startup", "公共启动文件夹", Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), SpecialSystemFolderGroup.AppDataAndConfig, "common startup 公共启动 全局自启");
+
+		// 2. 系统与工具目录
+		TryAdd("windows_tools", "Windows 工具", Environment.GetFolderPath(Environment.SpecialFolder.CommonAdminTools), SpecialSystemFolderGroup.SystemAndTools, "windows tools admin administrative 管理工具 事件 服务 注册表");
+		TryAdd("program_files", "Program Files", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), SpecialSystemFolderGroup.SystemAndTools, "program files 程序文件 安装目录");
+		TryAdd("program_files_x86", "Program Files (x86)", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), SpecialSystemFolderGroup.SystemAndTools, "program files x86 32位 程序文件");
+		TryAdd("windows", "Windows 目录", Environment.GetFolderPath(Environment.SpecialFolder.Windows), SpecialSystemFolderGroup.SystemAndTools, "windows win 系统目录");
+		string system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
+		TryAdd("system32", "System32", system32, SpecialSystemFolderGroup.SystemAndTools, "system32 sys 系统文件夹 dll");
+		if (!string.IsNullOrEmpty(system32)) {
+			TryAdd("hosts_etc", "Hosts 目录", Path.Combine(system32, "drivers", "etc"), SpecialSystemFolderGroup.SystemAndTools, "hosts etc drivers 域名 网络");
+		}
+		TryAdd("fonts", "字体目录", Environment.GetFolderPath(Environment.SpecialFolder.Fonts), SpecialSystemFolderGroup.SystemAndTools, "fonts 字体");
+
+		// 3. 开始菜单与公共目录
+		TryAdd("start_menu_programs", "开始菜单程序", Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), SpecialSystemFolderGroup.StartMenuAndPublic, "start menu programs 开始菜单 程序快捷方式");
+		TryAdd("sendto", "发送到", Environment.GetFolderPath(Environment.SpecialFolder.SendTo), SpecialSystemFolderGroup.StartMenuAndPublic, "sendto 发送到 右键");
+		TryAdd("public_desktop", "公共桌面", Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), SpecialSystemFolderGroup.StartMenuAndPublic, "public desktop 公共桌面 所有用户");
+		TryAdd("public_documents", "公共文档", Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments), SpecialSystemFolderGroup.StartMenuAndPublic, "public documents 公共文档 所有用户");
+
+		return result;
+	}
+
 	public SystemToolActionResult OpenWindowsSettings() =>
 		StartShellTarget("ms-settings:", null, "已打开 Windows 设置", "打开 Windows 设置失败");
 
 	public SystemToolActionResult OpenControlPanel() =>
 		StartShellTarget("control.exe", null, "已打开控制面板", "打开控制面板失败");
+
+	public SystemToolActionResult OpenWindowsToolsNative() =>
+		StartShellTarget("explorer.exe", "shell:::{D20EA4E1-3957-11d2-A40B-0C5020524153}", "已打开 Windows 工具", "打开 Windows 工具失败");
+
+	public SystemToolActionResult OpenAllControlPanelTasks() =>
+		StartShellTarget("explorer.exe", "shell:::{ED7BA470-8E54-465E-825C-99712043E01C}", "已打开所有控制面板任务", "打开所有控制面板任务失败");
 
 	public SystemToolActionResult OpenDiskManagement() =>
 		StartShellTarget("diskmgmt.msc", null, "已打开磁盘管理", "打开磁盘管理失败");

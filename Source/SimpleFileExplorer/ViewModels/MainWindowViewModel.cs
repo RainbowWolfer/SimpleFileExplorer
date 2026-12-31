@@ -11309,6 +11309,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void OpenControlPanel() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenControlPanel);
 
+	public void OpenWindowsToolsNative() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenWindowsToolsNative);
+
+	public void OpenAllControlPanelTasks() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenAllControlPanelTasks);
+
 	public void OpenDiskManagement() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenDiskManagement);
 
 	public void OpenNetworkNeighborhood() => ExecuteSystemToolLauncher(SystemToolsService.Instance.OpenNetworkNeighborhood);

@@ -753,4 +753,59 @@ public sealed class PolishAndUtilitiesTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void SystemToolsService_EnumeratesUniqueExistingSpecialSystemFoldersAndBuildsSubmenu() {
+		IReadOnlyList<SpecialSystemFolderEntry> folders = SystemToolsService.Instance.GetSpecialSystemFolders();
+		Assert.NotEmpty(folders);
+
+		HashSet<string> uniquePaths = new(StringComparer.OrdinalIgnoreCase);
+		HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+		foreach (SpecialSystemFolderEntry entry in folders) {
+			Assert.True(Directory.Exists(entry.FullPath), $"系统目录不存在: {entry.FullPath}");
+			Assert.True(uniquePaths.Add(entry.FullPath), $"系统目录重复: {entry.FullPath}");
+			Assert.True(ids.Add(entry.Id));
+			Assert.DoesNotContain("·", entry.DisplayName, StringComparison.Ordinal);
+			Assert.DoesNotContain("(虚拟)", entry.DisplayName, StringComparison.Ordinal);
+		}
+
+		Assert.Contains("appdata_roaming", ids);
+		Assert.Contains("appdata_local", ids);
+		Assert.Contains("temp", ids);
+		Assert.Contains("program_data", ids);
+		Assert.Contains("windows_tools", ids);
+		Assert.Contains("program_files", ids);
+		Assert.Contains("windows", ids);
+		Assert.Contains("system32", ids);
+		Assert.Contains("hosts_etc", ids);
+
+		Exception? staError = null;
+		System.Threading.Thread sta = new(() => {
+			try {
+				using MainWindowViewModel vm = new();
+				System.Windows.Controls.MenuItem submenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(vm, openInNewTab: false);
+				Assert.True(submenu.Items.Count >= folders.Count + 2);
+				List<string> labels = [];
+				foreach (object obj in submenu.Items) {
+					if (obj is System.Windows.Controls.MenuItem mi) {
+						string? text = mi.Header is System.Windows.Controls.TextBlock tb ? tb.Text : mi.Header as string;
+						if (!string.IsNullOrEmpty(text)) {
+							labels.Add(text);
+						}
+					}
+				}
+				Assert.Contains("Windows 工具", labels);
+				Assert.Contains("Windows 工具（系统窗口）", labels);
+				Assert.Contains("控制面板", labels);
+			} catch (Exception ex) {
+				staError = ex;
+			}
+		});
+		sta.SetApartmentState(System.Threading.ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
 }

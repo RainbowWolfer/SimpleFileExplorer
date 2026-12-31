@@ -1588,10 +1588,80 @@ internal static class ExplorerContextMenuBuilder {
 			vm.OpenControlPanel
 		));
 		_ = root.Items.Add(CreateActionItem(
+			"Windows 工具",
+			null,
+			IconNameEnum.Wrench_Regular,
+			vm.OpenWindowsToolsNative
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"所有控制面板任务",
+			null,
+			IconNameEnum.Grid_Regular,
+			vm.OpenAllControlPanelTasks
+		));
+		_ = root.Items.Add(CreateActionItem(
 			"磁盘管理",
 			null,
 			IconNameEnum.HardDrive_Regular,
 			vm.OpenDiskManagement
+		));
+
+		return root;
+	}
+
+	public static MenuItem BuildSpecialSystemFoldersSubmenu(MainWindowViewModel vm, bool openInNewTab = false) {
+		MenuItem root = CreateSubmenuHeader("系统文件夹", IconNameEnum.Folder_Regular);
+		IReadOnlyList<SpecialSystemFolderEntry> folders = SystemToolsService.Instance.GetSpecialSystemFolders();
+
+		SpecialSystemFolderGroup? lastGroup = null;
+		for (int i = 0; i < folders.Count; i++) {
+			SpecialSystemFolderEntry entry = folders[i];
+			if (lastGroup is not null && lastGroup.Value != entry.Group) {
+				_ = root.Items.Add(new Separator());
+			}
+			lastGroup = entry.Group;
+
+			IconNameEnum icon = entry.Id switch {
+				"windows_tools" => IconNameEnum.Wrench_Regular,
+				"temp" => IconNameEnum.Clock_Regular,
+				"hosts_etc" => IconNameEnum.Globe_Regular,
+				"fonts" => IconNameEnum.TextFont_Regular,
+				"startup" or "common_startup" => IconNameEnum.Play_Regular,
+				_ => IconNameEnum.Folder_Regular,
+			};
+
+			ExplorerLocation loc = ExplorerLocation.FromLocalPath(entry.FullPath);
+			MenuItem item = CreateActionItem(
+				entry.DisplayName,
+				null,
+				icon,
+				() => {
+					if (openInNewTab) {
+						_ = vm.OpenNewTab(loc, activate: true);
+					} else {
+						_ = vm.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+					}
+				}
+			);
+			item.ToolTip = entry.FullPath;
+			_ = root.Items.Add(item);
+		}
+
+		if (folders.Count > 0) {
+			_ = root.Items.Add(new Separator());
+		}
+
+		_ = root.Items.Add(CreateActionItem(
+			"Windows 工具（系统窗口）",
+			null,
+			IconNameEnum.Wrench_Regular,
+			vm.OpenWindowsToolsNative
+		));
+		_ = root.Items.Add(CreateActionItem(
+			"控制面板",
+			null,
+			IconNameEnum.Options_Regular,
+			vm.OpenControlPanel
 		));
 
 		return root;
@@ -2030,6 +2100,7 @@ internal static class ExplorerContextMenuBuilder {
 			IconNameEnum.Search_Regular,
 			() => _ = vm.OpenNewDedicatedSearchTabAsync()
 		));
+		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(vm, openInNewTab: true));
 		_ = menu.Items.Add(new Separator());
 		MenuItem positionSubmenu = CreateSubmenuHeader("按钮位置", IconNameEnum.LayoutCellFour_Regular);
 		TabStripButtonsPosition currentPos = AppSettingsService.Instance.Model.TabStripButtonsPosition;
