@@ -763,7 +763,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			Kind = FilePreviewKind.DirectoryOrDrive,
 			FullPath = entry.FullPath,
 			FileName = entry.Name,
-			SubtitleMeta = entry.Kind == FileEntryKind.Drive ? "磁盘卷" : "文件夹摘要",
+			SubtitleMeta = string.Empty,
 			SummaryItems = props,
 		};
 	}
