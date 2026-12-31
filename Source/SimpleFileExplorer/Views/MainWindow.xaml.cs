@@ -915,38 +915,423 @@ public partial class MainWindow : WindowBase {
 		menu.IsOpen = true;
 	}
 
+	internal readonly record struct CommandBarOverflowSlot(
+		string Id,
+		int GroupId,
+		double ItemWidth,
+		double LeadingSeparatorWidth
+	);
+
+	internal readonly record struct CommandBarOverflowPlan(
+		bool UseWideQuickJump,
+		bool ShowOverflowButton,
+		HashSet<string> OverflowedIds
+	);
+
+	private HashSet<string> currentOverflowedCommandBarIds = new(StringComparer.Ordinal);
+
+	internal static CommandBarOverflowPlan ComputeCommandBarOverflowPlan(
+		double availableWidth,
+		double fixedCoreWidth,
+		double quickJumpCompactWidth,
+		double quickJumpWideExtraWidth,
+		double overflowButtonWidth,
+		IReadOnlyList<CommandBarOverflowSlot> overflowOrderSlots
+	) {
+		Dictionary<int, int> remainingInGroup = [];
+		Dictionary<int, double> groupSeparatorWidth = [];
+		double overflowableItemsWidth = 0.0;
+
+		foreach (CommandBarOverflowSlot slot in overflowOrderSlots) {
+			overflowableItemsWidth += slot.ItemWidth;
+			remainingInGroup[slot.GroupId] = remainingInGroup.TryGetValue(slot.GroupId, out int c) ? c + 1 : 1;
+			if (!groupSeparatorWidth.ContainsKey(slot.GroupId)) {
+				groupSeparatorWidth[slot.GroupId] = slot.LeadingSeparatorWidth;
+			}
+		}
+
+		double separatorsWidth = 0.0;
+		foreach (double sepW in groupSeparatorWidth.Values) {
+			separatorsWidth += sepW;
+		}
+
+		double totalCompactWidth = fixedCoreWidth + quickJumpCompactWidth + overflowableItemsWidth + separatorsWidth;
+		if (totalCompactWidth + quickJumpWideExtraWidth <= availableWidth) {
+			return new CommandBarOverflowPlan(
+				UseWideQuickJump: true,
+				ShowOverflowButton: false,
+				OverflowedIds: new HashSet<string>(StringComparer.Ordinal)
+			);
+		}
+
+		if (totalCompactWidth <= availableWidth) {
+			return new CommandBarOverflowPlan(
+				UseWideQuickJump: false,
+				ShowOverflowButton: false,
+				OverflowedIds: new HashSet<string>(StringComparer.Ordinal)
+			);
+		}
+
+		HashSet<string> overflowed = new(StringComparer.Ordinal);
+		double currentWidth = totalCompactWidth + overflowButtonWidth;
+		foreach (CommandBarOverflowSlot slot in overflowOrderSlots) {
+			if (currentWidth <= availableWidth) {
+				break;
+			}
+			_ = overflowed.Add(slot.Id);
+			currentWidth -= slot.ItemWidth;
+			int nextRemaining = remainingInGroup[slot.GroupId] - 1;
+			remainingInGroup[slot.GroupId] = nextRemaining;
+			if (nextRemaining == 0) {
+				currentWidth -= groupSeparatorWidth[slot.GroupId];
+			}
+		}
+
+		return new CommandBarOverflowPlan(
+			UseWideQuickJump: false,
+			ShowOverflowButton: overflowed.Count > 0,
+			OverflowedIds: overflowed
+		);
+	}
+
 	private void ApplyCommandBarResponsiveness() {
-		if (CommandBarEditGroup is null || CommandBarPathGroup is null) {
+		if (CommandBarEditGroup is null || CommandBarPathGroup is null || CommandBarOverflowButton is null) {
 			return;
 		}
 
-		double barW = TopCommandBar is not null && TopCommandBar.ActualWidth > 0.0
+		double rawBarW = TopCommandBar is not null && TopCommandBar.ActualWidth > 0.0
 			? TopCommandBar.ActualWidth
 			: (ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0));
-		Visibility tier2Vis = barW >= 720.0 ? Visibility.Visible : Visibility.Collapsed;
-		Visibility tier3Vis = barW >= 960.0 ? Visibility.Visible : Visibility.Collapsed;
+		Thickness barPad = TopCommandBar?.Padding ?? new Thickness(8.0, 0.0, 8.0, 0.0);
+		double availableWidth = Math.Max(0.0, rawBarW - barPad.Left - barPad.Right);
 
-		CommandBarEditGroup.Visibility = tier2Vis;
-		ShowHiddenToolbarButton.Visibility = tier2Vis;
-		CommandBarRightDisplaySep.Visibility = tier2Vis;
+		double btn = viewModel.UiToolbarButtonSize;
+		double split = btn + 14.0;
+		const double sep = 13.0; // Width=1 + Margin=6,0
 
-		CommandBarPathGroup.Visibility = tier3Vis;
-		CommandBarSystemGroup.Visibility = tier3Vis;
-		SelectionPopupToolbarButton.Visibility = tier3Vis;
-		AnalysisPopupToolbarButton.Visibility = tier3Vis;
-		SortByPopupToolbarButton.Visibility = tier3Vis;
-		GroupByPopupToolbarButton.Visibility = tier3Vis;
+		// 常驻核心：左侧 [新建 + sep + 撤销 + 重做] + 右侧 [视图Split + 展开 + 预览 + sep + 设置Split]
+		double fixedLeftCore = split + sep + (split + 2.0) + split;
+		double fixedRightCore = split + (btn + 2.0) + (btn + 2.0) + sep + split;
+		double fixedCoreWidth = fixedLeftCore + fixedRightCore;
 
-		// 中间靠右的快速跳转有框按钮：按内容自动宽度贴合「🔍 快速跳转」，窄窗自动收敛为 28×26 有框搜索图标
-		bool wideQuickJump = barW >= 1040.0;
-		QuickJumpTriggerLabel.Visibility = wideQuickJump ? Visibility.Visible : Visibility.Collapsed;
-		QuickJumpToolbarButton.Width = wideQuickJump ? double.NaN : 28.0;
-		QuickJumpToolbarButton.Padding = wideQuickJump ? new Thickness(8.0, 0.0, 8.0, 0.0) : new Thickness(0.0);
+		// 中间快速跳转区（Margin 8,0,8,0 = 16px；紧凑 28px，展开「🔍 快速跳转」额外约 64px 含安全余量）
+		const double quickJumpCompactWidth = 28.0 + 16.0;
+		const double quickJumpWideExtraWidth = 64.0;
+		double overflowBtnWidth = btn + 4.0;
+
+		// 溢出顺序（靠前的先收进 »）：系统组 -> 工具定位组 -> 路径属性组 -> 右侧排序分组隐藏 -> 编辑组
+		CommandBarOverflowSlot[] slots = [
+			// Group 4: 系统文件夹与系统工具
+			new("SystemTools", 4, btn + 2.0, sep),
+			new("SystemFolders", 4, btn, sep),
+			// Group 3: 选择 / 分析 / 工具 / 定位 / 资源管理器
+			new("OpenInExplorer", 3, btn, sep),
+			new("LocateInTree", 3, btn, sep),
+			new("DevAndEditTools", 3, btn, sep),
+			new("Analysis", 3, btn, sep),
+			new("Selection", 3, btn, sep),
+			// Group 2: 终端 / 复制路径 / 固定 / 属性
+			new("Properties", 2, btn, sep),
+			new("QuickAccessPin", 2, btn, sep),
+			new("CopyPath", 2, split + 2.0, sep),
+			new("Terminal", 2, split + 2.0, sep),
+			// Group 5: 右侧 排序 / 分组 / 隐藏项
+			new("GroupBy", 5, btn + 2.0, sep),
+			new("SortBy", 5, btn, sep),
+			new("ShowHidden", 5, btn + 2.0, sep),
+			// Group 1: 剪切 / 复制 / 粘贴 / 重命名 / 删除
+			new("Delete", 1, btn, sep),
+			new("Rename", 1, btn, sep),
+			new("Paste", 1, split + 2.0, sep),
+			new("Copy", 1, btn, sep),
+			new("Cut", 1, btn, sep),
+		];
+
+		CommandBarOverflowPlan plan = ComputeCommandBarOverflowPlan(
+			availableWidth,
+			fixedCoreWidth,
+			quickJumpCompactWidth,
+			quickJumpWideExtraWidth,
+			overflowBtnWidth,
+			slots
+		);
+		currentOverflowedCommandBarIds = plan.OverflowedIds;
+
+		Visibility Vis(string id) => plan.OverflowedIds.Contains(id) ? Visibility.Collapsed : Visibility.Visible;
+
+		// 应用每个按钮可见性
+		CutSelectionButton.Visibility = Vis("Cut");
+		CopySelectionButton.Visibility = Vis("Copy");
+		PasteButtonsPanel.Visibility = Vis("Paste");
+		RenameSelectionButton.Visibility = Vis("Rename");
+		DeleteSelectionButton.Visibility = Vis("Delete");
+		CommandBarEditSep.Visibility = (CutSelectionButton.Visibility == Visibility.Visible
+			|| CopySelectionButton.Visibility == Visibility.Visible
+			|| PasteButtonsPanel.Visibility == Visibility.Visible
+			|| RenameSelectionButton.Visibility == Visibility.Visible
+			|| DeleteSelectionButton.Visibility == Visibility.Visible)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		TerminalSplitContainer.Visibility = Vis("Terminal");
+		CopyPathSplitContainer.Visibility = Vis("CopyPath");
+		QuickAccessPinToolbarButton.Visibility = Vis("QuickAccessPin");
+		PropertiesToolbarButton.Visibility = Vis("Properties");
+		CommandBarPathSep.Visibility = (TerminalSplitContainer.Visibility == Visibility.Visible
+			|| CopyPathSplitContainer.Visibility == Visibility.Visible
+			|| QuickAccessPinToolbarButton.Visibility == Visibility.Visible
+			|| PropertiesToolbarButton.Visibility == Visibility.Visible)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		SelectionPopupToolbarButton.Visibility = Vis("Selection");
+		AnalysisPopupToolbarButton.Visibility = Vis("Analysis");
+		DevAndEditToolsButton.Visibility = Vis("DevAndEditTools");
+		LocateInTreeToolbarButton.Visibility = Vis("LocateInTree");
+		OpenInSystemExplorerToolbarButton.Visibility = Vis("OpenInExplorer");
+		CommandBarToolsSep.Visibility = (SelectionPopupToolbarButton.Visibility == Visibility.Visible
+			|| AnalysisPopupToolbarButton.Visibility == Visibility.Visible
+			|| DevAndEditToolsButton.Visibility == Visibility.Visible
+			|| LocateInTreeToolbarButton.Visibility == Visibility.Visible
+			|| OpenInSystemExplorerToolbarButton.Visibility == Visibility.Visible)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		SystemFoldersToolbarButton.Visibility = Vis("SystemFolders");
+		SystemToolsToolbarButton.Visibility = Vis("SystemTools");
+		CommandBarSystemSep.Visibility = (SystemFoldersToolbarButton.Visibility == Visibility.Visible
+			|| SystemToolsToolbarButton.Visibility == Visibility.Visible)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		SortByPopupToolbarButton.Visibility = Vis("SortBy");
+		GroupByPopupToolbarButton.Visibility = Vis("GroupBy");
+		ShowHiddenToolbarButton.Visibility = Vis("ShowHidden");
+		CommandBarRightDisplaySep.Visibility = (SortByPopupToolbarButton.Visibility == Visibility.Visible
+			|| GroupByPopupToolbarButton.Visibility == Visibility.Visible
+			|| ShowHiddenToolbarButton.Visibility == Visibility.Visible)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		CommandBarOverflowButton.Visibility = plan.ShowOverflowButton ? Visibility.Visible : Visibility.Collapsed;
+
+		// 中间靠右的快速跳转有框按钮：空间充裕显示「🔍 快速跳转」，空间收紧先收敛为 28×26 有框搜索图标
+		QuickJumpTriggerLabel.Visibility = plan.UseWideQuickJump ? Visibility.Visible : Visibility.Collapsed;
+		QuickJumpToolbarButton.Width = plan.UseWideQuickJump ? double.NaN : 28.0;
+		QuickJumpToolbarButton.Padding = plan.UseWideQuickJump ? new Thickness(8.0, 0.0, 8.0, 0.0) : new Thickness(0.0);
 		QuickJumpToolbarButton.HorizontalContentAlignment = HorizontalAlignment.Center;
 		string qjShortcut = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavQuickJumpPalette);
 		QuickJumpToolbarButton.ToolTip = string.IsNullOrEmpty(qjShortcut)
 			? "快速跳转面板"
 			: $"快速跳转面板 ({qjShortcut})";
+	}
+
+	private void CommandBarOverflowButton_Click(object sender, RoutedEventArgs e) {
+		if (currentOverflowedCommandBarIds.Count == 0) {
+			return;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = CommandBarOverflowButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		bool Has(string id) => currentOverflowedCommandBarIds.Contains(id);
+		bool addedAnyGroup = false;
+
+		void AppendGroupSeparatorIfNeeded() {
+			if (addedAnyGroup) {
+				_ = menu.Items.Add(new Separator());
+			}
+		}
+
+		MenuItem BuildSubmenuFromContextMenu(string title, IconNameEnum icon, ContextMenu source, bool isEnabled = true) {
+			MenuItem sub = new() {
+				Header = new TextBlock { Text = title, FontSize = 12.0 },
+				Icon = new IconView { Icon = icon, FontSize = 16.0 },
+				IsEnabled = isEnabled && source.Items.Count > 0,
+			};
+			List<object> detached = new(source.Items.Count);
+			foreach (object item in source.Items) {
+				detached.Add(item);
+			}
+			source.Items.Clear();
+			foreach (object item in detached) {
+				_ = sub.Items.Add(item);
+			}
+			return sub;
+		}
+
+		// 1. 编辑组
+		if (Has("Cut") || Has("Copy") || Has("Paste") || Has("Rename") || Has("Delete")) {
+			AppendGroupSeparatorIfNeeded();
+			if (Has("Cut")) {
+				MenuItem item = CreateMenuItem("剪切", "Ctrl+X", IconNameEnum.Cut_Regular, () => viewModel.CutSelectionCommand.Execute(null));
+				item.IsEnabled = viewModel.CutSelectionCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			if (Has("Copy")) {
+				MenuItem item = CreateMenuItem("复制", "Ctrl+C", IconNameEnum.Copy_Regular, () => viewModel.CopySelectionCommand.Execute(null));
+				item.IsEnabled = viewModel.CopySelectionCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			if (Has("Paste")) {
+				MenuItem pasteItem = CreateMenuItem("粘贴", "Ctrl+V", IconNameEnum.ClipboardPaste_Regular, () => viewModel.PasteCommandBarCommand.Execute(null));
+				pasteItem.IsEnabled = viewModel.PasteCommandBarCommand.CanExecute(null);
+				_ = menu.Items.Add(pasteItem);
+				_ = menu.Items.Add(CreateMenuItem(
+					"查看剪贴板",
+					null,
+					IconNameEnum.ClipboardTextLtr_Regular,
+					() => OpenClipboardInspectorPopup(CommandBarOverflowButton)
+				));
+			}
+			if (Has("Rename")) {
+				MenuItem item = CreateMenuItem(viewModel.RenameCommandBarTooltip, "F2", IconNameEnum.Rename_Regular, () => viewModel.RenameOrBatchRenameCommand.Execute(null));
+				item.IsEnabled = viewModel.RenameOrBatchRenameCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			if (Has("Delete")) {
+				MenuItem item = CreateMenuItem("移至回收站", "Delete", IconNameEnum.Delete_Regular, () => viewModel.DeleteSelectionCommand.Execute(null));
+				item.IsEnabled = viewModel.DeleteSelectionCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			addedAnyGroup = true;
+		}
+
+		// 2. 终端、路径、固定与属性组
+		if (Has("Terminal") || Has("CopyPath") || Has("QuickAccessPin") || Has("Properties")) {
+			AppendGroupSeparatorIfNeeded();
+			if (Has("Terminal")) {
+				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
+					"终端",
+					IconNameEnum.WindowConsole_Regular,
+					ExplorerContextMenuBuilder.BuildTopToolbarTerminalMenu(CommandBarOverflowButton, viewModel),
+					viewModel.CanOpenCommandBarTerminal
+				));
+			}
+			if (Has("CopyPath")) {
+				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
+					"复制路径",
+					IconNameEnum.ClipboardLink_Regular,
+					ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CommandBarOverflowButton, viewModel),
+					viewModel.CanCopyCommandBarPath
+				));
+			}
+			if (Has("QuickAccessPin")) {
+				MenuItem item = CreateMenuItem(
+					viewModel.CommandBarPinTooltip,
+					null,
+					viewModel.CommandBarPinIcon,
+					() => viewModel.ToggleCommandBarQuickAccessPinCommand.Execute(null)
+				);
+				item.IsEnabled = viewModel.ToggleCommandBarQuickAccessPinCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			if (Has("Properties")) {
+				MenuItem item = CreateMenuItem(
+					"属性",
+					"Alt+Enter",
+					IconNameEnum.Info_Regular,
+					() => viewModel.ShowCommandBarPropertiesCommand.Execute(null)
+				);
+				item.IsEnabled = viewModel.ShowCommandBarPropertiesCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			addedAnyGroup = true;
+		}
+
+		// 3. 选择、分析、工具与定位组
+		if (Has("Selection") || Has("Analysis") || Has("DevAndEditTools") || Has("LocateInTree") || Has("OpenInExplorer")) {
+			AppendGroupSeparatorIfNeeded();
+			if (Has("Selection")) {
+				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
+					"选择",
+					IconNameEnum.SelectAllOn_Regular,
+					ExplorerContextMenuBuilder.BuildTopToolbarSelectionMenu(CommandBarOverflowButton, viewModel),
+					viewModel.HasCurrentEntries
+				));
+			}
+			if (Has("Analysis")) {
+				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
+					"分析与诊断",
+					IconNameEnum.DataPie_Regular,
+					ExplorerContextMenuBuilder.BuildTopToolbarAnalysisMenu(CommandBarOverflowButton, viewModel)
+				));
+			}
+			if (Has("DevAndEditTools")) {
+				MenuItem toolsSub = new() {
+					Header = new TextBlock { Text = "工具", FontSize = 12.0 },
+					Icon = new IconView { Icon = IconNameEnum.Apps_Regular, FontSize = 16.0 },
+				};
+				PopulateDevAndEditToolsMenuItems(toolsSub.Items);
+				_ = menu.Items.Add(toolsSub);
+			}
+			if (Has("LocateInTree")) {
+				MenuItem item = CreateMenuItem(
+					"在目录树中定位",
+					KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavLocateInTree),
+					IconNameEnum.MyLocation_Regular,
+					() => viewModel.LocateInTreeCommand.Execute(null)
+				);
+				item.IsEnabled = viewModel.LocateInTreeCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			if (Has("OpenInExplorer")) {
+				MenuItem item = CreateMenuItem(
+					"在资源管理器中打开",
+					null,
+					IconNameEnum.FileExplorer,
+					() => viewModel.OpenCurrentDirectoryInSystemExplorerCommand.Execute(null)
+				);
+				item.IsEnabled = viewModel.OpenCurrentDirectoryInSystemExplorerCommand.CanExecute(null);
+				_ = menu.Items.Add(item);
+			}
+			addedAnyGroup = true;
+		}
+
+		// 4. 系统文件夹与系统工具
+		if (Has("SystemFolders") || Has("SystemTools")) {
+			AppendGroupSeparatorIfNeeded();
+			if (Has("SystemFolders")) {
+				_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(viewModel, openInNewTab: false));
+			}
+			if (Has("SystemTools")) {
+				_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSystemToolsSubmenu(viewModel));
+			}
+			addedAnyGroup = true;
+		}
+
+		// 5. 右侧排序 / 分组 / 隐藏项（极窄窗时才溢出）
+		if (Has("SortBy") || Has("GroupBy") || Has("ShowHidden")) {
+			AppendGroupSeparatorIfNeeded();
+			if (Has("SortBy")) {
+				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
+					"排序方式",
+					IconNameEnum.ArrowSort_Regular,
+					ExplorerContextMenuBuilder.BuildTopToolbarSortMenu(CommandBarOverflowButton, viewModel)
+				));
+			}
+			if (Has("GroupBy")) {
+				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
+					"分组依据",
+					IconNameEnum.GroupList_Regular,
+					ExplorerContextMenuBuilder.BuildTopToolbarGroupMenu(CommandBarOverflowButton, viewModel)
+				));
+			}
+			if (Has("ShowHidden")) {
+				_ = menu.Items.Add(CreateMenuItem(
+					"显示隐藏项目",
+					null,
+					viewModel.ShowHiddenItems ? IconNameEnum.Checkmark_Regular : viewModel.HiddenToggleIcon,
+					() => viewModel.ToggleHiddenItemsCommand.Execute(null)
+				));
+			}
+		}
+
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
 	}
 
 	private void ApplyPreviewPaneLayout(bool isOpen) {
@@ -2492,10 +2877,6 @@ public partial class MainWindow : WindowBase {
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
 		));
-		if (CommandBarSystemGroup.Visibility != Visibility.Visible) {
-			_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(viewModel, openInNewTab: false));
-			_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSystemToolsSubmenu(viewModel));
-		}
 		_ = menu.Items.Add(CreateMenuItem(
 			"打开配置目录",
 			null,
@@ -2849,6 +3230,11 @@ public partial class MainWindow : WindowBase {
 			Placement = PlacementMode.Bottom,
 		};
 
+		PopulateDevAndEditToolsMenuItems(menu.Items);
+		menu.IsOpen = true;
+	}
+
+	private void PopulateDevAndEditToolsMenuItems(ItemCollection targetItems) {
 		MenuItem batchRenameItem = CreateMenuItem(
 			"批量重命名...",
 			"Ctrl+M",
@@ -2856,7 +3242,7 @@ public partial class MainWindow : WindowBase {
 			() => _ = viewModel.ShowBatchRenameForSelectionAsync()
 		);
 		batchRenameItem.IsEnabled = viewModel.CanModifyCurrentDirectory && viewModel.ActiveSelectedCount > 0;
-		_ = menu.Items.Add(batchRenameItem);
+		_ = targetItems.Add(batchRenameItem);
 
 		MenuItem compareItem = CreateMenuItem(
 			"对比选中项...",
@@ -2865,7 +3251,7 @@ public partial class MainWindow : WindowBase {
 			() => viewModel.CompareSelectedTwoItems()
 		);
 		compareItem.IsEnabled = viewModel.CanCompareSelectedTwoItems(out _, out _);
-		_ = menu.Items.Add(compareItem);
+		_ = targetItems.Add(compareItem);
 
 		MenuItem selectSub = new() {
 			Header = new TextBlock { Text = "选择", FontSize = 12.0 },
@@ -2899,9 +3285,9 @@ public partial class MainWindow : WindowBase {
 			IconNameEnum.Filter_Regular,
 			viewModel.PromptSelectByPatternInActiveTab
 		));
-		_ = menu.Items.Add(selectSub);
+		_ = targetItems.Add(selectSub);
 
-		_ = menu.Items.Add(new Separator());
+		_ = targetItems.Add(new Separator());
 
 		MenuItem slnItem = CreateMenuItem(
 			"用 Visual Studio 打开",
@@ -2911,7 +3297,7 @@ public partial class MainWindow : WindowBase {
 		);
 		slnItem.IsEnabled = viewModel.OpenNearestSolutionCommand.CanExecute(null);
 		slnItem.ToolTip = viewModel.OpenSolutionTooltip;
-		_ = menu.Items.Add(slnItem);
+		_ = targetItems.Add(slnItem);
 
 		MenuItem vsCodeItem = CreateMenuItem(
 			"用 VS Code 打开",
@@ -2920,9 +3306,9 @@ public partial class MainWindow : WindowBase {
 			() => viewModel.OpenInVsCodeCommand.Execute(null)
 		);
 		vsCodeItem.IsEnabled = viewModel.OpenInVsCodeCommand.CanExecute(null);
-		_ = menu.Items.Add(vsCodeItem);
+		_ = targetItems.Add(vsCodeItem);
 
-		_ = menu.Items.Add(new Separator());
+		_ = targetItems.Add(new Separator());
 
 		List<CustomQuickToolModel> tools = AppSettingsService.Instance.Model.CustomQuickTools;
 		if (tools.Count > 0) {
@@ -2935,12 +3321,12 @@ public partial class MainWindow : WindowBase {
 					() => viewModel.LaunchCustomQuickTool(captured)
 				);
 				runItem.ToolTip = $"{captured.ExecutablePath} {captured.ArgumentsTemplate}";
-				_ = menu.Items.Add(runItem);
+				_ = targetItems.Add(runItem);
 			}
-			_ = menu.Items.Add(new Separator());
+			_ = targetItems.Add(new Separator());
 		}
 
-		_ = menu.Items.Add(CreateMenuItem(
+		_ = targetItems.Add(CreateMenuItem(
 			"添加外部工具...",
 			null,
 			IconNameEnum.Add_Regular,
@@ -2966,10 +3352,8 @@ public partial class MainWindow : WindowBase {
 					() => viewModel.DeleteCustomQuickTool(captured)
 				));
 			}
-			_ = menu.Items.Add(manageSub);
+			_ = targetItems.Add(manageSub);
 		}
-
-		menu.IsOpen = true;
 	}
 
 	private void RecentLocationsButton_Click(object sender, RoutedEventArgs e) => ShowRecentLocationsMenu(RecentLocationsButton);

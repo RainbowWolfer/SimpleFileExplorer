@@ -1423,18 +1423,70 @@ public sealed class FilterSearchAndSettingsTests {
 		vm.ChromeLayoutChanged += () => layoutChangedCount++;
 
 		try {
-			vm.SetCommandBarPlacement(CommandBarPlacement.BelowTabStrip);
-			Assert.Equal(CommandBarPlacement.BelowTabStrip, vm.CommandBarPlacement);
+			CommandBarPlacement nextTop = origTop == CommandBarPlacement.BelowTabStrip
+				? CommandBarPlacement.WorkspaceTop
+				: CommandBarPlacement.BelowTabStrip;
+			vm.SetCommandBarPlacement(nextTop);
+			Assert.Equal(nextTop, vm.CommandBarPlacement);
 			Assert.True(layoutChangedCount >= 1);
 
 			int countAfterTop = layoutChangedCount;
-			vm.SetStatusBarSpanMode(StatusBarSpanMode.WorkspaceOnly);
-			Assert.Equal(StatusBarSpanMode.WorkspaceOnly, vm.StatusBarSpanMode);
+			StatusBarSpanMode nextBottom = origBottom == StatusBarSpanMode.WorkspaceOnly
+				? StatusBarSpanMode.FullWidth
+				: StatusBarSpanMode.WorkspaceOnly;
+			vm.SetStatusBarSpanMode(nextBottom);
+			Assert.Equal(nextBottom, vm.StatusBarSpanMode);
 			Assert.True(layoutChangedCount > countAfterTop);
 		} finally {
 			AppSettingsService.Instance.Model.CommandBarPlacement = origTop;
 			AppSettingsService.Instance.Model.StatusBarSpanMode = origBottom;
 			AppSettingsService.Instance.SaveAndNotify();
 		}
+	}
+
+	[Fact]
+	public void CommandBarOverflow_ComputesProgressiveItemOverflowAndSeparatorReclaim() {
+		Views.MainWindow.CommandBarOverflowSlot[] slots = [
+			new("SystemTools", 4, 30.0, 13.0),
+			new("SystemFolders", 4, 28.0, 13.0),
+			new("OpenInExplorer", 3, 28.0, 13.0),
+			new("LocateInTree", 3, 28.0, 13.0),
+		];
+		// fixedCore=200, quickJumpCompact=44, quickJumpWideExtra=64, overflowBtn=32
+		// items = 30+28+28+28 = 114, seps = 13+13 = 26 -> totalCompact = 384, totalWide = 448
+
+		// 1. 宽裕时全量展示且快速跳转展开、不显示 »
+		Views.MainWindow.CommandBarOverflowPlan wide = Views.MainWindow.ComputeCommandBarOverflowPlan(
+			availableWidth: 460.0, fixedCoreWidth: 200.0, quickJumpCompactWidth: 44.0,
+			quickJumpWideExtraWidth: 64.0, overflowButtonWidth: 32.0, overflowOrderSlots: slots);
+		Assert.True(wide.UseWideQuickJump);
+		Assert.False(wide.ShowOverflowButton);
+		Assert.Empty(wide.OverflowedIds);
+
+		// 2. 介于 totalCompact(384) 与 totalWide(448) 之间：仅收窄快速跳转标签，所有按钮依然保留且不显示 »
+		Views.MainWindow.CommandBarOverflowPlan compactNoOverflow = Views.MainWindow.ComputeCommandBarOverflowPlan(
+			availableWidth: 400.0, fixedCoreWidth: 200.0, quickJumpCompactWidth: 44.0,
+			quickJumpWideExtraWidth: 64.0, overflowButtonWidth: 32.0, overflowOrderSlots: slots);
+		Assert.False(compactNoOverflow.UseWideQuickJump);
+		Assert.False(compactNoOverflow.ShowOverflowButton);
+		Assert.Empty(compactNoOverflow.OverflowedIds);
+
+		// 3. 略小于 totalCompact(384)：计入 »(32) 后共 416，需释放 >= 46px -> 溢出 SystemTools(30) + SystemFolders(28) + 回收 Group4 分隔线(13) = 71px，保留 Group3 全部按钮
+		Views.MainWindow.CommandBarOverflowPlan partialOverflow = Views.MainWindow.ComputeCommandBarOverflowPlan(
+			availableWidth: 370.0, fixedCoreWidth: 200.0, quickJumpCompactWidth: 44.0,
+			quickJumpWideExtraWidth: 64.0, overflowButtonWidth: 32.0, overflowOrderSlots: slots);
+		Assert.False(partialOverflow.UseWideQuickJump);
+		Assert.True(partialOverflow.ShowOverflowButton);
+		Assert.Contains("SystemTools", partialOverflow.OverflowedIds);
+		Assert.Contains("SystemFolders", partialOverflow.OverflowedIds);
+		Assert.DoesNotContain("OpenInExplorer", partialOverflow.OverflowedIds);
+		Assert.DoesNotContain("LocateInTree", partialOverflow.OverflowedIds);
+
+		// 4. 极窄窗口：全部可溢出项均按序收进 »，不抛出异常
+		Views.MainWindow.CommandBarOverflowPlan narrow = Views.MainWindow.ComputeCommandBarOverflowPlan(
+			availableWidth: 200.0, fixedCoreWidth: 200.0, quickJumpCompactWidth: 44.0,
+			quickJumpWideExtraWidth: 64.0, overflowButtonWidth: 32.0, overflowOrderSlots: slots);
+		Assert.True(narrow.ShowOverflowButton);
+		Assert.Equal(4, narrow.OverflowedIds.Count);
 	}
 }

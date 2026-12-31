@@ -455,9 +455,9 @@
 							</Button>
 						</StackPanel>
 
-						<!-- ② 文件剪贴板与基础编辑（中等及以上窗宽可见） -->
+						<!-- ② 文件剪贴板与基础编辑 -->
 						<StackPanel x:Name="CommandBarEditGroup" VerticalAlignment="Center" Orientation="Horizontal">
-							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<Border x:Name="CommandBarEditSep" Style="{StaticResource Separator.Horizontal}"/>
 							<Button x:Name="CutSelectionButton"
 								Style="{StaticResource ToolbarIconButtonStyle}"
 								Command="{Binding CutSelectionCommand}"
@@ -471,22 +471,26 @@
 								<icons:IconView FontSize="16" Icon="Copy_Regular"/>
 							</Button>
 							<StackPanel x:Name="PasteSplitContainer"
-								Margin="0,0,2,0"
 								VerticalAlignment="Center"
 								Orientation="Horizontal">
-								<Button x:Name="PasteToolbarButton"
-									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
-									Command="{Binding PasteCommandBarCommand}"
-									ToolTipOpening="PasteToolbarButton_ToolTipOpening"
-									ToolTip="粘贴 (Ctrl+V)">
-									<icons:IconView FontSize="16" Icon="ClipboardPaste_Regular"/>
-								</Button>
-								<Button x:Name="PasteDropdownButton"
-									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
-									Click="PasteDropdownButton_Click"
-									ToolTip="查看剪贴板内容">
-									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
-								</Button>
+								<StackPanel x:Name="PasteButtonsPanel"
+									Margin="0,0,2,0"
+									VerticalAlignment="Center"
+									Orientation="Horizontal">
+									<Button x:Name="PasteToolbarButton"
+										Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+										Command="{Binding PasteCommandBarCommand}"
+										ToolTipOpening="PasteToolbarButton_ToolTipOpening"
+										ToolTip="粘贴 (Ctrl+V)">
+										<icons:IconView FontSize="16" Icon="ClipboardPaste_Regular"/>
+									</Button>
+									<Button x:Name="PasteDropdownButton"
+										Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+										Click="PasteDropdownButton_Click"
+										ToolTip="查看剪贴板内容">
+										<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+									</Button>
+								</StackPanel>
 								<Popup x:Name="ClipboardInspectorPopup"
 									AllowsTransparency="True"
 									Closed="ClipboardInspectorPopup_Closed"
@@ -892,9 +896,9 @@
 							</Button>
 						</StackPanel>
 
-						<!-- ③ 终端、路径、固定与属性（宽窗可见） -->
+						<!-- ③ 终端、路径、固定与属性 -->
 						<StackPanel x:Name="CommandBarPathGroup" VerticalAlignment="Center" Orientation="Horizontal">
-							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<Border x:Name="CommandBarPathSep" Style="{StaticResource Separator.Horizontal}"/>
 							<StackPanel x:Name="TerminalSplitContainer"
 								Margin="0,0,2,0"
 								VerticalAlignment="Center"
@@ -959,7 +963,7 @@
 						</StackPanel>
 
 						<!-- ④ 选择、分析、工具与外部定位 -->
-						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<Border x:Name="CommandBarToolsSep" Style="{StaticResource Separator.Horizontal}"/>
 						<Button x:Name="SelectionPopupToolbarButton"
 							Style="{StaticResource ToolbarPopupIconButtonStyle}"
 							Click="SelectionPopupToolbarButton_Click"
@@ -994,7 +998,7 @@
 
 						<!-- 系统文件夹与系统工具 -->
 						<StackPanel x:Name="CommandBarSystemGroup" Orientation="Horizontal">
-							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<Border x:Name="CommandBarSystemSep" Style="{StaticResource Separator.Horizontal}"/>
 							<Button x:Name="SystemFoldersToolbarButton"
 								Style="{StaticResource ToolbarPopupIconButtonStyle}"
 								Click="SystemFoldersToolbarButton_Click"
@@ -1009,6 +1013,16 @@
 								<icons:IconView FontSize="16" Icon="Wrench_Regular"/>
 							</Button>
 						</StackPanel>
+
+						<!-- 自动溢出命令入口（仅在宽度不足导致部分按钮收起时显示） -->
+						<Button x:Name="CommandBarOverflowButton"
+							Style="{StaticResource ToolbarIconButtonStyle}"
+							Margin="4,0,0,0"
+							Click="CommandBarOverflowButton_Click"
+							ToolTip="更多命令"
+							Visibility="Collapsed">
+							<icons:IconView FontSize="14" Icon="ChevronDoubleRight_Regular"/>
+						</Button>
 					</StackPanel>
 
 					<!-- ⑤ 右侧：排序 / 分组 / 隐藏项 + 视图 / 展开 / 预览 + 设置 / 更多 -->
