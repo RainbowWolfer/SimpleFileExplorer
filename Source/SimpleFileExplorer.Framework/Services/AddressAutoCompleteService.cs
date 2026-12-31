@@ -14,9 +14,12 @@ public sealed record AddressSuggestionItem(
 	string FullPath,
 	string CompletionText,
 	IconNameEnum Icon,
-	bool IsRecentHistory
+	bool IsRecentHistory,
+	string? CustomBadgeText = null
 ) {
-	public string BadgeText => IsRecentHistory ? "最近访问" : string.Empty;
+	public string BadgeText => !string.IsNullOrEmpty(CustomBadgeText)
+		? CustomBadgeText
+		: (IsRecentHistory ? "最近访问" : string.Empty);
 }
 
 public interface IAddressAutoCompleteService {
@@ -97,6 +100,33 @@ public sealed class AddressAutoCompleteService : IAddressAutoCompleteService {
 		string expanded = Environment.ExpandEnvironmentVariables(trimmed).Replace('/', '\\');
 		List<AddressSuggestionItem> results = new(cap);
 		HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+		// 0. 路径别名匹配（如输入 "proj" 或 "proj\Sub" 时置顶提示别名目标，支持按 Tab 继续下钻）
+		IReadOnlyList<(PathAliasModel Alias, string ExpandedTargetPath)> aliasHits = PathAliasService.Instance.QueryMatchingAliases(trimmed, maxResults: Math.Min(6, cap));
+		foreach ((PathAliasModel Alias, string ExpandedTargetPath) hit in aliasHits) {
+			if (seen.Add(hit.ExpandedTargetPath)) {
+				string completion = hit.ExpandedTargetPath.EndsWith('\\') ? hit.ExpandedTargetPath : hit.ExpandedTargetPath + "\\";
+				results.Add(new AddressSuggestionItem(
+					DisplayPath: $"{hit.Alias.Alias} -> {hit.ExpandedTargetPath}",
+					FullPath: hit.ExpandedTargetPath,
+					CompletionText: completion,
+					Icon: IconNameEnum.Bookmark_Regular,
+					IsRecentHistory: false,
+					CustomBadgeText: "别名"
+				));
+				if (results.Count >= cap) {
+					return results;
+				}
+			}
+		}
+
+		// 若输入已完整命中别名并带有子路径（如 "proj\S"），同时展开底层真实路径继续补全子文件夹
+		if (PathAliasService.Instance.TryResolve(trimmed, out string aliasExpandedPath, out _)
+			&& (trimmed.Contains('\\') || trimmed.Contains('/'))) {
+			expanded = trimmed.EndsWith('\\') || trimmed.EndsWith('/')
+				? (aliasExpandedPath.EndsWith('\\') ? aliasExpandedPath : aliasExpandedPath + "\\")
+				: aliasExpandedPath;
+		}
 
 		// 1. 单字母或 "C:" 盘符输入：直接列出匹配的就绪驱动器根路径
 		if ((expanded.Length == 1 && char.IsLetter(expanded[0]))

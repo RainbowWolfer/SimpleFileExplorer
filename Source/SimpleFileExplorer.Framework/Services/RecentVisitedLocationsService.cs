@@ -45,6 +45,8 @@ public interface IRecentVisitedLocationsService {
 
 	void Remove(string? localPath);
 
+	int PruneMissingDirectories(out List<RecentVisitedLocationEntry> removedEntries);
+
 	void ClearAll();
 
 	void ApplyMaxCount(int maxCount);
@@ -257,6 +259,52 @@ public sealed class RecentVisitedLocationsService : IRecentVisitedLocationsServi
 
 		if (removed) {
 			Changed?.Invoke();
+		}
+	}
+
+	public int PruneMissingDirectories(out List<RecentVisitedLocationEntry> removedEntries) {
+		removedEntries = [];
+		IReadOnlyList<RecentVisitedLocationEntry> snapshot = GetSnapshot();
+		if (snapshot.Count == 0) {
+			return 0;
+		}
+
+		HashSet<string> missingKeys = new(StringComparer.OrdinalIgnoreCase);
+		foreach (RecentVisitedLocationEntry entry in snapshot) {
+			if (!DirectoryExistsSafe(entry.NormalizedPath)) {
+				_ = missingKeys.Add(entry.NormalizedPath);
+			}
+		}
+
+		if (missingKeys.Count == 0) {
+			return 0;
+		}
+
+		lock (syncGate) {
+			for (int i = ordered.Count - 1; i >= 0; i--) {
+				if (missingKeys.Contains(ordered[i].NormalizedPath)) {
+					removedEntries.Add(ordered[i]);
+					ordered.RemoveAt(i);
+				}
+			}
+			if (removedEntries.Count > 0) {
+				RebuildIndexLocked();
+				isDirty = true;
+				ScheduleDebouncedSaveLocked();
+			}
+		}
+
+		if (removedEntries.Count > 0) {
+			Changed?.Invoke();
+		}
+		return removedEntries.Count;
+	}
+
+	private static bool DirectoryExistsSafe(string path) {
+		try {
+			return Directory.Exists(path);
+		} catch {
+			return false;
 		}
 	}
 

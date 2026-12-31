@@ -1,0 +1,250 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.Dialogs.SelectByRuleDialog"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	d:DataContext="{d:DesignInstance Type=local:SelectByRuleDialogViewModel}"
+	Style="{StaticResource DialogStyle.Base}"
+	SnapsToDevicePixels="True"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<UserControl.Resources>
+		<Style x:Key="RuleOptionRadioStyle" TargetType="RadioButton">
+			<Setter Property="Height" Value="26"/>
+			<Setter Property="Padding" Value="10,0"/>
+			<Setter Property="Margin" Value="0,0,6,0"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Input}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="RadioButton">
+						<Border x:Name="OptBd"
+							Padding="{TemplateBinding Padding}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="OptBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							</Trigger>
+							<Trigger Property="IsChecked" Value="True">
+								<Setter TargetName="OptBd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+								<Setter TargetName="OptBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+								<Setter Property="FontWeight" Value="SemiBold"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+	</UserControl.Resources>
+
+	<StackPanel Width="440">
+		<!-- 1. 匹配规则输入框 + 历史下拉 -->
+		<Grid Margin="0,0,0,6">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="*"/>
+				<ColumnDefinition Width="Auto"/>
+			</Grid.ColumnDefinitions>
+			<TextBlock
+				VerticalAlignment="Center"
+				FontSize="12"
+				FontWeight="SemiBold"
+				Foreground="{DynamicResource Brush.Text.Secondary}"
+				Text="匹配规则"
+				TextWrapping="NoWrap"/>
+			<ComboBox
+				Grid.Column="1"
+				Style="{StaticResource DesktopComboBoxStyle}"
+				Width="168"
+				Height="24"
+				FontSize="12"
+				ItemsSource="{Binding RecentPatterns}"
+				SelectedItem="{Binding SelectedHistoryPattern, Mode=TwoWay}"
+				Visibility="{Binding HasRecentPatternsVisibility}"
+				ToolTip="从最近使用过的规则中快速填入"/>
+		</Grid>
+
+		<Grid Margin="0,0,0,10">
+			<TextBox x:Name="PatternTextBox"
+				Style="{StaticResource DesktopTextBoxStyle}"
+				Height="28"
+				FontSize="12"
+				MaxLength="{x:Static shared:InputLimits.Text}"
+				Text="{Binding PatternText, UpdateSourceTrigger=PropertyChanged}"/>
+			<TextBlock
+				Margin="8,0,8,0"
+				VerticalAlignment="Center"
+				FontSize="12"
+				Foreground="{DynamicResource Brush.Text.Tertiary}"
+				IsHitTestVisible="False"
+				Text="{Binding PatternWatermark}"
+				TextTrimming="CharacterEllipsis"
+				TextWrapping="NoWrap"
+				Visibility="{Binding WatermarkVisibility}"/>
+		</Grid>
+
+		<!-- 2. 语法与大小写 -->
+		<Grid Margin="0,0,0,8">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="68"/>
+				<ColumnDefinition Width="*"/>
+			</Grid.ColumnDefinitions>
+			<TextBlock
+				Grid.Column="0"
+				VerticalAlignment="Center"
+				FontSize="12"
+				Foreground="{DynamicResource Brush.Text.Secondary}"
+				Text="匹配语法"
+				TextWrapping="NoWrap"/>
+			<WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					VerticalAlignment="Center"
+					GroupName="SelectSyntaxGroup"
+					IsChecked="{Binding IsWildcardMode, Mode=TwoWay}">
+					<TextBlock Text="通配符" TextWrapping="NoWrap"/>
+				</RadioButton>
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					Margin="0,0,12,0"
+					VerticalAlignment="Center"
+					GroupName="SelectSyntaxGroup"
+					IsChecked="{Binding IsRegexMode, Mode=TwoWay}">
+					<TextBlock Text="正则表达式" TextWrapping="NoWrap"/>
+				</RadioButton>
+				<CheckBox
+					Style="{StaticResource DesktopCheckBoxStyle}"
+					VerticalAlignment="Center"
+					FontSize="12"
+					IsChecked="{Binding CaseSensitive, Mode=TwoWay}">
+					<TextBlock Text="区分大小写" TextWrapping="NoWrap"/>
+				</CheckBox>
+			</WrapPanel>
+		</Grid>
+
+		<!-- 3. 作用范围 -->
+		<Grid Margin="0,0,0,8">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="68"/>
+				<ColumnDefinition Width="*"/>
+			</Grid.ColumnDefinitions>
+			<TextBlock
+				Grid.Column="0"
+				VerticalAlignment="Center"
+				FontSize="12"
+				Foreground="{DynamicResource Brush.Text.Secondary}"
+				Text="作用范围"
+				TextWrapping="NoWrap"/>
+			<WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					VerticalAlignment="Center"
+					GroupName="SelectScopeGroup"
+					IsChecked="{Binding IsScopeAll, Mode=TwoWay}">
+					<TextBlock Text="全部项目" TextWrapping="NoWrap"/>
+				</RadioButton>
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					VerticalAlignment="Center"
+					GroupName="SelectScopeGroup"
+					IsChecked="{Binding IsScopeFilesOnly, Mode=TwoWay}">
+					<TextBlock Text="仅文件" TextWrapping="NoWrap"/>
+				</RadioButton>
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					Margin="0"
+					VerticalAlignment="Center"
+					GroupName="SelectScopeGroup"
+					IsChecked="{Binding IsScopeFoldersOnly, Mode=TwoWay}">
+					<TextBlock Text="仅文件夹" TextWrapping="NoWrap"/>
+				</RadioButton>
+			</WrapPanel>
+		</Grid>
+
+		<!-- 4. 选择方式 -->
+		<Grid Margin="0,0,0,12">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="68"/>
+				<ColumnDefinition Width="*"/>
+			</Grid.ColumnDefinitions>
+			<TextBlock
+				Grid.Column="0"
+				VerticalAlignment="Center"
+				FontSize="12"
+				Foreground="{DynamicResource Brush.Text.Secondary}"
+				Text="选择方式"
+				TextWrapping="NoWrap"/>
+			<WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					VerticalAlignment="Center"
+					GroupName="SelectApplyModeGroup"
+					IsChecked="{Binding IsApplyReplace, Mode=TwoWay}">
+					<TextBlock Text="替换选中" TextWrapping="NoWrap"/>
+				</RadioButton>
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					VerticalAlignment="Center"
+					GroupName="SelectApplyModeGroup"
+					IsChecked="{Binding IsApplyAdd, Mode=TwoWay}">
+					<TextBlock Text="追加选中" TextWrapping="NoWrap"/>
+				</RadioButton>
+				<RadioButton
+					Style="{StaticResource RuleOptionRadioStyle}"
+					Margin="0"
+					VerticalAlignment="Center"
+					GroupName="SelectApplyModeGroup"
+					IsChecked="{Binding IsApplySubtract, Mode=TwoWay}">
+					<TextBlock Text="取消匹配项" TextWrapping="NoWrap"/>
+				</RadioButton>
+			</WrapPanel>
+		</Grid>
+
+		<!-- 5. 实时匹配预览条 -->
+		<Border
+			Padding="10,7"
+			BorderThickness="1"
+			BorderBrush="{DynamicResource Brush.Border.Subtle}"
+			Background="{DynamicResource Brush.Surface.Input}"
+			CornerRadius="4">
+			<Grid>
+				<Grid.ColumnDefinitions>
+					<ColumnDefinition Width="Auto"/>
+					<ColumnDefinition Width="*"/>
+				</Grid.ColumnDefinitions>
+				<icons:IconView
+					Grid.Column="0"
+					Margin="0,0,8,0"
+					VerticalAlignment="Center"
+					FontSize="16"
+					Foreground="{Binding PreviewStatusBrush}"
+					Icon="{Binding PreviewStatusIcon}"/>
+				<TextBlock
+					Grid.Column="1"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{Binding PreviewStatusBrush}"
+					Text="{Binding PreviewStatusText}"
+					TextTrimming="CharacterEllipsis"
+					TextWrapping="NoWrap"/>
+			</Grid>
+		</Border>
+	</StackPanel>
+
+</UserControl>

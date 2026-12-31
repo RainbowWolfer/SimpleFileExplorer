@@ -544,7 +544,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.FileSelectAll, CategoryFileOps, "全选", "选中当前列表中的全部项目", ShortcutScope.WorkspaceOnly, "Ctrl+A", null),
 		new(ShortcutActionIds.FileInvertSelection, CategoryFileOps, "反选", "反转当前列表的选中状态", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.FileSelectSameExtension, CategoryFileOps, "选中相同扩展名", "一键选中当前目录内与焦点项同扩展名的全部项目", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.FileSelectByPattern, CategoryFileOps, "按通配符选中...", "按名称通配符选中匹配项", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileSelectByPattern, CategoryFileOps, "按规则选中...", "按通配符或正则表达式批量选中、追加或排除匹配项", ShortcutScope.WorkspaceOnly, "Ctrl+G", null),
 		new(ShortcutActionIds.FileProperties, CategoryFileOps, "属性窗口", "打开所选项目或当前目录的系统属性", ShortcutScope.WorkspaceOnly, "Alt+Enter", null),
 		new(ShortcutActionIds.FileOpenWith, CategoryFileOps, "打开方式...", "弹出系统「打开方式」选择框", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.FileRevealInExplorer, CategoryFileOps, "在资源管理器中打开", "打开 explorer.exe 并定位选中项或当前目录", ShortcutScope.WorkspaceOnly, null, null),

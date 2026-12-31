@@ -4,6 +4,7 @@ using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
@@ -807,5 +808,150 @@ public sealed class PolishAndUtilitiesTests {
 		if (staError is not null) {
 			throw staError;
 		}
+	}
+
+	[Fact]
+	public void PathAliasService_ResolvesExactSubpathEnvAndRejectsInvalidNames() {
+		Assert.True(PathAliasModel.IsValidAliasName("proj"));
+		Assert.True(PathAliasModel.IsValidAliasName("my-work_2"));
+		Assert.False(PathAliasModel.IsValidAliasName(""));
+		Assert.False(PathAliasModel.IsValidAliasName("C:"));
+		Assert.False(PathAliasModel.IsValidAliasName("bad/name"));
+		Assert.False(PathAliasModel.IsValidAliasName("has space"));
+
+		List<PathAliasModel> aliases = [
+			new PathAliasModel { Alias = "proj", TargetPath = @"D:\Source\repos", Enabled = true },
+			new PathAliasModel { Alias = "win", TargetPath = "%SystemRoot%", Enabled = true },
+			new PathAliasModel { Alias = "off", TargetPath = @"C:\Temp", Enabled = false },
+		];
+
+		Assert.True(PathAliasService.TryResolve("PROJ", aliases, out string exact, out _));
+		Assert.Equal(@"D:\Source\repos", exact);
+
+		Assert.True(PathAliasService.TryResolve("proj/SimpleFileExplorer/Source", aliases, out string subpath, out _));
+		Assert.Equal(@"D:\Source\repos\SimpleFileExplorer\Source", subpath);
+
+		Assert.True(PathAliasService.TryResolve("win\\System32", aliases, out string envSub, out _));
+		Assert.EndsWith(@"\System32", envSub, StringComparison.OrdinalIgnoreCase);
+		Assert.False(envSub.Contains('%'));
+
+		Assert.False(PathAliasService.TryResolve("off", aliases, out _, out _));
+		Assert.False(PathAliasService.TryResolve(@"\\server\share", aliases, out _, out _));
+
+		IReadOnlyList<(PathAliasModel Alias, string ExpandedTargetPath)> matched = PathAliasService.QueryMatchingAliases("pr", aliases);
+		Assert.Single(matched);
+		Assert.Equal("proj", matched[0].Alias.Alias);
+	}
+
+	[Fact]
+	public void RecentOpenedFilesAndLocations_PruneMissingAndRestoreSnapshots() {
+		string sandboxDir = Path.Combine(Path.GetTempPath(), "sfe_recent_test_" + Guid.NewGuid().ToString("N"));
+		string existingSubDir = Path.Combine(sandboxDir, "AliveDir");
+		string missingSubDir = Path.Combine(sandboxDir, "GoneDir");
+		string aliveFile = Path.Combine(sandboxDir, "alive.txt");
+		string goneFile = Path.Combine(sandboxDir, "gone.txt");
+		string filesJson = Path.Combine(sandboxDir, "recent_files.json");
+		string dirsJson = Path.Combine(sandboxDir, "recent_dirs.json");
+
+		try {
+			_ = Directory.CreateDirectory(existingSubDir);
+			File.WriteAllText(aliveFile, "ok");
+
+			using RecentOpenedFilesService fileSvc = new(filesJson, initialMaxCount: 20);
+			fileSvc.RecordOpen(aliveFile);
+			fileSvc.RecordOpen(goneFile);
+			Assert.Equal(2, fileSvc.Count);
+			Assert.Equal("gone.txt", fileSvc.GetSnapshot()[0].FileName);
+
+			int prunedFiles = fileSvc.PruneMissingFiles(out List<RecentOpenedFileEntry> removedFiles);
+			Assert.Equal(1, prunedFiles);
+			Assert.Single(removedFiles);
+			Assert.Single(fileSvc.GetSnapshot());
+			Assert.Equal("alive.txt", fileSvc.GetSnapshot()[0].FileName);
+
+			fileSvc.RestoreSnapshot(removedFiles);
+			Assert.Equal(2, fileSvc.Count);
+			fileSvc.FlushToDisk();
+
+			using RecentOpenedFilesService reloaded = new(filesJson, initialMaxCount: 20);
+			Assert.Equal(2, reloaded.Count);
+
+			using RecentVisitedLocationsService dirSvc = new(dirsJson, initialMaxCount: 20);
+			dirSvc.RecordLocalPath(existingSubDir);
+			dirSvc.RecordLocalPath(missingSubDir);
+			int prunedDirs = dirSvc.PruneMissingDirectories(out List<RecentVisitedLocationEntry> removedDirs);
+			Assert.Equal(1, prunedDirs);
+			Assert.Single(removedDirs);
+			Assert.Single(dirSvc.GetSnapshot());
+			dirSvc.RestoreSnapshot(removedDirs);
+			Assert.Equal(2, dirSvc.Count);
+		} finally {
+			try {
+				if (Directory.Exists(sandboxDir)) {
+					Directory.Delete(sandboxDir, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public void FileTransferTargetsService_DetectsSelfOrDescendantWithoutPrefixFalsePositive() {
+		string[] sources = [@"D:\Work\Alpha", @"D:\Work\notes.txt"];
+
+		Assert.True(FileTransferTargetsService.IsTargetInsideAnySourceDirectory(sources, @"D:\Work\Alpha", out _));
+		Assert.True(FileTransferTargetsService.IsTargetInsideAnySourceDirectory(sources, @"D:\Work\Alpha\Nested\Sub", out _));
+		Assert.False(FileTransferTargetsService.IsTargetInsideAnySourceDirectory(sources, @"D:\Work\AlphaBackup", out _));
+		Assert.False(FileTransferTargetsService.IsTargetInsideAnySourceDirectory(sources, @"D:\Archive", out _));
+	}
+
+	[Fact]
+	public void SelectionRuleMatcher_HandlesWildcardsNegationRegexScopeAndModes() {
+		DateTime now = DateTime.UtcNow;
+		FileEntry[] entries = [
+			new FileEntry("photo1.png", @"C:\T\photo1.png", ".png", FileEntryKind.File, FileAttributes.Normal, 100, now, now),
+			new FileEntry("photo1_thumb.png", @"C:\T\photo1_thumb.png", ".png", FileEntryKind.File, FileAttributes.Normal, 20, now, now),
+			new FileEntry("Cover.JPG", @"C:\T\Cover.JPG", ".JPG", FileEntryKind.File, FileAttributes.Normal, 200, now, now),
+			new FileEntry("png_assets", @"C:\T\png_assets", string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, now, now),
+			new FileEntry("readme.md", @"C:\T\readme.md", ".md", FileEntryKind.File, FileAttributes.Normal, 50, now, now),
+		];
+
+		// 多段通配符 + ! 排除 + 仅文件
+		SelectionRuleMatchResult wild = SelectionRuleMatcher.Evaluate(
+			entries,
+			new SelectionRuleOptions("*.png;*.jpg;!*_thumb*", UseRegex: false, CaseSensitive: false, Scope: SelectionRuleScope.FilesOnly)
+		);
+		Assert.True(wild.IsValid);
+		Assert.Equal([0, 2], wild.MatchedIndices);
+		Assert.Equal(2, wild.MatchedFileCount);
+		Assert.Equal(0, wild.MatchedFolderCount);
+
+		// 正则 + 区分大小写
+		SelectionRuleMatchResult rx = SelectionRuleMatcher.Evaluate(
+			entries,
+			new SelectionRuleOptions(@"^Cover\.JPG$", UseRegex: true, CaseSensitive: true, Scope: SelectionRuleScope.All)
+		);
+		Assert.True(rx.IsValid);
+		Assert.Equal([2], rx.MatchedIndices);
+
+		// 非法正则优雅报错
+		SelectionRuleMatchResult invalid = SelectionRuleMatcher.Evaluate(
+			entries,
+			new SelectionRuleOptions("[unclosed", UseRegex: true)
+		);
+		Assert.False(invalid.IsValid);
+		Assert.False(string.IsNullOrEmpty(invalid.ErrorMessage));
+
+		// 仅文件夹
+		SelectionRuleMatchResult folderOnly = SelectionRuleMatcher.Evaluate(
+			entries,
+			new SelectionRuleOptions("*png*", UseRegex: false, Scope: SelectionRuleScope.FoldersOnly)
+		);
+		Assert.Equal([3], folderOnly.MatchedIndices);
+
+		// 替换 / 追加 / 排除组合
+		Assert.Equal([0, 2, 4], SelectionRuleMatcher.ComputeResultSelection([4], [0, 2], SelectionRuleApplyMode.Add));
+		Assert.Equal([4], SelectionRuleMatcher.ComputeResultSelection([0, 2, 4], [0, 2], SelectionRuleApplyMode.Subtract));
+		Assert.Equal([0, 2], SelectionRuleMatcher.ComputeResultSelection([4], [0, 2], SelectionRuleApplyMode.Replace));
 	}
 }

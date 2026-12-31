@@ -7,6 +7,7 @@ using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
 using SimpleFileExplorer.Services;
@@ -74,6 +75,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public IDialogServiceEx BatchRenameDialog => GetService<IDialogServiceEx>(nameof(BatchRenameDialog));
 
 	public IDialogServiceEx TextPromptDialog => GetService<IDialogServiceEx>(nameof(TextPromptDialog));
+
+	public IDialogServiceEx SelectByRuleDialog => GetService<IDialogServiceEx>(nameof(SelectByRuleDialog));
 
 	public IDialogServiceEx QuickToolEditDialog => GetService<IDialogServiceEx>(nameof(QuickToolEditDialog));
 
@@ -244,6 +247,101 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				return Task.CompletedTask;
 			}
 		);
+	}
+
+	public void PruneMissingRecentVisitedLocationsWithUndo() {
+		int removed = RecentVisitedLocationsService.Instance.PruneMissingDirectories(out List<RecentVisitedLocationEntry> removedItems);
+		if (removed <= 0) {
+			StatusMetricsText = "所有最近访问目录均有效，无需清理";
+			return;
+		}
+
+		StatusMetricsText = $"已清理 {removed} 条失效目录记录";
+		PublishUndoToast(
+			$"已清理 {removed} 条失效目录记录",
+			IconNameEnum.History_Regular,
+			() => {
+				RecentVisitedLocationsService.Instance.RestoreSnapshot(removedItems);
+				StatusMetricsText = $"已恢复 {removed} 条目录记录";
+				return Task.CompletedTask;
+			}
+		);
+	}
+
+	public void PruneMissingRecentOpenedFilesWithUndo() {
+		int removed = RecentOpenedFilesService.Instance.PruneMissingFiles(out List<RecentOpenedFileEntry> removedItems);
+		if (removed <= 0) {
+			StatusMetricsText = "所有最近打开文件均有效，无需清理";
+			return;
+		}
+
+		StatusMetricsText = $"已清理 {removed} 条失效文件记录";
+		PublishUndoToast(
+			$"已清理 {removed} 条失效文件记录",
+			IconNameEnum.History_Regular,
+			() => {
+				RecentOpenedFilesService.Instance.RestoreSnapshot(removedItems);
+				StatusMetricsText = $"已恢复 {removed} 条文件记录";
+				return Task.CompletedTask;
+			}
+		);
+	}
+
+	public async Task PromptAndClearRecentOpenedFilesWithUndoAsync() {
+		int count = RecentOpenedFilesService.Instance.Count;
+		if (count <= 0) {
+			return;
+		}
+
+		await Task.Yield();
+		if (!MessageBoxService.ShowYesNoWarning($"确定要清除全部 {count:N0} 条最近打开文件记录吗？")) {
+			return;
+		}
+
+		IReadOnlyList<RecentOpenedFileEntry> snapshot = RecentOpenedFilesService.Instance.GetSnapshot();
+		if (snapshot.Count == 0) {
+			return;
+		}
+
+		RecentOpenedFilesService.Instance.ClearAll();
+		StatusMetricsText = $"已清除 {snapshot.Count} 条最近打开文件记录";
+		PublishUndoToast(
+			$"已清除 {snapshot.Count} 条最近打开文件记录",
+			IconNameEnum.History_Regular,
+			() => {
+				RecentOpenedFilesService.Instance.RestoreSnapshot(snapshot);
+				StatusMetricsText = $"已恢复 {snapshot.Count} 条最近打开文件记录";
+				return Task.CompletedTask;
+			}
+		);
+	}
+
+	public void NavigateToFileLocationAndSelect(string filePath, bool inNewTab) {
+		if (string.IsNullOrWhiteSpace(filePath)) {
+			return;
+		}
+		string normalized = ExplorerLocation.NormalizeLocalPath(filePath);
+		string? parentDir = Path.GetDirectoryName(normalized);
+		if (string.IsNullOrEmpty(parentDir)) {
+			return;
+		}
+
+		ExplorerLocation loc = ExplorerLocation.FromLocalPath(parentDir);
+		if (inNewTab) {
+			_ = OpenNewTab(loc, activate: true, selectChildFullPath: normalized);
+			return;
+		}
+		_ = NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: normalized, syncTree: true);
+	}
+
+	public void OpenConfigDirectory(bool openInNewTab = true) {
+		string dir = FolderConfig.LocalAppFolder;
+		ExplorerLocation loc = ExplorerLocation.FromLocalPath(dir);
+		if (openInNewTab) {
+			_ = OpenNewTab(loc, activate: true);
+		} else {
+			_ = NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+		}
 	}
 
 	private void RestoreClosedTabsBatch(int count) {
@@ -4614,7 +4712,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		string expanded = Environment.ExpandEnvironmentVariables(rawInput.Trim().Trim('"').Trim());
+		string trimmedInput = rawInput.Trim().Trim('"').Trim();
+		if (PathAliasService.Instance.TryResolve(trimmedInput, out string aliasResolvedPath, out _)) {
+			trimmedInput = aliasResolvedPath;
+		}
+
+		string expanded = Environment.ExpandEnvironmentVariables(trimmedInput);
 		if (!ExplorerLocation.TryParse(expanded, out ExplorerLocation parsed)) {
 			StatusMetricsText = $"无法识别地址: {rawInput}";
 			return;
@@ -4700,12 +4803,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		OpenLocalFileExternally(entry.FullPath, entry.Name);
 	}
 
-	public void OpenLocalFileExternally(string fullPath, string? displayName = null) {
+	public void OpenLocalFileExternally(string fullPath, string? displayName = null, bool recordRecent = true) {
 		try {
 			ProcessStartInfo psi = new(fullPath) {
 				UseShellExecute = true,
 			};
 			_ = Process.Start(psi);
+			if (recordRecent) {
+				RecentOpenedFilesService.Instance.RecordOpen(fullPath);
+			}
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			MessageBoxService.ShowError($"无法打开文件：{displayName ?? Path.GetFileName(fullPath)}\n{ex.Message}");
@@ -4726,7 +4832,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		StatusMetricsText = $"已在外部关联程序中打开临时副本：{entryName}";
-		OpenLocalFileExternally(stagedPath, entryName);
+		OpenLocalFileExternally(stagedPath, entryName, recordRecent: false);
 	}
 
 	public async Task PromptAndExtractArchiveToSiblingAsync(string archiveLocalPath) {
@@ -7596,6 +7702,127 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
 	}
 
+	public List<string> GetSelectedMutableLocalPaths() {
+		List<string> paths = [];
+		if (ActiveTab is null || ActiveTab.SelectionModel.SelectedCount == 0 || ActiveTab.Entries.Length == 0) {
+			return paths;
+		}
+
+		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
+		HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+		foreach (FileEntry entry in selected) {
+			if (entry.Kind is FileEntryKind.File or FileEntryKind.Directory
+				&& !string.IsNullOrWhiteSpace(entry.FullPath)
+				&& !ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out _, out _)) {
+				string norm = ExplorerLocation.NormalizeLocalPath(entry.FullPath);
+				if (seen.Add(norm)) {
+					paths.Add(norm);
+				}
+			}
+		}
+		return paths;
+	}
+
+	public async Task PromptAndTransferSelectedToFolderAsync(bool isMove) {
+		List<string> sources = GetSelectedMutableLocalPaths();
+		if (sources.Count == 0) {
+			return;
+		}
+
+		string initialDir = CurrentLocalDirectoryPath ?? Path.GetDirectoryName(sources[0]) ?? string.Empty;
+		Microsoft.Win32.OpenFolderDialog dlg = new() {
+			Title = isMove
+				? $"选择移动 {sources.Count} 个项目的目标文件夹"
+				: $"选择复制 {sources.Count} 个项目的目标文件夹",
+			InitialDirectory = !string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir) ? initialDir : string.Empty,
+			Multiselect = false,
+		};
+		bool? accepted = dlg.ShowDialog();
+		ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		if (accepted != true || string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			return;
+		}
+
+		await TransferSelectedEntriesToDirectoryAsync(dlg.FolderName, isMove);
+	}
+
+	public async Task TransferSelectedEntriesToDirectoryAsync(string destinationDirectory, bool isMove) {
+		if (string.IsNullOrWhiteSpace(destinationDirectory)) {
+			return;
+		}
+
+		List<string> sources = GetSelectedMutableLocalPaths();
+		if (sources.Count == 0) {
+			return;
+		}
+
+		string targetDir = ExplorerLocation.NormalizeLocalPath(destinationDirectory);
+		if (!Directory.Exists(targetDir)) {
+			MessageBoxService.ShowWarning($"目标文件夹不存在：\n{targetDir}");
+			FileTransferTargetsService.Instance.RemoveTarget(targetDir);
+			return;
+		}
+
+		if (FileTransferTargetsService.IsTargetInsideAnySourceDirectory(sources, targetDir, out string? conflict)) {
+			MessageBoxService.ShowWarning($"无法将文件夹{(isMove ? "移动" : "复制")}到其自身或子目录中：\n{conflict}");
+			return;
+		}
+
+		if (isMove) {
+			bool allSameParent = true;
+			foreach (string src in sources) {
+				string? parent = Path.GetDirectoryName(src);
+				if (string.IsNullOrEmpty(parent) || !string.Equals(ExplorerLocation.NormalizeLocalPath(parent), targetDir, StringComparison.OrdinalIgnoreCase)) {
+					allSameParent = false;
+					break;
+				}
+			}
+			if (allSameParent) {
+				StatusMetricsText = "所选项目已在目标文件夹中";
+				return;
+			}
+		}
+
+		FileOperationContext ctx = BuildFileOperationContext();
+		if (isMove) {
+			FileOperationResult? moveResult = await ExecuteOperationWithLockRecoveryAsync(
+				sources,
+				$"移动 {sources.Count} 个项目",
+				() => FileOperationService.Instance.MoveAsync(sources, targetDir, ctx)
+			);
+			if (moveResult is null) {
+				return;
+			}
+			FileTransferTargetsService.Instance.RecordTarget(targetDir);
+			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
+			string targetName = RecentVisitedLocationsService.ResolveDisplayName(targetDir);
+			string msg = sources.Count == 1
+				? $"已移动“{Path.GetFileName(sources[0])}”到 {targetName}"
+				: $"已移动 {sources.Count} 项到 {targetName}";
+			PublishFileOperationUndoToast(msg, IconNameEnum.FolderArrowRight_Regular);
+			return;
+		}
+
+		FileOperationResult copyResult = await FileOperationService.Instance.CopyAsync(sources, targetDir, ctx);
+		if (!copyResult.IsSuccess) {
+			if (copyResult.Status != FileOperationStatus.Cancelled && !string.IsNullOrEmpty(copyResult.ErrorMessage)) {
+				StatusMetricsText = copyResult.ErrorMessage;
+				if (QueryOwnerHwnd is not null) {
+					MessageBoxService.ShowError(copyResult.ErrorMessage);
+				}
+			}
+			return;
+		}
+
+		FileTransferTargetsService.Instance.RecordTarget(targetDir);
+		await RefreshAfterFileOperationAsync(copyResult, refreshTree: true);
+		string copyTargetName = RecentVisitedLocationsService.ResolveDisplayName(targetDir);
+		string copyMsg = sources.Count == 1
+			? $"已复制“{Path.GetFileName(sources[0])}”到 {copyTargetName}"
+			: $"已复制 {sources.Count} 项到 {copyTargetName}";
+		PublishFileOperationUndoToast(copyMsg, IconNameEnum.Copy_Regular);
+	}
+
 	public async Task CreateSubfolderUnderTreeNodeAsync(FolderTreeNode node) {
 		if (node is null || node.Location.Kind != LocationKind.LocalPath || string.IsNullOrEmpty(node.Location.Path)) {
 			return;
@@ -9706,6 +9933,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			RecentVisitedLocationsService.MinMaxCount,
 			RecentVisitedLocationsService.MaxAllowedCount
 		);
+		if (updated.PathAliases is not null) {
+			List<PathAliasModel> cleanedAliases = new(updated.PathAliases.Count);
+			foreach (PathAliasModel alias in updated.PathAliases) {
+				if (alias is null) {
+					continue;
+				}
+				PathAliasModel copy = alias.Clone();
+				copy.NormalizeInPlace();
+				if (PathAliasModel.IsValidAliasName(copy.Alias) && !string.IsNullOrWhiteSpace(copy.TargetPath)) {
+					cleanedAliases.Add(copy);
+				}
+			}
+			model.PathAliases = cleanedAliases;
+		}
 		bool independentTreeChanged = model.IndependentTreePerTab != updated.IndependentTreePerTab;
 		model.IndependentTreePerTab = updated.IndependentTreePerTab;
 		model.AutoSyncTreeOnNavigation = updated.AutoSyncTreeOnNavigation;
@@ -10228,7 +10469,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ShowTreeRecentLocations: cur.ShowTreeRecentLocations,
 			TreeRecentIndicatorStyle: cur.TreeRecentIndicatorStyle,
 			TreeRecentIndicatorColorHex: cur.TreeRecentIndicatorColorHex,
-			RecentVisitedLocationsMaxCount: cur.RecentVisitedLocationsMaxCount
+			RecentVisitedLocationsMaxCount: cur.RecentVisitedLocationsMaxCount,
+			PathAliases: cur.PathAliases
 		);
 		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
@@ -10531,12 +10773,68 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return count;
 	}
 
+	public int SelectByRuleInActiveTab(SelectionRuleOptions options) {
+		if (ActiveTab is null || ActiveTab.Entries.Length == 0 || string.IsNullOrWhiteSpace(options.Pattern)) {
+			return 0;
+		}
+
+		SelectionRuleMatchResult eval = SelectionRuleMatcher.Evaluate(ActiveTab.Entries.AsSpan(), options);
+		if (!eval.IsValid) {
+			StatusMetricsText = eval.ErrorMessage ?? "匹配规则无效";
+			return 0;
+		}
+
+		if (eval.MatchedIndices.Count == 0 && options.ApplyMode != SelectionRuleApplyMode.Replace) {
+			StatusMetricsText = $"未找到匹配“{options.Pattern.Trim()}”的项目";
+			return 0;
+		}
+
+		List<int> currentSelected = [];
+		for (int i = 0; i < ActiveTab.Entries.Length; i++) {
+			if (ActiveTab.SelectionModel.IsSelected(i)) {
+				currentSelected.Add(i);
+			}
+		}
+
+		List<int> finalIndices = SelectionRuleMatcher.ComputeResultSelection(currentSelected, eval.MatchedIndices, options.ApplyMode);
+		int count = ActiveTab.SelectionModel.SelectIndices(finalIndices);
+
+		RecordSelectionPatternHistory(options.Pattern.Trim());
+		StatusMetricsText = options.ApplyMode switch {
+			SelectionRuleApplyMode.Add => $"已追加匹配项，当前共选中 {count:N0} 项",
+			SelectionRuleApplyMode.Subtract => $"已从选中排除 {eval.MatchedIndices.Count:N0} 项，剩余 {count:N0} 项",
+			_ => count > 0
+				? $"已按“{options.Pattern.Trim()}”选中 {count:N0} 项"
+				: $"未找到匹配“{options.Pattern.Trim()}”的项目",
+		};
+		return count;
+	}
+
+	private static void RecordSelectionPatternHistory(string pattern) {
+		if (string.IsNullOrWhiteSpace(pattern)) {
+			return;
+		}
+		List<string> history = AppSettingsService.Instance.Model.RecentSelectionPatterns;
+		for (int i = history.Count - 1; i >= 0; i--) {
+			if (string.Equals(history[i], pattern, StringComparison.OrdinalIgnoreCase)) {
+				history.RemoveAt(i);
+			}
+		}
+		history.Insert(0, pattern);
+		const int maxPatterns = 12;
+		while (history.Count > maxPatterns) {
+			history.RemoveAt(history.Count - 1);
+		}
+		AppSettingsService.Instance.SaveSettings();
+	}
+
 	public void PromptSelectByPatternInActiveTab() {
 		if (ActiveTab is null || ActiveTab.Entries.Length == 0) {
 			return;
 		}
 
-		string initialPattern = "*.png;*.jpg";
+		List<string> recentPatterns = AppSettingsService.Instance.Model.RecentSelectionPatterns;
+		string initialPattern = recentPatterns.Count > 0 ? recentPatterns[0] : "*.png;*.jpg";
 		int focused = ActiveTab.SelectionModel.FocusedIndex;
 		if ((uint)focused < (uint)ActiveTab.Entries.Length && !ActiveTab.Entries[focused].IsDirectoryLike) {
 			string ext = Path.GetExtension(ActiveTab.Entries[focused].Name);
@@ -10545,14 +10843,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		TextPromptDialogParameter param = new(
-			DialogTitle: "按通配符选中",
-			PromptLabel: "名称模式：",
-			InitialText: initialPattern,
-			ConfirmButtonText: "选中"
+		SelectByRuleDialogParameter param = new(
+			Entries: ActiveTab.Entries,
+			InitialPattern: initialPattern,
+			RecentPatterns: [.. recentPatterns]
 		);
-		if (TextPromptDialog.ShowOKCancel(this, param) && !string.IsNullOrWhiteSpace(param.ResultText)) {
-			_ = SelectByWildcardPatternInActiveTab(param.ResultText);
+		if (SelectByRuleDialog.ShowOKCancel(this, param) && param.ResultOptions is not null) {
+			_ = SelectByRuleInActiveTab(param.ResultOptions);
 		}
 	}
 

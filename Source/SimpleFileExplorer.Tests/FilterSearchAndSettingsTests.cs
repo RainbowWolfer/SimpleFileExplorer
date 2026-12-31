@@ -262,8 +262,8 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：4 个均衡分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem: 4-4-3-4) + 15 个子页 = 19 个节点
-		Assert.Equal(19, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：4 个均衡分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem: 4-4-4-4) + 16 个子页 = 20 个节点
+		Assert.Equal(20, vm.VisibleNavigationNodes.Count);
 
 		// 切换到“大小与排序”（Browsing 组第 3 个子项，可见索引 3；该组末尾第 4 个子项为“缩略图”，可见索引 4）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
@@ -273,8 +273,8 @@ public sealed class FilterSearchAndSettingsTests {
 		SettingsNavNode leafLastInBrowsing = vm.VisibleNavigationNodes[4];
 		SettingsNavNode appearanceGroup = vm.VisibleNavigationNodes[5];
 		SettingsNavNode filesGroup = vm.VisibleNavigationNodes[10];
-		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[14];
-		SettingsNavNode aboutLeafLastInControl = vm.VisibleNavigationNodes[18];
+		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[15];
+		SettingsNavNode aboutLeafLastInControl = vm.VisibleNavigationNodes[19];
 
 		Assert.True(browsingGroup.IsGroupHeader);
 		Assert.Equal("Browsing", browsingGroup.GroupKey);
@@ -303,9 +303,9 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.False(leafLastInBrowsing.IsTreeTopLineActive);
 		Assert.True(leafLastInBrowsing.IsLastInGroup);
 
-		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 19 - 4 = 15 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
+		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 20 - 4 = 16 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
 		vm.ToggleGroupExpandCommand.Execute("Browsing");
-		Assert.Equal(15, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(16, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 		Assert.True(vm.VisibleNavigationNodes[0].ContainsSelectedChild);
 
@@ -313,6 +313,10 @@ public sealed class FilterSearchAndSettingsTests {
 		vm.SearchFilterText = "Shift+F5";
 		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
 		Assert.True(vm.VisibleNavigationNodes[0].IsExpanded);
+
+		vm.SearchFilterText = "路径别名";
+		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(SettingsCategoryKeys.PathAliases, vm.VisibleNavigationNodes[1].Key);
 
 		vm.SearchFilterText = "隐藏规则";
 		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
@@ -331,7 +335,7 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.Equal(SettingsCategoryKeys.About, vm.VisibleNavigationNodes[1].Key);
 
 		vm.SearchFilterText = string.Empty;
-		Assert.Equal(15, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(16, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
 	}
 

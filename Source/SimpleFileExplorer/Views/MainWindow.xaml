@@ -218,6 +218,7 @@
 		<f:DialogService x:Name="FileLockDialog" ContentType="{x:Type dialogs:FileLockDialog}"/>
 		<f:DialogService x:Name="BatchRenameDialog" ContentType="{x:Type dialogs:BatchRenameDialog}"/>
 		<f:DialogService x:Name="TextPromptDialog" ContentType="{x:Type dialogs:TextPromptDialog}"/>
+		<f:DialogService x:Name="SelectByRuleDialog" ContentType="{x:Type dialogs:SelectByRuleDialog}"/>
 		<f:DialogService x:Name="QuickToolEditDialog" ContentType="{x:Type dialogs:QuickToolEditDialog}"/>
 		<f:DialogService x:Name="StorageAnalysisDialog" ContentType="{x:Type dialogs:StorageAnalysisDialog}"/>
 		<f:DialogService x:Name="FolderViewRuleDialog" ContentType="{x:Type dialogs:FolderViewRuleDialog}"/>
@@ -2008,6 +2009,336 @@
 									ToolTip="{Binding RecentLocationsTooltip}">
 									<icons:IconView FontSize="16" Icon="History_Regular"/>
 								</Button>
+								<Popup x:Name="RecentHistoryPopup"
+									AllowsTransparency="True"
+									Closed="RecentHistoryPopup_Closed"
+									Opened="RecentHistoryPopup_Opened"
+									Placement="Bottom"
+									PlacementTarget="{Binding ElementName=RecentLocationsButton}"
+									PopupAnimation="Fade"
+									StaysOpen="False"
+									VerticalOffset="4">
+									<Border
+										Width="440"
+										MaxHeight="480"
+										Padding="8"
+										BorderThickness="1"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										Background="{DynamicResource Brush.Surface.Popup}"
+										CornerRadius="6"
+										PreviewKeyDown="RecentHistoryPopup_PreviewKeyDown"
+										SnapsToDevicePixels="True">
+										<Grid>
+											<Grid.RowDefinitions>
+												<RowDefinition Height="Auto"/>
+												<RowDefinition Height="Auto"/>
+												<RowDefinition Height="*"/>
+												<RowDefinition Height="Auto"/>
+											</Grid.RowDefinitions>
+
+											<!-- 头部栏：最近目录 / 最近文件 切换 + 关闭 -->
+											<Grid Grid.Row="0" Margin="0,0,0,6">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="Auto"/>
+													<ColumnDefinition Width="*"/>
+													<ColumnDefinition Width="Auto"/>
+												</Grid.ColumnDefinitions>
+												<StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+													<Button x:Name="RecentTabDirsButton"
+														Style="{StaticResource ExplorerPillButtonStyle}"
+														Height="26"
+														Margin="0,0,4,0"
+														Padding="10,0"
+														Click="RecentTabDirsButton_Click"
+														Focusable="False">
+														<StackPanel Orientation="Horizontal">
+															<icons:IconView
+																Margin="0,0,5,0"
+																VerticalAlignment="Center"
+																FontSize="14"
+																Icon="Folder_Regular"/>
+															<TextBlock x:Name="RecentTabDirsText"
+																VerticalAlignment="Center"
+																FontSize="12"
+																Text="最近目录"
+																TextWrapping="NoWrap"/>
+														</StackPanel>
+													</Button>
+													<Button x:Name="RecentTabFilesButton"
+														Style="{StaticResource ExplorerPillButtonStyle}"
+														Height="26"
+														Padding="10,0"
+														Click="RecentTabFilesButton_Click"
+														Focusable="False">
+														<StackPanel Orientation="Horizontal">
+															<icons:IconView
+																Margin="0,0,5,0"
+																VerticalAlignment="Center"
+																FontSize="14"
+																Icon="Document_Regular"/>
+															<TextBlock x:Name="RecentTabFilesText"
+																VerticalAlignment="Center"
+																FontSize="12"
+																Text="最近文件"
+																TextWrapping="NoWrap"/>
+														</StackPanel>
+													</Button>
+												</StackPanel>
+												<Button x:Name="RecentHistoryCloseButton"
+													Grid.Column="2"
+													Style="{StaticResource ToolbarIconButtonStyle}"
+													Width="24"
+													Height="24"
+													Click="RecentHistoryCloseButton_Click"
+													Focusable="False"
+													ToolTip="关闭 (Esc)">
+													<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
+												</Button>
+											</Grid>
+
+											<!-- 实时筛选输入框 -->
+											<Border
+												Grid.Row="1"
+												Margin="0,0,0,6"
+												BorderThickness="1"
+												BorderBrush="{DynamicResource Brush.Border.Default}"
+												Background="{DynamicResource Brush.Surface.Input}"
+												CornerRadius="4">
+												<Grid Height="26">
+													<Grid.ColumnDefinitions>
+														<ColumnDefinition Width="Auto"/>
+														<ColumnDefinition Width="*"/>
+													</Grid.ColumnDefinitions>
+													<icons:IconView
+														Grid.Column="0"
+														Margin="8,0,6,0"
+														VerticalAlignment="Center"
+														FontSize="14"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Icon="Search_Regular"/>
+													<TextBox x:Name="RecentHistoryFilterBox"
+														Grid.Column="1"
+														Padding="0,0,8,0"
+														VerticalContentAlignment="Center"
+														BorderThickness="0"
+														Background="Transparent"
+														CaretBrush="{DynamicResource Brush.Text.Primary}"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Primary}"
+														MaxLength="{x:Static shared:InputLimits.Text}"
+														TextChanged="RecentHistoryFilterBox_TextChanged"/>
+													<TextBlock x:Name="RecentHistoryFilterPlaceholder"
+														Grid.Column="1"
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														IsHitTestVisible="False"
+														Text="筛选路径或名称..."/>
+												</Grid>
+											</Border>
+
+											<!-- 内容列表与空状态 -->
+											<Grid Grid.Row="2">
+												<StackPanel x:Name="RecentHistoryEmptyPanel"
+													Margin="0,24"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													Visibility="Collapsed">
+													<icons:IconView
+														HorizontalAlignment="Center"
+														FontSize="24"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Icon="History_Regular"/>
+													<TextBlock x:Name="RecentHistoryEmptyText"
+														Margin="0,6,0,0"
+														HorizontalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Text="暂无记录"/>
+												</StackPanel>
+
+												<ListBox x:Name="RecentHistoryListBox"
+													MaxHeight="304"
+													BorderThickness="0"
+													Background="Transparent"
+													FocusVisualStyle="{x:Null}"
+													ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+													ScrollViewer.PanningMode="VerticalOnly"
+													ScrollViewer.VerticalScrollBarVisibility="Auto"
+													Stylus.IsFlicksEnabled="False">
+													<ListBox.ItemContainerStyle>
+														<Style TargetType="ListBoxItem">
+															<Setter Property="Padding" Value="6,4"/>
+															<Setter Property="Margin" Value="0,1"/>
+															<Setter Property="Background" Value="Transparent"/>
+															<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+															<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+															<Setter Property="Template">
+																<Setter.Value>
+																	<ControlTemplate TargetType="ListBoxItem">
+																		<Border x:Name="RowBd"
+																			Padding="{TemplateBinding Padding}"
+																			Background="{TemplateBinding Background}"
+																			CornerRadius="4"
+																			SnapsToDevicePixels="True">
+																			<ContentPresenter VerticalAlignment="Center"/>
+																		</Border>
+																		<ControlTemplate.Triggers>
+																			<Trigger Property="IsMouseOver" Value="True">
+																				<Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																			</Trigger>
+																			<Trigger Property="IsSelected" Value="True">
+																				<Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																			</Trigger>
+																		</ControlTemplate.Triggers>
+																	</ControlTemplate>
+																</Setter.Value>
+															</Setter>
+														</Style>
+													</ListBox.ItemContainerStyle>
+													<ListBox.ItemTemplate>
+														<DataTemplate>
+															<Grid
+																Background="Transparent"
+																Cursor="Hand"
+																PreviewMouseLeftButtonUp="RecentHistoryRow_PreviewMouseLeftButtonUp"
+																PreviewMouseUp="RecentHistoryRow_PreviewMouseUp"
+																ToolTip="{Binding FullPath}">
+																<Grid.ColumnDefinitions>
+																	<ColumnDefinition Width="Auto"/>
+																	<ColumnDefinition Width="*"/>
+																	<ColumnDefinition Width="Auto"/>
+																</Grid.ColumnDefinitions>
+																<icons:IconView
+																	Grid.Column="0"
+																	Margin="0,0,8,0"
+																	VerticalAlignment="Center"
+																	FontSize="16"
+																	Foreground="{Binding IconBrush}"
+																	Icon="{Binding Icon}"/>
+																<StackPanel Grid.Column="1" VerticalAlignment="Center">
+																	<Grid>
+																		<Grid.ColumnDefinitions>
+																			<ColumnDefinition Width="*"/>
+																			<ColumnDefinition Width="Auto"/>
+																		</Grid.ColumnDefinitions>
+																		<TextBlock
+																			Grid.Column="0"
+																			FontSize="12"
+																			Foreground="{DynamicResource Brush.Text.Primary}"
+																			Text="{Binding DisplayName}"
+																			TextTrimming="CharacterEllipsis"/>
+																		<TextBlock
+																			Grid.Column="1"
+																			Margin="8,0,0,0"
+																			VerticalAlignment="Center"
+																			FontSize="12"
+																			Foreground="{DynamicResource Brush.Text.Muted}"
+																			Text="{Binding RelativeTimeText}"
+																			TextWrapping="NoWrap"/>
+																	</Grid>
+																	<TextBlock
+																		FontSize="12"
+																		Foreground="{DynamicResource Brush.Text.Muted}"
+																		Text="{Binding Subtitle}"
+																		TextTrimming="CharacterEllipsis"/>
+																</StackPanel>
+																<StackPanel Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
+																	<Button
+																		Style="{StaticResource ToolbarIconButtonStyle}"
+																		Width="24"
+																		Height="24"
+																		Click="RecentHistorySecondaryActionButton_Click"
+																		Focusable="False"
+																		Tag="{Binding}"
+																		ToolTip="{Binding SecondaryActionTooltip}">
+																		<icons:IconView FontSize="14" Icon="{Binding SecondaryActionIcon}"/>
+																	</Button>
+																	<Button
+																		Style="{StaticResource ToolbarIconButtonStyle}"
+																		Width="24"
+																		Height="24"
+																		Click="RecentHistoryRemoveItemButton_Click"
+																		Focusable="False"
+																		Tag="{Binding}"
+																		ToolTip="从此列表移除">
+																		<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
+																	</Button>
+																</StackPanel>
+															</Grid>
+														</DataTemplate>
+													</ListBox.ItemTemplate>
+												</ListBox>
+											</Grid>
+
+											<!-- 底部操作栏：清理失效项 + 清空 -->
+											<Border
+												Grid.Row="3"
+												Margin="0,6,0,0"
+												Padding="0,6,0,0"
+												BorderThickness="0,1,0,0"
+												BorderBrush="{DynamicResource Brush.Border.Subtle}">
+												<Grid>
+													<Grid.ColumnDefinitions>
+														<ColumnDefinition Width="Auto"/>
+														<ColumnDefinition Width="Auto"/>
+														<ColumnDefinition Width="*"/>
+														<ColumnDefinition Width="Auto"/>
+													</Grid.ColumnDefinitions>
+													<Button x:Name="RecentHistoryPruneButton"
+														Grid.Column="0"
+														Style="{StaticResource DesktopToolButtonStyle}"
+														Height="26"
+														Margin="0,0,6,0"
+														Padding="8,0"
+														Click="RecentHistoryPruneButton_Click"
+														Focusable="False"
+														ToolTip="移除磁盘上已不存在的记录">
+														<StackPanel Orientation="Horizontal">
+															<icons:IconView
+																Margin="0,0,5,0"
+																VerticalAlignment="Center"
+																FontSize="14"
+																Icon="Broom_Regular"/>
+															<TextBlock
+																VerticalAlignment="Center"
+																FontSize="12"
+																Text="清理失效项"
+																TextWrapping="NoWrap"/>
+														</StackPanel>
+													</Button>
+													<Button x:Name="RecentHistoryClearButton"
+														Grid.Column="1"
+														Style="{StaticResource DesktopToolButtonStyle}"
+														Height="26"
+														Padding="8,0"
+														Click="RecentHistoryClearButton_Click"
+														Focusable="False">
+														<StackPanel Orientation="Horizontal">
+															<icons:IconView
+																Margin="0,0,5,0"
+																VerticalAlignment="Center"
+																FontSize="14"
+																Foreground="{DynamicResource Brush.Danger}"
+																Icon="Delete_Regular"/>
+															<TextBlock
+																VerticalAlignment="Center"
+																FontSize="12"
+																Text="清空..."
+																TextWrapping="NoWrap"/>
+														</StackPanel>
+													</Button>
+													<TextBlock x:Name="RecentHistoryFooterCountText"
+														Grid.Column="3"
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														TextWrapping="NoWrap"/>
+												</Grid>
+											</Border>
+										</Grid>
+									</Border>
+								</Popup>
 							</StackPanel>
 
 							<controls:SmartAddressBar x:Name="AddressBar"

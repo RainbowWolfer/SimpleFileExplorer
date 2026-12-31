@@ -401,6 +401,11 @@ internal static class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem("剪切", "Ctrl+X", IconNameEnum.Cut_Regular, vm.CutSelectionToClipboard));
 			_ = menu.Items.Add(CreateActionItem("复制", "Ctrl+C", IconNameEnum.Copy_Regular, vm.CopySelectionToClipboard));
+			string? excludeDir = tab.CurrentLocation.Kind == LocationKind.LocalPath && !tab.CurrentLocation.IsArchiveLocation
+				? tab.CurrentLocation.Path
+				: null;
+			_ = menu.Items.Add(BuildTransferTargetSubmenu(vm, isMove: false, excludeDirectory: excludeDir));
+			_ = menu.Items.Add(BuildTransferTargetSubmenu(vm, isMove: true, excludeDirectory: excludeDir));
 
 			if (isSingle && primary.Kind == FileEntryKind.Directory) {
 				ClipboardInspectionResult clip = ExplorerClipboardService.Instance.InspectClipboard();
@@ -1262,7 +1267,7 @@ internal static class ExplorerContextMenuBuilder {
 		_ = sub.Items.Add(sameExtItem);
 
 		MenuItem patternItem = CreateActionItem(
-			"按通配符选中...",
+			"按规则选中...",
 			GetShortcutGesture(ShortcutActionIds.FileSelectByPattern),
 			IconNameEnum.Filter_Regular,
 			vm.PromptSelectByPatternInActiveTab
@@ -1544,6 +1549,124 @@ internal static class ExplorerContextMenuBuilder {
 		_ = menu.Items.Add(BuildTreeRecentLocationsSubmenu(vm));
 
 		return menu;
+	}
+
+	public static MenuItem BuildTransferTargetSubmenu(
+		MainWindowViewModel vm,
+		bool isMove,
+		string? excludeDirectory
+	) {
+		MenuItem root = CreateSubmenuHeader(
+			isMove ? "移动到" : "复制到",
+			isMove ? IconNameEnum.FolderArrowRight_Regular : IconNameEnum.FolderAdd_Regular
+		);
+
+		string normalizedExclude = string.IsNullOrWhiteSpace(excludeDirectory)
+			? string.Empty
+			: ExplorerLocation.NormalizeLocalPath(excludeDirectory);
+		HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+		if (normalizedExclude.Length > 0) {
+			_ = seen.Add(normalizedExclude);
+		}
+
+		bool hasAnySection = false;
+
+		// 1. 最近目标目录
+		IReadOnlyList<string> recentTargets = FileTransferTargetsService.Instance.GetRecentTargets(normalizedExclude, maxCount: 6);
+		if (recentTargets.Count > 0) {
+			foreach (string targetDir in recentTargets) {
+				if (!seen.Add(targetDir)) {
+					continue;
+				}
+				string captured = targetDir;
+				MenuItem item = CreateActionItem(
+					RecentVisitedLocationsService.ResolveDisplayName(captured),
+					null,
+					IconNameEnum.History_Regular,
+					() => _ = vm.TransferSelectedEntriesToDirectoryAsync(captured, isMove)
+				);
+				item.ToolTip = captured;
+				_ = root.Items.Add(item);
+				hasAnySection = true;
+			}
+		}
+
+		// 2. 其他已打开标签页的本地目录
+		List<string> otherTabDirs = [];
+		foreach (ExplorerTabViewModel tab in vm.Tabs) {
+			if (tab == vm.ActiveTab
+				|| tab.CurrentLocation.Kind != LocationKind.LocalPath
+				|| tab.CurrentLocation.IsArchiveLocation
+				|| string.IsNullOrWhiteSpace(tab.CurrentLocation.Path)) {
+				continue;
+			}
+			string norm = ExplorerLocation.NormalizeLocalPath(tab.CurrentLocation.Path);
+			if (seen.Add(norm) && Directory.Exists(norm)) {
+				otherTabDirs.Add(norm);
+			}
+		}
+		if (otherTabDirs.Count > 0) {
+			if (hasAnySection) {
+				_ = root.Items.Add(new Separator());
+			}
+			foreach (string tabDir in otherTabDirs) {
+				string captured = tabDir;
+				MenuItem item = CreateActionItem(
+					RecentVisitedLocationsService.ResolveDisplayName(captured),
+					"标签页",
+					IconNameEnum.TabDesktop_Regular,
+					() => _ = vm.TransferSelectedEntriesToDirectoryAsync(captured, isMove)
+				);
+				item.ToolTip = captured;
+				_ = root.Items.Add(item);
+				hasAnySection = true;
+			}
+		}
+
+		// 3. 快速访问中的本地目录
+		List<string> quickDirs = [];
+		foreach (QuickAccessItemModel qa in QuickAccessService.Instance.Model.Items) {
+			if (qa is null || string.IsNullOrWhiteSpace(qa.Path)) {
+				continue;
+			}
+			string norm = ExplorerLocation.NormalizeLocalPath(qa.Path);
+			if (seen.Add(norm) && Directory.Exists(norm)) {
+				quickDirs.Add(norm);
+				if (quickDirs.Count >= 8) {
+					break;
+				}
+			}
+		}
+		if (quickDirs.Count > 0) {
+			if (hasAnySection) {
+				_ = root.Items.Add(new Separator());
+			}
+			foreach (string qaDir in quickDirs) {
+				string captured = qaDir;
+				MenuItem item = CreateActionItem(
+					RecentVisitedLocationsService.ResolveDisplayName(captured),
+					null,
+					IconNameEnum.Folder_Regular,
+					() => _ = vm.TransferSelectedEntriesToDirectoryAsync(captured, isMove)
+				);
+				item.ToolTip = captured;
+				_ = root.Items.Add(item);
+				hasAnySection = true;
+			}
+		}
+
+		if (hasAnySection) {
+			_ = root.Items.Add(new Separator());
+		}
+
+		_ = root.Items.Add(CreateActionItem(
+			"选择其他文件夹...",
+			null,
+			IconNameEnum.FolderOpen_Regular,
+			() => _ = vm.PromptAndTransferSelectedToFolderAsync(isMove)
+		));
+
+		return root;
 	}
 
 	public static MenuItem BuildSystemToolsSubmenu(MainWindowViewModel vm) {

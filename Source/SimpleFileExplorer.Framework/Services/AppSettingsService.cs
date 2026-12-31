@@ -102,6 +102,19 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 			RecentVisitedLocationsService.MaxAllowedCount
 		);
 		RecentVisitedLocationsService.Instance.ApplyMaxCount(m.RecentVisitedLocationsMaxCount);
+		m.RecentOpenedFilesMaxCount = Math.Clamp(
+			m.RecentOpenedFilesMaxCount <= 0 ? RecentOpenedFilesService.DefaultMaxCount : m.RecentOpenedFilesMaxCount,
+			RecentOpenedFilesService.MinMaxCount,
+			RecentOpenedFilesService.MaxAllowedCount
+		);
+		RecentOpenedFilesService.Instance.ApplyMaxCount(m.RecentOpenedFilesMaxCount);
+
+		m.PathAliases ??= [];
+		foreach (PathAliasModel alias in m.PathAliases) {
+			alias?.NormalizeInPlace();
+		}
+		m.RecentTransferTargets ??= [];
+		m.RecentSelectionPatterns ??= [];
 
 		if (m.ThumbnailCardSize is < ThumbnailSizePresetModel.MinDimension or > ThumbnailSizePresetModel.MaxDimension) {
 			m.ThumbnailCardSize = ThumbnailSizePresetModel.DefaultWidth;
@@ -161,6 +174,7 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		AppLogService.Instance.ApplyConfiguration(m.LogVerbosity, m.EnabledLogCategories, m.LogRetentionDays);
 		FileIconService.Instance.ReloadFromSettings();
 		RecentVisitedLocationsService.Instance.ApplyMaxCount(m.RecentVisitedLocationsMaxCount);
+		RecentOpenedFilesService.Instance.ApplyMaxCount(m.RecentOpenedFilesMaxCount);
 		SaveSettings();
 		SettingsChanged?.Invoke();
 	}
@@ -264,6 +278,14 @@ public class AppSettingsModel {
 	public string TreeRecentIndicatorColorHex { get; set; } = "#C084FC";
 
 	public int RecentVisitedLocationsMaxCount { get; set; } = RecentVisitedLocationsService.DefaultMaxCount;
+
+	public int RecentOpenedFilesMaxCount { get; set; } = RecentOpenedFilesService.DefaultMaxCount;
+
+	public List<PathAliasModel> PathAliases { get; set; } = [];
+
+	public List<string> RecentTransferTargets { get; set; } = [];
+
+	public List<string> RecentSelectionPatterns { get; set; } = [];
 
 	public bool IndependentTreePerTab { get; set; } = true;
 

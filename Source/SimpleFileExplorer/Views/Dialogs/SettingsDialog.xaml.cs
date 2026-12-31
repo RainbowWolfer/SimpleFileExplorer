@@ -225,6 +225,7 @@ internal static class SettingsCategoryKeys {
 	public const string ColorFilters = "ColorFilters";
 	public const string IconRules = "IconRules";
 	public const string CustomHideRules = "CustomHideRules";
+	public const string PathAliases = "PathAliases";
 	public const string About = "About";
 }
 
@@ -298,6 +299,58 @@ internal sealed class AboutPathItemViewModel : BindableBase {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
+	}
+}
+
+internal sealed class PathAliasItemViewModel : BindableBase {
+	private readonly Action<PathAliasItemViewModel> onDeleteRequested;
+	private readonly Action<PathAliasItemViewModel> onBrowseRequested;
+
+	public bool IsEnabled {
+		get => GetProperty(() => IsEnabled);
+		set => SetProperty(() => IsEnabled, value);
+	}
+
+	public string Alias {
+		get => GetProperty(() => Alias) ?? string.Empty;
+		set {
+			if (SetProperty(() => Alias, value)) {
+				RaisePropertyChanged(nameof(HasInvalidAlias));
+			}
+		}
+	}
+
+	public string TargetPath {
+		get => GetProperty(() => TargetPath) ?? string.Empty;
+		set => SetProperty(() => TargetPath, value);
+	}
+
+	public bool HasInvalidAlias => !string.IsNullOrWhiteSpace(Alias) && !PathAliasModel.IsValidAliasName(Alias);
+
+	public IDelegateCommand BrowseCommand => field ??= new DelegateCommand(() => onBrowseRequested(this));
+
+	public IDelegateCommand DeleteCommand => field ??= new DelegateCommand(() => onDeleteRequested(this));
+
+	public PathAliasItemViewModel(
+		PathAliasModel model,
+		Action<PathAliasItemViewModel> onBrowseRequested,
+		Action<PathAliasItemViewModel> onDeleteRequested
+	) {
+		this.onBrowseRequested = onBrowseRequested;
+		this.onDeleteRequested = onDeleteRequested;
+		IsEnabled = model.Enabled;
+		Alias = model.Alias;
+		TargetPath = model.TargetPath;
+	}
+
+	public PathAliasModel ToModel() {
+		PathAliasModel m = new() {
+			Enabled = IsEnabled,
+			Alias = Alias,
+			TargetPath = TargetPath,
+		};
+		m.NormalizeInPlace();
+		return m;
 	}
 }
 
@@ -1522,7 +1575,8 @@ internal sealed record SettingsDialogResult(
 	bool ShowTreeRecentLocations = true,
 	TreeRecentIndicatorStyle TreeRecentIndicatorStyle = TreeRecentIndicatorStyle.EdgeDots,
 	string TreeRecentIndicatorColorHex = "#C084FC",
-	int RecentVisitedLocationsMaxCount = RecentVisitedLocationsService.DefaultMaxCount
+	int RecentVisitedLocationsMaxCount = RecentVisitedLocationsService.DefaultMaxCount,
+	IReadOnlyList<PathAliasModel>? PathAliases = null
 );
 
 internal sealed record SettingsDialogParameter(
@@ -1599,7 +1653,8 @@ internal sealed record SettingsDialogParameter(
 	bool ShowTreeRecentLocations = true,
 	TreeRecentIndicatorStyle TreeRecentIndicatorStyle = TreeRecentIndicatorStyle.EdgeDots,
 	string TreeRecentIndicatorColorHex = "#C084FC",
-	int RecentVisitedLocationsMaxCount = RecentVisitedLocationsService.DefaultMaxCount
+	int RecentVisitedLocationsMaxCount = RecentVisitedLocationsService.DefaultMaxCount,
+	IReadOnlyList<PathAliasModel>? PathAliases = null
 ) {
 	public SettingsDialogResult? Result { get; set; }
 }
@@ -2147,6 +2202,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 
 	public ObservableCollection<CustomHideRuleItemViewModel> CustomHideRules { get; } = [];
 
+	public ObservableCollection<PathAliasItemViewModel> PathAliases { get; } = [];
+
 	public ObservableCollection<CustomIconRuleItemViewModel> CustomIconRules { get; } = [];
 
 	public IReadOnlyList<SettingChoiceItem<FileIconStyleMode>> IconStyleModeOptions => BuiltInIconStyleModeOptions;
@@ -2289,6 +2346,56 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		}
 	}
 
+	public IDelegateCommand AddPathAliasCommand => field ??= new DelegateCommand(() => {
+		PathAliases.Add(new PathAliasItemViewModel(
+			new PathAliasModel {
+				Alias = string.Empty,
+				TargetPath = string.Empty,
+				Enabled = true,
+			},
+			BrowsePathAliasTarget,
+			RemovePathAliasItem
+		));
+	});
+
+	private void BrowsePathAliasTarget(PathAliasItemViewModel item) {
+		OpenFolderDialog dlg = new() {
+			Title = "选择别名指向的目标目录",
+		};
+		string expanded = PathAliasService.ExpandTargetPath(item.TargetPath);
+		if (!string.IsNullOrEmpty(expanded) && Directory.Exists(expanded)) {
+			dlg.InitialDirectory = expanded;
+		}
+		bool? accepted = hostWindow is not null ? dlg.ShowDialog(hostWindow) : dlg.ShowDialog();
+		Environment.CurrentDirectory = AppDomain.CurrentDomain.BaseDirectory;
+		if (accepted == true && !string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			item.TargetPath = ExplorerLocation.NormalizeLocalPath(dlg.FolderName);
+			if (string.IsNullOrWhiteSpace(item.Alias)) {
+				string suggested = RecentVisitedLocationsService.ResolveDisplayName(item.TargetPath)
+					.Replace(" ", string.Empty)
+					.Replace(":", string.Empty)
+					.Replace("\\", string.Empty);
+				if (PathAliasModel.IsValidAliasName(suggested)) {
+					item.Alias = suggested.ToLowerInvariant();
+				}
+			}
+		}
+	}
+
+	private void RemovePathAliasItem(PathAliasItemViewModel item) => _ = PathAliases.Remove(item);
+
+	private void LoadPathAliasModels(IReadOnlyList<PathAliasModel>? source) {
+		PathAliases.Clear();
+		if (source is null) {
+			return;
+		}
+		foreach (PathAliasModel m in source) {
+			if (m is not null) {
+				PathAliases.Add(new PathAliasItemViewModel(m, BrowsePathAliasTarget, RemovePathAliasItem));
+			}
+		}
+	}
+
 	public IReadOnlyList<SpacingFieldGroupViewModel> SpacingFieldGroups { get; private set; } = [];
 
 	public IReadOnlyList<BreadcrumbSeparatorOptionViewModel> BreadcrumbSeparatorOptions { get; private set; } = [];
@@ -2405,6 +2512,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility PageColorFiltersVisibility => SelectedCategoryKey == SettingsCategoryKeys.ColorFilters ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageIconRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.IconRules ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageCustomHideRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.CustomHideRules ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PagePathAliasesVisibility => SelectedCategoryKey == SettingsCategoryKeys.PathAliases ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageAboutVisibility => SelectedCategoryKey == SettingsCategoryKeys.About ? Visibility.Visible : Visibility.Collapsed;
 
 	// ==================== 关于页面：版本、环境、路径与项目链接 ====================
@@ -3405,6 +3513,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public IDelegateCommand OpenLogDirectoryCommand =>
 		field ??= new DelegateCommand(OpenLogDirectoryInExplorer);
 
+	public IDelegateCommand OpenConfigDirectoryCommand =>
+		field ??= new DelegateCommand(OpenConfigDirectoryInExplorer);
+
 	public IDelegateCommand ExportDiagnosticsZipCommand =>
 		field ??= new DelegateCommand(() => _ = ExportDiagnosticsZipAsync(), () => CanExportDiagnosticsZip);
 
@@ -3467,6 +3578,18 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			});
 		} catch (Exception ex) {
 			AppLogger.Error(AppLogCategory.FileOps, "OpenLogDirectory", ex, "打开日志目录失败");
+		}
+	}
+
+	private static void OpenConfigDirectoryInExplorer() {
+		try {
+			string dir = FolderConfig.LocalAppFolder;
+			_ = Directory.CreateDirectory(dir);
+			using Process? proc = Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") {
+				UseShellExecute = true,
+			});
+		} catch (Exception ex) {
+			AppLogger.Error(AppLogCategory.FileOps, "OpenConfigDirectory", ex, "打开配置目录失败");
 		}
 	}
 
@@ -4615,6 +4738,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation 重命名 Tab 连续 对比 Diff DiffPlex WinMerge Beyond Compare VS Code 新建 模板 目录模板 ShellNew 注册表 Word Excel drag drop confirm rename compare new template",
 			}),
 			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.PathAliases,
+				GroupKey = "FilesAndSearch",
+				Title = "路径别名",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.Bookmark_Regular,
+				SearchKeywords = "路径别名 别名 快捷跳转 地址栏 Ctrl+P alias shortcut path jump",
+			}),
+			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.CustomHideRules,
 				GroupKey = "FilesAndSearch",
 				Title = "自定义隐藏规则",
@@ -4812,6 +4943,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			: TabStripButtonsPosition.FixedRight;
 		EnableCustomHideRules = Parameter.EnableCustomHideRules;
 		LoadCustomHideRuleModels(Parameter.CustomHideRules ?? AppSettingsService.Instance.Model.CustomHideRules);
+		LoadPathAliasModels(Parameter.PathAliases ?? AppSettingsService.Instance.Model.PathAliases);
 		SelectedIconStyleMode = Enum.IsDefined(Parameter.IconStyleMode)
 			? Parameter.IconStyleMode
 			: FileIconStyleMode.SystemNative;
@@ -5191,6 +5323,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(PageColorFiltersVisibility));
 		RaisePropertyChanged(nameof(PageIconRulesVisibility));
 		RaisePropertyChanged(nameof(PageCustomHideRulesVisibility));
+		RaisePropertyChanged(nameof(PagePathAliasesVisibility));
 		RaisePropertyChanged(nameof(PageAboutVisibility));
 	}
 
@@ -5224,6 +5357,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		List<SystemTreeEntryConfigModel> exportedSysTree = new(SystemTreeEntries.Count);
 		foreach (SystemTreeEntryItemViewModel sysVm in SystemTreeEntries) {
 			exportedSysTree.Add(sysVm.ToModel());
+		}
+
+		List<PathAliasModel> exportedPathAliases = new(PathAliases.Count);
+		foreach (PathAliasItemViewModel aliasVm in PathAliases) {
+			PathAliasModel built = aliasVm.ToModel();
+			if (PathAliasModel.IsValidAliasName(built.Alias) && !string.IsNullOrWhiteSpace(built.TargetPath)) {
+				exportedPathAliases.Add(built);
+			}
 		}
 
 		// 若用户在“主题与字体”或“缩略图”页改了默认字号/默认缩略图尺寸，同步写回导出目录默认视图（保持只读快照构建无副作用）
@@ -5316,7 +5457,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ShowTreeRecentLocations: ShowTreeRecentLocations,
 			TreeRecentIndicatorStyle: SelectedTreeRecentIndicatorStyle,
 			TreeRecentIndicatorColorHex: TreeRecentIndicatorColorHex,
-			RecentVisitedLocationsMaxCount: SelectedRecentVisitedMaxCount
+			RecentVisitedLocationsMaxCount: SelectedRecentVisitedMaxCount,
+			PathAliases: exportedPathAliases
 		);
 	}
 
@@ -5393,6 +5535,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ColorRules.CollectionChanged += OnTrackedCollectionChanged;
 		FolderViewRules.CollectionChanged += OnTrackedCollectionChanged;
 		CustomHideRules.CollectionChanged += OnTrackedCollectionChanged;
+		PathAliases.CollectionChanged += OnTrackedCollectionChanged;
 		CustomIconRules.CollectionChanged += OnTrackedCollectionChanged;
 		SystemTreeEntries.CollectionChanged += OnTrackedCollectionChanged;
 		ThumbnailSizePresets.CollectionChanged += OnTrackedCollectionChanged;
@@ -5413,6 +5556,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			_ = desired.Add(item);
 		}
 		foreach (CustomHideRuleItemViewModel item in CustomHideRules) {
+			_ = desired.Add(item);
+		}
+		foreach (PathAliasItemViewModel item in PathAliases) {
 			_ = desired.Add(item);
 		}
 		foreach (CustomIconRuleItemViewModel item in CustomIconRules) {
@@ -5620,6 +5766,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			+ "|hex:" + hexState
 			+ "|thumbPresets:" + rawThumbPresetState
 			+ "|hideRows:" + CustomHideRules.Count.ToString(CultureInfo.InvariantCulture)
+			+ "|aliasRows:" + PathAliases.Count.ToString(CultureInfo.InvariantCulture)
 			+ "|iconRows:" + CustomIconRules.Count.ToString(CultureInfo.InvariantCulture);
 	}
 

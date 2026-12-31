@@ -129,6 +129,7 @@ public partial class App : Application {
 		NtfsIndexClientService.Instance.Dispose();
 		FolderSelectionMemoryService.Instance.FlushToDisk();
 		RecentVisitedLocationsService.Instance.FlushToDisk();
+		RecentOpenedFilesService.Instance.FlushToDisk();
 		ThumbnailCacheService.Instance.FlushDiskCacheToDisk();
 		ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
 #if DEBUG
