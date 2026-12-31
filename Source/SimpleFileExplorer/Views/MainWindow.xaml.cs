@@ -2452,7 +2452,7 @@ public partial class MainWindow : WindowBase {
 
 	private void MoreToolbarButton_Click(object sender, RoutedEventArgs e) {
 		ContextMenu menu = new() {
-			PlacementTarget = MoreToolbarButton,
+			PlacementTarget = SettingsSplitContainer,
 			Placement = PlacementMode.Bottom,
 		};
 
@@ -2484,7 +2484,7 @@ public partial class MainWindow : WindowBase {
 			"查看剪贴板",
 			null,
 			IconNameEnum.ClipboardPaste_Regular,
-			() => OpenClipboardInspectorPopup(MoreToolbarButton)
+			() => OpenClipboardInspectorPopup(SettingsSplitContainer)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"空间分析...",

@@ -1146,19 +1146,20 @@
 							<icons:IconView FontSize="16" Icon="{Binding PreviewToggleIcon}"/>
 						</Button>
 						<Border Style="{StaticResource Separator.Horizontal}"/>
-						<Button x:Name="SettingsToolbarButton"
-							Style="{StaticResource ToolbarIconButtonStyle}"
-							Command="{Binding ShowSettingsCommand}"
-							ToolTip="选项设置 (Ctrl+,)">
-							<icons:IconView FontSize="16" Icon="Settings_Regular"/>
-						</Button>
-						<Button x:Name="MoreToolbarButton"
-							Style="{StaticResource ToolbarIconButtonStyle}"
-							Margin="2,0,0,0"
-							Click="MoreToolbarButton_Click"
-							ToolTip="更多">
-							<icons:IconView FontSize="16" Icon="MoreHorizontal_Regular"/>
-						</Button>
+						<StackPanel x:Name="SettingsSplitContainer" VerticalAlignment="Center" Orientation="Horizontal">
+							<Button x:Name="SettingsToolbarButton"
+								Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+								Command="{Binding ShowSettingsCommand}"
+								ToolTip="选项设置 (Ctrl+,)">
+								<icons:IconView FontSize="16" Icon="Settings_Regular"/>
+							</Button>
+							<Button x:Name="MoreToolbarButton"
+								Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+								Click="MoreToolbarButton_Click"
+								ToolTip="更多">
+								<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+							</Button>
+						</StackPanel>
 					</StackPanel>
 
 					<!-- 中间自适应区：靠右放置带边框的快速跳转触发按钮（自动宽度贴合四字，窄窗自动折叠为纯有框图标） -->
