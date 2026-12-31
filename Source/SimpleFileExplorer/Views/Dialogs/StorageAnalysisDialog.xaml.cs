@@ -284,7 +284,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	}
 
 	public string RecycleDuplicatesButtonLabel => CheckedDuplicateCount > 0
-		? $"移入回收站 (已选 {CheckedDuplicateCount:N0} 项 · 释放 {FileFormatHelper.FormatSize(CheckedReclaimableBytes)})"
+		? $"移入回收站 (已选 {CheckedDuplicateCount:N0} 项，释放 {FileFormatHelper.FormatSize(CheckedReclaimableBytes)})"
 		: "将勾选副本移入回收站";
 
 	public IDelegateCommand SwitchToSpaceTabCommand => field ??= new DelegateCommand(() => {
@@ -501,7 +501,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			latestSpaceReport = report;
 			RebuildSpaceRowsFromReport();
 			string engineTag = report.UsedMftFastPath ? "MFT 秒级直取" : "实时扫描";
-			SpaceSummaryText = $"总计 {FileFormatHelper.FormatSize(report.TotalBytes)} · {report.TotalFileCount:N0} 文件 / {report.TotalDirectoryCount:N0} 目录 ({engineTag} · {report.ElapsedMilliseconds:F0} ms)";
+			SpaceSummaryText = $"总计 {FileFormatHelper.FormatSize(report.TotalBytes)}，{report.TotalFileCount:N0} 文件 / {report.TotalDirectoryCount:N0} 目录 ({engineTag}，{report.ElapsedMilliseconds:F0} ms)";
 		} catch (OperationCanceledException) {
 			SpaceSummaryText = "已中止空间分析";
 		} catch (Exception ex) {
@@ -567,9 +567,9 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 			if (report.Groups.Count == 0) {
 				DuplicateEmptyHintText = $"已扫描 {report.TotalCandidateFilesScanned:N0} 个候选文件，未发现任何重复内容 ({report.ElapsedMilliseconds:F0} ms)";
-				DuplicateSummaryText = $"零重复 ({report.TotalCandidateFilesScanned:N0} 文件 · {report.ElapsedMilliseconds:F0} ms)";
+				DuplicateSummaryText = $"零重复 ({report.TotalCandidateFilesScanned:N0} 文件，{report.ElapsedMilliseconds:F0} ms)";
 			} else {
-				DuplicateSummaryText = $"发现 {report.Groups.Count:N0} 组重复 ({report.TotalRedundantFileCount:N0} 项冗余 · 可释放 {FileFormatHelper.FormatSize(report.TotalReclaimableBytes)} · {report.ElapsedMilliseconds:F0} ms)";
+				DuplicateSummaryText = $"发现 {report.Groups.Count:N0} 组重复 ({report.TotalRedundantFileCount:N0} 项冗余，可释放 {FileFormatHelper.FormatSize(report.TotalReclaimableBytes)}，{report.ElapsedMilliseconds:F0} ms)";
 				// 默认自动套用“保留最早修改的一份”智能预选，开箱即可确认清理
 				ApplySmartDuplicateStrategy(DuplicateRetentionStrategy.KeepOldestModified);
 			}
@@ -610,7 +610,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			DuplicateRows.Add(new DuplicateFlatRowViewModel {
 				IsGroupHeader = true,
 				GroupNumber = group.GroupNumber,
-				GroupTitleText = $"组 #{group.GroupNumber}  ·  单文件 {FileFormatHelper.FormatSize(group.FileSizeBytes)} × {group.Copies.Count} 份  ·  可释放 {FileFormatHelper.FormatSize(group.ReclaimableBytes)}",
+				GroupTitleText = $"组 #{group.GroupNumber}   单文件 {FileFormatHelper.FormatSize(group.FileSizeBytes)} × {group.Copies.Count} 份   可释放 {FileFormatHelper.FormatSize(group.ReclaimableBytes)}",
 				HashSummaryText = $"XXH3: {group.XxHash3Hex}",
 			});
 

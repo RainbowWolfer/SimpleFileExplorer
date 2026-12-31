@@ -52,9 +52,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<string>> FontSizeChoices = [
-		new SettingChoiceItem<string>("12", "12 px · 紧凑"),
-		new SettingChoiceItem<string>("14", "14 px · 标准"),
-		new SettingChoiceItem<string>("16", "16 px · 舒适"),
+		new SettingChoiceItem<string>("12", "12 px 紧凑"),
+		new SettingChoiceItem<string>("14", "14 px 标准"),
+		new SettingChoiceItem<string>("16", "16 px 舒适"),
 		new SettingChoiceItem<string>("18", "18 px"),
 		new SettingChoiceItem<string>("20", "20 px"),
 		new SettingChoiceItem<string>("24", "24 px"),

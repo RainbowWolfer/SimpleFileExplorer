@@ -377,7 +377,7 @@
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Primary}"
-										Text="组合表达式语法速查 · 空格=且  |=或  !=取反"/>
+										Text="组合表达式语法：空格=且，|=或，!=取反"/>
 									<Grid>
 										<Grid.ColumnDefinitions>
 											<ColumnDefinition Width="156"/>

@@ -143,7 +143,7 @@
 						Margin="48,4,0,0"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="{}{name} 名称 · {n} 序号 · {date} 日期"
+						Text="{}{name} 名称   {n} 序号   {date} 日期"
 						Visibility="{Binding TemplateTokensHintVisibility}"/>
 				</StackPanel>
 

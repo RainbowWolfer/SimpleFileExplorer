@@ -361,7 +361,7 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 		get {
 			if (isBuiltInTabSelected) {
 				string name = selectedBuiltInIcon.ToString();
-				return string.IsNullOrWhiteSpace(iconColorHex) ? name : $"{name} · {iconColorHex}";
+				return string.IsNullOrWhiteSpace(iconColorHex) ? name : $"{name} ({iconColorHex})";
 			}
 			if (string.IsNullOrWhiteSpace(externalFilePath)) {
 				return "未选择外部图标";

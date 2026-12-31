@@ -237,7 +237,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	// ==================== 原位冲突态属性 ====================
 
-	public string ConflictPausedProgressText => $"已暂停 · {ProgressPercentText}";
+	public string ConflictPausedProgressText => $"已暂停 ({ProgressPercentText})";
 
 	public string ConflictRelativePathText {
 		get => GetProperty(() => ConflictRelativePathText) ?? string.Empty;
@@ -334,7 +334,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		FormatBadgeText = info.FormatLabel;
 		activeBaseDirectory = Parameter.HostDirectory;
 
-		ContentCountLineText = $"{info.TotalFileCount:N0} 个文件 · {info.TotalDirectoryCount:N0} 个文件夹";
+		ContentCountLineText = $"{info.TotalFileCount:N0} 个文件，{info.TotalDirectoryCount:N0} 个文件夹";
 		string ratioPart = ArchiveFileSystemProvider.FormatCompressionRatioText(info.CompressedBytes, info.UncompressedBytes);
 		SizeAndRatioLineText = string.IsNullOrEmpty(ratioPart)
 			? $"{FileFormatHelper.FormatSize(info.CompressedBytes)} → {FileFormatHelper.FormatSize(info.UncompressedBytes)}"
@@ -572,7 +572,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		}
 
 		string speedSuffix = smoothedBytesPerSecond >= 1024.0
-			? $" · {FileFormatHelper.FormatSize((long)smoothedBytesPerSecond)}/s"
+			? $"，{FileFormatHelper.FormatSize((long)smoothedBytesPerSecond)}/s"
 			: string.Empty;
 		ProgressBytesAndSpeedText = $"{FileFormatHelper.FormatSize(p.ExtractedBytes)} / {FileFormatHelper.FormatSize(p.TotalBytes)}{speedSuffix}";
 		ProgressFileCountText = $"{p.CompletedFileCount:N0} / {p.TotalFileCount:N0} 个文件";

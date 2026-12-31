@@ -1169,14 +1169,14 @@ public sealed class FilePreviewService : IFilePreviewService {
 			bool pref32 = (flags & CorFlags.Prefers32Bit) != 0;
 
 			if (machine == Machine.Amd64) {
-				return ilOnly ? ".NET x64" : ".NET x64 · ReadyToRun";
+				return ilOnly ? ".NET x64" : ".NET x64 (ReadyToRun)";
 			}
 			if (machine == Machine.Arm64) {
-				return ilOnly ? ".NET ARM64" : ".NET ARM64 · ReadyToRun";
+				return ilOnly ? ".NET ARM64" : ".NET ARM64 (ReadyToRun)";
 			}
 			if (machine == Machine.I386) {
 				if (req32) {
-					return pref32 ? ".NET AnyCPU · 首选 32 位" : ".NET x86";
+					return pref32 ? ".NET AnyCPU (首选 32 位)" : ".NET x86";
 				}
 				return ilOnly ? ".NET AnyCPU" : ".NET Mixed x86";
 			}
@@ -2200,6 +2200,6 @@ public sealed class FilePreviewService : IFilePreviewService {
 		if ((attrs & FileAttributes.Encrypted) != 0) {
 			flags.Add("EFS 加密");
 		}
-		return flags.Count > 0 ? string.Join(" · ", flags) : "常规";
+		return flags.Count > 0 ? string.Join(" / ", flags) : "常规";
 	}
 }

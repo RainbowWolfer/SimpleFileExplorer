@@ -91,7 +91,7 @@
 			Margin="0,6,0,0"
 			FontSize="12"
 			Foreground="{DynamicResource Brush.Text.Muted}"
-			Text="{}{dir} 当前目录  ·  {file} 选中文件  ·  {sln} 最近解决方案"/>
+			Text="{}{dir} 当前目录   {file} 选中文件   {sln} 最近解决方案"/>
 	</Grid>
 
 </UserControl>

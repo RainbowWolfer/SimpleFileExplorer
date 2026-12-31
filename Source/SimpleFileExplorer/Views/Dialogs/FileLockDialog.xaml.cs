@@ -45,21 +45,21 @@ internal sealed class LockingProcessRowViewModel : BindableBase {
 	public string RoleSubtitle {
 		get {
 			if (Model.IsCurrentProcess) {
-				return "· 当前资源管理器自身";
+				return "当前资源管理器自身";
 			}
 			if (Model.IsCriticalSystem) {
-				return "· 系统关键进程";
+				return "系统关键进程";
 			}
 			if (!string.IsNullOrEmpty(Model.ServiceShortName)) {
-				return $"· 服务 ({Model.ServiceShortName})";
+				return $"服务 ({Model.ServiceShortName})";
 			}
 			return Model.Kind switch {
-				LockingAppKind.Console => "· 命令行进程",
-				LockingAppKind.ExplorerShell => "· Windows 资源管理器",
-				LockingAppKind.Service => "· 后台服务",
+				LockingAppKind.Console => "命令行进程",
+				LockingAppKind.ExplorerShell => "Windows 资源管理器",
+				LockingAppKind.Service => "后台服务",
 				_ => !string.Equals(Model.DisplayTitle, Model.ProcessName, StringComparison.OrdinalIgnoreCase)
-					? $"· {Model.DisplayTitle}"
-					: "· 应用程序",
+					? Model.DisplayTitle
+					: "应用程序",
 			};
 		}
 	}

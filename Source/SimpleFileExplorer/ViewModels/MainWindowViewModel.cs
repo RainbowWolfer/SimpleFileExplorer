@@ -2083,11 +2083,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				metaSegments.Add("待输入搜索条件");
 			}
 
-			ContextBannerMetaText = string.Join(" · ", metaSegments);
+			ContextBannerMetaText = string.Join("，", metaSegments);
 			ContextBannerMetaChips = BuildSearchBannerMetaChips(tab, rootText, queryDisplay);
 			ContextBannerTooltip = string.IsNullOrEmpty(queryDisplay)
 				? $"搜索范围：{rootText}"
-				: $"搜索 {queryDisplay} · 范围：{rootText}";
+				: $"搜索 {queryDisplay}（范围：{rootText}）";
 			RaiseSearchWorkbenchProperties();
 			return;
 		}
@@ -2104,8 +2104,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (tab.IsBranchScanning) {
 				string dirHint = string.IsNullOrEmpty(tab.BranchCurrentDirectoryText)
 					? string.Empty
-					: $" · {tab.BranchCurrentDirectoryText}";
-				ContextBannerMetaText = $"正在扫描 · 已发现 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录{dirHint}（Esc 停止）";
+					: $"，{tab.BranchCurrentDirectoryText}";
+				ContextBannerMetaText = $"正在扫描，已发现 {tab.BranchDiscoveredCount:N0} 项 / {tab.BranchScannedDirectoryCount:N0} 个目录{dirHint}（Esc 停止）";
 			} else if (tab.IsBranchProcessing) {
 				if (tab.Entries.Length > 0 && tab.Entries.Length < tab.BranchDiscoveredCount) {
 					ContextBannerMetaText = $"正在整理 {tab.BranchDiscoveredCount:N0} 项排序与分组（当前预览前 {tab.Entries.Length:N0} 项）...";
@@ -2113,10 +2113,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					ContextBannerMetaText = $"正在整理 {tab.BranchDiscoveredCount:N0} 项排序与分组...";
 				}
 			} else if (tab.BranchScanWasCancelled) {
-				ContextBannerMetaText = $"已停止 · 共 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录";
+				ContextBannerMetaText = $"已停止，共 {tab.BranchDiscoveredCount:N0} 项 / {tab.BranchScannedDirectoryCount:N0} 个目录";
 			} else {
 				string mftTag = tab.BranchUsedMftFastPath ? " (MFT)" : string.Empty;
-				ContextBannerMetaText = $"共 {tab.BranchDiscoveredCount:N0} 项 · {tab.BranchScannedDirectoryCount:N0} 个目录 · {FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds)}{mftTag}";
+				ContextBannerMetaText = $"共 {tab.BranchDiscoveredCount:N0} 项 / {tab.BranchScannedDirectoryCount:N0} 个目录，耗时 {FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds)}{mftTag}";
 			}
 			ContextBannerMetaChips = BuildBranchBannerMetaChips(tab);
 			ContextBannerTooltip = $"展开视图：{tab.CurrentLocation.AddressText}";
@@ -2146,8 +2146,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				string ratioInline = string.IsNullOrEmpty(ArchiveCompressionRatioText)
 					? string.Empty
 					: $" ({ArchiveCompressionRatioText})";
-				string encSuffix = info.HasEncryptedEntries ? " · 含加密项" : string.Empty;
-				ContextBannerMetaText = $"{ArchiveCompressedSizeText} → {ArchiveUncompressedSizeText}{ratioInline} · {info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
+				string encSuffix = info.HasEncryptedEntries ? "（含加密项）" : string.Empty;
+				ContextBannerMetaText = $"{ArchiveCompressedSizeText} → {ArchiveUncompressedSizeText}{ratioInline}，{info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
 				ContextBannerTooltip = string.IsNullOrEmpty(loc.Query)
 					? $"正在浏览压缩归档：{info.ArchiveLocalPath}"
 					: $"正在浏览压缩归档：{info.ArchiveLocalPath}（内部目录：{loc.Query}）";
@@ -2195,7 +2195,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			CanActOnRecycleBinBanner = itemCount > 0;
 			ContextBannerMetaText = itemCount == 0
 				? "回收站当前为空"
-				: $"共 {itemCount:N0} 项 · 占用 {FileFormatHelper.FormatSize(listedBytes)}";
+				: $"共 {itemCount:N0} 项，占用 {FileFormatHelper.FormatSize(listedBytes)}";
 
 			if (itemCount > 0) {
 				int seq = Interlocked.Increment(ref recycleBannerQuerySequence);
@@ -2211,7 +2211,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 									&& seq == Volatile.Read(ref recycleBannerQuerySequence)
 									&& CurrentLocation.Kind == LocationKind.RecycleBin
 									&& ActiveTab?.HasLoadedOnce == true) {
-									ContextBannerMetaText = $"共 {bestCount:N0} 项 · 占用 {FileFormatHelper.FormatSize(bestBytes)}";
+									ContextBannerMetaText = $"共 {bestCount:N0} 项，占用 {FileFormatHelper.FormatSize(bestBytes)}";
 								}
 							});
 						}

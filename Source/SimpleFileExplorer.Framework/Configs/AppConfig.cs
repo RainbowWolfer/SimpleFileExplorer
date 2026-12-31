@@ -11,10 +11,10 @@ public static class AppConfig {
 	public const string CompanyDisplayName = "RainbowWolfer";
 
 	/// <summary>英文版权文案。</summary>
-	public const string Copyright = "Copyright © 2026 RainbowWolfer · 版权所有";
+	public const string Copyright = "Copyright © 2026 RainbowWolfer";
 
 	/// <summary>显示名称版权文案。</summary>
-	public const string Copyright2 = "Copyright © 2026 RainbowWolfer · 版权所有";
+	public const string Copyright2 = "Copyright © 2026 RainbowWolfer";
 
 	/// <summary>代码用软件名称（程序集/目录/Mutex 等标识）。</summary>
 	public const string AppName = "SimpleFileExplorer";

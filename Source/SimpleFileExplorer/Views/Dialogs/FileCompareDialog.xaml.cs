@@ -524,7 +524,7 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 				string truncNote = dir.IsTruncated ? "（已达 100,000 项上限）" : string.Empty;
 				SummaryStatsText = snap.IsIdentical
 					? $"目录内容一致（共 {dir.IdenticalCount:N0} 项）{truncNote}"
-					: $"已修改 {dir.ModifiedCount:N0} · 仅左侧 {dir.LeftOnlyCount:N0} · 仅右侧 {dir.RightOnlyCount:N0} · 相同 {dir.IdenticalCount:N0}{truncNote}";
+					: $"已修改 {dir.ModifiedCount:N0}，仅左侧 {dir.LeftOnlyCount:N0}，仅右侧 {dir.RightOnlyCount:N0}，相同 {dir.IdenticalCount:N0}{truncNote}";
 				RebuildVisibleDirectoryRows();
 				break;
 		}
