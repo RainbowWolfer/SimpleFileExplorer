@@ -80,6 +80,7 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnPaneLoaded(object sender, RoutedEventArgs e) {
+		ApplyHeaderCompactness();
 		if (Window.GetWindow(this) is { } hostWindow) {
 			lastKnownHostWindow = hostWindow;
 		}
@@ -749,9 +750,24 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void OnPaneSizeChanged(object sender, SizeChangedEventArgs e) {
+		if (e.WidthChanged) {
+			ApplyHeaderCompactness();
+		}
 		if (mediaFlyleafHost is { Visibility: Visibility.Visible } && mediaPlayer is not null && !IsPlayerPlaying(mediaPlayer)) {
 			mediaPlayer.RequestRender();
 		}
+	}
+
+	private void ApplyHeaderCompactness() {
+		double w = ActualWidth;
+		if (w <= 0.0) {
+			return;
+		}
+		PreviewImageZoomPercentText?.Visibility = w >= 315.0 ? Visibility.Visible : Visibility.Collapsed;
+		Visibility secondaryZoomVis = w >= 285.0 ? Visibility.Visible : Visibility.Collapsed;
+		PreviewFitWidthButton?.Visibility = secondaryZoomVis;
+		PreviewActualSizeButton?.Visibility = secondaryZoomVis;
+		DockDropdownSwitcherTitleText?.Visibility = w >= 275.0 ? Visibility.Visible : Visibility.Collapsed;
 	}
 
 	private void OnPaneUnloaded(object sender, RoutedEventArgs e) => ReleaseHiddenMediaStream();
@@ -1599,7 +1615,10 @@ public partial class FilePreviewPane : UserControl {
 	private static bool IsPlayerPlaying(Player player) => player.IsPlaying || player.Status == Status.Playing;
 
 	private static string FormatDurationClock(double seconds) {
-		TimeSpan ts = TimeSpan.FromSeconds(Math.Max(0.0, seconds));
+		if (!double.IsFinite(seconds) || seconds <= 0.0) {
+			return "00:00";
+		}
+		TimeSpan ts = TimeSpan.FromSeconds(seconds < 1.0 ? 1.0 : seconds);
 		return ts.TotalHours >= 1.0
 			? $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}"
 			: $"{ts.Minutes:D2}:{ts.Seconds:D2}";

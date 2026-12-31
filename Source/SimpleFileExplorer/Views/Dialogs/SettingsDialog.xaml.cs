@@ -36,13 +36,40 @@ using System.Windows.Threading;
 namespace SimpleFileExplorer.Views.Dialogs;
 
 public partial class SettingsDialog : UserControl {
+	private SettingsDialogViewModel? subscribedVm;
+
 	public SettingsDialog() {
 		InitializeComponent();
+		DataContextChanged += SettingsDialog_DataContextChanged;
 		DataContext = new SettingsDialogViewModel();
 		Loaded += SettingsDialog_Loaded;
+		Unloaded += SettingsDialog_Unloaded;
 	}
 
-	private void SettingsDialog_Loaded(object sender, RoutedEventArgs e) => _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ScrollSelectedNavNodeIntoView);
+	private void SettingsDialog_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e) {
+		subscribedVm?.PropertyChanged -= ViewModel_PropertyChanged;
+		subscribedVm = e.NewValue as SettingsDialogViewModel;
+		subscribedVm?.PropertyChanged += ViewModel_PropertyChanged;
+	}
+
+	private void SettingsDialog_Loaded(object sender, RoutedEventArgs e) {
+		if (subscribedVm is null && DataContext is SettingsDialogViewModel vm) {
+			subscribedVm = vm;
+			subscribedVm.PropertyChanged += ViewModel_PropertyChanged;
+		}
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ScrollSelectedNavNodeIntoView);
+	}
+
+	private void SettingsDialog_Unloaded(object sender, RoutedEventArgs e) {
+		subscribedVm?.PropertyChanged -= ViewModel_PropertyChanged;
+		subscribedVm = null;
+	}
+
+	private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e) {
+		if (e.PropertyName == nameof(SettingsDialogViewModel.SelectedCategoryKey)) {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ScrollSelectedNavNodeIntoView);
+		}
+	}
 
 	private void ScrollSelectedNavNodeIntoView() {
 		if (DataContext is not SettingsDialogViewModel vm) {

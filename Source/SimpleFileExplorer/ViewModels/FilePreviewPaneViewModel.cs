@@ -83,6 +83,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private System.Windows.Threading.DispatcherTimer? rapidSwitchDebounceTimer;
 	private long lastTargetUpdateTickMs = -1000;
 	private FileEntry? pendingOrCurrentEntry;
+	private string? activeSnapshotFullPath;
 	private bool hasPendingEntry;
 	private bool preferGitPageWhenAvailable;
 	private Action? requestCloseCallback;
@@ -1055,7 +1056,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public string MediaTimeText => $"{FormatClockSeconds(MediaPositionSeconds)} / {FormatClockSeconds(MediaDurationSeconds)}";
+	public string MediaTimeText => $"{FormatClockSeconds(MediaPositionSeconds)} / {FormatDurationClockSeconds(MediaDurationSeconds)}";
 
 	public string? MediaPlaybackError {
 		get => GetProperty(() => MediaPlaybackError);
@@ -1399,6 +1400,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			: $"{ts.Minutes:D2}:{ts.Seconds:D2}";
 	}
 
+	internal static string FormatDurationClockSeconds(double seconds) {
+		if (!double.IsFinite(seconds) || seconds <= 0.0) {
+			return "00:00";
+		}
+		return FormatClockSeconds(seconds < 1.0 ? 1.0 : seconds);
+	}
+
 	public void AttachCloseHandler(Action onCloseRequested) => requestCloseCallback = onCloseRequested;
 
 	public void AttachDockPositionToggleHandler(Action onToggleRequested) => requestDockPositionToggleCallback = onToggleRequested;
@@ -1514,9 +1522,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		lastTargetUpdateTickMs = now;
 
 		if ((deferForInteraction || isRapidSweep) && Application.Current?.Dispatcher is { } uiDisp) {
-			// 快速翻页或虚线框选拖拽中：即时刷新标题与图标，按后台防抖延迟较重的文件解码与渲染，杜绝拖拽卡顿
+			// 快速翻页或虚线框选拖拽中：即时刷新标题与图标并清空旧文件副标题，按后台防抖延迟较重的文件解码与渲染，杜绝首部与旧元数据撕裂
 			UpdateHeaderIconForEntry(in entry);
 			HeaderTitle = string.IsNullOrEmpty(entry.Name) ? entry.FullPath : entry.Name;
+			if (!string.Equals(activeSnapshotFullPath, entry.FullPath, StringComparison.OrdinalIgnoreCase)) {
+				SubtitleMeta = string.Empty;
+			}
 			ScheduleDebouncedPreviewLoad(uiDisp, deferForInteraction ? MarqueeSwitchDebounceMs : RapidSwitchDebounceMs);
 		} else {
 			StopRapidSwitchDebounceTimer();
@@ -1582,6 +1593,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 		UpdateHeaderIconForEntry(in entry);
 		HeaderTitle = string.IsNullOrEmpty(entry.Name) ? entry.FullPath : entry.Name;
+		if (!string.Equals(activeSnapshotFullPath, entry.FullPath, StringComparison.OrdinalIgnoreCase)) {
+			SubtitleMeta = string.Empty;
+		}
 
 		try {
 			FilePreviewSnapshot snap = await FilePreviewService.Instance.BuildPreviewAsync(entry, token);
@@ -1617,6 +1631,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			ShowRawSourceOverride = false;
 		}
 		IsLoadingMore = false;
+		activeSnapshotFullPath = snap.FullPath;
 		HeaderTitle = string.IsNullOrEmpty(snap.FileName) ? snap.FullPath : snap.FileName;
 		SubtitleMeta = snap.SubtitleMeta;
 		LineNumbersGutter = snap.LineNumbersGutter;
@@ -1752,6 +1767,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	private void ResetToEmptyState() {
+		activeSnapshotFullPath = null;
 		HeaderNativeIcon = null;
 		HeaderIcon = IconNameEnum.Eye_Regular;
 		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(

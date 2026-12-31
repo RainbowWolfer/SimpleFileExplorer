@@ -107,6 +107,21 @@ public sealed class StorageAnalysisAndDuplicateTests {
 			Assert.True(space.DirectChildren[0].SizeBytes >= space.DirectChildren[1].SizeBytes);
 			Assert.NotEmpty(space.TopLargestFiles);
 			Assert.Equal(24576L, space.TopLargestFiles[0].SizeBytes);
+
+			// 5. 模拟外部 MFT 守护尚未刷新 USN 日志时向缓存写入陈旧的 0 B 快照，验证空间分析能自动识破并回退磁盘重算
+			Dictionary<string, FolderSizeMetrics> staleZeroBatch = new(StringComparer.OrdinalIgnoreCase) {
+				[dirOriginal] = new FolderSizeMetrics(0L, 0L, 0L, DateTime.UtcNow.Ticks),
+			};
+			FolderSizeService.Instance.InjectIndexedMetricsBatch(staleZeroBatch);
+
+			DirectorySpaceAnalysisReport spaceAfterStaleZero = await StorageAnalysisService.Instance.AnalyzeDirectorySpaceAsync(
+				sandbox,
+				includeHidden: false,
+				includeProtectedSystem: false,
+				cancellationToken: CancellationToken.None
+			);
+			Assert.True(spaceAfterStaleZero.TotalBytes >= (24576L * 4) + 27L);
+			Assert.Contains(spaceAfterStaleZero.DirectChildren, c => c.Name == "Assets" && c.SizeBytes >= 24576L * 2);
 		} finally {
 			try {
 				if (Directory.Exists(sandbox)) {

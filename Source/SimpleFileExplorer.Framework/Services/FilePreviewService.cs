@@ -868,8 +868,14 @@ public sealed class FilePreviewService : IFilePreviewService {
 		return isVideo ? $"{clean} 视频" : $"{clean} 音频";
 	}
 
-	private static string FormatMediaDurationClock(long duration100Ns) {
-		TimeSpan ts = TimeSpan.FromTicks(Math.Max(0, duration100Ns));
+	internal static string FormatMediaDurationClock(long duration100Ns) {
+		if (duration100Ns <= 0L) {
+			return "00:00";
+		}
+		long effectiveTicks = duration100Ns < TimeSpan.TicksPerSecond
+			? TimeSpan.TicksPerSecond
+			: duration100Ns;
+		TimeSpan ts = TimeSpan.FromTicks(effectiveTicks);
 		return ts.TotalHours >= 1.0
 			? $"{(int)ts.TotalHours:D2}:{ts.Minutes:D2}:{ts.Seconds:D2}"
 			: $"{ts.Minutes:D2}:{ts.Seconds:D2}";

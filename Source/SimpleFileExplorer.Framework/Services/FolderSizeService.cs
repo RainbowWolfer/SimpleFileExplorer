@@ -132,10 +132,23 @@ public sealed class FolderSizeService : IFolderSizeService {
 		return false;
 	}
 
-	public async Task CalculateFoldersAsync(
+	public Task CalculateFoldersAsync(
 		IReadOnlyList<string> folderPaths,
 		Action<string, FolderSizeMetrics>? onFolderUpdated = null,
 		CancellationToken cancellationToken = default
+	) => CalculateFoldersCoreAsync(folderPaths, onFolderUpdated, allowMftFastPath: true, cancellationToken);
+
+	internal Task CalculateFoldersFromDiskAsync(
+		IReadOnlyList<string> folderPaths,
+		Action<string, FolderSizeMetrics>? onFolderUpdated = null,
+		CancellationToken cancellationToken = default
+	) => CalculateFoldersCoreAsync(folderPaths, onFolderUpdated, allowMftFastPath: false, cancellationToken);
+
+	private async Task CalculateFoldersCoreAsync(
+		IReadOnlyList<string> folderPaths,
+		Action<string, FolderSizeMetrics>? onFolderUpdated,
+		bool allowMftFastPath,
+		CancellationToken cancellationToken
 	) {
 		if (folderPaths is null || folderPaths.Count == 0 || cancellationToken.IsCancellationRequested) {
 			return;
@@ -158,7 +171,7 @@ public sealed class FolderSizeService : IFolderSizeService {
 		}
 
 		// M12 极速通道：仅在全局单例且后台 NTFS MFT 索引守护在线时直接 < 0.5ms 批量回填，独立测试实例走真实磁盘扫描
-		if (ReferenceEquals(this, Instance) && AppSettingsService.Instance.Model.EnableNtfsMftIndex) {
+		if (allowMftFastPath && ReferenceEquals(this, Instance) && AppSettingsService.Instance.Model.EnableNtfsMftIndex) {
 			try {
 				bool allFromMft = await NtfsIndexClientService.Instance
 					.TryPopulateSpecificFolderSizesAsync(normalizedTargets, cancellationToken)

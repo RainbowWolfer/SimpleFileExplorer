@@ -245,6 +245,47 @@ public sealed class GitWorkbenchAndInspectorDockTests {
 		Assert.Contains(settingsVm.VisibleNavigationNodes, n => !n.IsGroupHeader && n.Key == SettingsCategoryKeys.TreeAndList);
 	}
 
+	[Fact]
+	public async Task BrokenOrNonGitDirectory_DoesNotFabricateCleanWorktreeOrDuplicateErrorAndDisablesMutations() {
+		string plainDir = Path.Combine(Path.GetTempPath(), $"SfeBrokenGit_{Guid.NewGuid():N}");
+		_ = Directory.CreateDirectory(plainDir);
+		try {
+			using GitWorkbenchViewModel workbenchVm = new();
+			await workbenchVm.LoadRepositoryAsync(plainDir);
+
+			Assert.False(string.IsNullOrEmpty(workbenchVm.ErrorMessage));
+			Assert.False(workbenchVm.CanOperateRepository);
+			Assert.Empty(workbenchVm.CommitRows);
+			Assert.False(workbenchVm.FetchCommand.CanExecute(null));
+			Assert.False(workbenchVm.PullCommand.CanExecute(null));
+			Assert.False(workbenchVm.PushCommand.CanExecute(null));
+
+			using GitInspectorSubPaneViewModel subPaneVm = new();
+			GitRepositorySnapshot fakeRepoSnap = new(
+				isRepository: true,
+				repositoryRoot: plainDir,
+				branchName: "main",
+				isDetachedHead: false,
+				modifiedCount: 1,
+				addedCount: 0,
+				deletedCount: 0,
+				untrackedCount: 0,
+				conflictedCount: 0,
+				badgesByPath: []
+			);
+			subPaneVm.UpdateContext(plainDir, fakeRepoSnap, shouldLoadDetails: false);
+			await subPaneVm.RefreshAsync();
+
+			Assert.False(string.IsNullOrEmpty(subPaneVm.ErrorMessage));
+			Assert.False(subPaneVm.CanOperateRepository);
+			Assert.False(subPaneVm.PullCommand.CanExecute(null));
+			Assert.False(subPaneVm.PushCommand.CanExecute(null));
+			Assert.True(string.IsNullOrEmpty(subPaneVm.ActiveDiff.InfoMessage));
+		} finally {
+			DeleteDirectoryForce(plainDir);
+		}
+	}
+
 	private static string RunGit(string workingDir, string arguments) {
 		ProcessStartInfo psi = new() {
 			FileName = "git",

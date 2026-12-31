@@ -809,7 +809,9 @@ public partial class SmartAddressBar : UserControl {
 		}
 
 		if (actualKey == Key.Escape) {
-			if (AutoCompletePopup.IsOpen) {
+			if (ErrorHintPopup.IsOpen) {
+				ClearValidationError();
+			} else if (AutoCompletePopup.IsOpen) {
 				CloseAutoCompletePopup();
 			} else {
 				ExitEditMode();
@@ -925,6 +927,7 @@ public partial class SmartAddressBar : UserControl {
 				return;
 			}
 
+			ClearValidationError();
 			AutoCompleteListBox.ItemsSource = items;
 			AutoCompleteListBox.SelectedIndex = -1;
 			AutoCompletePopup.IsOpen = true;
@@ -948,9 +951,7 @@ public partial class SmartAddressBar : UserControl {
 	private void AddressTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) {
 		if (TextBoxContextMenuManager.GetIsContextMenuOpen(AddressTextBox)) {
 			CloseAutoCompletePopup();
-			if (ErrorHintPopup.IsOpen) {
-				ErrorHintPopup.IsOpen = false;
-			}
+			ClearValidationError();
 			return;
 		}
 		ExitEditMode();

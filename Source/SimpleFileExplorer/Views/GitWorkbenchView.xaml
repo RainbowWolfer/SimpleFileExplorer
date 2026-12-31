@@ -38,6 +38,7 @@
 							Style="{StaticResource DesktopTextBoxStyle}"
 							Height="26"
 							FontSize="12"
+							IsEnabled="{Binding CanOperateRepository}"
 							MaxLength="{x:Static shared:InputLimits.Text}"
 							PreviewKeyDown="CommitSearchBox_PreviewKeyDown"
 							Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"
@@ -90,6 +91,7 @@
 						Padding="8,0"
 						Click="BranchPickerButton_Click"
 						Focusable="False"
+						IsEnabled="{Binding CanOperateRepository}"
 						ToolTip="切换或新建分支">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Branch_Regular"/>
@@ -238,7 +240,8 @@
 						Margin="4,0,0,0"
 						Padding="8,0"
 						Click="StashPickerButton_Click"
-						Focusable="False">
+						Focusable="False"
+						IsEnabled="{Binding CanOperateRepository}">
 						<StackPanel Orientation="Horizontal">
 							<TextBlock VerticalAlignment="Center" FontSize="12" Text="暂存架" TextWrapping="NoWrap"/>
 							<icons:IconView Margin="4,0,0,0" VerticalAlignment="Center" FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Icon="ChevronDown_Regular"/>

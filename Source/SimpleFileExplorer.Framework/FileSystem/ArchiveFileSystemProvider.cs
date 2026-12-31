@@ -178,6 +178,9 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		if (uncompressedBytes <= 0L) {
 			return string.Empty;
 		}
+		if (compressedBytes >= uncompressedBytes) {
+			return "压缩率 100%";
+		}
 		double safeCompressed = Math.Max(0L, compressedBytes);
 		double ratioPercent = safeCompressed * 100.0 / uncompressedBytes;
 		if (ratioPercent is > 0.0 and < 1.0) {

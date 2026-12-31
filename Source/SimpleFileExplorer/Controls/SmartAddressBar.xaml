@@ -216,7 +216,7 @@
 					Focusable="False"
 					Placement="Bottom"
 					PlacementTarget="{Binding ElementName=OuterBorder}"
-					PopupAnimation="Fade"
+					PopupAnimation="None"
 					StaysOpen="True"
 					VerticalOffset="3">
 					<Border
@@ -319,7 +319,7 @@
 					Focusable="False"
 					Placement="Bottom"
 					PlacementTarget="{Binding ElementName=OuterBorder}"
-					PopupAnimation="Fade"
+					PopupAnimation="None"
 					StaysOpen="True"
 					VerticalOffset="3">
 					<Border

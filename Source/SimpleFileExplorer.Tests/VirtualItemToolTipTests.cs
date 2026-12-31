@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Controls;
+using System;
 using System.Windows;
 using Xunit;
 
@@ -109,5 +110,53 @@ public sealed class VirtualItemToolTipTests {
 		VirtualToolTipDecision backToRow = state.UpdateHover("row:0", "Alpha.txt", new Point(10, 10), nowTickMs: 500);
 		Assert.Equal(VirtualToolTipActionKind.ScheduleShow, backToRow.Kind);
 		Assert.Equal(VirtualItemToolTipState.FastReshowDelayMs, backToRow.DelayMs);
+	}
+
+	[Fact]
+	public void EmptyOrWhitespaceToolTips_AreSuppressedGloballyAndInVirtualState_AndAddressPopupsDisableFadeOverlap() {
+		VirtualItemToolTipState state = new();
+		VirtualToolTipDecision blankHover = state.UpdateHover("row:0", "   \t  ", new Point(12, 18), nowTickMs: 100);
+		Assert.Equal(VirtualToolTipActionKind.None, blankHover.Kind);
+		Assert.False(state.IsShowScheduled);
+		Assert.False(state.IsOpen);
+
+		Assert.True(App.ShouldSuppressEmptyToolTipObject(null));
+		Assert.True(App.ShouldSuppressEmptyToolTipObject(string.Empty));
+		Assert.True(App.ShouldSuppressEmptyToolTipObject("   \r\n "));
+		Assert.False(App.ShouldSuppressEmptyToolTipObject("01_Landscape_Hero.png"));
+
+		Exception? staFailure = null;
+		System.Threading.Thread staThread = new(() => {
+			try {
+				System.Windows.Controls.ToolTip emptyTip = new() { Content = string.Empty };
+				System.Windows.Controls.ToolTip blankBlockTip = new() {
+					Content = new System.Windows.Controls.TextBlock { Text = "  " },
+				};
+				System.Windows.Controls.ToolTip validTip = new() {
+					Content = new System.Windows.Controls.TextBlock { Text = "完整路径" },
+				};
+
+				Assert.True(App.ShouldSuppressEmptyToolTipObject(emptyTip));
+				Assert.True(App.ShouldSuppressEmptyToolTipObject(blankBlockTip));
+				Assert.False(App.ShouldSuppressEmptyToolTipObject(validTip));
+
+				SmartAddressBar bar = new();
+				System.Windows.Controls.Primitives.Popup? autoPopup = bar.FindName("AutoCompletePopup") as System.Windows.Controls.Primitives.Popup;
+				System.Windows.Controls.Primitives.Popup? errPopup = bar.FindName("ErrorHintPopup") as System.Windows.Controls.Primitives.Popup;
+				Assert.NotNull(autoPopup);
+				Assert.NotNull(errPopup);
+				Assert.Equal(System.Windows.Controls.Primitives.PopupAnimation.None, autoPopup!.PopupAnimation);
+				Assert.Equal(System.Windows.Controls.Primitives.PopupAnimation.None, errPopup!.PopupAnimation);
+			} catch (Exception ex) {
+				staFailure = ex;
+			}
+		});
+		staThread.SetApartmentState(System.Threading.ApartmentState.STA);
+		staThread.Start();
+		staThread.Join();
+
+		if (staFailure is not null) {
+			throw new Xunit.Sdk.XunitException($"STA assertion failed: {staFailure}");
+		}
 	}
 }

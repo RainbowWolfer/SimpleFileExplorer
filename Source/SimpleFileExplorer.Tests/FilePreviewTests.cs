@@ -371,6 +371,49 @@ public sealed class FilePreviewTests {
 		}
 	}
 
+	[Fact]
+	public async Task FilePreviewPane_SubSecondDurationRoundsUpToOneSecond_AndTargetSwitchClearsStaleSubtitle() {
+		Assert.Equal("00:00", FilePreviewService.FormatMediaDurationClock(0L));
+		Assert.Equal("00:01", FilePreviewService.FormatMediaDurationClock(5_000_000L)); // 0.5s -> 00:01
+		Assert.Equal("00:01", FilePreviewPaneViewModel.FormatDurationClockSeconds(0.5));
+		Assert.Equal("00:00", FilePreviewPaneViewModel.FormatDurationClockSeconds(0.0));
+
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_PreviewHeaderSync_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		try {
+			DateTime now = DateTime.Now;
+			string pngPath = Path.Combine(sandbox, "first_image.png");
+			WriteTinyTestPng(pngPath, width: 64, height: 36);
+			string txtPath = Path.Combine(sandbox, "second_note.txt");
+			await File.WriteAllTextAsync(txtPath, "hello preview", Encoding.UTF8);
+
+			FileEntry pngEntry = new("first_image.png", pngPath, ".png", FileEntryKind.File, FileAttributes.Normal, new FileInfo(pngPath).Length, now, now);
+			FileEntry txtEntry = new("second_note.txt", txtPath, ".txt", FileEntryKind.File, FileAttributes.Normal, new FileInfo(txtPath).Length, now, now);
+
+			using FilePreviewPaneViewModel paneVm = new() { IsOpen = true };
+			await paneVm.LoadEntryPreviewAsync(pngEntry);
+			Assert.Equal("first_image.png", paneVm.HeaderTitle);
+			Assert.Contains("64 × 36", paneVm.SubtitleMeta, StringComparison.Ordinal);
+
+			// 模拟快速切项（标题先切到新文件，异步解码尚未回填时，不得残留上一张图片的像素尺寸芯片）
+			paneVm.MediaDurationSeconds = 0.5;
+			paneVm.MediaPositionSeconds = 0.0;
+			Assert.Equal("00:00 / 00:01", paneVm.MediaTimeText);
+
+			Task pendingSwitch = paneVm.LoadEntryPreviewAsync(txtEntry);
+			Assert.Equal("second_note.txt", paneVm.HeaderTitle);
+			await pendingSwitch;
+			Assert.DoesNotContain("64 × 36", paneVm.SubtitleMeta, StringComparison.Ordinal);
+		} finally {
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
 	private static void WriteTinyTestPng(string filePath, int width, int height) {
 		int stride = width * 4;
 		byte[] pixels = new byte[height * stride];

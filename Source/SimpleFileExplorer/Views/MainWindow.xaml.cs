@@ -54,7 +54,6 @@ public partial class MainWindow : WindowBase {
 	private double rememberedPreviewPaneWidth = 360.0;
 	private double rememberedPreviewPaneHeight = 240.0;
 	private PreviewPaneDockPosition appliedPreviewDockPosition = PreviewPaneDockPosition.Right;
-	private bool isPreviewLayoutInitialized;
 	private QuickLookWindow? activeQuickLookWindow;
 	private double? rememberedQuickLookWidth;
 	private double? rememberedQuickLookHeight;
@@ -673,13 +672,20 @@ public partial class MainWindow : WindowBase {
 		if (ExplorerWindowManager.Instance.WindowCount <= 1) {
 			bool isMax = WindowState == WindowState.Maximized;
 			Rect bounds = isMax && !RestoreBounds.IsEmpty ? RestoreBounds : new Rect(Left, Top, ActualWidth, ActualHeight);
+			double currentSideForCheck = viewModel.IsSidebarVisible ? rememberedSidebarWidth : 0.0;
+			bool isPreviewUnclampedByWindow = ActualWidth <= 0.0
+				|| ActualWidth >= currentSideForCheck + 220.0 + rememberedPreviewPaneWidth + 18.0;
 			double previewWidthToSave = viewModel.IsPreviewPaneOpen
 				&& appliedPreviewDockPosition == PreviewPaneDockPosition.Right
+				&& isPreviewUnclampedByWindow
 				&& PreviewPaneColumn.ActualWidth >= 220.0
 				? PreviewPaneColumn.ActualWidth
 				: rememberedPreviewPaneWidth;
+			bool isPreviewHeightUnclamped = ActualHeight <= 0.0
+				|| WorkspaceContentGrid.ActualHeight >= rememberedPreviewPaneHeight + 150.0;
 			double previewHeightToSave = viewModel.IsPreviewPaneOpen
 				&& appliedPreviewDockPosition == PreviewPaneDockPosition.Bottom
+				&& isPreviewHeightUnclamped
 				&& PreviewPaneRow.ActualHeight >= 140.0
 				? PreviewPaneRow.ActualHeight
 				: rememberedPreviewPaneHeight;
@@ -687,7 +693,10 @@ public partial class MainWindow : WindowBase {
 				&& (ActualWidth <= 0 || ActualWidth >= 860.0)
 				? FilterBoxColumn.ActualWidth
 				: rememberedFilterBoxWidth;
-			double sidebarWidthToSave = viewModel.IsSidebarVisible && SidebarColumn.ActualWidth >= 136.0
+			bool isSidebarUnclampedByWindow = ActualWidth <= 0.0 || ActualWidth >= rememberedSidebarWidth + 244.0;
+			double sidebarWidthToSave = viewModel.IsSidebarVisible
+				&& isSidebarUnclampedByWindow
+				&& SidebarColumn.ActualWidth >= 136.0
 				? SidebarColumn.ActualWidth
 				: rememberedSidebarWidth;
 			viewModel.SaveFullWindowSession(
@@ -737,22 +746,28 @@ public partial class MainWindow : WindowBase {
 			return;
 		}
 
+		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
+		double maxSidebarForWindow = Math.Max(136.0, Math.Min(520.0, winW - 244.0));
 		bool visible = viewModel.IsSidebarVisible;
 		if (!visible) {
-			if (SidebarBorder.Visibility == Visibility.Visible && SidebarColumn.ActualWidth >= 136.0) {
+			if (SidebarBorder.Visibility == Visibility.Visible
+				&& SidebarColumn.ActualWidth >= 136.0
+				&& winW >= rememberedSidebarWidth + 244.0) {
 				rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
 			}
 			SidebarBorder.Visibility = Visibility.Collapsed;
 			SidebarGridSplitter.Visibility = Visibility.Collapsed;
 			SidebarColumn.MinWidth = 0.0;
+			SidebarColumn.MaxWidth = double.PositiveInfinity;
 			SidebarColumn.Width = new GridLength(0.0);
 			SidebarSplitterColumn.Width = new GridLength(0.0);
 		} else {
 			SidebarBorder.Visibility = Visibility.Visible;
 			SidebarGridSplitter.Visibility = Visibility.Visible;
 			SidebarColumn.MinWidth = 136.0;
+			SidebarColumn.MaxWidth = maxSidebarForWindow;
 			SidebarSplitterColumn.Width = new GridLength(1.0);
-			SidebarColumn.Width = new GridLength(Math.Clamp(rememberedSidebarWidth, 136.0, 520.0));
+			SidebarColumn.Width = new GridLength(Math.Clamp(rememberedSidebarWidth, 136.0, maxSidebarForWindow));
 		}
 	}
 
@@ -834,10 +849,63 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void UpdateResponsiveChromeAndPanes() {
+		ApplySidebarVisibility();
 		ApplyCommandBarResponsiveness();
 		ApplyFilterBoxResponsiveWidth();
+		UpdateStatusBarResponsiveness();
+		UpdateArchiveBannerResponsiveness();
 		if (viewModel.IsPreviewPaneOpen && ActualWidth > 0) {
 			ApplyPreviewPaneLayout(isOpen: true);
+		}
+	}
+
+	private void StatusBarBorder_SizeChanged(object sender, SizeChangedEventArgs e) {
+		if (e.WidthChanged) {
+			UpdateStatusBarResponsiveness();
+		}
+	}
+
+	private void UpdateStatusBarResponsiveness() {
+		if (StatusBarBorder is null || StatusMetricsTextBlock is null || StatusMetricsResponsiveHost is null) {
+			return;
+		}
+		double barW = StatusBarBorder.ActualWidth > 0.0
+			? StatusBarBorder.ActualWidth
+			: (ActualWidth > 0.0 ? ActualWidth : 1080.0);
+		if (barW < 420.0) {
+			StatusMetricsResponsiveHost.Visibility = Visibility.Collapsed;
+		} else {
+			StatusMetricsResponsiveHost.Visibility = Visibility.Visible;
+			StatusMetricsTextBlock.MaxWidth = Math.Clamp(barW - 336.0, 84.0, 340.0);
+		}
+	}
+
+	private void ContextBannerBar_SizeChanged(object sender, SizeChangedEventArgs e) {
+		if (e.WidthChanged) {
+			UpdateArchiveBannerResponsiveness();
+		}
+	}
+
+	private void UpdateArchiveBannerResponsiveness() {
+		if (ContextBannerBar is null || ArchiveBannerSizeGroup is null || ArchiveBannerCountGroup is null) {
+			return;
+		}
+		double bannerW = ContextBannerBar.ActualWidth;
+		if (bannerW <= 0.0) {
+			ArchiveBannerSizeGroup.Visibility = Visibility.Visible;
+			ArchiveBannerCountGroup.Visibility = Visibility.Visible;
+			return;
+		}
+		ArchiveBannerSizeGroup.Visibility = bannerW >= 588.0 ? Visibility.Visible : Visibility.Collapsed;
+		ArchiveBannerCountGroup.Visibility = bannerW >= 752.0 ? Visibility.Visible : Visibility.Collapsed;
+	}
+
+	private void TabStripScroller_SizeChanged(object sender, SizeChangedEventArgs e) {
+		if (e.WidthChanged && viewModel.ActiveTab is not null) {
+			int idx = viewModel.Tabs.IndexOf(viewModel.ActiveTab);
+			if (idx >= 0) {
+				ScrollTabIndexIntoView(idx);
+			}
 		}
 	}
 
@@ -1169,6 +1237,19 @@ public partial class MainWindow : WindowBase {
 
 		CommandBarOverflowButton.Visibility = plan.ShowOverflowButton ? Visibility.Visible : Visibility.Collapsed;
 
+		// 极窄工作区顶栏（例如 480px 最小窗 + 左侧树开启 + 命令栏仅位于右侧工作区顶部时可用宽度约 224px）：
+		// 优先保住 [新建] [»] 与右侧 [左侧树开关] [预览开关] [设置/更多]，避免右侧开关被挤出窗口外
+		bool ultraCompactBar = availableWidth > 0.0 && availableWidth < 368.0;
+		Visibility ultraVis = ultraCompactBar ? Visibility.Collapsed : Visibility.Visible;
+		CommandBarUndoSep?.Visibility = ultraVis;
+		UndoSplitContainer?.Visibility = ultraVis;
+		RedoSplitContainer?.Visibility = ultraVis;
+		ViewModeSplitContainer?.Visibility = ultraVis;
+		BranchViewToggleButton?.Visibility = ultraVis;
+		QuickJumpToolbarButton.Visibility = availableWidth > 0.0 && availableWidth < 252.0
+			? Visibility.Collapsed
+			: Visibility.Visible;
+
 		// 中间靠右的快速跳转有框按钮：空间充裕显示「🔍 快速跳转」，空间收紧先收敛为 28×26 有框搜索图标
 		QuickJumpTriggerLabel.Visibility = plan.UseWideQuickJump ? Visibility.Visible : Visibility.Collapsed;
 		QuickJumpToolbarButton.Width = plan.UseWideQuickJump ? double.NaN : 28.0;
@@ -1394,18 +1475,27 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void ApplyPreviewPaneLayout(bool isOpen) {
-		if (isPreviewLayoutInitialized) {
-			if (appliedPreviewDockPosition == PreviewPaneDockPosition.Right && PreviewPaneColumn.ActualWidth >= 180.0) {
-				rememberedPreviewPaneWidth = PreviewPaneColumn.ActualWidth;
-			} else if (appliedPreviewDockPosition == PreviewPaneDockPosition.Bottom && PreviewPaneRow.ActualHeight >= 140.0) {
-				rememberedPreviewPaneHeight = PreviewPaneRow.ActualHeight;
-			}
+	private void PreviewGridSplitter_DragCompleted(object sender, DragCompletedEventArgs e) {
+		if (viewModel.IsPreviewPaneOpen
+			&& appliedPreviewDockPosition == PreviewPaneDockPosition.Right
+			&& PreviewPaneColumn.ActualWidth >= 180.0) {
+			rememberedPreviewPaneWidth = Math.Clamp(PreviewPaneColumn.ActualWidth, 220.0, 720.0);
+			ExplorerSessionService.Instance.Model.PreviewPaneWidth = Math.Round(rememberedPreviewPaneWidth);
 		}
+	}
 
+	private void PreviewHorizontalGridSplitter_DragCompleted(object sender, DragCompletedEventArgs e) {
+		if (viewModel.IsPreviewPaneOpen
+			&& appliedPreviewDockPosition == PreviewPaneDockPosition.Bottom
+			&& PreviewPaneRow.ActualHeight >= 140.0) {
+			rememberedPreviewPaneHeight = Math.Clamp(PreviewPaneRow.ActualHeight, 140.0, 640.0);
+			ExplorerSessionService.Instance.Model.PreviewPaneHeight = Math.Round(rememberedPreviewPaneHeight);
+		}
+	}
+
+	private void ApplyPreviewPaneLayout(bool isOpen) {
 		PreviewPaneDockPosition dock = viewModel.PreviewPaneDockPosition;
 		appliedPreviewDockPosition = dock;
-		isPreviewLayoutInitialized = true;
 
 		bool effectiveOpen = isOpen && !viewModel.IsFullCanvasWorkbenchTab;
 		if (!effectiveOpen) {
@@ -1458,8 +1548,17 @@ public partial class MainWindow : WindowBase {
 			double sidebarW = !viewModel.IsSidebarVisible
 				? 0.0
 				: (SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : rememberedSidebarWidth);
-			double rightAreaW = Math.Max(280.0, windowW - sidebarW - 18.0);
-			double maxPreview = Math.Max(140.0, Math.Min(720.0, rightAreaW - 240.0));
+			double rightAreaW = windowW - sidebarW - 18.0;
+			if (rightAreaW < 424.0) {
+				// 极窄窗口下暂时收拢右侧预览列宽（不修改 IsPreviewPaneOpen 与记忆宽度，拉宽窗口后自动恢复原宽）
+				PreviewPaneColumn.MinWidth = 0.0;
+				PreviewPaneColumn.MaxWidth = double.PositiveInfinity;
+				PreviewPaneColumn.Width = new GridLength(0.0);
+				PreviewSplitterColumn.Width = new GridLength(0.0);
+				PreviewGridSplitter.Visibility = Visibility.Collapsed;
+				return;
+			}
+			double maxPreview = Math.Max(140.0, Math.Min(720.0, rightAreaW - 204.0));
 			double minPreview = Math.Min(220.0, maxPreview);
 			double targetWidth = Math.Clamp(rememberedPreviewPaneWidth, minPreview, maxPreview);
 			PreviewSplitterColumn.Width = new GridLength(1.0);

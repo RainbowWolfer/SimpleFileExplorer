@@ -2293,7 +2293,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					? string.Empty
 					: $" ({ArchiveCompressionRatioText})";
 				string encSuffix = info.HasEncryptedEntries ? "（含加密项）" : string.Empty;
-				ContextBannerMetaText = $"{ArchiveCompressedSizeText} → {ArchiveUncompressedSizeText}{ratioInline}，{info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
+				ContextBannerMetaText = $"{ArchiveUncompressedSizeText} → {ArchiveCompressedSizeText}{ratioInline}，{info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
 				ContextBannerTooltip = string.IsNullOrEmpty(loc.Query)
 					? $"正在浏览压缩归档：{info.ArchiveLocalPath}"
 					: $"正在浏览压缩归档：{info.ArchiveLocalPath}（内部目录：{loc.Query}）";

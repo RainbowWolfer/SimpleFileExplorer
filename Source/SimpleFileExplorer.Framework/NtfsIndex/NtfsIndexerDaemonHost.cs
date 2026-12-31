@@ -146,9 +146,11 @@ internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 					case NtfsIndexOpCode.QueryDirectoryChildSizes: {
 						string dirPath = br.ReadString();
 						Dictionary<string, FolderSizeMetrics> map = new(StringComparer.OrdinalIgnoreCase);
-						bool ok = TryGetReadyVolumeForPath(dirPath, out NtfsVolumeIndex? vol)
-							&& vol is not null
-							&& vol.TryQueryDirectoryAndChildFolderSizes(dirPath, map);
+						bool ok = false;
+						if (TryGetReadyVolumeForPath(dirPath, out NtfsVolumeIndex? vol) && vol is not null) {
+							FlushVolumeUsn(vol);
+							ok = vol.TryQueryDirectoryAndChildFolderSizes(dirPath, map);
+						}
 						NtfsIndexIpcProtocol.WriteFolderSizesMap(bw, ok, map);
 						break;
 					}
@@ -156,13 +158,19 @@ internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 					case NtfsIndexOpCode.QuerySpecificFolderSizes: {
 						int count = br.ReadInt32();
 						Dictionary<string, FolderSizeMetrics> map = new(Math.Max(0, Math.Min(count, 4096)), StringComparer.OrdinalIgnoreCase);
+						HashSet<char> flushedDrives = [];
 						bool allResolved = count > 0;
 						for (int i = 0; i < count; i++) {
 							string path = br.ReadString();
-							if (TryGetReadyVolumeForPath(path, out NtfsVolumeIndex? vol)
-								&& vol is not null
-								&& vol.TryQuerySingleFolderSize(path, out FolderSizeMetrics m)) {
-								map[ExplorerLocation.NormalizeLocalPath(path)] = m;
+							if (TryGetReadyVolumeForPath(path, out NtfsVolumeIndex? vol) && vol is not null) {
+								if (flushedDrives.Add(vol.DriveLetter)) {
+									FlushVolumeUsn(vol);
+								}
+								if (vol.TryQuerySingleFolderSize(path, out FolderSizeMetrics m)) {
+									map[ExplorerLocation.NormalizeLocalPath(path)] = m;
+								} else {
+									allResolved = false;
+								}
 							} else {
 								allResolved = false;
 							}
@@ -182,15 +190,19 @@ internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 						FileQueryMatcher matcher = new(rawQuery);
 						if (!matcher.IsEmpty
 							&& TryGetReadyVolumeForPath(rootDir, out NtfsVolumeIndex? vol)
-							&& vol is not null
-							&& vol.TrySearchSubtree(rootDir, matcher, includeHidden, includeSystem, maxResults, out FileEntry[] hits, out bool capHit, out int dirCount)) {
-							NtfsIndexIpcProtocol.WriteSearchResult(bw, new NtfsInstantSearchResult {
-								Handled = true,
-								ReachedResultCap = capHit,
-								ScannedDirectoryCount = dirCount,
-								ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-								Matches = hits,
-							});
+							&& vol is not null) {
+							FlushVolumeUsn(vol);
+							if (vol.TrySearchSubtree(rootDir, matcher, includeHidden, includeSystem, maxResults, out FileEntry[] hits, out bool capHit, out int dirCount)) {
+								NtfsIndexIpcProtocol.WriteSearchResult(bw, new NtfsInstantSearchResult {
+									Handled = true,
+									ReachedResultCap = capHit,
+									ScannedDirectoryCount = dirCount,
+									ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
+									Matches = hits,
+								});
+							} else {
+								NtfsIndexIpcProtocol.WriteSearchResult(bw, NtfsInstantSearchResult.NotHandled);
+							}
 						} else {
 							NtfsIndexIpcProtocol.WriteSearchResult(bw, NtfsInstantSearchResult.NotHandled);
 						}
@@ -236,6 +248,27 @@ internal sealed class NtfsIndexEngineCoordinator : IDisposable {
 				ShutdownRequested?.Invoke();
 				break;
 			}
+		}
+	}
+
+	private void FlushVolumeUsn(NtfsVolumeIndex volume) {
+		try {
+			bool anyChanged = volume.PollAndApplyUsnChanges(out bool requiresRebuild);
+			if (requiresRebuild) {
+				_ = Task.Run(() => {
+					try {
+						if (volume.TryBuildFromLiveVolume()) {
+							_ = Interlocked.Increment(ref mutationVersion);
+						}
+					} catch (Exception ex) {
+						Debug.WriteLine(ex);
+					}
+				});
+			} else if (anyChanged) {
+				_ = Interlocked.Increment(ref mutationVersion);
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
 		}
 	}
 

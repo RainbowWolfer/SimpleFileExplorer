@@ -159,9 +159,16 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 
 		FileEntry[] entries = directLoad.IsSuccess ? directLoad.Entries : [];
 		List<string> uncachedChildDirs = [];
+		List<string> staleZeroChildDirs = [];
 		foreach (FileEntry entry in entries) {
-			if (entry.Kind == FileEntryKind.Directory && !FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out _)) {
+			if (entry.Kind != FileEntryKind.Directory) {
+				continue;
+			}
+			if (!FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics cached)) {
 				uncachedChildDirs.Add(entry.FullPath);
+			} else if (cached.TotalBytes == 0L && cached.FileCount == 0L && DirectoryHasAnyChildEntry(entry.FullPath)) {
+				staleZeroChildDirs.Add(entry.FullPath);
+				usedMft = false;
 			}
 		}
 
@@ -174,6 +181,31 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 					if (!metrics.IsPartialInProgress) {
 						int cur = Interlocked.Increment(ref doneDirs);
 						onProgress?.Invoke($"已统计子文件夹 ({cur}/{uncachedChildDirs.Count}): {Path.GetFileName(dirPath)}");
+					}
+				},
+				cancellationToken
+			).ConfigureAwait(false);
+
+			foreach (string dirPath in uncachedChildDirs) {
+				if (FolderSizeService.Instance.TryGetCachedMetrics(dirPath, out FolderSizeMetrics afterMft)
+					&& afterMft.TotalBytes == 0L
+					&& afterMft.FileCount == 0L
+					&& DirectoryHasAnyChildEntry(dirPath)) {
+					staleZeroChildDirs.Add(dirPath);
+					usedMft = false;
+				}
+			}
+		}
+
+		if (staleZeroChildDirs.Count > 0) {
+			int doneDiskDirs = 0;
+			onProgress?.Invoke($"正在校验 {staleZeroChildDirs.Count} 个新建子文件夹大小...");
+			await FolderSizeService.Instance.CalculateFoldersFromDiskAsync(
+				staleZeroChildDirs,
+				(dirPath, metrics) => {
+					if (!metrics.IsPartialInProgress) {
+						int cur = Interlocked.Increment(ref doneDiskDirs);
+						onProgress?.Invoke($"已统计子文件夹 ({cur}/{staleZeroChildDirs.Count}): {Path.GetFileName(dirPath)}");
 					}
 				},
 				cancellationToken
@@ -527,7 +559,9 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 						ModifiedTime: f.ModifiedTime
 					));
 				}
-				return mftTop;
+				if (mftTop.Count > 0 || scopeTotalBytes <= 0L) {
+					return mftTop;
+				}
 			}
 		}
 
@@ -750,6 +784,16 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return null;
+		}
+	}
+
+	private static bool DirectoryHasAnyChildEntry(string directoryPath) {
+		try {
+			string extPath = Win32FileSystemNative.ToExtendedLengthPath(directoryPath);
+			using IEnumerator<string> enumerator = Directory.EnumerateFileSystemEntries(extPath).GetEnumerator();
+			return enumerator.MoveNext();
+		} catch {
+			return false;
 		}
 	}
 

@@ -382,7 +382,7 @@
 						MinWidth="136"
 						MaxWidth="520"/>
 					<ColumnDefinition x:Name="SidebarSplitterColumn" Width="1"/>
-					<ColumnDefinition x:Name="WorkspaceRightColumn" Width="*" MinWidth="280"/>
+					<ColumnDefinition x:Name="WorkspaceRightColumn" Width="*" MinWidth="240"/>
 				</Grid.ColumnDefinitions>
 
 			<!-- 紧凑命令工具栏（5 组分层：创建撤销 / 文件编辑 / 终端路径属性 / 选择分析定位 / 右侧排序分组视图全局） -->
@@ -419,7 +419,7 @@
 								<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 							</Button>
 						</StackPanel>
-						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<Border x:Name="CommandBarUndoSep" Style="{StaticResource Separator.Horizontal}"/>
 						<StackPanel x:Name="UndoSplitContainer"
 							Margin="0,0,2,0"
 							VerticalAlignment="Center"
@@ -1076,7 +1076,7 @@
 							<icons:IconView FontSize="16" Icon="{Binding HiddenToggleIcon}"/>
 						</Button>
 						<Border x:Name="CommandBarRightDisplaySep" Style="{StaticResource Separator.Horizontal}"/>
-						<StackPanel Orientation="Horizontal">
+						<StackPanel x:Name="ViewModeSplitContainer" Orientation="Horizontal">
 							<Button x:Name="ViewModeToggleButton"
 								Command="{Binding ToggleViewModeCommand}"
 								Focusable="False"
@@ -1255,7 +1255,7 @@
 				</DockPanel>
 			</Border>
 
-			<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度，两列防窄窗撞车） -->
+			<!-- 底部状态栏（高度与水平内边距跟随 UiSpacing 动态紧凑度，三段式防长耗时文案挤丢右侧标签/字号/管理员角标） -->
 			<Border x:Name="StatusBarBorder"
 				Grid.Row="3"
 				Grid.Column="0"
@@ -1265,14 +1265,16 @@
 				BorderThickness="0,1,0,0"
 				BorderBrush="{DynamicResource Brush.Border.Subtle}"
 				Background="{DynamicResource Brush.Surface.StatusBar}"
-				MouseRightButtonUp="StatusBarBorder_MouseRightButtonUp">
+				MouseRightButtonUp="StatusBarBorder_MouseRightButtonUp"
+				SizeChanged="StatusBarBorder_SizeChanged">
 				<Grid>
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="*"/>
+						<ColumnDefinition Width="*" MinWidth="64"/>
+						<ColumnDefinition Width="Auto"/>
 						<ColumnDefinition Width="Auto"/>
 					</Grid.ColumnDefinitions>
 
-					<Grid Grid.Column="0" Margin="0,0,12,0">
+					<Grid Grid.Column="0" Margin="0,0,10,0">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="*" MinWidth="48"/>
 							<ColumnDefinition Width="Auto"/>
@@ -1421,9 +1423,11 @@
 										</icons:IconView.Style>
 									</icons:IconView>
 									<TextBlock
+										MaxWidth="140"
 										VerticalAlignment="Center"
 										FontSize="12"
 										Text="{Binding GitStatusBarText}"
+										TextTrimming="CharacterEllipsis"
 										TextWrapping="NoWrap">
 										<TextBlock.Style>
 											<Style TargetType="TextBlock">
@@ -1459,23 +1463,30 @@
 						<StackPanel
 							VerticalAlignment="Center"
 							Orientation="Horizontal"
-							ToolTip="最近一次目录加载或操作耗时"
+							ToolTip="{Binding StatusMetricsText}"
 							Visibility="{Binding StatusMetricsVisibility}">
-							<icons:IconView
-								Margin="0,0,4,0"
-								VerticalAlignment="Center"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Icon="Clock_Regular"/>
-							<TextBlock
-								VerticalAlignment="Center"
-								FontFamily="Consolas, Microsoft YaHei UI"
-								FontSize="12"
-								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="{Binding StatusMetricsText}"
-								TextWrapping="NoWrap"/>
-							<Border Style="{StaticResource Separator.Horizontal}"/>
+							<StackPanel x:Name="StatusMetricsResponsiveHost" VerticalAlignment="Center" Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,4,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									Icon="Clock_Regular"/>
+								<TextBlock x:Name="StatusMetricsTextBlock"
+									MaxWidth="320"
+									VerticalAlignment="Center"
+									FontFamily="Consolas, Microsoft YaHei UI"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									Text="{Binding StatusMetricsText}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap"/>
+								<Border Style="{StaticResource Separator.Horizontal}"/>
+							</StackPanel>
 						</StackPanel>
+					</StackPanel>
+
+					<StackPanel Grid.Column="2" Orientation="Horizontal">
 						<Button x:Name="StatusTabsCountButton"
 							Style="{StaticResource ExplorerPillButtonStyle}"
 							Height="{Binding UiStatusBarButtonHeight}"
@@ -1980,6 +1991,7 @@
 									HorizontalScrollBarVisibility="Hidden"
 									PanningMode="HorizontalOnly"
 									PreviewMouseWheel="TabStripScroller_PreviewMouseWheel"
+									SizeChanged="TabStripScroller_SizeChanged"
 									Stylus.IsFlicksEnabled="False"
 									VerticalScrollBarVisibility="Disabled">
 									<ItemsControl x:Name="TabsItemsControl" Focusable="False" ItemsSource="{Binding Tabs}">
@@ -2564,7 +2576,7 @@
 							<RowDefinition x:Name="PreviewPaneRow" Height="0"/>
 						</Grid.RowDefinitions>
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="*" MinWidth="240"/>
+							<ColumnDefinition Width="*" MinWidth="200"/>
 							<ColumnDefinition x:Name="PreviewSplitterColumn" Width="0"/>
 							<ColumnDefinition x:Name="PreviewPaneColumn" Width="0"/>
 						</Grid.ColumnDefinitions>
@@ -2582,6 +2594,7 @@
 								MinHeight="34"
 								Padding="10,4,10,4"
 								BorderThickness="3,0,0,1"
+								SizeChanged="ContextBannerBar_SizeChanged"
 								SnapsToDevicePixels="True"
 								Stylus.IsPressAndHoldEnabled="False"
 								ToolTip="{Binding ContextBannerTooltip}"
@@ -3222,96 +3235,100 @@
 												TextWrapping="NoWrap"/>
 										</Border>
 
-										<!-- 归档模式专属三级分层统计组：体积与压缩率 | 文件与文件夹数 -->
+										<!-- 归档模式专属三级分层统计组：原始体积 → 归档体积与压缩率 | 文件与文件夹数（窄窗按整组隐藏防半截剪断） -->
 										<StackPanel
 											VerticalAlignment="Center"
 											DockPanel.Dock="Left"
 											Orientation="Horizontal"
 											Visibility="{Binding ArchiveStructuredMetaVisibility}">
-											<Border
-												Width="1"
-												Height="12"
-												Margin="2,0,8,0"
-												VerticalAlignment="Center"
-												Background="{DynamicResource Brush.Banner.Archive.Border}"/>
+											<StackPanel x:Name="ArchiveBannerSizeGroup" VerticalAlignment="Center" Orientation="Horizontal">
+												<Border
+													Width="1"
+													Height="12"
+													Margin="2,0,8,0"
+													VerticalAlignment="Center"
+													Background="{DynamicResource Brush.Banner.Archive.Border}"/>
 
-											<TextBlock
-												VerticalAlignment="Center"
-												FontFamily="Consolas, Microsoft YaHei UI"
-												FontSize="12"
-												FontWeight="SemiBold"
-												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-												Text="{Binding ArchiveCompressedSizeText}"
-												TextWrapping="NoWrap"/>
-											<TextBlock
-												Margin="5,0"
-												VerticalAlignment="Center"
-												FontSize="12"
-												Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
-												Text="→"
-												TextWrapping="NoWrap"/>
-											<TextBlock
-												VerticalAlignment="Center"
-												FontFamily="Consolas, Microsoft YaHei UI"
-												FontSize="12"
-												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-												Text="{Binding ArchiveUncompressedSizeText}"
-												TextWrapping="NoWrap"/>
-
-											<Border
-												Margin="6,0,0,0"
-												Padding="5,1"
-												VerticalAlignment="Center"
-												BorderThickness="1"
-												BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
-												Background="{DynamicResource Brush.Banner.Archive.BadgeBackground}"
-												CornerRadius="3"
-												Visibility="{Binding ArchiveRatioVisibility}">
 												<TextBlock
+													VerticalAlignment="Center"
+													FontFamily="Consolas, Microsoft YaHei UI"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-													Text="{Binding ArchiveCompressionRatioText}"
+													Text="{Binding ArchiveUncompressedSizeText}"
 													TextWrapping="NoWrap"/>
-											</Border>
+												<TextBlock
+													Margin="5,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
+													Text="→"
+													TextWrapping="NoWrap"/>
+												<TextBlock
+													VerticalAlignment="Center"
+													FontFamily="Consolas, Microsoft YaHei UI"
+													FontSize="12"
+													FontWeight="SemiBold"
+													Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+													Text="{Binding ArchiveCompressedSizeText}"
+													TextWrapping="NoWrap"/>
 
-											<Border
-												Width="1"
-												Height="12"
-												Margin="8,0,8,0"
-												VerticalAlignment="Center"
-												Background="{DynamicResource Brush.Banner.Archive.Border}"/>
+												<Border
+													Margin="6,0,0,0"
+													Padding="5,1"
+													VerticalAlignment="Center"
+													BorderThickness="1"
+													BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+													Background="{DynamicResource Brush.Banner.Archive.BadgeBackground}"
+													CornerRadius="3"
+													Visibility="{Binding ArchiveRatioVisibility}">
+													<TextBlock
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+														Text="{Binding ArchiveCompressionRatioText}"
+														TextWrapping="NoWrap"/>
+												</Border>
+											</StackPanel>
 
-											<TextBlock
-												VerticalAlignment="Center"
-												FontFamily="Consolas, Microsoft YaHei UI"
-												FontSize="12"
-												FontWeight="SemiBold"
-												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-												Text="{Binding ArchiveFileCountText}"
-												TextWrapping="NoWrap"/>
-											<TextBlock
-												Margin="3,0,8,0"
-												VerticalAlignment="Center"
-												FontSize="12"
-												Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
-												Text="个文件"
-												TextWrapping="NoWrap"/>
+											<StackPanel x:Name="ArchiveBannerCountGroup" VerticalAlignment="Center" Orientation="Horizontal">
+												<Border
+													Width="1"
+													Height="12"
+													Margin="8,0,8,0"
+													VerticalAlignment="Center"
+													Background="{DynamicResource Brush.Banner.Archive.Border}"/>
 
-											<TextBlock
-												VerticalAlignment="Center"
-												FontFamily="Consolas, Microsoft YaHei UI"
-												FontSize="12"
-												FontWeight="SemiBold"
-												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-												Text="{Binding ArchiveDirectoryCountText}"
-												TextWrapping="NoWrap"/>
-											<TextBlock
-												Margin="3,0,0,0"
-												VerticalAlignment="Center"
-												FontSize="12"
-												Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
-												Text="个文件夹"
-												TextWrapping="NoWrap"/>
+												<TextBlock
+													VerticalAlignment="Center"
+													FontFamily="Consolas, Microsoft YaHei UI"
+													FontSize="12"
+													FontWeight="SemiBold"
+													Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+													Text="{Binding ArchiveFileCountText}"
+													TextWrapping="NoWrap"/>
+												<TextBlock
+													Margin="3,0,8,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
+													Text="个文件"
+													TextWrapping="NoWrap"/>
+
+												<TextBlock
+													VerticalAlignment="Center"
+													FontFamily="Consolas, Microsoft YaHei UI"
+													FontSize="12"
+													FontWeight="SemiBold"
+													Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+													Text="{Binding ArchiveDirectoryCountText}"
+													TextWrapping="NoWrap"/>
+												<TextBlock
+													Margin="3,0,0,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
+													Text="个文件夹"
+													TextWrapping="NoWrap"/>
+											</StackPanel>
 										</StackPanel>
 
 										<!-- 搜索 / 展开视图结构化图标+极简值胶囊组 -->
@@ -4050,6 +4067,7 @@
 							VerticalAlignment="Stretch"
 							Panel.ZIndex="20"
 							Background="Transparent"
+							DragCompleted="PreviewGridSplitter_DragCompleted"
 							FocusVisualStyle="{x:Null}"
 							ResizeBehavior="PreviousAndNext"
 							ResizeDirection="Columns"
@@ -4078,6 +4096,7 @@
 							VerticalAlignment="Center"
 							Panel.ZIndex="20"
 							Background="Transparent"
+							DragCompleted="PreviewHorizontalGridSplitter_DragCompleted"
 							FocusVisualStyle="{x:Null}"
 							ResizeBehavior="PreviousAndNext"
 							ResizeDirection="Rows"

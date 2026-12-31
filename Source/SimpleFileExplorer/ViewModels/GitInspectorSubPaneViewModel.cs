@@ -41,6 +41,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	private CancellationTokenSource? diffCts;
 	private string? currentLocalDir;
 	private string? currentFocusedFilePath;
+	private bool hasStatusLoadError;
 	private Action<string>? openWorkbenchCallback;
 	private Action<string>? statusCallback;
 	private Func<string, bool>? confirmDiscardCallback;
@@ -55,6 +56,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(NonRepoEmptyVisibility));
 				RaisePropertyChanged(nameof(InitButtonVisibility));
 				RaisePropertyChanged(nameof(OpenWorkbenchButtonVisibility));
+				RaiseRepositoryOperationStates();
 			}
 		}
 	}
@@ -143,21 +145,24 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		get => GetProperty(() => IsBusy);
 		private set {
 			if (SetProperty(() => IsBusy, value)) {
-				RaisePropertyChanged(nameof(CommitButtonEnabled));
+				RaiseRepositoryOperationStates();
 			}
 		}
 	}
+
+	public bool CanOperateRepository => !IsBusy && IsRepository && !hasStatusLoadError;
 
 	public string CommitMessage {
 		get => GetProperty(() => CommitMessage) ?? string.Empty;
 		set {
 			if (SetProperty(() => CommitMessage, value)) {
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
+				CommitCommand.RaiseCanExecuteChanged();
 			}
 		}
 	}
 
-	public bool CommitButtonEnabled => !IsBusy && IsRepository && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
+	public bool CommitButtonEnabled => CanOperateRepository && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
 
 	public GitInspectorChangeItemViewModel? SelectedChange {
 		get => GetProperty(() => SelectedChange);
@@ -200,11 +205,22 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			openWorkbenchCallback?.Invoke(RepositoryRoot);
 		}
 	});
-	public IDelegateCommand StageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.StageAllAsync(RepositoryRoot)));
-	public IDelegateCommand UnstageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.UnstageAllAsync(RepositoryRoot)));
+	public IDelegateCommand StageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.StageAllAsync(RepositoryRoot)), () => CanOperateRepository);
+	public IDelegateCommand UnstageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.UnstageAllAsync(RepositoryRoot)), () => CanOperateRepository);
 	public IDelegateCommand CommitCommand => field ??= new DelegateCommand(() => _ = CommitAsync(), () => CommitButtonEnabled);
-	public IDelegateCommand PullCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.PullAsync(RepositoryRoot)));
-	public IDelegateCommand PushCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.PushAsync(RepositoryRoot)));
+	public IDelegateCommand PullCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.PullAsync(RepositoryRoot)), () => CanOperateRepository);
+	public IDelegateCommand PushCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.PushAsync(RepositoryRoot)), () => CanOperateRepository);
+
+	private void RaiseRepositoryOperationStates() {
+		RaisePropertyChanged(nameof(CanOperateRepository));
+		RaisePropertyChanged(nameof(CommitButtonEnabled));
+		InitRepositoryCommand.RaiseCanExecuteChanged();
+		StageAllCommand.RaiseCanExecuteChanged();
+		UnstageAllCommand.RaiseCanExecuteChanged();
+		CommitCommand.RaiseCanExecuteChanged();
+		PullCommand.RaiseCanExecuteChanged();
+		PushCommand.RaiseCanExecuteChanged();
+	}
 
 	public void AttachHandlers(
 		Action<string> onOpenWorkbench,
@@ -229,6 +245,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 
 		if (!snapshot.IsRepository) {
 			CancelLoads();
+			hasStatusLoadError = false;
 			ChangeItems.Clear();
 			StagedCount = 0;
 			UnstagedCount = 0;
@@ -237,6 +254,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			SelectedChange = null;
 			ActiveDiff = GitDiffDocument.Empty;
 			ErrorMessage = string.Empty;
+			RaiseRepositoryOperationStates();
 			return;
 		}
 
@@ -284,7 +302,9 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			StagedCount = status.StagedChanges.Count;
 			UnstagedCount = status.UnstagedChanges.Count;
 			TotalChangedCount = status.TotalChangedCount;
+			hasStatusLoadError = !string.IsNullOrEmpty(status.ErrorMessage);
 			ErrorMessage = status.ErrorMessage ?? string.Empty;
+			RaiseRepositoryOperationStates();
 
 			string? previousSelectedRel = SelectedChange?.RelativePath;
 			GitChangeStageArea? previousArea = SelectedChange?.Change.StageArea;
@@ -324,7 +344,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			if (toSelect is null) {
 				ActiveDiff = string.IsNullOrEmpty(ErrorMessage)
 					? new GitDiffDocument("工作区干净", string.Empty, "plaintext", true, "当前工作区无未提交变更", 0, 0, [], [], [], [])
-					: new GitDiffDocument("Git 不可用", string.Empty, "plaintext", true, ErrorMessage, 0, 0, [], [], [], []);
+					: GitDiffDocument.Empty;
 			}
 		} catch (OperationCanceledException) {
 		}

@@ -115,6 +115,7 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	private Action<string>? openFolderCallback;
 	private int currentDiffBlockCursor = -1;
 	private bool isLoadingSnapshot;
+	private bool hasStatusLoadError;
 
 	public string RepositoryRoot { get; private set; } = string.Empty;
 
@@ -193,6 +194,7 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 		set {
 			if (SetProperty(() => CommitMessage, value)) {
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
+				CommitCommand.RaiseCanExecuteChanged();
 			}
 		}
 	}
@@ -211,12 +213,14 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 		get => GetProperty(() => IsBusy);
 		private set {
 			if (SetProperty(() => IsBusy, value)) {
-				RaisePropertyChanged(nameof(CommitButtonEnabled));
+				RaiseRepositoryOperationStates();
 			}
 		}
 	}
 
-	public bool CommitButtonEnabled => !IsBusy && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
+	public bool CanOperateRepository => !IsBusy && !hasStatusLoadError;
+
+	public bool CommitButtonEnabled => CanOperateRepository && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
 
 	public bool IsSideBySideDiffMode {
 		get => GetProperty(() => IsSideBySideDiffMode);
@@ -330,11 +334,11 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public event Action<int>? ScrollDiffToRowRequested;
 
 	public IDelegateCommand RefreshCommand => field ??= new DelegateCommand(() => _ = RefreshAsync());
-	public IDelegateCommand FetchCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.FetchAsync(RepositoryRoot)));
-	public IDelegateCommand PullCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.PullAsync(RepositoryRoot)));
-	public IDelegateCommand PushCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.PushAsync(RepositoryRoot)));
-	public IDelegateCommand StageAllCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.StageAllAsync(RepositoryRoot)));
-	public IDelegateCommand UnstageAllCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.UnstageAllAsync(RepositoryRoot)));
+	public IDelegateCommand FetchCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.FetchAsync(RepositoryRoot)), () => CanOperateRepository);
+	public IDelegateCommand PullCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.PullAsync(RepositoryRoot)), () => CanOperateRepository);
+	public IDelegateCommand PushCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.PushAsync(RepositoryRoot)), () => CanOperateRepository);
+	public IDelegateCommand StageAllCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.StageAllAsync(RepositoryRoot)), () => CanOperateRepository);
+	public IDelegateCommand UnstageAllCommand => field ??= new DelegateCommand(() => _ = RunMutationAsync(() => GitWorkbenchService.Instance.UnstageAllAsync(RepositoryRoot)), () => CanOperateRepository);
 	public IDelegateCommand CommitCommand => field ??= new DelegateCommand(() => _ = CommitAsync(), () => CommitButtonEnabled);
 	public IDelegateCommand SetInlineDiffCommand => field ??= new DelegateCommand(() => IsSideBySideDiffMode = false);
 	public IDelegateCommand SetSideBySideDiffCommand => field ??= new DelegateCommand(() => IsSideBySideDiffMode = true);
@@ -349,9 +353,23 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 			openFolderCallback?.Invoke(RepositoryRoot);
 		}
 	});
-	public IDelegateCommand SearchCommitsCommand => field ??= new DelegateCommand(() => _ = RefreshAsync());
-	public IDelegateCommand CreateBranchCommand => field ??= new DelegateCommand(() => _ = CreateAndCheckoutBranchAsync());
-	public IDelegateCommand StashPushCommand => field ??= new DelegateCommand(() => _ = StashPushAsync());
+	public IDelegateCommand SearchCommitsCommand => field ??= new DelegateCommand(() => _ = RefreshAsync(), () => CanOperateRepository);
+	public IDelegateCommand CreateBranchCommand => field ??= new DelegateCommand(() => _ = CreateAndCheckoutBranchAsync(), () => CanOperateRepository);
+	public IDelegateCommand StashPushCommand => field ??= new DelegateCommand(() => _ = StashPushAsync(), () => CanOperateRepository);
+
+	private void RaiseRepositoryOperationStates() {
+		RaisePropertyChanged(nameof(CanOperateRepository));
+		RaisePropertyChanged(nameof(CommitButtonEnabled));
+		FetchCommand.RaiseCanExecuteChanged();
+		PullCommand.RaiseCanExecuteChanged();
+		PushCommand.RaiseCanExecuteChanged();
+		StageAllCommand.RaiseCanExecuteChanged();
+		UnstageAllCommand.RaiseCanExecuteChanged();
+		CommitCommand.RaiseCanExecuteChanged();
+		SearchCommitsCommand.RaiseCanExecuteChanged();
+		CreateBranchCommand.RaiseCanExecuteChanged();
+		StashPushCommand.RaiseCanExecuteChanged();
+	}
 
 	public GitWorkbenchViewModel() {
 	}
@@ -407,7 +425,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 			BehindCount = status.BehindCount;
 			StagedCount = status.StagedChanges.Count;
 			UnstagedCount = status.UnstagedChanges.Count;
+			hasStatusLoadError = !string.IsNullOrEmpty(status.ErrorMessage);
 			ErrorMessage = status.ErrorMessage ?? string.Empty;
+			RaiseRepositoryOperationStates();
 
 			Branches.Clear();
 			foreach (GitBranchInfo b in branches) {
@@ -424,7 +444,7 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 			bool prevWasWorktree = SelectedCommitRow?.IsWorktreeRow == true;
 
 			CommitRows.Clear();
-			if (string.IsNullOrEmpty(fileFilter) && string.IsNullOrEmpty(keyword)) {
+			if (!hasStatusLoadError && string.IsNullOrEmpty(fileFilter) && string.IsNullOrEmpty(keyword)) {
 				string wtTitle = status.TotalChangedCount > 0
 					? $"工作区变更 ({status.TotalChangedCount} 个未提交文件)"
 					: "工作区干净";
@@ -453,7 +473,7 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 			}
 
 			SelectedCommitRow = target;
-			StatusMessage = $"{BranchName}  {commits.Count} 次提交";
+			StatusMessage = hasStatusLoadError ? string.Empty : $"{BranchName}  {commits.Count} 次提交";
 			RaisePropertyChanged(nameof(TotalChangedCount));
 			await LoadSelectedRowDetailAsync(target, cachedWorkingStatus: status);
 		} catch (OperationCanceledException) {

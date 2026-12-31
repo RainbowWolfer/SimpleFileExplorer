@@ -440,7 +440,7 @@
 
 					<!-- 图像 / PDF 缩放工具栏 -->
 					<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding ImageToolbarVisibility}">
-						<TextBlock
+						<TextBlock x:Name="PreviewImageZoomPercentText"
 							Margin="0,0,6,0"
 							VerticalAlignment="Center"
 							FontFamily="Consolas, Microsoft YaHei UI"
@@ -739,7 +739,7 @@
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Accent.Text}"
 								Icon="{Binding DockDropdownSwitcherIcon}"/>
-							<TextBlock
+							<TextBlock x:Name="DockDropdownSwitcherTitleText"
 								VerticalAlignment="Center"
 								FontSize="12"
 								FontWeight="SemiBold"

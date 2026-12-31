@@ -5,6 +5,7 @@
 	xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:res="SimpleFileExplorer.Resources"
+	xmlns:sys="clr-namespace:System;assembly=System.Runtime"
 	xmlns:vm="clr-namespace:SimpleFileExplorer.Framework.ViewModels"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.Framework.ViewModelServices"
 	xmlns:wpf="RW.Common.WPF">
@@ -40,12 +41,37 @@
 
 	<Style TargetType="ToolTip">
 		<Setter Property="FontSize" Value="12"/>
-		<Setter Property="Padding" Value="8,4"/>
+		<Setter Property="Padding" Value="8,5"/>
+		<Setter Property="MaxWidth" Value="520"/>
 		<Setter Property="Background" Value="{DynamicResource Brush.Surface.Popup}"/>
 		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
 		<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
 		<Setter Property="BorderThickness" Value="1"/>
+		<Setter Property="HasDropShadow" Value="True"/>
 		<Setter Property="FontFamily" Value="{Binding Source={x:Static res:ResourceKeys.DefaultFont}}"/>
+		<Setter Property="Template">
+			<Setter.Value>
+				<ControlTemplate TargetType="ToolTip">
+					<ControlTemplate.Resources>
+						<DataTemplate DataType="{x:Type sys:String}">
+							<TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+						</DataTemplate>
+					</ControlTemplate.Resources>
+					<Border
+						MaxWidth="{TemplateBinding MaxWidth}"
+						Padding="{TemplateBinding Padding}"
+						Background="{TemplateBinding Background}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						BorderThickness="{TemplateBinding BorderThickness}"
+						CornerRadius="6"
+						SnapsToDevicePixels="True">
+						<ContentPresenter
+							HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+							VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+					</Border>
+				</ControlTemplate>
+			</Setter.Value>
+		</Setter>
 	</Style>
 
 	<!-- 共享工具栏图标按钮样式 -->

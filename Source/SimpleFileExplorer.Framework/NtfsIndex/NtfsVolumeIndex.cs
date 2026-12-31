@@ -661,10 +661,18 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 		}
 	}
 
+	private readonly object usnPollGate = new();
+
 	/// <summary>
 	/// 轮询并增量消费 USN Journal，返回是否发生了任何索引变更；若 Journal 溢出失效则设置 <paramref name="requiresFullRebuild"/>。
 	/// </summary>
-	public unsafe bool PollAndApplyUsnChanges(out bool requiresFullRebuild) {
+	public bool PollAndApplyUsnChanges(out bool requiresFullRebuild) {
+		lock (usnPollGate) {
+			return PollAndApplyUsnChangesLocked(out requiresFullRebuild);
+		}
+	}
+
+	private unsafe bool PollAndApplyUsnChangesLocked(out bool requiresFullRebuild) {
 		requiresFullRebuild = false;
 		if (!IsReady || !isUsnActive || liveVolumeHandle is -1 or 0) {
 			return false;

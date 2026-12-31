@@ -17,6 +17,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Threading;
 
@@ -25,6 +26,8 @@ namespace SimpleFileExplorer;
 public partial class App : Application {
 	private readonly string[] startupArgs;
 	private readonly SingleInstanceCoordinator? singleInstance;
+
+	private static int globalToolTipGuardRegistered;
 
 	static App() => FileActionHelper.OnException = FileActionHelperOnException;
 
@@ -72,6 +75,7 @@ public partial class App : Application {
 			ThemeManager.Instance.EnsureSystemHook();
 			PluginManagerService.Instance.InitializeOnStartup(startupArgs);
 			TextBoxContextMenuManager.EnsureInitialized();
+			EnsureGlobalToolTipGuardRegistered();
 			IconHelper.EnsureLoaded();
 
 #if DEBUG
@@ -86,6 +90,36 @@ public partial class App : Application {
 			singleInstance?.StartPipeServer(OnPipeArgsReceivedFromBackground);
 		} catch (Exception ex) {
 			HandleFatalException("Startup", ex);
+		}
+	}
+
+	internal static void EnsureGlobalToolTipGuardRegistered() {
+		if (System.Threading.Interlocked.Exchange(ref globalToolTipGuardRegistered, 1) != 0) {
+			return;
+		}
+		EventManager.RegisterClassHandler(
+			typeof(FrameworkElement),
+			ToolTipService.ToolTipOpeningEvent,
+			new ToolTipEventHandler(OnGlobalToolTipOpening)
+		);
+		EventManager.RegisterClassHandler(
+			typeof(FrameworkContentElement),
+			ToolTipService.ToolTipOpeningEvent,
+			new ToolTipEventHandler(OnGlobalToolTipOpening)
+		);
+	}
+
+	internal static bool ShouldSuppressEmptyToolTipObject(object? rawToolTip) => rawToolTip switch {
+		null => true,
+		string text => string.IsNullOrWhiteSpace(text),
+		TextBlock tb => string.IsNullOrWhiteSpace(tb.Text) && tb.Inlines.Count <= 1,
+		ToolTip tip => ShouldSuppressEmptyToolTipObject(tip.Content),
+		_ => false,
+	};
+
+	private static void OnGlobalToolTipOpening(object sender, ToolTipEventArgs e) {
+		if (sender is DependencyObject dep && ShouldSuppressEmptyToolTipObject(ToolTipService.GetToolTip(dep))) {
+			e.Handled = true;
 		}
 	}
 

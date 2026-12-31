@@ -48,7 +48,7 @@ internal sealed class VirtualItemToolTipState {
 	public bool IsShowScheduled { get; private set; }
 
 	public VirtualToolTipDecision UpdateHover(object? itemKey, string? content, Point pointerPos, long nowTickMs) {
-		if (itemKey is null || string.IsNullOrEmpty(content)) {
+		if (itemKey is null || string.IsNullOrWhiteSpace(content)) {
 			return Hide(nowTickMs, preserveWarmWindow: IsOpen);
 		}
 
@@ -89,7 +89,7 @@ internal sealed class VirtualItemToolTipState {
 	}
 
 	public VirtualToolTipDecision OnPointerMovedInCurrentItem(Point pointerPos, long nowTickMs) {
-		if (ActiveItemKey is null || string.IsNullOrEmpty(PendingContent)) {
+		if (ActiveItemKey is null || string.IsNullOrWhiteSpace(PendingContent)) {
 			return new VirtualToolTipDecision(VirtualToolTipActionKind.None);
 		}
 
@@ -124,7 +124,7 @@ internal sealed class VirtualItemToolTipState {
 			return new VirtualToolTipDecision(VirtualToolTipActionKind.None);
 		}
 
-		if (string.IsNullOrEmpty(content)) {
+		if (string.IsNullOrWhiteSpace(content)) {
 			return Hide(nowTickMs: 0, preserveWarmWindow: false);
 		}
 
@@ -137,7 +137,7 @@ internal sealed class VirtualItemToolTipState {
 
 	public VirtualToolTipDecision OnShowTimerElapsed() {
 		IsShowScheduled = false;
-		if (ActiveItemKey is null || string.IsNullOrEmpty(PendingContent) || timedOutOnCurrentItem) {
+		if (ActiveItemKey is null || string.IsNullOrWhiteSpace(PendingContent) || timedOutOnCurrentItem) {
 			return new VirtualToolTipDecision(VirtualToolTipActionKind.None);
 		}
 
@@ -340,6 +340,10 @@ internal sealed class VirtualItemToolTipController {
 	}
 
 	private void OpenPopup(string text, int durationMs) {
+		if (string.IsNullOrWhiteSpace(text)) {
+			ClosePopupOnly();
+			return;
+		}
 		ToolTip tip = EnsureToolTip();
 		contentBlock?.Text = text;
 

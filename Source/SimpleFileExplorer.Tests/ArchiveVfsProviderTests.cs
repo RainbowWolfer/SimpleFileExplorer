@@ -215,6 +215,11 @@ public sealed class ArchiveVfsProviderTests {
 			vm.ActiveSelectionModel.SelectSingle(0);
 			Assert.True(vm.CopySelectionCommand.CanExecute(null));
 			Assert.True(vm.CutSelectionCommand.CanExecute(null));
+
+			// 3. 归档横幅统计顺序应为「原始大小 → 归档大小」，且小包头部开销导致归档体积 >= 原始体积时收敛为 100% 不出现超百异常值
+			Assert.Equal("压缩率 100%", ArchiveFileSystemProvider.FormatCompressionRatioText(compressedBytes: 694L, uncompressedBytes: 453L));
+			Assert.Equal("压缩率 35%", ArchiveFileSystemProvider.FormatCompressionRatioText(compressedBytes: 350L, uncompressedBytes: 1000L));
+			Assert.StartsWith($"{vm.ArchiveUncompressedSizeText} → {vm.ArchiveCompressedSizeText}", vm.ContextBannerMetaText, StringComparison.Ordinal);
 		} finally {
 			ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
 			try {
