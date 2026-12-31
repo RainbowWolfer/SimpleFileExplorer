@@ -940,6 +940,11 @@ public partial class MainWindow : WindowBase {
 		ModifierKeys mods = Keyboard.Modifiers;
 		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
 
+		// 快速跳转面板打开时，优先拦截上下方向键 / PageUp / PageDown / Tab / Enter / Esc，防止焦点漂移后失灵
+		if (QuickJumpPalette.IsOpen && QuickJumpPalette.HandleNavigationKeyDown(e)) {
+			return;
+		}
+
 		// 若当前键盘焦点在 TextBox 等输入控件中（使用 ViewHelper.FindVisualParent 兼容 ContentElement），仅允许 Global 作用域热键
 		bool isTextInputFocused = Keyboard.FocusedElement is DependencyObject focusedObj
 			&& ViewHelper.FindVisualParent<TextBoxBase>(focusedObj) is not null;

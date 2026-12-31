@@ -95,6 +95,8 @@
 					PreviewMouseUp="ResultsListBox_PreviewMouseUp">
 					<ListBox.ItemContainerStyle>
 						<Style TargetType="ListBoxItem">
+							<Setter Property="Focusable" Value="False"/>
+							<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
 							<Setter Property="Padding" Value="0"/>
 							<Setter Property="Margin" Value="0,1"/>
 							<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -103,7 +105,9 @@
 								<Setter.Value>
 									<ControlTemplate TargetType="ListBoxItem">
 										<Border x:Name="RowBorder"
-											Padding="10,6"
+											Padding="9,5"
+											BorderThickness="1"
+											BorderBrush="Transparent"
 											Background="{TemplateBinding Background}"
 											CornerRadius="5"
 											SnapsToDevicePixels="True">
@@ -114,7 +118,8 @@
 												<Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
 											</Trigger>
 											<Trigger Property="IsSelected" Value="True">
-												<Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource Brush.Row.Selected}"/>
+												<Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter TargetName="RowBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
 											</Trigger>
 										</ControlTemplate.Triggers>
 									</ControlTemplate>

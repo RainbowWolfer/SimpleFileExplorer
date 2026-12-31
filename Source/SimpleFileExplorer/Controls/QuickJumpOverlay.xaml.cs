@@ -205,40 +205,84 @@ public partial class QuickJumpOverlay : UserControl {
 
 	private void QueryTextBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshFilteredList();
 
-	private void QueryTextBox_PreviewKeyDown(object sender, KeyEventArgs e) {
+	/// <summary>
+	/// 统一处理浮层打开期间的键盘导航（上下方向键、翻页键、回车、Esc 与 Tab），
+	/// 即使键盘焦点因滚动条点击等短暂离开输入框也能可靠响应。
+	/// </summary>
+	public bool HandleNavigationKeyDown(KeyEventArgs e) {
+		if (!IsOpen) {
+			return false;
+		}
+
 		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		ModifierKeys mods = Keyboard.Modifiers;
+
 		if (actualKey == Key.Escape) {
 			Close(notifyClosed: true);
 			e.Handled = true;
-			return;
+			return true;
 		}
 
-		if (actualKey == Key.Down && filteredItems.Count > 0) {
-			int next = ResultsListBox.SelectedIndex < filteredItems.Count - 1
-				? ResultsListBox.SelectedIndex + 1
-				: 0;
-			ResultsListBox.SelectedIndex = next;
-			ResultsListBox.ScrollIntoView(filteredItems[next]);
+		if (actualKey == Key.Down || (actualKey == Key.Tab && mods == ModifierKeys.None)) {
+			MoveSelectionBy(+1, wrap: true);
 			e.Handled = true;
-			return;
+			return true;
 		}
 
-		if (actualKey == Key.Up && filteredItems.Count > 0) {
-			int prev = ResultsListBox.SelectedIndex > 0
-				? ResultsListBox.SelectedIndex - 1
-				: filteredItems.Count - 1;
-			ResultsListBox.SelectedIndex = prev;
-			ResultsListBox.ScrollIntoView(filteredItems[prev]);
+		if (actualKey == Key.Up || (actualKey == Key.Tab && mods == ModifierKeys.Shift)) {
+			MoveSelectionBy(-1, wrap: true);
 			e.Handled = true;
-			return;
+			return true;
 		}
 
-		if (actualKey == Key.Enter && ResultsListBox.SelectedItem is QuickJumpItem selected) {
-			bool newTab = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-			ExecuteItem(selected, openInNewTab: newTab);
+		if (actualKey == Key.PageDown) {
+			MoveSelectionBy(+8, wrap: false);
 			e.Handled = true;
+			return true;
 		}
+
+		if (actualKey == Key.PageUp) {
+			MoveSelectionBy(-8, wrap: false);
+			e.Handled = true;
+			return true;
+		}
+
+		if (actualKey == Key.Enter) {
+			if (ResultsListBox.SelectedItem is QuickJumpItem selected) {
+				bool newTab = (mods & ModifierKeys.Control) != 0;
+				ExecuteItem(selected, openInNewTab: newTab);
+			}
+			e.Handled = true;
+			return true;
+		}
+
+		return false;
 	}
+
+	private void MoveSelectionBy(int delta, bool wrap) {
+		int count = filteredItems.Count;
+		if (count <= 0) {
+			return;
+		}
+
+		int current = ResultsListBox.SelectedIndex;
+		int target;
+		if (current < 0 || current >= count) {
+			target = delta >= 0 ? 0 : count - 1;
+		} else if (wrap) {
+			target = (current + delta) % count;
+			if (target < 0) {
+				target += count;
+			}
+		} else {
+			target = Math.Clamp(current + delta, 0, count - 1);
+		}
+
+		ResultsListBox.SelectedIndex = target;
+		ResultsListBox.ScrollIntoView(filteredItems[target]);
+	}
+
+	private void QueryTextBox_PreviewKeyDown(object sender, KeyEventArgs e) => _ = HandleNavigationKeyDown(e);
 
 	private void ResultsListBox_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
 		if (e.ChangedButton is not (MouseButton.Left or MouseButton.Middle)) {
