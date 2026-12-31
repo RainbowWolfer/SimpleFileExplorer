@@ -208,6 +208,8 @@ public class AppSettingsModel {
 
 	public bool ShowTopmostButtonInTitleBar { get; set; } = true;
 
+	public bool ShowSidebarTree { get; set; } = true;
+
 	public TabStripButtonsPosition TabStripButtonsPosition { get; set; } = TabStripButtonsPosition.FixedRight;
 
 	public CommandBarPlacement CommandBarPlacement { get; set; } = CommandBarPlacement.FullWidth;

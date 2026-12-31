@@ -1418,6 +1418,7 @@ public sealed class FilterSearchAndSettingsTests {
 		// 2. 校验 ViewModel 切换触发 ChromeLayoutChanged 并同步设置，测试结束还原用户原值
 		CommandBarPlacement origTop = AppSettingsService.Instance.Model.CommandBarPlacement;
 		StatusBarSpanMode origBottom = AppSettingsService.Instance.Model.StatusBarSpanMode;
+		bool origSidebar = AppSettingsService.Instance.Model.ShowSidebarTree;
 		using MainWindowViewModel vm = new();
 		int layoutChangedCount = 0;
 		vm.ChromeLayoutChanged += () => layoutChangedCount++;
@@ -1437,9 +1438,21 @@ public sealed class FilterSearchAndSettingsTests {
 			vm.SetStatusBarSpanMode(nextBottom);
 			Assert.Equal(nextBottom, vm.StatusBarSpanMode);
 			Assert.True(layoutChangedCount > countAfterTop);
+
+			int countAfterBottom = layoutChangedCount;
+			vm.ToggleSidebar();
+			Assert.Equal(!origSidebar, vm.IsSidebarVisible);
+			Assert.True(layoutChangedCount > countAfterBottom);
+
+			// 验证 F8 默认绑定至显示/隐藏左侧目录树
+			Dictionary<string, ShortcutBindingModel> shortcutDefaults = KeyboardShortcutService.BuildMergedBindings(null);
+			Assert.True(shortcutDefaults.TryGetValue(ShortcutActionIds.ViewToggleSidebar, out ShortcutBindingModel? sidebarBinding));
+			Assert.NotNull(sidebarBinding);
+			Assert.Equal("F8", sidebarBinding!.Primary);
 		} finally {
 			AppSettingsService.Instance.Model.CommandBarPlacement = origTop;
 			AppSettingsService.Instance.Model.StatusBarSpanMode = origBottom;
+			AppSettingsService.Instance.Model.ShowSidebarTree = origSidebar;
 			AppSettingsService.Instance.SaveAndNotify();
 		}
 	}

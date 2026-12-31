@@ -2293,6 +2293,13 @@ internal static class ExplorerContextMenuBuilder {
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(
+			"显示左侧目录树",
+			GetShortcutGesture(ShortcutActionIds.ViewToggleSidebar),
+			vm.IsSidebarVisible ? IconNameEnum.Checkmark_Regular : IconNameEnum.PanelLeft_Regular,
+			vm.ToggleSidebar
+		));
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateActionItem(
 			"外观与布局设置...",
 			null,
 			IconNameEnum.Settings_Regular,
@@ -2319,6 +2326,13 @@ internal static class ExplorerContextMenuBuilder {
 			null,
 			current == StatusBarSpanMode.WorkspaceOnly ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetStatusBarSpanMode(StatusBarSpanMode.WorkspaceOnly)
+		));
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateActionItem(
+			"显示左侧目录树",
+			GetShortcutGesture(ShortcutActionIds.ViewToggleSidebar),
+			vm.IsSidebarVisible ? IconNameEnum.Checkmark_Regular : IconNameEnum.PanelLeft_Regular,
+			vm.ToggleSidebar
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(

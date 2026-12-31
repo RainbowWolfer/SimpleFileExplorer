@@ -1564,6 +1564,7 @@ internal sealed record SettingsDialogResult(
 	bool IndependentTreePerTab = true,
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
+	bool ShowSidebarTree = true,
 	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
 	CommandBarPlacement CommandBarPlacement = CommandBarPlacement.FullWidth,
 	StatusBarSpanMode StatusBarSpanMode = StatusBarSpanMode.FullWidth,
@@ -1644,6 +1645,7 @@ internal sealed record SettingsDialogParameter(
 	bool IndependentTreePerTab = true,
 	bool IncludeSystemShellNewItems = true,
 	bool ShowTopmostButtonInTitleBar = true,
+	bool ShowSidebarTree = true,
 	TabStripButtonsPosition TabStripButtonsPosition = TabStripButtonsPosition.FixedRight,
 	CommandBarPlacement CommandBarPlacement = CommandBarPlacement.FullWidth,
 	StatusBarSpanMode StatusBarSpanMode = StatusBarSpanMode.FullWidth,
@@ -2336,6 +2338,11 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public bool ShowTopmostButtonInTitleBar {
 		get => GetProperty(() => ShowTopmostButtonInTitleBar);
 		set => SetProperty(() => ShowTopmostButtonInTitleBar, value);
+	}
+
+	public bool ShowSidebarTree {
+		get => GetProperty(() => ShowSidebarTree);
+		set => SetProperty(() => ShowSidebarTree, value);
 	}
 
 	public bool EnableCustomHideRules {
@@ -4844,6 +4851,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		AutoSyncTreeOnNavigation = true;
 		IncludeSystemShellNewItems = true;
 		ShowTopmostButtonInTitleBar = true;
+		ShowSidebarTree = true;
 		SelectedTabStripButtonsPosition = TabStripButtonsPosition.FixedRight;
 		SelectedCommandBarPlacement = CommandBarPlacement.FullWidth;
 		SelectedStatusBarSpanMode = StatusBarSpanMode.FullWidth;
@@ -4971,6 +4979,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ConfirmDragDrop = Parameter.ConfirmDragDrop;
 		IncludeSystemShellNewItems = Parameter.IncludeSystemShellNewItems;
 		ShowTopmostButtonInTitleBar = Parameter.ShowTopmostButtonInTitleBar;
+		ShowSidebarTree = Parameter.ShowSidebarTree;
 		SelectedTabStripButtonsPosition = Enum.IsDefined(Parameter.TabStripButtonsPosition)
 			? Parameter.TabStripButtonsPosition
 			: TabStripButtonsPosition.FixedRight;
@@ -5485,6 +5494,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			IndependentTreePerTab: IndependentTreePerTab,
 			IncludeSystemShellNewItems: IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: ShowTopmostButtonInTitleBar,
+			ShowSidebarTree: ShowSidebarTree,
 			TabStripButtonsPosition: SelectedTabStripButtonsPosition,
 			CommandBarPlacement: SelectedCommandBarPlacement,
 			StatusBarSpanMode: SelectedStatusBarSpanMode,

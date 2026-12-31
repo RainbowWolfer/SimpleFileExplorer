@@ -1140,6 +1140,24 @@
 							</Button.Style>
 							<icons:IconView FontSize="16" Icon="Branch_Regular"/>
 						</Button>
+						<Button x:Name="SidebarToggleButton"
+							Margin="2,0,0,0"
+							Command="{Binding ToggleSidebarCommand}"
+							Focusable="False"
+							ToolTip="{Binding SidebarToggleTooltip}">
+							<Button.Style>
+								<Style TargetType="Button" BasedOn="{StaticResource ToolbarIconButtonStyle}">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsSidebarVisible}" Value="True">
+											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</Button.Style>
+							<icons:IconView FontSize="16" Icon="PanelLeft_Regular"/>
+						</Button>
 						<Button x:Name="PreviewPaneToggleButton"
 							Margin="2,0,0,0"
 							Command="{Binding TogglePreviewPaneCommand}"

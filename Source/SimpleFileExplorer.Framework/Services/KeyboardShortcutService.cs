@@ -426,6 +426,7 @@ public static class ShortcutActionIds {
 	};
 	public const string ViewSaveFolderRule = "view.save_folder_rule";
 	public const string ViewRevertFolderRule = "view.revert_folder_rule";
+	public const string ViewToggleSidebar = "view.toggle_sidebar";
 
 	// 6. 预览、筛选与搜索
 	public const string PreviewToggle = "preview.toggle";
@@ -563,6 +564,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.ViewThumbnails, CategoryViewBranch, "缩略图视图", "切换到高帧率二维缩略图网格", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+2", null),
 		new(ShortcutActionIds.ViewCycleMode, CategoryViewBranch, "循环切换视图模式", "在详细信息与缩略图视图间切换", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewBranchToggle, CategoryViewBranch, "展开视图", "开关树状展开列表 / 按子目录分组缩略图", ShortcutScope.WorkspaceOnly, "Ctrl+B", "Alt+4"),
+		new(ShortcutActionIds.ViewToggleSidebar, CategoryViewBranch, "显示/隐藏左侧目录树", "手动显示或隐藏左侧导航目录树面板", ShortcutScope.Global, "F8", null),
 		new(ShortcutActionIds.ViewBranchToggleFolders, CategoryViewBranch, "展开视图：含文件夹 / 仅文件", "展开视图内切换是否包含子文件夹行", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewBranchCycleDepth, CategoryViewBranch, "展开视图：循环切换深度", "在 全部 / 1层 / 2层 / 3层 间切换", ShortcutScope.WorkspaceOnly, null, null),
 		new(ShortcutActionIds.ViewBranchToggleArchives, CategoryViewBranch, "展开视图：开关含压缩包", "同时展开子目录中的压缩包内容", ShortcutScope.WorkspaceOnly, null, null),

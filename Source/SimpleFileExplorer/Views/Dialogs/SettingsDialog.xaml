@@ -2243,6 +2243,7 @@
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="窗口布局与标签栏"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在标题栏右侧控制按钮旁显示窗口置顶按钮" IsChecked="{Binding ShowTopmostButtonInTitleBar}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,6,0,0" Content="显示左侧目录树" IsChecked="{Binding ShowSidebarTree}"/>
 					<Grid Margin="0,8,0,0">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="140"/>

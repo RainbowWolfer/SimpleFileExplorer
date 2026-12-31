@@ -2196,6 +2196,29 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public bool DockTabStripButtonsToRight =>
 		AppSettingsService.Instance.Model.TabStripButtonsPosition == TabStripButtonsPosition.FixedRight;
 
+	public bool IsSidebarVisible => AppSettingsService.Instance.Model.ShowSidebarTree;
+
+	public string SidebarToggleTooltip {
+		get {
+			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.ViewToggleSidebar);
+			string suffix = string.IsNullOrEmpty(keys) ? string.Empty : $" ({keys})";
+			return IsSidebarVisible ? $"隐藏左侧目录树{suffix}" : $"显示左侧目录树{suffix}";
+		}
+	}
+
+	public IDelegateCommand ToggleSidebarCommand => field ??= new DelegateCommand(ToggleSidebar);
+
+	public void ToggleSidebar() => SetSidebarVisible(!IsSidebarVisible);
+
+	public void SetSidebarVisible(bool visible) {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.ShowSidebarTree == visible) {
+			return;
+		}
+		model.ShowSidebarTree = visible;
+		AppSettingsService.Instance.SaveAndNotify();
+	}
+
 	public CommandBarPlacement CommandBarPlacement {
 		get {
 			CommandBarPlacement raw = AppSettingsService.Instance.Model.CommandBarPlacement;
@@ -2296,6 +2319,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private void RaiseUiSpacingPropertiesChanged() {
 		RaisePropertyChanged(nameof(UiTabStripHeight));
 		RaisePropertyChanged(nameof(DockTabStripButtonsToRight));
+		RaisePropertyChanged(nameof(IsSidebarVisible));
+		RaisePropertyChanged(nameof(SidebarToggleTooltip));
 		RaisePropertyChanged(nameof(CommandBarPlacement));
 		RaisePropertyChanged(nameof(StatusBarSpanMode));
 		ChromeLayoutChanged?.Invoke();
@@ -3351,6 +3376,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 		RaisePropertyChanged(nameof(LocateInTreeTooltip));
+		RaisePropertyChanged(nameof(SidebarToggleTooltip));
 		RaisePropertyChanged(nameof(RecentLocationsTooltip));
 		RaisePropertyChanged(nameof(BranchToggleTooltip));
 		SyncUndoRedoStateFromService();
@@ -9969,6 +9995,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.EnableStatusBarQuickActions = updated.EnableStatusBarQuickActions;
 		model.ShowTopmostButtonInTitleBar = updated.ShowTopmostButtonInTitleBar;
 		ShowTopmostButtonInTitleBar = updated.ShowTopmostButtonInTitleBar;
+		model.ShowSidebarTree = updated.ShowSidebarTree;
 		model.TabStripButtonsPosition = Enum.IsDefined(updated.TabStripButtonsPosition)
 			? updated.TabStripButtonsPosition
 			: TabStripButtonsPosition.FixedRight;
@@ -9979,6 +10006,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			? updated.StatusBarSpanMode
 			: StatusBarSpanMode.FullWidth;
 		RaisePropertyChanged(nameof(DockTabStripButtonsToRight));
+		RaisePropertyChanged(nameof(IsSidebarVisible));
+		RaisePropertyChanged(nameof(SidebarToggleTooltip));
 		RaisePropertyChanged(nameof(CommandBarPlacement));
 		RaisePropertyChanged(nameof(StatusBarSpanMode));
 		ChromeLayoutChanged?.Invoke();
@@ -10581,6 +10610,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			AutoSyncTreeOnNavigation: cur.AutoSyncTreeOnNavigation,
 			IncludeSystemShellNewItems: cur.IncludeSystemShellNewItems,
 			ShowTopmostButtonInTitleBar: cur.ShowTopmostButtonInTitleBar,
+			ShowSidebarTree: cur.ShowSidebarTree,
 			TabStripButtonsPosition: cur.TabStripButtonsPosition,
 			CommandBarPlacement: cur.CommandBarPlacement,
 			StatusBarSpanMode: cur.StatusBarSpanMode,

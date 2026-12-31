@@ -42,7 +42,6 @@ public partial class MainWindow : WindowBase {
 	private ExplorerTabViewModel? pendingDragSwitchTab;
 	private Border? highlightedDropTabBorder;
 	private double rememberedSidebarWidth = 248.0;
-	private bool isSidebarAutoCollapsedForNarrowWidth;
 	private double rememberedFilterBoxWidth = DefaultFilterBoxWidth;
 	private double rememberedPreviewPaneWidth = 360.0;
 	private double rememberedPreviewPaneHeight = 240.0;
@@ -641,7 +640,7 @@ public partial class MainWindow : WindowBase {
 				&& (ActualWidth <= 0 || ActualWidth >= 860.0)
 				? FilterBoxColumn.ActualWidth
 				: rememberedFilterBoxWidth;
-			double sidebarWidthToSave = !isSidebarAutoCollapsedForNarrowWidth && SidebarColumn.ActualWidth >= 136.0
+			double sidebarWidthToSave = viewModel.IsSidebarVisible && SidebarColumn.ActualWidth >= 136.0
 				? SidebarColumn.ActualWidth
 				: rememberedSidebarWidth;
 			viewModel.SaveFullWindowSession(
@@ -672,59 +671,41 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void OnTreeFocusRequested() {
-		if (isSidebarAutoCollapsedForNarrowWidth
-			&& SidebarColumn is not null
-			&& SidebarBorder is not null
-			&& SidebarGridSplitter is not null
-			&& SidebarSplitterColumn is not null) {
-			isSidebarAutoCollapsedForNarrowWidth = false;
-			SidebarBorder.Visibility = Visibility.Visible;
-			SidebarGridSplitter.Visibility = Visibility.Visible;
-			SidebarColumn.MinWidth = 136.0;
-			SidebarSplitterColumn.Width = new GridLength(1.0);
-			double winW = ActualWidth > 0.0 ? ActualWidth : 640.0;
-			SidebarColumn.Width = new GridLength(Math.Clamp(winW * 0.34, 136.0, 220.0));
-			ApplyFilterBoxResponsiveWidth();
+		if (!viewModel.IsSidebarVisible) {
+			viewModel.SetSidebarVisible(true);
 		}
 		_ = FolderTreeView.Focus();
 		Keyboard.Focus(FolderTreeView);
 	}
 
 	private void SidebarGridSplitter_DragCompleted(object sender, DragCompletedEventArgs e) {
-		if (!isSidebarAutoCollapsedForNarrowWidth && SidebarColumn.ActualWidth >= 136.0) {
+		if (viewModel.IsSidebarVisible && SidebarColumn.ActualWidth >= 136.0) {
 			rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
 			ExplorerSessionService.Instance.Model.SidebarWidth = Math.Round(rememberedSidebarWidth);
 		}
 	}
 
-	private void ApplyNarrowSidebarResponsiveness() {
+	private void ApplySidebarVisibility() {
 		if (SidebarColumn is null || SidebarBorder is null || SidebarGridSplitter is null || SidebarSplitterColumn is null) {
 			return;
 		}
-		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
-		if (winW < 680.0) {
-			if (!isSidebarAutoCollapsedForNarrowWidth) {
-				if (SidebarColumn.ActualWidth >= 136.0) {
-					rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
-				}
-				isSidebarAutoCollapsedForNarrowWidth = true;
-				SidebarBorder.Visibility = Visibility.Collapsed;
-				SidebarGridSplitter.Visibility = Visibility.Collapsed;
-				SidebarColumn.MinWidth = 0.0;
-				SidebarColumn.Width = new GridLength(0.0);
-				SidebarSplitterColumn.Width = new GridLength(0.0);
+
+		bool visible = viewModel.IsSidebarVisible;
+		if (!visible) {
+			if (SidebarBorder.Visibility == Visibility.Visible && SidebarColumn.ActualWidth >= 136.0) {
+				rememberedSidebarWidth = Math.Clamp(SidebarColumn.ActualWidth, 136.0, 520.0);
 			}
-		} else if (isSidebarAutoCollapsedForNarrowWidth) {
-			isSidebarAutoCollapsedForNarrowWidth = false;
+			SidebarBorder.Visibility = Visibility.Collapsed;
+			SidebarGridSplitter.Visibility = Visibility.Collapsed;
+			SidebarColumn.MinWidth = 0.0;
+			SidebarColumn.Width = new GridLength(0.0);
+			SidebarSplitterColumn.Width = new GridLength(0.0);
+		} else {
 			SidebarBorder.Visibility = Visibility.Visible;
 			SidebarGridSplitter.Visibility = Visibility.Visible;
 			SidebarColumn.MinWidth = 136.0;
 			SidebarSplitterColumn.Width = new GridLength(1.0);
-			double maxAllowed = Math.Max(136.0, Math.Min(520.0, winW - 480.0));
-			SidebarColumn.Width = new GridLength(Math.Clamp(rememberedSidebarWidth, 136.0, maxAllowed));
-		} else if (winW < 860.0 && SidebarColumn.ActualWidth > (winW - 480.0)) {
-			double maxAllowed = Math.Max(136.0, winW - 480.0);
-			SidebarColumn.Width = new GridLength(maxAllowed);
+			SidebarColumn.Width = new GridLength(Math.Clamp(rememberedSidebarWidth, 136.0, 520.0));
 		}
 	}
 
@@ -754,9 +735,9 @@ public partial class MainWindow : WindowBase {
 		}
 
 		double winW = ActualWidth > 0.0 ? ActualWidth : (Width > 0.0 ? Width : 1080.0);
-		double sideW = isSidebarAutoCollapsedForNarrowWidth
+		double sideW = !viewModel.IsSidebarVisible
 			? 0.0
-			: (SidebarColumn.ActualWidth > 0.0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value);
+			: (SidebarColumn.ActualWidth > 0.0 ? SidebarColumn.ActualWidth : rememberedSidebarWidth);
 		// 直接基于窗口实际宽度与侧边栏宽度计算工具栏真实可用宽度，避免固定列宽反向撑大 ToolbarLayoutGrid.ActualWidth
 		double gridW = Math.Max(260.0, winW - sideW - 18.0);
 
@@ -782,7 +763,6 @@ public partial class MainWindow : WindowBase {
 
 	private void UpdateResponsiveChromeAndPanes() {
 		ApplyCommandBarResponsiveness();
-		ApplyNarrowSidebarResponsiveness();
 		ApplyFilterBoxResponsiveWidth();
 		if (viewModel.IsPreviewPaneOpen && ActualWidth > 0) {
 			ApplyPreviewPaneLayout(isOpen: true);
@@ -889,6 +869,8 @@ public partial class MainWindow : WindowBase {
 		Grid.SetColumn(StatusBarBorder, layout.StatusBarColumn);
 		Grid.SetColumnSpan(StatusBarBorder, layout.StatusBarColumnSpan);
 
+		ApplySidebarVisibility();
+		ApplyFilterBoxResponsiveWidth();
 		ApplyCommandBarResponsiveness();
 	}
 
@@ -1009,9 +991,9 @@ public partial class MainWindow : WindowBase {
 		double split = btn + 14.0;
 		const double sep = 13.0; // Width=1 + Margin=6,0
 
-		// 常驻核心：左侧 [新建 + sep + 撤销 + 重做] + 右侧 [视图Split + 展开 + 预览 + sep + 设置Split]
+		// 常驻核心：左侧 [新建 + sep + 撤销 + 重做] + 右侧 [视图Split + 展开 + 左侧树 + 预览 + sep + 设置Split]
 		double fixedLeftCore = split + sep + (split + 2.0) + split;
-		double fixedRightCore = split + (btn + 2.0) + (btn + 2.0) + sep + split;
+		double fixedRightCore = split + (btn + 2.0) + (btn + 2.0) + (btn + 2.0) + sep + split;
 		double fixedCoreWidth = fixedLeftCore + fixedRightCore;
 
 		// 中间快速跳转区（Margin 8,0,8,0 = 16px；紧凑 28px，展开「🔍 快速跳转」额外约 64px 含安全余量）
@@ -1394,13 +1376,9 @@ public partial class MainWindow : WindowBase {
 			Grid.SetColumn(RightPreviewPane, 2);
 
 			double windowW = ActualWidth > 0 ? ActualWidth : (Width > 0 ? Width : 1080.0);
-			double sidebarW = isSidebarAutoCollapsedForNarrowWidth
+			double sidebarW = !viewModel.IsSidebarVisible
 				? 0.0
-				: (SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : SidebarColumn.Width.Value);
-			if (!isSidebarAutoCollapsedForNarrowWidth && windowW < 860.0 && sidebarW > 180.0 && (windowW - sidebarW) < 520.0) {
-				sidebarW = Math.Max(136.0, windowW - 520.0);
-				SidebarColumn.Width = new GridLength(sidebarW);
-			}
+				: (SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : rememberedSidebarWidth);
 			double rightAreaW = Math.Max(280.0, windowW - sidebarW - 18.0);
 			double maxPreview = Math.Max(140.0, Math.Min(720.0, rightAreaW - 240.0));
 			double minPreview = Math.Min(220.0, maxPreview);
@@ -1857,6 +1835,9 @@ public partial class MainWindow : WindowBase {
 				return true;
 			case ShortcutActionIds.ViewRevertFolderRule:
 				viewModel.RevertCurrentFolderViewToProfile();
+				return true;
+			case ShortcutActionIds.ViewToggleSidebar:
+				viewModel.ToggleSidebar();
 				return true;
 
 			// 6. 预览、筛选与搜索
