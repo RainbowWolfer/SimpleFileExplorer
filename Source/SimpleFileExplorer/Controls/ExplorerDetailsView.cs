@@ -2140,7 +2140,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		DataObject dataObj = new(DataFormats.FileDrop, filePaths.ToArray());
+		DataObject dataObj;
+		if (!string.IsNullOrEmpty(archiveDragSource)) {
+			System.Collections.Specialized.StringCollection dropList = [];
+			foreach (string p in filePaths) {
+				_ = dropList.Add(p);
+			}
+			dataObj = ExplorerClipboardService.BuildFileDropDataObject(dropList, isCut: false);
+		} else {
+			dataObj = new DataObject(DataFormats.FileDrop, filePaths.ToArray());
+		}
 		DragDropEffects finalEffect = DragDrop.DoDragDrop(
 			this,
 			dataObj,

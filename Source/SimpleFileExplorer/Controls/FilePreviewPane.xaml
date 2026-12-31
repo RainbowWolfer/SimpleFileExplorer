@@ -270,7 +270,8 @@
 						Height="22"
 						Margin="4,0,0,0"
 						Command="{Binding ToggleDockPositionCommand}"
-						ToolTip="{Binding DockToggleTooltip}">
+						ToolTip="{Binding DockToggleTooltip}"
+						Visibility="{Binding DockToggleButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="{Binding DockToggleIcon}"/>
 					</Button>
 
@@ -280,7 +281,8 @@
 						Height="22"
 						Margin="2,0,0,0"
 						Command="{Binding ClosePaneCommand}"
-						ToolTip="关闭预览面板 (F3 / Alt+P)">
+						ToolTip="关闭预览面板 (F3 / Alt+P)"
+						Visibility="{Binding ClosePaneButtonVisibility}">
 						<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 					</Button>
 				</StackPanel>

@@ -61,7 +61,12 @@ public interface IExplorerClipboardService {
 
 	bool SetCurrentFileClipboardMode(bool isCut);
 
-	bool SetArchiveEntriesClipboard(string archiveLocalPath, string? baseInnerFolder, IReadOnlyList<string> innerRelativePaths);
+	bool SetArchiveEntriesClipboard(
+		string archiveLocalPath,
+		string? baseInnerFolder,
+		IReadOnlyList<string> innerRelativePaths,
+		IReadOnlyList<string>? stagedLocalFilePaths = null
+	);
 
 	bool SetPlainText(string text);
 
@@ -359,13 +364,14 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 	public bool SetArchiveEntriesClipboard(
 		string archiveLocalPath,
 		string? baseInnerFolder,
-		IReadOnlyList<string> innerRelativePaths
+		IReadOnlyList<string> innerRelativePaths,
+		IReadOnlyList<string>? stagedLocalFilePaths = null
 	) {
 		if (string.IsNullOrWhiteSpace(archiveLocalPath) || innerRelativePaths is null || innerRelativePaths.Count == 0) {
 			return false;
 		}
 
-		DataObject? dataObj = BuildArchiveEntriesDataObject(archiveLocalPath, baseInnerFolder, innerRelativePaths);
+		DataObject? dataObj = BuildArchiveEntriesDataObject(archiveLocalPath, baseInnerFolder, innerRelativePaths, stagedLocalFilePaths);
 		if (dataObj is null) {
 			return false;
 		}
@@ -383,7 +389,8 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 	public static DataObject? BuildArchiveEntriesDataObject(
 		string archiveLocalPath,
 		string? baseInnerFolder,
-		IReadOnlyList<string> innerRelativePaths
+		IReadOnlyList<string> innerRelativePaths,
+		IReadOnlyList<string>? stagedLocalFilePaths = null
 	) {
 		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
 		if (normArchive.Length == 0 || innerRelativePaths is null || innerRelativePaths.Count == 0) {
@@ -420,6 +427,27 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		DataObject obj = new();
 		obj.SetData(ArchiveEntriesClipboardFormat, serialized.ToString());
 		obj.SetData(DataFormats.UnicodeText, textLines.ToString());
+
+		// 同步写入标准 CF_HDROP（FileDrop）+ DROPEFFECT_COPY，使压缩包内复制/剪切可直接粘贴到桌面、系统资源管理器或其他外部应用
+		if (stagedLocalFilePaths is { Count: > 0 }) {
+			StringCollection dropList = [];
+			foreach (string rawStaged in stagedLocalFilePaths) {
+				if (string.IsNullOrWhiteSpace(rawStaged)) {
+					continue;
+				}
+				string normStaged = ExplorerLocation.NormalizeLocalPath(rawStaged);
+				if (normStaged.Length > 0 && (File.Exists(normStaged) || Directory.Exists(normStaged))) {
+					_ = dropList.Add(normStaged);
+				}
+			}
+
+			if (dropList.Count > 0) {
+				obj.SetFileDropList(dropList);
+				byte[] effectBytes = BitConverter.GetBytes(DropEffectCopy | DropEffectLink);
+				obj.SetData(PreferredDropEffectFormat, new MemoryStream(effectBytes, writable: false));
+			}
+		}
+
 		return obj;
 	}
 

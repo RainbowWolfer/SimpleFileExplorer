@@ -160,4 +160,69 @@ public sealed class ArchiveVfsProviderTests {
 			}
 		}
 	}
+
+	[Fact]
+	public async Task ArchiveCopyCutAndDragOut_ExposesCrossAppFileDropAndCopyEffectWithoutMutatingArchive() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_ArchCopyCut_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		string zipPath = Path.Combine(sandbox, "Sample.zip");
+		string pasteDest = Path.Combine(sandbox, "PasteDest");
+		_ = Directory.CreateDirectory(pasteDest);
+
+		using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create)) {
+			ZipArchiveEntry e1 = zip.CreateEntry("notes/hello.txt");
+			using (StreamWriter w = new(e1.Open(), Encoding.UTF8)) {
+				w.Write("archive copy payload");
+			}
+		}
+
+		try {
+			// 1. 暂存包内条目并构建统一剪贴板 DataObject：同时包含本软件 ArchiveEntries 与跨应用标准 FileDrop（COPY 语义）
+			string? stageDir = ArchiveFileSystemProvider.Instance.StageEntriesToTempForDragDrop(
+				zipPath,
+				["notes/hello.txt"],
+				"notes",
+				out IReadOnlyList<string> staged
+			);
+			Assert.False(string.IsNullOrEmpty(stageDir));
+			Assert.Single(staged);
+			Assert.True(File.Exists(staged[0]));
+
+			System.Windows.DataObject? archObj = ExplorerClipboardService.BuildArchiveEntriesDataObject(
+				zipPath,
+				"notes",
+				["notes/hello.txt"],
+				staged
+			);
+			Assert.NotNull(archObj);
+			Assert.True(archObj!.GetDataPresent(ExplorerClipboardService.ArchiveEntriesClipboardFormat));
+			Assert.True(archObj.GetDataPresent(System.Windows.DataFormats.FileDrop));
+			string[]? dropFiles = archObj.GetData(System.Windows.DataFormats.FileDrop) as string[];
+			Assert.NotNull(dropFiles);
+			Assert.Single(dropFiles!);
+			Assert.Equal(staged[0], dropFiles[0], ignoreCase: true);
+
+			// InspectDataObject 在本软件内仍优先识别为 ArchiveEntries（IsMoveEffect == false）
+			ClipboardInspectionResult inspected = ExplorerClipboardService.InspectDataObject(archObj);
+			Assert.Equal(ClipboardPayloadKind.ArchiveEntries, inspected.Kind);
+			Assert.False(inspected.IsMoveEffect);
+			Assert.NotNull(inspected.ArchivePayload);
+
+			// 2. 压缩包视图下 CutSelectionCommand 与 CopySelectionCommand 均可用（剪切按安全复制处理）
+			using MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(sandbox);
+			await vm.NavigateActiveTabAsync(ExplorerLocation.CreateArchive(zipPath, "notes"), recordHistory: false, syncTree: false);
+			Assert.Single(vm.CurrentEntries);
+			vm.ActiveSelectionModel.SelectSingle(0);
+			Assert.True(vm.CopySelectionCommand.CanExecute(null));
+			Assert.True(vm.CutSelectionCommand.CanExecute(null));
+		} finally {
+			ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
 }

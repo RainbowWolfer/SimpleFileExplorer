@@ -286,6 +286,91 @@ public sealed class FilePreviewTests {
 		Assert.Null(staFailure);
 	}
 
+	[Fact]
+	public async Task QuickLook_ResolvesTargetStepsSelectionComputesCenteredBoundsAndBindsSpaceShortcut() {
+		// 1. 校验居中窗口几何计算与工作区边界钳制
+		Rect workArea = new(0.0, 0.0, 1920.0, 1040.0);
+		Rect owner = new(200.0, 100.0, 1200.0, 800.0);
+		Rect centered = Views.QuickLookWindow.ComputeCenteredBounds(owner, workArea);
+		Assert.InRange(centered.Width, 720.0, 1180.0);
+		Assert.InRange(centered.Height, 520.0, 820.0);
+		Assert.True(centered.Left >= workArea.Left + 12.0);
+		Assert.True(centered.Top >= workArea.Top + 12.0);
+		Assert.True(centered.Right <= workArea.Right - 12.0);
+		Assert.True(centered.Bottom <= workArea.Bottom - 12.0);
+
+		Rect clamped = Views.QuickLookWindow.ComputeCenteredBounds(
+			new Rect(1800.0, 900.0, 1200.0, 800.0),
+			workArea,
+			rememberedWidth: 4000.0,
+			rememberedHeight: 3000.0
+		);
+		Assert.True(clamped.Width <= workArea.Width - 48.0);
+		Assert.True(clamped.Height <= workArea.Height - 48.0);
+		Assert.True(clamped.Right <= workArea.Right - 12.0);
+		Assert.True(clamped.Bottom <= workArea.Bottom - 12.0);
+
+		// 2. 校验默认 Space 快捷键绑定与悬浮模式按钮折叠
+		System.Collections.Generic.Dictionary<string, ShortcutBindingModel> bindings = KeyboardShortcutService.BuildMergedBindings(null);
+		Assert.True(bindings.TryGetValue(ShortcutActionIds.PreviewQuickLook, out ShortcutBindingModel? qlBinding));
+		Assert.NotNull(qlBinding);
+		Assert.Equal("Space", qlBinding!.Primary);
+
+		using ViewModels.FilePreviewPaneViewModel floatVm = new() {
+			IsFloatingQuickLookMode = true,
+		};
+		Assert.Equal(Visibility.Collapsed, floatVm.DockToggleButtonVisibility);
+		Assert.Equal(Visibility.Collapsed, floatVm.ClosePaneButtonVisibility);
+
+		// 3. 校验选区解析与上下步进联动事件
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_QuickLook_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		await File.WriteAllTextAsync(Path.Combine(sandbox, "a.txt"), "alpha");
+		await File.WriteAllTextAsync(Path.Combine(sandbox, "b.txt"), "beta");
+		await File.WriteAllTextAsync(Path.Combine(sandbox, "c.txt"), "gamma");
+
+		using ViewModels.MainWindowViewModel vm = ViewModels.MainWindowViewModel.CreateSingleTab(sandbox);
+		try {
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false);
+			Assert.Equal(3, vm.CurrentEntries.Length);
+
+			vm.ActiveSelectionModel.SelectSingle(0);
+			Assert.True(vm.TryResolveQuickLookTarget(out FileEntry e0, out int idx0, out int total0));
+			Assert.Equal(0, idx0);
+			Assert.Equal(3, total0);
+			Assert.Equal("a.txt", e0.Name);
+
+			string? syncedName = null;
+			int syncedIdx = -1;
+			vm.QuickLookSelectionSynced += (entry, i, _) => {
+				syncedName = entry?.Name;
+				syncedIdx = i;
+			};
+
+			Assert.True(vm.StepActiveTabSelectionByDelta(1));
+			Assert.Equal(1, syncedIdx);
+			Assert.Equal("b.txt", syncedName);
+
+			Assert.True(vm.StepActiveTabSelectionByDelta(1));
+			Assert.Equal(2, syncedIdx);
+			Assert.Equal("c.txt", syncedName);
+
+			// 到达末项继续向后步进返回 false，不越界
+			Assert.False(vm.StepActiveTabSelectionByDelta(1));
+			Assert.True(vm.StepActiveTabSelectionByDelta(-1));
+			Assert.Equal(1, syncedIdx);
+			Assert.Equal("b.txt", syncedName);
+		} finally {
+			vm.Dispose();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
 	private static void WriteTinyTestPng(string filePath, int width, int height) {
 		int stride = width * 4;
 		byte[] pixels = new byte[height * stride];

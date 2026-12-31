@@ -47,6 +47,9 @@ public partial class MainWindow : WindowBase {
 	private double rememberedPreviewPaneHeight = 240.0;
 	private PreviewPaneDockPosition appliedPreviewDockPosition = PreviewPaneDockPosition.Right;
 	private bool isPreviewLayoutInitialized;
+	private QuickLookWindow? activeQuickLookWindow;
+	private double? rememberedQuickLookWidth;
+	private double? rememberedQuickLookHeight;
 	private bool forceFocusNextWorkspaceSync;
 	private readonly SmoothHorizontalScrollController tabStripSmoothScroll;
 
@@ -98,6 +101,9 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.PreviewPaneOpenStateChanged += ApplyPreviewPaneLayout;
 		this.viewModel.PreviewPaneLayoutChanged += () => ApplyPreviewPaneLayout(this.viewModel.IsPreviewPaneOpen);
 		this.viewModel.ChromeLayoutChanged += ApplyChromeBarLayout;
+		this.viewModel.QuickLookToggleRequested += ToggleQuickLookWindow;
+		this.viewModel.QuickLookSelectionSynced += OnQuickLookSelectionSynced;
+		this.viewModel.PreviewHandlesReleaseRequested += paths => activeQuickLookWindow?.ReleaseHandlesUnderPaths(paths);
 		this.viewModel.ActiveViewModeChanged += _ => {
 			this.viewModel.UpdateTypeAheadStatus(string.Empty, hasMatch: false);
 			FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
@@ -621,6 +627,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void MainWindow_Closing(object? sender, CancelEventArgs e) {
+		CloseQuickLookWindowIfOpen();
 		RightPreviewPane.DisposeMediaResources();
 		// 关闭最后一个窗口前将完整几何尺寸、左树宽度、列宽及全部打开标签页落盘保存
 		if (ExplorerWindowManager.Instance.WindowCount <= 1) {
@@ -1391,6 +1398,81 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
+	private bool TryTriggerQuickLookFromKeyboard() {
+		if (viewModel.HasTypeAheadStatus) {
+			return false;
+		}
+
+		// 若焦点正位于按钮、复选框或左侧目录树，放行空格键保留控件默认交互
+		DependencyObject? focusedObj = Keyboard.FocusedElement as DependencyObject;
+		if (focusedObj is ButtonBase
+			|| ViewHelper.FindVisualParent<ButtonBase>(focusedObj) is not null
+			|| FolderTreeView.IsKeyboardFocusWithin) {
+			return false;
+		}
+
+		if (activeQuickLookWindow is not null) {
+			CloseQuickLookWindowIfOpen();
+			return true;
+		}
+
+		if (!viewModel.TryResolveQuickLookTarget(out _, out _, out _)) {
+			return false;
+		}
+
+		ToggleQuickLookWindow();
+		return true;
+	}
+
+	private void ToggleQuickLookWindow() {
+		if (activeQuickLookWindow is not null) {
+			CloseQuickLookWindowIfOpen();
+			return;
+		}
+
+		if (!viewModel.TryResolveQuickLookTarget(out FileEntry entry, out int index, out int totalCount)) {
+			return;
+		}
+
+		QuickLookWindow win = new() {
+			Owner = this,
+		};
+		win.PositionCenteredOver(this, rememberedQuickLookWidth, rememberedQuickLookHeight);
+		win.StepSelectionRequested += delta => _ = viewModel.StepActiveTabSelectionByDelta(delta);
+		win.OpenCurrentRequested += target => viewModel.ActivateItem(target);
+		win.StatusNotificationRequested += viewModel.ReportStatusMessage;
+		win.Closed += (_, _) => {
+			if (win.WindowState == WindowState.Normal && win.ActualWidth >= 520.0 && win.ActualHeight >= 380.0) {
+				rememberedQuickLookWidth = win.ActualWidth;
+				rememberedQuickLookHeight = win.ActualHeight;
+			}
+			if (ReferenceEquals(activeQuickLookWindow, win)) {
+				activeQuickLookWindow = null;
+			}
+			if (IsVisible) {
+				FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: false);
+			}
+		};
+
+		activeQuickLookWindow = win;
+		win.UpdatePreviewTarget(entry, index, totalCount);
+		win.Show();
+		_ = win.Activate();
+	}
+
+	private void OnQuickLookSelectionSynced(FileEntry? entry, int index, int totalCount) {
+		if (activeQuickLookWindow is null) {
+			return;
+		}
+		activeQuickLookWindow.UpdatePreviewTarget(entry, index, totalCount);
+	}
+
+	private void CloseQuickLookWindowIfOpen() {
+		QuickLookWindow? win = activeQuickLookWindow;
+		activeQuickLookWindow = null;
+		win?.CloseSafely();
+	}
+
 	private void PreviewPaneToggleButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
 		if (sender is not Button anchor) {
 			return;
@@ -1847,6 +1929,8 @@ public partial class MainWindow : WindowBase {
 			case ShortcutActionIds.PreviewToggleDock:
 				viewModel.TogglePreviewPaneDockPosition();
 				return true;
+			case ShortcutActionIds.PreviewQuickLook:
+				return TryTriggerQuickLookFromKeyboard();
 			case ShortcutActionIds.SearchLiveFilter:
 				FilterSearchBox.ActivateBox(recursiveSearchMode: false);
 				return true;

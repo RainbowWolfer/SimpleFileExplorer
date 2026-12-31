@@ -288,6 +288,15 @@ internal static class ExplorerContextMenuBuilder {
 			isPrimaryAction: true
 		));
 
+		if (isSingle && primary.Kind != FileEntryKind.Drive) {
+			_ = menu.Items.Add(CreateActionItem(
+				"快速预览",
+				GetShortcutGesture(ShortcutActionIds.PreviewQuickLook),
+				IconNameEnum.Eye_Regular,
+				vm.RequestQuickLookToggle
+			));
+		}
+
 		if (isSingle && isPrimarySupportedArchive) {
 			ExplorerLocation archLoc = ExplorerLocation.CreateArchive(primary.FullPath);
 			_ = menu.Items.Add(CreateActionItem(

@@ -865,19 +865,29 @@ public sealed class FilterSearchAndSettingsTests {
 				}
 			};
 
-			Task thirdSearch = vm.StartRecursiveSearchInActiveTabAsync(".never_exists_ext");
-			Assert.True(vm.IsSearchRunning);
-			Assert.Equal(ExplorerContextBannerKind.SearchResults, vm.ContextBannerKind);
-			Assert.True(vm.IsSearchBannerBusy);
-			Assert.True(latestObservedBannerBusy);
-			Assert.Equal(System.Windows.Visibility.Visible, vm.SearchBannerSpinnerVisibility);
-			vm.StopActiveSearch();
-			await thirdSearch;
-			Assert.False(vm.IsSearchRunning);
-			Assert.False(vm.IsSearchBannerBusy);
-			Assert.False(latestObservedBannerBusy);
-			Assert.Equal(System.Windows.Visibility.Collapsed, vm.SearchBannerSpinnerVisibility);
-			Assert.Contains("搜索已停止", vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
+			TaskCompletionSource<bool> gateStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			vm.TestSearchGateAsync = async ct => {
+				_ = gateStarted.TrySetResult(true);
+				await Task.Delay(Timeout.Infinite, ct);
+			};
+			try {
+				Task thirdSearch = vm.StartRecursiveSearchInActiveTabAsync(".never_exists_ext");
+				await gateStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+				Assert.True(vm.IsSearchRunning);
+				Assert.Equal(ExplorerContextBannerKind.SearchResults, vm.ContextBannerKind);
+				Assert.True(vm.IsSearchBannerBusy);
+				Assert.True(latestObservedBannerBusy);
+				Assert.Equal(System.Windows.Visibility.Visible, vm.SearchBannerSpinnerVisibility);
+				vm.StopActiveSearch();
+				await thirdSearch;
+				Assert.False(vm.IsSearchRunning);
+				Assert.False(vm.IsSearchBannerBusy);
+				Assert.False(latestObservedBannerBusy);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.SearchBannerSpinnerVisibility);
+				Assert.Contains("搜索已停止", vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
+			} finally {
+				vm.TestSearchGateAsync = null;
+			}
 
 			// 4) 逆流程：退出搜索或清空输入框（Ctrl+A / Delete）绝不能把用户从递归搜索态偷偷踢回实时过滤态
 			vm.ClearFilterOrExitSearch();

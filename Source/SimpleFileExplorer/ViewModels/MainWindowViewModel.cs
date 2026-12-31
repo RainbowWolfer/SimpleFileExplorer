@@ -154,6 +154,69 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public event Action? PreviewPaneLayoutChanged;
 
+	public event Action? QuickLookToggleRequested;
+
+	public event Action<FileEntry?, int, int>? QuickLookSelectionSynced;
+
+	public event Action<IReadOnlyList<string>>? PreviewHandlesReleaseRequested;
+
+	public void ReportStatusMessage(string message) {
+		if (!string.IsNullOrWhiteSpace(message)) {
+			StatusMetricsText = message;
+		}
+	}
+
+	public void RequestQuickLookToggle() => QuickLookToggleRequested?.Invoke();
+
+	public bool TryResolveQuickLookTarget(out FileEntry entry, out int index, out int totalCount) {
+		entry = default;
+		index = -1;
+		totalCount = 0;
+		if (ActiveTab is null || ActiveTab.Entries.Length == 0 || ActiveTab.SelectionModel.SelectedCount == 0) {
+			return false;
+		}
+
+		totalCount = ActiveTab.Entries.Length;
+		int focused = ActiveTab.SelectionModel.FocusedIndex;
+		if ((uint)focused < (uint)totalCount && ActiveTab.SelectionModel.IsSelected(focused)) {
+			entry = ActiveTab.Entries[focused];
+			index = focused;
+			return entry.Kind != FileEntryKind.Drive;
+		}
+
+		for (int i = 0; i < totalCount; i++) {
+			if (ActiveTab.SelectionModel.IsSelected(i)) {
+				entry = ActiveTab.Entries[i];
+				index = i;
+				return entry.Kind != FileEntryKind.Drive;
+			}
+		}
+
+		return false;
+	}
+
+	public bool StepActiveTabSelectionByDelta(int delta) {
+		if (ActiveTab is null || ActiveTab.Entries.Length == 0 || delta == 0) {
+			return false;
+		}
+
+		int count = ActiveTab.Entries.Length;
+		int current = ActiveTab.SelectionModel.FocusedIndex;
+		if ((uint)current >= (uint)count) {
+			current = delta > 0 ? -1 : count;
+		}
+
+		int target = Math.Clamp(current + delta, 0, count - 1);
+		if (target == current) {
+			return false;
+		}
+
+		ActiveTab.SelectionModel.SelectSingle(target);
+		ScrollRowIntoViewRequested?.Invoke(target);
+		SyncFocusedEntryToPreviewPane();
+		return true;
+	}
+
 	public event Action<ExplorerViewMode>? ActiveViewModeChanged;
 
 	public event Action? WorkspaceSurfaceSynced;
@@ -2599,7 +2662,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand CutSelectionCommand => field ??= new DelegateCommand(
 		CutSelectionToClipboard,
-		() => CanMutateSelectedItems
+		() => CanMutateSelectedItems || (ActiveTab?.CurrentLocation.IsArchiveLocation == true && ActiveTab.SelectionModel.SelectedCount > 0)
 	);
 
 	public IDelegateCommand CopySelectionCommand => field ??= new DelegateCommand(
@@ -5883,17 +5946,30 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private void SyncFocusedEntryToPreviewPane() {
 		if (ActiveTab is null || ActiveTab.SelectionModel.SelectedCount == 0 || ActiveTab.Entries.Length == 0) {
 			PreviewPane.UpdateTargetEntry(null);
+			QuickLookSelectionSynced?.Invoke(null, -1, ActiveTab?.Entries.Length ?? 0);
 			return;
 		}
 
+		int totalCount = ActiveTab.Entries.Length;
 		int focused = ActiveTab.SelectionModel.FocusedIndex;
-		if ((uint)focused < (uint)ActiveTab.Entries.Length && ActiveTab.SelectionModel.IsSelected(focused)) {
-			PreviewPane.UpdateTargetEntry(ActiveTab.Entries[focused]);
+		if ((uint)focused < (uint)totalCount && ActiveTab.SelectionModel.IsSelected(focused)) {
+			FileEntry focusedEntry = ActiveTab.Entries[focused];
+			PreviewPane.UpdateTargetEntry(focusedEntry);
+			QuickLookSelectionSynced?.Invoke(focusedEntry.Kind == FileEntryKind.Drive ? null : focusedEntry, focused, totalCount);
 			return;
 		}
 
-		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
-		PreviewPane.UpdateTargetEntry(selected.Count > 0 ? selected[0] : null);
+		for (int i = 0; i < totalCount; i++) {
+			if (ActiveTab.SelectionModel.IsSelected(i)) {
+				FileEntry firstSelected = ActiveTab.Entries[i];
+				PreviewPane.UpdateTargetEntry(firstSelected);
+				QuickLookSelectionSynced?.Invoke(firstSelected.Kind == FileEntryKind.Drive ? null : firstSelected, i, totalCount);
+				return;
+			}
+		}
+
+		PreviewPane.UpdateTargetEntry(null);
+		QuickLookSelectionSynced?.Invoke(null, -1, totalCount);
 	}
 
 	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
@@ -6541,6 +6617,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		PreviewPane.ReleasePreviewHandlesUnderPaths(normalizedTargets);
+		PreviewHandlesReleaseRequested?.Invoke(normalizedTargets);
 
 		for (int i = 0; i < Tabs.Count; i++) {
 			ExplorerTabViewModel tab = Tabs[i];
@@ -6880,20 +6957,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void CopySelectionToClipboard() {
 		if (ActiveTab is not null && ActiveTab.CurrentLocation.IsArchiveLocation) {
-			List<FileEntry> archSelected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
-			List<string> inners = [];
-			foreach (FileEntry item in archSelected) {
-				if (ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out string inner) && inner.Length > 0) {
-					inners.Add(inner);
-				}
-			}
-			if (inners.Count > 0 && ExplorerClipboardService.Instance.SetArchiveEntriesClipboard(
-				ActiveTab.CurrentLocation.Path,
-				ActiveTab.CurrentLocation.Query,
-				inners
-			)) {
-				StatusMetricsText = $"已复制压缩包内 {inners.Count} 个项目";
-			}
+			_ = CopyArchiveSelectionToClipboardAsync();
 			return;
 		}
 
@@ -6913,6 +6977,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void CutSelectionToClipboard() {
+		// 压缩包视图为只读，按 Ctrl+X 剪切同样按安全复制解包到剪贴板（不破坏原压缩包，可直接粘贴到本软件或桌面/外部应用）
+		if (ActiveTab is not null && ActiveTab.CurrentLocation.IsArchiveLocation) {
+			_ = CopyArchiveSelectionToClipboardAsync();
+			return;
+		}
+
 		List<FileEntry> selected = GetSelectedOperableEntries();
 		if (selected.Count == 0) {
 			return;
@@ -6926,6 +6996,64 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (ExplorerClipboardService.Instance.SetFileClipboard(paths, isCut: true)) {
 			StatusMetricsText = $"已剪切 {paths.Count} 个项目";
 		}
+	}
+
+	internal async Task<bool> CopyArchiveSelectionToClipboardAsync() {
+		if (ActiveTab is null || !ActiveTab.CurrentLocation.IsArchiveLocation) {
+			return false;
+		}
+
+		string archivePath = ActiveTab.CurrentLocation.Path;
+		string baseInner = ActiveTab.CurrentLocation.Query;
+		List<FileEntry> archSelected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
+		List<string> inners = [];
+		foreach (FileEntry item in archSelected) {
+			if (ExplorerLocation.TryParseArchiveVirtualPath(item.FullPath, out _, out string inner) && inner.Length > 0) {
+				inners.Add(inner);
+			}
+		}
+
+		if (inners.Count == 0) {
+			return false;
+		}
+
+		StatusMetricsText = $"正在准备压缩包内 {inners.Count} 个项目...";
+		IReadOnlyList<string> stagedPaths = await Task.Run(() => {
+			_ = ArchiveFileSystemProvider.Instance.StageEntriesToTempForDragDrop(
+				archivePath,
+				inners,
+				baseInner,
+				out IReadOnlyList<string> staged
+			);
+			return staged;
+		});
+
+		bool ok = false;
+		System.Windows.Threading.Dispatcher? uiDispatcher = System.Windows.Application.Current?.Dispatcher;
+		if (uiDispatcher is not null && !uiDispatcher.CheckAccess()) {
+			await uiDispatcher.InvokeAsync(() => {
+				ok = ExplorerClipboardService.Instance.SetArchiveEntriesClipboard(
+					archivePath,
+					baseInner,
+					inners,
+					stagedPaths
+				);
+			});
+		} else {
+			ok = ExplorerClipboardService.Instance.SetArchiveEntriesClipboard(
+				archivePath,
+				baseInner,
+				inners,
+				stagedPaths
+			);
+		}
+
+		if (ok) {
+			StatusMetricsText = $"已复制压缩包内 {inners.Count} 个项目";
+		} else {
+			StatusMetricsText = "复制压缩包内容到剪贴板失败";
+		}
+		return ok;
 	}
 
 	public void CopySelectedPathsAsText() {
@@ -9067,6 +9195,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		_ = OpenNewTab(targetLoc, activate: true, insertIndex: insertIdx);
 	}
 
+	internal Func<CancellationToken, Task>? TestSearchGateAsync { get; set; }
+
 	public Task StartRecursiveSearchInActiveTabAsync(
 		string? rawQuery,
 		RecursiveSearchFilterProfile? explicitProfile = null
@@ -9210,6 +9340,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			SyncActiveTabStateToWorkspace(tab, syncTree: false);
 		}
 		SaveTabsAndColumnsToSession();
+
+		if (TestSearchGateAsync is Func<CancellationToken, Task> gate) {
+			try {
+				await gate(searchToken);
+			} catch (OperationCanceledException) {
+			}
+		}
 
 		CompiledCustomHideFilter activeSearchHideFilter = effectiveProfile.ApplyCustomHideRules
 			? compiledCustomHideFilter

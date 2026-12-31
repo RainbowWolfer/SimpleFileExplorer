@@ -431,6 +431,7 @@ public static class ShortcutActionIds {
 	// 6. 预览、筛选与搜索
 	public const string PreviewToggle = "preview.toggle";
 	public const string PreviewToggleDock = "preview.toggle_dock";
+	public const string PreviewQuickLook = "preview.quick_look";
 	public const string SearchLiveFilter = "search.live_filter";
 	public const string SearchRecursive = "search.recursive";
 	public const string SearchNewTab = "search.new_tab";
@@ -591,6 +592,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		// 6. 预览、筛选与搜索
 		new(ShortcutActionIds.PreviewToggle, CategoryPreviewSearch, "开关内联预览面板", "显示或隐藏零锁音视频/文本/图像/PDF 预览", ShortcutScope.Global, "F3", "Alt+P"),
 		new(ShortcutActionIds.PreviewToggleDock, CategoryPreviewSearch, "切换预览停靠位置", "在右侧停靠与底部停靠之间切换预览面板", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PreviewQuickLook, CategoryPreviewSearch, "空格键悬浮快速预览", "居中弹出悬浮预览大窗速览当前选中项，再按即关", ShortcutScope.WorkspaceOnly, "Space", null),
 		new(ShortcutActionIds.SearchLiveFilter, CategoryPreviewSearch, "实时过滤本目录", "激活当前目录毫秒级实时过滤框", ShortcutScope.Global, "Ctrl+Shift+F", null),
 		new(ShortcutActionIds.SearchRecursive, CategoryPreviewSearch, "递归搜索子目录", "启动当前目录及子目录递归搜索", ShortcutScope.Global, "Ctrl+F", null),
 		new(ShortcutActionIds.SearchNewTab, CategoryPreviewSearch, "新建搜索标签页", "以当前目录为范围新建独立递归搜索标签页", ShortcutScope.Global, "Ctrl+Alt+F", null),

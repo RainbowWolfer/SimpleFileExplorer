@@ -129,6 +129,20 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public bool IsBottomDocked => DockPosition == PreviewPaneDockPosition.Bottom;
 
+	public bool IsFloatingQuickLookMode {
+		get => GetProperty(() => IsFloatingQuickLookMode);
+		set {
+			if (SetProperty(() => IsFloatingQuickLookMode, value)) {
+				RaisePropertyChanged(nameof(DockToggleButtonVisibility));
+				RaisePropertyChanged(nameof(ClosePaneButtonVisibility));
+			}
+		}
+	}
+
+	public Visibility DockToggleButtonVisibility => IsFloatingQuickLookMode ? Visibility.Collapsed : Visibility.Visible;
+
+	public Visibility ClosePaneButtonVisibility => IsFloatingQuickLookMode ? Visibility.Collapsed : Visibility.Visible;
+
 	public IconNameEnum DockToggleIcon => IsBottomDocked ? IconNameEnum.PanelRight_Regular : IconNameEnum.PanelBottom_Regular;
 
 	public string DockToggleTooltip => IsBottomDocked ? "切换预览面板停靠到右侧" : "切换预览面板停靠到底部";
