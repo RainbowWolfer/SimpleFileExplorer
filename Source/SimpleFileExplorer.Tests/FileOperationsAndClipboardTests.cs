@@ -409,4 +409,98 @@ public sealed class FileOperationsAndClipboardTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void ClipboardInspector_FormatsSummariesFiltersRemovalsAndExtractsImagePreview() {
+		// 1. 单条与批量移出路径（大小写与斜杠规范化无关）
+		IReadOnlyList<string> existing = [
+			@"F:\Collection\A\One.png",
+			@"F:\Collection\B\Two.jpg",
+			@"F:\Collection\C\Three.txt",
+		];
+		List<string> afterOneRemoved = ExplorerClipboardService.FilterRemainingPaths(existing, [@"f:/collection/b/two.jpg"]);
+		Assert.Equal(2, afterOneRemoved.Count);
+		Assert.DoesNotContain(afterOneRemoved, static p => p.EndsWith("Two.jpg", StringComparison.OrdinalIgnoreCase));
+
+		List<string> afterAllRemoved = ExplorerClipboardService.FilterRemainingPaths(existing, existing);
+		Assert.Empty(afterAllRemoved);
+
+		// 2. 动态摘要 ToolTip 覆盖全部 6 种剪贴板载荷形态
+		ExplorerClipboardService svc = ExplorerClipboardService.Instance;
+		Assert.Equal("粘贴 (Ctrl+V)", svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.None, [], false, null)));
+		Assert.Equal(
+			"粘贴 (Ctrl+V) · 剪切 One.png",
+			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.FileDrop, [@"F:\Collection\One.png"], IsMoveEffect: true, null))
+		);
+		Assert.Equal(
+			"粘贴 (Ctrl+V) · 复制 3 项",
+			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.FileDrop, existing, IsMoveEffect: false, null))
+		);
+		Assert.Equal(
+			"粘贴 (Ctrl+V) · 压缩包内 2 项",
+			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(
+				ClipboardPayloadKind.ArchiveEntries,
+				[],
+				false,
+				null,
+				ArchivePayload: new ArchiveClipboardPayload(@"D:\a.zip", "", ["x.png", "y.png"])
+			))
+		);
+		Assert.Equal(
+			"粘贴 (Ctrl+V) · 剪贴板图像",
+			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.ImageBitmap, [], false, null))
+		);
+		Assert.Equal(
+			"粘贴 (Ctrl+V) · 路径文本",
+			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.NavigableTextPath, [], false, @"C:\Windows"))
+		);
+		Assert.Equal(
+			"粘贴 (Ctrl+V) · 文本 (12 字符)",
+			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.PlainTextContent, [], false, null, RawTextContent: "Hello World!"))
+		);
+
+		// 3. 图像预览提取（从内存 PNG 字节流验证保留原图尺寸 640×400 且预览缩略图按 <= 360px 限宽防大内存抖动，零触碰系统剪贴板）
+		Exception? staError = null;
+		Thread sta = new(() => {
+			try {
+				byte[] px = new byte[640 * 400 * 4];
+				for (int i = 0; i < px.Length; i += 4) {
+					px[i] = 200;
+					px[i + 1] = 120;
+					px[i + 2] = 40;
+					px[i + 3] = 255;
+				}
+				System.Windows.Media.Imaging.BitmapSource bigBmp = System.Windows.Media.Imaging.BitmapSource.Create(
+					640, 400, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, px, 640 * 4
+				);
+				bigBmp.Freeze();
+
+				byte[] pngBytes;
+				using (MemoryStream ms = new()) {
+					System.Windows.Media.Imaging.PngBitmapEncoder enc = new();
+					enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bigBmp));
+					enc.Save(ms);
+					pngBytes = ms.ToArray();
+				}
+
+				DataObject pngDataObj = new();
+				pngDataObj.SetData("PNG", new MemoryStream(pngBytes, writable: false));
+
+				Assert.True(ExplorerClipboardService.TryExtractImagePreviewFromDataObject(pngDataObj, out ClipboardImagePreviewInfo info));
+				Assert.NotNull(info.PreviewBitmap);
+				Assert.True(info.PreviewBitmap!.IsFrozen);
+				Assert.Equal(640, info.PixelWidth);
+				Assert.Equal(400, info.PixelHeight);
+				Assert.True(info.PreviewBitmap.PixelWidth <= 360);
+			} catch (Exception ex) {
+				staError = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
 }

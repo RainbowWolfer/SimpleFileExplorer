@@ -448,12 +448,399 @@
 								ToolTip="复制 (Ctrl+C)">
 								<icons:IconView FontSize="16" Icon="Copy_Regular"/>
 							</Button>
-							<Button x:Name="PasteToolbarButton"
-								Style="{StaticResource ToolbarIconButtonStyle}"
-								Command="{Binding PasteCommandBarCommand}"
-								ToolTip="粘贴 (Ctrl+V)">
-								<icons:IconView FontSize="16" Icon="ClipboardPaste_Regular"/>
-							</Button>
+							<StackPanel x:Name="PasteSplitContainer"
+								Margin="0,0,2,0"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button x:Name="PasteToolbarButton"
+									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+									Command="{Binding PasteCommandBarCommand}"
+									ToolTipOpening="PasteToolbarButton_ToolTipOpening"
+									ToolTip="粘贴 (Ctrl+V)">
+									<icons:IconView FontSize="16" Icon="ClipboardPaste_Regular"/>
+								</Button>
+								<Button x:Name="PasteDropdownButton"
+									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+									Click="PasteDropdownButton_Click"
+									ToolTip="查看剪贴板内容">
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+								<Popup x:Name="ClipboardInspectorPopup"
+									AllowsTransparency="True"
+									Closed="ClipboardInspectorPopup_Closed"
+									Opened="ClipboardInspectorPopup_Opened"
+									Placement="Bottom"
+									PlacementTarget="{Binding ElementName=PasteSplitContainer}"
+									PopupAnimation="Fade"
+									StaysOpen="False"
+									VerticalOffset="4">
+									<Border
+										Width="420"
+										MaxHeight="472"
+										Padding="8"
+										BorderThickness="1"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										Background="{DynamicResource Brush.Surface.Popup}"
+										CornerRadius="6"
+										PreviewKeyDown="ClipboardInspectorPopup_PreviewKeyDown"
+										SnapsToDevicePixels="True">
+										<Grid>
+											<Grid.RowDefinitions>
+												<RowDefinition Height="Auto"/>
+												<RowDefinition Height="Auto"/>
+												<RowDefinition Height="*"/>
+												<RowDefinition Height="Auto"/>
+											</Grid.RowDefinitions>
+
+											<!-- 头部栏：标题 + 状态摘要 + 切复制/剪切 + 刷新 + 关闭 -->
+											<Grid Grid.Row="0" Margin="2,0,0,6">
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="Auto"/>
+													<ColumnDefinition Width="*"/>
+													<ColumnDefinition Width="Auto"/>
+												</Grid.ColumnDefinitions>
+												<StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+													<icons:IconView
+														Margin="0,0,6,0"
+														VerticalAlignment="Center"
+														FontSize="16"
+														Foreground="{DynamicResource Brush.Text.Secondary}"
+														Icon="ClipboardPaste_Regular"/>
+													<TextBlock
+														VerticalAlignment="Center"
+														FontSize="14"
+														FontWeight="SemiBold"
+														Foreground="{DynamicResource Brush.Text.Primary}"
+														Text="剪贴板"
+														TextWrapping="NoWrap"/>
+												</StackPanel>
+												<TextBlock x:Name="ClipboardSummaryBadgeText"
+													Grid.Column="1"
+													Margin="8,0,8,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Tertiary}"
+													TextTrimming="CharacterEllipsis"
+													TextWrapping="NoWrap"/>
+												<StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+													<Button x:Name="ClipboardToggleModeButton"
+														Style="{StaticResource ExplorerPillButtonStyle}"
+														Height="24"
+														Margin="0,0,4,0"
+														Padding="8,0"
+														Click="ClipboardToggleModeButton_Click"
+														Focusable="False"
+														Visibility="Collapsed">
+														<TextBlock x:Name="ClipboardToggleModeText"
+															VerticalAlignment="Center"
+															FontSize="12"
+															Foreground="{DynamicResource Brush.Text.Primary}"
+															Text="改为复制"
+															TextWrapping="NoWrap"/>
+													</Button>
+													<Button x:Name="ClipboardRefreshButton"
+														Style="{StaticResource ToolbarIconButtonStyle}"
+														Width="24"
+														Height="24"
+														Click="ClipboardRefreshButton_Click"
+														Focusable="False"
+														ToolTip="刷新">
+														<icons:IconView FontSize="14" Icon="ArrowClockwise_Regular"/>
+													</Button>
+													<Button x:Name="ClipboardCloseButton"
+														Style="{StaticResource ToolbarIconButtonStyle}"
+														Width="24"
+														Height="24"
+														Click="ClipboardCloseButton_Click"
+														Focusable="False"
+														ToolTip="关闭 (Esc)">
+														<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
+													</Button>
+												</StackPanel>
+											</Grid>
+
+											<!-- 过滤框（仅文件/压缩包条目数 > 6 时显示） -->
+											<Border x:Name="ClipboardFilterContainer"
+												Grid.Row="1"
+												Margin="0,0,0,6"
+												BorderThickness="1"
+												BorderBrush="{DynamicResource Brush.Border.Default}"
+												Background="{DynamicResource Brush.Surface.Input}"
+												CornerRadius="4"
+												Visibility="Collapsed">
+												<Grid Height="26">
+													<Grid.ColumnDefinitions>
+														<ColumnDefinition Width="Auto"/>
+														<ColumnDefinition Width="*"/>
+													</Grid.ColumnDefinitions>
+													<icons:IconView
+														Grid.Column="0"
+														Margin="8,0,6,0"
+														VerticalAlignment="Center"
+														FontSize="14"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Icon="Search_Regular"/>
+													<TextBox x:Name="ClipboardFilterBox"
+														Grid.Column="1"
+														Padding="0,0,8,0"
+														VerticalContentAlignment="Center"
+														BorderThickness="0"
+														Background="Transparent"
+														CaretBrush="{DynamicResource Brush.Text.Primary}"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Primary}"
+														MaxLength="{x:Static shared:InputLimits.Text}"
+														TextChanged="ClipboardFilterBox_TextChanged"/>
+													<TextBlock x:Name="ClipboardFilterPlaceholder"
+														Grid.Column="1"
+														VerticalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														IsHitTestVisible="False"
+														Text="过滤剪贴板项目..."/>
+												</Grid>
+											</Border>
+
+											<!-- 内容区：空状态 / 文件与压缩包列表 / 图像预览 / 文本预览 -->
+											<Grid Grid.Row="2">
+												<!-- 空状态 -->
+												<StackPanel x:Name="ClipboardEmptyPanel"
+													Margin="0,24"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													Visibility="Collapsed">
+													<icons:IconView
+														HorizontalAlignment="Center"
+														FontSize="24"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Icon="ClipboardPaste_Regular"/>
+													<TextBlock
+														Margin="0,6,0,0"
+														HorizontalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Muted}"
+														Text="剪贴板为空"/>
+												</StackPanel>
+
+												<!-- 文件 / 压缩包列表 -->
+												<ListBox x:Name="ClipboardItemsListBox"
+													MaxHeight="288"
+													BorderThickness="0"
+													Background="Transparent"
+													FocusVisualStyle="{x:Null}"
+													ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+													ScrollViewer.PanningMode="VerticalOnly"
+													ScrollViewer.VerticalScrollBarVisibility="Auto"
+													Stylus.IsFlicksEnabled="False"
+													Visibility="Collapsed">
+													<ListBox.ItemContainerStyle>
+														<Style TargetType="ListBoxItem">
+															<Setter Property="Padding" Value="6,4"/>
+															<Setter Property="Margin" Value="0,1"/>
+															<Setter Property="Background" Value="Transparent"/>
+															<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+															<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+															<Setter Property="Template">
+																<Setter.Value>
+																	<ControlTemplate TargetType="ListBoxItem">
+																		<Border x:Name="RowBd"
+																			Padding="{TemplateBinding Padding}"
+																			Background="{TemplateBinding Background}"
+																			CornerRadius="4"
+																			SnapsToDevicePixels="True">
+																			<ContentPresenter VerticalAlignment="Center"/>
+																		</Border>
+																		<ControlTemplate.Triggers>
+																			<Trigger Property="IsMouseOver" Value="True">
+																				<Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+																			</Trigger>
+																			<Trigger Property="IsSelected" Value="True">
+																				<Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																			</Trigger>
+																		</ControlTemplate.Triggers>
+																	</ControlTemplate>
+																</Setter.Value>
+															</Setter>
+														</Style>
+													</ListBox.ItemContainerStyle>
+													<ListBox.ItemTemplate>
+														<DataTemplate>
+															<Grid Background="Transparent" Opacity="{Binding RowOpacity}" ToolTip="{Binding FullToolTip}">
+																<Grid.ColumnDefinitions>
+																	<ColumnDefinition Width="Auto"/>
+																	<ColumnDefinition Width="*"/>
+																	<ColumnDefinition Width="Auto"/>
+																</Grid.ColumnDefinitions>
+																<icons:IconView
+																	Grid.Column="0"
+																	Margin="0,0,8,0"
+																	VerticalAlignment="Center"
+																	FontSize="16"
+																	Foreground="{Binding IconBrush}"
+																	Icon="{Binding Icon}"/>
+																<StackPanel Grid.Column="1" VerticalAlignment="Center">
+																	<TextBlock
+																		FontSize="12"
+																		Foreground="{DynamicResource Brush.Text.Primary}"
+																		Text="{Binding DisplayName}"
+																		TextTrimming="CharacterEllipsis"/>
+																	<TextBlock
+																		FontSize="12"
+																		Foreground="{DynamicResource Brush.Text.Muted}"
+																		Text="{Binding Subtitle}"
+																		TextTrimming="CharacterEllipsis"/>
+																</StackPanel>
+																<StackPanel Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
+																	<Button
+																		Style="{StaticResource ToolbarIconButtonStyle}"
+																		Width="24"
+																		Height="24"
+																		Click="ClipboardLocateItemButton_Click"
+																		Focusable="False"
+																		Tag="{Binding}"
+																		ToolTip="定位源文件"
+																		Visibility="{Binding LocateVisibility}">
+																		<icons:IconView FontSize="14" Icon="MyLocation_Regular"/>
+																	</Button>
+																	<Button
+																		Style="{StaticResource ToolbarIconButtonStyle}"
+																		Width="24"
+																		Height="24"
+																		Click="ClipboardRemoveItemButton_Click"
+																		Focusable="False"
+																		Tag="{Binding}"
+																		ToolTip="从剪贴板移除"
+																		Visibility="{Binding RemoveVisibility}">
+																		<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
+																	</Button>
+																</StackPanel>
+															</Grid>
+														</DataTemplate>
+													</ListBox.ItemTemplate>
+												</ListBox>
+
+												<!-- 剪贴板图像预览 -->
+												<StackPanel x:Name="ClipboardImagePanel" Visibility="Collapsed">
+													<Border
+														Padding="8"
+														BorderThickness="1"
+														BorderBrush="{DynamicResource Brush.Border.Subtle}"
+														Background="{DynamicResource Brush.Surface.Input}"
+														CornerRadius="4">
+														<Image x:Name="ClipboardImagePreview"
+															MaxHeight="200"
+															HorizontalAlignment="Center"
+															RenderOptions.BitmapScalingMode="HighQuality"
+															Stretch="Uniform"/>
+													</Border>
+													<TextBlock x:Name="ClipboardImageMetaText"
+														Margin="0,6,0,0"
+														HorizontalAlignment="Center"
+														FontSize="12"
+														Foreground="{DynamicResource Brush.Text.Secondary}"/>
+												</StackPanel>
+
+												<!-- 文本 / 路径预览 -->
+												<Border x:Name="ClipboardTextPanel"
+													Padding="8"
+													BorderThickness="1"
+													BorderBrush="{DynamicResource Brush.Border.Subtle}"
+													Background="{DynamicResource Brush.Surface.Input}"
+													CornerRadius="4"
+													Visibility="Collapsed">
+													<ScrollViewer
+														MaxHeight="180"
+														HorizontalScrollBarVisibility="Disabled"
+														VerticalScrollBarVisibility="Auto">
+														<TextBlock x:Name="ClipboardTextPreview"
+															FontFamily="Consolas"
+															FontSize="12"
+															Foreground="{DynamicResource Brush.Text.Primary}"
+															TextWrapping="Wrap"/>
+													</ScrollViewer>
+												</Border>
+											</Grid>
+
+											<!-- 底部操作栏 -->
+											<Border x:Name="ClipboardFooterBar"
+												Grid.Row="3"
+												Margin="0,8,0,0"
+												Padding="0,8,0,0"
+												BorderThickness="0,1,0,0"
+												BorderBrush="{DynamicResource Brush.Border.Subtle}">
+												<Grid>
+													<Grid.ColumnDefinitions>
+														<ColumnDefinition Width="Auto"/>
+														<ColumnDefinition Width="*"/>
+														<ColumnDefinition Width="Auto"/>
+													</Grid.ColumnDefinitions>
+													<Button x:Name="ClipboardClearButton"
+														Grid.Column="0"
+														Style="{StaticResource ExplorerPillButtonStyle}"
+														Height="26"
+														Padding="8,0"
+														Click="ClipboardClearButton_Click"
+														Focusable="False">
+														<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+															<icons:IconView
+																Margin="0,0,5,0"
+																VerticalAlignment="Center"
+																FontSize="14"
+																Foreground="{DynamicResource Brush.Danger}"
+																Icon="Delete_Regular"/>
+															<TextBlock
+																VerticalAlignment="Center"
+																FontSize="12"
+																Foreground="{DynamicResource Brush.Text.Primary}"
+																Text="清空"
+																TextWrapping="NoWrap"/>
+														</StackPanel>
+													</Button>
+													<StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+														<Button x:Name="ClipboardSecondaryActionButton"
+															Style="{StaticResource ExplorerPillButtonStyle}"
+															Height="26"
+															Margin="0,0,6,0"
+															Padding="8,0"
+															Click="ClipboardSecondaryActionButton_Click"
+															Focusable="False"
+															Visibility="Collapsed">
+															<TextBlock x:Name="ClipboardSecondaryActionText"
+																VerticalAlignment="Center"
+																FontSize="12"
+																Foreground="{DynamicResource Brush.Text.Primary}"
+																Text="粘贴为 .txt"
+																TextWrapping="NoWrap"/>
+														</Button>
+														<Button x:Name="ClipboardPrimaryActionButton"
+															Style="{StaticResource ExplorerPillButtonStyle}"
+															Height="26"
+															Padding="10,0"
+															Click="ClipboardPrimaryActionButton_Click"
+															Focusable="False">
+															<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+																<icons:IconView x:Name="ClipboardPrimaryActionIcon"
+																	Margin="0,0,5,0"
+																	VerticalAlignment="Center"
+																	FontSize="14"
+																	Foreground="{DynamicResource Brush.Accent.Text}"
+																	Icon="ClipboardPaste_Regular"/>
+																<TextBlock x:Name="ClipboardPrimaryActionText"
+																	VerticalAlignment="Center"
+																	FontSize="12"
+																	FontWeight="SemiBold"
+																	Foreground="{DynamicResource Brush.Text.Primary}"
+																	Text="粘贴到此目录"
+																	TextWrapping="NoWrap"/>
+															</StackPanel>
+														</Button>
+													</StackPanel>
+												</Grid>
+											</Border>
+										</Grid>
+									</Border>
+								</Popup>
+							</StackPanel>
 							<Button x:Name="RenameSelectionButton"
 								Style="{StaticResource ToolbarIconButtonStyle}"
 								Command="{Binding RenameOrBatchRenameCommand}"

@@ -35,6 +35,13 @@ public readonly record struct ClipboardInspectionResult(
 	ArchiveClipboardPayload? ArchivePayload = null
 );
 
+public readonly record struct ClipboardImagePreviewInfo(
+	BitmapSource? PreviewBitmap,
+	int PixelWidth,
+	int PixelHeight,
+	int BitsPerPixel
+);
+
 public interface IExplorerClipboardService {
 	event Action? CutPathsChanged;
 
@@ -46,13 +53,23 @@ public interface IExplorerClipboardService {
 
 	void CompletePendingCutOperation();
 
+	bool ClearClipboard();
+
 	bool SetFileClipboard(IReadOnlyList<string> paths, bool isCut);
+
+	bool RemovePathsFromFileClipboard(IReadOnlyCollection<string> pathsToRemove);
+
+	bool SetCurrentFileClipboardMode(bool isCut);
 
 	bool SetArchiveEntriesClipboard(string archiveLocalPath, string? baseInnerFolder, IReadOnlyList<string> innerRelativePaths);
 
 	bool SetPlainText(string text);
 
 	ClipboardInspectionResult InspectClipboard();
+
+	bool TryExtractClipboardImagePreview(out ClipboardImagePreviewInfo preview);
+
+	string BuildShortSummaryTooltip(ClipboardInspectionResult? snapshotOverride = null);
 
 	bool TryExtractDirectPasteFilePayload(out string suggestedFileName, out byte[] fileBytes);
 }
@@ -108,12 +125,183 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 	}
 
 	public void CompletePendingCutOperation() {
+		_ = ClearClipboard();
+	}
+
+	public bool ClearClipboard() {
 		ClearPendingCut();
 		try {
 			Clipboard.Clear();
+			return true;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public bool RemovePathsFromFileClipboard(IReadOnlyCollection<string> pathsToRemove) {
+		if (pathsToRemove is null || pathsToRemove.Count == 0) {
+			return false;
+		}
+
+		ClipboardInspectionResult current = InspectClipboard();
+		if (current.Kind != ClipboardPayloadKind.FileDrop || current.FilePaths.Count == 0) {
+			return false;
+		}
+
+		List<string> remaining = FilterRemainingPaths(current.FilePaths, pathsToRemove);
+		if (remaining.Count == current.FilePaths.Count) {
+			return false;
+		}
+		if (remaining.Count == 0) {
+			return ClearClipboard();
+		}
+
+		return SetFileClipboard(remaining, isCut: current.IsMoveEffect);
+	}
+
+	public static List<string> FilterRemainingPaths(IReadOnlyList<string> existingPaths, IReadOnlyCollection<string> pathsToRemove) {
+		HashSet<string> removeSet = new(StringComparer.OrdinalIgnoreCase);
+		foreach (string raw in pathsToRemove) {
+			if (!string.IsNullOrWhiteSpace(raw)) {
+				_ = removeSet.Add(ExplorerLocation.NormalizeLocalPath(raw));
+			}
+		}
+
+		List<string> remaining = new(existingPaths.Count);
+		for (int i = 0; i < existingPaths.Count; i++) {
+			string norm = ExplorerLocation.NormalizeLocalPath(existingPaths[i]);
+			if (norm.Length > 0 && !removeSet.Contains(norm)) {
+				remaining.Add(norm);
+			}
+		}
+		return remaining;
+	}
+
+	public bool SetCurrentFileClipboardMode(bool isCut) {
+		ClipboardInspectionResult current = InspectClipboard();
+		if (current.Kind != ClipboardPayloadKind.FileDrop || current.FilePaths.Count == 0) {
+			return false;
+		}
+		if (current.IsMoveEffect == isCut) {
+			return true;
+		}
+		return SetFileClipboard(current.FilePaths, isCut);
+	}
+
+	public bool TryExtractClipboardImagePreview(out ClipboardImagePreviewInfo preview) {
+		preview = default;
+		try {
+			IDataObject? dataObject = Clipboard.GetDataObject();
+			return TryExtractImagePreviewFromDataObject(dataObject, out preview);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			return false;
+		}
+	}
+
+	public static bool TryExtractImagePreviewFromDataObject(IDataObject? dataObject, out ClipboardImagePreviewInfo preview) {
+		preview = default;
+		if (dataObject is null) {
+			return false;
+		}
+
+		// 1. 优先读取 PNG 原始流（保留透明通道与原始尺寸）
+		try {
+			if (dataObject.GetDataPresent("PNG")) {
+				object? pngRaw = dataObject.GetData("PNG");
+				byte[]? pngBytes = null;
+				if (pngRaw is Stream pngStream) {
+					if (pngStream.CanSeek) {
+						_ = pngStream.Seek(0, SeekOrigin.Begin);
+					}
+					using MemoryStream copyMs = new();
+					pngStream.CopyTo(copyMs);
+					pngBytes = copyMs.ToArray();
+				} else if (pngRaw is byte[] arr) {
+					pngBytes = arr;
+				}
+
+				if (pngBytes is not null && pngBytes.Length >= 24) {
+					int natW = 0;
+					int natH = 0;
+					using (MemoryStream hdrMs = new(pngBytes, writable: false)) {
+						BitmapDecoder dec = BitmapDecoder.Create(
+							hdrMs,
+							BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile,
+							BitmapCacheOption.None
+						);
+						if (dec.Frames.Count > 0) {
+							natW = dec.Frames[0].PixelWidth;
+							natH = dec.Frames[0].PixelHeight;
+						}
+					}
+
+					using MemoryStream loadMs = new(pngBytes, writable: false);
+					BitmapImage bmp = new();
+					bmp.BeginInit();
+					bmp.CacheOption = BitmapCacheOption.OnLoad;
+					bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+					if (natW > 360) {
+						bmp.DecodePixelWidth = 360;
+					}
+					bmp.StreamSource = loadMs;
+					bmp.EndInit();
+					bmp.Freeze();
+
+					preview = new ClipboardImagePreviewInfo(
+						PreviewBitmap: bmp,
+						PixelWidth: natW > 0 ? natW : bmp.PixelWidth,
+						PixelHeight: natH > 0 ? natH : bmp.PixelHeight,
+						BitsPerPixel: bmp.Format.BitsPerPixel
+					);
+					return true;
+				}
+			}
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
+
+		// 2. 回退读取 WPF BitmapSource / Clipboard.GetImage
+		try {
+			BitmapSource? rawBmp = dataObject.GetData(DataFormats.Bitmap) as BitmapSource;
+			if (rawBmp is null && ReferenceEquals(dataObject, Clipboard.GetDataObject()) && Clipboard.ContainsImage()) {
+				rawBmp = Clipboard.GetImage();
+			}
+			if (rawBmp is not null) {
+				BitmapSource frozen = rawBmp.IsFrozen ? rawBmp : (BitmapSource)rawBmp.CloneCurrentValue();
+				if (frozen.CanFreeze && !frozen.IsFrozen) {
+					frozen.Freeze();
+				}
+				preview = new ClipboardImagePreviewInfo(
+					PreviewBitmap: frozen,
+					PixelWidth: frozen.PixelWidth,
+					PixelHeight: frozen.PixelHeight,
+					BitsPerPixel: frozen.Format.BitsPerPixel
+				);
+				return true;
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+
+		return false;
+	}
+
+	public string BuildShortSummaryTooltip(ClipboardInspectionResult? snapshotOverride = null) {
+		ClipboardInspectionResult snap = snapshotOverride ?? InspectClipboard();
+		return snap.Kind switch {
+			ClipboardPayloadKind.FileDrop => snap.FilePaths.Count == 1
+				? $"粘贴 (Ctrl+V) · {(snap.IsMoveEffect ? "剪切" : "复制")} {Path.GetFileName(snap.FilePaths[0])}"
+				: $"粘贴 (Ctrl+V) · {(snap.IsMoveEffect ? "剪切" : "复制")} {snap.FilePaths.Count:N0} 项",
+			ClipboardPayloadKind.ArchiveEntries when snap.ArchivePayload is not null =>
+				$"粘贴 (Ctrl+V) · 压缩包内 {snap.ArchivePayload.SelectedInnerPaths.Count:N0} 项",
+			ClipboardPayloadKind.ImageBitmap => "粘贴 (Ctrl+V) · 剪贴板图像",
+			ClipboardPayloadKind.NavigableTextPath => "粘贴 (Ctrl+V) · 路径文本",
+			ClipboardPayloadKind.PlainTextContent when !string.IsNullOrEmpty(snap.RawTextContent) =>
+				$"粘贴 (Ctrl+V) · 文本 ({snap.RawTextContent.Length:N0} 字符)",
+			_ => "粘贴 (Ctrl+V)",
+		};
 	}
 
 	public bool SetFileClipboard(IReadOnlyList<string> paths, bool isCut) {

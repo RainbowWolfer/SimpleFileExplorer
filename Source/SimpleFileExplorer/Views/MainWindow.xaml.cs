@@ -14,8 +14,11 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -961,6 +964,11 @@ public partial class MainWindow : WindowBase {
 		}
 
 		if (!isTextInputFocused && mods == ModifierKeys.None && actualKey == Key.Escape) {
+			if (ClipboardInspectorPopup.IsOpen) {
+				ClipboardInspectorPopup.IsOpen = false;
+				e.Handled = true;
+				return;
+			}
 			if (viewModel.StopActiveBranchScan() || viewModel.StopActiveFolderSizeCalculation() || viewModel.StopActiveHashCalculation()) {
 				e.Handled = true;
 				return;
@@ -1755,6 +1763,412 @@ public partial class MainWindow : WindowBase {
 
 	private void TabQuickSwitcherPopup_Closed(object? sender, EventArgs e) => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
 
+	#region 剪贴板内容查看器浮层
+
+	private sealed record ClipboardInspectorRowItem(
+		string FullPath,
+		string DisplayName,
+		string Subtitle,
+		string FullToolTip,
+		IconNameEnum Icon,
+		Brush IconBrush,
+		double RowOpacity,
+		Visibility LocateVisibility,
+		Visibility RemoveVisibility,
+		bool IsExistingFileOrDir
+	);
+
+	private ClipboardInspectionResult currentClipboardSnapshot;
+	private List<ClipboardInspectorRowItem> allClipboardRowItems = [];
+
+	private void PasteToolbarButton_ToolTipOpening(object sender, ToolTipEventArgs e) {
+		if (sender is Button btn) {
+			btn.ToolTip = ExplorerClipboardService.Instance.BuildShortSummaryTooltip();
+		}
+	}
+
+	private void PasteDropdownButton_Click(object sender, RoutedEventArgs e) {
+		if (ClipboardInspectorPopup.IsOpen) {
+			ClipboardInspectorPopup.IsOpen = false;
+			return;
+		}
+		OpenClipboardInspectorPopup(PasteSplitContainer);
+	}
+
+	private void OpenClipboardInspectorPopup(UIElement anchorTarget) {
+		ClipboardInspectorPopup.PlacementTarget = anchorTarget;
+		ClipboardInspectorPopup.Placement = PlacementMode.Bottom;
+		ClipboardInspectorPopup.HorizontalOffset = ComputeClipboardPopupHorizontalOffset(anchorTarget, 420.0);
+
+		ClipboardFilterBox.Text = string.Empty;
+		RefreshClipboardInspectorContent();
+		ClipboardInspectorPopup.IsOpen = true;
+	}
+
+	private double ComputeClipboardPopupHorizontalOffset(UIElement anchor, double popupWidth) {
+		try {
+			if (anchor is FrameworkElement fe) {
+				Point leftTop = fe.TransformToAncestor(this).Transform(new Point(0.0, 0.0));
+				double winWidth = ActualWidth > 0.0 ? ActualWidth : 1080.0;
+				if (leftTop.X + popupWidth > winWidth - 8.0) {
+					return Math.Max(-leftTop.X + 8.0, (winWidth - 8.0) - (leftTop.X + popupWidth));
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		return 0.0;
+	}
+
+	private void ClipboardInspectorPopup_Opened(object? sender, EventArgs e) {
+		if (ClipboardInspectorPopup.PlacementTarget is UIElement anchor) {
+			double popupWidth = ClipboardInspectorPopup.Child is FrameworkElement child && child.ActualWidth > 0
+				? child.ActualWidth
+				: 420.0;
+			ClipboardInspectorPopup.HorizontalOffset = ComputeClipboardPopupHorizontalOffset(anchor, popupWidth);
+		}
+	}
+
+	private void ClipboardInspectorPopup_Closed(object? sender, EventArgs e) {
+		ClipboardImagePreview.Source = null;
+		FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+	}
+
+	private void ClipboardInspectorPopup_PreviewKeyDown(object sender, KeyEventArgs e) {
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		if (actualKey == Key.Escape) {
+			ClipboardInspectorPopup.IsOpen = false;
+			e.Handled = true;
+		}
+	}
+
+	private void RefreshClipboardInspectorContent() {
+		ClipboardInspectionResult snap = ExplorerClipboardService.Instance.InspectClipboard();
+		currentClipboardSnapshot = snap;
+		allClipboardRowItems = [];
+		ClipboardImagePreview.Source = null;
+
+		ClipboardEmptyPanel.Visibility = Visibility.Collapsed;
+		ClipboardItemsListBox.Visibility = Visibility.Collapsed;
+		ClipboardImagePanel.Visibility = Visibility.Collapsed;
+		ClipboardTextPanel.Visibility = Visibility.Collapsed;
+		ClipboardFilterContainer.Visibility = Visibility.Collapsed;
+		ClipboardToggleModeButton.Visibility = Visibility.Collapsed;
+		ClipboardSecondaryActionButton.Visibility = Visibility.Collapsed;
+
+		Brush textSecondaryBrush = TryFindResource("Brush.Text.Secondary") as Brush ?? Brushes.Gray;
+		Brush textTertiaryBrush = TryFindResource("Brush.Text.Tertiary") as Brush ?? Brushes.Gray;
+		Brush accentTextBrush = TryFindResource("Brush.Accent.Text") as Brush ?? Brushes.DodgerBlue;
+		Brush folderBrush = TryFindResource("Brush.Folder") as Brush ?? Brushes.Goldenrod;
+		Brush warningBrush = TryFindResource("Brush.Warning") as Brush ?? Brushes.Orange;
+
+		switch (snap.Kind) {
+			case ClipboardPayloadKind.FileDrop: {
+				long totalKnownBytes = 0;
+				List<ClipboardInspectorRowItem> rows = new(snap.FilePaths.Count);
+				for (int i = 0; i < snap.FilePaths.Count; i++) {
+					string path = snap.FilePaths[i];
+					string displayName = Path.GetFileName(path);
+					if (string.IsNullOrEmpty(displayName)) {
+						displayName = path;
+					}
+					string parentDir = Path.GetDirectoryName(path) ?? string.Empty;
+
+					bool isDir = Directory.Exists(path);
+					bool isFile = !isDir && File.Exists(path);
+					bool exists = isDir || isFile;
+
+					IconNameEnum icon;
+					Brush iconBrush;
+					string subtitle;
+					if (!exists) {
+						icon = IconNameEnum.Warning_Regular;
+						iconBrush = warningBrush;
+						subtitle = string.IsNullOrEmpty(parentDir) ? "项目已不存在" : $"{parentDir} · 不存在";
+					} else if (isDir) {
+						icon = IconNameEnum.Folder_Regular;
+						iconBrush = folderBrush;
+						subtitle = string.IsNullOrEmpty(parentDir) ? "文件夹" : parentDir;
+					} else {
+						string ext = Path.GetExtension(path);
+						long sizeBytes = 0;
+						try {
+							FileInfo fi = new(path);
+							if (fi.Exists) {
+								sizeBytes = fi.Length;
+								totalKnownBytes += sizeBytes;
+							}
+						} catch (Exception ex) {
+							Debug.WriteLine(ex);
+						}
+						FileEntry probe = new(displayName, path, ext, FileEntryKind.File, FileAttributes.Normal, sizeBytes, default, default);
+						FileIconVisual vis = FileIconService.Instance.ResolveVisual(in probe, autoQueueNativeIcon: false);
+						icon = vis.FallbackIcon;
+						iconBrush = vis.CustomFallbackBrush ?? textSecondaryBrush;
+						string sizeText = FileFormatHelper.FormatSize(sizeBytes);
+						subtitle = string.IsNullOrEmpty(parentDir) ? sizeText : $"{parentDir} · {sizeText}";
+					}
+
+					string tip = exists ? path : $"{path}\n此路径当前已不存在";
+					rows.Add(new ClipboardInspectorRowItem(
+						FullPath: path,
+						DisplayName: displayName,
+						Subtitle: subtitle,
+						FullToolTip: tip,
+						Icon: icon,
+						IconBrush: iconBrush,
+						RowOpacity: (snap.IsMoveEffect || !exists) ? 0.72 : 1.0,
+						LocateVisibility: exists ? Visibility.Visible : Visibility.Collapsed,
+						RemoveVisibility: Visibility.Visible,
+						IsExistingFileOrDir: exists
+					));
+				}
+
+				allClipboardRowItems = rows;
+				string modeLabel = snap.IsMoveEffect ? "剪切" : "复制";
+				string sizeSuffix = totalKnownBytes > 0 ? $" · {FileFormatHelper.FormatSize(totalKnownBytes)}" : string.Empty;
+				ClipboardSummaryBadgeText.Text = $"{modeLabel} · {rows.Count:N0} 项{sizeSuffix}";
+				ClipboardSummaryBadgeText.Foreground = snap.IsMoveEffect ? warningBrush : textTertiaryBrush;
+
+				ClipboardToggleModeButton.Visibility = Visibility.Visible;
+				ClipboardToggleModeText.Text = snap.IsMoveEffect ? "改为复制" : "改为剪切";
+
+				if (rows.Count > 6) {
+					ClipboardFilterContainer.Visibility = Visibility.Visible;
+				}
+				ClipboardItemsListBox.Visibility = Visibility.Visible;
+				ApplyClipboardListFilter();
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "粘贴到此目录";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.ArchiveEntries when snap.ArchivePayload is not null: {
+				ArchiveClipboardPayload arch = snap.ArchivePayload;
+				string archName = Path.GetFileName(arch.ArchiveLocalPath);
+				List<ClipboardInspectorRowItem> rows = new(arch.SelectedInnerPaths.Count);
+				for (int i = 0; i < arch.SelectedInnerPaths.Count; i++) {
+					string inner = arch.SelectedInnerPaths[i];
+					string leaf = Path.GetFileName(inner.TrimEnd('/'));
+					if (string.IsNullOrEmpty(leaf)) {
+						leaf = inner;
+					}
+					rows.Add(new ClipboardInspectorRowItem(
+						FullPath: ExplorerLocation.FormatArchiveVirtualPath(arch.ArchiveLocalPath, inner),
+						DisplayName: leaf,
+						Subtitle: $"{archName} › {inner}",
+						FullToolTip: $"{arch.ArchiveLocalPath}\n{inner}",
+						Icon: IconNameEnum.FolderZip_Regular,
+						IconBrush: textSecondaryBrush,
+						RowOpacity: 1.0,
+						LocateVisibility: Visibility.Collapsed,
+						RemoveVisibility: Visibility.Collapsed,
+						IsExistingFileOrDir: false
+					));
+				}
+
+				allClipboardRowItems = rows;
+				ClipboardSummaryBadgeText.Text = $"压缩包 · {rows.Count:N0} 项";
+				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
+				if (rows.Count > 6) {
+					ClipboardFilterContainer.Visibility = Visibility.Visible;
+				}
+				ClipboardItemsListBox.Visibility = Visibility.Visible;
+				ApplyClipboardListFilter();
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "解压到此目录";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.ImageBitmap: {
+				if (ExplorerClipboardService.Instance.TryExtractClipboardImagePreview(out ClipboardImagePreviewInfo imgInfo)
+					&& imgInfo.PreviewBitmap is not null) {
+					ClipboardImagePreview.Source = imgInfo.PreviewBitmap;
+					ClipboardImageMetaText.Text = $"{imgInfo.PixelWidth:N0} × {imgInfo.PixelHeight:N0} · {imgInfo.BitsPerPixel}-bit";
+					ClipboardSummaryBadgeText.Text = $"图像 · {imgInfo.PixelWidth:N0}×{imgInfo.PixelHeight:N0}";
+				} else {
+					ClipboardImageMetaText.Text = "剪贴板位图图像";
+					ClipboardSummaryBadgeText.Text = "图像";
+				}
+				ClipboardSummaryBadgeText.Foreground = accentTextBrush;
+				ClipboardImagePanel.Visibility = Visibility.Visible;
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "粘贴为 PNG";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.NavigableTextPath when !string.IsNullOrEmpty(snap.NavigableTextPath): {
+				ClipboardSummaryBadgeText.Text = "路径文本";
+				ClipboardSummaryBadgeText.Foreground = accentTextBrush;
+				ClipboardTextPreview.Text = snap.NavigableTextPath;
+				ClipboardTextPanel.Visibility = Visibility.Visible;
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardSecondaryActionText.Text = "粘贴为 .txt";
+				ClipboardSecondaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardSecondaryActionButton.Visibility = Visibility.Visible;
+
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ArrowRight_Regular;
+				ClipboardPrimaryActionText.Text = "跳转到此路径";
+				ClipboardPrimaryActionButton.IsEnabled = true;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.PlainTextContent when !string.IsNullOrEmpty(snap.RawTextContent): {
+				string raw = snap.RawTextContent;
+				const int maxPreviewChars = 1200;
+				ClipboardSummaryBadgeText.Text = $"文本 · {raw.Length:N0} 字符";
+				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
+				ClipboardTextPreview.Text = raw.Length > maxPreviewChars
+					? raw[..maxPreviewChars] + "\n..."
+					: raw;
+				ClipboardTextPanel.Visibility = Visibility.Visible;
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "粘贴为 .txt";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			default: {
+				ClipboardSummaryBadgeText.Text = string.Empty;
+				ClipboardEmptyPanel.Visibility = Visibility.Visible;
+				ClipboardClearButton.IsEnabled = false;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Collapsed;
+				break;
+			}
+		}
+	}
+
+	private void ApplyClipboardListFilter() {
+		string query = (ClipboardFilterBox.Text ?? string.Empty).Trim();
+		ClipboardFilterPlaceholder.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+		if (query.Length == 0) {
+			ClipboardItemsListBox.ItemsSource = allClipboardRowItems;
+			return;
+		}
+
+		List<ClipboardInspectorRowItem> filtered = new(allClipboardRowItems.Count);
+		for (int i = 0; i < allClipboardRowItems.Count; i++) {
+			ClipboardInspectorRowItem row = allClipboardRowItems[i];
+			if (row.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+				|| row.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+				|| row.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase)) {
+				filtered.Add(row);
+			}
+		}
+		ClipboardItemsListBox.ItemsSource = filtered;
+	}
+
+	private void ClipboardFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyClipboardListFilter();
+
+	private void ClipboardRefreshButton_Click(object sender, RoutedEventArgs e) => RefreshClipboardInspectorContent();
+
+	private void ClipboardCloseButton_Click(object sender, RoutedEventArgs e) => ClipboardInspectorPopup.IsOpen = false;
+
+	private void ClipboardToggleModeButton_Click(object sender, RoutedEventArgs e) {
+		if (currentClipboardSnapshot.Kind != ClipboardPayloadKind.FileDrop) {
+			return;
+		}
+		bool targetIsCut = !currentClipboardSnapshot.IsMoveEffect;
+		if (ExplorerClipboardService.Instance.SetCurrentFileClipboardMode(targetIsCut)) {
+			RefreshClipboardInspectorContent();
+		}
+	}
+
+	private void ClipboardLocateItemButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is not Button { Tag: ClipboardInspectorRowItem row } || !row.IsExistingFileOrDir) {
+			return;
+		}
+
+		ClipboardInspectorPopup.IsOpen = false;
+		string? parentDir = Path.GetDirectoryName(row.FullPath);
+		if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir)) {
+			_ = viewModel.NavigateActiveTabAsync(
+				ExplorerLocation.FromLocalPath(parentDir),
+				recordHistory: true,
+				selectChildFullPath: row.FullPath,
+				syncTree: true
+			);
+		} else if (Directory.Exists(row.FullPath)) {
+			_ = viewModel.NavigateActiveTabAsync(
+				ExplorerLocation.FromLocalPath(row.FullPath),
+				recordHistory: true,
+				selectChildFullPath: null,
+				syncTree: true
+			);
+		}
+		e.Handled = true;
+	}
+
+	private void ClipboardRemoveItemButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is not Button { Tag: ClipboardInspectorRowItem row }) {
+			return;
+		}
+		if (ExplorerClipboardService.Instance.RemovePathsFromFileClipboard([row.FullPath])) {
+			RefreshClipboardInspectorContent();
+		}
+		e.Handled = true;
+	}
+
+	private void ClipboardClearButton_Click(object sender, RoutedEventArgs e) {
+		_ = ExplorerClipboardService.Instance.ClearClipboard();
+		RefreshClipboardInspectorContent();
+	}
+
+	private void ClipboardPrimaryActionButton_Click(object sender, RoutedEventArgs e) {
+		ClipboardInspectorPopup.IsOpen = false;
+		_ = viewModel.PasteOrSmartJumpFromClipboardAsync();
+	}
+
+	private void ClipboardSecondaryActionButton_Click(object sender, RoutedEventArgs e) {
+		if (currentClipboardSnapshot.Kind == ClipboardPayloadKind.NavigableTextPath
+			&& !string.IsNullOrEmpty(currentClipboardSnapshot.NavigableTextPath)
+			&& viewModel.CanModifyCurrentDirectory
+			&& !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
+			ClipboardInspectorPopup.IsOpen = false;
+			_ = SaveRawTextToCurrentDirectoryAsync(currentClipboardSnapshot.NavigableTextPath);
+		}
+	}
+
+	private async System.Threading.Tasks.Task SaveRawTextToCurrentDirectoryAsync(string textContent) {
+		string? targetDir = viewModel.CurrentLocalDirectoryPath;
+		if (string.IsNullOrEmpty(targetDir) || !Directory.Exists(targetDir)) {
+			return;
+		}
+
+		try {
+			string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+			string candidate = Path.Combine(targetDir, $"Clipboard_{stamp}.txt");
+			int suffix = 1;
+			while (File.Exists(candidate)) {
+				candidate = Path.Combine(targetDir, $"Clipboard_{stamp}_{suffix}.txt");
+				suffix++;
+			}
+			await File.WriteAllTextAsync(candidate, textContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			await viewModel.RefreshActiveTabAsync();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	#endregion
+
 	private void StatusSelectionSummary_Click(object sender, RoutedEventArgs e) => viewModel.HandleStatusBarSelectionClick();
 
 	private void StatusSelectionSummary_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
@@ -1905,6 +2319,12 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(customHideItem);
 
 		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"查看剪贴板",
+			null,
+			IconNameEnum.ClipboardPaste_Regular,
+			() => OpenClipboardInspectorPopup(MoreToolbarButton)
+		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"空间分析...",
 			"Ctrl+Shift+D",
