@@ -3,11 +3,28 @@ using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace SimpleFileExplorer.Controls;
+
+public readonly record struct GroupHeaderContextMenuRequest(
+	UIElement PlacementTarget,
+	FileEntryGroupSection Section,
+	FileSelectionModel? SelectionModel,
+	FileEntry[]? Entries,
+	Point ScreenPixelPoint,
+	bool PreferNativeShellMenu
+);
+
+internal readonly record struct GroupHeaderSummaryMetrics(
+	int FileCount,
+	int DirectoryCount,
+	int DriveCount,
+	long TotalBytes
+);
 
 /// <summary>
 /// 详细信息表格、缩略图网格与“此电脑”视图共享的虚拟化分组标题头绘制与交互辅助器。
@@ -22,6 +39,123 @@ internal static class ExplorerGroupHeaderRenderer {
 	public static bool IsChevronHit(double localXInHeader, int depth = 0) {
 		double indent = Math.Min(Math.Max(0, depth), MaxVisualDepth) * DepthIndentStep;
 		return localXInHeader >= indent && localXInHeader <= indent + ChevronHitZoneWidth;
+	}
+
+	public static string? ResolveGroupDirectoryPath(in FileEntryGroupSection section, FileEntry[]? entries) {
+		if (!string.IsNullOrWhiteSpace(section.DirectoryPath)) {
+			return section.DirectoryPath;
+		}
+		if (!section.Key.StartsWith("dir:", StringComparison.OrdinalIgnoreCase)
+			|| entries is null
+			|| section.Count <= 0
+			|| (uint)section.StartIndex >= (uint)entries.Length) {
+			return null;
+		}
+		string fullPath = entries[section.StartIndex].FullPath;
+		if (Framework.Services.RecycleBinService.Instance.TryGetMetadata(fullPath, out Framework.Services.RecycleBinEntryMetadata rbMeta)) {
+			return string.IsNullOrWhiteSpace(rbMeta.OriginalDirectory) ? null : rbMeta.OriginalDirectory;
+		}
+		return FileGroupingEngine.ResolveExactParentDirectoryPath(fullPath);
+	}
+
+	public static bool TryResolveNavigableGroupLocation(
+		string? directoryPath,
+		out ExplorerLocation location,
+		out bool isLocalExistingDirectory,
+		out bool isArchiveLocation
+	) {
+		location = default;
+		isLocalExistingDirectory = false;
+		isArchiveLocation = false;
+		if (string.IsNullOrWhiteSpace(directoryPath)) {
+			return false;
+		}
+
+		if (ExplorerLocation.TryParseArchiveVirtualPath(directoryPath, out string archFile, out string archInner)) {
+			if (!File.Exists(archFile)) {
+				return false;
+			}
+			location = ExplorerLocation.CreateArchive(archFile, archInner);
+			isArchiveLocation = true;
+			return true;
+		}
+
+		if (Directory.Exists(directoryPath)) {
+			location = ExplorerLocation.FromLocalPath(directoryPath);
+			isLocalExistingDirectory = true;
+			return true;
+		}
+
+		return false;
+	}
+
+	public static GroupHeaderSummaryMetrics ComputeGroupMetrics(in FileEntryGroupSection section, FileEntry[]? entries) {
+		if (entries is null || section.Count <= 0 || section.StartIndex < 0) {
+			return default;
+		}
+
+		int start = section.StartIndex;
+		int end = Math.Min(entries.Length, start + section.Count);
+		int files = 0;
+		int dirs = 0;
+		int drives = 0;
+		long totalBytes = 0;
+
+		for (int i = start; i < end; i++) {
+			ref readonly FileEntry item = ref entries[i];
+			switch (item.Kind) {
+				case FileEntryKind.File:
+					files++;
+					if (item.SizeBytes > 0) {
+						totalBytes += item.SizeBytes;
+					}
+					break;
+				case FileEntryKind.Directory:
+					dirs++;
+					break;
+				case FileEntryKind.Drive:
+					drives++;
+					if (item.IsDriveOnline && item.SizeBytes > 0) {
+						totalBytes += item.SizeBytes;
+					}
+					break;
+			}
+		}
+
+		return new GroupHeaderSummaryMetrics(files, dirs, drives, totalBytes);
+	}
+
+	public static string BuildGroupHeaderTooltipText(in FileEntryGroupSection section, FileEntry[]? entries) {
+		string? dirPath = ResolveGroupDirectoryPath(in section, entries);
+		GroupHeaderSummaryMetrics m = ComputeGroupMetrics(in section, entries);
+
+		string headline;
+		if (!string.IsNullOrWhiteSpace(dirPath)) {
+			headline = ExplorerLocation.TryParseArchiveVirtualPath(dirPath, out string archFile, out string archInner)
+				? (string.IsNullOrEmpty(archInner) ? archFile : $"{archFile} › {archInner.Replace('/', '\\')}")
+				: dirPath;
+		} else {
+			headline = section.Title;
+		}
+
+		string summaryLine;
+		if (m.DriveCount > 0) {
+			summaryLine = m.TotalBytes > 0
+				? $"共 {m.DriveCount:N0} 个驱动器 · 总容量 {FileFormatHelper.FormatSize(m.TotalBytes)}"
+				: $"共 {m.DriveCount:N0} 个驱动器";
+		} else if (m.DirectoryCount > 0 && m.FileCount > 0) {
+			string sizePart = m.TotalBytes > 0 ? $" · 共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
+			summaryLine = $"{section.Count:N0} 项（{m.DirectoryCount:N0} 个文件夹，{m.FileCount:N0} 个文件）{sizePart}";
+		} else if (m.DirectoryCount > 0) {
+			summaryLine = $"{m.DirectoryCount:N0} 个文件夹";
+		} else if (m.FileCount > 0) {
+			string sizePart = m.TotalBytes > 0 ? $" · 共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
+			summaryLine = $"{m.FileCount:N0} 个文件{sizePart}";
+		} else {
+			summaryLine = $"{section.Count:N0} 项";
+		}
+
+		return $"{headline}\n{summaryLine}";
 	}
 
 	public static void DrawGroupHeader(

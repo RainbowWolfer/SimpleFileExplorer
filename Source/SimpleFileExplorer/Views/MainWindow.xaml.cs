@@ -149,6 +149,7 @@ public partial class MainWindow : WindowBase {
 		FileDetailsView.ClearHashCacheRequested += this.viewModel.ClearAllFileHashCache;
 		FileDetailsView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
 		FileDetailsView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
+		FileDetailsView.GroupHeaderContextMenuRequested += OnGroupHeaderContextMenuRequested;
 		FileDetailsView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 		FileDetailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
@@ -165,6 +166,7 @@ public partial class MainWindow : WindowBase {
 		FileThumbnailsView.ContextMenuRequested += OnDetailsContextMenuRequested;
 		FileThumbnailsView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
 		FileThumbnailsView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
+		FileThumbnailsView.GroupHeaderContextMenuRequested += OnGroupHeaderContextMenuRequested;
 		FileThumbnailsView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 		FileThumbnailsView.DragOutCompleted += effect => {
 			if (effect == DragDropEffects.Move) {
@@ -178,6 +180,7 @@ public partial class MainWindow : WindowBase {
 		FileThisPcView.ContextMenuRequested += OnDetailsContextMenuRequested;
 		FileThisPcView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;
 		FileThisPcView.AllGroupsCollapseStateRequested += this.viewModel.SetAllGroupsCollapsed;
+		FileThisPcView.GroupHeaderContextMenuRequested += OnGroupHeaderContextMenuRequested;
 		FileThisPcView.TypeAheadStateChanged += this.viewModel.UpdateTypeAheadStatus;
 
 		RenameOverlay.RenameCommitted += (src, newName, stepDelta) => {
@@ -3092,6 +3095,35 @@ public partial class MainWindow : WindowBase {
 			container.BringIntoView();
 		}
 	});
+
+	private void OnGroupHeaderContextMenuRequested(GroupHeaderContextMenuRequest request) {
+		RenameOverlay.CancelEdit(returnFocusToList: false);
+
+		if (request.PreferNativeShellMenu) {
+			FileEntryGroupSection section = request.Section;
+			string? dirPath = ExplorerGroupHeaderRenderer.ResolveGroupDirectoryPath(in section, request.Entries);
+			if (!string.IsNullOrWhiteSpace(dirPath)
+				&& Directory.Exists(dirPath)
+				&& viewModel.ShowNativeShellMenu(
+					[dirPath],
+					request.ScreenPixelPoint,
+					isFolderBackground: false,
+					includeExtendedVerbs: true
+				)) {
+				return;
+			}
+		}
+
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildGroupHeaderMenu(
+			request.PlacementTarget,
+			viewModel,
+			request,
+			Dispatcher
+		);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
 
 	private void OnBreadcrumbContextMenuRequested(BreadcrumbContextMenuRequest request) {
 		RenameOverlay.CancelEdit(returnFocusToList: false);

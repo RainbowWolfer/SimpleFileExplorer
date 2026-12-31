@@ -7701,6 +7701,33 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	public void CopyGroupEntriesPathsToClipboard(FileEntry[]? entries, int startIndex, int count) {
+		if (entries is null || count <= 0 || startIndex < 0 || startIndex >= entries.Length) {
+			return;
+		}
+
+		int end = Math.Min(entries.Length, startIndex + count);
+		StringBuilder sb = new();
+		int copied = 0;
+		for (int i = startIndex; i < end; i++) {
+			string path = entries[i].FullPath;
+			if (string.IsNullOrWhiteSpace(path)) {
+				continue;
+			}
+			if (copied > 0) {
+				_ = sb.AppendLine();
+			}
+			_ = sb.Append(path);
+			copied++;
+		}
+
+		if (copied > 0 && ExplorerClipboardService.Instance.SetPlainText(sb.ToString())) {
+			StatusMetricsText = copied == 1
+				? $"已复制: {sb}"
+				: $"已复制此组全部 {copied:N0} 项路径";
+		}
+	}
+
 	public void CopyFormattedPathsToClipboard(PathCopyFormat format) {
 		if (ActiveTab is null) {
 			return;

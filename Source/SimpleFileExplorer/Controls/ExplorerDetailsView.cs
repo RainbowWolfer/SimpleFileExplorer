@@ -350,6 +350,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	public event Action<bool>? AllGroupsCollapseStateRequested;
 
+	public event Action<GroupHeaderContextMenuRequest>? GroupHeaderContextMenuRequested;
+
 	public ExplorerDetailsView() {
 		Focusable = true;
 		AllowDrop = true;
@@ -1772,9 +1774,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (rowIdx != hoverRowIndex || grpIdx != hoverGroupIndex) {
 			hoverRowIndex = rowIdx;
 			hoverGroupIndex = grpIdx;
-			UpdateHoverTooltip(rowIdx, pos);
+			UpdateHoverTooltip(rowIdx, grpIdx, pos);
 			InvalidateVisual();
-		} else if (rowIdx >= 0) {
+		} else if (rowIdx >= 0 || grpIdx >= 0) {
 			toolTipController.OnPointerMovedInCurrentItem(pos);
 		}
 	}
@@ -1810,7 +1812,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		return entry.Name;
 	}
 
-	private void UpdateHoverTooltip(int rowIdx, Point pointerPos) {
+	private void UpdateHoverTooltip(int rowIdx, int grpIdx, Point pointerPos) {
+		if (grpIdx >= 0 && GroupSections is { Length: > 0 } && (uint)grpIdx < (uint)GroupSections.Length) {
+			ref readonly FileEntryGroupSection groupSec = ref GroupSections[grpIdx];
+			string groupTip = ExplorerGroupHeaderRenderer.BuildGroupHeaderTooltipText(in groupSec, Entries);
+			toolTipController.UpdateHover(("group", groupSec.Key), groupTip, pointerPos);
+			return;
+		}
 		string? tipText = BuildRowTooltipText(rowIdx, out object? itemKey);
 		toolTipController.UpdateHover(itemKey, tipText, pointerPos);
 	}
@@ -2253,13 +2261,25 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int hitRow, out int hitGroup);
 		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
-			ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
-				this,
-				in GroupSections[hitGroup],
-				SelectionModel,
-				key => GroupToggleCollapseRequested?.Invoke(key),
-				collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
-			);
+			bool groupShiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+			if (GroupHeaderContextMenuRequested is not null) {
+				GroupHeaderContextMenuRequested.Invoke(new GroupHeaderContextMenuRequest(
+					PlacementTarget: this,
+					Section: GroupSections[hitGroup],
+					SelectionModel: SelectionModel,
+					Entries: Entries,
+					ScreenPixelPoint: SafePointToScreenPixels(pos),
+					PreferNativeShellMenu: groupShiftHeld
+				));
+			} else {
+				ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
+					this,
+					in GroupSections[hitGroup],
+					SelectionModel,
+					key => GroupToggleCollapseRequested?.Invoke(key),
+					collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
+				);
+			}
 			e.Handled = true;
 			return;
 		}
@@ -2311,7 +2331,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		int hitRow = HitTestRowIndex(pos.Y);
+		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int hitRow, out int hitGroup);
+		if (hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
+			string? dirPath = ExplorerGroupHeaderRenderer.ResolveGroupDirectoryPath(in GroupSections[hitGroup], Entries);
+			if (ExplorerGroupHeaderRenderer.TryResolveNavigableGroupLocation(dirPath, out ExplorerLocation groupLoc, out _, out _)) {
+				OpenInNewTabRequested?.Invoke(groupLoc);
+				e.Handled = true;
+			}
+			return;
+		}
+
 		FileEntry[] items = Entries;
 		if (items is not null && (uint)hitRow < (uint)items.Length && items[hitRow].IsDirectoryLike) {
 			OpenInNewTabRequested?.Invoke(items[hitRow].ToLocation());

@@ -1,10 +1,15 @@
+using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
+using SimpleFileExplorer.Views;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 using Xunit;
 
 namespace SimpleFileExplorer.Tests;
@@ -411,5 +416,164 @@ public sealed class FolderViewsAndGroupingTests {
 			"网络驱动器 (Z:)",
 			LocalFileSystemProvider.FormatNetworkDriveDisplayName('Z', null, null, string.Empty)
 		);
+	}
+
+	[Fact]
+	public void GroupHeader_ResolvesDirectoryPathBuildsRichTooltipAndContextMenu() {
+		string sandbox = Path.Combine(Path.GetTempPath(), $"SfeGroupHdrMenu_{Guid.NewGuid():N}");
+		string deepSub = Path.Combine(sandbox, "Phones", "2026_02", "Comic_Vol1");
+		_ = Directory.CreateDirectory(deepSub);
+
+		try {
+			DateTime now = DateTime.Now;
+			string rootFile = Path.Combine(sandbox, "cover.jpg");
+			string deepFile1 = Path.Combine(deepSub, "001.jpg");
+			string deepFile2 = Path.Combine(deepSub, "002.jpg");
+			File.WriteAllBytes(rootFile, new byte[2048]);
+			File.WriteAllBytes(deepFile1, new byte[4096]);
+			File.WriteAllBytes(deepFile2, new byte[6144]);
+
+			FileEntry[] entries = [
+				new FileEntry("cover.jpg", rootFile, ".jpg", FileEntryKind.File, FileAttributes.Normal, 2048, now, now),
+				new FileEntry("001.jpg", deepFile1, ".jpg", FileEntryKind.File, FileAttributes.Normal, 4096, now, now),
+				new FileEntry("002.jpg", deepFile2, ".jpg", FileEntryKind.File, FileAttributes.Normal, 6144, now, now),
+			];
+
+			FileEntryComparer cmp = new(new FileSortOptions(FileSortColumn.Name, Ascending: true, FoldersFirst: true));
+			FileEntryGroupSection[] sections = FileGroupingEngine.SortAndGroupInPlace(
+				entries,
+				FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory),
+				cmp,
+				collapsedGroupKeys: null,
+				now,
+				searchRootPath: sandbox
+			);
+
+			Assert.Equal(2, sections.Length);
+			Assert.Equal("当前目录", sections[0].Title);
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(sandbox), sections[0].DirectoryPath);
+			Assert.Equal("Phones › 2026_02 › Comic_Vol1", sections[1].Title);
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(deepSub), sections[1].DirectoryPath);
+
+			// 1. 验证目录分组 ToolTip 包含完整未截断路径、文件计数与总大小
+			string deepTooltip = ExplorerGroupHeaderRenderer.BuildGroupHeaderTooltipText(in sections[1], entries);
+			Assert.Contains(ExplorerLocation.NormalizeLocalPath(deepSub), deepTooltip, StringComparison.OrdinalIgnoreCase);
+			Assert.Contains("2 个文件", deepTooltip, StringComparison.Ordinal);
+
+			// 2. 验证非目录分组（按类型）ToolTip 显示组标题与统计，且不误判为可打开目录
+			FileEntryGroupSection[] typeSections = FileGroupingEngine.SortAndGroupInPlace(
+				[.. entries],
+				FileGroupOptions.CreateDefaultFor(FileGroupBy.Type),
+				cmp,
+				collapsedGroupKeys: null,
+				now
+			);
+			Assert.Single(typeSections);
+			Assert.Null(typeSections[0].DirectoryPath);
+			string typeTooltip = ExplorerGroupHeaderRenderer.BuildGroupHeaderTooltipText(in typeSections[0], entries);
+			Assert.StartsWith(typeSections[0].Title, typeTooltip, StringComparison.Ordinal);
+			Assert.Contains("3 个文件", typeTooltip, StringComparison.Ordinal);
+
+			// 3. 在 STA 线程验证目录分组头 vs 非目录分组头右键菜单项（零弹窗、零抢焦点）
+			Exception? staError = null;
+			Thread staThread = new(() => {
+				try {
+					using MainWindowViewModel vm = new();
+					Border dummyTarget = new();
+					FileSelectionModel sel = new();
+
+					ContextMenu dirMenu = ExplorerContextMenuBuilder.BuildGroupHeaderMenu(
+						dummyTarget,
+						vm,
+						new GroupHeaderContextMenuRequest(
+							PlacementTarget: dummyTarget,
+							Section: sections[1],
+							SelectionModel: sel,
+							Entries: entries,
+							ScreenPixelPoint: new Point(100, 100),
+							PreferNativeShellMenu: false
+						),
+						uiDispatcher: null
+					);
+
+					List<string> dirHeaders = ExtractMenuItemHeaders(dirMenu.Items);
+					Assert.Contains("打开所在文件夹", dirHeaders);
+					Assert.Contains("在新标签页中打开", dirHeaders);
+					Assert.Contains("选中此组全部项目 (2)", dirHeaders);
+					Assert.Contains("复制路径", dirHeaders);
+					Assert.Contains("在目录树中定位", dirHeaders);
+					Assert.Contains("在资源管理器中打开", dirHeaders);
+
+					MenuItem? copySub = FindMenuItemByHeader(dirMenu.Items, "复制路径");
+					Assert.NotNull(copySub);
+					List<string> copyHeaders = ExtractMenuItemHeaders(copySub!.Items);
+					Assert.Contains("复制完整路径", copyHeaders);
+					Assert.Contains("复制正斜杠路径", copyHeaders);
+					Assert.Contains("复制组内全部路径 (2)", copyHeaders);
+
+					ContextMenu nonDirMenu = ExplorerContextMenuBuilder.BuildGroupHeaderMenu(
+						dummyTarget,
+						vm,
+						new GroupHeaderContextMenuRequest(
+							PlacementTarget: dummyTarget,
+							Section: typeSections[0],
+							SelectionModel: sel,
+							Entries: entries,
+							ScreenPixelPoint: new Point(100, 100),
+							PreferNativeShellMenu: false
+						),
+						uiDispatcher: null
+					);
+
+					List<string> nonDirHeaders = ExtractMenuItemHeaders(nonDirMenu.Items);
+					Assert.DoesNotContain("打开所在文件夹", nonDirHeaders);
+					Assert.DoesNotContain("在目录树中定位", nonDirHeaders);
+					Assert.Contains("选中此组全部项目 (3)", nonDirHeaders);
+					Assert.Contains("复制分组标题", nonDirHeaders);
+					Assert.Contains("复制组内全部路径 (3)", nonDirHeaders);
+				} catch (Exception ex) {
+					staError = ex;
+				}
+			});
+			staThread.SetApartmentState(ApartmentState.STA);
+			staThread.Start();
+			staThread.Join();
+			if (staError is not null) {
+				throw staError;
+			}
+		} finally {
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
+	private static List<string> ExtractMenuItemHeaders(ItemCollection items) {
+		List<string> list = [];
+		foreach (object item in items) {
+			if (item is MenuItem mi) {
+				if (mi.Header is TextBlock tb) {
+					list.Add(tb.Text);
+				} else if (mi.Header is string s) {
+					list.Add(s);
+				}
+			}
+		}
+		return list;
+	}
+
+	private static MenuItem? FindMenuItemByHeader(ItemCollection items, string targetHeader) {
+		foreach (object item in items) {
+			if (item is MenuItem mi) {
+				string? text = mi.Header is TextBlock tb ? tb.Text : mi.Header as string;
+				if (string.Equals(text, targetHeader, StringComparison.Ordinal)) {
+					return mi;
+				}
+			}
+		}
+		return null;
 	}
 }

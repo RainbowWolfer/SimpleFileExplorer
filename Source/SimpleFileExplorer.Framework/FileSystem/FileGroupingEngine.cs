@@ -52,7 +52,8 @@ public readonly record struct FileEntryGroupSection(
 	int StartIndex,
 	int Count,
 	bool IsCollapsed,
-	int Depth = 0
+	int Depth = 0,
+	string? DirectoryPath = null
 ) {
 	public int EndIndexExclusive => StartIndex + Count;
 }
@@ -68,7 +69,8 @@ public static class FileGroupingEngine {
 		int OrderRank,
 		string Key,
 		string Title,
-		int Depth = 0
+		int Depth = 0,
+		string? DirectoryPath = null
 	);
 
 	public static FileEntryGroupSection[] SortAndGroupInPlace(
@@ -167,7 +169,8 @@ public static class FileGroupingEngine {
 				StartIndex: segStart,
 				Count: segEnd - segStart,
 				IsCollapsed: collapsed,
-				Depth: sortedBuckets[segStart].Depth
+				Depth: sortedBuckets[segStart].Depth,
+				DirectoryPath: sortedBuckets[segStart].DirectoryPath
 			));
 			segStart = segEnd;
 		}
@@ -350,26 +353,46 @@ public static class FileGroupingEngine {
 		if (Services.RecycleBinService.Instance.TryGetMetadata(fullPath, out Services.RecycleBinEntryMetadata rbMeta)) {
 			string origDir = rbMeta.OriginalDirectory;
 			if (string.IsNullOrEmpty(origDir)) {
-				return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0);
+				return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0, DirectoryPath: null);
 			}
-			return new BucketDescriptor(false, 10, "dir:" + origDir.ToUpperInvariant(), origDir, Depth: 0);
+			return new BucketDescriptor(false, 10, "dir:" + origDir.ToUpperInvariant(), origDir, Depth: 0, DirectoryPath: origDir);
 		}
+
+		string? exactParentDir = ResolveExactParentDirectoryPath(fullPath);
 
 		if (!string.IsNullOrWhiteSpace(searchRootPath)) {
 			string[] relParentSegs = BranchPathHelper.ExtractRelativeParentSegments(fullPath, searchRootPath);
 			if (relParentSegs.Length == 0) {
-				return new BucketDescriptor(false, 0, "dir:.", "当前目录", Depth: 0);
+				string? rootDir = exactParentDir;
+				if (string.IsNullOrEmpty(rootDir)) {
+					rootDir = ExplorerLocation.TryParseArchiveVirtualPath(searchRootPath, out string rArch, out string rInner)
+						? ExplorerLocation.CreateArchive(rArch, rInner).AddressText
+						: ExplorerLocation.NormalizeLocalPath(searchRootPath);
+				}
+				return new BucketDescriptor(false, 0, "dir:.", "当前目录", Depth: 0, DirectoryPath: rootDir);
 			}
 			string relKey = string.Join('/', relParentSegs).ToUpperInvariant();
 			string relTitle = string.Join(" › ", relParentSegs);
-			return new BucketDescriptor(false, 10, "dir:" + relKey, relTitle, Depth: Math.Min(relParentSegs.Length, 6));
+			return new BucketDescriptor(false, 10, "dir:" + relKey, relTitle, Depth: Math.Min(relParentSegs.Length, 6), DirectoryPath: exactParentDir);
 		}
 
-		string parent = Path.GetDirectoryName(fullPath) ?? string.Empty;
-		if (string.IsNullOrEmpty(parent)) {
-			return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0);
+		if (string.IsNullOrEmpty(exactParentDir)) {
+			return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0, DirectoryPath: null);
 		}
-		return new BucketDescriptor(false, 10, "dir:" + parent.ToUpperInvariant(), parent, Depth: 0);
+		return new BucketDescriptor(false, 10, "dir:" + exactParentDir.ToUpperInvariant(), exactParentDir, Depth: 0, DirectoryPath: exactParentDir);
+	}
+
+	public static string? ResolveExactParentDirectoryPath(string fullPath) {
+		if (string.IsNullOrWhiteSpace(fullPath)) {
+			return null;
+		}
+		if (ExplorerLocation.TryParseArchiveVirtualPath(fullPath, out string archFile, out string archInner)) {
+			int slash = archInner.LastIndexOf('/');
+			string parentInner = slash > 0 ? archInner[..slash] : string.Empty;
+			return ExplorerLocation.CreateArchive(archFile, parentInner).AddressText;
+		}
+		string? parent = Path.GetDirectoryName(fullPath);
+		return string.IsNullOrWhiteSpace(parent) ? null : ExplorerLocation.NormalizeLocalPath(parent);
 	}
 
 	private static BucketDescriptor ComputeDriveTypeBucket(in FileEntry entry) => entry.DriveKind switch {

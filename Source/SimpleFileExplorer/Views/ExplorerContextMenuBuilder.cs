@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -993,6 +994,179 @@ internal static class ExplorerContextMenuBuilder {
 							_ = vm.ShowNativeShellMenu(
 								[virtualShellTarget],
 								virtualPt,
+								isFolderBackground: false,
+								includeExtendedVerbs: true
+							);
+						});
+					}
+				));
+			}
+		}
+
+		return menu;
+	}
+
+	public static ContextMenu BuildGroupHeaderMenu(
+		UIElement placementTarget,
+		MainWindowViewModel vm,
+		GroupHeaderContextMenuRequest request,
+		Dispatcher? uiDispatcher = null
+	) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+		};
+
+		FileEntryGroupSection section = request.Section;
+		FileSelectionModel? selectionModel = request.SelectionModel;
+		FileEntry[]? entries = request.Entries;
+		string? dirPath = ExplorerGroupHeaderRenderer.ResolveGroupDirectoryPath(in section, entries);
+		bool hasDirPath = !string.IsNullOrWhiteSpace(dirPath);
+		bool canNavigate = ExplorerGroupHeaderRenderer.TryResolveNavigableGroupLocation(
+			dirPath,
+			out ExplorerLocation groupLocation,
+			out bool isLocalExistingDirectory,
+			out bool isArchiveLocation
+		);
+
+		// ① 打开与导航（仅当分组对应真实可访问目录或压缩包内目录时显示）
+		if (canNavigate) {
+			_ = menu.Items.Add(CreateActionItem(
+				"打开所在文件夹",
+				null,
+				IconNameEnum.FolderOpen_Regular,
+				() => _ = vm.NavigateActiveTabAsync(groupLocation, recordHistory: true, syncTree: true),
+				isPrimaryAction: true
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在新标签页中打开",
+				"中键",
+				IconNameEnum.TabDesktopNewPage_Regular,
+				() => _ = vm.OpenNewTab(groupLocation, activate: true)
+			));
+			if (isLocalExistingDirectory) {
+				_ = menu.Items.Add(CreateActionItem(
+					"在此新建搜索标签页",
+					null,
+					IconNameEnum.Search_Regular,
+					() => _ = vm.OpenNewDedicatedSearchTabAsync(groupLocation)
+				));
+			}
+			_ = menu.Items.Add(CreateActionItem(
+				"在新窗口中打开",
+				null,
+				IconNameEnum.WindowNew_Regular,
+				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(groupLocation.AddressText)
+			));
+			_ = menu.Items.Add(new Separator());
+		}
+
+		// ② 分组选择与折叠
+		MenuItem selectAllInGroupItem = CreateActionItem(
+			$"选中此组全部项目 ({section.Count:N0})",
+			null,
+			IconNameEnum.Checkmark_Regular,
+			() => selectionModel?.SelectContiguousGroup(section.StartIndex, section.Count, appendOrToggle: false),
+			isPrimaryAction: !canNavigate
+		);
+		selectAllInGroupItem.IsEnabled = selectionModel is not null && section.Count > 0;
+		_ = menu.Items.Add(selectAllInGroupItem);
+		_ = menu.Items.Add(CreateActionItem(
+			section.IsCollapsed ? "展开此分组" : "折叠此分组",
+			null,
+			section.IsCollapsed ? IconNameEnum.ChevronDown_Regular : IconNameEnum.ChevronRight_Regular,
+			() => vm.ToggleGroupCollapsed(section.Key)
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"展开所有分组",
+			null,
+			null,
+			() => vm.SetAllGroupsCollapsed(false)
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"折叠所有分组",
+			null,
+			null,
+			() => vm.SetAllGroupsCollapsed(true)
+		));
+
+		// ③ 路径复制、终端与固定
+		_ = menu.Items.Add(new Separator());
+		if (hasDirPath && dirPath is not null) {
+			if (isLocalExistingDirectory) {
+				_ = menu.Items.Add(BuildTerminalSubmenu(vm, dirPath));
+				if (!groupLocation.IsDriveRoot) {
+					_ = menu.Items.Add(BuildQuickAccessPinItem(vm, dirPath));
+				}
+			}
+
+			MenuItem copySubmenu;
+			if (isArchiveLocation && ExplorerLocation.TryParseArchiveVirtualPath(dirPath, out string archFile, out string archInner)) {
+				string? hostDir = Path.GetDirectoryName(archFile);
+				copySubmenu = BuildArchiveInnerPathCopySubmenu(vm, groupLocation, archFile, archInner, hostDir);
+			} else {
+				copySubmenu = BuildSinglePathCopySubmenu(vm, dirPath, isDirectoryLike: true);
+			}
+
+			if (entries is not null && section.Count > 0) {
+				_ = copySubmenu.Items.Add(new Separator());
+				_ = copySubmenu.Items.Add(CreateActionItem(
+					$"复制组内全部路径 ({section.Count:N0})",
+					null,
+					IconNameEnum.CopySelect_Regular,
+					() => vm.CopyGroupEntriesPathsToClipboard(entries, section.StartIndex, section.Count)
+				));
+			}
+			_ = menu.Items.Add(copySubmenu);
+		} else {
+			_ = menu.Items.Add(CreateActionItem(
+				"复制分组标题",
+				null,
+				IconNameEnum.Copy_Regular,
+				() => vm.CopyRawTextToClipboardWithFeedback(section.Title, "已复制分组标题")
+			));
+			if (entries is not null && section.Count > 0) {
+				_ = menu.Items.Add(CreateActionItem(
+					$"复制组内全部路径 ({section.Count:N0})",
+					null,
+					IconNameEnum.CopySelect_Regular,
+					() => vm.CopyGroupEntriesPathsToClipboard(entries, section.StartIndex, section.Count)
+				));
+			}
+		}
+
+		// ④ 目录树定位、系统资源管理器、属性与原生系统菜单（仅真实存在的本地目录）
+		if (isLocalExistingDirectory && dirPath is not null) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(CreateActionItem(
+				"在目录树中定位",
+				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+				IconNameEnum.MyLocation_Regular,
+				() => _ = vm.LocateSpecificLocationInTreeAsync(groupLocation)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"在资源管理器中打开",
+				null,
+				IconNameEnum.FileExplorer,
+				() => vm.RevealPathInSystemExplorer(dirPath, selectTarget: false)
+			));
+			_ = menu.Items.Add(CreateActionItem(
+				"属性(_R)",
+				null,
+				IconNameEnum.Info_Regular,
+				() => vm.ShowPropertiesForPath(dirPath),
+				recognizeAccessKey: true
+			));
+			if (uiDispatcher is not null) {
+				Point screenPt = request.ScreenPixelPoint;
+				_ = menu.Items.Add(CreateActionItem(
+					"系统菜单...",
+					"Shift+右键",
+					IconNameEnum.MoreHorizontal_Regular,
+					() => {
+						_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
+							_ = vm.ShowNativeShellMenu(
+								[dirPath],
+								screenPt,
 								isFolderBackground: false,
 								includeExtendedVerbs: true
 							);

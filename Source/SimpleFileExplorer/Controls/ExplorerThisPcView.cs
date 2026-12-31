@@ -201,6 +201,8 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 
 	public event Action<bool>? AllGroupsCollapseStateRequested;
 
+	public event Action<GroupHeaderContextMenuRequest>? GroupHeaderContextMenuRequested;
+
 	public ExplorerThisPcView() {
 		Focusable = true;
 		AllowDrop = true;
@@ -985,14 +987,21 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		if (hitIdx != hoverIndex || hitGrp != hoverGroupIndex) {
 			hoverIndex = hitIdx;
 			hoverGroupIndex = hitGrp;
-			UpdateHoverToolTip(hitIdx, pos);
+			UpdateHoverToolTip(hitIdx, hitGrp, pos);
 			InvalidateVisual();
-		} else if (hitIdx >= 0) {
+		} else if (hitIdx >= 0 || hitGrp >= 0) {
 			toolTipController.OnPointerMovedInCurrentItem(pos);
 		}
 	}
 
-	private void UpdateHoverToolTip(int itemIndex, Point pointerPos) {
+	private void UpdateHoverToolTip(int itemIndex, int grpIdx, Point pointerPos) {
+		if (grpIdx >= 0 && GroupSections is { Length: > 0 } && (uint)grpIdx < (uint)GroupSections.Length) {
+			ref readonly FileEntryGroupSection groupSec = ref GroupSections[grpIdx];
+			string groupTip = ExplorerGroupHeaderRenderer.BuildGroupHeaderTooltipText(in groupSec, Entries);
+			toolTipController.UpdateHover(("group", groupSec.Key), groupTip, pointerPos);
+			return;
+		}
+
 		FileEntry[] items = Entries;
 		if (items is null || (uint)itemIndex >= (uint)items.Length) {
 			toolTipController.Hide();
@@ -1117,13 +1126,25 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		Point pos = e.GetPosition(this);
 		HitTestPoint(pos, out int hitIdx, out int hitGrp);
 		if (hitGrp >= 0 && (uint)hitGrp < (uint)GroupSections.Length) {
-			ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
-				this,
-				in GroupSections[hitGrp],
-				SelectionModel,
-				key => GroupToggleCollapseRequested?.Invoke(key),
-				collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
-			);
+			bool groupShiftHeld = shiftHeldOnRightButtonDown || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+			if (GroupHeaderContextMenuRequested is not null) {
+				GroupHeaderContextMenuRequested.Invoke(new GroupHeaderContextMenuRequest(
+					PlacementTarget: this,
+					Section: GroupSections[hitGrp],
+					SelectionModel: SelectionModel,
+					Entries: Entries,
+					ScreenPixelPoint: SafePointToScreenPixels(pos),
+					PreferNativeShellMenu: groupShiftHeld
+				));
+			} else {
+				ExplorerGroupHeaderRenderer.OpenGroupHeaderContextMenu(
+					this,
+					in GroupSections[hitGrp],
+					SelectionModel,
+					key => GroupToggleCollapseRequested?.Invoke(key),
+					collapseAll => AllGroupsCollapseStateRequested?.Invoke(collapseAll)
+				);
+			}
 			e.Handled = true;
 			return;
 		}
