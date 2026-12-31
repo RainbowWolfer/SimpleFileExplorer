@@ -1466,4 +1466,21 @@ public sealed class DailyDriverPolishTests {
 			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
 		}
 	}
+
+	[Fact]
+	public void ResolveRenameOverflowMenuLabel_AvoidsDuplicateShortcutSuffixForSingleAndMultiSelection() {
+		(string singleHeader, string singleGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(1);
+		Assert.Equal("重命名", singleHeader);
+		Assert.Equal("F2", singleGesture);
+		Assert.DoesNotContain("F2", singleHeader, StringComparison.OrdinalIgnoreCase);
+
+		(string zeroHeader, string zeroGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(0);
+		Assert.Equal("重命名", zeroHeader);
+		Assert.Equal("F2", zeroGesture);
+
+		(string multiHeader, string multiGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(3);
+		Assert.Equal("批量重命名...", multiHeader);
+		Assert.Equal("Ctrl+M", multiGesture);
+		Assert.DoesNotContain("Ctrl+M", multiHeader, StringComparison.OrdinalIgnoreCase);
+	}
 }

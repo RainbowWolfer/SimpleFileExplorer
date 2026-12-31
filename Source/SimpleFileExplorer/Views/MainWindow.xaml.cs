@@ -1143,6 +1143,11 @@ public partial class MainWindow : WindowBase {
 			: $"快速跳转面板 ({qjShortcut})";
 	}
 
+	internal static (string Header, string InputGestureText) ResolveRenameOverflowMenuLabel(int selectedCount) =>
+		selectedCount > 1
+			? ("批量重命名...", "Ctrl+M")
+			: ("重命名", "F2");
+
 	private void CommandBarOverflowButton_Click(object sender, RoutedEventArgs e) {
 		if (currentOverflowedCommandBarIds.Count == 0) {
 			return;
@@ -1204,7 +1209,8 @@ public partial class MainWindow : WindowBase {
 				));
 			}
 			if (Has("Rename")) {
-				MenuItem item = CreateMenuItem(viewModel.RenameCommandBarTooltip, "F2", IconNameEnum.Rename_Regular, () => viewModel.RenameOrBatchRenameCommand.Execute(null));
+				(string renameHeader, string renameGesture) = ResolveRenameOverflowMenuLabel(viewModel.ActiveSelectedCount);
+				MenuItem item = CreateMenuItem(renameHeader, renameGesture, IconNameEnum.Rename_Regular, () => viewModel.RenameOrBatchRenameCommand.Execute(null));
 				item.IsEnabled = viewModel.RenameOrBatchRenameCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
 			}
@@ -1595,6 +1601,16 @@ public partial class MainWindow : WindowBase {
 			}
 			if (RecentHistoryPopup.IsOpen) {
 				RecentHistoryPopup.IsOpen = false;
+				e.Handled = true;
+				return;
+			}
+			if (TabQuickSwitcherPopup.IsOpen) {
+				TabQuickSwitcherPopup.IsOpen = false;
+				e.Handled = true;
+				return;
+			}
+			if (activeQuickLookWindow is not null) {
+				CloseQuickLookWindowIfOpen();
 				e.Handled = true;
 				return;
 			}
