@@ -111,6 +111,13 @@ public partial class FilePreviewPane : UserControl {
 		DockPageSwitcherPopup.IsOpen = false;
 	}
 
+	private void DockPluginTabButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is FrameworkElement { Tag: PluginDockTabItemViewModel item } && attachedVm is not null) {
+			attachedVm.SelectPluginDockPanel(item);
+		}
+		DockPageSwitcherPopup.IsOpen = false;
+	}
+
 	private void InspectorGitStageButton_Click(object sender, RoutedEventArgs e) {
 		if (sender is FrameworkElement { Tag: GitInspectorChangeItemViewModel item } && attachedVm is not null) {
 			_ = attachedVm.GitSubPane.StageItemAsync(item);

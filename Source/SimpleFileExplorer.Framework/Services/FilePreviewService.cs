@@ -32,6 +32,7 @@ public enum FilePreviewKind : byte {
 	PdfDocument = 11,
 	MediaVideo = 12,
 	MediaAudio = 13,
+	PluginCustomView = 14,
 }
 
 public enum MarkdownBlockKind : byte {
@@ -131,6 +132,14 @@ public sealed class FilePreviewSnapshot {
 	public string RawTextContent { get; init; } = string.Empty;
 
 	public string DetectedSyntaxLanguageId { get; init; } = "plaintext";
+
+	public string? SyntaxLanguageOverride { get; init; }
+
+	public string? PluginId { get; init; }
+
+	public Func<System.Windows.UIElement>? PluginViewFactory { get; init; }
+
+	public IReadOnlyList<PreviewKeyValueItem>? PluginProperties { get; init; }
 
 	public byte[]? BinaryBytes { get; init; }
 
@@ -435,6 +444,11 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		try {
+			FilePreviewSnapshot? pluginSnap = await PluginManagerService.Instance.TryBuildPluginPreviewAsync(entry, cancellationToken).ConfigureAwait(false);
+			if (pluginSnap is not null) {
+				return pluginSnap;
+			}
+
 			if (PdfExtensions.Contains(ext)) {
 				byte[]? pdfBytes = ReadZeroLockWholeFileBounded(extPath, MaxImageFileBytes, out long pdfTotalLen, out string? pdfSizeErr, cancellationToken);
 				if (pdfBytes is null) {
@@ -611,6 +625,11 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		try {
+			FilePreviewSnapshot? pluginSnap = await PluginManagerService.Instance.TryBuildPluginPreviewAsync(entry, cancellationToken).ConfigureAwait(false);
+			if (pluginSnap is not null) {
+				return pluginSnap;
+			}
+
 			if (PdfExtensions.Contains(ext)) {
 				if (truncated) {
 					return new FilePreviewSnapshot {

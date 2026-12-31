@@ -444,19 +444,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public bool IsThisPcSpecialView =>
 		CurrentViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles;
 
-	public Visibility DetailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility DetailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility ThumbnailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ThumbnailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility ThisPcViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ThisPcViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
 
 	public GitWorkbenchViewModel? ActiveGitWorkbench => ActiveTab?.IsGitWorkbenchTab == true ? ActiveTab.GitWorkbench : null;
 
 	public Visibility GitWorkbenchVisibility => ActiveTab?.IsGitWorkbenchTab == true ? Visibility.Visible : Visibility.Collapsed;
 
+	public UIElement? ActivePluginTabContent => ActiveTab?.IsPluginWorkbenchTab == true ? ActiveTab.PluginTabContent : null;
+
+	public Visibility PluginTabVisibility => ActiveTab?.IsPluginWorkbenchTab == true ? Visibility.Visible : Visibility.Collapsed;
+
 	private void RaiseGitWorkbenchVisibilityProperties() {
 		RaisePropertyChanged(nameof(ActiveGitWorkbench));
 		RaisePropertyChanged(nameof(GitWorkbenchVisibility));
+		RaisePropertyChanged(nameof(ActivePluginTabContent));
+		RaisePropertyChanged(nameof(PluginTabVisibility));
 		RaisePropertyChanged(nameof(DetailsViewVisibility));
 		RaisePropertyChanged(nameof(ThumbnailsViewVisibility));
 		RaisePropertyChanged(nameof(ThisPcViewVisibility));
@@ -2252,7 +2258,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return asm.GetName().Version?.ToString() ?? "0.0.1";
 	}
 
-	public string TitleName => $"{CurrentTabTitle} - {AppConfig.AppDisplayName} - {CachedFullVersionLabel}";
+	public string TitleName => PluginManagerService.Instance.IsSafeMode
+		? $"{CurrentTabTitle} - {AppConfig.AppDisplayName} - {CachedFullVersionLabel} [安全模式]"
+		: $"{CurrentTabTitle} - {AppConfig.AppDisplayName} - {CachedFullVersionLabel}";
 
 	public bool IsRunningAsAdministrator { get; } = RW.Common.WPF.Helpers.SystemHelper.TryGetIsAdministrator == true;
 
@@ -2878,6 +2886,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public Visibility EmptyOverlayVisibility =>
 		ActiveTab?.IsGitWorkbenchTab != true
+		&& ActiveTab?.IsPluginWorkbenchTab != true
 		&& (CurrentEntries is null || CurrentEntries.Length == 0)
 		&& (IsEmptyOverlayLoading || (!string.IsNullOrEmpty(EmptyMessage) && !string.Equals(EmptyMessage, "正在加载...", StringComparison.Ordinal)))
 			? Visibility.Visible
@@ -3324,6 +3333,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		KeyboardShortcutService.Instance.ShortcutsChanged += OnShortcutsChanged;
 		RecycleBinService.Instance.Changed += OnRecycleBinServiceChanged;
 		GitWorkbenchService.Instance.RepositoryMutated += OnGitRepositoryMutated;
+		PluginManagerService.Instance.ColumnValuesUpdated += OnPluginColumnValuesUpdated;
+		PluginManagerService.Instance.PluginsChanged += OnPluginsChanged;
+		PluginManagerService.Instance.AttachUiBridge(new WindowPluginHostUiBridge(this));
 	}
 
 	public static MainWindowViewModel CreateForInitialSession(string? startupCliPath) {
@@ -3458,6 +3470,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrDisplaySettingsChanged;
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		GitWorkbenchService.Instance.RepositoryMutated -= OnGitRepositoryMutated;
+		PluginManagerService.Instance.ColumnValuesUpdated -= OnPluginColumnValuesUpdated;
+		PluginManagerService.Instance.PluginsChanged -= OnPluginsChanged;
 		ThumbnailCacheService.Instance.PreGenerationProgressChanged -= OnThumbnailPreGenerationProgressChanged;
 		KeyboardShortcutService.Instance.ShortcutsChanged -= OnShortcutsChanged;
 		RecycleBinService.Instance.Changed -= OnRecycleBinServiceChanged;
@@ -4655,6 +4669,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			return;
 		}
+		if (targetLocation.IsPluginLocation) {
+			tab.Entries = [];
+			tab.GroupSections = [];
+			tab.UnfilteredEntries = [];
+			tab.IsErrorState = false;
+			tab.EmptyMessage = string.Empty;
+			tab.IsLoading = false;
+			tab.HasLoadedOnce = true;
+
+			UIElement? view = PluginManagerService.Instance.TryCreateTabView(
+				targetLocation.PluginTabTypeId,
+				targetLocation.PluginTabSubPath,
+				targetLocation.Query,
+				out string pluginTitle,
+				out string? pluginErr
+			);
+			tab.PluginTabContent = view ?? new System.Windows.Controls.TextBlock {
+				Text = pluginErr ?? "无法打开插件标签页",
+				Margin = new Thickness(24),
+				FontSize = 14,
+				TextWrapping = TextWrapping.Wrap,
+			};
+			tab.StatusSummaryText = pluginTitle;
+			tab.StatusMetricsText = pluginErr ?? string.Empty;
+			if (isCurrentlyActive) {
+				directoryWatcher.StopWatching();
+				SyncActiveTabStateToWorkspace(tab, syncTree: false);
+				SaveTabsAndColumnsToSession();
+			}
+			return;
+		}
 		tab.IsLoading = true;
 
 		if (isCurrentlyActive) {
@@ -5744,7 +5789,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RefreshContextBanner();
 		RaiseEmptyOverlayPropertiesChanged();
 		ApplyScrollOffsetsRequested?.Invoke(tab.HorizontalScrollOffset, tab.VerticalScrollOffset);
-		if (tab.IsShowingSearchResults || tab.IsBranchViewActive || tab.IsGitWorkbenchTab) {
+		if (tab.IsShowingSearchResults || tab.IsBranchViewActive || tab.IsGitWorkbenchTab || tab.IsPluginWorkbenchTab) {
 			directoryWatcher.StopWatching();
 		} else {
 			directoryWatcher.WatchLocation(tab.CurrentLocation);
@@ -5752,7 +5797,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaiseGitWorkbenchVisibilityProperties();
 
 		RaisePropertyChanged(nameof(TreeController));
-		if (!tab.IsGitWorkbenchTab) {
+		if (!tab.IsGitWorkbenchTab && !tab.IsPluginWorkbenchTab) {
 			if (IsIndependentTreePerTab) {
 				if (syncTree || tab.HasLoadedOnce) {
 					SyncTabTreeCore(tab, forceLocationSync: syncTree);
@@ -6013,8 +6058,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (ActiveTab is null || ActiveTab.SelectionModel.SelectedCount == 0 || ActiveTab.Entries.Length == 0) {
 			PreviewPane.UpdateTargetEntry(null);
 			QuickLookSelectionSynced?.Invoke(null, -1, ActiveTab?.Entries.Length ?? 0);
+			PluginManagerService.Instance.NotifyWorkspaceContextChanged(CurrentLocalDirectoryPath, []);
 			return;
 		}
+
+		List<string> selectedPathsForPlugins = [];
+		for (int p = 0; p < ActiveTab.Entries.Length; p++) {
+			if (ActiveTab.SelectionModel.IsSelected(p)) {
+				selectedPathsForPlugins.Add(ActiveTab.Entries[p].FullPath);
+				if (selectedPathsForPlugins.Count >= 64) {
+					break;
+				}
+			}
+		}
+		PluginManagerService.Instance.NotifyWorkspaceContextChanged(CurrentLocalDirectoryPath, selectedPathsForPlugins);
 
 		int totalCount = ActiveTab.Entries.Length;
 		int focused = ActiveTab.SelectionModel.FocusedIndex;
@@ -10374,6 +10431,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		);
 		SetPreviewPaneDockPosition(updated.PreviewPaneDockPosition);
 		model.NonGitDockBehavior = updated.NonGitDockBehavior;
+		model.EnablePluginSystem = updated.EnablePluginSystem;
 		PreviewPane.UpdateWorkspaceGitContext(CurrentLocalDirectoryPath, CurrentGitSnapshot);
 		PreviewPane.SyncDefaultWordWrapFromSettings();
 		if (hexPreviewBytesChanged) {
@@ -10534,6 +10592,107 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					? (string.IsNullOrEmpty(previous.Query) ? previous.Path : previous.AddressText)
 					: null);
 			_ = NavigateTabAsync(ActiveTab, parent.Value, recordHistory: true, selectChildFullPath: childPathToFocus, syncTree: true);
+		}
+	}
+
+	internal SimpleFileExplorer.PluginSdk.PluginCommandContext BuildPluginCommandContext(IReadOnlyList<FileEntry> entries) {
+		List<SimpleFileExplorer.PluginSdk.PluginFileItem> items = new(entries.Count);
+		foreach (FileEntry e in entries) {
+			items.Add(PluginManagerService.ToPluginFileItem(in e));
+		}
+		return new SimpleFileExplorer.PluginSdk.PluginCommandContext(CurrentLocalDirectoryPath, items);
+	}
+
+	internal SimpleFileExplorer.PluginSdk.PluginCommandContext BuildPluginCommandContextForSelection() {
+		if (ActiveTab is null || ActiveTab.SelectionModel.SelectedCount == 0 || ActiveTab.Entries.Length == 0) {
+			return new SimpleFileExplorer.PluginSdk.PluginCommandContext(CurrentLocalDirectoryPath, []);
+		}
+		return BuildPluginCommandContext(ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries));
+	}
+
+	private void OnPluginColumnValuesUpdated() => OnExtendedMetadataUpdated();
+
+	private void OnPluginsChanged() {
+		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
+		void Handle() {
+			if (isDisposed) {
+				return;
+			}
+			ColumnLayout.SyncPluginColumnHeader(PluginManagerService.Instance.ActiveColumnHeaderTitle);
+			RaisePropertyChanged(nameof(TitleName));
+		}
+		if (uiDisp is not null && !uiDisp.CheckAccess()) {
+			_ = uiDisp.BeginInvoke(Handle);
+		} else {
+			Handle();
+		}
+	}
+
+	private sealed class WindowPluginHostUiBridge : IPluginHostUiBridge {
+		private readonly MainWindowViewModel owner;
+
+		public WindowPluginHostUiBridge(MainWindowViewModel owner) => this.owner = owner;
+
+		public string? GetActiveDirectoryPath() => owner.CurrentLocalDirectoryPath;
+
+		public IReadOnlyList<string> GetSelectedPaths() {
+			if (owner.ActiveTab is null || owner.ActiveTab.SelectionModel.SelectedCount == 0) {
+				return [];
+			}
+			List<FileEntry> selected = owner.ActiveTab.SelectionModel.GetSelectedEntries(owner.ActiveTab.Entries);
+			List<string> paths = new(selected.Count);
+			foreach (FileEntry entry in selected) {
+				paths.Add(entry.FullPath);
+			}
+			return paths;
+		}
+
+		public void NavigateTo(string pathOrUri, bool openInNewTab) {
+			if (string.IsNullOrWhiteSpace(pathOrUri) || !ExplorerLocation.TryParse(pathOrUri, out ExplorerLocation loc)) {
+				return;
+			}
+			System.Windows.Threading.Dispatcher? disp = Application.Current?.Dispatcher;
+			void Run() {
+				if (owner.isDisposed) {
+					return;
+				}
+				if (openInNewTab) {
+					_ = owner.OpenNewTab(loc, activate: true);
+				} else {
+					_ = owner.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+				}
+			}
+			if (disp is not null && !disp.CheckAccess()) {
+				_ = disp.BeginInvoke(Run);
+			} else {
+				Run();
+			}
+		}
+
+		public void RefreshActiveTab() {
+			System.Windows.Threading.Dispatcher? disp = Application.Current?.Dispatcher;
+			if (disp is not null && !disp.CheckAccess()) {
+				_ = disp.BeginInvoke(() => {
+					if (!owner.isDisposed) {
+						_ = owner.RefreshActiveTabAsync();
+					}
+				});
+			} else if (!owner.isDisposed) {
+				_ = owner.RefreshActiveTabAsync();
+			}
+		}
+
+		public void ShowStatusMessage(string message) {
+			System.Windows.Threading.Dispatcher? disp = Application.Current?.Dispatcher;
+			if (disp is not null && !disp.CheckAccess()) {
+				_ = disp.BeginInvoke(() => {
+					if (!owner.isDisposed) {
+						owner.ReportStatusMessage(message);
+					}
+				});
+			} else if (!owner.isDisposed) {
+				owner.ReportStatusMessage(message);
+			}
 		}
 	}
 
@@ -10900,6 +11059,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ThisPcSystemFolders: clonedSysTree,
 			PreviewPaneDockPosition: cur.PreviewPaneDockPosition,
 			NonGitDockBehavior: cur.NonGitDockBehavior,
+			EnablePluginSystem: cur.EnablePluginSystem,
 			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(KeyboardShortcutService.BuildMergedBindings(cur.CustomShortcuts)),
 			RememberFolderSelection: cur.RememberFolderSelection,
 			OpenFoldersInNewTabFromSearchTab: cur.OpenFoldersInNewTabFromSearchTab,

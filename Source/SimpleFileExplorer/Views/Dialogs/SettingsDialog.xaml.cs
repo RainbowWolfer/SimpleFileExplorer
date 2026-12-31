@@ -220,6 +220,7 @@ internal static class SettingsCategoryKeys {
 	public const string Terminal = "Terminal";
 	public const string KeyboardShortcuts = "KeyboardShortcuts";
 	public const string LoggingAndDiagnostics = "LoggingAndDiagnostics";
+	public const string Plugins = "Plugins";
 	public const string ThemeAndFont = "ThemeAndFont";
 	public const string UiSpacing = "UiSpacing";
 	public const string ColorFilters = "ColorFilters";
@@ -227,6 +228,110 @@ internal static class SettingsCategoryKeys {
 	public const string CustomHideRules = "CustomHideRules";
 	public const string PathAliases = "PathAliases";
 	public const string About = "About";
+}
+
+internal sealed class PluginCardItemViewModel : BindableBase {
+	private readonly Action<string, bool> onToggleEnabled;
+	private readonly Action<string> onRetry;
+	private readonly string pluginDirectory;
+	private bool isEnabled;
+
+	public string PluginId { get; }
+	public string Name { get; }
+	public string VersionText { get; }
+	public string Author { get; }
+	public string Description { get; }
+	public string TrackLabel { get; }
+	public IReadOnlyList<string> CapabilityLabels { get; }
+	public PluginRuntimeState State { get; }
+	public string LastErrorMessage { get; }
+	public bool CanToggleEnabled { get; }
+
+	public bool IsEnabled {
+		get => isEnabled;
+		set {
+			if (isEnabled != value) {
+				isEnabled = value;
+				RaisePropertyChanged(nameof(IsEnabled));
+				onToggleEnabled(PluginId, value);
+			}
+		}
+	}
+
+	public Visibility DescriptionVisibility => string.IsNullOrWhiteSpace(Description) ? Visibility.Collapsed : Visibility.Visible;
+	public Visibility AuthorVisibility => string.IsNullOrWhiteSpace(Author) ? Visibility.Collapsed : Visibility.Visible;
+	public Visibility FaultBannerVisibility => State == PluginRuntimeState.Faulted ? Visibility.Visible : Visibility.Collapsed;
+
+	// 徽章仅用于非默认/异常状态：正常 Active 不挂噪音绿标
+	public Visibility AbnormalStatusBadgeVisibility => State is PluginRuntimeState.StandbyLazy or PluginRuntimeState.Faulted or PluginRuntimeState.SafeModeSkipped
+		? Visibility.Visible
+		: Visibility.Collapsed;
+
+	public string StatusBadgeText => State switch {
+		PluginRuntimeState.StandbyLazy => "按需待命",
+		PluginRuntimeState.Faulted => "已熔断",
+		PluginRuntimeState.SafeModeSkipped => "安全模式跳过",
+		_ => string.Empty,
+	};
+
+	public Brush StatusBadgeForeground => State switch {
+		PluginRuntimeState.Faulted => TryResolveThemeBrush("Brush.Danger", Color.FromRgb(239, 68, 68)),
+		PluginRuntimeState.SafeModeSkipped => TryResolveThemeBrush("Brush.Warning", Color.FromRgb(245, 158, 11)),
+		_ => TryResolveThemeBrush("Brush.Text.Muted", Color.FromRgb(148, 163, 184)),
+	};
+
+	public Brush StatusBadgeBorderBrush => State switch {
+		PluginRuntimeState.Faulted => TryResolveThemeBrush("Brush.Danger", Color.FromRgb(239, 68, 68)),
+		PluginRuntimeState.SafeModeSkipped => TryResolveThemeBrush("Brush.Warning", Color.FromRgb(245, 158, 11)),
+		_ => TryResolveThemeBrush("Brush.Border.Subtle", Color.FromRgb(71, 85, 105)),
+	};
+
+	public Brush CardBorderBrush => State == PluginRuntimeState.Faulted
+		? TryResolveThemeBrush("Brush.Danger", Color.FromRgb(239, 68, 68))
+		: TryResolveThemeBrush("Brush.Border.Default", Color.FromRgb(63, 68, 79));
+
+	public IDelegateCommand RetryCommand => field ??= new DelegateCommand(() => onRetry(PluginId));
+
+	public IDelegateCommand OpenFolderCommand => field ??= new DelegateCommand(() => {
+		try {
+			if (Directory.Exists(pluginDirectory)) {
+				_ = ShellIntegrationService.Instance.RevealInSystemExplorer(pluginDirectory, selectTarget: false);
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	});
+
+	public PluginCardItemViewModel(
+		PluginDescriptor desc,
+		bool isSafeMode,
+		Action<string, bool> onToggleEnabled,
+		Action<string> onRetry
+	) {
+		this.onToggleEnabled = onToggleEnabled;
+		this.onRetry = onRetry;
+		pluginDirectory = desc.PluginDirectory;
+		PluginId = desc.Id;
+		Name = desc.Name;
+		VersionText = $"v{desc.Version}";
+		Author = desc.Author;
+		Description = desc.Description;
+		TrackLabel = desc.TrackKind == PluginTrackKind.CoreSdk ? "核心 SDK" : "轻量插件";
+		CapabilityLabels = desc.CapabilityLabels;
+		State = desc.State;
+		LastErrorMessage = desc.LastErrorMessage ?? string.Empty;
+		isEnabled = desc.State != PluginRuntimeState.Disabled;
+		CanToggleEnabled = !isSafeMode;
+	}
+
+	private static Brush TryResolveThemeBrush(string key, Color fallback) {
+		if (Application.Current?.TryFindResource(key) is Brush b) {
+			return b;
+		}
+		SolidColorBrush created = new(fallback);
+		created.Freeze();
+		return created;
+	}
 }
 
 internal sealed record AboutEnvironmentItem(string Label, string Value);
@@ -954,7 +1059,7 @@ internal sealed class NtfsVolumeRowViewModel {
 	public required bool IsReady { get; init; }
 }
 
-internal sealed record SettingChoiceItem<TValue>(TValue Value, string Label);
+public sealed record SettingChoiceItem<TValue>(TValue Value, string Label);
 
 internal sealed class BreadcrumbSeparatorOptionViewModel(
 	BreadcrumbSeparatorStyle style,
@@ -1546,6 +1651,7 @@ internal sealed record SettingsDialogResult(
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
 	NonGitDockBehavior NonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore,
+	bool EnablePluginSystem = true,
 	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
 	bool RememberFolderSelection = true,
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
@@ -1628,6 +1734,7 @@ internal sealed record SettingsDialogParameter(
 	IReadOnlyList<SystemTreeEntryConfigModel>? ThisPcSystemFolders = null,
 	PreviewPaneDockPosition PreviewPaneDockPosition = PreviewPaneDockPosition.Right,
 	NonGitDockBehavior NonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore,
+	bool EnablePluginSystem = true,
 	IReadOnlyDictionary<string, ShortcutBindingModel>? CustomShortcuts = null,
 	bool RememberFolderSelection = true,
 	AppLogVerbosity LogVerbosity = AppLogVerbosity.Debug,
@@ -2543,6 +2650,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				RaisePageVisibilityNotifications();
 				if (value == SettingsCategoryKeys.LoggingAndDiagnostics) {
 					RefreshLogPreviewAndStats();
+				} else if (value == SettingsCategoryKeys.Plugins) {
+					RefreshPluginsView();
 				} else if (value == SettingsCategoryKeys.About) {
 					RefreshAboutEnvironmentSnapshot();
 				}
@@ -2565,7 +2674,127 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 	public Visibility PageIconRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.IconRules ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageCustomHideRulesVisibility => SelectedCategoryKey == SettingsCategoryKeys.CustomHideRules ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PagePathAliasesVisibility => SelectedCategoryKey == SettingsCategoryKeys.PathAliases ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PagePluginsVisibility => SelectedCategoryKey == SettingsCategoryKeys.Plugins ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageAboutVisibility => SelectedCategoryKey == SettingsCategoryKeys.About ? Visibility.Visible : Visibility.Collapsed;
+
+	// ==================== 插件扩展页面 ====================
+
+	public ObservableCollection<PluginCardItemViewModel> DiscoveredPlugins { get; } = [];
+
+	public ObservableCollection<SettingChoiceItem<string>> PluginThemeChoices { get; } = [];
+
+	private bool enablePluginSystem;
+	private bool isRefreshingPluginsView;
+	private SettingChoiceItem<string>? selectedPluginThemeChoice;
+
+	public bool EnablePluginSystem {
+		get => enablePluginSystem;
+		set {
+			if (enablePluginSystem != value) {
+				enablePluginSystem = value;
+				RaisePropertyChanged(nameof(EnablePluginSystem));
+				if (!isRefreshingPluginsView) {
+					PluginManagerService.Instance.SetPluginSystemEnabled(value);
+					RefreshPluginsView();
+				}
+			}
+		}
+	}
+
+	public SettingChoiceItem<string>? SelectedPluginThemeChoice {
+		get => selectedPluginThemeChoice;
+		set {
+			if (isRefreshingPluginsView || value is null) {
+				return;
+			}
+			if (!Equals(selectedPluginThemeChoice, value)) {
+				selectedPluginThemeChoice = value;
+				RaisePropertyChanged(nameof(SelectedPluginThemeChoice));
+				PluginManagerService.Instance.ApplySelectedPluginTheme(value.Value);
+			}
+		}
+	}
+
+	public Visibility SafeModeBannerVisibility =>
+		PluginManagerService.Instance.IsSafeMode ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility EmptyPluginsVisibility =>
+		DiscoveredPlugins.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility PluginsListVisibility =>
+		DiscoveredPlugins.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility PluginThemeSelectorVisibility =>
+		PluginThemeChoices.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+	public IDelegateCommand RefreshPluginsCommand => field ??= new DelegateCommand(() => {
+		PluginManagerService.Instance.ReloadAllPlugins();
+		RefreshPluginsView();
+	});
+
+	public IDelegateCommand OpenPluginsFolderCommand => field ??= new DelegateCommand(() => {
+		try {
+			string dir = FolderConfig.PluginsFolder;
+			_ = Directory.CreateDirectory(dir);
+			_ = ShellIntegrationService.Instance.RevealInSystemExplorer(dir, selectTarget: false);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	});
+
+	public IDelegateCommand CreateSamplePluginCommand => field ??= new DelegateCommand(() => {
+		try {
+			_ = PluginManagerService.Instance.ScaffoldSamplePlugin();
+			RefreshPluginsView();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	});
+
+	public void RefreshPluginsView() {
+		IReadOnlyList<PluginDescriptor> list = PluginManagerService.Instance.GetPlugins();
+		DiscoveredPlugins.Clear();
+		bool isSafeMode = PluginManagerService.Instance.IsSafeMode;
+		foreach (PluginDescriptor d in list) {
+			DiscoveredPlugins.Add(new PluginCardItemViewModel(
+				d,
+				isSafeMode,
+				onToggleEnabled: (id, enabled) => {
+					PluginManagerService.Instance.SetPluginEnabled(id, enabled);
+					RefreshPluginsView();
+				},
+				onRetry: id => {
+					PluginManagerService.Instance.RetryOrReloadPlugin(id);
+					RefreshPluginsView();
+				}
+			));
+		}
+
+		string configuredTheme = AppSettingsService.Instance.Model.ActivePluginThemeId ?? string.Empty;
+		isRefreshingPluginsView = true;
+		try {
+			PluginThemeChoices.Clear();
+			SettingChoiceItem<string> defaultChoice = new(string.Empty, "默认内置色板");
+			SettingChoiceItem<string> matchedChoice = defaultChoice;
+			PluginThemeChoices.Add(defaultChoice);
+			foreach (PluginThemeContribution theme in PluginManagerService.Instance.GetContributedThemes()) {
+				SettingChoiceItem<string> item = new(theme.ThemeId, theme.DisplayName);
+				PluginThemeChoices.Add(item);
+				if (string.Equals(theme.ThemeId, configuredTheme, StringComparison.OrdinalIgnoreCase)) {
+					matchedChoice = item;
+				}
+			}
+			selectedPluginThemeChoice = matchedChoice;
+			RaisePropertyChanged(nameof(SelectedPluginThemeChoice));
+		} finally {
+			isRefreshingPluginsView = false;
+		}
+
+		RaisePropertyChanged(nameof(SafeModeBannerVisibility));
+		RaisePropertyChanged(nameof(EmptyPluginsVisibility));
+		RaisePropertyChanged(nameof(PluginsListVisibility));
+		RaisePropertyChanged(nameof(PluginThemeSelectorVisibility));
+	}
 
 	// ==================== 关于页面：版本、环境、路径与项目链接 ====================
 
@@ -4840,6 +5069,14 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 				SearchKeywords = "日志 诊断 调试 追踪 错误 崩溃 压缩包 导出 清空 级别 分类 Debug Trace Info Warn Error Fatal Logs Diagnostics zip",
 			}),
 			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.Plugins,
+				GroupKey = "ControlAndSystem",
+				Title = "插件扩展",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.AppsAddIn_Regular,
+				SearchKeywords = "插件 扩展 脚本 语法 主题 SDK DLL 安全模式 熔断 隔离 plugin extension addon script grammar theme safe mode",
+			}),
+			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.About,
 				GroupKey = "ControlAndSystem",
 				Title = "关于",
@@ -4892,6 +5129,8 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		ShowRecycleBinInTree = true;
 		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
 		SelectedNonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore;
+		enablePluginSystem = true;
+		RaisePropertyChanged(nameof(EnablePluginSystem));
 		BinaryHexPreviewBytesText = FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
 		RenameTabCyclesAdjacentItem = true;
 		EnableStatusBarQuickActions = true;
@@ -5039,6 +5278,9 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		AutoSyncTreeOnNavigation = Parameter.AutoSyncTreeOnNavigation;
 		SelectedPreviewPaneDockPosition = Parameter.PreviewPaneDockPosition;
 		SelectedNonGitDockBehavior = Parameter.NonGitDockBehavior;
+		enablePluginSystem = Parameter.EnablePluginSystem;
+		RaisePropertyChanged(nameof(EnablePluginSystem));
+		RefreshPluginsView();
 		int initialHexBytes = Parameter.BinaryHexPreviewBytes > 0
 			? Math.Clamp(Parameter.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes)
 			: FilePreviewService.DefaultBinaryHexPreviewBytes;
@@ -5388,6 +5630,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		RaisePropertyChanged(nameof(PageIconRulesVisibility));
 		RaisePropertyChanged(nameof(PageCustomHideRulesVisibility));
 		RaisePropertyChanged(nameof(PagePathAliasesVisibility));
+		RaisePropertyChanged(nameof(PagePluginsVisibility));
 		RaisePropertyChanged(nameof(PageAboutVisibility));
 	}
 
@@ -5488,6 +5731,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			ThisPcSystemFolders: exportedSysTree,
 			PreviewPaneDockPosition: SelectedPreviewPaneDockPosition,
 			NonGitDockBehavior: SelectedNonGitDockBehavior,
+			EnablePluginSystem: EnablePluginSystem,
 			CustomShortcuts: KeyboardShortcutService.BuildOverridesDictionary(CollectEffectiveShortcuts()),
 			RememberFolderSelection: RememberFolderSelection,
 			LogVerbosity: SelectedLogVerbosity,

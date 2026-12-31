@@ -249,9 +249,14 @@ public sealed class ExplorerWindowManager {
 			return null;
 		}
 		foreach (string raw in args) {
-			if (!string.IsNullOrWhiteSpace(raw)) {
-				return raw.Trim().Trim('"');
+			if (string.IsNullOrWhiteSpace(raw)) {
+				continue;
 			}
+			string trimmed = raw.Trim().Trim('"');
+			if (trimmed.StartsWith("--", StringComparison.Ordinal)) {
+				continue;
+			}
+			return trimmed;
 		}
 		return null;
 	}

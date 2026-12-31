@@ -1370,6 +1370,45 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				}
 				break;
 			}
+
+			case DetailsColumnKind.PluginInfo: {
+				string? pluginVal = PluginManagerService.Instance.QueryOrQueueColumnValue(in entry, out bool isPluginPending);
+				if (isPluginPending) {
+					DrawAlignedSingleLineText(
+						dc,
+						"...",
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextMuted,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				} else if (!string.IsNullOrEmpty(pluginVal)) {
+					DrawAlignedSingleLineText(
+						dc,
+						pluginVal,
+						cachedTypeface,
+						metaFontSize,
+						secondaryColBrush,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				} else {
+					DrawAlignedSingleLineText(
+						dc,
+						"—",
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextMuted,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
 		}
 	}
 
@@ -2890,6 +2929,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					12.0,
 					pixelsPerDip
 				) + 24.0,
+				DetailsColumnKind.PluginInfo => MeasureSingleLineWidth(
+					PluginManagerService.Instance.QueryOrQueueColumnValue(in entry, out _) ?? string.Empty,
+					cachedTypeface,
+					12.0,
+					pixelsPerDip
+				) + 22.0,
 				_ => col.DefaultWidth,
 			};
 			if (candidate > maxW) {

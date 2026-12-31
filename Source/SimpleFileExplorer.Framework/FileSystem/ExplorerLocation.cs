@@ -29,6 +29,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public const string SchemeArchive = "archive";
 	public const string SchemeRecycleBin = "recycle-bin";
 	public const string SchemeGit = "git";
+	public const string SchemePlugin = "plugin";
 	public const string ArchiveInnerSeparator = "!/";
 
 	private readonly string? scheme;
@@ -95,11 +96,41 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		return new ExplorerLocation(LocationKind.Custom, SchemeGit, normRoot, normFilter);
 	}
 
+	public static ExplorerLocation CreatePluginTab(string tabTypeId, string? path = null, string? query = null) {
+		string normTab = (tabTypeId ?? string.Empty).Trim().ToLowerInvariant();
+		string normPath = (path ?? string.Empty).Trim().Trim('/');
+		string combined = string.IsNullOrEmpty(normPath) ? normTab : $"{normTab}/{normPath}";
+		return new ExplorerLocation(LocationKind.Custom, SchemePlugin, combined, (query ?? string.Empty).Trim());
+	}
+
 	public bool IsArchiveLocation =>
 		Kind == LocationKind.Custom && string.Equals(Scheme, SchemeArchive, StringComparison.OrdinalIgnoreCase);
 
 	public bool IsGitLocation =>
 		Kind == LocationKind.Custom && string.Equals(Scheme, SchemeGit, StringComparison.OrdinalIgnoreCase);
+
+	public bool IsPluginLocation =>
+		Kind == LocationKind.Custom && string.Equals(Scheme, SchemePlugin, StringComparison.OrdinalIgnoreCase);
+
+	public string PluginTabTypeId {
+		get {
+			if (!IsPluginLocation) {
+				return string.Empty;
+			}
+			int slash = Path.IndexOf('/');
+			return slash >= 0 ? Path[..slash] : Path;
+		}
+	}
+
+	public string PluginTabSubPath {
+		get {
+			if (!IsPluginLocation) {
+				return string.Empty;
+			}
+			int slash = Path.IndexOf('/');
+			return slash >= 0 && slash < Path.Length - 1 ? Path[(slash + 1)..] : string.Empty;
+		}
+	}
 
 	public static string NormalizeArchiveInnerPath(string? rawInner) {
 		if (string.IsNullOrWhiteSpace(rawInner)) {
@@ -240,6 +271,35 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		if (TryParseGitVirtualPath(expanded, out string gitRepoRoot, out string gitFilterFile)) {
 			location = CreateGitWorkbench(gitRepoRoot, gitFilterFile);
 			return true;
+		}
+
+		// 支持 plugin://<tabTypeId>[/<subPath>][?<query>]
+		if (expanded.StartsWith("plugin://", StringComparison.OrdinalIgnoreCase)) {
+			string body = expanded[9..].Trim();
+			int qIdx = body.IndexOf('?');
+			string pathPart = qIdx >= 0 ? body[..qIdx] : body;
+			string queryPart = qIdx >= 0 ? body[(qIdx + 1)..] : string.Empty;
+			int slashIdx = pathPart.IndexOf('/');
+			string tabId = slashIdx >= 0 ? pathPart[..slashIdx] : pathPart;
+			string subPath = slashIdx >= 0 && slashIdx < pathPart.Length - 1 ? pathPart[(slashIdx + 1)..] : string.Empty;
+			if (!string.IsNullOrWhiteSpace(tabId)) {
+				location = CreatePluginTab(tabId, subPath, queryPart);
+				return true;
+			}
+		}
+
+		// 支持已注册/声明的插件 VFS 自定义协议（例如 memvfs://bucket/docs）
+		int schemeSep = expanded.IndexOf("://", StringComparison.Ordinal);
+		if (schemeSep > 1) {
+			string candidateScheme = expanded[..schemeSep].Trim().ToLowerInvariant();
+			if (Services.PluginManagerService.Instance.IsDeclaredPluginScheme(candidateScheme)) {
+				string body = expanded[(schemeSep + 3)..];
+				int qIdx = body.IndexOf('?');
+				string pathPart = qIdx >= 0 ? body[..qIdx] : body;
+				string queryPart = qIdx >= 0 ? body[(qIdx + 1)..] : string.Empty;
+				location = CreateCustom(candidateScheme, pathPart, queryPart);
+				return true;
+			}
 		}
 
 		// 支持 file:/// URI
@@ -469,7 +529,8 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"search://{Query}" : $"{Path} [搜索: {Query}]",
 		LocationKind.Custom when IsArchiveLocation => FormatArchiveVirtualPath(Path, Query),
 		LocationKind.Custom when IsGitLocation => string.IsNullOrEmpty(Query) ? $"{SchemeGit}://{Path}" : $"{SchemeGit}://{Path}?file={Query}",
-		LocationKind.Custom => $"{Scheme}://{Path}",
+		LocationKind.Custom when IsPluginLocation => string.IsNullOrEmpty(Query) ? $"{SchemePlugin}://{Path}" : $"{SchemePlugin}://{Path}?{Query}",
+		LocationKind.Custom => string.IsNullOrEmpty(Query) ? $"{Scheme}://{Path}" : $"{Scheme}://{Path}?{Query}",
 		_ => "此电脑",
 	};
 
@@ -509,6 +570,8 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 						return $"Git: {qLeaf} ({repoLeaf})";
 					}
 					return $"Git: {repoLeaf}";
+				case LocationKind.Custom when IsPluginLocation:
+					return Services.PluginManagerService.Instance.GetTabViewTitle(PluginTabTypeId) ?? PluginTabTypeId;
 				default:
 					return AddressText;
 			}
@@ -530,7 +593,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 			return $"{archiveLeaf}: {innerLeaf}";
 		}
 
-		if (IsGitLocation) {
+		if (IsGitLocation || IsPluginLocation) {
 			return DisplayName;
 		}
 

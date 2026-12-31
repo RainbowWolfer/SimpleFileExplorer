@@ -25,6 +25,7 @@ public enum FileSortColumn : byte {
 	FileVersion = 9,
 	FileHash = 10,
 	DriveFreeSpace = 11,
+	PluginInfo = 12,
 }
 
 public enum FileSizeUnitMode : byte {

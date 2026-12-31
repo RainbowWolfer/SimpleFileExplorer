@@ -193,6 +193,6 @@
 - **多页上下文副面板（Inspector Dock）**：底部停靠态采用横向 `Tab` 栏切换（`预览` / `Git` / 后续插件槽位），右侧停靠态采用紧凑 `ButtonPopup` 下拉菜单切换；非 Git 目录下可在设置中选择 **「自动隐藏」** 或 **「常驻并提供初始化入口」**（附「在此初始化 Git 仓库」按钮）。
 - **独立 `git://` 提交树工作台标签页**：通过状态栏 `⎇ 分支` 胶囊、副面板右上角 `Git 树`、目录空白处右键 / 标签页右键 / 文件历史 / 顶栏工具菜单 / 快速跳转与可配置快捷键（默认 `Ctrl+Shift+G`）打开；自绘虚拟化彩色分支泳道图（`GitGraphCellControl` + `GitCommitGraphLayoutEngine`）、工作区变更 `Stage / Unstage / Discard（带确认）`、`Commit`、`Fetch / Pull / Push`、分支切换与新建、Stash 列表及复用 `M25` 语法高亮的 Inline / Side-by-Side Diff（`GitDiffViewControl`）。
 
-### M27（规划已对齐）— 核心层 + 轻量层双轨插件体系与崩溃熔断护栏
-- **轻量免编译层（`Plugins/<id>/`）**：支持直接投放 `JSON` 语法定义（对接 `M25`）、深浅色主题色板与接收选中文件路径的外部脚本动作。
-- **核心强类型 SDK（`SimpleFileExplorer.PluginSdk` + `AssemblyLoadContext`）**：无容器强类型扩展预览器、缩略图解码器、虚拟文件系统（SFTP / ADB / ISO）、扩展列、副面板与自定义标签页；启动仅扫 `plugin.json` 清单按需懒加载 DLL，配异常熔断隔离与 `--safe-mode` 安全启动参数。
+### M27（✅ 已完成）— 核心层 + 轻量层双轨插件体系与崩溃熔断护栏
+- **轻量免编译层（`Plugins/<id>/`）**：直接投放 `JSON` 语法定义（对接 `M25`）、深浅色主题色板覆盖（仅放行 `Brush.*` / `Color.*` 安全键）与接收选中文件路径占位符的外部脚本命令；设置页提供一键生成示例插件（`sample.quick-toolkit`）。
+- **核心强类型 SDK（`SimpleFileExplorer.PluginSdk` + 可回收 `AssemblyLoadContext`）**：零外部依赖契约覆盖预览器、缩略图解码器、虚拟文件系统（`IFileSystemPlugin`）、扩展列、上下文副面板与自定义 `plugin://` 工作台标签页；启动仅扫 `plugin.json` 清单按需懒加载且流式读字节零锁盘，内置连续 3 次异常自动熔断隔离、`--safe-mode` 安全启动与设置页 `插件扩展` 管理中心。

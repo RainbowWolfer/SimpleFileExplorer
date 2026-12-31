@@ -24,6 +24,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<ProjectReference Include="..\SimpleFileExplorer.PluginSdk\SimpleFileExplorer.PluginSdk.csproj" />
 		<ProjectReference Include="..\SimpleFileExplorer.Resources\SimpleFileExplorer.Resources.csproj" />
 		<ProjectReference Include="..\SimpleFileExplorer.Shared\SimpleFileExplorer.Shared.csproj" />
 		<ProjectReference Include="..\SimpleFileExplorer.Strings\SimpleFileExplorer.Strings.csproj" />

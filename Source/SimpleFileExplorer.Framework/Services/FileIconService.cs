@@ -293,6 +293,9 @@ public sealed class FileIconService : IIconCacheService {
 		if (location.IsGitLocation) {
 			return new FileIconVisual(IconNameEnum.Branch_Regular, FileIconTintKind.Code, null, NeedsAsyncNativeIcon: false);
 		}
+		if (location.IsPluginLocation) {
+			return new FileIconVisual(IconNameEnum.AppsAddIn_Regular, FileIconTintKind.Code, null, NeedsAsyncNativeIcon: false);
+		}
 		if (location.IsArchiveLocation) {
 			string archFile = location.Path;
 			string archName = Path.GetFileName(archFile);

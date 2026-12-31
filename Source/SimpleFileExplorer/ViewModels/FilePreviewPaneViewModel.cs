@@ -7,6 +7,7 @@ using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -61,6 +62,18 @@ internal sealed class MarkdownBlockItemViewModel {
 	}
 }
 
+internal sealed class PluginDockTabItemViewModel : BindableBase {
+	public PluginDockPanelDescriptor Descriptor { get; }
+	public string Title => Descriptor.Title;
+	public string PanelId => Descriptor.PanelId;
+	public bool IsActive {
+		get => GetProperty(() => IsActive);
+		set => SetProperty(() => IsActive, value);
+	}
+
+	public PluginDockTabItemViewModel(PluginDockPanelDescriptor descriptor) => Descriptor = descriptor;
+}
+
 internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private const int RapidSwitchWindowMs = 180;
 	private const int RapidSwitchDebounceMs = 75;
@@ -77,6 +90,26 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public GitInspectorSubPaneViewModel GitSubPane { get; } = new();
 
+	public ObservableCollection<PluginDockTabItemViewModel> PluginDockPages { get; } = [];
+
+	public string? ActivePluginDockPanelId {
+		get => GetProperty(() => ActivePluginDockPanelId);
+		private set => SetProperty(() => ActivePluginDockPanelId, value);
+	}
+
+	public UIElement? ActivePluginDockContent {
+		get => GetProperty(() => ActivePluginDockContent);
+		private set => SetProperty(() => ActivePluginDockContent, value);
+	}
+
+	public UIElement? ActivePluginPreviewView {
+		get => GetProperty(() => ActivePluginPreviewView);
+		private set => SetProperty(() => ActivePluginPreviewView, value);
+	}
+
+	public Visibility PluginCustomPreviewVisibility =>
+		ActiveKind == FilePreviewKind.PluginCustomView ? Visibility.Visible : Visibility.Collapsed;
+
 	public InspectorDockPage ActiveDockPage {
 		get => GetProperty(() => ActiveDockPage);
 		set {
@@ -84,14 +117,73 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			if (SetProperty(() => ActiveDockPage, resolved)) {
 				if (resolved == InspectorDockPage.Git) {
 					preferGitPageWhenAvailable = true;
+					ActivePluginDockPanelId = null;
 					if (IsOpen && GitSubPane.IsRepository) {
 						_ = GitSubPane.RefreshAsync();
 					}
-				} else if (IsGitDockTabAvailable) {
-					preferGitPageWhenAvailable = false;
+				} else if (resolved == InspectorDockPage.Preview) {
+					ActivePluginDockPanelId = null;
+					if (IsGitDockTabAvailable) {
+						preferGitPageWhenAvailable = false;
+					}
 				}
+				SyncPluginDockTabActiveFlags();
 				RaiseDockPageProperties();
 			}
+		}
+	}
+
+	public void SelectPluginDockPanel(PluginDockTabItemViewModel? item) {
+		if (item is null || IsFloatingQuickLookMode) {
+			return;
+		}
+		ActivePluginDockPanelId = item.PanelId;
+		try {
+			ActivePluginDockContent = item.Descriptor.CreateViewOnUiThread();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			PluginManagerService.Instance.NotifyPluginUiFault(item.Descriptor.PluginId, "DockPanelView", ex);
+			ActivePluginDockContent = new System.Windows.Controls.TextBlock {
+				Text = $"插件副面板加载失败：{ex.Message}",
+				Margin = new Thickness(16),
+				FontSize = 12,
+				TextWrapping = TextWrapping.Wrap,
+			};
+		}
+		ActiveDockPage = InspectorDockPage.Plugin;
+		SyncPluginDockTabActiveFlags();
+		RaiseDockPageProperties();
+	}
+
+	public void RefreshPluginDockPages() {
+		IReadOnlyList<PluginDockPanelDescriptor> descriptors = PluginManagerService.Instance.GetDockPanels();
+		PluginDockPages.Clear();
+		foreach (PluginDockPanelDescriptor d in descriptors) {
+			PluginDockPages.Add(new PluginDockTabItemViewModel(d));
+		}
+
+		if (ActiveDockPage == InspectorDockPage.Plugin) {
+			PluginDockTabItemViewModel? match = null;
+			foreach (PluginDockTabItemViewModel item in PluginDockPages) {
+				if (string.Equals(item.PanelId, ActivePluginDockPanelId, StringComparison.OrdinalIgnoreCase)) {
+					match = item;
+					break;
+				}
+			}
+			if (match is null) {
+				ActivePluginDockPanelId = null;
+				ActivePluginDockContent = null;
+				ActiveDockPage = InspectorDockPage.Preview;
+			}
+		}
+		SyncPluginDockTabActiveFlags();
+		RaiseDockPageProperties();
+	}
+
+	private void SyncPluginDockTabActiveFlags() {
+		foreach (PluginDockTabItemViewModel item in PluginDockPages) {
+			item.IsActive = ActiveDockPage == InspectorDockPage.Plugin
+				&& string.Equals(item.PanelId, ActivePluginDockPanelId, StringComparison.OrdinalIgnoreCase);
 		}
 	}
 
@@ -110,24 +202,38 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public bool IsPreviewDockPageActive => IsFloatingQuickLookMode || ActiveDockPage == InspectorDockPage.Preview;
 	public bool IsGitDockPageActive => !IsFloatingQuickLookMode && ActiveDockPage == InspectorDockPage.Git;
+	public bool IsPluginDockPageActive => !IsFloatingQuickLookMode && ActiveDockPage == InspectorDockPage.Plugin;
 
 	public Visibility DockTabBarVisibility =>
-		!IsFloatingQuickLookMode && IsBottomDocked && IsGitDockTabAvailable
+		!IsFloatingQuickLookMode && IsBottomDocked && (IsGitDockTabAvailable || PluginDockPages.Count > 0)
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
 	public Visibility DockDropdownSwitcherVisibility =>
-		!IsFloatingQuickLookMode && !IsBottomDocked && IsGitDockTabAvailable
+		!IsFloatingQuickLookMode && !IsBottomDocked && (IsGitDockTabAvailable || PluginDockPages.Count > 0)
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
-	public string DockDropdownSwitcherLabel =>
-		ActiveDockPage == InspectorDockPage.Git
-			? (GitSubPane.HasChangesBadge ? $"Git {GitSubPane.ChangedBadgeText}" : "Git")
-			: "预览";
+	public string DockDropdownSwitcherLabel {
+		get {
+			if (ActiveDockPage == InspectorDockPage.Git) {
+				return GitSubPane.HasChangesBadge ? $"Git {GitSubPane.ChangedBadgeText}" : "Git";
+			}
+			if (ActiveDockPage == InspectorDockPage.Plugin) {
+				foreach (PluginDockTabItemViewModel item in PluginDockPages) {
+					if (item.IsActive) {
+						return item.Title;
+					}
+				}
+				return "插件";
+			}
+			return "预览";
+		}
+	}
 
 	public Visibility PreviewPageBodyVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility GitPageBodyVisibility => IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PluginDockPageBodyVisibility => IsPluginDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PreviewHeaderToolsVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility GitHeaderToolsVisibility => IsGitDockPageActive ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PreviewHeaderTitleVisibility => IsPreviewDockPageActive ? Visibility.Visible : Visibility.Collapsed;
@@ -135,11 +241,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	private void RaiseDockPageProperties() {
 		RaisePropertyChanged(nameof(IsPreviewDockPageActive));
 		RaisePropertyChanged(nameof(IsGitDockPageActive));
+		RaisePropertyChanged(nameof(IsPluginDockPageActive));
 		RaisePropertyChanged(nameof(DockTabBarVisibility));
 		RaisePropertyChanged(nameof(DockDropdownSwitcherVisibility));
 		RaisePropertyChanged(nameof(DockDropdownSwitcherLabel));
 		RaisePropertyChanged(nameof(PreviewPageBodyVisibility));
 		RaisePropertyChanged(nameof(GitPageBodyVisibility));
+		RaisePropertyChanged(nameof(PluginDockPageBodyVisibility));
 		RaisePropertyChanged(nameof(PreviewHeaderToolsVisibility));
 		RaisePropertyChanged(nameof(GitHeaderToolsVisibility));
 		RaisePropertyChanged(nameof(PreviewHeaderTitleVisibility));
@@ -1196,6 +1304,17 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(DockDropdownSwitcherLabel));
 			}
 		};
+		PluginManagerService.Instance.DockPanelsChanged += OnPluginDockPanelsChanged;
+		RefreshPluginDockPages();
+	}
+
+	private void OnPluginDockPanelsChanged() {
+		System.Windows.Threading.Dispatcher? disp = Application.Current?.Dispatcher;
+		if (disp is not null && !disp.CheckAccess()) {
+			_ = disp.BeginInvoke(RefreshPluginDockPages);
+		} else {
+			RefreshPluginDockPages();
+		}
 	}
 
 	public void UpdateMediaMetadataFromPlayer(string? enrichedSubtitle, IReadOnlyList<PreviewKeyValueItem>? enrichedProperties) {
@@ -1500,6 +1619,45 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			IsMediaLoading = false;
 		}
 
+		if (snap.Kind == FilePreviewKind.PluginCustomView) {
+			if (snap.PluginViewFactory is not null) {
+				try {
+					ActivePluginPreviewView = snap.PluginViewFactory();
+				} catch (Exception ex) {
+					Debug.WriteLine(ex);
+					if (!string.IsNullOrEmpty(snap.PluginId)) {
+						PluginManagerService.Instance.NotifyPluginUiFault(snap.PluginId, "PreviewView", ex);
+					}
+					ActivePluginPreviewView = null;
+					ErrorText = $"插件预览控件创建失败：{ex.Message}";
+				}
+			} else if (snap.PluginProperties is { Count: > 0 }) {
+				System.Windows.Controls.StackPanel kvPanel = new() { Margin = new Thickness(12) };
+				foreach (PreviewKeyValueItem kv in snap.PluginProperties) {
+					System.Windows.Controls.DockPanel row = new() { Margin = new Thickness(0, 0, 0, 6) };
+					System.Windows.Controls.TextBlock kTb = new() {
+						Text = kv.Key,
+						Width = 120,
+						FontSize = 12,
+						FontWeight = FontWeights.SemiBold,
+					};
+					System.Windows.Controls.DockPanel.SetDock(kTb, System.Windows.Controls.Dock.Left);
+					_ = row.Children.Add(kTb);
+					_ = row.Children.Add(new System.Windows.Controls.TextBlock {
+						Text = kv.Value,
+						FontSize = 12,
+						TextWrapping = TextWrapping.Wrap,
+					});
+					_ = kvPanel.Children.Add(row);
+				}
+				ActivePluginPreviewView = kvPanel;
+			} else {
+				ActivePluginPreviewView = null;
+			}
+		} else {
+			ActivePluginPreviewView = null;
+		}
+
 		ActiveKind = snap.Kind;
 		RaisePdfNavigationProperties();
 		ImageDataChanged?.Invoke(snap.ImageData, preserveImageViewport);
@@ -1620,6 +1778,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(ImageViewVisibility));
 		RaisePropertyChanged(nameof(KeyValueInspectorVisibility));
 		RaisePropertyChanged(nameof(ErrorViewVisibility));
+		RaisePropertyChanged(nameof(PluginCustomPreviewVisibility));
 		RaisePropertyChanged(nameof(RawToggleVisibility));
 		RaisePropertyChanged(nameof(CopyTextButtonVisibility));
 		RaisePropertyChanged(nameof(TextWordWrapToggleVisibility));
@@ -1652,6 +1811,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public void Dispose() {
 		CancelActiveLoad();
+		PluginManagerService.Instance.DockPanelsChanged -= OnPluginDockPanelsChanged;
 		GitSubPane.Dispose();
 	}
 }

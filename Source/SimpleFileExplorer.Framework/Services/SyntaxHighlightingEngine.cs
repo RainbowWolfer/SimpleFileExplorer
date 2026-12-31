@@ -395,22 +395,52 @@ public sealed class SyntaxHighlightingEngine {
 		return RegisterCustomGrammar(def);
 	}
 
-	private void RegisterGrammarCore(SyntaxGrammarDefinition def, bool overwriteExisting) {
-		def.CompileSets();
-		if (byIdOrAlias.TryGetValue(def.Id, out SyntaxGrammarDefinition? existing) && existing.Id.Equals(def.Id, StringComparison.OrdinalIgnoreCase)) {
-			if (!overwriteExisting) {
-				return;
-			}
-			def.RegistryIndex = existing.RegistryIndex;
-			grammarsByIndex[existing.RegistryIndex] = def;
-		} else {
-			if (grammarsByIndex.Count >= 254) {
-				throw new InvalidOperationException("已达到语法注册上限 (254)");
-			}
-			def.RegistryIndex = (byte)grammarsByIndex.Count;
-			grammarsByIndex.Add(def);
+	public bool UnregisterCustomGrammar(string grammarId) {
+		if (string.IsNullOrWhiteSpace(grammarId)) {
+			return false;
 		}
+		string key = grammarId.Trim();
+		lock (syncRoot) {
+			int removeIdx = -1;
+			for (int i = 0; i < grammarsByIndex.Count; i++) {
+				SyntaxGrammarDefinition g = grammarsByIndex[i];
+				if (g.Id.Equals(key, StringComparison.OrdinalIgnoreCase)) {
+					if (!g.IsCustomPluginGrammar) {
+						return false;
+					}
+					removeIdx = i;
+					break;
+				}
+			}
+			if (removeIdx < 0) {
+				return false;
+			}
 
+			grammarsByIndex.RemoveAt(removeIdx);
+			byIdOrAlias.Clear();
+			byExtension.Clear();
+			byExactFileName.Clear();
+			byFileNamePrefix.Clear();
+
+			// 先重新索引内置语法，再索引剩余自定义语法，保证卸载后自动恢复被覆盖的内置后缀映射
+			for (int pass = 0; pass < 2; pass++) {
+				bool wantCustom = pass == 1;
+				for (int i = 0; i < grammarsByIndex.Count; i++) {
+					SyntaxGrammarDefinition g = grammarsByIndex[i];
+					if (g.IsCustomPluginGrammar != wantCustom) {
+						continue;
+					}
+					g.RegistryIndex = (byte)i;
+					IndexGrammarMappingsLocked(g);
+				}
+			}
+			plainTextGrammar = ResolveLanguageByIdOrAlias("plaintext");
+			pascalFallbackGrammar = ResolveLanguageByIdOrAlias("innosetup");
+			return true;
+		}
+	}
+
+	private void IndexGrammarMappingsLocked(SyntaxGrammarDefinition def) {
 		byIdOrAlias[def.Id] = def;
 		foreach (string alias in def.Aliases) {
 			if (!string.IsNullOrWhiteSpace(alias)) {
@@ -435,6 +465,25 @@ public sealed class SyntaxHighlightingEngine {
 				byFileNamePrefix.Add((p, def));
 			}
 		}
+	}
+
+	private void RegisterGrammarCore(SyntaxGrammarDefinition def, bool overwriteExisting) {
+		def.CompileSets();
+		if (byIdOrAlias.TryGetValue(def.Id, out SyntaxGrammarDefinition? existing) && existing.Id.Equals(def.Id, StringComparison.OrdinalIgnoreCase)) {
+			if (!overwriteExisting) {
+				return;
+			}
+			def.RegistryIndex = existing.RegistryIndex;
+			grammarsByIndex[existing.RegistryIndex] = def;
+		} else {
+			if (grammarsByIndex.Count >= 254) {
+				throw new InvalidOperationException("已达到语法注册上限 (254)");
+			}
+			def.RegistryIndex = (byte)grammarsByIndex.Count;
+			grammarsByIndex.Add(def);
+		}
+
+		IndexGrammarMappingsLocked(def);
 	}
 
 	public SyntaxGrammarDefinition ResolveLanguageByIdOrAlias(string? idOrAlias) {

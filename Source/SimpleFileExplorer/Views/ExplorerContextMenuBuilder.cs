@@ -152,6 +152,40 @@ internal static class ExplorerContextMenuBuilder {
 		return menu;
 	}
 
+	private static void AppendPluginCommandsForPlacement(
+		ItemCollection targetItems,
+		SimpleFileExplorer.PluginSdk.PluginCommandPlacement placement,
+		SimpleFileExplorer.PluginSdk.PluginCommandContext context
+	) {
+		IReadOnlyList<PluginMenuCommandDescriptor> cmds = PluginManagerService.Instance.GetCommandsForPlacement(placement, context);
+		if (cmds.Count == 0) {
+			return;
+		}
+		if (cmds.Count <= 2) {
+			foreach (PluginMenuCommandDescriptor cmd in cmds) {
+				PluginMenuCommandDescriptor captured = cmd;
+				_ = targetItems.Add(CreateActionItem(
+					captured.Title,
+					null,
+					IconNameEnum.AppsAddIn_Regular,
+					() => _ = captured.ExecuteAsync(context)
+				));
+			}
+			return;
+		}
+		MenuItem sub = CreateSubmenuHeader("插件扩展", IconNameEnum.AppsAddIn_Regular);
+		foreach (PluginMenuCommandDescriptor cmd in cmds) {
+			PluginMenuCommandDescriptor captured = cmd;
+			_ = sub.Items.Add(CreateActionItem(
+				captured.Title,
+				null,
+				IconNameEnum.AppsAddIn_Regular,
+				() => _ = captured.ExecuteAsync(context)
+			));
+		}
+		_ = targetItems.Add(sub);
+	}
+
 	private static MenuItem BuildTabMoveAndWindowSubmenu(MainWindowViewModel vm, ExplorerTabViewModel tab, int idx) {
 		MenuItem sub = CreateSubmenuHeader("移动与窗口", IconNameEnum.WindowMultiple_Regular);
 
@@ -489,6 +523,11 @@ internal static class ExplorerContextMenuBuilder {
 		if (analysisSub.Items.Count > 0) {
 			_ = menu.Items.Add(analysisSub);
 		}
+		AppendPluginCommandsForPlacement(
+			menu.Items,
+			SimpleFileExplorer.PluginSdk.PluginCommandPlacement.ContextMenuItems,
+			vm.BuildPluginCommandContext(selected)
+		);
 
 		// ④ 移至回收站（独立隔离垫底，不放永久删除防误触）
 		if (canMutateSelected) {
@@ -724,6 +763,11 @@ internal static class ExplorerContextMenuBuilder {
 			}
 			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, localDir, isDirectoryLike: true));
 			_ = menu.Items.Add(BuildDirectoryAnalysisSubmenu(vm, localDir, includeAllTabFolderSizes: true, includeLockCheck: false));
+			AppendPluginCommandsForPlacement(
+				menu.Items,
+				SimpleFileExplorer.PluginSdk.PluginCommandPlacement.ContextMenuDirectoryBackground,
+				vm.BuildPluginCommandContext([])
+			);
 
 			// ④ 系统定位、属性与 Win32 系统菜单
 			_ = menu.Items.Add(new Separator());

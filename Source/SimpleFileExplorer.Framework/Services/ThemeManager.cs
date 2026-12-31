@@ -87,6 +87,9 @@ public sealed class ThemeManager : INotifyPropertyChanged {
 	);
 
 	private ResourceDictionary? activeThemeDict;
+	private ResourceDictionary? activePluginOverlayDict;
+	private System.Collections.Generic.IReadOnlyDictionary<string, Color>? pluginDarkOverrides;
+	private System.Collections.Generic.IReadOnlyDictionary<string, Color>? pluginLightOverrides;
 	private bool hookedSystemEvents;
 	private static int lastAppliedNativeMenuDarkState = -1;
 
@@ -174,6 +177,8 @@ public sealed class ThemeManager : INotifyPropertyChanged {
 				}
 			}
 
+			ApplyPluginOverlayDictionaryLocked(app, dark);
+
 			foreach (Window window in app.Windows) {
 				ApplyWindowImmersiveDarkMode(window);
 			}
@@ -182,6 +187,75 @@ public sealed class ThemeManager : INotifyPropertyChanged {
 		PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Theme)));
 		PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDark)));
 		ThemeChanged?.Invoke();
+	}
+
+	public bool HasActivePluginThemeOverrides =>
+		(pluginDarkOverrides is not null && pluginDarkOverrides.Count > 0)
+		|| (pluginLightOverrides is not null && pluginLightOverrides.Count > 0);
+
+	public void ApplyPluginThemeOverrides(
+		System.Collections.Generic.IReadOnlyDictionary<string, Color>? darkOverrides,
+		System.Collections.Generic.IReadOnlyDictionary<string, Color>? lightOverrides
+	) {
+		pluginDarkOverrides = darkOverrides is not null && darkOverrides.Count > 0 ? darkOverrides : null;
+		pluginLightOverrides = lightOverrides is not null && lightOverrides.Count > 0 ? lightOverrides : null;
+
+		Application? app = Application.Current;
+		if (app is not null) {
+			ApplyPluginOverlayDictionaryLocked(app, IsDark);
+		}
+		ThemeChanged?.Invoke();
+	}
+
+	public void ClearPluginThemeOverrides() {
+		if (pluginDarkOverrides is null && pluginLightOverrides is null && activePluginOverlayDict is null) {
+			return;
+		}
+		pluginDarkOverrides = null;
+		pluginLightOverrides = null;
+
+		Application? app = Application.Current;
+		if (app is not null && activePluginOverlayDict is not null) {
+			_ = app.Resources.MergedDictionaries.Remove(activePluginOverlayDict);
+		}
+		activePluginOverlayDict = null;
+		ThemeChanged?.Invoke();
+	}
+
+	private void ApplyPluginOverlayDictionaryLocked(Application app, bool dark) {
+		Collection<ResourceDictionary> dicts = app.Resources.MergedDictionaries;
+		if (activePluginOverlayDict is not null) {
+			_ = dicts.Remove(activePluginOverlayDict);
+			activePluginOverlayDict = null;
+		}
+
+		System.Collections.Generic.IReadOnlyDictionary<string, Color>? map = dark ? pluginDarkOverrides : pluginLightOverrides;
+		if (map is null || map.Count == 0) {
+			return;
+		}
+
+		ResourceDictionary overlay = [];
+		foreach (System.Collections.Generic.KeyValuePair<string, Color> kv in map) {
+			if (string.IsNullOrWhiteSpace(kv.Key)) {
+				continue;
+			}
+			if (kv.Key.StartsWith("Brush.", StringComparison.Ordinal)) {
+				SolidColorBrush brush = new(kv.Value);
+				brush.Freeze();
+				overlay[kv.Key] = brush;
+			} else if (kv.Key.StartsWith("Color.", StringComparison.Ordinal)) {
+				overlay[kv.Key] = kv.Value;
+			}
+		}
+
+		if (overlay.Count == 0) {
+			return;
+		}
+
+		int insertIdx = activeThemeDict is not null ? dicts.IndexOf(activeThemeDict) + 1 : 0;
+		insertIdx = Math.Clamp(insertIdx, 0, dicts.Count);
+		dicts.Insert(insertIdx, overlay);
+		activePluginOverlayDict = overlay;
 	}
 
 	public AppTheme CycleNextTheme() {

@@ -242,7 +242,11 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool IsGitWorkbenchTab => CurrentLocation.IsGitLocation;
 
+	public bool IsPluginWorkbenchTab => CurrentLocation.IsPluginLocation;
+
 	internal GitWorkbenchViewModel? GitWorkbench { get; set; }
+
+	internal System.Windows.UIElement? PluginTabContent { get; set; }
 
 	public bool HasLoadedOnce { get; internal set; }
 
@@ -287,6 +291,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		RefreshTabIconOnly();
 		RaisePropertyChanged(nameof(IsSearchTabVisual));
 		RaisePropertyChanged(nameof(IsGitWorkbenchTab));
+		RaisePropertyChanged(nameof(IsPluginWorkbenchTab));
 
 		if (HasCustomTitle) {
 			Title = CustomTitle!;
@@ -553,6 +558,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		CancelSafe(prevLoad);
 		GitWorkbench?.Dispose();
 		GitWorkbench = null;
+		PluginTabContent = null;
 		TreeController.Dispose();
 	}
 }

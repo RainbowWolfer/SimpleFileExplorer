@@ -55,9 +55,11 @@ public sealed class FileSystemService : IFileSystemService {
 		if (location.Kind == LocationKind.RecycleBin) {
 			return RecycleBinService.Instance;
 		}
-		return providers.TryGetValue(location.Scheme, out IFileSystemProvider? provider) && provider.CanHandle(location)
-			? provider
-			: null;
+		if (providers.TryGetValue(location.Scheme, out IFileSystemProvider? provider) && provider.CanHandle(location)) {
+			return provider;
+		}
+		IFileSystemProvider? pluginProvider = PluginManagerService.Instance.TryResolveLazyVfsProvider(location.Scheme);
+		return pluginProvider is not null && pluginProvider.CanHandle(location) ? pluginProvider : null;
 	}
 
 	public async Task<DirectoryLoadResult> LoadDirectoryAsync(

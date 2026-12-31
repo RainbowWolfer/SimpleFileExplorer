@@ -4937,6 +4937,270 @@
 				</Grid>
 			</Grid>
 
+			<!-- 页面 13B：操控与系统 -> 插件扩展（轻量 JSON/脚本层 + 核心 SDK 双轨插件管理与安全模式/熔断护栏） -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PagePluginsVisibility}">
+				<StackPanel>
+					<DockPanel Margin="0,0,0,10" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+							<Button x:Name="CreateSamplePluginButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Margin="0,0,6,0"
+								Command="{Binding CreateSamplePluginCommand}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="Add_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="生成示例插件" TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button x:Name="RefreshPluginsButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Margin="0,0,6,0"
+								Command="{Binding RefreshPluginsCommand}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowSync_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="刷新列表" TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button x:Name="OpenPluginsFolderButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Command="{Binding OpenPluginsFolderCommand}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="打开插件目录" TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+						<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+							<icons:IconView
+								Margin="0,0,10,0"
+								VerticalAlignment="Center"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="AppsAddIn_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="20"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="插件扩展"/>
+						</StackPanel>
+					</DockPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<!-- 安全模式告警横幅 -->
+					<Border
+						Margin="0,12,0,0"
+						Padding="12,8"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Warning}"
+						Background="{DynamicResource Brush.Surface.Toolbar}"
+						CornerRadius="6"
+						Visibility="{Binding SafeModeBannerVisibility}">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView Margin="0,0,8,0" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource Brush.Warning}" Icon="Warning_Regular"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="当前以 --safe-mode 安全模式运行，所有插件已暂停加载"/>
+						</StackPanel>
+					</Border>
+
+					<!-- 主开关与插件主题覆盖 -->
+					<DockPanel Margin="0,12,0,8" LastChildFill="False">
+						<CheckBox
+							Style="{StaticResource DesktopCheckBoxStyle}"
+							DockPanel.Dock="Left"
+							VerticalAlignment="Center"
+							Content="启用插件系统"
+							IsChecked="{Binding EnablePluginSystem}"/>
+						<StackPanel
+							DockPanel.Dock="Right"
+							Orientation="Horizontal"
+							VerticalAlignment="Center"
+							Visibility="{Binding PluginThemeSelectorVisibility}">
+							<TextBlock
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="插件主题覆盖:"
+								TextWrapping="NoWrap"/>
+							<ComboBox x:Name="PluginThemeOverrideComboBox"
+								Style="{StaticResource DesktopComboBoxStyle}"
+								Width="200"
+								DisplayMemberPath="Label"
+								ItemsSource="{Binding PluginThemeChoices}"
+								SelectedItem="{Binding SelectedPluginThemeChoice, Mode=TwoWay}"/>
+						</StackPanel>
+					</DockPanel>
+
+					<!-- 空状态 -->
+					<StackPanel
+						Margin="0,48,0,36"
+						HorizontalAlignment="Center"
+						Visibility="{Binding EmptyPluginsVisibility}">
+						<icons:IconView
+							HorizontalAlignment="Center"
+							FontSize="24"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Icon="AppsAddIn_Regular"/>
+						<TextBlock
+							Margin="0,10,0,14"
+							HorizontalAlignment="Center"
+							FontSize="14"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="暂无已安装插件"/>
+						<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Margin="0,0,8,0"
+								Command="{Binding CreateSamplePluginCommand}"
+								Content="生成示例插件"/>
+							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Command="{Binding OpenPluginsFolderCommand}"
+								Content="打开插件目录"/>
+						</StackPanel>
+					</StackPanel>
+
+					<!-- 插件卡片列表 -->
+					<ItemsControl ItemsSource="{Binding DiscoveredPlugins}" Visibility="{Binding PluginsListVisibility}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:PluginCardItemViewModel}">
+								<Border
+									Margin="0,0,0,8"
+									Padding="12,10"
+									BorderThickness="1"
+									BorderBrush="{Binding CardBorderBrush}"
+									Background="{DynamicResource Brush.Surface.Toolbar}"
+									CornerRadius="6"
+									SnapsToDevicePixels="True">
+									<StackPanel>
+										<DockPanel LastChildFill="True">
+											<Button
+												Style="{StaticResource QuietIconActionButtonStyle}"
+												Width="26"
+												Height="26"
+												DockPanel.Dock="Right"
+												Command="{Binding OpenFolderCommand}"
+												ToolTip="打开插件目录">
+												<icons:IconView FontSize="16" Icon="FolderOpen_Regular"/>
+											</Button>
+											<CheckBox
+												Margin="0,0,10,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Left"
+												IsChecked="{Binding IsEnabled}"
+												IsEnabled="{Binding CanToggleEnabled}"/>
+											<WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+												<TextBlock
+													Margin="0,0,8,0"
+													VerticalAlignment="Center"
+													FontSize="14"
+													FontWeight="SemiBold"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													Text="{Binding Name}"/>
+												<Border
+													Margin="0,0,6,0"
+													Padding="6,1"
+													VerticalAlignment="Center"
+													BorderThickness="1"
+													BorderBrush="{DynamicResource Brush.Border.Default}"
+													Background="{DynamicResource Brush.Surface}"
+													CornerRadius="3">
+													<TextBlock FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding VersionText}" TextWrapping="NoWrap"/>
+												</Border>
+												<Border
+													Margin="0,0,6,0"
+													Padding="6,1"
+													VerticalAlignment="Center"
+													BorderThickness="1"
+													BorderBrush="{DynamicResource Brush.Border.Subtle}"
+													Background="{DynamicResource Brush.Surface.Sidebar}"
+													CornerRadius="3">
+													<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding TrackLabel}" TextWrapping="NoWrap"/>
+												</Border>
+												<Border
+													Margin="0,0,6,0"
+													Padding="6,1"
+													VerticalAlignment="Center"
+													BorderThickness="1"
+													BorderBrush="{Binding StatusBadgeBorderBrush}"
+													Background="{DynamicResource Brush.Surface}"
+													CornerRadius="3"
+													Visibility="{Binding AbnormalStatusBadgeVisibility}">
+													<TextBlock FontSize="12" Foreground="{Binding StatusBadgeForeground}" Text="{Binding StatusBadgeText}" TextWrapping="NoWrap"/>
+												</Border>
+											</WrapPanel>
+										</DockPanel>
+
+										<TextBlock
+											Margin="26,5,0,0"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											Text="{Binding Description}"
+											TextWrapping="Wrap"
+											Visibility="{Binding DescriptionVisibility}"/>
+
+										<DockPanel Margin="26,6,0,0">
+											<TextBlock
+												Margin="8,0,0,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Right"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding Author}"
+												TextWrapping="NoWrap"
+												Visibility="{Binding AuthorVisibility}"/>
+											<ItemsControl ItemsSource="{Binding CapabilityLabels}" Focusable="False">
+												<ItemsControl.ItemsPanel>
+													<ItemsPanelTemplate>
+														<WrapPanel Orientation="Horizontal"/>
+													</ItemsPanelTemplate>
+												</ItemsControl.ItemsPanel>
+												<ItemsControl.ItemTemplate>
+													<DataTemplate>
+														<Border
+															Margin="0,0,5,3"
+															Padding="6,1"
+															BorderThickness="1"
+															BorderBrush="{DynamicResource Brush.Border.Subtle}"
+															Background="{DynamicResource Brush.Surface}"
+															CornerRadius="3">
+															<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding}" TextWrapping="NoWrap"/>
+														</Border>
+													</DataTemplate>
+												</ItemsControl.ItemTemplate>
+											</ItemsControl>
+										</DockPanel>
+
+										<!-- 熔断告警与重试入口 -->
+										<DockPanel Margin="26,6,0,0" Visibility="{Binding FaultBannerVisibility}">
+											<Button
+												Style="{StaticResource DesktopToolButtonStyle}"
+												Height="24"
+												Margin="8,0,0,0"
+												Padding="10,0"
+												DockPanel.Dock="Right"
+												Command="{Binding RetryCommand}"
+												Content="重试加载"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Danger}"
+												Text="{Binding LastErrorMessage}"
+												TextWrapping="Wrap"/>
+										</DockPanel>
+									</StackPanel>
+								</Border>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+			</ScrollViewer>
+
 			<!-- 页面 14：操控与系统 -> 关于（完整构建版本、源码与项目链接、运行环境矩阵与本地配置路径直达） -->
 			<ScrollViewer
 				HorizontalScrollBarVisibility="Disabled"

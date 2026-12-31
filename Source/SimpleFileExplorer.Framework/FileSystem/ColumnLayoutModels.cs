@@ -14,6 +14,7 @@ public enum DetailsColumnKind : byte {
 	MediaInfo = 10,
 	FileVersion = 11,
 	FileHash = 12,
+	PluginInfo = 13,
 }
 
 public sealed record ColumnStateSnapshot(

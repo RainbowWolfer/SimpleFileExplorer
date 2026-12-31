@@ -561,6 +561,42 @@
 								Visibility="{Binding GitSubPane.HasChangesBadge, Converter={StaticResource BooleanToVisibilityConverter}}"/>
 						</StackPanel>
 					</Button>
+					<ItemsControl ItemsSource="{Binding PluginDockPages}" Focusable="False">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<StackPanel Orientation="Horizontal"/>
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate>
+								<Button
+									Margin="2,0,0,0"
+									Padding="8,0"
+									VerticalAlignment="Stretch"
+									Background="Transparent"
+									BorderThickness="0,0,0,2"
+									Click="DockPluginTabButton_Click"
+									Cursor="Hand"
+									Focusable="False"
+									Tag="{Binding}">
+									<Button.Style>
+										<Style TargetType="Button">
+											<Setter Property="BorderBrush" Value="Transparent"/>
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding IsActive}" Value="True">
+													<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+													<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+													<Setter Property="FontWeight" Value="SemiBold"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</Button.Style>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Title}" TextWrapping="NoWrap"/>
+								</Button>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
 				</StackPanel>
 
 				<Grid
@@ -667,6 +703,38 @@
 										<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="Git 变更" TextWrapping="NoWrap"/>
 									</DockPanel>
 								</Button>
+								<ItemsControl ItemsSource="{Binding PluginDockPages}" Focusable="False">
+									<ItemsControl.ItemTemplate>
+										<DataTemplate>
+											<Button
+												Padding="8,5"
+												HorizontalContentAlignment="Stretch"
+												Background="Transparent"
+												BorderThickness="0"
+												Click="DockPluginTabButton_Click"
+												Cursor="Hand"
+												Focusable="False"
+												Tag="{Binding}">
+												<DockPanel>
+													<icons:IconView Width="16" Margin="0,0,6,0" DockPanel.Dock="Left" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+													<Border Width="22" DockPanel.Dock="Left">
+														<Border.Style>
+															<Style TargetType="Border">
+																<Setter Property="Visibility" Value="Visible"/>
+																<Style.Triggers>
+																	<DataTrigger Binding="{Binding IsActive}" Value="True">
+																		<Setter Property="Visibility" Value="Collapsed"/>
+																	</DataTrigger>
+																</Style.Triggers>
+															</Style>
+														</Border.Style>
+													</Border>
+													<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{Binding Title}" TextWrapping="NoWrap"/>
+												</DockPanel>
+											</Button>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
 							</StackPanel>
 						</Border>
 					</Popup>
@@ -1873,6 +1941,11 @@
 				</Border>
 			</Grid>
 
+			<!-- K. 插件自定义文件预览视图 -->
+			<ContentControl
+				Content="{Binding ActivePluginPreviewView}"
+				Visibility="{Binding PluginCustomPreviewVisibility}"/>
+
 		</Grid>
 
 		<!-- ==================== 3. 副面板内置 Git 变更与 Diff 子页 ==================== -->
@@ -2170,6 +2243,12 @@
 				</ScrollViewer>
 			</Grid>
 		</Grid>
+
+		<!-- ==================== 4. 副面板插件自定义槽位 ==================== -->
+		<ContentControl
+			Grid.Row="3"
+			Content="{Binding ActivePluginDockContent}"
+			Visibility="{Binding PluginDockPageBodyVisibility}"/>
 	</Grid>
 
 </UserControl>

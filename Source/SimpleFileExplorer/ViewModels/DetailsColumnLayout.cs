@@ -175,6 +175,18 @@ public sealed class DetailsColumnLayout {
 				CanHide = true,
 				SortColumn = FileSortColumn.FileHash,
 			},
+			new DetailsColumnDefinition {
+				Kind = DetailsColumnKind.PluginInfo,
+				Header = PluginManagerService.Instance.ActiveColumnHeaderTitle,
+				DefaultWidth = 140.0,
+				Width = 140.0,
+				MinWidth = 88.0,
+				DefaultIsVisible = false,
+				IsVisible = false,
+				IsRightAligned = false,
+				CanHide = true,
+				SortColumn = FileSortColumn.PluginInfo,
+			},
 		];
 
 		thisPcColumns = [
@@ -634,6 +646,20 @@ public sealed class DetailsColumnLayout {
 		}
 	}
 
+	public void SyncPluginColumnHeader(string headerTitle) {
+		string nextHeader = string.IsNullOrWhiteSpace(headerTitle) ? "扩展列" : headerTitle.Trim();
+		bool changed = false;
+		foreach (DetailsColumnDefinition col in directoryColumns) {
+			if (col.Kind == DetailsColumnKind.PluginInfo && !string.Equals(col.Header, nextHeader, StringComparison.Ordinal)) {
+				col.Header = nextHeader;
+				changed = true;
+			}
+		}
+		if (changed) {
+			LayoutChanged?.Invoke();
+		}
+	}
+
 	public static string FormatHashColumnHeader(FileHashAlgorithm algorithm) => algorithm == FileHashAlgorithm.Sha256 ? "SHA-256 哈希" : "XXH3 哈希";
 
 	public void ResetCurrentColumnWidths() {
@@ -705,6 +731,7 @@ public sealed class DetailsColumnLayout {
 		DetailsColumnKind.MediaInfo,
 		DetailsColumnKind.FileVersion,
 		DetailsColumnKind.FileHash,
+		DetailsColumnKind.PluginInfo,
 	];
 
 	private static readonly DetailsColumnKind[] FactoryThisPcOrder = [

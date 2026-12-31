@@ -151,6 +151,8 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		if (!Enum.IsDefined(m.NonGitDockBehavior)) {
 			m.NonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore;
 		}
+		m.DisabledPluginIds ??= [];
+		m.ActivePluginThemeId ??= string.Empty;
 
 		m.ThisPcSystemFolders = SystemTreeEntryConfigModel.NormalizeEntries(m.ThisPcSystemFolders);
 		m.CustomThumbnailCacheDirectory ??= string.Empty;
@@ -226,6 +228,12 @@ public class AppSettingsModel {
 	public PreviewPaneDockPosition PreviewPaneDockPosition { get; set; } = PreviewPaneDockPosition.Right;
 
 	public NonGitDockBehavior NonGitDockBehavior { get; set; } = NonGitDockBehavior.AutoHideAndRestore;
+
+	public bool EnablePluginSystem { get; set; } = true;
+
+	public List<string> DisabledPluginIds { get; set; } = [];
+
+	public string ActivePluginThemeId { get; set; } = string.Empty;
 
 	public bool PreviewTextWordWrap { get; set; } = false;
 

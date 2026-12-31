@@ -3928,6 +3928,11 @@
 										DataContext="{Binding ActiveGitWorkbench}"/>
 								</Border>
 
+								<Border Visibility="{Binding PluginTabVisibility}">
+									<ContentControl x:Name="ActivePluginTabHost"
+										Content="{Binding ActivePluginTabContent}"/>
+								</Border>
+
 								<!-- 三段式可执行空状态 / 加载 / 错误恢复浮层 -->
 								<StackPanel x:Name="EmptyOrErrorOverlay"
 									MaxWidth="420"

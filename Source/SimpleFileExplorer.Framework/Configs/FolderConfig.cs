@@ -33,6 +33,12 @@ public static class FolderConfig {
 	public static string DefaultThumbnailCacheFolder => GetFolderPath(Path.Combine(LocalAppFolder, "ThumbnailCache"));
 	/// <summary> 用户自定义新建文件与目录骨架模板目录 </summary>
 	[Initialize] public static string TemplatesFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Templates"));
+	/// <summary> 用户级插件目录（LocalAppData） </summary>
+	[Initialize] public static string PluginsFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Plugins"));
+	/// <summary> 便携版应用同级插件目录 </summary>
+	public static string PortablePluginsFolder => Path.Combine(ExeFolder, "Plugins");
+	/// <summary> 插件私有数据根目录 </summary>
+	[Initialize] public static string PluginDataRootFolder => GetFolderPath(Path.Combine(LocalAppFolder, "PluginData"));
 
 
 	public static string AppSettingsFilePath => Path.Combine(DataFolder, "AppSettings.json");

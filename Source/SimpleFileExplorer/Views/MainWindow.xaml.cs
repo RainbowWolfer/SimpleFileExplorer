@@ -3389,6 +3389,43 @@ public partial class MainWindow : WindowBase {
 		gitWorkbenchItem.IsEnabled = viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath);
 		_ = targetItems.Add(gitWorkbenchItem);
 
+		SimpleFileExplorer.PluginSdk.PluginCommandContext toolsPluginCtx = viewModel.BuildPluginCommandContextForSelection();
+		IReadOnlyList<PluginMenuCommandDescriptor> pluginToolsCmds = PluginManagerService.Instance.GetCommandsForPlacement(
+			SimpleFileExplorer.PluginSdk.PluginCommandPlacement.ToolsMenu,
+			toolsPluginCtx
+		);
+		IReadOnlyList<PluginTabViewDescriptor> pluginToolTabs = PluginManagerService.Instance.GetTabViews();
+		if (pluginToolsCmds.Count > 0 || pluginToolTabs.Count > 0) {
+			_ = targetItems.Add(new Separator());
+			foreach (PluginTabViewDescriptor tabDesc in pluginToolTabs) {
+				if (!tabDesc.ShowInToolsMenu) {
+					continue;
+				}
+				PluginTabViewDescriptor capturedTab = tabDesc;
+				_ = targetItems.Add(CreateMenuItem(
+					capturedTab.Title,
+					null,
+					IconNameEnum.AppsAddIn_Regular,
+					() => _ = viewModel.OpenNewTab(ExplorerLocation.CreatePluginTab(capturedTab.TabTypeId), activate: true)
+				));
+			}
+			foreach (PluginMenuCommandDescriptor pCmd in pluginToolsCmds) {
+				PluginMenuCommandDescriptor capturedCmd = pCmd;
+				_ = targetItems.Add(CreateMenuItem(
+					capturedCmd.Title,
+					null,
+					IconNameEnum.AppsAddIn_Regular,
+					() => _ = capturedCmd.ExecuteAsync(toolsPluginCtx)
+				));
+			}
+		}
+		_ = targetItems.Add(CreateMenuItem(
+			"管理插件...",
+			null,
+			IconNameEnum.AppsAddIn_Regular,
+			() => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins)
+		));
+
 		MenuItem vsCodeItem = CreateMenuItem(
 			"用 VS Code 打开",
 			null,
@@ -3878,6 +3915,16 @@ public partial class MainWindow : WindowBase {
 		}
 
 		AddCmd("选项设置", "打开配置中心", IconNameEnum.Settings_Regular, "Ctrl+,", () => viewModel.ShowSettingsCommand.Execute(null), "settings config 设置 配置");
+		AddCmd("插件扩展管理", "查看、启停或新建轻量插件", IconNameEnum.AppsAddIn_Regular, null, () => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins), "plugin extension addon safe mode 插件 扩展 安全模式");
+		SimpleFileExplorer.PluginSdk.PluginCommandContext qjPluginCtx = viewModel.BuildPluginCommandContextForSelection();
+		foreach (PluginTabViewDescriptor qjTab in PluginManagerService.Instance.GetTabViews()) {
+			PluginTabViewDescriptor capturedTab = qjTab;
+			AddCmd(capturedTab.Title, "打开插件工作台标签页", IconNameEnum.AppsAddIn_Regular, null, () => _ = viewModel.OpenNewTab(ExplorerLocation.CreatePluginTab(capturedTab.TabTypeId), activate: true), $"plugin tab {capturedTab.TabTypeId} 插件");
+		}
+		foreach (PluginMenuCommandDescriptor qjCmd in PluginManagerService.Instance.GetCommandsForPlacement(SimpleFileExplorer.PluginSdk.PluginCommandPlacement.QuickJump, qjPluginCtx)) {
+			PluginMenuCommandDescriptor capturedCmd = qjCmd;
+			AddCmd(capturedCmd.Title, "执行插件命令", IconNameEnum.AppsAddIn_Regular, null, () => _ = capturedCmd.ExecuteAsync(qjPluginCtx), $"plugin command {capturedCmd.CommandId} 插件");
+		}
 		AddCmd("打开配置目录", "在新标签页打开应用配置与数据目录", IconNameEnum.FolderOpen_Regular, null, () => viewModel.OpenConfigDirectory(openInNewTab: true), "config folder settings data appdata 配置目录 设置目录");
 		AddCmd("按规则选中...", "按通配符或正则表达式批量选中匹配项", IconNameEnum.Filter_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
 		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, "Ctrl+T", () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");

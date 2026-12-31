@@ -279,7 +279,9 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	public bool IsRasterImageExtension(string? extension) => !string.IsNullOrEmpty(extension) && RasterImageExtensions.Contains(extension);
 
 	public bool IsThumbnailSupportedExtension(string? extension) => !string.IsNullOrEmpty(extension)
-			&& (RasterImageExtensions.Contains(extension) || ShellThumbnailFallbackExtensions.Contains(extension));
+			&& (RasterImageExtensions.Contains(extension)
+				|| ShellThumbnailFallbackExtensions.Contains(extension)
+				|| PluginManagerService.Instance.HasThumbnailPluginForExtension(extension));
 
 	/// <summary>
 	/// 统一视口绘制与后台预生成的解码分辨率分桶，避免两者命中不同分桶造成双倍读盘与重复解码。
@@ -304,8 +306,9 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 		string ext = entry.Extension;
 		bool isRaster = IsRasterImageExtension(ext);
-		bool isShellThumb = !isRaster && ShellThumbnailFallbackExtensions.Contains(ext);
-		if (!isRaster && !isShellThumb) {
+		bool isPluginThumb = !isRaster && PluginManagerService.Instance.HasThumbnailPluginForExtension(ext);
+		bool isShellThumb = !isRaster && !isPluginThumb && ShellThumbnailFallbackExtensions.Contains(ext);
+		if (!isRaster && !isShellThumb && !isPluginThumb) {
 			return default;
 		}
 
@@ -1124,6 +1127,18 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 		if (IsRasterImageExtension(req.Extension)) {
 			decoded = TryDecodeWicThumbnailZeroLock(req.FullPath, req.Extension, req.SizeBytes, req.DecodeBucketPx, ref natW, ref natH, out wicFailure);
+		}
+
+		if (decoded is null && PluginManagerService.Instance.HasThumbnailPluginForExtension(req.Extension)) {
+			PluginSdk.PluginThumbnailResult? pluginThumb = PluginManagerService.Instance
+				.TryDecodePluginThumbnailAsync(req.FullPath, req.Extension, req.DecodeBucketPx)
+				.GetAwaiter()
+				.GetResult();
+			if (pluginThumb?.Bitmap is not null) {
+				decoded = pluginThumb.Bitmap;
+				natW = pluginThumb.NaturalWidth;
+				natH = pluginThumb.NaturalHeight;
+			}
 		}
 
 		// 原生视频后缀、被错误改名为 .gif/.jpg/.png 的 WebM/MP4 视频容器、或系统未装 WIC 插件但可能装有 Shell 缩略图扩展的格式，交由 Shell 提取缩略图

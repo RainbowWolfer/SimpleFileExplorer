@@ -70,6 +70,7 @@ public partial class App : Application {
 
 			ThemeManager.Instance.SetTheme(settings.Theme);
 			ThemeManager.Instance.EnsureSystemHook();
+			PluginManagerService.Instance.InitializeOnStartup(startupArgs);
 			TextBoxContextMenuManager.EnsureInitialized();
 			IconHelper.EnsureLoaded();
 
@@ -80,6 +81,7 @@ public partial class App : Application {
 			MainWindow = ExplorerWindowManager.Instance.CreateInitialWindow(startupArgs);
 			MainWindow?.Show();
 			AppManagerEx.Instance.IsAppInitialized = true;
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Background, static () => PluginManagerService.Instance.ActivateEagerUiPlugins());
 
 			singleInstance?.StartPipeServer(OnPipeArgsReceivedFromBackground);
 		} catch (Exception ex) {
@@ -132,6 +134,7 @@ public partial class App : Application {
 		RecentOpenedFilesService.Instance.FlushToDisk();
 		ThumbnailCacheService.Instance.FlushDiskCacheToDisk();
 		ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
+		PluginManagerService.Instance.Dispose();
 #if DEBUG
 		StopMcpProbes();
 #endif
