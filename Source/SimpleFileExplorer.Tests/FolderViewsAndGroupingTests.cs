@@ -551,6 +551,77 @@ public sealed class FolderViewsAndGroupingTests {
 		}
 	}
 
+	[Fact]
+	public void ThisPcView_UsesIndependentDefaultThumbnailSizeAndOmitsRedundantFolderRuleItems() {
+		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
+		settings.EnableFolderViewRules = true;
+		settings.DefaultDirectoryView.ThumbnailCardSize = 280;
+		settings.DefaultDirectoryView.ThumbnailCardHeight = 202;
+		settings.DefaultThisPcView.ThumbnailCardSize = 144;
+		settings.DefaultThisPcView.ThumbnailCardHeight = 128;
+		settings.FolderViewRules = [
+			new FolderViewRuleModel {
+				Id = "legacy-thispc",
+				IsEnabled = true,
+				Pattern = "此电脑",
+				ApplyViewModeAndSize = true,
+				ViewMode = ExplorerViewMode.Details,
+				ThumbnailCardSize = 320,
+				ThumbnailCardHeight = 320,
+			},
+		];
+
+		// 此电脑仅受 DefaultThisPcView 控制，不受普通目录 280×202 或旧“此电脑”路径规则干扰
+		ResolvedFolderViewProfile resolved = FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.ThisPc, settings);
+		Assert.Null(resolved.MatchedRule);
+		Assert.Equal(144, resolved.ThumbnailCardSize);
+		Assert.Equal(128, resolved.ThumbnailCardHeight);
+
+		Exception? staError = null;
+		Thread sta = new(() => {
+			try {
+				using MainWindowViewModel vm = new();
+				int savedDirW = AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize;
+				int savedDirH = AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight;
+				int savedPcW = AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardSize;
+				int savedPcH = AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardHeight;
+				try {
+					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize = 280;
+					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight = 202;
+					AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardSize = 152;
+					AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardHeight = 132;
+
+					vm.SetViewMode(ExplorerViewMode.Thumbnails);
+					Assert.Equal(152, vm.ThumbnailCardSize);
+					Assert.Equal(132, vm.ThumbnailCardHeight);
+
+					Button anchor = new();
+					ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
+					List<string> headers = ExtractMenuItemHeaders(menu.Items);
+					Assert.Contains("卡片尺寸", headers);
+					Assert.Contains("设为“此电脑”默认", headers);
+					Assert.DoesNotContain("保存视图规则", headers);
+					Assert.DoesNotContain("更新视图规则", headers);
+					Assert.DoesNotContain("编辑视图规则...", headers);
+					Assert.DoesNotContain("自动匹配视图规则", headers);
+				} finally {
+					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize = savedDirW;
+					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight = savedDirH;
+					AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardSize = savedPcW;
+					AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardHeight = savedPcH;
+				}
+			} catch (Exception ex) {
+				staError = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
+
 	private static List<string> ExtractMenuItemHeaders(ItemCollection items) {
 		List<string> list = [];
 		foreach (object item in items) {

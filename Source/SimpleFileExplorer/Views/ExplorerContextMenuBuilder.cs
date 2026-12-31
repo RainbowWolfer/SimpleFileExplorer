@@ -2289,6 +2289,9 @@ internal static class ExplorerContextMenuBuilder {
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.Thumbnails)
 			));
+		} else if (vm.CurrentViewMode == ExplorerViewMode.Thumbnails) {
+			_ = menu.Items.Add(new Separator());
+			_ = menu.Items.Add(BuildThisPcThumbnailSizeSubmenu(vm));
 		}
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
@@ -2503,6 +2506,40 @@ internal static class ExplorerContextMenuBuilder {
 		}
 	}
 
+	private static MenuItem BuildThisPcThumbnailSizeSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("卡片尺寸", IconNameEnum.Grid_Regular);
+		int curW = vm.DefaultThisPcThumbnailCardSize;
+		int curH = vm.DefaultThisPcThumbnailCardHeight;
+		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
+		bool matchedPreset = false;
+
+		for (int i = 0; i < presets.Count; i++) {
+			ThumbnailSizePresetModel preset = presets[i];
+			int pw = preset.Width;
+			int ph = preset.Height;
+			bool isCur = curW == pw && curH == ph;
+			if (isCur) {
+				matchedPreset = true;
+			}
+			_ = root.Items.Add(CreateActionItem(
+				preset.DisplayLabel,
+				null,
+				isCur ? IconNameEnum.Checkmark_Regular : null,
+				() => vm.SetThisPcThumbnailCardSize(pw, ph)
+			));
+		}
+
+		if (!matchedPreset) {
+			_ = root.Items.Add(CreateActionItem(
+				$"自定义 {curW}×{curH} px",
+				null,
+				IconNameEnum.Checkmark_Regular,
+				() => vm.SetThisPcThumbnailCardSize(curW, curH)
+			));
+		}
+		return root;
+	}
+
 	private static MenuItem BuildDefaultThumbnailSizeSubmenu(MainWindowViewModel vm) {
 		MenuItem root = CreateSubmenuHeader("默认缩略图尺寸", IconNameEnum.Grid_Regular);
 		int curDefW = vm.DefaultThumbnailCardSize;
@@ -2693,6 +2730,32 @@ internal static class ExplorerContextMenuBuilder {
 	private static void PopulateFolderViewRuleItems(ItemCollection items, MainWindowViewModel vm) {
 		bool rulesEnabled = AppSettingsService.Instance.Model.EnableFolderViewRules;
 		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
+
+		if (isThisPc) {
+			_ = items.Add(CreateActionItem(
+				"设为“此电脑”默认",
+				"Ctrl+Shift+V",
+				IconNameEnum.CheckmarkCircle_Regular,
+				vm.SaveCurrentViewAsGlobalDefault,
+				isPrimaryAction: true
+			));
+			MenuItem thisPcRevertItem = CreateActionItem(
+				"还原默认视图",
+				null,
+				IconNameEnum.ArrowCounterclockwise_Regular,
+				vm.RevertCurrentFolderViewToProfile
+			);
+			thisPcRevertItem.IsEnabled = vm.ActiveTab?.HasAdHocViewTweaks == true;
+			_ = items.Add(thisPcRevertItem);
+			_ = items.Add(new Separator());
+			_ = items.Add(CreateActionItem(
+				"管理视图规则...",
+				null,
+				IconNameEnum.Options_Regular,
+				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.FolderViews)
+			));
+			return;
+		}
 
 		_ = items.Add(CreateActionItem(
 			"自动匹配视图规则",

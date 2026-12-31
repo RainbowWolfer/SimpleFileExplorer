@@ -394,7 +394,8 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		string visualFilter = string.Empty;
 		FolderViewRuleModel? bestRule = null;
 
-		if (settings.EnableFolderViewRules && settings.FolderViewRules.Count > 0) {
+		// 「此电脑」全软件唯一，仅由独立的 DefaultThisPcView 管理，不参与文件夹路径规则匹配以避免双重配置冲突
+		if (!isThisPc && settings.EnableFolderViewRules && settings.FolderViewRules.Count > 0) {
 			FolderRuleMatchRank bestRank = default;
 			for (int i = 0; i < settings.FolderViewRules.Count; i++) {
 				FolderViewRuleModel candidate = settings.FolderViewRules[i];

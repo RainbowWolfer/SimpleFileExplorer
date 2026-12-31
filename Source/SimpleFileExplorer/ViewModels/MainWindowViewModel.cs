@@ -498,6 +498,38 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight
 		);
 
+	public int DefaultThisPcThumbnailCardSize =>
+		ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardSize);
+
+	public int DefaultThisPcThumbnailCardHeight =>
+		ThumbnailSizePresetModel.ResolveHeight(
+			AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardSize,
+			AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardHeight
+		);
+
+	public void SetThisPcThumbnailCardSize(int widthPx, int heightPx) {
+		int clampedW = ThumbnailSizePresetModel.ClampDimension(widthPx);
+		int clampedH = ThumbnailSizePresetModel.ResolveHeight(clampedW, heightPx);
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		model.DefaultThisPcView.ThumbnailCardSize = clampedW;
+		model.DefaultThisPcView.ThumbnailCardHeight = clampedH;
+		AppSettingsService.Instance.SaveAndNotify();
+
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.CurrentLocation.Kind == LocationKind.ThisPc) {
+				tab.ThumbnailCardSize = clampedW;
+				tab.ThumbnailCardHeight = clampedH;
+				tab.HasExplicitThumbnailSizeOverride = false;
+			}
+		}
+
+		if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+			ThumbnailCardSize = clampedW;
+			ThumbnailCardHeight = clampedH;
+		}
+		StatusMetricsText = $"已将“此电脑”卡片尺寸设为 {clampedW}×{clampedH} px";
+	}
+
 	public void SetDefaultThumbnailCardSize(int widthPx) =>
 		SetDefaultThumbnailCardSize(widthPx, ThumbnailSizePresetModel.DeriveLegacyHeight(widthPx));
 
@@ -511,7 +543,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.ThumbnailCardHeight = clampedH;
 		AppSettingsService.Instance.SaveAndNotify();
 
-		if (ActiveTab is not null && string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
+		if (ActiveTab is not null
+			&& ActiveTab.CurrentLocation.Kind != LocationKind.ThisPc
+			&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
 			ActiveTab.HasExplicitThumbnailSizeOverride = false;
 		}
 		PropagateDefaultThumbnailCardSizeToOpenTabs(clampedW, clampedH);
@@ -522,13 +556,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		int clampedW = ThumbnailSizePresetModel.ClampDimension(defaultWidthPx);
 		int clampedH = ThumbnailSizePresetModel.ResolveHeight(clampedW, defaultHeightPx);
 		foreach (ExplorerTabViewModel tab in Tabs) {
-			if (string.IsNullOrEmpty(tab.MatchedFolderViewRuleId) && !tab.HasExplicitThumbnailSizeOverride) {
+			if (tab.CurrentLocation.Kind != LocationKind.ThisPc
+				&& string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)
+				&& !tab.HasExplicitThumbnailSizeOverride) {
 				tab.ThumbnailCardSize = clampedW;
 				tab.ThumbnailCardHeight = clampedH;
 			}
 		}
 
 		if (ActiveTab is not null
+			&& ActiveTab.CurrentLocation.Kind != LocationKind.ThisPc
 			&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
 			&& !ActiveTab.HasExplicitThumbnailSizeOverride) {
 			ThumbnailCardSize = clampedW;
@@ -549,8 +586,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (nextMode == ExplorerViewMode.Thumbnails
 				&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
 				&& !ActiveTab.HasExplicitThumbnailSizeOverride) {
-				int defaultW = DefaultThumbnailCardSize;
-				int defaultH = DefaultThumbnailCardHeight;
+				bool isThisPc = ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc;
+				int defaultW = isThisPc ? DefaultThisPcThumbnailCardSize : DefaultThumbnailCardSize;
+				int defaultH = isThisPc ? DefaultThisPcThumbnailCardHeight : DefaultThumbnailCardHeight;
 				ActiveTab.ThumbnailCardSize = defaultW;
 				ActiveTab.ThumbnailCardHeight = defaultH;
 				ThumbnailCardSize = defaultW;
@@ -11200,6 +11238,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (ActiveTab is null) {
 			return;
 		}
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+			SaveCurrentViewAsGlobalDefault();
+			return;
+		}
 
 		CurrentFolderViewSnapshot snap = CaptureCurrentTabViewSnapshot(ActiveTab);
 		FolderViewRuleModel saved = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(
@@ -11215,6 +11257,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void PromptEditCurrentFolderViewRule() {
 		if (ActiveTab is null) {
+			return;
+		}
+		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
+			ShowSettingsAtCategory(SettingsCategoryKeys.FolderViews);
 			return;
 		}
 
