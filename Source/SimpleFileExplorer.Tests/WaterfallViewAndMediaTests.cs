@@ -8,7 +8,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Windows;
+using System.Windows.Threading;
 using Xunit;
 
 namespace SimpleFileExplorer.Tests;
@@ -579,5 +581,133 @@ public sealed class WaterfallViewAndMediaTests {
 		Assert.Equal(DetailsColumnKind.ParentPath, layout.VisibleColumns[1].Kind);
 		Assert.Equal(DetailsColumnKind.Name, layout.VisibleColumns[2].Kind);
 		Assert.Equal(60.0, layout.VisibleColumns[0].Width);
+	}
+
+	[Fact]
+	public void WaterfallMediaPreviewController_ResumesHoverDwellAfterPauseAndScrollSettle() {
+		Exception? threadException = null;
+		Thread staThread = new(() => {
+			Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+			try {
+				using WaterfallMediaPreviewController controller = new(dispatcher);
+				WaterfallMediaCandidate videoA = new(
+					ItemIndex: 0,
+					FullPath: @"C:\Mock\Rightmost_X(3).mp4",
+					Extension: ".mp4",
+					SizeBytes: 4_171_049,
+					DistanceToViewportCenter: 10.0,
+					IsHovered: true
+				);
+				WaterfallMediaCandidate videoB = new(
+					ItemIndex: 1,
+					FullPath: @"C:\Mock\Other.mp4",
+					Extension: ".mp4",
+					SizeBytes: 2_048_000,
+					DistanceToViewportCenter: 40.0,
+					IsHovered: false
+				);
+				WaterfallMediaCandidate[] candidates = [videoA, videoB];
+
+				// 场景 1：窗口失焦或滚动中先悬停到视频，随后恢复激活/滚稳时必须自动重启 140ms 防抖计时器
+				controller.SetPaused(true);
+				controller.SyncActiveTargets(candidates, hoveredItemIndex: 0, WaterfallMediaPlaybackMode.Off, WaterfallMediaPlaybackMode.Hover);
+				Assert.Equal(videoA.FullPath, controller.PendingHoverPath);
+				Assert.Null(controller.ConfirmedHoverPath);
+				Assert.False(controller.IsHoverDwellTimerEnabled);
+
+				controller.SetPaused(false);
+				Assert.Equal(videoA.FullPath, controller.PendingHoverPath);
+				Assert.True(controller.IsHoverDwellTimerEnabled);
+
+				// 场景 2：140ms 防抖中途发生短暂滚动或失焦（停止计时器），恢复后必须重新启动防抖，不得死锁
+				controller.SetPaused(true);
+				Assert.False(controller.IsHoverDwellTimerEnabled);
+				controller.SetPaused(false);
+				Assert.True(controller.IsHoverDwellTimerEnabled);
+
+				// 场景 3：未取消的正常切换应立刻替换待悬停目标并保持计时器运行
+				controller.SyncActiveTargets(candidates, hoveredItemIndex: 1, WaterfallMediaPlaybackMode.Off, WaterfallMediaPlaybackMode.Hover);
+				Assert.Equal(videoB.FullPath, controller.PendingHoverPath);
+				Assert.Null(controller.ConfirmedHoverPath);
+				Assert.True(controller.IsHoverDwellTimerEnabled);
+
+				// 场景 4：鼠标移出卡片后立即清空悬停目标并停表
+				controller.SyncActiveTargets(candidates, hoveredItemIndex: -1, WaterfallMediaPlaybackMode.Off, WaterfallMediaPlaybackMode.Hover);
+				Assert.Null(controller.PendingHoverPath);
+				Assert.Null(controller.ConfirmedHoverPath);
+				Assert.False(controller.IsHoverDwellTimerEnabled);
+			} catch (Exception ex) {
+				threadException = ex;
+			} finally {
+				dispatcher.InvokeShutdown();
+			}
+		});
+		staThread.SetApartmentState(ApartmentState.STA);
+		staThread.Start();
+		Assert.True(staThread.Join(5000));
+		if (threadException is not null) {
+			throw threadException;
+		}
+	}
+
+	[Fact]
+	public void WaterfallMediaPreviewController_CancelledDecodeNeverBlacklists_AndStaticCacheInvalidatesOnSizeChange() {
+		Exception? threadException = null;
+		Thread staThread = new(() => {
+			Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+			try {
+				using WaterfallMediaPreviewController controller = new(dispatcher);
+				WaterfallMediaCandidate video = new(
+					ItemIndex: 0,
+					FullPath: @"C:\Mock\X(3).mp4",
+					Extension: ".mp4",
+					SizeBytes: 4_171_049,
+					DistanceToViewportCenter: 0.0,
+					IsHovered: true
+				);
+				WaterfallMediaCandidate gif = new(
+					ItemIndex: 1,
+					FullPath: @"C:\Mock\single.gif",
+					Extension: ".gif",
+					SizeBytes: 12_345,
+					DistanceToViewportCenter: 20.0,
+					IsHovered: false
+				);
+
+				// 取消中的解码退出绝不能拉黑视频或进入冷却
+				controller.RecordSlotFailureOutcomeForTest(video.FullPath, isConfirmedStaticImage: false, video.SizeBytes, wasCancelled: true);
+				Assert.False(controller.IsStaticImageCached(video.FullPath));
+				Assert.False(controller.IsInTransientFailureCooldown(video.FullPath));
+				Assert.True(controller.CanStartCandidateForTest(video));
+
+				// 非取消的视频瞬时解码失败只进短冷却，StopAll（切目录/隐藏恢复）会立即解除，永不永久拉黑
+				controller.RecordSlotFailureOutcomeForTest(video.FullPath, isConfirmedStaticImage: false, video.SizeBytes, wasCancelled: false);
+				Assert.False(controller.IsStaticImageCached(video.FullPath));
+				Assert.True(controller.IsInTransientFailureCooldown(video.FullPath));
+				Assert.False(controller.CanStartCandidateForTest(video));
+
+				controller.StopAll();
+				Assert.False(controller.IsInTransientFailureCooldown(video.FullPath));
+				Assert.True(controller.CanStartCandidateForTest(video));
+
+				// 静态单帧 GIF 命中缓存后拦截，但同名文件被替换（尺寸变化）后自动放行重判
+				controller.RecordSlotFailureOutcomeForTest(gif.FullPath, isConfirmedStaticImage: true, gif.SizeBytes, wasCancelled: false);
+				Assert.True(controller.IsStaticImageCached(gif.FullPath));
+				Assert.False(controller.CanStartCandidateForTest(gif));
+
+				WaterfallMediaCandidate updatedGif = gif with { SizeBytes = 99_999 };
+				Assert.True(controller.CanStartCandidateForTest(updatedGif));
+			} catch (Exception ex) {
+				threadException = ex;
+			} finally {
+				dispatcher.InvokeShutdown();
+			}
+		});
+		staThread.SetApartmentState(ApartmentState.STA);
+		staThread.Start();
+		Assert.True(staThread.Join(5000));
+		if (threadException is not null) {
+			throw threadException;
+		}
 	}
 }

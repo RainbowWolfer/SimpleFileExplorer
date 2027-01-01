@@ -342,6 +342,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			return;
 		}
 		RebuildLayoutPreservingAnchor(RenderSize);
+		RefreshHoverFromPointerPosition(syncMedia: false);
 		InvalidateVisual();
 		SyncVisibleMediaTargets();
 	}
@@ -349,6 +350,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 	private void OnScrollSettleTick(object? sender, EventArgs e) {
 		scrollSettleTimer.Stop();
 		isScrollSettling = false;
+		RefreshHoverFromPointerPosition(syncMedia: false);
 		UpdateMediaPauseState();
 		SyncVisibleMediaTargets();
 	}
@@ -388,6 +390,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		DetachHostWindowHooks();
 		reflowDebounceTimer.Stop();
 		scrollSettleTimer.Stop();
+		isScrollSettling = false;
 		StopAutoScrollTimer();
 		mediaController.StopAll();
 		typeAhead.Clear();
@@ -420,15 +423,24 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private void OnHostWindowStateChanged(object? sender, EventArgs e) => UpdateMediaPauseState();
+	private void OnHostWindowStateChanged(object? sender, EventArgs e) {
+		UpdateMediaPauseState();
+		if (hookedHostWindow is { IsActive: true, WindowState: not WindowState.Minimized }) {
+			RefreshHoverFromPointerPosition(syncMedia: true);
+		}
+	}
 
 	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (!IsVisible) {
 			toolTipController.Hide();
 			reflowDebounceTimer.Stop();
 			scrollSettleTimer.Stop();
+			isScrollSettling = false;
 			mediaController.StopAll();
 		} else {
+			if (hookedHostWindow is null) {
+				AttachHostWindowHooks();
+			}
 			EnsureAspectRatioCacheReady();
 			InvalidateMeasure();
 			UpdateScrollMetrics();
@@ -446,9 +458,32 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
 			coalescedMediaSyncPending = false;
 			if (IsVisible && IsLoaded) {
+				RefreshHoverFromPointerPosition(syncMedia: false);
 				SyncVisibleMediaTargets();
 			}
 		});
+	}
+
+	private void RefreshHoverFromPointerPosition(bool syncMedia) {
+		if (!IsVisible || !IsLoaded || isMarqueeDragging || isFileDragCandidate) {
+			return;
+		}
+		if (!IsMouseOver || Entries is not { Length: > 0 } || RenderSize.Width <= 1.0 || RenderSize.Height <= 1.0) {
+			return;
+		}
+
+		Point pos = Mouse.GetPosition(this);
+		HitTestBodyPoint(pos, out int hit, out int hitGroup);
+		bool changed = hit != hoverIndex || hitGroup != hoverGroupIndex;
+		if (changed) {
+			hoverIndex = hit;
+			hoverGroupIndex = hitGroup;
+			UpdateHoverTooltip(hit, hitGroup, pos);
+			InvalidateVisual();
+		}
+		if (syncMedia) {
+			SyncVisibleMediaTargets();
+		}
 	}
 
 	private void UpdateMediaPauseState() {
@@ -599,6 +634,8 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			view.preferredNavAnchorX = double.NaN;
 			view.toolTipController.Hide();
 			view.reflowDebounceTimer.Stop();
+			view.scrollSettleTimer.Stop();
+			view.isScrollSettling = false;
 			view.mediaController.StopAll();
 			view.aspectRatioCachedEntries = null;
 			view.itemAspectRatios = [];
@@ -1819,6 +1856,12 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		bool alt = (mods & ModifierKeys.Alt) != 0;
 
 		HitTestBodyPoint(pos, out int hitIdx, out int hitGroup);
+		if (hitIdx != hoverIndex || hitGroup != hoverGroupIndex) {
+			hoverIndex = hitIdx;
+			hoverGroupIndex = hitGroup;
+			SyncVisibleMediaTargets();
+			InvalidateVisual();
+		}
 		if (!alt && hitGroup >= 0 && (uint)hitGroup < (uint)GroupSections.Length) {
 			ref readonly FileEntryGroupSection groupSec = ref GroupSections[hitGroup];
 			if (ExplorerGroupHeaderRenderer.IsChevronHit(pos.X - 4.0, groupSec.Depth) || e.ClickCount >= 2) {

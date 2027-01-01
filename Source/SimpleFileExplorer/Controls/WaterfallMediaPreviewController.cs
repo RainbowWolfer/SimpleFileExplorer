@@ -1,7 +1,8 @@
-using Flyleaf.FFmpeg;
+﻿using Flyleaf.FFmpeg;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Services;
 using System;
@@ -43,6 +44,7 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 	private const int HoverMaxPreviewEdgePx = 420;
 	private const int AutoPlayMaxPreviewEdgePx = 300;
 	private const long MaxAnimatedImageBytes = 48L * 1024L * 1024L;
+	private const long TransientFailureCooldownMs = 3000L;
 	private const int AvioBufferSize = 32768;
 	private const int AvSeekSize = 0x10000;
 	private const int AvErrorEagain = -11;
@@ -60,7 +62,8 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 	private readonly DispatcherTimer uiFrameTimer;
 	private readonly DispatcherTimer hoverDwellTimer;
 	private readonly Dictionary<string, MediaSlot> activeSlots = new(StringComparer.OrdinalIgnoreCase);
-	private readonly ConcurrentDictionary<string, byte> staticOrUnplayablePaths = new(StringComparer.OrdinalIgnoreCase);
+	private readonly ConcurrentDictionary<string, long> staticImagePathSizes = new(StringComparer.OrdinalIgnoreCase);
+	private readonly ConcurrentDictionary<string, long> transientFailureCooldownUntilTickMs = new(StringComparer.OrdinalIgnoreCase);
 	private readonly IDisposable selfHandleHook;
 
 	private bool isPaused;
@@ -107,6 +110,38 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 		IsAnimatedImageExtension(extension) || IsVideoExtension(extension);
 
 	public bool HasActiveSlots => activeSlots.Count > 0;
+
+	internal bool IsPaused => isPaused;
+
+	internal string? PendingHoverPath => pendingHoverPath;
+
+	internal string? ConfirmedHoverPath => confirmedHoverPath;
+
+	internal bool IsHoverDwellTimerEnabled => hoverDwellTimer.IsEnabled;
+
+	internal bool IsStaticImageCached(string fullPath) =>
+		!string.IsNullOrEmpty(fullPath) && staticImagePathSizes.ContainsKey(fullPath);
+
+	internal bool IsInTransientFailureCooldown(string fullPath) =>
+		!string.IsNullOrEmpty(fullPath)
+		&& transientFailureCooldownUntilTickMs.TryGetValue(fullPath, out long until)
+		&& Environment.TickCount64 < until;
+
+	internal bool CanStartCandidateForTest(WaterfallMediaCandidate candidate) =>
+		CanStartCandidate(in candidate, IsVideoExtension(candidate.Extension));
+
+	internal void RecordSlotFailureOutcomeForTest(string fullPath, bool isConfirmedStaticImage, long sizeBytes, bool wasCancelled) {
+		if (wasCancelled) {
+			return;
+		}
+		if (isConfirmedStaticImage) {
+			staticImagePathSizes[fullPath] = sizeBytes;
+		} else {
+			transientFailureCooldownUntilTickMs[fullPath] = Environment.TickCount64 + TransientFailureCooldownMs;
+		}
+	}
+
+	internal void CompleteHoverDwellForTest() => OnHoverDwellTick(this, EventArgs.Empty);
 
 	public bool TryGetActiveFrame(string fullPath, out BitmapSource? frame, out double progressRatio, out bool isVideo) {
 		frame = null;
@@ -178,13 +213,20 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 			bool isVid = IsVideoExtension(hc.Extension);
 			WaterfallMediaPlaybackMode effectiveMode = isVid ? videoMode : gifMode;
 			if (effectiveMode == WaterfallMediaPlaybackMode.Hover) {
-				if (!string.Equals(confirmedHoverPath, hc.FullPath, StringComparison.OrdinalIgnoreCase)) {
-					if (!string.Equals(pendingHoverPath, hc.FullPath, StringComparison.OrdinalIgnoreCase)) {
+				if (string.Equals(confirmedHoverPath, hc.FullPath, StringComparison.OrdinalIgnoreCase)) {
+					pendingHoverPath = null;
+					hoverDwellTimer.Stop();
+				} else {
+					// 切到新卡片时立刻释放旧悬停槽位，避免旧视频在防抖期间继续占用解码器
+					confirmedHoverPath = null;
+					bool targetChanged = !string.Equals(pendingHoverPath, hc.FullPath, StringComparison.OrdinalIgnoreCase);
+					if (targetChanged) {
 						pendingHoverPath = hc.FullPath;
 						hoverDwellTimer.Stop();
-						if (!isPaused) {
-							hoverDwellTimer.Start();
-						}
+					}
+					// 修复暂停/失焦/滚动稳定后 pendingHoverPath 已相同但定时器已停导致永久不播的死锁
+					if (!isPaused && !hoverDwellTimer.IsEnabled) {
+						hoverDwellTimer.Start();
 					}
 				}
 			} else if (effectiveMode == WaterfallMediaPlaybackMode.AutoPlayVisible) {
@@ -312,11 +354,12 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 			MediaSlot slot = new(
 				fullPath: kv.Value.Candidate.FullPath,
 				extension: kv.Value.Candidate.Extension,
+				expectedSizeBytes: kv.Value.Candidate.SizeBytes,
 				isVideo: kv.Value.IsVideo,
 				isPriority: kv.Value.IsPriority,
 				maxEdgePx: kv.Value.IsPriority ? HoverMaxPreviewEdgePx : AutoPlayMaxPreviewEdgePx,
 				initiallyPaused: isPaused,
-				onMarkedStaticOrFailed: OnSlotMarkedStaticOrFailed
+				onSlotEndedOrFailed: OnSlotEndedOrFailed
 			);
 			activeSlots[kv.Key] = slot;
 			slot.Start();
@@ -335,8 +378,16 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 		if (string.IsNullOrEmpty(c.FullPath) || c.SizeBytes <= 0) {
 			return false;
 		}
-		if (staticOrUnplayablePaths.ContainsKey(c.FullPath)) {
+		if (!isVideo
+			&& staticImagePathSizes.TryGetValue(c.FullPath, out long cachedStaticSize)
+			&& cachedStaticSize == c.SizeBytes) {
 			return false;
+		}
+		if (transientFailureCooldownUntilTickMs.TryGetValue(c.FullPath, out long cooldownUntilTick)) {
+			if (Environment.TickCount64 < cooldownUntilTick) {
+				return false;
+			}
+			_ = transientFailureCooldownUntilTickMs.TryRemove(c.FullPath, out _);
 		}
 		if (ExplorerSelfHandleCoordinator.IsPathBlocked(c.FullPath)) {
 			return false;
@@ -345,24 +396,31 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 			return false;
 		}
 		if (string.Equals(c.Extension, ".webp", StringComparison.OrdinalIgnoreCase) && !IsAnimatedWebpQuickCheck(c.FullPath)) {
-			_ = staticOrUnplayablePaths.TryAdd(c.FullPath, 1);
+			staticImagePathSizes[c.FullPath] = c.SizeBytes;
 			return false;
 		}
 		return true;
 	}
 
-	private void OnSlotMarkedStaticOrFailed(string path) {
-		_ = staticOrUnplayablePaths.TryAdd(path, 1);
+	private void OnSlotEndedOrFailed(MediaSlot senderSlot, string path, bool isConfirmedStaticImage, long sizeBytes) {
+		if (isConfirmedStaticImage) {
+			staticImagePathSizes[path] = sizeBytes;
+		} else {
+			transientFailureCooldownUntilTickMs[path] = Environment.TickCount64 + TransientFailureCooldownMs;
+		}
 		if (!isDisposed) {
 			_ = dispatcher.BeginInvoke(DispatcherPriority.Background, () => {
 				if (isDisposed) {
 					return;
 				}
-				if (activeSlots.Remove(path, out MediaSlot? slot)) {
-					slot.Dispose();
-				}
-				if (activeSlots.Count == 0) {
-					uiFrameTimer.Stop();
+				// 必须比对槽位引用，防止旧槽位延迟回调误杀刚刚重新悬停创建的新槽位
+				if (activeSlots.TryGetValue(path, out MediaSlot? current) && ReferenceEquals(current, senderSlot)) {
+					_ = activeSlots.Remove(path);
+					current.Dispose();
+					if (activeSlots.Count == 0) {
+						uiFrameTimer.Stop();
+					}
+					FramesUpdated?.Invoke();
 				}
 			});
 		}
@@ -428,10 +486,14 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 		confirmedHoverPath = null;
 		lastCandidates.Clear();
 		lastHoveredIndex = -1;
+		transientFailureCooldownUntilTickMs.Clear();
 		StopAllSlots();
 	}
 
-	public void ClearStaticCache() => staticOrUnplayablePaths.Clear();
+	public void ClearStaticCache() {
+		staticImagePathSizes.Clear();
+		transientFailureCooldownUntilTickMs.Clear();
+	}
 
 	private void StopAllSlots() {
 		uiFrameTimer.Stop();
@@ -494,9 +556,10 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 	private sealed unsafe class MediaSlot : IDisposable {
 		private readonly string fullPath;
 		private readonly string extension;
+		private readonly long expectedSizeBytes;
 		private readonly bool isVideo;
 		private readonly int maxEdgePx;
-		private readonly Action<string> onMarkedStaticOrFailed;
+		private readonly Action<MediaSlot, string, bool, long> onSlotEndedOrFailed;
 		private readonly CancellationTokenSource cts = new();
 		private readonly ManualResetEventSlim resumeSignal;
 		private readonly object frameGate = new();
@@ -525,18 +588,20 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 		public MediaSlot(
 			string fullPath,
 			string extension,
+			long expectedSizeBytes,
 			bool isVideo,
 			bool isPriority,
 			int maxEdgePx,
 			bool initiallyPaused,
-			Action<string> onMarkedStaticOrFailed
+			Action<MediaSlot, string, bool, long> onSlotEndedOrFailed
 		) {
 			this.fullPath = fullPath;
 			this.extension = extension;
+			this.expectedSizeBytes = expectedSizeBytes;
 			this.isVideo = isVideo;
 			this.isPriority = isPriority;
 			this.maxEdgePx = maxEdgePx;
-			this.onMarkedStaticOrFailed = onMarkedStaticOrFailed;
+			this.onSlotEndedOrFailed = onSlotEndedOrFailed;
 			resumeSignal = new ManualResetEventSlim(!initiallyPaused);
 		}
 
@@ -606,6 +671,16 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 			}
 		}
 
+		private void ReportNonCancelledFailure(CancellationToken ct, bool isConfirmedStaticImage, string reason) {
+			if (ct.IsCancellationRequested || Volatile.Read(ref disposedFlag) != 0) {
+				return;
+			}
+			if (!isConfirmedStaticImage) {
+				AppLogger.Debug(AppLogCategory.Preview, $"瀑布流预览解码退出: \"{Path.GetFileName(fullPath)}\" ({reason})");
+			}
+			onSlotEndedOrFailed(this, fullPath, isConfirmedStaticImage, expectedSizeBytes);
+		}
+
 		private void DecodeLoop() {
 			CancellationToken ct = cts.Token;
 			FileStream? stream = null;
@@ -621,7 +696,7 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 
 			try {
 				if (!FlyleafMediaEngine.EnsureStarted()) {
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, "engine-unavailable");
 					return;
 				}
 				if (ct.IsCancellationRequested) {
@@ -679,20 +754,20 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 
 				byte* avioBuffer = (byte*)av_malloc(AvioBufferSize);
 				if (avioBuffer == null) {
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, "avio-malloc-failed");
 					return;
 				}
 
 				avioCtx = avio_alloc_context(avioBuffer, AvioBufferSize, 0, null, readDelegate, null, seekDelegate);
 				if (avioCtx == null) {
 					av_freep(&avioBuffer);
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, "avio-alloc-failed");
 					return;
 				}
 
 				fmtCtx = avformat_alloc_context();
 				if (fmtCtx == null) {
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, "avformat-alloc-failed");
 					return;
 				}
 				fmtCtx->pb = avioCtx;
@@ -702,19 +777,20 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 				AVDictionary* openOpts = null;
 				int openRet = avformat_open_input(ref fmtCtx, formatHint, null, ref openOpts);
 				if (openRet < 0 || fmtCtx == null) {
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, $"avformat_open_input={openRet}");
 					return;
 				}
 
-				if (avformat_find_stream_info(fmtCtx, null) < 0) {
-					onMarkedStaticOrFailed(fullPath);
+				int streamInfoRet = avformat_find_stream_info(fmtCtx, null);
+				if (streamInfoRet < 0) {
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, $"avformat_find_stream_info={streamInfoRet}");
 					return;
 				}
 
 				AVCodec* decoder = null;
 				int videoStreamIndex = av_find_best_stream(fmtCtx, AVMediaType.Video, -1, -1, &decoder, 0);
 				if (videoStreamIndex < 0 || decoder == null) {
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, $"no-video-stream={videoStreamIndex}");
 					return;
 				}
 
@@ -728,25 +804,27 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 				AVStream* vStream = fmtCtx->streams[videoStreamIndex];
 				codecCtx = avcodec_alloc_context3(decoder);
 				if (codecCtx == null) {
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, "avcodec-alloc-failed");
 					return;
 				}
-				if (avcodec_parameters_to_context(codecCtx, vStream->codecpar) < 0) {
-					onMarkedStaticOrFailed(fullPath);
+				int paramRet = avcodec_parameters_to_context(codecCtx, vStream->codecpar);
+				if (paramRet < 0) {
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, $"avcodec_parameters_to_context={paramRet}");
 					return;
 				}
 				codecCtx->thread_count = isPriority ? 2 : 1;
 
 				AVDictionary* codecOpts = null;
-				if (avcodec_open2(codecCtx, decoder, ref codecOpts) < 0) {
-					onMarkedStaticOrFailed(fullPath);
+				int codecOpenRet = avcodec_open2(codecCtx, decoder, ref codecOpts);
+				if (codecOpenRet < 0) {
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, $"avcodec_open2={codecOpenRet}");
 					return;
 				}
 
 				frame = av_frame_alloc();
 				packet = av_packet_alloc();
 				if (frame == null || packet == null) {
-					onMarkedStaticOrFailed(fullPath);
+					ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, "frame-or-packet-alloc-failed");
 					return;
 				}
 
@@ -767,64 +845,16 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 				byte[]? dstSwapBuffer = null;
 
 				int framesDecodedInPass = 0;
+				int framesPresentedInPass = 0;
 				double prevPtsSec = double.NaN;
-				Stopwatch pacingSw = Stopwatch.StartNew();
+				double accumulatedMediaMs = 0.0;
+				double lastPresentedMediaMs = double.NegativeInfinity;
+				Stopwatch passWallClock = new();
 
-				while (!ct.IsCancellationRequested) {
-					if (!resumeSignal.IsSet) {
-						try {
-							resumeSignal.Wait(ct);
-						} catch (OperationCanceledException) {
-							break;
-						}
-						pacingSw.Restart();
-						continue;
-					}
-
-					int readRet = av_read_frame(fmtCtx, packet);
-					if (readRet == AVERROR_EOF) {
-						if (!isVideo && framesDecodedInPass <= 1) {
-							// 确认是静态单帧 GIF / WebP，立即止损并记录
-							onMarkedStaticOrFailed(fullPath);
-							break;
-						}
-						if (framesDecodedInPass <= 0) {
-							onMarkedStaticOrFailed(fullPath);
-							break;
-						}
-
-						// 循环重播：安全回到开头
-						_ = av_seek_frame(fmtCtx, videoStreamIndex, 0, SeekFlags.Backward);
-						avcodec_flush_buffers(codecCtx);
-						framesDecodedInPass = 0;
-						prevPtsSec = double.NaN;
-						Volatile.Write(ref latestProgressRatio, 0.0);
-						pacingSw.Restart();
-						continue;
-					}
-
-					if (readRet < 0) {
-						onMarkedStaticOrFailed(fullPath);
-						break;
-					}
-
-					if (packet->stream_index != videoStreamIndex) {
-						av_packet_unref(packet);
-						continue;
-					}
-
-					int sendRet = avcodec_send_packet(codecCtx, packet);
-					av_packet_unref(packet);
-					if (sendRet < 0 && sendRet != AvErrorEagain) {
-						continue;
-					}
-
+				void DrainDecodedFrames() {
 					while (!ct.IsCancellationRequested) {
 						int recvRet = avcodec_receive_frame(codecCtx, frame);
-						if (recvRet == AvErrorEagain || recvRet == AVERROR_EOF) {
-							break;
-						}
-						if (recvRet < 0) {
+						if (recvRet == AvErrorEagain || recvRet == AVERROR_EOF || recvRet < 0) {
 							break;
 						}
 
@@ -837,9 +867,9 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 							continue;
 						}
 
-						// 延迟计算帧显示间隔并做帧率上限门控，避免后台多路自动播放吃满 CPU
+						// 基于 PTS / 帧时长累积媒体时间，与墙钟严格 1.0x 对齐，避免高帧率视频快进跳帧
 						double minIntervalMs = isPriority
-							? (isVideo ? 40.0 : 33.0)
+							? (isVideo ? 33.0 : 25.0)
 							: (isVideo ? 62.0 : 48.0);
 						double frameDelayMs = defaultFrameMs;
 
@@ -848,7 +878,7 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 						if (!double.IsNaN(ptsSec)) {
 							if (!double.IsNaN(prevPtsSec) && ptsSec > prevPtsSec) {
 								double deltaMs = (ptsSec - prevPtsSec) * 1000.0;
-								if (deltaMs is >= 10.0 and <= 2000.0) {
+								if (deltaMs is >= 4.0 and <= 2000.0) {
 									frameDelayMs = deltaMs;
 								}
 							}
@@ -858,13 +888,20 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 							}
 						} else if (frame->duration > 0) {
 							double durMs = frame->duration * timeBaseSec * 1000.0;
-							if (durMs is >= 10.0 and <= 2000.0) {
+							if (durMs is >= 4.0 and <= 2000.0) {
 								frameDelayMs = durMs;
 							}
 						}
 
-						// 如果距上次推送时间远小于最小帧间隔，仅在视频高帧率（如 60fps）下跳过中间冗余缩放帧以省 CPU
-						if (isVideo && framesDecodedInPass > 1 && pacingSw.Elapsed.TotalMilliseconds + 4.0 < minIntervalMs * 0.72) {
+						if (framesDecodedInPass == 1) {
+							accumulatedMediaMs = 0.0;
+							passWallClock.Restart();
+						} else {
+							accumulatedMediaMs += Math.Clamp(frameDelayMs, 4.0, 2000.0);
+						}
+
+						// 仅在高帧率视频（如 60fps）相邻媒体帧间隔小于目标展示周期时跳过冗余 sws_scale，保持 1.0x 原速
+						if (isVideo && framesPresentedInPass > 0 && (accumulatedMediaMs - lastPresentedMediaMs) < (minIntervalMs * 0.85)) {
 							av_frame_unref(frame);
 							continue;
 						}
@@ -929,23 +966,93 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 								pendingStride = dstStride;
 								hasNewFrame = true;
 							}
+							framesPresentedInPass++;
+							lastPresentedMediaMs = accumulatedMediaMs;
 						}
 
 						av_frame_unref(frame);
 
-						double targetWaitMs = Math.Max(minIntervalMs, Math.Clamp(frameDelayMs, 16.0, 1500.0));
-						int remainingMs = (int)Math.Round(targetWaitMs - pacingSw.Elapsed.TotalMilliseconds);
-						if (remainingMs > 2) {
-							_ = ct.WaitHandle.WaitOne(remainingMs);
+						double waitMs = accumulatedMediaMs - passWallClock.Elapsed.TotalMilliseconds;
+						if (waitMs > 2.0) {
+							int remainingMs = (int)Math.Min(1500.0, Math.Round(waitMs));
+							if (remainingMs > 0) {
+								_ = ct.WaitHandle.WaitOne(remainingMs);
+							}
 						}
-						pacingSw.Restart();
 					}
+				}
+
+				while (!ct.IsCancellationRequested) {
+					if (!resumeSignal.IsSet) {
+						passWallClock.Stop();
+						try {
+							resumeSignal.Wait(ct);
+						} catch (OperationCanceledException) {
+							break;
+						}
+						if (framesDecodedInPass > 0) {
+							passWallClock.Start();
+						}
+						continue;
+					}
+
+					int readRet = av_read_frame(fmtCtx, packet);
+					if (readRet == AVERROR_EOF) {
+						if (ct.IsCancellationRequested) {
+							break;
+						}
+
+						// 冲刷解码器中尚未吐出的 B 帧缓冲，避免极短视频误判为无帧
+						_ = avcodec_send_packet(codecCtx, null);
+						DrainDecodedFrames();
+						if (ct.IsCancellationRequested) {
+							break;
+						}
+
+						if (!isVideo && framesDecodedInPass <= 1) {
+							// 确认是静态单帧 GIF / WebP，立即止损并记录
+							ReportNonCancelledFailure(ct, isConfirmedStaticImage: true, "static-single-frame");
+							break;
+						}
+						if (framesDecodedInPass <= 0) {
+							ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, "eof-zero-frames");
+							break;
+						}
+
+						// 循环重播：安全回到开头
+						_ = av_seek_frame(fmtCtx, videoStreamIndex, 0, SeekFlags.Backward);
+						avcodec_flush_buffers(codecCtx);
+						framesDecodedInPass = 0;
+						framesPresentedInPass = 0;
+						prevPtsSec = double.NaN;
+						accumulatedMediaMs = 0.0;
+						lastPresentedMediaMs = double.NegativeInfinity;
+						passWallClock.Reset();
+						Volatile.Write(ref latestProgressRatio, 0.0);
+						continue;
+					}
+
+					if (readRet < 0) {
+						ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, $"av_read_frame={readRet}");
+						break;
+					}
+
+					if (packet->stream_index != videoStreamIndex) {
+						av_packet_unref(packet);
+						continue;
+					}
+
+					int sendRet = avcodec_send_packet(codecCtx, packet);
+					av_packet_unref(packet);
+					if (sendRet < 0 && sendRet != AvErrorEagain) {
+						continue;
+					}
+
+					DrainDecodedFrames();
 				}
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
-				if (!ct.IsCancellationRequested) {
-					onMarkedStaticOrFailed(fullPath);
-				}
+				ReportNonCancelledFailure(ct, isConfirmedStaticImage: false, ex.GetType().Name);
 			} finally {
 				if (swsCtx != null) {
 					sws_freeContext(swsCtx);
