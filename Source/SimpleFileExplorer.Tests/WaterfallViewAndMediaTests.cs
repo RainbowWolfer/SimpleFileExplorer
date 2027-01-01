@@ -3,6 +3,7 @@ using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -414,5 +415,147 @@ public sealed class WaterfallViewAndMediaTests {
 		Assert.Equal(entries.Length, cursor);
 		Assert.Equal("root_2.png", entries[0].Name);
 		Assert.Equal("root_10.png", entries[1].Name);
+	}
+
+	[Fact]
+	public void FileSelectionModel_ActiveBoundsAndRestoreAllSelected_TrackAccuratelyAt350kScale() {
+		const int total = 360_000;
+		DateTime now = new(2027, 1, 1, 12, 0, 0);
+		FileEntry[] entries = new FileEntry[total];
+		for (int i = 0; i < total; i++) {
+			bool isDir = (i % 10) == 0;
+			entries[i] = new FileEntry(
+				Name: isDir ? $"dir_{i}" : $"file_{i}.png",
+				FullPath: isDir ? $@"F:\Mock\dir_{i}" : $@"F:\Mock\file_{i}.png",
+				Extension: isDir ? string.Empty : ".png",
+				Kind: isDir ? FileEntryKind.Directory : FileEntryKind.File,
+				Attributes: isDir ? FileAttributes.Directory : FileAttributes.Normal,
+				SizeBytes: isDir ? -1L : 100L,
+				ModifiedTime: now,
+				CreatedTime: now
+			);
+		}
+
+		FileSelectionModel sel = new();
+		sel.Reset(total);
+		Assert.Equal(0, sel.SelectedCount);
+		Assert.Equal(-1, sel.MinSelectedIndex);
+		Assert.Equal(-1, sel.MaxSelectedIndex);
+		Assert.False(sel.IsAllSelected);
+
+		sel.SelectSingle(350_000);
+		Assert.Equal(1, sel.SelectedCount);
+		Assert.Equal(350_000, sel.MinSelectedIndex);
+		Assert.Equal(350_000, sel.MaxSelectedIndex);
+
+		sel.ToggleAt(12);
+		Assert.Equal(2, sel.SelectedCount);
+		Assert.Equal(12, sel.MinSelectedIndex);
+		Assert.Equal(350_000, sel.MaxSelectedIndex);
+
+		// 取消边界项后区间应收紧
+		sel.ToggleAt(350_000);
+		Assert.Equal(1, sel.SelectedCount);
+		Assert.Equal(12, sel.MinSelectedIndex);
+		Assert.Equal(12, sel.MaxSelectedIndex);
+
+		sel.ToggleAt(12);
+		Assert.Equal(0, sel.SelectedCount);
+		Assert.Equal(-1, sel.MinSelectedIndex);
+		Assert.Equal(-1, sel.MaxSelectedIndex);
+
+		// Shift 区间选与连续分组选
+		sel.SelectSingle(100);
+		sel.SelectRangeTo(105, keepExisting: false);
+		Assert.Equal(6, sel.SelectedCount);
+		Assert.Equal(100, sel.MinSelectedIndex);
+		Assert.Equal(105, sel.MaxSelectedIndex);
+
+		sel.SelectContiguousGroup(200, 4, appendOrToggle: false);
+		Assert.Equal(4, sel.SelectedCount);
+		Assert.Equal(200, sel.MinSelectedIndex);
+		Assert.Equal(203, sel.MaxSelectedIndex);
+
+		sel.SelectContiguousGroup(200, 4, appendOrToggle: true);
+		Assert.Equal(0, sel.SelectedCount);
+		Assert.Equal(-1, sel.MinSelectedIndex);
+		Assert.Equal(-1, sel.MaxSelectedIndex);
+
+		// 框选范围与掩码范围
+		sel.ApplyMarqueeRange(500, 504, invertBaseline: false, baseline: ReadOnlySpan<bool>.Empty, focusCandidateIndex: 504);
+		Assert.Equal(5, sel.SelectedCount);
+		Assert.Equal(500, sel.MinSelectedIndex);
+		Assert.Equal(504, sel.MaxSelectedIndex);
+
+		bool[] mask = new bool[520];
+		mask[502] = true;
+		mask[510] = true;
+		mask[511] = true;
+		sel.ApplyMarqueeMaskRange(mask, 502, 511, invertBaseline: false, baseline: ReadOnlySpan<bool>.Empty, focusCandidateIndex: 511);
+		Assert.Equal(3, sel.SelectedCount);
+		Assert.Equal(502, sel.MinSelectedIndex);
+		Assert.Equal(511, sel.MaxSelectedIndex);
+
+		FileSelectionStats stats = sel.ComputeStats(entries, static _ => 1000L);
+		Assert.Equal(3, stats.SelectedCount);
+		Assert.Equal(1, stats.SelectedDirectoryCount);
+		Assert.Equal(2, stats.SelectedFileCount);
+		Assert.Equal(200L, stats.TotalSelectedFileBytes);
+		Assert.Equal(1, stats.CalculatedDirectoryCount);
+		Assert.Equal(1200L, stats.TotalKnownBytes);
+
+		// 全选快路径与反选
+		sel.RestoreAllSelected(entries, @"F:\Mock\file_350001.png");
+		Assert.True(sel.IsAllSelected);
+		Assert.Equal(total, sel.SelectedCount);
+		Assert.Equal(0, sel.MinSelectedIndex);
+		Assert.Equal(total - 1, sel.MaxSelectedIndex);
+		Assert.Equal(350_001, sel.FocusedIndex);
+
+		sel.InvertSelection();
+		Assert.Equal(0, sel.SelectedCount);
+		Assert.Equal(-1, sel.MinSelectedIndex);
+		Assert.Equal(-1, sel.MaxSelectedIndex);
+		Assert.False(sel.IsAllSelected);
+	}
+
+	[Fact]
+	public void FilterEntriesWithMatcher_ParallelLargeDataset_PreservesExactSequentialOrder() {
+		const int count = 25_000;
+		DateTime now = new(2027, 1, 1, 12, 0, 0);
+		FileEntry[] source = new FileEntry[count];
+		string[] extensions = [".png", ".dll", ".txt", ".json", ".jpg"];
+		for (int i = 0; i < count; i++) {
+			string ext = extensions[i % extensions.Length];
+			string prefix = (i % 7) == 0 ? "Alpha_Beta" : ((i % 3) == 0 ? "Gamma" : "Delta");
+			string name = $"{prefix}_{i:D5}{ext}";
+			source[i] = new FileEntry(
+				Name: name,
+				FullPath: $@"F:\Mock\{name}",
+				Extension: ext,
+				Kind: FileEntryKind.File,
+				Attributes: FileAttributes.Normal,
+				SizeBytes: i,
+				ModifiedTime: now,
+				CreatedTime: now
+			);
+		}
+
+		string[] queries = ["*.png;*.dll", "alpha beta", "gamma_0"];
+		foreach (string query in queries) {
+			FileQueryMatcher matcher = new(query);
+			List<string> expected = [];
+			for (int i = 0; i < source.Length; i++) {
+				if (matcher.IsMatch(source[i].Name.AsSpan())) {
+					expected.Add(source[i].Name);
+				}
+			}
+
+			FileEntry[] actual = MainWindowViewModel.FilterEntriesWithMatcher(source, matcher);
+			Assert.Equal(expected.Count, actual.Length);
+			for (int i = 0; i < expected.Count; i++) {
+				Assert.Equal(expected[i], actual[i].Name);
+			}
+		}
 	}
 }

@@ -161,6 +161,8 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private bool areMetricsDirty = true;
 	private double groupedTotalBodyHeight;
 	private bool[] marqueeHitMask = [];
+	private int marqueePrevHitMin = -1;
+	private int marqueePrevHitMax = -1;
 
 	// 列分隔线拖拽调宽与列头拖拽换位状态
 	private bool isResizingColumn;
@@ -2627,14 +2629,21 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		int totalCount = ItemCount;
 		if (marqueeHitMask.Length < totalCount) {
 			marqueeHitMask = new bool[Math.Max(totalCount, 256)];
-		} else {
-			Array.Clear(marqueeHitMask, 0, totalCount);
+			marqueePrevHitMin = -1;
+			marqueePrevHitMax = -1;
+		} else if (marqueePrevHitMin >= 0 && marqueePrevHitMax >= marqueePrevHitMin) {
+			int clrLo = Math.Clamp(marqueePrevHitMin, 0, totalCount - 1);
+			int clrHi = Math.Clamp(marqueePrevHitMax, clrLo, totalCount - 1);
+			Array.Clear(marqueeHitMask, clrLo, clrHi - clrLo + 1);
 		}
 
 		int firstGroupHit = -1;
 		int lastGroupHit = -1;
-		for (int g = 0; g < groupMetrics.Length; g++) {
+		for (int g = FindFirstVisibleDetailsGroupIndex(docTop); g < groupMetrics.Length; g++) {
 			ref readonly DetailsGroupMetric gm = ref groupMetrics[g];
+			if (gm.HeaderTop > docBottom) {
+				break;
+			}
 			if (gm.IsCollapsed || gm.Count <= 0 || docBottom < gm.RowsTop || docTop >= gm.RowsBottom) {
 				continue;
 			}
@@ -2653,8 +2662,10 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 		}
 
+		marqueePrevHitMin = firstGroupHit;
+		marqueePrevHitMax = lastGroupHit;
 		int groupedFocus = curDoc.Y >= marqueeStartDoc.Y ? lastGroupHit : firstGroupHit;
-		sel.ApplyMarqueeMask(marqueeHitMask.AsSpan(0, totalCount), marqueeInvertBaseline, marqueeBaseline, groupedFocus);
+		sel.ApplyMarqueeMaskRange(marqueeHitMask.AsSpan(0, totalCount), firstGroupHit, lastGroupHit, marqueeInvertBaseline, marqueeBaseline, groupedFocus);
 	}
 
 	private Rect GetCurrentMarqueeScreenRect() {
@@ -2742,6 +2753,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		bool wasDragging = isMarqueeDragging;
 		isMarqueeDragging = false;
 		marqueeBaseline = [];
+		if (marqueePrevHitMin >= 0 && marqueePrevHitMax >= marqueePrevHitMin && marqueeHitMask.Length > 0) {
+			int clrLo = Math.Clamp(marqueePrevHitMin, 0, marqueeHitMask.Length - 1);
+			int clrHi = Math.Clamp(marqueePrevHitMax, clrLo, marqueeHitMask.Length - 1);
+			Array.Clear(marqueeHitMask, clrLo, clrHi - clrLo + 1);
+		}
+		marqueePrevHitMin = -1;
+		marqueePrevHitMax = -1;
 		if (IsMouseCaptured) {
 			ReleaseMouseCapture();
 		}

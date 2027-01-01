@@ -165,6 +165,8 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private bool marqueeInvertBaseline;
 	private bool[] marqueeBaseline = [];
 	private bool[] marqueeHitMask = [];
+	private int marqueePrevHitMin = -1;
+	private int marqueePrevHitMax = -1;
 	private Point marqueeMouseDownScreen;
 	private Point marqueeStartDoc;
 	private Point marqueeCurrentScreen;
@@ -1821,8 +1823,12 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		if (marqueeHitMask.Length < count) {
 			marqueeHitMask = new bool[Math.Max(count, 256)];
-		} else {
-			Array.Clear(marqueeHitMask, 0, count);
+			marqueePrevHitMin = -1;
+			marqueePrevHitMax = -1;
+		} else if (marqueePrevHitMin >= 0 && marqueePrevHitMax >= marqueePrevHitMin) {
+			int clrLo = Math.Clamp(marqueePrevHitMin, 0, count - 1);
+			int clrHi = Math.Clamp(marqueePrevHitMax, clrLo, count - 1);
+			Array.Clear(marqueeHitMask, clrLo, clrHi - clrLo + 1);
 		}
 
 		Point curDoc = new(currentScreenPos.X, currentScreenPos.Y + VerticalOffset);
@@ -1860,8 +1866,11 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			}
 		} else {
 			EnsureGroupMetrics(in gm);
-			for (int g = 0; g < groupMetrics.Length; g++) {
+			for (int g = FindFirstVisibleGroupIndex(boxDoc.Top); g < groupMetrics.Length; g++) {
 				ref readonly ThumbGroupMetric m = ref groupMetrics[g];
+				if (m.HeaderTop > boxDoc.Bottom) {
+					break;
+				}
 				if (m.IsCollapsed || m.Count <= 0 || boxDoc.Bottom < m.CardsTop || boxDoc.Top > m.CardsBottom) {
 					continue;
 				}
@@ -1896,8 +1905,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			}
 		}
 
+		marqueePrevHitMin = firstHit;
+		marqueePrevHitMax = lastHit;
 		int focusIdx = curDoc.Y >= marqueeStartDoc.Y ? lastHit : firstHit;
-		sel.ApplyMarqueeMask(marqueeHitMask.AsSpan(0, count), marqueeInvertBaseline, marqueeBaseline, focusIdx);
+		sel.ApplyMarqueeMaskRange(marqueeHitMask.AsSpan(0, count), firstHit, lastHit, marqueeInvertBaseline, marqueeBaseline, focusIdx);
 	}
 
 	private Rect GetCurrentMarqueeScreenRect() {
@@ -1957,6 +1968,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		bool wasDragging = isMarqueeDragging;
 		isMarqueeDragging = false;
 		marqueeBaseline = [];
+		if (marqueePrevHitMin >= 0 && marqueePrevHitMax >= marqueePrevHitMin && marqueeHitMask.Length > 0) {
+			int clrLo = Math.Clamp(marqueePrevHitMin, 0, marqueeHitMask.Length - 1);
+			int clrHi = Math.Clamp(marqueePrevHitMax, clrLo, marqueeHitMask.Length - 1);
+			Array.Clear(marqueeHitMask, clrLo, clrHi - clrLo + 1);
+		}
+		marqueePrevHitMin = -1;
+		marqueePrevHitMax = -1;
 		if (IsMouseCaptured) {
 			ReleaseMouseCapture();
 		}

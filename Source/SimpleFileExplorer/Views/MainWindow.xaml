@@ -3332,52 +3332,53 @@
 										</StackPanel>
 
 										<!-- 搜索 / 展开视图结构化图标+极简值胶囊组 -->
-										<ItemsControl
-											VerticalAlignment="Center"
-											Focusable="False"
-											Visibility="{Binding ContextBannerChipsVisibility}"
-											ItemsSource="{Binding ContextBannerMetaChips}">
-											<ItemsControl.ItemsPanel>
-												<ItemsPanelTemplate>
-													<WrapPanel Orientation="Horizontal"/>
-												</ItemsPanelTemplate>
-											</ItemsControl.ItemsPanel>
-											<ItemsControl.ItemTemplate>
-												<DataTemplate DataType="{x:Type vms:BannerMetaChip}">
-													<Border x:Name="BannerChipBd"
-														Margin="0,1,5,1"
-														Padding="5,1"
-														VerticalAlignment="Center"
-														BorderThickness="1"
-														BorderBrush="{DynamicResource Brush.Banner.Search.Border}"
-														Background="{DynamicResource Brush.Banner.Search.BadgeBackground}"
-														CornerRadius="3"
-														SnapsToDevicePixels="True"
-														ToolTip="{Binding Tooltip}">
-														<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-															<icons:IconView x:Name="BannerChipIcon"
-																Margin="0,0,4,0"
-																VerticalAlignment="Center"
-																FontSize="12"
-																Foreground="{DynamicResource Brush.Banner.Search.SubtleText}"
-																Icon="{Binding Icon}"/>
-															<TextBlock x:Name="BannerChipText"
-																MaxWidth="260"
-																VerticalAlignment="Center"
-																FontSize="12"
-																Foreground="{DynamicResource Brush.Banner.Search.Text}"
-																Text="{Binding Text}"
-																TextTrimming="CharacterEllipsis"
-																TextWrapping="NoWrap"/>
-														</StackPanel>
-													</Border>
-													<DataTemplate.Triggers>
-														<DataTrigger Binding="{Binding Data.ContextBannerKind, Source={StaticResource ViewModelProxy}}" Value="BranchView">
-															<Setter TargetName="BannerChipBd" Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
-															<Setter TargetName="BannerChipBd" Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
-															<Setter TargetName="BannerChipIcon" Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.SubtleText}"/>
-															<Setter TargetName="BannerChipText" Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
-														</DataTrigger>
+										<Border x:Name="ContextBannerChipsResponsiveHost" VerticalAlignment="Center" ClipToBounds="True">
+											<ItemsControl
+												VerticalAlignment="Center"
+												Focusable="False"
+												Visibility="{Binding ContextBannerChipsVisibility}"
+												ItemsSource="{Binding ContextBannerMetaChips}">
+												<ItemsControl.ItemsPanel>
+													<ItemsPanelTemplate>
+														<StackPanel Orientation="Horizontal"/>
+													</ItemsPanelTemplate>
+												</ItemsControl.ItemsPanel>
+												<ItemsControl.ItemTemplate>
+													<DataTemplate DataType="{x:Type vms:BannerMetaChip}">
+														<Border x:Name="BannerChipBd"
+															Margin="0,1,5,1"
+															Padding="5,1"
+															VerticalAlignment="Center"
+															BorderThickness="1"
+															BorderBrush="{DynamicResource Brush.Banner.Search.Border}"
+															Background="{DynamicResource Brush.Banner.Search.BadgeBackground}"
+															CornerRadius="3"
+															SnapsToDevicePixels="True"
+															ToolTip="{Binding Tooltip}">
+															<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+																<icons:IconView x:Name="BannerChipIcon"
+																	Margin="0,0,4,0"
+																	VerticalAlignment="Center"
+																	FontSize="12"
+																	Foreground="{DynamicResource Brush.Banner.Search.SubtleText}"
+																	Icon="{Binding Icon}"/>
+																<TextBlock x:Name="BannerChipText"
+																	MaxWidth="260"
+																	VerticalAlignment="Center"
+																	FontSize="12"
+																	Foreground="{DynamicResource Brush.Banner.Search.Text}"
+																	Text="{Binding Text}"
+																	TextTrimming="CharacterEllipsis"
+																	TextWrapping="NoWrap"/>
+															</StackPanel>
+														</Border>
+														<DataTemplate.Triggers>
+															<DataTrigger Binding="{Binding Data.ContextBannerKind, Source={StaticResource ViewModelProxy}}" Value="BranchView">
+																<Setter TargetName="BannerChipBd" Property="Background" Value="{DynamicResource Brush.Banner.Branch.BadgeBackground}"/>
+																<Setter TargetName="BannerChipBd" Property="BorderBrush" Value="{DynamicResource Brush.Banner.Branch.Border}"/>
+																<Setter TargetName="BannerChipIcon" Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.SubtleText}"/>
+																<Setter TargetName="BannerChipText" Property="Foreground" Value="{DynamicResource Brush.Banner.Branch.Text}"/>
+															</DataTrigger>
 														<DataTrigger Binding="{Binding IsAccent}" Value="True">
 															<Setter TargetName="BannerChipIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
 															<Setter TargetName="BannerChipText" Property="FontWeight" Value="SemiBold"/>
@@ -3389,6 +3390,7 @@
 												</DataTemplate>
 											</ItemsControl.ItemTemplate>
 										</ItemsControl>
+										</Border>
 
 										<TextBlock
 											VerticalAlignment="Center"

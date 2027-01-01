@@ -51,6 +51,7 @@ public interface IFileNameColorFilterService {
 /// </summary>
 public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 	private const int MaxCachedFolderEntries = 10000;
+	private const int MaxAutoProbeFoldersPerDirectory = 2048;
 	private const int MaxFileScanBeforeLeafConfirm = 2048;
 
 	private sealed record CompiledRuleEntry(
@@ -272,6 +273,9 @@ public sealed class FileNameColorFilterService : IFileNameColorFilterService {
 				continue;
 			}
 			pendingFolders.Add(entry.FullPath);
+			if (pendingFolders.Count >= MaxAutoProbeFoldersPerDirectory) {
+				break;
+			}
 		}
 
 		if (pendingFolders.Count == 0) {

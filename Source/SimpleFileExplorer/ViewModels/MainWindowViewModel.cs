@@ -1706,13 +1706,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		tab.CancelActiveBranchCompute();
-		HashSet<string>? prevSelected = tab.Entries.Length > 0
-			? tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? focusToKeep)
+		bool allSelectedFastPath = TryCaptureAllSelectedFastPath(tab, out string? focusPath);
+		HashSet<string>? prevSelected = (!allSelectedFastPath && tab.Entries.Length > 0)
+			? tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out focusPath)
 			: null;
-		string? focusPath = null;
-		if (prevSelected is not null && tab.Entries.Length > 0) {
-			_ = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out focusPath);
-		}
 
 		FileEntryGroupSection[] sections = cached.GroupSections;
 		if (sections.Length > 0) {
@@ -1752,7 +1749,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		}
 
-		if (prevSelected is not null && prevSelected.Count > 0 && cached.Entries.Length > 0) {
+		if (allSelectedFastPath && cached.Entries.Length == tab.SelectionModel.ItemCount) {
+			tab.SelectionModel.RestoreAllSelected(cached.Entries, focusPath);
+		} else if (prevSelected is not null && prevSelected.Count > 0 && cached.Entries.Length > 0) {
 			tab.SelectionModel.RestoreByPaths(cached.Entries, prevSelected, focusPath);
 			if (tab.SelectionModel.SelectedCount == 0) {
 				tab.SelectionModel.SelectSingle(0);
@@ -5144,7 +5143,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileEntry[] entries = result.Entries;
 		if (tab.SortOptions.Column is FileSortColumn.Type or FileSortColumn.Size && entries.Length > 1) {
-			Array.Sort(entries, CreateEntryComparer(tab.SortOptions));
+			_ = BranchTreeSorter.ParallelSortInPlace(entries, CreateEntryComparer(tab.SortOptions));
 		}
 
 		tab.IsErrorState = false;
@@ -5900,7 +5899,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileEntryComparer comparer = CreateEntryComparer(nextSort, branchTreeRootPath: null);
 		if (ActiveTab.UnfilteredEntries.Length > 1 && !ReferenceEquals(ActiveTab.UnfilteredEntries, ActiveTab.Entries)) {
-			Array.Sort(ActiveTab.UnfilteredEntries, comparer);
+			_ = BranchTreeSorter.ParallelSortInPlace(ActiveTab.UnfilteredEntries, comparer);
 		}
 
 		FileEntry[] current = ActiveTab.Entries;
@@ -5908,12 +5907,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		HashSet<string> selectedPaths = ActiveTab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
+		bool allSelectedFastPath = TryCaptureAllSelectedFastPath(ActiveTab, out string? focusedPath);
+		HashSet<string>? selectedPaths = allSelectedFastPath
+			? null
+			: ActiveTab.SelectionModel.CaptureSelectedPaths(current, out focusedPath);
 
 		FileEntry[] sorted = new FileEntry[current.Length];
 		Array.Copy(current, sorted, current.Length);
 		if (!ActiveTab.GroupOptions.IsGrouped && sorted.Length > 1) {
-			Array.Sort(sorted, comparer);
+			_ = BranchTreeSorter.ParallelSortInPlace(sorted, comparer);
 		}
 
 		if (ReferenceEquals(ActiveTab.UnfilteredEntries, current)) {
@@ -5922,7 +5924,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ApplyGroupingToTabEntries(ActiveTab, sorted);
 		CurrentEntries = ActiveTab.Entries;
 		CurrentGroupSections = ActiveTab.GroupSections;
-		ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, selectedPaths, focusedPath);
+		if (allSelectedFastPath && ActiveTab.Entries.Length == current.Length) {
+			ActiveTab.SelectionModel.RestoreAllSelected(ActiveTab.Entries, focusedPath);
+		} else {
+			ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, selectedPaths, focusedPath);
+		}
 
 		if (ActiveTab.SelectionModel.FocusedIndex >= 0) {
 			ScrollRowIntoViewRequested?.Invoke(ActiveTab.SelectionModel.FocusedIndex);
@@ -6063,7 +6069,21 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.History.HistoryChanged -= UpdateNavigationCommandStates;
 	}
 
-	private void OnActiveTabMarqueeSelectionCompleted() => PreviewPane.FlushPendingTargetUpdate();
+	private void OnActiveTabMarqueeSelectionCompleted() {
+		PreviewPane.FlushPendingTargetUpdate();
+		UpdateSelectionSummary();
+	}
+
+	private static bool TryCaptureAllSelectedFastPath(ExplorerTabViewModel tab, out string? focusedPath) {
+		int count = tab.Entries.Length;
+		if (count > 4096 && tab.SelectionModel.IsAllSelected && tab.SelectionModel.SelectedCount == count) {
+			int focusedIdx = tab.SelectionModel.FocusedIndex;
+			focusedPath = (uint)focusedIdx < (uint)count ? tab.Entries[focusedIdx].FullPath : null;
+			return true;
+		}
+		focusedPath = null;
+		return false;
+	}
 
 	private void CaptureOutgoingScrollOffsets() {
 		if (ActiveTab is not null && QueryCurrentScrollOffsets is not null) {
@@ -6424,6 +6444,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		if (ActiveTab.SelectionModel.IsMarqueeSelecting && ActiveTab.SelectionModel.SelectedCount > 4096) {
+			SelectionSummaryText = $"已选择 {ActiveTab.SelectionModel.SelectedCount:N0} 项";
+			return;
+		}
+
 		FileSelectionStats stats = ActiveTab.SelectionModel.ComputeStats(
 			ActiveTab.Entries,
 			static dirPath => FolderSizeService.Instance.TryGetCachedMetrics(dirPath, out FolderSizeMetrics m) ? m.TotalBytes : -1L
@@ -6458,18 +6483,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		int totalCount = ActiveTab.Entries.Length;
+		int selMin = ActiveTab.SelectionModel.MinSelectedIndex;
+		int selMax = ActiveTab.SelectionModel.MaxSelectedIndex;
+		int scanLo = selMin >= 0 ? Math.Clamp(selMin, 0, totalCount - 1) : 0;
+		int scanHi = selMax >= scanLo ? Math.Clamp(selMax, scanLo, totalCount - 1) : totalCount - 1;
+
 		List<string> selectedPathsForPlugins = [];
-		for (int p = 0; p < ActiveTab.Entries.Length; p++) {
-			if (ActiveTab.SelectionModel.IsSelected(p)) {
-				selectedPathsForPlugins.Add(ActiveTab.Entries[p].FullPath);
-				if (selectedPathsForPlugins.Count >= 64) {
-					break;
+		if (selMin >= 0) {
+			for (int p = scanLo; p <= scanHi; p++) {
+				if (ActiveTab.SelectionModel.IsSelected(p)) {
+					selectedPathsForPlugins.Add(ActiveTab.Entries[p].FullPath);
+					if (selectedPathsForPlugins.Count >= 64) {
+						break;
+					}
 				}
 			}
 		}
 		PluginManagerService.Instance.NotifyWorkspaceContextChanged(CurrentLocalDirectoryPath, selectedPathsForPlugins);
 
-		int totalCount = ActiveTab.Entries.Length;
 		bool isMarqueeActive = ActiveTab.SelectionModel.IsMarqueeSelecting;
 		int focused = ActiveTab.SelectionModel.FocusedIndex;
 		if ((uint)focused < (uint)totalCount && ActiveTab.SelectionModel.IsSelected(focused)) {
@@ -6479,12 +6511,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		for (int i = 0; i < totalCount; i++) {
-			if (ActiveTab.SelectionModel.IsSelected(i)) {
-				FileEntry firstSelected = ActiveTab.Entries[i];
-				PreviewPane.UpdateTargetEntry(firstSelected, deferForInteraction: isMarqueeActive);
-				QuickLookSelectionSynced?.Invoke(firstSelected.Kind == FileEntryKind.Drive ? null : firstSelected, i, totalCount);
-				return;
+		if (selMin >= 0) {
+			for (int i = scanLo; i <= scanHi; i++) {
+				if (ActiveTab.SelectionModel.IsSelected(i)) {
+					FileEntry firstSelected = ActiveTab.Entries[i];
+					PreviewPane.UpdateTargetEntry(firstSelected, deferForInteraction: isMarqueeActive);
+					QuickLookSelectionSynced?.Invoke(firstSelected.Kind == FileEntryKind.Drive ? null : firstSelected, i, totalCount);
+					return;
+				}
 			}
 		}
 
@@ -6934,7 +6968,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private void ResortTabEntriesInPlace(ExplorerTabViewModel tab) {
 		FileEntryComparer comparer = CreateEntryComparer(tab.SortOptions);
 		if (tab.UnfilteredEntries.Length > 1 && !ReferenceEquals(tab.UnfilteredEntries, tab.Entries)) {
-			Array.Sort(tab.UnfilteredEntries, comparer);
+			_ = BranchTreeSorter.ParallelSortInPlace(tab.UnfilteredEntries, comparer);
 		}
 
 		FileEntry[] current = tab.Entries;
@@ -6945,19 +6979,26 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (ReferenceEquals(tab, ActiveTab)) {
 			CaptureOutgoingScrollOffsets();
 		}
-		HashSet<string> selectedPaths = tab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
+		bool allSelectedFastPath = TryCaptureAllSelectedFastPath(tab, out string? focusedPath);
+		HashSet<string>? selectedPaths = allSelectedFastPath
+			? null
+			: tab.SelectionModel.CaptureSelectedPaths(current, out focusedPath);
 
 		FileEntry[] sorted = new FileEntry[current.Length];
 		Array.Copy(current, sorted, current.Length);
 		if (!tab.GroupOptions.IsGrouped) {
-			Array.Sort(sorted, comparer);
+			_ = BranchTreeSorter.ParallelSortInPlace(sorted, comparer);
 		}
 
 		if (ReferenceEquals(tab.UnfilteredEntries, current)) {
 			tab.UnfilteredEntries = sorted;
 		}
 		ApplyGroupingToTabEntries(tab, sorted);
-		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
+		if (allSelectedFastPath && tab.Entries.Length == current.Length) {
+			tab.SelectionModel.RestoreAllSelected(tab.Entries, focusedPath);
+		} else {
+			tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
+		}
 
 		if (ReferenceEquals(tab, ActiveTab)) {
 			CurrentEntries = tab.Entries;
@@ -8866,7 +8907,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		FileEntry[] latestEntries = result.Entries;
 		if (tab.SortOptions.Column is FileSortColumn.Type or FileSortColumn.Size && latestEntries.Length > 1) {
-			Array.Sort(latestEntries, CreateEntryComparer(tab.SortOptions));
+			_ = BranchTreeSorter.ParallelSortInPlace(latestEntries, CreateEntryComparer(tab.SortOptions));
 		}
 
 		if (!HasVisibleEntryChanges(tab.UnfilteredEntries, latestEntries)) {
@@ -9601,7 +9642,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (tab.SortOptions.Column == FileSortColumn.ParentPath) {
 			tab.SortOptions = FileSortOptions.Default;
 			if (tab.UnfilteredEntries.Length > 1) {
-				Array.Sort(tab.UnfilteredEntries, CreateEntryComparer(tab.SortOptions));
+				_ = BranchTreeSorter.ParallelSortInPlace(tab.UnfilteredEntries, CreateEntryComparer(tab.SortOptions));
 			}
 		}
 
@@ -9893,7 +9934,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					customHideFilter: activeSearchHideFilter
 				);
 				if (handled && found.Length > 1 && !searchToken.IsCancellationRequested) {
-					Array.Sort(found, CreateEntryComparer(capturedArchSort));
+					_ = BranchTreeSorter.ParallelSortInPlace(found, CreateEntryComparer(capturedArchSort), searchToken);
 				}
 				return (handled, found, cap);
 			});
@@ -9993,7 +10034,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 							working = refined.ToArray();
 						}
 						if (working.Length > 1 && !searchToken.IsCancellationRequested) {
-							Array.Sort(working, CreateEntryComparer(capturedMftSort));
+							_ = BranchTreeSorter.ParallelSortInPlace(working, CreateEntryComparer(capturedMftSort), searchToken);
 						}
 						return working;
 					});
@@ -10126,7 +10167,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (finalEntries.Length > 1) {
 			FileSortOptions capturedFinalSort = tab.SortOptions;
 			finalEntries = await Task.Run(() => {
-				Array.Sort(finalEntries, CreateEntryComparer(capturedFinalSort));
+				_ = BranchTreeSorter.ParallelSortInPlace(finalEntries, CreateEntryComparer(capturedFinalSort));
 				return finalEntries;
 			});
 		}
@@ -10247,7 +10288,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (wasInSearch && tab.SortOptions.Column == FileSortColumn.ParentPath) {
 			tab.SortOptions = FileSortOptions.Default;
 			if (tab.UnfilteredEntries.Length > 1) {
-				Array.Sort(tab.UnfilteredEntries, CreateEntryComparer(tab.SortOptions));
+				_ = BranchTreeSorter.ParallelSortInPlace(tab.UnfilteredEntries, CreateEntryComparer(tab.SortOptions));
 			}
 		}
 
@@ -10947,18 +10988,60 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		StatusMetricsText = "已保存并应用最新设置";
 	}
 
-	private static FileEntry[] FilterEntriesWithMatcher(FileEntry[] source, FileQueryMatcher matcher) {
+	internal static FileEntry[] FilterEntriesWithMatcher(FileEntry[] source, FileQueryMatcher matcher) {
 		if (source.Length == 0 || matcher.IsEmpty) {
 			return source;
 		}
 
-		List<FileEntry> hits = new(Math.Min(source.Length, 128));
-		for (int i = 0; i < source.Length; i++) {
-			if (matcher.IsMatch(source[i].Name.AsSpan())) {
-				hits.Add(source[i]);
+		if (source.Length < 16384 || Environment.ProcessorCount <= 1) {
+			List<FileEntry> hits = new(Math.Min(source.Length, 128));
+			for (int i = 0; i < source.Length; i++) {
+				if (matcher.IsMatch(source[i].Name.AsSpan())) {
+					hits.Add(source[i]);
+				}
+			}
+			return hits.ToArray();
+		}
+
+		int chunkCount = Math.Clamp(Environment.ProcessorCount, 2, 16);
+		int chunkSize = (source.Length + chunkCount - 1) / chunkCount;
+		List<FileEntry>?[] chunkHits = new List<FileEntry>?[chunkCount];
+
+		_ = Parallel.For(0, chunkCount, chunkIdx => {
+			int start = chunkIdx * chunkSize;
+			if (start >= source.Length) {
+				return;
+			}
+			int end = Math.Min(start + chunkSize, source.Length);
+			List<FileEntry>? local = null;
+			for (int i = start; i < end; i++) {
+				if (matcher.IsMatch(source[i].Name.AsSpan())) {
+					local ??= [];
+					local.Add(source[i]);
+				}
+			}
+			chunkHits[chunkIdx] = local;
+		});
+
+		int totalHits = 0;
+		for (int c = 0; c < chunkCount; c++) {
+			if (chunkHits[c] is List<FileEntry> list) {
+				totalHits += list.Count;
 			}
 		}
-		return hits.ToArray();
+		if (totalHits == 0) {
+			return [];
+		}
+
+		FileEntry[] result = new FileEntry[totalHits];
+		int writeOffset = 0;
+		for (int c = 0; c < chunkCount; c++) {
+			if (chunkHits[c] is List<FileEntry> list) {
+				list.CopyTo(result, writeOffset);
+				writeOffset += list.Count;
+			}
+		}
+		return result;
 	}
 
 	#endregion
@@ -12152,14 +12235,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		if (!ActiveTab.CollapsedGroupKeys.Remove(groupKey)) {
-			_ = ActiveTab.CollapsedGroupKeys.Add(groupKey);
+		bool nextCollapsed = ActiveTab.CollapsedGroupKeys.Add(groupKey);
+		if (!nextCollapsed) {
+			_ = ActiveTab.CollapsedGroupKeys.Remove(groupKey);
 		}
 
 		FileEntryGroupSection[] updated = new FileEntryGroupSection[ActiveTab.GroupSections.Length];
-		for (int i = 0; i < ActiveTab.GroupSections.Length; i++) {
-			FileEntryGroupSection sec = ActiveTab.GroupSections[i];
-			updated[i] = sec with { IsCollapsed = ActiveTab.CollapsedGroupKeys.Contains(sec.Key) };
+		Array.Copy(ActiveTab.GroupSections, updated, updated.Length);
+		for (int i = 0; i < updated.Length; i++) {
+			if (string.Equals(updated[i].Key, groupKey, StringComparison.Ordinal)) {
+				updated[i] = updated[i] with { IsCollapsed = nextCollapsed };
+				break;
+			}
 		}
 		ActiveTab.GroupSections = updated;
 		CurrentGroupSections = updated;
@@ -12198,20 +12285,27 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
-		HashSet<string> selectedPaths = ActiveTab.SelectionModel.CaptureSelectedPaths(current, out string? focusedPath);
+		bool allSelectedFastPath = TryCaptureAllSelectedFastPath(ActiveTab, out string? focusedPath);
+		HashSet<string>? selectedPaths = allSelectedFastPath
+			? null
+			: ActiveTab.SelectionModel.CaptureSelectedPaths(current, out focusedPath);
 		FileEntry[] copy = new FileEntry[current.Length];
 		Array.Copy(current, copy, current.Length);
 		if (!ActiveTab.GroupOptions.IsGrouped && copy.Length > 1) {
 			string? treeRoot = ActiveTab.IsBranchViewActive && ActiveTab.SortOptions.Column == FileSortColumn.ParentPath
 				? ActiveTab.SearchRootPath
 				: null;
-			Array.Sort(copy, CreateEntryComparer(ActiveTab.SortOptions, treeRoot));
+			_ = BranchTreeSorter.ParallelSortInPlace(copy, CreateEntryComparer(ActiveTab.SortOptions, treeRoot));
 		}
 
 		ApplyGroupingToTabEntries(ActiveTab, copy);
 		CurrentEntries = ActiveTab.Entries;
 		CurrentGroupSections = ActiveTab.GroupSections;
-		ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, selectedPaths, focusedPath);
+		if (allSelectedFastPath && ActiveTab.Entries.Length == current.Length) {
+			ActiveTab.SelectionModel.RestoreAllSelected(ActiveTab.Entries, focusedPath);
+		} else {
+			ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, selectedPaths, focusedPath);
+		}
 	}
 
 	private CurrentFolderViewSnapshot CaptureCurrentTabViewSnapshot(ExplorerTabViewModel tab) {
@@ -12372,7 +12466,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ApplyResolvedFolderViewProfileToTab(ActiveTab, ActiveTab.CurrentLocation, allowVisualFilter: true);
 		FileEntry[] visible = ComputeLocalVisibleEntries(ActiveTab, out _);
 		if (!ActiveTab.GroupOptions.IsGrouped && visible.Length > 1) {
-			Array.Sort(visible, CreateEntryComparer(ActiveTab.SortOptions));
+			_ = BranchTreeSorter.ParallelSortInPlace(visible, CreateEntryComparer(ActiveTab.SortOptions));
 		}
 		ApplyGroupingToTabEntries(ActiveTab, visible);
 		ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, keepSel, keepFocus);
@@ -12436,7 +12530,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
 				FileEntry[] visible = ComputeLocalVisibleEntries(tab, out _);
 				if (!tab.GroupOptions.IsGrouped && visible.Length > 1) {
-					Array.Sort(visible, CreateEntryComparer(tab.SortOptions));
+					_ = BranchTreeSorter.ParallelSortInPlace(visible, CreateEntryComparer(tab.SortOptions));
 				}
 				ApplyGroupingToTabEntries(tab, visible);
 				tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);

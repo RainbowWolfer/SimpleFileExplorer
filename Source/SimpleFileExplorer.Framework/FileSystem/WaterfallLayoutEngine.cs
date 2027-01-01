@@ -226,7 +226,12 @@ public sealed class WaterfallLayoutSnapshot {
 		destination.Sort();
 	}
 
-	public void CollectIntersectingTiles(Rect docRect, bool[] hitMask) {
+	public void CollectIntersectingTiles(Rect docRect, bool[] hitMask) =>
+		CollectIntersectingTiles(docRect, hitMask, out _, out _);
+
+	public void CollectIntersectingTiles(Rect docRect, bool[] hitMask, out int hitMinIndex, out int hitMaxIndex) {
+		hitMinIndex = -1;
+		hitMaxIndex = -1;
 		int bandCount = BandCount;
 		if (Tiles.Length == 0 || bandCount == 0 || hitMask.Length < Tiles.Length) {
 			return;
@@ -247,6 +252,12 @@ public sealed class WaterfallLayoutSnapshot {
 				ref readonly WaterfallTileLayout tile = ref Tiles[idx];
 				if (tile.IsVisible && tile.Bounds.IntersectsWith(docRect)) {
 					hitMask[idx] = true;
+					if (hitMinIndex < 0 || idx < hitMinIndex) {
+						hitMinIndex = idx;
+					}
+					if (idx > hitMaxIndex) {
+						hitMaxIndex = idx;
+					}
 				}
 			}
 		}

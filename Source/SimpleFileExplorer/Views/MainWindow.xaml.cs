@@ -894,10 +894,16 @@ public partial class MainWindow : WindowBase {
 		if (bannerW <= 0.0) {
 			ArchiveBannerSizeGroup.Visibility = Visibility.Visible;
 			ArchiveBannerCountGroup.Visibility = Visibility.Visible;
+			if (ContextBannerChipsResponsiveHost is not null) {
+				ContextBannerChipsResponsiveHost.Visibility = Visibility.Visible;
+			}
 			return;
 		}
 		ArchiveBannerSizeGroup.Visibility = bannerW >= 588.0 ? Visibility.Visible : Visibility.Collapsed;
 		ArchiveBannerCountGroup.Visibility = bannerW >= 752.0 ? Visibility.Visible : Visibility.Collapsed;
+		if (ContextBannerChipsResponsiveHost is not null) {
+			ContextBannerChipsResponsiveHost.Visibility = bannerW >= 540.0 ? Visibility.Visible : Visibility.Collapsed;
+		}
 	}
 
 	private void TabStripScroller_SizeChanged(object sender, SizeChangedEventArgs e) {
