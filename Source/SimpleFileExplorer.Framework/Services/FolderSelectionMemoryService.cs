@@ -99,7 +99,8 @@ public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService
 	public static string NormalizeLocationKey(ExplorerLocation location) {
 		switch (location.Kind) {
 			case LocationKind.ThisPc:
-				return "thispc://root";
+				// “此电脑”驱动器根页不参与跨会话选中记忆
+				return string.Empty;
 			case LocationKind.QuickAccess:
 				return "quickaccess://root";
 			case LocationKind.RecycleBin:
@@ -420,10 +421,16 @@ public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService
 				return;
 			}
 
+			bool prunedLegacyIgnored = false;
 			lock (syncGate) {
 				entries.Clear();
 				foreach (PersistedFolderSelectionEntry item in doc.Entries) {
 					if (item is null || string.IsNullOrWhiteSpace(item.LocationKey)) {
+						continue;
+					}
+					string normalizedKey = item.LocationKey.Trim();
+					if (string.Equals(normalizedKey, "thispc://root", StringComparison.OrdinalIgnoreCase)) {
+						prunedLegacyIgnored = true;
 						continue;
 					}
 					string? cleanFocus = string.IsNullOrWhiteSpace(item.FocusedPath) ? null : item.FocusedPath.Trim();
@@ -436,7 +443,7 @@ public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService
 						: Math.Round(item.VerticalOffset, 1);
 					long ticks = item.LastUpdatedUtcTicks > 0 ? item.LastUpdatedUtcTicks : DateTime.UtcNow.Ticks;
 
-					entries[item.LocationKey.Trim()] = new FolderSelectionSnapshot(
+					entries[normalizedKey] = new FolderSelectionSnapshot(
 						FocusedPath: cleanFocus ?? (selectedArr.Length > 0 ? selectedArr[0] : null),
 						SelectedPaths: selectedArr,
 						VerticalOffset: offset,
@@ -444,7 +451,10 @@ public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService
 					);
 				}
 				TrimExcessLocked();
-				isDirty = false;
+				isDirty = prunedLegacyIgnored;
+				if (prunedLegacyIgnored) {
+					ScheduleDebouncedSaveLocked();
+				}
 			}
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);

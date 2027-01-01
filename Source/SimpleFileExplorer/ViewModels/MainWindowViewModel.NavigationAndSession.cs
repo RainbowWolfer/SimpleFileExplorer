@@ -97,6 +97,7 @@ internal partial class MainWindowViewModel {
 		&& !tab.IsShowingSearchResults
 		&& !tab.IsDedicatedSearchTab
 		&& !tab.IsBranchViewActive
+		&& tab.CurrentLocation.Kind != LocationKind.ThisPc
 		&& tab.CurrentLocation.Kind != LocationKind.RecycleBin
 		&& !tab.CurrentLocation.IsGitLocation
 		&& !tab.CurrentLocation.IsPluginLocation;
@@ -420,6 +421,7 @@ internal partial class MainWindowViewModel {
 			targetSelectIndex = clampedFallback;
 		} else if (!isInPlaceRefresh
 			&& settings.RememberFolderSelection
+			&& targetLocation.Kind != LocationKind.ThisPc
 			&& finalEntries.Length > 0
 			&& selectionMemory.TryGet(targetLocation, out FolderSelectionSnapshot remembered)) {
 			if (remembered.SelectedPaths.Length > 0) {
@@ -1244,7 +1246,8 @@ internal partial class MainWindowViewModel {
 	}
 
 	private void RestoreHistoryEntry(ExplorerTabViewModel tab, NavigationHistoryEntry target) {
-		bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
+		bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection
+			&& target.Location.Kind != LocationKind.ThisPc;
 		if (target.SearchState is SearchHistorySnapshot searchSnap) {
 			RestoreSearchHistoryEntry(tab, target, searchSnap, rememberSelection);
 			return;

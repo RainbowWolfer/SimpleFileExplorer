@@ -317,6 +317,57 @@ public sealed class TabAndNavigationTests {
 		}
 	}
 
+	[Fact]
+	public async Task FolderSelectionMemory_IgnoresThisPcAndPurgesLegacyDiskEntry() {
+		string sandbox = Path.Combine(Path.GetTempPath(), $"SfeThisPcNoMem_{Guid.NewGuid():N}");
+		_ = Directory.CreateDirectory(sandbox);
+		string memoryJsonPath = Path.Combine(sandbox, "FolderSelectionMemory.json");
+		bool prevRemember = AppSettingsService.Instance.Model.RememberFolderSelection;
+		AppSettingsService.Instance.Model.RememberFolderSelection = true;
+
+		try {
+			// 写入历史残留的 thispc://root 记忆项以及一个普通目录记忆项
+			await File.WriteAllTextAsync(
+				memoryJsonPath,
+				"""{"Entries":[{"LocationKey":"thispc://root","FocusedPath":"D:\\","SelectedPaths":["D:\\"],"VerticalOffset":42,"LastUpdatedUtcTicks":638000000000000000},{"LocationKey":"C:\\Temp","FocusedPath":"C:\\Temp\\demo.txt","SelectedPaths":["C:\\Temp\\demo.txt"],"VerticalOffset":0,"LastUpdatedUtcTicks":638000000000000000}]}"""
+			);
+
+			using (FolderSelectionMemoryService mem = new(memoryJsonPath)) {
+				// 加载时自动忽略并标记清理历史 thispc://root，同时保留普通目录记忆
+				Assert.False(mem.TryGet(ExplorerLocation.ThisPc, out _));
+				Assert.True(mem.TryGet(ExplorerLocation.FromLocalPath(@"C:\Temp"), out _));
+
+				// 尝试显式记录 ThisPc 必须被直接忽略
+				mem.Record(ExplorerLocation.ThisPc, @"D:\", [@"D:\"], 64.0);
+				Assert.False(mem.TryGet(ExplorerLocation.ThisPc, out _));
+
+				using MainWindowViewModel vm = new(mem);
+				await vm.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: false, syncTree: false);
+				if (vm.CurrentEntries.Length >= 2) {
+					// 从“此电脑”进入第 2 个驱动器后，再回到“此电脑”不得记住上次选择
+					vm.ActivateItem(vm.CurrentEntries[1]);
+					await WaitNavigationIdleAsync(vm, vm.CurrentEntries[1].ToLocation());
+					Assert.False(mem.TryGet(ExplorerLocation.ThisPc, out _));
+
+					await vm.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: false);
+					Assert.Equal(0, vm.ActiveSelectionModel.FocusedIndex);
+				}
+
+				mem.FlushToDisk();
+			}
+
+			string cleanedJson = await File.ReadAllTextAsync(memoryJsonPath);
+			Assert.DoesNotContain("thispc://root", cleanedJson, StringComparison.OrdinalIgnoreCase);
+			Assert.Contains(@"C:\\Temp", cleanedJson, StringComparison.OrdinalIgnoreCase);
+		} finally {
+			AppSettingsService.Instance.Model.RememberFolderSelection = prevRemember;
+			try {
+				Directory.Delete(sandbox, recursive: true);
+			} catch {
+			}
+		}
+	}
+
 	private static async Task WaitTabNavigationIdleAsync(ExplorerTabViewModel tab, ExplorerLocation expectedLocation) {
 		for (int i = 0; i < 100; i++) {
 			if (!tab.IsLoading && tab.HasLoadedOnce && tab.CurrentLocation == expectedLocation) {
