@@ -205,14 +205,14 @@
 					DockPanel.Dock="Right"
 					Orientation="Horizontal">
 
-					<!-- Markdown / CSV 视图 <-> 源码切换 -->
+					<!-- Markdown / CSV / JSON / 归档清单 <-> 源码 / Hex 切换 -->
 					<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding PreviewHeaderToolsVisibility}">
-					<Button
+					<Button x:Name="PreviewRawToggleButton"
 						Style="{StaticResource ExplorerPillButtonStyle}"
 						Height="22"
 						Padding="6,0"
 						Command="{Binding ToggleRawSourceCommand}"
-						ToolTip="切换结构化排版预览与原始源码文本"
+						ToolTip="{Binding RawToggleButtonTooltip}"
 						Visibility="{Binding RawToggleVisibility}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
@@ -1313,6 +1313,174 @@
 				Visibility="{Binding CsvTableViewVisibility}">
 				<Grid x:Name="CsvTableHostGrid" Margin="0"/>
 			</ScrollViewer>
+
+			<!-- D1. 压缩归档零解压目录清单速览（支持右上角一键切回 Hex 字节视图） -->
+			<Grid Visibility="{Binding ArchiveManifestViewVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+					<RowDefinition Height="Auto"/>
+				</Grid.RowDefinitions>
+
+				<Border
+					Grid.Row="0"
+					Margin="12,10,12,0"
+					Padding="10,7"
+					BorderThickness="1"
+					BorderBrush="{DynamicResource Brush.Warning}"
+					Background="{DynamicResource Brush.Surface.Toolbar}"
+					CornerRadius="4"
+					Visibility="{Binding ArchiveWarningVisibility}">
+					<DockPanel>
+						<icons:IconView
+							Margin="0,0,8,0"
+							VerticalAlignment="Center"
+							DockPanel.Dock="Left"
+							FontSize="14"
+							Foreground="{DynamicResource Brush.Warning}"
+							Icon="LockClosed_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="{Binding ArchiveData.WarningMessage}"
+							TextWrapping="Wrap"/>
+					</DockPanel>
+				</Border>
+
+				<TextBlock
+					Grid.Row="1"
+					Margin="20"
+					HorizontalAlignment="Center"
+					VerticalAlignment="Center"
+					FontSize="12"
+					Foreground="{DynamicResource Brush.Text.Muted}"
+					Text="此压缩包为空"
+					Visibility="{Binding ArchiveEmptyVisibility}"/>
+
+				<ListBox x:Name="ArchiveManifestListBox"
+					Grid.Row="1"
+					Padding="8,6,8,6"
+					BorderThickness="0"
+					Background="Transparent"
+					FocusVisualStyle="{x:Null}"
+					ItemsSource="{Binding ArchiveData.Entries}"
+					ScrollViewer.CanContentScroll="True"
+					ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+					ScrollViewer.PanningMode="VerticalOnly"
+					ScrollViewer.VerticalScrollBarVisibility="Auto"
+					Stylus.IsFlicksEnabled="False"
+					VirtualizingPanel.IsVirtualizing="True"
+					VirtualizingPanel.ScrollUnit="Pixel"
+					VirtualizingPanel.VirtualizationMode="Recycling"
+					Visibility="{Binding ArchiveEntriesVisibility}">
+					<ListBox.ItemContainerStyle>
+						<Style TargetType="ListBoxItem">
+							<Setter Property="Focusable" Value="False"/>
+							<Setter Property="Padding" Value="0"/>
+							<Setter Property="Margin" Value="0"/>
+							<Setter Property="BorderThickness" Value="0"/>
+							<Setter Property="Background" Value="Transparent"/>
+							<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+							<Setter Property="Template">
+								<Setter.Value>
+									<ControlTemplate TargetType="ListBoxItem">
+										<Border x:Name="RowBd"
+											Padding="6,3"
+											BorderThickness="0,0,0,1"
+											BorderBrush="{DynamicResource Brush.Border.Subtle}"
+											Background="Transparent">
+											<ContentPresenter/>
+										</Border>
+										<ControlTemplate.Triggers>
+											<Trigger Property="IsMouseOver" Value="True">
+												<Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+											</Trigger>
+										</ControlTemplate.Triggers>
+									</ControlTemplate>
+								</Setter.Value>
+							</Setter>
+						</Style>
+					</ListBox.ItemContainerStyle>
+					<ListBox.ItemTemplate>
+						<DataTemplate DataType="{x:Type services:ArchiveManifestEntryItem}">
+							<Grid Height="20" ToolTip="{Binding RelativePath}">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="Auto"/>
+									<ColumnDefinition Width="Auto"/>
+									<ColumnDefinition Width="*"/>
+									<ColumnDefinition Width="Auto"/>
+									<ColumnDefinition Width="Auto"/>
+								</Grid.ColumnDefinitions>
+
+								<Border Grid.Column="0" Width="{Binding IndentWidth}"/>
+
+								<icons:IconView x:Name="EntryIcon"
+									Grid.Column="1"
+									Margin="0,0,6,0"
+									VerticalAlignment="Center"
+									FontSize="14"
+									Foreground="{DynamicResource Brush.Text.Secondary}"
+									Icon="Document_Regular"/>
+
+								<TextBlock x:Name="EntryNameText"
+									Grid.Column="2"
+									Margin="0,0,8,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Primary}"
+									Text="{Binding Name}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap"/>
+
+								<icons:IconView x:Name="EncryptedLockIcon"
+									Grid.Column="3"
+									Margin="0,0,6,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Warning}"
+									Icon="LockClosed_Regular"
+									ToolTip="加密条目"
+									Visibility="Collapsed"/>
+
+								<TextBlock
+									Grid.Column="4"
+									VerticalAlignment="Center"
+									FontFamily="Consolas, Microsoft YaHei UI"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									Text="{Binding RightMetaText}"
+									TextWrapping="NoWrap"/>
+							</Grid>
+							<DataTemplate.Triggers>
+								<DataTrigger Binding="{Binding IsDirectory}" Value="True">
+									<Setter TargetName="EntryIcon" Property="Icon" Value="Folder_Regular"/>
+									<Setter TargetName="EntryIcon" Property="Foreground" Value="{DynamicResource Brush.Folder}"/>
+									<Setter TargetName="EntryNameText" Property="FontWeight" Value="SemiBold"/>
+								</DataTrigger>
+								<DataTrigger Binding="{Binding IsEncrypted}" Value="True">
+									<Setter TargetName="EncryptedLockIcon" Property="Visibility" Value="Visible"/>
+								</DataTrigger>
+							</DataTemplate.Triggers>
+						</DataTemplate>
+					</ListBox.ItemTemplate>
+				</ListBox>
+
+				<Border
+					Grid.Row="2"
+					Padding="12,6"
+					BorderThickness="0,1,0,0"
+					BorderBrush="{DynamicResource Brush.Border.Default}"
+					Background="{DynamicResource Brush.Surface.Sidebar}"
+					Visibility="{Binding ArchiveOverflowFooterVisibility}">
+					<TextBlock
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Muted}"
+						Text="{Binding ArchiveOverflowFooterText}"
+						TextTrimming="CharacterEllipsis"/>
+				</Border>
+			</Grid>
 
 			<!-- D2. JSON 结构化大纲与自动美化速览 -->
 			<ScrollViewer

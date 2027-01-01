@@ -451,7 +451,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			if (SetProperty(() => ShowRawSourceOverride, value)) {
 				RaisePropertyChanged(nameof(RawToggleButtonLabel));
 				RaisePropertyChanged(nameof(RawToggleButtonIcon));
+				RaisePropertyChanged(nameof(RawToggleButtonTooltip));
 				RaiseModeVisibilities();
+				RawTextReloaded?.Invoke();
 			}
 		}
 	}
@@ -534,6 +536,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		if (IsClockDurationSegment(segment)) {
 			return (IconNameEnum.Clock_Regular, true);
 		}
+		if (segment.Contains('→', StringComparison.Ordinal)) {
+			return (IconNameEnum.HardDrive_Regular, true);
+		}
+		if (segment is "ZIP" or "7Z" or "RAR" or "TAR" or "TAR.GZ" or "TAR.BZ2" or "TAR.XZ" or "TAR.ZST" or "NUPKG" or "ARCHIVE") {
+			return (IconNameEnum.FolderZip_Regular, true);
+		}
+		if (segment.Contains("加密", StringComparison.Ordinal)) {
+			return (IconNameEnum.LockClosed_Regular, false);
+		}
 		if (segment.EndsWith(" B", StringComparison.Ordinal)
 			|| segment.EndsWith(" KB", StringComparison.Ordinal)
 			|| segment.EndsWith(" MB", StringComparison.Ordinal)
@@ -544,7 +555,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		if (segment.EndsWith("行", StringComparison.Ordinal)
 			|| segment.EndsWith("页", StringComparison.Ordinal)
 			|| segment.EndsWith("帧", StringComparison.Ordinal)
-			|| segment.EndsWith("列", StringComparison.Ordinal)) {
+			|| segment.EndsWith("列", StringComparison.Ordinal)
+			|| segment.EndsWith("文件", StringComparison.Ordinal)
+			|| segment.EndsWith("文件夹", StringComparison.Ordinal)) {
 			return (IconNameEnum.TextBulletList_Regular, true);
 		}
 		if (segment.StartsWith("UTF", StringComparison.OrdinalIgnoreCase)
@@ -718,7 +731,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public string LoadMoreButtonTooltip {
 		get {
-			if (ActiveKind == FilePreviewKind.BinaryHex) {
+			if (ActiveKind == FilePreviewKind.BinaryHex || (ActiveKind == FilePreviewKind.ArchiveManifest && ShowRawSourceOverride)) {
 				int step = FilePreviewService.GetConfiguredBinaryHexStepBytes();
 				return $"继续加载 {step:N0} B";
 			}
@@ -777,6 +790,36 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		get => GetProperty(() => FontData);
 		private set => SetProperty(() => FontData, value);
 	}
+
+	public ArchiveManifestPreviewData? ArchiveData {
+		get => GetProperty(() => ArchiveData);
+		private set {
+			if (SetProperty(() => ArchiveData, value)) {
+				RaisePropertyChanged(nameof(ArchiveWarningVisibility));
+				RaisePropertyChanged(nameof(ArchiveEntriesVisibility));
+				RaisePropertyChanged(nameof(ArchiveEmptyVisibility));
+				RaisePropertyChanged(nameof(ArchiveOverflowFooterVisibility));
+				RaisePropertyChanged(nameof(ArchiveOverflowFooterText));
+			}
+		}
+	}
+
+	public Visibility ArchiveWarningVisibility =>
+		!string.IsNullOrEmpty(ArchiveData?.WarningMessage) ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ArchiveEntriesVisibility =>
+		(ArchiveData is { Entries.Count: > 0 }) ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility ArchiveEmptyVisibility =>
+		(ArchiveData is not null && string.IsNullOrEmpty(ArchiveData.WarningMessage) && ArchiveData.Entries.Count == 0)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility ArchiveOverflowFooterVisibility =>
+		(ArchiveData is { OverflowEntryCount: > 0 }) ? Visibility.Visible : Visibility.Collapsed;
+
+	public string ArchiveOverflowFooterText =>
+		ArchiveData is { OverflowEntryCount: > 0 } data ? $"还有 {data.OverflowEntryCount:N0} 项未列出，双击进入压缩包浏览全部内容" : string.Empty;
 
 	public int PdfCurrentPage {
 		get => GetProperty(() => PdfCurrentPage);
@@ -1118,7 +1161,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			: Visibility.Collapsed;
 
 	public Visibility BinaryHexViewVisibility =>
-		ActiveKind == FilePreviewKind.BinaryHex
+		(ActiveKind == FilePreviewKind.BinaryHex
+			|| (ActiveKind == FilePreviewKind.ArchiveManifest && ShowRawSourceOverride))
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public Visibility ArchiveManifestViewVisibility =>
+		(ActiveKind == FilePreviewKind.ArchiveManifest && !ShowRawSourceOverride)
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -1195,12 +1244,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			: Visibility.Collapsed;
 
 	public Visibility RawToggleVisibility =>
-		ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.StructuredJson
+		ActiveKind is FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.StructuredJson or FilePreviewKind.ArchiveManifest
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
 	public Visibility CopyTextButtonVisibility =>
-		ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.BinaryHex or FilePreviewKind.StructuredJson
+		ActiveKind is FilePreviewKind.PlainText or FilePreviewKind.Markdown or FilePreviewKind.TabularCsv or FilePreviewKind.BinaryHex or FilePreviewKind.StructuredJson or FilePreviewKind.ArchiveManifest
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -1231,6 +1280,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public string RawToggleButtonLabel {
 		get {
+			if (ActiveKind == FilePreviewKind.ArchiveManifest) {
+				return ShowRawSourceOverride ? "清单" : "Hex";
+			}
 			if (ShowRawSourceOverride) {
 				return ActiveKind switch {
 					FilePreviewKind.TabularCsv => "表格",
@@ -1242,13 +1294,24 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public IconNameEnum RawToggleButtonIcon => ShowRawSourceOverride
-		? (ActiveKind switch {
-			FilePreviewKind.TabularCsv => IconNameEnum.Table_Regular,
-			FilePreviewKind.StructuredJson => IconNameEnum.Braces_Regular,
-			_ => IconNameEnum.DocumentText_Regular,
-		})
-		: IconNameEnum.Code_Regular;
+	public IconNameEnum RawToggleButtonIcon {
+		get {
+			if (ActiveKind == FilePreviewKind.ArchiveManifest) {
+				return ShowRawSourceOverride ? IconNameEnum.FolderZip_Regular : IconNameEnum.Code_Regular;
+			}
+			return ShowRawSourceOverride
+				? (ActiveKind switch {
+					FilePreviewKind.TabularCsv => IconNameEnum.Table_Regular,
+					FilePreviewKind.StructuredJson => IconNameEnum.Braces_Regular,
+					_ => IconNameEnum.DocumentText_Regular,
+				})
+				: IconNameEnum.Code_Regular;
+		}
+	}
+
+	public string RawToggleButtonTooltip => ActiveKind == FilePreviewKind.ArchiveManifest
+		? "切换归档目录清单与十六进制字节视图"
+		: "切换结构化排版预览与原始源码文本";
 
 	// ==================== 命令 ====================
 
@@ -1266,13 +1329,42 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	});
 
 	public IDelegateCommand CopyPreviewTextCommand => field ??= new DelegateCommand(() => {
-		string toCopy = (ActiveKind == FilePreviewKind.StructuredJson && !ShowRawSourceOverride && JsonData is not null)
-			? JsonData.PrettyFormattedJson
-			: RawTextContent;
+		string toCopy;
+		string toast;
+		if (ActiveKind == FilePreviewKind.ArchiveManifest && !ShowRawSourceOverride && ArchiveData is not null) {
+			toCopy = FormatArchiveManifestCopyText(HeaderTitle, ArchiveData);
+			toast = "已复制归档清单";
+		} else if (ActiveKind == FilePreviewKind.StructuredJson && !ShowRawSourceOverride && JsonData is not null) {
+			toCopy = JsonData.PrettyFormattedJson;
+			toast = "已复制预览文本";
+		} else {
+			toCopy = RawTextContent;
+			toast = "已复制预览文本";
+		}
 		if (!string.IsNullOrEmpty(toCopy) && ExplorerClipboardService.Instance.SetPlainText(toCopy)) {
-			statusNotificationCallback?.Invoke("已复制预览文本");
+			statusNotificationCallback?.Invoke(toast);
 		}
 	});
+
+	private static string FormatArchiveManifestCopyText(string title, ArchiveManifestPreviewData data) {
+		System.Text.StringBuilder sb = new();
+		_ = sb.Append(title).Append(" [").Append(data.FormatLabel).AppendLine("]");
+		if (!string.IsNullOrEmpty(data.WarningMessage)) {
+			_ = sb.AppendLine(data.WarningMessage);
+			return sb.ToString().TrimEnd();
+		}
+		_ = sb.Append(data.TotalFileCount.ToString("N0")).Append(" 个文件 / ")
+			.Append(data.TotalDirectoryCount.ToString("N0")).Append(" 个文件夹  |  ")
+			.Append(FileFormatHelper.FormatSize(data.UncompressedBytes)).Append(" -> ")
+			.AppendLine(FileFormatHelper.FormatSize(data.CompressedBytes));
+		foreach (ArchiveManifestEntryItem item in data.Entries) {
+			if (item.Depth > 0) {
+				_ = sb.Append("  ");
+			}
+			_ = sb.Append(item.Name).Append("  (").Append(item.RightMetaText).AppendLine(")");
+		}
+		return sb.ToString().TrimEnd();
+	}
 
 	public IDelegateCommand CopyPreviewImageCommand => field ??= new DelegateCommand(() => {
 		BitmapSource? bitmap = ResolveCurrentPreviewBitmapCallback?.Invoke() ?? PreviewBitmap;
@@ -1426,7 +1518,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		int nextTextBytes = currentRequestedTextBytes;
 		int nextTextLines = currentRequestedTextLines;
 
-		if (ActiveKind == FilePreviewKind.BinaryHex) {
+		if (ActiveKind == FilePreviewKind.BinaryHex || (ActiveKind == FilePreviewKind.ArchiveManifest && ShowRawSourceOverride)) {
 			int stepHex = FilePreviewService.GetConfiguredBinaryHexStepBytes();
 			long targetHex = (long)Math.Max(currentRequestedHexBytes, (int)Math.Min(LoadedBytes, int.MaxValue)) + stepHex;
 			nextHex = (int)Math.Clamp(targetHex, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxCumulativeBinaryHexBytes);
@@ -1641,7 +1733,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		DetectedSyntaxLanguageId = snap.DetectedSyntaxLanguageId;
 		RawTextContent = snap.RawTextContent;
 		BinaryHexBytes = snap.BinaryBytes ?? [];
-		if (snap.Kind != FilePreviewKind.BinaryHex) {
+		if (snap.Kind is not FilePreviewKind.BinaryHex and not FilePreviewKind.ArchiveManifest) {
 			HexSelectionSummary = string.Empty;
 		}
 		IsTruncated = snap.IsTruncated;
@@ -1666,6 +1758,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 		JsonData = snap.JsonData;
 		FontData = snap.FontData;
+		ArchiveData = snap.ArchiveData;
 		if (snap.PdfData is not null) {
 			PdfPageCount = snap.PdfData.PageCount;
 			PdfCurrentPage = snap.PdfData.CurrentPageNumber;
@@ -1764,6 +1857,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(GifControlsVisibility));
 		RaisePropertyChanged(nameof(RawToggleButtonLabel));
 		RaisePropertyChanged(nameof(RawToggleButtonIcon));
+		RaisePropertyChanged(nameof(RawToggleButtonTooltip));
 	}
 
 	private void ResetToEmptyState() {
@@ -1793,6 +1887,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		MarkdownItems = [];
 		JsonData = null;
 		FontData = null;
+		ArchiveData = null;
 		PdfPageCount = 0;
 		PdfCurrentPage = 0;
 		CurrentImageData = null;
@@ -1899,6 +1994,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(EmptySelectionVisibility));
 		RaisePropertyChanged(nameof(TextCodeViewVisibility));
 		RaisePropertyChanged(nameof(BinaryHexViewVisibility));
+		RaisePropertyChanged(nameof(ArchiveManifestViewVisibility));
 		RaisePropertyChanged(nameof(BinaryHexFooterVisibility));
 		RaisePropertyChanged(nameof(MarkdownViewVisibility));
 		RaisePropertyChanged(nameof(CsvTableViewVisibility));

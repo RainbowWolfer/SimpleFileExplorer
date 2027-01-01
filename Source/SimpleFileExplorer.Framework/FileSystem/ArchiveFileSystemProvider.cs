@@ -280,6 +280,193 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		return true;
 	}
 
+	public ArchiveManifestPreviewData BuildArchiveManifestPreviewFromDisk(
+		string archiveLocalPath,
+		long fallbackFileBytes,
+		int maxPreviewEntries,
+		CancellationToken cancellationToken = default
+	) {
+		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
+		string fileName = Path.GetFileName(normArchive);
+		string displayName = string.IsNullOrEmpty(fileName) ? normArchive : fileName;
+		string formatLabel = GetArchiveFormatLabel(displayName);
+
+		if (!TryGetOrBuildCatalog(normArchive, cancellationToken, out ArchiveCatalog? catalog, out _, out string? errorMsg)
+			|| catalog is null) {
+			return new ArchiveManifestPreviewData(
+				FormatLabel: formatLabel,
+				CompressedBytes: Math.Max(0L, fallbackFileBytes),
+				UncompressedBytes: 0L,
+				CompressionRatioText: string.Empty,
+				TotalFileCount: 0,
+				TotalDirectoryCount: 0,
+				HasEncryptedEntries: false,
+				Entries: [],
+				OverflowEntryCount: 0,
+				WarningMessage: errorMsg ?? "无法解析压缩包目录结构，可点击右上角 Hex 查看原始文件头"
+			);
+		}
+
+		long archiveFileBytes = Math.Max(0L, fallbackFileBytes);
+		lock (cacheGate) {
+			for (int i = 0; i < catalogCache.Count; i++) {
+				CachedCatalogSlot slot = catalogCache[i];
+				if (string.Equals(slot.ArchivePath, normArchive, StringComparison.OrdinalIgnoreCase)) {
+					archiveFileBytes = slot.ArchiveFileBytes;
+					break;
+				}
+			}
+		}
+
+		return BuildArchiveManifestDataFromCatalog(catalog, formatLabel, archiveFileBytes, maxPreviewEntries);
+	}
+
+	public static ArchiveManifestPreviewData BuildArchiveManifestPreviewFromBytes(
+		byte[] rawArchiveBytes,
+		string archiveFileName,
+		long totalArchiveBytes,
+		DateTime fallbackModTime,
+		int maxPreviewEntries,
+		CancellationToken cancellationToken = default
+	) {
+		string formatLabel = GetArchiveFormatLabel(archiveFileName);
+		try {
+			using MemoryStream ms = new(rawArchiveBytes, writable: false);
+			ArchiveCatalog catalog = BuildCatalogFromStream(ms, archiveFileName, fallbackModTime, cancellationToken);
+			return BuildArchiveManifestDataFromCatalog(catalog, formatLabel, Math.Max(0L, totalArchiveBytes), maxPreviewEntries);
+		} catch (OperationCanceledException) {
+			throw;
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+			bool encryptedHint = ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase)
+				|| ex.Message.Contains("crypt", StringComparison.OrdinalIgnoreCase);
+			string warn = encryptedHint
+				? "此压缩包受密码保护，无法直接读取目录清单"
+				: $"无法解析压缩包目录结构：{ex.Message}";
+			return new ArchiveManifestPreviewData(
+				FormatLabel: formatLabel,
+				CompressedBytes: Math.Max(0L, totalArchiveBytes),
+				UncompressedBytes: 0L,
+				CompressionRatioText: string.Empty,
+				TotalFileCount: 0,
+				TotalDirectoryCount: 0,
+				HasEncryptedEntries: encryptedHint,
+				Entries: [],
+				OverflowEntryCount: 0,
+				WarningMessage: warn
+			);
+		}
+	}
+
+	private static ArchiveManifestPreviewData BuildArchiveManifestDataFromCatalog(
+		ArchiveCatalog catalog,
+		string formatLabel,
+		long compressedBytes,
+		int maxPreviewEntries
+	) {
+		int cap = Math.Max(1, maxPreviewEntries);
+		long uncompressedBytes = 0L;
+		int totalFiles = 0;
+		int totalDirs = 0;
+		List<ArchiveManifestEntryItem> rows = new(Math.Min(cap, 64));
+		int totalLogicalNodes = 0;
+
+		if (catalog.Directories.TryGetValue(string.Empty, out ArchiveDirNode? rootNode)) {
+			uncompressedBytes = Math.Max(0L, rootNode.RecursiveBytes);
+			totalFiles = (int)Math.Clamp(rootNode.RecursiveFileCount, 0L, int.MaxValue);
+			totalDirs = (int)Math.Clamp(rootNode.RecursiveDirCount, 0L, int.MaxValue);
+
+			List<ArchiveDirNode> topDirs = [.. rootNode.ChildDirectories];
+			topDirs.Sort(static (a, b) => NaturalSortComparer.CompareNatural(a.Name, b.Name));
+
+			List<ArchiveFileNode> topFiles = [.. rootNode.ChildFiles];
+			topFiles.Sort(static (a, b) => NaturalSortComparer.CompareNatural(a.Name, b.Name));
+
+			bool expandOneChildLevel = topDirs.Count > 0 && topDirs.Count <= 12;
+
+			foreach (ArchiveDirNode dir in topDirs) {
+				totalLogicalNodes++;
+				if (rows.Count < cap) {
+					rows.Add(CreateDirManifestRow(dir, depth: 0));
+				}
+
+				if (expandOneChildLevel) {
+					List<ArchiveDirNode> subDirs = [.. dir.ChildDirectories];
+					subDirs.Sort(static (a, b) => NaturalSortComparer.CompareNatural(a.Name, b.Name));
+					foreach (ArchiveDirNode subDir in subDirs) {
+						totalLogicalNodes++;
+						if (rows.Count < cap) {
+							rows.Add(CreateDirManifestRow(subDir, depth: 1));
+						}
+					}
+
+					List<ArchiveFileNode> subFiles = [.. dir.ChildFiles];
+					subFiles.Sort(static (a, b) => NaturalSortComparer.CompareNatural(a.Name, b.Name));
+					foreach (ArchiveFileNode subFile in subFiles) {
+						totalLogicalNodes++;
+						if (rows.Count < cap) {
+							rows.Add(CreateFileManifestRow(subFile, depth: 1));
+						}
+					}
+				}
+			}
+
+			foreach (ArchiveFileNode file in topFiles) {
+				totalLogicalNodes++;
+				if (rows.Count < cap) {
+					rows.Add(CreateFileManifestRow(file, depth: 0));
+				}
+			}
+		}
+
+		int totalAllNodes = totalFiles + totalDirs;
+		int shownCount = rows.Count;
+		int overflow = Math.Max(totalLogicalNodes - shownCount, totalAllNodes - shownCount);
+
+		return new ArchiveManifestPreviewData(
+			FormatLabel: formatLabel,
+			CompressedBytes: Math.Max(0L, compressedBytes),
+			UncompressedBytes: uncompressedBytes,
+			CompressionRatioText: FormatCompressionRatioText(compressedBytes, uncompressedBytes),
+			TotalFileCount: totalFiles,
+			TotalDirectoryCount: totalDirs,
+			HasEncryptedEntries: catalog.HasEncryptedEntries,
+			Entries: rows,
+			OverflowEntryCount: Math.Max(0, overflow),
+			WarningMessage: null
+		);
+	}
+
+	private static ArchiveManifestEntryItem CreateDirManifestRow(ArchiveDirNode dir, int depth) {
+		long childItems = dir.RecursiveFileCount + dir.RecursiveDirCount;
+		string rightMeta = dir.RecursiveBytes > 0L
+			? $"{childItems:N0} 项 · {FileFormatHelper.FormatSize(dir.RecursiveBytes)}"
+			: $"{childItems:N0} 项";
+		return new ArchiveManifestEntryItem(
+			Name: dir.Name + "/",
+			RelativePath: dir.InnerPath,
+			IsDirectory: true,
+			SizeBytes: dir.RecursiveBytes,
+			ChildItemCount: childItems,
+			ModifiedTime: dir.ModifiedTime,
+			IsEncrypted: false,
+			Depth: depth,
+			RightMetaText: rightMeta
+		);
+	}
+
+	private static ArchiveManifestEntryItem CreateFileManifestRow(ArchiveFileNode file, int depth) => new(
+		Name: file.Name,
+		RelativePath: file.InnerPath,
+		IsDirectory: false,
+		SizeBytes: file.UncompressedSize,
+		ChildItemCount: 0L,
+		ModifiedTime: file.ModifiedTime,
+		IsEncrypted: file.IsEncrypted,
+		Depth: depth,
+		RightMetaText: FileFormatHelper.FormatSize(Math.Max(0L, file.UncompressedSize))
+	);
+
 	public Task<DirectoryLoadResult> LoadDirectoryAsync(
 		ExplorerLocation location,
 		DirectoryLoadOptions options,
@@ -1520,10 +1707,19 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		DateTime archiveFallbackTime,
 		CancellationToken cancellationToken
 	) {
+		using FileStream fs = new(extArchive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		return BuildCatalogFromStream(fs, normArchive, archiveFallbackTime, cancellationToken);
+	}
+
+	private static ArchiveCatalog BuildCatalogFromStream(
+		Stream fs,
+		string normArchive,
+		DateTime archiveFallbackTime,
+		CancellationToken cancellationToken
+	) {
 		ArchiveCatalog catalog = new(archiveFallbackTime);
 		ArchiveEngineKind engine = DetectEngineKind(normArchive);
 
-		using FileStream fs = new(extArchive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 		if (engine == ArchiveEngineKind.NativeZip) {
 			using ZipArchive zip = new(fs, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: LegacyFallbackEncoding);
 			foreach (ZipArchiveEntry ze in zip.Entries) {
@@ -1604,7 +1800,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		};
 	}
 
-	private static Stream OpenTarDecompressionStream(FileStream rawFs, string normArchivePath) {
+	private static Stream OpenTarDecompressionStream(Stream rawFs, string normArchivePath) {
 		if (normArchivePath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
 			|| normArchivePath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase)) {
 			return new GZipStream(rawFs, CompressionMode.Decompress, leaveOpen: false);

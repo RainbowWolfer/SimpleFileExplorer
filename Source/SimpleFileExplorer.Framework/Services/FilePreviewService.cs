@@ -33,6 +33,7 @@ public enum FilePreviewKind : byte {
 	MediaVideo = 12,
 	MediaAudio = 13,
 	PluginCustomView = 14,
+	ArchiveManifest = 15,
 }
 
 public enum MarkdownBlockKind : byte {
@@ -108,6 +109,33 @@ public sealed record MediaPreviewData(
 	IReadOnlyList<PreviewKeyValueItem> Properties
 );
 
+public sealed record ArchiveManifestEntryItem(
+	string Name,
+	string RelativePath,
+	bool IsDirectory,
+	long SizeBytes,
+	long ChildItemCount,
+	DateTime ModifiedTime,
+	bool IsEncrypted,
+	int Depth,
+	string RightMetaText
+) {
+	public double IndentWidth => Depth * 16.0;
+}
+
+public sealed record ArchiveManifestPreviewData(
+	string FormatLabel,
+	long CompressedBytes,
+	long UncompressedBytes,
+	string CompressionRatioText,
+	int TotalFileCount,
+	int TotalDirectoryCount,
+	bool HasEncryptedEntries,
+	IReadOnlyList<ArchiveManifestEntryItem> Entries,
+	int OverflowEntryCount,
+	string? WarningMessage = null
+);
+
 public sealed class FilePreviewSnapshot {
 	public required FilePreviewKind Kind { get; init; }
 
@@ -168,6 +196,8 @@ public sealed class FilePreviewSnapshot {
 	public PdfDocumentPreviewData? PdfData { get; init; }
 
 	public MediaPreviewData? MediaData { get; init; }
+
+	public ArchiveManifestPreviewData? ArchiveData { get; init; }
 
 	public IReadOnlyList<PreviewKeyValueItem> SummaryItems { get; init; } = [];
 
@@ -504,6 +534,10 @@ public sealed class FilePreviewService : IFilePreviewService {
 				return BuildMediaPreview(normPath, extPath, ext, isVideo: false, in entry, cancellationToken);
 			}
 
+			if (ArchiveFileSystemProvider.IsSupportedArchiveFile(entry.Name)) {
+				return BuildLocalArchivePreview(normPath, extPath, requestedHexBytes, in entry, cancellationToken);
+			}
+
 			return BuildTextOrBinaryPreview(
 				normPath,
 				extPath,
@@ -605,10 +639,12 @@ public sealed class FilePreviewService : IFilePreviewService {
 			};
 		}
 
+		bool isNestedArchive = ArchiveFileSystemProvider.IsSupportedArchiveFile(entry.Name);
 		bool isLargeBinaryKind = ImageExtensions.Contains(ext)
 			|| PeExtensions.Contains(ext)
 			|| FontExtensions.Contains(ext)
-			|| PdfExtensions.Contains(ext);
+			|| PdfExtensions.Contains(ext)
+			|| isNestedArchive;
 		int textOrHexReadCap = Math.Max(
 			JsonExtensions.Contains(ext) ? Math.Max(524288, requestedTextBytes) : requestedTextBytes,
 			requestedHexBytes
@@ -689,6 +725,33 @@ public sealed class FilePreviewService : IFilePreviewService {
 					};
 				}
 				return BuildImagePreviewFromBytes(virtualFullPath, bytes, bytes.Length, in entry, cancellationToken);
+			}
+
+			if (isNestedArchive) {
+				long totalNestedBytes = Math.Max(uncompressedBytes, bytes.Length);
+				ArchiveManifestPreviewData nestedManifest = truncated
+					? new ArchiveManifestPreviewData(
+						FormatLabel: ArchiveFileSystemProvider.GetArchiveFormatLabel(entry.Name),
+						CompressedBytes: totalNestedBytes,
+						UncompressedBytes: 0L,
+						CompressionRatioText: string.Empty,
+						TotalFileCount: 0,
+						TotalDirectoryCount: 0,
+						HasEncryptedEntries: false,
+						Entries: [],
+						OverflowEntryCount: 0,
+						WarningMessage: $"嵌套压缩包体积较大 ({FileFormatHelper.FormatSize(totalNestedBytes)})，可双击打开或切换 Hex 查看文件头"
+					)
+					: ArchiveFileSystemProvider.BuildArchiveManifestPreviewFromBytes(
+						bytes,
+						entry.Name,
+						totalNestedBytes,
+						entry.ModifiedTime,
+						maxPreviewEntries: 200,
+						cancellationToken
+					);
+				FilePreviewSnapshot hexSlice = BuildBinaryHexPreview(virtualFullPath, in entry, bytes, totalNestedBytes, requestedHexBytes);
+				return CombineArchiveManifestAndHexSnapshot(virtualFullPath, entry.Name, nestedManifest, hexSlice);
 			}
 
 			return BuildTextOrBinaryPreviewFromBuffer(
@@ -2122,6 +2185,85 @@ public sealed class FilePreviewService : IFilePreviewService {
 			.Replace("**", string.Empty, StringComparison.Ordinal)
 			.Replace("__", string.Empty, StringComparison.Ordinal)
 			.Replace("`", string.Empty, StringComparison.Ordinal);
+	}
+
+	private static FilePreviewSnapshot BuildLocalArchivePreview(
+		string normPath,
+		string extPath,
+		int requestedHexBytes,
+		in FileEntry entry,
+		CancellationToken cancellationToken
+	) {
+		byte[] headBuffer;
+		long totalFileBytes;
+		int clampedHexLimit = Math.Clamp(requestedHexBytes, MinBinaryHexPreviewBytes, MaxCumulativeBinaryHexBytes);
+
+		using (FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+			totalFileBytes = fs.Length;
+			int toRead = (int)Math.Min(totalFileBytes, clampedHexLimit);
+			headBuffer = toRead > 0 ? new byte[toRead] : [];
+			int offset = 0;
+			while (offset < toRead) {
+				cancellationToken.ThrowIfCancellationRequested();
+				int read = fs.Read(headBuffer, offset, toRead - offset);
+				if (read <= 0) {
+					break;
+				}
+				offset += read;
+			}
+			if (offset < headBuffer.Length) {
+				Array.Resize(ref headBuffer, offset);
+			}
+		}
+
+		ArchiveManifestPreviewData manifest = ArchiveFileSystemProvider.Instance.BuildArchiveManifestPreviewFromDisk(
+			normPath,
+			totalFileBytes,
+			maxPreviewEntries: 200,
+			cancellationToken
+		);
+		FilePreviewSnapshot hexSlice = BuildBinaryHexPreview(normPath, in entry, headBuffer, totalFileBytes, clampedHexLimit);
+		return CombineArchiveManifestAndHexSnapshot(normPath, entry.Name, manifest, hexSlice);
+	}
+
+	private static FilePreviewSnapshot CombineArchiveManifestAndHexSnapshot(
+		string fullPath,
+		string fileName,
+		ArchiveManifestPreviewData manifest,
+		FilePreviewSnapshot hexSlice
+	) {
+		List<string> metaParts = [manifest.FormatLabel];
+		if (string.IsNullOrEmpty(manifest.WarningMessage)) {
+			string countPart = manifest.TotalDirectoryCount > 0
+				? $"{manifest.TotalFileCount:N0} 文件 / {manifest.TotalDirectoryCount:N0} 文件夹"
+				: $"{manifest.TotalFileCount:N0} 文件";
+			metaParts.Add(countPart);
+			metaParts.Add($"{FileFormatHelper.FormatSize(manifest.UncompressedBytes)} → {FileFormatHelper.FormatSize(manifest.CompressedBytes)}");
+		} else {
+			metaParts.Add(FileFormatHelper.FormatSize(manifest.CompressedBytes));
+		}
+		if (manifest.HasEncryptedEntries) {
+			metaParts.Add("含加密项");
+		}
+
+		return new FilePreviewSnapshot {
+			Kind = FilePreviewKind.ArchiveManifest,
+			FullPath = fullPath,
+			FileName = fileName,
+			SubtitleMeta = string.Join("  ·  ", metaParts),
+			ArchiveData = manifest,
+			IsTruncated = hexSlice.IsTruncated,
+			CanLoadMore = hexSlice.CanLoadMore,
+			LoadedBytes = hexSlice.LoadedBytes,
+			TotalFileBytes = hexSlice.TotalFileBytes,
+			LoadedLineCount = hexSlice.LoadedLineCount,
+			RequestedHexBytes = hexSlice.RequestedHexBytes,
+			RequestedTextBytes = hexSlice.RequestedTextBytes,
+			RequestedTextLines = hexSlice.RequestedTextLines,
+			LineNumbersGutter = hexSlice.LineNumbersGutter,
+			RawTextContent = hexSlice.RawTextContent,
+			BinaryBytes = hexSlice.BinaryBytes,
+		};
 	}
 
 	private static FilePreviewSnapshot BuildBinaryHexPreview(

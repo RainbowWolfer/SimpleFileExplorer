@@ -414,6 +414,89 @@ public sealed class FilePreviewTests {
 		}
 	}
 
+	[Fact]
+	public async Task FilePreviewPane_ArchiveManifestPreview_ShowsZeroExtractCatalogTogglesHexAndNeverLocksArchive() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_ArchivePreview_" + Guid.NewGuid().ToString("N"));
+		_ = Directory.CreateDirectory(sandbox);
+		int prevHexStep = AppSettingsService.Instance.Model.BinaryHexPreviewBytes;
+
+		try {
+			AppSettingsService.Instance.Model.BinaryHexPreviewBytes = 128;
+			DateTime now = DateTime.Now;
+			string zipPath = Path.Combine(sandbox, "Showcase.zip");
+
+			using (FileStream zfs = new(zipPath, FileMode.Create, FileAccess.Write))
+			using (System.IO.Compression.ZipArchive zip = new(zfs, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: false, entryNameEncoding: Encoding.UTF8)) {
+				System.IO.Compression.ZipArchiveEntry docEntry = zip.CreateEntry("Docs_文档/README.md");
+				using (StreamWriter sw = new(docEntry.Open(), new UTF8Encoding(false))) {
+					await sw.WriteAsync(new string('A', 300));
+				}
+
+				System.IO.Compression.ZipArchiveEntry cfgEntry = zip.CreateEntry("manifest.json");
+				using (StreamWriter sw = new(cfgEntry.Open(), new UTF8Encoding(false))) {
+					await sw.WriteAsync("{\"version\":1}");
+				}
+			}
+
+			long zipLen = new FileInfo(zipPath).Length;
+			FileEntry zipEntry = new("Showcase.zip", zipPath, ".zip", FileEntryKind.File, FileAttributes.Normal, zipLen, now, now);
+
+			using FilePreviewPaneViewModel paneVm = new() { IsOpen = true };
+			await paneVm.LoadEntryPreviewAsync(zipEntry);
+
+			// 1. 默认展示零解压归档目录清单卡，顶栏切换按钮显示 "Hex"
+			Assert.Equal(FilePreviewKind.ArchiveManifest, paneVm.ActiveKind);
+			Assert.Equal(Visibility.Visible, paneVm.ArchiveManifestViewVisibility);
+			Assert.Equal(Visibility.Collapsed, paneVm.BinaryHexViewVisibility);
+			Assert.Equal(Visibility.Visible, paneVm.RawToggleVisibility);
+			Assert.Equal("Hex", paneVm.RawToggleButtonLabel);
+			Assert.NotNull(paneVm.ArchiveData);
+			Assert.Equal("ZIP", paneVm.ArchiveData!.FormatLabel);
+			Assert.Equal(2, paneVm.ArchiveData.TotalFileCount);
+			Assert.Equal(1, paneVm.ArchiveData.TotalDirectoryCount);
+			Assert.Contains(paneVm.ArchiveData.Entries, e => e.IsDirectory && e.Name == "Docs_文档/");
+			Assert.Contains(paneVm.ArchiveData.Entries, e => !e.IsDirectory && e.Name == "manifest.json");
+
+			// 2. 点击 Hex 切换按钮后无缝切换至十六进制视图，并支持流式“加载更多”
+			paneVm.ToggleRawSourceCommand.Execute(null);
+			Assert.Equal("清单", paneVm.RawToggleButtonLabel);
+			Assert.Equal(Visibility.Collapsed, paneVm.ArchiveManifestViewVisibility);
+			Assert.Equal(Visibility.Visible, paneVm.BinaryHexViewVisibility);
+			Assert.Equal(Visibility.Visible, paneVm.PreviewFindButtonVisibility);
+			Assert.StartsWith("50 4B", paneVm.RawTextContent, StringComparison.Ordinal);
+
+			if (paneVm.CanLoadMore) {
+				long beforeBytes = paneVm.LoadedBytes;
+				await paneVm.LoadMorePreviewAsync();
+				Assert.True(paneVm.LoadedBytes > beforeBytes);
+				Assert.Equal(Visibility.Visible, paneVm.BinaryHexViewVisibility);
+			}
+
+			// 3. 损坏压缩包优雅降级为清单提示且仍可切换查看 Hex 文件头，全程零句柄锁死
+			string brokenZipPath = Path.Combine(sandbox, "Corrupted.zip");
+			await File.WriteAllBytesAsync(brokenZipPath, [0x50, 0x4B, 0x03, 0x04, 0x00, 0xFF, 0xAA]);
+			FileEntry brokenEntry = new("Corrupted.zip", brokenZipPath, ".zip", FileEntryKind.File, FileAttributes.Normal, 7, now, now);
+			await paneVm.LoadEntryPreviewAsync(brokenEntry);
+			Assert.Equal(FilePreviewKind.ArchiveManifest, paneVm.ActiveKind);
+			Assert.Equal(Visibility.Visible, paneVm.ArchiveWarningVisibility);
+			paneVm.ToggleRawSourceCommand.Execute(null);
+			Assert.Equal(Visibility.Visible, paneVm.BinaryHexViewVisibility);
+			Assert.StartsWith("50 4B 03 04", paneVm.RawTextContent, StringComparison.Ordinal);
+
+			File.Delete(zipPath);
+			File.Delete(brokenZipPath);
+			Assert.False(File.Exists(zipPath));
+		} finally {
+			AppSettingsService.Instance.Model.BinaryHexPreviewBytes = prevHexStep;
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
+		}
+	}
+
 	private static void WriteTinyTestPng(string filePath, int width, int height) {
 		int stride = width * 4;
 		byte[] pixels = new byte[height * stride];
