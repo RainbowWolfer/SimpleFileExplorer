@@ -256,7 +256,6 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 		}
 
-		_ = items.Add(new Separator());
 		_ = items.Add(CreateActionItem(
 			"瀑布流画廊",
 			GetShortcutGesture(ShortcutActionIds.ViewWaterfall),
