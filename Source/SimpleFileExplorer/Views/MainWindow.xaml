@@ -465,12 +465,24 @@
 								ToolTip="剪切 (Ctrl+X)">
 								<icons:IconView FontSize="16" Icon="Cut_Regular"/>
 							</Button>
-							<Button x:Name="CopySelectionButton"
-								Style="{StaticResource ToolbarIconButtonStyle}"
-								Command="{Binding CopySelectionCommand}"
-								ToolTip="复制 (Ctrl+C)">
-								<icons:IconView FontSize="16" Icon="Copy_Regular"/>
-							</Button>
+							<StackPanel x:Name="CopySplitContainer"
+								Margin="0,0,2,0"
+								VerticalAlignment="Center"
+								Orientation="Horizontal">
+								<Button x:Name="CopySelectionButton"
+									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
+									Command="{Binding CopySelectionCommand}"
+									ToolTip="复制 (Ctrl+C)">
+									<icons:IconView FontSize="16" Icon="Copy_Regular"/>
+								</Button>
+								<Button x:Name="CopyPathDropdownButton"
+									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
+									Click="CopyPathDropdownButton_Click"
+									IsEnabled="{Binding CanCopyCommandBarPath}"
+									ToolTip="复制路径">
+									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
+								</Button>
+							</StackPanel>
 							<StackPanel x:Name="PasteSplitContainer"
 								VerticalAlignment="Center"
 								Orientation="Horizontal">
@@ -918,25 +930,6 @@
 									Click="TerminalDropdownButton_Click"
 									IsEnabled="{Binding CanOpenCommandBarTerminal}"
 									ToolTip="选择终端">
-									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
-								</Button>
-							</StackPanel>
-							<StackPanel x:Name="CopyPathSplitContainer"
-								Margin="0,0,2,0"
-								VerticalAlignment="Center"
-								Orientation="Horizontal">
-								<Button x:Name="CopyPathPrimaryButton"
-									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
-									Command="{Binding CopyCommandBarPathCommand}"
-									IsEnabled="{Binding CanCopyCommandBarPath}"
-									ToolTip="复制完整路径 (Ctrl+Shift+C)">
-									<icons:IconView FontSize="16" Icon="ClipboardLink_Regular"/>
-								</Button>
-								<Button x:Name="CopyPathDropdownButton"
-									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
-									Click="CopyPathDropdownButton_Click"
-									IsEnabled="{Binding CanCopyCommandBarPath}"
-									ToolTip="更多路径格式">
 									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>

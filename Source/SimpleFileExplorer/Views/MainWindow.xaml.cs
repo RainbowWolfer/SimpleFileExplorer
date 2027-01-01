@@ -1162,19 +1162,18 @@ public partial class MainWindow : WindowBase {
 			new("DevAndEditTools", 3, btn, sep),
 			new("Analysis", 3, btn, sep),
 			new("Selection", 3, btn, sep),
-			// Group 2: 终端 / 复制路径 / 固定 / 属性
+			// Group 2: 终端 / 固定 / 属性
 			new("Properties", 2, btn, sep),
 			new("QuickAccessPin", 2, btn, sep),
-			new("CopyPath", 2, split + 2.0, sep),
 			new("Terminal", 2, split + 2.0, sep),
 			// Group 5: 右侧 排序 / 分组（与视图按钮紧邻并排，无额外分隔线）
 			new("GroupBy", 5, btn + 2.0, 0.0),
 			new("SortBy", 5, btn, 0.0),
-			// Group 1: 剪切 / 复制 / 粘贴 / 重命名 / 删除
+			// Group 1: 剪切 / 复制(含路径) / 粘贴 / 重命名 / 删除
 			new("Delete", 1, btn, sep),
 			new("Rename", 1, btn, sep),
 			new("Paste", 1, split + 2.0, sep),
-			new("Copy", 1, btn, sep),
+			new("Copy", 1, split + 2.0, sep),
 			new("Cut", 1, btn, sep),
 		];
 
@@ -1192,12 +1191,12 @@ public partial class MainWindow : WindowBase {
 
 		// 应用每个按钮可见性
 		CutSelectionButton.Visibility = Vis("Cut");
-		CopySelectionButton.Visibility = Vis("Copy");
+		CopySplitContainer.Visibility = Vis("Copy");
 		PasteButtonsPanel.Visibility = Vis("Paste");
 		RenameSelectionButton.Visibility = Vis("Rename");
 		DeleteSelectionButton.Visibility = Vis("Delete");
 		CommandBarEditSep.Visibility = (CutSelectionButton.Visibility == Visibility.Visible
-			|| CopySelectionButton.Visibility == Visibility.Visible
+			|| CopySplitContainer.Visibility == Visibility.Visible
 			|| PasteButtonsPanel.Visibility == Visibility.Visible
 			|| RenameSelectionButton.Visibility == Visibility.Visible
 			|| DeleteSelectionButton.Visibility == Visibility.Visible)
@@ -1205,11 +1204,9 @@ public partial class MainWindow : WindowBase {
 			: Visibility.Collapsed;
 
 		TerminalSplitContainer.Visibility = Vis("Terminal");
-		CopyPathSplitContainer.Visibility = Vis("CopyPath");
 		QuickAccessPinToolbarButton.Visibility = Vis("QuickAccessPin");
 		PropertiesToolbarButton.Visibility = Vis("Properties");
 		CommandBarPathSep.Visibility = (TerminalSplitContainer.Visibility == Visibility.Visible
-			|| CopyPathSplitContainer.Visibility == Visibility.Visible
 			|| QuickAccessPinToolbarButton.Visibility == Visibility.Visible
 			|| PropertiesToolbarButton.Visibility == Visibility.Visible)
 			? Visibility.Visible
@@ -1318,6 +1315,12 @@ public partial class MainWindow : WindowBase {
 				MenuItem item = CreateMenuItem("复制", GetShortcutGesture(ShortcutActionIds.FileCopy), IconNameEnum.Copy_Regular, () => viewModel.CopySelectionCommand.Execute(null));
 				item.IsEnabled = viewModel.CopySelectionCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
+				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
+					"复制路径",
+					IconNameEnum.Copy_Regular,
+					ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CommandBarOverflowButton, viewModel),
+					viewModel.CanCopyCommandBarPath
+				));
 			}
 			if (Has("Paste")) {
 				MenuItem pasteItem = CreateMenuItem("粘贴", GetShortcutGesture(ShortcutActionIds.FilePaste), IconNameEnum.ClipboardPaste_Regular, () => viewModel.PasteCommandBarCommand.Execute(null));
@@ -1344,8 +1347,8 @@ public partial class MainWindow : WindowBase {
 			addedAnyGroup = true;
 		}
 
-		// 2. 终端、路径、固定与属性组
-		if (Has("Terminal") || Has("CopyPath") || Has("QuickAccessPin") || Has("Properties")) {
+		// 2. 终端、固定与属性组
+		if (Has("Terminal") || Has("QuickAccessPin") || Has("Properties")) {
 			AppendGroupSeparatorIfNeeded();
 			if (Has("Terminal")) {
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
@@ -1353,14 +1356,6 @@ public partial class MainWindow : WindowBase {
 					IconNameEnum.WindowConsole_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarTerminalMenu(CommandBarOverflowButton, viewModel),
 					viewModel.CanOpenCommandBarTerminal
-				));
-			}
-			if (Has("CopyPath")) {
-				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
-					"复制路径",
-					IconNameEnum.ClipboardLink_Regular,
-					ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CommandBarOverflowButton, viewModel),
-					viewModel.CanCopyCommandBarPath
 				));
 			}
 			if (Has("QuickAccessPin")) {

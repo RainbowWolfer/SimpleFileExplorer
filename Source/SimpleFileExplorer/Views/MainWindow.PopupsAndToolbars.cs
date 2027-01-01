@@ -737,7 +737,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void CopyPathDropdownButton_Click(object sender, RoutedEventArgs e) {
-		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CopyPathSplitContainer, viewModel);
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CopySplitContainer, viewModel);
 		if (menu.Items.Count > 0) {
 			menu.IsOpen = true;
 		}

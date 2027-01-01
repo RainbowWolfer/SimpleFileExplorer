@@ -1650,11 +1650,6 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}, () => CanOpenCommandBarTerminal);
 
-	public IDelegateCommand CopyCommandBarPathCommand => field ??= new DelegateCommand(
-		CopySelectedPathsAsText,
-		() => CanCopyCommandBarPath
-	);
-
 	public IDelegateCommand ToggleCommandBarQuickAccessPinCommand => field ??= new DelegateCommand(() => {
 		string? target = ResolveCommandBarQuickAccessPinTarget(out string? customAlias);
 		if (!string.IsNullOrEmpty(target)) {
@@ -1686,7 +1681,6 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RenameOrBatchRenameCommand.RaiseCanExecuteChanged();
 		DeleteSelectionCommand.RaiseCanExecuteChanged();
 		OpenCommandBarTerminalCommand.RaiseCanExecuteChanged();
-		CopyCommandBarPathCommand.RaiseCanExecuteChanged();
 		ToggleCommandBarQuickAccessPinCommand.RaiseCanExecuteChanged();
 		ShowCommandBarPropertiesCommand.RaiseCanExecuteChanged();
 	}
