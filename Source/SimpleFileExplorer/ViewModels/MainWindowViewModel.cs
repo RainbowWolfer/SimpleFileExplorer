@@ -492,6 +492,21 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool HasMatchedFolderViewRule => !string.IsNullOrEmpty(ActiveTab?.MatchedFolderViewRuleId);
 
+	public IconNameEnum FolderViewRulesButtonIcon =>
+		HasMatchedFolderViewRule ? IconNameEnum.Bookmark_Filled : IconNameEnum.Bookmark_Regular;
+
+	public string FolderViewRulesButtonTooltip {
+		get {
+			if (CurrentLocation.Kind == LocationKind.ThisPc) {
+				return "此电脑视图规则";
+			}
+			string? title = ActiveTab?.MatchedFolderViewRuleTitle;
+			return HasMatchedFolderViewRule && !string.IsNullOrWhiteSpace(title)
+				? $"视图规则：{title}"
+				: "文件夹视图规则";
+		}
+	}
+
 	public FolderRuleMatchScope MatchedRuleMatchScope =>
 		FindMatchedFolderViewRule()?.MatchScope ?? FolderRuleMatchScope.ThisFolderOnly;
 

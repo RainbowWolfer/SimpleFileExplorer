@@ -597,14 +597,22 @@ public sealed class FolderViewsAndGroupingTests {
 					Assert.Equal(132, vm.ThumbnailCardHeight);
 
 					Button anchor = new();
-					ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
-					List<string> headers = ExtractMenuItemHeaders(menu.Items);
-					Assert.Contains("卡片尺寸", headers);
-					Assert.Contains("设为“此电脑”默认", headers);
-					Assert.DoesNotContain("保存视图规则", headers);
-					Assert.DoesNotContain("更新视图规则", headers);
-					Assert.DoesNotContain("编辑视图规则...", headers);
-					Assert.DoesNotContain("自动匹配视图规则", headers);
+					ContextMenu viewMenu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
+					List<string> viewHeaders = ExtractMenuItemHeaders(viewMenu.Items);
+					Assert.Contains("卡片尺寸", viewHeaders);
+					Assert.Contains("分组依据", viewHeaders);
+					Assert.Contains("排序方式", viewHeaders);
+					Assert.DoesNotContain("保存视图规则", viewHeaders);
+					Assert.DoesNotContain("设为“此电脑”默认", viewHeaders);
+
+					ContextMenu rulesMenu = ExplorerContextMenuBuilder.BuildTopToolbarFolderViewRulesMenu(anchor, vm);
+					List<string> ruleHeaders = ExtractMenuItemHeaders(rulesMenu.Items);
+					Assert.Contains("设为“此电脑”默认", ruleHeaders);
+					Assert.Contains("管理视图规则...", ruleHeaders);
+					Assert.DoesNotContain("保存视图规则", ruleHeaders);
+					Assert.DoesNotContain("更新视图规则", ruleHeaders);
+					Assert.DoesNotContain("编辑视图规则...", ruleHeaders);
+					Assert.DoesNotContain("自动匹配视图规则", ruleHeaders);
 				} finally {
 					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize = savedDirW;
 					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight = savedDirH;

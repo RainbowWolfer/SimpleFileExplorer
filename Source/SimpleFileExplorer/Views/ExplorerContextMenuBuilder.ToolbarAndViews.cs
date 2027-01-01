@@ -47,7 +47,14 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildGroupBySubmenu(vm));
 		_ = menu.Items.Add(BuildSortBySubmenu(vm));
-		_ = menu.Items.Add(new Separator());
+		return menu;
+	}
+
+	public static ContextMenu BuildTopToolbarFolderViewRulesMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.Bottom,
+		};
 		PopulateFolderViewRuleItems(menu.Items, vm);
 		return menu;
 	}
@@ -636,7 +643,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				));
 				AddScopeItem("仅当前目录", FolderRuleMatchScope.ThisFolderOnly);
 				AddScopeItem("当前及子文件夹", FolderRuleMatchScope.ThisFolderAndSubfolders);
-				AddScopeItem("仅子文件夹（不含本目录）", FolderRuleMatchScope.SubfoldersOnly);
+				AddScopeItem("仅子文件夹", FolderRuleMatchScope.SubfoldersOnly);
 				_ = items.Add(scopeSub);
 			}
 			_ = items.Add(CreateActionItem(

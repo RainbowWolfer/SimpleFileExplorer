@@ -1105,9 +1105,11 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("属性(_R)", multiTopTitles);
 				Assert.True(ShellIntegrationService.TryProbeMultiItemPropertiesDataObject([subDir, zipPath]));
 
-				// 5. 顶栏视图菜单同步零括号
+				// 5. 顶栏视图菜单与视图规则菜单同步零括号
 				System.Windows.Controls.ContextMenu viewMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(dummyTarget, vm);
 				AssertMenuTreeHasNoParentheses(viewMenu.Items);
+				System.Windows.Controls.ContextMenu rulesMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTopToolbarFolderViewRulesMenu(dummyTarget, vm);
+				AssertMenuTreeHasNoParentheses(rulesMenu.Items);
 
 				// 6. 面包屑各类型分段右键菜单统一三段骨架（普通目录 / 压缩包文件 / 压缩包内子目录 / 此电脑）且零冗余括号
 				System.Windows.Controls.ContextMenu dirCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(

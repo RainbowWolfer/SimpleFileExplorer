@@ -1028,7 +1028,7 @@
 						</Button>
 					</StackPanel>
 
-					<!-- ⑤ 右侧：排序 / 分组 / 隐藏项 + 视图 / 展开 / 预览 + 设置 / 更多 -->
+					<!-- ⑤ 右侧：排序 / 分组 / 视图 / 视图规则 + 展开 / 导航栏 / 预览 + 设置 / 更多 -->
 					<StackPanel x:Name="CommandBarRightStack"
 						VerticalAlignment="Center"
 						DockPanel.Dock="Right"
@@ -1057,15 +1057,24 @@
 							</Button.Style>
 							<icons:IconView FontSize="16" Icon="GroupList_Regular"/>
 						</Button>
-						<Button x:Name="ShowHiddenToolbarButton"
+						<Button x:Name="ViewOptionsToolbarButton"
+							Style="{StaticResource ToolbarPopupIconButtonStyle}"
 							Margin="2,0,0,0"
-							Command="{Binding ToggleHiddenItemsCommand}"
+							Click="ViewOptionsToolbarButton_Click"
+							ToolTip="视图选项">
+							<icons:IconView FontSize="16" Icon="{Binding ViewModeButtonIcon}"/>
+						</Button>
+						<Button x:Name="FolderViewRulesDropdownButton"
+							Width="Auto"
+							Margin="2,0,0,0"
+							Padding="6,0,5,0"
+							Click="FolderViewRulesDropdownButton_Click"
 							Focusable="False"
-							ToolTip="{Binding HiddenToggleTooltip}">
+							ToolTip="{Binding FolderViewRulesButtonTooltip}">
 							<Button.Style>
 								<Style TargetType="Button" BasedOn="{StaticResource ToolbarIconButtonStyle}">
 									<Style.Triggers>
-										<DataTrigger Binding="{Binding ShowHiddenItems}" Value="True">
+										<DataTrigger Binding="{Binding HasMatchedFolderViewRule}" Value="True">
 											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
 											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
 											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
@@ -1073,58 +1082,15 @@
 									</Style.Triggers>
 								</Style>
 							</Button.Style>
-							<icons:IconView FontSize="16" Icon="{Binding HiddenToggleIcon}"/>
+							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+								<icons:IconView FontSize="16" Icon="{Binding FolderViewRulesButtonIcon}"/>
+								<icons:IconView
+									Margin="3,1,0,0"
+									VerticalAlignment="Center"
+									FontSize="10"
+									Icon="ChevronDown_Regular"/>
+							</StackPanel>
 						</Button>
-						<Border x:Name="CommandBarRightDisplaySep" Style="{StaticResource Separator.Horizontal}"/>
-						<StackPanel x:Name="ViewModeSplitContainer" Orientation="Horizontal">
-							<Button x:Name="ViewModeToggleButton"
-								Command="{Binding ToggleViewModeCommand}"
-								Focusable="False"
-								ToolTip="{Binding ViewModeToggleTooltip}">
-								<Button.Style>
-									<Style TargetType="Button" BasedOn="{StaticResource ToolbarSplitPrimaryButtonStyle}">
-										<Style.Triggers>
-											<DataTrigger Binding="{Binding HasMatchedFolderViewRule}" Value="True">
-												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
-												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-											</DataTrigger>
-										</Style.Triggers>
-									</Style>
-								</Button.Style>
-								<Grid Width="20" Height="20">
-									<icons:IconView
-										HorizontalAlignment="Center"
-										VerticalAlignment="Center"
-										FontSize="16"
-										Icon="{Binding ViewModeButtonIcon}"/>
-									<Ellipse
-										Width="5"
-										Height="5"
-										HorizontalAlignment="Right"
-										VerticalAlignment="Top"
-										Fill="{DynamicResource Brush.Accent}"
-										Visibility="{Binding HasMatchedFolderViewRule, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-								</Grid>
-							</Button>
-							<Button x:Name="ViewOptionsDropdownButton"
-								Click="ViewOptionsDropdownButton_Click"
-								Focusable="False"
-								ToolTip="视图选项">
-								<Button.Style>
-									<Style TargetType="Button" BasedOn="{StaticResource ToolbarSplitDropdownButtonStyle}">
-										<Style.Triggers>
-											<DataTrigger Binding="{Binding HasMatchedFolderViewRule}" Value="True">
-												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
-												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-												<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-											</DataTrigger>
-										</Style.Triggers>
-									</Style>
-								</Button.Style>
-								<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
-							</Button>
-						</StackPanel>
 						<Button x:Name="BranchViewToggleButton"
 							Margin="2,0,0,0"
 							Command="{Binding ToggleBranchViewCommand}"

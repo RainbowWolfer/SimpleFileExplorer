@@ -719,8 +719,13 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
-	private void ViewOptionsDropdownButton_Click(object sender, RoutedEventArgs e) {
-		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(ViewOptionsDropdownButton, viewModel);
+	private void ViewOptionsToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(ViewOptionsToolbarButton, viewModel);
+		menu.IsOpen = true;
+	}
+
+	private void FolderViewRulesDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarFolderViewRulesMenu(FolderViewRulesDropdownButton, viewModel);
 		menu.IsOpen = true;
 	}
 

@@ -1141,9 +1141,9 @@ public partial class MainWindow : WindowBase {
 		double split = btn + 14.0;
 		const double sep = 13.0; // Width=1 + Margin=6,0
 
-		// 常驻核心：左侧 [新建 + sep + 撤销 + 重做] + 右侧 [视图Split + 展开 + 左侧树 + 预览 + sep + 设置Split]
+		// 常驻核心：左侧 [新建 + sep + 撤销 + 重做] + 右侧 [视图 + 视图规则▾ + 展开 + 左侧树 + 预览 + sep + 设置Split]
 		double fixedLeftCore = split + sep + (split + 2.0) + split;
-		double fixedRightCore = split + (btn + 2.0) + (btn + 2.0) + (btn + 2.0) + sep + split;
+		double fixedRightCore = (btn + 2.0) + (split + 2.0) + (btn + 2.0) + (btn + 2.0) + (btn + 2.0) + sep + split;
 		double fixedCoreWidth = fixedLeftCore + fixedRightCore;
 
 		// 中间快速跳转区（Margin 8,0,8,0 = 16px；紧凑 28px，展开「🔍 快速跳转」额外约 64px 含安全余量）
@@ -1151,7 +1151,7 @@ public partial class MainWindow : WindowBase {
 		const double quickJumpWideExtraWidth = 64.0;
 		double overflowBtnWidth = btn + 4.0;
 
-		// 溢出顺序（靠前的先收进 »）：系统组 -> 工具定位组 -> 路径属性组 -> 右侧排序分组隐藏 -> 编辑组
+		// 溢出顺序（靠前的先收进 »）：系统组 -> 工具定位组 -> 路径属性组 -> 右侧排序分组 -> 编辑组
 		CommandBarOverflowSlot[] slots = [
 			// Group 4: 系统文件夹与系统工具
 			new("SystemTools", 4, btn + 2.0, sep),
@@ -1167,10 +1167,9 @@ public partial class MainWindow : WindowBase {
 			new("QuickAccessPin", 2, btn, sep),
 			new("CopyPath", 2, split + 2.0, sep),
 			new("Terminal", 2, split + 2.0, sep),
-			// Group 5: 右侧 排序 / 分组 / 隐藏项
-			new("GroupBy", 5, btn + 2.0, sep),
-			new("SortBy", 5, btn, sep),
-			new("ShowHidden", 5, btn + 2.0, sep),
+			// Group 5: 右侧 排序 / 分组（与视图按钮紧邻并排，无额外分隔线）
+			new("GroupBy", 5, btn + 2.0, 0.0),
+			new("SortBy", 5, btn, 0.0),
 			// Group 1: 剪切 / 复制 / 粘贴 / 重命名 / 删除
 			new("Delete", 1, btn, sep),
 			new("Rename", 1, btn, sep),
@@ -1238,12 +1237,6 @@ public partial class MainWindow : WindowBase {
 
 		SortByPopupToolbarButton.Visibility = Vis("SortBy");
 		GroupByPopupToolbarButton.Visibility = Vis("GroupBy");
-		ShowHiddenToolbarButton.Visibility = Vis("ShowHidden");
-		CommandBarRightDisplaySep.Visibility = (SortByPopupToolbarButton.Visibility == Visibility.Visible
-			|| GroupByPopupToolbarButton.Visibility == Visibility.Visible
-			|| ShowHiddenToolbarButton.Visibility == Visibility.Visible)
-			? Visibility.Visible
-			: Visibility.Collapsed;
 
 		CommandBarOverflowButton.Visibility = plan.ShowOverflowButton ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1254,7 +1247,8 @@ public partial class MainWindow : WindowBase {
 		CommandBarUndoSep?.Visibility = ultraVis;
 		UndoSplitContainer?.Visibility = ultraVis;
 		RedoSplitContainer?.Visibility = ultraVis;
-		ViewModeSplitContainer?.Visibility = ultraVis;
+		ViewOptionsToolbarButton?.Visibility = ultraVis;
+		FolderViewRulesDropdownButton?.Visibility = ultraVis;
 		BranchViewToggleButton?.Visibility = ultraVis;
 		QuickJumpToolbarButton.Visibility = availableWidth > 0.0 && availableWidth < 252.0
 			? Visibility.Collapsed
@@ -1453,8 +1447,8 @@ public partial class MainWindow : WindowBase {
 			addedAnyGroup = true;
 		}
 
-		// 5. 右侧排序 / 分组 / 隐藏项（极窄窗时才溢出）
-		if (Has("SortBy") || Has("GroupBy") || Has("ShowHidden")) {
+		// 5. 右侧排序 / 分组（极窄窗时才溢出）
+		if (Has("SortBy") || Has("GroupBy")) {
 			AppendGroupSeparatorIfNeeded();
 			if (Has("SortBy")) {
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
@@ -1468,14 +1462,6 @@ public partial class MainWindow : WindowBase {
 					"分组依据",
 					IconNameEnum.GroupList_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarGroupMenu(CommandBarOverflowButton, viewModel)
-				));
-			}
-			if (Has("ShowHidden")) {
-				_ = menu.Items.Add(CreateMenuItem(
-					"显示隐藏项目",
-					null,
-					viewModel.ShowHiddenItems ? IconNameEnum.Checkmark_Regular : viewModel.HiddenToggleIcon,
-					() => viewModel.ToggleHiddenItemsCommand.Execute(null)
 				));
 			}
 		}

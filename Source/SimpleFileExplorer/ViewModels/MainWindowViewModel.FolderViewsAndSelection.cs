@@ -702,6 +702,8 @@ internal partial class MainWindowViewModel {
 
 	private void RaiseFolderViewRuleStatusChanged() {
 		RaisePropertyChanged(nameof(HasMatchedFolderViewRule));
+		RaisePropertyChanged(nameof(FolderViewRulesButtonIcon));
+		RaisePropertyChanged(nameof(FolderViewRulesButtonTooltip));
 		RaisePropertyChanged(nameof(MatchedRuleMatchScope));
 		RaisePropertyChanged(nameof(IsMatchedRuleScopeEditable));
 		RaisePropertyChanged(nameof(MatchedRuleAutoSaveChanges));
