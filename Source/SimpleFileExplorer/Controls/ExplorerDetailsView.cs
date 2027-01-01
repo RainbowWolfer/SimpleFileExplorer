@@ -447,6 +447,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 		areMetricsDirty = false;
+		ColumnLayout?.EnsureRowNumberWidthForCount(Entries?.Length ?? 0, RowFontSize);
 		RecomputeMaxEntryBytes();
 		RebuildGroupMetrics();
 	}
@@ -584,6 +585,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				return;
 			}
 			view.areMetricsDirty = false;
+			view.ColumnLayout?.EnsureRowNumberWidthForCount(view.Entries?.Length ?? 0, view.RowFontSize);
 			view.RecomputeMaxEntryBytes();
 			view.RebuildGroupMetrics();
 			view.UpdateScrollMetrics();
@@ -757,6 +759,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 		if (e.NewValue is DetailsColumnLayout newLayout) {
 			newLayout.LayoutChanged += view.OnLayoutOrSelectionChanged;
+			newLayout.EnsureRowNumberWidthForCount(view.Entries?.Length ?? 0, view.RowFontSize);
 		}
 		view.UpdateScrollMetrics();
 		view.InvalidateVisual();

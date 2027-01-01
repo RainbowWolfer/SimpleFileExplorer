@@ -256,8 +256,8 @@ public sealed class DetailsColumnLayout {
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.RowNumber,
 				Header = "#",
-				DefaultWidth = 48.0,
-				Width = 48.0,
+				DefaultWidth = 60.0,
+				Width = 60.0,
 				MinWidth = 38.0,
 				IsRightAligned = true,
 				CanHide = true,
@@ -442,8 +442,8 @@ public sealed class DetailsColumnLayout {
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.RowNumber,
 				Header = "#",
-				DefaultWidth = 46.0,
-				Width = 46.0,
+				DefaultWidth = 60.0,
+				Width = 60.0,
 				MinWidth = 38.0,
 				IsRightAligned = true,
 				CanHide = true,
@@ -626,6 +626,23 @@ public sealed class DetailsColumnLayout {
 		return changed;
 	}
 
+	public void EnsureRowNumberWidthForCount(int entryCount, double listFontSize = 14.0) {
+		double baseWidth = entryCount >= 1_000_000 ? 68.0
+			: entryCount >= 100_000 ? 60.0
+			: entryCount >= 10_000 ? 52.0
+			: 46.0;
+		double scale = Math.Max(1.0, listFontSize / 14.0);
+		double minNeeded = Math.Ceiling(baseWidth * scale);
+		foreach (DetailsColumnDefinition col in ActiveAllColumns) {
+			if (col.Kind == DetailsColumnKind.RowNumber) {
+				if (col.IsVisible && col.Width < minNeeded) {
+					SetColumnWidth(DetailsColumnKind.RowNumber, minNeeded);
+				}
+				return;
+			}
+		}
+	}
+
 	public void SyncHashColumnHeader(FileHashAlgorithm algorithm) {
 		string nextHeader = FormatHashColumnHeader(algorithm);
 		bool changed = false;
@@ -636,6 +653,12 @@ public sealed class DetailsColumnLayout {
 			}
 		}
 		foreach (DetailsColumnDefinition col in searchResultColumns) {
+			if (col.Kind == DetailsColumnKind.FileHash && !string.Equals(col.Header, nextHeader, StringComparison.Ordinal)) {
+				col.Header = nextHeader;
+				changed = true;
+			}
+		}
+		foreach (DetailsColumnDefinition col in branchViewColumns) {
 			if (col.Kind == DetailsColumnKind.FileHash && !string.Equals(col.Header, nextHeader, StringComparison.Ordinal)) {
 				col.Header = nextHeader;
 				changed = true;
@@ -717,6 +740,7 @@ public sealed class DetailsColumnLayout {
 		DetailsColumnMode.ThisPc => thisPcColumns,
 		DetailsColumnMode.SearchResults => searchResultColumns,
 		DetailsColumnMode.RecycleBin => recycleBinColumns,
+		DetailsColumnMode.BranchView => branchViewColumns,
 		_ => directoryColumns,
 	};
 
@@ -766,12 +790,27 @@ public sealed class DetailsColumnLayout {
 		DetailsColumnKind.CreatedTime,
 	];
 
+	private static readonly DetailsColumnKind[] FactoryBranchOrder = [
+		DetailsColumnKind.RowNumber,
+		DetailsColumnKind.ParentPath,
+		DetailsColumnKind.Name,
+		DetailsColumnKind.Type,
+		DetailsColumnKind.Size,
+		DetailsColumnKind.ModifiedTime,
+		DetailsColumnKind.CreatedTime,
+		DetailsColumnKind.ImageDimensions,
+		DetailsColumnKind.MediaInfo,
+		DetailsColumnKind.FileVersion,
+		DetailsColumnKind.FileHash,
+	];
+
 	private void ResetColumnsToFactory(DetailsColumnMode targetMode) {
 		List<DetailsColumnDefinition> list = GetMutableList(targetMode);
 		DetailsColumnKind[] order = targetMode switch {
 			DetailsColumnMode.ThisPc => FactoryThisPcOrder,
 			DetailsColumnMode.SearchResults => FactorySearchOrder,
 			DetailsColumnMode.RecycleBin => FactoryRecycleBinOrder,
+			DetailsColumnMode.BranchView => FactoryBranchOrder,
 			_ => FactoryDirectoryOrder,
 		};
 

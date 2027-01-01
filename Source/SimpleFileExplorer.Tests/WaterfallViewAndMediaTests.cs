@@ -558,4 +558,26 @@ public sealed class WaterfallViewAndMediaTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void DetailsColumnLayout_BranchViewReorderResetAndRowNumberAutoWidth_WorkAccurately() {
+		DetailsColumnLayout layout = new();
+		layout.SetColumnMode(DetailsColumnMode.BranchView);
+		Assert.Equal(DetailsColumnKind.RowNumber, layout.VisibleColumns[0].Kind);
+		Assert.Equal(DetailsColumnKind.ParentPath, layout.VisibleColumns[1].Kind);
+		Assert.Equal(DetailsColumnKind.Name, layout.VisibleColumns[2].Kind);
+
+		layout.SetColumnWidth(DetailsColumnKind.RowNumber, 46.0);
+		layout.EnsureRowNumberWidthForCount(365_874, listFontSize: 14.0);
+		Assert.True(layout.VisibleColumns[0].Width >= 60.0);
+
+		Assert.True(layout.MoveVisibleColumn(DetailsColumnKind.ParentPath, 3));
+		Assert.Equal(DetailsColumnKind.Name, layout.VisibleColumns[1].Kind);
+
+		layout.ResetCurrentColumnWidths();
+		Assert.Equal(DetailsColumnKind.RowNumber, layout.VisibleColumns[0].Kind);
+		Assert.Equal(DetailsColumnKind.ParentPath, layout.VisibleColumns[1].Kind);
+		Assert.Equal(DetailsColumnKind.Name, layout.VisibleColumns[2].Kind);
+		Assert.Equal(60.0, layout.VisibleColumns[0].Width);
+	}
 }

@@ -2980,7 +2980,7 @@ internal static class ExplorerContextMenuBuilder {
 			AddGroupItem("类型", FileGroupBy.Type);
 			AddGroupItem("大小分级", FileGroupBy.Size);
 			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
-			if (vm.IsShowingSearchResults) {
+			if (vm.IsShowingSearchResults || vm.IsBranchViewActive) {
 				AddGroupItem("所在文件夹", FileGroupBy.ParentDirectory);
 			}
 		}
@@ -3123,6 +3123,9 @@ internal static class ExplorerContextMenuBuilder {
 			AddSortColItem("类型", FileSortColumn.Type);
 		} else {
 			AddSortColItem("名称", FileSortColumn.Name);
+			if (vm.IsShowingSearchResults || vm.IsBranchViewActive) {
+				AddSortColItem("路径", FileSortColumn.ParentPath);
+			}
 			AddSortColItem("类型", FileSortColumn.Type);
 			AddSortColItem("大小", FileSortColumn.Size);
 			AddSortColItem("修改日期", FileSortColumn.ModifiedTime);

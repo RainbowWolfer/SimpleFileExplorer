@@ -5154,7 +5154,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
 			FileQueryMatcher initMatcher = new(tab.FilterOrSearchQuery);
 			if (!initMatcher.IsEmpty) {
-				tab.FilterOrSearchStatusBadge = $"过滤: {visibleEntries.Length} / {Math.Max(0, entries.Length - hiddenNoiseCount)} 项";
+				tab.FilterOrSearchStatusBadge = $"过滤: {visibleEntries.Length:N0} / {Math.Max(0, entries.Length - hiddenNoiseCount):N0} 项";
 			}
 		}
 		tab.EmptyMessage = (visibleEntries.Length == 0 && hiddenNoiseCount > 0)
@@ -5227,15 +5227,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.VerticalScrollOffset = restoreVerticalOffset ?? 0.0;
 
 		if (targetLocation.Kind == LocationKind.ThisPc) {
-			tab.StatusSummaryText = $"{entries.Length} 个驱动器";
+			tab.StatusSummaryText = $"{entries.Length:N0} 个驱动器";
 			tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		} else {
 			string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
 				? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
 				: string.Empty;
-			string cleanPart = hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
-			tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
+			string cleanPart = hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount:N0} 项" : string.Empty;
+			tab.StatusSummaryText = $"{visibleEntries.Length:N0} 个项目{cleanPart}{freePart}";
 			tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		}
@@ -6454,24 +6454,24 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			static dirPath => FolderSizeService.Instance.TryGetCachedMetrics(dirPath, out FolderSizeMetrics m) ? m.TotalBytes : -1L
 		);
 		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
-			SelectionSummaryText = $"已选择 {stats.SelectedCount} 个驱动器";
+			SelectionSummaryText = $"已选择 {stats.SelectedCount:N0} 个驱动器";
 			return;
 		}
 
 		FileSizeUnitMode unitMode = AppSettingsService.Instance.Model.StatusBarSizeUnitMode;
 		if (stats.SelectedFileCount > 0 && stats.SelectedDirectoryCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
-			SelectionSummaryText = $"已选择 {stats.SelectedCount} 项（{stats.SelectedDirectoryCount} 文件夹，{stats.SelectedFileCount} 文件，{sizePart}）";
+			SelectionSummaryText = $"已选择 {stats.SelectedCount:N0} 项（{stats.SelectedDirectoryCount:N0} 文件夹，{stats.SelectedFileCount:N0} 文件，{sizePart}）";
 		} else if (stats.SelectedFileCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalSelectedFileBytes, unitMode);
-			SelectionSummaryText = $"已选择 {stats.SelectedFileCount} 个文件（{sizePart}）";
+			SelectionSummaryText = $"已选择 {stats.SelectedFileCount:N0} 个文件（{sizePart}）";
 		} else if (stats.CalculatedDirectoryCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
 			SelectionSummaryText = stats.CalculatedDirectoryCount == stats.SelectedDirectoryCount
-				? $"已选择 {stats.SelectedDirectoryCount} 个文件夹（{sizePart}）"
-				: $"已选择 {stats.SelectedDirectoryCount} 个文件夹（已计 {stats.CalculatedDirectoryCount} 项，{sizePart}）";
+				? $"已选择 {stats.SelectedDirectoryCount:N0} 个文件夹（{sizePart}）"
+				: $"已选择 {stats.SelectedDirectoryCount:N0} 个文件夹（已计 {stats.CalculatedDirectoryCount:N0} 项，{sizePart}）";
 		} else {
-			SelectionSummaryText = $"已选择 {stats.SelectedDirectoryCount} 个文件夹";
+			SelectionSummaryText = $"已选择 {stats.SelectedDirectoryCount:N0} 个文件夹";
 		}
 	}
 
@@ -9061,7 +9061,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		} else {
 			tab.EmptyMessage = $"当前目录下没有匹配“{matcher.RawQuery}”的项目";
-			tab.FilterOrSearchStatusBadge = $"过滤: {filtered.Length} / {Math.Max(0, tab.UnfilteredEntries.Length - hiddenNoiseCount)} 项";
+			tab.FilterOrSearchStatusBadge = $"过滤: {filtered.Length:N0} / {Math.Max(0, tab.UnfilteredEntries.Length - hiddenNoiseCount):N0} 项";
 		}
 
 		if (prevSelected.Count > 0) {
@@ -10934,7 +10934,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		KeyboardShortcutService.Instance.ReloadFromSettings();
 		RaiseBranchViewProperties();
 		RaiseUiSpacingPropertiesChanged();
-		ReapplyFolderViewProfilesAcrossOpenTabs();
+		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 
 		if (ntfsEnabledJustTurnedOn) {
@@ -12436,7 +12436,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		AppSettingsService.Instance.SaveAndNotify();
 		RaiseUiSpacingPropertiesChanged();
-		ReapplyFolderViewProfilesAcrossOpenTabs();
+		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 		StatusMetricsText = $"已更新文件夹视图规则：{updated.Pattern}";
 	}
@@ -12486,7 +12486,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			out FolderViewRuleModel? removedRule,
 			out int removedIndex
 		)) {
-			ReapplyFolderViewProfilesAcrossOpenTabs();
+			ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 			StatusMetricsText = $"已移除视图规则“{removedTitle}”";
 			if (removedRule is not null) {
 				FolderViewRuleModel capturedRule = removedRule;
@@ -12496,7 +12496,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					IconNameEnum.Bookmark_Regular,
 					() => {
 						FolderViewProfileService.Instance.InsertRuleAt(capturedRule, capturedIndex);
-						ReapplyFolderViewProfilesAcrossOpenTabs();
+						ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 						StatusMetricsText = $"已恢复视图规则“{removedTitle}”";
 						return Task.CompletedTask;
 					}
@@ -12510,19 +12510,25 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		settings.EnableFolderViewRules = !settings.EnableFolderViewRules;
 		AppSettingsService.Instance.SaveAndNotify();
 		RaiseUiSpacingPropertiesChanged();
-		ReapplyFolderViewProfilesAcrossOpenTabs();
+		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 		StatusMetricsText = settings.EnableFolderViewRules
 			? "已启用文件夹视图规则自动匹配"
 			: "已暂停文件夹专属视图规则";
 	}
 
-	private void ReapplyFolderViewProfilesAcrossOpenTabs(bool preserveActiveIfMatchedRule = false) {
+	private void ReapplyFolderViewProfilesAcrossOpenTabs(
+		bool preserveActiveIfMatchedRule = false,
+		bool preserveAdHocTweaks = false
+	) {
 		foreach (ExplorerTabViewModel tab in Tabs) {
-			if (tab.IsShowingSearchResults) {
+			if (tab.IsShowingSearchResults || tab.IsBranchViewActive) {
 				continue;
 			}
 			if (preserveActiveIfMatchedRule && ReferenceEquals(tab, ActiveTab) && !string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)) {
+				continue;
+			}
+			if (preserveAdHocTweaks && tab.HasAdHocViewTweaks && string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)) {
 				continue;
 			}
 			ApplyResolvedFolderViewProfileToTab(tab, tab.CurrentLocation, allowVisualFilter: false);
