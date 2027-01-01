@@ -1,6 +1,7 @@
 using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
@@ -205,6 +206,8 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public FileGroupOptions? PreBranchGroupOptions { get; internal set; }
 
+	public ExplorerViewMode? PreBranchViewMode { get; internal set; }
+
 	public string FilterOrSearchQuery { get; internal set; } = string.Empty;
 
 	public string? PendingSearchInputText { get; internal set; }
@@ -246,11 +249,29 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool HasExplicitWaterfallSizeOverride { get; internal set; }
 
+	public WaterfallOrientation WaterfallOrientation { get; internal set; } = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation)
+		? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation
+		: WaterfallOrientation.Horizontal;
+
+	public WaterfallLabelMode WaterfallLabelMode { get; internal set; } = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode)
+		? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode
+		: WaterfallLabelMode.HoverOverlay;
+
+	public bool HasExplicitWaterfallOptionsOverride { get; internal set; }
+
+	public ThumbnailStretchMode ThumbnailStretchMode { get; internal set; } = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode)
+		? AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode
+		: ThumbnailStretchMode.UniformToFill;
+
+	public bool HasExplicitThumbnailStretchOverride { get; internal set; }
+
 	public int ListFontSize { get; internal set; } = 14;
 
 	public List<ColumnStateSnapshot> DirectoryColumnSnapshots { get; internal set; } = [];
 
 	public List<ColumnStateSnapshot> ThisPcColumnSnapshots { get; internal set; } = [];
+
+	public List<ColumnStateSnapshot> BranchColumnSnapshots { get; internal set; } = [];
 
 	public string? SearchRootPath { get; internal set; }
 

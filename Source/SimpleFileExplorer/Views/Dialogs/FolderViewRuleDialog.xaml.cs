@@ -74,22 +74,35 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileSortColumn>> BuiltInSortColumns = [
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Name, "名称"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ParentPath, "所在路径"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ModifiedTime, "修改日期"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.CreatedTime, "创建日期"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Type, "类型 / 文件系统"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Extension, "扩展名"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Size, "大小 / 总容量"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.DriveFreeSpace, "可用空间"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ImageDimensions, "尺寸 / 比例"),
 		new SettingChoiceItem<FileSortColumn>(FileSortColumn.MediaDuration, "时长 / 码率"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.FileVersion, "文件版本"),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.FileHash, "文件校验"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> DirectoryGroupOptions = [
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "不分组"),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ParentDirectory, "所在文件夹"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, "修改日期"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, "创建日期"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, "类型"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Size, "大小分级"),
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, "名称首字母"),
+	];
+
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInBranchDepthOptions = [
+		new SettingChoiceItem<int>(0, "深度: 不限"),
+		new SettingChoiceItem<int>(1, "最多 1 层"),
+		new SettingChoiceItem<int>(2, "最多 2 层"),
+		new SettingChoiceItem<int>(3, "最多 3 层"),
+		new SettingChoiceItem<int>(5, "最多 5 层"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> ThisPcAndAllGroupOptions = [
@@ -113,8 +126,12 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private int storedThumbnailSize = 208;
 	private int storedThumbnailHeight = 150;
 	private int storedWaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize;
+	private WaterfallOrientation storedWaterfallOrientation = WaterfallOrientation.Horizontal;
+	private WaterfallLabelMode storedWaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
+	private ThumbnailStretchMode storedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 	private int storedListFontSize = 14;
 	private List<ColumnStateSnapshot> capturedColumns = [];
+	private List<ColumnStateSnapshot> capturedBranchColumns = [];
 
 	public IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ViewModeOptions =>
 		editKind == FolderViewEditKind.DefaultThisPcProfile ? ThisPcViewModes : DirectoryViewModes;
@@ -125,6 +142,8 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		editKind == FolderViewEditKind.DefaultThisPcProfile ? ThisPcAndAllGroupOptions : DirectoryGroupOptions;
 
 	public IReadOnlyList<SettingChoiceItem<bool>> DirectionOptions => BuiltInDirectionOptions;
+
+	public IReadOnlyList<SettingChoiceItem<int>> BranchDepthOptions => BuiltInBranchDepthOptions;
 
 	public Visibility RulePatternSectionVisibility =>
 		editKind == FolderViewEditKind.CustomRule ? Visibility.Visible : Visibility.Collapsed;
@@ -358,6 +377,31 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		set => SetProperty(() => VisualFilter, value);
 	}
 
+	public bool ApplyBranchView {
+		get => GetProperty(() => ApplyBranchView);
+		set => SetProperty(() => ApplyBranchView, value);
+	}
+
+	public bool EnableBranchView {
+		get => GetProperty(() => EnableBranchView);
+		set => SetProperty(() => EnableBranchView, value);
+	}
+
+	public bool BranchIncludeFolders {
+		get => GetProperty(() => BranchIncludeFolders);
+		set => SetProperty(() => BranchIncludeFolders, value);
+	}
+
+	public bool BranchIncludeArchives {
+		get => GetProperty(() => BranchIncludeArchives);
+		set => SetProperty(() => BranchIncludeArchives, value);
+	}
+
+	public int SelectedBranchMaxDepth {
+		get => GetProperty(() => SelectedBranchMaxDepth);
+		set => SetProperty(() => SelectedBranchMaxDepth, Math.Max(0, value));
+	}
+
 	public Visibility CanCaptureLiveColumnsVisibility =>
 		Parameter?.LiveWindowColumns is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
 
@@ -447,6 +491,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(src.ThumbnailCardSize);
 			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, src.ThumbnailCardHeight);
 			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(src.WaterfallBaseSize);
+			storedWaterfallOrientation = Enum.IsDefined(src.WaterfallOrientation) ? src.WaterfallOrientation : WaterfallOrientation.Horizontal;
+			storedWaterfallLabelMode = Enum.IsDefined(src.WaterfallLabelMode) ? src.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+			storedThumbnailStretchMode = Enum.IsDefined(src.ThumbnailStretchMode) ? src.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
 			SelectedViewMode = src.ViewMode;
 			SelectedSortColumn = src.SortColumn;
 			SortAscending = src.SortAscending;
@@ -476,6 +523,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(existing.ThumbnailCardSize);
 			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, existing.ThumbnailCardHeight);
 			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(existing.WaterfallBaseSize);
+			storedWaterfallOrientation = Enum.IsDefined(existing.WaterfallOrientation) ? existing.WaterfallOrientation : WaterfallOrientation.Horizontal;
+			storedWaterfallLabelMode = Enum.IsDefined(existing.WaterfallLabelMode) ? existing.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+			storedThumbnailStretchMode = Enum.IsDefined(existing.ThumbnailStretchMode) ? existing.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
 			SelectedViewMode = existing.ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles
 				? ExplorerViewMode.Details
 				: existing.ViewMode;
@@ -491,8 +541,16 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 				: (Parameter.LiveWindowColumns is { Count: > 0 } live
 					? FolderViewProfileService.CloneColumnSnapshots(live)
 					: DetailsColumnLayout.CreateFactoryDirectorySnapshots());
+			capturedBranchColumns = existing.BranchColumns.Count > 0
+				? FolderViewProfileService.CloneColumnSnapshots(existing.BranchColumns)
+				: [];
 			ApplyVisualFilter = existing.ApplyVisualFilter;
 			VisualFilter = existing.VisualFilter;
+			ApplyBranchView = existing.ApplyBranchView;
+			EnableBranchView = existing.EnableBranchView;
+			BranchIncludeFolders = existing.BranchIncludeFolders;
+			BranchIncludeArchives = existing.BranchIncludeArchives;
+			SelectedBranchMaxDepth = Math.Max(0, existing.BranchMaxDepth);
 		} else {
 			DialogTitle = "新建文件夹视图规则";
 			editingRuleId = Guid.NewGuid().ToString("N");
@@ -500,12 +558,21 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			Pattern = Parameter.SuggestedPattern ?? string.Empty;
 			IncludeSubfolders = true;
 			MatchCase = false;
-			AutoSaveChanges = false;
+			AutoSaveChanges = true;
 			ApplyViewModeAndSize = true;
 			storedListFontSize = 14;
 			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize);
 			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight);
 			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(AppSettingsService.Instance.Model.WaterfallBaseSize);
+			storedWaterfallOrientation = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation)
+				? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation
+				: AppSettingsService.Instance.Model.WaterfallOrientation;
+			storedWaterfallLabelMode = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode)
+				? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode
+				: AppSettingsService.Instance.Model.WaterfallLabelMode;
+			storedThumbnailStretchMode = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode)
+				? AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode
+				: AppSettingsService.Instance.Model.ThumbnailStretchMode;
 			SelectedViewMode = ExplorerViewMode.Thumbnails;
 			ApplySortAndGroup = true;
 			SelectedSortColumn = FileSortColumn.ModifiedTime;
@@ -517,8 +584,14 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			capturedColumns = Parameter.LiveWindowColumns is { Count: > 0 } liveCols
 				? FolderViewProfileService.CloneColumnSnapshots(liveCols)
 				: DetailsColumnLayout.CreateFactoryDirectorySnapshots();
+			capturedBranchColumns = [];
 			ApplyVisualFilter = false;
 			VisualFilter = string.Empty;
+			ApplyBranchView = false;
+			EnableBranchView = false;
+			BranchIncludeFolders = true;
+			BranchIncludeArchives = false;
+			SelectedBranchMaxDepth = 0;
 		}
 
 		RaisePropertyChanged(nameof(ActiveSizeChoices));
@@ -547,7 +620,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 					return false;
 				}
 			}
-			if (!ApplyViewModeAndSize && !ApplySortAndGroup && !ApplyColumnLayout && !ApplyVisualFilter) {
+			if (!ApplyViewModeAndSize && !ApplySortAndGroup && !ApplyColumnLayout && !ApplyVisualFilter && !ApplyBranchView) {
 				message = "请至少勾选一项要覆盖的视图设置。";
 				return false;
 			}
@@ -570,6 +643,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 				ThumbnailCardSize = storedThumbnailSize,
 				ThumbnailCardHeight = storedThumbnailHeight,
 				WaterfallBaseSize = storedWaterfallBaseSize,
+				WaterfallOrientation = storedWaterfallOrientation,
+				WaterfallLabelMode = storedWaterfallLabelMode,
+				ThumbnailStretchMode = storedThumbnailStretchMode,
 				SortColumn = SelectedSortColumn,
 				SortAscending = SortAscending,
 				GroupBy = SelectedGroupBy,
@@ -595,6 +671,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			ThumbnailCardSize = storedThumbnailSize,
 			ThumbnailCardHeight = storedThumbnailHeight,
 			WaterfallBaseSize = storedWaterfallBaseSize,
+			WaterfallOrientation = storedWaterfallOrientation,
+			WaterfallLabelMode = storedWaterfallLabelMode,
+			ThumbnailStretchMode = storedThumbnailStretchMode,
 			ApplySortAndGroup = ApplySortAndGroup,
 			SortColumn = SelectedSortColumn,
 			SortAscending = SortAscending,
@@ -602,8 +681,14 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			GroupAscending = GroupAscending,
 			ApplyColumnLayout = ApplyColumnLayout,
 			Columns = ApplyColumnLayout ? FolderViewProfileService.CloneColumnSnapshots(capturedColumns) : [],
+			BranchColumns = ApplyColumnLayout ? FolderViewProfileService.CloneColumnSnapshots(capturedBranchColumns) : [],
 			ApplyVisualFilter = ApplyVisualFilter,
 			VisualFilter = VisualFilter.Trim(),
+			ApplyBranchView = ApplyBranchView,
+			EnableBranchView = EnableBranchView,
+			BranchIncludeFolders = BranchIncludeFolders,
+			BranchMaxDepth = SelectedBranchMaxDepth,
+			BranchIncludeArchives = BranchIncludeArchives,
 		};
 		rule.NormalizeInPlace();
 		Parameter.ResultRule = rule;

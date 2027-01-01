@@ -167,6 +167,7 @@
 						<RowDefinition Height="8"/>
 						<RowDefinition Height="Auto"/>
 						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="Auto"/>
 					</Grid.RowDefinitions>
 
 					<!-- 行 1：视图与尺寸 -->
@@ -374,6 +375,59 @@
 							MaxLength="{x:Static shared:InputLimits.Text}"
 							Text="{Binding VisualFilter, UpdateSourceTrigger=PropertyChanged}"
 							ToolTip="进入该目录时自动填入顶部实时过滤框的关键词"/>
+					</Grid>
+
+					<!-- 行 6：展开视图（仅自定义规则显示） -->
+					<Grid
+						Grid.Row="8"
+						Grid.Column="0"
+						Grid.ColumnSpan="2"
+						Margin="0,8,0,0"
+						Visibility="{Binding RulePatternSectionVisibility}">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="112"/>
+							<ColumnDefinition Width="*"/>
+						</Grid.ColumnDefinitions>
+						<CheckBox
+							Grid.Column="0"
+							Style="{StaticResource DesktopCheckBoxStyle}"
+							VerticalAlignment="Center"
+							Content="展开视图"
+							IsChecked="{Binding ApplyBranchView}"/>
+						<WrapPanel
+							Grid.Column="1"
+							VerticalAlignment="Center"
+							IsEnabled="{Binding ApplyBranchView}"
+							Orientation="Horizontal">
+							<CheckBox
+								Style="{StaticResource DesktopCheckBoxStyle}"
+								Margin="0,0,12,0"
+								VerticalAlignment="Center"
+								Content="进入时启用"
+								IsChecked="{Binding EnableBranchView}"/>
+							<CheckBox
+								Style="{StaticResource DesktopCheckBoxStyle}"
+								Margin="0,0,12,0"
+								VerticalAlignment="Center"
+								Content="含文件夹"
+								IsChecked="{Binding BranchIncludeFolders}"
+								IsEnabled="{Binding EnableBranchView}"/>
+							<CheckBox
+								Style="{StaticResource DesktopCheckBoxStyle}"
+								Margin="0,0,12,0"
+								VerticalAlignment="Center"
+								Content="含压缩包"
+								IsChecked="{Binding BranchIncludeArchives}"
+								IsEnabled="{Binding EnableBranchView}"/>
+							<ComboBox
+								Style="{StaticResource DesktopComboBoxStyle}"
+								Width="104"
+								DisplayMemberPath="Label"
+								IsEnabled="{Binding EnableBranchView}"
+								ItemsSource="{Binding BranchDepthOptions}"
+								SelectedValue="{Binding SelectedBranchMaxDepth}"
+								SelectedValuePath="Value"/>
+						</WrapPanel>
 					</Grid>
 				</Grid>
 			</StackPanel>

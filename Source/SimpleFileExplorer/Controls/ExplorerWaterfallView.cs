@@ -79,6 +79,30 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		new FrameworkPropertyMetadata(WaterfallViewLimits.DefaultBaseSize, FrameworkPropertyMetadataOptions.AffectsRender, OnLayoutAffectingPropertyChanged)
 	);
 
+	public static readonly DependencyProperty OrientationProperty = DependencyProperty.Register(
+		nameof(Orientation),
+		typeof(WaterfallOrientation),
+		typeof(ExplorerWaterfallView),
+		new FrameworkPropertyMetadata(WaterfallOrientation.Horizontal, FrameworkPropertyMetadataOptions.AffectsRender, OnLayoutAffectingPropertyChanged)
+	);
+
+	public static readonly DependencyProperty LabelModeProperty = DependencyProperty.Register(
+		nameof(LabelMode),
+		typeof(WaterfallLabelMode),
+		typeof(ExplorerWaterfallView),
+		new FrameworkPropertyMetadata(WaterfallLabelMode.HoverOverlay, FrameworkPropertyMetadataOptions.AffectsRender, OnLayoutAffectingPropertyChanged)
+	);
+
+	public WaterfallOrientation Orientation {
+		get => (WaterfallOrientation)GetValue(OrientationProperty);
+		set => SetValue(OrientationProperty, value);
+	}
+
+	public WaterfallLabelMode LabelMode {
+		get => (WaterfallLabelMode)GetValue(LabelModeProperty);
+		set => SetValue(LabelModeProperty, value);
+	}
+
 	public static readonly DependencyProperty CurrentDirectoryPathProperty = DependencyProperty.Register(
 		nameof(CurrentDirectoryPath),
 		typeof(string),
@@ -715,8 +739,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 	}
 
 	private WaterfallLayoutParameters BuildLayoutParameters(double viewWidth) {
-		AppSettingsModel settings = AppSettingsService.Instance.Model;
-		double footerH = settings.WaterfallLabelMode == WaterfallLabelMode.AlwaysBottom
+		double footerH = LabelMode == WaterfallLabelMode.AlwaysBottom
 			? AlwaysBottomFooterHeight
 			: 0.0;
 
@@ -725,7 +748,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			OuterPadding: OuterPadding,
 			Gap: TileGap,
 			BaseSize: WaterfallViewLimits.ClampBaseSize(BaseSize),
-			Orientation: settings.WaterfallOrientation,
+			Orientation: Orientation,
 			FooterHeight: footerH,
 			GroupHeaderHeight: ExplorerGroupHeaderRenderer.GroupHeaderHeight
 		);
@@ -793,7 +816,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 
 		ref readonly WaterfallTileLayout tile = ref layoutSnapshot.Tiles[itemIndex];
 		Rect cardRect = new(tile.Bounds.X, tile.Bounds.Y - VerticalOffset, tile.Bounds.Width, tile.Bounds.Height);
-		double footerH = AppSettingsService.Instance.Model.WaterfallLabelMode == WaterfallLabelMode.AlwaysBottom
+		double footerH = LabelMode == WaterfallLabelMode.AlwaysBottom
 			? AlwaysBottomFooterHeight
 			: 26.0;
 		double labelTop = cardRect.Bottom - footerH;
@@ -1037,7 +1060,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		bool isFocused = sel is not null && sel.FocusedIndex == index;
 		bool isHovered = index == hoverIndex;
 		bool isDropTarget = index == dropTargetIndex;
-		bool alwaysBottom = settings.WaterfallLabelMode == WaterfallLabelMode.AlwaysBottom;
+		bool alwaysBottom = LabelMode == WaterfallLabelMode.AlwaysBottom;
 
 		bool isPendingCut = ExplorerClipboardService.Instance.IsPendingCut(entry.FullPath);
 		bool dimmed = entry.IsHidden || isPendingCut;

@@ -1,8 +1,11 @@
 using SimpleFileExplorer.Controls;
+using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
 using SimpleFileExplorer.Views;
+using SimpleFileExplorer.Views.Dialogs;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -609,6 +612,302 @@ public sealed class FolderViewsAndGroupingTests {
 					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight = savedDirH;
 					AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardSize = savedPcW;
 					AppSettingsService.Instance.Model.DefaultThisPcView.ThumbnailCardHeight = savedPcH;
+				}
+			} catch (Exception ex) {
+				staError = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
+
+	[Fact]
+	public void SaveRule_AutoEnablesMasterSwitch_DefaultsAutoSaveTrue_AndPersistsWaterfallAndStretch() {
+		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
+		settings.EnableFolderViewRules = false;
+		settings.DefaultDirectoryView.ViewMode = ExplorerViewMode.Details;
+		settings.DefaultDirectoryView.WaterfallOrientation = WaterfallOrientation.Horizontal;
+		settings.DefaultDirectoryView.WaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
+		settings.DefaultDirectoryView.ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
+
+		ExplorerLocation loc = ExplorerLocation.FromLocalPath(@"C:\TestRule\Gallery");
+		CurrentFolderViewSnapshot snap = new(
+			ViewMode: ExplorerViewMode.Waterfall,
+			ListFontSize: 14,
+			ThumbnailCardSize: 220,
+			SortOptions: new FileSortOptions(FileSortColumn.ModifiedTime, Ascending: false, FoldersFirst: true),
+			GroupOptions: FileGroupOptions.None,
+			Columns: [],
+			VisualFilter: "png",
+			ThumbnailCardHeight: 160,
+			WaterfallBaseSize: 260,
+			WaterfallOrientation: WaterfallOrientation.Vertical,
+			WaterfallLabelMode: WaterfallLabelMode.AlwaysBottom,
+			ThumbnailStretchMode: ThumbnailStretchMode.Uniform
+		);
+
+		FolderViewRuleModel saved = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(loc, in snap, settingsOverride: settings);
+		Assert.True(settings.EnableFolderViewRules);
+		Assert.True(saved.AutoSaveChanges);
+		Assert.Equal(WaterfallOrientation.Vertical, saved.WaterfallOrientation);
+		Assert.Equal(WaterfallLabelMode.AlwaysBottom, saved.WaterfallLabelMode);
+		Assert.Equal(ThumbnailStretchMode.Uniform, saved.ThumbnailStretchMode);
+		Assert.True(saved.ApplyVisualFilter);
+		Assert.Equal("png", saved.VisualFilter);
+
+		// 再次手动保存但清空过滤词，且保留用户手工关闭的 AutoSaveChanges / 开启的 IncludeSubfolders
+		saved.AutoSaveChanges = false;
+		saved.IncludeSubfolders = true;
+		CurrentFolderViewSnapshot clearedFilterSnap = snap with { VisualFilter = "", WaterfallBaseSize = 320 };
+		FolderViewRuleModel updated = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(loc, in clearedFilterSnap, settingsOverride: settings);
+		Assert.False(updated.AutoSaveChanges);
+		Assert.True(updated.IncludeSubfolders);
+		Assert.False(updated.ApplyVisualFilter);
+		Assert.Equal(string.Empty, updated.VisualFilter);
+		Assert.Equal(320, updated.WaterfallBaseSize);
+
+		// 开启 AutoSaveChanges 后自动回写瀑布流方向、标签模式与填充模式
+		updated.AutoSaveChanges = true;
+		CurrentFolderViewSnapshot tweaked = clearedFilterSnap with {
+			WaterfallBaseSize = 180,
+			WaterfallOrientation = WaterfallOrientation.Horizontal,
+			WaterfallLabelMode = WaterfallLabelMode.HoverOverlay,
+			ThumbnailStretchMode = ThumbnailStretchMode.ScaleDown,
+			VisualFilter = "jpg",
+		};
+		updated.ApplyVisualFilter = true;
+		updated.VisualFilter = "old";
+		Assert.True(FolderViewProfileService.Instance.TryAutoSaveMatchedRule(updated.Id, in tweaked, settings));
+		ResolvedFolderViewProfile resolved = FolderViewProfileService.Instance.ResolveProfile(loc, settings);
+		Assert.Equal(180, resolved.WaterfallBaseSize);
+		Assert.Equal(WaterfallOrientation.Horizontal, resolved.WaterfallOrientation);
+		Assert.Equal(WaterfallLabelMode.HoverOverlay, resolved.WaterfallLabelMode);
+		Assert.Equal(ThumbnailStretchMode.ScaleDown, resolved.ThumbnailStretchMode);
+		Assert.Equal("jpg", resolved.VisualFilter);
+
+		// 在 AutoSaveChanges 下清空过滤词，应自动关闭 ApplyVisualFilter
+		CurrentFolderViewSnapshot clearedAgain = tweaked with { VisualFilter = "   " };
+		Assert.True(FolderViewProfileService.Instance.TryAutoSaveMatchedRule(updated.Id, in clearedAgain, settings));
+		Assert.False(updated.ApplyVisualFilter);
+		Assert.Equal(string.Empty, updated.VisualFilter);
+	}
+
+	[Fact]
+	public void BranchViewRule_RoundTripsOptionsAndBranchColumns_AndNormalizesOnExit() {
+		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
+		settings.EnableFolderViewRules = true;
+		ExplorerLocation loc = ExplorerLocation.FromLocalPath(@"C:\TestRule\Branch");
+		List<ColumnStateSnapshot> dirCols = [
+			new ColumnStateSnapshot(DetailsColumnKind.Name, 210, true),
+			new ColumnStateSnapshot(DetailsColumnKind.Size, 120, true),
+		];
+		List<ColumnStateSnapshot> branchCols = [
+			new ColumnStateSnapshot(DetailsColumnKind.ParentPath, 300, true),
+			new ColumnStateSnapshot(DetailsColumnKind.Name, 250, true),
+			new ColumnStateSnapshot(DetailsColumnKind.FileVersion, 120, true),
+		];
+
+		CurrentFolderViewSnapshot branchSnap = new(
+			ViewMode: ExplorerViewMode.Details,
+			ListFontSize: 16,
+			ThumbnailCardSize: 200,
+			SortOptions: new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true),
+			GroupOptions: FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory),
+			Columns: dirCols,
+			WaterfallBaseSize: 200,
+			IsBranchViewActive: true,
+			BranchIncludeFolders: false,
+			BranchMaxDepth: 2,
+			BranchIncludeArchives: true,
+			BranchColumns: branchCols
+		);
+
+		FolderViewRuleModel rule = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(loc, in branchSnap, settingsOverride: settings);
+		Assert.True(rule.ApplyBranchView);
+		Assert.True(rule.EnableBranchView);
+		Assert.False(rule.BranchIncludeFolders);
+		Assert.Equal(2, rule.BranchMaxDepth);
+		Assert.True(rule.BranchIncludeArchives);
+		Assert.Equal(3, rule.BranchColumns.Count);
+
+		ResolvedFolderViewProfile resolved = FolderViewProfileService.Instance.ResolveProfile(loc, settings);
+		Assert.True(resolved.EnableBranchView);
+		Assert.False(resolved.BranchIncludeFolders);
+		Assert.Equal(2, resolved.BranchMaxDepth);
+		Assert.True(resolved.BranchIncludeArchives);
+		Assert.Equal(3, resolved.BranchColumns.Count);
+		Assert.Equal(300, resolved.BranchColumns[0].Width);
+
+		// DetailsColumnLayout 应用 BranchColumns 不污染常规列
+		DetailsColumnLayout layout = new();
+		layout.ApplySnapshots(dirCols, null, null, branchCols);
+		layout.SetColumnMode(DetailsColumnMode.BranchView);
+		Assert.Equal(300, layout.VisibleColumns[0].Width);
+		layout.SetColumnMode(DetailsColumnMode.NormalDirectory);
+		Assert.Equal(210, layout.VisibleColumns[0].Width);
+
+		// 退出展开视图后再次保存，应关闭 EnableBranchView 并将 ParentPath/ParentDirectory 归一化
+		CurrentFolderViewSnapshot normalSnap = branchSnap with {
+			IsBranchViewActive = false,
+			Columns = dirCols,
+		};
+		FolderViewRuleModel exited = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(loc, in normalSnap, settingsOverride: settings);
+		Assert.False(exited.EnableBranchView);
+		Assert.Equal(FileSortColumn.Name, exited.SortColumn);
+		Assert.Equal(FileGroupBy.None, exited.GroupBy);
+	}
+
+	[Fact]
+	public void FolderViewRuleDialogViewModel_PreservesExtendedSortGroupWaterfallAndBranchFields() {
+		Exception? staError = null;
+		Thread sta = new(() => {
+			try {
+				FolderViewRuleModel existing = new() {
+					Id = "dlg-roundtrip",
+					IsEnabled = true,
+					Name = "全字段规则",
+					Pattern = @"C:\TestRule\AllFields",
+					IncludeSubfolders = true,
+					AutoSaveChanges = true,
+					ApplyViewModeAndSize = true,
+					ViewMode = ExplorerViewMode.Waterfall,
+					WaterfallBaseSize = 260,
+					WaterfallOrientation = WaterfallOrientation.Vertical,
+					WaterfallLabelMode = WaterfallLabelMode.AlwaysBottom,
+					ThumbnailStretchMode = ThumbnailStretchMode.Uniform,
+					ApplySortAndGroup = true,
+					SortColumn = FileSortColumn.ParentPath,
+					SortAscending = false,
+					GroupBy = FileGroupBy.ParentDirectory,
+					GroupAscending = true,
+					ApplyColumnLayout = true,
+					Columns = [new ColumnStateSnapshot(DetailsColumnKind.Name, 240, true)],
+					BranchColumns = [new ColumnStateSnapshot(DetailsColumnKind.ParentPath, 310, true)],
+					ApplyVisualFilter = true,
+					VisualFilter = ".webp",
+					ApplyBranchView = true,
+					EnableBranchView = true,
+					BranchIncludeFolders = false,
+					BranchMaxDepth = 3,
+					BranchIncludeArchives = true,
+				};
+
+				FolderViewRuleDialogParameter param = new(
+					EditKind: FolderViewEditKind.CustomRule,
+					ExistingRule: existing
+				);
+				FolderViewRuleDialogViewModel vm = new();
+				((DevExpress.Mvvm.ISupportParameter)vm).Parameter = param;
+				System.Reflection.MethodInfo? onInitialized = typeof(FolderViewRuleDialogViewModel)
+					.GetMethod("OnInitialized", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+				Assert.NotNull(onInitialized);
+				_ = onInitialized!.Invoke(vm, null);
+
+				Assert.Equal(FileSortColumn.ParentPath, vm.SelectedSortColumn);
+				Assert.Equal(FileGroupBy.ParentDirectory, vm.SelectedGroupBy);
+				Assert.True(vm.ApplyBranchView);
+				Assert.True(vm.EnableBranchView);
+				Assert.False(vm.BranchIncludeFolders);
+				Assert.Equal(3, vm.SelectedBranchMaxDepth);
+				Assert.True(vm.BranchIncludeArchives);
+
+				// 验证 Validate 与 OnConfirmed 写出完整字段（通过反射调用受保护方法避免弹模态窗）
+				System.Reflection.MethodInfo? validate = typeof(FolderViewRuleDialogViewModel)
+					.GetMethod("Validate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+				Assert.NotNull(validate);
+				object?[] validateArgs = [string.Empty];
+				Assert.True((bool)validate!.Invoke(vm, validateArgs)!);
+
+				System.Reflection.MethodInfo? onConfirmed = typeof(FolderViewRuleDialogViewModel)
+					.GetMethod("OnConfirmed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+				Assert.NotNull(onConfirmed);
+				bool ok = (bool)onConfirmed!.Invoke(vm, null)!;
+				Assert.True(ok);
+				Assert.NotNull(param.ResultRule);
+
+				FolderViewRuleModel result = param.ResultRule!;
+				Assert.Equal(FileSortColumn.ParentPath, result.SortColumn);
+				Assert.Equal(FileGroupBy.ParentDirectory, result.GroupBy);
+				Assert.Equal(WaterfallOrientation.Vertical, result.WaterfallOrientation);
+				Assert.Equal(WaterfallLabelMode.AlwaysBottom, result.WaterfallLabelMode);
+				Assert.Equal(ThumbnailStretchMode.Uniform, result.ThumbnailStretchMode);
+				Assert.True(result.ApplyBranchView);
+				Assert.True(result.EnableBranchView);
+				Assert.False(result.BranchIncludeFolders);
+				Assert.Equal(3, result.BranchMaxDepth);
+				Assert.True(result.BranchIncludeArchives);
+				Assert.Single(result.BranchColumns);
+				Assert.Equal(310, result.BranchColumns[0].Width);
+			} catch (Exception ex) {
+				staError = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
+
+	[Fact]
+	public void CloseAndRestoreTab_PreservesWaterfallStretchColumnsBranchAndRuleId() {
+		Exception? staError = null;
+		Thread sta = new(() => {
+			try {
+				using MainWindowViewModel vm = new();
+				ExplorerLocation targetLoc = ExplorerLocation.FromLocalPath(@"C:\TestRule\RestoreTabWf");
+				List<FolderViewRuleModel> savedRules = [.. AppSettingsService.Instance.Model.FolderViewRules];
+				bool savedEnabled = AppSettingsService.Instance.Model.EnableFolderViewRules;
+				try {
+					AppSettingsService.Instance.Model.EnableFolderViewRules = true;
+					FolderViewRuleModel rule = new() {
+						Id = "restore-wf-rule",
+						IsEnabled = true,
+						Name = "RestoreWF",
+						Pattern = targetLoc.Path,
+						AutoSaveChanges = true,
+						ApplyViewModeAndSize = true,
+						ViewMode = ExplorerViewMode.Waterfall,
+						WaterfallBaseSize = 140,
+						WaterfallOrientation = WaterfallOrientation.Vertical,
+						WaterfallLabelMode = WaterfallLabelMode.AlwaysBottom,
+						ThumbnailStretchMode = ThumbnailStretchMode.Uniform,
+						ApplyColumnLayout = true,
+						Columns = [new ColumnStateSnapshot(DetailsColumnKind.Name, 315, true)],
+					};
+					AppSettingsService.Instance.Model.FolderViewRules = [rule];
+
+					ExplorerTabViewModel tab = vm.OpenNewTab(targetLoc, activate: true);
+					tab.ViewMode = ExplorerViewMode.Waterfall;
+					tab.WaterfallBaseSize = 140;
+					tab.WaterfallOrientation = WaterfallOrientation.Vertical;
+					tab.WaterfallLabelMode = WaterfallLabelMode.AlwaysBottom;
+					tab.ThumbnailStretchMode = ThumbnailStretchMode.Uniform;
+					tab.DirectoryColumnSnapshots = [new ColumnStateSnapshot(DetailsColumnKind.Name, 315, true)];
+					tab.MatchedFolderViewRuleId = rule.Id;
+					tab.MatchedFolderViewRuleTitle = rule.Name;
+					tab.FilterOrSearchQuery = "png";
+
+					vm.CloseTab(tab);
+					ExplorerTabViewModel? restored = vm.RestoreLastClosedTab();
+					Assert.NotNull(restored);
+					Assert.Equal(ExplorerViewMode.Waterfall, restored!.ViewMode);
+					Assert.Equal(140, restored.WaterfallBaseSize);
+					Assert.Equal(WaterfallOrientation.Vertical, restored.WaterfallOrientation);
+					Assert.Equal(WaterfallLabelMode.AlwaysBottom, restored.WaterfallLabelMode);
+					Assert.Equal(ThumbnailStretchMode.Uniform, restored.ThumbnailStretchMode);
+					Assert.Equal(rule.Id, restored.MatchedFolderViewRuleId);
+					Assert.Single(restored.DirectoryColumnSnapshots);
+					Assert.Equal(315, restored.DirectoryColumnSnapshots[0].Width);
+					Assert.Equal("png", restored.FilterOrSearchQuery);
+				} finally {
+					AppSettingsService.Instance.Model.FolderViewRules = savedRules;
+					AppSettingsService.Instance.Model.EnableFolderViewRules = savedEnabled;
 				}
 			} catch (Exception ex) {
 				staError = ex;

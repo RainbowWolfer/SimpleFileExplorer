@@ -1470,6 +1470,16 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			));
 		}
 
+		if (rule.ApplyBranchView && rule.EnableBranchView) {
+			string depthText = rule.BranchMaxDepth > 0 ? $"{rule.BranchMaxDepth}层" : "不限";
+			chips.Add(new FolderViewSummaryChip(
+				IconNameEnum.BranchFork_Regular,
+				"展开视图",
+				$"自动开启展开视图 ({(rule.BranchIncludeFolders ? "含目录" : "仅文件")} · {depthText})",
+				FolderViewSummaryChipTone.Accent
+			));
+		}
+
 		if (chips.Count == 0) {
 			chips.Add(new FolderViewSummaryChip(
 				IconNameEnum.Info_Regular,
@@ -4916,6 +4926,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			editingDefaultDirectoryView = param.ResultDefaultProfile;
 			SelectedFontSize = editingDefaultDirectoryView.ListFontSize;
 			SetDefaultThumbnailDimensions(editingDefaultDirectoryView.ThumbnailCardSize, editingDefaultDirectoryView.ThumbnailCardHeight);
+			SelectedWaterfallBaseSize = editingDefaultDirectoryView.WaterfallBaseSize;
+			SelectedWaterfallOrientation = editingDefaultDirectoryView.WaterfallOrientation;
+			SelectedWaterfallLabelMode = editingDefaultDirectoryView.WaterfallLabelMode;
+			SelectedThumbnailStretchMode = editingDefaultDirectoryView.ThumbnailStretchMode;
 			RaisePropertyChanged(nameof(DefaultDirectoryViewSummary));
 			RaisePropertyChanged(nameof(DefaultDirectoryViewChips));
 		}
@@ -4940,6 +4954,7 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
 		);
 		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+			EnableFolderViewRules = true;
 			FolderViewRuleItemViewModel vmItem = new(param.ResultRule);
 			int insertIdx = SelectedFolderViewRule is not null
 				? (FolderViewRules.IndexOf(SelectedFolderViewRule) + 1)
@@ -5812,6 +5827,10 @@ internal sealed class SettingsDialogViewModel : DialogViewModel<SettingsDialogPa
 		exportedDirView.ListFontSize = SelectedFontSize;
 		exportedDirView.ThumbnailCardSize = selectedDefaultThumbnailWidth;
 		exportedDirView.ThumbnailCardHeight = selectedDefaultThumbnailHeight;
+		exportedDirView.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize);
+		exportedDirView.WaterfallOrientation = Enum.IsDefined(SelectedWaterfallOrientation) ? SelectedWaterfallOrientation : WaterfallOrientation.Horizontal;
+		exportedDirView.WaterfallLabelMode = Enum.IsDefined(SelectedWaterfallLabelMode) ? SelectedWaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		exportedDirView.ThumbnailStretchMode = Enum.IsDefined(SelectedThumbnailStretchMode) ? SelectedThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
 
 		List<ThumbnailSizePresetModel> exportedThumbPresets = new(ThumbnailSizePresets.Count);
 		foreach (ThumbnailSizePresetItemViewModel presetVm in ThumbnailSizePresets) {

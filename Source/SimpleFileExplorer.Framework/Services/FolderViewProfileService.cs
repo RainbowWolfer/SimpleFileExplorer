@@ -23,6 +23,12 @@ public sealed class DefaultFolderViewModel {
 
 	public int WaterfallBaseSize { get; set; } = WaterfallViewLimits.DefaultBaseSize;
 
+	public WaterfallOrientation WaterfallOrientation { get; set; } = WaterfallOrientation.Horizontal;
+
+	public WaterfallLabelMode WaterfallLabelMode { get; set; } = WaterfallLabelMode.HoverOverlay;
+
+	public ThumbnailStretchMode ThumbnailStretchMode { get; set; } = ThumbnailStretchMode.UniformToFill;
+
 	public FileSortColumn SortColumn { get; set; } = FileSortColumn.Name;
 
 	public bool SortAscending { get; set; } = true;
@@ -40,6 +46,15 @@ public sealed class DefaultFolderViewModel {
 		ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(ThumbnailCardSize);
 		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(ThumbnailCardSize, ThumbnailCardHeight);
 		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize);
+		if (!Enum.IsDefined(WaterfallOrientation)) {
+			WaterfallOrientation = WaterfallOrientation.Horizontal;
+		}
+		if (!Enum.IsDefined(WaterfallLabelMode)) {
+			WaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
+		}
+		if (!Enum.IsDefined(ThumbnailStretchMode)) {
+			ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
+		}
 
 		if (!isThisPc && ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles) {
 			ViewMode = ExplorerViewMode.Details;
@@ -65,6 +80,9 @@ public sealed class DefaultFolderViewModel {
 			ThumbnailCardSize = ThumbnailCardSize,
 			ThumbnailCardHeight = ThumbnailCardHeight,
 			WaterfallBaseSize = WaterfallBaseSize,
+			WaterfallOrientation = WaterfallOrientation,
+			WaterfallLabelMode = WaterfallLabelMode,
+			ThumbnailStretchMode = ThumbnailStretchMode,
 			SortColumn = SortColumn,
 			SortAscending = SortAscending,
 			GroupBy = GroupBy,
@@ -131,6 +149,12 @@ public sealed class FolderViewRuleModel {
 
 	public int WaterfallBaseSize { get; set; } = WaterfallViewLimits.DefaultBaseSize;
 
+	public WaterfallOrientation WaterfallOrientation { get; set; } = WaterfallOrientation.Horizontal;
+
+	public WaterfallLabelMode WaterfallLabelMode { get; set; } = WaterfallLabelMode.HoverOverlay;
+
+	public ThumbnailStretchMode ThumbnailStretchMode { get; set; } = ThumbnailStretchMode.UniformToFill;
+
 	public int ListFontSize { get; set; } = 14;
 
 	// 2. 排序与分组
@@ -149,10 +173,23 @@ public sealed class FolderViewRuleModel {
 
 	public List<ColumnStateSnapshot> Columns { get; set; } = [];
 
+	public List<ColumnStateSnapshot> BranchColumns { get; set; } = [];
+
 	// 4. 默认可视过滤词（进入目录自动填入实时过滤框）
 	public bool ApplyVisualFilter { get; set; } = false;
 
 	public string VisualFilter { get; set; } = string.Empty;
+
+	// 5. 展开视图（Alt+4）
+	public bool ApplyBranchView { get; set; } = false;
+
+	public bool EnableBranchView { get; set; } = false;
+
+	public bool BranchIncludeFolders { get; set; } = true;
+
+	public int BranchMaxDepth { get; set; } = 0;
+
+	public bool BranchIncludeArchives { get; set; } = false;
 
 	public void NormalizeInPlace() {
 		if (string.IsNullOrWhiteSpace(Id)) {
@@ -167,13 +204,29 @@ public sealed class FolderViewRuleModel {
 		ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(ThumbnailCardSize);
 		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(ThumbnailCardSize, ThumbnailCardHeight);
 		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize);
+		if (!Enum.IsDefined(WaterfallOrientation)) {
+			WaterfallOrientation = WaterfallOrientation.Horizontal;
+		}
+		if (!Enum.IsDefined(WaterfallLabelMode)) {
+			WaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
+		}
+		if (!Enum.IsDefined(ThumbnailStretchMode)) {
+			ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
+		}
+		BranchMaxDepth = Math.Max(0, BranchMaxDepth);
 		Columns ??= [];
+		BranchColumns ??= [];
 	}
 
 	public FolderViewRuleModel Clone() {
 		List<ColumnStateSnapshot> colsCopy = new(Columns.Count);
 		foreach (ColumnStateSnapshot col in Columns) {
 			colsCopy.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
+		}
+
+		List<ColumnStateSnapshot> branchColsCopy = new(BranchColumns.Count);
+		foreach (ColumnStateSnapshot col in BranchColumns) {
+			branchColsCopy.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
 		}
 
 		return new FolderViewRuleModel {
@@ -189,6 +242,9 @@ public sealed class FolderViewRuleModel {
 			ThumbnailCardSize = ThumbnailCardSize,
 			ThumbnailCardHeight = ThumbnailCardHeight,
 			WaterfallBaseSize = WaterfallBaseSize,
+			WaterfallOrientation = WaterfallOrientation,
+			WaterfallLabelMode = WaterfallLabelMode,
+			ThumbnailStretchMode = ThumbnailStretchMode,
 			ListFontSize = ListFontSize,
 			ApplySortAndGroup = ApplySortAndGroup,
 			SortColumn = SortColumn,
@@ -197,8 +253,14 @@ public sealed class FolderViewRuleModel {
 			GroupAscending = GroupAscending,
 			ApplyColumnLayout = ApplyColumnLayout,
 			Columns = colsCopy,
+			BranchColumns = branchColsCopy,
 			ApplyVisualFilter = ApplyVisualFilter,
 			VisualFilter = VisualFilter,
+			ApplyBranchView = ApplyBranchView,
+			EnableBranchView = EnableBranchView,
+			BranchIncludeFolders = BranchIncludeFolders,
+			BranchMaxDepth = BranchMaxDepth,
+			BranchIncludeArchives = BranchIncludeArchives,
 		};
 	}
 
@@ -210,17 +272,23 @@ public sealed class FolderViewRuleModel {
 	}
 
 	public string GetAppliedSummary() {
-		List<string> parts = new(4);
+		List<string> parts = new(6);
 
 		if (ApplyViewModeAndSize) {
 			string modeText = ViewMode switch {
 				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)}px)",
-				ExplorerViewMode.Waterfall => $"瀑布流 ({WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize)}px)",
+				ExplorerViewMode.Waterfall => $"{(WaterfallOrientation == WaterfallOrientation.Vertical ? "纵向瀑布流" : "横向瀑布流")} ({WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize)}px)",
 				ExplorerViewMode.ThisPcContentBars => "此电脑宽容量条",
 				ExplorerViewMode.ThisPcTiles => "此电脑磁贴",
 				_ => $"表格 ({ListFontSize}px)",
 			};
 			parts.Add(modeText);
+		}
+
+		if (ApplyBranchView && EnableBranchView) {
+			string depthText = BranchMaxDepth > 0 ? $"{BranchMaxDepth}层" : "不限";
+			string folderText = BranchIncludeFolders ? "含目录" : "仅文件";
+			parts.Add($"展开视图 ({folderText}·{depthText})");
 		}
 
 		if (ApplySortAndGroup) {
@@ -334,13 +402,29 @@ public sealed class ResolvedFolderViewProfile {
 
 	public int WaterfallBaseSize { get; init; } = WaterfallViewLimits.DefaultBaseSize;
 
+	public WaterfallOrientation WaterfallOrientation { get; init; } = WaterfallOrientation.Horizontal;
+
+	public WaterfallLabelMode WaterfallLabelMode { get; init; } = WaterfallLabelMode.HoverOverlay;
+
+	public ThumbnailStretchMode ThumbnailStretchMode { get; init; } = ThumbnailStretchMode.UniformToFill;
+
 	public required FileSortOptions SortOptions { get; init; }
 
 	public required FileGroupOptions GroupOptions { get; init; }
 
 	public required IReadOnlyList<ColumnStateSnapshot> Columns { get; init; }
 
+	public IReadOnlyList<ColumnStateSnapshot> BranchColumns { get; init; } = [];
+
 	public required string VisualFilter { get; init; }
+
+	public bool EnableBranchView { get; init; }
+
+	public bool BranchIncludeFolders { get; init; } = true;
+
+	public int BranchMaxDepth { get; init; }
+
+	public bool BranchIncludeArchives { get; init; }
 
 	public FolderViewRuleModel? MatchedRule { get; init; }
 
@@ -356,7 +440,15 @@ public readonly record struct CurrentFolderViewSnapshot(
 	IReadOnlyList<ColumnStateSnapshot> Columns,
 	string VisualFilter = "",
 	int ThumbnailCardHeight = 0,
-	int WaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize
+	int WaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize,
+	WaterfallOrientation WaterfallOrientation = WaterfallOrientation.Horizontal,
+	WaterfallLabelMode WaterfallLabelMode = WaterfallLabelMode.HoverOverlay,
+	ThumbnailStretchMode ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill,
+	bool IsBranchViewActive = false,
+	bool BranchIncludeFolders = true,
+	int BranchMaxDepth = 0,
+	bool BranchIncludeArchives = false,
+	IReadOnlyList<ColumnStateSnapshot>? BranchColumns = null
 );
 
 public interface IFolderViewProfileService {
@@ -370,7 +462,7 @@ public interface IFolderViewProfileService {
 		ExplorerLocation location,
 		in CurrentFolderViewSnapshot snapshot,
 		bool includeSubfolders = false,
-		bool autoSaveChanges = false,
+		bool autoSaveChanges = true,
 		AppSettingsModel? settingsOverride = null
 	);
 
@@ -405,10 +497,24 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		int thumbSize = baseDefault.ThumbnailCardSize;
 		int thumbHeight = ThumbnailSizePresetModel.ResolveHeight(baseDefault.ThumbnailCardSize, baseDefault.ThumbnailCardHeight);
 		int waterfallBaseSize = WaterfallViewLimits.ClampBaseSize(baseDefault.WaterfallBaseSize);
+		WaterfallOrientation waterfallOrientation = Enum.IsDefined(baseDefault.WaterfallOrientation)
+			? baseDefault.WaterfallOrientation
+			: settings.WaterfallOrientation;
+		WaterfallLabelMode waterfallLabelMode = Enum.IsDefined(baseDefault.WaterfallLabelMode)
+			? baseDefault.WaterfallLabelMode
+			: settings.WaterfallLabelMode;
+		ThumbnailStretchMode thumbnailStretchMode = Enum.IsDefined(baseDefault.ThumbnailStretchMode)
+			? baseDefault.ThumbnailStretchMode
+			: settings.ThumbnailStretchMode;
 		FileSortOptions sort = new(baseDefault.SortColumn, baseDefault.SortAscending, FoldersFirst: true);
 		FileGroupOptions group = new(baseDefault.GroupBy, baseDefault.GroupAscending);
 		IReadOnlyList<ColumnStateSnapshot> cols = baseDefault.Columns;
+		IReadOnlyList<ColumnStateSnapshot> branchCols = [];
 		string visualFilter = string.Empty;
+		bool enableBranchView = false;
+		bool branchIncludeFolders = true;
+		int branchMaxDepth = 0;
+		bool branchIncludeArchives = false;
 		FolderViewRuleModel? bestRule = null;
 
 		// 「此电脑」全软件唯一，仅由独立的 DefaultThisPcView 管理，不参与文件夹路径规则匹配以避免双重配置冲突
@@ -443,6 +549,15 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 				thumbSize = bestRule.ThumbnailCardSize;
 				thumbHeight = ThumbnailSizePresetModel.ResolveHeight(bestRule.ThumbnailCardSize, bestRule.ThumbnailCardHeight);
 				waterfallBaseSize = WaterfallViewLimits.ClampBaseSize(bestRule.WaterfallBaseSize);
+				waterfallOrientation = Enum.IsDefined(bestRule.WaterfallOrientation)
+					? bestRule.WaterfallOrientation
+					: waterfallOrientation;
+				waterfallLabelMode = Enum.IsDefined(bestRule.WaterfallLabelMode)
+					? bestRule.WaterfallLabelMode
+					: waterfallLabelMode;
+				thumbnailStretchMode = Enum.IsDefined(bestRule.ThumbnailStretchMode)
+					? bestRule.ThumbnailStretchMode
+					: thumbnailStretchMode;
 			}
 
 			if (bestRule.ApplySortAndGroup) {
@@ -453,12 +568,24 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 				group = new FileGroupOptions(grpBy, bestRule.GroupAscending);
 			}
 
-			if (bestRule.ApplyColumnLayout && bestRule.Columns is { Count: > 0 }) {
-				cols = bestRule.Columns;
+			if (bestRule.ApplyColumnLayout) {
+				if (bestRule.Columns is { Count: > 0 }) {
+					cols = bestRule.Columns;
+				}
+				if (bestRule.BranchColumns is { Count: > 0 }) {
+					branchCols = bestRule.BranchColumns;
+				}
 			}
 
 			if (bestRule.ApplyVisualFilter && !string.IsNullOrWhiteSpace(bestRule.VisualFilter)) {
 				visualFilter = bestRule.VisualFilter.Trim();
+			}
+
+			if (bestRule.ApplyBranchView) {
+				enableBranchView = bestRule.EnableBranchView;
+				branchIncludeFolders = bestRule.BranchIncludeFolders;
+				branchMaxDepth = Math.Max(0, bestRule.BranchMaxDepth);
+				branchIncludeArchives = bestRule.BranchIncludeArchives;
 			}
 		}
 
@@ -477,10 +604,18 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			ThumbnailCardSize = clampedThumbW,
 			ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(clampedThumbW, thumbHeight),
 			WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(waterfallBaseSize),
+			WaterfallOrientation = Enum.IsDefined(waterfallOrientation) ? waterfallOrientation : WaterfallOrientation.Horizontal,
+			WaterfallLabelMode = Enum.IsDefined(waterfallLabelMode) ? waterfallLabelMode : WaterfallLabelMode.HoverOverlay,
+			ThumbnailStretchMode = Enum.IsDefined(thumbnailStretchMode) ? thumbnailStretchMode : ThumbnailStretchMode.UniformToFill,
 			SortOptions = sort,
 			GroupOptions = group,
 			Columns = CloneColumnSnapshots(cols),
+			BranchColumns = CloneColumnSnapshots(branchCols),
 			VisualFilter = visualFilter,
+			EnableBranchView = enableBranchView,
+			BranchIncludeFolders = branchIncludeFolders,
+			BranchMaxDepth = branchMaxDepth,
+			BranchIncludeArchives = branchIncludeArchives,
 			MatchedRule = bestRule,
 		};
 	}
@@ -589,6 +724,9 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		target.ThumbnailCardSize = snapshot.ThumbnailCardSize;
 		target.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapshot.ThumbnailCardSize, snapshot.ThumbnailCardHeight);
 		target.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snapshot.WaterfallBaseSize);
+		target.WaterfallOrientation = Enum.IsDefined(snapshot.WaterfallOrientation) ? snapshot.WaterfallOrientation : WaterfallOrientation.Horizontal;
+		target.WaterfallLabelMode = Enum.IsDefined(snapshot.WaterfallLabelMode) ? snapshot.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		target.ThumbnailStretchMode = Enum.IsDefined(snapshot.ThumbnailStretchMode) ? snapshot.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
 		target.SortColumn = snapshot.SortOptions.Column;
 		target.SortAscending = snapshot.SortOptions.Ascending;
 		target.GroupBy = snapshot.GroupOptions.GroupBy;
@@ -603,6 +741,9 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			settings.ThumbnailCardSize = target.ThumbnailCardSize;
 			settings.ThumbnailCardHeight = target.ThumbnailCardHeight;
 			settings.WaterfallBaseSize = target.WaterfallBaseSize;
+			settings.WaterfallOrientation = target.WaterfallOrientation;
+			settings.WaterfallLabelMode = target.WaterfallLabelMode;
+			settings.ThumbnailStretchMode = target.ThumbnailStretchMode;
 		}
 
 		if (settingsOverride is null) {
@@ -614,10 +755,11 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		ExplorerLocation location,
 		in CurrentFolderViewSnapshot snapshot,
 		bool includeSubfolders = false,
-		bool autoSaveChanges = false,
+		bool autoSaveChanges = true,
 		AppSettingsModel? settingsOverride = null
 	) {
 		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
+		settings.EnableFolderViewRules = true;
 		string canonicalPattern = GetCanonicalPatternForLocation(location);
 
 		FolderViewRuleModel? existingExact = null;
@@ -646,27 +788,61 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 				// 缩略图/宽条规则默认不锁死表格列宽，使其切回表格时动态继承全局默认列宽
 				ApplyColumnLayout = isDetailsMode,
 				ApplyVisualFilter = !string.IsNullOrWhiteSpace(snapshot.VisualFilter),
+				ApplyBranchView = snapshot.IsBranchViewActive,
 			};
 			settings.FolderViewRules.Insert(0, existingExact);
 		}
 
 		existingExact.IsEnabled = true;
+		existingExact.ApplyViewModeAndSize = true;
 		existingExact.ViewMode = snapshot.ViewMode;
 		existingExact.ListFontSize = snapshot.ListFontSize;
 		existingExact.ThumbnailCardSize = snapshot.ThumbnailCardSize;
 		existingExact.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapshot.ThumbnailCardSize, snapshot.ThumbnailCardHeight);
 		existingExact.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snapshot.WaterfallBaseSize);
+		existingExact.WaterfallOrientation = Enum.IsDefined(snapshot.WaterfallOrientation) ? snapshot.WaterfallOrientation : WaterfallOrientation.Horizontal;
+		existingExact.WaterfallLabelMode = Enum.IsDefined(snapshot.WaterfallLabelMode) ? snapshot.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		existingExact.ThumbnailStretchMode = Enum.IsDefined(snapshot.ThumbnailStretchMode) ? snapshot.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
+		existingExact.ApplySortAndGroup = true;
 		existingExact.SortColumn = snapshot.SortOptions.Column;
 		existingExact.SortAscending = snapshot.SortOptions.Ascending;
 		existingExact.GroupBy = snapshot.GroupOptions.GroupBy;
 		existingExact.GroupAscending = snapshot.GroupOptions.Ascending;
-		if (isDetailsMode || existingExact.ApplyColumnLayout) {
-			existingExact.ApplyColumnLayout = true;
-			existingExact.Columns = CloneColumnSnapshots(snapshot.Columns);
+
+		if (snapshot.IsBranchViewActive) {
+			existingExact.ApplyBranchView = true;
+			existingExact.EnableBranchView = true;
+			existingExact.BranchIncludeFolders = snapshot.BranchIncludeFolders;
+			existingExact.BranchMaxDepth = Math.Max(0, snapshot.BranchMaxDepth);
+			existingExact.BranchIncludeArchives = snapshot.BranchIncludeArchives;
+			if (isDetailsMode || existingExact.ApplyColumnLayout) {
+				existingExact.ApplyColumnLayout = true;
+				if (snapshot.BranchColumns is { Count: > 0 }) {
+					existingExact.BranchColumns = CloneColumnSnapshots(snapshot.BranchColumns);
+				}
+			}
+		} else {
+			if (existingExact.EnableBranchView) {
+				existingExact.EnableBranchView = false;
+				if (existingExact.SortColumn == FileSortColumn.ParentPath) {
+					existingExact.SortColumn = FileSortColumn.Name;
+				}
+				if (existingExact.GroupBy == FileGroupBy.ParentDirectory) {
+					existingExact.GroupBy = FileGroupBy.None;
+				}
+			}
+			if (isDetailsMode || existingExact.ApplyColumnLayout) {
+				existingExact.ApplyColumnLayout = true;
+				existingExact.Columns = CloneColumnSnapshots(snapshot.Columns);
+			}
 		}
+
 		if (!string.IsNullOrWhiteSpace(snapshot.VisualFilter)) {
 			existingExact.ApplyVisualFilter = true;
 			existingExact.VisualFilter = snapshot.VisualFilter.Trim();
+		} else {
+			existingExact.ApplyVisualFilter = false;
+			existingExact.VisualFilter = string.Empty;
 		}
 		existingExact.NormalizeInPlace();
 
@@ -709,6 +885,9 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			target.ThumbnailCardSize = snapshot.ThumbnailCardSize;
 			target.ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapshot.ThumbnailCardSize, snapshot.ThumbnailCardHeight);
 			target.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snapshot.WaterfallBaseSize);
+			target.WaterfallOrientation = Enum.IsDefined(snapshot.WaterfallOrientation) ? snapshot.WaterfallOrientation : WaterfallOrientation.Horizontal;
+			target.WaterfallLabelMode = Enum.IsDefined(snapshot.WaterfallLabelMode) ? snapshot.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+			target.ThumbnailStretchMode = Enum.IsDefined(snapshot.ThumbnailStretchMode) ? snapshot.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
 		}
 		if (target.ApplySortAndGroup) {
 			target.SortColumn = snapshot.SortOptions.Column;
@@ -716,8 +895,36 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			target.GroupBy = snapshot.GroupOptions.GroupBy;
 			target.GroupAscending = snapshot.GroupOptions.Ascending;
 		}
-		if (target.ApplyColumnLayout && snapshot.ViewMode == ExplorerViewMode.Details && snapshot.Columns.Count > 0) {
-			target.Columns = CloneColumnSnapshots(snapshot.Columns);
+		if (target.ApplyBranchView || snapshot.IsBranchViewActive) {
+			target.ApplyBranchView = true;
+			target.EnableBranchView = snapshot.IsBranchViewActive;
+			if (snapshot.IsBranchViewActive) {
+				target.BranchIncludeFolders = snapshot.BranchIncludeFolders;
+				target.BranchMaxDepth = Math.Max(0, snapshot.BranchMaxDepth);
+				target.BranchIncludeArchives = snapshot.BranchIncludeArchives;
+			} else {
+				if (target.SortColumn == FileSortColumn.ParentPath) {
+					target.SortColumn = FileSortColumn.Name;
+				}
+				if (target.GroupBy == FileGroupBy.ParentDirectory) {
+					target.GroupBy = FileGroupBy.None;
+				}
+			}
+		}
+		if (target.ApplyColumnLayout && snapshot.ViewMode == ExplorerViewMode.Details) {
+			if (snapshot.IsBranchViewActive && snapshot.BranchColumns is { Count: > 0 }) {
+				target.BranchColumns = CloneColumnSnapshots(snapshot.BranchColumns);
+			} else if (!snapshot.IsBranchViewActive && snapshot.Columns.Count > 0) {
+				target.Columns = CloneColumnSnapshots(snapshot.Columns);
+			}
+		}
+		if (string.IsNullOrWhiteSpace(snapshot.VisualFilter)) {
+			if (target.ApplyVisualFilter) {
+				target.ApplyVisualFilter = false;
+				target.VisualFilter = string.Empty;
+			}
+		} else if (target.ApplyVisualFilter) {
+			target.VisualFilter = snapshot.VisualFilter.Trim();
 		}
 		target.NormalizeInPlace();
 

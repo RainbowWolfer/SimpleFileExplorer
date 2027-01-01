@@ -91,6 +91,18 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		new FrameworkPropertyMetadata(DefaultCardHeight, FrameworkPropertyMetadataOptions.AffectsRender, OnCardSizeChanged)
 	);
 
+	public static readonly DependencyProperty StretchModeProperty = DependencyProperty.Register(
+		nameof(StretchMode),
+		typeof(ThumbnailStretchMode),
+		typeof(ExplorerThumbnailsView),
+		new FrameworkPropertyMetadata(ThumbnailStretchMode.UniformToFill, FrameworkPropertyMetadataOptions.AffectsRender)
+	);
+
+	public ThumbnailStretchMode StretchMode {
+		get => (ThumbnailStretchMode)GetValue(StretchModeProperty);
+		set => SetValue(StretchModeProperty, value);
+	}
+
 	public static readonly DependencyProperty CurrentDirectoryPathProperty = DependencyProperty.Register(
 		nameof(CurrentDirectoryPath),
 		typeof(string),
@@ -1109,7 +1121,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		if (thumbSnap.Thumbnail is not null && thumbSnap.Thumbnail.PixelWidth > 0 && thumbSnap.Thumbnail.PixelHeight > 0) {
 			double bmpW = thumbSnap.Thumbnail.PixelWidth;
 			double bmpH = thumbSnap.Thumbnail.PixelHeight;
-			ThumbnailStretchMode stretchMode = settings.ThumbnailStretchMode;
+			ThumbnailStretchMode stretchMode = StretchMode;
 
 			if (stretchMode == ThumbnailStretchMode.UniformToFill) {
 				double scale = Math.Max(previewBoxRect.Width / bmpW, previewBoxRect.Height / bmpH);

@@ -490,8 +490,32 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool HasMatchedFolderViewRule => !string.IsNullOrEmpty(ActiveTab?.MatchedFolderViewRuleId);
 
+	public bool MatchedRuleIncludeSubfolders => FindMatchedFolderViewRule()?.IncludeSubfolders == true;
+
+	public bool MatchedRuleAutoSaveChanges => FindMatchedFolderViewRule()?.AutoSaveChanges == true;
+
 	public bool CanRevertOrRemoveFolderView =>
 		ActiveTab is not null && (ActiveTab.HasAdHocViewTweaks || !string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId));
+
+	public WaterfallOrientation CurrentWaterfallOrientation {
+		get => GetProperty(() => CurrentWaterfallOrientation);
+		private set {
+			if (SetProperty(() => CurrentWaterfallOrientation, value)) {
+				RaisePropertyChanged(nameof(ViewSizeStatusText));
+				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+			}
+		}
+	}
+
+	public WaterfallLabelMode CurrentWaterfallLabelMode {
+		get => GetProperty(() => CurrentWaterfallLabelMode);
+		private set => SetProperty(() => CurrentWaterfallLabelMode, value);
+	}
+
+	public ThumbnailStretchMode CurrentThumbnailStretchMode {
+		get => GetProperty(() => CurrentThumbnailStretchMode);
+		private set => SetProperty(() => CurrentThumbnailStretchMode, value);
+	}
 
 	public string ActiveFolderViewRuleStatusText {
 		get {
@@ -511,7 +535,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		get {
 			string modeName = CurrentViewMode switch {
 				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailSizePresetModel.FormatDimensions(ThumbnailCardSize, ThumbnailCardHeight)})",
-				ExplorerViewMode.Waterfall => AppSettingsService.Instance.Model.WaterfallOrientation == WaterfallOrientation.Vertical
+				ExplorerViewMode.Waterfall => CurrentWaterfallOrientation == WaterfallOrientation.Vertical
 					? $"纵向瀑布流 ({WaterfallBaseSize} px)"
 					: $"横向瀑布流 ({WaterfallBaseSize} px)",
 				ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
@@ -566,7 +590,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string ViewSizeStatusText => CurrentViewMode switch {
 		ExplorerViewMode.Thumbnails => $"缩略图: {ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)}px",
-		ExplorerViewMode.Waterfall => AppSettingsService.Instance.Model.WaterfallOrientation == WaterfallOrientation.Vertical
+		ExplorerViewMode.Waterfall => CurrentWaterfallOrientation == WaterfallOrientation.Vertical
 			? $"纵向瀑布: {WaterfallBaseSize}px"
 			: $"横向瀑布: {WaterfallBaseSize}px",
 		ExplorerViewMode.ThisPcContentBars => "视图: 宽容量条",
@@ -759,11 +783,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 					scheduledAsyncBranchRecompute = true;
 					_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: true, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 				}
-			} else {
-				ActiveTab.HasAdHocViewTweaks = true;
-				TryAutoSaveActiveTabRule();
-				RaiseFolderViewRuleStatusChanged();
 			}
+			ActiveTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
 		}
 		if (CurrentViewMode == nextMode) {
 			if (ActiveTab?.IsBranchViewActive == true) {
@@ -795,11 +818,33 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void SetThumbnailStretchMode(ThumbnailStretchMode nextMode) {
 		AppSettingsModel model = AppSettingsService.Instance.Model;
-		if (model.ThumbnailStretchMode == nextMode) {
+		bool changed = CurrentThumbnailStretchMode != nextMode;
+		CurrentThumbnailStretchMode = nextMode;
+		if (ActiveTab is not null) {
+			if (ActiveTab.ThumbnailStretchMode != nextMode || !ActiveTab.HasExplicitThumbnailStretchOverride) {
+				changed = true;
+			}
+			ActiveTab.ThumbnailStretchMode = nextMode;
+			ActiveTab.HasExplicitThumbnailStretchOverride = true;
+			ActiveTab.HasAdHocViewTweaks = true;
+			if (string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
+				model.ThumbnailStretchMode = nextMode;
+				model.DefaultDirectoryView.ThumbnailStretchMode = nextMode;
+				AppSettingsService.Instance.SaveAndNotify();
+			} else {
+				TryAutoSaveActiveTabRule();
+			}
+			RaiseFolderViewRuleStatusChanged();
+			SaveTabsAndColumnsToSession();
+		} else if (model.ThumbnailStretchMode != nextMode) {
+			model.ThumbnailStretchMode = nextMode;
+			model.DefaultDirectoryView.ThumbnailStretchMode = nextMode;
+			AppSettingsService.Instance.SaveAndNotify();
+			changed = true;
+		}
+		if (!changed) {
 			return;
 		}
-		model.ThumbnailStretchMode = nextMode;
-		AppSettingsService.Instance.SaveAndNotify();
 		string label = nextMode switch {
 			ThumbnailStretchMode.UniformToFill => "等比裁剪铺满",
 			ThumbnailStretchMode.Uniform => "等比完整适应",
@@ -850,20 +895,42 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void SetWaterfallOrientation(WaterfallOrientation orientation) {
 		AppSettingsModel model = AppSettingsService.Instance.Model;
-		if (model.WaterfallOrientation == orientation) {
-			return;
+		bool changed = CurrentWaterfallOrientation != orientation;
+		CurrentWaterfallOrientation = orientation;
+		if (ActiveTab is not null) {
+			if (ActiveTab.WaterfallOrientation != orientation || !ActiveTab.HasExplicitWaterfallOptionsOverride) {
+				changed = true;
+			}
+			ActiveTab.WaterfallOrientation = orientation;
+			ActiveTab.HasExplicitWaterfallOptionsOverride = true;
+			ActiveTab.HasAdHocViewTweaks = true;
+			if (string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
+				model.WaterfallOrientation = orientation;
+				model.DefaultDirectoryView.WaterfallOrientation = orientation;
+				AppSettingsService.Instance.SaveAndNotify();
+			} else {
+				TryAutoSaveActiveTabRule();
+			}
+			RaiseFolderViewRuleStatusChanged();
+			SaveTabsAndColumnsToSession();
+		} else if (model.WaterfallOrientation != orientation) {
+			model.WaterfallOrientation = orientation;
+			model.DefaultDirectoryView.WaterfallOrientation = orientation;
+			AppSettingsService.Instance.SaveAndNotify();
+			changed = true;
 		}
-		model.WaterfallOrientation = orientation;
-		AppSettingsService.Instance.SaveAndNotify();
 		RaisePropertyChanged(nameof(ViewSizeStatusText));
 		RaisePropertyChanged(nameof(ViewModeToggleTooltip));
+		if (!changed) {
+			return;
+		}
 		StatusMetricsText = orientation == WaterfallOrientation.Vertical
 			? "瀑布流方向已切换为纵向等宽错落"
 			: "瀑布流方向已切换为横向等高齐边";
 	}
 
 	public void ToggleWaterfallOrientation() {
-		WaterfallOrientation next = AppSettingsService.Instance.Model.WaterfallOrientation == WaterfallOrientation.Horizontal
+		WaterfallOrientation next = CurrentWaterfallOrientation == WaterfallOrientation.Horizontal
 			? WaterfallOrientation.Vertical
 			: WaterfallOrientation.Horizontal;
 		SetWaterfallOrientation(next);
@@ -874,11 +941,33 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public void SetWaterfallLabelMode(WaterfallLabelMode labelMode) {
 		AppSettingsModel model = AppSettingsService.Instance.Model;
-		if (model.WaterfallLabelMode == labelMode) {
+		bool changed = CurrentWaterfallLabelMode != labelMode;
+		CurrentWaterfallLabelMode = labelMode;
+		if (ActiveTab is not null) {
+			if (ActiveTab.WaterfallLabelMode != labelMode || !ActiveTab.HasExplicitWaterfallOptionsOverride) {
+				changed = true;
+			}
+			ActiveTab.WaterfallLabelMode = labelMode;
+			ActiveTab.HasExplicitWaterfallOptionsOverride = true;
+			ActiveTab.HasAdHocViewTweaks = true;
+			if (string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)) {
+				model.WaterfallLabelMode = labelMode;
+				model.DefaultDirectoryView.WaterfallLabelMode = labelMode;
+				AppSettingsService.Instance.SaveAndNotify();
+			} else {
+				TryAutoSaveActiveTabRule();
+			}
+			RaiseFolderViewRuleStatusChanged();
+			SaveTabsAndColumnsToSession();
+		} else if (model.WaterfallLabelMode != labelMode) {
+			model.WaterfallLabelMode = labelMode;
+			model.DefaultDirectoryView.WaterfallLabelMode = labelMode;
+			AppSettingsService.Instance.SaveAndNotify();
+			changed = true;
+		}
+		if (!changed) {
 			return;
 		}
-		model.WaterfallLabelMode = labelMode;
-		AppSettingsService.Instance.SaveAndNotify();
 		StatusMetricsText = labelMode == WaterfallLabelMode.AlwaysBottom
 			? "瀑布流文件名已切换为底部常驻"
 			: "瀑布流文件名已切换为纯图悬浮";
@@ -1287,6 +1376,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ActiveTab.BranchIncludeFoldersUserOverride = true;
 		ActiveTab.BranchIncludeFolders = includeFolders;
 		BranchIncludeFolders = includeFolders;
+		ActiveTab.HasAdHocViewTweaks = true;
+		TryAutoSaveActiveTabRule();
+		RaiseFolderViewRuleStatusChanged();
+		SaveTabsAndColumnsToSession();
 		_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 	}
 
@@ -1314,6 +1407,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 		ActiveTab.BranchMaxDepth = clamped;
 		BranchMaxDepth = clamped;
+		ActiveTab.HasAdHocViewTweaks = true;
+		TryAutoSaveActiveTabRule();
+		RaiseFolderViewRuleStatusChanged();
+		SaveTabsAndColumnsToSession();
 		_ = RunBranchScanAsync(ActiveTab);
 	}
 
@@ -1335,6 +1432,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		BranchIncludeArchives = includeArchives;
 		AppSettingsService.Instance.Model.BranchViewIncludeArchives = includeArchives;
 		AppSettingsService.Instance.SaveSettings();
+		ActiveTab.HasAdHocViewTweaks = true;
+		TryAutoSaveActiveTabRule();
+		RaiseFolderViewRuleStatusChanged();
+		SaveTabsAndColumnsToSession();
 		_ = RunBranchScanAsync(ActiveTab);
 	}
 
@@ -1387,6 +1488,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		tab.PreBranchSortOptions = tab.SortOptions;
 		tab.PreBranchGroupOptions = tab.GroupOptions;
+		tab.PreBranchViewMode = tab.ViewMode;
 		tab.IsBranchViewActive = true;
 		tab.BranchRootLocation = tab.CurrentLocation;
 		tab.SearchRootPath = tab.CurrentLocation.AddressText;
@@ -1406,6 +1508,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.SortOptions = new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true);
 		}
 
+		tab.HasAdHocViewTweaks = true;
+		TryAutoSaveActiveTabRule();
+		RaiseFolderViewRuleStatusChanged();
 		tab.RefreshTabTitle();
 		lock (tab.BranchSyncLock) {
 			tab.BranchRawBuffer.Clear();
@@ -1418,6 +1523,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.VerticalScrollOffset = 0.0;
 		tab.HorizontalScrollOffset = 0.0;
 		SyncActiveTabStateToWorkspace(tab, syncTree: false);
+		SaveTabsAndColumnsToSession();
 		await RunBranchScanAsync(tab);
 	}
 
@@ -1451,9 +1557,17 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		} else if (tab.GroupOptions.GroupBy == FileGroupBy.ParentDirectory) {
 			tab.GroupOptions = FileGroupOptions.None;
 		}
+		if (tab.PreBranchViewMode is ExplorerViewMode prevViewMode) {
+			tab.ViewMode = prevViewMode;
+		}
 		tab.PreBranchSortOptions = null;
 		tab.PreBranchGroupOptions = null;
+		tab.PreBranchViewMode = null;
+		tab.HasAdHocViewTweaks = true;
+		TryAutoSaveActiveTabRule();
+		RaiseFolderViewRuleStatusChanged();
 		tab.RefreshTabTitle();
+		SaveTabsAndColumnsToSession();
 
 		if (reloadCurrentDirectory) {
 			_ = RefreshActiveTabAsync();
@@ -3588,7 +3702,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ColumnLayout.ApplySnapshots(
 			settings.DefaultDirectoryView.Columns.Count > 0 ? settings.DefaultDirectoryView.Columns : session.DirectoryColumns,
 			settings.DefaultThisPcView.Columns.Count > 0 ? settings.DefaultThisPcView.Columns : session.ThisPcColumns,
-			session.SearchResultColumns
+			session.SearchResultColumns,
+			session.BranchViewColumns
 		);
 		suppressColumnMutationTracking = false;
 		ColumnLayout.LayoutChanged += OnColumnLayoutChanged;
@@ -3620,6 +3735,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			settings.DefaultDirectoryView.ThumbnailCardHeight
 		);
 		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(settings.DefaultDirectoryView.WaterfallBaseSize);
+		CurrentWaterfallOrientation = Enum.IsDefined(settings.DefaultDirectoryView.WaterfallOrientation)
+			? settings.DefaultDirectoryView.WaterfallOrientation
+			: settings.WaterfallOrientation;
+		CurrentWaterfallLabelMode = Enum.IsDefined(settings.DefaultDirectoryView.WaterfallLabelMode)
+			? settings.DefaultDirectoryView.WaterfallLabelMode
+			: settings.WaterfallLabelMode;
+		CurrentThumbnailStretchMode = Enum.IsDefined(settings.DefaultDirectoryView.ThumbnailStretchMode)
+			? settings.DefaultDirectoryView.ThumbnailStretchMode
+			: settings.ThumbnailStretchMode;
 		ColumnLayout.SyncHashColumnHeader(settings.PreferredHashAlgorithm);
 		ShowHiddenItems = settings.ShowHiddenItems;
 		compiledCustomHideFilter = CompiledCustomHideFilter.Compile(settings.CustomHideRules);
@@ -3676,9 +3800,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ThumbnailCardSize = restoredThumbW,
 				ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(restoredThumbW, saved.ThumbnailCardHeight),
 				WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(saved.WaterfallBaseSize),
+				WaterfallOrientation = Enum.IsDefined(saved.WaterfallOrientation) ? saved.WaterfallOrientation : WaterfallOrientation.Horizontal,
+				WaterfallLabelMode = Enum.IsDefined(saved.WaterfallLabelMode) ? saved.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay,
+				ThumbnailStretchMode = Enum.IsDefined(saved.ThumbnailStretchMode) ? saved.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill,
+				HasExplicitWaterfallOptionsOverride = saved.HasExplicitWaterfallOptionsOverride,
+				HasExplicitThumbnailStretchOverride = saved.HasExplicitThumbnailStretchOverride,
+				HasAdHocViewTweaks = saved.HasAdHocViewTweaks,
 				ListFontSize = NormalizeEvenFontSize(saved.ListFontSize > 0 ? saved.ListFontSize : 14),
 				CustomTitle = saved.CustomTitle,
 			};
+			if (saved.IsBranchViewActive && (loc.Kind == LocationKind.LocalPath || loc.IsArchiveLocation)) {
+				restoredTab.IsBranchViewActive = true;
+				restoredTab.BranchRootLocation = loc;
+				restoredTab.SearchRootPath = loc.AddressText;
+				restoredTab.BranchIncludeFolders = saved.BranchIncludeFolders;
+				restoredTab.BranchIncludeFoldersUserOverride = true;
+				restoredTab.BranchMaxDepth = Math.Max(0, saved.BranchMaxDepth);
+				restoredTab.BranchIncludeArchives = saved.BranchIncludeArchives && loc.Kind == LocationKind.LocalPath;
+				restoredTab.LastProfileLocation = loc;
+				if (session.BranchViewColumns.Count > 0) {
+					restoredTab.BranchColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(session.BranchViewColumns);
+				}
+				ResolvedFolderViewProfile res = FolderViewProfileService.Instance.ResolveProfile(loc);
+				restoredTab.MatchedFolderViewRuleId = res.MatchedRule?.Id;
+				restoredTab.MatchedFolderViewRuleTitle = res.MatchedRule?.GetDisplayTitle();
+				restoredTab.RefreshTabVisualIdentity();
+			} else if (saved.HasAdHocViewTweaks && !saved.IsDedicatedSearchTab) {
+				restoredTab.LastProfileLocation = loc;
+				ResolvedFolderViewProfile res = FolderViewProfileService.Instance.ResolveProfile(loc);
+				restoredTab.MatchedFolderViewRuleId = res.MatchedRule?.Id;
+				restoredTab.MatchedFolderViewRuleTitle = res.MatchedRule?.GetDisplayTitle();
+			}
 			if (saved.IsDedicatedSearchTab) {
 				string restoredQuery = (saved.SearchQuery ?? string.Empty).Trim();
 				RecursiveSearchFilterProfile restoredProfile = saved.SearchFilterProfile ?? RecursiveSearchFilterProfile.Default;
@@ -4207,9 +4359,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ThumbnailCardSize = sourceTab.ThumbnailCardSize,
 				ThumbnailCardHeight = sourceTab.ThumbnailCardHeight,
 				WaterfallBaseSize = sourceTab.WaterfallBaseSize,
+				WaterfallOrientation = sourceTab.WaterfallOrientation,
+				WaterfallLabelMode = sourceTab.WaterfallLabelMode,
+				ThumbnailStretchMode = sourceTab.ThumbnailStretchMode,
+				HasExplicitWaterfallOptionsOverride = sourceTab.HasExplicitWaterfallOptionsOverride,
+				HasExplicitThumbnailStretchOverride = sourceTab.HasExplicitThumbnailStretchOverride,
 				ListFontSize = sourceTab.ListFontSize,
 				DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots),
 				ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots),
+				BranchColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.BranchColumnSnapshots),
 				CustomTitle = sourceTab.CustomTitle,
 				EmptyMessage = sourceTab.EmptyMessage,
 				FilterOrSearchStatusBadge = sourceTab.FilterOrSearchStatusBadge,
@@ -4251,14 +4409,34 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		dup.ThumbnailCardSize = sourceTab.ThumbnailCardSize;
 		dup.ThumbnailCardHeight = sourceTab.ThumbnailCardHeight;
 		dup.WaterfallBaseSize = sourceTab.WaterfallBaseSize;
+		dup.WaterfallOrientation = sourceTab.WaterfallOrientation;
+		dup.WaterfallLabelMode = sourceTab.WaterfallLabelMode;
+		dup.ThumbnailStretchMode = sourceTab.ThumbnailStretchMode;
+		dup.HasExplicitWaterfallSizeOverride = sourceTab.HasExplicitWaterfallSizeOverride;
+		dup.HasExplicitWaterfallOptionsOverride = sourceTab.HasExplicitWaterfallOptionsOverride;
+		dup.HasExplicitThumbnailSizeOverride = sourceTab.HasExplicitThumbnailSizeOverride;
+		dup.HasExplicitThumbnailStretchOverride = sourceTab.HasExplicitThumbnailStretchOverride;
 		dup.ListFontSize = sourceTab.ListFontSize;
 		dup.DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.DirectoryColumnSnapshots);
 		dup.ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.ThisPcColumnSnapshots);
+		dup.BranchColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(sourceTab.BranchColumnSnapshots);
 		dup.MatchedFolderViewRuleId = sourceTab.MatchedFolderViewRuleId;
 		dup.MatchedFolderViewRuleTitle = sourceTab.MatchedFolderViewRuleTitle;
+		dup.HasAdHocViewTweaks = sourceTab.HasAdHocViewTweaks;
 		dup.LastProfileLocation = sourceTab.CurrentLocation;
 		dup.CustomTitle = sourceTab.CustomTitle;
 		dup.SearchFilterProfile = sourceTab.SearchFilterProfile;
+		if (sourceTab.IsBranchViewActive) {
+			dup.IsBranchViewActive = true;
+			dup.BranchRootLocation = sourceTab.CurrentLocation;
+			dup.SearchRootPath = sourceTab.CurrentLocation.AddressText;
+			dup.BranchIncludeFolders = sourceTab.BranchIncludeFolders;
+			dup.BranchIncludeFoldersUserOverride = sourceTab.BranchIncludeFoldersUserOverride;
+			dup.BranchMaxDepth = sourceTab.BranchMaxDepth;
+			dup.BranchIncludeArchives = sourceTab.BranchIncludeArchives;
+			dup.RefreshTabVisualIdentity();
+			_ = RunBranchScanAsync(dup);
+		}
 		ActivateTab(dup);
 	}
 
@@ -4702,7 +4880,27 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			SearchFilterProfile: victim.SearchFilterProfile,
 			CachedSearchEntries: victim.IsDedicatedSearchTab && victim.Entries.Length > 0 ? [.. victim.Entries] : null,
 			SearchStatusBadge: victim.FilterOrSearchStatusBadge,
-			SearchEmptyMessage: victim.EmptyMessage
+			SearchEmptyMessage: victim.EmptyMessage,
+			WaterfallBaseSize: victim.WaterfallBaseSize,
+			WaterfallOrientation: victim.WaterfallOrientation,
+			WaterfallLabelMode: victim.WaterfallLabelMode,
+			ThumbnailStretchMode: victim.ThumbnailStretchMode,
+			HasExplicitThumbnailSizeOverride: victim.HasExplicitThumbnailSizeOverride,
+			HasExplicitThumbnailStretchOverride: victim.HasExplicitThumbnailStretchOverride,
+			HasExplicitWaterfallSizeOverride: victim.HasExplicitWaterfallSizeOverride,
+			HasExplicitWaterfallOptionsOverride: victim.HasExplicitWaterfallOptionsOverride,
+			HasAdHocViewTweaks: victim.HasAdHocViewTweaks,
+			DirectoryColumnSnapshots: FolderViewProfileService.CloneColumnSnapshots(victim.DirectoryColumnSnapshots),
+			ThisPcColumnSnapshots: FolderViewProfileService.CloneColumnSnapshots(victim.ThisPcColumnSnapshots),
+			BranchColumnSnapshots: FolderViewProfileService.CloneColumnSnapshots(victim.BranchColumnSnapshots),
+			IsBranchViewActive: victim.IsBranchViewActive,
+			BranchIncludeFolders: victim.BranchIncludeFolders,
+			BranchIncludeFoldersUserOverride: victim.BranchIncludeFoldersUserOverride,
+			BranchMaxDepth: victim.BranchMaxDepth,
+			BranchIncludeArchives: victim.BranchIncludeArchives,
+			LiveFilterQuery: (!victim.IsDedicatedSearchTab && !victim.IsShowingSearchResults && !victim.IsRecursiveSearchMode)
+				? victim.FilterOrSearchQuery
+				: null
 		));
 
 		RaisePropertyChanged(nameof(CanRestoreClosedTab));
@@ -4724,17 +4922,49 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 		int insertIdx = Math.Clamp(snap.OriginalIndex, 0, Tabs.Count);
 		int snapThumbW = ThumbnailSizePresetModel.ClampDimension(snap.ThumbnailCardSize);
+		ResolvedFolderViewProfile matched = FolderViewProfileService.Instance.ResolveProfile(snap.Location);
 		ExplorerTabViewModel restored = new(snap.Location, snap.IsLocked, snap.SortOptions, snap.ViewMode) {
 			GroupOptions = snap.GroupOptions,
 			ThumbnailCardSize = snapThumbW,
 			ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snapThumbW, snap.ThumbnailCardHeight),
+			WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snap.WaterfallBaseSize),
+			WaterfallOrientation = Enum.IsDefined(snap.WaterfallOrientation) ? snap.WaterfallOrientation : WaterfallOrientation.Horizontal,
+			WaterfallLabelMode = Enum.IsDefined(snap.WaterfallLabelMode) ? snap.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay,
+			ThumbnailStretchMode = Enum.IsDefined(snap.ThumbnailStretchMode) ? snap.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill,
+			HasExplicitThumbnailSizeOverride = snap.HasExplicitThumbnailSizeOverride,
+			HasExplicitThumbnailStretchOverride = snap.HasExplicitThumbnailStretchOverride,
+			HasExplicitWaterfallSizeOverride = snap.HasExplicitWaterfallSizeOverride,
+			HasExplicitWaterfallOptionsOverride = snap.HasExplicitWaterfallOptionsOverride,
+			HasAdHocViewTweaks = snap.HasAdHocViewTweaks,
+			DirectoryColumnSnapshots = snap.DirectoryColumnSnapshots is { Count: > 0 }
+				? FolderViewProfileService.CloneColumnSnapshots(snap.DirectoryColumnSnapshots)
+				: FolderViewProfileService.CloneColumnSnapshots(matched.Columns),
+			ThisPcColumnSnapshots = snap.ThisPcColumnSnapshots is { Count: > 0 }
+				? FolderViewProfileService.CloneColumnSnapshots(snap.ThisPcColumnSnapshots)
+				: [],
+			BranchColumnSnapshots = snap.BranchColumnSnapshots is { Count: > 0 }
+				? FolderViewProfileService.CloneColumnSnapshots(snap.BranchColumnSnapshots)
+				: FolderViewProfileService.CloneColumnSnapshots(matched.BranchColumns),
 			ListFontSize = NormalizeEvenFontSize(snap.ListFontSize),
 			LastProfileLocation = snap.Location,
 			CustomTitle = snap.CustomTitle,
 		};
-		ResolvedFolderViewProfile matched = FolderViewProfileService.Instance.ResolveProfile(snap.Location);
 		restored.MatchedFolderViewRuleId = matched.MatchedRule?.Id;
 		restored.MatchedFolderViewRuleTitle = matched.MatchedRule?.GetDisplayTitle();
+		if (!snap.IsDedicatedSearchTab && !string.IsNullOrWhiteSpace(snap.LiveFilterQuery)) {
+			restored.FilterOrSearchQuery = snap.LiveFilterQuery;
+			restored.PendingSearchInputText = snap.LiveFilterQuery;
+		}
+		if (snap.IsBranchViewActive && (snap.Location.Kind == LocationKind.LocalPath || snap.Location.IsArchiveLocation)) {
+			restored.IsBranchViewActive = true;
+			restored.BranchRootLocation = snap.Location;
+			restored.SearchRootPath = snap.Location.AddressText;
+			restored.BranchIncludeFolders = snap.BranchIncludeFolders;
+			restored.BranchIncludeFoldersUserOverride = snap.BranchIncludeFoldersUserOverride;
+			restored.BranchMaxDepth = Math.Max(0, snap.BranchMaxDepth);
+			restored.BranchIncludeArchives = snap.BranchIncludeArchives && snap.Location.Kind == LocationKind.LocalPath;
+			restored.RefreshTabVisualIdentity();
+		}
 		restored.MarkAnimateEnter();
 		restored.History.RestoreStacks(snap.BackHistory, snap.ForwardHistory);
 		restored.PendingTreeSnapshot = snap.TreeSnapshot;
@@ -4978,11 +5208,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		bool wasShowingSearch = tab.IsShowingSearchResults || tab.IsDedicatedSearchTab;
+		bool preserveSessionBranchOnInit = !tab.HasLoadedOnce && tab.IsBranchViewActive && !isLocationChanging;
 		tab.IsDedicatedSearchTab = false;
 		tab.IsSearchWorkbenchExpanded = false;
 		tab.IsShowingSearchResults = false;
 		tab.IsRecursiveSearchMode = false;
-		if (tab.IsBranchViewActive) {
+		if (tab.IsBranchViewActive && !preserveSessionBranchOnInit) {
 			tab.IsBranchViewActive = false;
 			tab.IsBranchScanning = false;
 			tab.IsBranchProcessing = false;
@@ -4998,8 +5229,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (tab.PreBranchGroupOptions is FileGroupOptions prevGroup) {
 				tab.GroupOptions = prevGroup;
 			}
+			if (tab.PreBranchViewMode is ExplorerViewMode prevVm) {
+				tab.ViewMode = prevVm;
+			}
 			tab.PreBranchSortOptions = null;
 			tab.PreBranchGroupOptions = null;
+			tab.PreBranchViewMode = null;
 		}
 		if (isLocationChanging || wasShowingSearch) {
 			tab.FilterOrSearchQuery = string.Empty;
@@ -5007,9 +5242,32 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			tab.ActiveSearchMatcher = null;
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		}
+		bool autoEnterBranchFromRule = preserveSessionBranchOnInit;
 		if (isLocationChanging) {
 			tab.CollapsedGroupKeys.Clear();
-			ApplyResolvedFolderViewProfileToTab(tab, targetLocation, allowVisualFilter: true);
+			autoEnterBranchFromRule = ApplyResolvedFolderViewProfileToTab(
+				tab,
+				targetLocation,
+				allowVisualFilter: true,
+				allowBranchAutoEnter: !isInPlaceRefresh
+			);
+		}
+		if (autoEnterBranchFromRule && (targetLocation.Kind == LocationKind.LocalPath || targetLocation.IsArchiveLocation)) {
+			tab.SearchBuffer.Clear();
+			tab.ApplyLocationMetadata(targetLocation);
+			tab.BranchRootLocation = targetLocation;
+			tab.SearchRootPath = targetLocation.AddressText;
+			tab.HasLoadedOnce = true;
+			tab.IsLoading = false;
+			if (isCurrentlyActive) {
+				directoryWatcher.StopWatching();
+				SyncActiveTabStateToWorkspace(tab, syncTree);
+				SaveTabsAndColumnsToSession();
+			} else if (IsIndependentTreePerTab && syncTree) {
+				SyncTabTreeCore(tab, forceLocationSync: true);
+			}
+			await RunBranchScanAsync(tab);
+			return;
 		}
 		tab.SearchRootPath = null;
 		tab.SearchBuffer.Clear();
@@ -5887,6 +6145,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		SortOptions = nextSort;
 
 		if (ActiveTab.IsBranchViewActive) {
+			ActiveTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+			SaveTabsAndColumnsToSession();
 			RaiseBranchViewProperties();
 			_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 			return;
@@ -6145,11 +6407,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				});
 
 		suppressColumnMutationTracking = true;
-		ColumnLayout.ApplySnapshots(
-			tab.DirectoryColumnSnapshots.Count > 0 ? tab.DirectoryColumnSnapshots : AppSettingsService.Instance.Model.DefaultDirectoryView.Columns,
-			tab.ThisPcColumnSnapshots.Count > 0 ? tab.ThisPcColumnSnapshots : AppSettingsService.Instance.Model.DefaultThisPcView.Columns,
-			null
-		);
+		IReadOnlyList<ColumnStateSnapshot> dirSnap = tab.DirectoryColumnSnapshots.Count > 0
+			? tab.DirectoryColumnSnapshots
+			: (AppSettingsService.Instance.Model.DefaultDirectoryView.Columns.Count > 0
+				? AppSettingsService.Instance.Model.DefaultDirectoryView.Columns
+				: DetailsColumnLayout.CreateFactoryDirectorySnapshots());
+		IReadOnlyList<ColumnStateSnapshot> pcSnap = tab.ThisPcColumnSnapshots.Count > 0
+			? tab.ThisPcColumnSnapshots
+			: (AppSettingsService.Instance.Model.DefaultThisPcView.Columns.Count > 0
+				? AppSettingsService.Instance.Model.DefaultThisPcView.Columns
+				: DetailsColumnLayout.CreateFactoryThisPcSnapshots());
+		IReadOnlyList<ColumnStateSnapshot> branchSnap = tab.BranchColumnSnapshots.Count > 0
+			? tab.BranchColumnSnapshots
+			: DetailsColumnLayout.CreateFactoryBranchSnapshots();
+		ColumnLayout.ApplySnapshots(dirSnap, pcSnap, null, branchSnap);
 		ColumnLayout.SetColumnMode(colMode);
 		suppressColumnMutationTracking = false;
 
@@ -6158,6 +6429,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		ThumbnailCardSize = tabThumbW;
 		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(tabThumbW, tab.ThumbnailCardHeight);
 		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(tab.WaterfallBaseSize);
+		CurrentWaterfallOrientation = Enum.IsDefined(tab.WaterfallOrientation) ? tab.WaterfallOrientation : WaterfallOrientation.Horizontal;
+		CurrentWaterfallLabelMode = Enum.IsDefined(tab.WaterfallLabelMode) ? tab.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		CurrentThumbnailStretchMode = Enum.IsDefined(tab.ThumbnailStretchMode) ? tab.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
 		GroupOptions = tab.GroupOptions;
 		CurrentViewMode = tab.ViewMode;
 
@@ -6302,9 +6576,13 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void OnColumnLayoutChanged() {
 		if (!suppressColumnMutationTracking && ActiveTab is not null && !ActiveTab.IsShowingSearchResults) {
-			(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
-			ActiveTab.DirectoryColumnSnapshots = dirCols;
-			ActiveTab.ThisPcColumnSnapshots = pcCols;
+			if (ActiveTab.IsBranchViewActive) {
+				ActiveTab.BranchColumnSnapshots = ColumnLayout.ExportBranchSnapshots();
+			} else {
+				(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
+				ActiveTab.DirectoryColumnSnapshots = dirCols;
+				ActiveTab.ThisPcColumnSnapshots = pcCols;
+			}
 			ActiveTab.HasAdHocViewTweaks = true;
 			TryAutoSaveActiveTabRule();
 			RaiseFolderViewRuleStatusChanged();
@@ -6340,6 +6618,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				ThumbnailCardSize = t.ThumbnailCardSize,
 				ThumbnailCardHeight = t.ThumbnailCardHeight,
 				WaterfallBaseSize = t.WaterfallBaseSize,
+				WaterfallOrientation = t.WaterfallOrientation,
+				WaterfallLabelMode = t.WaterfallLabelMode,
+				ThumbnailStretchMode = t.ThumbnailStretchMode,
+				HasExplicitWaterfallOptionsOverride = t.HasExplicitWaterfallOptionsOverride,
+				HasExplicitThumbnailStretchOverride = t.HasExplicitThumbnailStretchOverride,
+				IsBranchViewActive = t.IsBranchViewActive,
+				BranchIncludeFolders = t.BranchIncludeFolders,
+				BranchMaxDepth = t.BranchMaxDepth,
+				BranchIncludeArchives = t.BranchIncludeArchives,
+				HasAdHocViewTweaks = t.HasAdHocViewTweaks,
 				ListFontSize = t.ListFontSize,
 				CustomTitle = t.CustomTitle,
 				IsDedicatedSearchTab = t.IsDedicatedSearchTab,
@@ -6371,6 +6659,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		session.DirectoryColumns = dirCols;
 		session.ThisPcColumns = pcCols;
 		session.SearchResultColumns = ColumnLayout.ExportSearchSnapshots();
+		session.BranchViewColumns = ColumnLayout.ExportBranchSnapshots();
 		ExplorerSessionService.Instance.SaveSettings();
 	}
 
@@ -9045,6 +9334,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.PendingSearchInputText = query;
 
 		if (tab.IsBranchViewActive) {
+			TryAutoSaveActiveTabRule();
 			_ = ScheduleBranchViewRecomputeAsync(tab, resetScroll: true, preserveSelection: true, isFinalSnapshot: !tab.IsBranchScanning);
 			return;
 		}
@@ -9074,6 +9364,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		tab.VerticalScrollOffset = 0.0;
+		TryAutoSaveActiveTabRule();
 		SyncActiveTabStateToWorkspace(tab, syncTree: false);
 	}
 
@@ -10816,6 +11107,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.EnableNtfsMftIndex = updated.EnableNtfsMftIndex;
 		model.AutoLaunchNtfsIndexerOnStartup = updated.AutoLaunchNtfsIndexerOnStartup;
 		model.KeepNtfsIndexerResident = updated.KeepNtfsIndexerResident;
+		bool enableRulesChanged = model.EnableFolderViewRules != updated.EnableFolderViewRules;
+		bool dirDefaultChanged = updated.DefaultDirectoryView is not null
+			&& !AreDefaultViewsEqual(model.DefaultDirectoryView, updated.DefaultDirectoryView);
+		bool pcDefaultChanged = updated.DefaultThisPcView is not null
+			&& !AreDefaultViewsEqual(model.DefaultThisPcView, updated.DefaultThisPcView);
+		bool rulesListChanged = updated.FolderViewRules is not null
+			&& !AreFolderViewRuleListsEqual(model.FolderViewRules, updated.FolderViewRules);
+		bool viewRulesConfigChanged = enableRulesChanged || dirDefaultChanged || pcDefaultChanged || rulesListChanged;
+
 		model.EnableFolderViewRules = updated.EnableFolderViewRules;
 		if (updated.ThumbnailSizePresets is not null) {
 			model.ThumbnailSizePresets = ThumbnailSizePresetModel.NormalizePresets(updated.ThumbnailSizePresets);
@@ -10841,7 +11141,12 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		model.ThumbnailStretchMode = updated.ThumbnailStretchMode;
+		bool wfOptionsOrStretchChanged = model.ThumbnailStretchMode != updated.ThumbnailStretchMode
+			|| model.WaterfallOrientation != updated.WaterfallOrientation
+			|| model.WaterfallLabelMode != updated.WaterfallLabelMode
+			|| model.WaterfallBaseSize != WaterfallViewLimits.ClampBaseSize(updated.WaterfallBaseSize);
+
+		model.ThumbnailStretchMode = Enum.IsDefined(updated.ThumbnailStretchMode) ? updated.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
 		model.EnableThumbnailDiskCache = updated.EnableThumbnailDiskCache;
 		model.CacheThumbnailsLocalDisk = updated.CacheThumbnailsLocalDisk;
 		model.CacheThumbnailsRemovableAndNetwork = updated.CacheThumbnailsRemovableAndNetwork;
@@ -10854,20 +11159,42 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		model.WaterfallLabelMode = Enum.IsDefined(updated.WaterfallLabelMode) ? updated.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
 		model.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(updated.WaterfallBaseSize);
 		model.DefaultDirectoryView.WaterfallBaseSize = model.WaterfallBaseSize;
+		model.DefaultDirectoryView.WaterfallOrientation = model.WaterfallOrientation;
+		model.DefaultDirectoryView.WaterfallLabelMode = model.WaterfallLabelMode;
+		model.DefaultDirectoryView.ThumbnailStretchMode = model.ThumbnailStretchMode;
 		model.WaterfallGifPlaybackMode = Enum.IsDefined(updated.WaterfallGifPlaybackMode) ? updated.WaterfallGifPlaybackMode : WaterfallMediaPlaybackMode.AutoPlayVisible;
 		model.WaterfallVideoPlaybackMode = Enum.IsDefined(updated.WaterfallVideoPlaybackMode) ? updated.WaterfallVideoPlaybackMode : WaterfallMediaPlaybackMode.Hover;
 		foreach (ExplorerTabViewModel tab in Tabs) {
-			if (tab.CurrentLocation.Kind != LocationKind.ThisPc
-				&& string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)
-				&& !tab.HasExplicitWaterfallSizeOverride) {
+			if (tab.CurrentLocation.Kind == LocationKind.ThisPc
+				|| !string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)
+				|| tab.HasAdHocViewTweaks) {
+				continue;
+			}
+			if (!tab.HasExplicitWaterfallSizeOverride) {
 				tab.WaterfallBaseSize = model.WaterfallBaseSize;
+			}
+			if (!tab.HasExplicitWaterfallOptionsOverride) {
+				tab.WaterfallOrientation = model.WaterfallOrientation;
+				tab.WaterfallLabelMode = model.WaterfallLabelMode;
+			}
+			if (!tab.HasExplicitThumbnailStretchOverride) {
+				tab.ThumbnailStretchMode = model.ThumbnailStretchMode;
 			}
 		}
 		if (ActiveTab is not null
 			&& ActiveTab.CurrentLocation.Kind != LocationKind.ThisPc
 			&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
-			&& !ActiveTab.HasExplicitWaterfallSizeOverride) {
-			WaterfallBaseSize = model.WaterfallBaseSize;
+			&& !ActiveTab.HasAdHocViewTweaks) {
+			if (!ActiveTab.HasExplicitWaterfallSizeOverride) {
+				WaterfallBaseSize = model.WaterfallBaseSize;
+			}
+			if (!ActiveTab.HasExplicitWaterfallOptionsOverride) {
+				CurrentWaterfallOrientation = model.WaterfallOrientation;
+				CurrentWaterfallLabelMode = model.WaterfallLabelMode;
+			}
+			if (!ActiveTab.HasExplicitThumbnailStretchOverride) {
+				CurrentThumbnailStretchMode = model.ThumbnailStretchMode;
+			}
 		}
 		RaisePropertyChanged(nameof(ViewSizeStatusText));
 		RaisePropertyChanged(nameof(ViewModeToggleTooltip));
@@ -10934,7 +11261,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		KeyboardShortcutService.Instance.ReloadFromSettings();
 		RaiseBranchViewProperties();
 		RaiseUiSpacingPropertiesChanged();
-		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
+		if (viewRulesConfigChanged || wfOptionsOrStretchChanged) {
+			ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
+		}
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 
 		if (ntfsEnabledJustTurnedOn) {
@@ -10970,15 +11299,19 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			RefreshDrivesAcrossLoadedTrees();
 			foreach (ExplorerTabViewModel tab in Tabs) {
 				if (ReferenceEquals(tab, ActiveTab)) {
-					CaptureOutgoingScrollOffsets();
-					_ = NavigateTabAsync(
-						tab,
-						tab.CurrentLocation,
-						recordHistory: false,
-						selectChildFullPath: tab.GetFocusedItemPath(),
-						restoreVerticalOffset: tab.VerticalScrollOffset,
-						syncTree: false
-					);
+					if (tab.IsBranchViewActive) {
+						_ = RunBranchScanAsync(tab);
+					} else {
+						CaptureOutgoingScrollOffsets();
+						_ = NavigateTabAsync(
+							tab,
+							tab.CurrentLocation,
+							recordHistory: false,
+							selectChildFullPath: tab.GetFocusedItemPath(),
+							restoreVerticalOffset: tab.VerticalScrollOffset,
+							syncTree: false
+						);
+					}
 				} else {
 					tab.HasLoadedOnce = false;
 				}
@@ -11392,18 +11725,22 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RefreshDrivesAcrossLoadedTrees();
 		foreach (ExplorerTabViewModel tab in Tabs) {
 			if (ReferenceEquals(tab, ActiveTab)) {
-				CaptureOutgoingScrollOffsets();
-				CaptureTabSelectionForInPlaceRefresh(tab, out string? focusedPath, out List<string>? selectedPaths);
-				_ = NavigateTabAsync(
-					tab,
-					tab.CurrentLocation,
-					recordHistory: false,
-					selectChildFullPath: focusedPath,
-					restoreVerticalOffset: tab.VerticalScrollOffset,
-					syncTree: false,
-					multiSelectPaths: selectedPaths,
-					isInPlaceRefresh: true
-				);
+				if (tab.IsBranchViewActive) {
+					_ = RunBranchScanAsync(tab);
+				} else {
+					CaptureOutgoingScrollOffsets();
+					CaptureTabSelectionForInPlaceRefresh(tab, out string? focusedPath, out List<string>? selectedPaths);
+					_ = NavigateTabAsync(
+						tab,
+						tab.CurrentLocation,
+						recordHistory: false,
+						selectChildFullPath: focusedPath,
+						restoreVerticalOffset: tab.VerticalScrollOffset,
+						syncTree: false,
+						multiSelectPaths: selectedPaths,
+						isInPlaceRefresh: true
+					);
+				}
 			} else {
 				// 后台标签页标记为待重新加载，切过去时自动按新隐藏选项重刷
 				tab.HasLoadedOnce = false;
@@ -12068,7 +12405,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	}
 
 	public void CycleThumbnailStretchMode() {
-		ThumbnailStretchMode next = AppSettingsService.Instance.Model.ThumbnailStretchMode switch {
+		ThumbnailStretchMode next = CurrentThumbnailStretchMode switch {
 			ThumbnailStretchMode.UniformToFill => ThumbnailStretchMode.Uniform,
 			ThumbnailStretchMode.Uniform => ThumbnailStretchMode.Fill,
 			ThumbnailStretchMode.Fill => ThumbnailStretchMode.ScaleDown,
@@ -12158,10 +12495,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.GroupSections = sections;
 	}
 
-	private void ApplyResolvedFolderViewProfileToTab(
+	private bool ApplyResolvedFolderViewProfileToTab(
 		ExplorerTabViewModel tab,
 		ExplorerLocation targetLocation,
-		bool allowVisualFilter
+		bool allowVisualFilter,
+		bool allowBranchAutoEnter = false
 	) {
 		ResolvedFolderViewProfile resolved = FolderViewProfileService.Instance.ResolveProfile(targetLocation);
 		tab.LastProfileLocation = targetLocation;
@@ -12176,6 +12514,11 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.HasExplicitThumbnailSizeOverride = false;
 		tab.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(resolved.WaterfallBaseSize);
 		tab.HasExplicitWaterfallSizeOverride = false;
+		tab.WaterfallOrientation = Enum.IsDefined(resolved.WaterfallOrientation) ? resolved.WaterfallOrientation : WaterfallOrientation.Horizontal;
+		tab.WaterfallLabelMode = Enum.IsDefined(resolved.WaterfallLabelMode) ? resolved.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		tab.HasExplicitWaterfallOptionsOverride = false;
+		tab.ThumbnailStretchMode = Enum.IsDefined(resolved.ThumbnailStretchMode) ? resolved.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
+		tab.HasExplicitThumbnailStretchOverride = false;
 		tab.SortOptions = resolved.SortOptions;
 		tab.GroupOptions = resolved.GroupOptions;
 
@@ -12188,11 +12531,37 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				? FolderViewProfileService.CloneColumnSnapshots(resolved.Columns)
 				: DetailsColumnLayout.CreateFactoryDirectorySnapshots();
 		}
-
-		if (allowVisualFilter && !string.IsNullOrWhiteSpace(resolved.VisualFilter)) {
-			tab.FilterOrSearchQuery = resolved.VisualFilter;
-			tab.PendingSearchInputText = resolved.VisualFilter;
+		if (resolved.BranchColumns.Count > 0) {
+			tab.BranchColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(resolved.BranchColumns);
+		} else if (tab.BranchColumnSnapshots.Count == 0) {
+			tab.BranchColumnSnapshots = DetailsColumnLayout.CreateFactoryBranchSnapshots();
 		}
+
+		if (allowVisualFilter) {
+			if (!string.IsNullOrWhiteSpace(resolved.VisualFilter)) {
+				tab.FilterOrSearchQuery = resolved.VisualFilter;
+				tab.PendingSearchInputText = resolved.VisualFilter;
+			} else {
+				tab.FilterOrSearchQuery = string.Empty;
+				tab.PendingSearchInputText = string.Empty;
+				tab.FilterOrSearchStatusBadge = string.Empty;
+			}
+		}
+
+		bool shouldEnterBranch = allowBranchAutoEnter
+			&& resolved.EnableBranchView
+			&& (targetLocation.Kind == LocationKind.LocalPath || targetLocation.IsArchiveLocation);
+		if (shouldEnterBranch) {
+			tab.IsBranchViewActive = true;
+			tab.BranchRootLocation = targetLocation;
+			tab.SearchRootPath = targetLocation.AddressText;
+			tab.BranchIncludeFolders = resolved.BranchIncludeFolders;
+			tab.BranchIncludeFoldersUserOverride = true;
+			tab.BranchMaxDepth = Math.Max(0, resolved.BranchMaxDepth);
+			tab.BranchIncludeArchives = resolved.BranchIncludeArchives && targetLocation.Kind == LocationKind.LocalPath;
+			tab.RefreshTabVisualIdentity();
+		}
+		return shouldEnterBranch;
 	}
 
 	public void SetGrouping(FileGroupBy groupBy, bool? ascendingOverride = null) {
@@ -12217,6 +12586,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		GroupOptions = nextGroup;
 
 		if (ActiveTab.IsBranchViewActive) {
+			ActiveTab.HasAdHocViewTweaks = true;
+			TryAutoSaveActiveTabRule();
+			RaiseFolderViewRuleStatusChanged();
+			SaveTabsAndColumnsToSession();
 			RaiseBranchViewProperties();
 			_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
 			return;
@@ -12311,11 +12684,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private CurrentFolderViewSnapshot CaptureCurrentTabViewSnapshot(ExplorerTabViewModel tab) {
 		bool isThisPc = tab.CurrentLocation.Kind == LocationKind.ThisPc;
 		List<ColumnStateSnapshot> cols;
+		List<ColumnStateSnapshot> branchCols;
 		if (ReferenceEquals(tab, ActiveTab) && !tab.IsShowingSearchResults) {
 			(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
 			cols = isThisPc ? pcCols : dirCols;
+			branchCols = ColumnLayout.ExportBranchSnapshots();
 		} else {
 			cols = isThisPc ? tab.ThisPcColumnSnapshots : tab.DirectoryColumnSnapshots;
+			branchCols = tab.BranchColumnSnapshots;
 		}
 
 		string visFilter = (!tab.IsShowingSearchResults && !tab.IsRecursiveSearchMode)
@@ -12331,7 +12707,15 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			Columns: cols,
 			VisualFilter: visFilter,
 			ThumbnailCardHeight: tab.ThumbnailCardHeight,
-			WaterfallBaseSize: tab.WaterfallBaseSize
+			WaterfallBaseSize: tab.WaterfallBaseSize,
+			WaterfallOrientation: tab.WaterfallOrientation,
+			WaterfallLabelMode: tab.WaterfallLabelMode,
+			ThumbnailStretchMode: tab.ThumbnailStretchMode,
+			IsBranchViewActive: tab.IsBranchViewActive,
+			BranchIncludeFolders: tab.BranchIncludeFolders,
+			BranchMaxDepth: tab.BranchMaxDepth,
+			BranchIncludeArchives: tab.BranchIncludeArchives,
+			BranchColumns: branchCols
 		);
 	}
 
@@ -12391,13 +12775,16 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			Name = ActiveTab.CurrentLocation.DisplayName,
 			Pattern = FolderViewProfileService.GetCanonicalPatternForLocation(ActiveTab.CurrentLocation),
 			IncludeSubfolders = false,
-			AutoSaveChanges = false,
+			AutoSaveChanges = true,
 			ApplyViewModeAndSize = true,
 			ViewMode = snap.ViewMode,
 			ListFontSize = snap.ListFontSize,
 			ThumbnailCardSize = snap.ThumbnailCardSize,
 			ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(snap.ThumbnailCardSize, snap.ThumbnailCardHeight),
 			WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(snap.WaterfallBaseSize),
+			WaterfallOrientation = snap.WaterfallOrientation,
+			WaterfallLabelMode = snap.WaterfallLabelMode,
+			ThumbnailStretchMode = snap.ThumbnailStretchMode,
 			ApplySortAndGroup = true,
 			SortColumn = snap.SortOptions.Column,
 			SortAscending = snap.SortOptions.Ascending,
@@ -12405,8 +12792,14 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			GroupAscending = snap.GroupOptions.Ascending,
 			ApplyColumnLayout = snap.ViewMode == ExplorerViewMode.Details,
 			Columns = FolderViewProfileService.CloneColumnSnapshots(snap.Columns),
+			BranchColumns = FolderViewProfileService.CloneColumnSnapshots(snap.BranchColumns),
 			ApplyVisualFilter = !string.IsNullOrWhiteSpace(snap.VisualFilter),
 			VisualFilter = snap.VisualFilter,
+			ApplyBranchView = snap.IsBranchViewActive,
+			EnableBranchView = snap.IsBranchViewActive,
+			BranchIncludeFolders = snap.BranchIncludeFolders,
+			BranchMaxDepth = snap.BranchMaxDepth,
+			BranchIncludeArchives = snap.BranchIncludeArchives,
 		};
 
 		FolderViewRuleDialogParameter param = new(
@@ -12433,12 +12826,141 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		} else {
 			settings.FolderViewRules.Insert(0, updated);
 		}
+		settings.EnableFolderViewRules = true;
 
 		AppSettingsService.Instance.SaveAndNotify();
 		RaiseUiSpacingPropertiesChanged();
 		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 		SyncFolderThumbnailPreGeneration(forceAll: false);
 		StatusMetricsText = $"已更新文件夹视图规则：{updated.Pattern}";
+	}
+
+	private FolderViewRuleModel? FindMatchedFolderViewRule() {
+		string? ruleId = ActiveTab?.MatchedFolderViewRuleId;
+		if (string.IsNullOrEmpty(ruleId)) {
+			return null;
+		}
+		List<FolderViewRuleModel> rules = AppSettingsService.Instance.Model.FolderViewRules;
+		for (int i = 0; i < rules.Count; i++) {
+			FolderViewRuleModel r = rules[i];
+			if (r is not null && string.Equals(r.Id, ruleId, StringComparison.Ordinal)) {
+				return r;
+			}
+		}
+		return null;
+	}
+
+	public void ToggleMatchedRuleIncludeSubfolders() {
+		FolderViewRuleModel? rule = FindMatchedFolderViewRule();
+		if (rule is null) {
+			return;
+		}
+		rule.IncludeSubfolders = !rule.IncludeSubfolders;
+		AppSettingsService.Instance.SaveAndNotify();
+		RaiseFolderViewRuleStatusChanged();
+		StatusMetricsText = rule.IncludeSubfolders
+			? $"规则“{rule.GetDisplayTitle()}”已启用包含子文件夹"
+			: $"规则“{rule.GetDisplayTitle()}”已关闭包含子文件夹";
+	}
+
+	public void ToggleMatchedRuleAutoSaveChanges() {
+		FolderViewRuleModel? rule = FindMatchedFolderViewRule();
+		if (rule is null) {
+			return;
+		}
+		rule.AutoSaveChanges = !rule.AutoSaveChanges;
+		AppSettingsService.Instance.SaveAndNotify();
+		RaiseFolderViewRuleStatusChanged();
+		StatusMetricsText = rule.AutoSaveChanges
+			? $"规则“{rule.GetDisplayTitle()}”已启用自动记住本目录调整"
+			: $"规则“{rule.GetDisplayTitle()}”已暂停自动记住本目录调整";
+	}
+
+	private static bool AreDefaultViewsEqual(DefaultFolderViewModel a, DefaultFolderViewModel b) =>
+		a.ViewMode == b.ViewMode
+		&& a.ListFontSize == b.ListFontSize
+		&& a.ThumbnailCardSize == b.ThumbnailCardSize
+		&& a.ThumbnailCardHeight == b.ThumbnailCardHeight
+		&& a.WaterfallBaseSize == b.WaterfallBaseSize
+		&& a.WaterfallOrientation == b.WaterfallOrientation
+		&& a.WaterfallLabelMode == b.WaterfallLabelMode
+		&& a.ThumbnailStretchMode == b.ThumbnailStretchMode
+		&& a.SortColumn == b.SortColumn
+		&& a.SortAscending == b.SortAscending
+		&& a.GroupBy == b.GroupBy
+		&& a.GroupAscending == b.GroupAscending
+		&& AreColumnSnapshotListsEqual(a.Columns, b.Columns);
+
+	private static bool AreFolderViewRuleListsEqual(
+		IReadOnlyList<FolderViewRuleModel> a,
+		IReadOnlyList<FolderViewRuleModel> b
+	) {
+		if (a.Count != b.Count) {
+			return false;
+		}
+		for (int i = 0; i < a.Count; i++) {
+			FolderViewRuleModel x = a[i];
+			FolderViewRuleModel y = b[i];
+			if (x is null || y is null) {
+				if (!ReferenceEquals(x, y)) {
+					return false;
+				}
+				continue;
+			}
+			if (!string.Equals(x.Id, y.Id, StringComparison.Ordinal)
+				|| x.IsEnabled != y.IsEnabled
+				|| !string.Equals(x.Name, y.Name, StringComparison.Ordinal)
+				|| !string.Equals(x.Pattern, y.Pattern, StringComparison.Ordinal)
+				|| x.MatchCase != y.MatchCase
+				|| x.IncludeSubfolders != y.IncludeSubfolders
+				|| x.AutoSaveChanges != y.AutoSaveChanges
+				|| x.ApplyViewModeAndSize != y.ApplyViewModeAndSize
+				|| x.ViewMode != y.ViewMode
+				|| x.ThumbnailCardSize != y.ThumbnailCardSize
+				|| x.ThumbnailCardHeight != y.ThumbnailCardHeight
+				|| x.WaterfallBaseSize != y.WaterfallBaseSize
+				|| x.WaterfallOrientation != y.WaterfallOrientation
+				|| x.WaterfallLabelMode != y.WaterfallLabelMode
+				|| x.ThumbnailStretchMode != y.ThumbnailStretchMode
+				|| x.ListFontSize != y.ListFontSize
+				|| x.ApplySortAndGroup != y.ApplySortAndGroup
+				|| x.SortColumn != y.SortColumn
+				|| x.SortAscending != y.SortAscending
+				|| x.GroupBy != y.GroupBy
+				|| x.GroupAscending != y.GroupAscending
+				|| x.ApplyColumnLayout != y.ApplyColumnLayout
+				|| x.ApplyVisualFilter != y.ApplyVisualFilter
+				|| !string.Equals(x.VisualFilter, y.VisualFilter, StringComparison.Ordinal)
+				|| x.ApplyBranchView != y.ApplyBranchView
+				|| x.EnableBranchView != y.EnableBranchView
+				|| x.BranchIncludeFolders != y.BranchIncludeFolders
+				|| x.BranchMaxDepth != y.BranchMaxDepth
+				|| x.BranchIncludeArchives != y.BranchIncludeArchives
+				|| !AreColumnSnapshotListsEqual(x.Columns, y.Columns)
+				|| !AreColumnSnapshotListsEqual(x.BranchColumns, y.BranchColumns)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static bool AreColumnSnapshotListsEqual(
+		IReadOnlyList<ColumnStateSnapshot> a,
+		IReadOnlyList<ColumnStateSnapshot> b
+	) {
+		if (a.Count != b.Count) {
+			return false;
+		}
+		for (int i = 0; i < a.Count; i++) {
+			ColumnStateSnapshot x = a[i];
+			ColumnStateSnapshot y = b[i];
+			if (x.Kind != y.Kind
+				|| Math.Abs(x.Width - y.Width) > 0.5
+				|| x.IsVisible != y.IsVisible) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public void SaveCurrentViewAsGlobalDefault() {
@@ -12462,9 +12984,46 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 
+		bool wasBranch = ActiveTab.IsBranchViewActive;
+		if (wasBranch) {
+			ActiveTab.CancelAllBranchWork();
+			ActiveTab.IsBranchViewActive = false;
+			ActiveTab.IsBranchScanning = false;
+			ActiveTab.IsBranchProcessing = false;
+			lock (ActiveTab.BranchSyncLock) {
+				ActiveTab.BranchRawBuffer.Clear();
+			}
+			ActiveTab.BranchRootLocation = null;
+			ActiveTab.SearchRootPath = null;
+			ActiveTab.PreBranchSortOptions = null;
+			ActiveTab.PreBranchGroupOptions = null;
+			ActiveTab.PreBranchViewMode = null;
+		}
+
 		HashSet<string> keepSel = ActiveTab.SelectionModel.CaptureSelectedPaths(ActiveTab.Entries, out string? keepFocus);
-		ApplyResolvedFolderViewProfileToTab(ActiveTab, ActiveTab.CurrentLocation, allowVisualFilter: true);
-		FileEntry[] visible = ComputeLocalVisibleEntries(ActiveTab, out _);
+		bool shouldEnterBranch = ApplyResolvedFolderViewProfileToTab(ActiveTab, ActiveTab.CurrentLocation, allowVisualFilter: true, allowBranchAutoEnter: true);
+		ActiveTab.RefreshTabVisualIdentity();
+		if (shouldEnterBranch) {
+			SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
+			SaveTabsAndColumnsToSession();
+			_ = RunBranchScanAsync(ActiveTab);
+			StatusMetricsText = "已还原为当前目录关联的视图配置";
+			return;
+		}
+		if (wasBranch) {
+			SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
+			SaveTabsAndColumnsToSession();
+			_ = RefreshActiveTabAsync();
+			StatusMetricsText = "已还原为当前目录关联的视图配置";
+			return;
+		}
+
+		FileEntry[] visible = ComputeLocalVisibleEntries(ActiveTab, out int hiddenNoiseCount);
+		if (!string.IsNullOrWhiteSpace(ActiveTab.FilterOrSearchQuery)) {
+			ActiveTab.FilterOrSearchStatusBadge = $"过滤: {visible.Length:N0} / {Math.Max(0, ActiveTab.UnfilteredEntries.Length - hiddenNoiseCount):N0} 项";
+		} else {
+			ActiveTab.FilterOrSearchStatusBadge = string.Empty;
+		}
 		if (!ActiveTab.GroupOptions.IsGrouped && visible.Length > 1) {
 			_ = BranchTreeSorter.ParallelSortInPlace(visible, CreateEntryComparer(ActiveTab.SortOptions));
 		}
@@ -12522,7 +13081,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		bool preserveAdHocTweaks = false
 	) {
 		foreach (ExplorerTabViewModel tab in Tabs) {
-			if (tab.IsShowingSearchResults || tab.IsBranchViewActive) {
+			if (tab.IsShowingSearchResults) {
 				continue;
 			}
 			if (preserveActiveIfMatchedRule && ReferenceEquals(tab, ActiveTab) && !string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)) {
@@ -12531,7 +13090,47 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (preserveAdHocTweaks && tab.HasAdHocViewTweaks && string.IsNullOrEmpty(tab.MatchedFolderViewRuleId)) {
 				continue;
 			}
-			ApplyResolvedFolderViewProfileToTab(tab, tab.CurrentLocation, allowVisualFilter: false);
+			if (tab.IsBranchViewActive) {
+				ResolvedFolderViewProfile resolvedBranch = FolderViewProfileService.Instance.ResolveProfile(tab.CurrentLocation);
+				if (!resolvedBranch.EnableBranchView) {
+					tab.CancelAllBranchWork();
+					tab.IsBranchViewActive = false;
+					tab.IsBranchScanning = false;
+					tab.IsBranchProcessing = false;
+					lock (tab.BranchSyncLock) {
+						tab.BranchRawBuffer.Clear();
+					}
+					tab.BranchRootLocation = null;
+					tab.SearchRootPath = null;
+					tab.PreBranchSortOptions = null;
+					tab.PreBranchGroupOptions = null;
+					tab.PreBranchViewMode = null;
+					_ = ApplyResolvedFolderViewProfileToTab(tab, tab.CurrentLocation, allowVisualFilter: false, allowBranchAutoEnter: false);
+					tab.RefreshTabVisualIdentity();
+					if (ReferenceEquals(tab, ActiveTab)) {
+						_ = NavigateTabAsync(tab, tab.CurrentLocation, recordHistory: false, syncTree: false, isInPlaceRefresh: true);
+					} else {
+						tab.HasLoadedOnce = false;
+					}
+					continue;
+				}
+				int prevDepth = tab.BranchMaxDepth;
+				bool prevArch = tab.BranchIncludeArchives;
+				_ = ApplyResolvedFolderViewProfileToTab(tab, tab.CurrentLocation, allowVisualFilter: false, allowBranchAutoEnter: true);
+				if (ReferenceEquals(tab, ActiveTab)) {
+					if (tab.BranchMaxDepth != prevDepth || tab.BranchIncludeArchives != prevArch || (!tab.IsBranchScanning && tab.BranchRawBuffer.Count == 0)) {
+						_ = RunBranchScanAsync(tab);
+					} else {
+						_ = ScheduleBranchViewRecomputeAsync(tab, resetScroll: false, preserveSelection: true, isFinalSnapshot: !tab.IsBranchScanning);
+					}
+				}
+				continue;
+			}
+			bool shouldEnterBranch = ApplyResolvedFolderViewProfileToTab(tab, tab.CurrentLocation, allowVisualFilter: false, allowBranchAutoEnter: ReferenceEquals(tab, ActiveTab));
+			if (shouldEnterBranch) {
+				_ = RunBranchScanAsync(tab);
+				continue;
+			}
 			if (tab.HasLoadedOnce && tab.UnfilteredEntries.Length > 0) {
 				HashSet<string> keepSel = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? keepFocus);
 				FileEntry[] visible = ComputeLocalVisibleEntries(tab, out _);
@@ -12551,6 +13150,8 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void RaiseFolderViewRuleStatusChanged() {
 		RaisePropertyChanged(nameof(HasMatchedFolderViewRule));
+		RaisePropertyChanged(nameof(MatchedRuleIncludeSubfolders));
+		RaisePropertyChanged(nameof(MatchedRuleAutoSaveChanges));
 		RaisePropertyChanged(nameof(CanRevertOrRemoveFolderView));
 		RaisePropertyChanged(nameof(ActiveFolderViewRuleStatusText));
 		RaisePropertyChanged(nameof(ViewModeToggleTooltip));

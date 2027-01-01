@@ -851,6 +851,11 @@ public sealed class DetailsColumnLayout {
 		return temp.ExportSnapshots().ThisPcCols;
 	}
 
+	public static List<ColumnStateSnapshot> CreateFactoryBranchSnapshots() {
+		DetailsColumnLayout temp = new();
+		return temp.ExportBranchSnapshots();
+	}
+
 	public (List<ColumnStateSnapshot> DirectoryCols, List<ColumnStateSnapshot> ThisPcCols) ExportSnapshots() {
 		List<ColumnStateSnapshot> dirSnap = new(directoryColumns.Count);
 		foreach (DetailsColumnDefinition col in directoryColumns) {
@@ -873,14 +878,24 @@ public sealed class DetailsColumnLayout {
 		return searchSnap;
 	}
 
+	public List<ColumnStateSnapshot> ExportBranchSnapshots() {
+		List<ColumnStateSnapshot> branchSnap = new(branchViewColumns.Count);
+		foreach (DetailsColumnDefinition col in branchViewColumns) {
+			branchSnap.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
+		}
+		return branchSnap;
+	}
+
 	public void ApplySnapshots(
 		IReadOnlyList<ColumnStateSnapshot>? dirSnap,
 		IReadOnlyList<ColumnStateSnapshot>? pcSnap,
-		IReadOnlyList<ColumnStateSnapshot>? searchSnap = null
+		IReadOnlyList<ColumnStateSnapshot>? searchSnap = null,
+		IReadOnlyList<ColumnStateSnapshot>? branchSnap = null
 	) {
 		ApplyToList(directoryColumns, dirSnap, migrateLegacyNarrowSizeColumn: true);
 		ApplyToList(thisPcColumns, pcSnap, migrateLegacyNarrowSizeColumn: false);
 		ApplyToList(searchResultColumns, searchSnap, migrateLegacyNarrowSizeColumn: true);
+		ApplyToList(branchViewColumns, branchSnap, migrateLegacyNarrowSizeColumn: true);
 		RebuildVisible();
 		LayoutChanged?.Invoke();
 	}

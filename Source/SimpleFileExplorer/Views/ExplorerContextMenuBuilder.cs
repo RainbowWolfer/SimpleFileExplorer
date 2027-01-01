@@ -2713,8 +2713,8 @@ internal static class ExplorerContextMenuBuilder {
 
 		_ = root.Items.Add(CreateActionItem(
 			"横向瀑布",
-			settings.WaterfallOrientation == WaterfallOrientation.Vertical ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
-			settings.WaterfallOrientation == WaterfallOrientation.Horizontal ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutRowThree_Regular,
+			vm.CurrentWaterfallOrientation == WaterfallOrientation.Vertical ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
+			vm.CurrentWaterfallOrientation == WaterfallOrientation.Horizontal ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutRowThree_Regular,
 			() => {
 				vm.SetWaterfallOrientation(WaterfallOrientation.Horizontal);
 				if (vm.CurrentViewMode != ExplorerViewMode.Waterfall && vm.CurrentLocation.Kind != LocationKind.ThisPc) {
@@ -2724,8 +2724,8 @@ internal static class ExplorerContextMenuBuilder {
 		));
 		_ = root.Items.Add(CreateActionItem(
 			"纵向瀑布",
-			settings.WaterfallOrientation == WaterfallOrientation.Horizontal ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
-			settings.WaterfallOrientation == WaterfallOrientation.Vertical ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutColumnThree_Regular,
+			vm.CurrentWaterfallOrientation == WaterfallOrientation.Horizontal ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
+			vm.CurrentWaterfallOrientation == WaterfallOrientation.Vertical ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutColumnThree_Regular,
 			() => {
 				vm.SetWaterfallOrientation(WaterfallOrientation.Vertical);
 				if (vm.CurrentViewMode != ExplorerViewMode.Waterfall && vm.CurrentLocation.Kind != LocationKind.ThisPc) {
@@ -2738,13 +2738,13 @@ internal static class ExplorerContextMenuBuilder {
 		_ = root.Items.Add(CreateActionItem(
 			"纯图悬浮文件名",
 			null,
-			settings.WaterfallLabelMode == WaterfallLabelMode.HoverOverlay ? IconNameEnum.Checkmark_Regular : null,
+			vm.CurrentWaterfallLabelMode == WaterfallLabelMode.HoverOverlay ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetWaterfallLabelMode(WaterfallLabelMode.HoverOverlay)
 		));
 		_ = root.Items.Add(CreateActionItem(
 			"底部常驻文件名",
 			null,
-			settings.WaterfallLabelMode == WaterfallLabelMode.AlwaysBottom ? IconNameEnum.Checkmark_Regular : null,
+			vm.CurrentWaterfallLabelMode == WaterfallLabelMode.AlwaysBottom ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetWaterfallLabelMode(WaterfallLabelMode.AlwaysBottom)
 		));
 
@@ -2877,7 +2877,7 @@ internal static class ExplorerContextMenuBuilder {
 
 	private static MenuItem BuildThumbnailStretchSubmenu(MainWindowViewModel vm) {
 		MenuItem root = CreateSubmenuHeader("缩略图填充模式", IconNameEnum.Crop_Regular);
-		ThumbnailStretchMode cur = AppSettingsService.Instance.Model.ThumbnailStretchMode;
+		ThumbnailStretchMode cur = vm.CurrentThumbnailStretchMode;
 
 		void AddStretchOption(string label, ThumbnailStretchMode mode) => _ = root.Items.Add(CreateActionItem(
 				label,
@@ -3077,6 +3077,18 @@ internal static class ExplorerContextMenuBuilder {
 		_ = items.Add(revertItem);
 
 		if (vm.HasMatchedFolderViewRule) {
+			_ = items.Add(CreateActionItem(
+				"包含子文件夹",
+				null,
+				vm.MatchedRuleIncludeSubfolders ? IconNameEnum.Checkmark_Regular : null,
+				vm.ToggleMatchedRuleIncludeSubfolders
+			));
+			_ = items.Add(CreateActionItem(
+				"自动记住本目录调整",
+				null,
+				vm.MatchedRuleAutoSaveChanges ? IconNameEnum.Checkmark_Regular : null,
+				vm.ToggleMatchedRuleAutoSaveChanges
+			));
 			_ = items.Add(CreateActionItem(
 				$"移除规则“{vm.ActiveTab?.MatchedFolderViewRuleTitle}”",
 				null,

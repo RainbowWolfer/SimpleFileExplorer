@@ -141,7 +141,14 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 			m.DefaultDirectoryView.ListFontSize = m.ListFontSize;
 			m.DefaultDirectoryView.ThumbnailCardSize = m.ThumbnailCardSize;
 			m.DefaultDirectoryView.ThumbnailCardHeight = m.ThumbnailCardHeight;
+			m.DefaultDirectoryView.WaterfallBaseSize = m.WaterfallBaseSize;
+			m.DefaultDirectoryView.WaterfallOrientation = m.WaterfallOrientation;
+			m.DefaultDirectoryView.WaterfallLabelMode = m.WaterfallLabelMode;
+			m.DefaultDirectoryView.ThumbnailStretchMode = m.ThumbnailStretchMode;
 			m.FolderViewDefaultsInitialized = true;
+		}
+		if (!Enum.IsDefined(m.ThumbnailStretchMode)) {
+			m.ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 		}
 		m.DefaultDirectoryView.NormalizeInPlace(isThisPc: false);
 		m.DefaultThisPcView.NormalizeInPlace(isThisPc: true);

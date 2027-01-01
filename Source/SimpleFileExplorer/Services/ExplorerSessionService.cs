@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System.Collections.Generic;
@@ -26,6 +27,26 @@ public sealed class TabSessionItemModel {
 	public int ThumbnailCardHeight { get; set; } = 0;
 
 	public int WaterfallBaseSize { get; set; } = 200;
+
+	public WaterfallOrientation WaterfallOrientation { get; set; } = WaterfallOrientation.Horizontal;
+
+	public WaterfallLabelMode WaterfallLabelMode { get; set; } = WaterfallLabelMode.HoverOverlay;
+
+	public ThumbnailStretchMode ThumbnailStretchMode { get; set; } = ThumbnailStretchMode.UniformToFill;
+
+	public bool HasExplicitWaterfallOptionsOverride { get; set; }
+
+	public bool HasExplicitThumbnailStretchOverride { get; set; }
+
+	public bool IsBranchViewActive { get; set; }
+
+	public bool BranchIncludeFolders { get; set; } = true;
+
+	public int BranchMaxDepth { get; set; }
+
+	public bool BranchIncludeArchives { get; set; }
+
+	public bool HasAdHocViewTweaks { get; set; }
 
 	public int ListFontSize { get; set; } = 14;
 
@@ -86,6 +107,8 @@ public sealed class ExplorerSessionModel {
 	public List<ColumnStateSnapshot> ThisPcColumns { get; set; } = [];
 
 	public List<ColumnStateSnapshot> SearchResultColumns { get; set; } = [];
+
+	public List<ColumnStateSnapshot> BranchViewColumns { get; set; } = [];
 }
 
 /// <summary>

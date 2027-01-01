@@ -3931,7 +3931,8 @@
 										HighlightMatcher="{Binding ActiveHighlightMatcher}"
 										HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 										IsErrorState="{Binding IsErrorState}"
-										SelectionModel="{Binding ActiveSelectionModel}"/>
+										SelectionModel="{Binding ActiveSelectionModel}"
+										StretchMode="{Binding CurrentThumbnailStretchMode}"/>
 								</ScrollViewer>
 
 								<ScrollViewer x:Name="WaterfallScrollViewer"
@@ -3952,6 +3953,8 @@
 										HighlightMatcher="{Binding ActiveHighlightMatcher}"
 										HighlightQuery="{Binding ActiveHighlightFilterQuery}"
 										IsErrorState="{Binding IsErrorState}"
+										LabelMode="{Binding CurrentWaterfallLabelMode}"
+										Orientation="{Binding CurrentWaterfallOrientation}"
 										SelectionModel="{Binding ActiveSelectionModel}"/>
 								</ScrollViewer>
 
