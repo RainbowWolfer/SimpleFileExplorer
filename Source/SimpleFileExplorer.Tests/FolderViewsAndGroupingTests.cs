@@ -1039,6 +1039,99 @@ public sealed class FolderViewsAndGroupingTests {
 		Assert.False(FolderViewProfileService.IsWildcardOrRegexPattern(@"F:\Collection"));
 	}
 
+	[Fact]
+	public void FolderViewRuleDialog_SwitchingViewModeToWaterfall_SelectsValidSizeItemInComboBox() {
+		Exception? staError = null;
+		Thread sta = new(() => {
+			try {
+				FolderViewRuleDialogViewModel vm = new();
+				FolderViewRuleModel existing = new() {
+					Id = "r_test_wf",
+					Pattern = @"F:\Collection",
+					ViewMode = ExplorerViewMode.Thumbnails,
+					ThumbnailCardSize = 280,
+					ThumbnailCardHeight = 202,
+					WaterfallBaseSize = 200,
+					ListFontSize = 14,
+				};
+				FolderViewRuleDialogParameter param = new(
+					EditKind: FolderViewEditKind.CustomRule,
+					ExistingRule: existing
+				);
+				((DevExpress.Mvvm.ISupportParameter)vm).Parameter = param;
+				((DevExpress.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
+
+				ComboBox fontBox = new() {
+					DataContext = vm,
+					DisplayMemberPath = "Label",
+					SelectedValuePath = "Value",
+				};
+				_ = fontBox.SetBinding(ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.FontSizeOptions)));
+				_ = fontBox.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.SelectedListFontSize)));
+				_ = fontBox.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.DetailsSizeVisibility)));
+
+				ComboBox thumbBox = new() {
+					DataContext = vm,
+					DisplayMemberPath = "Label",
+					SelectedValuePath = "Value",
+				};
+				_ = thumbBox.SetBinding(ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.ThumbnailSizeOptions)));
+				_ = thumbBox.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.SelectedThumbnailSizeKey)));
+				_ = thumbBox.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.ThumbnailsSizeVisibility)));
+
+				ComboBox wfBox = new() {
+					DataContext = vm,
+					DisplayMemberPath = "Label",
+					SelectedValuePath = "Value",
+				};
+				_ = wfBox.SetBinding(ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.WaterfallSizeOptions)));
+				_ = wfBox.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedValueProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.SelectedWaterfallBaseSize)));
+				_ = wfBox.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(FolderViewRuleDialogViewModel.WaterfallSizeVisibility)));
+
+				Assert.Equal(Visibility.Visible, thumbBox.Visibility);
+				Assert.Equal(Visibility.Collapsed, wfBox.Visibility);
+				Assert.Equal("280|202", thumbBox.SelectedValue);
+				Assert.True(thumbBox.SelectedIndex >= 0);
+
+				// 切换为瀑布流：独立尺寸下拉框立刻可见且已选中 200 px 标准项，SelectedIndex >= 0 绝不空白
+				vm.SelectedViewMode = ExplorerViewMode.Waterfall;
+				Assert.Equal(Visibility.Visible, wfBox.Visibility);
+				Assert.Equal(Visibility.Collapsed, thumbBox.Visibility);
+				Assert.Equal(200, wfBox.SelectedValue);
+				Assert.NotNull(wfBox.SelectedItem);
+				Assert.Equal("200 px 标准", ((SettingChoiceItem<int>)wfBox.SelectedItem!).Label);
+				Assert.True(wfBox.SelectedIndex >= 0);
+
+				// 修改瀑布流为 320 px 后切回详细信息、再切回瀑布流与缩略图，均保持有效选中且不互相覆盖
+				wfBox.SelectedIndex = 4; // 320 px 宽大
+				Assert.Equal(320, vm.SelectedWaterfallBaseSize);
+
+				vm.SelectedViewMode = ExplorerViewMode.Details;
+				Assert.Equal(Visibility.Visible, fontBox.Visibility);
+				Assert.Equal(14, fontBox.SelectedValue);
+				Assert.True(fontBox.SelectedIndex >= 0);
+
+				vm.SelectedViewMode = ExplorerViewMode.Waterfall;
+				Assert.Equal(Visibility.Visible, wfBox.Visibility);
+				Assert.Equal(320, wfBox.SelectedValue);
+				Assert.True(wfBox.SelectedIndex >= 0);
+
+				vm.SelectedViewMode = ExplorerViewMode.Thumbnails;
+				Assert.Equal(Visibility.Visible, thumbBox.Visibility);
+				Assert.Equal("280|202", thumbBox.SelectedValue);
+				Assert.True(thumbBox.SelectedIndex >= 0);
+			} catch (Exception ex) {
+				staError = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
+
 	private static List<string> ExtractMenuItemHeaders(ItemCollection items) {
 		List<string> list = [];
 		foreach (object item in items) {

@@ -54,22 +54,22 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcTiles, "此电脑多列磁贴"),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<string>> FontSizeChoices = [
-		new SettingChoiceItem<string>("12", "12 px 紧凑"),
-		new SettingChoiceItem<string>("14", "14 px 标准"),
-		new SettingChoiceItem<string>("16", "16 px 舒适"),
-		new SettingChoiceItem<string>("18", "18 px"),
-		new SettingChoiceItem<string>("20", "20 px"),
-		new SettingChoiceItem<string>("24", "24 px"),
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeChoices = [
+		new SettingChoiceItem<int>(12, "12 px 紧凑"),
+		new SettingChoiceItem<int>(14, "14 px 标准"),
+		new SettingChoiceItem<int>(16, "16 px 舒适"),
+		new SettingChoiceItem<int>(18, "18 px"),
+		new SettingChoiceItem<int>(20, "20 px"),
+		new SettingChoiceItem<int>(24, "24 px"),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<string>> WaterfallSizeChoices = [
-		new SettingChoiceItem<string>("120", "120 px 极紧凑"),
-		new SettingChoiceItem<string>("160", "160 px 紧凑"),
-		new SettingChoiceItem<string>("200", "200 px 标准"),
-		new SettingChoiceItem<string>("260", "260 px 舒适"),
-		new SettingChoiceItem<string>("320", "320 px 宽大"),
-		new SettingChoiceItem<string>("380", "380 px 特大"),
+	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInWaterfallSizeChoices = [
+		new SettingChoiceItem<int>(120, "120 px 极紧凑"),
+		new SettingChoiceItem<int>(160, "160 px 紧凑"),
+		new SettingChoiceItem<int>(200, "200 px 标准"),
+		new SettingChoiceItem<int>(260, "260 px 舒适"),
+		new SettingChoiceItem<int>(320, "320 px 宽大"),
+		new SettingChoiceItem<int>(380, "380 px 特大"),
 	];
 
 	private static readonly IReadOnlyList<SettingChoiceItem<FileSortColumn>> BuiltInSortColumns = [
@@ -136,6 +136,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private WaterfallLabelMode storedWaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
 	private ThumbnailStretchMode storedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 	private int storedListFontSize = 14;
+	private IReadOnlyList<SettingChoiceItem<int>> fontSizeOptions = BuiltInFontSizeChoices;
+	private IReadOnlyList<SettingChoiceItem<string>> thumbnailSizeOptions = [];
+	private IReadOnlyList<SettingChoiceItem<int>> waterfallSizeOptions = BuiltInWaterfallSizeChoices;
 	private List<ColumnStateSnapshot> capturedColumns = [];
 	private List<ColumnStateSnapshot> capturedBranchColumns = [];
 
@@ -229,9 +232,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		set {
 			if (SetProperty(() => SelectedViewMode, value)) {
 				RaisePropertyChanged(nameof(SecondarySizeLabel));
-				RaisePropertyChanged(nameof(SecondarySizeVisibility));
-				RaisePropertyChanged(nameof(ActiveSizeChoices));
-				RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
+				RaisePropertyChanged(nameof(DetailsSizeVisibility));
+				RaisePropertyChanged(nameof(ThumbnailsSizeVisibility));
+				RaisePropertyChanged(nameof(WaterfallSizeVisibility));
 			}
 		}
 	}
@@ -242,76 +245,113 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		_ => "表格字号:",
 	};
 
-	public Visibility SecondarySizeVisibility =>
-		SelectedViewMode is ExplorerViewMode.Details or ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall
-			? Visibility.Visible
-			: Visibility.Collapsed;
+	public Visibility DetailsSizeVisibility =>
+		SelectedViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
 
-	public IReadOnlyList<SettingChoiceItem<string>> ActiveSizeChoices {
-		get {
-			if (SelectedViewMode == ExplorerViewMode.Waterfall) {
-				string wfKey = storedWaterfallBaseSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
-				List<SettingChoiceItem<string>> wfList = [.. WaterfallSizeChoices];
-				bool hasWf = false;
-				foreach (SettingChoiceItem<string> item in wfList) {
-					if (string.Equals(item.Value, wfKey, StringComparison.Ordinal)) {
-						hasWf = true;
-						break;
-					}
-				}
-				if (!hasWf) {
-					wfList.Add(new SettingChoiceItem<string>(wfKey, $"自定义 {storedWaterfallBaseSize} px"));
-				}
-				return wfList;
+	public Visibility ThumbnailsSizeVisibility =>
+		SelectedViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
+
+	public Visibility WaterfallSizeVisibility =>
+		SelectedViewMode == ExplorerViewMode.Waterfall ? Visibility.Visible : Visibility.Collapsed;
+
+	public IReadOnlyList<SettingChoiceItem<int>> FontSizeOptions => fontSizeOptions;
+
+	public IReadOnlyList<SettingChoiceItem<string>> ThumbnailSizeOptions => thumbnailSizeOptions;
+
+	public IReadOnlyList<SettingChoiceItem<int>> WaterfallSizeOptions => waterfallSizeOptions;
+
+	public int SelectedListFontSize {
+		get => storedListFontSize;
+		set {
+			int clamped = Math.Clamp(value, 10, 28) & ~1;
+			if (clamped < 10) {
+				clamped = 14;
 			}
-			if (SelectedViewMode != ExplorerViewMode.Thumbnails) {
-				return FontSizeChoices;
+			if (storedListFontSize != clamped) {
+				storedListFontSize = clamped;
+				RaisePropertyChanged(nameof(SelectedListFontSize));
 			}
-			List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
-			List<SettingChoiceItem<string>> list = new(presets.Count + 1);
-			string curKey = $"{storedThumbnailSize}|{storedThumbnailHeight}";
-			bool hasExact = false;
-			foreach (ThumbnailSizePresetModel preset in presets) {
-				string key = $"{preset.Width}|{preset.Height}";
-				if (string.Equals(key, curKey, StringComparison.Ordinal)) {
-					hasExact = true;
-				}
-				list.Add(new SettingChoiceItem<string>(key, preset.DisplayLabel));
-			}
-			if (!hasExact) {
-				list.Add(new SettingChoiceItem<string>(curKey, $"自定义 {storedThumbnailSize}×{storedThumbnailHeight} px"));
-			}
-			return list;
 		}
 	}
 
-	public string SelectedSecondarySizeValue {
-		get => SelectedViewMode switch {
-			ExplorerViewMode.Thumbnails => $"{storedThumbnailSize}|{storedThumbnailHeight}",
-			ExplorerViewMode.Waterfall => storedWaterfallBaseSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
-			_ => storedListFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
-		};
+	public string SelectedThumbnailSizeKey {
+		get => $"{storedThumbnailSize}|{storedThumbnailHeight}";
 		set {
 			if (string.IsNullOrWhiteSpace(value)) {
 				return;
 			}
-			if (SelectedViewMode == ExplorerViewMode.Thumbnails) {
-				int sep = value.IndexOf('|');
-				if (sep > 0
-					&& int.TryParse(value[..sep], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int w)
-					&& int.TryParse(value[(sep + 1)..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int h)) {
-					storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(w);
-					storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, h);
-				}
-			} else if (SelectedViewMode == ExplorerViewMode.Waterfall) {
-				if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int wfPx)) {
-					storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(wfPx);
-				}
-			} else if (int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int fontPx)) {
-				storedListFontSize = Math.Clamp(fontPx, 12, 24) & ~1;
+			int sep = value.IndexOf('|');
+			if (sep > 0
+				&& int.TryParse(value[..sep], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int w)
+				&& int.TryParse(value[(sep + 1)..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int h)) {
+				storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(w);
+				storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, h);
+				RaisePropertyChanged(nameof(SelectedThumbnailSizeKey));
 			}
-			RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
 		}
+	}
+
+	public int SelectedWaterfallBaseSize {
+		get => storedWaterfallBaseSize;
+		set {
+			int clamped = WaterfallViewLimits.ClampBaseSize(value);
+			if (storedWaterfallBaseSize != clamped) {
+				storedWaterfallBaseSize = clamped;
+				RaisePropertyChanged(nameof(SelectedWaterfallBaseSize));
+			}
+		}
+	}
+
+	private void RebuildDedicatedSizeOptions() {
+		List<SettingChoiceItem<int>> fonts = [.. BuiltInFontSizeChoices];
+		bool hasFont = false;
+		for (int i = 0; i < fonts.Count; i++) {
+			if (fonts[i].Value == storedListFontSize) {
+				hasFont = true;
+				break;
+			}
+		}
+		if (!hasFont) {
+			fonts.Add(new SettingChoiceItem<int>(storedListFontSize, $"{storedListFontSize} px"));
+		}
+		fontSizeOptions = fonts;
+
+		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
+		List<SettingChoiceItem<string>> thumbs = new(presets.Count + 1);
+		string curThumbKey = $"{storedThumbnailSize}|{storedThumbnailHeight}";
+		bool hasThumb = false;
+		for (int i = 0; i < presets.Count; i++) {
+			ThumbnailSizePresetModel preset = presets[i];
+			string key = $"{preset.Width}|{preset.Height}";
+			if (string.Equals(key, curThumbKey, StringComparison.Ordinal)) {
+				hasThumb = true;
+			}
+			thumbs.Add(new SettingChoiceItem<string>(key, preset.DisplayLabel));
+		}
+		if (!hasThumb) {
+			thumbs.Add(new SettingChoiceItem<string>(curThumbKey, $"自定义 {storedThumbnailSize}×{storedThumbnailHeight} px"));
+		}
+		thumbnailSizeOptions = thumbs;
+
+		List<SettingChoiceItem<int>> wfList = [.. BuiltInWaterfallSizeChoices];
+		bool hasWf = false;
+		for (int i = 0; i < wfList.Count; i++) {
+			if (wfList[i].Value == storedWaterfallBaseSize) {
+				hasWf = true;
+				break;
+			}
+		}
+		if (!hasWf) {
+			wfList.Add(new SettingChoiceItem<int>(storedWaterfallBaseSize, $"自定义 {storedWaterfallBaseSize} px"));
+		}
+		waterfallSizeOptions = wfList;
+
+		RaisePropertyChanged(nameof(FontSizeOptions));
+		RaisePropertyChanged(nameof(SelectedListFontSize));
+		RaisePropertyChanged(nameof(ThumbnailSizeOptions));
+		RaisePropertyChanged(nameof(SelectedThumbnailSizeKey));
+		RaisePropertyChanged(nameof(WaterfallSizeOptions));
+		RaisePropertyChanged(nameof(SelectedWaterfallBaseSize));
 	}
 
 	public bool ApplySortAndGroup {
@@ -470,6 +510,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		ApplySortAndGroup = true;
 		SortAscending = true;
 		GroupAscending = true;
+		RebuildDedicatedSizeOptions();
 	}
 
 	protected override void OnInitialized() {
@@ -514,8 +555,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			capturedColumns = src.Columns.Count > 0
 				? FolderViewProfileService.CloneColumnSnapshots(src.Columns)
 				: (isThisPc ? DetailsColumnLayout.CreateFactoryThisPcSnapshots() : DetailsColumnLayout.CreateFactoryDirectorySnapshots());
-			RaisePropertyChanged(nameof(ActiveSizeChoices));
-			RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
+			RebuildDedicatedSizeOptions();
 			RaisePropertyChanged(nameof(ColumnLayoutSummaryText));
 			return;
 		}
@@ -605,8 +645,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			SelectedBranchMaxDepth = 0;
 		}
 
-		RaisePropertyChanged(nameof(ActiveSizeChoices));
-		RaisePropertyChanged(nameof(SelectedSecondarySizeValue));
+		RebuildDedicatedSizeOptions();
 		RaisePropertyChanged(nameof(ColumnLayoutSummaryText));
 	}
 

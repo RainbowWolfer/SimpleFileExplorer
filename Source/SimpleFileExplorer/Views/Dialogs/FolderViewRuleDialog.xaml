@@ -217,14 +217,30 @@
 							SelectedValue="{Binding SelectedViewMode}"
 							SelectedValuePath="Value"
 							ItemsSource="{Binding ViewModeOptions}"/>
-						<ComboBox
+						<ComboBox x:Name="ListFontSizeComboBox"
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="2"
 							DisplayMemberPath="Label"
-							SelectedValue="{Binding SelectedSecondarySizeValue}"
+							ItemsSource="{Binding FontSizeOptions}"
+							SelectedValue="{Binding SelectedListFontSize}"
 							SelectedValuePath="Value"
-							Visibility="{Binding SecondarySizeVisibility}"
-							ItemsSource="{Binding ActiveSizeChoices}"/>
+							Visibility="{Binding DetailsSizeVisibility}"/>
+						<ComboBox x:Name="ThumbnailSizeComboBox"
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="2"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding ThumbnailSizeOptions}"
+							SelectedValue="{Binding SelectedThumbnailSizeKey}"
+							SelectedValuePath="Value"
+							Visibility="{Binding ThumbnailsSizeVisibility}"/>
+						<ComboBox x:Name="WaterfallSizeComboBox"
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Column="2"
+							DisplayMemberPath="Label"
+							ItemsSource="{Binding WaterfallSizeOptions}"
+							SelectedValue="{Binding SelectedWaterfallBaseSize}"
+							SelectedValuePath="Value"
+							Visibility="{Binding WaterfallSizeVisibility}"/>
 					</Grid>
 
 					<!-- 行 2：排序与分组（排序列 + 一键升降序） -->
