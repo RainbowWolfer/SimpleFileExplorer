@@ -399,7 +399,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
 				"复制",
-				"Ctrl+C",
+				GetShortcutGesture(ShortcutActionIds.FileCopy),
 				IconNameEnum.Copy_Regular,
 				vm.CopySelectionToClipboard
 			));
@@ -424,7 +424,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			ExplorerLocation targetLoc = primary.ToLocation();
 			_ = menu.Items.Add(CreateActionItem(
 				"在新标签页中打开",
-				"Ctrl+Enter",
+				GetShortcutGesture(ShortcutActionIds.FileOpenInNewTab) ?? "Ctrl+Enter",
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenEntryInNewTab(primary, targetLoc, activate: true)
 			));
@@ -443,7 +443,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		} else if (isSingle && !isPrimaryDirLike && !isInArchive && !string.IsNullOrEmpty(primary.FullPath)) {
 			_ = menu.Items.Add(CreateActionItem(
 				"打开方式...",
-				null,
+				GetShortcutGesture(ShortcutActionIds.FileOpenWith),
 				IconNameEnum.AppsList_Regular,
 				() => vm.ShowOpenWithForPath(primary.FullPath)
 			));
@@ -452,8 +452,8 @@ internal static partial class ExplorerContextMenuBuilder {
 		// ② 剪贴板编辑与重命名
 		if (canMutateSelected) {
 			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateActionItem("剪切", "Ctrl+X", IconNameEnum.Cut_Regular, vm.CutSelectionToClipboard));
-			_ = menu.Items.Add(CreateActionItem("复制", "Ctrl+C", IconNameEnum.Copy_Regular, vm.CopySelectionToClipboard));
+			_ = menu.Items.Add(CreateActionItem("剪切", GetShortcutGesture(ShortcutActionIds.FileCut), IconNameEnum.Cut_Regular, vm.CutSelectionToClipboard));
+			_ = menu.Items.Add(CreateActionItem("复制", GetShortcutGesture(ShortcutActionIds.FileCopy), IconNameEnum.Copy_Regular, vm.CopySelectionToClipboard));
 			string? excludeDir = tab.CurrentLocation.Kind == LocationKind.LocalPath && !tab.CurrentLocation.IsArchiveLocation
 				? tab.CurrentLocation.Path
 				: null;
@@ -475,7 +475,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			}
 
 			if (isSingle) {
-				_ = menu.Items.Add(CreateActionItem("重命名", "F2", IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry));
+				_ = menu.Items.Add(CreateActionItem("重命名", GetShortcutGesture(ShortcutActionIds.FileRename), IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry));
 			}
 
 			_ = menu.Items.Add(CreateActionItem(
@@ -536,7 +536,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
 				"移至回收站",
-				"Delete",
+				GetShortcutGesture(ShortcutActionIds.FileDelete),
 				IconNameEnum.Delete_Regular,
 				() => _ = vm.DeleteSelectionAsync(permanent: false)
 			));
@@ -571,7 +571,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"在资源管理器中打开",
-				null,
+				GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
 				IconNameEnum.FileExplorer,
 				() => {
 					if (allSelectedPaths.Count > 1) {
@@ -583,7 +583,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"属性(_R)",
-				"Alt+Enter",
+				GetShortcutGesture(ShortcutActionIds.FileProperties),
 				IconNameEnum.Info_Regular,
 				() => vm.ShowPropertiesForPaths(allSelectedPaths),
 				recognizeAccessKey: true
@@ -646,7 +646,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		// ① 刷新与剪贴板/新建
-		_ = menu.Items.Add(CreateActionItem("刷新", "F5", IconNameEnum.ArrowClockwise_Regular, () => vm.RefreshCommand.Execute(null)));
+		_ = menu.Items.Add(CreateActionItem("刷新", GetShortcutGesture(ShortcutActionIds.NavRefresh), IconNameEnum.ArrowClockwise_Regular, () => vm.RefreshCommand.Execute(null)));
 		if (vm.CurrentLocation.IsArchiveLocation || (vm.CurrentLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(vm.CurrentLocation.Path))) {
 			_ = menu.Items.Add(CreateActionItem(
 				"在此新建搜索标签页",
@@ -678,7 +678,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 			MenuItem pasteItem = CreateActionItem(
 				pasteTitle,
-				"Ctrl+V",
+				GetShortcutGesture(ShortcutActionIds.FilePaste),
 				pasteIcon,
 				() => _ = vm.PasteOrSmartJumpFromClipboardAsync()
 			);
@@ -689,13 +689,13 @@ internal static partial class ExplorerContextMenuBuilder {
 				string undoTitle = FileOperationService.Instance.NextUndoDescription is string uDesc && uDesc.Length > 0
 					? $"撤销 {uDesc}"
 					: "撤销";
-				_ = menu.Items.Add(CreateActionItem(undoTitle, "Ctrl+Z", IconNameEnum.ArrowUndo_Regular, () => _ = vm.UndoLastFileOperationAsync()));
+				_ = menu.Items.Add(CreateActionItem(undoTitle, GetShortcutGesture(ShortcutActionIds.FileUndo), IconNameEnum.ArrowUndo_Regular, () => _ = vm.UndoLastFileOperationAsync()));
 			}
 			if (vm.CanRedoFileOperation) {
 				string redoTitle = FileOperationService.Instance.NextRedoDescription is string rDesc && rDesc.Length > 0
 					? $"重做 {rDesc}"
 					: "重做";
-				_ = menu.Items.Add(CreateActionItem(redoTitle, "Ctrl+Y", IconNameEnum.ArrowRedo_Regular, () => _ = vm.RedoLastFileOperationAsync()));
+				_ = menu.Items.Add(CreateActionItem(redoTitle, GetShortcutGesture(ShortcutActionIds.FileRedo), IconNameEnum.ArrowRedo_Regular, () => _ = vm.RedoLastFileOperationAsync()));
 			}
 
 			_ = menu.Items.Add(BuildNewItemSubmenu(vm));
@@ -751,7 +751,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = menu.Items.Add(BuildFolderViewRulesSubmenu(vm));
 		_ = menu.Items.Add(CreateActionItem(
 			"显示隐藏项目",
-			null,
+			GetShortcutGesture(ShortcutActionIds.ToolsToggleHidden),
 			vm.ShowHiddenItems ? IconNameEnum.Checkmark_Regular : IconNameEnum.Eye_Regular,
 			() => vm.ToggleHiddenItemsCommand.Execute(null)
 		));
@@ -789,13 +789,13 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"在资源管理器中打开",
-				null,
+				GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
 				IconNameEnum.FileExplorer,
 				() => vm.RevealPathInSystemExplorer(localDir, selectTarget: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"属性(_R)",
-				"Alt+Enter",
+				GetShortcutGesture(ShortcutActionIds.FileProperties),
 				IconNameEnum.Info_Regular,
 				() => vm.ShowPropertiesForPath(localDir),
 				recognizeAccessKey: true
@@ -823,7 +823,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			MenuItem nonLocalAnalysis = CreateSubmenuHeader("分析与诊断", IconNameEnum.DataPie_Regular);
 			_ = nonLocalAnalysis.Items.Add(CreateActionItem(
 				"计算文件夹大小",
-				"Shift+F5",
+				GetShortcutGesture(ShortcutActionIds.ToolsCalcFolderSizes),
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateAllFolderSizesInActiveTabAsync()
 			));

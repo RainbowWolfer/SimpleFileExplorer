@@ -600,8 +600,8 @@ public sealed class FolderViewsAndGroupingTests {
 					ContextMenu viewMenu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
 					List<string> viewHeaders = ExtractMenuItemHeaders(viewMenu.Items);
 					Assert.Contains("卡片尺寸", viewHeaders);
-					Assert.Contains("分组依据", viewHeaders);
-					Assert.Contains("排序方式", viewHeaders);
+					Assert.DoesNotContain("分组依据", viewHeaders);
+					Assert.DoesNotContain("排序方式", viewHeaders);
 					Assert.DoesNotContain("保存视图规则", viewHeaders);
 					Assert.DoesNotContain("设为“此电脑”默认", viewHeaders);
 
@@ -1130,6 +1130,107 @@ public sealed class FolderViewsAndGroupingTests {
 			throw staError;
 		}
 	}
+
+	[Fact]
+	public void TopToolbarViewMenu_OmitsSortAndGroup_AndPlacesGenerateThumbnailsLastAfterSeparator() {
+		string tempDir = Path.Combine(Path.GetTempPath(), $"sfe_viewmenu_{Guid.NewGuid():N}");
+		Directory.CreateDirectory(tempDir);
+		try {
+			Exception? staError = null;
+			Thread sta = new(() => {
+				try {
+					using MainWindowViewModel vm = new();
+					ExplorerTabViewModel tab = vm.OpenNewTab(ExplorerLocation.FromLocalPath(tempDir), activate: true);
+					Assert.Equal(LocationKind.LocalPath, tab.CurrentLocation.Kind);
+
+					Button anchor = new();
+					ContextMenu viewMenu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
+					List<string> headers = ExtractMenuItemHeaders(viewMenu.Items);
+					Assert.DoesNotContain("分组依据", headers);
+					Assert.DoesNotContain("排序方式", headers);
+
+					int count = viewMenu.Items.Count;
+					Assert.True(count >= 3);
+					MenuItem lastItem = Assert.IsType<MenuItem>(viewMenu.Items[count - 1]);
+					Assert.Equal("生成全部缩略图", ExtractSingleHeader(lastItem));
+					_ = Assert.IsType<Separator>(viewMenu.Items[count - 2]);
+					MenuItem beforeSepItem = Assert.IsType<MenuItem>(viewMenu.Items[count - 3]);
+					Assert.Equal("缩略图与瀑布流设置...", ExtractSingleHeader(beforeSepItem));
+				} catch (Exception ex) {
+					staError = ex;
+				}
+			});
+			sta.SetApartmentState(ApartmentState.STA);
+			sta.Start();
+			sta.Join();
+			if (staError is not null) {
+				throw staError;
+			}
+		} finally {
+			try {
+				Directory.Delete(tempDir, recursive: true);
+			} catch {
+			}
+		}
+	}
+
+	[Fact]
+	public void MenuShortcutHints_ReflectCustomShortcutOverridesDynamically() {
+		Exception? staError = null;
+		Thread sta = new(() => {
+			Dictionary<string, ShortcutBindingModel> backup = new(
+				AppSettingsService.Instance.Model.CustomShortcuts,
+				StringComparer.Ordinal
+			);
+			try {
+				AppSettingsService.Instance.Model.CustomShortcuts[ShortcutActionIds.ViewSaveFolderRule] = new ShortcutBindingModel { Primary = "Alt+Shift+V" };
+				AppSettingsService.Instance.Model.CustomShortcuts[ShortcutActionIds.ViewRevertFolderRule] = new ShortcutBindingModel { Primary = "Alt+Shift+R" };
+				AppSettingsService.Instance.Model.CustomShortcuts[ShortcutActionIds.ViewDetails] = new ShortcutBindingModel { Primary = "Alt+1" };
+				AppSettingsService.Instance.Model.CustomShortcuts[ShortcutActionIds.FileRename] = new ShortcutBindingModel { Primary = "Ctrl+F2" };
+				AppSettingsService.Instance.Model.CustomShortcuts[ShortcutActionIds.FileBatchRename] = new ShortcutBindingModel { Primary = "Ctrl+Shift+M" };
+				KeyboardShortcutService.Instance.ReloadFromSettings();
+
+				using MainWindowViewModel vm = new();
+				Button anchor = new();
+
+				ContextMenu viewMenu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
+				MenuItem? detailsItem = FindMenuItemByHeader(viewMenu.Items, "详细信息表格");
+				Assert.NotNull(detailsItem);
+				Assert.Equal("Alt+1", detailsItem!.InputGestureText);
+
+				ContextMenu rulesMenu = ExplorerContextMenuBuilder.BuildTopToolbarFolderViewRulesMenu(anchor, vm);
+				MenuItem? saveRuleItem = FindMenuItemByHeader(rulesMenu.Items, "设为“此电脑”默认");
+				Assert.NotNull(saveRuleItem);
+				Assert.Equal("Shift+Alt+V", saveRuleItem!.InputGestureText);
+
+				MenuItem? revertRuleItem = FindMenuItemByHeader(rulesMenu.Items, "还原默认视图");
+				Assert.NotNull(revertRuleItem);
+				Assert.Equal("Shift+Alt+R", revertRuleItem!.InputGestureText);
+
+				(string singleHeader, string singleGesture) = MainWindow.ResolveRenameOverflowMenuLabel(1);
+				Assert.Equal("重命名", singleHeader);
+				Assert.Equal("Ctrl+F2", singleGesture);
+
+				(string multiHeader, string multiGesture) = MainWindow.ResolveRenameOverflowMenuLabel(3);
+				Assert.Equal("批量重命名...", multiHeader);
+				Assert.Equal("Ctrl+Shift+M", multiGesture);
+			} catch (Exception ex) {
+				staError = ex;
+			} finally {
+				AppSettingsService.Instance.Model.CustomShortcuts = backup;
+				KeyboardShortcutService.Instance.ReloadFromSettings();
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+		if (staError is not null) {
+			throw staError;
+		}
+	}
+
+	private static string ExtractSingleHeader(MenuItem mi) =>
+		mi.Header is TextBlock tb ? tb.Text : (mi.Header as string ?? string.Empty);
 
 	private static List<string> ExtractMenuItemHeaders(ItemCollection items) {
 		List<string> list = [];

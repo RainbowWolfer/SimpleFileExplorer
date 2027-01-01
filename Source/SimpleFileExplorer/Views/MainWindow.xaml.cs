@@ -1267,8 +1267,8 @@ public partial class MainWindow : WindowBase {
 
 	internal static (string Header, string InputGestureText) ResolveRenameOverflowMenuLabel(int selectedCount) =>
 		selectedCount > 1
-			? ("批量重命名...", "Ctrl+M")
-			: ("重命名", "F2");
+			? ("批量重命名...", KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileBatchRename))
+			: ("重命名", KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileRename));
 
 	private void CommandBarOverflowButton_Click(object sender, RoutedEventArgs e) {
 		if (currentOverflowedCommandBarIds.Count == 0) {
@@ -1310,17 +1310,17 @@ public partial class MainWindow : WindowBase {
 		if (Has("Cut") || Has("Copy") || Has("Paste") || Has("Rename") || Has("Delete")) {
 			AppendGroupSeparatorIfNeeded();
 			if (Has("Cut")) {
-				MenuItem item = CreateMenuItem("剪切", "Ctrl+X", IconNameEnum.Cut_Regular, () => viewModel.CutSelectionCommand.Execute(null));
+				MenuItem item = CreateMenuItem("剪切", GetShortcutGesture(ShortcutActionIds.FileCut), IconNameEnum.Cut_Regular, () => viewModel.CutSelectionCommand.Execute(null));
 				item.IsEnabled = viewModel.CutSelectionCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
 			}
 			if (Has("Copy")) {
-				MenuItem item = CreateMenuItem("复制", "Ctrl+C", IconNameEnum.Copy_Regular, () => viewModel.CopySelectionCommand.Execute(null));
+				MenuItem item = CreateMenuItem("复制", GetShortcutGesture(ShortcutActionIds.FileCopy), IconNameEnum.Copy_Regular, () => viewModel.CopySelectionCommand.Execute(null));
 				item.IsEnabled = viewModel.CopySelectionCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
 			}
 			if (Has("Paste")) {
-				MenuItem pasteItem = CreateMenuItem("粘贴", "Ctrl+V", IconNameEnum.ClipboardPaste_Regular, () => viewModel.PasteCommandBarCommand.Execute(null));
+				MenuItem pasteItem = CreateMenuItem("粘贴", GetShortcutGesture(ShortcutActionIds.FilePaste), IconNameEnum.ClipboardPaste_Regular, () => viewModel.PasteCommandBarCommand.Execute(null));
 				pasteItem.IsEnabled = viewModel.PasteCommandBarCommand.CanExecute(null);
 				_ = menu.Items.Add(pasteItem);
 				_ = menu.Items.Add(CreateMenuItem(
@@ -1337,7 +1337,7 @@ public partial class MainWindow : WindowBase {
 				_ = menu.Items.Add(item);
 			}
 			if (Has("Delete")) {
-				MenuItem item = CreateMenuItem("移至回收站", "Delete", IconNameEnum.Delete_Regular, () => viewModel.DeleteSelectionCommand.Execute(null));
+				MenuItem item = CreateMenuItem("移至回收站", GetShortcutGesture(ShortcutActionIds.FileDelete), IconNameEnum.Delete_Regular, () => viewModel.DeleteSelectionCommand.Execute(null));
 				item.IsEnabled = viewModel.DeleteSelectionCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
 			}
@@ -1376,7 +1376,7 @@ public partial class MainWindow : WindowBase {
 			if (Has("Properties")) {
 				MenuItem item = CreateMenuItem(
 					"属性",
-					"Alt+Enter",
+					GetShortcutGesture(ShortcutActionIds.FileProperties),
 					IconNameEnum.Info_Regular,
 					() => viewModel.ShowCommandBarPropertiesCommand.Execute(null)
 				);
@@ -1415,7 +1415,7 @@ public partial class MainWindow : WindowBase {
 			if (Has("LocateInTree")) {
 				MenuItem item = CreateMenuItem(
 					"在目录树中定位",
-					KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavLocateInTree),
+					GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
 					IconNameEnum.MyLocation_Regular,
 					() => viewModel.LocateInTreeCommand.Execute(null)
 				);
@@ -1425,7 +1425,7 @@ public partial class MainWindow : WindowBase {
 			if (Has("OpenInExplorer")) {
 				MenuItem item = CreateMenuItem(
 					"在资源管理器中打开",
-					null,
+					GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
 					IconNameEnum.FileExplorer,
 					() => viewModel.OpenCurrentDirectoryInSystemExplorerCommand.Execute(null)
 				);

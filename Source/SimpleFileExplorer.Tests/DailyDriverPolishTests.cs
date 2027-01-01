@@ -1471,18 +1471,25 @@ public sealed class DailyDriverPolishTests {
 
 	[Fact]
 	public void ResolveRenameOverflowMenuLabel_AvoidsDuplicateShortcutSuffixForSingleAndMultiSelection() {
+		string expectedRename = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileRename);
+		string expectedBatchRename = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileBatchRename);
+
 		(string singleHeader, string singleGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(1);
 		Assert.Equal("重命名", singleHeader);
-		Assert.Equal("F2", singleGesture);
-		Assert.DoesNotContain("F2", singleHeader, StringComparison.OrdinalIgnoreCase);
+		Assert.Equal(expectedRename, singleGesture);
+		if (!string.IsNullOrEmpty(expectedRename)) {
+			Assert.DoesNotContain(expectedRename, singleHeader, StringComparison.OrdinalIgnoreCase);
+		}
 
 		(string zeroHeader, string zeroGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(0);
 		Assert.Equal("重命名", zeroHeader);
-		Assert.Equal("F2", zeroGesture);
+		Assert.Equal(expectedRename, zeroGesture);
 
 		(string multiHeader, string multiGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(3);
 		Assert.Equal("批量重命名...", multiHeader);
-		Assert.Equal("Ctrl+M", multiGesture);
-		Assert.DoesNotContain("Ctrl+M", multiHeader, StringComparison.OrdinalIgnoreCase);
+		Assert.Equal(expectedBatchRename, multiGesture);
+		if (!string.IsNullOrEmpty(expectedBatchRename)) {
+			Assert.DoesNotContain(expectedBatchRename, multiHeader, StringComparison.OrdinalIgnoreCase);
+		}
 	}
 }

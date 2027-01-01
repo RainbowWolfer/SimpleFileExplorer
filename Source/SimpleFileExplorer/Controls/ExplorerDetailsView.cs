@@ -2852,7 +2852,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		// 1. 文件夹大小计算与缓存开关
 		MenuItem calcNowItem = CreateSizeMenuActionItem(
 			"计算当前视图文件夹大小",
-			"Shift+F5",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCalcFolderSizes),
 			IconNameEnum.Calculator_Regular,
 			() => CalculateFolderSizesRequested?.Invoke()
 		);
@@ -3002,7 +3002,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		MenuItem calcAllItem = CreateSizeMenuActionItem(
 			"计算当前视图全部文件哈希",
-			"Ctrl+Shift+H",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCalcHashes),
 			IconNameEnum.Fingerprint_Regular,
 			() => CalculateAllHashesRequested?.Invoke()
 		);

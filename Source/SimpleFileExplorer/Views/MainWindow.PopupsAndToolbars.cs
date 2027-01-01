@@ -592,7 +592,7 @@ public partial class MainWindow : WindowBase {
 
 		MenuItem hiddenItem = CreateMenuItem(
 			"显示隐藏项目",
-			null,
+			GetShortcutGesture(ShortcutActionIds.ToolsToggleHidden),
 			viewModel.ShowHiddenItems ? IconNameEnum.Checkmark_Regular : viewModel.HiddenToggleIcon,
 			() => viewModel.ToggleHiddenItemsCommand.Execute(null)
 		);
@@ -600,7 +600,7 @@ public partial class MainWindow : WindowBase {
 
 		MenuItem customHideItem = CreateMenuItem(
 			"自定义隐藏规则",
-			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsToggleCustomHide),
+			GetShortcutGesture(ShortcutActionIds.ToolsToggleCustomHide),
 			viewModel.IsCustomHideRulesEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.EyeOff_Regular,
 			() => viewModel.ToggleCustomHideRulesCommand.Execute(null)
 		);
@@ -615,7 +615,7 @@ public partial class MainWindow : WindowBase {
 		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"空间分析...",
-			"Ctrl+Shift+D",
+			GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis),
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
 		));
@@ -627,13 +627,13 @@ public partial class MainWindow : WindowBase {
 		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"新建窗口",
-			"Ctrl+N",
+			GetShortcutGesture(ShortcutActionIds.WindowNew),
 			IconNameEnum.WindowNew_Regular,
 			() => viewModel.NewWindowCommand.Execute(null)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
 			"窗口置顶",
-			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.WindowToggleTopmost),
+			GetShortcutGesture(ShortcutActionIds.WindowToggleTopmost),
 			viewModel.IsWindowTopmost ? IconNameEnum.Checkmark_Regular : IconNameEnum.Pin_Regular,
 			viewModel.ToggleWindowTopmost
 		));
@@ -677,7 +677,7 @@ public partial class MainWindow : WindowBase {
 	private void PopulateWorkspacesMenuItems(ItemCollection items) {
 		_ = items.Add(CreateMenuItem(
 			"保存工作区...",
-			"Ctrl+Shift+S",
+			GetShortcutGesture(ShortcutActionIds.TabSaveWorkspace),
 			IconNameEnum.BookmarkAdd_Regular,
 			viewModel.PromptSaveCurrentWorkspace
 		));
@@ -984,7 +984,7 @@ public partial class MainWindow : WindowBase {
 	private void PopulateDevAndEditToolsMenuItems(ItemCollection targetItems) {
 		MenuItem batchRenameItem = CreateMenuItem(
 			"批量重命名...",
-			"Ctrl+M",
+			GetShortcutGesture(ShortcutActionIds.FileBatchRename),
 			IconNameEnum.Rename_Regular,
 			() => _ = viewModel.ShowBatchRenameForSelectionAsync()
 		);
@@ -993,7 +993,7 @@ public partial class MainWindow : WindowBase {
 
 		MenuItem compareItem = CreateMenuItem(
 			"对比选中项...",
-			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCompareSelected),
+			GetShortcutGesture(ShortcutActionIds.ToolsCompareSelected),
 			IconNameEnum.BranchCompare_Regular,
 			() => viewModel.CompareSelectedTwoItems()
 		);
@@ -1007,20 +1007,20 @@ public partial class MainWindow : WindowBase {
 		};
 		_ = selectSub.Items.Add(CreateMenuItem(
 			"全选",
-			"Ctrl+A",
+			GetShortcutGesture(ShortcutActionIds.FileSelectAll),
 			IconNameEnum.SelectAllOn_Regular,
 			viewModel.ActiveSelectionModel.SelectAll
 		));
 		_ = selectSub.Items.Add(CreateMenuItem(
 			"反选",
-			null,
+			GetShortcutGesture(ShortcutActionIds.FileInvertSelection),
 			IconNameEnum.SelectAllOff_Regular,
 			viewModel.InvertSelectionInActiveTab
 		));
 		_ = selectSub.Items.Add(new Separator());
 		MenuItem sameExtItem = CreateMenuItem(
 			"选中相同扩展名",
-			null,
+			GetShortcutGesture(ShortcutActionIds.FileSelectSameExtension),
 			IconNameEnum.DocumentMultiple_Regular,
 			() => _ = viewModel.SelectSameExtensionInActiveTab()
 		);
@@ -1028,7 +1028,7 @@ public partial class MainWindow : WindowBase {
 		_ = selectSub.Items.Add(sameExtItem);
 		_ = selectSub.Items.Add(CreateMenuItem(
 			"按规则选中...",
-			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileSelectByPattern),
+			GetShortcutGesture(ShortcutActionIds.FileSelectByPattern),
 			IconNameEnum.Filter_Regular,
 			viewModel.PromptSelectByPatternInActiveTab
 		));
@@ -1580,7 +1580,7 @@ public partial class MainWindow : WindowBase {
 			));
 		}
 
-		AddCmd("选项设置", "打开配置中心", IconNameEnum.Settings_Regular, "Ctrl+,", () => viewModel.ShowSettingsCommand.Execute(null), "settings config 设置 配置");
+		AddCmd("选项设置", "打开配置中心", IconNameEnum.Settings_Regular, GetShortcutGesture(ShortcutActionIds.ToolsOpenSettings), () => viewModel.ShowSettingsCommand.Execute(null), "settings config 设置 配置");
 		AddCmd("插件扩展管理", "查看、启停或新建轻量插件", IconNameEnum.AppsAddIn_Regular, null, () => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins), "plugin extension addon safe mode 插件 扩展 安全模式");
 		SimpleFileExplorer.PluginSdk.PluginCommandContext qjPluginCtx = viewModel.BuildPluginCommandContextForSelection();
 		foreach (PluginTabViewDescriptor qjTab in PluginManagerService.Instance.GetTabViews()) {
@@ -1592,22 +1592,22 @@ public partial class MainWindow : WindowBase {
 			AddCmd(capturedCmd.Title, "执行插件命令", IconNameEnum.AppsAddIn_Regular, null, () => _ = capturedCmd.ExecuteAsync(qjPluginCtx), $"plugin command {capturedCmd.CommandId} 插件");
 		}
 		AddCmd("打开配置目录", "在新标签页打开应用配置与数据目录", IconNameEnum.FolderOpen_Regular, null, () => viewModel.OpenConfigDirectory(openInNewTab: true), "config folder settings data appdata 配置目录 设置目录");
-		AddCmd("按规则选中...", "按通配符或正则表达式批量选中匹配项", IconNameEnum.Filter_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
-		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, "Ctrl+T", () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
-		AddCmd("存储分析与重复文件清理", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, "Ctrl+Shift+D", () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
+		AddCmd("按规则选中...", "按通配符或正则表达式批量选中匹配项", IconNameEnum.Filter_Regular, GetShortcutGesture(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
+		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, GetShortcutGesture(ShortcutActionIds.TabNew), () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
+		AddCmd("存储分析与重复文件清理", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis), () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
 		if (viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
-			AddCmd("打开 Git 工作台", "在新标签页查看提交树、分支与代码差异", IconNameEnum.Branch_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench), () => viewModel.OpenGitWorkbench(), "git commit branch diff graph workbench 提交 历史 分支 差异 工作台");
+			AddCmd("打开 Git 工作台", "在新标签页查看提交树、分支与代码差异", IconNameEnum.Branch_Regular, GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench), () => viewModel.OpenGitWorkbench(), "git commit branch diff graph workbench 提交 历史 分支 差异 工作台");
 		}
-		AddCmd("切换预览面板", "展开或隐藏右侧/底部预览栏", IconNameEnum.PanelRight_Regular, "F3", () => viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen, "preview 预览");
-		AddCmd("在目录树中定位", "展开左侧树并选中当前位置", IconNameEnum.MyLocation_Regular, "Alt+L", () => _ = viewModel.LocateSelectedOrCurrentInTreeAsync(), "locate tree 定位 目录树");
-		AddCmd("批量重命名", "打开多选可视化批量重命名器", IconNameEnum.Rename_Regular, "Ctrl+M", () => _ = viewModel.ShowBatchRenameForSelectionAsync(), "batch rename 批量 重命名");
+		AddCmd("切换预览面板", "展开或隐藏右侧/底部预览栏", IconNameEnum.PanelRight_Regular, GetShortcutGesture(ShortcutActionIds.PreviewToggle), () => viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen, "preview 预览");
+		AddCmd("在目录树中定位", "展开左侧树并选中当前位置", IconNameEnum.MyLocation_Regular, GetShortcutGesture(ShortcutActionIds.NavLocateInTree), () => _ = viewModel.LocateSelectedOrCurrentInTreeAsync(), "locate tree 定位 目录树");
+		AddCmd("批量重命名", "打开多选可视化批量重命名器", IconNameEnum.Rename_Regular, GetShortcutGesture(ShortcutActionIds.FileBatchRename), () => _ = viewModel.ShowBatchRenameForSelectionAsync(), "batch rename 批量 重命名");
 		AddCmd("压缩所选项为 .zip", "将当前选中文件或文件夹打包为 ZIP", IconNameEnum.FolderZip_Regular, null, () => _ = viewModel.PromptAndCompressSelectionToZipAsync(), "zip compress archive 压缩 打包");
-		AddCmd("保存当前工作区快照", "保存当前全部标签页组合", IconNameEnum.BookmarkMultiple_Regular, "Ctrl+Shift+S", viewModel.PromptSaveCurrentWorkspace, "save workspace 保存 工作区");
-		AddCmd("切换深浅色主题", "在深色与浅色主题间即时切换", IconNameEnum.DarkTheme_Regular, null, () => viewModel.CycleThemeCommand.Execute(null), "theme dark light 主题 深色 浅色");
-		AddCmd("切换显示隐藏项目", "显示或隐藏带有隐藏属性的文件与文件夹", IconNameEnum.Eye_Regular, null, () => viewModel.ToggleHiddenItemsCommand.Execute(null), "hidden 隐藏");
-		AddCmd("跳转此电脑", "打开磁盘与系统目录总览", IconNameEnum.Desktop_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true), "this pc computer 此电脑");
-		AddCmd("跳转快速访问", "打开快速访问视图", IconNameEnum.Star_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: true), "quick access 快速访问");
-		AddCmd("跳转回收站", "打开系统回收站视图", IconNameEnum.Delete_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true), "recycle bin trash 回收站");
+		AddCmd("保存当前工作区快照", "保存当前全部标签页组合", IconNameEnum.BookmarkMultiple_Regular, GetShortcutGesture(ShortcutActionIds.TabSaveWorkspace), viewModel.PromptSaveCurrentWorkspace, "save workspace 保存 工作区");
+		AddCmd("切换深浅色主题", "在深色与浅色主题间即时切换", IconNameEnum.DarkTheme_Regular, GetShortcutGesture(ShortcutActionIds.ToolsCycleTheme), () => viewModel.CycleThemeCommand.Execute(null), "theme dark light 主题 深色 浅色");
+		AddCmd("切换显示隐藏项目", "显示或隐藏带有隐藏属性的文件与文件夹", IconNameEnum.Eye_Regular, GetShortcutGesture(ShortcutActionIds.ToolsToggleHidden), () => viewModel.ToggleHiddenItemsCommand.Execute(null), "hidden 隐藏");
+		AddCmd("跳转此电脑", "打开磁盘与系统目录总览", IconNameEnum.Desktop_Regular, GetShortcutGesture(ShortcutActionIds.NavGoThisPc), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true), "this pc computer 此电脑");
+		AddCmd("跳转快速访问", "打开快速访问视图", IconNameEnum.Star_Regular, GetShortcutGesture(ShortcutActionIds.NavGoQuickAccess), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: true), "quick access 快速访问");
+		AddCmd("跳转回收站", "打开系统回收站视图", IconNameEnum.Delete_Regular, GetShortcutGesture(ShortcutActionIds.NavGoRecycleBin), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true), "recycle bin trash 回收站");
 		AddCmd("映射网络驱动器", "打开 Windows 映射网络驱动器向导", IconNameEnum.Link_Regular, null, () => _ = viewModel.ShowMapNetworkDriveDialogAsync(), "map network drive smb nas 映射 网络 驱动器 磁盘");
 		AddCmd("断开网络驱动器", "选择并断开已映射的网络驱动器", IconNameEnum.PlugDisconnected_Regular, null, () => _ = viewModel.ShowDisconnectNetworkDriveDialogAsync(), "disconnect network drive 断开 网络 驱动器 磁盘");
 		AddCmd("重新连接全部网络驱动器", "后台尝试重连所有持久映射的网络盘", IconNameEnum.ArrowSync_Regular, null, () => _ = viewModel.ReconnectAllNetworkDrivesAsync(), "reconnect network drives 重连 网络 驱动器 磁盘");
@@ -1780,6 +1780,11 @@ public partial class MainWindow : WindowBase {
 
 		menu.IsOpen = true;
 		e.Handled = true;
+	}
+
+	private static string? GetShortcutGesture(string actionId) {
+		string text = KeyboardShortcutService.Instance.GetPrimaryDisplayText(actionId);
+		return string.IsNullOrEmpty(text) ? null : text;
 	}
 
 	private static MenuItem CreateMenuItem(string text, string? gesture, IconNameEnum? icon, Action onClick) {

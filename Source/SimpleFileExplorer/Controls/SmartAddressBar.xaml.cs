@@ -415,9 +415,10 @@ public partial class SmartAddressBar : UserControl {
 
 		_ = menu.Items.Add(new Separator());
 
+		string editAddressGesture = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavFocusAddress);
 		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
 			"编辑地址",
-			"Ctrl+L",
+			string.IsNullOrEmpty(editAddressGesture) ? null : editAddressGesture,
 			IconNameEnum.Edit_Regular,
 			isEnabled: true,
 			EnterEditMode

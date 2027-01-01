@@ -637,7 +637,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	// ==================== 跨场景共享菜单块（全软件唯一权威定义） ====================
 
 	public static void PopulateNewItemMenuItems(ItemCollection items, MainWindowViewModel vm) {
-		_ = items.Add(CreateActionItem("文件夹", "Ctrl+Shift+N", IconNameEnum.FolderAdd_Regular, () => _ = vm.CreateNewFolderInCurrentTabAsync()));
+		_ = items.Add(CreateActionItem("文件夹", GetShortcutGesture(ShortcutActionIds.FileNewFolder), IconNameEnum.FolderAdd_Regular, () => _ = vm.CreateNewFolderInCurrentTabAsync()));
 
 		IReadOnlyList<NewItemTemplateEntry> customTemplates = NewItemTemplateService.Instance.GetCustomTemplates();
 		HashSet<string> customExtensions = new(StringComparer.OrdinalIgnoreCase);
@@ -755,13 +755,13 @@ internal static partial class ExplorerContextMenuBuilder {
 		MenuItem root = CreateSubmenuHeader("复制路径", IconNameEnum.Copy_Regular);
 		_ = root.Items.Add(CreateActionItem(
 			"复制完整路径",
-			"Ctrl+Shift+C",
+			GetShortcutGesture(ShortcutActionIds.PathCopySelected),
 			IconNameEnum.Copy_Regular,
 			() => vm.CopyFormattedPathsToClipboard(PathCopyFormat.FullPath),
 			isPrimaryAction: true
 		));
-		_ = root.Items.Add(CreateActionItem("复制正斜杠路径", null, null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ForwardSlashFullPath)));
-		_ = root.Items.Add(CreateActionItem("复制名称", null, null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.NameOnly)));
+		_ = root.Items.Add(CreateActionItem("复制正斜杠路径", GetShortcutGesture(ShortcutActionIds.PathCopyForwardSlash), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ForwardSlashFullPath)));
+		_ = root.Items.Add(CreateActionItem("复制名称", GetShortcutGesture(ShortcutActionIds.PathCopyNameOnly), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.NameOnly)));
 
 		bool hasAnyFile = false;
 		foreach (FileEntry item in selected) {
@@ -771,10 +771,10 @@ internal static partial class ExplorerContextMenuBuilder {
 			}
 		}
 		if (hasAnyFile) {
-			_ = root.Items.Add(CreateActionItem("复制主文件名", null, null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.StemWithoutExtension)));
+			_ = root.Items.Add(CreateActionItem("复制主文件名", GetShortcutGesture(ShortcutActionIds.PathCopyStemOnly), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.StemWithoutExtension)));
 		}
 
-		_ = root.Items.Add(CreateActionItem("复制所在目录", null, null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ParentDirectory)));
+		_ = root.Items.Add(CreateActionItem("复制所在目录", GetShortcutGesture(ShortcutActionIds.PathCopyParentDir), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ParentDirectory)));
 		return root;
 	}
 
@@ -809,7 +809,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		if (includeAllTabFolderSizes) {
 			_ = root.Items.Add(CreateActionItem(
 				"计算文件夹大小",
-				"Shift+F5",
+				GetShortcutGesture(ShortcutActionIds.ToolsCalcFolderSizes),
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateAllFolderSizesInActiveTabAsync()
 			));
@@ -824,7 +824,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		_ = root.Items.Add(CreateActionItem(
 			"空间占用分析...",
-			"Ctrl+Shift+D",
+			GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis),
 			IconNameEnum.DataPie_Regular,
 			() => vm.ShowStorageAnalysis(directoryPath, Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
 		));
@@ -898,7 +898,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		if (!string.IsNullOrEmpty(realDirPath) && isSingle && isPrimaryDirLike) {
 			_ = analysisSub.Items.Add(CreateActionItem(
 				"空间占用分析...",
-				"Ctrl+Shift+D",
+				GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis),
 				IconNameEnum.DataPie_Regular,
 				() => vm.ShowStorageAnalysis(primary.FullPath, Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
 			));
