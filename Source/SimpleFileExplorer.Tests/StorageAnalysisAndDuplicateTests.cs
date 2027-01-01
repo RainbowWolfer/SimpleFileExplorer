@@ -131,4 +131,19 @@ public sealed class StorageAnalysisAndDuplicateTests {
 			}
 		}
 	}
+
+	[Fact]
+	public void StorageAnalysisDialog_UsesRestrainedDesktopCopyWithoutSloganNoise() {
+		Views.Dialogs.StorageAnalysisDialogViewModel vm = new();
+		Assert.Equal("扫描重复文件", vm.DuplicateScanButtonText);
+		Assert.Equal(string.Empty, vm.DuplicateSummaryText);
+		Assert.DoesNotContain("极速", vm.DuplicateScanButtonText, StringComparison.Ordinal);
+		Assert.DoesNotContain("查杀", vm.DuplicateEmptyHintText, StringComparison.Ordinal);
+		Assert.DoesNotContain("三级漏斗", vm.DuplicateEmptyHintText, StringComparison.Ordinal);
+
+		ShortcutActionDefinition? def = KeyboardShortcutService.GetDefinition(ShortcutActionIds.ToolsStorageAnalysis);
+		Assert.NotNull(def);
+		Assert.Equal("空间分析与重复文件清理", def!.Title);
+		Assert.DoesNotContain("三级漏斗", def.Description, StringComparison.Ordinal);
+	}
 }

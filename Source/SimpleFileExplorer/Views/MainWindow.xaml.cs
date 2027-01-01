@@ -4435,7 +4435,7 @@ public partial class MainWindow : WindowBase {
 		AddCmd("打开配置目录", "在新标签页打开应用配置与数据目录", IconNameEnum.FolderOpen_Regular, null, () => viewModel.OpenConfigDirectory(openInNewTab: true), "config folder settings data appdata 配置目录 设置目录");
 		AddCmd("按规则选中...", "按通配符或正则表达式批量选中匹配项", IconNameEnum.Filter_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
 		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, "Ctrl+T", () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
-		AddCmd("存储分析与重复文件查杀", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, "Ctrl+Shift+D", () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
+		AddCmd("存储分析与重复文件清理", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, "Ctrl+Shift+D", () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
 		if (viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
 			AddCmd("打开 Git 工作台", "在新标签页查看提交树、分支与代码差异", IconNameEnum.Branch_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench), () => viewModel.OpenGitWorkbench(), "git commit branch diff graph workbench 提交 历史 分支 差异 工作台");
 		}

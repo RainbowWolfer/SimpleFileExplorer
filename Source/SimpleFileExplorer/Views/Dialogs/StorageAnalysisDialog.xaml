@@ -86,7 +86,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								FontWeight="SemiBold"
-								Text="极速重复文件查杀"/>
+								Text="重复文件清理"/>
 						</StackPanel>
 					</Button>
 				</StackPanel>
@@ -207,7 +207,7 @@
 				</StackPanel>
 			</DockPanel>
 
-			<!-- 2B. 重复文件查杀过滤与智能勾选栏 -->
+			<!-- 2B. 重复文件清理过滤与智能勾选栏 -->
 			<StackPanel Visibility="{Binding DuplicateModeVisibility}">
 				<DockPanel Margin="0,0,0,6">
 					<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

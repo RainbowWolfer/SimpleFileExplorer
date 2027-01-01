@@ -234,7 +234,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	public string ScanActionText => IsSpaceScanning ? "停止" : "重新扫描";
 
-	public string DuplicateScanButtonText => IsDuplicateScanning ? "停止扫描" : "开始极速查重";
+	public string DuplicateScanButtonText => IsDuplicateScanning ? "停止扫描" : "扫描重复文件";
 
 	public string SpaceSummaryText {
 		get => GetProperty(() => SpaceSummaryText) ?? "准备就绪";
@@ -242,12 +242,12 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	}
 
 	public string DuplicateSummaryText {
-		get => GetProperty(() => DuplicateSummaryText) ?? "按“同大小 → 首尾 8KB 指纹 → 全量 XXH3”三级漏斗秒查重复文件";
+		get => GetProperty(() => DuplicateSummaryText) ?? string.Empty;
 		private set => SetProperty(() => DuplicateSummaryText, value);
 	}
 
 	public string DuplicateEmptyHintText {
-		get => GetProperty(() => DuplicateEmptyHintText) ?? "点击右上角“开始极速查重”扫描当前目录及其子目录中的重复文件";
+		get => GetProperty(() => DuplicateEmptyHintText) ?? "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本";
 		private set => SetProperty(() => DuplicateEmptyHintText, value);
 	}
 
@@ -335,7 +335,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	public IDelegateCommand BrowseTargetDirectoryCommand => field ??= new DelegateCommand(() => {
 		Microsoft.Win32.OpenFolderDialog dlg = new() {
-			Title = "选择要进行空间分析或重复文件查杀的目录",
+			Title = "选择要进行空间分析或重复文件清理的目录",
 			InitialDirectory = Directory.Exists(TargetDirectory) ? TargetDirectory : string.Empty,
 		};
 		bool? accepted = dlg.ShowDialog();
@@ -346,6 +346,10 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			latestSpaceReport = null;
 			latestDuplicateReport = null;
 			DuplicateRows.Clear();
+			CheckedDuplicateCount = 0;
+			CheckedReclaimableBytes = 0;
+			DuplicateSummaryText = string.Empty;
+			DuplicateEmptyHintText = "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本";
 			RaisePropertyChanged(nameof(DuplicateEmptyHintVisibility));
 			if (IsSpaceMode) {
 				_ = RunSpaceAnalysisAsync(TargetDirectory);
@@ -529,7 +533,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		CheckedDuplicateCount = 0;
 		CheckedReclaimableBytes = 0;
 		RaisePropertyChanged(nameof(DuplicateEmptyHintVisibility));
-		DuplicateEmptyHintText = "正在执行三级漏斗极速查重...";
+		DuplicateEmptyHintText = "正在扫描重复文件...";
 
 		try {
 			AppSettingsModel settings = AppSettingsService.Instance.Model;

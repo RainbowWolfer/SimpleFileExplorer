@@ -608,7 +608,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService {
 		new(ShortcutActionIds.ToolsCalcFolderSizes, CategoryToolsAppearance, "计算全部文件夹大小", "按需统计当前目录全部子文件夹大小", ShortcutScope.Global, "Shift+F5", null),
 		new(ShortcutActionIds.ToolsCalcHashes, CategoryToolsAppearance, "计算全部文件哈希", "计算 XXH3 / SHA-256 哈希并显示哈希列", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+H", null),
 		new(ShortcutActionIds.ToolsCompareSelected, CategoryToolsAppearance, "对比选中的两项", "对选中的 2 个文件或 2 个文件夹执行差异对比", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ToolsStorageAnalysis, CategoryToolsAppearance, "空间分析与重复文件查杀", "打开空间占用下钻与三级漏斗查重窗口", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+D", null),
+		new(ShortcutActionIds.ToolsStorageAnalysis, CategoryToolsAppearance, "空间分析与重复文件清理", "打开空间占用下钻与重复文件清理窗口", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+D", null),
 		new(ShortcutActionIds.ToolsOpenGitWorkbench, CategoryToolsAppearance, "打开 Git 工作台", "在独立标签页打开当前仓库的 Git 提交树与变更工作台", ShortcutScope.Global, "Ctrl+Shift+G", null),
 		new(ShortcutActionIds.ToolsToggleCustomHide, CategoryToolsAppearance, "开关自定义隐藏规则", "按配置的自定义隐藏表达式过滤或恢复列表项", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+B", null),
 		new(ShortcutActionIds.ToolsToggleHidden, CategoryToolsAppearance, "显示 / 隐藏隐藏文件", "切换当前窗口隐藏项目可见性", ShortcutScope.WorkspaceOnly, null, null),
