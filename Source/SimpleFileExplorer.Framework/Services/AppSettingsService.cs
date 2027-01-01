@@ -441,6 +441,14 @@ public class AppSettingsModel {
 	/// <summary>仅存储与默认不同的覆盖项；<c>""</c> 表示显式清空默认键位。</summary>
 	public Dictionary<string, ShortcutBindingModel> CustomShortcuts { get; set; } = [];
 
+	// ==================== 右键菜单项显示位置覆盖表 ====================
+
+	/// <summary>仅存储与精简默认（BC 方案）不同的覆盖项。</summary>
+	public Dictionary<string, ContextMenuItemPlacement> ItemContextMenuPlacements { get; set; } = new(StringComparer.Ordinal);
+
+	public ContextMenuItemPlacement GetItemContextMenuPlacement(string key) =>
+		ContextMenuItemKeys.ResolvePlacement(ItemContextMenuPlacements, key);
+
 	// ==================== 分级分类结构化运行日志与诊断配置 ====================
 
 	public bool LogSettingsInitialized { get; set; } = false;
@@ -574,6 +582,7 @@ public class AppSettingsModel {
 			}
 		}
 		CustomShortcuts = shortcutsCopy;
+		ItemContextMenuPlacements = ContextMenuItemKeys.NormalizeOverrides(source.ItemContextMenuPlacements);
 		LogSettingsInitialized = source.LogSettingsInitialized;
 		LogVerbosity = source.LogVerbosity;
 		EnabledLogCategories = source.EnabledLogCategories;

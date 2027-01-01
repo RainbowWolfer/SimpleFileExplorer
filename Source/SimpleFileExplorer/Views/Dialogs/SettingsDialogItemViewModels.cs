@@ -1418,3 +1418,39 @@ public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
 		};
 	}
 }
+
+internal sealed class ContextMenuItemPlacementViewModel : BindableBase {
+	public static IReadOnlyList<SettingChoiceItem<ContextMenuItemPlacement>> PlacementChoices { get; } = [
+		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.TopLevel, "一级显示"),
+		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.MoreSubmenu, "收进更多操作"),
+		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.Hidden, "隐藏"),
+	];
+
+	public string Key { get; }
+
+	public string GroupTitle { get; }
+
+	public string DisplayTitle { get; }
+
+	public ContextMenuItemPlacement DefaultPlacement { get; }
+
+	public Visibility GroupHeaderVisibility { get; }
+
+	public ContextMenuItemPlacement Placement {
+		get => GetProperty(() => Placement);
+		set => SetProperty(() => Placement, value);
+	}
+
+	public ContextMenuItemPlacementViewModel(
+		ContextMenuItemDescriptor descriptor,
+		ContextMenuItemPlacement currentPlacement,
+		bool showGroupHeader
+	) {
+		Key = descriptor.Key;
+		GroupTitle = descriptor.GroupTitle;
+		DisplayTitle = descriptor.DisplayTitle;
+		DefaultPlacement = descriptor.DefaultPlacement;
+		GroupHeaderVisibility = showGroupHeader ? Visibility.Visible : Visibility.Collapsed;
+		Placement = currentPlacement;
+	}
+}

@@ -1510,5 +1510,104 @@
 				</StackPanel>
 			</ScrollViewer>
 
+			<!-- 页面 4C：操控与系统 -> 右键菜单（三态位置配置与预设切换） -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageContextMenuVisibility}">
+				<StackPanel>
+					<Grid Margin="0,0,0,10">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*"/>
+							<ColumnDefinition Width="Auto"/>
+						</Grid.ColumnDefinitions>
+						<StackPanel Grid.Column="0" Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,10,0"
+								VerticalAlignment="Center"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="Navigation_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="20"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="右键菜单"/>
+						</StackPanel>
+						<StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Margin="0,0,6,0"
+								Command="{Binding ApplyContextMenuCompactPresetCommand}"
+								Content="精简默认"/>
+							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Command="{Binding ApplyContextMenuExpandedPresetCommand}"
+								Content="全部展开"/>
+						</StackPanel>
+					</Grid>
+
+					<Border Height="1" Margin="0,0,0,12" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<Border
+						Margin="0,0,0,8"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<ItemsControl Focusable="False" ItemsSource="{Binding ContextMenuItems}">
+							<ItemsControl.ItemTemplate>
+								<DataTemplate DataType="{x:Type local:ContextMenuItemPlacementViewModel}">
+									<StackPanel>
+										<Border
+											Padding="10,6"
+											BorderThickness="0,0,0,1"
+											BorderBrush="{DynamicResource Brush.Border.Subtle}"
+											Background="{DynamicResource Brush.Surface.Card}"
+											Visibility="{Binding GroupHeaderVisibility}">
+											<TextBlock
+												FontSize="12"
+												FontWeight="SemiBold"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Text="{Binding GroupTitle}"/>
+										</Border>
+										<Border
+											Padding="12,6"
+											BorderThickness="0,0,0,1"
+											BorderBrush="{DynamicResource Brush.Border.Subtle}">
+											<Grid>
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="*"/>
+													<ColumnDefinition Width="Auto"/>
+												</Grid.ColumnDefinitions>
+												<TextBlock
+													Grid.Column="0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													Text="{Binding DisplayTitle}"
+													TextWrapping="NoWrap"/>
+												<ComboBox
+													Grid.Column="1"
+													Style="{StaticResource DesktopComboBoxStyle}"
+													Width="148"
+													DisplayMemberPath="Label"
+													SelectedValue="{Binding Placement}"
+													SelectedValuePath="Value"
+													ItemsSource="{x:Static local:ContextMenuItemPlacementViewModel.PlacementChoices}"/>
+											</Grid>
+										</Border>
+									</StackPanel>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</Border>
+				</StackPanel>
+			</ScrollViewer>
+
 	</Grid>
 </UserControl>

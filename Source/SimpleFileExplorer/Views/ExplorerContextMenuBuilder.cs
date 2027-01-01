@@ -152,26 +152,26 @@ internal static partial class ExplorerContextMenuBuilder {
 		return menu;
 	}
 
-	private static void AppendPluginCommandsForPlacement(
-		ItemCollection targetItems,
+	private static List<MenuItem> BuildPluginCommandMenuItems(
 		SimpleFileExplorer.PluginSdk.PluginCommandPlacement placement,
 		SimpleFileExplorer.PluginSdk.PluginCommandContext context
 	) {
 		IReadOnlyList<PluginMenuCommandDescriptor> cmds = PluginManagerService.Instance.GetCommandsForPlacement(placement, context);
 		if (cmds.Count == 0) {
-			return;
+			return [];
 		}
 		if (cmds.Count <= 2) {
+			List<MenuItem> items = new(cmds.Count);
 			foreach (PluginMenuCommandDescriptor cmd in cmds) {
 				PluginMenuCommandDescriptor captured = cmd;
-				_ = targetItems.Add(CreateActionItem(
+				items.Add(CreateActionItem(
 					captured.Title,
 					null,
 					IconNameEnum.AppsAddIn_Regular,
 					() => _ = captured.ExecuteAsync(context)
 				));
 			}
-			return;
+			return items;
 		}
 		MenuItem sub = CreateSubmenuHeader("插件扩展", IconNameEnum.AppsAddIn_Regular);
 		foreach (PluginMenuCommandDescriptor cmd in cmds) {
@@ -183,7 +183,17 @@ internal static partial class ExplorerContextMenuBuilder {
 				() => _ = captured.ExecuteAsync(context)
 			));
 		}
-		_ = targetItems.Add(sub);
+		return [sub];
+	}
+
+	private static void AppendPluginCommandsForPlacement(
+		ItemCollection targetItems,
+		SimpleFileExplorer.PluginSdk.PluginCommandPlacement placement,
+		SimpleFileExplorer.PluginSdk.PluginCommandContext context
+	) {
+		foreach (MenuItem item in BuildPluginCommandMenuItems(placement, context)) {
+			_ = targetItems.Add(item);
+		}
 	}
 
 	private static MenuItem BuildTabMoveAndWindowSubmenu(MainWindowViewModel vm, ExplorerTabViewModel tab, int idx) {
@@ -318,13 +328,41 @@ internal static partial class ExplorerContextMenuBuilder {
 		bool isPrimarySupportedArchive = !isInArchive && !isPrimaryDirLike && ArchiveFileSystemProvider.IsSupportedArchiveFile(primary.FullPath);
 		bool isVirtualQuickAccess = tab.CurrentLocation.Kind == LocationKind.QuickAccess;
 		bool canMutateSelected = tab.CurrentLocation.Kind == LocationKind.LocalPath && primary.Kind != FileEntryKind.Drive;
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+
+		List<object> topOpenItems = [];
+		List<object> topEditItems = [];
+		List<object> topToolItems = [];
+		List<object> topDeleteItems = [];
+		List<object> topSystemItems = [];
+
+		List<object> moreOpenItems = [];
+		List<object> moreEditItems = [];
+		List<object> moreToolItems = [];
+		List<object> moreLocateItems = [];
+
+		void RouteItem(string key, Func<MenuItem?> factory, List<object> topList, List<object> moreList) {
+			ContextMenuItemPlacement placement = settings.GetItemContextMenuPlacement(key);
+			if (placement == ContextMenuItemPlacement.Hidden) {
+				return;
+			}
+			MenuItem? built = factory();
+			if (built is null) {
+				return;
+			}
+			if (placement == ContextMenuItemPlacement.TopLevel) {
+				topList.Add(built);
+			} else {
+				moreList.Add(built);
+			}
+		}
 
 		// ① 打开与导航
 		string openTitle = isSingle ? "打开" : $"打开“{primary.Name}”";
 		IconNameEnum openIcon = isPrimarySupportedArchive
 			? IconNameEnum.FolderZip_Regular
 			: (isPrimaryDirLike ? IconNameEnum.FolderOpen_Regular : IconNameEnum.Open_Regular);
-		_ = menu.Items.Add(CreateActionItem(
+		topOpenItems.Add(CreateActionItem(
 			openTitle,
 			"Enter",
 			openIcon,
@@ -333,28 +371,38 @@ internal static partial class ExplorerContextMenuBuilder {
 		));
 
 		if (isSingle && primary.Kind != FileEntryKind.Drive) {
-			_ = menu.Items.Add(CreateActionItem(
-				"快速预览",
-				GetShortcutGesture(ShortcutActionIds.PreviewQuickLook),
-				IconNameEnum.Eye_Regular,
-				vm.RequestQuickLookToggle
-			));
+			RouteItem(
+				ContextMenuItemKeys.QuickLook,
+				() => CreateActionItem(
+					"快速预览",
+					GetShortcutGesture(ShortcutActionIds.PreviewQuickLook),
+					IconNameEnum.Eye_Regular,
+					vm.RequestQuickLookToggle
+				),
+				topOpenItems,
+				moreOpenItems
+			);
 		}
 
 		if (isSingle && isPrimarySupportedArchive) {
 			ExplorerLocation archLoc = ExplorerLocation.CreateArchive(primary.FullPath);
-			_ = menu.Items.Add(CreateActionItem(
+			topOpenItems.Add(CreateActionItem(
 				"在新标签页中打开",
 				null,
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenEntryInNewTab(primary, archLoc, activate: true)
 			));
-			_ = menu.Items.Add(CreateActionItem(
-				"在此新建搜索标签页",
-				null,
-				IconNameEnum.Search_Regular,
-				() => _ = vm.OpenNewDedicatedSearchTabAsync(archLoc)
-			));
+			RouteItem(
+				ContextMenuItemKeys.OpenSearchTab,
+				() => CreateActionItem(
+					"在此新建搜索标签页",
+					null,
+					IconNameEnum.Search_Regular,
+					() => _ = vm.OpenNewDedicatedSearchTabAsync(archLoc)
+				),
+				topOpenItems,
+				moreOpenItems
+			);
 
 			MenuItem extractSub = CreateSubmenuHeader("解压", IconNameEnum.FolderArrowRight_Regular);
 			_ = extractSub.Items.Add(CreateActionItem(
@@ -370,18 +418,23 @@ internal static partial class ExplorerContextMenuBuilder {
 				IconNameEnum.ArchiveArrowBack_Regular,
 				() => _ = vm.ExtractArchiveToChosenFolderAsync(primary.FullPath)
 			));
-			_ = menu.Items.Add(extractSub);
+			topOpenItems.Add(extractSub);
 
-			_ = menu.Items.Add(CreateActionItem(
-				"外部程序打开",
-				null,
-				IconNameEnum.Open_Regular,
-				() => vm.OpenEntryExternallyFromActiveTab(primary)
-			));
+			RouteItem(
+				ContextMenuItemKeys.OpenArchiveExternally,
+				() => CreateActionItem(
+					"外部程序打开",
+					null,
+					IconNameEnum.Open_Regular,
+					() => vm.OpenEntryExternallyFromActiveTab(primary)
+				),
+				topOpenItems,
+				moreOpenItems
+			);
 		}
 
 		if (isInArchive) {
-			_ = menu.Items.Add(CreateActionItem(
+			topOpenItems.Add(CreateActionItem(
 				isSingle ? "解压到..." : $"解压所选 {selected.Count:N0} 项...",
 				null,
 				IconNameEnum.FolderArrowRight_Regular,
@@ -389,15 +442,14 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 			string? hostParent = Path.GetDirectoryName(tab.CurrentLocation.Path);
 			if (!string.IsNullOrEmpty(hostParent)) {
-				_ = menu.Items.Add(CreateActionItem(
+				topOpenItems.Add(CreateActionItem(
 					"解压到所在目录",
 					null,
 					IconNameEnum.FolderOpen_Regular,
 					() => _ = vm.ExtractSelectedArchiveEntriesAsync(hostParent)
 				));
 			}
-			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateActionItem(
+			topEditItems.Add(CreateActionItem(
 				"复制",
 				GetShortcutGesture(ShortcutActionIds.FileCopy),
 				IconNameEnum.Copy_Regular,
@@ -406,13 +458,13 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		if (tab.IsShowingSearchResults && !string.IsNullOrWhiteSpace(primary.FullPath)) {
-			_ = menu.Items.Add(CreateActionItem(
+			topOpenItems.Add(CreateActionItem(
 				"打开所在文件夹",
 				null,
 				IconNameEnum.FolderOpen_Regular,
 				() => vm.OpenContainingFolderAndSelect(primary, inNewTab: false)
 			));
-			_ = menu.Items.Add(CreateActionItem(
+			topOpenItems.Add(CreateActionItem(
 				"在新标签页打开所在文件夹",
 				null,
 				IconNameEnum.TabDesktopNewPage_Regular,
@@ -422,26 +474,36 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (isSingle && isPrimaryDirLike) {
 			ExplorerLocation targetLoc = primary.ToLocation();
-			_ = menu.Items.Add(CreateActionItem(
+			topOpenItems.Add(CreateActionItem(
 				"在新标签页中打开",
 				GetShortcutGesture(ShortcutActionIds.FileOpenInNewTab) ?? "Ctrl+Enter",
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenEntryInNewTab(primary, targetLoc, activate: true)
 			));
-			_ = menu.Items.Add(CreateActionItem(
-				"在此新建搜索标签页",
-				null,
-				IconNameEnum.Search_Regular,
-				() => _ = vm.OpenNewDedicatedSearchTabAsync(targetLoc)
-			));
-			_ = menu.Items.Add(CreateActionItem(
-				"在新窗口中打开",
-				null,
-				IconNameEnum.WindowNew_Regular,
-				() => vm.OpenEntryInNewWindow(primary, targetLoc)
-			));
+			RouteItem(
+				ContextMenuItemKeys.OpenSearchTab,
+				() => CreateActionItem(
+					"在此新建搜索标签页",
+					null,
+					IconNameEnum.Search_Regular,
+					() => _ = vm.OpenNewDedicatedSearchTabAsync(targetLoc)
+				),
+				topOpenItems,
+				moreOpenItems
+			);
+			RouteItem(
+				ContextMenuItemKeys.OpenInNewWindow,
+				() => CreateActionItem(
+					"在新窗口中打开",
+					null,
+					IconNameEnum.WindowNew_Regular,
+					() => vm.OpenEntryInNewWindow(primary, targetLoc)
+				),
+				topOpenItems,
+				moreOpenItems
+			);
 		} else if (isSingle && !isPrimaryDirLike && !isInArchive && !string.IsNullOrEmpty(primary.FullPath)) {
-			_ = menu.Items.Add(CreateActionItem(
+			topOpenItems.Add(CreateActionItem(
 				"打开方式...",
 				GetShortcutGesture(ShortcutActionIds.FileOpenWith),
 				IconNameEnum.AppsList_Regular,
@@ -451,21 +513,30 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		// ② 剪贴板编辑与重命名
 		if (canMutateSelected) {
-			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateActionItem("剪切", GetShortcutGesture(ShortcutActionIds.FileCut), IconNameEnum.Cut_Regular, vm.CutSelectionToClipboard));
-			_ = menu.Items.Add(CreateActionItem("复制", GetShortcutGesture(ShortcutActionIds.FileCopy), IconNameEnum.Copy_Regular, vm.CopySelectionToClipboard));
+			topEditItems.Add(CreateActionItem("剪切", GetShortcutGesture(ShortcutActionIds.FileCut), IconNameEnum.Cut_Regular, vm.CutSelectionToClipboard));
+			topEditItems.Add(CreateActionItem("复制", GetShortcutGesture(ShortcutActionIds.FileCopy), IconNameEnum.Copy_Regular, vm.CopySelectionToClipboard));
 			string? excludeDir = tab.CurrentLocation.Kind == LocationKind.LocalPath && !tab.CurrentLocation.IsArchiveLocation
 				? tab.CurrentLocation.Path
 				: null;
-			_ = menu.Items.Add(BuildTransferTargetSubmenu(vm, isMove: false, excludeDirectory: excludeDir));
-			_ = menu.Items.Add(BuildTransferTargetSubmenu(vm, isMove: true, excludeDirectory: excludeDir));
+			RouteItem(
+				ContextMenuItemKeys.CopyTo,
+				() => BuildTransferTargetSubmenu(vm, isMove: false, excludeDirectory: excludeDir),
+				topEditItems,
+				moreEditItems
+			);
+			RouteItem(
+				ContextMenuItemKeys.MoveTo,
+				() => BuildTransferTargetSubmenu(vm, isMove: true, excludeDirectory: excludeDir),
+				topEditItems,
+				moreEditItems
+			);
 
 			if (isSingle && primary.Kind == FileEntryKind.Directory) {
 				ClipboardInspectionResult clip = ExplorerClipboardService.Instance.InspectClipboard();
 				bool canPasteIntoFolder = (clip.Kind == ClipboardPayloadKind.FileDrop && clip.FilePaths.Count > 0)
 					|| (clip.Kind == ClipboardPayloadKind.ArchiveEntries && clip.ArchivePayload is not null);
 				if (canPasteIntoFolder) {
-					_ = menu.Items.Add(CreateActionItem(
+					topEditItems.Add(CreateActionItem(
 						"粘贴到此文件夹",
 						null,
 						IconNameEnum.ClipboardPaste_Regular,
@@ -475,66 +546,107 @@ internal static partial class ExplorerContextMenuBuilder {
 			}
 
 			if (isSingle) {
-				_ = menu.Items.Add(CreateActionItem("重命名", GetShortcutGesture(ShortcutActionIds.FileRename), IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry));
+				topEditItems.Add(CreateActionItem("重命名", GetShortcutGesture(ShortcutActionIds.FileRename), IconNameEnum.Rename_Regular, vm.RequestRenameSelectedEntry));
 			}
 
-			_ = menu.Items.Add(CreateActionItem(
-				"压缩为 .zip...",
-				null,
-				IconNameEnum.FolderZip_Regular,
-				() => _ = vm.PromptAndCompressSelectionToZipAsync()
-			));
+			if (!isSingle || !isPrimarySupportedArchive) {
+				RouteItem(
+					ContextMenuItemKeys.CompressToZip,
+					() => CreateActionItem(
+						"压缩为 .zip...",
+						null,
+						IconNameEnum.FolderZip_Regular,
+						() => _ = vm.PromptAndCompressSelectionToZipAsync()
+					),
+					topEditItems,
+					moreEditItems
+				);
+			}
 		}
 
-		// ③ 终端、固定、复制路径与分析诊断（共享统一块）
+		// ③ 终端、固定、复制路径、分析诊断、插件与「更多操作」
 		string? terminalDir = isInArchive
 			? null
 			: (isPrimaryDirLike ? primary.FullPath : Path.GetDirectoryName(primary.FullPath));
 		bool hasRealTerminalDir = !string.IsNullOrEmpty(terminalDir) && Directory.Exists(terminalDir);
 
-		_ = menu.Items.Add(new Separator());
 		if (hasRealTerminalDir && terminalDir is not null) {
-			_ = menu.Items.Add(BuildTerminalSubmenu(vm, terminalDir));
+			RouteItem(
+				ContextMenuItemKeys.OpenTerminal,
+				() => BuildTerminalSubmenu(vm, terminalDir),
+				topToolItems,
+				moreToolItems
+			);
 			if (isSingle && isPrimaryDirLike && !isInArchive
 				&& GitStatusService.Instance.TryDiscoverRepositoryFast(primary.FullPath, out _, out _, out _)) {
-				_ = menu.Items.Add(CreateActionItem(
-					"打开 Git 工作台",
-					GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench),
-					IconNameEnum.Branch_Regular,
-					() => vm.OpenGitWorkbench(primary.FullPath)
-				));
+				RouteItem(
+					ContextMenuItemKeys.GitActions,
+					() => CreateActionItem(
+						"打开 Git 工作台",
+						GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench),
+						IconNameEnum.Branch_Regular,
+						() => vm.OpenGitWorkbench(primary.FullPath)
+					),
+					topToolItems,
+					moreToolItems
+				);
 			} else if (isSingle && !isPrimaryDirLike && !isInArchive && primary.Kind == FileEntryKind.File && vm.HasGitRepository) {
-				_ = menu.Items.Add(CreateActionItem(
-					"查看 Git 文件历史",
-					null,
-					IconNameEnum.History_Regular,
-					() => vm.OpenGitWorkbench(primary.FullPath, filterSingleFile: true)
-				));
+				RouteItem(
+					ContextMenuItemKeys.GitActions,
+					() => CreateActionItem(
+						"查看 Git 文件历史",
+						null,
+						IconNameEnum.History_Regular,
+						() => vm.OpenGitWorkbench(primary.FullPath, filterSingleFile: true)
+					),
+					topToolItems,
+					moreToolItems
+				);
 			}
 			if (isSingle && isPrimaryDirLike) {
-				_ = menu.Items.Add(BuildQuickAccessPinItem(
-					vm,
-					primary.FullPath,
-					isVirtualQuickAccess ? primary.Name : null
-				));
+				RouteItem(
+					ContextMenuItemKeys.PinToQuickAccess,
+					() => BuildQuickAccessPinItem(
+						vm,
+						primary.FullPath,
+						isVirtualQuickAccess ? primary.Name : null
+					),
+					topToolItems,
+					moreToolItems
+				);
 			}
 		}
-		_ = menu.Items.Add(BuildCopyPathSubmenu(vm, selected));
-
-		MenuItem analysisSub = BuildSelectionAnalysisSubmenu(vm, selected, primary, isSingle, isPrimaryDirLike, canMutateSelected, hasRealTerminalDir ? terminalDir : null);
-		if (analysisSub.Items.Count > 0) {
-			_ = menu.Items.Add(analysisSub);
-		}
-		AppendPluginCommandsForPlacement(
-			menu.Items,
-			SimpleFileExplorer.PluginSdk.PluginCommandPlacement.ContextMenuItems,
-			vm.BuildPluginCommandContext(selected)
+		RouteItem(
+			ContextMenuItemKeys.CopyPath,
+			() => BuildCopyPathSubmenu(vm, selected),
+			topToolItems,
+			moreToolItems
 		);
+		RouteItem(
+			ContextMenuItemKeys.AnalysisAndDiagnostics,
+			() => {
+				MenuItem sub = BuildSelectionAnalysisSubmenu(vm, selected, primary, isSingle, isPrimaryDirLike, canMutateSelected, hasRealTerminalDir ? terminalDir : null);
+				return sub.Items.Count > 0 ? sub : null;
+			},
+			topToolItems,
+			moreToolItems
+		);
+
+		ContextMenuItemPlacement pluginPlacement = settings.GetItemContextMenuPlacement(ContextMenuItemKeys.PluginCommands);
+		if (pluginPlacement != ContextMenuItemPlacement.Hidden) {
+			List<MenuItem> pluginItems = BuildPluginCommandMenuItems(
+				SimpleFileExplorer.PluginSdk.PluginCommandPlacement.ContextMenuItems,
+				vm.BuildPluginCommandContext(selected)
+			);
+			List<object> pluginDest = pluginPlacement == ContextMenuItemPlacement.TopLevel ? topToolItems : moreToolItems;
+			foreach (MenuItem pluginItem in pluginItems) {
+				pluginDest.Add(pluginItem);
+			}
+		}
 
 		// ④ 移至回收站（独立隔离垫底，不放永久删除防误触）
 		if (canMutateSelected) {
-			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateActionItem(
+			topDeleteItems.Add(CreateActionItem(
 				"移至回收站",
 				GetShortcutGesture(ShortcutActionIds.FileDelete),
 				IconNameEnum.Delete_Regular,
@@ -543,8 +655,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		if (isSingle && primary.Kind == FileEntryKind.Drive && primary.DriveKind == DriveKind.Network) {
-			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateActionItem(
+			topDeleteItems.Add(CreateActionItem(
 				"断开此网络驱动器",
 				null,
 				IconNameEnum.PlugDisconnected_Regular,
@@ -562,33 +673,42 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		if (!isInArchive && allSelectedPaths.Count > 0) {
-			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateActionItem(
-				"在目录树中定位",
-				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
-				IconNameEnum.MyLocation_Regular,
-				() => _ = vm.LocateSelectedOrCurrentInTreeAsync()
-			));
-			_ = menu.Items.Add(CreateActionItem(
-				"在资源管理器中打开",
-				GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
-				IconNameEnum.FileExplorer,
-				() => {
-					if (allSelectedPaths.Count > 1) {
-						vm.RevealPathsInSystemExplorer(allSelectedPaths);
-					} else {
-						vm.RevealPathInSystemExplorer(primary.FullPath, selectTarget: primary.Kind != FileEntryKind.Drive);
+			RouteItem(
+				ContextMenuItemKeys.LocateInTree,
+				() => CreateActionItem(
+					"在目录树中定位",
+					GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
+					IconNameEnum.MyLocation_Regular,
+					() => _ = vm.LocateSelectedOrCurrentInTreeAsync()
+				),
+				topSystemItems,
+				moreLocateItems
+			);
+			RouteItem(
+				ContextMenuItemKeys.RevealInExplorer,
+				() => CreateActionItem(
+					"在资源管理器中打开",
+					GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
+					IconNameEnum.FileExplorer,
+					() => {
+						if (allSelectedPaths.Count > 1) {
+							vm.RevealPathsInSystemExplorer(allSelectedPaths);
+						} else {
+							vm.RevealPathInSystemExplorer(primary.FullPath, selectTarget: primary.Kind != FileEntryKind.Drive);
+						}
 					}
-				}
-			));
-			_ = menu.Items.Add(CreateActionItem(
+				),
+				topSystemItems,
+				moreLocateItems
+			);
+			topSystemItems.Add(CreateActionItem(
 				"属性(_R)",
 				GetShortcutGesture(ShortcutActionIds.FileProperties),
 				IconNameEnum.Info_Regular,
 				() => vm.ShowPropertiesForPaths(allSelectedPaths),
 				recognizeAccessKey: true
 			));
-			_ = menu.Items.Add(CreateActionItem(
+			topSystemItems.Add(CreateActionItem(
 				"系统菜单...",
 				"Shift+右键",
 				IconNameEnum.MoreHorizontal_Regular,
@@ -605,7 +725,32 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 		}
 
+		// 若有折叠项，收拢为单一「更多操作」子菜单并按语义分段
+		if (moreOpenItems.Count > 0 || moreEditItems.Count > 0 || moreToolItems.Count > 0 || moreLocateItems.Count > 0) {
+			MenuItem moreSub = CreateSubmenuHeader("更多操作", IconNameEnum.MoreHorizontal_Regular);
+			AppendGroupedMenuSections(moreSub.Items, moreOpenItems, moreEditItems, moreToolItems, moreLocateItems);
+			topToolItems.Add(moreSub);
+		}
+
+		AppendGroupedMenuSections(menu.Items, topOpenItems, topEditItems, topToolItems, topDeleteItems, topSystemItems);
 		return menu;
+	}
+
+	private static void AppendGroupedMenuSections(ItemCollection target, params List<object>[] sections) {
+		bool addedAny = false;
+		for (int i = 0; i < sections.Length; i++) {
+			List<object> sec = sections[i];
+			if (sec.Count == 0) {
+				continue;
+			}
+			if (addedAny) {
+				_ = target.Add(new Separator());
+			}
+			for (int j = 0; j < sec.Count; j++) {
+				_ = target.Add(sec[j]);
+			}
+			addedAny = true;
+		}
 	}
 
 	// ==================== 3. 文件列表空白处右键菜单 ====================

@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using RW.Icons;
 using SimpleFileExplorer.Controls;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Converters;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -12,6 +13,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1492,4 +1494,179 @@ public sealed class DailyDriverPolishTests {
 			Assert.DoesNotContain(expectedBatchRename, multiHeader, StringComparison.OrdinalIgnoreCase);
 		}
 	}
+
+	[Fact]
+	public void DetailsItemContextMenu_DefaultsToCompactBcLayout_AndRespectsCustomThreeStatePlacements() {
+		string sandbox = Path.Combine(Path.GetTempPath(), $"sfe_ctxmenu_{Guid.NewGuid():N}");
+		string subDir = Path.Combine(sandbox, "SubFolder");
+		string noteFile = Path.Combine(sandbox, "note.txt");
+		string zipPath = Path.Combine(sandbox, "pack.zip");
+		Directory.CreateDirectory(subDir);
+		File.WriteAllText(noteFile, "hello");
+		using (System.IO.Compression.ZipArchive archive = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create)) {
+			System.IO.Compression.ZipArchiveEntry entry = archive.CreateEntry("a.txt");
+			using StreamWriter writer = new(entry.Open());
+			writer.Write("ok");
+		}
+
+		try {
+			Exception? captured = null;
+			Thread sta = new(() => {
+				Dictionary<string, ContextMenuItemPlacement> backup = new(
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements,
+					StringComparer.Ordinal
+				);
+				try {
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements = new Dictionary<string, ContextMenuItemPlacement>(StringComparer.Ordinal);
+
+					using MainWindowViewModel vm = new();
+					vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: true, syncTree: false).GetAwaiter().GetResult();
+					ExplorerTabViewModel tab = vm.ActiveTab!;
+					System.Windows.Controls.Border dummyTarget = new();
+					System.Windows.Threading.Dispatcher dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+
+					// 1. 默认精简布局（BC 方案）：文件夹一级菜单 12 项，低频项统一收进「更多操作」
+					int dirIdx = Array.FindIndex(tab.Entries, e => string.Equals(e.Name, "SubFolder", StringComparison.OrdinalIgnoreCase));
+					Assert.True(dirIdx >= 0);
+					tab.SelectionModel.SelectSingle(dirIdx);
+					System.Windows.Controls.ContextMenu dirMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsItemMenu(
+						dummyTarget, dispatcher, vm, new Point(100, 100)
+					);
+					List<string> dirTop = ExtractTopMenuTitles(dirMenu.Items);
+					Assert.Contains("打开", dirTop);
+					Assert.Contains("在新标签页中打开", dirTop);
+					Assert.Contains("打开终端", dirTop);
+					Assert.Contains("复制路径", dirTop);
+					Assert.Contains("更多操作", dirTop);
+					Assert.Contains("移至回收站", dirTop);
+					Assert.Contains("在资源管理器中打开", dirTop);
+					Assert.DoesNotContain("快速预览", dirTop);
+					Assert.DoesNotContain("复制到", dirTop);
+					Assert.DoesNotContain("移动到", dirTop);
+					Assert.DoesNotContain("压缩为 .zip...", dirTop);
+					Assert.DoesNotContain("固定到快速访问", dirTop);
+					Assert.DoesNotContain("分析与诊断", dirTop);
+					Assert.DoesNotContain("在目录树中定位", dirTop);
+
+					System.Windows.Controls.MenuItem moreSub = dirMenu.Items
+						.OfType<System.Windows.Controls.MenuItem>()
+						.Single(m => ExtractMenuTitle(m) == "更多操作");
+					List<string> moreTitles = ExtractTopMenuTitles(moreSub.Items);
+					Assert.Contains("快速预览", moreTitles);
+					Assert.Contains("在此新建搜索标签页", moreTitles);
+					Assert.Contains("在新窗口中打开", moreTitles);
+					Assert.Contains("复制到", moreTitles);
+					Assert.Contains("移动到", moreTitles);
+					Assert.Contains("压缩为 .zip...", moreTitles);
+					Assert.Contains("固定到快速访问", moreTitles);
+					Assert.Contains("分析与诊断", moreTitles);
+					Assert.Contains("在目录树中定位", moreTitles);
+
+					// 2. 单选 .zip 压缩包：保留「解压」，不显示冗余「压缩为 .zip...」
+					int zipIdx = Array.FindIndex(tab.Entries, e => string.Equals(e.Name, "pack.zip", StringComparison.OrdinalIgnoreCase));
+					Assert.True(zipIdx >= 0);
+					tab.SelectionModel.SelectSingle(zipIdx);
+					System.Windows.Controls.ContextMenu zipMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsItemMenu(
+						dummyTarget, dispatcher, vm, new Point(100, 100)
+					);
+					List<string> zipTop = ExtractTopMenuTitles(zipMenu.Items);
+					Assert.Contains("解压", zipTop);
+					Assert.DoesNotContain("压缩为 .zip...", zipTop);
+					System.Windows.Controls.MenuItem zipMore = zipMenu.Items
+						.OfType<System.Windows.Controls.MenuItem>()
+						.Single(m => ExtractMenuTitle(m) == "更多操作");
+					List<string> zipMoreTitles = ExtractTopMenuTitles(zipMore.Items);
+					Assert.Contains("外部程序打开", zipMoreTitles);
+					Assert.DoesNotContain("压缩为 .zip...", zipMoreTitles);
+
+					// 3. 自定义三态覆盖：提升到一级 + 隐藏项
+					tab.SelectionModel.SelectSingle(dirIdx);
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements = new Dictionary<string, ContextMenuItemPlacement>(StringComparer.Ordinal) {
+						[ContextMenuItemKeys.CopyTo] = ContextMenuItemPlacement.TopLevel,
+						[ContextMenuItemKeys.LocateInTree] = ContextMenuItemPlacement.TopLevel,
+						[ContextMenuItemKeys.OpenTerminal] = ContextMenuItemPlacement.Hidden,
+						[ContextMenuItemKeys.QuickLook] = ContextMenuItemPlacement.Hidden,
+					};
+					System.Windows.Controls.ContextMenu customMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsItemMenu(
+						dummyTarget, dispatcher, vm, new Point(100, 100)
+					);
+					List<string> customTop = ExtractTopMenuTitles(customMenu.Items);
+					Assert.Contains("复制到", customTop);
+					Assert.Contains("在目录树中定位", customTop);
+					Assert.DoesNotContain("打开终端", customTop);
+					Assert.DoesNotContain("快速预览", customTop);
+					System.Windows.Controls.MenuItem customMore = customMenu.Items
+						.OfType<System.Windows.Controls.MenuItem>()
+						.Single(m => ExtractMenuTitle(m) == "更多操作");
+					List<string> customMoreTitles = ExtractTopMenuTitles(customMore.Items);
+					Assert.DoesNotContain("打开终端", customMoreTitles);
+					Assert.DoesNotContain("快速预览", customMoreTitles);
+					Assert.DoesNotContain("复制到", customMoreTitles);
+
+					// 4. 全部展开时「更多操作」子菜单自动隐藏，不留空菜单
+					Dictionary<string, ContextMenuItemPlacement> allTop = new(StringComparer.Ordinal);
+					foreach (ContextMenuItemDescriptor d in ContextMenuItemKeys.AllDescriptors) {
+						allTop[d.Key] = ContextMenuItemPlacement.TopLevel;
+					}
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements = allTop;
+					System.Windows.Controls.ContextMenu expandedMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsItemMenu(
+						dummyTarget, dispatcher, vm, new Point(100, 100)
+					);
+					List<string> expandedTop = ExtractTopMenuTitles(expandedMenu.Items);
+					Assert.DoesNotContain("更多操作", expandedTop);
+					Assert.Contains("快速预览", expandedTop);
+					Assert.Contains("复制到", expandedTop);
+					Assert.Contains("固定到快速访问", expandedTop);
+
+					// 5. 设置页 ViewModel 预设切换与快照持久化往返
+					SimpleFileExplorer.Views.Dialogs.SettingsDialogViewModel settingsVm = new();
+					settingsVm.InitializeDialogCommands();
+					SimpleFileExplorer.Views.Dialogs.SettingsDialogParameter param = new(
+						AppSettingsModel.CreateWithDefaults(),
+						InitialCategoryKey: SimpleFileExplorer.Views.Dialogs.SettingsCategoryKeys.ContextMenu
+					);
+					((DevExpress.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
+					((DevExpress.Mvvm.ISupportParameter)settingsVm).Parameter = param;
+					Assert.Equal(ContextMenuItemKeys.AllDescriptors.Count, settingsVm.ContextMenuItems.Count);
+					Assert.Equal(Visibility.Visible, settingsVm.PageContextMenuVisibility);
+					Assert.False(settingsVm.HasPendingChanges);
+
+					settingsVm.ApplyContextMenuExpandedPresetCommand.Execute(null);
+					Assert.True(settingsVm.HasPendingChanges);
+					AppSettingsModel expandedSnap = settingsVm.BuildCurrentSnapshot();
+					Assert.Equal(ContextMenuItemPlacement.TopLevel, expandedSnap.GetItemContextMenuPlacement(ContextMenuItemKeys.QuickLook));
+					Assert.Equal(ContextMenuItemPlacement.TopLevel, expandedSnap.GetItemContextMenuPlacement(ContextMenuItemKeys.CopyTo));
+
+					settingsVm.ApplyContextMenuCompactPresetCommand.Execute(null);
+					Assert.False(settingsVm.HasPendingChanges);
+					AppSettingsModel compactSnap = settingsVm.BuildCurrentSnapshot();
+					Assert.Empty(compactSnap.ItemContextMenuPlacements);
+					Assert.Equal(ContextMenuItemPlacement.MoreSubmenu, compactSnap.GetItemContextMenuPlacement(ContextMenuItemKeys.QuickLook));
+					Assert.Equal(ContextMenuItemPlacement.TopLevel, compactSnap.GetItemContextMenuPlacement(ContextMenuItemKeys.OpenTerminal));
+				} catch (Exception ex) {
+					captured = ex;
+				} finally {
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements = backup;
+				}
+			});
+			sta.SetApartmentState(ApartmentState.STA);
+			sta.Start();
+			sta.Join();
+			if (captured is not null) {
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
+			}
+		} finally {
+			try {
+				Directory.Delete(sandbox, recursive: true);
+			} catch {
+			}
+		}
+	}
+
+	private static string ExtractMenuTitle(System.Windows.Controls.MenuItem item) => item.Header switch {
+		System.Windows.Controls.TextBlock tb => tb.Text,
+		System.Windows.Controls.AccessText at => at.Text,
+		string s => s,
+		_ => string.Empty,
+	};
 }

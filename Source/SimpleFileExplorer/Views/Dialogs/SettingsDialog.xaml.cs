@@ -142,6 +142,7 @@ internal static class SettingsCategoryKeys {
 	public const string FileOperations = "FileOperations";
 	public const string Terminal = "Terminal";
 	public const string KeyboardShortcuts = "KeyboardShortcuts";
+	public const string ContextMenu = "ContextMenu";
 	public const string LoggingAndDiagnostics = "LoggingAndDiagnostics";
 	public const string Plugins = "Plugins";
 	public const string ThemeAndFont = "ThemeAndFont";

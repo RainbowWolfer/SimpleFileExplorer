@@ -289,6 +289,20 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public ObservableCollection<SystemTreeEntryItemViewModel> SystemTreeEntries { get; } = [];
 
+	public ObservableCollection<ContextMenuItemPlacementViewModel> ContextMenuItems { get; } = [];
+
+	public IDelegateCommand ApplyContextMenuCompactPresetCommand => field ??= new DelegateCommand(() => {
+		foreach (ContextMenuItemPlacementViewModel item in ContextMenuItems) {
+			item.Placement = item.DefaultPlacement;
+		}
+	});
+
+	public IDelegateCommand ApplyContextMenuExpandedPresetCommand => field ??= new DelegateCommand(() => {
+		foreach (ContextMenuItemPlacementViewModel item in ContextMenuItems) {
+			item.Placement = ContextMenuItemPlacement.TopLevel;
+		}
+	});
+
 	public ObservableCollection<CustomHideRuleItemViewModel> CustomHideRules { get; } = [];
 
 	public ObservableCollection<PathAliasItemViewModel> PathAliases { get; } = [];
@@ -367,6 +381,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	public Visibility PageFileOperationsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FileOperations ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageTerminalVisibility => SelectedCategoryKey == SettingsCategoryKeys.Terminal ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageKeyboardShortcutsVisibility => SelectedCategoryKey == SettingsCategoryKeys.KeyboardShortcuts ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageContextMenuVisibility => SelectedCategoryKey == SettingsCategoryKeys.ContextMenu ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageLoggingVisibility => SelectedCategoryKey == SettingsCategoryKeys.LoggingAndDiagnostics ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageThemeAndFontVisibility => SelectedCategoryKey == SettingsCategoryKeys.ThemeAndFont ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageUiSpacingVisibility => SelectedCategoryKey == SettingsCategoryKeys.UiSpacing ? Visibility.Visible : Visibility.Collapsed;
@@ -1005,7 +1020,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				SearchKeywords = "NTFS MFT USN Journal 秒级索引 全盘搜索 0ms 文件夹大小 提权 UIPI Windows 服务 Service LocalSystem 免 UAC Everything WizTree index",
 			}),
 
-			// 4. 操控与系统 (3 项)
+			// 4. 操控与系统
 			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.KeyboardShortcuts,
 				GroupKey = "ControlAndSystem",
@@ -1013,6 +1028,14 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Keyboard_Regular,
 				SearchKeywords = "快捷键 热键 键位 键盘 双键位 第一 第二 冲突 录制 重置 恢复关闭标签 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
+			}),
+			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.ContextMenu,
+				GroupKey = "ControlAndSystem",
+				Title = "右键菜单",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.Navigation_Regular,
+				SearchKeywords = "右键 菜单 上下文 更多操作 折叠 隐藏 精简 展开 快速预览 复制到 移动到 压缩 终端 路径 诊断 固定 插件 定位 context menu right click more",
 			}),
 			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Terminal,
@@ -1337,11 +1360,23 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				? src.ColorFilterRules ?? []
 				: ColorFilterRuleModel.CreateDefaultRules());
 		LoadRuleModels(sourceRules);
+		LoadContextMenuItemPlacements(src.ItemContextMenuPlacements);
 
 		string targetCat = string.IsNullOrWhiteSpace(Parameter.InitialCategoryKey)
 			? SettingsCategoryKeys.ColorFilters
 			: Parameter.InitialCategoryKey;
 		SelectedCategoryKey = IsValidCategoryKey(targetCat) ? targetCat : SettingsCategoryKeys.ColorFilters;
+	}
+
+	private void LoadContextMenuItemPlacements(IReadOnlyDictionary<string, ContextMenuItemPlacement>? overrides) {
+		ContextMenuItems.Clear();
+		string? lastGroup = null;
+		foreach (ContextMenuItemDescriptor descriptor in ContextMenuItemKeys.AllDescriptors) {
+			bool showHeader = !string.Equals(lastGroup, descriptor.GroupTitle, StringComparison.Ordinal);
+			lastGroup = descriptor.GroupTitle;
+			ContextMenuItemPlacement current = ContextMenuItemKeys.ResolvePlacement(overrides, descriptor.Key);
+			ContextMenuItems.Add(new ContextMenuItemPlacementViewModel(descriptor, current, showHeader));
+		}
 	}
 
 	private void EnsureCategoryGroupExpanded(string categoryKey) {
@@ -1469,6 +1504,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		RaisePropertyChanged(nameof(PageFileOperationsVisibility));
 		RaisePropertyChanged(nameof(PageTerminalVisibility));
 		RaisePropertyChanged(nameof(PageKeyboardShortcutsVisibility));
+		RaisePropertyChanged(nameof(PageContextMenuVisibility));
 		RaisePropertyChanged(nameof(PageLoggingVisibility));
 		RaisePropertyChanged(nameof(PageThemeAndFontVisibility));
 		RaisePropertyChanged(nameof(PageUiSpacingVisibility));
@@ -1631,6 +1667,11 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		snap.TreeRecentIndicatorColorHex = TreeRecentIndicatorColorHex;
 		snap.RecentVisitedLocationsMaxCount = SelectedRecentVisitedMaxCount;
 		snap.PathAliases = exportedPathAliases;
+		Dictionary<string, ContextMenuItemPlacement> rawPlacements = new(ContextMenuItems.Count, StringComparer.Ordinal);
+		foreach (ContextMenuItemPlacementViewModel cmItem in ContextMenuItems) {
+			rawPlacements[cmItem.Key] = cmItem.Placement;
+		}
+		snap.ItemContextMenuPlacements = ContextMenuItemKeys.NormalizeOverrides(rawPlacements);
 		return snap;
 	}
 
@@ -1713,6 +1754,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		CustomIconRules.CollectionChanged += OnTrackedCollectionChanged;
 		SystemTreeEntries.CollectionChanged += OnTrackedCollectionChanged;
 		ThumbnailSizePresets.CollectionChanged += OnTrackedCollectionChanged;
+		ContextMenuItems.CollectionChanged += OnTrackedCollectionChanged;
 		SyncTrackedDirtyChildItems();
 	}
 
@@ -1742,6 +1784,9 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			_ = desired.Add(item);
 		}
 		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
+			_ = desired.Add(item);
+		}
+		foreach (ContextMenuItemPlacementViewModel item in ContextMenuItems) {
 			_ = desired.Add(item);
 		}
 		foreach (LogCategoryToggleItemViewModel item in LogCategoryItems) {
