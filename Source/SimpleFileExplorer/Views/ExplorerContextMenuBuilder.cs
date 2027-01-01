@@ -347,7 +347,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				"在新标签页中打开",
 				null,
 				IconNameEnum.TabDesktopNewPage_Regular,
-				() => _ = vm.OpenNewTab(archLoc, activate: true)
+				() => _ = vm.OpenEntryInNewTab(primary, archLoc, activate: true)
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"在此新建搜索标签页",
@@ -376,7 +376,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				"外部程序打开",
 				null,
 				IconNameEnum.Open_Regular,
-				() => vm.OpenLocalFileExternally(primary.FullPath, primary.Name)
+				() => vm.OpenEntryExternallyFromActiveTab(primary)
 			));
 		}
 
@@ -426,7 +426,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				"在新标签页中打开",
 				"Ctrl+Enter",
 				IconNameEnum.TabDesktopNewPage_Regular,
-				() => _ = vm.OpenNewTab(targetLoc, activate: true)
+				() => _ = vm.OpenEntryInNewTab(primary, targetLoc, activate: true)
 			));
 			_ = menu.Items.Add(CreateActionItem(
 				"在此新建搜索标签页",
@@ -438,7 +438,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				"在新窗口中打开",
 				null,
 				IconNameEnum.WindowNew_Regular,
-				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(targetLoc.AddressText)
+				() => vm.OpenEntryInNewWindow(primary, targetLoc)
 			));
 		} else if (isSingle && !isPrimaryDirLike && !isInArchive && !string.IsNullOrEmpty(primary.FullPath)) {
 			_ = menu.Items.Add(CreateActionItem(

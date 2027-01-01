@@ -489,12 +489,8 @@ internal partial class MainWindowViewModel {
 	}
 
 	public void ShowSettingsAtCategory(string? categoryOverride = null) {
-		if (autoPersistSession) {
-			FlushActiveSelectionMemory();
-		} else {
-			CaptureOutgoingScrollOffsets();
-			RecordTabSelectionMemory(ActiveTab);
-		}
+		CaptureOutgoingScrollOffsets();
+		selectionMemory.FlushToDisk();
 		AppSettingsModel cur = AppSettingsService.Instance.Model;
 		AppSettingsModel snapshot = cur.Clone();
 		snapshot.CustomShortcuts = KeyboardShortcutService.BuildOverridesDictionary(KeyboardShortcutService.BuildMergedBindings(cur.CustomShortcuts));

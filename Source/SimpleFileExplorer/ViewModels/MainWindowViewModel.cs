@@ -68,6 +68,8 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	private volatile CompiledCustomHideFilter compiledCustomHideFilter = CompiledCustomHideFilter.Empty;
 	private bool isDisposed;
 
+	internal Func<string, bool>? ExternalFileLauncherOverride { get; set; }
+
 	public IDialogServiceEx SettingsDialog => GetService<IDialogServiceEx>(nameof(SettingsDialog));
 
 	public IDialogServiceEx FileLockDialog => GetService<IDialogServiceEx>(nameof(FileLockDialog));
@@ -2687,7 +2689,6 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	private void OpenNewWindow() {
 		CaptureOutgoingScrollOffsets();
-		RecordTabSelectionMemory(ActiveTab);
 		_ = ExplorerWindowManager.Instance.CreateAndShowWindow(CurrentLocation.AddressText);
 	}
 
@@ -3153,12 +3154,33 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			return;
 		}
 		List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
+		List<FileEntry> openTargets = [];
 		foreach (FileEntry item in selected) {
-			if (item.Kind == FileEntryKind.Directory && !string.IsNullOrEmpty(item.FullPath)) {
-				_ = OpenNewTab(ExplorerLocation.FromLocalPath(item.FullPath), activate: false);
-			} else if (item.Kind == FileEntryKind.Drive && !string.IsNullOrEmpty(item.FullPath)) {
-				_ = OpenNewTab(ExplorerLocation.FromLocalPath(item.FullPath), activate: false);
+			if ((item.Kind == FileEntryKind.Directory || item.Kind == FileEntryKind.Drive) && !string.IsNullOrEmpty(item.FullPath)) {
+				openTargets.Add(item);
 			}
+		}
+		if (openTargets.Count == 0) {
+			return;
+		}
+
+		CaptureOutgoingScrollOffsets();
+		string? focusedPath = ActiveTab.GetFocusedItemPath();
+		string primaryPath = openTargets[^1].FullPath;
+		if (!string.IsNullOrEmpty(focusedPath)) {
+			foreach (FileEntry target in openTargets) {
+				if (string.Equals(target.FullPath, focusedPath, StringComparison.OrdinalIgnoreCase)) {
+					primaryPath = target.FullPath;
+					break;
+				}
+			}
+		}
+
+		foreach (FileEntry item in openTargets) {
+			PendingEnteredItemMemory? pending = string.Equals(item.FullPath, primaryPath, StringComparison.OrdinalIgnoreCase)
+				? TryCreatePendingEnteredMemory(ActiveTab, item.FullPath)
+				: null;
+			_ = OpenNewTab(ExplorerLocation.FromLocalPath(item.FullPath), activate: false, pendingEnteredMemory: pending);
 		}
 	}
 

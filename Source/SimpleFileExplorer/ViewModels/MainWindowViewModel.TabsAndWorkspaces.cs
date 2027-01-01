@@ -37,7 +37,8 @@ internal partial class MainWindowViewModel {
 		FileSortOptions? sortOptions = null,
 		string? selectChildFullPath = null,
 		ExplorerViewMode? viewMode = null,
-		bool syncTreeOnLoad = true
+		bool syncTreeOnLoad = true,
+		PendingEnteredItemMemory? pendingEnteredMemory = null
 	) {
 		location = location.WithCanonicalCasing();
 		ExplorerTabViewModel created = new(location, isLocked: false);
@@ -65,13 +66,61 @@ internal partial class MainWindowViewModel {
 
 		if (activate) {
 			ActivateTabCore(created, triggerLoadIfNeeded: false, syncTree: false);
-			_ = NavigateTabAsync(created, location, recordHistory: false, selectChildFullPath: selectChildFullPath, syncTree: syncTreeOnLoad);
+			_ = NavigateTabAsync(
+				created,
+				location,
+				recordHistory: false,
+				selectChildFullPath: selectChildFullPath,
+				syncTree: syncTreeOnLoad,
+				pendingEnteredMemory: pendingEnteredMemory
+			);
 		} else {
-			_ = NavigateTabAsync(created, location, recordHistory: false, selectChildFullPath: selectChildFullPath, syncTree: syncTreeOnLoad);
+			_ = NavigateTabAsync(
+				created,
+				location,
+				recordHistory: false,
+				selectChildFullPath: selectChildFullPath,
+				syncTree: syncTreeOnLoad,
+				pendingEnteredMemory: pendingEnteredMemory
+			);
 		}
 
 		SaveTabsAndColumnsToSession();
 		return created;
+	}
+
+	public ExplorerTabViewModel OpenLocationFromActiveListInNewTab(ExplorerLocation location, bool activate = true) {
+		ExplorerLocation canonical = location.WithCanonicalCasing();
+		PendingEnteredItemMemory? pending = null;
+		ExplorerTabViewModel? sourceTab = ActiveTab;
+		if (sourceTab is not null && sourceTab.Entries.Length > 0) {
+			for (int i = 0; i < sourceTab.Entries.Length; i++) {
+				FileEntry candidate = sourceTab.Entries[i];
+				if (candidate.ToLocation() == canonical
+					|| (!string.IsNullOrEmpty(canonical.Path)
+						&& string.Equals(candidate.FullPath, canonical.Path, StringComparison.OrdinalIgnoreCase))) {
+					pending = TryCreatePendingEnteredMemory(sourceTab, candidate.FullPath);
+					break;
+				}
+			}
+		}
+		return OpenNewTab(canonical, activate: activate, pendingEnteredMemory: pending);
+	}
+
+	public ExplorerTabViewModel OpenEntryInNewTab(FileEntry entry, ExplorerLocation targetLocation, bool activate = true) {
+		PendingEnteredItemMemory? pending = TryCreatePendingEnteredMemory(ActiveTab, entry.FullPath);
+		return OpenNewTab(targetLocation, activate: activate, pendingEnteredMemory: pending);
+	}
+
+	public void OpenEntryInNewWindow(FileEntry entry, ExplorerLocation targetLocation) {
+		PendingEnteredItemMemory? pending = TryCreatePendingEnteredMemory(ActiveTab, entry.FullPath);
+		bool accessible = targetLocation.Kind == LocationKind.LocalPath
+			? Directory.Exists(targetLocation.Path)
+			: (!targetLocation.IsArchiveLocation || File.Exists(targetLocation.Path));
+		if (accessible) {
+			CommitEnteredItemMemory(pending);
+		}
+		_ = ExplorerWindowManager.Instance.CreateAndShowWindow(targetLocation.AddressText);
 	}
 
 	public ExplorerTabViewModel OpenNewTabFromTreeNode(ExplorerLocation location, bool fromQuickAccessBranch) {
@@ -168,7 +217,6 @@ internal partial class MainWindowViewModel {
 		}
 		CancelInlineRenameRequested?.Invoke();
 		CaptureOutgoingScrollOffsets();
-		RecordTabSelectionMemory(ActiveTab);
 		DetachActiveTabSubscriptions(ActiveTab);
 
 		foreach (ExplorerTabViewModel item in Tabs) {
@@ -216,7 +264,6 @@ internal partial class MainWindowViewModel {
 			string closedTitle = tab.Title;
 			if (tab.CurrentLocation.Kind != LocationKind.ThisPc || tab.History.CanGoBack) {
 				CaptureOutgoingScrollOffsets();
-				RecordTabSelectionMemory(tab);
 				PushClosedTabSnapshot(tab, 0);
 				recordedClosed = true;
 			}
@@ -248,7 +295,6 @@ internal partial class MainWindowViewModel {
 		if (wasActive) {
 			CaptureOutgoingScrollOffsets();
 		}
-		RecordTabSelectionMemory(tab);
 		PushClosedTabSnapshot(tab, idx);
 		tab.IsClosing = true;
 
@@ -764,7 +810,6 @@ internal partial class MainWindowViewModel {
 		if (ReferenceEquals(target, ActiveTab)) {
 			CaptureOutgoingScrollOffsets();
 		}
-		RecordTabSelectionMemory(target);
 		_ = ExplorerWindowManager.Instance.CreateAndShowWindow(target.CurrentLocation.AddressText);
 	}
 
@@ -948,7 +993,6 @@ internal partial class MainWindowViewModel {
 
 		if (Tabs.Count <= 1) {
 			CaptureOutgoingScrollOffsets();
-			RecordTabSelectionMemory(tab);
 			_ = ExplorerWindowManager.Instance.CreateAndShowWindow(tab.CurrentLocation.AddressText);
 			return;
 		}
@@ -956,7 +1000,6 @@ internal partial class MainWindowViewModel {
 		if (ReferenceEquals(tab, ActiveTab)) {
 			CaptureOutgoingScrollOffsets();
 		}
-		RecordTabSelectionMemory(tab);
 
 		int idx = Tabs.IndexOf(tab);
 		bool wasActive = ReferenceEquals(tab, ActiveTab);

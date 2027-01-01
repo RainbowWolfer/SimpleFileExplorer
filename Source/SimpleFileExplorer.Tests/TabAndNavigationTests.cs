@@ -146,12 +146,16 @@ public sealed class TabAndNavigationTests {
 	}
 
 	[Fact]
-	public async Task FolderSelectionMemory_PersistsAcrossRestartRestoresMultiSelectAndPrioritizesGoUpChild() {
+	public async Task FolderSelectionMemory_RemembersOnlySuccessfullyEnteredOrOpenedItemsAcrossRestart() {
 		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_SelMem_" + Guid.NewGuid().ToString("N"));
 		string dirA = Path.Combine(sandbox, "DirA");
 		string sub1 = Path.Combine(dirA, "Sub1");
+		string sub1Renamed = Path.Combine(dirA, "Sub1_Renamed");
+		string sub2 = Path.Combine(dirA, "Sub2");
+		string subMissing = Path.Combine(dirA, "SubMissing");
 		string dirB = Path.Combine(sandbox, "DirB");
 		_ = Directory.CreateDirectory(sub1);
+		_ = Directory.CreateDirectory(sub2);
 		_ = Directory.CreateDirectory(dirB);
 
 		string fileAlpha = Path.Combine(dirA, "alpha.txt");
@@ -175,39 +179,105 @@ public sealed class TabAndNavigationTests {
 		AppSettingsService.Instance.Model.RememberFolderSelection = true;
 
 		try {
-			// 第 1 次运行会话：记录多选、子目录进出与窗口关闭落盘
+			// 第 1 次运行会话：验证仅在成功进入/打开（Enter/双击/新标签）时记录默认选中项
 			using (FolderSelectionMemoryService mem1 = new(memoryJsonPath)) {
 				double simulatedVertical = 0.0;
-				using MainWindowViewModel vm1 = new(mem1);
-				vm1.QueryCurrentScrollOffsets = () => (0.0, simulatedVertical);
+				bool launchResult = true;
+				using MainWindowViewModel vm1 = new(mem1) {
+					QueryCurrentScrollOffsets = () => (0.0, simulatedVertical),
+					ExternalFileLauncherOverride = _ => launchResult,
+				};
 
-				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sub1), recordHistory: false, syncTree: false);
-				int idxChildB = FindIndex(vm1.CurrentEntries, sub1ChildB);
-				Assert.True(idxChildB >= 0);
-				vm1.ActiveSelectionModel.SelectSingle(idxChildB);
-
-				// 按返回上级（GoUp）：返回 DirA 时必须优先聚焦刚退出的子文件夹 Sub1
-				vm1.GoUp();
-				await WaitNavigationIdleAsync(vm1, ExplorerLocation.FromLocalPath(dirA));
-				Assert.Equal(sub1, vm1.ActiveTab!.GetFocusedItemPath(), ignoreCase: true);
-
-				// 通过普通导航重新进入 Sub1（非前进/后退栈）：必须恢复上次在 Sub1 选中的 child_b.txt
-				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sub1), recordHistory: true, syncTree: false);
-				Assert.Equal(sub1ChildB, vm1.ActiveTab.GetFocusedItemPath(), ignoreCase: true);
-
-				// 跳到 DirA 多选 beta.txt + gamma.txt 并设置滚动偏移 168.0
-				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: true, syncTree: false);
+				// 进入 DirA 并把滚动位置设为 168，单纯多选 beta + gamma 但不 Enter，离开时不应记录
+				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: false, syncTree: false);
 				int idxBeta = FindIndex(vm1.CurrentEntries, fileBeta);
 				int idxGamma = FindIndex(vm1.CurrentEntries, fileGamma);
 				vm1.ActiveSelectionModel.SelectSingle(idxBeta);
 				vm1.ActiveSelectionModel.ToggleAt(idxGamma);
 				simulatedVertical = 168.0;
-
-				// 跳到 DirB 选中 two.bin，然后模拟关闭软件同步落盘
 				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirB), recordHistory: true, syncTree: false);
+				Assert.False(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out _));
+
+				// 返回 DirA 后对 Sub1 执行 Enter（ActivateItem）成功进入，应记录 Sub1 与当时滚动偏移 168.0
+				simulatedVertical = 168.0;
+				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: true, syncTree: false);
+				int idxSub1 = FindIndex(vm1.CurrentEntries, sub1);
+				Assert.True(idxSub1 >= 0);
+				vm1.ActivateItem(vm1.CurrentEntries[idxSub1]);
+				await WaitNavigationIdleAsync(vm1, ExplorerLocation.FromLocalPath(sub1));
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out FolderSelectionSnapshot dirASnap));
+				Assert.Equal(sub1, dirASnap.FocusedPath, ignoreCase: true);
+				Assert.Equal(168.0, dirASnap.VerticalOffset);
+
+				// 在 Sub1 中打开 child_b.txt（成功）-> 应记录 child_b.txt；之后仅单击 child_a.txt 不得覆盖
+				int idxChildA = FindIndex(vm1.CurrentEntries, sub1ChildA);
+				int idxChildB = FindIndex(vm1.CurrentEntries, sub1ChildB);
+				Assert.True(idxChildA >= 0 && idxChildB >= 0);
+				vm1.ActivateItem(vm1.CurrentEntries[idxChildB]);
+				vm1.ActiveSelectionModel.SelectSingle(idxChildA);
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(sub1), out FolderSelectionSnapshot sub1Snap));
+				Assert.Equal(sub1ChildB, sub1Snap.FocusedPath, ignoreCase: true);
+
+				// 逆流程 1：对 child_a.txt 执行 Enter 但外部启动器返回失败，不得覆盖 Sub1 已记住的 child_b.txt
+				launchResult = false;
+				vm1.ActivateItem(vm1.CurrentEntries[idxChildA]);
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(sub1), out sub1Snap));
+				Assert.Equal(sub1ChildB, sub1Snap.FocusedPath, ignoreCase: true);
+
+				// 返回上级（GoUp）：返回 DirA 时优先聚焦刚退出的 Sub1
 				simulatedVertical = 0.0;
-				int idxTwo = FindIndex(vm1.CurrentEntries, dirBTwo);
-				vm1.ActiveSelectionModel.SelectSingle(idxTwo);
+				vm1.GoUp();
+				await WaitNavigationIdleAsync(vm1, ExplorerLocation.FromLocalPath(dirA));
+				Assert.Equal(sub1, vm1.ActiveTab!.GetFocusedItemPath(), ignoreCase: true);
+
+				// 仅在 DirA 多选 beta + gamma 并切到 DirB、刷新落盘，绝不能覆盖 DirA 已记住的 Sub1
+				vm1.ActiveSelectionModel.SelectSingle(FindIndex(vm1.CurrentEntries, fileBeta));
+				vm1.ActiveSelectionModel.ToggleAt(FindIndex(vm1.CurrentEntries, fileGamma));
+				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirB), recordHistory: true, syncTree: false);
+				vm1.ActiveSelectionModel.SelectSingle(FindIndex(vm1.CurrentEntries, dirBTwo));
+				vm1.FlushActiveSelectionMemory();
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out dirASnap));
+				Assert.Equal(sub1, dirASnap.FocusedPath, ignoreCase: true);
+				Assert.False(mem1.TryGet(ExplorerLocation.FromLocalPath(dirB), out _));
+
+				// 逆流程 2：Enter 一个已不存在的子文件夹（加载失败），不得覆盖 DirA 已记住的 Sub1
+				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: true, syncTree: false);
+				FileEntry missingEntry = new("SubMissing", subMissing, string.Empty, FileEntryKind.Directory, FileAttributes.Directory, 0, DateTime.UtcNow, DateTime.UtcNow);
+				vm1.ActivateItem(missingEntry);
+				await WaitNavigationIdleAsync(vm1, ExplorerLocation.FromLocalPath(subMissing));
+				Assert.True(vm1.ActiveTab.IsErrorState);
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out dirASnap));
+				Assert.Equal(sub1, dirASnap.FocusedPath, ignoreCase: true);
+
+				// 逆流程 3：原位重命名无关文件 alpha.txt 不影响 Sub1；重命名已记忆的 Sub1 -> Sub1_Renamed 自动迁移记忆路径
+				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: true, syncTree: false);
+				await vm1.CommitInlineRenameAsync(fileAlpha, "alpha_2.txt");
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out dirASnap));
+				Assert.Equal(sub1, dirASnap.FocusedPath, ignoreCase: true);
+				await vm1.CommitInlineRenameAsync(sub1, "Sub1_Renamed");
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out dirASnap));
+				Assert.Equal(sub1Renamed, dirASnap.FocusedPath, ignoreCase: true);
+
+				// 逆流程 4：Ctrl+Enter / 新标签页打开：不存在的目标不覆盖，存在的 Sub2 加载成功后更新为 Sub2
+				ExplorerTabViewModel missingTab = vm1.OpenLocationFromActiveListInNewTab(ExplorerLocation.FromLocalPath(subMissing), activate: false);
+				await WaitTabNavigationIdleAsync(missingTab, ExplorerLocation.FromLocalPath(subMissing));
+				Assert.True(missingTab.IsErrorState);
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out dirASnap));
+				Assert.Equal(sub1Renamed, dirASnap.FocusedPath, ignoreCase: true);
+
+				ExplorerTabViewModel sub2Tab = vm1.OpenLocationFromActiveListInNewTab(ExplorerLocation.FromLocalPath(sub2), activate: false);
+				await WaitTabNavigationIdleAsync(sub2Tab, ExplorerLocation.FromLocalPath(sub2));
+				Assert.False(sub2Tab.IsErrorState);
+				Assert.True(mem1.TryGet(ExplorerLocation.FromLocalPath(dirA), out dirASnap));
+				Assert.Equal(sub2, dirASnap.FocusedPath, ignoreCase: true);
+
+				// 最后显式 Enter 回 Sub1_Renamed 以便验证重启恢复
+				vm1.ActivateItem(vm1.CurrentEntries[FindIndex(vm1.CurrentEntries, sub1Renamed)]);
+				await WaitNavigationIdleAsync(vm1, ExplorerLocation.FromLocalPath(sub1Renamed));
+				// 在 DirB 中打开 two.bin 以验证删除后安全回退首项
+				await vm1.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirB), recordHistory: true, syncTree: false);
+				launchResult = true;
+				vm1.ActivateItem(vm1.CurrentEntries[FindIndex(vm1.CurrentEntries, dirBTwo)]);
 				vm1.FlushActiveSelectionMemory();
 			}
 
@@ -218,24 +288,20 @@ public sealed class TabAndNavigationTests {
 			Assert.True(mem2.RememberedFolderCount >= 3);
 			using MainWindowViewModel vm2 = new(mem2);
 
-			// 重启后首次进入 DirA：精确还原多选（beta.txt + gamma.txt）、焦点项（gamma.txt）与滚动偏移（168.0）
+			// 重启后首次进入 DirA：默认选中上次成功进入（且已重命名迁移）的 Sub1_Renamed
 			await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: false, syncTree: false);
-			Assert.Equal(2, vm2.ActiveSelectionModel.SelectedCount);
-			Assert.Equal(fileGamma, vm2.ActiveTab!.GetFocusedItemPath(), ignoreCase: true);
-			Assert.Equal(168.0, vm2.ActiveTab.VerticalScrollOffset);
-			List<FileEntry> restoredMulti = vm2.ActiveSelectionModel.GetSelectedEntries(vm2.CurrentEntries);
-			Assert.Contains(restoredMulti, e => string.Equals(e.FullPath, fileBeta, StringComparison.OrdinalIgnoreCase));
-			Assert.Contains(restoredMulti, e => string.Equals(e.FullPath, fileGamma, StringComparison.OrdinalIgnoreCase));
+			Assert.Equal(1, vm2.ActiveSelectionModel.SelectedCount);
+			Assert.Equal(sub1Renamed, vm2.ActiveTab!.GetFocusedItemPath(), ignoreCase: true);
 
-			// 逆流程 1：外部删除了 DirB 上次记忆的 two.bin，再次进入 DirB 应安全回退选中首项 one.bin 而非空选
+			// 外部删除了 DirB 上次打开的 two.bin，再次进入 DirB 应安全回退选中首项 one.bin
 			File.Delete(dirBTwo);
 			await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirB), recordHistory: true, syncTree: false);
 			Assert.Equal(1, vm2.ActiveSelectionModel.SelectedCount);
 			Assert.Equal(dirBOne, vm2.ActiveTab.GetFocusedItemPath(), ignoreCase: true);
 
-			// 逆流程 2：关闭“记住目录选中项”开关后，无论是普通跳转还是后退（GoBack），均不再恢复历史记忆项，统一回首项
+			// 关闭“记住每个列表上次进入或打开的项目”后，统一回首项
 			AppSettingsService.Instance.Model.RememberFolderSelection = false;
-			await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sub1), recordHistory: true, syncTree: false);
+			await vm2.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(dirA), recordHistory: true, syncTree: false);
 			Assert.Equal(1, vm2.ActiveSelectionModel.SelectedCount);
 			Assert.Equal(0, vm2.ActiveSelectionModel.FocusedIndex);
 
@@ -249,6 +315,16 @@ public sealed class TabAndNavigationTests {
 			} catch {
 			}
 		}
+	}
+
+	private static async Task WaitTabNavigationIdleAsync(ExplorerTabViewModel tab, ExplorerLocation expectedLocation) {
+		for (int i = 0; i < 100; i++) {
+			if (!tab.IsLoading && tab.HasLoadedOnce && tab.CurrentLocation == expectedLocation) {
+				return;
+			}
+			await Task.Delay(20);
+		}
+		throw new TimeoutException($"Timed out waiting for tab navigation to {expectedLocation.AddressText}");
 	}
 
 	private static int FindIndex(FileEntry[] entries, string fullPath) {

@@ -457,7 +457,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			RememberedFolderSelectionCount = 0;
 			return;
 		}
-		if (!ConfirmHighCostActionIfInteractive($"确定清空已记录的 {count:N0} 个目录选中位置吗？此操作不可撤销。")) {
+		if (!ConfirmHighCostActionIfInteractive($"确定清空已记录的 {count:N0} 个列表默认选中记录吗？此操作不可撤销。")) {
 			return;
 		}
 		FolderSelectionMemoryService.Instance.ClearAll();
@@ -910,7 +910,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab init",
+				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 进入 打开 回车 Enter XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab init",
 			}),
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,

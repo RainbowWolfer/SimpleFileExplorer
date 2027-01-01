@@ -160,7 +160,7 @@ public partial class MainWindow : WindowBase {
 		this.viewModel.UndoToastRequested += OnUndoToastRequested;
 
 		FileDetailsView.ItemActivated += this.viewModel.ActivateItem;
-		FileDetailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FileDetailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenLocationFromActiveListInNewTab(loc, activate: true);
 		FileDetailsView.NavigateUpRequested += this.viewModel.GoUp;
 		FileDetailsView.SortColumnClicked += this.viewModel.ApplyColumnSort;
 		FileDetailsView.FontZoomStepRequested += this.viewModel.AdjustListFontSize;
@@ -186,7 +186,7 @@ public partial class MainWindow : WindowBase {
 		};
 
 		FileThumbnailsView.ItemActivated += this.viewModel.ActivateItem;
-		FileThumbnailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FileThumbnailsView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenLocationFromActiveListInNewTab(loc, activate: true);
 		FileThumbnailsView.NavigateUpRequested += this.viewModel.GoUp;
 		FileThumbnailsView.CardZoomDeltaRequested += this.viewModel.AdjustThumbnailCardSizeDelta;
 		FileThumbnailsView.ViewportOrLayoutChanged += SyncRenameOverlayPosition;
@@ -203,7 +203,7 @@ public partial class MainWindow : WindowBase {
 		};
 
 		FileWaterfallView.ItemActivated += this.viewModel.ActivateItem;
-		FileWaterfallView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FileWaterfallView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenLocationFromActiveListInNewTab(loc, activate: true);
 		FileWaterfallView.NavigateUpRequested += this.viewModel.GoUp;
 		FileWaterfallView.BaseSizeZoomDeltaRequested += this.viewModel.AdjustWaterfallBaseSizeDelta;
 		FileWaterfallView.ViewportOrLayoutChanged += SyncRenameOverlayPosition;
@@ -220,7 +220,7 @@ public partial class MainWindow : WindowBase {
 		};
 
 		FileThisPcView.ItemActivated += this.viewModel.ActivateItem;
-		FileThisPcView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenNewTab(loc, activate: true);
+		FileThisPcView.OpenInNewTabRequested += loc => _ = this.viewModel.OpenLocationFromActiveListInNewTab(loc, activate: true);
 		FileThisPcView.FilesDropped += ScheduleIncomingFileDrop;
 		FileThisPcView.ContextMenuRequested += OnDetailsContextMenuRequested;
 		FileThisPcView.GroupToggleCollapseRequested += this.viewModel.ToggleGroupCollapsed;

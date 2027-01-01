@@ -54,7 +54,7 @@
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							Margin="0,3,12,3"
 							VerticalAlignment="Center"
-							Content="记住每个目录上次选中的项目与滚动位置"
+							Content="记住每个列表上次进入或打开的项目"
 							IsChecked="{Binding RememberFolderSelection}"/>
 						<Button
 							Style="{StaticResource DesktopToolButtonStyle}"

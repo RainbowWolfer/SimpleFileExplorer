@@ -290,6 +290,10 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
+		if (result.IsSuccess && result.AffectedDestinationPaths.Count > 0 && ActiveTab is not null) {
+			selectionMemory.ReplaceRememberedPath(ActiveTab.CurrentLocation, sourcePath, result.AffectedDestinationPaths[0]);
+		}
+
 		await RefreshAfterFileOperationAsync(result, refreshTree: true, autoBeginInlineRenamePath: nextRenameFullPath);
 		PublishFileOperationUndoToast($"已重命名为“{newName}”", IconNameEnum.Rename_Regular);
 	}
@@ -1233,9 +1237,14 @@ internal partial class MainWindowViewModel {
 
 	public void ShowOpenWithForPath(string filePath) {
 		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
+		PendingEnteredItemMemory? pending = ActiveTab is not null && FindEntryIndexByFullPath(ActiveTab.Entries, filePath) >= 0
+			? TryCreatePendingEnteredMemory(ActiveTab, filePath)
+			: null;
 		if (!ShellIntegrationService.Instance.ShowOpenWithDialog(hwnd, filePath)) {
 			StatusMetricsText = $"无法打开“打开方式”: {Path.GetFileName(filePath)}";
+			return;
 		}
+		CommitEnteredItemMemory(pending);
 	}
 
 	public void RevealPathInSystemExplorer(string targetPath, bool selectTarget = true) => _ = ShellIntegrationService.Instance.RevealInSystemExplorer(targetPath, selectTarget);

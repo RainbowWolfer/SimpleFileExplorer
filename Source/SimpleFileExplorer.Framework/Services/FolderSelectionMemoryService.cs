@@ -48,15 +48,17 @@ public interface IFolderSelectionMemoryService {
 
 	void Remove(ExplorerLocation location);
 
+	void ReplaceRememberedPath(ExplorerLocation location, string oldFullPath, string newFullPath);
+
 	void ClearAll();
 
 	void FlushToDisk();
 }
 
 /// <summary>
-/// 每目录选中项与纵向滚动位置跨会话记忆服务（对标 XYplorer Remember Selected Items）：
-/// 1. 内存 O(1) 查询与写入，LRU 有界上限（1,024 个目录，单目录最多保存 256 条多选路径），防止无限膨胀；
-/// 2. 后台防抖原子落盘（.tmp 替换），窗口关闭时支持同步 Flush，保证重开软件仍精确还原各目录上次停留项。
+/// 每列表默认选中项与纵向滚动位置跨会话记忆服务：
+/// 1. 仅记录在列表中被成功进入或打开（Enter / 双击 / 新标签或新窗口打开）的目标项与当时滚动位置，单纯选中/浏览不覆盖；
+/// 2. 内存 O(1) 查询与写入，LRU 有界上限（1,024 个目录），后台防抖原子落盘（.tmp 替换），关闭时同步 Flush。
 /// </summary>
 public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService, IDisposable {
 	public const int MaxRememberedFolders = 1024;
@@ -200,6 +202,60 @@ public sealed class FolderSelectionMemoryService : IFolderSelectionMemoryService
 
 		if (removed) {
 			MemoryChanged?.Invoke();
+		}
+	}
+
+	public void ReplaceRememberedPath(ExplorerLocation location, string oldFullPath, string newFullPath) {
+		string key = NormalizeLocationKey(location);
+		if (string.IsNullOrEmpty(key) || string.IsNullOrWhiteSpace(oldFullPath) || string.IsNullOrWhiteSpace(newFullPath)) {
+			return;
+		}
+
+		string cleanOld = oldFullPath.Trim();
+		string cleanNew = newFullPath.Trim();
+		if (string.Equals(cleanOld, cleanNew, StringComparison.OrdinalIgnoreCase)) {
+			return;
+		}
+
+		lock (syncGate) {
+			if (!entries.TryGetValue(key, out FolderSelectionSnapshot existing)) {
+				return;
+			}
+
+			bool changed = false;
+			string? nextFocus = existing.FocusedPath;
+			if (!string.IsNullOrEmpty(nextFocus) && string.Equals(nextFocus, cleanOld, StringComparison.OrdinalIgnoreCase)) {
+				nextFocus = cleanNew;
+				changed = true;
+			}
+
+			string[] nextSelected = existing.SelectedPaths;
+			if (existing.SelectedPaths.Length > 0) {
+				string[]? cloned = null;
+				for (int i = 0; i < existing.SelectedPaths.Length; i++) {
+					if (string.Equals(existing.SelectedPaths[i], cleanOld, StringComparison.OrdinalIgnoreCase)) {
+						cloned ??= [.. existing.SelectedPaths];
+						cloned[i] = cleanNew;
+						changed = true;
+					}
+				}
+				if (cloned is not null) {
+					nextSelected = cloned;
+				}
+			}
+
+			if (!changed) {
+				return;
+			}
+
+			entries[key] = new FolderSelectionSnapshot(
+				FocusedPath: nextFocus,
+				SelectedPaths: nextSelected,
+				VerticalOffset: existing.VerticalOffset,
+				LastUpdatedUtcTicks: DateTime.UtcNow.Ticks
+			);
+			isDirty = true;
+			ScheduleDebouncedSaveLocked();
 		}
 	}
 

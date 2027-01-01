@@ -82,6 +82,53 @@ internal partial class MainWindowViewModel {
 		);
 	}
 
+	internal readonly record struct PendingEnteredItemMemory(
+		ExplorerLocation SourceLocation,
+		string EnteredItemFullPath,
+		double SourceVerticalOffset
+	);
+
+	private static bool CanRecordEnteredSelectionForTab(ExplorerTabViewModel? tab) =>
+		AppSettingsService.Instance.Model.RememberFolderSelection
+		&& tab is not null
+		&& tab.HasLoadedOnce
+		&& !tab.IsLoading
+		&& !tab.IsErrorState
+		&& !tab.IsShowingSearchResults
+		&& !tab.IsDedicatedSearchTab
+		&& !tab.IsBranchViewActive
+		&& tab.CurrentLocation.Kind != LocationKind.RecycleBin
+		&& !tab.CurrentLocation.IsGitLocation
+		&& !tab.CurrentLocation.IsPluginLocation;
+
+	private PendingEnteredItemMemory? TryCreatePendingEnteredMemory(ExplorerTabViewModel? sourceTab, string? enteredItemFullPath) {
+		if (!CanRecordEnteredSelectionForTab(sourceTab) || string.IsNullOrWhiteSpace(enteredItemFullPath)) {
+			return null;
+		}
+		if (ReferenceEquals(sourceTab, ActiveTab)) {
+			CaptureOutgoingScrollOffsets();
+		}
+		return new PendingEnteredItemMemory(
+			sourceTab!.CurrentLocation,
+			enteredItemFullPath.Trim(),
+			sourceTab.VerticalScrollOffset
+		);
+	}
+
+	private void CommitEnteredItemMemory(PendingEnteredItemMemory? pending) {
+		if (pending is not PendingEnteredItemMemory mem
+			|| !AppSettingsService.Instance.Model.RememberFolderSelection
+			|| string.IsNullOrWhiteSpace(mem.EnteredItemFullPath)) {
+			return;
+		}
+		selectionMemory.Record(
+			mem.SourceLocation,
+			mem.EnteredItemFullPath,
+			[mem.EnteredItemFullPath],
+			mem.SourceVerticalOffset
+		);
+	}
+
 	private async Task NavigateTabAsync(
 		ExplorerTabViewModel tab,
 		ExplorerLocation targetLocation,
@@ -94,7 +141,8 @@ internal partial class MainWindowViewModel {
 		string? statusMetricsOverride = null,
 		string? autoInlineRenamePath = null,
 		bool isInPlaceRefresh = false,
-		bool clearPendingTreeSnapshot = true
+		bool clearPendingTreeSnapshot = true,
+		PendingEnteredItemMemory? pendingEnteredMemory = null
 	) {
 		targetLocation = targetLocation.WithCanonicalCasing();
 		if (clearPendingTreeSnapshot && !isInPlaceRefresh) {
@@ -104,10 +152,6 @@ internal partial class MainWindowViewModel {
 		if (isCurrentlyActive) {
 			CancelInlineRenameRequested?.Invoke();
 			CaptureOutgoingScrollOffsets();
-		}
-
-		if (!isInPlaceRefresh && tab.HasLoadedOnce) {
-			RecordTabSelectionMemory(tab);
 		}
 
 		if (recordHistory && tab.HasLoadedOnce && (tab.CurrentLocation != targetLocation || tab.IsShowingSearchResults || tab.IsDedicatedSearchTab)) {
@@ -172,6 +216,12 @@ internal partial class MainWindowViewModel {
 			);
 		}
 		if (autoEnterBranchFromRule && (targetLocation.Kind == LocationKind.LocalPath || targetLocation.IsArchiveLocation)) {
+			bool targetExists = targetLocation.Kind == LocationKind.LocalPath
+				? Directory.Exists(targetLocation.Path)
+				: File.Exists(targetLocation.Path);
+			if (targetExists) {
+				CommitEnteredItemMemory(pendingEnteredMemory);
+			}
 			tab.SearchBuffer.Clear();
 			tab.ApplyLocationMetadata(targetLocation);
 			tab.BranchRootLocation = targetLocation;
@@ -312,6 +362,8 @@ internal partial class MainWindowViewModel {
 			}
 			return;
 		}
+
+		CommitEnteredItemMemory(pendingEnteredMemory);
 
 		if (targetLocation.Kind == LocationKind.LocalPath && !string.IsNullOrWhiteSpace(targetLocation.Path)) {
 			AddressAutoCompleteService.Instance.RecordVisitedDirectory(targetLocation.Path);
@@ -640,44 +692,82 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
+		ExplorerTabViewModel? sourceTab = ActiveTab;
+		PendingEnteredItemMemory? pending = TryCreatePendingEnteredMemory(sourceTab, entry.FullPath);
+
 		if (entry.IsDirectoryLike) {
-			if (ActiveTab is not null
-				&& ActiveTab.IsDedicatedSearchTab
+			if (sourceTab is not null
+				&& sourceTab.IsDedicatedSearchTab
 				&& AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab) {
-				int nextInsert = Tabs.IndexOf(ActiveTab) + 1;
+				int nextInsert = Tabs.IndexOf(sourceTab) + 1;
 				_ = OpenNewTab(entry.ToLocation(), activate: true, insertIndex: nextInsert);
 				return;
 			}
-			_ = NavigateActiveTabAsync(entry.ToLocation(), recordHistory: true, selectChildFullPath: null, syncTree: true);
+			if (sourceTab is not null) {
+				_ = NavigateTabAsync(
+					sourceTab,
+					entry.ToLocation(),
+					recordHistory: true,
+					selectChildFullPath: null,
+					syncTree: true,
+					pendingEnteredMemory: pending
+				);
+			}
 			return;
 		}
 
 		if (ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out string archFile, out string innerFile)) {
-			_ = OpenArchiveEntryExternallyOrNestedAsync(archFile, innerFile, entry.Name);
+			_ = OpenArchiveEntryExternallyOrNestedAsync(archFile, innerFile, entry.Name, pending);
 			return;
 		}
 
 		if (ArchiveFileSystemProvider.IsSupportedArchiveFile(entry.FullPath)) {
-			if (ActiveTab is not null
-				&& ActiveTab.IsDedicatedSearchTab
+			if (sourceTab is not null
+				&& sourceTab.IsDedicatedSearchTab
 				&& AppSettingsService.Instance.Model.OpenFoldersInNewTabFromSearchTab) {
-				int nextInsert = Tabs.IndexOf(ActiveTab) + 1;
+				int nextInsert = Tabs.IndexOf(sourceTab) + 1;
 				_ = OpenNewTab(ExplorerLocation.CreateArchive(entry.FullPath), activate: true, insertIndex: nextInsert);
 				return;
 			}
-			_ = NavigateActiveTabAsync(
-				ExplorerLocation.CreateArchive(entry.FullPath),
-				recordHistory: true,
-				selectChildFullPath: null,
-				syncTree: true
-			);
+			if (sourceTab is not null) {
+				_ = NavigateTabAsync(
+					sourceTab,
+					ExplorerLocation.CreateArchive(entry.FullPath),
+					recordHistory: true,
+					selectChildFullPath: null,
+					syncTree: true,
+					pendingEnteredMemory: pending
+				);
+			}
 			return;
 		}
 
-		OpenLocalFileExternally(entry.FullPath, entry.Name);
+		if (OpenLocalFileExternally(entry.FullPath, entry.Name)) {
+			CommitEnteredItemMemory(pending);
+		}
 	}
 
-	public void OpenLocalFileExternally(string fullPath, string? displayName = null, bool recordRecent = true) {
+	public void OpenEntryExternallyFromActiveTab(FileEntry entry) {
+		PendingEnteredItemMemory? pending = TryCreatePendingEnteredMemory(ActiveTab, entry.FullPath);
+		if (OpenLocalFileExternally(entry.FullPath, entry.Name)) {
+			CommitEnteredItemMemory(pending);
+		}
+	}
+
+	public bool OpenLocalFileExternally(string fullPath, string? displayName = null, bool recordRecent = true) {
+		if (ExternalFileLauncherOverride is Func<string, bool> launcher) {
+			try {
+				bool ok = launcher(fullPath);
+				if (ok && recordRecent) {
+					RecentOpenedFilesService.Instance.RecordOpen(fullPath);
+				}
+				return ok;
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+				return false;
+			}
+		}
+
 		try {
 			ProcessStartInfo psi = new(fullPath) {
 				UseShellExecute = true,
@@ -686,13 +776,20 @@ internal partial class MainWindowViewModel {
 			if (recordRecent) {
 				RecentOpenedFilesService.Instance.RecordOpen(fullPath);
 			}
+			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			MessageBoxService.ShowError($"无法打开文件：{displayName ?? Path.GetFileName(fullPath)}\n{ex.Message}");
+			return false;
 		}
 	}
 
-	private async Task OpenArchiveEntryExternallyOrNestedAsync(string archivePath, string innerPath, string entryName) {
+	private async Task OpenArchiveEntryExternallyOrNestedAsync(
+		string archivePath,
+		string innerPath,
+		string entryName,
+		PendingEnteredItemMemory? pendingEnteredMemory = null
+	) {
 		StatusMetricsText = $"正在从压缩包提取“{entryName}”...";
 		string? stagedPath = await ArchiveFileSystemProvider.Instance.ExtractSingleFileForExternalOpenAsync(archivePath, innerPath);
 		if (string.IsNullOrEmpty(stagedPath)) {
@@ -701,12 +798,22 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (ArchiveFileSystemProvider.IsSupportedArchiveFile(stagedPath)) {
-			await NavigateActiveTabAsync(ExplorerLocation.CreateArchive(stagedPath), recordHistory: true, syncTree: false);
+			if (ActiveTab is not null) {
+				await NavigateTabAsync(
+					ActiveTab,
+					ExplorerLocation.CreateArchive(stagedPath),
+					recordHistory: true,
+					syncTree: false,
+					pendingEnteredMemory: pendingEnteredMemory
+				);
+			}
 			return;
 		}
 
 		StatusMetricsText = $"已在外部关联程序中打开临时副本：{entryName}";
-		OpenLocalFileExternally(stagedPath, entryName, recordRecent: false);
+		if (OpenLocalFileExternally(stagedPath, entryName, recordRecent: false)) {
+			CommitEnteredItemMemory(pendingEnteredMemory);
+		}
 	}
 
 	public async Task PromptAndExtractArchiveToSiblingAsync(string archiveLocalPath) {
@@ -1276,32 +1383,7 @@ internal partial class MainWindowViewModel {
 
 	public void FlushActiveSelectionMemory() {
 		CaptureOutgoingScrollOffsets();
-		foreach (ExplorerTabViewModel tab in Tabs) {
-			RecordTabSelectionMemory(tab);
-		}
 		selectionMemory.FlushToDisk();
-	}
-
-	private void RecordTabSelectionMemory(ExplorerTabViewModel? tab) {
-		if (!AppSettingsService.Instance.Model.RememberFolderSelection
-			|| tab is null
-			|| !tab.HasLoadedOnce
-			|| tab.IsLoading
-			|| tab.IsErrorState
-			|| tab.IsShowingSearchResults
-			|| tab.IsBranchViewActive
-			|| tab.Entries.Length == 0) {
-			return;
-		}
-
-		if (tab.SelectionModel.SelectedCount == 0 && tab.SelectionModel.FocusedIndex < 0) {
-			selectionMemory.Remove(tab.CurrentLocation);
-			return;
-		}
-
-		string? focusedPath = tab.GetFocusedItemPath();
-		IReadOnlyList<string>? selectedPaths = tab.CaptureSelectedItemPathsCapped(FolderSelectionMemoryService.MaxSelectedPathsPerFolder);
-		selectionMemory.Record(tab.CurrentLocation, focusedPath, selectedPaths, tab.VerticalScrollOffset);
 	}
 
 	private void SyncActiveTabHeaderOnly(ExplorerTabViewModel tab) {
