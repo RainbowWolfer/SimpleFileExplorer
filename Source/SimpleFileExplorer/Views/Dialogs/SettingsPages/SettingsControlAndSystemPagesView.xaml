@@ -1,0 +1,1514 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.Dialogs.SettingsPages.SettingsControlAndSystemPagesView"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	d:DataContext="{d:DesignInstance Type=local:SettingsDialogViewModel}"
+	mc:Ignorable="d">
+
+	<UserControl.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.MergedDictionaries>
+				<ResourceDictionary Source="/SimpleFileExplorer;component/Views/Dialogs/SettingsDialogResources.xaml"/>
+			</ResourceDictionary.MergedDictionaries>
+		</ResourceDictionary>
+	</UserControl.Resources>
+
+	<Grid>
+			<!-- 页面 4：常规 -> 终端与系统集成 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageTerminalVisibility}">
+				<StackPanel>
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,10,0"
+							VerticalAlignment="Center"
+							FontSize="24"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="WindowConsole_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="终端与系统集成"/>
+					</StackPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="默认终端程序"/>
+					<StackPanel Orientation="Horizontal">
+						<TextBlock
+							Width="140"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="首选终端宿主:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Width="240"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedTerminal}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding TerminalOptions}"/>
+					</StackPanel>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 资源管理器右键菜单"/>
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,6,0"
+							VerticalAlignment="Center"
+							FontSize="14"
+							Icon="FolderOpen_Regular">
+							<icons:IconView.Style>
+								<Style TargetType="icons:IconView">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsFolderContextMenuRegistered}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</icons:IconView.Style>
+						</icons:IconView>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							Text="{Binding FolderContextMenuStatusText}"
+							TextWrapping="Wrap">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding IsFolderContextMenuRegistered}" Value="True">
+											<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											<Setter Property="FontWeight" Value="SemiBold"/>
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
+					</StackPanel>
+
+					<StackPanel Orientation="Horizontal">
+						<Button
+							Style="{StaticResource DesktopToolButtonStyle}"
+							Margin="0,0,8,0"
+							Command="{Binding RegisterFolderContextMenuCommand}"
+							Content="注册“使用 Simple File Explorer 打开”到系统右键菜单"/>
+						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding UnregisterFolderContextMenuCommand}" Content="移除系统右键菜单项"/>
+					</StackPanel>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 4B：常规 -> 快捷键配置（双槽位自定义录制 + 冲突检测 + 筛选） -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageKeyboardShortcutsVisibility}">
+				<StackPanel>
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,10,0"
+							VerticalAlignment="Center"
+							FontSize="24"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="Keyboard_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="快捷键配置"/>
+					</StackPanel>
+
+					<Border Height="1" Margin="0,0,0,10" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<!-- 搜索栏 + 右侧“管理 ▾”二级收纳菜单 -->
+					<DockPanel Margin="0,0,0,8" LastChildFill="True">
+						<Button x:Name="ShortcutManageButton"
+							Style="{StaticResource DesktopToolButtonStyle}"
+							Height="30"
+							Margin="8,0,0,0"
+							Padding="10,0"
+							Click="ShortcutManageButton_Click"
+							DockPanel.Dock="Right"
+							FontSize="12">
+							<StackPanel Orientation="Horizontal">
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="管理"
+									TextWrapping="NoWrap"/>
+								<icons:IconView
+									Margin="4,0,0,0"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Icon="ChevronDown_Regular"/>
+							</StackPanel>
+						</Button>
+
+						<Border
+							Height="30"
+							BorderThickness="1"
+							BorderBrush="{DynamicResource Brush.Border.Default}"
+							Background="{DynamicResource Brush.Surface.Input}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<Grid>
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="Auto"/>
+									<ColumnDefinition Width="*"/>
+									<ColumnDefinition Width="Auto"/>
+								</Grid.ColumnDefinitions>
+								<icons:IconView
+									Grid.Column="0"
+									Margin="8,0,6,0"
+									VerticalAlignment="Center"
+									FontSize="14"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									Icon="Search_Regular"/>
+								<TextBox x:Name="ShortcutSearchBox"
+									Grid.Column="1"
+									VerticalContentAlignment="Center"
+									BorderThickness="0"
+									Background="Transparent"
+									CaretBrush="{DynamicResource Brush.Text.Primary}"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Primary}"
+									MaxLength="{x:Static shared:InputLimits.Text}"
+									Text="{Binding ShortcutSearchText, UpdateSourceTrigger=PropertyChanged}"/>
+								<TextBlock
+									Grid.Column="1"
+									VerticalAlignment="Center"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Muted}"
+									IsHitTestVisible="False"
+									Text="搜索动作或按键..."
+									TextTrimming="CharacterEllipsis"
+									Visibility="{Binding ShortcutSearchPlaceholderVisibility}"/>
+								<Button
+									Style="{StaticResource QuietIconActionButtonStyle}"
+									Grid.Column="2"
+									Width="24"
+									Height="24"
+									Margin="2"
+									Command="{Binding ClearShortcutSearchCommand}"
+									ToolTip="清空搜索">
+									<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+								</Button>
+							</Grid>
+						</Border>
+					</DockPanel>
+
+					<!-- 状态筛选 + 右侧紧凑计数（窄窗 760px 下零挤压） -->
+					<DockPanel Margin="0,0,0,8" LastChildFill="True">
+						<TextBlock
+							VerticalAlignment="Center"
+							DockPanel.Dock="Right"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding ShortcutSummaryStatusText}"
+							TextTrimming="CharacterEllipsis"
+							TextWrapping="NoWrap"/>
+
+						<StackPanel Orientation="Horizontal">
+							<Button
+								Margin="0,0,4,0"
+								Padding="10,3"
+								Command="{Binding SetShortcutFilterAllCommand}"
+								Content="全部"
+								FontSize="12">
+								<Button.Style>
+									<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsShortcutFilterAll}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+							</Button>
+							<Button
+								Margin="0,0,4,0"
+								Padding="10,3"
+								Command="{Binding SetShortcutFilterModifiedCommand}"
+								Content="已修改"
+								FontSize="12">
+								<Button.Style>
+									<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsShortcutFilterModified}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+							</Button>
+							<Button
+								Margin="0,0,4,0"
+								Padding="10,3"
+								Command="{Binding SetShortcutFilterConflictsCommand}"
+								FontSize="12">
+								<Button.Style>
+									<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsShortcutFilterConflicts}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+								<StackPanel Orientation="Horizontal">
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="冲突"/>
+									<Border
+										Margin="4,0,0,0"
+										Padding="5,0"
+										Background="{DynamicResource Brush.Danger}"
+										CornerRadius="8"
+										Visibility="{Binding ShortcutConflictBadgeVisibility}">
+										<TextBlock
+											FontSize="10"
+											FontWeight="SemiBold"
+											Foreground="White"
+											Text="{Binding ShortcutConflictCount}"/>
+									</Border>
+								</StackPanel>
+							</Button>
+							<Button
+								Padding="10,3"
+								Command="{Binding SetShortcutFilterUnboundCommand}"
+								Content="未绑定"
+								FontSize="12">
+								<Button.Style>
+									<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding IsShortcutFilterUnbound}" Value="True">
+												<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+												<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+												<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</Button.Style>
+							</Button>
+						</StackPanel>
+					</DockPanel>
+
+					<!-- 录制校验提示条（1px 完整语义描边，禁单侧粗彩条） -->
+					<Border
+						Margin="0,0,0,8"
+						Padding="10,6"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+						Background="{DynamicResource Brush.Banner.Archive.Background}"
+						CornerRadius="4"
+						Visibility="{Binding ShortcutValidationVisibility}">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,6,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+								Icon="Warning_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+								Text="{Binding ShortcutValidationMessage}"
+								TextWrapping="Wrap"/>
+						</StackPanel>
+					</Border>
+
+					<Border Height="1" Margin="0,0,0,4" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<!-- 表头 -->
+					<Grid Margin="10,4,10,2">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="*"/>
+							<ColumnDefinition Width="148"/>
+							<ColumnDefinition Width="148"/>
+							<ColumnDefinition Width="32"/>
+						</Grid.ColumnDefinitions>
+						<TextBlock
+							Grid.Column="0"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="动作"/>
+						<TextBlock
+							Grid.Column="1"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="第一快捷键"/>
+						<TextBlock
+							Grid.Column="2"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="第二快捷键"/>
+						<TextBlock
+							Grid.Column="3"
+							HorizontalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="还原"/>
+					</Grid>
+
+					<ItemsControl ItemsSource="{Binding ShortcutGroups}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:ShortcutGroupViewModel}">
+								<StackPanel Margin="0,0,0,10">
+									<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{Binding GroupTitle}"/>
+									<Border
+										BorderThickness="1"
+										BorderBrush="{DynamicResource Brush.Border.Default}"
+										Background="{DynamicResource Brush.Surface.Input}"
+										CornerRadius="4"
+										SnapsToDevicePixels="True">
+										<ItemsControl ItemsSource="{Binding Items}">
+											<ItemsControl.ItemTemplate>
+												<DataTemplate DataType="{x:Type local:ShortcutEntryViewModel}">
+													<Border Padding="10,4" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Subtle}">
+														<Grid>
+															<Grid.ColumnDefinitions>
+																<ColumnDefinition Width="*"/>
+																<ColumnDefinition Width="148"/>
+																<ColumnDefinition Width="148"/>
+																<ColumnDefinition Width="32"/>
+															</Grid.ColumnDefinitions>
+
+															<!-- 动作名称（单行高密，仅修改圆点与冲突异常项显式标注，说明移入 ToolTip） -->
+															<StackPanel
+																Grid.Column="0"
+																Margin="0,0,10,0"
+																VerticalAlignment="Center"
+																Background="Transparent"
+																ToolTip="{Binding Description}">
+																<StackPanel Orientation="Horizontal">
+																	<Ellipse
+																		Width="6"
+																		Height="6"
+																		Margin="0,0,6,0"
+																		VerticalAlignment="Center"
+																		Fill="{DynamicResource Brush.Accent}"
+																		ToolTip="已自定义修改"
+																		Visibility="{Binding ModifiedDotVisibility}"/>
+																	<TextBlock
+																		VerticalAlignment="Center"
+																		FontSize="12"
+																		Foreground="{DynamicResource Brush.Text.Primary}"
+																		Text="{Binding Title}"
+																		TextTrimming="CharacterEllipsis"/>
+																</StackPanel>
+																<WrapPanel
+																	Margin="0,4,0,0"
+																	VerticalAlignment="Center"
+																	Orientation="Horizontal"
+																	Visibility="{Binding ConflictVisibility}">
+																	<StackPanel Margin="0,2,8,2" VerticalAlignment="Center" Orientation="Horizontal">
+																		<icons:IconView
+																			Margin="0,0,4,0"
+																			VerticalAlignment="Center"
+																			FontSize="12"
+																			Foreground="{DynamicResource Brush.Danger}"
+																			Icon="Warning_Regular"/>
+																		<TextBlock
+																			VerticalAlignment="Center"
+																			FontSize="12"
+																			Foreground="{DynamicResource Brush.Danger}"
+																			Text="{Binding ConflictMessage}"
+																			TextWrapping="Wrap"/>
+																	</StackPanel>
+																	<Button
+																		Style="{StaticResource DesktopToolButtonStyle}"
+																		Margin="0,1,0,1"
+																		Padding="8,1"
+																		VerticalAlignment="Center"
+																		Command="{Binding ResolveConflictCommand}"
+																		Content="顶替原绑定"
+																		FontSize="12"
+																		ToolTip="清除其他动作上相同的按键，仅保留当前动作"/>
+																</WrapPanel>
+															</StackPanel>
+
+															<!-- 第一快捷键槽位 -->
+															<Grid Grid.Column="1" Margin="0,0,6,0" VerticalAlignment="Center">
+																<Grid.ColumnDefinitions>
+																	<ColumnDefinition Width="*"/>
+																	<ColumnDefinition Width="Auto"/>
+																</Grid.ColumnDefinitions>
+																<Button
+																	Grid.Column="0"
+																	Height="26"
+																	Padding="6,0"
+																	HorizontalContentAlignment="Center"
+																	Command="{Binding StartRecordPrimaryCommand}"
+																	Tag="ShortcutSlotButton"
+																	ToolTip="点击录制第一快捷键">
+																	<Button.Style>
+																		<Style TargetType="Button">
+																			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+																			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+																			<Setter Property="BorderThickness" Value="1"/>
+																			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+																			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+																			<Setter Property="Template">
+																				<Setter.Value>
+																					<ControlTemplate TargetType="Button">
+																						<Border x:Name="SlotBorder"
+																							Padding="{TemplateBinding Padding}"
+																							BorderThickness="{TemplateBinding BorderThickness}"
+																							BorderBrush="{TemplateBinding BorderBrush}"
+																							Background="{TemplateBinding Background}"
+																							CornerRadius="4"
+																							SnapsToDevicePixels="True">
+																							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+																						</Border>
+																						<ControlTemplate.Triggers>
+																							<Trigger Property="IsMouseOver" Value="True">
+																								<Setter TargetName="SlotBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																							</Trigger>
+																						</ControlTemplate.Triggers>
+																					</ControlTemplate>
+																				</Setter.Value>
+																			</Setter>
+																			<Style.Triggers>
+																				<DataTrigger Binding="{Binding HasPrimaryConflict}" Value="True">
+																					<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+																				</DataTrigger>
+																				<DataTrigger Binding="{Binding HasPrimaryValue}" Value="False">
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+																				</DataTrigger>
+																				<DataTrigger Binding="{Binding IsRecordingPrimary}" Value="True">
+																					<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																					<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+																				</DataTrigger>
+																			</Style.Triggers>
+																		</Style>
+																	</Button.Style>
+																	<TextBlock
+																		FontFamily="Consolas"
+																		FontSize="12"
+																		FontWeight="SemiBold"
+																		Text="{Binding PrimaryDisplayText}"
+																		TextTrimming="CharacterEllipsis"/>
+																</Button>
+																<Button
+																	Style="{StaticResource QuietIconActionButtonStyle}"
+																	Grid.Column="1"
+																	Width="24"
+																	Height="26"
+																	Margin="2,0,0,0"
+																	Command="{Binding ClearPrimaryCommand}"
+																	Tag="ShortcutSlotButton"
+																	ToolTip="清空第一快捷键"
+																	Visibility="{Binding PrimaryClearVisibility}">
+																	<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+																</Button>
+															</Grid>
+
+															<!-- 第二快捷键槽位 -->
+															<Grid Grid.Column="2" Margin="0,0,6,0" VerticalAlignment="Center">
+																<Grid.ColumnDefinitions>
+																	<ColumnDefinition Width="*"/>
+																	<ColumnDefinition Width="Auto"/>
+																</Grid.ColumnDefinitions>
+																<Button
+																	Grid.Column="0"
+																	Height="26"
+																	Padding="6,0"
+																	HorizontalContentAlignment="Center"
+																	Command="{Binding StartRecordSecondaryCommand}"
+																	Tag="ShortcutSlotButton"
+																	ToolTip="点击录制第二快捷键">
+																	<Button.Style>
+																		<Style TargetType="Button">
+																			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+																			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+																			<Setter Property="BorderThickness" Value="1"/>
+																			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+																			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+																			<Setter Property="Template">
+																				<Setter.Value>
+																					<ControlTemplate TargetType="Button">
+																						<Border x:Name="SlotBorder"
+																							Padding="{TemplateBinding Padding}"
+																							BorderThickness="{TemplateBinding BorderThickness}"
+																							BorderBrush="{TemplateBinding BorderBrush}"
+																							Background="{TemplateBinding Background}"
+																							CornerRadius="4"
+																							SnapsToDevicePixels="True">
+																							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+																						</Border>
+																						<ControlTemplate.Triggers>
+																							<Trigger Property="IsMouseOver" Value="True">
+																								<Setter TargetName="SlotBorder" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																							</Trigger>
+																						</ControlTemplate.Triggers>
+																					</ControlTemplate>
+																				</Setter.Value>
+																			</Setter>
+																			<Style.Triggers>
+																				<DataTrigger Binding="{Binding HasSecondaryConflict}" Value="True">
+																					<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+																				</DataTrigger>
+																				<DataTrigger Binding="{Binding HasSecondaryValue}" Value="False">
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+																				</DataTrigger>
+																				<DataTrigger Binding="{Binding IsRecordingSecondary}" Value="True">
+																					<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+																					<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+																					<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+																				</DataTrigger>
+																			</Style.Triggers>
+																		</Style>
+																	</Button.Style>
+																	<TextBlock
+																		FontFamily="Consolas"
+																		FontSize="12"
+																		FontWeight="SemiBold"
+																		Text="{Binding SecondaryDisplayText}"
+																		TextTrimming="CharacterEllipsis"/>
+																</Button>
+																<Button
+																	Style="{StaticResource QuietIconActionButtonStyle}"
+																	Grid.Column="1"
+																	Width="24"
+																	Height="26"
+																	Margin="2,0,0,0"
+																	Command="{Binding ClearSecondaryCommand}"
+																	Tag="ShortcutSlotButton"
+																	ToolTip="清空第二快捷键"
+																	Visibility="{Binding SecondaryClearVisibility}">
+																	<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
+																</Button>
+															</Grid>
+
+															<!-- 单项还原 -->
+															<Button
+																Style="{StaticResource QuietIconActionButtonStyle}"
+																Grid.Column="3"
+																Width="26"
+																Height="26"
+																HorizontalAlignment="Center"
+																VerticalAlignment="Center"
+																Command="{Binding ResetDefaultCommand}"
+																ToolTip="恢复此动作默认快捷键"
+																Visibility="{Binding ResetVisibility}">
+																<icons:IconView FontSize="14" Icon="ArrowReset_Regular"/>
+															</Button>
+														</Grid>
+													</Border>
+												</DataTemplate>
+											</ItemsControl.ItemTemplate>
+										</ItemsControl>
+									</Border>
+								</StackPanel>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 12：常规 -> 日志与诊断 (分级分类结构化日志、实时内存预览与一键导出诊断压缩包) -->
+			<Grid Visibility="{Binding PageLoggingVisibility}">
+				<Grid.RowDefinitions>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="Auto"/>
+					<RowDefinition Height="*"/>
+				</Grid.RowDefinitions>
+
+				<!-- 1. 标题与右侧高频目录/诊断包操作同行排布 -->
+				<StackPanel Grid.Row="0">
+					<DockPanel Margin="0,0,0,10" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+							<Button Style="{StaticResource DesktopToolButtonStyle}" Margin="0,0,6,0" Command="{Binding OpenLogDirectoryCommand}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,6,0"
+										VerticalAlignment="Center"
+										FontSize="14"
+										Icon="FolderOpen_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="打开日志目录"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding ExportDiagnosticsZipCommand}" IsEnabled="{Binding CanExportDiagnosticsZip}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,6,0"
+										VerticalAlignment="Center"
+										FontSize="14"
+										Icon="Archive_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding ExportDiagnosticsButtonText}"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,10,0"
+								VerticalAlignment="Center"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="DocumentText_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="20"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="日志与诊断"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</DockPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+				</StackPanel>
+
+				<!-- 2. 输出详细度、保留窗口与历史清理 -->
+				<StackPanel Grid.Row="1">
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="输出详细度与滚动策略"/>
+					<WrapPanel Orientation="Horizontal">
+						<StackPanel Margin="0,2,16,2" Orientation="Horizontal">
+							<TextBlock
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="记录级别:"
+								TextWrapping="NoWrap"/>
+							<ComboBox
+								Style="{StaticResource DesktopComboBoxStyle}"
+								Width="206"
+								DisplayMemberPath="Label"
+								SelectedValue="{Binding SelectedLogVerbosity}"
+								SelectedValuePath="Value"
+								ItemsSource="{Binding LogVerbosityChoices}"/>
+						</StackPanel>
+
+						<StackPanel Margin="0,2,16,2" Orientation="Horizontal">
+							<TextBlock
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="保留天数:"
+								TextWrapping="NoWrap"/>
+							<ComboBox
+								Style="{StaticResource DesktopComboBoxStyle}"
+								Width="96"
+								DisplayMemberPath="Label"
+								SelectedValue="{Binding SelectedLogRetentionDays}"
+								SelectedValuePath="Value"
+								ItemsSource="{Binding LogRetentionChoices}"/>
+						</StackPanel>
+
+						<StackPanel Margin="0,2,0,2" Orientation="Horizontal">
+							<TextBlock
+								Margin="0,0,10,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="{Binding LogDiskStatsText}"
+								TextWrapping="NoWrap"/>
+							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
+								VerticalAlignment="Center"
+								Command="{Binding ClearAllLogsCommand}"
+								Content="清空日志..."
+								IsEnabled="{Binding HasAnyLogsToClear}"/>
+						</StackPanel>
+					</WrapPanel>
+				</StackPanel>
+
+				<!-- 3. 八大子系统独立分类勾选 -->
+				<StackPanel Grid.Row="2" IsEnabled="{Binding IsLogOutputEnabled}">
+					<DockPanel Margin="0,14,0,6" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+							<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding SelectAllLogCategoriesCommand}" Content="全选"/>
+							<Button
+								Style="{StaticResource QuietRuleToolbarButtonStyle}"
+								Margin="2,0,0,0"
+								Command="{Binding SelectCoreLogCategoriesCommand}"
+								Content="仅核心模块"/>
+						</StackPanel>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="记录模块分类"
+							TextWrapping="NoWrap"/>
+					</DockPanel>
+
+					<ItemsControl ItemsSource="{Binding LogCategoryItems}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<UniformGrid Columns="2"/>
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate>
+								<CheckBox
+									Style="{StaticResource DesktopCheckBoxStyle}"
+									Margin="0,3,12,3"
+									Content="{Binding Label}"
+									IsChecked="{Binding IsEnabled}"/>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+
+				<!-- 4. 最近运行日志实时预览框 -->
+				<Grid Grid.Row="3" Margin="0,12,0,0">
+					<Grid.RowDefinitions>
+						<RowDefinition Height="Auto"/>
+						<RowDefinition Height="*"/>
+					</Grid.RowDefinitions>
+
+					<DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+							<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding RefreshLogPreviewCommand}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="ArrowClockwise_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="刷新"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button
+								Style="{StaticResource QuietRuleToolbarButtonStyle}"
+								Margin="2,0,0,0"
+								Command="{Binding CopyLogPreviewCommand}"
+								IsEnabled="{Binding HasRecentLogEntries}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView
+										Margin="0,0,4,0"
+										VerticalAlignment="Center"
+										FontSize="12"
+										Icon="Copy_Regular"/>
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="12"
+										Text="{Binding CopyLogButtonText}"
+										TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="12"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="{Binding RecentLogHeaderText}"
+							TextWrapping="NoWrap"/>
+					</DockPanel>
+
+					<Border
+						Grid.Row="1"
+						MinHeight="110"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
+						CornerRadius="4">
+						<TextBox
+							Padding="8,6"
+							BorderThickness="0"
+							Background="Transparent"
+							FontFamily="Consolas"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							HorizontalScrollBarVisibility="Auto"
+							IsReadOnly="True"
+							IsReadOnlyCaretVisible="True"
+							ScrollViewer.PanningMode="Both"
+							Stylus.IsFlicksEnabled="False"
+							Text="{Binding RecentLogPreviewText, Mode=OneWay}"
+							TextWrapping="NoWrap"
+							VerticalScrollBarVisibility="Auto"/>
+					</Border>
+				</Grid>
+			</Grid>
+
+			<!-- 页面 13B：操控与系统 -> 插件扩展（轻量 JSON/脚本层 + 核心 SDK 双轨插件管理与安全模式/熔断护栏） -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PagePluginsVisibility}">
+				<StackPanel>
+					<DockPanel Margin="0,0,0,10" LastChildFill="True">
+						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+							<Button x:Name="CreateSamplePluginButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Margin="0,0,6,0"
+								Command="{Binding CreateSamplePluginCommand}"
+								Visibility="{Binding PluginsListVisibility}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="Add_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="生成示例插件" TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button x:Name="RefreshPluginsButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Command="{Binding RefreshPluginsCommand}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowSync_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="刷新列表" TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+							<Button x:Name="OpenPluginsFolderButton"
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Margin="6,0,0,0"
+								Command="{Binding OpenPluginsFolderCommand}"
+								Visibility="{Binding PluginsListVisibility}">
+								<StackPanel Orientation="Horizontal">
+									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="打开插件目录" TextWrapping="NoWrap"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+						<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+							<icons:IconView
+								Margin="0,0,10,0"
+								VerticalAlignment="Center"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="AppsAddIn_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="20"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="插件扩展"/>
+						</StackPanel>
+					</DockPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<!-- 安全模式告警横幅 -->
+					<Border
+						Margin="0,12,0,0"
+						Padding="12,8"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Warning}"
+						Background="{DynamicResource Brush.Surface.Toolbar}"
+						CornerRadius="6"
+						Visibility="{Binding SafeModeBannerVisibility}">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView Margin="0,0,8,0" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource Brush.Warning}" Icon="Warning_Regular"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="当前以 --safe-mode 安全模式运行，所有插件已暂停加载"/>
+						</StackPanel>
+					</Border>
+
+					<!-- 主开关与插件主题覆盖 -->
+					<DockPanel Margin="0,12,0,8" LastChildFill="False">
+						<CheckBox
+							Style="{StaticResource DesktopCheckBoxStyle}"
+							DockPanel.Dock="Left"
+							VerticalAlignment="Center"
+							Content="启用插件系统"
+							IsChecked="{Binding EnablePluginSystem}"/>
+						<StackPanel
+							DockPanel.Dock="Right"
+							Orientation="Horizontal"
+							VerticalAlignment="Center"
+							Visibility="{Binding PluginThemeSelectorVisibility}">
+							<TextBlock
+								Margin="0,0,8,0"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="插件主题覆盖:"
+								TextWrapping="NoWrap"/>
+							<ComboBox x:Name="PluginThemeOverrideComboBox"
+								Style="{StaticResource DesktopComboBoxStyle}"
+								Width="200"
+								DisplayMemberPath="Label"
+								ItemsSource="{Binding PluginThemeChoices}"
+								SelectedItem="{Binding SelectedPluginThemeChoice, Mode=TwoWay}"/>
+						</StackPanel>
+					</DockPanel>
+
+					<!-- 空状态 -->
+					<StackPanel
+						Margin="0,48,0,36"
+						HorizontalAlignment="Center"
+						Visibility="{Binding EmptyPluginsVisibility}">
+						<icons:IconView
+							HorizontalAlignment="Center"
+							FontSize="24"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Icon="AppsAddIn_Regular"/>
+						<TextBlock
+							Margin="0,10,0,14"
+							HorizontalAlignment="Center"
+							FontSize="14"
+							Foreground="{DynamicResource Brush.Text.Secondary}"
+							Text="暂无已安装插件"/>
+						<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Margin="0,0,8,0"
+								Command="{Binding CreateSamplePluginCommand}"
+								Content="生成示例插件"/>
+							<Button
+								Style="{StaticResource DesktopToolButtonStyle}"
+								Command="{Binding OpenPluginsFolderCommand}"
+								Content="打开插件目录"/>
+						</StackPanel>
+					</StackPanel>
+
+					<!-- 插件卡片列表 -->
+					<ItemsControl ItemsSource="{Binding DiscoveredPlugins}" Visibility="{Binding PluginsListVisibility}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type local:PluginCardItemViewModel}">
+								<Border
+									Margin="0,0,0,8"
+									Padding="12,10"
+									BorderThickness="1"
+									Background="{DynamicResource Brush.Surface.Toolbar}"
+									CornerRadius="6"
+									SnapsToDevicePixels="True">
+									<Border.Style>
+										<Style TargetType="Border">
+											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+											<Style.Triggers>
+												<DataTrigger Binding="{Binding State}" Value="Faulted">
+													<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+												</DataTrigger>
+											</Style.Triggers>
+										</Style>
+									</Border.Style>
+									<StackPanel>
+										<DockPanel LastChildFill="True">
+											<Button
+												Style="{StaticResource QuietIconActionButtonStyle}"
+												Width="26"
+												Height="26"
+												DockPanel.Dock="Right"
+												Command="{Binding OpenFolderCommand}"
+												ToolTip="打开插件目录">
+												<icons:IconView FontSize="16" Icon="FolderOpen_Regular"/>
+											</Button>
+											<CheckBox
+												Margin="0,0,10,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Left"
+												IsChecked="{Binding IsEnabled}"
+												IsEnabled="{Binding CanToggleEnabled}"/>
+											<WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+												<TextBlock
+													Margin="0,0,8,0"
+													VerticalAlignment="Center"
+													FontSize="14"
+													FontWeight="SemiBold"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													Text="{Binding Name}"/>
+												<Border
+													Margin="0,0,6,0"
+													Padding="6,1"
+													VerticalAlignment="Center"
+													BorderThickness="1"
+													BorderBrush="{DynamicResource Brush.Border.Default}"
+													Background="{DynamicResource Brush.Surface}"
+													CornerRadius="3">
+													<TextBlock FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding VersionText}" TextWrapping="NoWrap"/>
+												</Border>
+												<Border
+													Margin="0,0,6,0"
+													Padding="6,1"
+													VerticalAlignment="Center"
+													BorderThickness="1"
+													BorderBrush="{DynamicResource Brush.Border.Subtle}"
+													Background="{DynamicResource Brush.Surface.Sidebar}"
+													CornerRadius="3">
+													<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding TrackLabel}" TextWrapping="NoWrap"/>
+												</Border>
+												<Border
+													Margin="0,0,6,0"
+													Padding="6,1"
+													VerticalAlignment="Center"
+													BorderThickness="1"
+													Background="{DynamicResource Brush.Surface}"
+													CornerRadius="3"
+													Visibility="{Binding AbnormalStatusBadgeVisibility}">
+													<Border.Style>
+														<Style TargetType="Border">
+															<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
+															<Style.Triggers>
+																<DataTrigger Binding="{Binding State}" Value="Faulted">
+																	<Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}"/>
+																</DataTrigger>
+																<DataTrigger Binding="{Binding State}" Value="SafeModeSkipped">
+																	<Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}"/>
+																</DataTrigger>
+															</Style.Triggers>
+														</Style>
+													</Border.Style>
+													<TextBlock FontSize="12" Text="{Binding StatusBadgeText}" TextWrapping="NoWrap">
+														<TextBlock.Style>
+															<Style TargetType="TextBlock">
+																<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+																<Style.Triggers>
+																	<DataTrigger Binding="{Binding State}" Value="Faulted">
+																		<Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+																	</DataTrigger>
+																	<DataTrigger Binding="{Binding State}" Value="SafeModeSkipped">
+																		<Setter Property="Foreground" Value="{DynamicResource Brush.Warning}"/>
+																	</DataTrigger>
+																</Style.Triggers>
+															</Style>
+														</TextBlock.Style>
+													</TextBlock>
+												</Border>
+											</WrapPanel>
+										</DockPanel>
+
+										<TextBlock
+											Margin="26,5,0,0"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Secondary}"
+											Text="{Binding Description}"
+											TextWrapping="Wrap"
+											Visibility="{Binding DescriptionVisibility}"/>
+
+										<DockPanel Margin="26,6,0,0">
+											<TextBlock
+												Margin="8,0,0,0"
+												VerticalAlignment="Center"
+												DockPanel.Dock="Right"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding Author}"
+												TextWrapping="NoWrap"
+												Visibility="{Binding AuthorVisibility}"/>
+											<ItemsControl ItemsSource="{Binding CapabilityLabels}" Focusable="False">
+												<ItemsControl.ItemsPanel>
+													<ItemsPanelTemplate>
+														<WrapPanel Orientation="Horizontal"/>
+													</ItemsPanelTemplate>
+												</ItemsControl.ItemsPanel>
+												<ItemsControl.ItemTemplate>
+													<DataTemplate>
+														<Border
+															Margin="0,0,5,3"
+															Padding="6,1"
+															BorderThickness="1"
+															BorderBrush="{DynamicResource Brush.Border.Subtle}"
+															Background="{DynamicResource Brush.Surface}"
+															CornerRadius="3">
+															<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Tertiary}" Text="{Binding}" TextWrapping="NoWrap"/>
+														</Border>
+													</DataTemplate>
+												</ItemsControl.ItemTemplate>
+											</ItemsControl>
+										</DockPanel>
+
+										<!-- 熔断告警与重试入口 -->
+										<DockPanel Margin="26,6,0,0" Visibility="{Binding FaultBannerVisibility}">
+											<Button
+												Style="{StaticResource DesktopToolButtonStyle}"
+												Height="24"
+												Margin="8,0,0,0"
+												Padding="10,0"
+												DockPanel.Dock="Right"
+												Command="{Binding RetryCommand}"
+												Content="重试加载"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Danger}"
+												Text="{Binding LastErrorMessage}"
+												TextWrapping="Wrap"/>
+										</DockPanel>
+									</StackPanel>
+								</Border>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 14：操控与系统 -> 关于（完整构建版本、源码与项目链接、运行环境矩阵与本地配置路径直达） -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageAboutVisibility}">
+				<StackPanel>
+					<!-- 1. 页面标题与右侧一键复制环境信息 -->
+					<DockPanel Margin="0,0,0,10" LastChildFill="True">
+						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding CopyAboutSummaryCommand}" DockPanel.Dock="Right">
+							<StackPanel Orientation="Horizontal">
+								<icons:IconView
+									Margin="0,0,6,0"
+									VerticalAlignment="Center"
+									FontSize="14"
+									Icon="Copy_Regular"/>
+								<TextBlock
+									VerticalAlignment="Center"
+									FontSize="12"
+									Text="{Binding CopyAboutSummaryButtonText}"
+									TextWrapping="NoWrap"/>
+							</StackPanel>
+						</Button>
+
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,10,0"
+								VerticalAlignment="Center"
+								FontSize="24"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="Info_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="20"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Text.Primary}"
+								Text="关于"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</DockPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<!-- 2. 产品标识与源码/项目链接卡片 -->
+					<Border
+						Margin="0,12,0,4"
+						Padding="14,12"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Toolbar}"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<Grid>
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="Auto"/>
+								<ColumnDefinition Width="*"/>
+							</Grid.ColumnDefinitions>
+
+							<Image
+								Grid.Column="0"
+								Width="56"
+								Height="56"
+								Margin="0,2,14,0"
+								VerticalAlignment="Top"
+								RenderOptions.BitmapScalingMode="HighQuality"
+								Source="{StaticResource AppIcon_PNG}"/>
+
+							<StackPanel Grid.Column="1">
+								<StackPanel Orientation="Horizontal">
+									<TextBlock
+										VerticalAlignment="Center"
+										FontSize="18"
+										FontWeight="Bold"
+										Foreground="{DynamicResource Brush.Text.Primary}"
+										Text="{Binding AboutAppDisplayName}"
+										TextWrapping="NoWrap"/>
+									<Border
+										Margin="8,0,0,0"
+										Padding="6,1"
+										VerticalAlignment="Center"
+										BorderThickness="1"
+										BorderBrush="{DynamicResource Brush.Banner.Archive.Border}"
+										Background="{DynamicResource Brush.Banner.Archive.Background}"
+										CornerRadius="4"
+										Visibility="{Binding AboutDebugBadgeVisibility}">
+										<TextBlock
+											FontFamily="Consolas"
+											FontSize="10"
+											FontWeight="SemiBold"
+											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
+											Text="{Binding AboutBuildModeBadgeText}"
+											TextWrapping="NoWrap"/>
+									</Border>
+								</StackPanel>
+
+								<TextBox
+									Margin="0,4,0,0"
+									Padding="0"
+									BorderThickness="0"
+									Background="Transparent"
+									FocusVisualStyle="{x:Null}"
+									FontFamily="Consolas, Microsoft YaHei UI"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Accent.Text}"
+									IsReadOnly="True"
+									IsReadOnlyCaretVisible="False"
+									IsTabStop="False"
+									MaxLength="{x:Static shared:InputLimits.Text}"
+									SelectionBrush="{DynamicResource Brush.Accent}"
+									Text="{Binding AboutInformationalVersion, Mode=OneWay}"
+									TextWrapping="NoWrap"/>
+
+								<TextBlock
+									Margin="0,4,0,10"
+									FontSize="12"
+									Foreground="{DynamicResource Brush.Text.Secondary}"
+									Text="{Binding AboutAuthorAndLicenseText}"
+									TextTrimming="CharacterEllipsis"
+									TextWrapping="NoWrap"/>
+
+								<WrapPanel Orientation="Horizontal">
+									<Button
+										Style="{StaticResource DesktopToolButtonStyle}"
+										Margin="0,0,6,4"
+										Command="{Binding OpenGitHubRepoCommand}"
+										ToolTip="{Binding AboutGitHubRepoUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Accent.Text}"
+												Icon="Code_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="GitHub 源码仓库"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Style="{StaticResource DesktopToolButtonStyle}"
+										Margin="0,0,6,4"
+										Command="{Binding OpenWebsiteCommand}"
+										ToolTip="{Binding AboutWebsiteUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Globe_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="项目主页"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Style="{StaticResource DesktopToolButtonStyle}"
+										Margin="0,0,6,4"
+										Command="{Binding OpenReleasesCommand}"
+										ToolTip="{Binding AboutReleasesUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Tag_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="版本发布"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Style="{StaticResource DesktopToolButtonStyle}"
+										Margin="0,0,6,4"
+										Command="{Binding OpenIssuesCommand}"
+										ToolTip="{Binding AboutIssuesUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Bug_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="问题反馈"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+
+									<Button
+										Style="{StaticResource DesktopToolButtonStyle}"
+										Margin="0,0,0,4"
+										Command="{Binding OpenDiscussionsCommand}"
+										ToolTip="{Binding AboutDiscussionsUrl}">
+										<StackPanel Orientation="Horizontal">
+											<icons:IconView
+												Margin="0,0,5,0"
+												VerticalAlignment="Center"
+												FontSize="14"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Icon="Chat_Regular"/>
+											<TextBlock
+												VerticalAlignment="Center"
+												FontSize="12"
+												Text="社区讨论"
+												TextWrapping="NoWrap"/>
+										</StackPanel>
+									</Button>
+								</WrapPanel>
+							</StackPanel>
+						</Grid>
+					</Border>
+
+					<!-- 3. 运行环境与引擎配置矩阵（双列紧凑键值表） -->
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="运行环境与当前配置"/>
+					<Border
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<ItemsControl Focusable="False" ItemsSource="{Binding AboutEnvironmentItems}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<UniformGrid Columns="2"/>
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+							<ItemsControl.ItemTemplate>
+								<DataTemplate DataType="{x:Type local:AboutEnvironmentItem}">
+									<Border Padding="10,7" BorderThickness="0,0,1,1" BorderBrush="{DynamicResource Brush.Border.Subtle}">
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="106"/>
+												<ColumnDefinition Width="*"/>
+											</Grid.ColumnDefinitions>
+											<TextBlock
+												Grid.Column="0"
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Muted}"
+												Text="{Binding Label}"
+												TextWrapping="NoWrap"/>
+											<TextBlock
+												Grid.Column="1"
+												VerticalAlignment="Center"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												Text="{Binding Value}"
+												TextTrimming="CharacterEllipsis"
+												TextWrapping="NoWrap"
+												ToolTip="{Binding Value}"/>
+										</Grid>
+									</Border>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</Border>
+
+					<!-- 4. 程序与本地配置路径（一键复制与打开/定位） -->
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="程序与本地数据路径"/>
+					<Border
+						Margin="0,0,0,4"
+						BorderThickness="1"
+						BorderBrush="{DynamicResource Brush.Border.Default}"
+						Background="{DynamicResource Brush.Surface.Input}"
+						CornerRadius="4"
+						SnapsToDevicePixels="True">
+						<ItemsControl Focusable="False" ItemsSource="{Binding AboutPathItems}">
+							<ItemsControl.ItemTemplate>
+								<DataTemplate DataType="{x:Type local:AboutPathItemViewModel}">
+									<Border Padding="10,6" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border.Subtle}">
+										<Grid>
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="106"/>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="Auto"/>
+											</Grid.ColumnDefinitions>
+
+											<TextBlock
+												Grid.Column="0"
+												VerticalAlignment="Center"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Secondary}"
+												Text="{Binding Label}"
+												TextWrapping="NoWrap"/>
+
+											<TextBox
+												Grid.Column="1"
+												Margin="0,0,10,0"
+												Padding="0"
+												VerticalAlignment="Center"
+												BorderThickness="0"
+												Background="Transparent"
+												FocusVisualStyle="{x:Null}"
+												FontFamily="Consolas, Microsoft YaHei UI"
+												FontSize="12"
+												Foreground="{DynamicResource Brush.Text.Primary}"
+												IsReadOnly="True"
+												IsReadOnlyCaretVisible="False"
+												IsTabStop="False"
+												MaxLength="{x:Static shared:InputLimits.FullPath}"
+												SelectionBrush="{DynamicResource Brush.Accent}"
+												Text="{Binding TargetPath, Mode=OneWay}"
+												TextWrapping="NoWrap"
+												ToolTip="{Binding TargetPath}"/>
+
+											<StackPanel Grid.Column="2" Orientation="Horizontal">
+												<Button
+													Style="{StaticResource QuietRuleToolbarButtonStyle}"
+													Margin="0,0,4,0"
+													Command="{Binding CopyPathCommand}"
+													Content="{Binding CopyButtonLabel}"
+													ToolTip="复制路径"/>
+												<Button
+													Style="{StaticResource QuietRuleToolbarButtonStyle}"
+													Command="{Binding OpenPathCommand}"
+													Content="{Binding OpenActionLabel}"
+													ToolTip="在资源管理器中打开"/>
+											</StackPanel>
+										</Grid>
+									</Border>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</Border>
+				</StackPanel>
+			</ScrollViewer>
+
+	</Grid>
+</UserControl>

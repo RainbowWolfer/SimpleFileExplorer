@@ -1,0 +1,238 @@
+<ResourceDictionary
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs">
+		<!-- 左侧分类树一级分组折叠头按钮样式 -->
+		<Style x:Key="CategoryGroupExpanderButtonStyle" TargetType="Button">
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="GroupBd"
+							Padding="{TemplateBinding Padding}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="GroupBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="GroupBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<!-- 左侧分类树二级节点按钮样式（与主界面列表选中胶囊风格统一） -->
+		<Style x:Key="CategoryNavItemButtonStyle" TargetType="Button">
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="NavBd"
+							Padding="{TemplateBinding Padding}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<MultiTrigger>
+								<MultiTrigger.Conditions>
+									<Condition Property="IsMouseOver" Value="True"/>
+									<Condition Property="BorderBrush" Value="Transparent"/>
+								</MultiTrigger.Conditions>
+								<Setter TargetName="NavBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							</MultiTrigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<Style x:Key="SectionGroupHeaderTextStyle" TargetType="TextBlock">
+			<Setter Property="Margin" Value="0,16,0,8"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="FontWeight" Value="SemiBold"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+		</Style>
+
+		<!-- 规则表顶部一体式静默工具栏按钮样式（静止态零边框，悬停/按下显现胶囊底色） -->
+		<Style x:Key="QuietRuleToolbarButtonStyle" TargetType="Button">
+			<Setter Property="Height" Value="26"/>
+			<Setter Property="Padding" Value="8,0"/>
+			<Setter Property="Margin" Value="0,0,2,0"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="SnapsToDevicePixels" Value="True"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="BtnBd"
+							Padding="{TemplateBinding Padding}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="BtnBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="BtnBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+							<Trigger Property="IsEnabled" Value="False">
+								<Setter Property="Opacity" Value="0.38"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<!-- 紧凑图标动作按钮样式（消除默认 Aero 浅蓝悬停框，统一深浅色语义悬停/按下反馈） -->
+		<Style x:Key="QuietIconActionButtonStyle" TargetType="Button">
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="BorderBrush" Value="Transparent"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Muted}"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="SnapsToDevicePixels" Value="True"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="IconBtnBd"
+							Padding="{TemplateBinding Padding}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="IconBtnBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="IconBtnBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+							</Trigger>
+							<Trigger Property="IsEnabled" Value="False">
+								<Setter Property="Opacity" Value="0.38"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<!-- 文件夹视图规则 / 全局默认视图摘要：图标 + 极简值胶囊模板 -->
+		<DataTemplate x:Key="FolderViewSummaryChipTemplate" DataType="{x:Type local:FolderViewSummaryChip}">
+			<Border
+				Margin="0,1,5,1"
+				Padding="6,2"
+				BorderThickness="1"
+				BorderBrush="{DynamicResource Brush.Border.Subtle}"
+				Background="{DynamicResource Brush.Surface.Toolbar}"
+				CornerRadius="4"
+				SnapsToDevicePixels="True"
+				ToolTip="{Binding TooltipText}">
+				<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+					<icons:IconView x:Name="ChipIcon"
+						Margin="0,0,4,0"
+						VerticalAlignment="Center"
+						FontSize="14"
+						Foreground="{DynamicResource Brush.Text.Tertiary}"
+						Icon="{Binding Icon}"/>
+					<TextBlock x:Name="ChipText"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Primary}"
+						Text="{Binding ValueText}"/>
+				</StackPanel>
+			</Border>
+			<DataTemplate.Triggers>
+				<DataTrigger Binding="{Binding Tone}" Value="Accent">
+					<Setter TargetName="ChipIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+				</DataTrigger>
+				<DataTrigger Binding="{Binding Tone}" Value="Folder">
+					<Setter TargetName="ChipIcon" Property="Foreground" Value="{DynamicResource Brush.Folder}"/>
+				</DataTrigger>
+				<DataTrigger Binding="{Binding Tone}" Value="Success">
+					<Setter TargetName="ChipIcon" Property="Foreground" Value="{DynamicResource Brush.Success}"/>
+				</DataTrigger>
+				<DataTrigger Binding="{Binding IsMonospace}" Value="True">
+					<Setter TargetName="ChipText" Property="FontFamily" Value="Consolas, Microsoft YaHei UI"/>
+				</DataTrigger>
+			</DataTemplate.Triggers>
+		</DataTemplate>
+
+		<!-- 24x24 紧凑数值步进按钮样式（零 MinWidth / Padding，专用于 +/- 1px 步进微调） -->
+		<Style x:Key="NumericStepButtonStyle" TargetType="Button">
+			<Setter Property="Width" Value="24"/>
+			<Setter Property="Height" Value="24"/>
+			<Setter Property="MinWidth" Value="0"/>
+			<Setter Property="Padding" Value="0"/>
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="SnapsToDevicePixels" Value="True"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="StepBd"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+								<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="StepBd" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+</ResourceDictionary>
