@@ -438,81 +438,223 @@
 						</Button>
 					</StackPanel>
 
-					<!-- 图像 / PDF 缩放工具栏 -->
+					<!-- 图像 / PDF 缩放 ButtonPopup + 复制按钮 -->
 					<StackPanel VerticalAlignment="Center" Orientation="Horizontal" Visibility="{Binding ImageToolbarVisibility}">
-						<TextBlock x:Name="PreviewImageZoomPercentText"
-							Margin="0,0,6,0"
-							VerticalAlignment="Center"
-							FontFamily="Consolas, Microsoft YaHei UI"
-							FontSize="12"
-							Foreground="{DynamicResource Brush.Text.Tertiary}"
-							Text="{Binding ImageZoomPercentText}"
-							TextWrapping="NoWrap"/>
-						<Button x:Name="PreviewFitWindowButton"
-							Width="22"
-							Height="22"
-							Command="{Binding FitImageCommand}"
-							ToolTip="适应窗口">
-							<Button.Style>
-								<Style TargetType="Button" BasedOn="{StaticResource ExplorerIconButtonStyle}">
-									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsImageFitWindowActive}" Value="True">
-											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
-											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-										</DataTrigger>
-									</Style.Triggers>
-								</Style>
-							</Button.Style>
-							<icons:IconView FontSize="14" Icon="ZoomFit_Regular"/>
-						</Button>
-						<Button x:Name="PreviewFitWidthButton"
-							Width="22"
-							Height="22"
-							Margin="2,0,0,0"
-							Command="{Binding FitImageWidthCommand}"
-							ToolTip="适应宽度">
-							<Button.Style>
-								<Style TargetType="Button" BasedOn="{StaticResource ExplorerIconButtonStyle}">
-									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsImageFitWidthActive}" Value="True">
-											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
-											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-										</DataTrigger>
-									</Style.Triggers>
-								</Style>
-							</Button.Style>
-							<icons:IconView FontSize="14" Icon="AutoFitWidth_Regular"/>
-						</Button>
-						<Button x:Name="PreviewActualSizeButton"
-							Height="22"
-							Margin="2,0,0,0"
-							Padding="5,0"
-							Command="{Binding ActualSizeImageCommand}"
-							ToolTip="原始比例 1:1">
-							<Button.Style>
-								<Style TargetType="Button" BasedOn="{StaticResource ExplorerPillButtonStyle}">
-									<Style.Triggers>
-										<DataTrigger Binding="{Binding IsImageActualSizeActive}" Value="True">
-											<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
-											<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-											<Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
-										</DataTrigger>
-									</Style.Triggers>
-								</Style>
-							</Button.Style>
-							<TextBlock
-								FontFamily="Consolas"
-								FontSize="12"
-								Text="1:1"
-								TextWrapping="NoWrap"/>
-						</Button>
+						<Grid VerticalAlignment="Center">
+							<Button x:Name="PreviewImageZoomPopupButton"
+								Style="{StaticResource ExplorerPillButtonStyle}"
+								Height="22"
+								Padding="6,0"
+								Click="PreviewImageZoomPopupButton_Click"
+								Focusable="False"
+								ToolTip="{Binding ImageZoomButtonTooltip}">
+								<StackPanel Orientation="Horizontal">
+									<TextBlock
+										VerticalAlignment="Center"
+										FontFamily="Consolas, Microsoft YaHei UI"
+										FontSize="12"
+										Foreground="{DynamicResource Brush.Text.Secondary}"
+										Text="{Binding ImageZoomPercentText}"
+										TextWrapping="NoWrap"/>
+									<icons:IconView
+										Margin="3,0,0,0"
+										VerticalAlignment="Center"
+										FontSize="10"
+										Foreground="{DynamicResource Brush.Text.Muted}"
+										Icon="ChevronDown_Regular"/>
+								</StackPanel>
+							</Button>
+							<Popup x:Name="PreviewImageZoomPopup"
+								AllowsTransparency="True"
+								Placement="Custom"
+								PlacementTarget="{Binding ElementName=PreviewImageZoomPopupButton}"
+								PopupAnimation="Fade"
+								StaysOpen="False"
+								VerticalOffset="4">
+								<Border
+									MinWidth="156"
+									Padding="4"
+									BorderThickness="1"
+									BorderBrush="{DynamicResource Brush.Border.Default}"
+									Background="{DynamicResource Brush.Surface.Popup}"
+									CornerRadius="6"
+									PreviewKeyDown="PreviewImageZoomPopup_PreviewKeyDown"
+									SnapsToDevicePixels="True">
+									<StackPanel>
+										<Button x:Name="ZoomOptionFitWindowButton"
+											Padding="6,5"
+											HorizontalContentAlignment="Stretch"
+											Background="Transparent"
+											BorderThickness="0"
+											Click="ZoomOptionFitWindowButton_Click"
+											Cursor="Hand"
+											Focusable="False">
+											<Button.Template>
+												<ControlTemplate TargetType="Button">
+													<Border x:Name="OptBd" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="4">
+														<ContentPresenter/>
+													</Border>
+													<ControlTemplate.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter TargetName="OptBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+														</Trigger>
+													</ControlTemplate.Triggers>
+												</ControlTemplate>
+											</Button.Template>
+											<Grid>
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="20"/>
+													<ColumnDefinition Width="18"/>
+													<ColumnDefinition Width="*"/>
+												</Grid.ColumnDefinitions>
+												<icons:IconView
+													Grid.Column="0"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Accent.Text}"
+													Icon="Checkmark_Regular"
+													Visibility="{Binding IsImageFitWindowActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+												<icons:IconView
+													Grid.Column="1"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="14"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													Icon="ZoomFit_Regular"/>
+												<TextBlock
+													Grid.Column="2"
+													Margin="4,0,0,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													Text="适应窗口"
+													TextWrapping="NoWrap"/>
+											</Grid>
+										</Button>
+
+										<Button x:Name="ZoomOptionFitWidthButton"
+											Padding="6,5"
+											HorizontalContentAlignment="Stretch"
+											Background="Transparent"
+											BorderThickness="0"
+											Click="ZoomOptionFitWidthButton_Click"
+											Cursor="Hand"
+											Focusable="False">
+											<Button.Template>
+												<ControlTemplate TargetType="Button">
+													<Border x:Name="OptBd" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="4">
+														<ContentPresenter/>
+													</Border>
+													<ControlTemplate.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter TargetName="OptBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+														</Trigger>
+													</ControlTemplate.Triggers>
+												</ControlTemplate>
+											</Button.Template>
+											<Grid>
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="20"/>
+													<ColumnDefinition Width="18"/>
+													<ColumnDefinition Width="*"/>
+												</Grid.ColumnDefinitions>
+												<icons:IconView
+													Grid.Column="0"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Accent.Text}"
+													Icon="Checkmark_Regular"
+													Visibility="{Binding IsImageFitWidthActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+												<icons:IconView
+													Grid.Column="1"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="14"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													Icon="AutoFitWidth_Regular"/>
+												<TextBlock
+													Grid.Column="2"
+													Margin="4,0,0,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													Text="适应宽度"
+													TextWrapping="NoWrap"/>
+											</Grid>
+										</Button>
+
+										<Button x:Name="ZoomOptionActualSizeButton"
+											Padding="6,5"
+											HorizontalContentAlignment="Stretch"
+											Background="Transparent"
+											BorderThickness="0"
+											Click="ZoomOptionActualSizeButton_Click"
+											Cursor="Hand"
+											Focusable="False">
+											<Button.Template>
+												<ControlTemplate TargetType="Button">
+													<Border x:Name="OptBd" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="4">
+														<ContentPresenter/>
+													</Border>
+													<ControlTemplate.Triggers>
+														<Trigger Property="IsMouseOver" Value="True">
+															<Setter TargetName="OptBd" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+														</Trigger>
+													</ControlTemplate.Triggers>
+												</ControlTemplate>
+											</Button.Template>
+											<Grid>
+												<Grid.ColumnDefinitions>
+													<ColumnDefinition Width="20"/>
+													<ColumnDefinition Width="18"/>
+													<ColumnDefinition Width="*"/>
+													<ColumnDefinition Width="Auto"/>
+												</Grid.ColumnDefinitions>
+												<icons:IconView
+													Grid.Column="0"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Accent.Text}"
+													Icon="Checkmark_Regular"
+													Visibility="{Binding IsImageActualSizeActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+												<icons:IconView
+													Grid.Column="1"
+													HorizontalAlignment="Center"
+													VerticalAlignment="Center"
+													FontSize="14"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													Icon="ScaleFit_Regular"/>
+												<TextBlock
+													Grid.Column="2"
+													Margin="4,0,0,0"
+													VerticalAlignment="Center"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Primary}"
+													Text="原始比例"
+													TextWrapping="NoWrap"/>
+												<TextBlock
+													Grid.Column="3"
+													Margin="10,0,2,0"
+													VerticalAlignment="Center"
+													FontFamily="Consolas"
+													FontSize="12"
+													Foreground="{DynamicResource Brush.Text.Muted}"
+													Text="1:1"
+													TextWrapping="NoWrap"/>
+											</Grid>
+										</Button>
+									</StackPanel>
+								</Border>
+							</Popup>
+						</Grid>
 						<Button x:Name="PreviewCopyImageButton"
 							Style="{StaticResource ExplorerIconButtonStyle}"
 							Width="22"
 							Height="22"
-							Margin="2,0,0,0"
+							Margin="3,0,0,0"
 							Command="{Binding CopyPreviewImageCommand}"
 							ToolTip="复制图像"
 							Visibility="{Binding CopyImageButtonVisibility}">

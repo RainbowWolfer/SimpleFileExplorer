@@ -60,6 +60,7 @@ public partial class FilePreviewPane : UserControl {
 	public FilePreviewPane() {
 		InitializeComponent();
 		PreviewLanguagePopup.CustomPopupPlacementCallback = PlaceLanguagePopupWithinBounds;
+		PreviewImageZoomPopup.CustomPopupPlacementCallback = PlaceImageZoomPopupWithinBounds;
 		PreviewImageCanvas.ViewportStateChanged += OnPreviewImageViewportStateChanged;
 		PreviewImageCanvas.GifPlaybackStateChanged += OnPreviewImageGifStateChanged;
 		PreviewImageCanvas.CopyImageRequested += OnPreviewImageCopyRequested;
@@ -94,12 +95,43 @@ public partial class FilePreviewPane : UserControl {
 
 	private void PreviewLanguagePillButton_Click(object sender, RoutedEventArgs e) {
 		DockPageSwitcherPopup.IsOpen = false;
+		PreviewImageZoomPopup.IsOpen = false;
 		PreviewLanguagePopup.IsOpen = !PreviewLanguagePopup.IsOpen;
 	}
 
 	private void DockPageDropdownButton_Click(object sender, RoutedEventArgs e) {
 		PreviewLanguagePopup.IsOpen = false;
+		PreviewImageZoomPopup.IsOpen = false;
 		DockPageSwitcherPopup.IsOpen = !DockPageSwitcherPopup.IsOpen;
+	}
+
+	private void PreviewImageZoomPopupButton_Click(object sender, RoutedEventArgs e) {
+		PreviewLanguagePopup.IsOpen = false;
+		DockPageSwitcherPopup.IsOpen = false;
+		PreviewImageZoomPopup.IsOpen = !PreviewImageZoomPopup.IsOpen;
+	}
+
+	private void ZoomOptionFitWindowButton_Click(object sender, RoutedEventArgs e) {
+		attachedVm?.FitImageCommand.Execute(null);
+		PreviewImageZoomPopup.IsOpen = false;
+	}
+
+	private void ZoomOptionFitWidthButton_Click(object sender, RoutedEventArgs e) {
+		attachedVm?.FitImageWidthCommand.Execute(null);
+		PreviewImageZoomPopup.IsOpen = false;
+	}
+
+	private void ZoomOptionActualSizeButton_Click(object sender, RoutedEventArgs e) {
+		attachedVm?.ActualSizeImageCommand.Execute(null);
+		PreviewImageZoomPopup.IsOpen = false;
+	}
+
+	private void PreviewImageZoomPopup_PreviewKeyDown(object sender, KeyEventArgs e) {
+		Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+		if (key == Key.Escape) {
+			PreviewImageZoomPopup.IsOpen = false;
+			e.Handled = true;
+		}
 	}
 
 	private void DockPopupPreviewOption_Click(object sender, RoutedEventArgs e) {
@@ -148,15 +180,21 @@ public partial class FilePreviewPane : UserControl {
 		}
 	}
 
-	private CustomPopupPlacement[] PlaceLanguagePopupWithinBounds(Size popupSize, Size targetSize, Point offset) {
+	private CustomPopupPlacement[] PlaceLanguagePopupWithinBounds(Size popupSize, Size targetSize, Point offset) =>
+		PlaceHeaderButtonPopupWithinBounds(PreviewLanguagePillButton, popupSize, targetSize);
+
+	private CustomPopupPlacement[] PlaceImageZoomPopupWithinBounds(Size popupSize, Size targetSize, Point offset) =>
+		PlaceHeaderButtonPopupWithinBounds(PreviewImageZoomPopupButton, popupSize, targetSize);
+
+	private CustomPopupPlacement[] PlaceHeaderButtonPopupWithinBounds(FrameworkElement anchorButton, Size popupSize, Size targetSize) {
 		double rightAlignedX = targetSize.Width - popupSize.Width;
 		double leftAlignedX = 0.0;
 		double belowY = targetSize.Height + 4.0;
 		double aboveY = -popupSize.Height - 4.0;
 
 		bool preferRightAlign = true;
-		if (Window.GetWindow(this) is { } hostWindow && PreviewLanguagePillButton.IsLoaded) {
-			Point btnInWin = PreviewLanguagePillButton.TranslatePoint(new Point(0.0, 0.0), hostWindow);
+		if (Window.GetWindow(this) is { } hostWindow && anchorButton.IsLoaded) {
+			Point btnInWin = anchorButton.TranslatePoint(new Point(0.0, 0.0), hostWindow);
 			if (btnInWin.X + popupSize.Width <= hostWindow.ActualWidth - 8.0) {
 				preferRightAlign = false;
 			}
@@ -392,6 +430,12 @@ public partial class FilePreviewPane : UserControl {
 	private void HexPreviewView_SelectionChanged() => attachedVm?.HexSelectionSummary = HexPreviewView.GetSelectionSummaryText();
 
 	private void OnRawTextReloaded() {
+		if (attachedVm?.ImageToolbarVisibility != Visibility.Visible) {
+			PreviewImageZoomPopup.IsOpen = false;
+		}
+		if (attachedVm?.SyntaxLanguageSelectorVisibility != Visibility.Visible) {
+			PreviewLanguagePopup.IsOpen = false;
+		}
 		if (attachedVm?.ActiveKind == FilePreviewKind.Markdown && MarkdownPreviewListBox.Items.Count > 0) {
 			MarkdownPreviewListBox.ScrollIntoView(MarkdownPreviewListBox.Items[0]);
 		}
@@ -738,6 +782,7 @@ public partial class FilePreviewPane : UserControl {
 		if (!IsVisible) {
 			PreviewLanguagePopup.IsOpen = false;
 			DockPageSwitcherPopup.IsOpen = false;
+			PreviewImageZoomPopup.IsOpen = false;
 			ReleaseHiddenMediaStream();
 		} else if (activeMediaData is { IsArchiveEntry: false } data
 			&& attachedVm is { IsOpen: true } vm) {
@@ -763,11 +808,7 @@ public partial class FilePreviewPane : UserControl {
 		if (w <= 0.0) {
 			return;
 		}
-		PreviewImageZoomPercentText?.Visibility = w >= 315.0 ? Visibility.Visible : Visibility.Collapsed;
-		Visibility secondaryZoomVis = w >= 285.0 ? Visibility.Visible : Visibility.Collapsed;
-		PreviewFitWidthButton?.Visibility = secondaryZoomVis;
-		PreviewActualSizeButton?.Visibility = secondaryZoomVis;
-		DockDropdownSwitcherTitleText?.Visibility = w >= 275.0 ? Visibility.Visible : Visibility.Collapsed;
+		DockDropdownSwitcherTitleText?.Visibility = w >= 248.0 ? Visibility.Visible : Visibility.Collapsed;
 	}
 
 	private void OnPaneUnloaded(object sender, RoutedEventArgs e) => ReleaseHiddenMediaStream();

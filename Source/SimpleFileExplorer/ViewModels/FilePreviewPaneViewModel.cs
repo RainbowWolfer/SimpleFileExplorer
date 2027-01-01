@@ -858,6 +858,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			double clamped = Math.Clamp(value, 0.01, 32.0);
 			if (SetProperty(() => ImageZoomScale, clamped)) {
 				RaisePropertyChanged(nameof(ImageZoomPercentText));
+				RaisePropertyChanged(nameof(ImageZoomButtonTooltip));
 			}
 		}
 	}
@@ -869,6 +870,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(IsImageFitWindowActive));
 				RaisePropertyChanged(nameof(IsImageFitWidthActive));
 				RaisePropertyChanged(nameof(IsImageActualSizeActive));
+				RaisePropertyChanged(nameof(ImageZoomButtonTooltip));
 			}
 		}
 	}
@@ -880,6 +882,18 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public bool IsImageActualSizeActive => CurrentImageFitMode == PreviewImageFitMode.ActualSize;
 
 	public string ImageZoomPercentText => $"{Math.Max(1.0, Math.Round(ImageZoomScale * 100.0)):0}%";
+
+	public string ImageZoomButtonTooltip {
+		get {
+			string modeLabel = CurrentImageFitMode switch {
+				PreviewImageFitMode.FitWindow => "适应窗口",
+				PreviewImageFitMode.FitWidth => "适应宽度",
+				PreviewImageFitMode.ActualSize => "原始比例 1:1",
+				_ => "手动缩放",
+			};
+			return $"图像缩放：{ImageZoomPercentText}（{modeLabel}）";
+		}
+	}
 
 	public bool IsAnimatedGif {
 		get => GetProperty(() => IsAnimatedGif);

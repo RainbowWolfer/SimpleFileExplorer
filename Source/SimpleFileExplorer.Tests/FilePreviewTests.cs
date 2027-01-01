@@ -497,6 +497,42 @@ public sealed class FilePreviewTests {
 		}
 	}
 
+	[Fact]
+	public void FilePreviewPane_ImageZoomToolbar_ConsolidatesIntoSingleButtonPopupWithModeSummary() {
+		using FilePreviewPaneViewModel vm = new();
+		vm.ImageZoomScale = 0.94;
+		vm.CurrentImageFitMode = PreviewImageFitMode.FitWindow;
+		Assert.Equal("94%", vm.ImageZoomPercentText);
+		Assert.True(vm.IsImageFitWindowActive);
+		Assert.Contains("94%", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+		Assert.Contains("适应窗口", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+
+		PreviewImageFitMode? requestedMode = null;
+		vm.ImageFitModeRequested += mode => requestedMode = mode;
+
+		vm.FitImageWidthCommand.Execute(null);
+		Assert.Equal(PreviewImageFitMode.FitWidth, requestedMode);
+		vm.CurrentImageFitMode = PreviewImageFitMode.FitWidth;
+		Assert.True(vm.IsImageFitWidthActive);
+		Assert.Contains("适应宽度", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+
+		vm.ActualSizeImageCommand.Execute(null);
+		Assert.Equal(PreviewImageFitMode.ActualSize, requestedMode);
+		vm.CurrentImageFitMode = PreviewImageFitMode.ActualSize;
+		vm.ImageZoomScale = 1.0;
+		Assert.True(vm.IsImageActualSizeActive);
+		Assert.Contains("100%", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+		Assert.Contains("1:1", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+
+		vm.CurrentImageFitMode = PreviewImageFitMode.Custom;
+		vm.ImageZoomScale = 1.25;
+		Assert.False(vm.IsImageFitWindowActive);
+		Assert.False(vm.IsImageFitWidthActive);
+		Assert.False(vm.IsImageActualSizeActive);
+		Assert.Contains("125%", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+		Assert.Contains("手动缩放", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+	}
+
 	private static void WriteTinyTestPng(string filePath, int width, int height) {
 		int stride = width * 4;
 		byte[] pixels = new byte[height * stride];
