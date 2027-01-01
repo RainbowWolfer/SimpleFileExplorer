@@ -71,9 +71,10 @@ internal sealed class ThumbnailPackStore : IDisposable {
 
 	private readonly string rootDirectory;
 	private readonly long maxPackFileBytes;
-	private readonly object indexGate = new();
+	private readonly ReaderWriterLockSlim indexRwLock = new(LockRecursionPolicy.NoRecursion);
 	private readonly object writeGate = new();
 	private readonly ReaderWriterLockSlim ioRwLock = new(LockRecursionPolicy.NoRecursion);
+	private volatile bool rootDirEnsured;
 
 	private readonly Dictionary<ThumbnailPackKey, ThumbnailPackEntry> indexMap = new(4096);
 	private readonly ConcurrentDictionary<ushort, SafeFileHandle> readHandles = new();
@@ -115,20 +116,37 @@ internal sealed class ThumbnailPackStore : IDisposable {
 
 	public int EntryCount {
 		get {
-			lock (indexGate) {
-				return Math.Max(0, indexMap.Count - unreadableEntryCount);
+			if (isDisposed) {
+				return 0;
+			}
+			try {
+				indexRwLock.EnterReadLock();
+				try {
+					return Math.Max(0, indexMap.Count - unreadableEntryCount);
+				} finally {
+					indexRwLock.ExitReadLock();
+				}
+			} catch (ObjectDisposedException) {
+				return 0;
 			}
 		}
 	}
 
 	public bool IsKnownUnreadable(string fullPath, long sizeBytes, long modifiedTicks) {
-		if (string.IsNullOrEmpty(fullPath) || sizeBytes <= 0) {
+		if (isDisposed || string.IsNullOrEmpty(fullPath) || sizeBytes <= 0) {
 			return false;
 		}
 		ThumbnailPackKey unifiedKey = ComputeKey(fullPath, sizeBytes, modifiedTicks, optionalBucketPx: 0);
-		lock (indexGate) {
-			return indexMap.TryGetValue(unifiedKey, out ThumbnailPackEntry entry)
-				&& (entry.Flags & EntryFlagUnreadable) != 0;
+		try {
+			indexRwLock.EnterReadLock();
+			try {
+				return indexMap.TryGetValue(unifiedKey, out ThumbnailPackEntry entry)
+					&& (entry.Flags & EntryFlagUnreadable) != 0;
+			} finally {
+				indexRwLock.ExitReadLock();
+			}
+		} catch (ObjectDisposedException) {
+			return false;
 		}
 	}
 
@@ -180,34 +198,54 @@ internal sealed class ThumbnailPackStore : IDisposable {
 	public bool TryLookupDimensions(string fullPath, long sizeBytes, long modifiedTicks, out int naturalWidth, out int naturalHeight) {
 		naturalWidth = 0;
 		naturalHeight = 0;
-		if (string.IsNullOrEmpty(fullPath) || sizeBytes <= 0) {
+		if (isDisposed || string.IsNullOrEmpty(fullPath) || sizeBytes <= 0) {
 			return false;
 		}
 
 		ThumbnailPackKey unifiedKey = ComputeKey(fullPath, sizeBytes, modifiedTicks, optionalBucketPx: 0);
-		lock (indexGate) {
-			if (indexMap.TryGetValue(unifiedKey, out ThumbnailPackEntry entry) && entry.NaturalWidth > 0 && entry.NaturalHeight > 0) {
-				naturalWidth = entry.NaturalWidth;
-				naturalHeight = entry.NaturalHeight;
-				return true;
-			}
-
-			if (legacyBucketEntryCount <= 0) {
-				return false;
-			}
-		}
-
-		for (int i = 0; i < LegacyBucketsProbeOrder.Length; i++) {
-			ThumbnailPackKey legacyKey = ComputeKey(fullPath, sizeBytes, modifiedTicks, LegacyBucketsProbeOrder[i]);
-			lock (indexGate) {
-				if (indexMap.TryGetValue(legacyKey, out ThumbnailPackEntry legacyEntry)
-					&& legacyEntry.NaturalWidth > 0
-					&& legacyEntry.NaturalHeight > 0) {
-					naturalWidth = legacyEntry.NaturalWidth;
-					naturalHeight = legacyEntry.NaturalHeight;
+		bool hasLegacy;
+		try {
+			indexRwLock.EnterReadLock();
+			try {
+				if (indexMap.TryGetValue(unifiedKey, out ThumbnailPackEntry entry) && entry.NaturalWidth > 0 && entry.NaturalHeight > 0) {
+					naturalWidth = entry.NaturalWidth;
+					naturalHeight = entry.NaturalHeight;
 					return true;
 				}
+				hasLegacy = legacyBucketEntryCount > 0;
+			} finally {
+				indexRwLock.ExitReadLock();
 			}
+		} catch (ObjectDisposedException) {
+			return false;
+		}
+
+		if (!hasLegacy) {
+			return false;
+		}
+
+		Span<ThumbnailPackKey> legacyKeys = stackalloc ThumbnailPackKey[LegacyBucketsProbeOrder.Length];
+		for (int i = 0; i < LegacyBucketsProbeOrder.Length; i++) {
+			legacyKeys[i] = ComputeKey(fullPath, sizeBytes, modifiedTicks, LegacyBucketsProbeOrder[i]);
+		}
+
+		try {
+			indexRwLock.EnterReadLock();
+			try {
+				for (int i = 0; i < legacyKeys.Length; i++) {
+					if (indexMap.TryGetValue(legacyKeys[i], out ThumbnailPackEntry legacyEntry)
+						&& legacyEntry.NaturalWidth > 0
+						&& legacyEntry.NaturalHeight > 0) {
+						naturalWidth = legacyEntry.NaturalWidth;
+						naturalHeight = legacyEntry.NaturalHeight;
+						return true;
+					}
+				}
+			} finally {
+				indexRwLock.ExitReadLock();
+			}
+		} catch (ObjectDisposedException) {
+			return false;
 		}
 
 		return false;
@@ -220,33 +258,58 @@ internal sealed class ThumbnailPackStore : IDisposable {
 		int minBucketPx,
 		out ThumbnailPackEntry foundEntry
 	) {
+		foundEntry = default;
+		if (isDisposed) {
+			return false;
+		}
+
 		ThumbnailPackKey unifiedKey = ComputeKey(fullPath, sizeBytes, modifiedTicks, optionalBucketPx: 0);
 		bool hasLegacyEntries;
-		lock (indexGate) {
-			if (indexMap.TryGetValue(unifiedKey, out ThumbnailPackEntry unified) && IsSatisfyingEntry(in unified, minBucketPx)) {
-				foundEntry = unified;
-				return true;
+		try {
+			indexRwLock.EnterReadLock();
+			try {
+				if (indexMap.TryGetValue(unifiedKey, out ThumbnailPackEntry unified) && IsSatisfyingEntry(in unified, minBucketPx)) {
+					foundEntry = unified;
+					return true;
+				}
+				hasLegacyEntries = legacyBucketEntryCount > 0;
+			} finally {
+				indexRwLock.ExitReadLock();
 			}
-			hasLegacyEntries = legacyBucketEntryCount > 0;
+		} catch (ObjectDisposedException) {
+			return false;
 		}
 
 		if (hasLegacyEntries) {
+			Span<ThumbnailPackKey> legacyKeys = stackalloc ThumbnailPackKey[LegacyBucketsProbeOrder.Length];
+			int candidateCount = 0;
 			for (int i = 0; i < LegacyBucketsProbeOrder.Length; i++) {
 				int bucket = LegacyBucketsProbeOrder[i];
 				if (bucket < minBucketPx) {
 					continue;
 				}
-				ThumbnailPackKey legacyKey = ComputeKey(fullPath, sizeBytes, modifiedTicks, bucket);
-				lock (indexGate) {
-					if (indexMap.TryGetValue(legacyKey, out ThumbnailPackEntry legacy) && IsSatisfyingEntry(in legacy, minBucketPx)) {
-						foundEntry = legacy;
-						return true;
+				legacyKeys[candidateCount++] = ComputeKey(fullPath, sizeBytes, modifiedTicks, bucket);
+			}
+
+			if (candidateCount > 0) {
+				try {
+					indexRwLock.EnterReadLock();
+					try {
+						for (int i = 0; i < candidateCount; i++) {
+							if (indexMap.TryGetValue(legacyKeys[i], out ThumbnailPackEntry legacy) && IsSatisfyingEntry(in legacy, minBucketPx)) {
+								foundEntry = legacy;
+								return true;
+							}
+						}
+					} finally {
+						indexRwLock.ExitReadLock();
 					}
+				} catch (ObjectDisposedException) {
+					return false;
 				}
 			}
 		}
 
-		foundEntry = default;
 		return false;
 	}
 
@@ -342,6 +405,44 @@ internal sealed class ThumbnailPackStore : IDisposable {
 		}
 	}
 
+	private bool HasIndexEntryWithAtLeastEdge(ThumbnailPackKey key, int minDecodedEdgePx, bool requireNaturalDimensions = false) {
+		try {
+			indexRwLock.EnterReadLock();
+			try {
+				return indexMap.TryGetValue(key, out ThumbnailPackEntry existing)
+					&& (existing.Flags & EntryFlagUnreadable) == 0
+					&& existing.DecodedEdgePx >= minDecodedEdgePx
+					&& (!requireNaturalDimensions || existing.NaturalWidth > 0);
+			} finally {
+				indexRwLock.ExitReadLock();
+			}
+		} catch (ObjectDisposedException) {
+			return false;
+		}
+	}
+
+	private bool HasRecordedTombstoneOrPayload(ThumbnailPackKey key) {
+		try {
+			indexRwLock.EnterReadLock();
+			try {
+				return indexMap.TryGetValue(key, out ThumbnailPackEntry existing)
+					&& ((existing.Flags & EntryFlagUnreadable) != 0 || existing.PayloadLength > 0);
+			} finally {
+				indexRwLock.ExitReadLock();
+			}
+		} catch (ObjectDisposedException) {
+			return false;
+		}
+	}
+
+	private void EnsureRootDirectoryCreatedNoLock() {
+		if (rootDirEnsured) {
+			return;
+		}
+		_ = Directory.CreateDirectory(rootDirectory);
+		rootDirEnsured = true;
+	}
+
 	public bool TryAppendPayload(
 		ThumbnailPackKey key,
 		ReadOnlySpan<byte> encodedPayload,
@@ -356,12 +457,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 			return false;
 		}
 
-		lock (indexGate) {
-			if (indexMap.TryGetValue(key, out ThumbnailPackEntry existing)
-				&& (existing.Flags & EntryFlagUnreadable) == 0
-				&& existing.DecodedEdgePx >= decodedEdgePx) {
-				return true;
-			}
+		if (HasIndexEntryWithAtLeastEdge(key, decodedEdgePx)) {
+			return true;
 		}
 
 		lock (writeGate) {
@@ -369,12 +466,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 				return false;
 			}
 
-			lock (indexGate) {
-				if (indexMap.TryGetValue(key, out ThumbnailPackEntry existing)
-					&& (existing.Flags & EntryFlagUnreadable) == 0
-					&& existing.DecodedEdgePx >= decodedEdgePx) {
-					return true;
-				}
+			if (HasIndexEntryWithAtLeastEdge(key, decodedEdgePx)) {
+				return true;
 			}
 
 			try {
@@ -409,11 +502,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 			return false;
 		}
 
-		lock (indexGate) {
-			if (indexMap.TryGetValue(key, out ThumbnailPackEntry existing)
-				&& ((existing.Flags & EntryFlagUnreadable) != 0 || existing.PayloadLength > 0)) {
-				return true;
-			}
+		if (HasRecordedTombstoneOrPayload(key)) {
+			return true;
 		}
 
 		lock (writeGate) {
@@ -421,11 +511,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 				return false;
 			}
 
-			lock (indexGate) {
-				if (indexMap.TryGetValue(key, out ThumbnailPackEntry existing)
-					&& ((existing.Flags & EntryFlagUnreadable) != 0 || existing.PayloadLength > 0)) {
-					return true;
-				}
+			if (HasRecordedTombstoneOrPayload(key)) {
+				return true;
 			}
 
 			try {
@@ -456,7 +543,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 	}
 
 	private void UpsertIndexMemoryEntry(ThumbnailPackKey key, in ThumbnailPackEntry entry) {
-		lock (indexGate) {
+		indexRwLock.EnterWriteLock();
+		try {
 			bool hadExisting = indexMap.TryGetValue(key, out ThumbnailPackEntry prev);
 			if (hadExisting) {
 				if ((prev.Flags & EntryFlagLegacyBucket) != 0) {
@@ -474,6 +562,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 				unreadableEntryCount++;
 			}
 			indexMap[key] = entry;
+		} finally {
+			indexRwLock.ExitWriteLock();
 		}
 	}
 
@@ -486,7 +576,7 @@ internal sealed class ThumbnailPackStore : IDisposable {
 		int naturalWidth,
 		int naturalHeight
 	) {
-		_ = Directory.CreateDirectory(rootDirectory);
+		EnsureRootDirectoryCreatedNoLock();
 
 		long neededBytes = PackRecordHeaderSize + encodedPayload.Length;
 		if (activePackWriteStream is not null
@@ -538,7 +628,7 @@ internal sealed class ThumbnailPackStore : IDisposable {
 			return activePackWriteStream;
 		}
 
-		_ = Directory.CreateDirectory(rootDirectory);
+		EnsureRootDirectoryCreatedNoLock();
 		string packPath = BuildPackFilePath(activePackId);
 		FileStream fs = new(
 			packPath,
@@ -581,7 +671,7 @@ internal sealed class ThumbnailPackStore : IDisposable {
 			return journalWriteStream;
 		}
 
-		_ = Directory.CreateDirectory(rootDirectory);
+		EnsureRootDirectoryCreatedNoLock();
 		string jnlPath = BuildJournalFilePath();
 		FileStream fs = new(
 			jnlPath,
@@ -690,6 +780,7 @@ internal sealed class ThumbnailPackStore : IDisposable {
 		}
 
 		ioRwLock.Dispose();
+		indexRwLock.Dispose();
 	}
 
 	private void CloseAllFileHandlesCoreNoLock() {
@@ -859,7 +950,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 				return false;
 			}
 
-			lock (indexGate) {
+			indexRwLock.EnterWriteLock();
+			try {
 				indexMap.Clear();
 				indexMap.EnsureCapacity(expectedCount + 256);
 				legacyBucketEntryCount = 0;
@@ -880,6 +972,8 @@ internal sealed class ThumbnailPackStore : IDisposable {
 						}
 					}
 				}
+			} finally {
+				indexRwLock.ExitWriteLock();
 			}
 
 			return true;
@@ -1063,14 +1157,17 @@ internal sealed class ThumbnailPackStore : IDisposable {
 
 	private void WriteIndexSnapshotCheckpointNoLock() {
 		try {
-			_ = Directory.CreateDirectory(rootDirectory);
+			EnsureRootDirectoryCreatedNoLock();
 			KeyValuePair<ThumbnailPackKey, ThumbnailPackEntry>[] snapshot;
-			lock (indexGate) {
+			indexRwLock.EnterReadLock();
+			try {
 				snapshot = new KeyValuePair<ThumbnailPackKey, ThumbnailPackEntry>[indexMap.Count];
 				int idx = 0;
 				foreach (KeyValuePair<ThumbnailPackKey, ThumbnailPackEntry> kvp in indexMap) {
 					snapshot[idx++] = kvp;
 				}
+			} finally {
+				indexRwLock.ExitReadLock();
 			}
 
 			string idxPath = BuildIndexFilePath();
@@ -1302,15 +1399,7 @@ internal sealed class ThumbnailPackStore : IDisposable {
 
 				// 若内存索引中已有同键且分辨率 >= 文件名分桶的记录，无需重读负载，直接列入待清理冗余文件
 				if (nameBucketPx > 0) {
-					bool alreadyCovered = false;
-					lock (indexGate) {
-						if (indexMap.TryGetValue(key, out ThumbnailPackEntry existing)
-							&& existing.DecodedEdgePx >= nameBucketPx
-							&& existing.NaturalWidth > 0) {
-							alreadyCovered = true;
-						}
-					}
-					if (alreadyCovered) {
+					if (HasIndexEntryWithAtLeastEdge(key, nameBucketPx, requireNaturalDimensions: true)) {
 						redundantOrMigratedToDelete.Add(path);
 						continue;
 					}
@@ -1345,11 +1434,14 @@ internal sealed class ThumbnailPackStore : IDisposable {
 						for (int i = 0; i < parsedItems.Count; i++) {
 							ParsedSfetMigrationItem item = parsedItems[i];
 							bool skipWrite = false;
-							lock (indexGate) {
+							indexRwLock.EnterReadLock();
+							try {
 								if (indexMap.TryGetValue(item.Key, out ThumbnailPackEntry existing)
 									&& existing.DecodedEdgePx >= item.DecodedEdgePx) {
 									skipWrite = true;
 								}
+							} finally {
+								indexRwLock.ExitReadLock();
 							}
 
 							if (!skipWrite) {
@@ -1533,10 +1625,7 @@ internal sealed class ThumbnailPackStore : IDisposable {
 	}
 
 	public ThumbnailDiskCacheStats QueryStats() {
-		int packedEntries;
-		lock (indexGate) {
-			packedEntries = Math.Max(0, indexMap.Count - unreadableEntryCount);
-		}
+		int packedEntries = EntryCount;
 
 		long totalBytes = 0;
 		int remainingSfetCount = 0;
@@ -1601,13 +1690,17 @@ internal sealed class ThumbnailPackStore : IDisposable {
 				ioRwLock.ExitWriteLock();
 			}
 
-			lock (indexGate) {
+			indexRwLock.EnterWriteLock();
+			try {
 				removedCount += Math.Max(0, indexMap.Count - unreadableEntryCount);
 				indexMap.Clear();
 				legacyBucketEntryCount = 0;
 				unreadableEntryCount = 0;
+			} finally {
+				indexRwLock.ExitWriteLock();
 			}
 
+			rootDirEnsured = false;
 			knownPackFileLengths.Clear();
 			activePackId = 0;
 			activePackLength = 0;
@@ -1712,5 +1805,6 @@ internal sealed class ThumbnailPackStore : IDisposable {
 		}
 
 		ioRwLock.Dispose();
+		indexRwLock.Dispose();
 	}
 }

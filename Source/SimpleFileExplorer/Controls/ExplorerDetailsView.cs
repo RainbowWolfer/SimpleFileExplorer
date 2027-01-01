@@ -158,6 +158,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	private int hoverGroupIndex = -1;
 	private int hoverHeaderIndex = -1;
 	private DetailsGroupMetric[] groupMetrics = [];
+	private bool areMetricsDirty = true;
 	private double groupedTotalBodyHeight;
 	private bool[] marqueeHitMask = [];
 
@@ -365,6 +366,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
+		IsVisibleChanged += OnIsVisibleChanged;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
 		toolTipController = new VirtualItemToolTipController(this, () => IsPointerInteracting || EditingRowIndex >= 0);
@@ -399,15 +401,19 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
 		ExplorerClipboardService.Instance.CutPathsChanged += OnClipboardCutPathsChanged;
 		FolderSizeService.Instance.CacheUpdated += OnFolderSizeOrSettingsUpdated;
-		FileExtendedMetadataService.Instance.MetadataUpdated += OnFolderSizeOrSettingsUpdated;
-		FileNameColorFilterService.Instance.StructureCacheUpdated += OnFolderSizeOrSettingsUpdated;
+		FileExtendedMetadataService.Instance.MetadataUpdated += OnVisualOnlyMetadataUpdated;
+		FileNameColorFilterService.Instance.StructureCacheUpdated += OnVisualOnlyMetadataUpdated;
 		AppSettingsService.Instance.SettingsChanged += OnFolderSizeOrSettingsUpdated;
 
 		FontFamily family = TextBlock.GetFontFamily(this);
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-		RecomputeMaxEntryBytes();
-		InvalidateVisual();
+		if (IsVisible) {
+			FlushDirtyMetricsIfNeeded();
+			InvalidateVisual();
+		} else {
+			areMetricsDirty = true;
+		}
 	}
 
 	private void OnUnloaded(object sender, RoutedEventArgs e) {
@@ -415,13 +421,46 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		FileIconService.Instance.NativeIconsLoaded -= OnNativeIconsLoaded;
 		ExplorerClipboardService.Instance.CutPathsChanged -= OnClipboardCutPathsChanged;
 		FolderSizeService.Instance.CacheUpdated -= OnFolderSizeOrSettingsUpdated;
-		FileExtendedMetadataService.Instance.MetadataUpdated -= OnFolderSizeOrSettingsUpdated;
-		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnFolderSizeOrSettingsUpdated;
+		FileExtendedMetadataService.Instance.MetadataUpdated -= OnVisualOnlyMetadataUpdated;
+		FileNameColorFilterService.Instance.StructureCacheUpdated -= OnVisualOnlyMetadataUpdated;
 		AppSettingsService.Instance.SettingsChanged -= OnFolderSizeOrSettingsUpdated;
 		textLayoutCache.Clear();
 		StopAutoScrollTimer();
 		typeAhead.Clear();
 		typeAhead.Dispose();
+	}
+
+	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
+		if (!IsVisible) {
+			toolTipController.Hide();
+		} else {
+			FlushDirtyMetricsIfNeeded();
+			UpdateScrollMetrics();
+			InvalidateVisual();
+		}
+	}
+
+	private void FlushDirtyMetricsIfNeeded() {
+		if (!areMetricsDirty) {
+			return;
+		}
+		areMetricsDirty = false;
+		RecomputeMaxEntryBytes();
+		RebuildGroupMetrics();
+	}
+
+	private void OnVisualOnlyMetadataUpdated() {
+		if (!Dispatcher.CheckAccess()) {
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, OnVisualOnlyMetadataUpdated);
+			return;
+		}
+		if (!IsVisible) {
+			return;
+		}
+		if (hoverRowIndex >= 0) {
+			RefreshHoverTooltipContent(hoverRowIndex);
+		}
+		InvalidateVisual();
 	}
 
 	private void OnFolderSizeOrSettingsUpdated() {
@@ -433,6 +472,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	}
 
 	private void OnFolderSizeOrSettingsUpdatedOnUi() {
+		if (!IsVisible) {
+			areMetricsDirty = true;
+			return;
+		}
+		areMetricsDirty = false;
 		RebuildGroupMetrics();
 		UpdateScrollMetrics();
 		RecomputeMaxEntryBytes();
@@ -451,7 +495,27 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		InvalidateVisual();
 	}
 
+	private int FindFirstVisibleDetailsGroupIndex(double documentY) {
+		int lo = 0;
+		int hi = groupMetrics.Length - 1;
+		int result = groupMetrics.Length;
+		while (lo <= hi) {
+			int mid = (lo + hi) >> 1;
+			ref readonly DetailsGroupMetric gm = ref groupMetrics[mid];
+			if (Math.Max(gm.RowsBottom, gm.HeaderBottom) >= documentY) {
+				result = mid;
+				hi = mid - 1;
+			} else {
+				lo = mid + 1;
+			}
+		}
+		return result;
+	}
+
 	private void OnNativeIconsLoaded(IReadOnlyList<string> loadedPaths) {
+		if (!IsVisible || loadedPaths.Count == 0) {
+			return;
+		}
 		FileEntry[] items = Entries;
 		if (items is null || items.Length == 0 || RenderSize.Height <= HeaderHeight) {
 			return;
@@ -459,11 +523,41 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 		double rh = RowHeight;
 		double bodyHeight = Math.Max(0.0, RenderSize.Height - HeaderHeight);
-		int first = 0;
-		int last = items.Length - 1;
-		if (!HasActiveGroups) {
+		int first;
+		int last;
+		if (!HasActiveGroups || groupMetrics.Length == 0) {
 			first = Math.Max(0, (int)Math.Floor(VerticalOffset / rh));
 			last = Math.Min(items.Length - 1, (int)Math.Ceiling((VerticalOffset + bodyHeight) / rh));
+		} else {
+			double vTop = VerticalOffset;
+			double vBottom = VerticalOffset + bodyHeight;
+			first = items.Length;
+			last = -1;
+			int startGroup = FindFirstVisibleDetailsGroupIndex(vTop);
+			for (int g = startGroup; g < groupMetrics.Length; g++) {
+				ref readonly DetailsGroupMetric gm = ref groupMetrics[g];
+				if (gm.HeaderTop > vBottom) {
+					break;
+				}
+				if (gm.IsCollapsed || gm.Count <= 0 || gm.RowsBottom < vTop || gm.RowsTop > vBottom) {
+					continue;
+				}
+				int firstLocal = Math.Max(0, (int)Math.Floor((vTop - gm.RowsTop) / rh));
+				int lastLocal = Math.Min(gm.Count - 1, (int)Math.Ceiling((vBottom - gm.RowsTop) / rh));
+				int gFirst = gm.StartIndex + firstLocal;
+				int gLast = gm.StartIndex + lastLocal;
+				if (gFirst < first) {
+					first = gFirst;
+				}
+				if (gLast > last) {
+					last = gLast;
+				}
+			}
+			if (first > last) {
+				return;
+			}
+			first = Math.Max(0, first);
+			last = Math.Min(items.Length - 1, last);
 		}
 
 		for (int i = first; i <= last; i++) {
@@ -483,6 +577,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			view.hoverRowIndex = -1;
 			view.hoverGroupIndex = -1;
 			view.toolTipController.Hide();
+			if (!view.IsVisible) {
+				view.areMetricsDirty = true;
+				return;
+			}
+			view.areMetricsDirty = false;
 			view.RecomputeMaxEntryBytes();
 			view.RebuildGroupMetrics();
 			view.UpdateScrollMetrics();
@@ -495,6 +594,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			view.hoverRowIndex = -1;
 			view.hoverGroupIndex = -1;
 			view.toolTipController.Hide();
+			if (!view.IsVisible) {
+				view.areMetricsDirty = true;
+				return;
+			}
+			view.areMetricsDirty = false;
 			view.RebuildGroupMetrics();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
@@ -589,7 +693,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		for (int i = 0; i < groupMetrics.Length; i++) {
+		for (int i = FindFirstVisibleDetailsGroupIndex(docY); i < groupMetrics.Length; i++) {
 			ref readonly DetailsGroupMetric gm = ref groupMetrics[i];
 			if (docY < gm.HeaderTop) {
 				return;
@@ -923,8 +1027,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					FileEntryGroupSection[] sections = GroupSections;
 					double viewDocTop = VerticalOffset;
 					double viewDocBottom = VerticalOffset + bodyHeight;
+					int startGroup = FindFirstVisibleDetailsGroupIndex(viewDocTop);
 
-					for (int g = 0; g < groupMetrics.Length && g < sections.Length; g++) {
+					for (int g = startGroup; g < groupMetrics.Length && g < sections.Length; g++) {
 						ref readonly DetailsGroupMetric gm = ref groupMetrics[g];
 						if (gm.RowsBottom < viewDocTop && gm.HeaderBottom < viewDocTop) {
 							continue;
@@ -3531,9 +3636,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		if (!HasActiveGroups || groupMetrics.Length == 0) {
 			return false;
 		}
-		for (int i = 0; i < groupMetrics.Length; i++) {
-			ref readonly DetailsGroupMetric gm = ref groupMetrics[i];
-			if (entryIndex >= gm.StartIndex && entryIndex < gm.StartIndex + gm.Count) {
+		int lo = 0;
+		int hi = groupMetrics.Length - 1;
+		while (lo <= hi) {
+			int mid = (lo + hi) >> 1;
+			ref readonly DetailsGroupMetric gm = ref groupMetrics[mid];
+			if (entryIndex < gm.StartIndex) {
+				hi = mid - 1;
+			} else if (entryIndex >= gm.StartIndex + gm.Count) {
+				lo = mid + 1;
+			} else {
 				return gm.IsCollapsed;
 			}
 		}

@@ -1,9 +1,12 @@
 using SimpleFileExplorer.Controls;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using Xunit;
 
@@ -230,5 +233,186 @@ public sealed class WaterfallViewAndMediaTests {
 		Assert.True(WaterfallMediaPreviewController.IsVideoExtension(".mp4"));
 		Assert.True(WaterfallMediaPreviewController.IsVideoExtension(".webm"));
 		Assert.False(WaterfallMediaPreviewController.IsVideoExtension(".txt"));
+	}
+
+	[Theory]
+	[InlineData(WaterfallOrientation.Horizontal)]
+	[InlineData(WaterfallOrientation.Vertical)]
+	public void ScrollAnchor_WithBranchViewGroups_RoundTripsNormalAndMaximizedWithZeroDrift(WaterfallOrientation orientation) {
+		const int totalItems = 2880;
+		const int groupCount = 120;
+		const int itemsPerGroup = totalItems / groupCount;
+		const double normalWidth = 880.0;
+		const double maximizedWidth = 2180.0;
+		const double normalViewportHeight = 640.0;
+		const double maximizedViewportHeight = 1140.0;
+
+		double[] ratios = new double[totalItems];
+		for (int i = 0; i < totalItems; i++) {
+			ratios[i] = (i % 7) switch {
+				0 => 1.78,
+				1 => 0.72,
+				2 => 1.00,
+				3 => 1.45,
+				4 => 0.56,
+				5 => 2.20,
+				_ => 1.33,
+			};
+		}
+
+		FileEntryGroupSection[] groups = new FileEntryGroupSection[groupCount];
+		for (int g = 0; g < groupCount; g++) {
+			bool collapsed = (g % 9) == 4;
+			groups[g] = new FileEntryGroupSection(
+				Key: $"dir:group_{g:D3}",
+				Title: $"3D Models › Characters › Group_{g:D3}",
+				StartIndex: g * itemsPerGroup,
+				Count: itemsPerGroup,
+				IsCollapsed: collapsed,
+				Depth: 2,
+				DirectoryPath: $@"F:\Collection\3D Models\Characters\Group_{g:D3}"
+			);
+		}
+
+		WaterfallLayoutParameters normalParams = new(normalWidth, 10.0, 8.0, 200.0, orientation, FooterHeight: 0.0);
+		WaterfallLayoutParameters maxParams = new(maximizedWidth, 10.0, 8.0, 200.0, orientation, FooterHeight: 0.0);
+		WaterfallLayoutParameters midParams = new(1420.0, 10.0, 8.0, 200.0, orientation, FooterHeight: 0.0);
+		WaterfallLayoutParameters narrowParams = new(620.0, 10.0, 8.0, 200.0, orientation, FooterHeight: 0.0);
+
+		WaterfallLayoutSnapshot normalSnap = WaterfallLayoutEngine.Build(totalItems, ratios, groups, in normalParams);
+		WaterfallLayoutSnapshot maxSnap = WaterfallLayoutEngine.Build(totalItems, ratios, groups, in maxParams);
+		WaterfallLayoutSnapshot midSnap = WaterfallLayoutEngine.Build(totalItems, ratios, groups, in midParams);
+		WaterfallLayoutSnapshot narrowSnap = WaterfallLayoutEngine.Build(totalItems, ratios, groups, in narrowParams);
+
+		Assert.True(normalSnap.TotalExtentHeight > maxSnap.TotalExtentHeight * 1.6);
+
+		double normalMaxV = Math.Max(0.0, normalSnap.TotalExtentHeight - normalViewportHeight);
+		double[] testOffsets = [
+			0.0,
+			normalSnap.GroupMetrics[35].HeaderTop + 6.0,
+			normalSnap.Tiles[512].Bounds.Top + (normalSnap.Tiles[512].Bounds.Height * 0.42),
+			normalMaxV,
+		];
+
+		foreach (double initialOffset in testOffsets) {
+			WaterfallScrollAnchor anchor = normalSnap.CaptureScrollAnchor(initialOffset, normalWidth);
+			Assert.True(anchor.IsValid);
+
+			for (int cycle = 0; cycle < 10; cycle++) {
+				double atMax = maxSnap.ResolveAnchoredVerticalOffset(in anchor, maximizedWidth, maximizedViewportHeight, allowExactWidthShortcut: true);
+				double atMid = midSnap.ResolveAnchoredVerticalOffset(in anchor, 1420.0, 900.0, allowExactWidthShortcut: true);
+				double atNarrow = narrowSnap.ResolveAnchoredVerticalOffset(in anchor, 620.0, 560.0, allowExactWidthShortcut: true);
+				double backToNormal = normalSnap.ResolveAnchoredVerticalOffset(in anchor, normalWidth, normalViewportHeight, allowExactWidthShortcut: true);
+
+				Assert.True(atMax >= 0.0 && atMax <= Math.Max(0.0, maxSnap.TotalExtentHeight - maximizedViewportHeight) + 0.01);
+				Assert.True(atMid >= 0.0);
+				Assert.True(atNarrow >= 0.0);
+				Assert.Equal(initialOffset, backToNormal, precision: 2);
+			}
+		}
+
+		// 验证分组头锚点在最大化与还原期间严格停靠在同一个分组标题处
+		double grp35Offset = normalSnap.GroupMetrics[35].HeaderTop + 6.0;
+		WaterfallScrollAnchor grpAnchor = normalSnap.CaptureScrollAnchor(grp35Offset, normalWidth);
+		Assert.Equal(WaterfallAnchorKind.GroupHeader, grpAnchor.Kind);
+		Assert.Equal(35, grpAnchor.TargetIndex);
+		double maxGrpOffset = maxSnap.ResolveAnchoredVerticalOffset(in grpAnchor, maximizedWidth, maximizedViewportHeight, allowExactWidthShortcut: false);
+		Assert.Equal(maxSnap.GroupMetrics[35].HeaderTop + 6.0, maxGrpOffset, precision: 2);
+
+		// 验证最大化期间发生异步原图宽高比校准后（InvalidateExactWidthMatch），还原窗口仍精确锚定原目标卡片
+		double cardOffset = normalSnap.Tiles[512].Bounds.Top + (normalSnap.Tiles[512].Bounds.Height * 0.35);
+		WaterfallScrollAnchor cardAnchor = normalSnap.CaptureScrollAnchor(cardOffset, normalWidth).InvalidateExactWidthMatch();
+		Assert.Equal(WaterfallAnchorKind.TileRatio, cardAnchor.Kind);
+		ratios[10] = 2.45;
+		ratios[88] = 0.48;
+		WaterfallLayoutSnapshot updatedNormalSnap = WaterfallLayoutEngine.Build(totalItems, ratios, groups, in normalParams);
+		double resolvedAfterRatioUpdate = updatedNormalSnap.ResolveAnchoredVerticalOffset(
+			in cardAnchor,
+			normalWidth,
+			normalViewportHeight,
+			allowExactWidthShortcut: false
+		);
+		WaterfallTileLayout targetTile = updatedNormalSnap.Tiles[cardAnchor.TargetIndex];
+		double expectedY = targetTile.Bounds.Top + (cardAnchor.OffsetOrRatio * targetTile.Bounds.Height);
+		Assert.Equal(expectedY, resolvedAfterRatioUpdate, precision: 2);
+	}
+
+	[Fact]
+	public void SortAndGroupInPlace_ParentDirectoryLargeScale_PreservesNaturalTreeOrderAndPoolsExtensions() {
+		Assert.True(ReferenceEquals(FolderConfig.DefaultThumbnailCacheFolder, FolderConfig.DefaultThumbnailCacheFolder));
+		Assert.True(ReferenceEquals(FileEntry.ExtractNormalizedExtension("Texture.PNG"), FileEntry.ExtractNormalizedExtension("sprite.png")));
+
+		const string rootPath = @"F:\Collection";
+		const int folderCount = 400;
+		const int filesPerFolder = 50;
+		List<FileEntry> list = new((folderCount * (filesPerFolder + 1)) + 4);
+		DateTime now = new(2026, 6, 1, 12, 0, 0, DateTimeKind.Local);
+
+		list.Add(new FileEntry("root_10.png", @"F:\Collection\root_10.png", ".png", FileEntryKind.File, FileAttributes.Normal, 1024, now, now));
+		list.Add(new FileEntry("root_2.png", @"F:\Collection\root_2.png", ".png", FileEntryKind.File, FileAttributes.Normal, 1024, now, now));
+
+		for (int f = folderCount; f >= 1; f--) {
+			string dirPath = $@"F:\Collection\Category_{(f % 20) + 1}\Folder_{f}";
+			list.Add(new FileEntry($"Folder_{f}", dirPath, string.Empty, FileEntryKind.Directory, FileAttributes.Directory, -1, now, now));
+			for (int k = filesPerFolder; k >= 1; k--) {
+				string fileName = $"img_{k}.png";
+				list.Add(new FileEntry(
+					Name: fileName,
+					FullPath: $@"{dirPath}\{fileName}",
+					Extension: FileEntry.ExtractNormalizedExtension(fileName),
+					Kind: FileEntryKind.File,
+					Attributes: FileAttributes.Normal,
+					SizeBytes: k * 512L,
+					ModifiedTime: now,
+					CreatedTime: now
+				));
+			}
+		}
+
+		FileEntry[] entries = list.ToArray();
+		FileEntryComparer branchComparer = new(
+			new FileSortOptions(FileSortColumn.ParentPath, Ascending: true, FoldersFirst: true),
+			branchTreeRootPath: rootPath
+		);
+
+		Stopwatch sw = Stopwatch.StartNew();
+		FileEntryGroupSection[] sections = FileGroupingEngine.SortAndGroupInPlace(
+			entries,
+			FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory),
+			branchComparer,
+			collapsedGroupKeys: null,
+			nowLocal: now,
+			searchRootPath: rootPath
+		);
+		sw.Stop();
+
+		Assert.True(sections.Length > 20);
+		Assert.Equal("当前目录", sections[0].Title);
+
+		// 校验连续区间完整性、自然序分组标题与同组内「直属文件优先于子文件夹 + 自然序文件名」
+		int cursor = 0;
+		for (int s = 0; s < sections.Length; s++) {
+			FileEntryGroupSection sec = sections[s];
+			Assert.Equal(cursor, sec.StartIndex);
+			Assert.True(sec.Count > 0);
+			cursor += sec.Count;
+
+			bool seenDirInGroup = false;
+			string? prevFileName = null;
+			for (int i = sec.StartIndex; i < sec.EndIndexExclusive; i++) {
+				if (entries[i].IsDirectoryLike) {
+					seenDirInGroup = true;
+				} else {
+					Assert.False(seenDirInGroup);
+					if (prevFileName is not null) {
+						Assert.True(NaturalSortComparer.CompareNatural(prevFileName.AsSpan(), entries[i].Name.AsSpan()) <= 0);
+					}
+					prevFileName = entries[i].Name;
+				}
+			}
+		}
+		Assert.Equal(entries.Length, cursor);
+		Assert.Equal("root_2.png", entries[0].Name);
+		Assert.Equal("root_10.png", entries[1].Name);
 	}
 }

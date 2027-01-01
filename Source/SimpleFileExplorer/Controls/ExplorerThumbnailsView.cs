@@ -124,6 +124,21 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		bool IsCollapsed
 	);
 
+	private readonly record struct ThumbScrollAnchor(
+		bool IsValid,
+		bool IsAtTop,
+		bool IsGroupHeader,
+		int TargetIndex,
+		double OffsetOrRatio,
+		int ReferenceColumns,
+		double ReferenceVerticalOffset
+	) {
+		public static ThumbScrollAnchor AtTop { get; } = new(true, true, false, 0, 0.0, -1, 0.0);
+
+		public ThumbScrollAnchor InvalidateExactColumnMatch() =>
+			ReferenceColumns > 0 ? (this with { ReferenceColumns = -1 }) : this;
+	}
+
 	private static readonly Typeface CachedMonoTypeface = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 	private Size extent;
 	private Size viewport;
@@ -131,6 +146,10 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private int hoverIndex = -1;
 	private int hoverGroupIndex = -1;
 	private ThumbGroupMetric[] groupMetrics = [];
+	private ThumbScrollAnchor savedScrollAnchor = ThumbScrollAnchor.AtTop;
+	private int lastLayoutColumns = -1;
+	private bool hasStructuralChangeSinceAnchor;
+	private bool preserveAnchorOnNextBuild;
 	private int groupMetricsCachedCols = -1;
 	private double groupMetricsCachedCardWidth = -1.0;
 	private double groupMetricsCachedCardHeight = -1.0;
@@ -270,6 +289,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		Loaded += OnLoaded;
 		Unloaded += OnUnloaded;
+		IsVisibleChanged += OnIsVisibleChanged;
 		InputMethod.SetIsInputMethodEnabled(this, false);
 		typeAhead.StateChanged += OnTypeAheadStateChanged;
 		toolTipController = new VirtualItemToolTipController(this, () => isMarqueeCandidate || isMarqueeDragging || isFileDragCandidate || EditingRowIndex >= 0);
@@ -326,6 +346,16 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		typeAhead.Dispose();
 	}
 
+	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
+		if (!IsVisible) {
+			toolTipController.Hide();
+		} else {
+			InvalidateMeasure();
+			UpdateScrollMetrics();
+			InvalidateVisual();
+		}
+	}
+
 	private void OnThemeChanged() {
 		paletteBrushes = null;
 		InvalidateVisual();
@@ -333,15 +363,16 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private void OnSettingsChanged() {
 		if (!Dispatcher.CheckAccess()) {
-			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, () => {
-				InvalidateGroupMetricsCache();
-				UpdateScrollMetrics();
-				InvalidateVisual();
-				ViewportOrLayoutChanged?.Invoke();
-			});
+			_ = Dispatcher.BeginInvoke(DispatcherPriority.Render, OnSettingsChanged);
 			return;
 		}
+		hasStructuralChangeSinceAnchor = true;
+		savedScrollAnchor = savedScrollAnchor.InvalidateExactColumnMatch();
+		preserveAnchorOnNextBuild = VerticalOffset > 1.0;
 		InvalidateGroupMetricsCache();
+		if (!IsVisible) {
+			return;
+		}
 		UpdateScrollMetrics();
 		InvalidateVisual();
 		ViewportOrLayoutChanged?.Invoke();
@@ -380,7 +411,16 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			view.hoverIndex = -1;
 			view.hoverGroupIndex = -1;
 			view.toolTipController.Hide();
+			view.VerticalOffset = 0.0;
+			view.savedScrollAnchor = ThumbScrollAnchor.AtTop;
+			view.lastLayoutColumns = -1;
+			view.hasStructuralChangeSinceAnchor = false;
+			view.preserveAnchorOnNextBuild = false;
 			view.InvalidateGroupMetricsCache();
+			if (!view.IsVisible) {
+				return;
+			}
+			view.InvalidateMeasure();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
 		}
@@ -391,7 +431,14 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			view.hoverIndex = -1;
 			view.hoverGroupIndex = -1;
 			view.toolTipController.Hide();
+			view.hasStructuralChangeSinceAnchor = true;
+			view.savedScrollAnchor = view.savedScrollAnchor.InvalidateExactColumnMatch();
+			view.preserveAnchorOnNextBuild = view.VerticalOffset > 1.0;
 			view.InvalidateGroupMetricsCache();
+			if (!view.IsVisible) {
+				return;
+			}
+			view.InvalidateMeasure();
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
 		}
@@ -399,7 +446,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	private static void OnCardSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerThumbnailsView view) {
+			view.hasStructuralChangeSinceAnchor = true;
+			view.savedScrollAnchor = view.savedScrollAnchor.InvalidateExactColumnMatch();
+			view.preserveAnchorOnNextBuild = view.VerticalOffset > 1.0;
 			view.InvalidateGroupMetricsCache();
+			if (!view.IsVisible) {
+				return;
+			}
 			view.UpdateScrollMetrics();
 			view.InvalidateVisual();
 			view.ViewportOrLayoutChanged?.Invoke();
@@ -713,9 +766,112 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
+	private void CaptureCurrentThumbScrollAnchor() {
+		int count = ItemCount;
+		if (VerticalOffset <= 1.0 || count <= 0 || RenderSize.Width <= 1.0) {
+			savedScrollAnchor = ThumbScrollAnchor.AtTop;
+			hasStructuralChangeSinceAnchor = false;
+			return;
+		}
+
+		GridMetrics gm = ComputeGridMetrics(RenderSize.Width);
+		if (HasActiveGroups) {
+			EnsureGroupMetrics(in gm);
+			int g = FindFirstVisibleGroupIndex(VerticalOffset);
+			if ((uint)g < (uint)groupMetrics.Length) {
+				ref readonly ThumbGroupMetric m = ref groupMetrics[g];
+				if (VerticalOffset <= m.CardsTop + 1.0 || m.IsCollapsed || m.Count <= 0 || m.RowCount <= 0) {
+					savedScrollAnchor = new ThumbScrollAnchor(
+						IsValid: true,
+						IsAtTop: false,
+						IsGroupHeader: true,
+						TargetIndex: g,
+						OffsetOrRatio: VerticalOffset - m.HeaderTop,
+						ReferenceColumns: gm.Columns,
+						ReferenceVerticalOffset: VerticalOffset
+					);
+					hasStructuralChangeSinceAnchor = false;
+					return;
+				}
+
+				int localRow = Math.Clamp((int)Math.Floor((VerticalOffset - m.CardsTop) / gm.RowStride), 0, m.RowCount - 1);
+				int anchorIdx = m.StartIndex + Math.Min(m.Count - 1, localRow * gm.Columns);
+				double rowTop = m.CardsTop + (localRow * gm.RowStride);
+				double ratio = Math.Clamp((VerticalOffset - rowTop) / Math.Max(1.0, gm.RowStride), 0.0, 1.0);
+				savedScrollAnchor = new ThumbScrollAnchor(
+					IsValid: true,
+					IsAtTop: false,
+					IsGroupHeader: false,
+					TargetIndex: anchorIdx,
+					OffsetOrRatio: ratio,
+					ReferenceColumns: gm.Columns,
+					ReferenceVerticalOffset: VerticalOffset
+				);
+				hasStructuralChangeSinceAnchor = false;
+				return;
+			}
+		} else {
+			int totalRows = (count + gm.Columns - 1) / gm.Columns;
+			int row = Math.Clamp((int)Math.Floor(Math.Max(0.0, VerticalOffset - OuterPadding) / gm.RowStride), 0, Math.Max(0, totalRows - 1));
+			int anchorIdx = Math.Min(count - 1, row * gm.Columns);
+			double rowTop = OuterPadding + (row * gm.RowStride);
+			double ratio = Math.Clamp((VerticalOffset - rowTop) / Math.Max(1.0, gm.RowStride), 0.0, 1.0);
+			savedScrollAnchor = new ThumbScrollAnchor(
+				IsValid: true,
+				IsAtTop: false,
+				IsGroupHeader: false,
+				TargetIndex: anchorIdx,
+				OffsetOrRatio: ratio,
+				ReferenceColumns: gm.Columns,
+				ReferenceVerticalOffset: VerticalOffset
+			);
+			hasStructuralChangeSinceAnchor = false;
+		}
+	}
+
+	private double ResolveThumbAnchoredOffset(in GridMetrics gm, double maxV) {
+		if (!savedScrollAnchor.IsValid || savedScrollAnchor.IsAtTop) {
+			return 0.0;
+		}
+		if (!hasStructuralChangeSinceAnchor && savedScrollAnchor.ReferenceColumns == gm.Columns) {
+			return Math.Clamp(savedScrollAnchor.ReferenceVerticalOffset, 0.0, maxV);
+		}
+		if (HasActiveGroups && groupMetrics.Length > 0) {
+			if (savedScrollAnchor.IsGroupHeader && (uint)savedScrollAnchor.TargetIndex < (uint)groupMetrics.Length) {
+				return Math.Clamp(groupMetrics[savedScrollAnchor.TargetIndex].HeaderTop + savedScrollAnchor.OffsetOrRatio, 0.0, maxV);
+			}
+			if (!savedScrollAnchor.IsGroupHeader && TryGetCardDocumentRect(in gm, savedScrollAnchor.TargetIndex, out Rect cardDoc)) {
+				return Math.Clamp(cardDoc.Top + (savedScrollAnchor.OffsetOrRatio * gm.RowStride), 0.0, maxV);
+			}
+		} else if (!savedScrollAnchor.IsGroupHeader && (uint)savedScrollAnchor.TargetIndex < (uint)ItemCount) {
+			int row = savedScrollAnchor.TargetIndex / gm.Columns;
+			double rowTop = OuterPadding + (row * gm.RowStride);
+			return Math.Clamp(rowTop + (savedScrollAnchor.OffsetOrRatio * gm.RowStride), 0.0, maxV);
+		}
+		return Math.Clamp(savedScrollAnchor.ReferenceVerticalOffset, 0.0, maxV);
+	}
+
 	private void UpdateScrollMetricsCore(Size viewSize) {
+		if (ItemCount >= 4096
+			&& ScrollOwner is { VerticalScrollBarVisibility: ScrollBarVisibility.Auto, ComputedVerticalScrollBarVisibility: Visibility.Collapsed }
+			&& viewSize.Height > 0.0) {
+			Size probeViewport = new(Math.Max(0.0, viewSize.Width), Math.Max(0.0, viewSize.Height));
+			Size probeExtent = new(probeViewport.Width, Math.Max(probeViewport.Height + 2048.0, extent.Height));
+			if (probeViewport != viewport || probeExtent != extent) {
+				viewport = probeViewport;
+				extent = probeExtent;
+				ScrollOwner.InvalidateScrollInfo();
+			}
+			return;
+		}
+
 		GridMetrics gm = ComputeGridMetrics(viewSize.Width);
 		int count = ItemCount;
+		bool colsChanged = lastLayoutColumns > 0 && lastLayoutColumns != gm.Columns;
+		bool shouldRestoreAnchor = (colsChanged || preserveAnchorOnNextBuild) && count > 0;
+		preserveAnchorOnNextBuild = false;
+		lastLayoutColumns = gm.Columns;
+
 		double totalH;
 		if (HasActiveGroups && count > 0) {
 			EnsureGroupMetrics(in gm);
@@ -735,7 +891,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		extent = nextExtent;
 
 		double maxV = Math.Max(0.0, extent.Height - viewport.Height);
-		if (VerticalOffset > maxV) {
+		if (shouldRestoreAnchor && savedScrollAnchor.IsValid) {
+			double anchored = ResolveThumbAnchoredOffset(in gm, maxV);
+			if (Math.Abs(anchored - VerticalOffset) > 0.25) {
+				VerticalOffset = anchored;
+				changed = true;
+			}
+		} else if (VerticalOffset > maxV) {
 			VerticalOffset = maxV;
 			changed = true;
 		}
@@ -1231,7 +1393,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 		EnsureGroupMetrics(in gm);
 		double rawDocY = screenPos.Y + VerticalOffset;
-		for (int g = 0; g < groupMetrics.Length; g++) {
+		for (int g = FindFirstVisibleGroupIndex(rawDocY); g < groupMetrics.Length; g++) {
 			ref readonly ThumbGroupMetric m = ref groupMetrics[g];
 			if (rawDocY < m.HeaderTop) {
 				return;
@@ -2315,9 +2477,13 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
 		if (Math.Abs(clamped - VerticalOffset) > 0.01) {
 			VerticalOffset = clamped;
+			CaptureCurrentThumbScrollAnchor();
 			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 			ViewportOrLayoutChanged?.Invoke();
+		} else if (clamped <= 1.0) {
+			savedScrollAnchor = ThumbScrollAnchor.AtTop;
+			hasStructuralChangeSinceAnchor = false;
 		}
 	}
 

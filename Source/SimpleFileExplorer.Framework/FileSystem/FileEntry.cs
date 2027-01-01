@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using System.IO;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
@@ -37,6 +39,28 @@ public readonly record struct FileEntry(
 	string DriveFormat = "",
 	bool IsDriveOnline = true
 ) {
+	private static readonly FrozenDictionary<string, string> CommonExtensionPool = CreateCommonExtensionPool();
+
+	private static FrozenDictionary<string, string> CreateCommonExtensionPool() {
+		string[] known = [
+			".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico", ".svg", ".tif", ".tiff", ".heic", ".avif", ".jfif", ".psd", ".dds", ".tga", ".exr", ".hdr",
+			".mp4", ".mkv", ".mov", ".avi", ".wmv", ".webm", ".m4v", ".flv", ".ts",
+			".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus",
+			".txt", ".md", ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".log", ".csv", ".tsv",
+			".cs", ".csproj", ".sln", ".slnx", ".xaml", ".js", ".jsx", ".tsx", ".html", ".htm", ".css", ".scss",
+			".py", ".go", ".rs", ".c", ".cpp", ".h", ".hpp", ".java", ".kt", ".sql", ".ps1", ".bat", ".cmd", ".sh",
+			".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst",
+			".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+			".exe", ".dll", ".pdb", ".msi", ".lnk", ".sys",
+			".fbx", ".obj", ".mtl", ".gltf", ".glb", ".blend", ".unity", ".asset", ".meta", ".prefab", ".mat", ".shader",
+		];
+		Dictionary<string, string> map = new(known.Length, StringComparer.OrdinalIgnoreCase);
+		for (int i = 0; i < known.Length; i++) {
+			map[known[i]] = known[i];
+		}
+		return map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+	}
+
 	public bool IsDirectoryLike => Kind is FileEntryKind.Directory or FileEntryKind.Drive;
 
 	public bool IsHidden => (Attributes & FileAttributes.Hidden) != 0;
@@ -82,6 +106,11 @@ public readonly record struct FileEntry(
 		if (dotIndex < 0 || dotIndex == fileName.Length - 1) {
 			return string.Empty;
 		}
-		return fileName[dotIndex..].ToLowerInvariant();
+		ReadOnlySpan<char> extSpan = fileName.AsSpan(dotIndex);
+		FrozenDictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> lookup = CommonExtensionPool.GetAlternateLookup<ReadOnlySpan<char>>();
+		if (lookup.TryGetValue(extSpan, out string? pooled)) {
+			return pooled;
+		}
+		return extSpan.ToString().ToLowerInvariant();
 	}
 }

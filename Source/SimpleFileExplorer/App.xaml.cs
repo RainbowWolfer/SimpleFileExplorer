@@ -147,26 +147,32 @@ public partial class App : Application {
 			$"应用开始退出清理 (PID={Environment.ProcessId}, KeepNtfsIndexerResident={AppSettingsService.Instance.Model.KeepNtfsIndexerResident})"
 		);
 
-		try {
-			NtfsIndexerStatusSnapshot ntfsSnap = NtfsIndexClientService.Instance.LatestStatus;
-			bool shouldStopPortableDaemon = ntfsSnap.IsConnected && !ntfsSnap.IsWindowsService
+		bool isolatedVerify = AppManagerEx.Instance.IsIsolatedVerifySession;
+
+		if (!isolatedVerify) {
+			try {
+				NtfsIndexerStatusSnapshot ntfsSnap = NtfsIndexClientService.Instance.LatestStatus;
+				bool shouldStopPortableDaemon = ntfsSnap.IsConnected && !ntfsSnap.IsWindowsService
 #if DEBUG
-				&& true;
+					&& true;
 #else
-				&& !AppSettingsService.Instance.Model.KeepNtfsIndexerResident;
+					&& !AppSettingsService.Instance.Model.KeepNtfsIndexerResident;
 #endif
-			if (shouldStopPortableDaemon) {
-				_ = NtfsIndexClientService.Instance.StopDaemonAsync().GetAwaiter().GetResult();
+				if (shouldStopPortableDaemon) {
+					_ = NtfsIndexClientService.Instance.StopDaemonAsync().GetAwaiter().GetResult();
+				}
+			} catch (Exception ex) {
+				AppLogger.Warn(AppLogCategory.NtfsAndMeta, "退出时通知 NTFS 索引守护停止失败", ex);
 			}
-		} catch (Exception ex) {
-			AppLogger.Warn(AppLogCategory.NtfsAndMeta, "退出时通知 NTFS 索引守护停止失败", ex);
 		}
 
 		NtfsIndexClientService.Instance.Dispose();
-		FolderSelectionMemoryService.Instance.FlushToDisk();
-		RecentVisitedLocationsService.Instance.FlushToDisk();
-		RecentOpenedFilesService.Instance.FlushToDisk();
-		ThumbnailCacheService.Instance.FlushDiskCacheToDisk();
+		if (!isolatedVerify) {
+			FolderSelectionMemoryService.Instance.FlushToDisk();
+			RecentVisitedLocationsService.Instance.FlushToDisk();
+			RecentOpenedFilesService.Instance.FlushToDisk();
+			ThumbnailCacheService.Instance.FlushDiskCacheToDisk();
+		}
 		ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
 		PluginManagerService.Instance.Dispose();
 #if DEBUG

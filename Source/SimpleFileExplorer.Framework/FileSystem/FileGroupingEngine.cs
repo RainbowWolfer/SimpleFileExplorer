@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace SimpleFileExplorer.Framework.FileSystem;
 
@@ -64,6 +66,9 @@ public readonly record struct FileEntryGroupSection(
 /// 输出各分组在 <c>Entries</c> 数组中的连续区间切片 <see cref="FileEntryGroupSection"/>，确保原有基于下标的选择模型 100% 零偏移。
 /// </summary>
 public static class FileGroupingEngine {
+	private const int ParallelGroupSortItemThreshold = 4096;
+	private const int ParallelSingleBucketThreshold = 8192;
+
 	private readonly record struct BucketDescriptor(
 		bool PinFolderGroupFirst,
 		int OrderRank,
@@ -72,6 +77,12 @@ public static class FileGroupingEngine {
 		int Depth = 0,
 		string? DirectoryPath = null
 	);
+
+	private sealed class GroupBucketWorkItem(BucketDescriptor descriptor) {
+		public BucketDescriptor Descriptor { get; } = descriptor;
+
+		public List<int> ItemIndices { get; } = new(8);
+	}
 
 	public static FileEntryGroupSection[] SortAndGroupInPlace(
 		FileEntry[]? entries,
@@ -88,14 +99,12 @@ public static class FileGroupingEngine {
 
 		if (groupOptions.GroupBy == FileGroupBy.None) {
 			if (entries.Length > 1) {
-				Array.Sort(entries, withinGroupComparer);
+				_ = BranchTreeSorter.ParallelSortInPlace(entries, withinGroupComparer);
 			}
 			return [];
 		}
 
 		int count = entries.Length;
-		BucketDescriptor[] descriptors = new BucketDescriptor[count];
-		int[] indices = new int[count];
 		DateTime today = nowLocal.Date;
 		int diffToMonday = ((int)today.DayOfWeek + 6) % 7;
 		DateTime startOfThisWeek = today.AddDays(-diffToMonday);
@@ -103,79 +112,206 @@ public static class FileGroupingEngine {
 		DateTime startOfThisMonth = new(today.Year, today.Month, 1);
 		DateTime startOfLastMonth = startOfThisMonth.AddMonths(-1);
 
-		for (int i = 0; i < count; i++) {
-			indices[i] = i;
-			descriptors[i] = ComputeBucket(
-				in entries[i],
-				groupOptions.GroupBy,
-				today,
-				startOfThisWeek,
-				startOfLastWeek,
-				startOfThisMonth,
-				startOfLastMonth,
-				typeDescriptionResolver,
-				searchRootPath
-			);
-		}
+		List<GroupBucketWorkItem> uniqueBuckets = new(Math.Clamp(count / 32, 8, 16384));
+		Dictionary<string, int> keyToBucketIndex = new(StringComparer.Ordinal);
 
-		bool groupAsc = groupOptions.Ascending;
-		Array.Sort(indices, (int ia, int ib) => {
-			ref readonly BucketDescriptor ba = ref descriptors[ia];
-			ref readonly BucketDescriptor bb = ref descriptors[ib];
+		if (groupOptions.GroupBy == FileGroupBy.ParentDirectory) {
+			Dictionary<string, int> localParentToBucket = new(StringComparer.OrdinalIgnoreCase);
+			Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> spanLookup = localParentToBucket.GetAlternateLookup<ReadOnlySpan<char>>();
+			string? lastParentSource = null;
+			int lastParentLength = -1;
+			int lastBucketIndex = -1;
 
-			if (ba.PinFolderGroupFirst != bb.PinFolderGroupFirst) {
-				return ba.PinFolderGroupFirst ? -1 : 1;
-			}
-
-			int cmpOrder = ba.OrderRank.CompareTo(bb.OrderRank);
-			if (cmpOrder != 0) {
-				return groupAsc ? cmpOrder : -cmpOrder;
-			}
-
-			if (!string.Equals(ba.Key, bb.Key, StringComparison.Ordinal)) {
-				int cmpTitle = NaturalSortComparer.CompareNatural(ba.Title.AsSpan(), bb.Title.AsSpan());
-				if (cmpTitle == 0) {
-					cmpTitle = string.Compare(ba.Key, bb.Key, StringComparison.Ordinal);
+			for (int i = 0; i < count; i++) {
+				string fullPath = entries[i].FullPath;
+				if (TryExtractStandardLocalParentLength(fullPath, out int parentLen)) {
+					ReadOnlySpan<char> parentSpan = fullPath.AsSpan(0, parentLen);
+					int bucketIdx;
+					if (lastParentSource is not null
+						&& lastParentLength == parentLen
+						&& lastParentSource.AsSpan(0, lastParentLength).Equals(parentSpan, StringComparison.OrdinalIgnoreCase)) {
+						bucketIdx = lastBucketIndex;
+					} else if (spanLookup.TryGetValue(parentSpan, out int cachedBucketIdx)) {
+						bucketIdx = cachedBucketIdx;
+						lastParentSource = fullPath;
+						lastParentLength = parentLen;
+						lastBucketIndex = bucketIdx;
+					} else {
+						BucketDescriptor desc = ComputeParentDirectoryBucket(fullPath, searchRootPath);
+						bucketIdx = GetOrAddBucket(uniqueBuckets, keyToBucketIndex, in desc);
+						localParentToBucket[parentSpan.ToString()] = bucketIdx;
+						lastParentSource = fullPath;
+						lastParentLength = parentLen;
+						lastBucketIndex = bucketIdx;
+					}
+					uniqueBuckets[bucketIdx].ItemIndices.Add(i);
+				} else {
+					BucketDescriptor desc = ComputeParentDirectoryBucket(fullPath, searchRootPath);
+					int bucketIdx = GetOrAddBucket(uniqueBuckets, keyToBucketIndex, in desc);
+					uniqueBuckets[bucketIdx].ItemIndices.Add(i);
 				}
-				return groupAsc ? cmpTitle : -cmpTitle;
 			}
-
-			return withinGroupComparer.Compare(entries[ia], entries[ib]);
-		});
-
-		FileEntry[] sortedEntries = new FileEntry[count];
-		BucketDescriptor[] sortedBuckets = new BucketDescriptor[count];
-		for (int i = 0; i < count; i++) {
-			int src = indices[i];
-			sortedEntries[i] = entries[src];
-			sortedBuckets[i] = descriptors[src];
+		} else {
+			for (int i = 0; i < count; i++) {
+				BucketDescriptor desc = ComputeBucket(
+					in entries[i],
+					groupOptions.GroupBy,
+					today,
+					startOfThisWeek,
+					startOfLastWeek,
+					startOfThisMonth,
+					startOfLastMonth,
+					typeDescriptionResolver,
+					searchRootPath
+				);
+				int bucketIdx = GetOrAddBucket(uniqueBuckets, keyToBucketIndex, in desc);
+				uniqueBuckets[bucketIdx].ItemIndices.Add(i);
+			}
 		}
-		Array.Copy(sortedEntries, entries, count);
 
-		List<FileEntryGroupSection> sections = new(16);
-		int segStart = 0;
-		while (segStart < count) {
-			string segKey = sortedBuckets[segStart].Key;
-			string segTitle = sortedBuckets[segStart].Title;
-			int segEnd = segStart + 1;
-			while (segEnd < count && string.Equals(sortedBuckets[segEnd].Key, segKey, StringComparison.Ordinal)) {
-				segEnd++;
-			}
+		// 1. 仅对去重后的 K 个分组桶头做自然序排序（例如 36 万文件仅排 1.5 万个桶头而非 36 万项）
+		bool groupAsc = groupOptions.Ascending;
+		if (uniqueBuckets.Count > 1) {
+			uniqueBuckets.Sort((GroupBucketWorkItem a, GroupBucketWorkItem b) => CompareBucketDescriptors(a.Descriptor, b.Descriptor, groupAsc));
+		}
 
-			bool collapsed = collapsedGroupKeys is not null && collapsedGroupKeys.Contains(segKey);
-			sections.Add(new FileEntryGroupSection(
-				Key: segKey,
-				Title: segTitle,
-				StartIndex: segStart,
-				Count: segEnd - segStart,
+		// 2. 组内条目排序：同一父目录桶内可直接启用免路径拆段叶节点快路，大集合自动多核并行
+		IComparer<FileEntry> effectiveWithinComparer = groupOptions.GroupBy == FileGroupBy.ParentDirectory && withinGroupComparer is FileEntryComparer fec
+			? fec.CreateSameParentGroupFastComparer()
+			: withinGroupComparer;
+
+		FileEntry[] sourceSnapshot = new FileEntry[count];
+		Array.Copy(entries, sourceSnapshot, count);
+
+		int[] writeStarts = new int[uniqueBuckets.Count];
+		FileEntryGroupSection[] sections = new FileEntryGroupSection[uniqueBuckets.Count];
+		int cursor = 0;
+		for (int b = 0; b < uniqueBuckets.Count; b++) {
+			GroupBucketWorkItem work = uniqueBuckets[b];
+			int bucketCount = work.ItemIndices.Count;
+			writeStarts[b] = cursor;
+			BucketDescriptor d = work.Descriptor;
+			bool collapsed = collapsedGroupKeys is not null && collapsedGroupKeys.Contains(d.Key);
+			sections[b] = new FileEntryGroupSection(
+				Key: d.Key,
+				Title: d.Title,
+				StartIndex: cursor,
+				Count: bucketCount,
 				IsCollapsed: collapsed,
-				Depth: sortedBuckets[segStart].Depth,
-				DirectoryPath: sortedBuckets[segStart].DirectoryPath
-			));
-			segStart = segEnd;
+				Depth: d.Depth,
+				DirectoryPath: d.DirectoryPath
+			);
+			cursor += bucketCount;
 		}
 
-		return sections.ToArray();
+		if (count >= ParallelGroupSortItemThreshold && uniqueBuckets.Count >= 2) {
+			_ = Parallel.ForEach(Partitioner.Create(0, uniqueBuckets.Count), range => {
+				for (int b = range.Item1; b < range.Item2; b++) {
+					WriteSortedBucket(uniqueBuckets[b], sourceSnapshot, entries, writeStarts[b], effectiveWithinComparer);
+				}
+			});
+		} else {
+			for (int b = 0; b < uniqueBuckets.Count; b++) {
+				WriteSortedBucket(uniqueBuckets[b], sourceSnapshot, entries, writeStarts[b], effectiveWithinComparer);
+			}
+		}
+
+		return sections;
+	}
+
+	private static int GetOrAddBucket(
+		List<GroupBucketWorkItem> uniqueBuckets,
+		Dictionary<string, int> keyToBucketIndex,
+		in BucketDescriptor desc
+	) {
+		if (keyToBucketIndex.TryGetValue(desc.Key, out int idx)) {
+			return idx;
+		}
+		int newIdx = uniqueBuckets.Count;
+		uniqueBuckets.Add(new GroupBucketWorkItem(desc));
+		keyToBucketIndex[desc.Key] = newIdx;
+		return newIdx;
+	}
+
+	private static int CompareBucketDescriptors(in BucketDescriptor ba, in BucketDescriptor bb, bool groupAsc) {
+		if (ba.PinFolderGroupFirst != bb.PinFolderGroupFirst) {
+			return ba.PinFolderGroupFirst ? -1 : 1;
+		}
+
+		int cmpOrder = ba.OrderRank.CompareTo(bb.OrderRank);
+		if (cmpOrder != 0) {
+			return groupAsc ? cmpOrder : -cmpOrder;
+		}
+
+		if (!string.Equals(ba.Key, bb.Key, StringComparison.Ordinal)) {
+			int cmpTitle = NaturalSortComparer.CompareNatural(ba.Title.AsSpan(), bb.Title.AsSpan());
+			if (cmpTitle == 0) {
+				cmpTitle = string.Compare(ba.Key, bb.Key, StringComparison.Ordinal);
+			}
+			return groupAsc ? cmpTitle : -cmpTitle;
+		}
+
+		return 0;
+	}
+
+	private static void WriteSortedBucket(
+		GroupBucketWorkItem work,
+		FileEntry[] sourceSnapshot,
+		FileEntry[] destination,
+		int destOffset,
+		IComparer<FileEntry> withinGroupComparer
+	) {
+		List<int> itemIndices = work.ItemIndices;
+		int bucketCount = itemIndices.Count;
+		if (bucketCount <= 0) {
+			return;
+		}
+
+		if (bucketCount == 1) {
+			destination[destOffset] = sourceSnapshot[itemIndices[0]];
+			return;
+		}
+
+		if (bucketCount >= ParallelSingleBucketThreshold) {
+			FileEntry[] slice = new FileEntry[bucketCount];
+			for (int i = 0; i < bucketCount; i++) {
+				slice[i] = sourceSnapshot[itemIndices[i]];
+			}
+			_ = BranchTreeSorter.ParallelSortInPlace(slice, withinGroupComparer);
+			Array.Copy(slice, 0, destination, destOffset, bucketCount);
+			return;
+		}
+
+		itemIndices.Sort((int ia, int ib) => withinGroupComparer.Compare(sourceSnapshot[ia], sourceSnapshot[ib]));
+		for (int i = 0; i < bucketCount; i++) {
+			destination[destOffset + i] = sourceSnapshot[itemIndices[i]];
+		}
+	}
+
+	private static bool TryExtractStandardLocalParentLength(string? fullPath, out int parentLength) {
+		parentLength = 0;
+		if (string.IsNullOrEmpty(fullPath) || fullPath.Length < 4) {
+			return false;
+		}
+		if (fullPath.Contains("!/", StringComparison.Ordinal)
+			|| Services.RecycleBinService.Instance.TryGetMetadata(fullPath, out _)) {
+			return false;
+		}
+		int trimmedEnd = fullPath.Length;
+		while (trimmedEnd > 0 && (fullPath[trimmedEnd - 1] == '\\' || fullPath[trimmedEnd - 1] == '/')) {
+			trimmedEnd--;
+		}
+		int lastSep = fullPath.AsSpan(0, trimmedEnd).LastIndexOfAny('\\', '/');
+		if (lastSep <= 0) {
+			return false;
+		}
+		// 盘符根目录如 "F:\foo.txt" 保留 "F:\" (长度 3)，普通子目录如 "F:\a\b.txt" 取 "F:\a"
+		if (lastSep == 2 && fullPath[1] == ':') {
+			parentLength = Math.Min(trimmedEnd, 3);
+			return parentLength == 3;
+		}
+		parentLength = lastSep;
+		return true;
 	}
 
 	private static BucketDescriptor ComputeBucket(

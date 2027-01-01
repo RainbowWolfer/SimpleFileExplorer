@@ -7,8 +7,10 @@ using SimpleFileExplorer.ViewModels;
 using SimpleFileExplorer.Views;
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace SimpleFileExplorer.Services;
@@ -121,11 +123,80 @@ public sealed class ExplorerWindowManager {
 
 	public MainWindow CreateInitialWindow(IReadOnlyList<string> startupArgs) {
 		string? initialPath = ExtractFirstValidArgument(startupArgs);
+#if DEBUG
+		if (AppManagerEx.Instance.IsIsolatedVerifySession) {
+			MainWindowViewModel isolatedVm = MainWindowViewModel.CreateSingleTab(initialPath);
+			MainWindow isolatedWindow = RegisterWindow(new MainWindow(isolatedVm, restoreWindowPlacement: false) {
+				ShowActivated = false,
+				WindowStartupLocation = WindowStartupLocation.Manual,
+				Left = 48.0,
+				Top = 48.0,
+				Width = 1160.0,
+				Height = 780.0,
+			});
+			ConfigureCloakedVerifyWindow(isolatedWindow);
+			AppLogger.Info(AppLogCategory.Lifecycle, $"已创建独立静默验收主窗口: 路径=\"{initialPath ?? "此电脑"}\"");
+			return isolatedWindow;
+		}
+#endif
 		MainWindowViewModel vm = MainWindowViewModel.CreateForInitialSession(initialPath);
 		MainWindow window = RegisterWindow(new MainWindow(vm, restoreWindowPlacement: true));
 		AppLogger.Info(AppLogCategory.Lifecycle, $"已创建主窗口 #1: 初始参数=\"{initialPath ?? "(会话恢复)"}\", 标签数={vm.Tabs.Count}");
 		return window;
 	}
+
+#if DEBUG
+	private static void ConfigureCloakedVerifyWindow(MainWindow window) {
+		window.SourceInitialized += (_, _) => {
+			nint hwnd = new WindowInteropHelper(window).Handle;
+			if (hwnd == 0) {
+				return;
+			}
+			const int GwlExStyle = -20;
+			const int WsExToolWindow = 0x00000080;
+			const int WsExNoActivate = 0x08000000;
+			const int DwmwaCloak = 13;
+
+			nint exStyle = GetWindowLongPtrW(hwnd, GwlExStyle);
+			_ = SetWindowLongPtrW(hwnd, GwlExStyle, exStyle | WsExToolWindow | WsExNoActivate);
+			int cloakVal = 1;
+			_ = DwmSetWindowAttribute(hwnd, DwmwaCloak, ref cloakVal, sizeof(int));
+
+			HwndSource? src = HwndSource.FromHwnd(hwnd);
+			src?.AddHook(static (nint _, int msg, nint _, nint lParam, ref bool _) => {
+				const int WmWindowPosChanging = 0x0046;
+				const uint SwpNoActivate = 0x0010;
+				if (msg == WmWindowPosChanging && lParam != 0) {
+					unsafe {
+						NativeWindowPos* wp = (NativeWindowPos*)lParam;
+						wp->flags |= SwpNoActivate;
+					}
+				}
+				return 0;
+			});
+		};
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NativeWindowPos {
+		public nint hwnd;
+		public nint hwndInsertAfter;
+		public int x;
+		public int y;
+		public int cx;
+		public int cy;
+		public uint flags;
+	}
+
+	[DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+	private static extern nint GetWindowLongPtrW(nint hWnd, int nIndex);
+
+	[DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+	private static extern nint SetWindowLongPtrW(nint hWnd, int nIndex, nint dwNewLong);
+
+	[DllImport("dwmapi.dll")]
+	private static extern int DwmSetWindowAttribute(nint hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+#endif
 
 	public MainWindow CreateAndShowWindow(string? initialPath = null) {
 		MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab(initialPath);

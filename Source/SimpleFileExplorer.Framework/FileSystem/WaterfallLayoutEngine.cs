@@ -51,11 +51,40 @@ public readonly record struct WaterfallGroupMetric(
 	bool IsCollapsed
 );
 
+public enum WaterfallAnchorKind : byte {
+	None = 0,
+	Top = 1,
+	GroupHeader = 2,
+	TileRatio = 3,
+	TileLeadGap = 4,
+}
+
+/// <summary>
+/// 瀑布流视口可逆逻辑滚动锚点：
+/// 记录用户主动停靠的顶边分组标题或阅读序首卡及卡片内纵向比例，保证窗口任意拖拽缩放、普通↔最大化往返切换零漂移。
+/// </summary>
+public readonly record struct WaterfallScrollAnchor(
+	WaterfallAnchorKind Kind,
+	int TargetIndex,
+	double OffsetOrRatio,
+	double ReferenceLayoutWidth,
+	double ReferenceVerticalOffset
+) {
+	public bool IsValid => Kind != WaterfallAnchorKind.None;
+
+	public static WaterfallScrollAnchor None => default;
+
+	public static WaterfallScrollAnchor AtTop { get; } = new(WaterfallAnchorKind.Top, 0, 0.0, -1.0, 0.0);
+
+	public WaterfallScrollAnchor InvalidateExactWidthMatch() =>
+		ReferenceLayoutWidth > 0.0 ? (this with { ReferenceLayoutWidth = -1.0 }) : this;
+}
+
 /// <summary>
 /// 纯托管、零 WPF 控件依赖的瀑布流布局计算结果与空间索引快照：
 /// 1. 统一承载「横向等高齐边（Justified Gallery）」与「纵向等宽错落（Column Masonry / Skyline）」两种算法；
-/// 2. 内置按 256 DIP 纵向分带的 O(1) 视口裁剪、命中测试与二维框选求交索引；
-/// 3. 内置跨分组无缝衔接的二维空间键盘导航与重排滚动锚点保活。
+/// 2. 内置按 256 DIP 纵向分带的扁平 CSR 双数组 O(1) 视口裁剪、命中测试与二维框选求交索引（36 万项仅 2 次数组分配）；
+/// 3. 内置跨分组无缝衔接的二维空间键盘导航与窗口缩放/重排可逆滚动锚点保活。
 /// </summary>
 public sealed class WaterfallLayoutSnapshot {
 	public const double BandHeight = 256.0;
@@ -63,13 +92,15 @@ public sealed class WaterfallLayoutSnapshot {
 	public static WaterfallLayoutSnapshot Empty { get; } = new(
 		tiles: [],
 		groupMetrics: [],
-		bandBuckets: [],
+		bandOffsets: [0],
+		bandItems: [],
 		totalExtentHeight: 0.0,
 		columnCount: 1,
 		orientation: WaterfallOrientation.Horizontal
 	);
 
-	private readonly int[][] bandBuckets;
+	private readonly int[] bandOffsets;
+	private readonly int[] bandItems;
 
 	public WaterfallTileLayout[] Tiles { get; }
 
@@ -83,20 +114,30 @@ public sealed class WaterfallLayoutSnapshot {
 
 	public bool HasGroups => GroupMetrics.Length > 0;
 
+	public int BandCount => Math.Max(0, bandOffsets.Length - 1);
+
 	internal WaterfallLayoutSnapshot(
 		WaterfallTileLayout[] tiles,
 		WaterfallGroupMetric[] groupMetrics,
-		int[][] bandBuckets,
+		int[] bandOffsets,
+		int[] bandItems,
 		double totalExtentHeight,
 		int columnCount,
 		WaterfallOrientation orientation
 	) {
 		Tiles = tiles;
 		GroupMetrics = groupMetrics;
-		this.bandBuckets = bandBuckets;
+		this.bandOffsets = bandOffsets;
+		this.bandItems = bandItems;
 		TotalExtentHeight = totalExtentHeight;
 		ColumnCount = Math.Max(1, columnCount);
 		Orientation = orientation;
+	}
+
+	private ReadOnlySpan<int> GetBandSpan(int bandIndex) {
+		int start = bandOffsets[bandIndex];
+		int end = bandOffsets[bandIndex + 1];
+		return end > start ? bandItems.AsSpan(start, end - start) : ReadOnlySpan<int>.Empty;
 	}
 
 	public int HitTestGroupHeader(double docY) {
@@ -140,14 +181,15 @@ public sealed class WaterfallLayoutSnapshot {
 	}
 
 	public int HitTestTile(Point docPoint) {
-		if (Tiles.Length == 0 || bandBuckets.Length == 0 || docPoint.Y < 0.0 || docPoint.X < 0.0) {
+		int bandCount = BandCount;
+		if (Tiles.Length == 0 || bandCount == 0 || docPoint.Y < 0.0 || docPoint.X < 0.0) {
 			return -1;
 		}
 		int band = (int)Math.Floor(docPoint.Y / BandHeight);
-		if ((uint)band >= (uint)bandBuckets.Length) {
+		if ((uint)band >= (uint)bandCount) {
 			return -1;
 		}
-		int[] bucket = bandBuckets[band];
+		ReadOnlySpan<int> bucket = GetBandSpan(band);
 		for (int i = 0; i < bucket.Length; i++) {
 			int idx = bucket[i];
 			ref readonly WaterfallTileLayout tile = ref Tiles[idx];
@@ -161,14 +203,15 @@ public sealed class WaterfallLayoutSnapshot {
 	public void CollectVisibleTiles(double docTop, double docBottom, List<int> destination, HashSet<int> dedupScratch) {
 		destination.Clear();
 		dedupScratch.Clear();
-		if (Tiles.Length == 0 || bandBuckets.Length == 0 || docBottom < 0.0) {
+		int bandCount = BandCount;
+		if (Tiles.Length == 0 || bandCount == 0 || docBottom < 0.0) {
 			return;
 		}
 
 		int firstBand = Math.Max(0, (int)Math.Floor(docTop / BandHeight));
-		int lastBand = Math.Min(bandBuckets.Length - 1, (int)Math.Floor(docBottom / BandHeight));
+		int lastBand = Math.Min(bandCount - 1, (int)Math.Floor(docBottom / BandHeight));
 		for (int b = firstBand; b <= lastBand; b++) {
-			int[] bucket = bandBuckets[b];
+			ReadOnlySpan<int> bucket = GetBandSpan(b);
 			for (int i = 0; i < bucket.Length; i++) {
 				int idx = bucket[i];
 				if (!dedupScratch.Add(idx)) {
@@ -184,7 +227,8 @@ public sealed class WaterfallLayoutSnapshot {
 	}
 
 	public void CollectIntersectingTiles(Rect docRect, bool[] hitMask) {
-		if (Tiles.Length == 0 || bandBuckets.Length == 0 || hitMask.Length < Tiles.Length) {
+		int bandCount = BandCount;
+		if (Tiles.Length == 0 || bandCount == 0 || hitMask.Length < Tiles.Length) {
 			return;
 		}
 		if (docRect.Width <= 0.0 && docRect.Height <= 0.0) {
@@ -192,9 +236,9 @@ public sealed class WaterfallLayoutSnapshot {
 		}
 
 		int firstBand = Math.Max(0, (int)Math.Floor(docRect.Top / BandHeight));
-		int lastBand = Math.Min(bandBuckets.Length - 1, (int)Math.Floor(docRect.Bottom / BandHeight));
+		int lastBand = Math.Min(bandCount - 1, (int)Math.Floor(docRect.Bottom / BandHeight));
 		for (int b = firstBand; b <= lastBand; b++) {
-			int[] bucket = bandBuckets[b];
+			ReadOnlySpan<int> bucket = GetBandSpan(b);
 			for (int i = 0; i < bucket.Length; i++) {
 				int idx = bucket[i];
 				if (hitMask[idx]) {
@@ -212,15 +256,15 @@ public sealed class WaterfallLayoutSnapshot {
 	/// 查找视口顶边附近的首个可见卡片索引，供图片异步解码触发布局重排时保持视口滚动锚点不跳动。
 	/// </summary>
 	public int FindTopVisibleAnchorIndex(double docTop) {
-		if (Tiles.Length == 0 || bandBuckets.Length == 0) {
+		int bandCount = BandCount;
+		if (Tiles.Length == 0 || bandCount == 0) {
 			return -1;
 		}
-		int startBand = Math.Clamp((int)Math.Floor(Math.Max(0.0, docTop) / BandHeight), 0, bandBuckets.Length - 1);
-		int endBand = Math.Min(bandBuckets.Length - 1, startBand + 2);
+		int startBand = Math.Clamp((int)Math.Floor(Math.Max(0.0, docTop) / BandHeight), 0, bandCount - 1);
 		int bestIdx = -1;
 		double bestDist = double.MaxValue;
-		for (int b = startBand; b <= endBand; b++) {
-			int[] bucket = bandBuckets[b];
+		for (int b = startBand; b < bandCount; b++) {
+			ReadOnlySpan<int> bucket = GetBandSpan(b);
 			for (int i = 0; i < bucket.Length; i++) {
 				int idx = bucket[i];
 				ref readonly WaterfallTileLayout tile = ref Tiles[idx];
@@ -238,6 +282,163 @@ public sealed class WaterfallLayoutSnapshot {
 			}
 		}
 		return bestIdx;
+	}
+
+	/// <summary>
+	/// 捕获当前滚动视口顶边的可逆逻辑锚点（同时覆盖分组标题头、折叠分组及跨行卡片比例）。
+	/// </summary>
+	public WaterfallScrollAnchor CaptureScrollAnchor(double verticalOffset, double layoutWidth) {
+		double clampedDocTop = Math.Max(0.0, verticalOffset);
+		if (clampedDocTop <= 1.0 || Tiles.Length == 0) {
+			return WaterfallScrollAnchor.AtTop;
+		}
+
+		if (HasGroups) {
+			int g = FindFirstVisibleGroupIndex(clampedDocTop);
+			if ((uint)g < (uint)GroupMetrics.Length) {
+				ref readonly WaterfallGroupMetric gm = ref GroupMetrics[g];
+				if (clampedDocTop <= gm.CardsTop + 1.0 || gm.IsCollapsed || gm.Count <= 0) {
+					return new WaterfallScrollAnchor(
+						Kind: WaterfallAnchorKind.GroupHeader,
+						TargetIndex: g,
+						OffsetOrRatio: clampedDocTop - gm.HeaderTop,
+						ReferenceLayoutWidth: layoutWidth,
+						ReferenceVerticalOffset: clampedDocTop
+					);
+				}
+			}
+		}
+
+		int bandCount = BandCount;
+		if (bandCount > 0) {
+			int startBand = Math.Clamp((int)Math.Floor(clampedDocTop / BandHeight), 0, bandCount - 1);
+			int bestStraddleIdx = -1;
+			double bestStraddleDelta = double.MaxValue;
+			int bestUpcomingIdx = -1;
+			double bestUpcomingTop = double.MaxValue;
+
+			for (int b = startBand; b < bandCount; b++) {
+				ReadOnlySpan<int> bucket = GetBandSpan(b);
+				for (int i = 0; i < bucket.Length; i++) {
+					int idx = bucket[i];
+					ref readonly WaterfallTileLayout tile = ref Tiles[idx];
+					if (!tile.IsVisible || tile.Bounds.Bottom <= clampedDocTop + 0.5) {
+						continue;
+					}
+
+					if (tile.Bounds.Top <= clampedDocTop + 0.5) {
+						double delta = Math.Max(0.0, clampedDocTop - tile.Bounds.Top);
+						if (delta < bestStraddleDelta - 0.5
+							|| (Math.Abs(delta - bestStraddleDelta) <= 0.5 && (bestStraddleIdx < 0 || idx < bestStraddleIdx))) {
+							bestStraddleDelta = delta;
+							bestStraddleIdx = idx;
+						}
+					} else if (tile.Bounds.Top < bestUpcomingTop - 0.5
+						|| (Math.Abs(tile.Bounds.Top - bestUpcomingTop) <= 0.5 && (bestUpcomingIdx < 0 || idx < bestUpcomingIdx))) {
+						bestUpcomingTop = tile.Bounds.Top;
+						bestUpcomingIdx = idx;
+					}
+				}
+
+				if (bestStraddleIdx >= 0) {
+					break;
+				}
+				if (bestUpcomingIdx >= 0 && ((b + 1) * BandHeight) > bestUpcomingTop) {
+					break;
+				}
+			}
+
+			if (bestStraddleIdx >= 0) {
+				ref readonly WaterfallTileLayout st = ref Tiles[bestStraddleIdx];
+				double ratio = Math.Clamp((clampedDocTop - st.Bounds.Top) / Math.Max(1.0, st.Bounds.Height), 0.0, 1.0);
+				return new WaterfallScrollAnchor(
+					Kind: WaterfallAnchorKind.TileRatio,
+					TargetIndex: bestStraddleIdx,
+					OffsetOrRatio: ratio,
+					ReferenceLayoutWidth: layoutWidth,
+					ReferenceVerticalOffset: clampedDocTop
+				);
+			}
+
+			if (bestUpcomingIdx >= 0) {
+				ref readonly WaterfallTileLayout ut = ref Tiles[bestUpcomingIdx];
+				return new WaterfallScrollAnchor(
+					Kind: WaterfallAnchorKind.TileLeadGap,
+					TargetIndex: bestUpcomingIdx,
+					OffsetOrRatio: clampedDocTop - ut.Bounds.Top,
+					ReferenceLayoutWidth: layoutWidth,
+					ReferenceVerticalOffset: clampedDocTop
+				);
+			}
+		}
+
+		if (HasGroups && GroupMetrics.Length > 0) {
+			int lastG = GroupMetrics.Length - 1;
+			return new WaterfallScrollAnchor(
+				Kind: WaterfallAnchorKind.GroupHeader,
+				TargetIndex: lastG,
+				OffsetOrRatio: clampedDocTop - GroupMetrics[lastG].HeaderTop,
+				ReferenceLayoutWidth: layoutWidth,
+				ReferenceVerticalOffset: clampedDocTop
+			);
+		}
+
+		int lastVis = FindLastVisibleIndex();
+		if (lastVis >= 0) {
+			ref readonly WaterfallTileLayout lt = ref Tiles[lastVis];
+			double ratio = Math.Clamp((clampedDocTop - lt.Bounds.Top) / Math.Max(1.0, lt.Bounds.Height), 0.0, 1.0);
+			return new WaterfallScrollAnchor(
+				Kind: WaterfallAnchorKind.TileRatio,
+				TargetIndex: lastVis,
+				OffsetOrRatio: ratio,
+				ReferenceLayoutWidth: layoutWidth,
+				ReferenceVerticalOffset: clampedDocTop
+			);
+		}
+
+		return WaterfallScrollAnchor.AtTop;
+	}
+
+	/// <summary>
+	/// 在新视口宽度下根据逻辑滚动锚点还原纵向偏移；当宽度回到基准宽度且卡片结构未变时，精确还原至 0.00px 原始偏移。
+	/// </summary>
+	public double ResolveAnchoredVerticalOffset(
+		in WaterfallScrollAnchor anchor,
+		double newLayoutWidth,
+		double viewportHeight,
+		bool allowExactWidthShortcut
+	) {
+		double maxV = Math.Max(0.0, TotalExtentHeight - Math.Max(0.0, viewportHeight));
+		if (!anchor.IsValid || anchor.Kind == WaterfallAnchorKind.Top) {
+			return 0.0;
+		}
+
+		if (allowExactWidthShortcut
+			&& anchor.ReferenceLayoutWidth > 0.0
+			&& Math.Abs(newLayoutWidth - anchor.ReferenceLayoutWidth) < 0.75) {
+			return Math.Clamp(anchor.ReferenceVerticalOffset, 0.0, maxV);
+		}
+
+		if (anchor.Kind == WaterfallAnchorKind.GroupHeader && (uint)anchor.TargetIndex < (uint)GroupMetrics.Length) {
+			double hdrTarget = GroupMetrics[anchor.TargetIndex].HeaderTop + anchor.OffsetOrRatio;
+			return Math.Clamp(hdrTarget, 0.0, maxV);
+		}
+
+		if (anchor.Kind is WaterfallAnchorKind.TileRatio or WaterfallAnchorKind.TileLeadGap
+			&& (uint)anchor.TargetIndex < (uint)Tiles.Length) {
+			ref readonly WaterfallTileLayout tile = ref Tiles[anchor.TargetIndex];
+			if (tile.IsVisible) {
+				double rawTarget = anchor.Kind == WaterfallAnchorKind.TileRatio
+					? (tile.Bounds.Top + (anchor.OffsetOrRatio * tile.Bounds.Height))
+					: (tile.Bounds.Top + anchor.OffsetOrRatio);
+				return Math.Clamp(rawTarget, 0.0, maxV);
+			}
+			if (HasGroups && (uint)tile.GroupIndex < (uint)GroupMetrics.Length) {
+				return Math.Clamp(GroupMetrics[tile.GroupIndex].HeaderTop, 0.0, maxV);
+			}
+		}
+
+		return Math.Clamp(anchor.ReferenceVerticalOffset, 0.0, maxV);
 	}
 
 	public int FindNavigationTarget(
@@ -550,18 +751,19 @@ public sealed class WaterfallLayoutSnapshot {
 	}
 
 	private int FindClosestTileNearPoint(double targetX, double targetY, int directionSign, int currentIndex) {
-		if (bandBuckets.Length == 0) {
+		int bandCount = BandCount;
+		if (bandCount == 0) {
 			return currentIndex;
 		}
-		int centerBand = Math.Clamp((int)Math.Floor(targetY / BandHeight), 0, bandBuckets.Length - 1);
+		int centerBand = Math.Clamp((int)Math.Floor(targetY / BandHeight), 0, bandCount - 1);
 		int minBand = Math.Max(0, centerBand - 2);
-		int maxBand = Math.Min(bandBuckets.Length - 1, centerBand + 2);
+		int maxBand = Math.Min(bandCount - 1, centerBand + 2);
 
 		int bestIdx = -1;
 		double bestDist = double.MaxValue;
 		double curY = Tiles[currentIndex].CenterY;
 		for (int b = minBand; b <= maxBand; b++) {
-			int[] bucket = bandBuckets[b];
+			ReadOnlySpan<int> bucket = GetBandSpan(b);
 			for (int i = 0; i < bucket.Length; i++) {
 				int idx = bucket[i];
 				ref readonly WaterfallTileLayout t = ref Tiles[idx];
@@ -744,11 +946,12 @@ public static class WaterfallLayoutEngine {
 			cursorY += outer;
 		}
 
-		int[][] bands = BuildSpatialBands(tiles, cursorY);
+		(int[] bandOffsets, int[] bandItems) = BuildSpatialBands(tiles, cursorY);
 		return new WaterfallLayoutSnapshot(
 			tiles: tiles,
 			groupMetrics: groupMetrics,
-			bandBuckets: bands,
+			bandOffsets: bandOffsets,
+			bandItems: bandItems,
 			totalExtentHeight: cursorY,
 			columnCount: colCount,
 			orientation: p.Orientation
@@ -989,9 +1192,9 @@ public static class WaterfallLayoutEngine {
 		return maxBottom;
 	}
 
-	private static int[][] BuildSpatialBands(WaterfallTileLayout[] tiles, double totalExtentHeight) {
+	private static (int[] BandOffsets, int[] BandItems) BuildSpatialBands(WaterfallTileLayout[] tiles, double totalExtentHeight) {
 		int bandCount = Math.Max(1, (int)Math.Ceiling(Math.Max(1.0, totalExtentHeight) / WaterfallLayoutSnapshot.BandHeight));
-		List<int>[] lists = new List<int>[bandCount];
+		int[] bandOffsets = new int[bandCount + 1];
 
 		for (int i = 0; i < tiles.Length; i++) {
 			ref readonly WaterfallTileLayout tile = ref tiles[i];
@@ -1001,15 +1204,35 @@ public static class WaterfallLayoutEngine {
 			int b0 = Math.Clamp((int)Math.Floor(tile.Bounds.Top / WaterfallLayoutSnapshot.BandHeight), 0, bandCount - 1);
 			int b1 = Math.Clamp((int)Math.Floor(tile.Bounds.Bottom / WaterfallLayoutSnapshot.BandHeight), 0, bandCount - 1);
 			for (int b = b0; b <= b1; b++) {
-				lists[b] ??= new List<int>(8);
-				lists[b].Add(i);
+				bandOffsets[b + 1]++;
 			}
 		}
 
-		int[][] result = new int[bandCount][];
-		for (int b = 0; b < bandCount; b++) {
-			result[b] = lists[b] is { Count: > 0 } lst ? lst.ToArray() : [];
+		for (int b = 1; b <= bandCount; b++) {
+			bandOffsets[b] += bandOffsets[b - 1];
 		}
-		return result;
+
+		int totalRefs = bandOffsets[bandCount];
+		if (totalRefs == 0) {
+			return (bandOffsets, []);
+		}
+
+		int[] bandItems = new int[totalRefs];
+		int[] writeCursors = new int[bandCount];
+		Array.Copy(bandOffsets, 0, writeCursors, 0, bandCount);
+
+		for (int i = 0; i < tiles.Length; i++) {
+			ref readonly WaterfallTileLayout tile = ref tiles[i];
+			if (!tile.IsVisible || tile.Bounds.Height <= 0.0) {
+				continue;
+			}
+			int b0 = Math.Clamp((int)Math.Floor(tile.Bounds.Top / WaterfallLayoutSnapshot.BandHeight), 0, bandCount - 1);
+			int b1 = Math.Clamp((int)Math.Floor(tile.Bounds.Bottom / WaterfallLayoutSnapshot.BandHeight), 0, bandCount - 1);
+			for (int b = b0; b <= b1; b++) {
+				bandItems[writeCursors[b]++] = i;
+			}
+		}
+
+		return (bandOffsets, bandItems);
 	}
 }

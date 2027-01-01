@@ -198,6 +198,9 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 	private readonly Func<FileEntry, long>? numericMetadataResolver;
 	private readonly Func<FileEntry, string?>? textMetadataResolver;
 	private readonly string? branchTreeRootPath;
+	private readonly bool assumeSameParentBranchGroup;
+
+	public FileSortOptions Options => options;
 
 	public FileEntryComparer(
 		FileSortOptions options,
@@ -206,6 +209,25 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 		Func<FileEntry, long>? numericMetadataResolver = null,
 		Func<FileEntry, string?>? textMetadataResolver = null,
 		string? branchTreeRootPath = null
+	) : this(
+		options,
+		typeDescriptionResolver,
+		effectiveSizeResolver,
+		numericMetadataResolver,
+		textMetadataResolver,
+		branchTreeRootPath,
+		assumeSameParentBranchGroup: false
+	) {
+	}
+
+	private FileEntryComparer(
+		FileSortOptions options,
+		Func<FileEntry, string>? typeDescriptionResolver,
+		Func<FileEntry, long>? effectiveSizeResolver,
+		Func<FileEntry, long>? numericMetadataResolver,
+		Func<FileEntry, string?>? textMetadataResolver,
+		string? branchTreeRootPath,
+		bool assumeSameParentBranchGroup
 	) {
 		this.options = options;
 		this.typeDescriptionResolver = typeDescriptionResolver;
@@ -213,9 +235,52 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 		this.numericMetadataResolver = numericMetadataResolver;
 		this.textMetadataResolver = textMetadataResolver;
 		this.branchTreeRootPath = branchTreeRootPath;
+		this.assumeSameParentBranchGroup = assumeSameParentBranchGroup;
+	}
+
+	/// <summary>
+	/// 当条目已按 <see cref="FileGroupBy.ParentDirectory"/> 分入同一父目录桶内时，
+	/// 省去每次比较的父路径拆段与 <see cref="Path.GetDirectoryName(string?)"/> 分配，直接走等价叶节点比较快路。
+	/// </summary>
+	public FileEntryComparer CreateSameParentGroupFastComparer() {
+		if (options.Column != FileSortColumn.ParentPath) {
+			return this;
+		}
+		if (!string.IsNullOrEmpty(branchTreeRootPath)) {
+			return new FileEntryComparer(
+				options,
+				typeDescriptionResolver,
+				effectiveSizeResolver,
+				numericMetadataResolver,
+				textMetadataResolver,
+				branchTreeRootPath,
+				assumeSameParentBranchGroup: true
+			);
+		}
+		return new FileEntryComparer(
+			options with { Column = FileSortColumn.Name },
+			typeDescriptionResolver,
+			effectiveSizeResolver,
+			numericMetadataResolver,
+			textMetadataResolver: null,
+			branchTreeRootPath: null,
+			assumeSameParentBranchGroup: false
+		);
 	}
 
 	public int Compare(FileEntry x, FileEntry y) {
+		if (assumeSameParentBranchGroup) {
+			if (x.IsDirectoryLike != y.IsDirectoryLike) {
+				return x.IsDirectoryLike ? 1 : -1;
+			}
+			int leafCmp = NaturalSortComparer.CompareNatural(x.Name.AsSpan(), y.Name.AsSpan());
+			if (leafCmp != 0) {
+				return options.Ascending ? leafCmp : -leafCmp;
+			}
+			int fullCmp = string.Compare(x.FullPath, y.FullPath, StringComparison.OrdinalIgnoreCase);
+			return options.Ascending ? fullCmp : -fullCmp;
+		}
+
 		if (!string.IsNullOrEmpty(branchTreeRootPath) && options.Column == FileSortColumn.ParentPath) {
 			return BranchPathHelper.CompareBranchTreeOrder(in x, in y, branchTreeRootPath, options.Ascending);
 		}

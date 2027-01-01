@@ -669,7 +669,7 @@ public partial class MainWindow : WindowBase {
 		RightPreviewPane.DisposeMediaResources();
 		FileWaterfallView.DisposeMediaResources();
 		// 关闭最后一个窗口前将完整几何尺寸、左树宽度、列宽及全部打开标签页落盘保存
-		if (ExplorerWindowManager.Instance.WindowCount <= 1) {
+		if (!AppManagerEx.Instance.IsIsolatedVerifySession && ExplorerWindowManager.Instance.WindowCount <= 1) {
 			bool isMax = WindowState == WindowState.Maximized;
 			Rect bounds = isMax && !RestoreBounds.IsEmpty ? RestoreBounds : new Rect(Left, Top, ActualWidth, ActualHeight);
 			double currentSideForCheck = viewModel.IsSidebarVisible ? rememberedSidebarWidth : 0.0;

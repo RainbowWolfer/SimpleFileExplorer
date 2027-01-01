@@ -704,6 +704,7 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			nextMode = ExplorerViewMode.ThisPcTiles;
 		}
 
+		bool scheduledAsyncBranchRecompute = false;
 		if (ActiveTab is not null) {
 			if (nextMode == ExplorerViewMode.Thumbnails
 				&& string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId)
@@ -727,6 +728,10 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			ActiveTab.VerticalScrollOffset = 0.0;
 
 			if (ActiveTab.IsBranchViewActive) {
+				FileGroupOptions prevGroup = ActiveTab.GroupOptions;
+				FileSortOptions prevSort = ActiveTab.SortOptions;
+				bool prevIncludeFolders = ActiveTab.BranchIncludeFolders;
+
 				if (nextMode is ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall) {
 					ActiveTab.GroupOptions = FileGroupOptions.CreateDefaultFor(FileGroupBy.ParentDirectory);
 					if (!ActiveTab.BranchIncludeFoldersUserOverride) {
@@ -742,7 +747,18 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				SortOptions = ActiveTab.SortOptions;
 				GroupOptions = ActiveTab.GroupOptions;
 				BranchIncludeFolders = ActiveTab.BranchIncludeFolders;
-				_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: true, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
+
+				bool branchProjectionUnchanged = ActiveTab.GroupOptions == prevGroup
+					&& ActiveTab.SortOptions == prevSort
+					&& ActiveTab.BranchIncludeFolders == prevIncludeFolders
+					&& !ActiveTab.IsBranchProcessing
+					&& !ActiveTab.IsBranchScanning
+					&& ActiveTab.Entries.Length > 0;
+
+				if (!branchProjectionUnchanged && !TryApplyCachedBranchProjectionSynchronously(ActiveTab)) {
+					scheduledAsyncBranchRecompute = true;
+					_ = ScheduleBranchViewRecomputeAsync(ActiveTab, resetScroll: true, preserveSelection: true, isFinalSnapshot: !ActiveTab.IsBranchScanning);
+				}
 			} else {
 				ActiveTab.HasAdHocViewTweaks = true;
 				TryAutoSaveActiveTabRule();
@@ -759,11 +775,20 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		CancelInlineRenameRequested?.Invoke();
 		CurrentViewMode = nextMode;
 		RaiseBranchViewProperties();
+		if (ActiveTab?.IsBranchViewActive == true && !scheduledAsyncBranchRecompute) {
+			CurrentEntries = ActiveTab.Entries;
+			CurrentGroupSections = ActiveTab.GroupSections;
+			StatusSummaryText = ActiveTab.StatusSummaryText;
+			UpdateSelectionSummary();
+			RefreshContextBanner();
+		}
 		ApplyScrollOffsetsRequested?.Invoke(0.0, 0.0);
-		if (ActiveTab is not null && ActiveTab.SelectionModel.FocusedIndex >= 0) {
+		if (!scheduledAsyncBranchRecompute && ActiveTab is not null && ActiveTab.SelectionModel.FocusedIndex >= 0) {
 			ScrollRowIntoViewRequested?.Invoke(ActiveTab.SelectionModel.FocusedIndex);
 		}
-		SyncFolderThumbnailPreGeneration(forceAll: false);
+		if (!scheduledAsyncBranchRecompute) {
+			SyncFolderThumbnailPreGeneration(forceAll: false);
+		}
 		ActiveViewModeChanged?.Invoke(nextMode);
 		SaveTabsAndColumnsToSession();
 	}
@@ -1646,6 +1671,112 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		return rel.Length <= 48 ? "./" + rel : "…/" + rel[^46..];
 	}
 
+	private ExplorerTabViewModel.BranchProjectionCacheKey BuildBranchProjectionCacheKey(ExplorerTabViewModel tab, int rawCount) {
+		CompiledCustomHideFilter activeHideFilter = IsCustomHideRulesEnabled ? compiledCustomHideFilter : CompiledCustomHideFilter.Empty;
+		bool applyCustomHide = activeHideFilter.HasActiveRules
+			&& tab.CurrentLocation.Kind != LocationKind.ThisPc
+			&& tab.CurrentLocation.Kind != LocationKind.RecycleBin;
+		return new ExplorerTabViewModel.BranchProjectionCacheKey(
+			BranchVersion: tab.CurrentBranchVersion,
+			RawCount: rawCount,
+			IncludeFolders: tab.BranchIncludeFolders,
+			SortOptions: tab.SortOptions,
+			GroupOptions: tab.GroupOptions,
+			FilterQuery: tab.FilterOrSearchQuery ?? string.Empty,
+			CustomHideToken: applyCustomHide ? activeHideFilter : null
+		);
+	}
+
+	private bool TryApplyCachedBranchProjectionSynchronously(ExplorerTabViewModel tab) {
+		if (isDisposed || !tab.IsBranchViewActive || tab.IsBranchScanning) {
+			return false;
+		}
+
+		int rawCount;
+		lock (tab.BranchSyncLock) {
+			rawCount = tab.BranchRawBuffer.Count;
+		}
+		if (rawCount <= 0) {
+			return false;
+		}
+
+		ExplorerTabViewModel.BranchProjectionCacheKey key = BuildBranchProjectionCacheKey(tab, rawCount);
+		if (!tab.TryGetCachedBranchProjection(in key, out ExplorerTabViewModel.CachedBranchProjection? cached) || cached is null) {
+			return false;
+		}
+
+		tab.CancelActiveBranchCompute();
+		HashSet<string>? prevSelected = tab.Entries.Length > 0
+			? tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out string? focusToKeep)
+			: null;
+		string? focusPath = null;
+		if (prevSelected is not null && tab.Entries.Length > 0) {
+			_ = tab.SelectionModel.CaptureSelectedPaths(tab.Entries, out focusPath);
+		}
+
+		FileEntryGroupSection[] sections = cached.GroupSections;
+		if (sections.Length > 0) {
+			bool anyCollapseMismatch = false;
+			for (int i = 0; i < sections.Length; i++) {
+				if (sections[i].IsCollapsed != tab.CollapsedGroupKeys.Contains(sections[i].Key)) {
+					anyCollapseMismatch = true;
+					break;
+				}
+			}
+			if (anyCollapseMismatch) {
+				FileEntryGroupSection[] adjusted = new FileEntryGroupSection[sections.Length];
+				for (int i = 0; i < sections.Length; i++) {
+					adjusted[i] = sections[i] with { IsCollapsed = tab.CollapsedGroupKeys.Contains(sections[i].Key) };
+				}
+				sections = adjusted;
+			}
+		}
+
+		tab.IsBranchProcessing = false;
+		tab.BranchDiscoveredCount = cached.RawSnapshot.Length;
+		tab.UnfilteredEntries = cached.RawSnapshot;
+		tab.Entries = cached.Entries;
+		tab.GroupSections = sections;
+		tab.EmptyMessage = cached.Entries.Length > 0
+			? string.Empty
+			: (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)
+				? $"展开视图中没有匹配“{tab.FilterOrSearchQuery}”的项目"
+				: (cached.HiddenNoiseCount > 0 ? $"已按自定义规则隐藏 {cached.HiddenNoiseCount} 项" : "当前范围内没有可显示的项目"));
+
+		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
+			FileQueryMatcher badgeMatcher = new(tab.FilterOrSearchQuery);
+			tab.FilterOrSearchStatusBadge = badgeMatcher.IsEmpty
+				? string.Empty
+				: $"过滤: {cached.Entries.Length:N0} / {Math.Max(0, cached.RawSnapshot.Length - cached.HiddenNoiseCount):N0} 项";
+		} else {
+			tab.FilterOrSearchStatusBadge = string.Empty;
+		}
+
+		if (prevSelected is not null && prevSelected.Count > 0 && cached.Entries.Length > 0) {
+			tab.SelectionModel.RestoreByPaths(cached.Entries, prevSelected, focusPath);
+			if (tab.SelectionModel.SelectedCount == 0) {
+				tab.SelectionModel.SelectSingle(0);
+			}
+		} else if (cached.Entries.Length > 0) {
+			tab.SelectionModel.SelectSingle(0);
+		} else {
+			tab.SelectionModel.RestoreByIndices(0, [], -1);
+		}
+
+		tab.StatusSummaryText = tab.BranchIncludeFolders
+			? $"{cached.Entries.Length:N0} 个项目（{cached.DirectoryCount:N0} 个文件夹，{cached.FileCount:N0} 个文件，{FileFormatHelper.FormatSize(cached.FileBytes)}）"
+			: $"{cached.FileCount:N0} 个文件（共 {FileFormatHelper.FormatSize(cached.FileBytes)}）";
+		tab.StatusMetricsText = FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds);
+
+		if (ReferenceEquals(tab, ActiveTab)) {
+			IsBranchProcessing = false;
+			EmptyMessage = tab.EmptyMessage;
+			FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
+			RaiseEmptyOverlayPropertiesChanged();
+		}
+		return true;
+	}
+
 	private async Task ScheduleBranchViewRecomputeAsync(
 		ExplorerTabViewModel tab,
 		bool resetScroll,
@@ -1857,6 +1988,28 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		tab.Entries = result.Entries;
 		tab.GroupSections = result.GroupSections;
 
+		if (isFinalSnapshot && !tab.IsBranchScanning && result.RawSnapshot.Length > 0) {
+			ExplorerTabViewModel.BranchProjectionCacheKey cacheKey = new(
+				BranchVersion: branchVer,
+				RawCount: result.RawSnapshot.Length,
+				IncludeFolders: includeFolders,
+				SortOptions: sortOptions,
+				GroupOptions: groupOptions,
+				FilterQuery: filterQuery ?? string.Empty,
+				CustomHideToken: applyCustomHide ? activeHideFilter : null
+			);
+			tab.StoreCachedBranchProjection(new ExplorerTabViewModel.CachedBranchProjection {
+				Key = cacheKey,
+				RawSnapshot = result.RawSnapshot,
+				Entries = result.Entries,
+				GroupSections = result.GroupSections,
+				HiddenNoiseCount = result.HiddenNoiseCount,
+				DirectoryCount = result.DirectoryCount,
+				FileCount = result.FileCount,
+				FileBytes = result.FileBytes,
+			});
+		}
+
 		if (result.Entries.Length == 0) {
 			if (tab.IsBranchScanning) {
 				tab.EmptyMessage = "正在扫描子目录...";
@@ -1911,6 +2064,9 @@ internal class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		RaiseEmptyOverlayPropertiesChanged();
 		if (resetScroll) {
 			ApplyScrollOffsetsRequested?.Invoke(0.0, 0.0);
+			if (tab.SelectionModel.FocusedIndex > 0) {
+				ScrollRowIntoViewRequested?.Invoke(tab.SelectionModel.FocusedIndex);
+			}
 		}
 		if (isFinalSnapshot && !tab.IsBranchScanning) {
 			SyncFolderThumbnailPreGeneration(forceAll: false);

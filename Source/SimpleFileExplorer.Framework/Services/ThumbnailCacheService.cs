@@ -65,6 +65,8 @@ public interface IThumbnailCacheService {
 
 	bool TryLookupCachedDimensions(string fullPath, long sizeBytes, long modifiedTicks, out int width, out int height);
 
+	void PopulateKnownAspectRatios(FileEntry[] entries, double[] destinationRatios, Func<string, bool> isVideoExtension);
+
 	void StartFolderPreGeneration(
 		IReadOnlyList<FileEntry> entries,
 		int requestedDecodePixelEdge,
@@ -101,6 +103,8 @@ public interface IThumbnailCacheService {
 /// </summary>
 public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	private const int MaxCacheEntries = 1536;
+	private const int MinGuaranteedRamEntries = 96;
+	private const long MaxRamCachePixelBytes = 384L * 1024L * 1024L;
 	private const int WarmRamDuringPreGenCap = 256;
 	private const int MaxViewportQueueDepth = 96;
 	private const long MaxMemoryBufferedImageBytes = 20L * 1024L * 1024L;
@@ -206,6 +210,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	private readonly Dictionary<string, LinkedListNode<CachedThumbnailRecord>> lruMap =
 		new(MaxCacheEntries, StringComparer.OrdinalIgnoreCase);
 	private readonly LinkedList<CachedThumbnailRecord> lruOrder = new();
+	private long currentRamPixelBytes;
+
+	private string? cachedCustomDirRaw;
+	private string? cachedEffectiveCacheDir;
 
 	private readonly object viewportGate = new();
 	private readonly LinkedList<ThumbnailRequest> viewportStack = new();
@@ -364,6 +372,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				return true;
 			}
 
+			currentRamPixelBytes = Math.Max(0L, currentRamPixelBytes - EstimateBitmapPixelBytes(rec.Bitmap));
 			lruOrder.Remove(node);
 			_ = lruMap.Remove(fullPath);
 			return false;
@@ -376,14 +385,27 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		bool isSearchContext = false,
 		bool forceAll = false
 	) {
-		CancelFolderPreGeneration();
-
 		if (entries is null || entries.Count == 0) {
+			CancelFolderPreGeneration();
 			return;
 		}
 
-		IReadOnlyList<FileEntry> snapshot = entries is FileEntry[] ? entries : [.. entries];
 		int bucketPx = QuantizeDecodeBucket(requestedDecodePixelEdge);
+		if (!forceAll && entries is FileEntry[] incomingArray) {
+			lock (batchGate) {
+				if (activeBatchSession is not null
+					&& !activeBatchSession.Cts.IsCancellationRequested
+					&& Volatile.Read(ref activeBatchSession.Finalized) == 0
+					&& ReferenceEquals(activeBatchSession.SourceEntries, incomingArray)
+					&& activeBatchSession.DecodeBucketPx >= bucketPx) {
+					return;
+				}
+			}
+		}
+
+		CancelFolderPreGeneration();
+
+		IReadOnlyList<FileEntry> snapshot = entries is FileEntry[] ? entries : [.. entries];
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 		int maxCap = (!forceAll && !settings.EnableThumbnailDiskCache) ? MaxCacheEntries : int.MaxValue;
 
@@ -634,6 +656,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		lock (lruGate) {
 			lruMap.Clear();
 			lruOrder.Clear();
+			currentRamPixelBytes = 0L;
 		}
 		lock (viewportGate) {
 			viewportStack.Clear();
@@ -668,6 +691,9 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 	}
 
 	internal ThumbnailPackStore GetOrOpenPackStore(string cacheRootDir, bool autoStartCompaction = true) {
+		if (AppManagerEx.Instance.IsIsolatedVerifySession) {
+			autoStartCompaction = false;
+		}
 		string normalized = ExplorerLocation.NormalizeLocalPath(cacheRootDir);
 		lock (packStoreGate) {
 			if (activePackStore is not null
@@ -716,15 +742,8 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			return false;
 		}
 
-		lock (lruGate) {
-			if (lruMap.TryGetValue(fullPath, out LinkedListNode<CachedThumbnailRecord>? node)) {
-				CachedThumbnailRecord rec = node.Value;
-				if (rec.ModifiedTicks == modifiedTicks && rec.SizeBytes == sizeBytes && rec.NaturalWidth > 0 && rec.NaturalHeight > 0) {
-					width = rec.NaturalWidth;
-					height = rec.NaturalHeight;
-					return true;
-				}
-			}
+		if (TryLookupInMemoryDimensionsOnly(fullPath, modifiedTicks, sizeBytes, out width, out height)) {
+			return true;
 		}
 
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
@@ -737,20 +756,113 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		return readyStore is not null && readyStore.TryLookupDimensions(fullPath, sizeBytes, modifiedTicks, out width, out height);
 	}
 
+	private bool TryLookupInMemoryDimensionsOnly(string fullPath, long modifiedTicks, long sizeBytes, out int width, out int height) {
+		width = 0;
+		height = 0;
+		lock (lruGate) {
+			if (lruMap.TryGetValue(fullPath, out LinkedListNode<CachedThumbnailRecord>? node)) {
+				CachedThumbnailRecord rec = node.Value;
+				if (rec.ModifiedTicks == modifiedTicks && rec.SizeBytes == sizeBytes && rec.NaturalWidth > 0 && rec.NaturalHeight > 0) {
+					width = rec.NaturalWidth;
+					height = rec.NaturalHeight;
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// 批量高速填充瀑布流原图宽高比：单次解析缓存目录与分卷内存索引引用，大目录自动多核无锁并发查询，消除逐项重复锁与系统调用开销。
+	/// </summary>
+	public void PopulateKnownAspectRatios(FileEntry[] entries, double[] destinationRatios, Func<string, bool> isVideoExtension) {
+		if (entries is null || destinationRatios is null || isVideoExtension is null) {
+			return;
+		}
+		int count = Math.Min(entries.Length, destinationRatios.Length);
+		if (count <= 0) {
+			return;
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		ThumbnailPackStore? readyStore = settings.EnableThumbnailDiskCache
+			? TryGetReadyPackStoreNonBlocking(GetEffectiveDiskCacheDirectory(settings))
+			: null;
+		bool hasAnyLru;
+		lock (lruGate) {
+			hasAnyLru = lruMap.Count > 0;
+		}
+
+		double ResolveSingle(in FileEntry entry) {
+			if (entry.Kind != FileEntryKind.File || entry.SizeBytes <= 0 || string.IsNullOrEmpty(entry.FullPath)) {
+				return 1.0;
+			}
+			string ext = entry.Extension;
+			bool isVideo = isVideoExtension(ext);
+			bool isSupportedThumb = !string.IsNullOrEmpty(ext)
+				&& (RasterImageExtensions.Contains(ext)
+					|| ShellThumbnailFallbackExtensions.Contains(ext)
+					|| PluginManagerService.Instance.HasThumbnailPluginForExtension(ext));
+			if (!isSupportedThumb && !isVideo) {
+				return 1.0;
+			}
+
+			long modTicks = entry.ModifiedTime.Ticks;
+			if (readyStore is not null
+				&& readyStore.TryLookupDimensions(entry.FullPath, entry.SizeBytes, modTicks, out int pw, out int ph)
+				&& pw > 0 && ph > 0) {
+				return (double)pw / ph;
+			}
+
+			if (hasAnyLru && TryLookupInMemoryDimensionsOnly(entry.FullPath, modTicks, entry.SizeBytes, out int mw, out int mh)) {
+				return (double)mw / mh;
+			}
+
+			return isVideo ? 1.5 : 1.0;
+		}
+
+		if (count >= 4096) {
+			_ = Parallel.ForEach(Partitioner.Create(0, count, 2048), range => {
+				for (int i = range.Item1; i < range.Item2; i++) {
+					destinationRatios[i] = ResolveSingle(in entries[i]);
+				}
+			});
+		} else {
+			for (int i = 0; i < count; i++) {
+				destinationRatios[i] = ResolveSingle(in entries[i]);
+			}
+		}
+	}
+
 	public string GetEffectiveDiskCacheDirectory(AppSettingsModel? settingsOverride = null) {
 		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
-		string custom = (settings.CustomThumbnailCacheDirectory ?? string.Empty).Trim();
+		string rawCustom = settings.CustomThumbnailCacheDirectory ?? string.Empty;
+		if (rawCustom.Length == 0) {
+			return FolderConfig.DefaultThumbnailCacheFolder;
+		}
+
+		string? snapRaw = Volatile.Read(ref cachedCustomDirRaw);
+		string? snapEffective = Volatile.Read(ref cachedEffectiveCacheDir);
+		if (snapEffective is not null && string.Equals(snapRaw, rawCustom, StringComparison.Ordinal)) {
+			return snapEffective;
+		}
+
+		string custom = rawCustom.Trim();
+		string resolved = FolderConfig.DefaultThumbnailCacheFolder;
 		if (!string.IsNullOrEmpty(custom)) {
 			try {
 				string expanded = Environment.ExpandEnvironmentVariables(custom);
 				if (Path.IsPathRooted(expanded)) {
-					return ExplorerLocation.NormalizeLocalPath(expanded);
+					resolved = ExplorerLocation.NormalizeLocalPath(expanded);
 				}
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 			}
 		}
-		return FolderConfig.DefaultThumbnailCacheFolder;
+
+		Volatile.Write(ref cachedCustomDirRaw, rawCustom);
+		Volatile.Write(ref cachedEffectiveCacheDir, resolved);
+		return resolved;
 	}
 
 	public Task<ThumbnailDiskCacheStats> QueryDiskCacheStatsAsync(AppSettingsModel? settingsOverride = null) {
@@ -1117,9 +1229,9 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 			StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, req.DecodeBucketPx, decoded, natW, natH, isHighPriority, hasDiskCacheBackup: cacheRootDir is not null);
 			EnqueueUiNotification(req.FullPath);
-			if (decoded is not null && cacheRootDir is not null) {
+			if (decoded is not null && cacheRootDir is not null && !AppManagerEx.Instance.IsIsolatedVerifySession) {
 				EnqueueDiskCacheWrite(cacheRootDir, in req, decoded, natW, natH);
-			} else if (decoded is null && wicFailure == WicDecodeFailureKind.InvalidImageData && cacheRootDir is not null) {
+			} else if (decoded is null && wicFailure == WicDecodeFailureKind.InvalidImageData && cacheRootDir is not null && !AppManagerEx.Instance.IsIsolatedVerifySession) {
 				RecordUnreadableInDiskCache(cacheRootDir, in req, natW, natH);
 			}
 			return;
@@ -1153,10 +1265,10 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 
 		if (decoded is not null) {
 			AppLogger.Trace(AppLogCategory.Preview, $"缩略图解码完成: \"{req.FullPath}\" ({natW}x{natH}, bucket={req.DecodeBucketPx}px)");
-			if (cacheRootDir is not null) {
+			if (cacheRootDir is not null && !AppManagerEx.Instance.IsIsolatedVerifySession) {
 				EnqueueDiskCacheWrite(cacheRootDir, in req, decoded, natW, natH);
 			}
-		} else if (wicFailure == WicDecodeFailureKind.InvalidImageData && cacheRootDir is not null) {
+		} else if (wicFailure == WicDecodeFailureKind.InvalidImageData && cacheRootDir is not null && !AppManagerEx.Instance.IsIsolatedVerifySession) {
 			// 对确认文件头非图像或像素流损坏的文件写入 40B 负缓存墓碑记录（大小或修改时间不变时重启不再重复扫盘与抛异常）
 			RecordUnreadableInDiskCache(cacheRootDir, in req, natW, natH);
 		}
@@ -1951,6 +2063,9 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		return bmp;
 	}
 
+	private static long EstimateBitmapPixelBytes(BitmapSource? bitmap) =>
+		bitmap is null ? 0L : Math.Max(0L, (long)bitmap.PixelWidth * bitmap.PixelHeight * 4L);
+
 	private void StoreInCache(
 		string fullPath,
 		long modTicks,
@@ -1962,14 +2077,17 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		bool isHighPriority,
 		bool hasDiskCacheBackup
 	) {
+		long incomingBytes = EstimateBitmapPixelBytes(bitmap);
 		lock (lruGate) {
 			if (lruMap.TryGetValue(fullPath, out LinkedListNode<CachedThumbnailRecord>? existingNode)) {
 				CachedThumbnailRecord existing = existingNode.Value;
 				existing.ModifiedTicks = modTicks;
 				existing.SizeBytes = sizeBytes;
 				if (decodedEdgePx >= existing.DecodedEdgePx || existing.Bitmap is null) {
+					long oldBytes = EstimateBitmapPixelBytes(existing.Bitmap);
 					existing.DecodedEdgePx = decodedEdgePx;
 					existing.Bitmap = bitmap;
+					currentRamPixelBytes = Math.Max(0L, currentRamPixelBytes - oldBytes + incomingBytes);
 				}
 				if (natW > 0 && natH > 0) {
 					existing.NaturalWidth = natW;
@@ -1982,13 +2100,18 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				return;
 			}
 
-			// 低优后台预生成且已启用磁盘缓存时，内存 LRU 满后不再挤出视口热区条目
-			if (!isHighPriority && hasDiskCacheBackup && lruMap.Count >= MaxCacheEntries) {
+			// 低优后台预生成且已启用磁盘缓存时，内存条目数或像素字节上限满后不再挤出视口热区条目
+			bool overBudget = lruMap.Count >= MaxCacheEntries
+				|| (lruMap.Count >= MinGuaranteedRamEntries && (currentRamPixelBytes + incomingBytes) > MaxRamCachePixelBytes);
+			if (!isHighPriority && hasDiskCacheBackup && overBudget) {
 				return;
 			}
 
-			if (lruMap.Count >= MaxCacheEntries && lruOrder.Last is not null) {
+			while (lruOrder.Last is not null
+				&& (lruMap.Count >= MaxCacheEntries
+					|| (lruMap.Count >= MinGuaranteedRamEntries && (currentRamPixelBytes + incomingBytes) > MaxRamCachePixelBytes))) {
 				LinkedListNode<CachedThumbnailRecord> evicted = lruOrder.Last;
+				currentRamPixelBytes = Math.Max(0L, currentRamPixelBytes - EstimateBitmapPixelBytes(evicted.Value.Bitmap));
 				lruOrder.RemoveLast();
 				_ = lruMap.Remove(evicted.Value.FullPath);
 			}
@@ -2002,6 +2125,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				NaturalWidth = natW,
 				NaturalHeight = natH,
 			};
+			currentRamPixelBytes += incomingBytes;
 			lruMap[fullPath] = isHighPriority
 				? lruOrder.AddFirst(record)
 				: lruOrder.AddLast(record);

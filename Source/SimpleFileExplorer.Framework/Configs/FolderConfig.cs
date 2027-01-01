@@ -10,44 +10,44 @@ namespace SimpleFileExplorer.Framework.Configs;
 
 public static class FolderConfig {
 	/// <summary> 软件 exe 路径 </summary>
-	public static string ExeFolder => AppDomain.CurrentDomain.BaseDirectory;
+	public static string ExeFolder => field ??= AppDomain.CurrentDomain.BaseDirectory;
 	public static DirectoryInfo ExeFolderInfo { get; } = new DirectoryInfo(ExeFolder);
 
 
-	public static string ExePropertiesFolder => Path.Combine(ExeFolder, "Properties");
-	public static string ExeAppConfigFile => Path.Combine(ExePropertiesFolder, "AppConfig.json");
+	public static string ExePropertiesFolder => field ??= Path.Combine(ExeFolder, "Properties");
+	public static string ExeAppConfigFile => field ??= Path.Combine(ExePropertiesFolder, "AppConfig.json");
 
 	/// <summary> AppData/Local </summary>
-	public static string LocalFolder => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+	public static string LocalFolder => field ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
 	/// <summary> AppData/Local/CompanyName/AppName（CompanyName 为公司名字符串，AppName 为代码软件名） </summary>
-	public static string LocalAppFolder => GetFolderPath(Path.Combine(LocalFolder, $"{AppConfig.CompanyName}", $"{AppConfig.AppName}"));
+	public static string LocalAppFolder => field ??= GetFolderPath(Path.Combine(LocalFolder, $"{AppConfig.CompanyName}", $"{AppConfig.AppName}"));
 
 	/// <summary> 日志目录 </summary>
-	[Initialize] public static string LoggingFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Logs"));
+	[Initialize] public static string LoggingFolder => field ??= GetFolderPath(Path.Combine(LocalAppFolder, "Logs"));
 	/// <summary> 数据目录 </summary>
-	[Initialize] public static string DataFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Data"));
+	[Initialize] public static string DataFolder => field ??= GetFolderPath(Path.Combine(LocalAppFolder, "Data"));
 	/// <summary> 调试目录 </summary>
-	[Initialize] public static string DebugFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Debug"));
+	[Initialize] public static string DebugFolder => field ??= GetFolderPath(Path.Combine(LocalAppFolder, "Debug"));
 	/// <summary> 默认集中式缩略图磁盘缓存目录 </summary>
-	public static string DefaultThumbnailCacheFolder => GetFolderPath(Path.Combine(LocalAppFolder, "ThumbnailCache"));
+	public static string DefaultThumbnailCacheFolder => field ??= GetFolderPath(Path.Combine(LocalAppFolder, "ThumbnailCache"));
 	/// <summary> 用户自定义新建文件与目录骨架模板目录 </summary>
-	[Initialize] public static string TemplatesFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Templates"));
+	[Initialize] public static string TemplatesFolder => field ??= GetFolderPath(Path.Combine(LocalAppFolder, "Templates"));
 	/// <summary> 用户级插件目录（LocalAppData） </summary>
-	[Initialize] public static string PluginsFolder => GetFolderPath(Path.Combine(LocalAppFolder, "Plugins"));
+	[Initialize] public static string PluginsFolder => field ??= GetFolderPath(Path.Combine(LocalAppFolder, "Plugins"));
 	/// <summary> 便携版应用同级插件目录 </summary>
-	public static string PortablePluginsFolder => Path.Combine(ExeFolder, "Plugins");
+	public static string PortablePluginsFolder => field ??= Path.Combine(ExeFolder, "Plugins");
 	/// <summary> 插件私有数据根目录 </summary>
-	[Initialize] public static string PluginDataRootFolder => GetFolderPath(Path.Combine(LocalAppFolder, "PluginData"));
+	[Initialize] public static string PluginDataRootFolder => field ??= GetFolderPath(Path.Combine(LocalAppFolder, "PluginData"));
 
 
-	public static string AppSettingsFilePath => Path.Combine(DataFolder, "AppSettings.json");
-	public static string AppProfilesFilePath => Path.Combine(DataFolder, "AppProfiles.json");
-	public static string QuickAccessFilePath => Path.Combine(DataFolder, "QuickAccess.json");
-	public static string FolderSizeCacheFilePath => Path.Combine(DataFolder, "FolderSizeCache.json");
-	public static string FolderSelectionMemoryFilePath => Path.Combine(DataFolder, "FolderSelectionMemory.json");
-	public static string RecentVisitedLocationsFilePath => Path.Combine(DataFolder, "RecentVisitedLocations.json");
-	public static string RecentOpenedFilesFilePath => Path.Combine(DataFolder, "RecentOpenedFiles.json");
+	public static string AppSettingsFilePath => field ??= Path.Combine(DataFolder, "AppSettings.json");
+	public static string AppProfilesFilePath => field ??= Path.Combine(DataFolder, "AppProfiles.json");
+	public static string QuickAccessFilePath => field ??= Path.Combine(DataFolder, "QuickAccess.json");
+	public static string FolderSizeCacheFilePath => field ??= Path.Combine(DataFolder, "FolderSizeCache.json");
+	public static string FolderSelectionMemoryFilePath => field ??= Path.Combine(DataFolder, "FolderSelectionMemory.json");
+	public static string RecentVisitedLocationsFilePath => field ??= Path.Combine(DataFolder, "RecentVisitedLocations.json");
+	public static string RecentOpenedFilesFilePath => field ??= Path.Combine(DataFolder, "RecentOpenedFiles.json");
 
 
 	private static string GetFolderPath(string path) {

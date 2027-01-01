@@ -21,6 +21,8 @@ public sealed class AppManagerEx {
 
 	public bool IsAppInitialized { get; set; }
 
+	public bool IsIsolatedVerifySession { get; set; }
+
 	public FileVersionInfo? FileVersionInfo { get; }
 
 	public Version AssemblyVersion { get; }

@@ -16,6 +16,35 @@ namespace SimpleFileExplorer.ViewModels;
 /// 切换标签页时零磁盘 IO 秒切并 1:1 还原现场。
 /// </summary>
 public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
+	internal readonly record struct BranchProjectionCacheKey(
+		long BranchVersion,
+		int RawCount,
+		bool IncludeFolders,
+		FileSortOptions SortOptions,
+		FileGroupOptions GroupOptions,
+		string FilterQuery,
+		object? CustomHideToken
+	);
+
+	internal sealed class CachedBranchProjection {
+		public required BranchProjectionCacheKey Key { get; init; }
+
+		public required FileEntry[] RawSnapshot { get; init; }
+
+		public required FileEntry[] Entries { get; init; }
+
+		public required FileEntryGroupSection[] GroupSections { get; init; }
+
+		public required int HiddenNoiseCount { get; init; }
+
+		public required int DirectoryCount { get; init; }
+
+		public required int FileCount { get; init; }
+
+		public required long FileBytes { get; init; }
+	}
+
+	private readonly List<CachedBranchProjection> branchProjectionCache = new(2);
 	private CancellationTokenSource? loadCts;
 	private CancellationTokenSource? searchCts;
 	private CancellationTokenSource? branchCts;
@@ -466,8 +495,36 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		IsSearchRunning = false;
 	}
 
+	internal bool TryGetCachedBranchProjection(in BranchProjectionCacheKey key, out CachedBranchProjection? projection) {
+		for (int i = 0; i < branchProjectionCache.Count; i++) {
+			CachedBranchProjection candidate = branchProjectionCache[i];
+			if (candidate.Key == key) {
+				projection = candidate;
+				return true;
+			}
+		}
+		projection = null;
+		return false;
+	}
+
+	internal void StoreCachedBranchProjection(CachedBranchProjection projection) {
+		for (int i = branchProjectionCache.Count - 1; i >= 0; i--) {
+			if (branchProjectionCache[i].Key.BranchVersion != projection.Key.BranchVersion
+				|| branchProjectionCache[i].Key == projection.Key) {
+				branchProjectionCache.RemoveAt(i);
+			}
+		}
+		if (branchProjectionCache.Count >= 2) {
+			branchProjectionCache.RemoveAt(0);
+		}
+		branchProjectionCache.Add(projection);
+	}
+
+	internal void ClearBranchProjectionCache() => branchProjectionCache.Clear();
+
 	public (long Version, CancellationToken Token) BeginNewBranchScope() {
 		CancelActiveBranchCompute();
+		ClearBranchProjectionCache();
 		long version = Interlocked.Increment(ref branchVersion);
 		CancellationTokenSource next = new();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, next);
@@ -494,6 +551,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public void CancelAllBranchWork() {
 		_ = Interlocked.Increment(ref branchVersion);
 		CancelActiveBranchCompute();
+		ClearBranchProjectionCache();
 		CancellationTokenSource? prev = Interlocked.Exchange(ref branchCts, null);
 		CancelSafe(prev);
 		IsBranchScanning = false;
@@ -575,6 +633,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	public void Dispose() {
 		CancelActiveSearch();
 		CancelAllBranchWork();
+		ClearBranchProjectionCache();
 		CancelFolderSizeCalculation();
 		CancelHashCalculation();
 		CancellationTokenSource? prevLoad = Interlocked.Exchange(ref loadCts, null);

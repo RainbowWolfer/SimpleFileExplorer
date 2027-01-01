@@ -102,16 +102,24 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 
 	private static readonly Typeface CachedMonoTypeface = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
+	private const int MaxFullPathMapEntries = 32768;
+
 	private Size extent;
 	private Size viewport;
 
+	private FileEntry[]? aspectRatioCachedEntries;
 	private double[] itemAspectRatios = [];
 	private readonly Dictionary<string, int> pathToIndexMap = new(StringComparer.OrdinalIgnoreCase);
 	private WaterfallLayoutSnapshot layoutSnapshot = WaterfallLayoutSnapshot.Empty;
+	private WaterfallScrollAnchor savedScrollAnchor = WaterfallScrollAnchor.AtTop;
+	private bool hasStructuralChangeSinceAnchor;
+	private bool preserveAnchorOnNextBuild;
+	private bool coalescedMediaSyncPending;
 	private bool isLayoutDirty = true;
 	private double lastLayoutWidth = -1.0;
 
 	private readonly List<int> visibleTileBuffer = new(64);
+	private readonly List<int> nearViewportTileBuffer = new(256);
 	private readonly HashSet<int> visibleTileDedup = [];
 	private readonly List<WaterfallMediaCandidate> visibleMediaCandidates = new(32);
 
@@ -333,12 +341,14 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		cachedTypeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 		cachedSemiBoldTypeface = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
-		RebuildAspectRatioCache();
 		isLayoutDirty = true;
-		UpdateScrollMetrics();
-		UpdateMediaPauseState();
-		InvalidateVisual();
-		SyncVisibleMediaTargets();
+		if (IsVisible) {
+			EnsureAspectRatioCacheReady();
+			UpdateScrollMetrics();
+			UpdateMediaPauseState();
+			InvalidateVisual();
+			ScheduleCoalescedMediaSync();
+		}
 	}
 
 	private void OnUnloaded(object sender, RoutedEventArgs e) {
@@ -389,15 +399,30 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 	private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
 		if (!IsVisible) {
 			toolTipController.Hide();
+			reflowDebounceTimer.Stop();
+			scrollSettleTimer.Stop();
 			mediaController.StopAll();
 		} else {
-			RebuildAspectRatioCache();
-			isLayoutDirty = true;
+			EnsureAspectRatioCacheReady();
+			InvalidateMeasure();
 			UpdateScrollMetrics();
 			UpdateMediaPauseState();
 			InvalidateVisual();
-			SyncVisibleMediaTargets();
+			ScheduleCoalescedMediaSync();
 		}
+	}
+
+	private void ScheduleCoalescedMediaSync() {
+		if (coalescedMediaSyncPending || !IsVisible) {
+			return;
+		}
+		coalescedMediaSyncPending = true;
+		_ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => {
+			coalescedMediaSyncPending = false;
+			if (IsVisible && IsLoaded) {
+				SyncVisibleMediaTargets();
+			}
+		});
 	}
 
 	private void UpdateMediaPauseState() {
@@ -417,9 +442,14 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			return;
 		}
 		isLayoutDirty = true;
+		hasStructuralChangeSinceAnchor = true;
+		savedScrollAnchor = savedScrollAnchor.InvalidateExactWidthMatch();
+		if (!IsVisible) {
+			return;
+		}
 		RebuildLayoutPreservingAnchor(RenderSize);
 		InvalidateVisual();
-		SyncVisibleMediaTargets();
+		ScheduleCoalescedMediaSync();
 		ViewportOrLayoutChanged?.Invoke();
 	}
 
@@ -437,7 +467,7 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 
 	private void OnAsyncThumbnailsUpdated(IReadOnlyList<string> updatedPaths) {
 		FileEntry[] items = Entries;
-		if (items is null || items.Length == 0 || !IsVisible) {
+		if (items is null || items.Length == 0 || !IsVisible || updatedPaths.Count == 0) {
 			return;
 		}
 
@@ -446,19 +476,61 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		double viewTop = VerticalOffset;
 		double viewBottom = VerticalOffset + RenderSize.Height;
 
-		for (int k = 0; k < updatedPaths.Count; k++) {
-			if (!pathToIndexMap.TryGetValue(updatedPaths[k], out int idx) || (uint)idx >= (uint)items.Length) {
-				continue;
-			}
+		if (pathToIndexMap.Count > 0) {
+			for (int k = 0; k < updatedPaths.Count; k++) {
+				if (!pathToIndexMap.TryGetValue(updatedPaths[k], out int idx) || (uint)idx >= (uint)items.Length) {
+					continue;
+				}
 
-			ref readonly FileEntry entry = ref items[idx];
-			double newRatio = ResolveKnownAspectRatio(in entry, allowThumbnailPixelFallback: true);
-			if (idx < itemAspectRatios.Length && Math.Abs(newRatio - itemAspectRatios[idx]) > 0.03) {
-				itemAspectRatios[idx] = newRatio;
-				anyRatioChanged = true;
-			}
+				ref readonly FileEntry entry = ref items[idx];
+				double newRatio = ResolveKnownAspectRatio(in entry, allowThumbnailPixelFallback: true);
+				if (idx < itemAspectRatios.Length && Math.Abs(newRatio - itemAspectRatios[idx]) > 0.03) {
+					itemAspectRatios[idx] = newRatio;
+					anyRatioChanged = true;
+				}
 
-			if ((uint)idx < (uint)layoutSnapshot.Tiles.Length) {
+				if ((uint)idx < (uint)layoutSnapshot.Tiles.Length) {
+					ref readonly WaterfallTileLayout tile = ref layoutSnapshot.Tiles[idx];
+					if (tile.IsVisible && tile.Bounds.Bottom >= viewTop && tile.Bounds.Top <= viewBottom) {
+						anyVisibleUpdated = true;
+					}
+				}
+			}
+		} else if (layoutSnapshot.Tiles.Length == items.Length) {
+			// 超大目录（> 3.2 万项）免构建大字典，仅检查当前视口及上下缓冲区内的可见卡片，避免后台远端预生成频繁引发全量重排
+			layoutSnapshot.CollectVisibleTiles(viewTop - 1536.0, viewBottom + 2560.0, nearViewportTileBuffer, visibleTileDedup);
+			HashSet<string>? updatedSet = updatedPaths.Count > 6
+				? new HashSet<string>(updatedPaths, StringComparer.OrdinalIgnoreCase)
+				: null;
+
+			for (int i = 0; i < nearViewportTileBuffer.Count; i++) {
+				int idx = nearViewportTileBuffer[i];
+				if ((uint)idx >= (uint)items.Length) {
+					continue;
+				}
+				string itemPath = items[idx].FullPath;
+				bool matched = false;
+				if (updatedSet is not null) {
+					matched = updatedSet.Contains(itemPath);
+				} else {
+					for (int k = 0; k < updatedPaths.Count; k++) {
+						if (string.Equals(itemPath, updatedPaths[k], StringComparison.OrdinalIgnoreCase)) {
+							matched = true;
+							break;
+						}
+					}
+				}
+				if (!matched) {
+					continue;
+				}
+
+				ref readonly FileEntry entry = ref items[idx];
+				double newRatio = ResolveKnownAspectRatio(in entry, allowThumbnailPixelFallback: true);
+				if (idx < itemAspectRatios.Length && Math.Abs(newRatio - itemAspectRatios[idx]) > 0.03) {
+					itemAspectRatios[idx] = newRatio;
+					anyRatioChanged = true;
+				}
+
 				ref readonly WaterfallTileLayout tile = ref layoutSnapshot.Tiles[idx];
 				if (tile.IsVisible && tile.Bounds.Bottom >= viewTop && tile.Bounds.Top <= viewBottom) {
 					anyVisibleUpdated = true;
@@ -467,6 +539,8 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		}
 
 		if (anyRatioChanged) {
+			hasStructuralChangeSinceAnchor = true;
+			savedScrollAnchor = savedScrollAnchor.InvalidateExactWidthMatch();
 			isLayoutDirty = true;
 			if (!reflowDebounceTimer.IsEnabled) {
 				reflowDebounceTimer.Start();
@@ -500,11 +574,24 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			view.toolTipController.Hide();
 			view.reflowDebounceTimer.Stop();
 			view.mediaController.StopAll();
-			view.RebuildAspectRatioCache();
+			view.aspectRatioCachedEntries = null;
+			view.itemAspectRatios = [];
+			view.pathToIndexMap.Clear();
+			view.layoutSnapshot = WaterfallLayoutSnapshot.Empty;
+			view.lastLayoutWidth = -1.0;
 			view.isLayoutDirty = true;
-			view.UpdateScrollMetrics();
+			view.VerticalOffset = 0.0;
+			view.savedScrollAnchor = WaterfallScrollAnchor.AtTop;
+			view.hasStructuralChangeSinceAnchor = false;
+			view.preserveAnchorOnNextBuild = false;
+
+			if (!view.IsVisible) {
+				return;
+			}
+
+			view.InvalidateMeasure();
 			view.InvalidateVisual();
-			view.SyncVisibleMediaTargets();
+			view.ScheduleCoalescedMediaSync();
 		}
 	}
 
@@ -514,19 +601,38 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			view.hoverGroupIndex = -1;
 			view.preferredNavAnchorX = double.NaN;
 			view.toolTipController.Hide();
+			view.hasStructuralChangeSinceAnchor = true;
+			if (view.VerticalOffset > 1.0
+				&& !view.savedScrollAnchor.IsValid
+				&& view.layoutSnapshot.Tiles.Length == view.ItemCount
+				&& view.lastLayoutWidth > 0.0) {
+				view.savedScrollAnchor = view.layoutSnapshot.CaptureScrollAnchor(view.VerticalOffset, view.lastLayoutWidth);
+			}
+			view.savedScrollAnchor = view.savedScrollAnchor.InvalidateExactWidthMatch();
+			view.preserveAnchorOnNextBuild = view.VerticalOffset > 1.0;
 			view.isLayoutDirty = true;
-			view.UpdateScrollMetrics();
+
+			if (!view.IsVisible) {
+				return;
+			}
+
+			view.InvalidateMeasure();
 			view.InvalidateVisual();
-			view.SyncVisibleMediaTargets();
+			view.ScheduleCoalescedMediaSync();
 		}
 	}
 
 	private static void OnLayoutAffectingPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
 		if (d is ExplorerWaterfallView view) {
 			view.isLayoutDirty = true;
+			view.hasStructuralChangeSinceAnchor = true;
+			view.savedScrollAnchor = view.savedScrollAnchor.InvalidateExactWidthMatch();
+			if (!view.IsVisible) {
+				return;
+			}
 			view.RebuildLayoutPreservingAnchor(view.RenderSize);
 			view.InvalidateVisual();
-			view.SyncVisibleMediaTargets();
+			view.ScheduleCoalescedMediaSync();
 			view.ViewportOrLayoutChanged?.Invoke();
 		}
 	}
@@ -549,8 +655,13 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		ViewportOrLayoutChanged?.Invoke();
 	}
 
-	private void RebuildAspectRatioCache() {
+	private void EnsureAspectRatioCacheReady() {
 		FileEntry[] items = Entries ?? [];
+		if (ReferenceEquals(aspectRatioCachedEntries, items) && itemAspectRatios.Length == items.Length) {
+			return;
+		}
+
+		aspectRatioCachedEntries = items;
 		pathToIndexMap.Clear();
 		if (items.Length == 0) {
 			itemAspectRatios = [];
@@ -558,12 +669,16 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		}
 
 		itemAspectRatios = new double[items.Length];
-		for (int i = 0; i < items.Length; i++) {
-			ref readonly FileEntry entry = ref items[i];
-			if (!string.IsNullOrEmpty(entry.FullPath)) {
-				pathToIndexMap[entry.FullPath] = i;
+		ThumbnailCacheService.Instance.PopulateKnownAspectRatios(items, itemAspectRatios, WaterfallMediaPreviewController.IsVideoExtension);
+
+		if (items.Length <= MaxFullPathMapEntries) {
+			pathToIndexMap.EnsureCapacity(items.Length);
+			for (int i = 0; i < items.Length; i++) {
+				string path = items[i].FullPath;
+				if (!string.IsNullOrEmpty(path)) {
+					pathToIndexMap[path] = i;
+				}
 			}
-			itemAspectRatios[i] = ResolveKnownAspectRatio(in entry, allowThumbnailPixelFallback: true);
 		}
 	}
 
@@ -620,15 +735,24 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		EnsureAspectRatioCacheReady();
 		FileEntry[] items = Entries ?? [];
-		if (itemAspectRatios.Length != items.Length) {
-			RebuildAspectRatioCache();
-		}
-
 		WaterfallLayoutParameters p = BuildLayoutParameters(safeW);
 		layoutSnapshot = WaterfallLayoutEngine.Build(items.Length, itemAspectRatios, GroupSections, in p);
 		lastLayoutWidth = safeW;
 		isLayoutDirty = false;
+	}
+
+	private void CaptureCurrentScrollAnchor() {
+		if (VerticalOffset <= 1.0 || ItemCount == 0) {
+			savedScrollAnchor = WaterfallScrollAnchor.AtTop;
+			hasStructuralChangeSinceAnchor = false;
+			return;
+		}
+		if (layoutSnapshot.Tiles.Length == ItemCount && lastLayoutWidth > 0.0) {
+			savedScrollAnchor = layoutSnapshot.CaptureScrollAnchor(VerticalOffset, lastLayoutWidth);
+			hasStructuralChangeSinceAnchor = false;
+		}
 	}
 
 	private void RebuildLayoutPreservingAnchor(Size viewSize) {
@@ -636,28 +760,17 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		int anchorIdx = -1;
-		double anchorDeltaY = 0.0;
-		if (VerticalOffset > 4.0 && layoutSnapshot.Tiles.Length > 0 && layoutSnapshot.Tiles.Length == ItemCount) {
-			anchorIdx = layoutSnapshot.FindTopVisibleAnchorIndex(VerticalOffset);
-			if (anchorIdx >= 0 && layoutSnapshot.Tiles[anchorIdx].IsVisible) {
-				anchorDeltaY = layoutSnapshot.Tiles[anchorIdx].Bounds.Top - VerticalOffset;
-			} else {
-				anchorIdx = -1;
-			}
+		if (VerticalOffset > 1.0
+			&& !savedScrollAnchor.IsValid
+			&& layoutSnapshot.Tiles.Length == ItemCount
+			&& lastLayoutWidth > 0.0) {
+			savedScrollAnchor = layoutSnapshot.CaptureScrollAnchor(VerticalOffset, lastLayoutWidth);
 		}
-
+		hasStructuralChangeSinceAnchor = true;
+		savedScrollAnchor = savedScrollAnchor.InvalidateExactWidthMatch();
+		preserveAnchorOnNextBuild = VerticalOffset > 1.0;
 		isLayoutDirty = true;
 		UpdateScrollMetricsCore(viewSize);
-
-		if (anchorIdx >= 0 && anchorIdx < layoutSnapshot.Tiles.Length && layoutSnapshot.Tiles[anchorIdx].IsVisible) {
-			double maxV = Math.Max(0.0, extent.Height - viewport.Height);
-			double targetOffset = Math.Clamp(layoutSnapshot.Tiles[anchorIdx].Bounds.Top - anchorDeltaY, 0.0, maxV);
-			if (Math.Abs(targetOffset - VerticalOffset) > 0.5) {
-				VerticalOffset = targetOffset;
-				ScrollOwner?.InvalidateScrollInfo();
-			}
-		}
 	}
 
 	public (double Horizontal, double Vertical) GetScrollOffsets() => (0.0, VerticalOffset);
@@ -737,7 +850,37 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 	}
 
 	private void UpdateScrollMetricsCore(Size viewSize) {
-		EnsureLayoutBuilt(viewSize.Width);
+		if (!IsVisible && !isLayoutDirty && lastLayoutWidth < 0.0) {
+			return;
+		}
+
+		// 大目录规避 ScrollViewer (VerticalScrollBarVisibility=Auto) 第一遍无滚动条宽度的探路废排，待纵向滚动条就位后单次精确排版
+		if (ItemCount >= 4096
+			&& ScrollOwner is { VerticalScrollBarVisibility: ScrollBarVisibility.Auto, ComputedVerticalScrollBarVisibility: Visibility.Collapsed }
+			&& viewSize.Height > 0.0) {
+			Size probeViewport = new(Math.Max(0.0, viewSize.Width), Math.Max(0.0, viewSize.Height));
+			Size probeExtent = new(probeViewport.Width, Math.Max(probeViewport.Height + 2048.0, extent.Height));
+			if (probeViewport != viewport || probeExtent != extent) {
+				viewport = probeViewport;
+				extent = probeExtent;
+				ScrollOwner.InvalidateScrollInfo();
+			}
+			return;
+		}
+
+		double safeW = Math.Max(120.0, viewSize.Width);
+		bool widthChanged = lastLayoutWidth > 0.0 && Math.Abs(safeW - lastLayoutWidth) >= 0.5;
+		bool shouldRestoreAnchor = (widthChanged || preserveAnchorOnNextBuild) && ItemCount > 0;
+		if (shouldRestoreAnchor
+			&& !savedScrollAnchor.IsValid
+			&& VerticalOffset > 1.0
+			&& layoutSnapshot.Tiles.Length == ItemCount
+			&& lastLayoutWidth > 0.0) {
+			savedScrollAnchor = layoutSnapshot.CaptureScrollAnchor(VerticalOffset, lastLayoutWidth);
+		}
+		preserveAnchorOnNextBuild = false;
+
+		EnsureLayoutBuilt(safeW);
 		double totalH = ItemCount > 0 ? layoutSnapshot.TotalExtentHeight : viewSize.Height;
 
 		Size nextViewport = new(Math.Max(0.0, viewSize.Width), Math.Max(0.0, viewSize.Height));
@@ -748,7 +891,18 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 		extent = nextExtent;
 
 		double maxV = Math.Max(0.0, extent.Height - viewport.Height);
-		if (VerticalOffset > maxV) {
+		if (shouldRestoreAnchor && savedScrollAnchor.IsValid) {
+			double anchoredOffset = layoutSnapshot.ResolveAnchoredVerticalOffset(
+				in savedScrollAnchor,
+				safeW,
+				viewport.Height,
+				allowExactWidthShortcut: !hasStructuralChangeSinceAnchor
+			);
+			if (Math.Abs(anchoredOffset - VerticalOffset) > 0.25) {
+				VerticalOffset = anchoredOffset;
+				changed = true;
+			}
+		} else if (VerticalOffset > maxV) {
 			VerticalOffset = maxV;
 			changed = true;
 		}
@@ -924,6 +1078,8 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			}
 			if (resolvedRatio > 0.0 && Math.Abs(resolvedRatio - itemAspectRatios[index]) > 0.03) {
 				itemAspectRatios[index] = resolvedRatio;
+				hasStructuralChangeSinceAnchor = true;
+				savedScrollAnchor = savedScrollAnchor.InvalidateExactWidthMatch();
 				isLayoutDirty = true;
 				if (!reflowDebounceTimer.IsEnabled) {
 					reflowDebounceTimer.Start();
@@ -2317,10 +2473,15 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 	}
 
 	public void SetVerticalOffset(double offset) {
+		if (isLayoutDirty && RenderSize.Width > 1.0 && RenderSize.Height > 1.0) {
+			UpdateScrollMetricsCore(RenderSize);
+		}
+
 		double max = Math.Max(0.0, extent.Height - viewport.Height);
 		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
 		if (Math.Abs(clamped - VerticalOffset) > 0.01) {
 			VerticalOffset = clamped;
+			CaptureCurrentScrollAnchor();
 			ScrollOwner?.InvalidateScrollInfo();
 			InvalidateVisual();
 			ViewportOrLayoutChanged?.Invoke();
@@ -2329,6 +2490,9 @@ public sealed class ExplorerWaterfallView : FrameworkElement, IScrollInfo {
 			UpdateMediaPauseState();
 			scrollSettleTimer.Stop();
 			scrollSettleTimer.Start();
+		} else if (clamped <= 1.0) {
+			savedScrollAnchor = WaterfallScrollAnchor.AtTop;
+			hasStructuralChangeSinceAnchor = false;
 		}
 	}
 
