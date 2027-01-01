@@ -33,9 +33,16 @@ namespace SimpleFileExplorer.Views;
 public partial class MainWindow : WindowBase {
 	#region 全局键盘快捷键与鼠标侧键路由（严格隔离输入框焦点）
 
+	internal static Key ResolveActualKey(KeyEventArgs e) => e.Key switch {
+		Key.System => e.SystemKey,
+		Key.ImeProcessed => e.ImeProcessedKey,
+		Key.DeadCharProcessed => e.DeadCharProcessedKey,
+		_ => e.Key,
+	};
+
 	private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e) {
 		ModifierKeys mods = Keyboard.Modifiers;
-		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		Key actualKey = ResolveActualKey(e);
 
 		// 快速跳转面板打开时，优先拦截上下方向键 / PageUp / PageDown / Tab / Enter / Esc，防止焦点漂移后失灵
 		if (QuickJumpPalette.IsOpen && QuickJumpPalette.HandleNavigationKeyDown(e)) {
@@ -1062,7 +1069,7 @@ public partial class MainWindow : WindowBase {
 	});
 
 	private void WorkbenchInput_PreviewKeyDown(object sender, KeyEventArgs e) {
-		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		Key actualKey = ResolveActualKey(e);
 		ModifierKeys mods = Keyboard.Modifiers;
 		if (actualKey == Key.Enter) {
 			bool inNewTab = (mods & ModifierKeys.Alt) != 0;
@@ -1131,7 +1138,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void TabQuickSearchBox_PreviewKeyDown(object sender, KeyEventArgs e) {
-		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		Key actualKey = ResolveActualKey(e);
 		if (actualKey == Key.Escape) {
 			TabQuickSwitcherPopup.IsOpen = false;
 			e.Handled = true;

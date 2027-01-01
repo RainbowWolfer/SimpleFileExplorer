@@ -139,7 +139,12 @@ public partial class QuickLookWindow : WindowBase {
 	}
 
 	private void QuickLookWindow_PreviewKeyDown(object sender, KeyEventArgs e) {
-		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		Key actualKey = e.Key switch {
+			Key.System => e.SystemKey,
+			Key.ImeProcessed => e.ImeProcessedKey,
+			Key.DeadCharProcessed => e.DeadCharProcessedKey,
+			_ => e.Key,
+		};
 		ModifierKeys mods = Keyboard.Modifiers;
 		DependencyObject? focusedObj = Keyboard.FocusedElement as DependencyObject;
 		bool isTextInputFocused = focusedObj is TextBoxBase

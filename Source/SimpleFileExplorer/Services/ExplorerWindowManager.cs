@@ -290,6 +290,36 @@ public sealed class ExplorerWindowManager {
 		}
 	}
 
+	internal void TransferClosingWindowTabsToRemainingWindow(MainWindow closingWindow) {
+		if (openWindows.Count <= 1
+			|| AppManagerEx.Instance.IsShuttingDown
+			|| closingWindow.DataContext is not MainWindowViewModel closingVm) {
+			return;
+		}
+
+		MainWindow? targetWindow = LastActiveWindow is not null
+			&& !ReferenceEquals(LastActiveWindow, closingWindow)
+			&& openWindows.Contains(LastActiveWindow)
+				? LastActiveWindow
+				: null;
+
+		if (targetWindow is null) {
+			for (int i = openWindows.Count - 1; i >= 0; i--) {
+				if (!ReferenceEquals(openWindows[i], closingWindow)) {
+					targetWindow = openWindows[i];
+					break;
+				}
+			}
+		}
+
+		if (targetWindow?.DataContext is MainWindowViewModel targetVm) {
+			List<ClosedTabSnapshot> exported = closingVm.ExportClosableSnapshotsForWindowClose();
+			if (exported.Count > 0) {
+				targetVm.AdoptClosedTabSnapshots(exported);
+			}
+		}
+	}
+
 	private void Window_Closed(object? sender, EventArgs e) {
 		if (sender is not MainWindow window) {
 			return;

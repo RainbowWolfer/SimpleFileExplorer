@@ -10,8 +10,8 @@ public class ViewModelBaseEx : ViewModelBase {
 	public IMessageBoxServiceEx MessageBoxService => GetService<IMessageBoxServiceEx>();
 	public IDispatcherServiceEx DispatcherService => GetService<IDispatcherServiceEx>();
 
-	public IUIObjectService<UserControl> UserControlService => GetService<ITypedUIObjectService>(nameof(UserControlService)).As<UserControl>();
-	public IUIObjectService<Window> WindowService => GetService<ITypedUIObjectService>(nameof(WindowService)).As<Window>();
+	public IUIObjectService<UserControl> UserControlService => GetService<ITypedUIObjectService>(nameof(UserControlService))?.As<UserControl>()!;
+	public IUIObjectService<Window> WindowService => GetService<ITypedUIObjectService>(nameof(WindowService))?.As<Window>()!;
 
 	private DelegateCommand? loadedCommand;
 	public IDelegateCommand LoadedCommand => loadedCommand ??= new(Loaded);

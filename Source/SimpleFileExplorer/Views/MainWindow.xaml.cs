@@ -710,6 +710,10 @@ public partial class MainWindow : WindowBase {
 				previewHeightToSave,
 				filterBoxWidthToSave
 			);
+		} else if (!AppManagerEx.Instance.IsIsolatedVerifySession
+			&& !AppManagerEx.Instance.IsShuttingDown
+			&& ExplorerWindowManager.Instance.WindowCount > 1) {
+			ExplorerWindowManager.Instance.TransferClosingWindowTabsToRemainingWindow(this);
 		}
 	}
 

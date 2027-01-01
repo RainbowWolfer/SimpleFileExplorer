@@ -93,7 +93,12 @@ public partial class SettingsDialog : UserControl {
 		}
 
 		ModifierKeys mods = Keyboard.Modifiers;
-		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		Key actualKey = e.Key switch {
+			Key.System => e.SystemKey,
+			Key.ImeProcessed => e.ImeProcessedKey,
+			Key.DeadCharProcessed => e.DeadCharProcessedKey,
+			_ => e.Key,
+		};
 
 		if (actualKey == Key.Escape && mods == ModifierKeys.None) {
 			vm.CancelActiveShortcutRecording();

@@ -668,6 +668,97 @@ public sealed class TabAndNavigationTests {
 		Assert.Null(staFailure);
 	}
 
+	[Fact]
+	public async Task ClosedTabStack_SkipsBlankThisPcReplacesSinglePlaceholderTransfersAcrossWindowsAndHandlesNullServices() {
+		string sandbox = Path.Combine(Path.GetTempPath(), "SFE_ClosedTabFix_" + Guid.NewGuid().ToString("N"));
+		string downloadsDir = Path.Combine(sandbox, "Downloads");
+		_ = Directory.CreateDirectory(downloadsDir);
+		ExplorerLocation downloadsLoc = ExplorerLocation.FromLocalPath(downloadsDir);
+
+		try {
+			// 1. 单标签窗口关闭 Downloads 后变为占位“此电脑”，恢复时直接替换该占位标签（不产生额外“此电脑”标签）
+			using (MainWindowViewModel singleVm = MainWindowViewModel.CreateSingleTab(downloadsDir)) {
+				await WaitNavigationIdleAsync(singleVm, downloadsLoc);
+				singleVm.CloseTab(singleVm.Tabs[0]);
+				Assert.Single(singleVm.Tabs);
+				Assert.Equal(ExplorerLocation.ThisPc, singleVm.ActiveTab!.CurrentLocation);
+				Assert.True(singleVm.CanRestoreClosedTab);
+
+				ExplorerTabViewModel? restoredSingle = singleVm.RestoreLastClosedTab();
+				Assert.NotNull(restoredSingle);
+				Assert.Single(singleVm.Tabs);
+				Assert.Equal(downloadsLoc, singleVm.ActiveTab!.CurrentLocation);
+				Assert.False(singleVm.CanRestoreClosedTab);
+			}
+
+			// 2. 仅关闭空白“此电脑”标签不得进入恢复栈；关闭 Downloads 后再关闭多个空白“此电脑”，Ctrl+Shift+T 仍直接恢复 Downloads
+			using (MainWindowViewModel vm = MainWindowViewModel.CreateSingleTab("此电脑")) {
+				ExplorerTabViewModel blank1 = vm.OpenNewTab(ExplorerLocation.ThisPc, activate: true);
+				ExplorerTabViewModel blank2 = vm.OpenNewTab(ExplorerLocation.ThisPc, activate: true);
+				vm.CloseTab(blank2);
+				vm.CloseTab(blank1);
+				Assert.False(vm.CanRestoreClosedTab);
+				Assert.Null(vm.RestoreLastClosedTab());
+
+				ExplorerTabViewModel dlTab = vm.OpenNewTab(downloadsLoc, activate: true);
+				await WaitNavigationIdleAsync(vm, downloadsLoc);
+				vm.CloseTab(dlTab);
+
+				ExplorerTabViewModel blank3 = vm.OpenNewTab(ExplorerLocation.ThisPc, activate: true);
+				ExplorerTabViewModel blank4 = vm.OpenNewTab(ExplorerLocation.ThisPc, activate: true);
+				vm.CloseTab(blank4);
+				vm.CloseTab(blank3);
+
+				Assert.True(vm.CanRestoreClosedTab);
+				Assert.Equal(downloadsLoc.DisplayName, vm.NextClosedTabTitle);
+				ExplorerTabViewModel? restoredDl = vm.RestoreLastClosedTab();
+				Assert.NotNull(restoredDl);
+				Assert.Equal(downloadsLoc, restoredDl!.CurrentLocation);
+				Assert.False(vm.CanRestoreClosedTab);
+
+				// 3. 带导航历史或自定义别名的“此电脑”标签仍正常进入恢复栈
+				ExplorerTabViewModel historyThisPc = vm.OpenNewTab(downloadsLoc, activate: true);
+				await WaitNavigationIdleAsync(vm, downloadsLoc);
+				await vm.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: false);
+				Assert.True(historyThisPc.History.CanGoBack);
+				vm.CloseTab(historyThisPc);
+				Assert.True(vm.CanRestoreClosedTab);
+				ExplorerTabViewModel? restoredHistoryPc = vm.RestoreLastClosedTab();
+				Assert.NotNull(restoredHistoryPc);
+				Assert.Equal(ExplorerLocation.ThisPc, restoredHistoryPc!.CurrentLocation);
+				Assert.True(restoredHistoryPc.History.CanGoBack);
+
+				ExplorerTabViewModel aliasedPc = vm.OpenNewTab(ExplorerLocation.ThisPc, activate: true);
+				aliasedPc.CustomTitle = "主看板";
+				vm.CloseTab(aliasedPc);
+				Assert.True(vm.CanRestoreClosedTab);
+				ExplorerTabViewModel? restoredAliasedPc = vm.RestoreLastClosedTab();
+				Assert.NotNull(restoredAliasedPc);
+				Assert.Equal("主看板", restoredAliasedPc!.CustomTitle);
+
+				// 4. 副窗口关闭时将其非空白标签转移到主窗口恢复栈
+				using MainWindowViewModel secondary = MainWindowViewModel.CreateSingleTab(downloadsDir);
+				await WaitNavigationIdleAsync(secondary, downloadsLoc);
+				List<ClosedTabSnapshot> exported = secondary.ExportClosableSnapshotsForWindowClose();
+				Assert.Single(exported);
+				vm.AdoptClosedTabSnapshots(exported);
+				Assert.True(vm.CanRestoreClosedTab);
+				ExplorerTabViewModel? transferred = vm.RestoreLastClosedTab();
+				Assert.NotNull(transferred);
+				Assert.Equal(downloadsLoc, transferred!.CurrentLocation);
+
+				// 5. 未注册 UserControlService / WindowService 时访问 ViewModelBaseEx 属性不得抛 NullReferenceException
+				Assert.Null(vm.UserControlService);
+				Assert.Null(vm.WindowService);
+			}
+		} finally {
+			try {
+				Directory.Delete(sandbox, recursive: true);
+			} catch {
+			}
+		}
+	}
+
 	private static async Task WaitNavigationIdleAsync(MainWindowViewModel vm, ExplorerLocation expectedLocation) {
 		for (int i = 0; i < 60; i++) {
 			ExplorerTabViewModel? tab = vm.ActiveTab;

@@ -260,13 +260,11 @@ internal partial class MainWindowViewModel {
 
 		// 关闭最后一个标签页时绝不退出窗口，自动重置回“此电脑”（原生替代 XYplorer Close last tab 脚本）
 		if (liveTabCount <= 1) {
-			bool recordedClosed = false;
 			string closedTitle = tab.Title;
-			if (tab.CurrentLocation.Kind != LocationKind.ThisPc || tab.History.CanGoBack) {
+			if (!IsBlankThisPcTab(tab)) {
 				CaptureOutgoingScrollOffsets();
-				PushClosedTabSnapshot(tab, 0);
-				recordedClosed = true;
 			}
+			bool recordedClosed = PushClosedTabSnapshot(tab, 0);
 			tab.History.Clear();
 			tab.PendingTreeSnapshot = null;
 			if (IsIndependentTreePerTab) {
@@ -295,7 +293,7 @@ internal partial class MainWindowViewModel {
 		if (wasActive) {
 			CaptureOutgoingScrollOffsets();
 		}
-		PushClosedTabSnapshot(tab, idx);
+		bool recordedTab = PushClosedTabSnapshot(tab, idx);
 		tab.IsClosing = true;
 
 		if (wasActive) {
@@ -315,14 +313,16 @@ internal partial class MainWindowViewModel {
 			FinalizeClosingTabRemoval(tab);
 		}
 
-		PublishUndoToast(
-			$"已关闭标签页“{closedTabTitle}”",
-			IconNameEnum.TabDesktop_Regular,
-			() => {
-				RestoreClosedTabsBatch(1);
-				return Task.CompletedTask;
-			}
-		);
+		if (recordedTab) {
+			PublishUndoToast(
+				$"已关闭标签页“{closedTabTitle}”",
+				IconNameEnum.TabDesktop_Regular,
+				() => {
+					RestoreClosedTabsBatch(1);
+					return Task.CompletedTask;
+				}
+			);
+		}
 	}
 
 	private ExplorerTabViewModel? FindNearestLiveTab(int removedIndex) {
@@ -460,26 +460,31 @@ internal partial class MainWindowViewModel {
 			ActivateTabCore(keepTab, triggerLoadIfNeeded: true, syncTree: true);
 		}
 
+		int recordedOtherCount = 0;
 		foreach (ExplorerTabViewModel victim in toClose) {
 			int victimIdx = Tabs.IndexOf(victim);
-			PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count);
+			if (PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count)) {
+				recordedOtherCount++;
+			}
 			_ = Tabs.Remove(victim);
 			victim.Dispose();
 		}
 
 		SaveTabsAndColumnsToSession();
-		int closedOtherCount = toClose.Count;
-		string closedOtherMsg = closedOtherCount == 1
-			? $"已关闭标签页“{toClose[0].Title}”"
-			: $"已关闭其他 {closedOtherCount} 个标签页";
-		PublishUndoToast(
-			closedOtherMsg,
-			IconNameEnum.TabDesktop_Regular,
-			() => {
-				RestoreClosedTabsBatch(closedOtherCount);
-				return Task.CompletedTask;
-			}
-		);
+		if (recordedOtherCount > 0) {
+			int closedOtherCount = toClose.Count;
+			string closedOtherMsg = closedOtherCount == 1
+				? $"已关闭标签页“{toClose[0].Title}”"
+				: $"已关闭其他 {closedOtherCount} 个标签页";
+			PublishUndoToast(
+				closedOtherMsg,
+				IconNameEnum.TabDesktop_Regular,
+				() => {
+					RestoreClosedTabsBatch(recordedOtherCount);
+					return Task.CompletedTask;
+				}
+			);
+		}
 	}
 
 	public void CloseTabsToRight(ExplorerTabViewModel? pivotTab) {
@@ -502,29 +507,45 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
-		bool activeRemoved = ActiveTab is not null && toClose.Contains(ActiveTab);
-		if (activeRemoved) {
+		ExplorerTabViewModel? previouslyActiveRight = ActiveTab is not null && toClose.Contains(ActiveTab) ? ActiveTab : null;
+		if (previouslyActiveRight is not null) {
 			CaptureOutgoingScrollOffsets();
 			ActivateTabCore(pivotTab, triggerLoadIfNeeded: true, syncTree: true);
 		}
 
+		int recordedRightCount = 0;
 		foreach (ExplorerTabViewModel victim in toClose) {
+			if (ReferenceEquals(victim, previouslyActiveRight)) {
+				continue;
+			}
 			int victimIdx = Tabs.IndexOf(victim);
-			PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count);
+			if (PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count)) {
+				recordedRightCount++;
+			}
 			_ = Tabs.Remove(victim);
 			victim.Dispose();
+		}
+		if (previouslyActiveRight is not null) {
+			int activeVictimIdx = Tabs.IndexOf(previouslyActiveRight);
+			if (PushClosedTabSnapshot(previouslyActiveRight, activeVictimIdx >= 0 ? activeVictimIdx : Tabs.Count)) {
+				recordedRightCount++;
+			}
+			_ = Tabs.Remove(previouslyActiveRight);
+			previouslyActiveRight.Dispose();
 		}
 
 		SaveTabsAndColumnsToSession();
 		int closedRightCount = toClose.Count;
-		PublishUndoToast(
-			$"已关闭右侧 {closedRightCount} 个标签页",
-			IconNameEnum.TabDesktop_Regular,
-			() => {
-				RestoreClosedTabsBatch(closedRightCount);
-				return Task.CompletedTask;
-			}
-		);
+		if (recordedRightCount > 0) {
+			PublishUndoToast(
+				$"已关闭右侧 {closedRightCount} 个标签页",
+				IconNameEnum.TabDesktop_Regular,
+				() => {
+					RestoreClosedTabsBatch(recordedRightCount);
+					return Task.CompletedTask;
+				}
+			);
+		}
 	}
 
 	public void CloseTabsToLeft(ExplorerTabViewModel? pivotTab) {
@@ -547,30 +568,46 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
-		bool activeRemoved = ActiveTab is not null && toClose.Contains(ActiveTab);
-		if (activeRemoved) {
+		ExplorerTabViewModel? previouslyActiveLeft = ActiveTab is not null && toClose.Contains(ActiveTab) ? ActiveTab : null;
+		if (previouslyActiveLeft is not null) {
 			CaptureOutgoingScrollOffsets();
 			ActivateTabCore(pivotTab, triggerLoadIfNeeded: true, syncTree: true);
 		}
 
+		int recordedLeftCount = 0;
 		foreach (ExplorerTabViewModel victim in toClose) {
+			if (ReferenceEquals(victim, previouslyActiveLeft)) {
+				continue;
+			}
 			int victimIdx = Tabs.IndexOf(victim);
-			PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : 0);
+			if (PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : 0)) {
+				recordedLeftCount++;
+			}
 			_ = Tabs.Remove(victim);
 			victim.Dispose();
+		}
+		if (previouslyActiveLeft is not null) {
+			int activeVictimIdx = Tabs.IndexOf(previouslyActiveLeft);
+			if (PushClosedTabSnapshot(previouslyActiveLeft, activeVictimIdx >= 0 ? activeVictimIdx : 0)) {
+				recordedLeftCount++;
+			}
+			_ = Tabs.Remove(previouslyActiveLeft);
+			previouslyActiveLeft.Dispose();
 		}
 
 		SaveTabsAndColumnsToSession();
 		int closedLeftCount = toClose.Count;
 		StatusMetricsText = $"已关闭左侧 {closedLeftCount} 个标签页";
-		PublishUndoToast(
-			$"已关闭左侧 {closedLeftCount} 个标签页",
-			IconNameEnum.TabDesktop_Regular,
-			() => {
-				RestoreClosedTabsBatch(closedLeftCount);
-				return Task.CompletedTask;
-			}
-		);
+		if (recordedLeftCount > 0) {
+			PublishUndoToast(
+				$"已关闭左侧 {closedLeftCount} 个标签页",
+				IconNameEnum.TabDesktop_Regular,
+				() => {
+					RestoreClosedTabsBatch(recordedLeftCount);
+					return Task.CompletedTask;
+				}
+			);
+		}
 	}
 
 	public void CloseAllUnlockedTabs() {
@@ -591,25 +628,26 @@ internal partial class MainWindowViewModel {
 		if (keepFallback is null) {
 			// 全部未锁定时，保留当前最后一个重置为「此电脑」，绝不关闭窗口
 			ExplorerTabViewModel survivor = ActiveTab ?? Tabs[0];
-			int removedExtra = 0;
+			int recordedExtra = 0;
 			for (int i = Tabs.Count - 1; i >= 0; i--) {
 				ExplorerTabViewModel t = Tabs[i];
 				if (!ReferenceEquals(t, survivor)) {
-					PushClosedTabSnapshot(t, i);
+					if (PushClosedTabSnapshot(t, i)) {
+						recordedExtra++;
+					}
 					_ = Tabs.Remove(t);
 					t.Dispose();
-					removedExtra++;
 				}
 			}
-			bool survivorRecorded = survivor.CurrentLocation.Kind != LocationKind.ThisPc || survivor.History.CanGoBack;
+			bool survivorRecorded = !IsBlankThisPcTab(survivor);
 			CloseTab(survivor);
-			int totalBatch = removedExtra + (survivorRecorded ? 1 : 0);
-			if (totalBatch > 1) {
+			int totalRecorded = recordedExtra + (survivorRecorded ? 1 : 0);
+			if (totalRecorded > 1) {
 				PublishUndoToast(
-					$"已关闭 {totalBatch} 个未锁定标签页",
+					$"已关闭 {totalRecorded} 个未锁定标签页",
 					IconNameEnum.TabDesktop_Regular,
 					() => {
-						RestoreClosedTabsBatch(totalBatch);
+						RestoreClosedTabsBatch(totalRecorded);
 						return Task.CompletedTask;
 					}
 				);
@@ -617,30 +655,46 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
-		bool activeRemoved = ActiveTab is not null && toClose.Contains(ActiveTab);
-		if (activeRemoved) {
+		ExplorerTabViewModel? previouslyActiveAll = ActiveTab is not null && toClose.Contains(ActiveTab) ? ActiveTab : null;
+		if (previouslyActiveAll is not null) {
 			CaptureOutgoingScrollOffsets();
 			ActivateTabCore(keepFallback, triggerLoadIfNeeded: true, syncTree: true);
 		}
 
+		int recordedAllCount = 0;
 		foreach (ExplorerTabViewModel victim in toClose) {
+			if (ReferenceEquals(victim, previouslyActiveAll)) {
+				continue;
+			}
 			int victimIdx = Tabs.IndexOf(victim);
-			PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count);
+			if (PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count)) {
+				recordedAllCount++;
+			}
 			_ = Tabs.Remove(victim);
 			victim.Dispose();
+		}
+		if (previouslyActiveAll is not null) {
+			int activeVictimIdx = Tabs.IndexOf(previouslyActiveAll);
+			if (PushClosedTabSnapshot(previouslyActiveAll, activeVictimIdx >= 0 ? activeVictimIdx : Tabs.Count)) {
+				recordedAllCount++;
+			}
+			_ = Tabs.Remove(previouslyActiveAll);
+			previouslyActiveAll.Dispose();
 		}
 
 		SaveTabsAndColumnsToSession();
 		int closedAllCount = toClose.Count;
 		StatusMetricsText = $"已关闭 {closedAllCount} 个未锁定标签页";
-		PublishUndoToast(
-			$"已关闭 {closedAllCount} 个未锁定标签页",
-			IconNameEnum.TabDesktop_Regular,
-			() => {
-				RestoreClosedTabsBatch(closedAllCount);
-				return Task.CompletedTask;
-			}
-		);
+		if (recordedAllCount > 0) {
+			PublishUndoToast(
+				$"已关闭 {closedAllCount} 个未锁定标签页",
+				IconNameEnum.TabDesktop_Regular,
+				() => {
+					RestoreClosedTabsBatch(recordedAllCount);
+					return Task.CompletedTask;
+				}
+			);
+		}
 	}
 
 	public int CloseDuplicatePathTabs() {
@@ -674,9 +728,12 @@ internal partial class MainWindowViewModel {
 			return 0;
 		}
 
+		int recordedDupCount = 0;
 		foreach (ExplorerTabViewModel victim in toClose) {
 			int victimIdx = Tabs.IndexOf(victim);
-			PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count);
+			if (PushClosedTabSnapshot(victim, victimIdx >= 0 ? victimIdx : Tabs.Count)) {
+				recordedDupCount++;
+			}
 			_ = Tabs.Remove(victim);
 			victim.Dispose();
 		}
@@ -684,14 +741,16 @@ internal partial class MainWindowViewModel {
 		SaveTabsAndColumnsToSession();
 		int closedDupCount = toClose.Count;
 		StatusMetricsText = $"已关闭 {closedDupCount} 个重复路径标签页";
-		PublishUndoToast(
-			$"已关闭 {closedDupCount} 个重复标签页",
-			IconNameEnum.TabDesktop_Regular,
-			() => {
-				RestoreClosedTabsBatch(closedDupCount);
-				return Task.CompletedTask;
-			}
-		);
+		if (recordedDupCount > 0) {
+			PublishUndoToast(
+				$"已关闭 {closedDupCount} 个重复标签页",
+				IconNameEnum.TabDesktop_Regular,
+				() => {
+					RestoreClosedTabsBatch(recordedDupCount);
+					return Task.CompletedTask;
+				}
+			);
+		}
 		return closedDupCount;
 	}
 
@@ -834,20 +893,29 @@ internal partial class MainWindowViewModel {
 			: closedTabsStack[^1].Location.DisplayName)
 		: null;
 
-	private void PushClosedTabSnapshot(ExplorerTabViewModel victim, int originalIndex) {
+	private static bool IsBlankThisPcTab(ExplorerTabViewModel tab) =>
+		tab.CurrentLocation.Kind == LocationKind.ThisPc
+		&& !tab.IsDedicatedSearchTab
+		&& !tab.IsShowingSearchResults
+		&& !tab.History.CanGoBack
+		&& !tab.History.CanGoForward
+		&& !tab.HasCustomTitle;
+
+	private static bool IsBlankThisPcSnapshot(ClosedTabSnapshot snap) =>
+		snap.Location.Kind == LocationKind.ThisPc
+		&& !snap.IsDedicatedSearchTab
+		&& snap.BackHistory.Count == 0
+		&& snap.ForwardHistory.Count == 0
+		&& string.IsNullOrWhiteSpace(snap.CustomTitle);
+
+	private ClosedTabSnapshot CreateClosedTabSnapshot(ExplorerTabViewModel victim, int originalIndex) {
 		List<NavigationHistoryEntry> backCopy = [.. victim.History.BackStack];
-
 		List<NavigationHistoryEntry> fwdCopy = [.. victim.History.ForwardStack];
-
-		if (closedTabsStack.Count >= MaxClosedTabSnapshots) {
-			closedTabsStack.RemoveAt(0);
-		}
-
 		FolderTreeStateSnapshot? treeSnap = IsIndependentTreePerTab
 			? (victim.PendingTreeSnapshot ?? (victim.HasTreeSyncedOnce ? victim.TreeController.ExportStateSnapshot() : null))
 			: null;
 
-		closedTabsStack.Add(new ClosedTabSnapshot(
+		return new ClosedTabSnapshot(
 			Location: victim.CurrentLocation,
 			IsLocked: victim.IsLocked,
 			SortOptions: victim.SortOptions,
@@ -873,26 +941,95 @@ internal partial class MainWindowViewModel {
 			SearchStatusBadge: victim.FilterOrSearchStatusBadge,
 			SearchEmptyMessage: victim.EmptyMessage,
 			ViewState: victim.ExportViewStateSnapshot()
-		));
+		);
+	}
 
+	private void RaiseClosedTabStateChanged() {
 		RaisePropertyChanged(nameof(CanRestoreClosedTab));
 		RaisePropertyChanged(nameof(NextClosedTabTitle));
 		RestoreLastClosedTabCommand.RaiseCanExecuteChanged();
 	}
 
+	private bool PushClosedTabSnapshot(ExplorerTabViewModel victim, int originalIndex) {
+		if (IsBlankThisPcTab(victim)) {
+			return false;
+		}
+
+		if (closedTabsStack.Count >= MaxClosedTabSnapshots) {
+			closedTabsStack.RemoveAt(0);
+		}
+
+		closedTabsStack.Add(CreateClosedTabSnapshot(victim, originalIndex));
+		RaiseClosedTabStateChanged();
+		return true;
+	}
+
+	internal List<ClosedTabSnapshot> ExportClosableSnapshotsForWindowClose() {
+		CaptureOutgoingScrollOffsets();
+		List<ClosedTabSnapshot> exported = [];
+		foreach (ClosedTabSnapshot existing in closedTabsStack) {
+			if (!IsBlankThisPcSnapshot(existing)) {
+				exported.Add(existing);
+			}
+		}
+
+		ExplorerTabViewModel? active = ActiveTab;
+		for (int i = 0; i < Tabs.Count; i++) {
+			ExplorerTabViewModel tab = Tabs[i];
+			if (tab.IsClosing || ReferenceEquals(tab, active) || IsBlankThisPcTab(tab)) {
+				continue;
+			}
+			exported.Add(CreateClosedTabSnapshot(tab, int.MaxValue));
+		}
+
+		if (active is not null && !active.IsClosing && !IsBlankThisPcTab(active)) {
+			exported.Add(CreateClosedTabSnapshot(active, int.MaxValue));
+		}
+
+		return exported;
+	}
+
+	internal void AdoptClosedTabSnapshots(IReadOnlyList<ClosedTabSnapshot> incoming) {
+		if (incoming is null || incoming.Count == 0) {
+			return;
+		}
+
+		bool added = false;
+		foreach (ClosedTabSnapshot snap in incoming) {
+			if (IsBlankThisPcSnapshot(snap)) {
+				continue;
+			}
+			if (closedTabsStack.Count >= MaxClosedTabSnapshots) {
+				closedTabsStack.RemoveAt(0);
+			}
+			closedTabsStack.Add(snap);
+			added = true;
+		}
+
+		if (added) {
+			RaiseClosedTabStateChanged();
+		}
+	}
+
 	public ExplorerTabViewModel? RestoreLastClosedTab() {
+		while (closedTabsStack.Count > 0 && IsBlankThisPcSnapshot(closedTabsStack[^1])) {
+			closedTabsStack.RemoveAt(closedTabsStack.Count - 1);
+		}
+
 		if (closedTabsStack.Count == 0) {
+			RaiseClosedTabStateChanged();
 			StatusMetricsText = "没有可恢复的已关闭标签页";
 			return null;
 		}
 
 		ClosedTabSnapshot snap = closedTabsStack[^1];
 		closedTabsStack.RemoveAt(closedTabsStack.Count - 1);
-		RaisePropertyChanged(nameof(CanRestoreClosedTab));
-		RaisePropertyChanged(nameof(NextClosedTabTitle));
-		RestoreLastClosedTabCommand.RaiseCanExecuteChanged();
+		RaiseClosedTabStateChanged();
 
-		int insertIdx = Math.Clamp(snap.OriginalIndex, 0, Tabs.Count);
+		ExplorerTabViewModel? singleBlankPlaceholder = (Tabs.Count == 1 && !Tabs[0].IsLocked && !Tabs[0].IsClosing && IsBlankThisPcTab(Tabs[0]))
+			? Tabs[0]
+			: null;
+		int insertIdx = singleBlankPlaceholder is not null ? 0 : Math.Clamp(snap.OriginalIndex, 0, Tabs.Count);
 		int snapThumbW = ThumbnailSizePresetModel.ClampDimension(snap.ThumbnailCardSize);
 		ResolvedFolderViewProfile matched = FolderViewProfileService.Instance.ResolveProfile(snap.Location);
 		ExplorerTabViewModel restored = new(snap.Location, snap.IsLocked, snap.SortOptions, snap.ViewMode) {
@@ -962,12 +1099,18 @@ internal partial class MainWindowViewModel {
 			}
 			restored.RefreshTabVisualIdentity();
 			ActivateTabCore(restored, triggerLoadIfNeeded: false, syncTree: true);
+			if (singleBlankPlaceholder is not null && Tabs.Remove(singleBlankPlaceholder)) {
+				singleBlankPlaceholder.Dispose();
+			}
 			SaveTabsAndColumnsToSession();
 			StatusMetricsText = $"已恢复搜索标签页: {restored.Title}";
 			return restored;
 		}
 
 		ActivateTabCore(restored, triggerLoadIfNeeded: false, syncTree: false);
+		if (singleBlankPlaceholder is not null && Tabs.Remove(singleBlankPlaceholder)) {
+			singleBlankPlaceholder.Dispose();
+		}
 		UpdateNavigationCommandStates();
 		bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection;
 		_ = NavigateTabAsync(
