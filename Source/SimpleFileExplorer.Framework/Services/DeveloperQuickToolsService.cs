@@ -1,3 +1,5 @@
+using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Collections.Generic;
@@ -31,6 +33,34 @@ public sealed class WorkspaceTabEntryModel {
 	public bool SortAscending { get; set; } = true;
 
 	public ExplorerViewMode ViewMode { get; set; } = ExplorerViewMode.Details;
+
+	public FileGroupBy GroupBy { get; set; } = FileGroupBy.None;
+
+	public bool GroupAscending { get; set; } = true;
+
+	public int ThumbnailCardSize { get; set; } = ThumbnailSizePresetModel.DefaultWidth;
+
+	public int ThumbnailCardHeight { get; set; }
+
+	public int WaterfallBaseSize { get; set; } = WaterfallViewLimits.DefaultBaseSize;
+
+	public WaterfallOrientation WaterfallOrientation { get; set; } = WaterfallOrientation.Horizontal;
+
+	public WaterfallLabelMode WaterfallLabelMode { get; set; } = WaterfallLabelMode.HoverOverlay;
+
+	public ThumbnailStretchMode ThumbnailStretchMode { get; set; } = ThumbnailStretchMode.UniformToFill;
+
+	public int ListFontSize { get; set; } = 14;
+
+	public string? CustomTitle { get; set; }
+
+	public bool IsBranchViewActive { get; set; }
+
+	public bool BranchIncludeFolders { get; set; } = true;
+
+	public int BranchMaxDepth { get; set; }
+
+	public bool BranchIncludeArchives { get; set; }
 }
 
 public sealed class TabWorkspaceSnapshotModel {
@@ -49,6 +79,20 @@ public sealed class TabWorkspaceSnapshotModel {
 				SortColumn = t.SortColumn,
 				SortAscending = t.SortAscending,
 				ViewMode = t.ViewMode,
+				GroupBy = t.GroupBy,
+				GroupAscending = t.GroupAscending,
+				ThumbnailCardSize = t.ThumbnailCardSize,
+				ThumbnailCardHeight = t.ThumbnailCardHeight,
+				WaterfallBaseSize = t.WaterfallBaseSize,
+				WaterfallOrientation = t.WaterfallOrientation,
+				WaterfallLabelMode = t.WaterfallLabelMode,
+				ThumbnailStretchMode = t.ThumbnailStretchMode,
+				ListFontSize = t.ListFontSize,
+				CustomTitle = t.CustomTitle,
+				IsBranchViewActive = t.IsBranchViewActive,
+				BranchIncludeFolders = t.BranchIncludeFolders,
+				BranchMaxDepth = t.BranchMaxDepth,
+				BranchIncludeArchives = t.BranchIncludeArchives,
 			});
 		}
 		return new TabWorkspaceSnapshotModel {

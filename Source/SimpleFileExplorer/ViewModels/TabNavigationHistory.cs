@@ -1,5 +1,3 @@
-using SimpleFileExplorer.Framework.Configs;
-using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using System;
@@ -79,24 +77,7 @@ public sealed record ClosedTabSnapshot(
 	FileEntry[]? CachedSearchEntries = null,
 	string? SearchStatusBadge = null,
 	string? SearchEmptyMessage = null,
-	int WaterfallBaseSize = WaterfallViewLimits.DefaultBaseSize,
-	WaterfallOrientation WaterfallOrientation = WaterfallOrientation.Horizontal,
-	WaterfallLabelMode WaterfallLabelMode = WaterfallLabelMode.HoverOverlay,
-	ThumbnailStretchMode ThumbnailStretchMode = ThumbnailStretchMode.UniformToFill,
-	bool HasExplicitThumbnailSizeOverride = false,
-	bool HasExplicitThumbnailStretchOverride = false,
-	bool HasExplicitWaterfallSizeOverride = false,
-	bool HasExplicitWaterfallOptionsOverride = false,
-	bool HasAdHocViewTweaks = false,
-	IReadOnlyList<ColumnStateSnapshot>? DirectoryColumnSnapshots = null,
-	IReadOnlyList<ColumnStateSnapshot>? ThisPcColumnSnapshots = null,
-	IReadOnlyList<ColumnStateSnapshot>? BranchColumnSnapshots = null,
-	bool IsBranchViewActive = false,
-	bool BranchIncludeFolders = true,
-	bool BranchIncludeFoldersUserOverride = false,
-	int BranchMaxDepth = 0,
-	bool BranchIncludeArchives = false,
-	string? LiveFilterQuery = null
+	TabViewStateSnapshot? ViewState = null
 );
 
 /// <summary>

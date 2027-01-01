@@ -629,6 +629,77 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 		IsCalculatingHashes = false;
 	}
 
+	public TabViewStateSnapshot ExportViewStateSnapshot() => new(
+		ViewMode: ViewMode,
+		SortOptions: SortOptions,
+		GroupOptions: GroupOptions,
+		ListFontSize: ListFontSize,
+		ThumbnailCardSize: ThumbnailCardSize,
+		ThumbnailCardHeight: ThumbnailCardHeight,
+		WaterfallBaseSize: WaterfallBaseSize,
+		WaterfallOrientation: WaterfallOrientation,
+		WaterfallLabelMode: WaterfallLabelMode,
+		ThumbnailStretchMode: ThumbnailStretchMode,
+		HasExplicitThumbnailSizeOverride: HasExplicitThumbnailSizeOverride,
+		HasExplicitThumbnailStretchOverride: HasExplicitThumbnailStretchOverride,
+		HasExplicitWaterfallSizeOverride: HasExplicitWaterfallSizeOverride,
+		HasExplicitWaterfallOptionsOverride: HasExplicitWaterfallOptionsOverride,
+		HasAdHocViewTweaks: HasAdHocViewTweaks,
+		CustomTitle: CustomTitle,
+		IsBranchViewActive: IsBranchViewActive,
+		BranchIncludeFolders: BranchIncludeFolders,
+		BranchIncludeFoldersUserOverride: BranchIncludeFoldersUserOverride,
+		BranchMaxDepth: BranchMaxDepth,
+		BranchIncludeArchives: BranchIncludeArchives,
+		LiveFilterQuery: (!IsDedicatedSearchTab && !IsShowingSearchResults && !IsRecursiveSearchMode)
+			? FilterOrSearchQuery
+			: null,
+		DirectoryColumnSnapshots: FolderViewProfileService.CloneColumnSnapshots(DirectoryColumnSnapshots),
+		ThisPcColumnSnapshots: FolderViewProfileService.CloneColumnSnapshots(ThisPcColumnSnapshots),
+		BranchColumnSnapshots: FolderViewProfileService.CloneColumnSnapshots(BranchColumnSnapshots)
+	);
+
+	public void ApplyViewStateSnapshot(TabViewStateSnapshot state, bool activateBranchMetadata = true) {
+		ViewMode = state.ViewMode;
+		SortOptions = state.SortOptions;
+		GroupOptions = state.GroupOptions;
+		ListFontSize = state.ListFontSize is >= 10 and <= 28 ? (state.ListFontSize & ~1) : 14;
+		int thumbW = ThumbnailSizePresetModel.ClampDimension(state.ThumbnailCardSize > 0 ? state.ThumbnailCardSize : ThumbnailSizePresetModel.DefaultWidth);
+		ThumbnailCardSize = thumbW;
+		ThumbnailCardHeight = ThumbnailSizePresetModel.ResolveHeight(thumbW, state.ThumbnailCardHeight);
+		WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(state.WaterfallBaseSize);
+		WaterfallOrientation = Enum.IsDefined(state.WaterfallOrientation) ? state.WaterfallOrientation : WaterfallOrientation.Horizontal;
+		WaterfallLabelMode = Enum.IsDefined(state.WaterfallLabelMode) ? state.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+		ThumbnailStretchMode = Enum.IsDefined(state.ThumbnailStretchMode) ? state.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
+		HasExplicitThumbnailSizeOverride = state.HasExplicitThumbnailSizeOverride;
+		HasExplicitThumbnailStretchOverride = state.HasExplicitThumbnailStretchOverride;
+		HasExplicitWaterfallSizeOverride = state.HasExplicitWaterfallSizeOverride;
+		HasExplicitWaterfallOptionsOverride = state.HasExplicitWaterfallOptionsOverride;
+		HasAdHocViewTweaks = state.HasAdHocViewTweaks;
+		CustomTitle = state.CustomTitle;
+		DirectoryColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(state.DirectoryColumnSnapshots);
+		ThisPcColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(state.ThisPcColumnSnapshots);
+		BranchColumnSnapshots = FolderViewProfileService.CloneColumnSnapshots(state.BranchColumnSnapshots);
+
+		if (!IsDedicatedSearchTab && !IsShowingSearchResults && !string.IsNullOrWhiteSpace(state.LiveFilterQuery)) {
+			FilterOrSearchQuery = state.LiveFilterQuery;
+			PendingSearchInputText = state.LiveFilterQuery;
+		}
+
+		if (activateBranchMetadata
+			&& state.IsBranchViewActive
+			&& (CurrentLocation.Kind == LocationKind.LocalPath || CurrentLocation.IsArchiveLocation)) {
+			IsBranchViewActive = true;
+			BranchRootLocation = CurrentLocation;
+			SearchRootPath = CurrentLocation.AddressText;
+			BranchIncludeFolders = state.BranchIncludeFolders;
+			BranchIncludeFoldersUserOverride = state.BranchIncludeFoldersUserOverride;
+			BranchMaxDepth = System.Math.Max(0, state.BranchMaxDepth);
+			BranchIncludeArchives = state.BranchIncludeArchives && CurrentLocation.Kind == LocationKind.LocalPath;
+			RefreshTabVisualIdentity();
+		}
+	}
+
 	public static IconNameEnum ResolveLocationIcon(ExplorerLocation location) {
 		if (location.IsGitLocation) {
 			return IconNameEnum.Branch_Regular;

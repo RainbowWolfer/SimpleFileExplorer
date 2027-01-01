@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
@@ -178,14 +179,16 @@ public sealed class FilterSearchAndSettingsTests {
 
 	[Fact]
 	public void SettingsDialogViewModel_MapsOptionsSupportsLiveApplyAndProducesResultOnConfirm() {
-		SettingsDialogResult? liveApplied = null;
+		AppSettingsModel? liveApplied = null;
+		AppSettingsModel source = AppSettingsModel.CreateWithDefaults();
+		source.Theme = AppTheme.Dark;
+		source.ListFontSize = 14;
+		source.ShowHiddenItems = false;
+		source.ShowProtectedSystemFiles = false;
+		source.ConfirmDragDrop = true;
+		source.DefaultTerminal = TerminalKind.WindowsTerminal;
 		SettingsDialogParameter param = new(
-			Theme: AppTheme.Dark,
-			ListFontSize: 14,
-			ShowHiddenItems: false,
-			ShowProtectedSystemFiles: false,
-			ConfirmDragDrop: true,
-			DefaultTerminal: TerminalKind.WindowsTerminal,
+			SourceSettings: source,
 			ApplyCallback: snap => liveApplied = snap
 		);
 
@@ -423,19 +426,21 @@ public sealed class FilterSearchAndSettingsTests {
 
 	[Fact]
 	public void SettingsDialogViewModel_CustomHideRulesAndTitleBarPinRoundTrip() {
-		SettingsDialogResult? applied = null;
+		AppSettingsModel? applied = null;
+		AppSettingsModel source = AppSettingsModel.CreateWithDefaults();
+		source.Theme = AppTheme.Dark;
+		source.ListFontSize = 14;
+		source.ShowHiddenItems = false;
+		source.ShowProtectedSystemFiles = false;
+		source.ConfirmDragDrop = true;
+		source.DefaultTerminal = TerminalKind.WindowsTerminal;
+		source.ShowTopmostButtonInTitleBar = true;
+		source.EnableCustomHideRules = true;
+		source.CustomHideRules = CustomHideRuleModel.CreateDefaultRules();
 		SettingsDialogParameter param = new(
-			Theme: AppTheme.Dark,
-			ListFontSize: 14,
-			ShowHiddenItems: false,
-			ShowProtectedSystemFiles: false,
-			ConfirmDragDrop: true,
-			DefaultTerminal: TerminalKind.WindowsTerminal,
+			SourceSettings: source,
 			InitialCategoryKey: SettingsCategoryKeys.CustomHideRules,
-			ApplyCallback: r => applied = r,
-			ShowTopmostButtonInTitleBar: true,
-			EnableCustomHideRules: true,
-			CustomHideRules: CustomHideRuleModel.CreateDefaultRules()
+			ApplyCallback: r => applied = r
 		);
 
 		SettingsDialogViewModel vm = new();
@@ -479,6 +484,59 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.Equal("^_cache_", param.Result.CustomHideRules[^1].Expression);
 		Assert.Equal(SearchTargetKind.DirectoriesOnly, param.Result.CustomHideRules[^1].TargetKind);
 		Assert.True(param.Result.CustomHideRules[^1].UseRegex);
+	}
+
+	[Fact]
+	public void AppSettingsModel_CloneDeepIsolatesMutableCollections_AndTabViewStateRoundTrips() {
+		AppSettingsModel orig = AppSettingsModel.CreateWithDefaults();
+		orig.FolderViewRules = [
+			new FolderViewRuleModel { Id = "r1", Name = "Rule1", Pattern = @"C:\Demo" },
+		];
+		orig.CustomShortcuts["test.action"] = new ShortcutBindingModel { Primary = "Ctrl+Alt+K" };
+		AppSettingsModel clone = orig.Clone();
+		clone.FolderViewRules[0].Name = "Mutated";
+		clone.CustomShortcuts["test.action"].Primary = "F9";
+		clone.ColorFilterRules.Clear();
+		Assert.Equal("Rule1", orig.FolderViewRules[0].Name);
+		Assert.Equal("Ctrl+Alt+K", orig.CustomShortcuts["test.action"].Primary);
+		Assert.NotEmpty(orig.ColorFilterRules);
+
+		ExplorerTabViewModel srcTab = new(ExplorerLocation.FromLocalPath(@"C:\Demo")) {
+			ViewMode = SimpleFileExplorer.Framework.FileSystem.ExplorerViewMode.Waterfall,
+			WaterfallBaseSize = 260,
+			WaterfallOrientation = SimpleFileExplorer.Framework.Enums.WaterfallOrientation.Vertical,
+			WaterfallLabelMode = SimpleFileExplorer.Framework.Enums.WaterfallLabelMode.AlwaysBottom,
+			ThumbnailStretchMode = ThumbnailStretchMode.Uniform,
+			HasExplicitWaterfallOptionsOverride = true,
+			HasExplicitThumbnailStretchOverride = true,
+			HasAdHocViewTweaks = true,
+			IsBranchViewActive = true,
+			BranchIncludeFolders = false,
+			BranchIncludeFoldersUserOverride = true,
+			BranchMaxDepth = 3,
+			BranchIncludeArchives = true,
+			FilterOrSearchQuery = "webp",
+			DirectoryColumnSnapshots = [new SimpleFileExplorer.Framework.FileSystem.ColumnStateSnapshot(SimpleFileExplorer.Framework.FileSystem.DetailsColumnKind.Name, 290, true)],
+			BranchColumnSnapshots = [new SimpleFileExplorer.Framework.FileSystem.ColumnStateSnapshot(SimpleFileExplorer.Framework.FileSystem.DetailsColumnKind.ParentPath, 310, true)],
+		};
+		SimpleFileExplorer.ViewModels.TabViewStateSnapshot snap = srcTab.ExportViewStateSnapshot();
+		ExplorerTabViewModel dstTab = new(ExplorerLocation.FromLocalPath(@"C:\Demo"));
+		dstTab.ApplyViewStateSnapshot(snap);
+		Assert.Equal(SimpleFileExplorer.Framework.FileSystem.ExplorerViewMode.Waterfall, dstTab.ViewMode);
+		Assert.Equal(260, dstTab.WaterfallBaseSize);
+		Assert.Equal(SimpleFileExplorer.Framework.Enums.WaterfallOrientation.Vertical, dstTab.WaterfallOrientation);
+		Assert.Equal(SimpleFileExplorer.Framework.Enums.WaterfallLabelMode.AlwaysBottom, dstTab.WaterfallLabelMode);
+		Assert.Equal(ThumbnailStretchMode.Uniform, dstTab.ThumbnailStretchMode);
+		Assert.True(dstTab.HasExplicitWaterfallOptionsOverride);
+		Assert.True(dstTab.HasExplicitThumbnailStretchOverride);
+		Assert.True(dstTab.HasAdHocViewTweaks);
+		Assert.True(dstTab.IsBranchViewActive);
+		Assert.False(dstTab.BranchIncludeFolders);
+		Assert.Equal(3, dstTab.BranchMaxDepth);
+		Assert.True(dstTab.BranchIncludeArchives);
+		Assert.Equal("webp", dstTab.FilterOrSearchQuery);
+		Assert.Equal(290, dstTab.DirectoryColumnSnapshots[0].Width);
+		Assert.Equal(310, dstTab.BranchColumnSnapshots[0].Width);
 	}
 
 	[Fact]

@@ -206,6 +206,8 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		AppLogService.Instance.ApplyConfiguration(m.LogVerbosity, m.EnabledLogCategories, m.LogRetentionDays);
 	}
 
+	public void NormalizeInPlace() => EnsureInitializedDefaults();
+
 	public void SaveAndNotify() {
 		AppSettingsModel m = Model;
 		AppLogService.Instance.ApplyConfiguration(m.LogVerbosity, m.EnabledLogCategories, m.LogRetentionDays);
@@ -458,6 +460,145 @@ public class AppSettingsModel {
 	public double SettingsWindowWidth { get; set; } = 924.0;
 
 	public double SettingsWindowHeight { get; set; } = 640.0;
+
+	public AppSettingsModel Clone() {
+		AppSettingsModel copy = new();
+		copy.CopyFrom(this);
+		return copy;
+	}
+
+	public void CopyFrom(AppSettingsModel source) {
+		if (source is null || ReferenceEquals(this, source)) {
+			return;
+		}
+		Theme = source.Theme;
+		ListFontSize = source.ListFontSize;
+		ShowHiddenItems = source.ShowHiddenItems;
+		ShowProtectedSystemFiles = source.ShowProtectedSystemFiles;
+		RememberFolderSelection = source.RememberFolderSelection;
+		OpenFoldersInNewTabFromSearchTab = source.OpenFoldersInNewTabFromSearchTab;
+		RenameTabCyclesAdjacentItem = source.RenameTabCyclesAdjacentItem;
+		EnableStatusBarQuickActions = source.EnableStatusBarQuickActions;
+		ShowTopmostButtonInTitleBar = source.ShowTopmostButtonInTitleBar;
+		ShowSidebarTree = source.ShowSidebarTree;
+		TabStripButtonsPosition = source.TabStripButtonsPosition;
+		TabAnimationStyle = source.TabAnimationStyle;
+		CommandBarPlacement = source.CommandBarPlacement;
+		StatusBarSpanMode = source.StatusBarSpanMode;
+		DetailsGridLines = source.DetailsGridLines;
+		ShowAlternatingRowColors = source.ShowAlternatingRowColors;
+		PreviewPaneDockPosition = source.PreviewPaneDockPosition;
+		NonGitDockBehavior = source.NonGitDockBehavior;
+		EnablePluginSystem = source.EnablePluginSystem;
+		DisabledPluginIds = source.DisabledPluginIds is not null ? [.. source.DisabledPluginIds] : [];
+		ActivePluginThemeId = source.ActivePluginThemeId ?? string.Empty;
+		PreviewTextWordWrap = source.PreviewTextWordWrap;
+		BinaryHexPreviewBytes = source.BinaryHexPreviewBytes;
+		ConfirmDragDrop = source.ConfirmDragDrop;
+		IncludeSystemShellNewItems = source.IncludeSystemShellNewItems;
+		TemplatesDirectorySeeded = source.TemplatesDirectorySeeded;
+		CompareMode = source.CompareMode;
+		ExternalCompareToolPreset = source.ExternalCompareToolPreset;
+		CustomExternalCompareToolPath = source.CustomExternalCompareToolPath ?? string.Empty;
+		CustomExternalCompareToolArgs = source.CustomExternalCompareToolArgs ?? FileCompareService.DefaultCustomToolArgs;
+		DefaultTerminal = source.DefaultTerminal;
+		SizeUnitMode = source.SizeUnitMode;
+		StatusBarSizeUnitMode = source.StatusBarSizeUnitMode;
+		SizeGraphicStyle = source.SizeGraphicStyle;
+		ColumnClickSortOrder = source.ColumnClickSortOrder;
+		AutoCalculateFolderSizes = source.AutoCalculateFolderSizes;
+		CacheFolderSizes = source.CacheFolderSizes;
+		ShowFolderFileCount = source.ShowFolderFileCount;
+		IconStyleMode = source.IconStyleMode;
+		EnableCustomIconRules = source.EnableCustomIconRules;
+		CustomIconRulesInitialized = source.CustomIconRulesInitialized;
+		CustomIconRules = CloneList(source.CustomIconRules, static item => item.Clone());
+		EnableColorFilters = source.EnableColorFilters;
+		ApplyColorFilterToFileList = source.ApplyColorFilterToFileList;
+		ApplyColorFilterToFolderTree = source.ApplyColorFilterToFolderTree;
+		ColorFilterRulesInitialized = source.ColorFilterRulesInitialized;
+		ColorFilterRules = CloneList(source.ColorFilterRules, static item => item.Clone());
+		ShowTreeActivePathLine = source.ShowTreeActivePathLine;
+		TreeActivePathLineColorHex = source.TreeActivePathLineColorHex ?? string.Empty;
+		TreeActivePathLineThemeMigrated = source.TreeActivePathLineThemeMigrated;
+		ShowTreeRecentLocations = source.ShowTreeRecentLocations;
+		TreeRecentIndicatorStyle = source.TreeRecentIndicatorStyle;
+		TreeRecentIndicatorColorHex = source.TreeRecentIndicatorColorHex ?? "#C084FC";
+		RecentVisitedLocationsMaxCount = source.RecentVisitedLocationsMaxCount;
+		RecentOpenedFilesMaxCount = source.RecentOpenedFilesMaxCount;
+		PathAliases = CloneList(source.PathAliases, static item => item.Clone());
+		RecentTransferTargets = source.RecentTransferTargets is not null ? [.. source.RecentTransferTargets] : [];
+		RecentSelectionPatterns = source.RecentSelectionPatterns is not null ? [.. source.RecentSelectionPatterns] : [];
+		IndependentTreePerTab = source.IndependentTreePerTab;
+		AutoSyncTreeOnNavigation = source.AutoSyncTreeOnNavigation;
+		ThumbnailCardSize = source.ThumbnailCardSize;
+		ThumbnailCardHeight = source.ThumbnailCardHeight;
+		ThumbnailSizePresets = CloneList(source.ThumbnailSizePresets, static item => item.Clone());
+		ThumbnailStretchMode = source.ThumbnailStretchMode;
+		EnableThumbnailDiskCache = source.EnableThumbnailDiskCache;
+		CacheThumbnailsLocalDisk = source.CacheThumbnailsLocalDisk;
+		CacheThumbnailsRemovableAndNetwork = source.CacheThumbnailsRemovableAndNetwork;
+		CacheThumbnailsSearchResults = source.CacheThumbnailsSearchResults;
+		CustomThumbnailCacheDirectory = source.CustomThumbnailCacheDirectory ?? string.Empty;
+		PreGenerateAllThumbnailsInFolder = source.PreGenerateAllThumbnailsInFolder;
+		ShowThumbnailDimensionBadge = source.ShowThumbnailDimensionBadge;
+		ShowThumbnailTypeIconOverlay = source.ShowThumbnailTypeIconOverlay;
+		WaterfallOrientation = source.WaterfallOrientation;
+		WaterfallLabelMode = source.WaterfallLabelMode;
+		WaterfallBaseSize = source.WaterfallBaseSize;
+		WaterfallGifPlaybackMode = source.WaterfallGifPlaybackMode;
+		WaterfallVideoPlaybackMode = source.WaterfallVideoPlaybackMode;
+		PreferredHashAlgorithm = source.PreferredHashAlgorithm;
+		UiSpacing = source.UiSpacing is not null ? source.UiSpacing.Clone() : UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
+		ShowQuickAccessInTree = source.ShowQuickAccessInTree;
+		ShowRecycleBinInTree = source.ShowRecycleBinInTree;
+		ThisPcSystemFolders = CloneList(source.ThisPcSystemFolders, static item => item.Clone());
+		EnableCustomHideRules = source.EnableCustomHideRules;
+		CustomHideRulesInitialized = source.CustomHideRulesInitialized;
+		CustomHideRules = CloneList(source.CustomHideRules, static item => item.Clone());
+		BranchViewIncludeArchives = source.BranchViewIncludeArchives;
+		CustomQuickTools = CloneList(source.CustomQuickTools, static item => item.Clone());
+		SavedTabWorkspaces = CloneList(source.SavedTabWorkspaces, static item => item.Clone());
+		EnableNtfsMftIndex = source.EnableNtfsMftIndex;
+		AutoLaunchNtfsIndexerOnStartup = source.AutoLaunchNtfsIndexerOnStartup;
+		KeepNtfsIndexerResident = source.KeepNtfsIndexerResident;
+		RecentVisitedDirectories = source.RecentVisitedDirectories is not null ? [.. source.RecentVisitedDirectories] : [];
+		EnableFolderViewRules = source.EnableFolderViewRules;
+		FolderViewDefaultsInitialized = source.FolderViewDefaultsInitialized;
+		DefaultDirectoryView = source.DefaultDirectoryView is not null ? source.DefaultDirectoryView.Clone() : DefaultFolderViewModel.CreateDirectoryDefault();
+		DefaultThisPcView = source.DefaultThisPcView is not null ? source.DefaultThisPcView.Clone() : DefaultFolderViewModel.CreateThisPcDefault();
+		FolderViewRules = CloneList(source.FolderViewRules, static item => item.Clone());
+		Dictionary<string, ShortcutBindingModel> shortcutsCopy = new(StringComparer.Ordinal);
+		if (source.CustomShortcuts is not null) {
+			foreach (KeyValuePair<string, ShortcutBindingModel> kv in source.CustomShortcuts) {
+				if (kv.Value is not null) {
+					shortcutsCopy[kv.Key] = kv.Value.Clone();
+				}
+			}
+		}
+		CustomShortcuts = shortcutsCopy;
+		LogSettingsInitialized = source.LogSettingsInitialized;
+		LogVerbosity = source.LogVerbosity;
+		EnabledLogCategories = source.EnabledLogCategories;
+		LogRetentionDays = source.LogRetentionDays;
+		LastSettingsCategoryKey = source.LastSettingsCategoryKey ?? "ColorFilters";
+		SettingsWindowWidth = source.SettingsWindowWidth;
+		SettingsWindowHeight = source.SettingsWindowHeight;
+	}
+
+	private static List<T> CloneList<T>(List<T>? source, Func<T, T> cloner) where T : class {
+		if (source is null || source.Count == 0) {
+			return [];
+		}
+		List<T> copy = new(source.Count);
+		for (int i = 0; i < source.Count; i++) {
+			T item = source[i];
+			if (item is not null) {
+				copy.Add(cloner(item));
+			}
+		}
+		return copy;
+	}
 
 	public static AppSettingsModel CreateWithDefaults() => new() {
 		IconStyleMode = FileIconStyleMode.SystemNative,

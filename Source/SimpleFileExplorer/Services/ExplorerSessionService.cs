@@ -75,6 +75,69 @@ public sealed class TabSessionItemModel {
 	public bool? TreeThisPcExpanded { get; set; }
 
 	public double TreeVerticalScrollOffset { get; set; }
+
+	public static TabSessionItemModel FromTab(ViewModels.ExplorerTabViewModel tab) {
+		ViewModels.TabViewStateSnapshot state = tab.ExportViewStateSnapshot();
+		return new TabSessionItemModel {
+			Path = tab.CurrentLocation.AddressText,
+			IsLocked = tab.IsLocked,
+			SortColumn = state.SortOptions.Column,
+			SortAscending = state.SortOptions.Ascending,
+			ViewMode = state.ViewMode,
+			GroupBy = state.GroupOptions.GroupBy,
+			GroupAscending = state.GroupOptions.Ascending,
+			ThumbnailCardSize = state.ThumbnailCardSize,
+			ThumbnailCardHeight = state.ThumbnailCardHeight,
+			WaterfallBaseSize = state.WaterfallBaseSize,
+			WaterfallOrientation = state.WaterfallOrientation,
+			WaterfallLabelMode = state.WaterfallLabelMode,
+			ThumbnailStretchMode = state.ThumbnailStretchMode,
+			HasExplicitWaterfallOptionsOverride = state.HasExplicitWaterfallOptionsOverride,
+			HasExplicitThumbnailStretchOverride = state.HasExplicitThumbnailStretchOverride,
+			IsBranchViewActive = state.IsBranchViewActive,
+			BranchIncludeFolders = state.BranchIncludeFolders,
+			BranchMaxDepth = state.BranchMaxDepth,
+			BranchIncludeArchives = state.BranchIncludeArchives,
+			HasAdHocViewTweaks = state.HasAdHocViewTweaks,
+			ListFontSize = state.ListFontSize,
+			CustomTitle = state.CustomTitle,
+			IsDedicatedSearchTab = tab.IsDedicatedSearchTab,
+			IsSearchWorkbenchExpanded = tab.IsSearchWorkbenchExpanded,
+			SearchRootPath = tab.IsDedicatedSearchTab ? tab.SearchRootPath : null,
+			SearchQuery = tab.IsDedicatedSearchTab ? tab.FilterOrSearchQuery : null,
+			SearchFilterProfile = tab.IsDedicatedSearchTab ? tab.SearchFilterProfile : null,
+		};
+	}
+
+	public ViewModels.TabViewStateSnapshot ToViewStateSnapshot(IReadOnlyList<ColumnStateSnapshot>? sessionBranchCols = null) => new(
+		ViewMode: ViewMode,
+		SortOptions: new FileSortOptions(SortColumn, SortAscending, FoldersFirst: true),
+		GroupOptions: new FileGroupOptions(GroupBy, GroupAscending),
+		ListFontSize: ListFontSize > 0 ? ListFontSize : 14,
+		ThumbnailCardSize: ThumbnailCardSize > 0 ? ThumbnailCardSize : ThumbnailSizePresetModel.DefaultWidth,
+		ThumbnailCardHeight: ThumbnailCardHeight,
+		WaterfallBaseSize: WaterfallBaseSize,
+		WaterfallOrientation: WaterfallOrientation,
+		WaterfallLabelMode: WaterfallLabelMode,
+		ThumbnailStretchMode: ThumbnailStretchMode,
+		HasExplicitThumbnailSizeOverride: false,
+		HasExplicitThumbnailStretchOverride: HasExplicitThumbnailStretchOverride,
+		HasExplicitWaterfallSizeOverride: false,
+		HasExplicitWaterfallOptionsOverride: HasExplicitWaterfallOptionsOverride,
+		HasAdHocViewTweaks: HasAdHocViewTweaks,
+		CustomTitle: CustomTitle,
+		IsBranchViewActive: IsBranchViewActive,
+		BranchIncludeFolders: BranchIncludeFolders,
+		BranchIncludeFoldersUserOverride: IsBranchViewActive,
+		BranchMaxDepth: BranchMaxDepth,
+		BranchIncludeArchives: BranchIncludeArchives,
+		LiveFilterQuery: null,
+		DirectoryColumnSnapshots: [],
+		ThisPcColumnSnapshots: [],
+		BranchColumnSnapshots: sessionBranchCols is { Count: > 0 }
+			? FolderViewProfileService.CloneColumnSnapshots(sessionBranchCols)
+			: []
+	);
 }
 
 public sealed class ExplorerSessionModel {
