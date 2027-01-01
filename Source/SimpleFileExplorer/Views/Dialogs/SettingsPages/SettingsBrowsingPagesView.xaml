@@ -645,8 +645,6 @@
 							Command="{Binding EditDefaultThisPcViewCommand}"
 							Content="编辑此电脑默认..."/>
 					</Grid>
-
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="自动匹配文件夹专属视图规则" IsChecked="{Binding EnableFolderViewRules}"/>
 				</StackPanel>
 
 				<!-- 3. 一体式顶部静默工具条 + 全宽双栏视图规则列表 -->
@@ -656,7 +654,6 @@
 					BorderBrush="{DynamicResource Brush.Border.Default}"
 					Background="{DynamicResource Brush.Surface.Input}"
 					CornerRadius="4"
-					IsEnabled="{Binding EnableFolderViewRules}"
 					SnapsToDevicePixels="True">
 					<Grid>
 						<Grid.RowDefinitions>

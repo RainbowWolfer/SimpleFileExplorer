@@ -21,7 +21,6 @@ public sealed class FolderViewsAndGroupingTests {
 	[Fact]
 	public void FolderViewProfile_SpecificityPriority_ResolvesExactOverDeeperWildcardOverParentSubfolders() {
 		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
-		settings.EnableFolderViewRules = true;
 		settings.DefaultDirectoryView = DefaultFolderViewModel.CreateDirectoryDefault();
 
 		// 规则故意按“宽泛在前、具体在后”排列，验证智能精确度匹配无需依赖手工顺序
@@ -557,7 +556,6 @@ public sealed class FolderViewsAndGroupingTests {
 	[Fact]
 	public void ThisPcView_UsesIndependentDefaultThumbnailSizeAndOmitsRedundantFolderRuleItems() {
 		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
-		settings.EnableFolderViewRules = true;
 		settings.DefaultDirectoryView.ThumbnailCardSize = 280;
 		settings.DefaultDirectoryView.ThumbnailCardHeight = 202;
 		settings.DefaultThisPcView.ThumbnailCardSize = 144;
@@ -628,7 +626,6 @@ public sealed class FolderViewsAndGroupingTests {
 	[Fact]
 	public void SaveRule_AutoEnablesMasterSwitch_DefaultsAutoSaveTrue_AndPersistsWaterfallAndStretch() {
 		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
-		settings.EnableFolderViewRules = false;
 		settings.DefaultDirectoryView.ViewMode = ExplorerViewMode.Details;
 		settings.DefaultDirectoryView.WaterfallOrientation = WaterfallOrientation.Horizontal;
 		settings.DefaultDirectoryView.WaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
@@ -651,7 +648,6 @@ public sealed class FolderViewsAndGroupingTests {
 		);
 
 		FolderViewRuleModel saved = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(loc, in snap, settingsOverride: settings);
-		Assert.True(settings.EnableFolderViewRules);
 		Assert.True(saved.AutoSaveChanges);
 		Assert.Equal(WaterfallOrientation.Vertical, saved.WaterfallOrientation);
 		Assert.Equal(WaterfallLabelMode.AlwaysBottom, saved.WaterfallLabelMode);
@@ -699,7 +695,6 @@ public sealed class FolderViewsAndGroupingTests {
 	[Fact]
 	public void BranchViewRule_RoundTripsOptionsAndBranchColumns_AndNormalizesOnExit() {
 		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
-		settings.EnableFolderViewRules = true;
 		ExplorerLocation loc = ExplorerLocation.FromLocalPath(@"C:\TestRule\Branch");
 		List<ColumnStateSnapshot> dirCols = [
 			new ColumnStateSnapshot(DetailsColumnKind.Name, 210, true),
@@ -862,9 +857,7 @@ public sealed class FolderViewsAndGroupingTests {
 				using MainWindowViewModel vm = new();
 				ExplorerLocation targetLoc = ExplorerLocation.FromLocalPath(@"C:\TestRule\RestoreTabWf");
 				List<FolderViewRuleModel> savedRules = [.. AppSettingsService.Instance.Model.FolderViewRules];
-				bool savedEnabled = AppSettingsService.Instance.Model.EnableFolderViewRules;
 				try {
-					AppSettingsService.Instance.Model.EnableFolderViewRules = true;
 					FolderViewRuleModel rule = new() {
 						Id = "restore-wf-rule",
 						IsEnabled = true,
@@ -907,7 +900,6 @@ public sealed class FolderViewsAndGroupingTests {
 					Assert.Equal("png", restored.FilterOrSearchQuery);
 				} finally {
 					AppSettingsService.Instance.Model.FolderViewRules = savedRules;
-					AppSettingsService.Instance.Model.EnableFolderViewRules = savedEnabled;
 				}
 			} catch (Exception ex) {
 				staError = ex;
@@ -924,7 +916,6 @@ public sealed class FolderViewsAndGroupingTests {
 	[Fact]
 	public void FolderViewRule_SubfoldersOnlyScopeAndTrailingWildcard_ExcludeParentFolderAndKeepLegacyCompat() {
 		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
-		settings.EnableFolderViewRules = true;
 		settings.DefaultDirectoryView.ViewMode = ExplorerViewMode.Details;
 
 		// 1) 三态范围：SubfoldersOnly —— F:\Collection 自身走默认布局，所有子目录命中缩略图规则

@@ -1026,11 +1026,6 @@ internal sealed partial class SettingsDialogViewModel {
 	private DefaultFolderViewModel editingDefaultDirectoryView = DefaultFolderViewModel.CreateDirectoryDefault();
 	private DefaultFolderViewModel editingDefaultThisPcView = DefaultFolderViewModel.CreateThisPcDefault();
 
-	public bool EnableFolderViewRules {
-		get => GetProperty(() => EnableFolderViewRules);
-		set => SetProperty(() => EnableFolderViewRules, value);
-	}
-
 	public string DefaultDirectoryViewSummary => FormatDefaultProfileSummary(editingDefaultDirectoryView, isThisPc: false);
 
 	public IReadOnlyList<FolderViewSummaryChip> DefaultDirectoryViewChips =>
@@ -1105,7 +1100,6 @@ internal sealed partial class SettingsDialogViewModel {
 			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
 		);
 		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
-			EnableFolderViewRules = true;
 			FolderViewRuleItemViewModel vmItem = new(param.ResultRule);
 			int insertIdx = SelectedFolderViewRule is not null
 				? (FolderViewRules.IndexOf(SelectedFolderViewRule) + 1)

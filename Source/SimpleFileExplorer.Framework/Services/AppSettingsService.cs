@@ -428,8 +428,6 @@ public class AppSettingsModel {
 
 	// ==================== M18 文件夹视图默认基准与路径/通配规则引擎 ====================
 
-	public bool EnableFolderViewRules { get; set; } = true;
-
 	public bool FolderViewDefaultsInitialized { get; set; } = false;
 
 	public DefaultFolderViewModel DefaultDirectoryView { get; set; } = DefaultFolderViewModel.CreateDirectoryDefault();
@@ -563,7 +561,6 @@ public class AppSettingsModel {
 		AutoLaunchNtfsIndexerOnStartup = source.AutoLaunchNtfsIndexerOnStartup;
 		KeepNtfsIndexerResident = source.KeepNtfsIndexerResident;
 		RecentVisitedDirectories = source.RecentVisitedDirectories is not null ? [.. source.RecentVisitedDirectories] : [];
-		EnableFolderViewRules = source.EnableFolderViewRules;
 		FolderViewDefaultsInitialized = source.FolderViewDefaultsInitialized;
 		DefaultDirectoryView = source.DefaultDirectoryView is not null ? source.DefaultDirectoryView.Clone() : DefaultFolderViewModel.CreateDirectoryDefault();
 		DefaultThisPcView = source.DefaultThisPcView is not null ? source.DefaultThisPcView.Clone() : DefaultFolderViewModel.CreateThisPcDefault();

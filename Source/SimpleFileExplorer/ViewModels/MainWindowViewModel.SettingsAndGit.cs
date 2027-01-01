@@ -99,14 +99,13 @@ internal partial class MainWindowViewModel {
 			|| updated.CustomHideRules is not null;
 		bool independentTreeChanged = model.IndependentTreePerTab != updated.IndependentTreePerTab;
 		bool ntfsEnabledJustTurnedOn = !model.EnableNtfsMftIndex && updated.EnableNtfsMftIndex;
-		bool enableRulesChanged = model.EnableFolderViewRules != updated.EnableFolderViewRules;
 		bool dirDefaultChanged = updated.DefaultDirectoryView is not null
 			&& !AreDefaultViewsEqual(model.DefaultDirectoryView, updated.DefaultDirectoryView);
 		bool pcDefaultChanged = updated.DefaultThisPcView is not null
 			&& !AreDefaultViewsEqual(model.DefaultThisPcView, updated.DefaultThisPcView);
 		bool rulesListChanged = updated.FolderViewRules is not null
 			&& !AreFolderViewRuleListsEqual(model.FolderViewRules, updated.FolderViewRules);
-		bool viewRulesConfigChanged = enableRulesChanged || dirDefaultChanged || pcDefaultChanged || rulesListChanged;
+		bool viewRulesConfigChanged = dirDefaultChanged || pcDefaultChanged || rulesListChanged;
 		bool wfOptionsOrStretchChanged = model.ThumbnailStretchMode != updated.ThumbnailStretchMode
 			|| model.WaterfallOrientation != updated.WaterfallOrientation
 			|| model.WaterfallLabelMode != updated.WaterfallLabelMode

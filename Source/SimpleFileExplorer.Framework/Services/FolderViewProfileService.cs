@@ -558,7 +558,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		FolderViewRuleModel? bestRule = null;
 
 		// 「此电脑」全软件唯一，仅由独立的 DefaultThisPcView 管理，不参与文件夹路径规则匹配以避免双重配置冲突
-		if (!isThisPc && settings.EnableFolderViewRules && settings.FolderViewRules.Count > 0) {
+		if (!isThisPc && settings.FolderViewRules.Count > 0) {
 			FolderRuleMatchRank bestRank = default;
 			for (int i = 0; i < settings.FolderViewRules.Count; i++) {
 				FolderViewRuleModel candidate = settings.FolderViewRules[i];
@@ -802,7 +802,6 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		AppSettingsModel? settingsOverride = null
 	) {
 		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
-		settings.EnableFolderViewRules = true;
 		string canonicalPattern = GetCanonicalPatternForLocation(location);
 
 		FolderViewRuleModel? existingExact = null;
@@ -907,10 +906,6 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		}
 
 		AppSettingsModel settings = settingsOverride ?? AppSettingsService.Instance.Model;
-		if (!settings.EnableFolderViewRules) {
-			return false;
-		}
-
 		FolderViewRuleModel? target = null;
 		for (int i = 0; i < settings.FolderViewRules.Count; i++) {
 			FolderViewRuleModel r = settings.FolderViewRules[i];

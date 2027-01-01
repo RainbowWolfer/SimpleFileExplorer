@@ -391,7 +391,6 @@ internal partial class MainWindowViewModel {
 		} else {
 			settings.FolderViewRules.Insert(0, updated);
 		}
-		settings.EnableFolderViewRules = true;
 
 		AppSettingsService.Instance.SaveAndNotify();
 		RaiseUiSpacingPropertiesChanged();
@@ -627,18 +626,6 @@ internal partial class MainWindowViewModel {
 				);
 			}
 		}
-	}
-
-	public void ToggleFolderViewRulesMasterSwitch() {
-		AppSettingsModel settings = AppSettingsService.Instance.Model;
-		settings.EnableFolderViewRules = !settings.EnableFolderViewRules;
-		AppSettingsService.Instance.SaveAndNotify();
-		RaiseUiSpacingPropertiesChanged();
-		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
-		SyncFolderThumbnailPreGeneration(forceAll: false);
-		StatusMetricsText = settings.EnableFolderViewRules
-			? "已启用文件夹视图规则自动匹配"
-			: "已暂停文件夹专属视图规则";
 	}
 
 	private void ReapplyFolderViewProfilesAcrossOpenTabs(

@@ -186,7 +186,6 @@ public sealed class WaterfallViewAndMediaTests {
 	[Fact]
 	public void FolderViewRule_AndShortcuts_SupportWaterfallViewAndRejectThisPcWaterfall() {
 		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
-		settings.EnableFolderViewRules = true;
 		settings.DefaultThisPcView.ViewMode = ExplorerViewMode.Waterfall;
 		settings.DefaultThisPcView.NormalizeInPlace(isThisPc: true);
 		Assert.Equal(ExplorerViewMode.ThisPcContentBars, settings.DefaultThisPcView.ViewMode);

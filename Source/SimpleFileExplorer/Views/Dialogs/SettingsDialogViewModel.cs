@@ -1078,7 +1078,6 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		TreeRecentIndicatorColorHex = "#C084FC";
 		SelectedRecentVisitedMaxCount = RecentVisitedLocationsService.DefaultMaxCount;
 		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
-		EnableFolderViewRules = true;
 		LoadThumbnailSizePresetModels(ThumbnailSizePresetModel.CreateDefaultPresets());
 		SetDefaultThumbnailDimensions(ThumbnailSizePresetModel.DefaultWidth, ThumbnailSizePresetModel.DefaultHeight);
 		SelectedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
@@ -1275,7 +1274,6 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		AutoLaunchNtfsIndexerOnStartup = src.AutoLaunchNtfsIndexerOnStartup;
 		KeepNtfsIndexerResident = src.KeepNtfsIndexerResident;
 
-		EnableFolderViewRules = src.EnableFolderViewRules;
 		editingDefaultDirectoryView = src.DefaultDirectoryView?.Clone()
 			?? AppSettingsService.Instance.Model.DefaultDirectoryView.Clone();
 		editingDefaultThisPcView = src.DefaultThisPcView?.Clone()
@@ -1563,7 +1561,6 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		snap.AutoLaunchNtfsIndexerOnStartup = AutoLaunchNtfsIndexerOnStartup;
 		snap.KeepNtfsIndexerResident = KeepNtfsIndexerResident;
 		snap.LastSettingsCategoryKey = SelectedCategoryKey;
-		snap.EnableFolderViewRules = EnableFolderViewRules;
 		snap.DefaultDirectoryView = exportedDirView;
 		snap.DefaultThisPcView = editingDefaultThisPcView.Clone();
 		snap.FolderViewRules = exportedFolderViews;

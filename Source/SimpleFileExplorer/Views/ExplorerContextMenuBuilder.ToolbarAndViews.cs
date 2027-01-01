@@ -574,7 +574,6 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static void PopulateFolderViewRuleItems(ItemCollection items, MainWindowViewModel vm) {
-		bool rulesEnabled = AppSettingsService.Instance.Model.EnableFolderViewRules;
 		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
 
 		if (isThisPc) {
@@ -603,14 +602,6 @@ internal static partial class ExplorerContextMenuBuilder {
 			return;
 		}
 
-		_ = items.Add(CreateActionItem(
-			"自动匹配视图规则",
-			null,
-			rulesEnabled ? IconNameEnum.Checkmark_Regular : null,
-			vm.ToggleFolderViewRulesMasterSwitch
-		));
-
-		_ = items.Add(new Separator());
 		_ = items.Add(CreateActionItem(
 			vm.HasMatchedFolderViewRule ? "更新视图规则" : "保存视图规则",
 			"Ctrl+Shift+V",
