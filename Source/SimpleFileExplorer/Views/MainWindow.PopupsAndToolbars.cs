@@ -1,0 +1,1792 @@
+﻿using RW.Common.WPF.Helpers;
+using RW.Icons;
+using SimpleFileExplorer.Controls;
+using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Framework.Controls;
+using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Framework.FileOperations;
+using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Framework.Utilities;
+using SimpleFileExplorer.Services;
+using SimpleFileExplorer.ViewModels;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace SimpleFileExplorer.Views;
+
+public partial class MainWindow : WindowBase {
+	#region Popups and Toolbars
+	#region 剪贴板内容查看器浮层
+
+	private sealed record ClipboardInspectorRowItem(
+		string FullPath,
+		string DisplayName,
+		string RightMetaText,
+		string Subtitle,
+		string FullToolTip,
+		IconNameEnum Icon,
+		Brush IconBrush,
+		double RowOpacity,
+		Visibility LocateVisibility,
+		Visibility RemoveVisibility,
+		bool IsExistingFileOrDir
+	);
+
+	private ClipboardInspectionResult currentClipboardSnapshot;
+	private List<ClipboardInspectorRowItem> allClipboardRowItems = [];
+
+	private void PasteToolbarButton_ToolTipOpening(object sender, ToolTipEventArgs e) {
+		if (sender is Button btn) {
+			btn.ToolTip = ExplorerClipboardService.Instance.BuildShortSummaryTooltip();
+		}
+	}
+
+	private void PasteDropdownButton_Click(object sender, RoutedEventArgs e) {
+		if (ClipboardInspectorPopup.IsOpen) {
+			ClipboardInspectorPopup.IsOpen = false;
+			return;
+		}
+		OpenClipboardInspectorPopup(PasteSplitContainer);
+	}
+
+	private void OpenClipboardInspectorPopup(UIElement anchorTarget) {
+		ClipboardInspectorPopup.PlacementTarget = anchorTarget;
+		ClipboardInspectorPopup.Placement = PlacementMode.Bottom;
+		ClipboardInspectorPopup.HorizontalOffset = ComputeClipboardPopupHorizontalOffset(anchorTarget, 420.0);
+
+		ClipboardFilterBox.Text = string.Empty;
+		RefreshClipboardInspectorContent();
+		ClipboardInspectorPopup.IsOpen = true;
+	}
+
+	private double ComputeClipboardPopupHorizontalOffset(UIElement anchor, double popupWidth) {
+		try {
+			if (anchor is FrameworkElement fe) {
+				Point leftTop = fe.TransformToAncestor(this).Transform(new Point(0.0, 0.0));
+				double winWidth = ActualWidth > 0.0 ? ActualWidth : 1080.0;
+				if (leftTop.X + popupWidth > winWidth - 8.0) {
+					return Math.Max(-leftTop.X + 8.0, (winWidth - 8.0) - (leftTop.X + popupWidth));
+				}
+			}
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+		return 0.0;
+	}
+
+	private void ClipboardInspectorPopup_Opened(object? sender, EventArgs e) {
+		if (ClipboardInspectorPopup.PlacementTarget is UIElement anchor) {
+			double popupWidth = ClipboardInspectorPopup.Child is FrameworkElement child && child.ActualWidth > 0
+				? child.ActualWidth
+				: 420.0;
+			ClipboardInspectorPopup.HorizontalOffset = ComputeClipboardPopupHorizontalOffset(anchor, popupWidth);
+		}
+	}
+
+	private void ClipboardInspectorPopup_Closed(object? sender, EventArgs e) {
+		ClipboardImagePreview.Source = null;
+		FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+	}
+
+	private void ClipboardInspectorPopup_PreviewKeyDown(object sender, KeyEventArgs e) {
+		Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+		if (actualKey == Key.Escape) {
+			ClipboardInspectorPopup.IsOpen = false;
+			e.Handled = true;
+		}
+	}
+
+	private void RefreshClipboardInspectorContent() {
+		ClipboardInspectionResult snap = ExplorerClipboardService.Instance.InspectClipboard();
+		currentClipboardSnapshot = snap;
+		allClipboardRowItems = [];
+		ClipboardImagePreview.Source = null;
+
+		ClipboardEmptyPanel.Visibility = Visibility.Collapsed;
+		ClipboardItemsListBox.Visibility = Visibility.Collapsed;
+		ClipboardImagePanel.Visibility = Visibility.Collapsed;
+		ClipboardTextPanel.Visibility = Visibility.Collapsed;
+		ClipboardFilterContainer.Visibility = Visibility.Collapsed;
+		ClipboardToggleModeButton.Visibility = Visibility.Collapsed;
+		ClipboardSecondaryActionButton.Visibility = Visibility.Collapsed;
+
+		Brush textSecondaryBrush = TryFindResource("Brush.Text.Secondary") as Brush ?? Brushes.Gray;
+		Brush textTertiaryBrush = TryFindResource("Brush.Text.Tertiary") as Brush ?? Brushes.Gray;
+		Brush accentTextBrush = TryFindResource("Brush.Accent.Text") as Brush ?? Brushes.DodgerBlue;
+		Brush folderBrush = TryFindResource("Brush.Folder") as Brush ?? Brushes.Goldenrod;
+		Brush warningBrush = TryFindResource("Brush.Warning") as Brush ?? Brushes.Orange;
+
+		switch (snap.Kind) {
+			case ClipboardPayloadKind.FileDrop: {
+				long totalKnownBytes = 0;
+				List<ClipboardInspectorRowItem> rows = new(snap.FilePaths.Count);
+				for (int i = 0; i < snap.FilePaths.Count; i++) {
+					string path = snap.FilePaths[i];
+					string displayName = Path.GetFileName(path);
+					if (string.IsNullOrEmpty(displayName)) {
+						displayName = path;
+					}
+					string parentDir = Path.GetDirectoryName(path) ?? string.Empty;
+
+					bool isDir = Directory.Exists(path);
+					bool isFile = !isDir && File.Exists(path);
+					bool exists = isDir || isFile;
+
+					IconNameEnum icon;
+					Brush iconBrush;
+					string rightMeta;
+					string subtitle;
+					if (!exists) {
+						icon = IconNameEnum.Warning_Regular;
+						iconBrush = warningBrush;
+						rightMeta = "不存在";
+						subtitle = string.IsNullOrEmpty(parentDir) ? "路径已失效" : parentDir;
+					} else if (isDir) {
+						icon = IconNameEnum.Folder_Regular;
+						iconBrush = folderBrush;
+						rightMeta = string.Empty;
+						subtitle = string.IsNullOrEmpty(parentDir) ? "文件夹" : parentDir;
+					} else {
+						string ext = Path.GetExtension(path);
+						long sizeBytes = 0;
+						try {
+							FileInfo fi = new(path);
+							if (fi.Exists) {
+								sizeBytes = fi.Length;
+								totalKnownBytes += sizeBytes;
+							}
+						} catch (Exception ex) {
+							Debug.WriteLine(ex);
+						}
+						FileEntry probe = new(displayName, path, ext, FileEntryKind.File, FileAttributes.Normal, sizeBytes, default, default);
+						FileIconVisual vis = FileIconService.Instance.ResolveVisual(in probe, autoQueueNativeIcon: false);
+						icon = vis.FallbackIcon;
+						iconBrush = vis.CustomFallbackBrush ?? textSecondaryBrush;
+						rightMeta = FileFormatHelper.FormatSize(sizeBytes);
+						subtitle = parentDir;
+					}
+
+					string tip = exists ? path : $"{path}\n此路径当前已不存在";
+					rows.Add(new ClipboardInspectorRowItem(
+						FullPath: path,
+						DisplayName: displayName,
+						RightMetaText: rightMeta,
+						Subtitle: subtitle,
+						FullToolTip: tip,
+						Icon: icon,
+						IconBrush: iconBrush,
+						RowOpacity: (snap.IsMoveEffect || !exists) ? 0.72 : 1.0,
+						LocateVisibility: exists ? Visibility.Visible : Visibility.Collapsed,
+						RemoveVisibility: Visibility.Visible,
+						IsExistingFileOrDir: exists
+					));
+				}
+
+				allClipboardRowItems = rows;
+				string modeLabel = snap.IsMoveEffect ? "剪切" : "复制";
+				string sizeSuffix = totalKnownBytes > 0 ? $"（{FileFormatHelper.FormatSize(totalKnownBytes)}）" : string.Empty;
+				ClipboardSummaryBadgeText.Text = $"{modeLabel} {rows.Count:N0} 项{sizeSuffix}";
+				ClipboardSummaryBadgeText.Foreground = snap.IsMoveEffect ? warningBrush : textTertiaryBrush;
+
+				ClipboardToggleModeButton.Visibility = Visibility.Visible;
+				ClipboardToggleModeText.Text = snap.IsMoveEffect ? "改为复制" : "改为剪切";
+
+				if (rows.Count > 6) {
+					ClipboardFilterContainer.Visibility = Visibility.Visible;
+				}
+				ClipboardItemsListBox.Visibility = Visibility.Visible;
+				ApplyClipboardListFilter();
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "粘贴到此目录";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.ArchiveEntries when snap.ArchivePayload is not null: {
+				ArchiveClipboardPayload arch = snap.ArchivePayload;
+				string archName = Path.GetFileName(arch.ArchiveLocalPath);
+				List<ClipboardInspectorRowItem> rows = new(arch.SelectedInnerPaths.Count);
+				for (int i = 0; i < arch.SelectedInnerPaths.Count; i++) {
+					string inner = arch.SelectedInnerPaths[i];
+					string leaf = Path.GetFileName(inner.TrimEnd('/'));
+					if (string.IsNullOrEmpty(leaf)) {
+						leaf = inner;
+					}
+					rows.Add(new ClipboardInspectorRowItem(
+						FullPath: ExplorerLocation.FormatArchiveVirtualPath(arch.ArchiveLocalPath, inner),
+						DisplayName: leaf,
+						RightMetaText: string.Empty,
+						Subtitle: $"{archName} › {inner}",
+						FullToolTip: $"{arch.ArchiveLocalPath}\n{inner}",
+						Icon: IconNameEnum.FolderZip_Regular,
+						IconBrush: textSecondaryBrush,
+						RowOpacity: 1.0,
+						LocateVisibility: Visibility.Collapsed,
+						RemoveVisibility: Visibility.Collapsed,
+						IsExistingFileOrDir: false
+					));
+				}
+
+				allClipboardRowItems = rows;
+				ClipboardSummaryBadgeText.Text = $"压缩包内 {rows.Count:N0} 项";
+				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
+				if (rows.Count > 6) {
+					ClipboardFilterContainer.Visibility = Visibility.Visible;
+				}
+				ClipboardItemsListBox.Visibility = Visibility.Visible;
+				ApplyClipboardListFilter();
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "解压到此目录";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.ImageBitmap: {
+				if (ExplorerClipboardService.Instance.TryExtractClipboardImagePreview(out ClipboardImagePreviewInfo imgInfo)
+					&& imgInfo.PreviewBitmap is not null) {
+					ClipboardImagePreview.Source = imgInfo.PreviewBitmap;
+					ClipboardImageMetaText.Text = $"{imgInfo.PixelWidth:N0} × {imgInfo.PixelHeight:N0}，{imgInfo.BitsPerPixel}-bit";
+					ClipboardSummaryBadgeText.Text = $"图像 {imgInfo.PixelWidth:N0}×{imgInfo.PixelHeight:N0}";
+				} else {
+					ClipboardImageMetaText.Text = "剪贴板位图图像";
+					ClipboardSummaryBadgeText.Text = "图像";
+				}
+				ClipboardSummaryBadgeText.Foreground = accentTextBrush;
+				ClipboardImagePanel.Visibility = Visibility.Visible;
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "粘贴为 PNG";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.NavigableTextPath when !string.IsNullOrEmpty(snap.NavigableTextPath): {
+				ClipboardSummaryBadgeText.Text = "路径文本";
+				ClipboardSummaryBadgeText.Foreground = accentTextBrush;
+				ClipboardTextPreview.Text = snap.NavigableTextPath;
+				ClipboardTextPanel.Visibility = Visibility.Visible;
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardSecondaryActionText.Text = "粘贴为 .txt";
+				ClipboardSecondaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardSecondaryActionButton.Visibility = Visibility.Visible;
+
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ArrowRight_Regular;
+				ClipboardPrimaryActionText.Text = "跳转到此路径";
+				ClipboardPrimaryActionButton.IsEnabled = true;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			case ClipboardPayloadKind.PlainTextContent when !string.IsNullOrEmpty(snap.RawTextContent): {
+				string raw = snap.RawTextContent;
+				const int maxPreviewChars = 1200;
+				ClipboardSummaryBadgeText.Text = $"文本（{raw.Length:N0} 字符）";
+				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
+				ClipboardTextPreview.Text = raw.Length > maxPreviewChars
+					? raw[..maxPreviewChars] + "\n..."
+					: raw;
+				ClipboardTextPanel.Visibility = Visibility.Visible;
+
+				ClipboardClearButton.IsEnabled = true;
+				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
+				ClipboardPrimaryActionText.Text = "粘贴为 .txt";
+				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
+				break;
+			}
+
+			default: {
+				ClipboardSummaryBadgeText.Text = string.Empty;
+				ClipboardEmptyPanel.Visibility = Visibility.Visible;
+				ClipboardClearButton.IsEnabled = false;
+				ClipboardPrimaryActionButton.Visibility = Visibility.Collapsed;
+				break;
+			}
+		}
+	}
+
+	private void ApplyClipboardListFilter() {
+		string query = (ClipboardFilterBox.Text ?? string.Empty).Trim();
+		ClipboardFilterPlaceholder.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+		if (query.Length == 0) {
+			ClipboardItemsListBox.ItemsSource = allClipboardRowItems;
+			return;
+		}
+
+		List<ClipboardInspectorRowItem> filtered = new(allClipboardRowItems.Count);
+		for (int i = 0; i < allClipboardRowItems.Count; i++) {
+			ClipboardInspectorRowItem row = allClipboardRowItems[i];
+			if (row.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+				|| row.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+				|| row.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase)) {
+				filtered.Add(row);
+			}
+		}
+		ClipboardItemsListBox.ItemsSource = filtered;
+	}
+
+	private void ClipboardFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyClipboardListFilter();
+
+	private void ClipboardRefreshButton_Click(object sender, RoutedEventArgs e) => RefreshClipboardInspectorContent();
+
+	private void ClipboardCloseButton_Click(object sender, RoutedEventArgs e) => ClipboardInspectorPopup.IsOpen = false;
+
+	private void ClipboardToggleModeButton_Click(object sender, RoutedEventArgs e) {
+		if (currentClipboardSnapshot.Kind != ClipboardPayloadKind.FileDrop) {
+			return;
+		}
+		bool targetIsCut = !currentClipboardSnapshot.IsMoveEffect;
+		if (ExplorerClipboardService.Instance.SetCurrentFileClipboardMode(targetIsCut)) {
+			RefreshClipboardInspectorContent();
+		}
+	}
+
+	private void ClipboardLocateItemButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is not Button { Tag: ClipboardInspectorRowItem row } || !row.IsExistingFileOrDir) {
+			return;
+		}
+
+		ClipboardInspectorPopup.IsOpen = false;
+		string? parentDir = Path.GetDirectoryName(row.FullPath);
+		if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir)) {
+			_ = viewModel.NavigateActiveTabAsync(
+				ExplorerLocation.FromLocalPath(parentDir),
+				recordHistory: true,
+				selectChildFullPath: row.FullPath,
+				syncTree: true
+			);
+		} else if (Directory.Exists(row.FullPath)) {
+			_ = viewModel.NavigateActiveTabAsync(
+				ExplorerLocation.FromLocalPath(row.FullPath),
+				recordHistory: true,
+				selectChildFullPath: null,
+				syncTree: true
+			);
+		}
+		e.Handled = true;
+	}
+
+	private void ClipboardRemoveItemButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is not Button { Tag: ClipboardInspectorRowItem row }) {
+			return;
+		}
+		if (ExplorerClipboardService.Instance.RemovePathsFromFileClipboard([row.FullPath])) {
+			RefreshClipboardInspectorContent();
+		}
+		e.Handled = true;
+	}
+
+	private void ClipboardClearButton_Click(object sender, RoutedEventArgs e) {
+		_ = ExplorerClipboardService.Instance.ClearClipboard();
+		RefreshClipboardInspectorContent();
+	}
+
+	private void ClipboardPrimaryActionButton_Click(object sender, RoutedEventArgs e) {
+		ClipboardInspectorPopup.IsOpen = false;
+		_ = viewModel.PasteOrSmartJumpFromClipboardAsync();
+	}
+
+	private void ClipboardSecondaryActionButton_Click(object sender, RoutedEventArgs e) {
+		if (currentClipboardSnapshot.Kind == ClipboardPayloadKind.NavigableTextPath
+			&& !string.IsNullOrEmpty(currentClipboardSnapshot.NavigableTextPath)
+			&& viewModel.CanModifyCurrentDirectory
+			&& !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
+			ClipboardInspectorPopup.IsOpen = false;
+			_ = SaveRawTextToCurrentDirectoryAsync(currentClipboardSnapshot.NavigableTextPath);
+		}
+	}
+
+	private async System.Threading.Tasks.Task SaveRawTextToCurrentDirectoryAsync(string textContent) {
+		string? targetDir = viewModel.CurrentLocalDirectoryPath;
+		if (string.IsNullOrEmpty(targetDir) || !Directory.Exists(targetDir)) {
+			return;
+		}
+
+		try {
+			string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+			string candidate = Path.Combine(targetDir, $"Clipboard_{stamp}.txt");
+			int suffix = 1;
+			while (File.Exists(candidate)) {
+				candidate = Path.Combine(targetDir, $"Clipboard_{stamp}_{suffix}.txt");
+				suffix++;
+			}
+			await File.WriteAllTextAsync(candidate, textContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			await viewModel.RefreshActiveTabAsync();
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	#endregion
+
+	private void StatusSelectionSummary_Click(object sender, RoutedEventArgs e) => viewModel.HandleStatusBarSelectionClick();
+
+	private void StatusSelectionSummary_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (!viewModel.HasSelectionSummary) {
+			return;
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		ContextMenu menu = new() {
+			PlacementTarget = StatusSelectionSummaryButton,
+			Placement = PlacementMode.Top,
+		};
+
+		_ = menu.Items.Add(CreateMenuItem(
+			"复制选中统计",
+			null,
+			IconNameEnum.Copy_Regular,
+			viewModel.HandleStatusBarSelectionClick
+		));
+		_ = menu.Items.Add(new Separator());
+
+		void AddUnitChoice(ItemCollection targetItems, string label, FileSizeUnitMode mode) {
+			bool active = settings.StatusBarSizeUnitMode == mode;
+			MenuItem unitItem = new() {
+				Header = new TextBlock { Text = label, FontSize = 12.0 },
+				Icon = active ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+			};
+			unitItem.Click += (_, _) => {
+				if (settings.StatusBarSizeUnitMode != mode) {
+					settings.StatusBarSizeUnitMode = mode;
+					AppSettingsService.Instance.SaveAndNotify();
+				}
+			};
+			_ = targetItems.Add(unitItem);
+		}
+
+		AddUnitChoice(menu.Items, "动态自适应", FileSizeUnitMode.Dynamic);
+		AddUnitChoice(menu.Items, "动态取整", FileSizeUnitMode.DynamicRounded);
+		AddUnitChoice(menu.Items, "KB 向上取整", FileSizeUnitMode.KbCeiling);
+		AddUnitChoice(menu.Items, "字节", FileSizeUnitMode.BytesFormatted);
+		AddUnitChoice(menu.Items, "原始字节数", FileSizeUnitMode.RawBytes);
+
+		bool isFixedSubActive = settings.StatusBarSizeUnitMode is FileSizeUnitMode.FixedKb
+			or FileSizeUnitMode.FixedMb
+			or FileSizeUnitMode.FixedGb
+			or FileSizeUnitMode.FixedTb;
+		MenuItem fixedUnitSubmenu = new() {
+			Header = new TextBlock { Text = "固定单位", FontSize = 12.0 },
+			Icon = isFixedSubActive ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
+		};
+		AddUnitChoice(fixedUnitSubmenu.Items, "KB", FileSizeUnitMode.FixedKb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "MB", FileSizeUnitMode.FixedMb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "GB", FileSizeUnitMode.FixedGb);
+		AddUnitChoice(fixedUnitSubmenu.Items, "TB", FileSizeUnitMode.FixedTb);
+		_ = menu.Items.Add(fixedUnitSubmenu);
+
+		menu.IsOpen = true;
+		e.Handled = true;
+	}
+
+	private void StatusGitBranch_Click(object sender, RoutedEventArgs e) => viewModel.OpenGitWorkbench();
+
+	private void StatusGitBranch_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (!viewModel.HasGitRepository) {
+			return;
+		}
+		ContextMenu menu = new() {
+			PlacementTarget = StatusGitBranchButton,
+			Placement = PlacementMode.Top,
+		};
+		_ = menu.Items.Add(CreateMenuItem(
+			"打开 Git 工作台",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench),
+			IconNameEnum.Branch_Regular,
+			() => viewModel.OpenGitWorkbench()
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"在副面板查看 Git 变更",
+			null,
+			IconNameEnum.PanelRight_Regular,
+			viewModel.ShowGitInspectorSubPane
+		));
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			$"复制分支名：{viewModel.CurrentGitSnapshot.BranchName}",
+			null,
+			IconNameEnum.Copy_Regular,
+			viewModel.CopyCurrentGitBranchName
+		));
+		if (!string.IsNullOrEmpty(viewModel.CurrentGitSnapshot.RepositoryRoot)) {
+			string repoRoot = viewModel.CurrentGitSnapshot.RepositoryRoot;
+			_ = menu.Items.Add(CreateMenuItem(
+				"打开终端",
+				null,
+				IconNameEnum.WindowConsole_Regular,
+				() => viewModel.OpenTerminalAt(repoRoot, AppSettingsService.Instance.Model.DefaultTerminal)
+			));
+		}
+		menu.IsOpen = true;
+		e.Handled = true;
+	}
+
+	private void StatusTabsCount_Click(object sender, RoutedEventArgs e) => OpenTabQuickSwitcherPopup(StatusTabsCountButton);
+
+	private void StatusViewSize_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = StatusViewSizeButton,
+			Placement = PlacementMode.Top,
+		};
+		_ = menu.Items.Add(CreateMenuItem(
+			"放大",
+			null,
+			IconNameEnum.ZoomIn_Regular,
+			() => viewModel.AdjustActiveViewZoom(1)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"缩小",
+			null,
+			IconNameEnum.ZoomOut_Regular,
+			() => viewModel.AdjustActiveViewZoom(-1)
+		));
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"恢复默认",
+			null,
+			IconNameEnum.ArrowReset_Regular,
+			viewModel.ResetCurrentViewSizeToDefault
+		));
+		menu.IsOpen = true;
+	}
+
+	private void StatusTopmostPin_Click(object sender, RoutedEventArgs e) => viewModel.ToggleWindowTopmost();
+
+	private void MoreToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = SettingsSplitContainer,
+			Placement = PlacementMode.Bottom,
+		};
+
+		MenuItem workspacesSub = new() {
+			Header = new TextBlock { Text = "工作区", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.BookmarkMultiple_Regular, FontSize = 16.0 },
+		};
+		PopulateWorkspacesMenuItems(workspacesSub.Items);
+		_ = menu.Items.Add(workspacesSub);
+
+		MenuItem hiddenItem = CreateMenuItem(
+			"显示隐藏项目",
+			null,
+			viewModel.ShowHiddenItems ? IconNameEnum.Checkmark_Regular : viewModel.HiddenToggleIcon,
+			() => viewModel.ToggleHiddenItemsCommand.Execute(null)
+		);
+		_ = menu.Items.Add(hiddenItem);
+
+		MenuItem customHideItem = CreateMenuItem(
+			"自定义隐藏规则",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsToggleCustomHide),
+			viewModel.IsCustomHideRulesEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.EyeOff_Regular,
+			() => viewModel.ToggleCustomHideRulesCommand.Execute(null)
+		);
+		_ = menu.Items.Add(customHideItem);
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"查看剪贴板",
+			null,
+			IconNameEnum.ClipboardPaste_Regular,
+			() => OpenClipboardInspectorPopup(SettingsSplitContainer)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"空间分析...",
+			"Ctrl+Shift+D",
+			IconNameEnum.DataPie_Regular,
+			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"打开配置目录",
+			null,
+			IconNameEnum.FolderOpen_Regular,
+			() => viewModel.OpenConfigDirectory(openInNewTab: true)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"新建窗口",
+			"Ctrl+N",
+			IconNameEnum.WindowNew_Regular,
+			() => viewModel.NewWindowCommand.Execute(null)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"窗口置顶",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.WindowToggleTopmost),
+			viewModel.IsWindowTopmost ? IconNameEnum.Checkmark_Regular : IconNameEnum.Pin_Regular,
+			viewModel.ToggleWindowTopmost
+		));
+
+		_ = menu.Items.Add(new Separator());
+		MenuItem themeSub = new() {
+			Header = new TextBlock { Text = "外观主题", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.DarkTheme_Regular, FontSize = 16.0 },
+		};
+		AppTheme activeTheme = ThemeManager.Instance.Theme;
+		_ = themeSub.Items.Add(CreateMenuItem(
+			"深色主题",
+			null,
+			activeTheme == AppTheme.Dark ? IconNameEnum.Checkmark_Regular : IconNameEnum.WeatherMoon_Regular,
+			() => viewModel.SetAppTheme(AppTheme.Dark)
+		));
+		_ = themeSub.Items.Add(CreateMenuItem(
+			"浅色主题",
+			null,
+			activeTheme == AppTheme.Light ? IconNameEnum.Checkmark_Regular : IconNameEnum.WeatherSunny_Regular,
+			() => viewModel.SetAppTheme(AppTheme.Light)
+		));
+		_ = themeSub.Items.Add(CreateMenuItem(
+			"跟随系统",
+			null,
+			activeTheme == AppTheme.System ? IconNameEnum.Checkmark_Regular : IconNameEnum.DarkTheme_Regular,
+			() => viewModel.SetAppTheme(AppTheme.System)
+		));
+		_ = menu.Items.Add(themeSub);
+
+		_ = menu.Items.Add(CreateMenuItem(
+			"关于",
+			null,
+			IconNameEnum.Info_Regular,
+			() => viewModel.ShowAboutCommand.Execute(null)
+		));
+
+		menu.IsOpen = true;
+	}
+
+	private void PopulateWorkspacesMenuItems(ItemCollection items) {
+		_ = items.Add(CreateMenuItem(
+			"保存工作区...",
+			"Ctrl+Shift+S",
+			IconNameEnum.BookmarkAdd_Regular,
+			viewModel.PromptSaveCurrentWorkspace
+		));
+
+		List<TabWorkspaceSnapshotModel> savedList = AppSettingsService.Instance.Model.SavedTabWorkspaces;
+		if (savedList.Count > 0) {
+			_ = items.Add(new Separator());
+			foreach (TabWorkspaceSnapshotModel ws in savedList) {
+				TabWorkspaceSnapshotModel captured = ws;
+				MenuItem wsItem = CreateMenuItem(
+					captured.Name,
+					$"{captured.Tabs.Count} 标签",
+					IconNameEnum.Bookmark_Regular,
+					() => _ = viewModel.RestoreTabWorkspaceAsync(captured)
+				);
+				_ = items.Add(wsItem);
+			}
+
+			_ = items.Add(new Separator());
+			MenuItem manageMenu = new() {
+				Header = new TextBlock { Text = "管理工作区", FontSize = 12.0 },
+			};
+			foreach (TabWorkspaceSnapshotModel ws in savedList) {
+				TabWorkspaceSnapshotModel captured = ws;
+				_ = manageMenu.Items.Add(CreateMenuItem(
+					$"覆盖“{captured.Name}”",
+					null,
+					IconNameEnum.ArrowClockwise_Regular,
+					() => viewModel.SaveOrUpdateWorkspaceSnapshot(captured.Name)
+				));
+				_ = manageMenu.Items.Add(CreateMenuItem(
+					$"删除“{captured.Name}”",
+					null,
+					IconNameEnum.Delete_Regular,
+					() => viewModel.DeleteWorkspaceSnapshot(captured)
+				));
+			}
+			_ = items.Add(manageMenu);
+		}
+	}
+
+	private void ViewOptionsDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(ViewOptionsDropdownButton, viewModel);
+		menu.IsOpen = true;
+	}
+
+	private void TerminalDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarTerminalMenu(TerminalSplitContainer, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void CopyPathDropdownButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CopyPathSplitContainer, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void SelectionPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSelectionMenu(SelectionPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void AnalysisPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarAnalysisMenu(AnalysisPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void SortByPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSortMenu(SortByPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void GroupByPopupToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarGroupMenu(GroupByPopupToolbarButton, viewModel);
+		if (menu.Items.Count > 0) {
+			menu.IsOpen = true;
+		}
+	}
+
+	private void BannerBranchOptionsButton_Click(object sender, RoutedEventArgs e) {
+		KeyboardShortcutService ks = KeyboardShortcutService.Instance;
+		string? GestureOrNull(string id) {
+			string text = ks.GetPrimaryDisplayText(id);
+			return string.IsNullOrEmpty(text) ? null : text;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = BannerBranchOptionsButton,
+			Placement = PlacementMode.Relative,
+		};
+		menu.Opened += (_, _) => {
+			menu.HorizontalOffset = Math.Min(0.0, BannerBranchOptionsButton.ActualWidth - menu.ActualWidth);
+			menu.VerticalOffset = BannerBranchOptionsButton.ActualHeight + 2.0;
+		};
+
+		bool includeFolders = viewModel.BranchIncludeFolders;
+		_ = menu.Items.Add(CreateMenuItem(
+			"包含文件夹",
+			includeFolders ? null : GestureOrNull(ShortcutActionIds.ViewBranchToggleFolders),
+			includeFolders ? IconNameEnum.Checkmark_Regular : IconNameEnum.Folder_Regular,
+			() => viewModel.SetBranchIncludeFolders(true)
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"仅显示文件",
+			includeFolders ? GestureOrNull(ShortcutActionIds.ViewBranchToggleFolders) : null,
+			!includeFolders ? IconNameEnum.Checkmark_Regular : IconNameEnum.Document_Regular,
+			() => viewModel.SetBranchIncludeFolders(false)
+		));
+
+		if (viewModel.CurrentLocation.Kind == LocationKind.LocalPath) {
+			_ = menu.Items.Add(new Separator());
+			bool includeArchives = viewModel.BranchIncludeArchives;
+			_ = menu.Items.Add(CreateMenuItem(
+				"包含压缩包内容",
+				GestureOrNull(ShortcutActionIds.ViewBranchToggleArchives),
+				includeArchives ? IconNameEnum.Checkmark_Regular : IconNameEnum.FolderZip_Regular,
+				() => viewModel.SetBranchIncludeArchives(!includeArchives)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		(int Depth, string Label)[] depthChoices = [
+			(0, "全部层级"),
+			(1, "1 层"),
+			(2, "2 层"),
+			(3, "3 层"),
+			(5, "5 层"),
+		];
+		int curDepth = viewModel.BranchMaxDepth;
+		foreach ((int depth, string label) in depthChoices) {
+			int capturedDepth = depth;
+			_ = menu.Items.Add(CreateMenuItem(
+				label,
+				null,
+				curDepth == capturedDepth ? IconNameEnum.Checkmark_Regular : null,
+				() => viewModel.SetBranchMaxDepth(capturedDepth)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"刷新",
+			GestureOrNull(ShortcutActionIds.NavRefresh),
+			IconNameEnum.ArrowClockwise_Regular,
+			() => viewModel.RefreshCommand.Execute(null)
+		));
+
+		menu.IsOpen = true;
+	}
+
+	private void BannerExtractMoreSplitButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = BannerExtractSplitHost,
+			Placement = PlacementMode.Relative,
+		};
+		menu.Opened += (_, _) => {
+			menu.HorizontalOffset = Math.Min(0.0, BannerExtractSplitHost.ActualWidth - menu.ActualWidth);
+			menu.VerticalOffset = BannerExtractSplitHost.ActualHeight + 2.0;
+		};
+
+		MenuItem siblingItem = CreateMenuItem(
+			"解压到同级...",
+			null,
+			IconNameEnum.FolderArrowRight_Regular,
+			() => viewModel.ExtractCurrentArchiveToSiblingCommand.Execute(null)
+		);
+		siblingItem.IsEnabled = viewModel.CanExtractCurrentArchive;
+		_ = menu.Items.Add(siblingItem);
+
+		MenuItem extractAllToItem = CreateMenuItem(
+			"解压到...",
+			null,
+			IconNameEnum.ArchiveArrowBack_Regular,
+			() => _ = viewModel.ExtractAllArchiveEntriesToChosenFolderAsync()
+		);
+		extractAllToItem.IsEnabled = viewModel.CanExtractCurrentArchive;
+		_ = menu.Items.Add(extractAllToItem);
+
+		int selectedCount = viewModel.ActiveSelectedCount;
+		if (selectedCount > 0) {
+			MenuItem extractSelItem = CreateMenuItem(
+				$"解压所选 {selectedCount:N0} 项...",
+				null,
+				IconNameEnum.FolderOpen_Regular,
+				() => _ = viewModel.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
+			);
+			extractSelItem.IsEnabled = viewModel.CanExtractCurrentArchive;
+			_ = menu.Items.Add(extractSelItem);
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"在资源管理器中打开",
+			null,
+			IconNameEnum.FileExplorer,
+			viewModel.RevealCurrentArchiveInSystemExplorer
+		));
+		_ = menu.Items.Add(CreateMenuItem(
+			"退出",
+			null,
+			IconNameEnum.ArrowExit_Regular,
+			viewModel.ExitCurrentArchiveToHostDirectory
+		));
+
+		menu.IsOpen = true;
+	}
+
+	private void UndoDropdownButton_Click(object sender, RoutedEventArgs e) {
+		IReadOnlyList<string> history = FileOperationService.Instance.GetUndoHistoryDescriptions(maxCount: 25);
+		if (history.Count == 0) {
+			return;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = UndoSplitContainer,
+			Placement = PlacementMode.Bottom,
+		};
+
+		string undoKey = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileUndo);
+		for (int i = 0; i < history.Count; i++) {
+			int stepCount = i + 1;
+			string badge = stepCount == 1
+				? (!string.IsNullOrEmpty(undoKey) ? undoKey : "1 步")
+				: $"{stepCount} 步";
+			_ = menu.Items.Add(CreateMenuItem(
+				history[i],
+				badge,
+				IconNameEnum.ArrowUndo_Regular,
+				() => _ = viewModel.UndoFileOperationStepsAsync(stepCount)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"清空记录...",
+			null,
+			IconNameEnum.Delete_Regular,
+			viewModel.PromptClearUndoRedoHistory
+		));
+
+		menu.IsOpen = true;
+	}
+
+	private void RedoDropdownButton_Click(object sender, RoutedEventArgs e) {
+		IReadOnlyList<string> history = FileOperationService.Instance.GetRedoHistoryDescriptions(maxCount: 25);
+		if (history.Count == 0) {
+			return;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = RedoSplitContainer,
+			Placement = PlacementMode.Bottom,
+		};
+
+		string redoKey = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileRedo);
+		for (int i = 0; i < history.Count; i++) {
+			int stepCount = i + 1;
+			string badge = stepCount == 1
+				? (!string.IsNullOrEmpty(redoKey) ? redoKey : "1 步")
+				: $"{stepCount} 步";
+			_ = menu.Items.Add(CreateMenuItem(
+				history[i],
+				badge,
+				IconNameEnum.ArrowRedo_Regular,
+				() => _ = viewModel.RedoFileOperationStepsAsync(stepCount)
+			));
+		}
+
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateMenuItem(
+			"清空记录...",
+			null,
+			IconNameEnum.Delete_Regular,
+			viewModel.PromptClearUndoRedoHistory
+		));
+
+		menu.IsOpen = true;
+	}
+
+	private void DevAndEditToolsButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = new() {
+			PlacementTarget = DevAndEditToolsButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		PopulateDevAndEditToolsMenuItems(menu.Items);
+		menu.IsOpen = true;
+	}
+
+	private void PopulateDevAndEditToolsMenuItems(ItemCollection targetItems) {
+		MenuItem batchRenameItem = CreateMenuItem(
+			"批量重命名...",
+			"Ctrl+M",
+			IconNameEnum.Rename_Regular,
+			() => _ = viewModel.ShowBatchRenameForSelectionAsync()
+		);
+		batchRenameItem.IsEnabled = viewModel.CanModifyCurrentDirectory && viewModel.ActiveSelectedCount > 0;
+		_ = targetItems.Add(batchRenameItem);
+
+		MenuItem compareItem = CreateMenuItem(
+			"对比选中项...",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCompareSelected),
+			IconNameEnum.BranchCompare_Regular,
+			() => viewModel.CompareSelectedTwoItems()
+		);
+		compareItem.IsEnabled = viewModel.CanCompareSelectedTwoItems(out _, out _);
+		_ = targetItems.Add(compareItem);
+
+		MenuItem selectSub = new() {
+			Header = new TextBlock { Text = "选择", FontSize = 12.0 },
+			Icon = new IconView { Icon = IconNameEnum.SelectAllOn_Regular, FontSize = 16.0 },
+			IsEnabled = viewModel.CurrentEntries.Length > 0,
+		};
+		_ = selectSub.Items.Add(CreateMenuItem(
+			"全选",
+			"Ctrl+A",
+			IconNameEnum.SelectAllOn_Regular,
+			viewModel.ActiveSelectionModel.SelectAll
+		));
+		_ = selectSub.Items.Add(CreateMenuItem(
+			"反选",
+			null,
+			IconNameEnum.SelectAllOff_Regular,
+			viewModel.InvertSelectionInActiveTab
+		));
+		_ = selectSub.Items.Add(new Separator());
+		MenuItem sameExtItem = CreateMenuItem(
+			"选中相同扩展名",
+			null,
+			IconNameEnum.DocumentMultiple_Regular,
+			() => _ = viewModel.SelectSameExtensionInActiveTab()
+		);
+		sameExtItem.IsEnabled = viewModel.ActiveSelectionModel.FocusedIndex >= 0;
+		_ = selectSub.Items.Add(sameExtItem);
+		_ = selectSub.Items.Add(CreateMenuItem(
+			"按规则选中...",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileSelectByPattern),
+			IconNameEnum.Filter_Regular,
+			viewModel.PromptSelectByPatternInActiveTab
+		));
+		_ = targetItems.Add(selectSub);
+
+		_ = targetItems.Add(new Separator());
+
+		MenuItem slnItem = CreateMenuItem(
+			"用 Visual Studio 打开",
+			null,
+			IconNameEnum.CodeBlock_Regular,
+			() => viewModel.OpenNearestSolutionCommand.Execute(null)
+		);
+		slnItem.IsEnabled = viewModel.OpenNearestSolutionCommand.CanExecute(null);
+		slnItem.ToolTip = viewModel.OpenSolutionTooltip;
+		_ = targetItems.Add(slnItem);
+
+		MenuItem gitWorkbenchItem = CreateMenuItem(
+			"打开 Git 工作台",
+			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench),
+			IconNameEnum.Branch_Regular,
+			() => viewModel.OpenGitWorkbench()
+		);
+		gitWorkbenchItem.IsEnabled = viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath);
+		_ = targetItems.Add(gitWorkbenchItem);
+
+		SimpleFileExplorer.PluginSdk.PluginCommandContext toolsPluginCtx = viewModel.BuildPluginCommandContextForSelection();
+		IReadOnlyList<PluginMenuCommandDescriptor> pluginToolsCmds = PluginManagerService.Instance.GetCommandsForPlacement(
+			SimpleFileExplorer.PluginSdk.PluginCommandPlacement.ToolsMenu,
+			toolsPluginCtx
+		);
+		IReadOnlyList<PluginTabViewDescriptor> pluginToolTabs = PluginManagerService.Instance.GetTabViews();
+		if (pluginToolsCmds.Count > 0 || pluginToolTabs.Count > 0) {
+			_ = targetItems.Add(new Separator());
+			foreach (PluginTabViewDescriptor tabDesc in pluginToolTabs) {
+				if (!tabDesc.ShowInToolsMenu) {
+					continue;
+				}
+				PluginTabViewDescriptor capturedTab = tabDesc;
+				_ = targetItems.Add(CreateMenuItem(
+					capturedTab.Title,
+					null,
+					IconNameEnum.AppsAddIn_Regular,
+					() => _ = viewModel.OpenNewTab(ExplorerLocation.CreatePluginTab(capturedTab.TabTypeId), activate: true)
+				));
+			}
+			foreach (PluginMenuCommandDescriptor pCmd in pluginToolsCmds) {
+				PluginMenuCommandDescriptor capturedCmd = pCmd;
+				_ = targetItems.Add(CreateMenuItem(
+					capturedCmd.Title,
+					null,
+					IconNameEnum.AppsAddIn_Regular,
+					() => _ = capturedCmd.ExecuteAsync(toolsPluginCtx)
+				));
+			}
+		}
+		_ = targetItems.Add(CreateMenuItem(
+			"管理插件...",
+			null,
+			IconNameEnum.AppsAddIn_Regular,
+			() => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins)
+		));
+
+		MenuItem vsCodeItem = CreateMenuItem(
+			"用 VS Code 打开",
+			null,
+			IconNameEnum.Code_Regular,
+			() => viewModel.OpenInVsCodeCommand.Execute(null)
+		);
+		vsCodeItem.IsEnabled = viewModel.OpenInVsCodeCommand.CanExecute(null);
+		_ = targetItems.Add(vsCodeItem);
+
+		_ = targetItems.Add(new Separator());
+
+		List<CustomQuickToolModel> tools = AppSettingsService.Instance.Model.CustomQuickTools;
+		if (tools.Count > 0) {
+			foreach (CustomQuickToolModel tool in tools) {
+				CustomQuickToolModel captured = tool;
+				MenuItem runItem = CreateMenuItem(
+					captured.Name,
+					null,
+					IconNameEnum.Apps_Regular,
+					() => viewModel.LaunchCustomQuickTool(captured)
+				);
+				runItem.ToolTip = $"{captured.ExecutablePath} {captured.ArgumentsTemplate}";
+				_ = targetItems.Add(runItem);
+			}
+			_ = targetItems.Add(new Separator());
+		}
+
+		_ = targetItems.Add(CreateMenuItem(
+			"添加外部工具...",
+			null,
+			IconNameEnum.Add_Regular,
+			() => viewModel.PromptAddOrEditCustomQuickTool(existing: null)
+		));
+
+		if (tools.Count > 0) {
+			MenuItem manageSub = new() {
+				Header = new TextBlock { Text = "管理工具", FontSize = 12.0 },
+			};
+			foreach (CustomQuickToolModel tool in tools) {
+				CustomQuickToolModel captured = tool;
+				_ = manageSub.Items.Add(CreateMenuItem(
+					$"编辑“{captured.Name}”...",
+					null,
+					IconNameEnum.Edit_Regular,
+					() => viewModel.PromptAddOrEditCustomQuickTool(captured)
+				));
+				_ = manageSub.Items.Add(CreateMenuItem(
+					$"移除“{captured.Name}”",
+					null,
+					IconNameEnum.Delete_Regular,
+					() => viewModel.DeleteCustomQuickTool(captured)
+				));
+			}
+			_ = targetItems.Add(manageSub);
+		}
+	}
+
+	private void RecentLocationsButton_Click(object sender, RoutedEventArgs e) => ShowRecentLocationsMenu(RecentLocationsButton);
+
+	private void OnUndoToastRequested(UndoToastNotification notification) {
+		if (Dispatcher.CheckAccess()) {
+			ActionUndoToast.ShowToast(notification);
+		} else {
+			_ = Dispatcher.BeginInvoke(() => ActionUndoToast.ShowToast(notification));
+		}
+	}
+
+	private bool recentHistoryShowingFiles;
+
+	private sealed record RecentHistoryDisplayRow(
+		bool IsFile,
+		string FullPath,
+		string DisplayName,
+		string Subtitle,
+		string RelativeTimeText,
+		IconNameEnum Icon,
+		Brush IconBrush,
+		IconNameEnum SecondaryActionIcon,
+		string SecondaryActionTooltip
+	);
+
+	private void OnRecentLocationsPopupRequested() => ShowRecentLocationsMenu(RecentLocationsButton);
+
+	private void ShowRecentLocationsMenu(UIElement placementTarget) {
+		if (RecentHistoryPopup.IsOpen && ReferenceEquals(RecentHistoryPopup.PlacementTarget, placementTarget)) {
+			RecentHistoryPopup.IsOpen = false;
+			return;
+		}
+
+		RecentHistoryPopup.PlacementTarget = placementTarget;
+		RecentHistoryPopup.Placement = PlacementMode.Bottom;
+		RecentHistoryPopup.HorizontalOffset = ComputeClipboardPopupHorizontalOffset(placementTarget, 440.0);
+		RecentHistoryFilterBox.Text = string.Empty;
+		RefreshRecentHistoryPopupContent();
+		RecentHistoryPopup.IsOpen = true;
+	}
+
+	private void RecentHistoryPopup_Opened(object? sender, EventArgs e) {
+		if (RecentHistoryPopup.PlacementTarget is UIElement anchor) {
+			double popupWidth = RecentHistoryPopup.Child is FrameworkElement child && child.ActualWidth > 0
+				? child.ActualWidth
+				: 440.0;
+			RecentHistoryPopup.HorizontalOffset = ComputeClipboardPopupHorizontalOffset(anchor, popupWidth);
+		}
+	}
+
+	private void RecentHistoryPopup_Closed(object? sender, EventArgs e) => FocusActiveItemsViewIfAppropriate(forceEvenIfTreeFocused: true);
+
+	private void RecentHistoryPopup_PreviewKeyDown(object sender, KeyEventArgs e) {
+		if (e.Key == Key.Escape) {
+			RecentHistoryPopup.IsOpen = false;
+			e.Handled = true;
+		}
+	}
+
+	private void RecentTabDirsButton_Click(object sender, RoutedEventArgs e) {
+		recentHistoryShowingFiles = false;
+		RefreshRecentHistoryPopupContent();
+	}
+
+	private void RecentTabFilesButton_Click(object sender, RoutedEventArgs e) {
+		recentHistoryShowingFiles = true;
+		RefreshRecentHistoryPopupContent();
+	}
+
+	private void RecentHistoryCloseButton_Click(object sender, RoutedEventArgs e) => RecentHistoryPopup.IsOpen = false;
+
+	private void RecentHistoryFilterBox_TextChanged(object sender, TextChangedEventArgs e) {
+		RecentHistoryFilterPlaceholder.Visibility = string.IsNullOrEmpty(RecentHistoryFilterBox.Text)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+		RefreshRecentHistoryPopupContent();
+	}
+
+	private void RefreshRecentHistoryPopupContent() {
+		IReadOnlyList<RecentVisitedLocationEntry> dirs = RecentVisitedLocationsService.Instance.GetSnapshot();
+		IReadOnlyList<RecentOpenedFileEntry> files = RecentOpenedFilesService.Instance.GetSnapshot();
+
+		RecentTabDirsText.Text = dirs.Count > 0 ? $"最近目录 ({dirs.Count})" : "最近目录";
+		RecentTabFilesText.Text = files.Count > 0 ? $"最近文件 ({files.Count})" : "最近文件";
+
+		Brush selectedBg = ResolveThemeBrush("Brush.Surface.Selected");
+		Brush accentBorder = ResolveThemeBrush("Brush.Accent");
+		Brush transparent = Brushes.Transparent;
+		Brush defaultBorder = ResolveThemeBrush("Brush.Border.Default");
+
+		RecentTabDirsButton.Background = !recentHistoryShowingFiles ? selectedBg : transparent;
+		RecentTabDirsButton.BorderBrush = !recentHistoryShowingFiles ? accentBorder : defaultBorder;
+		RecentTabFilesButton.Background = recentHistoryShowingFiles ? selectedBg : transparent;
+		RecentTabFilesButton.BorderBrush = recentHistoryShowingFiles ? accentBorder : defaultBorder;
+
+		string filter = (RecentHistoryFilterBox.Text ?? string.Empty).Trim();
+		DateTime nowUtc = DateTime.UtcNow;
+		Brush folderBrush = ResolveThemeBrush("Brush.Folder");
+		Brush fileBrush = ResolveThemeBrush("Brush.Text.Secondary");
+
+		List<RecentHistoryDisplayRow> rows = [];
+		if (!recentHistoryShowingFiles) {
+			foreach (RecentVisitedLocationEntry entry in dirs) {
+				if (filter.Length > 0
+					&& !entry.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)
+					&& !entry.NormalizedPath.Contains(filter, StringComparison.OrdinalIgnoreCase)) {
+					continue;
+				}
+				rows.Add(new RecentHistoryDisplayRow(
+					IsFile: false,
+					FullPath: entry.NormalizedPath,
+					DisplayName: entry.DisplayName,
+					Subtitle: entry.NormalizedPath,
+					RelativeTimeText: RecentVisitedLocationsService.FormatRelativeVisitedTime(entry.LastVisitedUtcTicks, nowUtc),
+					Icon: IconNameEnum.Folder_Regular,
+					IconBrush: folderBrush,
+					SecondaryActionIcon: IconNameEnum.TabDesktopNewPage_Regular,
+					SecondaryActionTooltip: "在新标签页打开"
+				));
+			}
+		} else {
+			foreach (RecentOpenedFileEntry entry in files) {
+				if (filter.Length > 0
+					&& !entry.FileName.Contains(filter, StringComparison.OrdinalIgnoreCase)
+					&& !entry.NormalizedPath.Contains(filter, StringComparison.OrdinalIgnoreCase)) {
+					continue;
+				}
+				rows.Add(new RecentHistoryDisplayRow(
+					IsFile: true,
+					FullPath: entry.NormalizedPath,
+					DisplayName: entry.FileName,
+					Subtitle: entry.DirectoryPath,
+					RelativeTimeText: RecentVisitedLocationsService.FormatRelativeVisitedTime(entry.LastOpenedUtcTicks, nowUtc),
+					Icon: IconNameEnum.Document_Regular,
+					IconBrush: fileBrush,
+					SecondaryActionIcon: IconNameEnum.MyLocation_Regular,
+					SecondaryActionTooltip: "打开所在目录并选中"
+				));
+			}
+		}
+
+		RecentHistoryListBox.ItemsSource = rows;
+		bool isEmpty = rows.Count == 0;
+		RecentHistoryEmptyPanel.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
+		RecentHistoryListBox.Visibility = isEmpty ? Visibility.Collapsed : Visibility.Visible;
+		RecentHistoryEmptyText.Text = filter.Length > 0
+			? "没有匹配的记录"
+			: (recentHistoryShowingFiles ? "暂无最近打开的文件" : "暂无最近访问目录");
+
+		int totalInTab = recentHistoryShowingFiles ? files.Count : dirs.Count;
+		RecentHistoryPruneButton.IsEnabled = totalInTab > 0;
+		RecentHistoryClearButton.IsEnabled = totalInTab > 0;
+		RecentHistoryFooterCountText.Text = filter.Length > 0
+			? $"{rows.Count} / {totalInTab} 项"
+			: $"{totalInTab} 项";
+	}
+
+	private Brush ResolveThemeBrush(string key) => TryFindResource(key) is Brush b ? b : Brushes.Gray;
+
+	private void RecentHistoryRow_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		if (e.OriginalSource is DependencyObject src && ViewHelper.FindVisualParent<Button>(src) is not null) {
+			return;
+		}
+		if (sender is not FrameworkElement { DataContext: RecentHistoryDisplayRow row }) {
+			return;
+		}
+
+		RecentHistoryPopup.IsOpen = false;
+		bool ctrlHeld = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+		if (!row.IsFile) {
+			ExplorerLocation loc = ExplorerLocation.FromLocalPath(row.FullPath);
+			if (ctrlHeld) {
+				_ = viewModel.OpenNewTab(loc, activate: true);
+			} else {
+				_ = viewModel.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+			}
+		} else {
+			if (ctrlHeld) {
+				viewModel.NavigateToFileLocationAndSelect(row.FullPath, inNewTab: false);
+			} else {
+				viewModel.OpenLocalFileExternally(row.FullPath, row.DisplayName);
+			}
+		}
+		e.Handled = true;
+	}
+
+	private void RecentHistoryRow_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+		if (sender is not FrameworkElement { DataContext: RecentHistoryDisplayRow row }) {
+			return;
+		}
+
+		RecentHistoryPopup.IsOpen = false;
+		if (!row.IsFile) {
+			_ = viewModel.OpenNewTab(ExplorerLocation.FromLocalPath(row.FullPath), activate: true);
+		} else {
+			viewModel.NavigateToFileLocationAndSelect(row.FullPath, inNewTab: true);
+		}
+		e.Handled = true;
+	}
+
+	private void RecentHistorySecondaryActionButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is not Button { Tag: RecentHistoryDisplayRow row }) {
+			return;
+		}
+		RecentHistoryPopup.IsOpen = false;
+		if (!row.IsFile) {
+			_ = viewModel.OpenNewTab(ExplorerLocation.FromLocalPath(row.FullPath), activate: true);
+		} else {
+			viewModel.NavigateToFileLocationAndSelect(row.FullPath, inNewTab: false);
+		}
+		e.Handled = true;
+	}
+
+	private void RecentHistoryRemoveItemButton_Click(object sender, RoutedEventArgs e) {
+		if (sender is not Button { Tag: RecentHistoryDisplayRow row }) {
+			return;
+		}
+		if (!row.IsFile) {
+			RecentVisitedLocationsService.Instance.Remove(row.FullPath);
+		} else {
+			RecentOpenedFilesService.Instance.Remove(row.FullPath);
+		}
+		RefreshRecentHistoryPopupContent();
+		e.Handled = true;
+	}
+
+	private void RecentHistoryPruneButton_Click(object sender, RoutedEventArgs e) {
+		if (!recentHistoryShowingFiles) {
+			viewModel.PruneMissingRecentVisitedLocationsWithUndo();
+		} else {
+			viewModel.PruneMissingRecentOpenedFilesWithUndo();
+		}
+		RefreshRecentHistoryPopupContent();
+		e.Handled = true;
+	}
+
+	private void RecentHistoryClearButton_Click(object sender, RoutedEventArgs e) {
+		RecentHistoryPopup.IsOpen = false;
+		if (!recentHistoryShowingFiles) {
+			_ = viewModel.PromptAndClearRecentVisitedLocationsWithUndoAsync();
+		} else {
+			_ = viewModel.PromptAndClearRecentOpenedFilesWithUndoAsync();
+		}
+		e.Handled = true;
+	}
+
+	private void SystemFoldersToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSystemFoldersMenu(SystemFoldersToolbarButton, viewModel);
+		menu.IsOpen = true;
+	}
+
+	private void SystemToolsToolbarButton_Click(object sender, RoutedEventArgs e) {
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTopToolbarSystemToolsMenu(SystemToolsToolbarButton, viewModel);
+		menu.IsOpen = true;
+	}
+
+	private void QuickJumpToolbarButton_Click(object sender, RoutedEventArgs e) => ToggleQuickJumpPalette();
+
+	private void ToggleQuickJumpPalette() {
+		if (QuickJumpPalette.IsOpen) {
+			QuickJumpPalette.Close(notifyClosed: true);
+			return;
+		}
+		QuickJumpPalette.Open(BuildQuickJumpItems());
+	}
+
+	private List<QuickJumpItem> BuildQuickJumpItems() {
+		List<QuickJumpItem> items = [];
+		HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
+
+		// 1. 已打开标签页
+		foreach (ExplorerTabViewModel tab in viewModel.Tabs) {
+			ExplorerTabViewModel capturedTab = tab;
+			string subtitle = tab.CurrentLocation.Kind == LocationKind.LocalPath
+				? tab.CurrentLocation.Path
+				: tab.AddressText;
+			if (!string.IsNullOrEmpty(subtitle)) {
+				_ = seenPaths.Add(subtitle);
+			}
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.OpenTab,
+				Title: tab.Title,
+				Subtitle: subtitle,
+				CategoryLabel: tab.IsActive ? "当前标签" : "标签",
+				Icon: tab.TabIcon,
+				ShortcutText: null,
+				Execute: _ => viewModel.ActivateTab(capturedTab),
+				BasePriority: 60,
+				ExtraKeywords: "tab 标签"
+			));
+		}
+
+		// 2. 快速访问固定目录
+		foreach (QuickAccessItemModel pin in QuickAccessService.Instance.GetItems()) {
+			string pinPath = pin.Path;
+			string displayTitle = !string.IsNullOrWhiteSpace(pin.Title)
+				? pin.Title
+				: Path.GetFileName(pinPath.TrimEnd('\\', '/'));
+			if (string.IsNullOrWhiteSpace(displayTitle)) {
+				displayTitle = pinPath;
+			}
+			_ = seenPaths.Add(pinPath);
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.QuickAccess,
+				Title: displayTitle,
+				Subtitle: pinPath,
+				CategoryLabel: "快速访问",
+				Icon: pin.Icon,
+				ShortcutText: null,
+				Execute: newTab => {
+					ExplorerLocation loc = ExplorerLocation.FromLocalPath(pinPath);
+					if (newTab) {
+						_ = viewModel.OpenNewTab(loc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+					}
+				},
+				BasePriority: 45,
+				ExtraKeywords: "quick access pin 收藏 快速访问"
+			));
+		}
+
+		// 2.5 用户自定义路径别名（优先级高于快速访问，输入短别名直达）
+		foreach (PathAliasModel alias in PathAliasService.Instance.GetEnabledAliases()) {
+			string expandedTarget = PathAliasService.ExpandTargetPath(alias.TargetPath);
+			if (expandedTarget.Length == 0) {
+				continue;
+			}
+			string capturedTarget = expandedTarget;
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.QuickAccess,
+				Title: alias.Alias,
+				Subtitle: capturedTarget,
+				CategoryLabel: "路径别名",
+				Icon: IconNameEnum.Bookmark_Regular,
+				ShortcutText: null,
+				Execute: newTab => {
+					ExplorerLocation loc = ExplorerLocation.FromLocalPath(capturedTarget);
+					if (newTab) {
+						_ = viewModel.OpenNewTab(loc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+					}
+				},
+				BasePriority: 52,
+				ExtraKeywords: $"alias 别名 {alias.Alias} {capturedTarget}"
+			));
+		}
+
+		// 3. 最近访问目录
+		foreach (RecentVisitedLocationEntry recent in RecentVisitedLocationsService.Instance.GetSnapshot()) {
+			if (!seenPaths.Add(recent.NormalizedPath)) {
+				continue;
+			}
+			string targetPath = recent.NormalizedPath;
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.RecentLocation,
+				Title: recent.DisplayName,
+				Subtitle: targetPath,
+				CategoryLabel: "最近",
+				Icon: IconNameEnum.History_Regular,
+				ShortcutText: null,
+				Execute: newTab => {
+					ExplorerLocation loc = ExplorerLocation.FromLocalPath(targetPath);
+					if (newTab) {
+						_ = viewModel.OpenNewTab(loc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(loc, recordHistory: true, syncTree: true);
+					}
+				},
+				BasePriority: 30,
+				ExtraKeywords: "recent history 最近 历史"
+			));
+		}
+
+		// 3.5 最近打开的文件（回车打开，Ctrl+回车打开所在目录并选中）
+		foreach (RecentOpenedFileEntry recentFile in RecentOpenedFilesService.Instance.GetSnapshot()) {
+			string capturedPath = recentFile.NormalizedPath;
+			string capturedName = recentFile.FileName;
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.RecentLocation,
+				Title: recentFile.FileName,
+				Subtitle: recentFile.DirectoryPath,
+				CategoryLabel: "最近文件",
+				Icon: IconNameEnum.Document_Regular,
+				ShortcutText: null,
+				Execute: locateInFolder => {
+					if (locateInFolder) {
+						viewModel.NavigateToFileLocationAndSelect(capturedPath, inNewTab: false);
+					} else {
+						viewModel.OpenLocalFileExternally(capturedPath, capturedName);
+					}
+				},
+				BasePriority: 28,
+				ExtraKeywords: $"recent file 最近 文件 {recentFile.FileName} {recentFile.NormalizedPath}"
+			));
+		}
+
+		// 4. 工作区快照
+		foreach (TabWorkspaceSnapshotModel ws in AppSettingsService.Instance.Model.SavedTabWorkspaces) {
+			TabWorkspaceSnapshotModel capturedWs = ws;
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.Workspace,
+				Title: ws.Name,
+				Subtitle: $"{ws.Tabs.Count} 个标签页",
+				CategoryLabel: "工作区",
+				Icon: IconNameEnum.BookmarkMultiple_Regular,
+				ShortcutText: null,
+				Execute: _unused => { _ = viewModel.RestoreTabWorkspaceAsync(capturedWs); },
+				BasePriority: 20,
+				ExtraKeywords: "workspace snapshot 工作区 快照"
+			));
+		}
+
+		// 5. 高频快捷命令
+		void AddCmd(string title, string subtitle, IconNameEnum icon, string? shortcut, Action action, string keywords) {
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.Command,
+				Title: title,
+				Subtitle: subtitle,
+				CategoryLabel: "命令",
+				Icon: icon,
+				ShortcutText: shortcut,
+				Execute: _ => action(),
+				BasePriority: 10,
+				ExtraKeywords: keywords
+			));
+		}
+
+		AddCmd("选项设置", "打开配置中心", IconNameEnum.Settings_Regular, "Ctrl+,", () => viewModel.ShowSettingsCommand.Execute(null), "settings config 设置 配置");
+		AddCmd("插件扩展管理", "查看、启停或新建轻量插件", IconNameEnum.AppsAddIn_Regular, null, () => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins), "plugin extension addon safe mode 插件 扩展 安全模式");
+		SimpleFileExplorer.PluginSdk.PluginCommandContext qjPluginCtx = viewModel.BuildPluginCommandContextForSelection();
+		foreach (PluginTabViewDescriptor qjTab in PluginManagerService.Instance.GetTabViews()) {
+			PluginTabViewDescriptor capturedTab = qjTab;
+			AddCmd(capturedTab.Title, "打开插件工作台标签页", IconNameEnum.AppsAddIn_Regular, null, () => _ = viewModel.OpenNewTab(ExplorerLocation.CreatePluginTab(capturedTab.TabTypeId), activate: true), $"plugin tab {capturedTab.TabTypeId} 插件");
+		}
+		foreach (PluginMenuCommandDescriptor qjCmd in PluginManagerService.Instance.GetCommandsForPlacement(SimpleFileExplorer.PluginSdk.PluginCommandPlacement.QuickJump, qjPluginCtx)) {
+			PluginMenuCommandDescriptor capturedCmd = qjCmd;
+			AddCmd(capturedCmd.Title, "执行插件命令", IconNameEnum.AppsAddIn_Regular, null, () => _ = capturedCmd.ExecuteAsync(qjPluginCtx), $"plugin command {capturedCmd.CommandId} 插件");
+		}
+		AddCmd("打开配置目录", "在新标签页打开应用配置与数据目录", IconNameEnum.FolderOpen_Regular, null, () => viewModel.OpenConfigDirectory(openInNewTab: true), "config folder settings data appdata 配置目录 设置目录");
+		AddCmd("按规则选中...", "按通配符或正则表达式批量选中匹配项", IconNameEnum.Filter_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
+		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, "Ctrl+T", () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
+		AddCmd("存储分析与重复文件清理", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, "Ctrl+Shift+D", () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
+		if (viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
+			AddCmd("打开 Git 工作台", "在新标签页查看提交树、分支与代码差异", IconNameEnum.Branch_Regular, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench), () => viewModel.OpenGitWorkbench(), "git commit branch diff graph workbench 提交 历史 分支 差异 工作台");
+		}
+		AddCmd("切换预览面板", "展开或隐藏右侧/底部预览栏", IconNameEnum.PanelRight_Regular, "F3", () => viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen, "preview 预览");
+		AddCmd("在目录树中定位", "展开左侧树并选中当前位置", IconNameEnum.MyLocation_Regular, "Alt+L", () => _ = viewModel.LocateSelectedOrCurrentInTreeAsync(), "locate tree 定位 目录树");
+		AddCmd("批量重命名", "打开多选可视化批量重命名器", IconNameEnum.Rename_Regular, "Ctrl+M", () => _ = viewModel.ShowBatchRenameForSelectionAsync(), "batch rename 批量 重命名");
+		AddCmd("压缩所选项为 .zip", "将当前选中文件或文件夹打包为 ZIP", IconNameEnum.FolderZip_Regular, null, () => _ = viewModel.PromptAndCompressSelectionToZipAsync(), "zip compress archive 压缩 打包");
+		AddCmd("保存当前工作区快照", "保存当前全部标签页组合", IconNameEnum.BookmarkMultiple_Regular, "Ctrl+Shift+S", viewModel.PromptSaveCurrentWorkspace, "save workspace 保存 工作区");
+		AddCmd("切换深浅色主题", "在深色与浅色主题间即时切换", IconNameEnum.DarkTheme_Regular, null, () => viewModel.CycleThemeCommand.Execute(null), "theme dark light 主题 深色 浅色");
+		AddCmd("切换显示隐藏项目", "显示或隐藏带有隐藏属性的文件与文件夹", IconNameEnum.Eye_Regular, null, () => viewModel.ToggleHiddenItemsCommand.Execute(null), "hidden 隐藏");
+		AddCmd("跳转此电脑", "打开磁盘与系统目录总览", IconNameEnum.Desktop_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true), "this pc computer 此电脑");
+		AddCmd("跳转快速访问", "打开快速访问视图", IconNameEnum.Star_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: true), "quick access 快速访问");
+		AddCmd("跳转回收站", "打开系统回收站视图", IconNameEnum.Delete_Regular, null, () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true), "recycle bin trash 回收站");
+		AddCmd("映射网络驱动器", "打开 Windows 映射网络驱动器向导", IconNameEnum.Link_Regular, null, () => _ = viewModel.ShowMapNetworkDriveDialogAsync(), "map network drive smb nas 映射 网络 驱动器 磁盘");
+		AddCmd("断开网络驱动器", "选择并断开已映射的网络驱动器", IconNameEnum.PlugDisconnected_Regular, null, () => _ = viewModel.ShowDisconnectNetworkDriveDialogAsync(), "disconnect network drive 断开 网络 驱动器 磁盘");
+		AddCmd("重新连接全部网络驱动器", "后台尝试重连所有持久映射的网络盘", IconNameEnum.ArrowSync_Regular, null, () => _ = viewModel.ReconnectAllNetworkDrivesAsync(), "reconnect network drives 重连 网络 驱动器 磁盘");
+		AddCmd("打开系统网络邻居", "在系统资源管理器中浏览局域网共享", IconNameEnum.Globe_Regular, null, viewModel.OpenNetworkNeighborhood, "network neighborhood smb lan 网络 邻居 服务器");
+		AddCmd("Windows 设置", "打开 Windows 系统设置", IconNameEnum.Settings_Regular, null, viewModel.OpenWindowsSettings, "windows settings 系统 设置");
+		AddCmd("控制面板", "打开经典 Windows 控制面板", IconNameEnum.Options_Regular, null, viewModel.OpenControlPanel, "control panel 控制面板");
+		AddCmd("Windows 工具（系统窗口）", "打开 Windows 系统管理工具合集", IconNameEnum.Wrench_Regular, null, viewModel.OpenWindowsToolsNative, "windows tools admin 系统工具 管理工具 控制面板");
+		AddCmd("所有控制面板任务", "打开 Windows 所有控制面板项合集（上帝模式）", IconNameEnum.Grid_Regular, null, viewModel.OpenAllControlPanelTasks, "god mode control panel tasks 上帝模式 控制面板 任务");
+		AddCmd("磁盘管理", "打开 Windows 磁盘管理", IconNameEnum.HardDrive_Regular, null, viewModel.OpenDiskManagement, "disk management diskmgmt 磁盘管理 分区");
+
+		// 6. 系统特殊文件夹（输入 temp / appdata / startup / hosts / system32 / public 等直接跳转）
+		foreach (SpecialSystemFolderEntry sysFolder in SystemToolsService.Instance.GetSpecialSystemFolders()) {
+			if (!seenPaths.Add(sysFolder.FullPath)) {
+				continue;
+			}
+			ExplorerLocation capturedLoc = ExplorerLocation.FromLocalPath(sysFolder.FullPath);
+			items.Add(new QuickJumpItem(
+				Kind: QuickJumpItemKind.QuickAccess,
+				Title: sysFolder.DisplayName,
+				Subtitle: sysFolder.FullPath,
+				CategoryLabel: "系统文件夹",
+				Icon: sysFolder.Id == "windows_tools" ? IconNameEnum.Wrench_Regular : IconNameEnum.Folder_Regular,
+				ShortcutText: null,
+				Execute: openInNewTab => {
+					if (openInNewTab) {
+						_ = viewModel.OpenNewTab(capturedLoc, activate: true);
+					} else {
+						_ = viewModel.NavigateActiveTabAsync(capturedLoc, recordHistory: true, syncTree: true);
+					}
+				},
+				BasePriority: 15,
+				ExtraKeywords: $"system folder 系统文件夹 {sysFolder.SearchKeywords}"
+			));
+		}
+
+		return items;
+	}
+
+	private void ScheduleDeviceChangeRefresh(bool isRemoval) {
+		if (isRemoval) {
+			pendingDeviceChangeWasRemoval = true;
+		}
+		if (deviceChangeDebounceTimer is null) {
+			deviceChangeDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) {
+				Interval = TimeSpan.FromMilliseconds(350),
+			};
+			deviceChangeDebounceTimer.Tick += (_, _) => {
+				deviceChangeDebounceTimer?.Stop();
+				bool hadRemoval = pendingDeviceChangeWasRemoval;
+				pendingDeviceChangeWasRemoval = false;
+				_ = viewModel.HandleSystemDeviceVolumesChangedAsync(hadRemoval);
+			};
+		}
+		deviceChangeDebounceTimer.Stop();
+		deviceChangeDebounceTimer.Start();
+	}
+
+	private void BackButton_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null || !tab.History.CanGoBack || tab.History.BackStack.Count == 0) {
+			return;
+		}
+		ExplorerLocation target = tab.History.BackStack[^1].Location;
+		e.Handled = true;
+		_ = viewModel.OpenNewTab(target, activate: true);
+	}
+
+	private void ForwardButton_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null || !tab.History.CanGoForward || tab.History.ForwardStack.Count == 0) {
+			return;
+		}
+		ExplorerLocation target = tab.History.ForwardStack[^1].Location;
+		e.Handled = true;
+		_ = viewModel.OpenNewTab(target, activate: true);
+	}
+
+	private void UpButton_PreviewMouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.ChangedButton != MouseButton.Middle) {
+			return;
+		}
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null) {
+			return;
+		}
+		ExplorerLocation? parent = tab.CurrentLocation.GetParent();
+		if (parent is not null) {
+			e.Handled = true;
+			_ = viewModel.OpenNewTab(parent.Value, activate: true);
+		}
+	}
+
+	private void BackButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null || !tab.History.CanGoBack) {
+			return;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = BackButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		IReadOnlyList<NavigationHistoryEntry> backList = tab.History.BackStack;
+		int count = 0;
+		for (int i = backList.Count - 1; i >= 0 && count < 20; i--, count++) {
+			int targetIndex = i;
+			NavigationHistoryEntry entry = backList[i];
+			IconNameEnum icon = entry.IsSearchEntry ? IconNameEnum.Search_Regular : ExplorerTabViewModel.ResolveLocationIcon(entry.Location);
+			MenuItem item = CreateMenuItem(entry.GetHistoryDisplayTitle(), null, icon, () => {
+				if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) {
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				} else {
+					viewModel.JumpBackToHistoryIndex(targetIndex);
+				}
+			});
+			item.PreviewMouseUp += (_, args) => {
+				if (args.ChangedButton == MouseButton.Middle) {
+					args.Handled = true;
+					menu.IsOpen = false;
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				}
+			};
+			_ = menu.Items.Add(item);
+		}
+
+		menu.IsOpen = true;
+		e.Handled = true;
+	}
+
+	private void ForwardButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		ExplorerTabViewModel? tab = viewModel.ActiveTab;
+		if (tab is null || !tab.History.CanGoForward) {
+			return;
+		}
+
+		ContextMenu menu = new() {
+			PlacementTarget = ForwardButton,
+			Placement = PlacementMode.Bottom,
+		};
+
+		IReadOnlyList<NavigationHistoryEntry> fwdList = tab.History.ForwardStack;
+		int count = 0;
+		for (int i = fwdList.Count - 1; i >= 0 && count < 20; i--, count++) {
+			int targetIndex = i;
+			NavigationHistoryEntry entry = fwdList[i];
+			IconNameEnum icon = entry.IsSearchEntry ? IconNameEnum.Search_Regular : ExplorerTabViewModel.ResolveLocationIcon(entry.Location);
+			MenuItem item = CreateMenuItem(entry.GetHistoryDisplayTitle(), null, icon, () => {
+				if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) {
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				} else {
+					viewModel.JumpForwardToHistoryIndex(targetIndex);
+				}
+			});
+			item.PreviewMouseUp += (_, args) => {
+				if (args.ChangedButton == MouseButton.Middle) {
+					args.Handled = true;
+					menu.IsOpen = false;
+					_ = viewModel.OpenNewTab(entry.Location, activate: true);
+				}
+			};
+			_ = menu.Items.Add(item);
+		}
+
+		menu.IsOpen = true;
+		e.Handled = true;
+	}
+
+	private static MenuItem CreateMenuItem(string text, string? gesture, IconNameEnum? icon, Action onClick) {
+		MenuItem item = new() {
+			Header = new TextBlock { Text = text, FontSize = 12.0 },
+			InputGestureText = gesture ?? string.Empty,
+			Icon = icon is IconNameEnum ic ? new IconView { Icon = ic, FontSize = 16.0 } : null,
+		};
+		item.Click += (_, _) => onClick();
+		return item;
+	}
+
+	#endregion
+
+}
