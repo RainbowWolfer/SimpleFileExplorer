@@ -811,9 +811,14 @@ public sealed class TabAndNavigationTests {
 	}
 
 	private static async Task WaitNavigationIdleAsync(MainWindowViewModel vm, ExplorerLocation expectedLocation) {
-		for (int i = 0; i < 60; i++) {
+		for (int i = 0; i < 80; i++) {
 			ExplorerTabViewModel? tab = vm.ActiveTab;
-			if (tab is not null && tab.HasLoadedOnce && !tab.IsLoading && tab.CurrentLocation == expectedLocation) {
+			if (tab is not null
+				&& tab.HasLoadedOnce
+				&& !tab.IsLoading
+				&& tab.CurrentLocation == expectedLocation
+				&& vm.CurrentLocation == expectedLocation
+				&& ReferenceEquals(vm.CurrentEntries, tab.Entries)) {
 				return;
 			}
 			await Task.Delay(15);

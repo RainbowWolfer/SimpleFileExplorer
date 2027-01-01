@@ -635,12 +635,20 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = items.Add(revertItem);
 
 		if (vm.HasMatchedFolderViewRule) {
-			_ = items.Add(CreateActionItem(
-				"包含子文件夹",
-				null,
-				vm.MatchedRuleIncludeSubfolders ? IconNameEnum.Checkmark_Regular : null,
-				vm.ToggleMatchedRuleIncludeSubfolders
-			));
+			if (vm.IsMatchedRuleScopeEditable) {
+				MenuItem scopeSub = CreateSubmenuHeader("匹配范围", IconNameEnum.Folder_Regular);
+				FolderRuleMatchScope curScope = vm.MatchedRuleMatchScope;
+				void AddScopeItem(string label, FolderRuleMatchScope scope) => _ = scopeSub.Items.Add(CreateActionItem(
+					label,
+					null,
+					curScope == scope ? IconNameEnum.Checkmark_Regular : null,
+					() => vm.SetMatchedRuleMatchScope(scope)
+				));
+				AddScopeItem("仅当前目录", FolderRuleMatchScope.ThisFolderOnly);
+				AddScopeItem("当前及子文件夹", FolderRuleMatchScope.ThisFolderAndSubfolders);
+				AddScopeItem("仅子文件夹（不含本目录）", FolderRuleMatchScope.SubfoldersOnly);
+				_ = items.Add(scopeSub);
+			}
 			_ = items.Add(CreateActionItem(
 				"自动记住本目录调整",
 				null,

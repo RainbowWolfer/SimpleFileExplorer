@@ -68,7 +68,7 @@
 							FontSize="14"
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							Icon="QuestionCircle_Regular"
-							ToolTip="支持精确路径、分号多路径通配（如 *\Photos;*\Images）或 regex: 正则表达式"/>
+							ToolTip="支持精确路径、分号多路径通配（如 F:\Collection\* 仅匹配子文件夹、*\Screenshots*）或 regex: 正则表达式"/>
 					</Grid>
 					<Button
 						Style="{StaticResource DesktopToolButtonStyle}"
@@ -98,12 +98,29 @@
 						Text="{Binding RuleName, UpdateSourceTrigger=PropertyChanged}"/>
 				</Grid>
 
+				<Grid Margin="0,0,0,8">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="68"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+					<TextBlock
+						Grid.Column="0"
+						VerticalAlignment="Center"
+						FontSize="12"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="匹配范围"/>
+					<ComboBox
+						Style="{StaticResource DesktopComboBoxStyle}"
+						Grid.Column="1"
+						DisplayMemberPath="Label"
+						IsEnabled="{Binding IsMatchScopeEditable}"
+						ItemsSource="{Binding MatchScopeOptions}"
+						SelectedValue="{Binding SelectedMatchScope}"
+						SelectedValuePath="Value"
+						ToolTip="精确路径可选：仅当前目录、当前及子文件夹、或仅子文件夹（不含本目录）；含通配符或 regex: 时由表达式决定"/>
+				</Grid>
+
 				<WrapPanel Margin="68,0,0,0" Orientation="Horizontal">
-					<CheckBox
-						Style="{StaticResource DesktopCheckBoxStyle}"
-						Margin="0,2,16,0"
-						Content="包含子文件夹"
-						IsChecked="{Binding IncludeSubfolders}"/>
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,2,16,0"

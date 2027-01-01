@@ -115,6 +115,12 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, "名称首字母"),
 	];
 
+	private static readonly IReadOnlyList<SettingChoiceItem<FolderRuleMatchScope>> BuiltInMatchScopeOptions = [
+		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.ThisFolderOnly, "仅当前目录"),
+		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.ThisFolderAndSubfolders, "当前及子文件夹"),
+		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.SubfoldersOnly, "仅子文件夹（不含本目录）"),
+	];
+
 	private static readonly IReadOnlyList<SettingChoiceItem<bool>> BuiltInDirectionOptions = [
 		new SettingChoiceItem<bool>(true, "升序 ↑"),
 		new SettingChoiceItem<bool>(false, "降序 ↓"),
@@ -180,6 +186,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		set {
 			if (SetProperty(() => Pattern, value)) {
 				RaisePropertyChanged(nameof(MatchCaseOptionVisibility));
+				RaisePropertyChanged(nameof(IsMatchScopeEditable));
 			}
 		}
 	}
@@ -189,9 +196,13 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		set => SetProperty(() => RuleName, value);
 	}
 
-	public bool IncludeSubfolders {
-		get => GetProperty(() => IncludeSubfolders);
-		set => SetProperty(() => IncludeSubfolders, value);
+	public IReadOnlyList<SettingChoiceItem<FolderRuleMatchScope>> MatchScopeOptions => BuiltInMatchScopeOptions;
+
+	public bool IsMatchScopeEditable => !FolderViewProfileService.IsWildcardOrRegexPattern(Pattern);
+
+	public FolderRuleMatchScope SelectedMatchScope {
+		get => GetProperty(() => SelectedMatchScope);
+		set => SetProperty(() => SelectedMatchScope, value);
 	}
 
 	public bool MatchCase {
@@ -515,7 +526,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			editingRuleIsEnabled = existing.IsEnabled;
 			RuleName = existing.Name;
 			Pattern = existing.Pattern;
-			IncludeSubfolders = existing.IncludeSubfolders;
+			SelectedMatchScope = existing.MatchScope;
 			MatchCase = existing.MatchCase;
 			AutoSaveChanges = existing.AutoSaveChanges;
 			ApplyViewModeAndSize = existing.ApplyViewModeAndSize;
@@ -556,7 +567,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			editingRuleId = Guid.NewGuid().ToString("N");
 			editingRuleIsEnabled = true;
 			Pattern = Parameter.SuggestedPattern ?? string.Empty;
-			IncludeSubfolders = true;
+			SelectedMatchScope = FolderRuleMatchScope.ThisFolderAndSubfolders;
 			MatchCase = false;
 			AutoSaveChanges = true;
 			ApplyViewModeAndSize = true;
@@ -662,7 +673,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			IsEnabled = editingRuleIsEnabled,
 			Name = RuleName.Trim(),
 			Pattern = Pattern.Trim(),
-			IncludeSubfolders = IncludeSubfolders,
+			MatchScope = SelectedMatchScope,
 			MatchCase = MatchCase,
 			AutoSaveChanges = AutoSaveChanges,
 			ApplyViewModeAndSize = ApplyViewModeAndSize,

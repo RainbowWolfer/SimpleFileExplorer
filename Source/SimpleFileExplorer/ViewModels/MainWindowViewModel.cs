@@ -492,7 +492,11 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool HasMatchedFolderViewRule => !string.IsNullOrEmpty(ActiveTab?.MatchedFolderViewRuleId);
 
-	public bool MatchedRuleIncludeSubfolders => FindMatchedFolderViewRule()?.IncludeSubfolders == true;
+	public FolderRuleMatchScope MatchedRuleMatchScope =>
+		FindMatchedFolderViewRule()?.MatchScope ?? FolderRuleMatchScope.ThisFolderOnly;
+
+	public bool IsMatchedRuleScopeEditable =>
+		FindMatchedFolderViewRule() is { } matched && !FolderViewProfileService.IsWildcardOrRegexPattern(matched.Pattern);
 
 	public bool MatchedRuleAutoSaveChanges => FindMatchedFolderViewRule()?.AutoSaveChanges == true;
 

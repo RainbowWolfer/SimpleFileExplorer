@@ -415,17 +415,16 @@ internal partial class MainWindowViewModel {
 		return null;
 	}
 
-	public void ToggleMatchedRuleIncludeSubfolders() {
+	public void SetMatchedRuleMatchScope(FolderRuleMatchScope scope) {
 		FolderViewRuleModel? rule = FindMatchedFolderViewRule();
-		if (rule is null) {
+		if (rule is null || rule.MatchScope == scope) {
 			return;
 		}
-		rule.IncludeSubfolders = !rule.IncludeSubfolders;
+		rule.MatchScope = scope;
 		AppSettingsService.Instance.SaveAndNotify();
+		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 		RaiseFolderViewRuleStatusChanged();
-		StatusMetricsText = rule.IncludeSubfolders
-			? $"规则“{rule.GetDisplayTitle()}”已启用包含子文件夹"
-			: $"规则“{rule.GetDisplayTitle()}”已关闭包含子文件夹";
+		StatusMetricsText = $"规则“{rule.GetDisplayTitle()}”匹配范围已设为：{FolderViewProfileService.GetMatchScopeDisplayLabel(scope)}";
 	}
 
 	public void ToggleMatchedRuleAutoSaveChanges() {
@@ -478,6 +477,7 @@ internal partial class MainWindowViewModel {
 				|| !string.Equals(x.Pattern, y.Pattern, StringComparison.Ordinal)
 				|| x.MatchCase != y.MatchCase
 				|| x.IncludeSubfolders != y.IncludeSubfolders
+				|| x.MatchScope != y.MatchScope
 				|| x.AutoSaveChanges != y.AutoSaveChanges
 				|| x.ApplyViewModeAndSize != y.ApplyViewModeAndSize
 				|| x.ViewMode != y.ViewMode
@@ -715,7 +715,8 @@ internal partial class MainWindowViewModel {
 
 	private void RaiseFolderViewRuleStatusChanged() {
 		RaisePropertyChanged(nameof(HasMatchedFolderViewRule));
-		RaisePropertyChanged(nameof(MatchedRuleIncludeSubfolders));
+		RaisePropertyChanged(nameof(MatchedRuleMatchScope));
+		RaisePropertyChanged(nameof(IsMatchedRuleScopeEditable));
 		RaisePropertyChanged(nameof(MatchedRuleAutoSaveChanges));
 		RaisePropertyChanged(nameof(CanRevertOrRemoveFolderView));
 		RaisePropertyChanged(nameof(ActiveFolderViewRuleStatusText));

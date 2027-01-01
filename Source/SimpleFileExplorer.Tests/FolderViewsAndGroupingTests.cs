@@ -921,6 +921,124 @@ public sealed class FolderViewsAndGroupingTests {
 		}
 	}
 
+	[Fact]
+	public void FolderViewRule_SubfoldersOnlyScopeAndTrailingWildcard_ExcludeParentFolderAndKeepLegacyCompat() {
+		AppSettingsModel settings = AppSettingsModel.CreateWithDefaults();
+		settings.EnableFolderViewRules = true;
+		settings.DefaultDirectoryView.ViewMode = ExplorerViewMode.Details;
+
+		// 1) 三态范围：SubfoldersOnly —— F:\Collection 自身走默认布局，所有子目录命中缩略图规则
+		FolderViewRuleModel subOnlyRule = new() {
+			Id = "r_sub_only",
+			Pattern = @"F:\Collection",
+			MatchScope = FolderRuleMatchScope.SubfoldersOnly,
+			AutoSaveChanges = true,
+			ApplyViewModeAndSize = true,
+			ViewMode = ExplorerViewMode.Thumbnails,
+			ThumbnailCardSize = 280,
+			ThumbnailCardHeight = 202,
+			ApplySortAndGroup = true,
+			SortColumn = FileSortColumn.CreatedTime,
+			SortAscending = false,
+		};
+		settings.FolderViewRules = [subOnlyRule];
+
+		ResolvedFolderViewProfile parentProfile = FolderViewProfileService.Instance.ResolveProfile(
+			ExplorerLocation.FromLocalPath(@"F:\Collection"),
+			settings
+		);
+		Assert.Null(parentProfile.MatchedRule);
+		Assert.Equal(ExplorerViewMode.Details, parentProfile.ViewMode);
+
+		ResolvedFolderViewProfile child1Profile = FolderViewProfileService.Instance.ResolveProfile(
+			ExplorerLocation.FromLocalPath(@"F:\Collection\VRChat"),
+			settings
+		);
+		Assert.Equal("r_sub_only", child1Profile.MatchedRule?.Id);
+		Assert.Equal(ExplorerViewMode.Thumbnails, child1Profile.ViewMode);
+		Assert.Equal(280, child1Profile.ThumbnailCardSize);
+
+		ResolvedFolderViewProfile child2Profile = FolderViewProfileService.Instance.ResolveProfile(
+			ExplorerLocation.FromLocalPath(@"F:\Collection\VRChat\Avatars"),
+			settings
+		);
+		Assert.Equal("r_sub_only", child2Profile.MatchedRule?.Id);
+		Assert.Equal(ExplorerViewMode.Thumbnails, child2Profile.ViewMode);
+
+		// 2) 在 F:\Collection 自身点击“保存视图规则”时不得覆盖仅子目录规则，二者可独立共存
+		CurrentFolderViewSnapshot parentSnap = new(
+			ViewMode: ExplorerViewMode.Waterfall,
+			ListFontSize: 14,
+			ThumbnailCardSize: 208,
+			SortOptions: FileSortOptions.Default,
+			GroupOptions: FileGroupOptions.None,
+			Columns: []
+		);
+		FolderViewRuleModel savedParentExact = FolderViewProfileService.Instance.SaveOrUpdateRuleForLocation(
+			ExplorerLocation.FromLocalPath(@"F:\Collection"),
+			in parentSnap,
+			includeSubfolders: false,
+			autoSaveChanges: true,
+			settingsOverride: settings
+		);
+		Assert.NotEqual(subOnlyRule.Id, savedParentExact.Id);
+		Assert.Equal(2, settings.FolderViewRules.Count);
+		Assert.Equal(savedParentExact.Id, FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"F:\Collection"), settings).MatchedRule?.Id);
+		Assert.Equal(subOnlyRule.Id, FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"F:\Collection\AI"), settings).MatchedRule?.Id);
+
+		// 3) 尾部通配符 F:\Collection\* 与 F:\* 严格只匹配子目录，绝不再误命中父目录或盘符本身
+		FolderViewRuleModel globSubRule = new() {
+			Id = "r_glob_sub",
+			Pattern = @"F:\Collection\*",
+			ApplyViewModeAndSize = true,
+			ViewMode = ExplorerViewMode.Thumbnails,
+			ThumbnailCardSize = 208,
+		};
+		FolderViewRuleModel driveGlobRule = new() {
+			Id = "r_drive_glob",
+			Pattern = @"G:\*",
+			ApplyViewModeAndSize = true,
+			ViewMode = ExplorerViewMode.Waterfall,
+		};
+		FolderViewRuleModel screenshotsRule = new() {
+			Id = "r_shots",
+			Pattern = @"*\Screenshots*",
+			ApplyViewModeAndSize = true,
+			ViewMode = ExplorerViewMode.Thumbnails,
+		};
+		settings.FolderViewRules = [globSubRule, driveGlobRule, screenshotsRule];
+
+		Assert.Null(FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"F:\Collection"), settings).MatchedRule);
+		Assert.Equal("r_glob_sub", FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"F:\Collection\AI"), settings).MatchedRule?.Id);
+		Assert.Equal("r_glob_sub", FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"F:\Collection\AI\Sub"), settings).MatchedRule?.Id);
+
+		Assert.Null(FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"G:\"), settings).MatchedRule);
+		Assert.Equal("r_drive_glob", FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"G:\Media"), settings).MatchedRule?.Id);
+
+		Assert.Equal("r_shots", FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"C:\Users\Screenshots"), settings).MatchedRule?.Id);
+		Assert.Equal("r_shots", FolderViewProfileService.Instance.ResolveProfile(ExplorerLocation.FromLocalPath(@"C:\Users\Screenshots_2026"), settings).MatchedRule?.Id);
+
+		// 4) JSON 反序列化兼容：旧配置仅含 IncludeSubfolders 时正确映射，新配置任意字段顺序均保持 SubfoldersOnly
+		FolderViewRuleModel? legacySub = System.Text.Json.JsonSerializer.Deserialize<FolderViewRuleModel>(
+			"""{"Pattern":"F:\\Collection","IncludeSubfolders":true}"""
+		);
+		Assert.NotNull(legacySub);
+		Assert.Equal(FolderRuleMatchScope.ThisFolderAndSubfolders, legacySub!.MatchScope);
+		Assert.True(legacySub.IncludeSubfolders);
+
+		FolderViewRuleModel? orderA = System.Text.Json.JsonSerializer.Deserialize<FolderViewRuleModel>(
+			"""{"Pattern":"F:\\Collection","IncludeSubfolders":true,"MatchScope":2}"""
+		);
+		FolderViewRuleModel? orderB = System.Text.Json.JsonSerializer.Deserialize<FolderViewRuleModel>(
+			"""{"Pattern":"F:\\Collection","MatchScope":2,"IncludeSubfolders":true}"""
+		);
+		Assert.Equal(FolderRuleMatchScope.SubfoldersOnly, orderA!.MatchScope);
+		Assert.Equal(FolderRuleMatchScope.SubfoldersOnly, orderB!.MatchScope);
+		Assert.True(FolderViewProfileService.IsWildcardOrRegexPattern(@"F:\Collection\*"));
+		Assert.True(FolderViewProfileService.IsWildcardOrRegexPattern(@"regex:^F:\\Collection\\.+"));
+		Assert.False(FolderViewProfileService.IsWildcardOrRegexPattern(@"F:\Collection"));
+	}
+
 	private static List<string> ExtractMenuItemHeaders(ItemCollection items) {
 		List<string> list = [];
 		foreach (object item in items) {

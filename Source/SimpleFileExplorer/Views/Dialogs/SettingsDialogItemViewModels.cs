@@ -1121,7 +1121,13 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 
 	public string HeaderTitle {
 		get {
-			string suffix = model.IncludeSubfolders && !model.Pattern.Contains('*') ? "  [含子文件夹]" : string.Empty;
+			string suffix = FolderViewProfileService.IsWildcardOrRegexPattern(model.Pattern)
+				? string.Empty
+				: model.MatchScope switch {
+					FolderRuleMatchScope.ThisFolderAndSubfolders => "  [含子文件夹]",
+					FolderRuleMatchScope.SubfoldersOnly => "  [仅子文件夹]",
+					_ => string.Empty,
+				};
 			return (!string.IsNullOrWhiteSpace(model.Name) ? model.Name : model.Pattern) + suffix;
 		}
 	}

@@ -117,10 +117,22 @@ public sealed class DefaultFolderViewModel {
 }
 
 /// <summary>
+/// 精确路径型文件夹视图规则的作用范围。
+/// </summary>
+public enum FolderRuleMatchScope : byte {
+	ThisFolderOnly = 0,
+	ThisFolderAndSubfolders = 1,
+	SubfoldersOnly = 2,
+}
+
+/// <summary>
 /// 针对特定路径、通配符或正则表达式的文件夹视图规则模型。
 /// 支持分项勾选覆盖（未勾选项自动继承全局默认视图）与可选“自动保存更改”。
 /// </summary>
 public sealed class FolderViewRuleModel {
+	private bool includeSubfolders;
+	private FolderRuleMatchScope? matchScope;
+
 	public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
 	public bool IsEnabled { get; set; } = true;
@@ -128,13 +140,40 @@ public sealed class FolderViewRuleModel {
 	public string Name { get; set; } = string.Empty;
 
 	/// <summary>
-	/// 匹配表达式：支持精确路径、分号分隔多路径/通配符（如 <c>F:\Collection\Patreon\*; *\Screenshots*</c>）或 <c>regex:...</c>。
+	/// 匹配表达式：支持精确路径、分号分隔多路径通配（如 <c>F:\Collection\*; *\Screenshots*</c>）或 <c>regex:...</c>。
 	/// </summary>
 	public string Pattern { get; set; } = string.Empty;
 
 	public bool MatchCase { get; set; } = false;
 
-	public bool IncludeSubfolders { get; set; } = false;
+	/// <summary>
+	/// 兼容旧配置字段：是否作用于子文件夹（与 <see cref="MatchScope"/> 双向同步）。
+	/// </summary>
+	public bool IncludeSubfolders {
+		get => includeSubfolders;
+		set {
+			includeSubfolders = value;
+			if (!value) {
+				if (matchScope is not null) {
+					matchScope = FolderRuleMatchScope.ThisFolderOnly;
+				}
+			} else if (matchScope == FolderRuleMatchScope.ThisFolderOnly) {
+				matchScope = FolderRuleMatchScope.ThisFolderAndSubfolders;
+			}
+		}
+	}
+
+	/// <summary>
+	/// 精确路径规则的匹配范围：仅当前目录、当前及子文件夹、或仅子文件夹（不含本目录）。
+	/// </summary>
+	public FolderRuleMatchScope MatchScope {
+		get => matchScope ?? (includeSubfolders ? FolderRuleMatchScope.ThisFolderAndSubfolders : FolderRuleMatchScope.ThisFolderOnly);
+		set {
+			FolderRuleMatchScope normalized = Enum.IsDefined(value) ? value : FolderRuleMatchScope.ThisFolderOnly;
+			matchScope = normalized;
+			includeSubfolders = normalized != FolderRuleMatchScope.ThisFolderOnly;
+		}
+	}
 
 	public bool AutoSaveChanges { get; set; } = false;
 
@@ -198,6 +237,7 @@ public sealed class FolderViewRuleModel {
 		Name = (Name ?? string.Empty).Trim();
 		Pattern = (Pattern ?? string.Empty).Trim();
 		VisualFilter = (VisualFilter ?? string.Empty).Trim();
+		MatchScope = MatchScope;
 		if (ListFontSize < 10 || ListFontSize > 28 || (ListFontSize & 1) != 0) {
 			ListFontSize = 14;
 		}
@@ -235,7 +275,7 @@ public sealed class FolderViewRuleModel {
 			Name = Name,
 			Pattern = Pattern,
 			MatchCase = MatchCase,
-			IncludeSubfolders = IncludeSubfolders,
+			MatchScope = MatchScope,
 			AutoSaveChanges = AutoSaveChanges,
 			ApplyViewModeAndSize = ApplyViewModeAndSize,
 			ViewMode = ViewMode,
@@ -681,9 +721,11 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 				}
 			} else {
 				string canonicalRulePath = CanonicalizePathForComparison(expanded);
+				FolderRuleMatchScope scope = rule.MatchScope;
 				for (int t = 0; t < candidateTargets.Count; t++) {
 					string canonicalTarget = CanonicalizePathForComparison(candidateTargets[t]);
-					if (string.Equals(canonicalTarget, canonicalRulePath, strCmp)) {
+					if (scope != FolderRuleMatchScope.SubfoldersOnly
+						&& string.Equals(canonicalTarget, canonicalRulePath, strCmp)) {
 						FolderRuleMatchRank exactRank = new(
 							Tier: FolderRuleMatchTier.ExactPath,
 							AnchoredLiteralPrefixLength: canonicalRulePath.Length,
@@ -693,7 +735,8 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 						if (exactRank.CompareTo(bestClauseRank) > 0) {
 							bestClauseRank = exactRank;
 						}
-					} else if (rule.IncludeSubfolders && IsStrictDescendantPath(canonicalTarget, canonicalRulePath, strCmp)) {
+					} else if (scope is FolderRuleMatchScope.ThisFolderAndSubfolders or FolderRuleMatchScope.SubfoldersOnly
+						&& IsStrictDescendantPath(canonicalTarget, canonicalRulePath, strCmp)) {
 						FolderRuleMatchRank subRank = new(
 							Tier: FolderRuleMatchTier.PathOrWildcard,
 							AnchoredLiteralPrefixLength: canonicalRulePath.Length,
@@ -765,10 +808,12 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		FolderViewRuleModel? existingExact = null;
 		for (int i = 0; i < settings.FolderViewRules.Count; i++) {
 			FolderViewRuleModel r = settings.FolderViewRules[i];
-			if (r is not null && string.Equals(
-				CanonicalizePathForComparison(Environment.ExpandEnvironmentVariables(r.Pattern)),
-				CanonicalizePathForComparison(canonicalPattern),
-				StringComparison.OrdinalIgnoreCase)) {
+			if (r is not null
+				&& r.MatchScope != FolderRuleMatchScope.SubfoldersOnly
+				&& string.Equals(
+					CanonicalizePathForComparison(Environment.ExpandEnvironmentVariables(r.Pattern)),
+					CanonicalizePathForComparison(canonicalPattern),
+					StringComparison.OrdinalIgnoreCase)) {
 				existingExact = r;
 				break;
 			}
@@ -983,6 +1028,23 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		}
 	}
 
+	public static bool IsWildcardOrRegexPattern(string? pattern) {
+		if (string.IsNullOrWhiteSpace(pattern)) {
+			return false;
+		}
+		string trimmed = pattern.Trim();
+		if (trimmed.StartsWith("regex:", StringComparison.OrdinalIgnoreCase)) {
+			return true;
+		}
+		return trimmed.IndexOfAny(['*', '?']) >= 0;
+	}
+
+	public static string GetMatchScopeDisplayLabel(FolderRuleMatchScope scope) => scope switch {
+		FolderRuleMatchScope.ThisFolderAndSubfolders => "当前及子文件夹",
+		FolderRuleMatchScope.SubfoldersOnly => "仅子文件夹（不含本目录）",
+		_ => "仅当前目录",
+	};
+
 	public static string GetCanonicalPatternForLocation(ExplorerLocation location) {
 		if (location.IsArchiveLocation) {
 			return location.AddressText;
@@ -1098,12 +1160,18 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			}
 		}
 
+		bool strictTrailingSubfolderWildcard = normalizedGlob.EndsWith(@"\*", StringComparison.Ordinal);
 		StringBuilder rx = new((normalizedGlob.Length * 2) + 4);
 		_ = rx.Append('^');
 		for (int i = 0; i < normalizedGlob.Length; i++) {
 			char ch = normalizedGlob[i];
 			if (ch == '*') {
-				_ = rx.Append(".*");
+				if (strictTrailingSubfolderWildcard && i == normalizedGlob.Length - 1) {
+					// 尾部的 \* 要求至少存在一层子路径字符，确保 F:\Collection\* 与 F:\* 不误匹配父目录/盘符本身
+					_ = rx.Append(".+");
+				} else {
+					_ = rx.Append(".*");
+				}
 			} else if (ch == '?') {
 				_ = rx.Append(@"[^\\]");
 			} else {
@@ -1120,9 +1188,7 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 		string patternText = rx.ToString();
 		for (int t = 0; t < candidateTargets.Count; t++) {
 			string target = candidateTargets[t];
-			// 同时测试无尾斜杠与带尾斜杠形态，让 F:\Patreon\* 既能命中子目录 F:\Patreon\Sub，也能按用户预期友好匹配
-			if (Regex.IsMatch(target, patternText, opts)
-				|| (!target.EndsWith('\\') && Regex.IsMatch(target + "\\", patternText, opts))) {
+			if (Regex.IsMatch(target, patternText, opts)) {
 				return new FolderRuleMatchRank(
 					Tier: FolderRuleMatchTier.PathOrWildcard,
 					AnchoredLiteralPrefixLength: anchoredPrefixLen,
