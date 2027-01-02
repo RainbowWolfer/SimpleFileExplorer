@@ -23,7 +23,7 @@ namespace SimpleFileExplorer.Controls;
 /// 2. 支持 <c>Ctrl + 滚轮</c> 与 Surface 双指捏合无级连续调节卡片尺寸（<c>96..280 DIP</c>，文本严格锁定 <c>10 / 12 / 14</c> 正偶数字号阶梯）；
 /// 3. 后台零锁异步解码缩略图，图片卡片右下角直接叠加像素分辨率角标（如 <c>1920×1080</c>），完整支持二维几何虚线框选、二维方向键流、原位 <c>F2</c> 重命名与原生 OLE 拖拽。
 /// </summary>
-public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
+public sealed class ExplorerThumbnailsView : ExplorerVirtualCanvasBase {
 	public const int MinCardSize = ThumbnailSizePresetModel.MinDimension;
 	public const int MaxCardSize = ThumbnailSizePresetModel.MaxDimension;
 	public const int DefaultCardSize = ThumbnailSizePresetModel.DefaultWidth;
@@ -33,7 +33,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private static double CardGap => AppSettingsService.Instance.Model.UiSpacing.ThumbnailCardGap;
 	private static double CardInnerPadding => AppSettingsService.Instance.Model.UiSpacing.ThumbnailCardInnerPadding;
 	private static double TitleTopSpacing => AppSettingsService.Instance.Model.UiSpacing.ThumbnailTitleTopSpacing;
-	private const double MarqueeStartThreshold = 4.0;
 
 	public static readonly DependencyProperty EntriesProperty = DependencyProperty.Register(
 		nameof(Entries),
@@ -152,8 +151,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	}
 
 	private static readonly Typeface CachedMonoTypeface = new(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-	private Size extent;
-	private Size viewport;
 
 	private int hoverIndex = -1;
 	private int hoverGroupIndex = -1;
@@ -171,18 +168,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 	private Point fileDragStartPoint;
 	private bool isDropViewportActive;
 	private int dropTargetIndex = -1;
-
-	private bool isMarqueeCandidate;
-	private bool isMarqueeDragging;
-	private bool marqueeInvertBaseline;
-	private bool[] marqueeBaseline = [];
-	private bool[] marqueeHitMask = [];
-	private int marqueePrevHitMin = -1;
-	private int marqueePrevHitMax = -1;
-	private Point marqueeMouseDownScreen;
-	private Point marqueeStartDoc;
-	private Point marqueeCurrentScreen;
-	private DispatcherTimer? autoScrollTimer;
 
 	private readonly TypeAheadFindController typeAhead = new();
 	private readonly VirtualItemToolTipController toolTipController;
@@ -1803,29 +1788,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		}
 	}
 
-	private Point SafePointToScreenPixels(Point localPoint) {
-		try {
-			return PointToScreen(localPoint);
-		} catch {
-			return localPoint;
-		}
-	}
-
-	private void BeginMarqueeCandidate(Point screenPos, bool invertBaseline) {
-		FileSelectionModel? sel = SelectionModel;
-		if (sel is null) {
-			return;
-		}
-		isMarqueeCandidate = true;
-		isMarqueeDragging = false;
-		marqueeInvertBaseline = invertBaseline;
-		marqueeBaseline = invertBaseline ? sel.CaptureBaselineSnapshot() : [];
-		marqueeMouseDownScreen = screenPos;
-		marqueeCurrentScreen = screenPos;
-		marqueeStartDoc = new Point(screenPos.X, screenPos.Y + VerticalOffset);
-		_ = CaptureMouse();
-	}
-
 	private void Update2DMarqueeSelection(Point currentScreenPos) {
 		FileSelectionModel? sel = SelectionModel;
 		int count = ItemCount;
@@ -1833,15 +1795,7 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		if (marqueeHitMask.Length < count) {
-			marqueeHitMask = new bool[Math.Max(count, 256)];
-			marqueePrevHitMin = -1;
-			marqueePrevHitMax = -1;
-		} else if (marqueePrevHitMin >= 0 && marqueePrevHitMax >= marqueePrevHitMin) {
-			int clrLo = Math.Clamp(marqueePrevHitMin, 0, count - 1);
-			int clrHi = Math.Clamp(marqueePrevHitMax, clrLo, count - 1);
-			Array.Clear(marqueeHitMask, clrLo, clrHi - clrLo + 1);
-		}
+		PrepareMarqueeHitMask(count);
 
 		Point curDoc = new(currentScreenPos.X, currentScreenPos.Y + VerticalOffset);
 		Rect boxDoc = new(
@@ -1921,79 +1875,6 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		marqueePrevHitMax = lastHit;
 		int focusIdx = curDoc.Y >= marqueeStartDoc.Y ? lastHit : firstHit;
 		sel.ApplyMarqueeMaskRange(marqueeHitMask.AsSpan(0, count), firstHit, lastHit, marqueeInvertBaseline, marqueeBaseline, focusIdx);
-	}
-
-	private Rect GetCurrentMarqueeScreenRect() {
-		double startScreenY = marqueeStartDoc.Y - VerticalOffset;
-		double left = Math.Max(0.0, Math.Min(marqueeStartDoc.X, marqueeCurrentScreen.X));
-		double right = Math.Min(RenderSize.Width, Math.Max(marqueeStartDoc.X, marqueeCurrentScreen.X));
-		double top = Math.Max(0.0, Math.Min(startScreenY, marqueeCurrentScreen.Y));
-		double bottom = Math.Min(RenderSize.Height, Math.Max(startScreenY, marqueeCurrentScreen.Y));
-		return new Rect(left, top, Math.Max(0.0, right - left), Math.Max(0.0, bottom - top));
-	}
-
-	private void UpdateAutoScrollTimer(Point pos) {
-		if (pos.Y >= 0.0 && pos.Y <= RenderSize.Height) {
-			StopAutoScrollTimer();
-			return;
-		}
-		if (autoScrollTimer is null) {
-			autoScrollTimer = new DispatcherTimer(DispatcherPriority.Render) {
-				Interval = TimeSpan.FromMilliseconds(16),
-			};
-			autoScrollTimer.Tick += OnAutoScrollTick;
-		}
-		if (!autoScrollTimer.IsEnabled) {
-			autoScrollTimer.Start();
-		}
-	}
-
-	private void OnAutoScrollTick(object? sender, EventArgs e) {
-		if (!isMarqueeDragging) {
-			StopAutoScrollTimer();
-			return;
-		}
-		double dy = 0.0;
-		if (marqueeCurrentScreen.Y < 0.0) {
-			dy = -Math.Max(8.0, Math.Min(120.0, -marqueeCurrentScreen.Y) * 0.35);
-		} else if (marqueeCurrentScreen.Y > RenderSize.Height) {
-			dy = Math.Max(8.0, Math.Min(120.0, marqueeCurrentScreen.Y - RenderSize.Height) * 0.35);
-		}
-		if (Math.Abs(dy) > 0.1) {
-			SetVerticalOffset(VerticalOffset + dy);
-		}
-		Update2DMarqueeSelection(marqueeCurrentScreen);
-		InvalidateVisual();
-	}
-
-	private void StopAutoScrollTimer() {
-		if (autoScrollTimer is not null) {
-			autoScrollTimer.Stop();
-			autoScrollTimer.Tick -= OnAutoScrollTick;
-			autoScrollTimer = null;
-		}
-	}
-
-	private void FinishMarqueeDrag() {
-		StopAutoScrollTimer();
-		isMarqueeCandidate = false;
-		bool wasDragging = isMarqueeDragging;
-		isMarqueeDragging = false;
-		marqueeBaseline = [];
-		if (marqueePrevHitMin >= 0 && marqueePrevHitMax >= marqueePrevHitMin && marqueeHitMask.Length > 0) {
-			int clrLo = Math.Clamp(marqueePrevHitMin, 0, marqueeHitMask.Length - 1);
-			int clrHi = Math.Clamp(marqueePrevHitMax, clrLo, marqueeHitMask.Length - 1);
-			Array.Clear(marqueeHitMask, clrLo, clrHi - clrLo + 1);
-		}
-		marqueePrevHitMin = -1;
-		marqueePrevHitMax = -1;
-		if (IsMouseCaptured) {
-			ReleaseMouseCapture();
-		}
-		SelectionModel?.SetMarqueeSelecting(false);
-		if (wasDragging) {
-			InvalidateVisual();
-		}
 	}
 
 	private void TryStartNativeOleDragOut() {
@@ -2447,77 +2328,26 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 
 	#endregion
 
-	#region IScrollInfo
-
-	public bool CanVerticallyScroll { get; set; }
-
-	public bool CanHorizontallyScroll { get; set; }
-
-	public double ExtentWidth => extent.Width;
-
-	public double ExtentHeight => extent.Height;
-
-	public double ViewportWidth => viewport.Width;
-
-	public double ViewportHeight => viewport.Height;
-
-	public double HorizontalOffset => 0.0;
-
-	public double VerticalOffset { get; private set; }
-
-	public ScrollViewer? ScrollOwner { get; set; }
+	#region ExplorerVirtualCanvasBase Overrides
 
 	private double RowScrollStep => ComputeGridMetrics(Math.Max(MinCardSize, viewport.Width)).RowStride * 0.5;
 
-	public void LineUp() => SetVerticalOffset(VerticalOffset - 36.0);
+	protected override double VerticalWheelStep => Math.Max(72.0, RowScrollStep);
 
-	public void LineDown() => SetVerticalOffset(VerticalOffset + 36.0);
+	protected override FileSelectionModel? MarqueeSelectionModel => SelectionModel;
 
-	public void LineLeft() {
-	}
+	protected override void UpdateMarqueeSelectionCore(Point currentScreenPos) => Update2DMarqueeSelection(currentScreenPos);
 
-	public void LineRight() {
-	}
+	protected override void OnVerticalOffsetChangedBeforeNotify() => CaptureCurrentThumbScrollAnchor();
 
-	public void PageUp() => SetVerticalOffset(VerticalOffset - Math.Max(96.0, viewport.Height - 48.0));
+	protected override void OnVerticalOffsetChangedAfterNotify() => ViewportOrLayoutChanged?.Invoke();
 
-	public void PageDown() => SetVerticalOffset(VerticalOffset + Math.Max(96.0, viewport.Height - 48.0));
-
-	public void PageLeft() {
-	}
-
-	public void PageRight() {
-	}
-
-	public void MouseWheelUp() => SetVerticalOffset(VerticalOffset - Math.Max(72.0, RowScrollStep));
-
-	public void MouseWheelDown() => SetVerticalOffset(VerticalOffset + Math.Max(72.0, RowScrollStep));
-
-	public void MouseWheelLeft() {
-	}
-
-	public void MouseWheelRight() {
-	}
-
-	public void SetHorizontalOffset(double offset) {
-	}
-
-	public void SetVerticalOffset(double offset) {
-		double max = Math.Max(0.0, extent.Height - viewport.Height);
-		double clamped = Math.Clamp(double.IsNaN(offset) ? 0.0 : offset, 0.0, max);
-		if (Math.Abs(clamped - VerticalOffset) > 0.01) {
-			VerticalOffset = clamped;
-			CaptureCurrentThumbScrollAnchor();
-			ScrollOwner?.InvalidateScrollInfo();
-			InvalidateVisual();
-			ViewportOrLayoutChanged?.Invoke();
-		} else if (clamped <= 1.0) {
+	protected override void OnVerticalOffsetUnchanged(double clampedOffset) {
+		if (clampedOffset <= 1.0) {
 			savedScrollAnchor = ThumbScrollAnchor.AtTop;
 			hasStructuralChangeSinceAnchor = false;
 		}
 	}
-
-	public Rect MakeVisible(Visual visual, Rect rectangle) => rectangle;
 
 	#endregion
 
@@ -2531,123 +2361,34 @@ public sealed class ExplorerThumbnailsView : FrameworkElement, IScrollInfo {
 		return paletteBrushes;
 	}
 
-	private sealed class ThumbPaletteBrushes {
-		public SolidColorBrush Surface { get; }
+	private sealed class ThumbPaletteBrushes : ExplorerFilePaletteBrushesBase {
 		public SolidColorBrush PreviewWell { get; }
-		public SolidColorBrush RowHover { get; }
 		public SolidColorBrush RowSelected { get; }
 		public SolidColorBrush RowSelectedInactive { get; }
-		public SolidColorBrush MarqueeFill { get; }
-		public SolidColorBrush DropTargetFill { get; }
-		public SolidColorBrush TextPrimary { get; }
-		public SolidColorBrush TextSecondary { get; }
-		public SolidColorBrush TextMuted { get; }
-		public SolidColorBrush Accent { get; }
 		public SolidColorBrush CapacityTrack { get; }
-		public SolidColorBrush DangerText { get; }
-		public SolidColorBrush WarningIcon { get; }
 		public SolidColorBrush BadgeBackdrop { get; }
 		public SolidColorBrush BadgeForeground { get; }
 		public SolidColorBrush GitBadgeBackdrop { get; }
-		public SolidColorBrush GitModified { get; }
-		public SolidColorBrush GitAdded { get; }
-		public SolidColorBrush GitUntracked { get; }
-		public SolidColorBrush GitDeleted { get; }
-		public SolidColorBrush HighlightStrongBg { get; }
-		public SolidColorBrush HighlightStrongText { get; }
-		public SolidColorBrush HighlightSoftBg { get; }
-		public SolidColorBrush HighlightSoftText { get; }
-
-		private readonly SolidColorBrush folderTint;
-		private readonly SolidColorBrush driveTint;
-		private readonly SolidColorBrush codeTint;
-		private readonly SolidColorBrush configTint;
-		private readonly SolidColorBrush dataTint;
-		private readonly SolidColorBrush documentTint;
-		private readonly SolidColorBrush archiveTint;
-		private readonly SolidColorBrush mediaTint;
-		private readonly SolidColorBrush executableTint;
 
 		public Pen SubtleBorderPen { get; }
 		public Pen PreviewWellBorderPen { get; }
 		public Pen ImageFramePen { get; }
 		public Pen SelectedBorderPen { get; }
-		public Pen FocusOutlinePen { get; }
-		public Pen MarqueeBorderPen { get; }
-		public Pen DropTargetPen { get; }
 
-		public ThumbPaletteBrushes(ExplorerPalette p, bool isDark) {
-			Surface = CreateFrozen(p.Surface);
-			PreviewWell = CreateFrozen(isDark ? Color.FromRgb(22, 25, 31) : Color.FromRgb(243, 245, 248));
-			RowHover = CreateFrozen(p.RowHover);
-			RowSelected = CreateFrozen(p.RowSelected);
-			RowSelectedInactive = CreateFrozen(p.RowSelectedInactive);
-			MarqueeFill = CreateFrozen(p.SelectionMarqueeFill);
-			DropTargetFill = CreateFrozen(Color.FromArgb((byte)(isDark ? 64 : 44), p.Accent.R, p.Accent.G, p.Accent.B));
-			TextPrimary = CreateFrozen(p.TextPrimary);
-			TextSecondary = CreateFrozen(p.TextSecondary);
-			TextMuted = CreateFrozen(p.TextMuted);
-			Accent = CreateFrozen(p.Accent);
-			CapacityTrack = CreateFrozen(isDark ? Color.FromRgb(45, 50, 61) : Color.FromRgb(226, 230, 237));
-			DangerText = CreateFrozen(isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38));
-			WarningIcon = CreateFrozen(isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(217, 119, 6));
+		public ThumbPaletteBrushes(ExplorerPalette p, bool isDark) : base(p, isDark) {
+			PreviewWell = CreateFrozenBrush(isDark ? Color.FromRgb(22, 25, 31) : Color.FromRgb(243, 245, 248));
+			RowSelected = CreateFrozenBrush(p.RowSelected);
+			RowSelectedInactive = CreateFrozenBrush(p.RowSelectedInactive);
+			CapacityTrack = CreateFrozenBrush(isDark ? Color.FromRgb(45, 50, 61) : Color.FromRgb(226, 230, 237));
 
-			BadgeBackdrop = CreateFrozen(Color.FromArgb(204, 15, 17, 23));
-			BadgeForeground = CreateFrozen(Color.FromRgb(243, 244, 246));
-			GitBadgeBackdrop = CreateFrozen(isDark ? Color.FromArgb(196, 16, 18, 24) : Color.FromArgb(224, 255, 255, 255));
-
-			GitModified = CreateFrozen(isDark ? Color.FromRgb(251, 191, 36) : Color.FromRgb(180, 83, 9));
-			GitAdded = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61));
-			GitUntracked = CreateFrozen(isDark ? Color.FromRgb(96, 165, 250) : Color.FromRgb(37, 99, 235));
-			GitDeleted = CreateFrozen(isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38));
-			HighlightStrongBg = CreateFrozen(isDark ? Color.FromRgb(234, 179, 8) : Color.FromRgb(253, 224, 71));
-			HighlightStrongText = CreateFrozen(Color.FromRgb(17, 24, 39));
-			HighlightSoftBg = CreateFrozen(isDark ? Color.FromRgb(90, 70, 20) : Color.FromRgb(254, 240, 138));
-			HighlightSoftText = CreateFrozen(isDark ? Color.FromRgb(254, 240, 138) : Color.FromRgb(113, 63, 18));
-
-			folderTint = CreateFrozen(p.FolderIcon);
-			driveTint = CreateFrozen(p.Accent);
-			codeTint = CreateFrozen(isDark ? Color.FromRgb(56, 189, 248) : Color.FromRgb(2, 132, 199));
-			configTint = CreateFrozen(isDark ? Color.FromRgb(148, 163, 184) : Color.FromRgb(100, 116, 139));
-			dataTint = CreateFrozen(isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61));
-			documentTint = CreateFrozen(isDark ? Color.FromRgb(147, 197, 253) : Color.FromRgb(37, 99, 235));
-			archiveTint = CreateFrozen(isDark ? Color.FromRgb(251, 146, 60) : Color.FromRgb(194, 65, 12));
-			mediaTint = CreateFrozen(isDark ? Color.FromRgb(244, 114, 182) : Color.FromRgb(190, 24, 93));
-			executableTint = CreateFrozen(isDark ? Color.FromRgb(192, 132, 252) : Color.FromRgb(126, 34, 206));
+			BadgeBackdrop = CreateFrozenBrush(Color.FromArgb(204, 15, 17, 23));
+			BadgeForeground = CreateFrozenBrush(Color.FromRgb(243, 244, 246));
+			GitBadgeBackdrop = CreateFrozenBrush(isDark ? Color.FromArgb(196, 16, 18, 24) : Color.FromArgb(224, 255, 255, 255));
 
 			SubtleBorderPen = CreateFrozenPen(p.GridBorder, 1.0);
 			PreviewWellBorderPen = CreateFrozenPen(isDark ? Color.FromArgb(90, 62, 68, 82) : Color.FromArgb(140, 214, 220, 230), 1.0);
 			ImageFramePen = CreateFrozenPen(isDark ? Color.FromArgb(90, 255, 255, 255) : Color.FromArgb(44, 0, 0, 0), 1.0);
 			SelectedBorderPen = CreateFrozenPen(p.Accent, 1.0);
-			FocusOutlinePen = CreateFrozenPen(Color.FromArgb(140, p.Accent.R, p.Accent.G, p.Accent.B), 1.0);
-			MarqueeBorderPen = CreateFrozenPen(p.SelectionMarqueeStroke, 1.0);
-			DropTargetPen = CreateFrozenPen(p.Accent, 1.5);
-		}
-
-		public Brush GetIconTintBrush(FileIconTintKind kind) => kind switch {
-			FileIconTintKind.Folder => folderTint,
-			FileIconTintKind.Drive => driveTint,
-			FileIconTintKind.Code => codeTint,
-			FileIconTintKind.Config => configTint,
-			FileIconTintKind.Data => dataTint,
-			FileIconTintKind.Document => documentTint,
-			FileIconTintKind.Archive => archiveTint,
-			FileIconTintKind.Media => mediaTint,
-			FileIconTintKind.Executable => executableTint,
-			FileIconTintKind.Warning => WarningIcon,
-			_ => TextSecondary,
-		};
-
-		private static SolidColorBrush CreateFrozen(Color color) {
-			SolidColorBrush brush = new(color);
-			brush.Freeze();
-			return brush;
-		}
-
-		private static Pen CreateFrozenPen(Color color, double thickness) {
-			Pen pen = new(CreateFrozen(color), thickness);
-			pen.Freeze();
-			return pen;
 		}
 	}
 }
