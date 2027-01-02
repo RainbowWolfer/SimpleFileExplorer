@@ -215,6 +215,13 @@ public sealed class VirtualizedWorkspaceTests {
 				// 6. 隐藏行号列后高亮左边界回到 0
 				Assert.True(layout.ToggleColumnVisibility(DetailsColumnKind.RowNumber));
 				Assert.Equal(0.0, ExplorerDetailsView.GetRowHighlightDocumentLeft(layout.VisibleColumns, layout.TotalVisibleWidth));
+
+				// 7. 行内拖拽决策：未选中行非文字区 → 框选；已选中行非文字区 → 拖拽项；文字/图标区 → 拖拽项；Ctrl+非文字区 → 框选/切换
+				Assert.True(ExplorerDetailsView.ShouldStartMarqueeOnRowMouseDown(hitRowContent: false, wasRowAlreadySelected: false, ctrlHeld: false));
+				Assert.False(ExplorerDetailsView.ShouldStartMarqueeOnRowMouseDown(hitRowContent: false, wasRowAlreadySelected: true, ctrlHeld: false));
+				Assert.False(ExplorerDetailsView.ShouldStartMarqueeOnRowMouseDown(hitRowContent: true, wasRowAlreadySelected: false, ctrlHeld: false));
+				Assert.False(ExplorerDetailsView.ShouldStartMarqueeOnRowMouseDown(hitRowContent: true, wasRowAlreadySelected: true, ctrlHeld: false));
+				Assert.True(ExplorerDetailsView.ShouldStartMarqueeOnRowMouseDown(hitRowContent: false, wasRowAlreadySelected: true, ctrlHeld: true));
 			} catch (Exception ex) {
 				staFailure = ex;
 			}

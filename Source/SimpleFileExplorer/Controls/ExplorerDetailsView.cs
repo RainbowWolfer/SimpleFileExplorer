@@ -2138,8 +2138,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		bool hitRowContent = IsPointOnRowContent(hitRow, pos.X);
-		if (!hitRowContent) {
-			// 在行内非文字/图标的空白区域：单击仍选中本行，按住拖动则启动框选而非拖拽项
+		bool wasRowAlreadySelected = sel.IsSelected(hitRow);
+		if (ShouldStartMarqueeOnRowMouseDown(hitRowContent, wasRowAlreadySelected, ctrl)) {
+			// 在未选中行的非文字/图标空白区（或 Ctrl+空白区）：单击仍选中/切换本行，按住拖动启动框选而非拖拽项
 			if (shift) {
 				sel.SelectRangeTo(hitRow, keepExisting: ctrl);
 			} else if (ctrl) {
@@ -2148,9 +2149,6 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				} else {
 					sel.ToggleAt(hitRow);
 				}
-			} else if (sel.IsSelected(hitRow) && sel.SelectedCount > 1) {
-				pendingDeferredSingleSelectIndex = hitRow;
-				sel.MoveFocusOnly(hitRow);
 			} else {
 				sel.SelectSingle(hitRow);
 			}
@@ -3796,6 +3794,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 		return 0.0;
 	}
+
+	internal static bool ShouldStartMarqueeOnRowMouseDown(
+		bool hitRowContent,
+		bool wasRowAlreadySelected,
+		bool ctrlHeld
+	) => !hitRowContent && (!wasRowAlreadySelected || ctrlHeld);
 
 	internal bool IsPointOnRowContent(int rowIndex, double screenX) {
 		FileEntry[] items = Entries;
