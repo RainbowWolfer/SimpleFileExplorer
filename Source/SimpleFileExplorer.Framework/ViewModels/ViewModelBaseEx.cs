@@ -24,14 +24,12 @@ public class ViewModelBaseEx : ViewModelBase {
 		return raw?.As<T>();
 	}
 
-	private DelegateCommand? loadedCommand;
-	public IDelegateCommand LoadedCommand => loadedCommand ??= new(Loaded);
+	public IDelegateCommand LoadedCommand => field ??= new DelegateCommand(Loaded);
 	protected virtual void Loaded() {
 
 	}
 
-	private DelegateCommand? loadedOnceCommand;
-	public IDelegateCommand LoadedOnceCommand => loadedOnceCommand ??= new(LoadedOnce);
+	public IDelegateCommand LoadedOnceCommand => field ??= new DelegateCommand(LoadedOnce);
 	protected virtual void LoadedOnce() {
 
 	}

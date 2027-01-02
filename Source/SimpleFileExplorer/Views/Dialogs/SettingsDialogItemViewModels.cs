@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
@@ -123,17 +123,11 @@ internal sealed class AboutPathItemViewModel : BindableBase {
 
 	public bool IsFileTarget { get; }
 
-	public string TargetPath {
-		get => GetProperty(() => TargetPath) ?? string.Empty;
-		set => SetProperty(() => TargetPath, value);
-	}
+	public string TargetPath { get; set => SetProperty(ref field, value ?? string.Empty, nameof(TargetPath)); } = string.Empty;
 
 	public string OpenActionLabel => IsFileTarget ? "定位" : "打开";
 
-	public string CopyButtonLabel {
-		get => GetProperty(() => CopyButtonLabel) ?? "复制";
-		private set => SetProperty(() => CopyButtonLabel, value);
-	}
+	public string CopyButtonLabel { get; private set => SetProperty(ref field, value ?? "复制", nameof(CopyButtonLabel)); } = "复制";
 
 	public IDelegateCommand CopyPathCommand => field ??= new DelegateCommand(CopyPathToClipboard);
 
@@ -197,18 +191,15 @@ internal sealed class PathAliasItemViewModel : BindableBase {
 	}
 
 	public string Alias {
-		get => GetProperty(() => Alias) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => Alias, value)) {
+			if (SetProperty(ref field, value, nameof(Alias))) {
 				RaisePropertyChanged(nameof(HasInvalidAlias));
 			}
 		}
-	}
+	} = string.Empty;
 
-	public string TargetPath {
-		get => GetProperty(() => TargetPath) ?? string.Empty;
-		set => SetProperty(() => TargetPath, value);
-	}
+	public string TargetPath { get; set => SetProperty(ref field, value ?? string.Empty, nameof(TargetPath)); } = string.Empty;
 
 	public bool HasInvalidAlias => !string.IsNullOrWhiteSpace(Alias) && !PathAliasModel.IsValidAliasName(Alias);
 
@@ -261,34 +252,22 @@ internal sealed class CustomHideRuleItemViewModel : BindableBase {
 		}
 	}
 
-	public SearchTargetKind TargetKind {
-		get => GetProperty(() => TargetKind);
-		set => SetProperty(() => TargetKind, value);
-	}
+	public SearchTargetKind TargetKind { get; set => SetProperty(ref field, value, nameof(TargetKind)); }
 
 	public bool UseRegex {
-		get => GetProperty(() => UseRegex);
+		get;
 		set {
-			if (SetProperty(() => UseRegex, value)) {
+			if (SetProperty(ref field, value, nameof(UseRegex))) {
 				RefreshRegexValidation();
 			}
 		}
 	}
 
-	public bool CaseSensitive {
-		get => GetProperty(() => CaseSensitive);
-		set => SetProperty(() => CaseSensitive, value);
-	}
+	public bool CaseSensitive { get; set => SetProperty(ref field, value, nameof(CaseSensitive)); }
 
-	public bool HasRegexError {
-		get => GetProperty(() => HasRegexError);
-		private set => SetProperty(() => HasRegexError, value);
-	}
+	public bool HasRegexError { get; private set => SetProperty(ref field, value, nameof(HasRegexError)); }
 
-	public string RegexErrorMessage {
-		get => GetProperty(() => RegexErrorMessage) ?? string.Empty;
-		private set => SetProperty(() => RegexErrorMessage, value);
-	}
+	public string RegexErrorMessage { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RegexErrorMessage)); } = string.Empty;
 
 	public IDelegateCommand DeleteSelfCommand => field ??= new DelegateCommand(() => onDeleteRequested(this));
 
@@ -352,84 +331,69 @@ internal sealed class CustomIconRuleItemViewModel : BindableBase {
 		}
 	}
 
-	public SearchTargetKind TargetKind {
-		get => GetProperty(() => TargetKind);
-		set => SetProperty(() => TargetKind, value);
-	}
+	public SearchTargetKind TargetKind { get; set => SetProperty(ref field, value, nameof(TargetKind)); }
 
 	public bool UseRegex {
-		get => GetProperty(() => UseRegex);
+		get;
 		set {
-			if (SetProperty(() => UseRegex, value)) {
+			if (SetProperty(ref field, value, nameof(UseRegex))) {
 				RefreshRegexValidation();
 			}
 		}
 	}
 
-	public bool CaseSensitive {
-		get => GetProperty(() => CaseSensitive);
-		set => SetProperty(() => CaseSensitive, value);
-	}
+	public bool CaseSensitive { get; set => SetProperty(ref field, value, nameof(CaseSensitive)); }
 
 	public CustomIconSourceKind SourceKind {
-		get => GetProperty(() => SourceKind);
+		get;
 		set {
-			if (SetProperty(() => SourceKind, value)) {
+			if (SetProperty(ref field, value, nameof(SourceKind))) {
 				RefreshIconPreview();
 			}
 		}
 	}
 
 	public IconNameEnum BuiltInIcon {
-		get => GetProperty(() => BuiltInIcon);
+		get;
 		set {
-			if (SetProperty(() => BuiltInIcon, value)) {
+			if (SetProperty(ref field, value, nameof(BuiltInIcon))) {
 				RefreshIconPreview();
 			}
 		}
 	}
 
 	public string IconColorHex {
-		get => GetProperty(() => IconColorHex) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => IconColorHex, (value ?? string.Empty).Trim())) {
+			if (SetProperty(ref field, (value ?? string.Empty).Trim(), nameof(IconColorHex))) {
 				RefreshIconPreview();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string ExternalIconPath {
-		get => GetProperty(() => ExternalIconPath) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => ExternalIconPath, (value ?? string.Empty).Trim())) {
+			if (SetProperty(ref field, (value ?? string.Empty).Trim(), nameof(ExternalIconPath))) {
 				RefreshIconPreview();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public int ExternalIconIndex {
-		get => GetProperty(() => ExternalIconIndex);
+		get;
 		set {
-			if (SetProperty(() => ExternalIconIndex, Math.Max(0, value))) {
+			if (SetProperty(ref field, Math.Max(0, value), nameof(ExternalIconIndex))) {
 				RefreshIconPreview();
 			}
 		}
 	}
 
-	public bool HasRegexError {
-		get => GetProperty(() => HasRegexError);
-		private set => SetProperty(() => HasRegexError, value);
-	}
+	public bool HasRegexError { get; private set => SetProperty(ref field, value, nameof(HasRegexError)); }
 
-	public string RegexErrorMessage {
-		get => GetProperty(() => RegexErrorMessage) ?? string.Empty;
-		private set => SetProperty(() => RegexErrorMessage, value);
-	}
+	public string RegexErrorMessage { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RegexErrorMessage)); } = string.Empty;
 
-	public ImageSource? PreviewExternalImage {
-		get => GetProperty(() => PreviewExternalImage);
-		private set => SetProperty(() => PreviewExternalImage, value);
-	}
+	public ImageSource? PreviewExternalImage { get; private set => SetProperty(ref field, value, nameof(PreviewExternalImage)); }
 
 	public Visibility PreviewExternalVisibility =>
 		(SourceKind == CustomIconSourceKind.ExternalFile && PreviewExternalImage is not null)
@@ -604,9 +568,9 @@ internal sealed class SpacingNumberFieldViewModel : BindableBase {
 	public string ShortUnitLabel => "px";
 
 	public string TextValue {
-		get => GetProperty(() => TextValue) ?? "0";
+		get;
 		set {
-			if (SetProperty(() => TextValue, value) && !suppressTextCallback) {
+			if (SetProperty(ref field, value, nameof(TextValue)) && !suppressTextCallback) {
 				string trimmed = (value ?? string.Empty).Trim();
 				if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)) {
 					setter(targetModel, parsed);
@@ -615,7 +579,7 @@ internal sealed class SpacingNumberFieldViewModel : BindableBase {
 				}
 			}
 		}
-	}
+	} = "0";
 
 	public IDelegateCommand DecrementCommand => field ??= new DelegateCommand(() => StepBy(-step));
 
@@ -693,9 +657,9 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 	public string DefaultSecondary => KeyboardShortcutService.NormalizeStoredChordText(Definition.DefaultSecondary);
 
 	public string PrimaryKey {
-		get => GetProperty(() => PrimaryKey) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => PrimaryKey, value)) {
+			if (SetProperty(ref field, value, nameof(PrimaryKey))) {
 				RaisePropertyChanged(nameof(PrimaryDisplayText));
 				RaisePropertyChanged(nameof(HasPrimaryValue));
 				RaisePropertyChanged(nameof(PrimaryClearVisibility));
@@ -705,12 +669,12 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 				RaisePropertyChanged(nameof(IsUnbound));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string SecondaryKey {
-		get => GetProperty(() => SecondaryKey) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => SecondaryKey, value)) {
+			if (SetProperty(ref field, value, nameof(SecondaryKey))) {
 				RaisePropertyChanged(nameof(SecondaryDisplayText));
 				RaisePropertyChanged(nameof(HasSecondaryValue));
 				RaisePropertyChanged(nameof(SecondaryClearVisibility));
@@ -720,12 +684,12 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 				RaisePropertyChanged(nameof(IsUnbound));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public bool IsRecordingPrimary {
-		get => GetProperty(() => IsRecordingPrimary);
+		get;
 		set {
-			if (SetProperty(() => IsRecordingPrimary, value)) {
+			if (SetProperty(ref field, value, nameof(IsRecordingPrimary))) {
 				RaisePropertyChanged(nameof(PrimaryDisplayText));
 				RaisePropertyChanged(nameof(PrimaryClearVisibility));
 			}
@@ -733,9 +697,9 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 	}
 
 	public bool IsRecordingSecondary {
-		get => GetProperty(() => IsRecordingSecondary);
+		get;
 		set {
-			if (SetProperty(() => IsRecordingSecondary, value)) {
+			if (SetProperty(ref field, value, nameof(IsRecordingSecondary))) {
 				RaisePropertyChanged(nameof(SecondaryDisplayText));
 				RaisePropertyChanged(nameof(SecondaryClearVisibility));
 			}
@@ -764,29 +728,20 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 
 	public Visibility ResetVisibility => IsModified ? Visibility.Visible : Visibility.Hidden;
 
-	public bool HasPrimaryConflict {
-		get => GetProperty(() => HasPrimaryConflict);
-		set => SetProperty(() => HasPrimaryConflict, value);
-	}
+	public bool HasPrimaryConflict { get; set => SetProperty(ref field, value, nameof(HasPrimaryConflict)); }
 
-	public bool HasSecondaryConflict {
-		get => GetProperty(() => HasSecondaryConflict);
-		set => SetProperty(() => HasSecondaryConflict, value);
-	}
+	public bool HasSecondaryConflict { get; set => SetProperty(ref field, value, nameof(HasSecondaryConflict)); }
 
 	public bool HasConflict {
-		get => GetProperty(() => HasConflict);
+		get;
 		set {
-			if (SetProperty(() => HasConflict, value)) {
+			if (SetProperty(ref field, value, nameof(HasConflict))) {
 				RaisePropertyChanged(nameof(ConflictVisibility));
 			}
 		}
 	}
 
-	public string ConflictMessage {
-		get => GetProperty(() => ConflictMessage) ?? string.Empty;
-		set => SetProperty(() => ConflictMessage, value);
-	}
+	public string ConflictMessage { get; set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictMessage)); } = string.Empty;
 
 	public Visibility ConflictVisibility => HasConflict ? Visibility.Visible : Visibility.Collapsed;
 
@@ -856,10 +811,7 @@ internal sealed class BreadcrumbSeparatorOptionViewModel(
 
 	public Visibility TextVisibility => IsVectorChevron ? Visibility.Collapsed : Visibility.Visible;
 
-	public bool IsSelected {
-		get => GetProperty(() => IsSelected);
-		set => SetProperty(() => IsSelected, value);
-	}
+	public bool IsSelected { get; set => SetProperty(ref field, value, nameof(IsSelected)); }
 
 	public IDelegateCommand SelectCommand => field ??= new DelegateCommand(() => onSelect(Style));
 }
@@ -878,9 +830,9 @@ internal sealed class SettingsNavNode : BindableBase {
 	public string SearchKeywords { get; init; } = string.Empty;
 
 	public bool IsExpanded {
-		get => GetProperty(() => IsExpanded);
+		get;
 		set {
-			if (SetProperty(() => IsExpanded, value)) {
+			if (SetProperty(ref field, value, nameof(IsExpanded))) {
 				RaisePropertyChanged(nameof(ExpanderIcon));
 			}
 		}
@@ -890,38 +842,29 @@ internal sealed class SettingsNavNode : BindableBase {
 		? IconNameEnum.ChevronDown_Regular
 		: IconNameEnum.ChevronRight_Regular;
 
-	public bool ContainsSelectedChild {
-		get => GetProperty(() => ContainsSelectedChild);
-		set => SetProperty(() => ContainsSelectedChild, value);
-	}
+	public bool ContainsSelectedChild { get; set => SetProperty(ref field, value, nameof(ContainsSelectedChild)); }
 
 	public bool IsSelected {
-		get => GetProperty(() => IsSelected);
+		get;
 		set {
-			if (SetProperty(() => IsSelected, value)) {
+			if (SetProperty(ref field, value, nameof(IsSelected))) {
 				RaisePropertyChanged(nameof(IsTreeBranchTickActive));
 			}
 		}
 	}
 
 	public bool IsLastInGroup {
-		get => GetProperty(() => IsLastInGroup);
+		get;
 		set {
-			if (SetProperty(() => IsLastInGroup, value)) {
+			if (SetProperty(ref field, value, nameof(IsLastInGroup))) {
 				RaisePropertyChanged(nameof(TreeBottomLineVisibility));
 			}
 		}
 	}
 
-	public bool IsTreeTopLineActive {
-		get => GetProperty(() => IsTreeTopLineActive);
-		set => SetProperty(() => IsTreeTopLineActive, value);
-	}
+	public bool IsTreeTopLineActive { get; set => SetProperty(ref field, value, nameof(IsTreeTopLineActive)); }
 
-	public bool IsTreeBottomLineActive {
-		get => GetProperty(() => IsTreeBottomLineActive);
-		set => SetProperty(() => IsTreeBottomLineActive, value);
-	}
+	public bool IsTreeBottomLineActive { get; set => SetProperty(ref field, value, nameof(IsTreeBottomLineActive)); }
 
 	public bool IsTreeBranchTickActive => IsSelected;
 
@@ -999,30 +942,15 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 		}
 	}
 
-	public SolidColorBrush PreviewForeBrush {
-		get => GetProperty(() => PreviewForeBrush);
-		private set => SetProperty(() => PreviewForeBrush, value);
-	}
+	public SolidColorBrush PreviewForeBrush { get; private set => SetProperty(ref field, value, nameof(PreviewForeBrush)); }
 
-	public SolidColorBrush PreviewBackBrush {
-		get => GetProperty(() => PreviewBackBrush);
-		private set => SetProperty(() => PreviewBackBrush, value);
-	}
+	public SolidColorBrush PreviewBackBrush { get; private set => SetProperty(ref field, value, nameof(PreviewBackBrush)); }
 
-	public FontWeight PreviewFontWeight {
-		get => GetProperty(() => PreviewFontWeight);
-		private set => SetProperty(() => PreviewFontWeight, value);
-	}
+	public FontWeight PreviewFontWeight { get; private set => SetProperty(ref field, value, nameof(PreviewFontWeight)); }
 
-	public CornerRadius PreviewCornerRadius {
-		get => GetProperty(() => PreviewCornerRadius);
-		private set => SetProperty(() => PreviewCornerRadius, value);
-	}
+	public CornerRadius PreviewCornerRadius { get; private set => SetProperty(ref field, value, nameof(PreviewCornerRadius)); }
 
-	public Thickness PreviewPillPadding {
-		get => GetProperty(() => PreviewPillPadding);
-		private set => SetProperty(() => PreviewPillPadding, value);
-	}
+	public Thickness PreviewPillPadding { get; private set => SetProperty(ref field, value, nameof(PreviewPillPadding)); }
 
 	public ColorFilterRuleItemViewModel(ColorFilterRuleModel source) {
 		ColorFilterRuleModel normalized = source.Clone();
@@ -1354,24 +1282,24 @@ public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
 	}
 
 	public string WidthText {
-		get => GetProperty(() => WidthText) ?? string.Empty;
-		set => SetProperty(() => WidthText, value ?? string.Empty);
-	}
+		get;
+		set => SetProperty(ref field, value ?? string.Empty, nameof(WidthText));
+	} = string.Empty;
 
 	public string HeightText {
-		get => GetProperty(() => HeightText) ?? string.Empty;
-		set => SetProperty(() => HeightText, value ?? string.Empty);
-	}
+		get;
+		set => SetProperty(ref field, value ?? string.Empty, nameof(HeightText));
+	} = string.Empty;
 
 	public int ShortcutSlot {
-		get => GetProperty(() => ShortcutSlot);
-		set => SetProperty(() => ShortcutSlot, Math.Clamp(value, 0, ThumbnailSizePresetModel.MaxShortcutSlot));
+		get;
+		set => SetProperty(ref field, Math.Clamp(value, 0, ThumbnailSizePresetModel.MaxShortcutSlot), nameof(ShortcutSlot));
 	}
 
 	public bool IsDefault {
-		get => GetProperty(() => IsDefault);
+		get;
 		set {
-			if (SetProperty(() => IsDefault, value)) {
+			if (SetProperty(ref field, value, nameof(IsDefault))) {
 				RaisePropertyChanged(nameof(DefaultBadgeVisibility));
 			}
 		}
@@ -1464,10 +1392,7 @@ internal sealed class ContextMenuItemPlacementViewModel : BindableBase {
 
 	public Thickness RowBorderThickness { get; internal set; } = new Thickness(0, 0, 0, 1);
 
-	public ContextMenuItemPlacement Placement {
-		get => GetProperty(() => Placement);
-		set => SetProperty(() => Placement, value);
-	}
+	public ContextMenuItemPlacement Placement { get; set => SetProperty(ref field, value, nameof(Placement)); }
 
 	public ContextMenuItemPlacementViewModel(
 		ContextMenuItemDescriptor descriptor,

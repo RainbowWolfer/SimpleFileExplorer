@@ -205,68 +205,44 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 
 	public event Action<bool, int>? ScrollToRowRequested;
 
-	public string LeftPath {
-		get => GetProperty(() => LeftPath) ?? string.Empty;
-		private set => SetProperty(() => LeftPath, value);
-	}
+	public string LeftPath { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(LeftPath)); } = string.Empty;
 
-	public string RightPath {
-		get => GetProperty(() => RightPath) ?? string.Empty;
-		private set => SetProperty(() => RightPath, value);
-	}
+	public string RightPath { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RightPath)); } = string.Empty;
 
-	public string LeftDisplayName {
-		get => GetProperty(() => LeftDisplayName) ?? string.Empty;
-		private set => SetProperty(() => LeftDisplayName, value);
-	}
+	public string LeftDisplayName { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(LeftDisplayName)); } = string.Empty;
 
-	public string RightDisplayName {
-		get => GetProperty(() => RightDisplayName) ?? string.Empty;
-		private set => SetProperty(() => RightDisplayName, value);
-	}
+	public string RightDisplayName { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RightDisplayName)); } = string.Empty;
 
-	public string LeftEncodingLabel {
-		get => GetProperty(() => LeftEncodingLabel) ?? string.Empty;
-		private set => SetProperty(() => LeftEncodingLabel, value);
-	}
+	public string LeftEncodingLabel { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(LeftEncodingLabel)); } = string.Empty;
 
-	public string RightEncodingLabel {
-		get => GetProperty(() => RightEncodingLabel) ?? string.Empty;
-		private set => SetProperty(() => RightEncodingLabel, value);
-	}
+	public string RightEncodingLabel { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RightEncodingLabel)); } = string.Empty;
 
 	public bool IsLoading {
-		get => GetProperty(() => IsLoading);
+		get;
 		private set {
-			if (SetProperty(() => IsLoading, value)) {
+			if (SetProperty(ref field, value, nameof(IsLoading))) {
 				RaiseViewVisibilities();
 			}
 		}
 	}
 
 	public FileCompareResultKind ActiveResultKind {
-		get => GetProperty(() => ActiveResultKind);
+		get;
 		private set {
-			if (SetProperty(() => ActiveResultKind, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveResultKind))) {
 				RaiseViewVisibilities();
 			}
 		}
 	}
 
-	public string ErrorMessage {
-		get => GetProperty(() => ErrorMessage) ?? string.Empty;
-		private set => SetProperty(() => ErrorMessage, value);
-	}
+	public string ErrorMessage { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ErrorMessage)); } = string.Empty;
 
-	public string SummaryStatsText {
-		get => GetProperty(() => SummaryStatsText) ?? string.Empty;
-		private set => SetProperty(() => SummaryStatsText, value);
-	}
+	public string SummaryStatsText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SummaryStatsText)); } = string.Empty;
 
 	public bool IsSideBySideMode {
-		get => GetProperty(() => IsSideBySideMode);
+		get;
 		set {
-			if (SetProperty(() => IsSideBySideMode, value)) {
+			if (SetProperty(ref field, value, nameof(IsSideBySideMode))) {
 				RebuildVisibleTextRows();
 				RaiseViewVisibilities();
 			}
@@ -274,66 +250,45 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 	}
 
 	public bool ShowOnlyDifferences {
-		get => GetProperty(() => ShowOnlyDifferences);
+		get;
 		set {
-			if (SetProperty(() => ShowOnlyDifferences, value)) {
+			if (SetProperty(ref field, value, nameof(ShowOnlyDifferences))) {
 				RebuildVisibleTextRows();
 			}
 		}
 	}
 
 	public bool IgnoreWhitespace {
-		get => GetProperty(() => IgnoreWhitespace);
+		get;
 		set {
-			if (SetProperty(() => IgnoreWhitespace, value)) {
+			if (SetProperty(ref field, value, nameof(IgnoreWhitespace))) {
 				_ = RunCompareAsync();
 			}
 		}
 	}
 
 	public bool ShowOnlyDirectoryDifferences {
-		get => GetProperty(() => ShowOnlyDirectoryDifferences);
+		get;
 		set {
-			if (SetProperty(() => ShowOnlyDirectoryDifferences, value)) {
+			if (SetProperty(ref field, value, nameof(ShowOnlyDirectoryDifferences))) {
 				RebuildVisibleDirectoryRows();
 			}
 		}
 	}
 
-	public IReadOnlyList<SideBySideDiffRowViewModel> VisibleSideBySideRows {
-		get => GetProperty(() => VisibleSideBySideRows) ?? [];
-		private set => SetProperty(() => VisibleSideBySideRows, value);
-	}
+	public IReadOnlyList<SideBySideDiffRowViewModel> VisibleSideBySideRows { get; private set => SetProperty(ref field, value, nameof(VisibleSideBySideRows)); } = [];
 
-	public IReadOnlyList<UnifiedDiffRowViewModel> VisibleUnifiedRows {
-		get => GetProperty(() => VisibleUnifiedRows) ?? [];
-		private set => SetProperty(() => VisibleUnifiedRows, value);
-	}
+	public IReadOnlyList<UnifiedDiffRowViewModel> VisibleUnifiedRows { get; private set => SetProperty(ref field, value, nameof(VisibleUnifiedRows)); } = [];
 
-	public IReadOnlyList<BinaryCompareMetricRow> BinaryMetricRows {
-		get => GetProperty(() => BinaryMetricRows) ?? [];
-		private set => SetProperty(() => BinaryMetricRows, value);
-	}
+	public IReadOnlyList<BinaryCompareMetricRow> BinaryMetricRows { get; private set => SetProperty(ref field, value, nameof(BinaryMetricRows)); } = [];
 
-	public IReadOnlyList<FolderDiffRowViewModel> VisibleDirectoryItems {
-		get => GetProperty(() => VisibleDirectoryItems) ?? [];
-		private set => SetProperty(() => VisibleDirectoryItems, value);
-	}
+	public IReadOnlyList<FolderDiffRowViewModel> VisibleDirectoryItems { get; private set => SetProperty(ref field, value, nameof(VisibleDirectoryItems)); } = [];
 
-	public string BinaryVerdictText {
-		get => GetProperty(() => BinaryVerdictText) ?? string.Empty;
-		private set => SetProperty(() => BinaryVerdictText, value);
-	}
+	public string BinaryVerdictText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(BinaryVerdictText)); } = string.Empty;
 
-	public IconNameEnum BinaryVerdictIcon {
-		get => GetProperty(() => BinaryVerdictIcon);
-		private set => SetProperty(() => BinaryVerdictIcon, value);
-	}
+	public IconNameEnum BinaryVerdictIcon { get; private set => SetProperty(ref field, value, nameof(BinaryVerdictIcon)); }
 
-	public Brush BinaryVerdictBrush {
-		get => GetProperty(() => BinaryVerdictBrush) ?? Brushes.Gray;
-		private set => SetProperty(() => BinaryVerdictBrush, value);
-	}
+	public Brush BinaryVerdictBrush { get; private set => SetProperty(ref field, value, nameof(BinaryVerdictBrush)); } = Brushes.Gray;
 
 	public bool HasDiffBlocks => activeVisibleDiffBlockIndices.Count > 0;
 

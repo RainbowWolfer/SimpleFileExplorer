@@ -44,55 +44,25 @@ internal sealed class DragDropConfirmDialogViewModel : DialogViewModel<DragDropC
 	private readonly DialogCommand recycleCommand;
 	private readonly DialogCommand cancelCommand;
 
-	public IconNameEnum HeaderIcon {
-		get => GetProperty(() => HeaderIcon);
-		private set => SetProperty(() => HeaderIcon, value);
-	}
+	public IconNameEnum HeaderIcon { get; private set => SetProperty(ref field, value, nameof(HeaderIcon)); }
 
-	public IconNameEnum TargetIcon {
-		get => GetProperty(() => TargetIcon);
-		private set => SetProperty(() => TargetIcon, value);
-	}
+	public IconNameEnum TargetIcon { get; private set => SetProperty(ref field, value, nameof(TargetIcon)); }
 
-	public string HeadlineText {
-		get => GetProperty(() => HeadlineText) ?? string.Empty;
-		private set => SetProperty(() => HeadlineText, value);
-	}
+	public string HeadlineText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(HeadlineText)); } = string.Empty;
 
-	public string SubHeadlineText {
-		get => GetProperty(() => SubHeadlineText) ?? string.Empty;
-		private set => SetProperty(() => SubHeadlineText, value);
-	}
+	public string SubHeadlineText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SubHeadlineText)); } = string.Empty;
 
-	public string SourceSectionTitle {
-		get => GetProperty(() => SourceSectionTitle) ?? string.Empty;
-		private set => SetProperty(() => SourceSectionTitle, value);
-	}
+	public string SourceSectionTitle { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SourceSectionTitle)); } = string.Empty;
 
-	public IReadOnlyList<DragDropPreviewRowItem> PreviewItems {
-		get => GetProperty(() => PreviewItems) ?? [];
-		private set => SetProperty(() => PreviewItems, value);
-	}
+	public IReadOnlyList<DragDropPreviewRowItem> PreviewItems { get; private set => SetProperty(ref field, value, nameof(PreviewItems)); } = [];
 
-	public bool HasOverflowItems {
-		get => GetProperty(() => HasOverflowItems);
-		private set => SetProperty(() => HasOverflowItems, value);
-	}
+	public bool HasOverflowItems { get; private set => SetProperty(ref field, value, nameof(HasOverflowItems)); }
 
-	public string OverflowCountText {
-		get => GetProperty(() => OverflowCountText) ?? string.Empty;
-		private set => SetProperty(() => OverflowCountText, value);
-	}
+	public string OverflowCountText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(OverflowCountText)); } = string.Empty;
 
-	public string TargetDisplayPath {
-		get => GetProperty(() => TargetDisplayPath) ?? string.Empty;
-		private set => SetProperty(() => TargetDisplayPath, value);
-	}
+	public string TargetDisplayPath { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(TargetDisplayPath)); } = string.Empty;
 
-	public bool DoNotAskAgain {
-		get => GetProperty(() => DoNotAskAgain);
-		set => SetProperty(() => DoNotAskAgain, value);
-	}
+	public bool DoNotAskAgain { get; set => SetProperty(ref field, value, nameof(DoNotAskAgain)); }
 
 	public DragDropConfirmDialogViewModel() {
 		DialogTitle = "拖拽操作确认";

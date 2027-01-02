@@ -6,6 +6,5 @@ namespace SimpleFileExplorer.Framework.Services;
 public static class ServicePool {
 	public static void Initialize() {
 		FolderConfig.Initialize();
-		EnumDisplayService.Initialize();
 	}
 }

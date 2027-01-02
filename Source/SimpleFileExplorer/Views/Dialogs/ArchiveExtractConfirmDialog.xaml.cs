@@ -74,9 +74,9 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 	private long lastSpeedSampleTimestamp;
 
 	public ArchiveExtractDialogStage CurrentStage {
-		get => GetProperty(() => CurrentStage);
+		get;
 		private set {
-			if (SetProperty(() => CurrentStage, value)) {
+			if (SetProperty(ref field, value, nameof(CurrentStage))) {
 				RaiseStageProperties();
 			}
 		}
@@ -100,40 +100,19 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		_ => GetThemeBrush("Brush.Text.Muted", Brushes.Gray),
 	};
 
-	public string ArchiveFileNameText {
-		get => GetProperty(() => ArchiveFileNameText) ?? string.Empty;
-		private set => SetProperty(() => ArchiveFileNameText, value);
-	}
+	public string ArchiveFileNameText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ArchiveFileNameText)); } = string.Empty;
 
-	public string ArchiveFullPathText {
-		get => GetProperty(() => ArchiveFullPathText) ?? string.Empty;
-		private set => SetProperty(() => ArchiveFullPathText, value);
-	}
+	public string ArchiveFullPathText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ArchiveFullPathText)); } = string.Empty;
 
-	public string FormatBadgeText {
-		get => GetProperty(() => FormatBadgeText) ?? "ARCHIVE";
-		private set => SetProperty(() => FormatBadgeText, value);
-	}
+	public string FormatBadgeText { get; private set => SetProperty(ref field, value ?? "ARCHIVE", nameof(FormatBadgeText)); } = "ARCHIVE";
 
-	public string ContentCountLineText {
-		get => GetProperty(() => ContentCountLineText) ?? string.Empty;
-		private set => SetProperty(() => ContentCountLineText, value);
-	}
+	public string ContentCountLineText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ContentCountLineText)); } = string.Empty;
 
-	public string SizeAndRatioLineText {
-		get => GetProperty(() => SizeAndRatioLineText) ?? string.Empty;
-		private set => SetProperty(() => SizeAndRatioLineText, value);
-	}
+	public string SizeAndRatioLineText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SizeAndRatioLineText)); } = string.Empty;
 
-	public string DiskFreeLineText {
-		get => GetProperty(() => DiskFreeLineText) ?? "未知";
-		private set => SetProperty(() => DiskFreeLineText, value);
-	}
+	public string DiskFreeLineText { get; private set => SetProperty(ref field, value ?? "未知", nameof(DiskFreeLineText)); } = "未知";
 
-	public Brush DiskFreeLineBrush {
-		get => GetProperty(() => DiskFreeLineBrush) ?? Brushes.Gray;
-		private set => SetProperty(() => DiskFreeLineBrush, value);
-	}
+	public Brush DiskFreeLineBrush { get; private set => SetProperty(ref field, value, nameof(DiskFreeLineBrush)); } = Brushes.Gray;
 
 	public Visibility SubfolderCheckBoxVisibility =>
 		Parameter?.AllowSubfolderToggle == false ? Visibility.Collapsed : Visibility.Visible;
@@ -147,50 +126,41 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		}
 	}
 
-	public string SubfolderCheckBoxLabel {
-		get => GetProperty(() => SubfolderCheckBoxLabel) ?? string.Empty;
-		private set => SetProperty(() => SubfolderCheckBoxLabel, value);
-	}
+	public string SubfolderCheckBoxLabel { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SubfolderCheckBoxLabel)); } = string.Empty;
 
-	public string TargetOutputPathText {
-		get => GetProperty(() => TargetOutputPathText) ?? string.Empty;
-		private set => SetProperty(() => TargetOutputPathText, value);
-	}
+	public string TargetOutputPathText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(TargetOutputPathText)); } = string.Empty;
 
 	public IReadOnlyList<ArchiveConflictPolicyChoice> ConflictPolicyChoices => BuiltInConflictPolicyChoices;
 
 	public ArchiveExtractConflictPolicy SelectedConflictPolicy {
-		get => GetProperty(() => SelectedConflictPolicy);
+		get;
 		set {
-			if (SetProperty(() => SelectedConflictPolicy, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedConflictPolicy))) {
 				UpdateDestinationAndConflictState();
 			}
 		}
 	}
 
 	public string WarningText {
-		get => GetProperty(() => WarningText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => WarningText, value)) {
+			if (SetProperty(ref field, value, nameof(WarningText))) {
 				RaisePropertyChanged(nameof(WarningVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility WarningVisibility =>
 		string.IsNullOrEmpty(WarningText) ? Visibility.Collapsed : Visibility.Visible;
 
 	// ==================== 进度态属性 ====================
 
-	public string ExtractingDestinationHeadline {
-		get => GetProperty(() => ExtractingDestinationHeadline) ?? string.Empty;
-		private set => SetProperty(() => ExtractingDestinationHeadline, value);
-	}
+	public string ExtractingDestinationHeadline { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ExtractingDestinationHeadline)); } = string.Empty;
 
 	public double ProgressPercent {
-		get => GetProperty(() => ProgressPercent);
+		get;
 		private set {
-			if (SetProperty(() => ProgressPercent, value)) {
+			if (SetProperty(ref field, value, nameof(ProgressPercent))) {
 				RaisePropertyChanged(nameof(ProgressPercentText));
 				RaisePropertyChanged(nameof(StageBadgeText));
 				RaisePropertyChanged(nameof(ConflictPausedProgressText));
@@ -200,30 +170,18 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	public string ProgressPercentText => $"{Math.Clamp(ProgressPercent, 0.0, 100.0):0.0}%";
 
-	public string ProgressBytesAndSpeedText {
-		get => GetProperty(() => ProgressBytesAndSpeedText) ?? string.Empty;
-		private set => SetProperty(() => ProgressBytesAndSpeedText, value);
-	}
+	public string ProgressBytesAndSpeedText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ProgressBytesAndSpeedText)); } = string.Empty;
 
-	public string ProgressFileCountText {
-		get => GetProperty(() => ProgressFileCountText) ?? string.Empty;
-		private set => SetProperty(() => ProgressFileCountText, value);
-	}
+	public string ProgressFileCountText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ProgressFileCountText)); } = string.Empty;
 
-	public string CurrentExtractingEntryText {
-		get => GetProperty(() => CurrentExtractingEntryText) ?? "正在准备解压...";
-		private set => SetProperty(() => CurrentExtractingEntryText, value);
-	}
+	public string CurrentExtractingEntryText { get; private set => SetProperty(ref field, value ?? "正在准备解压...", nameof(CurrentExtractingEntryText)); } = "正在准备解压...";
 
-	public string ProgressEtaText {
-		get => GetProperty(() => ProgressEtaText) ?? "正在计算剩余时间...";
-		private set => SetProperty(() => ProgressEtaText, value);
-	}
+	public string ProgressEtaText { get; private set => SetProperty(ref field, value ?? "正在计算剩余时间...", nameof(ProgressEtaText)); } = "正在计算剩余时间...";
 
 	public bool IsCancelRequested {
-		get => GetProperty(() => IsCancelRequested);
+		get;
 		private set {
-			if (SetProperty(() => IsCancelRequested, value)) {
+			if (SetProperty(ref field, value, nameof(IsCancelRequested))) {
 				RaisePropertyChanged(nameof(CanRequestCancelExtracting));
 				RaisePropertyChanged(nameof(CancelExtractingButtonText));
 				CancelExtractingCommand.RaiseCanExecuteChanged();
@@ -239,40 +197,19 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	public string ConflictPausedProgressText => $"已暂停 ({ProgressPercentText})";
 
-	public string ConflictRelativePathText {
-		get => GetProperty(() => ConflictRelativePathText) ?? string.Empty;
-		private set => SetProperty(() => ConflictRelativePathText, value);
-	}
+	public string ConflictRelativePathText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictRelativePathText)); } = string.Empty;
 
-	public string ConflictDestinationFullPathText {
-		get => GetProperty(() => ConflictDestinationFullPathText) ?? string.Empty;
-		private set => SetProperty(() => ConflictDestinationFullPathText, value);
-	}
+	public string ConflictDestinationFullPathText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictDestinationFullPathText)); } = string.Empty;
 
-	public string ConflictExistingSizeText {
-		get => GetProperty(() => ConflictExistingSizeText) ?? string.Empty;
-		private set => SetProperty(() => ConflictExistingSizeText, value);
-	}
+	public string ConflictExistingSizeText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictExistingSizeText)); } = string.Empty;
 
-	public string ConflictExistingDateText {
-		get => GetProperty(() => ConflictExistingDateText) ?? string.Empty;
-		private set => SetProperty(() => ConflictExistingDateText, value);
-	}
+	public string ConflictExistingDateText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictExistingDateText)); } = string.Empty;
 
-	public string ConflictIncomingSizeText {
-		get => GetProperty(() => ConflictIncomingSizeText) ?? string.Empty;
-		private set => SetProperty(() => ConflictIncomingSizeText, value);
-	}
+	public string ConflictIncomingSizeText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictIncomingSizeText)); } = string.Empty;
 
-	public string ConflictIncomingDateText {
-		get => GetProperty(() => ConflictIncomingDateText) ?? string.Empty;
-		private set => SetProperty(() => ConflictIncomingDateText, value);
-	}
+	public string ConflictIncomingDateText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictIncomingDateText)); } = string.Empty;
 
-	public bool ApplyConflictToAll {
-		get => GetProperty(() => ApplyConflictToAll);
-		set => SetProperty(() => ApplyConflictToAll, value);
-	}
+	public bool ApplyConflictToAll { get; set => SetProperty(ref field, value, nameof(ApplyConflictToAll)); }
 
 	// ==================== 命令 ====================
 

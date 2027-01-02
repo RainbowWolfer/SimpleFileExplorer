@@ -61,40 +61,19 @@ internal sealed class BatchRenameRowItemViewModel : BindableBase {
 
 	public double RowOpacity => IsIncluded ? 1.0 : 0.45;
 
-	public string ProposedName {
-		get => GetProperty(() => ProposedName) ?? OriginalName;
-		private set => SetProperty(() => ProposedName, value);
-	}
+	public string ProposedName { get => field ?? OriginalName; private set => SetProperty(ref field, value, nameof(ProposedName)); }
 
-	public string ProposedDisplayText {
-		get => GetProperty(() => ProposedDisplayText) ?? OriginalName;
-		private set => SetProperty(() => ProposedDisplayText, value);
-	}
+	public string ProposedDisplayText { get => field ?? OriginalName; private set => SetProperty(ref field, value, nameof(ProposedDisplayText)); }
 
-	public string ProposedTooltip {
-		get => GetProperty(() => ProposedTooltip) ?? OriginalName;
-		private set => SetProperty(() => ProposedTooltip, value);
-	}
+	public string ProposedTooltip { get => field ?? OriginalName; private set => SetProperty(ref field, value, nameof(ProposedTooltip)); }
 
-	public BatchRenameRowStatus Status {
-		get => GetProperty(() => Status);
-		private set => SetProperty(() => Status, value);
-	}
+	public BatchRenameRowStatus Status { get; private set => SetProperty(ref field, value, nameof(Status)); }
 
-	public FontWeight ProposedFontWeight {
-		get => GetProperty(() => ProposedFontWeight);
-		private set => SetProperty(() => ProposedFontWeight, value);
-	}
+	public FontWeight ProposedFontWeight { get; private set => SetProperty(ref field, value, nameof(ProposedFontWeight)); }
 
-	public SolidColorBrush ProposedBrush {
-		get => GetProperty(() => ProposedBrush);
-		private set => SetProperty(() => ProposedBrush, value);
-	}
+	public SolidColorBrush ProposedBrush { get; private set => SetProperty(ref field, value, nameof(ProposedBrush)); }
 
-	public SolidColorBrush ArrowBrush {
-		get => GetProperty(() => ArrowBrush);
-		private set => SetProperty(() => ArrowBrush, value);
-	}
+	public SolidColorBrush ArrowBrush { get; private set => SetProperty(ref field, value, nameof(ArrowBrush)); }
 
 	public BatchRenameRowItemViewModel(FileEntry entry, Action onInclusionToggled) {
 		this.onInclusionToggled = onInclusionToggled;
@@ -224,54 +203,54 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 	// ==================== 规则参数绑定 ====================
 
 	public BatchRenameScope SelectedScope {
-		get => GetProperty(() => SelectedScope);
+		get;
 		set {
-			if (SetProperty(() => SelectedScope, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedScope))) {
 				RecomputePlan();
 			}
 		}
 	}
 
 	public string FindText {
-		get => GetProperty(() => FindText) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => FindText, value)) {
+			if (SetProperty(ref field, value, nameof(FindText))) {
 				RecomputePlan();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string ReplaceText {
-		get => GetProperty(() => ReplaceText) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => ReplaceText, value)) {
+			if (SetProperty(ref field, value, nameof(ReplaceText))) {
 				RecomputePlan();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public bool UseRegex {
-		get => GetProperty(() => UseRegex);
+		get;
 		set {
-			if (SetProperty(() => UseRegex, value)) {
+			if (SetProperty(ref field, value, nameof(UseRegex))) {
 				RecomputePlan();
 			}
 		}
 	}
 
 	public bool MatchCase {
-		get => GetProperty(() => MatchCase);
+		get;
 		set {
-			if (SetProperty(() => MatchCase, value)) {
+			if (SetProperty(ref field, value, nameof(MatchCase))) {
 				RecomputePlan();
 			}
 		}
 	}
 
 	public BatchRenameNumberingMode SelectedNumberingMode {
-		get => GetProperty(() => SelectedNumberingMode);
+		get;
 		set {
-			if (SetProperty(() => SelectedNumberingMode, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedNumberingMode))) {
 				if (!suppressRecompute) {
 					if (value == BatchRenameNumberingMode.ReplaceWithBaseAndIndex
 						&& (string.IsNullOrWhiteSpace(CustomBaseOrTemplate) || CustomBaseOrTemplate.Contains('{'))) {
@@ -313,36 +292,36 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 	}
 
 	public string StartNumberText {
-		get => GetProperty(() => StartNumberText) ?? "1";
+		get;
 		set {
-			if (SetProperty(() => StartNumberText, value)) {
+			if (SetProperty(ref field, value, nameof(StartNumberText))) {
 				RecomputePlan();
 			}
 		}
-	}
+	} = "1";
 
 	public int SelectedPaddingDigits {
-		get => GetProperty(() => SelectedPaddingDigits);
+		get;
 		set {
-			if (SetProperty(() => SelectedPaddingDigits, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedPaddingDigits))) {
 				RecomputePlan();
 			}
 		}
 	}
 
 	public BatchRenameDateMode SelectedDateMode {
-		get => GetProperty(() => SelectedDateMode);
+		get;
 		set {
-			if (SetProperty(() => SelectedDateMode, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedDateMode))) {
 				RecomputePlan();
 			}
 		}
 	}
 
 	public BatchRenameCaseMode SelectedCaseMode {
-		get => GetProperty(() => SelectedCaseMode);
+		get;
 		set {
-			if (SetProperty(() => SelectedCaseMode, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedCaseMode))) {
 				RecomputePlan();
 			}
 		}
@@ -381,15 +360,9 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 		}
 	}
 
-	public string PlanSummaryText {
-		get => GetProperty(() => PlanSummaryText) ?? string.Empty;
-		private set => SetProperty(() => PlanSummaryText, value);
-	}
+	public string PlanSummaryText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(PlanSummaryText)); } = string.Empty;
 
-	public SolidColorBrush SummaryBadgeBrush {
-		get => GetProperty(() => SummaryBadgeBrush);
-		private set => SetProperty(() => SummaryBadgeBrush, value);
-	}
+	public SolidColorBrush SummaryBadgeBrush { get; private set => SetProperty(ref field, value, nameof(SummaryBadgeBrush)); }
 
 	public IDelegateCommand ResetOptionsCommand => field ??= new DelegateCommand(ResetRuleFieldsToDefault);
 

@@ -116,23 +116,23 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	// ==================== 第一层：规则名称与结构化条件属性 ====================
 
 	public string RuleNameInput {
-		get => GetProperty(() => RuleNameInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => RuleNameInput, value)) {
+			if (SetProperty(ref field, value, nameof(RuleNameInput))) {
 				RaisePropertyChanged(nameof(RuleNamePlaceholderVisibility));
 				RefreshSamplePreview();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility RuleNamePlaceholderVisibility =>
 		string.IsNullOrEmpty(RuleNameInput) ? Visibility.Visible : Visibility.Collapsed;
 
 	public RuleConditionMode SelectedConditionMode {
-		get => GetProperty(() => SelectedConditionMode);
+		get;
 		set {
 			RuleConditionMode previous = SelectedConditionMode;
-			if (SetProperty(() => SelectedConditionMode, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedConditionMode))) {
 				if (!isLoadingModel && value == RuleConditionMode.CustomExpression && previous != RuleConditionMode.CustomExpression) {
 					if (!string.IsNullOrWhiteSpace(lastValidGeneratedExpression)) {
 						CustomExpressionInput = lastValidGeneratedExpression;
@@ -167,40 +167,40 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	public Visibility ModeCustomExpressionVisibility => SelectedConditionMode == RuleConditionMode.CustomExpression ? Visibility.Visible : Visibility.Collapsed;
 
 	public string ExtensionInput {
-		get => GetProperty(() => ExtensionInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => ExtensionInput, value)) {
+			if (SetProperty(ref field, value, nameof(ExtensionInput))) {
 				RaisePropertyChanged(nameof(ExtensionPlaceholderVisibility));
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ExtensionPlaceholderVisibility =>
 		string.IsNullOrEmpty(ExtensionInput) ? Visibility.Visible : Visibility.Collapsed;
 
 	public string SelectedFolderStructureToken {
-		get => GetProperty(() => SelectedFolderStructureToken) ?? "folder:empty";
+		get;
 		set {
-			if (SetProperty(() => SelectedFolderStructureToken, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedFolderStructureToken))) {
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = "folder:empty";
 
 	public string SelectedAttributeToken {
-		get => GetProperty(() => SelectedAttributeToken) ?? "attr:reparse";
+		get;
 		set {
-			if (SetProperty(() => SelectedAttributeToken, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedAttributeToken))) {
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = "attr:reparse";
 
 	public RuleSizeOperatorKind SelectedSizeOperator {
-		get => GetProperty(() => SelectedSizeOperator);
+		get;
 		set {
-			if (SetProperty(() => SelectedSizeOperator, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedSizeOperator))) {
 				if (!isLoadingModel) {
 					if (value == RuleSizeOperatorKind.Range && !SizeValueInput.Contains("..", StringComparison.Ordinal)) {
 						SizeValueInput = "1MB..50MB";
@@ -221,14 +221,14 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 		SelectedSizeOperator == RuleSizeOperatorKind.ZeroEmpty ? Visibility.Collapsed : Visibility.Visible;
 
 	public string SizeValueInput {
-		get => GetProperty(() => SizeValueInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => SizeValueInput, value)) {
+			if (SetProperty(ref field, value, nameof(SizeValueInput))) {
 				RaisePropertyChanged(nameof(SizeValuePlaceholderVisibility));
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string SizeValuePlaceholder =>
 		SelectedSizeOperator == RuleSizeOperatorKind.Range ? "如 1MB..50MB" : "如 100MB 或 512KB";
@@ -237,9 +237,9 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 		string.IsNullOrEmpty(SizeValueInput) ? Visibility.Visible : Visibility.Collapsed;
 
 	public RuleTimePresetKind SelectedTimePreset {
-		get => GetProperty(() => SelectedTimePreset);
+		get;
 		set {
-			if (SetProperty(() => SelectedTimePreset, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedTimePreset))) {
 				RaisePropertyChanged(nameof(TimeDurationInputVisibility));
 				OnConditionFieldsChanged();
 			}
@@ -250,74 +250,65 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 		SelectedTimePreset == RuleTimePresetKind.WithinDuration ? Visibility.Visible : Visibility.Collapsed;
 
 	public string TimeDurationInput {
-		get => GetProperty(() => TimeDurationInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => TimeDurationInput, value)) {
+			if (SetProperty(ref field, value, nameof(TimeDurationInput))) {
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string PathLengthThresholdInput {
-		get => GetProperty(() => PathLengthThresholdInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => PathLengthThresholdInput, value)) {
+			if (SetProperty(ref field, value, nameof(PathLengthThresholdInput))) {
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public bool IsRegexNamePattern {
-		get => GetProperty(() => IsRegexNamePattern);
+		get;
 		set {
-			if (SetProperty(() => IsRegexNamePattern, value)) {
+			if (SetProperty(ref field, value, nameof(IsRegexNamePattern))) {
 				OnConditionFieldsChanged();
 			}
 		}
 	}
 
 	public string NamePatternInput {
-		get => GetProperty(() => NamePatternInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => NamePatternInput, value)) {
+			if (SetProperty(ref field, value, nameof(NamePatternInput))) {
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string CustomExpressionInput {
-		get => GetProperty(() => CustomExpressionInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => CustomExpressionInput, value)) {
+			if (SetProperty(ref field, value, nameof(CustomExpressionInput))) {
 				RefreshCustomDiagnostic();
 				OnConditionFieldsChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
-	public bool IsSyntaxHelpOpen {
-		get => GetProperty(() => IsSyntaxHelpOpen);
-		set => SetProperty(() => IsSyntaxHelpOpen, value);
-	}
+	public bool IsSyntaxHelpOpen { get; set => SetProperty(ref field, value, nameof(IsSyntaxHelpOpen)); }
 
-	public string CustomDiagnosticMessage {
-		get => GetProperty(() => CustomDiagnosticMessage) ?? string.Empty;
-		private set => SetProperty(() => CustomDiagnosticMessage, value);
-	}
+	public string CustomDiagnosticMessage { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(CustomDiagnosticMessage)); } = string.Empty;
 
-	public SolidColorBrush CustomDiagnosticBrush {
-		get => GetProperty(() => CustomDiagnosticBrush);
-		private set => SetProperty(() => CustomDiagnosticBrush, value);
-	}
+	public SolidColorBrush CustomDiagnosticBrush { get; private set => SetProperty(ref field, value, nameof(CustomDiagnosticBrush)); }
 
 	public string SimpleModeValidationError {
-		get => GetProperty(() => SimpleModeValidationError) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => SimpleModeValidationError, value)) {
+			if (SetProperty(ref field, value, nameof(SimpleModeValidationError))) {
 				RaisePropertyChanged(nameof(SimpleModeErrorVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility SimpleModeErrorVisibility =>
 		string.IsNullOrEmpty(SimpleModeValidationError) || SelectedConditionMode == RuleConditionMode.CustomExpression
@@ -327,9 +318,9 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	// ==================== 第二层：外观样式属性 ====================
 
 	public string? TextColorHex {
-		get => GetProperty(() => TextColorHex);
+		get;
 		set {
-			if (SetProperty(() => TextColorHex, value)) {
+			if (SetProperty(ref field, value, nameof(TextColorHex))) {
 				RaiseColorPropertiesChanged();
 				RefreshSamplePreview();
 			}
@@ -337,9 +328,9 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	}
 
 	public string? BackColorHex {
-		get => GetProperty(() => BackColorHex);
+		get;
 		set {
-			if (SetProperty(() => BackColorHex, value)) {
+			if (SetProperty(ref field, value, nameof(BackColorHex))) {
 				RaiseColorPropertiesChanged();
 				RefreshSamplePreview();
 			}
@@ -347,9 +338,9 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	}
 
 	public bool IsBold {
-		get => GetProperty(() => IsBold);
+		get;
 		set {
-			if (SetProperty(() => IsBold, value)) {
+			if (SetProperty(ref field, value, nameof(IsBold))) {
 				RaisePropertyChanged(nameof(SampleFontWeight));
 			}
 		}
@@ -383,22 +374,16 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 
 	public Visibility ClearBackColorVisibility => HasBackColor ? Visibility.Visible : Visibility.Collapsed;
 
-	public SolidColorBrush PreviewTextSwatchBrush {
-		get => GetProperty(() => PreviewTextSwatchBrush);
-		private set => SetProperty(() => PreviewTextSwatchBrush, value);
-	}
+	public SolidColorBrush PreviewTextSwatchBrush { get; private set => SetProperty(ref field, value, nameof(PreviewTextSwatchBrush)); }
 
-	public SolidColorBrush PreviewBackSwatchBrush {
-		get => GetProperty(() => PreviewBackSwatchBrush);
-		private set => SetProperty(() => PreviewBackSwatchBrush, value);
-	}
+	public SolidColorBrush PreviewBackSwatchBrush { get; private set => SetProperty(ref field, value, nameof(PreviewBackSwatchBrush)); }
 
 	// ==================== 第三层：单行真实预览属性 ====================
 
 	public bool IsPreviewDarkSurface {
-		get => GetProperty(() => IsPreviewDarkSurface);
+		get;
 		set {
-			if (SetProperty(() => IsPreviewDarkSurface, value)) {
+			if (SetProperty(ref field, value, nameof(IsPreviewDarkSurface))) {
 				RaisePropertyChanged(nameof(PreviewThemeToggleIcon));
 				RaisePropertyChanged(nameof(PreviewThemeToggleLabel));
 				RefreshSamplePreview();
@@ -412,60 +397,27 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	public string PreviewThemeToggleLabel =>
 		IsPreviewDarkSurface ? "试看浅色底板" : "试看深色底板";
 
-	public SolidColorBrush PreviewRowSurfaceBrush {
-		get => GetProperty(() => PreviewRowSurfaceBrush);
-		private set => SetProperty(() => PreviewRowSurfaceBrush, value);
-	}
+	public SolidColorBrush PreviewRowSurfaceBrush { get; private set => SetProperty(ref field, value, nameof(PreviewRowSurfaceBrush)); }
 
-	public SolidColorBrush PreviewRowBorderBrush {
-		get => GetProperty(() => PreviewRowBorderBrush);
-		private set => SetProperty(() => PreviewRowBorderBrush, value);
-	}
+	public SolidColorBrush PreviewRowBorderBrush { get; private set => SetProperty(ref field, value, nameof(PreviewRowBorderBrush)); }
 
-	public SolidColorBrush PreviewSecondaryTextBrush {
-		get => GetProperty(() => PreviewSecondaryTextBrush);
-		private set => SetProperty(() => PreviewSecondaryTextBrush, value);
-	}
+	public SolidColorBrush PreviewSecondaryTextBrush { get; private set => SetProperty(ref field, value, nameof(PreviewSecondaryTextBrush)); }
 
-	public IconNameEnum PreviewSampleIcon {
-		get => GetProperty(() => PreviewSampleIcon);
-		private set => SetProperty(() => PreviewSampleIcon, value);
-	}
+	public IconNameEnum PreviewSampleIcon { get; private set => SetProperty(ref field, value, nameof(PreviewSampleIcon)); }
 
-	public SolidColorBrush PreviewSampleIconBrush {
-		get => GetProperty(() => PreviewSampleIconBrush);
-		private set => SetProperty(() => PreviewSampleIconBrush, value);
-	}
+	public SolidColorBrush PreviewSampleIconBrush { get; private set => SetProperty(ref field, value, nameof(PreviewSampleIconBrush)); }
 
-	public string PreviewSampleFileName {
-		get => GetProperty(() => PreviewSampleFileName) ?? "SampleFile.ext";
-		private set => SetProperty(() => PreviewSampleFileName, value);
-	}
+	public string PreviewSampleFileName { get; private set => SetProperty(ref field, value ?? "SampleFile.ext", nameof(PreviewSampleFileName)); } = "SampleFile.ext";
 
-	public string PreviewSampleSizeText {
-		get => GetProperty(() => PreviewSampleSizeText) ?? "128 KB";
-		private set => SetProperty(() => PreviewSampleSizeText, value);
-	}
+	public string PreviewSampleSizeText { get; private set => SetProperty(ref field, value ?? "128 KB", nameof(PreviewSampleSizeText)); } = "128 KB";
 
-	public SolidColorBrush SamplePillBackgroundBrush {
-		get => GetProperty(() => SamplePillBackgroundBrush);
-		private set => SetProperty(() => SamplePillBackgroundBrush, value);
-	}
+	public SolidColorBrush SamplePillBackgroundBrush { get; private set => SetProperty(ref field, value, nameof(SamplePillBackgroundBrush)); }
 
-	public CornerRadius SamplePillCornerRadius {
-		get => GetProperty(() => SamplePillCornerRadius);
-		private set => SetProperty(() => SamplePillCornerRadius, value);
-	}
+	public CornerRadius SamplePillCornerRadius { get; private set => SetProperty(ref field, value, nameof(SamplePillCornerRadius)); }
 
-	public Thickness SamplePillPadding {
-		get => GetProperty(() => SamplePillPadding);
-		private set => SetProperty(() => SamplePillPadding, value);
-	}
+	public Thickness SamplePillPadding { get; private set => SetProperty(ref field, value, nameof(SamplePillPadding)); }
 
-	public SolidColorBrush SampleTextBrush {
-		get => GetProperty(() => SampleTextBrush);
-		private set => SetProperty(() => SampleTextBrush, value);
-	}
+	public SolidColorBrush SampleTextBrush { get; private set => SetProperty(ref field, value, nameof(SampleTextBrush)); }
 
 	public FontWeight SampleFontWeight => IsBold ? FontWeights.SemiBold : FontWeights.Normal;
 

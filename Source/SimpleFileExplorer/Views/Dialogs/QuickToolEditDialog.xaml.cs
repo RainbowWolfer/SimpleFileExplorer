@@ -21,20 +21,11 @@ internal sealed record QuickToolEditDialogParameter(
 }
 
 internal sealed class QuickToolEditDialogViewModel : DialogViewModelOkCancel<QuickToolEditDialogParameter> {
-	public string ToolName {
-		get => GetProperty(() => ToolName) ?? string.Empty;
-		set => SetProperty(() => ToolName, value);
-	}
+	public string ToolName { get; set => SetProperty(ref field, value ?? string.Empty, nameof(ToolName)); } = string.Empty;
 
-	public string ExecutablePath {
-		get => GetProperty(() => ExecutablePath) ?? string.Empty;
-		set => SetProperty(() => ExecutablePath, value);
-	}
+	public string ExecutablePath { get; set => SetProperty(ref field, value ?? string.Empty, nameof(ExecutablePath)); } = string.Empty;
 
-	public string ArgumentsTemplate {
-		get => GetProperty(() => ArgumentsTemplate) ?? "\"{dir}\"";
-		set => SetProperty(() => ArgumentsTemplate, value);
-	}
+	public string ArgumentsTemplate { get; set => SetProperty(ref field, value ?? "\"{dir}\"", nameof(ArgumentsTemplate)); } = "\"{dir}\"";
 
 	public IDelegateCommand BrowseExecutableCommand => field ??= new DelegateCommand(() => {
 		OpenFileDialog dlg = new() {

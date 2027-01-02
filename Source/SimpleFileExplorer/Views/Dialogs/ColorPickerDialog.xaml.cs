@@ -111,73 +111,55 @@ internal sealed class ColorPickerDialogViewModel : DialogViewModelOkCancel<Color
 
 	public IReadOnlyList<ColorSwatchOption> PresetSwatches => BuiltInSwatches;
 
-	public SolidColorBrush PureHueBrush {
-		get => GetProperty(() => PureHueBrush);
-		private set => SetProperty(() => PureHueBrush, value);
-	}
+	public SolidColorBrush PureHueBrush { get; private set => SetProperty(ref field, value, nameof(PureHueBrush)); }
 
-	public SolidColorBrush SelectedColorBrush {
-		get => GetProperty(() => SelectedColorBrush);
-		private set => SetProperty(() => SelectedColorBrush, value);
-	}
+	public SolidColorBrush SelectedColorBrush { get; private set => SetProperty(ref field, value, nameof(SelectedColorBrush)); }
 
-	public SolidColorBrush InitialColorBrush {
-		get => GetProperty(() => InitialColorBrush);
-		private set => SetProperty(() => InitialColorBrush, value);
-	}
+	public SolidColorBrush InitialColorBrush { get; private set => SetProperty(ref field, value, nameof(InitialColorBrush)); }
 
-	public double SvCursorLeft {
-		get => GetProperty(() => SvCursorLeft);
-		private set => SetProperty(() => SvCursorLeft, value);
-	}
+	public double SvCursorLeft { get; private set => SetProperty(ref field, value, nameof(SvCursorLeft)); }
 
-	public double SvCursorTop {
-		get => GetProperty(() => SvCursorTop);
-		private set => SetProperty(() => SvCursorTop, value);
-	}
+	public double SvCursorTop { get; private set => SetProperty(ref field, value, nameof(SvCursorTop)); }
 
-	public double HueIndicatorTop {
-		get => GetProperty(() => HueIndicatorTop);
-		private set => SetProperty(() => HueIndicatorTop, value);
-	}
+	public double HueIndicatorTop { get; private set => SetProperty(ref field, value, nameof(HueIndicatorTop)); }
 
 	public string HexInput {
-		get => GetProperty(() => HexInput) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => HexInput, value) && !suppressSync) {
+			if (SetProperty(ref field, value, nameof(HexInput)) && !suppressSync) {
 				if (ColorHexHelper.TryParseHexColor(value, out Color parsed)) {
 					ApplyRgbColor(parsed, updateHexText: false, updateRgbText: true);
 				}
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string RedInput {
-		get => GetProperty(() => RedInput) ?? "0";
+		get;
 		set {
-			if (SetProperty(() => RedInput, value) && !suppressSync) {
+			if (SetProperty(ref field, value, nameof(RedInput)) && !suppressSync) {
 				TrySyncFromRgbBoxes();
 			}
 		}
-	}
+	} = "0";
 
 	public string GreenInput {
-		get => GetProperty(() => GreenInput) ?? "0";
+		get;
 		set {
-			if (SetProperty(() => GreenInput, value) && !suppressSync) {
+			if (SetProperty(ref field, value, nameof(GreenInput)) && !suppressSync) {
 				TrySyncFromRgbBoxes();
 			}
 		}
-	}
+	} = "0";
 
 	public string BlueInput {
-		get => GetProperty(() => BlueInput) ?? "0";
+		get;
 		set {
-			if (SetProperty(() => BlueInput, value) && !suppressSync) {
+			if (SetProperty(ref field, value, nameof(BlueInput)) && !suppressSync) {
 				TrySyncFromRgbBoxes();
 			}
 		}
-	}
+	} = "0";
 
 	public IDelegateCommand PickPresetCommand => field ??= new DelegateCommand<string>(hex => {
 		if (ColorHexHelper.TryParseHexColor(hex, out Color c)) {

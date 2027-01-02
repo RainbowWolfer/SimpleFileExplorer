@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -29,9 +29,9 @@ internal partial class MainWindowViewModel {
 	// ==================== 归档只读浏览 / 回收站醒目上下文横幅 ====================
 
 	public ExplorerContextBannerKind ContextBannerKind {
-		get => GetProperty(() => ContextBannerKind);
+		get;
 		private set {
-			if (SetProperty(() => ContextBannerKind, value)) {
+			if (SetProperty(ref field, value, nameof(ContextBannerKind))) {
 				RaisePropertyChanged(nameof(ContextBannerVisibility));
 				RaisePropertyChanged(nameof(ArchiveBannerActionsVisibility));
 				RaisePropertyChanged(nameof(RecycleBinBannerActionsVisibility));
@@ -81,18 +81,18 @@ internal partial class MainWindowViewModel {
 	// ==================== Branch View（展开视图）状态与命令 ====================
 
 	public bool IsBranchViewActive {
-		get => GetProperty(() => IsBranchViewActive);
+		get;
 		private set {
-			if (SetProperty(() => IsBranchViewActive, value)) {
+			if (SetProperty(ref field, value, nameof(IsBranchViewActive))) {
 				RaiseBranchViewProperties();
 			}
 		}
 	}
 
 	public bool IsBranchScanning {
-		get => GetProperty(() => IsBranchScanning);
+		get;
 		private set {
-			if (SetProperty(() => IsBranchScanning, value)) {
+			if (SetProperty(ref field, value, nameof(IsBranchScanning))) {
 				RaisePropertyChanged(nameof(IsBranchBusy));
 				RaisePropertyChanged(nameof(BranchBannerSpinnerVisibility));
 				RaisePropertyChanged(nameof(ContextBannerStaticIconVisibility));
@@ -103,9 +103,9 @@ internal partial class MainWindowViewModel {
 	}
 
 	public bool IsBranchProcessing {
-		get => GetProperty(() => IsBranchProcessing);
+		get;
 		private set {
-			if (SetProperty(() => IsBranchProcessing, value)) {
+			if (SetProperty(ref field, value, nameof(IsBranchProcessing))) {
 				RaisePropertyChanged(nameof(IsBranchBusy));
 				RaisePropertyChanged(nameof(BranchBannerSpinnerVisibility));
 				RaisePropertyChanged(nameof(ContextBannerStaticIconVisibility));
@@ -134,9 +134,9 @@ internal partial class MainWindowViewModel {
 		&& !GroupOptions.IsGrouped;
 
 	public bool BranchIncludeFolders {
-		get => GetProperty(() => BranchIncludeFolders);
+		get;
 		private set {
-			if (SetProperty(() => BranchIncludeFolders, value)) {
+			if (SetProperty(ref field, value, nameof(BranchIncludeFolders))) {
 				RaisePropertyChanged(nameof(BranchIncludeFoldersLabel));
 				RaisePropertyChanged(nameof(BranchIncludeFoldersIcon));
 				RaisePropertyChanged(nameof(BranchOptionsButtonLabel));
@@ -149,9 +149,9 @@ internal partial class MainWindowViewModel {
 	public IconNameEnum BranchIncludeFoldersIcon => BranchIncludeFolders ? IconNameEnum.Folder_Regular : IconNameEnum.Document_Regular;
 
 	public int BranchMaxDepth {
-		get => GetProperty(() => BranchMaxDepth);
+		get;
 		private set {
-			if (SetProperty(() => BranchMaxDepth, value)) {
+			if (SetProperty(ref field, value, nameof(BranchMaxDepth))) {
 				RaisePropertyChanged(nameof(BranchMaxDepthLabel));
 				RaisePropertyChanged(nameof(BranchOptionsButtonLabel));
 			}
@@ -166,9 +166,9 @@ internal partial class MainWindowViewModel {
 	};
 
 	public bool BranchIncludeArchives {
-		get => GetProperty(() => BranchIncludeArchives);
+		get;
 		private set {
-			if (SetProperty(() => BranchIncludeArchives, value)) {
+			if (SetProperty(ref field, value, nameof(BranchIncludeArchives))) {
 				RaisePropertyChanged(nameof(BranchOptionsButtonLabel));
 			}
 		}
@@ -1048,37 +1048,28 @@ internal partial class MainWindowViewModel {
 		}
 	}
 
-	public string ContextBannerBadgeText {
-		get => GetProperty(() => ContextBannerBadgeText) ?? string.Empty;
-		private set => SetProperty(() => ContextBannerBadgeText, value);
-	}
+	public string ContextBannerBadgeText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ContextBannerBadgeText)); } = string.Empty;
 
 	public string ContextBannerTitleText {
-		get => GetProperty(() => ContextBannerTitleText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ContextBannerTitleText, value)) {
+			if (SetProperty(ref field, value, nameof(ContextBannerTitleText))) {
 				RaisePropertyChanged(nameof(ContextBannerTitleVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ContextBannerTitleVisibility =>
 		string.IsNullOrEmpty(ContextBannerTitleText) ? Visibility.Collapsed : Visibility.Visible;
 
-	public string ContextBannerMetaText {
-		get => GetProperty(() => ContextBannerMetaText) ?? string.Empty;
-		private set => SetProperty(() => ContextBannerMetaText, value);
-	}
+	public string ContextBannerMetaText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ContextBannerMetaText)); } = string.Empty;
 
-	public string ContextBannerTooltip {
-		get => GetProperty(() => ContextBannerTooltip) ?? string.Empty;
-		private set => SetProperty(() => ContextBannerTooltip, value);
-	}
+	public string ContextBannerTooltip { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ContextBannerTooltip)); } = string.Empty;
 
 	public bool HasContextBannerEncryptedHint {
-		get => GetProperty(() => HasContextBannerEncryptedHint);
+		get;
 		private set {
-			if (SetProperty(() => HasContextBannerEncryptedHint, value)) {
+			if (SetProperty(ref field, value, nameof(HasContextBannerEncryptedHint))) {
 				RaisePropertyChanged(nameof(ContextBannerEncryptedVisibility));
 			}
 		}
@@ -1088,9 +1079,9 @@ internal partial class MainWindowViewModel {
 		HasContextBannerEncryptedHint ? Visibility.Visible : Visibility.Collapsed;
 
 	public bool HasArchiveDiskReadOnlyHint {
-		get => GetProperty(() => HasArchiveDiskReadOnlyHint);
+		get;
 		private set {
-			if (SetProperty(() => HasArchiveDiskReadOnlyHint, value)) {
+			if (SetProperty(ref field, value, nameof(HasArchiveDiskReadOnlyHint))) {
 				RaisePropertyChanged(nameof(ArchiveDiskReadOnlyVisibility));
 			}
 		}
@@ -1102,9 +1093,9 @@ internal partial class MainWindowViewModel {
 			: Visibility.Collapsed;
 
 	public bool HasStructuredArchiveBannerMeta {
-		get => GetProperty(() => HasStructuredArchiveBannerMeta);
+		get;
 		private set {
-			if (SetProperty(() => HasStructuredArchiveBannerMeta, value)) {
+			if (SetProperty(ref field, value, nameof(HasStructuredArchiveBannerMeta))) {
 				RaisePropertyChanged(nameof(ArchiveStructuredMetaVisibility));
 				RaisePropertyChanged(nameof(ContextBannerChipsVisibility));
 				RaisePropertyChanged(nameof(NonStructuredBannerMetaVisibility));
@@ -1118,14 +1109,14 @@ internal partial class MainWindowViewModel {
 			: Visibility.Collapsed;
 
 	public IReadOnlyList<BannerMetaChip> ContextBannerMetaChips {
-		get => GetProperty(() => ContextBannerMetaChips) ?? [];
+		get;
 		private set {
-			if (SetProperty(() => ContextBannerMetaChips, value)) {
+			if (SetProperty(ref field, value, nameof(ContextBannerMetaChips))) {
 				RaisePropertyChanged(nameof(ContextBannerChipsVisibility));
 				RaisePropertyChanged(nameof(NonStructuredBannerMetaVisibility));
 			}
 		}
-	}
+	} = [];
 
 	public Visibility ContextBannerChipsVisibility =>
 		(ArchiveStructuredMetaVisibility != Visibility.Visible && ContextBannerMetaChips.Count > 0)
@@ -1137,44 +1128,32 @@ internal partial class MainWindowViewModel {
 			? Visibility.Collapsed
 			: Visibility.Visible;
 
-	public string ArchiveCompressedSizeText {
-		get => GetProperty(() => ArchiveCompressedSizeText) ?? string.Empty;
-		private set => SetProperty(() => ArchiveCompressedSizeText, value);
-	}
+	public string ArchiveCompressedSizeText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ArchiveCompressedSizeText)); } = string.Empty;
 
-	public string ArchiveUncompressedSizeText {
-		get => GetProperty(() => ArchiveUncompressedSizeText) ?? string.Empty;
-		private set => SetProperty(() => ArchiveUncompressedSizeText, value);
-	}
+	public string ArchiveUncompressedSizeText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ArchiveUncompressedSizeText)); } = string.Empty;
 
 	public string ArchiveCompressionRatioText {
-		get => GetProperty(() => ArchiveCompressionRatioText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ArchiveCompressionRatioText, value)) {
+			if (SetProperty(ref field, value, nameof(ArchiveCompressionRatioText))) {
 				RaisePropertyChanged(nameof(ArchiveRatioVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ArchiveRatioVisibility =>
 		string.IsNullOrEmpty(ArchiveCompressionRatioText) ? Visibility.Collapsed : Visibility.Visible;
 
-	public string ArchiveFileCountText {
-		get => GetProperty(() => ArchiveFileCountText) ?? "0";
-		private set => SetProperty(() => ArchiveFileCountText, value);
-	}
+	public string ArchiveFileCountText { get; private set => SetProperty(ref field, value ?? "0", nameof(ArchiveFileCountText)); } = "0";
 
-	public string ArchiveDirectoryCountText {
-		get => GetProperty(() => ArchiveDirectoryCountText) ?? "0";
-		private set => SetProperty(() => ArchiveDirectoryCountText, value);
-	}
+	public string ArchiveDirectoryCountText { get; private set => SetProperty(ref field, value ?? "0", nameof(ArchiveDirectoryCountText)); } = "0";
 
 	public int ActiveSelectedCount => ActiveTab?.SelectionModel.SelectedCount ?? 0;
 
 	public bool CanExtractCurrentArchive {
-		get => GetProperty(() => CanExtractCurrentArchive);
+		get;
 		private set {
-			if (SetProperty(() => CanExtractCurrentArchive, value)) {
+			if (SetProperty(ref field, value, nameof(CanExtractCurrentArchive))) {
 				ExtractCurrentArchiveToSiblingCommand.RaiseCanExecuteChanged();
 				ExtractCurrentArchiveToFolderCommand.RaiseCanExecuteChanged();
 			}
@@ -1182,9 +1161,9 @@ internal partial class MainWindowViewModel {
 	}
 
 	public bool CanActOnRecycleBinBanner {
-		get => GetProperty(() => CanActOnRecycleBinBanner);
+		get;
 		private set {
-			if (SetProperty(() => CanActOnRecycleBinBanner, value)) {
+			if (SetProperty(ref field, value, nameof(CanActOnRecycleBinBanner))) {
 				RestoreAllRecycleBinCommand.RaiseCanExecuteChanged();
 				EmptyRecycleBinBannerCommand.RaiseCanExecuteChanged();
 			}
@@ -1552,14 +1531,8 @@ internal partial class MainWindowViewModel {
 
 	public bool IsRunningAsAdministrator { get; } = RW.Common.WPF.Helpers.SystemHelper.TryGetIsAdministrator == true;
 
-	public bool HasThumbnailPreGenProgress {
-		get => GetProperty(() => HasThumbnailPreGenProgress);
-		private set => SetProperty(() => HasThumbnailPreGenProgress, value);
-	}
+	public bool HasThumbnailPreGenProgress { get; private set => SetProperty(ref field, value, nameof(HasThumbnailPreGenProgress)); }
 
-	public string ThumbnailPreGenStatusText {
-		get => GetProperty(() => ThumbnailPreGenStatusText) ?? string.Empty;
-		private set => SetProperty(() => ThumbnailPreGenStatusText, value);
-	}
+	public string ThumbnailPreGenStatusText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ThumbnailPreGenStatusText)); } = string.Empty;
 
 }

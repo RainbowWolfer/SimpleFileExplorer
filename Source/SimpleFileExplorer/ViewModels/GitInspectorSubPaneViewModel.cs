@@ -34,9 +34,9 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	public ObservableCollection<GitWorkbenchFileItemViewModel> SelectedRowFiles { get; } = [];
 
 	public bool IsRepository {
-		get => GetProperty(() => IsRepository);
+		get;
 		private set {
-			if (SetProperty(() => IsRepository, value)) {
+			if (SetProperty(ref field, value, nameof(IsRepository))) {
 				RaisePropertyChanged(nameof(RepoContentVisibility));
 				RaisePropertyChanged(nameof(NonRepoEmptyVisibility));
 				RaisePropertyChanged(nameof(InitButtonVisibility));
@@ -47,20 +47,14 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public string RepositoryRoot {
-		get => GetProperty(() => RepositoryRoot) ?? string.Empty;
-		private set => SetProperty(() => RepositoryRoot, value);
-	}
+	public string RepositoryRoot { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RepositoryRoot)); } = string.Empty;
 
-	public string BranchName {
-		get => GetProperty(() => BranchName) ?? string.Empty;
-		private set => SetProperty(() => BranchName, value);
-	}
+	public string BranchName { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(BranchName)); } = string.Empty;
 
 	public int TotalChangedCount {
-		get => GetProperty(() => TotalChangedCount);
+		get;
 		private set {
-			if (SetProperty(() => TotalChangedCount, value)) {
+			if (SetProperty(ref field, value, nameof(TotalChangedCount))) {
 				RaisePropertyChanged(nameof(ChangedBadgeText));
 				RaisePropertyChanged(nameof(HasChangesBadge));
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
@@ -69,9 +63,9 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public int StagedCount {
-		get => GetProperty(() => StagedCount);
+		get;
 		private set {
-			if (SetProperty(() => StagedCount, value)) {
+			if (SetProperty(ref field, value, nameof(StagedCount))) {
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
 				RaisePropertyChanged(nameof(UnstageAllButtonVisibility));
 			}
@@ -79,18 +73,18 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public int UnstagedCount {
-		get => GetProperty(() => UnstagedCount);
+		get;
 		private set {
-			if (SetProperty(() => UnstagedCount, value)) {
+			if (SetProperty(ref field, value, nameof(UnstagedCount))) {
 				RaisePropertyChanged(nameof(StageAllButtonVisibility));
 			}
 		}
 	}
 
 	public int AheadCount {
-		get => GetProperty(() => AheadCount);
+		get;
 		private set {
-			if (SetProperty(() => AheadCount, value)) {
+			if (SetProperty(ref field, value, nameof(AheadCount))) {
 				RaisePropertyChanged(nameof(PushButtonLabel));
 				RaisePropertyChanged(nameof(PushBadgeText));
 				RaisePropertyChanged(nameof(HasAheadCount));
@@ -100,9 +94,9 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public int BehindCount {
-		get => GetProperty(() => BehindCount);
+		get;
 		private set {
-			if (SetProperty(() => BehindCount, value)) {
+			if (SetProperty(ref field, value, nameof(BehindCount))) {
 				RaisePropertyChanged(nameof(PullButtonLabel));
 				RaisePropertyChanged(nameof(PullBadgeText));
 				RaisePropertyChanged(nameof(HasBehindCount));
@@ -141,18 +135,18 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	public Visibility WorktreeCommitBarVisibility => IsWorktreeSelected ? Visibility.Visible : Visibility.Collapsed;
 
 	public bool IsBusy {
-		get => GetProperty(() => IsBusy);
+		get;
 		private set {
-			if (SetProperty(() => IsBusy, value)) {
+			if (SetProperty(ref field, value, nameof(IsBusy))) {
 				RaiseRepositoryOperationStates();
 			}
 		}
 	}
 
 	public bool IsRefreshing {
-		get => GetProperty(() => IsRefreshing);
+		get;
 		private set {
-			if (SetProperty(() => IsRefreshing, value)) {
+			if (SetProperty(ref field, value, nameof(IsRefreshing))) {
 				RaiseRepositoryOperationStates();
 				RaisePropertyChanged(nameof(EmptyCommitListVisibility));
 				RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
@@ -161,9 +155,9 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public GitActiveOperationKind ActiveOperation {
-		get => GetProperty(() => ActiveOperation);
+		get;
 		private set {
-			if (SetProperty(() => ActiveOperation, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveOperation))) {
 				RaisePropertyChanged(nameof(IsFetching));
 				RaisePropertyChanged(nameof(IsPulling));
 				RaisePropertyChanged(nameof(IsPushing));
@@ -196,21 +190,21 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	public bool CanRefreshRepository => !IsBusy && !IsRefreshing && IsRepository && !string.IsNullOrWhiteSpace(RepositoryRoot);
 
 	public string CommitMessage {
-		get => GetProperty(() => CommitMessage) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => CommitMessage, value)) {
+			if (SetProperty(ref field, value, nameof(CommitMessage))) {
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
 				CommitCommand.RaiseCanExecuteChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public bool CommitButtonEnabled => CanOperateRepository && IsWorktreeSelected && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
 
 	public GitCommitRowViewModel? SelectedCommitRow {
-		get => GetProperty(() => SelectedCommitRow);
+		get;
 		set {
-			if (SetProperty(() => SelectedCommitRow, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedCommitRow))) {
 				RaisePropertyChanged(nameof(IsWorktreeSelected));
 				RaisePropertyChanged(nameof(WorktreeCommitBarVisibility));
 				RaisePropertyChanged(nameof(StageAllButtonVisibility));
@@ -227,30 +221,27 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 
 	public bool IsWorktreeSelected => SelectedCommitRow?.IsWorktreeRow == true;
 
-	public string SelectedRowHeaderText {
-		get => GetProperty(() => SelectedRowHeaderText) ?? string.Empty;
-		private set => SetProperty(() => SelectedRowHeaderText, value);
-	}
+	public string SelectedRowHeaderText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SelectedRowHeaderText)); } = string.Empty;
 
 	public GitWorkbenchFileItemViewModel? SelectedFile {
-		get => GetProperty(() => SelectedFile);
+		get;
 		set {
-			if (SetProperty(() => SelectedFile, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedFile))) {
 				_ = LoadSelectedFileDiffAsync(value);
 			}
 		}
 	}
 
 	public GitDiffDocument ActiveDiff {
-		get => GetProperty(() => ActiveDiff) ?? GitDiffDocument.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ActiveDiff, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveDiff))) {
 				RaisePropertyChanged(nameof(DiffStatsText));
 				RaisePropertyChanged(nameof(DiffAddedText));
 				RaisePropertyChanged(nameof(DiffDeletedText));
 			}
 		}
-	}
+	} = GitDiffDocument.Empty;
 
 	public string DiffStatsText => ActiveDiff.AddedLineCount > 0 || ActiveDiff.DeletedLineCount > 0
 		? $"+{ActiveDiff.AddedLineCount} -{ActiveDiff.DeletedLineCount}"
@@ -260,15 +251,15 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	public string DiffDeletedText => ActiveDiff.DeletedLineCount > 0 ? $"-{ActiveDiff.DeletedLineCount}" : string.Empty;
 
 	public string ErrorMessage {
-		get => GetProperty(() => ErrorMessage) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ErrorMessage, value)) {
+			if (SetProperty(ref field, value, nameof(ErrorMessage))) {
 				RaisePropertyChanged(nameof(ErrorMessageVisibility));
 				RaisePropertyChanged(nameof(EmptyCommitListVisibility));
 				RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ErrorMessageVisibility => string.IsNullOrEmpty(ErrorMessage) ? Visibility.Collapsed : Visibility.Visible;
 

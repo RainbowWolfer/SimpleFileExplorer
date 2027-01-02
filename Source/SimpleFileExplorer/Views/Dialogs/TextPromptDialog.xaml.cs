@@ -24,15 +24,9 @@ internal sealed record TextPromptDialogParameter(
 }
 
 internal sealed class TextPromptDialogViewModel : DialogViewModelOkCancel<TextPromptDialogParameter> {
-	public string PromptLabel {
-		get => GetProperty(() => PromptLabel) ?? string.Empty;
-		private set => SetProperty(() => PromptLabel, value);
-	}
+	public string PromptLabel { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(PromptLabel)); } = string.Empty;
 
-	public string InputValue {
-		get => GetProperty(() => InputValue) ?? string.Empty;
-		set => SetProperty(() => InputValue, value);
-	}
+	public string InputValue { get; set => SetProperty(ref field, value ?? string.Empty, nameof(InputValue)); } = string.Empty;
 
 	public TextPromptDialogViewModel() {
 		DialogTitle = "输入名称";

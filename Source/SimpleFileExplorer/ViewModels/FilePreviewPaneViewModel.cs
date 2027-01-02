@@ -66,10 +66,7 @@ internal sealed class PluginDockTabItemViewModel : BindableBase {
 	public PluginDockPanelDescriptor Descriptor { get; }
 	public string Title => Descriptor.Title;
 	public string PanelId => Descriptor.PanelId;
-	public bool IsActive {
-		get => GetProperty(() => IsActive);
-		set => SetProperty(() => IsActive, value);
-	}
+	public bool IsActive { get; set => SetProperty(ref field, value, nameof(IsActive)); }
 
 	public PluginDockTabItemViewModel(PluginDockPanelDescriptor descriptor) => Descriptor = descriptor;
 }
@@ -94,20 +91,11 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public ObservableCollection<PluginDockTabItemViewModel> PluginDockPages { get; } = [];
 
-	public string? ActivePluginDockPanelId {
-		get => GetProperty(() => ActivePluginDockPanelId);
-		private set => SetProperty(() => ActivePluginDockPanelId, value);
-	}
+	public string? ActivePluginDockPanelId { get; private set => SetProperty(ref field, value, nameof(ActivePluginDockPanelId)); }
 
-	public UIElement? ActivePluginDockContent {
-		get => GetProperty(() => ActivePluginDockContent);
-		private set => SetProperty(() => ActivePluginDockContent, value);
-	}
+	public UIElement? ActivePluginDockContent { get; private set => SetProperty(ref field, value, nameof(ActivePluginDockContent)); }
 
-	public UIElement? ActivePluginPreviewView {
-		get => GetProperty(() => ActivePluginPreviewView);
-		private set => SetProperty(() => ActivePluginPreviewView, value);
-	}
+	public UIElement? ActivePluginPreviewView { get; private set => SetProperty(ref field, value, nameof(ActivePluginPreviewView)); }
 
 	public Visibility PluginCustomPreviewVisibility =>
 		ActiveKind == FilePreviewKind.PluginCustomView ? Visibility.Visible : Visibility.Collapsed;
@@ -190,9 +178,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public bool IsGitDockTabAvailable {
-		get => GetProperty(() => IsGitDockTabAvailable);
+		get;
 		private set {
-			if (SetProperty(() => IsGitDockTabAvailable, value)) {
+			if (SetProperty(ref field, value, nameof(IsGitDockTabAvailable))) {
 				RaiseDockPageProperties();
 			}
 		}
@@ -354,9 +342,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public event Action? RawTextReloaded;
 
 	public bool IsTextWordWrapEnabled {
-		get => GetProperty(() => IsTextWordWrapEnabled);
+		get;
 		set {
-			if (SetProperty(() => IsTextWordWrapEnabled, value)) {
+			if (SetProperty(ref field, value, nameof(IsTextWordWrapEnabled))) {
 				RaisePropertyChanged(nameof(TextCodeWrapping));
 				RaisePropertyChanged(nameof(TextCodeHorizontalScrollBarVisibility));
 				RaisePropertyChanged(nameof(LineNumbersGutterVisibility));
@@ -379,9 +367,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public void SyncDefaultWordWrapFromSettings() => IsTextWordWrapEnabled = AppSettingsService.Instance.Model.PreviewTextWordWrap;
 
 	public PreviewPaneDockPosition DockPosition {
-		get => GetProperty(() => DockPosition);
+		get;
 		set {
-			if (SetProperty(() => DockPosition, value)) {
+			if (SetProperty(ref field, value, nameof(DockPosition))) {
 				RaisePropertyChanged(nameof(IsBottomDocked));
 				RaisePropertyChanged(nameof(DockToggleIcon));
 				RaisePropertyChanged(nameof(DockToggleTooltip));
@@ -396,9 +384,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public bool IsBottomDocked => DockPosition == PreviewPaneDockPosition.Bottom;
 
 	public bool IsFloatingQuickLookMode {
-		get => GetProperty(() => IsFloatingQuickLookMode);
+		get;
 		set {
-			if (SetProperty(() => IsFloatingQuickLookMode, value)) {
+			if (SetProperty(ref field, value, nameof(IsFloatingQuickLookMode))) {
 				RaisePropertyChanged(nameof(DockToggleButtonVisibility));
 				RaisePropertyChanged(nameof(ClosePaneButtonVisibility));
 				RaiseDockPageProperties();
@@ -415,9 +403,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string DockToggleTooltip => IsBottomDocked ? "切换预览面板停靠到右侧" : "切换预览面板停靠到底部";
 
 	public bool IsOpen {
-		get => GetProperty(() => IsOpen);
+		get;
 		set {
-			if (SetProperty(() => IsOpen, value)) {
+			if (SetProperty(ref field, value, nameof(IsOpen))) {
 				RaisePropertyChanged(nameof(PaneVisibility));
 				if (value) {
 					if (hasPendingEntry && pendingOrCurrentEntry is FileEntry entry) {
@@ -437,18 +425,18 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public Visibility PaneVisibility => IsOpen ? Visibility.Visible : Visibility.Collapsed;
 
 	public FilePreviewKind ActiveKind {
-		get => GetProperty(() => ActiveKind);
+		get;
 		private set {
-			if (SetProperty(() => ActiveKind, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveKind))) {
 				RaiseModeVisibilities();
 			}
 		}
 	}
 
 	public bool ShowRawSourceOverride {
-		get => GetProperty(() => ShowRawSourceOverride);
+		get;
 		set {
-			if (SetProperty(() => ShowRawSourceOverride, value)) {
+			if (SetProperty(ref field, value, nameof(ShowRawSourceOverride))) {
 				RaisePropertyChanged(nameof(RawToggleButtonLabel));
 				RaisePropertyChanged(nameof(RawToggleButtonIcon));
 				RaisePropertyChanged(nameof(RawToggleButtonTooltip));
@@ -458,20 +446,14 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public IconNameEnum HeaderIcon {
-		get => GetProperty(() => HeaderIcon);
-		private set => SetProperty(() => HeaderIcon, value);
-	}
+	public IconNameEnum HeaderIcon { get; private set => SetProperty(ref field, value, nameof(HeaderIcon)); }
 
-	public Brush HeaderIconBrush {
-		get => GetProperty(() => HeaderIconBrush);
-		private set => SetProperty(() => HeaderIconBrush, value);
-	}
+	public Brush HeaderIconBrush { get; private set => SetProperty(ref field, value, nameof(HeaderIconBrush)); }
 
 	public ImageSource? HeaderNativeIcon {
-		get => GetProperty(() => HeaderNativeIcon);
+		get;
 		private set {
-			if (SetProperty(() => HeaderNativeIcon, value)) {
+			if (SetProperty(ref field, value, nameof(HeaderNativeIcon))) {
 				RaisePropertyChanged(nameof(HeaderNativeIconVisibility));
 				RaisePropertyChanged(nameof(HeaderFallbackIconVisibility));
 			}
@@ -482,15 +464,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public Visibility HeaderFallbackIconVisibility => HeaderNativeIcon is null ? Visibility.Visible : Visibility.Collapsed;
 
-	public string HeaderTitle {
-		get => GetProperty(() => HeaderTitle) ?? "预览";
-		private set => SetProperty(() => HeaderTitle, value);
-	}
+	public string HeaderTitle { get; private set => SetProperty(ref field, value ?? "预览", nameof(HeaderTitle)); } = "预览";
 
 	public string SubtitleMeta {
-		get => GetProperty(() => SubtitleMeta) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => SubtitleMeta, value)) {
+			if (SetProperty(ref field, value, nameof(SubtitleMeta))) {
 				SubtitleChips = BuildSubtitleMetaChips(value);
 				RaisePropertyChanged(nameof(SubtitleChips));
 				RaisePropertyChanged(nameof(SubtitleVisibility));
@@ -498,7 +477,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(StackedSubtitleVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public IReadOnlyList<PreviewMetaChip> SubtitleChips { get; private set; } = [];
 
@@ -596,30 +575,24 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public Visibility StackedSubtitleVisibility =>
 		IsPreviewDockPageActive && !IsBottomDocked && !string.IsNullOrEmpty(SubtitleMeta) ? Visibility.Visible : Visibility.Collapsed;
 
-	public string LineNumbersGutter {
-		get => GetProperty(() => LineNumbersGutter) ?? string.Empty;
-		private set => SetProperty(() => LineNumbersGutter, value);
-	}
+	public string LineNumbersGutter { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(LineNumbersGutter)); } = string.Empty;
 
-	public string RawTextContent {
-		get => GetProperty(() => RawTextContent) ?? string.Empty;
-		private set => SetProperty(() => RawTextContent, value);
-	}
+	public string RawTextContent { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RawTextContent)); } = string.Empty;
 
 	public string DetectedSyntaxLanguageId {
-		get => GetProperty(() => DetectedSyntaxLanguageId) ?? "plaintext";
+		get;
 		private set {
-			if (SetProperty(() => DetectedSyntaxLanguageId, string.IsNullOrWhiteSpace(value) ? "plaintext" : value)) {
+			if (SetProperty(ref field, string.IsNullOrWhiteSpace(value) ? "plaintext" : value, nameof(DetectedSyntaxLanguageId))) {
 				RaiseSyntaxLanguageProperties();
 			}
 		}
-	}
+	} = "plaintext";
 
 	public string? OverrideSyntaxLanguageId {
-		get => GetProperty(() => OverrideSyntaxLanguageId);
+		get;
 		set {
 			string? normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-			if (SetProperty(() => OverrideSyntaxLanguageId, normalized)) {
+			if (SetProperty(ref field, normalized, nameof(OverrideSyntaxLanguageId))) {
 				RaiseSyntaxLanguageProperties();
 			}
 		}
@@ -657,73 +630,67 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		RaisePropertyChanged(nameof(SyntaxLanguagePillTooltip));
 	}
 
-	public byte[] BinaryHexBytes {
-		get => GetProperty(() => BinaryHexBytes) ?? [];
-		private set => SetProperty(() => BinaryHexBytes, value);
-	}
+	public byte[] BinaryHexBytes { get; private set => SetProperty(ref field, value, nameof(BinaryHexBytes)); } = [];
 
 	public string HexSelectionSummary {
-		get => GetProperty(() => HexSelectionSummary) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => HexSelectionSummary, value)) {
+			if (SetProperty(ref field, value, nameof(HexSelectionSummary))) {
 				RaisePropertyChanged(nameof(HexSelectionSummaryVisibility));
 				RaisePropertyChanged(nameof(BinaryHexFooterVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility HexSelectionSummaryVisibility =>
 		string.IsNullOrEmpty(HexSelectionSummary) ? Visibility.Collapsed : Visibility.Visible;
 
 	public bool IsTruncated {
-		get => GetProperty(() => IsTruncated);
+		get;
 		private set {
-			if (SetProperty(() => IsTruncated, value)) {
+			if (SetProperty(ref field, value, nameof(IsTruncated))) {
 				RaiseTruncationProperties();
 			}
 		}
 	}
 
 	public bool CanLoadMore {
-		get => GetProperty(() => CanLoadMore);
+		get;
 		private set {
-			if (SetProperty(() => CanLoadMore, value)) {
+			if (SetProperty(ref field, value, nameof(CanLoadMore))) {
 				RaiseTruncationProperties();
 			}
 		}
 	}
 
 	public bool IsLoadingMore {
-		get => GetProperty(() => IsLoadingMore);
+		get;
 		private set {
-			if (SetProperty(() => IsLoadingMore, value)) {
+			if (SetProperty(ref field, value, nameof(IsLoadingMore))) {
 				RaiseTruncationProperties();
 			}
 		}
 	}
 
 	public long LoadedBytes {
-		get => GetProperty(() => LoadedBytes);
+		get;
 		private set {
-			if (SetProperty(() => LoadedBytes, value)) {
+			if (SetProperty(ref field, value, nameof(LoadedBytes))) {
 				RaisePropertyChanged(nameof(TruncationProgressText));
 			}
 		}
 	}
 
 	public long TotalFileBytes {
-		get => GetProperty(() => TotalFileBytes);
+		get;
 		private set {
-			if (SetProperty(() => TotalFileBytes, value)) {
+			if (SetProperty(ref field, value, nameof(TotalFileBytes))) {
 				RaisePropertyChanged(nameof(TruncationProgressText));
 			}
 		}
 	}
 
-	public int LoadedLineCount {
-		get => GetProperty(() => LoadedLineCount);
-		private set => SetProperty(() => LoadedLineCount, value);
-	}
+	public int LoadedLineCount { get; private set => SetProperty(ref field, value, nameof(LoadedLineCount)); }
 
 	public string TruncationProgressText => FormatLoadedVsTotalProgress(LoadedBytes, TotalFileBytes);
 
@@ -776,25 +743,16 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		return FileFormatHelper.FormatSize(bytes);
 	}
 
-	public IReadOnlyList<MarkdownBlockItemViewModel> MarkdownItems {
-		get => GetProperty(() => MarkdownItems) ?? [];
-		private set => SetProperty(() => MarkdownItems, value);
-	}
+	public IReadOnlyList<MarkdownBlockItemViewModel> MarkdownItems { get; private set => SetProperty(ref field, value, nameof(MarkdownItems)); } = [];
 
-	public StructuredJsonPreviewData? JsonData {
-		get => GetProperty(() => JsonData);
-		private set => SetProperty(() => JsonData, value);
-	}
+	public StructuredJsonPreviewData? JsonData { get; private set => SetProperty(ref field, value, nameof(JsonData)); }
 
-	public FontSpecimenPreviewData? FontData {
-		get => GetProperty(() => FontData);
-		private set => SetProperty(() => FontData, value);
-	}
+	public FontSpecimenPreviewData? FontData { get; private set => SetProperty(ref field, value, nameof(FontData)); }
 
 	public ArchiveManifestPreviewData? ArchiveData {
-		get => GetProperty(() => ArchiveData);
+		get;
 		private set {
-			if (SetProperty(() => ArchiveData, value)) {
+			if (SetProperty(ref field, value, nameof(ArchiveData))) {
 				RaisePropertyChanged(nameof(ArchiveWarningVisibility));
 				RaisePropertyChanged(nameof(ArchiveEntriesVisibility));
 				RaisePropertyChanged(nameof(ArchiveEmptyVisibility));
@@ -822,18 +780,18 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		ArchiveData is { OverflowEntryCount: > 0 } data ? $"还有 {data.OverflowEntryCount:N0} 项未列出，双击进入压缩包浏览全部内容" : string.Empty;
 
 	public int PdfCurrentPage {
-		get => GetProperty(() => PdfCurrentPage);
+		get;
 		private set {
-			if (SetProperty(() => PdfCurrentPage, value)) {
+			if (SetProperty(ref field, value, nameof(PdfCurrentPage))) {
 				RaisePdfNavigationProperties();
 			}
 		}
 	}
 
 	public int PdfPageCount {
-		get => GetProperty(() => PdfPageCount);
+		get;
 		private set {
-			if (SetProperty(() => PdfPageCount, value)) {
+			if (SetProperty(ref field, value, nameof(PdfPageCount))) {
 				RaisePdfNavigationProperties();
 			}
 		}
@@ -845,18 +803,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public bool CanGoNextPdfPage => ActiveKind == FilePreviewKind.PdfDocument && PdfCurrentPage < PdfPageCount;
 
-	public BitmapSource? PreviewBitmap {
-		get => GetProperty(() => PreviewBitmap);
-		private set => SetProperty(() => PreviewBitmap, value);
-	}
+	public BitmapSource? PreviewBitmap { get; private set => SetProperty(ref field, value, nameof(PreviewBitmap)); }
 
 	public ImagePreviewData? CurrentImageData { get; private set; }
 
 	public double ImageZoomScale {
-		get => GetProperty(() => ImageZoomScale);
+		get;
 		set {
 			double clamped = Math.Clamp(value, 0.01, 32.0);
-			if (SetProperty(() => ImageZoomScale, clamped)) {
+			if (SetProperty(ref field, clamped, nameof(ImageZoomScale))) {
 				RaisePropertyChanged(nameof(ImageZoomPercentText));
 				RaisePropertyChanged(nameof(ImageZoomButtonTooltip));
 			}
@@ -864,9 +819,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public PreviewImageFitMode CurrentImageFitMode {
-		get => GetProperty(() => CurrentImageFitMode);
+		get;
 		set {
-			if (SetProperty(() => CurrentImageFitMode, value)) {
+			if (SetProperty(ref field, value, nameof(CurrentImageFitMode))) {
 				RaisePropertyChanged(nameof(IsImageFitWindowActive));
 				RaisePropertyChanged(nameof(IsImageFitWidthActive));
 				RaisePropertyChanged(nameof(IsImageActualSizeActive));
@@ -896,9 +851,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public bool IsAnimatedGif {
-		get => GetProperty(() => IsAnimatedGif);
+		get;
 		set {
-			if (SetProperty(() => IsAnimatedGif, value)) {
+			if (SetProperty(ref field, value, nameof(IsAnimatedGif))) {
 				RaisePropertyChanged(nameof(GifControlsVisibility));
 			}
 		}
@@ -910,9 +865,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			: Visibility.Collapsed;
 
 	public bool IsGifPlaying {
-		get => GetProperty(() => IsGifPlaying);
+		get;
 		set {
-			if (SetProperty(() => IsGifPlaying, value)) {
+			if (SetProperty(ref field, value, nameof(IsGifPlaying))) {
 				RaisePropertyChanged(nameof(GifPlayPauseIcon));
 				RaisePropertyChanged(nameof(GifPlayPauseTooltip));
 			}
@@ -924,18 +879,18 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string GifPlayPauseTooltip => IsGifPlaying ? "暂停" : "播放";
 
 	public int GifCurrentFrame {
-		get => GetProperty(() => GifCurrentFrame);
+		get;
 		set {
-			if (SetProperty(() => GifCurrentFrame, Math.Max(1, value))) {
+			if (SetProperty(ref field, Math.Max(1, value), nameof(GifCurrentFrame))) {
 				RaisePropertyChanged(nameof(GifFrameIndicatorText));
 			}
 		}
 	}
 
 	public int GifFrameCount {
-		get => GetProperty(() => GifFrameCount);
+		get;
 		set {
-			if (SetProperty(() => GifFrameCount, Math.Max(1, value))) {
+			if (SetProperty(ref field, Math.Max(1, value), nameof(GifFrameCount))) {
 				RaisePropertyChanged(nameof(GifFrameIndicatorText));
 			}
 		}
@@ -944,18 +899,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string GifFrameIndicatorText => $"{GifCurrentFrame} / {GifFrameCount} 帧";
 
 	public IReadOnlyList<PreviewKeyValueItem> KeyValueProperties {
-		get => GetProperty(() => KeyValueProperties) ?? [];
+		get;
 		private set {
-			if (SetProperty(() => KeyValueProperties, value)) {
+			if (SetProperty(ref field, value, nameof(KeyValueProperties))) {
 				RebuildKeyValueLayoutRows();
 			}
 		}
-	}
+	} = [];
 
-	public IReadOnlyList<PreviewKeyValueLayoutRowViewModel> KeyValueLayoutRows {
-		get => GetProperty(() => KeyValueLayoutRows) ?? [];
-		private set => SetProperty(() => KeyValueLayoutRows, value);
-	}
+	public IReadOnlyList<PreviewKeyValueLayoutRowViewModel> KeyValueLayoutRows { get; private set => SetProperty(ref field, value, nameof(KeyValueLayoutRows)); } = [];
 
 	private void RebuildKeyValueLayoutRows() {
 		IReadOnlyList<PreviewKeyValueItem> source = KeyValueProperties;
@@ -1000,29 +952,26 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public IReadOnlyList<string> ReferencedAssemblies {
-		get => GetProperty(() => ReferencedAssemblies) ?? [];
+		get;
 		private set {
-			if (SetProperty(() => ReferencedAssemblies, value)) {
+			if (SetProperty(ref field, value, nameof(ReferencedAssemblies))) {
 				RaisePropertyChanged(nameof(ReferencedAssembliesHeader));
 				RaisePropertyChanged(nameof(ReferencedAssembliesVisibility));
 			}
 		}
-	}
+	} = [];
 
 	public string ReferencedAssembliesHeader => $"引用的程序集 ({ReferencedAssemblies.Count})";
 
 	public Visibility ReferencedAssembliesVisibility =>
 		ReferencedAssemblies.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-	public string ErrorText {
-		get => GetProperty(() => ErrorText) ?? string.Empty;
-		private set => SetProperty(() => ErrorText, value);
-	}
+	public string ErrorText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ErrorText)); } = string.Empty;
 
 	public MediaPreviewData? MediaData {
-		get => GetProperty(() => MediaData);
+		get;
 		private set {
-			if (SetProperty(() => MediaData, value)) {
+			if (SetProperty(ref field, value, nameof(MediaData))) {
 				RaisePropertyChanged(nameof(MediaPosterBitmap));
 				RaisePropertyChanged(nameof(MediaProperties));
 				RaisePropertyChanged(nameof(MediaContainerLabel));
@@ -1041,9 +990,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public bool IsMediaArchiveEntry => MediaData?.IsArchiveEntry == true;
 
 	public bool IsMediaLoading {
-		get => GetProperty(() => IsMediaLoading);
+		get;
 		set {
-			if (SetProperty(() => IsMediaLoading, value)) {
+			if (SetProperty(ref field, value, nameof(IsMediaLoading))) {
 				RaisePropertyChanged(nameof(MediaVideoStatusVisibility));
 				RaisePropertyChanged(nameof(MediaVideoStatusText));
 			}
@@ -1051,9 +1000,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public bool IsMediaPlaying {
-		get => GetProperty(() => IsMediaPlaying);
+		get;
 		set {
-			if (SetProperty(() => IsMediaPlaying, value)) {
+			if (SetProperty(ref field, value, nameof(IsMediaPlaying))) {
 				RaisePropertyChanged(nameof(MediaPlayPauseIcon));
 				RaisePropertyChanged(nameof(MediaPlayPauseTooltip));
 			}
@@ -1061,9 +1010,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public bool IsMediaMuted {
-		get => GetProperty(() => IsMediaMuted);
+		get;
 		set {
-			if (SetProperty(() => IsMediaMuted, value)) {
+			if (SetProperty(ref field, value, nameof(IsMediaMuted))) {
 				RaisePropertyChanged(nameof(MediaMuteIcon));
 				RaisePropertyChanged(nameof(MediaMuteTooltip));
 			}
@@ -1071,19 +1020,19 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public bool IsMediaLoopEnabled {
-		get => GetProperty(() => IsMediaLoopEnabled);
+		get;
 		set {
-			if (SetProperty(() => IsMediaLoopEnabled, value)) {
+			if (SetProperty(ref field, value, nameof(IsMediaLoopEnabled))) {
 				RaisePropertyChanged(nameof(MediaLoopTooltip));
 			}
 		}
 	}
 
 	public int MediaVolume {
-		get => GetProperty(() => MediaVolume);
+		get;
 		set {
 			int clamped = Math.Clamp(value, 0, 100);
-			if (SetProperty(() => MediaVolume, clamped)) {
+			if (SetProperty(ref field, clamped, nameof(MediaVolume))) {
 				RaisePropertyChanged(nameof(MediaMuteIcon));
 				RaisePropertyChanged(nameof(MediaMuteTooltip));
 			}
@@ -1091,10 +1040,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public double MediaDurationSeconds {
-		get => GetProperty(() => MediaDurationSeconds);
+		get;
 		set {
 			double safe = double.IsFinite(value) && value > 0 ? value : 0.0;
-			if (SetProperty(() => MediaDurationSeconds, safe)) {
+			if (SetProperty(ref field, safe, nameof(MediaDurationSeconds))) {
 				RaisePropertyChanged(nameof(MediaSeekMaximum));
 				RaisePropertyChanged(nameof(MediaTimeText));
 			}
@@ -1104,10 +1053,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public double MediaSeekMaximum => MediaDurationSeconds > 0.0 ? MediaDurationSeconds : 1.0;
 
 	public double MediaPositionSeconds {
-		get => GetProperty(() => MediaPositionSeconds);
+		get;
 		set {
 			double safe = double.IsFinite(value) && value > 0 ? value : 0.0;
-			if (SetProperty(() => MediaPositionSeconds, safe)) {
+			if (SetProperty(ref field, safe, nameof(MediaPositionSeconds))) {
 				RaisePropertyChanged(nameof(MediaTimeText));
 			}
 		}
@@ -1116,9 +1065,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string MediaTimeText => $"{FormatClockSeconds(MediaPositionSeconds)} / {FormatDurationClockSeconds(MediaDurationSeconds)}";
 
 	public string? MediaPlaybackError {
-		get => GetProperty(() => MediaPlaybackError);
+		get;
 		set {
-			if (SetProperty(() => MediaPlaybackError, value)) {
+			if (SetProperty(ref field, value, nameof(MediaPlaybackError))) {
 				RaisePropertyChanged(nameof(MediaVideoStatusVisibility));
 				RaisePropertyChanged(nameof(MediaVideoStatusText));
 				RaisePropertyChanged(nameof(MediaAudioStatusVisibility));

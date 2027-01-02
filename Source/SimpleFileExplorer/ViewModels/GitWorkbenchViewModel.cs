@@ -138,9 +138,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 		: Path.GetFileName(RepositoryRoot.TrimEnd('\\'));
 
 	public string? FilterRelativePath {
-		get => GetProperty(() => FilterRelativePath);
+		get;
 		private set {
-			if (SetProperty(() => FilterRelativePath, value)) {
+			if (SetProperty(ref field, value, nameof(FilterRelativePath))) {
 				RaisePropertyChanged(nameof(FilterBannerVisibility));
 				RaisePropertyChanged(nameof(FilterBannerText));
 			}
@@ -150,15 +150,12 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public Visibility FilterBannerVisibility => string.IsNullOrWhiteSpace(FilterRelativePath) ? Visibility.Collapsed : Visibility.Visible;
 	public string FilterBannerText => string.IsNullOrWhiteSpace(FilterRelativePath) ? string.Empty : $"仅显示文件历史：{FilterRelativePath}";
 
-	public string BranchName {
-		get => GetProperty(() => BranchName) ?? "HEAD";
-		private set => SetProperty(() => BranchName, value);
-	}
+	public string BranchName { get; private set => SetProperty(ref field, value ?? "HEAD", nameof(BranchName)); } = "HEAD";
 
 	public int AheadCount {
-		get => GetProperty(() => AheadCount);
+		get;
 		private set {
-			if (SetProperty(() => AheadCount, value)) {
+			if (SetProperty(ref field, value, nameof(AheadCount))) {
 				RaisePropertyChanged(nameof(PushButtonLabel));
 				RaisePropertyChanged(nameof(PushBadgeText));
 				RaisePropertyChanged(nameof(HasAheadCount));
@@ -168,9 +165,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	}
 
 	public int BehindCount {
-		get => GetProperty(() => BehindCount);
+		get;
 		private set {
-			if (SetProperty(() => BehindCount, value)) {
+			if (SetProperty(ref field, value, nameof(BehindCount))) {
 				RaisePropertyChanged(nameof(PullButtonLabel));
 				RaisePropertyChanged(nameof(PullBadgeText));
 				RaisePropertyChanged(nameof(HasBehindCount));
@@ -180,9 +177,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	}
 
 	public int StagedCount {
-		get => GetProperty(() => StagedCount);
+		get;
 		private set {
-			if (SetProperty(() => StagedCount, value)) {
+			if (SetProperty(ref field, value, nameof(StagedCount))) {
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
 				RaisePropertyChanged(nameof(UnstageAllVisibility));
 			}
@@ -190,9 +187,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	}
 
 	public int UnstagedCount {
-		get => GetProperty(() => UnstagedCount);
+		get;
 		private set {
-			if (SetProperty(() => UnstagedCount, value)) {
+			if (SetProperty(ref field, value, nameof(UnstagedCount))) {
 				RaisePropertyChanged(nameof(StageAllVisibility));
 			}
 		}
@@ -214,44 +211,35 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public Visibility StageAllVisibility => UnstagedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility UnstageAllVisibility => StagedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-	public string SearchKeyword {
-		get => GetProperty(() => SearchKeyword) ?? string.Empty;
-		set => SetProperty(() => SearchKeyword, value);
-	}
+	public string SearchKeyword { get; set => SetProperty(ref field, value ?? string.Empty, nameof(SearchKeyword)); } = string.Empty;
 
 	public string CommitMessage {
-		get => GetProperty(() => CommitMessage) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => CommitMessage, value)) {
+			if (SetProperty(ref field, value, nameof(CommitMessage))) {
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
 				CommitCommand.RaiseCanExecuteChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
-	public string NewBranchName {
-		get => GetProperty(() => NewBranchName) ?? string.Empty;
-		set => SetProperty(() => NewBranchName, value);
-	}
+	public string NewBranchName { get; set => SetProperty(ref field, value ?? string.Empty, nameof(NewBranchName)); } = string.Empty;
 
-	public string StashMessage {
-		get => GetProperty(() => StashMessage) ?? string.Empty;
-		set => SetProperty(() => StashMessage, value);
-	}
+	public string StashMessage { get; set => SetProperty(ref field, value ?? string.Empty, nameof(StashMessage)); } = string.Empty;
 
 	public bool IsBusy {
-		get => GetProperty(() => IsBusy);
+		get;
 		private set {
-			if (SetProperty(() => IsBusy, value)) {
+			if (SetProperty(ref field, value, nameof(IsBusy))) {
 				RaiseRepositoryOperationStates();
 			}
 		}
 	}
 
 	public bool IsRefreshing {
-		get => GetProperty(() => IsRefreshing);
+		get;
 		private set {
-			if (SetProperty(() => IsRefreshing, value)) {
+			if (SetProperty(ref field, value, nameof(IsRefreshing))) {
 				RaiseRepositoryOperationStates();
 				RaisePropertyChanged(nameof(EmptyCommitListVisibility));
 			}
@@ -259,9 +247,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	}
 
 	public GitActiveOperationKind ActiveOperation {
-		get => GetProperty(() => ActiveOperation);
+		get;
 		private set {
-			if (SetProperty(() => ActiveOperation, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveOperation))) {
 				RaisePropertyChanged(nameof(IsFetching));
 				RaisePropertyChanged(nameof(IsPulling));
 				RaisePropertyChanged(nameof(IsPushing));
@@ -300,9 +288,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 		: (!string.IsNullOrWhiteSpace(FilterRelativePath) ? "该文件尚无提交历史" : "尚无提交记录");
 
 	public bool IsSideBySideDiffMode {
-		get => GetProperty(() => IsSideBySideDiffMode);
+		get;
 		set {
-			if (SetProperty(() => IsSideBySideDiffMode, value)) {
+			if (SetProperty(ref field, value, nameof(IsSideBySideDiffMode))) {
 				RaisePropertyChanged(nameof(InlineDiffActive));
 				currentDiffBlockCursor = -1;
 			}
@@ -312,27 +300,24 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public bool InlineDiffActive => !IsSideBySideDiffMode;
 
 	public bool IgnoreWhitespaceDiff {
-		get => GetProperty(() => IgnoreWhitespaceDiff);
+		get;
 		set {
-			if (SetProperty(() => IgnoreWhitespaceDiff, value)) {
+			if (SetProperty(ref field, value, nameof(IgnoreWhitespaceDiff))) {
 				_ = LoadSelectedFileDiffAsync(SelectedFile);
 			}
 		}
 	}
 
-	public string StatusMessage {
-		get => GetProperty(() => StatusMessage) ?? string.Empty;
-		private set => SetProperty(() => StatusMessage, value);
-	}
+	public string StatusMessage { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(StatusMessage)); } = string.Empty;
 
 	public string ErrorMessage {
-		get => GetProperty(() => ErrorMessage) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ErrorMessage, value)) {
+			if (SetProperty(ref field, value, nameof(ErrorMessage))) {
 				RaisePropertyChanged(nameof(ErrorMessageVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ErrorMessageVisibility => string.IsNullOrEmpty(ErrorMessage) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -344,9 +329,9 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public Visibility EmptyStashesVisibility => Stashes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
 	public GitCommitRowViewModel? SelectedCommitRow {
-		get => GetProperty(() => SelectedCommitRow);
+		get;
 		set {
-			if (SetProperty(() => SelectedCommitRow, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedCommitRow))) {
 				RaisePropertyChanged(nameof(IsWorktreeSelected));
 				RaisePropertyChanged(nameof(WorktreeActionBarVisibility));
 				RaisePropertyChanged(nameof(CommitDetailHeaderVisibility));
@@ -361,25 +346,16 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	public Visibility WorktreeActionBarVisibility => IsWorktreeSelected ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility CommitDetailHeaderVisibility => SelectedCommitRow is { IsWorktreeRow: false } ? Visibility.Visible : Visibility.Collapsed;
 
-	public string SelectedCommitDetailTitle {
-		get => GetProperty(() => SelectedCommitDetailTitle) ?? string.Empty;
-		private set => SetProperty(() => SelectedCommitDetailTitle, value);
-	}
+	public string SelectedCommitDetailTitle { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SelectedCommitDetailTitle)); } = string.Empty;
 
-	public string SelectedCommitDetailMeta {
-		get => GetProperty(() => SelectedCommitDetailMeta) ?? string.Empty;
-		private set => SetProperty(() => SelectedCommitDetailMeta, value);
-	}
+	public string SelectedCommitDetailMeta { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SelectedCommitDetailMeta)); } = string.Empty;
 
-	public string SelectedCommitFullMessage {
-		get => GetProperty(() => SelectedCommitFullMessage) ?? string.Empty;
-		private set => SetProperty(() => SelectedCommitFullMessage, value);
-	}
+	public string SelectedCommitFullMessage { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SelectedCommitFullMessage)); } = string.Empty;
 
 	public GitWorkbenchFileItemViewModel? SelectedFile {
-		get => GetProperty(() => SelectedFile);
+		get;
 		set {
-			if (SetProperty(() => SelectedFile, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedFile))) {
 				currentDiffBlockCursor = -1;
 				_ = LoadSelectedFileDiffAsync(value);
 			}
@@ -387,16 +363,16 @@ public sealed class GitWorkbenchViewModel : BindableBase, IDisposable {
 	}
 
 	public GitDiffDocument ActiveDiff {
-		get => GetProperty(() => ActiveDiff) ?? GitDiffDocument.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ActiveDiff, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveDiff))) {
 				RaisePropertyChanged(nameof(DiffStatsText));
 				RaisePropertyChanged(nameof(DiffAddedText));
 				RaisePropertyChanged(nameof(DiffDeletedText));
 				RaisePropertyChanged(nameof(HasDiffBlocks));
 			}
 		}
-	}
+	} = GitDiffDocument.Empty;
 
 	public string DiffStatsText => ActiveDiff.AddedLineCount > 0 || ActiveDiff.DeletedLineCount > 0
 		? $"+{ActiveDiff.AddedLineCount} -{ActiveDiff.DeletedLineCount}"

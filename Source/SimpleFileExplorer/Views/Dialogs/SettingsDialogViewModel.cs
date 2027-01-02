@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
@@ -229,27 +229,21 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> PreviewPaneDockPositionChoices => BuiltInPreviewPaneDockOptions;
 
-	public PreviewPaneDockPosition SelectedPreviewPaneDockPosition {
-		get => GetProperty(() => SelectedPreviewPaneDockPosition);
-		set => SetProperty(() => SelectedPreviewPaneDockPosition, value);
-	}
+	public PreviewPaneDockPosition SelectedPreviewPaneDockPosition { get; set => SetProperty(ref field, value, nameof(SelectedPreviewPaneDockPosition)); }
 
 	public IReadOnlyList<SettingChoiceItem<NonGitDockBehavior>> NonGitDockBehaviorChoices => BuiltInNonGitDockBehaviorOptions;
 
-	public NonGitDockBehavior SelectedNonGitDockBehavior {
-		get => GetProperty(() => SelectedNonGitDockBehavior);
-		set => SetProperty(() => SelectedNonGitDockBehavior, value);
-	}
+	public NonGitDockBehavior SelectedNonGitDockBehavior { get; set => SetProperty(ref field, value, nameof(SelectedNonGitDockBehavior)); }
 
 	public string BinaryHexPreviewBytesText {
-		get => GetProperty(() => BinaryHexPreviewBytesText) ?? FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
+		get;
 		set {
-			if (SetProperty(() => BinaryHexPreviewBytesText, value)) {
+			if (SetProperty(ref field, value, nameof(BinaryHexPreviewBytesText))) {
 				RaisePropertyChanged(nameof(BinaryHexBytesValidationError));
 				RaisePropertyChanged(nameof(BinaryHexBytesValidationVisibility));
 			}
 		}
-	}
+	} = FilePreviewService.DefaultBinaryHexPreviewBytes.ToString(CultureInfo.InvariantCulture);
 
 	public string BinaryHexBytesValidationError =>
 		TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out _)
@@ -313,15 +307,9 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public IReadOnlyList<SettingChoiceItem<FileIconStyleMode>> IconStyleModeOptions => BuiltInIconStyleModeOptions;
 
-	public FileIconStyleMode SelectedIconStyleMode {
-		get => GetProperty(() => SelectedIconStyleMode);
-		set => SetProperty(() => SelectedIconStyleMode, value);
-	}
+	public FileIconStyleMode SelectedIconStyleMode { get; set => SetProperty(ref field, value, nameof(SelectedIconStyleMode)); }
 
-	public bool EnableCustomIconRules {
-		get => GetProperty(() => EnableCustomIconRules);
-		set => SetProperty(() => EnableCustomIconRules, value);
-	}
+	public bool EnableCustomIconRules { get; set => SetProperty(ref field, value, nameof(EnableCustomIconRules)); }
 
 	public IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> ThumbnailStretchOptions => BuiltInThumbnailStretchOptions;
 
@@ -345,22 +333,22 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	public IReadOnlyList<SettingChoiceItem<WaterfallMediaPlaybackMode>> WaterfallPlaybackModeOptions => BuiltInWaterfallPlaybackModeOptions;
 
 	public string SearchFilterText {
-		get => GetProperty(() => SearchFilterText) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => SearchFilterText, value)) {
+			if (SetProperty(ref field, value, nameof(SearchFilterText))) {
 				RaisePropertyChanged(nameof(SearchPlaceholderVisibility));
 				RebuildVisibleNavigationTree(autoSelectFirstMatch: true);
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility SearchPlaceholderVisibility =>
 		string.IsNullOrEmpty(SearchFilterText) ? Visibility.Visible : Visibility.Collapsed;
 
 	public string SelectedCategoryKey {
-		get => GetProperty(() => SelectedCategoryKey) ?? SettingsCategoryKeys.ColorFilters;
+		get;
 		set {
-			if (SetProperty(() => SelectedCategoryKey, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedCategoryKey))) {
 				EnsureCategoryGroupExpanded(value);
 				SyncNavSelectionFlags();
 				RaisePageVisibilityNotifications();
@@ -373,7 +361,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				}
 			}
 		}
-	}
+	} = SettingsCategoryKeys.ColorFilters;
 
 	public Visibility PageTreeAndListVisibility => SelectedCategoryKey == SettingsCategoryKeys.TreeAndList ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageTabsVisibility => SelectedCategoryKey == SettingsCategoryKeys.Tabs ? Visibility.Visible : Visibility.Collapsed;
@@ -397,62 +385,32 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	// ==================== 各页面绑定字段 ====================
 
-	public AppTheme SelectedTheme {
-		get => GetProperty(() => SelectedTheme);
-		set => SetProperty(() => SelectedTheme, value);
-	}
+	public AppTheme SelectedTheme { get; set => SetProperty(ref field, value, nameof(SelectedTheme)); }
 
-	public int SelectedFontSize {
-		get => GetProperty(() => SelectedFontSize);
-		set => SetProperty(() => SelectedFontSize, value);
-	}
+	public int SelectedFontSize { get; set => SetProperty(ref field, value, nameof(SelectedFontSize)); }
 
-	public bool ShowHiddenItems {
-		get => GetProperty(() => ShowHiddenItems);
-		set => SetProperty(() => ShowHiddenItems, value);
-	}
+	public bool ShowHiddenItems { get; set => SetProperty(ref field, value, nameof(ShowHiddenItems)); }
 
-	public bool ShowProtectedSystemFiles {
-		get => GetProperty(() => ShowProtectedSystemFiles);
-		set => SetProperty(() => ShowProtectedSystemFiles, value);
-	}
+	public bool ShowProtectedSystemFiles { get; set => SetProperty(ref field, value, nameof(ShowProtectedSystemFiles)); }
 
-	public bool RememberFolderSelection {
-		get => GetProperty(() => RememberFolderSelection);
-		set => SetProperty(() => RememberFolderSelection, value);
-	}
+	public bool RememberFolderSelection { get; set => SetProperty(ref field, value, nameof(RememberFolderSelection)); }
 
-	public bool OpenFoldersInNewTabFromSearchTab {
-		get => GetProperty(() => OpenFoldersInNewTabFromSearchTab);
-		set => SetProperty(() => OpenFoldersInNewTabFromSearchTab, value);
-	}
+	public bool OpenFoldersInNewTabFromSearchTab { get; set => SetProperty(ref field, value, nameof(OpenFoldersInNewTabFromSearchTab)); }
 
-	public bool EnableStatusBarQuickActions {
-		get => GetProperty(() => EnableStatusBarQuickActions);
-		set => SetProperty(() => EnableStatusBarQuickActions, value);
-	}
+	public bool EnableStatusBarQuickActions { get; set => SetProperty(ref field, value, nameof(EnableStatusBarQuickActions)); }
 
 	public IReadOnlyList<SettingChoiceItem<DetailsGridLinesMode>> DetailsGridLinesChoices => BuiltInDetailsGridLinesOptions;
 
-	public DetailsGridLinesMode SelectedDetailsGridLines {
-		get => GetProperty(() => SelectedDetailsGridLines);
-		set => SetProperty(() => SelectedDetailsGridLines, value);
-	}
+	public DetailsGridLinesMode SelectedDetailsGridLines { get; set => SetProperty(ref field, value, nameof(SelectedDetailsGridLines)); }
 
-	public bool ShowAlternatingRowColors {
-		get => GetProperty(() => ShowAlternatingRowColors);
-		set => SetProperty(() => ShowAlternatingRowColors, value);
-	}
+	public bool ShowAlternatingRowColors { get; set => SetProperty(ref field, value, nameof(ShowAlternatingRowColors)); }
 
-	public bool PreviewTextWordWrap {
-		get => GetProperty(() => PreviewTextWordWrap);
-		set => SetProperty(() => PreviewTextWordWrap, value);
-	}
+	public bool PreviewTextWordWrap { get; set => SetProperty(ref field, value, nameof(PreviewTextWordWrap)); }
 
 	public int RememberedFolderSelectionCount {
-		get => GetProperty(() => RememberedFolderSelectionCount);
+		get;
 		private set {
-			if (SetProperty(() => RememberedFolderSelectionCount, value)) {
+			if (SetProperty(ref field, value, nameof(RememberedFolderSelectionCount))) {
 				RaisePropertyChanged(nameof(HasFolderSelectionMemoryEntries));
 				RaisePropertyChanged(nameof(ClearFolderSelectionMemoryButtonText));
 				ClearFolderSelectionMemoryCommand.RaiseCanExecuteChanged();
@@ -583,36 +541,24 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		}
 	}
 
-	public bool ConfirmDragDrop {
-		get => GetProperty(() => ConfirmDragDrop);
-		set => SetProperty(() => ConfirmDragDrop, value);
-	}
+	public bool ConfirmDragDrop { get; set => SetProperty(ref field, value, nameof(ConfirmDragDrop)); }
 
-	public bool RenameTabCyclesAdjacentItem {
-		get => GetProperty(() => RenameTabCyclesAdjacentItem);
-		set => SetProperty(() => RenameTabCyclesAdjacentItem, value);
-	}
+	public bool RenameTabCyclesAdjacentItem { get; set => SetProperty(ref field, value, nameof(RenameTabCyclesAdjacentItem)); }
 
 	public IReadOnlyList<SettingChoiceItem<ColumnClickSortOrderMode>> ColumnClickSortOrderChoices => BuiltInColumnClickSortOrderOptions;
 
-	public ColumnClickSortOrderMode SelectedColumnClickSortOrder {
-		get => GetProperty(() => SelectedColumnClickSortOrder);
-		set => SetProperty(() => SelectedColumnClickSortOrder, value);
-	}
+	public ColumnClickSortOrderMode SelectedColumnClickSortOrder { get; set => SetProperty(ref field, value, nameof(SelectedColumnClickSortOrder)); }
 
 	public IReadOnlyList<SettingChoiceItem<FileCompareMode>> CompareModeChoices => BuiltInCompareModeOptions;
 
 	public IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> ExternalCompareToolChoices => BuiltInExternalCompareToolOptions;
 
-	public FileCompareMode SelectedCompareMode {
-		get => GetProperty(() => SelectedCompareMode);
-		set => SetProperty(() => SelectedCompareMode, value);
-	}
+	public FileCompareMode SelectedCompareMode { get; set => SetProperty(ref field, value, nameof(SelectedCompareMode)); }
 
 	public ExternalCompareToolPreset SelectedExternalCompareTool {
-		get => GetProperty(() => SelectedExternalCompareTool);
+		get;
 		set {
-			if (SetProperty(() => SelectedExternalCompareTool, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedExternalCompareTool))) {
 				RaisePropertyChanged(nameof(CustomCompareToolVisibility));
 				RaisePropertyChanged(nameof(DetectedExternalCompareToolText));
 			}
@@ -620,18 +566,15 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	}
 
 	public string CustomExternalCompareToolPath {
-		get => GetProperty(() => CustomExternalCompareToolPath) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => CustomExternalCompareToolPath, value)) {
+			if (SetProperty(ref field, value, nameof(CustomExternalCompareToolPath))) {
 				RaisePropertyChanged(nameof(DetectedExternalCompareToolText));
 			}
 		}
-	}
+	} = string.Empty;
 
-	public string CustomExternalCompareToolArgs {
-		get => GetProperty(() => CustomExternalCompareToolArgs) ?? FileCompareService.DefaultCustomToolArgs;
-		set => SetProperty(() => CustomExternalCompareToolArgs, value);
-	}
+	public string CustomExternalCompareToolArgs { get; set => SetProperty(ref field, value ?? FileCompareService.DefaultCustomToolArgs, nameof(CustomExternalCompareToolArgs)); } = FileCompareService.DefaultCustomToolArgs;
 
 	public Visibility CustomCompareToolVisibility =>
 		SelectedExternalCompareTool == ExternalCompareToolPreset.Custom ? Visibility.Visible : Visibility.Collapsed;
@@ -666,25 +609,19 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		}
 	});
 
-	public TerminalKind SelectedTerminal {
-		get => GetProperty(() => SelectedTerminal);
-		set => SetProperty(() => SelectedTerminal, value);
-	}
+	public TerminalKind SelectedTerminal { get; set => SetProperty(ref field, value, nameof(SelectedTerminal)); }
 
 	public bool IsFolderContextMenuRegistered {
-		get => GetProperty(() => IsFolderContextMenuRegistered);
+		get;
 		private set {
-			if (SetProperty(() => IsFolderContextMenuRegistered, value)) {
+			if (SetProperty(ref field, value, nameof(IsFolderContextMenuRegistered))) {
 				RegisterFolderContextMenuCommand.RaiseCanExecuteChanged();
 				UnregisterFolderContextMenuCommand.RaiseCanExecuteChanged();
 			}
 		}
 	}
 
-	public string FolderContextMenuStatusText {
-		get => GetProperty(() => FolderContextMenuStatusText) ?? "未注册系统文件夹右键菜单";
-		private set => SetProperty(() => FolderContextMenuStatusText, value);
-	}
+	public string FolderContextMenuStatusText { get; private set => SetProperty(ref field, value ?? "未注册系统文件夹右键菜单", nameof(FolderContextMenuStatusText)); } = "未注册系统文件夹右键菜单";
 
 	public IDelegateCommand RegisterFolderContextMenuCommand => field ??= new DelegateCommand(
 		() => {
@@ -716,35 +653,17 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			: "未注册系统文件夹右键菜单";
 	}
 
-	public FileSizeUnitMode SelectedSizeUnitMode {
-		get => GetProperty(() => SelectedSizeUnitMode);
-		set => SetProperty(() => SelectedSizeUnitMode, value);
-	}
+	public FileSizeUnitMode SelectedSizeUnitMode { get; set => SetProperty(ref field, value, nameof(SelectedSizeUnitMode)); }
 
-	public FileSizeUnitMode SelectedStatusBarSizeUnitMode {
-		get => GetProperty(() => SelectedStatusBarSizeUnitMode);
-		set => SetProperty(() => SelectedStatusBarSizeUnitMode, value);
-	}
+	public FileSizeUnitMode SelectedStatusBarSizeUnitMode { get; set => SetProperty(ref field, value, nameof(SelectedStatusBarSizeUnitMode)); }
 
-	public SizeGraphicStyle SelectedSizeGraphicStyle {
-		get => GetProperty(() => SelectedSizeGraphicStyle);
-		set => SetProperty(() => SelectedSizeGraphicStyle, value);
-	}
+	public SizeGraphicStyle SelectedSizeGraphicStyle { get; set => SetProperty(ref field, value, nameof(SelectedSizeGraphicStyle)); }
 
-	public bool ShowFolderFileCount {
-		get => GetProperty(() => ShowFolderFileCount);
-		set => SetProperty(() => ShowFolderFileCount, value);
-	}
+	public bool ShowFolderFileCount { get; set => SetProperty(ref field, value, nameof(ShowFolderFileCount)); }
 
-	public bool CacheFolderSizes {
-		get => GetProperty(() => CacheFolderSizes);
-		set => SetProperty(() => CacheFolderSizes, value);
-	}
+	public bool CacheFolderSizes { get; set => SetProperty(ref field, value, nameof(CacheFolderSizes)); }
 
-	public bool AutoCalculateFolderSizes {
-		get => GetProperty(() => AutoCalculateFolderSizes);
-		set => SetProperty(() => AutoCalculateFolderSizes, value);
-	}
+	public bool AutoCalculateFolderSizes { get; set => SetProperty(ref field, value, nameof(AutoCalculateFolderSizes)); }
 
 	public bool HasCachedFolderSizes => FolderSizeService.Instance.CachedCount > 0;
 
@@ -755,21 +674,18 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		}
 	}
 
-	public bool ShowTreeActivePathLine {
-		get => GetProperty(() => ShowTreeActivePathLine);
-		set => SetProperty(() => ShowTreeActivePathLine, value);
-	}
+	public bool ShowTreeActivePathLine { get; set => SetProperty(ref field, value, nameof(ShowTreeActivePathLine)); }
 
 	public string TreeActivePathLineColorHex {
-		get => GetProperty(() => TreeActivePathLineColorHex) ?? string.Empty;
+		get;
 		set {
 			string normalized = (value ?? string.Empty).Trim();
-			if (SetProperty(() => TreeActivePathLineColorHex, normalized)) {
+			if (SetProperty(ref field, normalized, nameof(TreeActivePathLineColorHex))) {
 				RaisePropertyChanged(nameof(TreePathLinePreviewBrush));
 				RaisePropertyChanged(nameof(TreeActivePathLineColorDisplayText));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string TreeActivePathLineColorDisplayText =>
 		string.IsNullOrWhiteSpace(TreeActivePathLineColorHex) ? "跟随主题" : TreeActivePathLineColorHex;
@@ -787,25 +703,19 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public IReadOnlyList<SettingChoiceItem<int>> RecentVisitedMaxCountOptions => BuiltInRecentVisitedMaxCountOptions;
 
-	public bool ShowTreeRecentLocations {
-		get => GetProperty(() => ShowTreeRecentLocations);
-		set => SetProperty(() => ShowTreeRecentLocations, value);
-	}
+	public bool ShowTreeRecentLocations { get; set => SetProperty(ref field, value, nameof(ShowTreeRecentLocations)); }
 
-	public TreeRecentIndicatorStyle SelectedTreeRecentIndicatorStyle {
-		get => GetProperty(() => SelectedTreeRecentIndicatorStyle);
-		set => SetProperty(() => SelectedTreeRecentIndicatorStyle, value);
-	}
+	public TreeRecentIndicatorStyle SelectedTreeRecentIndicatorStyle { get; set => SetProperty(ref field, value, nameof(SelectedTreeRecentIndicatorStyle)); }
 
 	public string TreeRecentIndicatorColorHex {
-		get => GetProperty(() => TreeRecentIndicatorColorHex) ?? "#C084FC";
+		get;
 		set {
 			string normalized = string.IsNullOrWhiteSpace(value) ? "#C084FC" : value.Trim();
-			if (SetProperty(() => TreeRecentIndicatorColorHex, normalized)) {
+			if (SetProperty(ref field, normalized, nameof(TreeRecentIndicatorColorHex))) {
 				RaisePropertyChanged(nameof(TreeRecentIndicatorPreviewBrush));
 			}
 		}
-	}
+	} = "#C084FC";
 
 	public SolidColorBrush TreeRecentIndicatorPreviewBrush {
 		get {
@@ -816,15 +726,12 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		}
 	}
 
-	public int SelectedRecentVisitedMaxCount {
-		get => GetProperty(() => SelectedRecentVisitedMaxCount);
-		set => SetProperty(() => SelectedRecentVisitedMaxCount, value);
-	}
+	public int SelectedRecentVisitedMaxCount { get; set => SetProperty(ref field, value, nameof(SelectedRecentVisitedMaxCount)); }
 
 	public int RecentVisitedLocationCount {
-		get => GetProperty(() => RecentVisitedLocationCount);
+		get;
 		private set {
-			if (SetProperty(() => RecentVisitedLocationCount, value)) {
+			if (SetProperty(ref field, value, nameof(RecentVisitedLocationCount))) {
 				RaisePropertyChanged(nameof(HasRecentVisitedLocations));
 				RaisePropertyChanged(nameof(ClearRecentVisitedButtonLabel));
 				ClearRecentVisitedLocationsCommand.RaiseCanExecuteChanged();

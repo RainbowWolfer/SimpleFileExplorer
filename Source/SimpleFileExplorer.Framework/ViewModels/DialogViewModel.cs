@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using SimpleFileExplorer.Framework.ViewModelServices;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,35 +32,17 @@ public interface IDialogViewModel {
 
 public class DialogCommand : BindableBase {
 
-	public object? Tag {
-		get => GetProperty(() => Tag);
-		set => SetProperty(() => Tag, value);
-	}
+	public object? Tag { get; set => SetProperty(ref field, value, nameof(Tag)); }
 
-	public string Content {
-		get => GetProperty(() => Content);
-		set => SetProperty(() => Content, value);
-	}
+	public string Content { get; set => SetProperty(ref field, value, nameof(Content)); }
 
-	public object? Icon {
-		get => GetProperty(() => Icon);
-		set => SetProperty(() => Icon, value);
-	}
+	public object? Icon { get; set => SetProperty(ref field, value, nameof(Icon)); }
 
-	public ICommand? Command {
-		get => GetProperty(() => Command);
-		set => SetProperty(() => Command, value);
-	}
+	public ICommand? Command { get; set => SetProperty(ref field, value, nameof(Command)); }
 
-	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
-		set => SetProperty(() => IsEnabled, value);
-	}
+	public bool IsEnabled { get; set => SetProperty(ref field, value, nameof(IsEnabled)); }
 
-	public bool IsPrimary {
-		get => GetProperty(() => IsPrimary);
-		set => SetProperty(() => IsPrimary, value);
-	}
+	public bool IsPrimary { get; set => SetProperty(ref field, value, nameof(IsPrimary)); }
 
 	public DialogCommand() {
 		Tag = null;
@@ -136,39 +118,21 @@ public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
 	private bool isParameterLoaded = false;
 	private bool isParentViewModelLoaded = false;
 
-	public string DialogTitle {
-		get => GetProperty(() => DialogTitle) ?? string.Empty;
-		set => SetProperty(() => DialogTitle, value);
-	}
+	public string DialogTitle { get; set => SetProperty(ref field, value ?? string.Empty, nameof(DialogTitle)); } = string.Empty;
 
-	public bool CustomDialogIcon {
-		get => GetProperty(() => CustomDialogIcon);
-		set => SetProperty(() => CustomDialogIcon, value);
-	}
+	public bool CustomDialogIcon { get; set => SetProperty(ref field, value, nameof(CustomDialogIcon)); }
 
-	public ImageSource? DialogIcon {
-		get => GetProperty(() => DialogIcon);
-		set => SetProperty(() => DialogIcon, value);
-	}
+	public ImageSource? DialogIcon { get; set => SetProperty(ref field, value, nameof(DialogIcon)); }
 
 	public virtual DialogWindowParameter DialogWindowParameter { get; } = DialogWindowParameter.Default;
 
 
-	public IReadOnlyList<DialogCommand> DialogCommands {
-		get => GetProperty(() => DialogCommands);
-		set => SetProperty(() => DialogCommands, value);
-	}
+	public IReadOnlyList<DialogCommand> DialogCommands { get; set => SetProperty(ref field, value, nameof(DialogCommands)); }
 
 
-	public new T Parameter {
-		get => GetProperty(() => Parameter);
-		protected set => SetProperty(() => Parameter, value);
-	}
+	public new T Parameter { get; protected set => SetProperty(ref field, value, nameof(Parameter)); }
 
-	public object ParentViewModel {
-		get => GetProperty(() => ParentViewModel);
-		set => SetProperty(() => ParentViewModel, value);
-	}
+	public object ParentViewModel { get; set => SetProperty(ref field, value, nameof(ParentViewModel)); }
 
 	public DialogViewModel() {
 
@@ -230,8 +194,7 @@ public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
 	}
 
 
-	private DelegateCommand? loadedCommand;
-	public IDelegateCommand LoadedCommand => loadedCommand ??= new(Loaded);
+	public IDelegateCommand LoadedCommand => field ??= new DelegateCommand(Loaded);
 	protected virtual void Loaded() {
 
 	}

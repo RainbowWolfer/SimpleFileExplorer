@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -137,9 +137,9 @@ internal partial class MainWindowViewModel {
 	public IReadOnlyList<SearchWorkbenchChoiceItem<int>> WorkbenchMaxDepthChoices => BuiltInWorkbenchDepthChoices;
 
 	public bool IsDedicatedSearchTab {
-		get => GetProperty(() => IsDedicatedSearchTab);
+		get;
 		private set {
-			if (SetProperty(() => IsDedicatedSearchTab, value)) {
+			if (SetProperty(ref field, value, nameof(IsDedicatedSearchTab))) {
 				RaisePropertyChanged(nameof(StatusFilterActionLabel));
 				RaiseSearchWorkbenchProperties();
 				RaiseEmptyOverlayPropertiesChanged();
@@ -148,9 +148,9 @@ internal partial class MainWindowViewModel {
 	}
 
 	public bool IsSearchWorkbenchExpanded {
-		get => GetProperty(() => IsSearchWorkbenchExpanded);
+		get;
 		set {
-			if (SetProperty(() => IsSearchWorkbenchExpanded, value)) {
+			if (SetProperty(ref field, value, nameof(IsSearchWorkbenchExpanded))) {
 				if (!suppressWorkspaceSync && ActiveTab is not null) {
 					ActiveTab.IsSearchWorkbenchExpanded = value;
 					SaveTabsAndColumnsToSession();
@@ -201,9 +201,9 @@ internal partial class MainWindowViewModel {
 			: Visibility.Collapsed;
 
 	public string WorkbenchRootPathText {
-		get => GetProperty(() => WorkbenchRootPathText) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => WorkbenchRootPathText, value)) {
+			if (SetProperty(ref field, value, nameof(WorkbenchRootPathText))) {
 				if (!suppressWorkspaceSync && ActiveTab is not null && (ActiveTab.IsDedicatedSearchTab || ActiveTab.IsShowingSearchResults)) {
 					ActiveTab.SearchRootPath = (value ?? string.Empty).Trim();
 					ActiveTab.RefreshTabVisualIdentity();
@@ -212,7 +212,7 @@ internal partial class MainWindowViewModel {
 				RaiseSearchWorkbenchValidationProperties();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public SearchTargetKind WorkbenchTargetKind {
 		get => ActiveSearchFilterProfile.TargetKind;

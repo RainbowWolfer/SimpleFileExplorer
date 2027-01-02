@@ -122,9 +122,9 @@ internal sealed class DuplicateFlatRowViewModel : BindableBase {
 	public Visibility FileCopyVisibility => IsGroupHeader ? Visibility.Collapsed : Visibility.Visible;
 
 	public bool IsMarkedForRecycle {
-		get => GetProperty(() => IsMarkedForRecycle);
+		get;
 		set {
-			if (SetProperty(() => IsMarkedForRecycle, value)) {
+			if (SetProperty(ref field, value, nameof(IsMarkedForRecycle))) {
 				RaisePropertyChanged(nameof(ActionBadgeText));
 				onCheckedChanged?.Invoke();
 			}
@@ -166,18 +166,18 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	public ObservableCollection<DuplicateFlatRowViewModel> DuplicateRows { get; } = [];
 
 	public string TargetDirectory {
-		get => GetProperty(() => TargetDirectory) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => TargetDirectory, value)) {
+			if (SetProperty(ref field, value, nameof(TargetDirectory))) {
 				DrillUpDirectoryCommand.RaiseCanExecuteChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public StorageAnalysisInitialTab ActiveTab {
-		get => GetProperty(() => ActiveTab);
+		get;
 		set {
-			if (SetProperty(() => ActiveTab, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveTab))) {
 				RaisePropertyChanged(nameof(IsSpaceMode));
 				RaisePropertyChanged(nameof(IsDuplicateMode));
 				RaisePropertyChanged(nameof(SpaceModeVisibility));
@@ -199,18 +199,18 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	public Visibility DuplicateModeVisibility => IsDuplicateMode ? Visibility.Visible : Visibility.Collapsed;
 
 	public bool ShowTopFilesOnly {
-		get => GetProperty(() => ShowTopFilesOnly);
+		get;
 		set {
-			if (SetProperty(() => ShowTopFilesOnly, value)) {
+			if (SetProperty(ref field, value, nameof(ShowTopFilesOnly))) {
 				RebuildSpaceRowsFromReport();
 			}
 		}
 	}
 
 	public bool IsSpaceScanning {
-		get => GetProperty(() => IsSpaceScanning);
+		get;
 		private set {
-			if (SetProperty(() => IsSpaceScanning, value)) {
+			if (SetProperty(ref field, value, nameof(IsSpaceScanning))) {
 				RaisePropertyChanged(nameof(ScanActionIcon));
 				RaisePropertyChanged(nameof(ScanActionText));
 			}
@@ -218,9 +218,9 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	}
 
 	public bool IsDuplicateScanning {
-		get => GetProperty(() => IsDuplicateScanning);
+		get;
 		private set {
-			if (SetProperty(() => IsDuplicateScanning, value)) {
+			if (SetProperty(ref field, value, nameof(IsDuplicateScanning))) {
 				RaisePropertyChanged(nameof(ScanActionIcon));
 				RaisePropertyChanged(nameof(DuplicateScanButtonText));
 				RaiseDuplicateActionStates();
@@ -236,38 +236,23 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	public string DuplicateScanButtonText => IsDuplicateScanning ? "停止扫描" : "扫描重复文件";
 
-	public string SpaceSummaryText {
-		get => GetProperty(() => SpaceSummaryText) ?? "准备就绪";
-		private set => SetProperty(() => SpaceSummaryText, value);
-	}
+	public string SpaceSummaryText { get; private set => SetProperty(ref field, value ?? "准备就绪", nameof(SpaceSummaryText)); } = "准备就绪";
 
-	public string DuplicateSummaryText {
-		get => GetProperty(() => DuplicateSummaryText) ?? string.Empty;
-		private set => SetProperty(() => DuplicateSummaryText, value);
-	}
+	public string DuplicateSummaryText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(DuplicateSummaryText)); } = string.Empty;
 
-	public string DuplicateEmptyHintText {
-		get => GetProperty(() => DuplicateEmptyHintText) ?? "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本";
-		private set => SetProperty(() => DuplicateEmptyHintText, value);
-	}
+	public string DuplicateEmptyHintText { get; private set => SetProperty(ref field, value ?? "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本", nameof(DuplicateEmptyHintText)); } = "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本";
 
 	public Visibility DuplicateEmptyHintVisibility =>
 		DuplicateRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-	public bool ApplyCustomHideRules {
-		get => GetProperty(() => ApplyCustomHideRules);
-		set => SetProperty(() => ApplyCustomHideRules, value);
-	}
+	public bool ApplyCustomHideRules { get; set => SetProperty(ref field, value, nameof(ApplyCustomHideRules)); }
 
-	public long SelectedMinSizeBytes {
-		get => GetProperty(() => SelectedMinSizeBytes);
-		set => SetProperty(() => SelectedMinSizeBytes, value);
-	}
+	public long SelectedMinSizeBytes { get; set => SetProperty(ref field, value, nameof(SelectedMinSizeBytes)); }
 
 	public int CheckedDuplicateCount {
-		get => GetProperty(() => CheckedDuplicateCount);
+		get;
 		private set {
-			if (SetProperty(() => CheckedDuplicateCount, value)) {
+			if (SetProperty(ref field, value, nameof(CheckedDuplicateCount))) {
 				RaisePropertyChanged(nameof(RecycleDuplicatesButtonLabel));
 				RecycleCheckedDuplicatesCommand.RaiseCanExecuteChanged();
 			}
@@ -275,9 +260,9 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	}
 
 	public long CheckedReclaimableBytes {
-		get => GetProperty(() => CheckedReclaimableBytes);
+		get;
 		private set {
-			if (SetProperty(() => CheckedReclaimableBytes, value)) {
+			if (SetProperty(ref field, value, nameof(CheckedReclaimableBytes))) {
 				RaisePropertyChanged(nameof(RecycleDuplicatesButtonLabel));
 			}
 		}

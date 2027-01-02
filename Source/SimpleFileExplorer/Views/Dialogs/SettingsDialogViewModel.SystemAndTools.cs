@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
@@ -43,22 +43,22 @@ internal sealed partial class SettingsDialogViewModel {
 	public ObservableCollection<ShortcutGroupViewModel> ShortcutGroups { get; } = [];
 
 	public string ShortcutSearchText {
-		get => GetProperty(() => ShortcutSearchText) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => ShortcutSearchText, value)) {
+			if (SetProperty(ref field, value, nameof(ShortcutSearchText))) {
 				RaisePropertyChanged(nameof(ShortcutSearchPlaceholderVisibility));
 				RebuildVisibleShortcutGroups();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ShortcutSearchPlaceholderVisibility =>
 		string.IsNullOrEmpty(ShortcutSearchText) ? Visibility.Visible : Visibility.Collapsed;
 
 	public ShortcutFilterMode SelectedShortcutFilterMode {
-		get => GetProperty(() => SelectedShortcutFilterMode);
+		get;
 		set {
-			if (SetProperty(() => SelectedShortcutFilterMode, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedShortcutFilterMode))) {
 				RaisePropertyChanged(nameof(IsShortcutFilterAll));
 				RaisePropertyChanged(nameof(IsShortcutFilterModified));
 				RaisePropertyChanged(nameof(IsShortcutFilterConflicts));
@@ -74,13 +74,13 @@ internal sealed partial class SettingsDialogViewModel {
 	public bool IsShortcutFilterUnbound => SelectedShortcutFilterMode == ShortcutFilterMode.Unbound;
 
 	public string ShortcutValidationMessage {
-		get => GetProperty(() => ShortcutValidationMessage) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ShortcutValidationMessage, value)) {
+			if (SetProperty(ref field, value, nameof(ShortcutValidationMessage))) {
 				RaisePropertyChanged(nameof(ShortcutValidationVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ShortcutValidationVisibility =>
 		string.IsNullOrEmpty(ShortcutValidationMessage) ? Visibility.Collapsed : Visibility.Visible;
@@ -88,9 +88,9 @@ internal sealed partial class SettingsDialogViewModel {
 	public bool IsRecordingShortcut => recordingShortcutEntry is not null;
 
 	public int ShortcutConflictCount {
-		get => GetProperty(() => ShortcutConflictCount);
+		get;
 		private set {
-			if (SetProperty(() => ShortcutConflictCount, value)) {
+			if (SetProperty(ref field, value, nameof(ShortcutConflictCount))) {
 				RaisePropertyChanged(nameof(ShortcutConflictBadgeVisibility));
 			}
 		}
@@ -99,15 +99,9 @@ internal sealed partial class SettingsDialogViewModel {
 	public Visibility ShortcutConflictBadgeVisibility =>
 		ShortcutConflictCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-	public int ModifiedShortcutCount {
-		get => GetProperty(() => ModifiedShortcutCount);
-		private set => SetProperty(() => ModifiedShortcutCount, value);
-	}
+	public int ModifiedShortcutCount { get; private set => SetProperty(ref field, value, nameof(ModifiedShortcutCount)); }
 
-	public string ShortcutSummaryStatusText {
-		get => GetProperty(() => ShortcutSummaryStatusText) ?? string.Empty;
-		private set => SetProperty(() => ShortcutSummaryStatusText, value);
-	}
+	public string ShortcutSummaryStatusText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ShortcutSummaryStatusText)); } = string.Empty;
 
 	public IDelegateCommand SetShortcutFilterAllCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.All);
 	public IDelegateCommand SetShortcutFilterModifiedCommand => field ??= new DelegateCommand(() => SelectedShortcutFilterMode = ShortcutFilterMode.Modified);
@@ -503,10 +497,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public string AboutDiscussionsUrl => AppConfig.DiscussionsUrl;
 
-	public string CopyAboutSummaryButtonText {
-		get => GetProperty(() => CopyAboutSummaryButtonText) ?? "复制环境信息";
-		private set => SetProperty(() => CopyAboutSummaryButtonText, value);
-	}
+	public string CopyAboutSummaryButtonText { get; private set => SetProperty(ref field, value ?? "复制环境信息", nameof(CopyAboutSummaryButtonText)); } = "复制环境信息";
 
 	public ObservableCollection<AboutEnvironmentItem> AboutEnvironmentItems { get; } = [];
 
@@ -707,9 +698,9 @@ internal sealed partial class SettingsDialogViewModel {
 	];
 
 	public AppLogVerbosity SelectedLogVerbosity {
-		get => GetProperty(() => SelectedLogVerbosity);
+		get;
 		set {
-			if (SetProperty(() => SelectedLogVerbosity, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedLogVerbosity))) {
 				RaisePropertyChanged(nameof(IsLogOutputEnabled));
 			}
 		}
@@ -717,53 +708,38 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public bool IsLogOutputEnabled => SelectedLogVerbosity != AppLogVerbosity.Off;
 
-	public int SelectedLogRetentionDays {
-		get => GetProperty(() => SelectedLogRetentionDays);
-		set => SetProperty(() => SelectedLogRetentionDays, value);
-	}
+	public int SelectedLogRetentionDays { get; set => SetProperty(ref field, value, nameof(SelectedLogRetentionDays)); }
 
-	public string LogDiskStatsText {
-		get => GetProperty(() => LogDiskStatsText) ?? "0 个文件，0 KB";
-		private set => SetProperty(() => LogDiskStatsText, value);
-	}
+	public string LogDiskStatsText { get; private set => SetProperty(ref field, value ?? "0 个文件，0 KB", nameof(LogDiskStatsText)); } = "0 个文件，0 KB";
 
 	public bool HasAnyLogsToClear {
-		get => GetProperty(() => HasAnyLogsToClear);
+		get;
 		private set {
-			if (SetProperty(() => HasAnyLogsToClear, value)) {
+			if (SetProperty(ref field, value, nameof(HasAnyLogsToClear))) {
 				ClearAllLogsCommand.RaiseCanExecuteChanged();
 			}
 		}
 	}
 
 	public bool HasRecentLogEntries {
-		get => GetProperty(() => HasRecentLogEntries);
+		get;
 		private set {
-			if (SetProperty(() => HasRecentLogEntries, value)) {
+			if (SetProperty(ref field, value, nameof(HasRecentLogEntries))) {
 				CopyLogPreviewCommand.RaiseCanExecuteChanged();
 			}
 		}
 	}
 
-	public string RecentLogHeaderText {
-		get => GetProperty(() => RecentLogHeaderText) ?? "最近运行日志";
-		private set => SetProperty(() => RecentLogHeaderText, value);
-	}
+	public string RecentLogHeaderText { get; private set => SetProperty(ref field, value ?? "最近运行日志", nameof(RecentLogHeaderText)); } = "最近运行日志";
 
-	public string RecentLogPreviewText {
-		get => GetProperty(() => RecentLogPreviewText) ?? string.Empty;
-		private set => SetProperty(() => RecentLogPreviewText, value);
-	}
+	public string RecentLogPreviewText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RecentLogPreviewText)); } = string.Empty;
 
-	public string CopyLogButtonText {
-		get => GetProperty(() => CopyLogButtonText) ?? "复制日志";
-		private set => SetProperty(() => CopyLogButtonText, value);
-	}
+	public string CopyLogButtonText { get; private set => SetProperty(ref field, value ?? "复制日志", nameof(CopyLogButtonText)); } = "复制日志";
 
 	public bool IsExportingDiagnostics {
-		get => GetProperty(() => IsExportingDiagnostics);
+		get;
 		private set {
-			if (SetProperty(() => IsExportingDiagnostics, value)) {
+			if (SetProperty(ref field, value, nameof(IsExportingDiagnostics))) {
 				RaisePropertyChanged(nameof(CanExportDiagnosticsZip));
 				RaisePropertyChanged(nameof(ExportDiagnosticsButtonText));
 				ExportDiagnosticsZipCommand.RaiseCanExecuteChanged();
@@ -925,25 +901,16 @@ internal sealed partial class SettingsDialogViewModel {
 
 	// ==================== M12 NTFS 秒级索引配置与实时守护状态 ====================
 
-	public bool EnableNtfsMftIndex {
-		get => GetProperty(() => EnableNtfsMftIndex);
-		set => SetProperty(() => EnableNtfsMftIndex, value);
-	}
+	public bool EnableNtfsMftIndex { get; set => SetProperty(ref field, value, nameof(EnableNtfsMftIndex)); }
 
-	public bool AutoLaunchNtfsIndexerOnStartup {
-		get => GetProperty(() => AutoLaunchNtfsIndexerOnStartup);
-		set => SetProperty(() => AutoLaunchNtfsIndexerOnStartup, value);
-	}
+	public bool AutoLaunchNtfsIndexerOnStartup { get; set => SetProperty(ref field, value, nameof(AutoLaunchNtfsIndexerOnStartup)); }
 
-	public bool KeepNtfsIndexerResident {
-		get => GetProperty(() => KeepNtfsIndexerResident);
-		set => SetProperty(() => KeepNtfsIndexerResident, value);
-	}
+	public bool KeepNtfsIndexerResident { get; set => SetProperty(ref field, value, nameof(KeepNtfsIndexerResident)); }
 
 	public bool IsNtfsDaemonConnected {
-		get => GetProperty(() => IsNtfsDaemonConnected);
+		get;
 		private set {
-			if (SetProperty(() => IsNtfsDaemonConnected, value)) {
+			if (SetProperty(ref field, value, nameof(IsNtfsDaemonConnected))) {
 				RaisePropertyChanged(nameof(CanStartNtfsDaemon));
 				RaisePropertyChanged(nameof(CanControlRunningNtfsDaemon));
 				RaisePropertyChanged(nameof(NtfsEmptyVolumesVisibility));
@@ -955,18 +922,18 @@ internal sealed partial class SettingsDialogViewModel {
 	}
 
 	public bool IsConnectedToNtfsWindowsService {
-		get => GetProperty(() => IsConnectedToNtfsWindowsService);
+		get;
 		private set {
-			if (SetProperty(() => IsConnectedToNtfsWindowsService, value)) {
+			if (SetProperty(ref field, value, nameof(IsConnectedToNtfsWindowsService))) {
 				RaisePropertyChanged(nameof(StopNtfsDaemonButtonLabel));
 			}
 		}
 	}
 
 	public bool IsNtfsWindowsServiceInstalled {
-		get => GetProperty(() => IsNtfsWindowsServiceInstalled);
+		get;
 		private set {
-			if (SetProperty(() => IsNtfsWindowsServiceInstalled, value)) {
+			if (SetProperty(ref field, value, nameof(IsNtfsWindowsServiceInstalled))) {
 				RaisePropertyChanged(nameof(InstallNtfsServiceButtonLabel));
 				RaisePropertyChanged(nameof(CanUninstallNtfsWindowsService));
 				UninstallNtfsWindowsServiceCommand.RaiseCanExecuteChanged();
@@ -974,47 +941,29 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 	}
 
-	public bool IsNtfsWindowsServiceRunning {
-		get => GetProperty(() => IsNtfsWindowsServiceRunning);
-		private set => SetProperty(() => IsNtfsWindowsServiceRunning, value);
-	}
+	public bool IsNtfsWindowsServiceRunning { get; private set => SetProperty(ref field, value, nameof(IsNtfsWindowsServiceRunning)); }
 
-	public string NtfsWindowsServiceStatusText {
-		get => GetProperty(() => NtfsWindowsServiceStatusText) ?? "未安装";
-		private set => SetProperty(() => NtfsWindowsServiceStatusText, value);
-	}
+	public string NtfsWindowsServiceStatusText { get; private set => SetProperty(ref field, value ?? "未安装", nameof(NtfsWindowsServiceStatusText)); } = "未安装";
 
 	public string NtfsWindowsServicePidText {
-		get => GetProperty(() => NtfsWindowsServicePidText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => NtfsWindowsServicePidText, value)) {
+			if (SetProperty(ref field, value, nameof(NtfsWindowsServicePidText))) {
 				RaisePropertyChanged(nameof(NtfsWindowsServicePidVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility NtfsWindowsServicePidVisibility =>
 		string.IsNullOrEmpty(NtfsWindowsServicePidText) ? Visibility.Collapsed : Visibility.Visible;
 
-	public string? NtfsWindowsServiceTooltip {
-		get => GetProperty(() => NtfsWindowsServiceTooltip);
-		private set => SetProperty(() => NtfsWindowsServiceTooltip, value);
-	}
+	public string? NtfsWindowsServiceTooltip { get; private set => SetProperty(ref field, value, nameof(NtfsWindowsServiceTooltip)); }
 
-	public string NtfsDaemonPidText {
-		get => GetProperty(() => NtfsDaemonPidText) ?? string.Empty;
-		private set => SetProperty(() => NtfsDaemonPidText, value);
-	}
+	public string NtfsDaemonPidText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(NtfsDaemonPidText)); } = string.Empty;
 
-	public string NtfsDaemonVolumesText {
-		get => GetProperty(() => NtfsDaemonVolumesText) ?? string.Empty;
-		private set => SetProperty(() => NtfsDaemonVolumesText, value);
-	}
+	public string NtfsDaemonVolumesText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(NtfsDaemonVolumesText)); } = string.Empty;
 
-	public string NtfsDaemonMemoryText {
-		get => GetProperty(() => NtfsDaemonMemoryText) ?? string.Empty;
-		private set => SetProperty(() => NtfsDaemonMemoryText, value);
-	}
+	public string NtfsDaemonMemoryText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(NtfsDaemonMemoryText)); } = string.Empty;
 
 	public Visibility NtfsDaemonMetricsVisibility =>
 		IsNtfsDaemonConnected ? Visibility.Visible : Visibility.Collapsed;
@@ -1026,9 +975,9 @@ internal sealed partial class SettingsDialogViewModel {
 		IsConnectedToNtfsWindowsService ? "停止系统服务" : "停止后台索引进程";
 
 	public bool IsNtfsOperationBusy {
-		get => GetProperty(() => IsNtfsOperationBusy);
+		get;
 		private set {
-			if (SetProperty(() => IsNtfsOperationBusy, value)) {
+			if (SetProperty(ref field, value, nameof(IsNtfsOperationBusy))) {
 				RaisePropertyChanged(nameof(CanStartNtfsDaemon));
 				RaisePropertyChanged(nameof(CanControlRunningNtfsDaemon));
 				RaisePropertyChanged(nameof(CanInstallNtfsWindowsService));
@@ -1051,10 +1000,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public bool CanUninstallNtfsWindowsService => IsNtfsWindowsServiceInstalled && !IsNtfsOperationBusy;
 
-	public string NtfsDaemonStatusText {
-		get => GetProperty(() => NtfsDaemonStatusText) ?? "未运行";
-		private set => SetProperty(() => NtfsDaemonStatusText, value);
-	}
+	public string NtfsDaemonStatusText { get; private set => SetProperty(ref field, value ?? "未运行", nameof(NtfsDaemonStatusText)); } = "未运行";
 
 	public Visibility NtfsEmptyVolumesVisibility => NtfsVolumes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 

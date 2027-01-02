@@ -74,9 +74,9 @@ internal sealed class LockingProcessRowViewModel : BindableBase {
 	};
 
 	public ImageSource? NativeIcon {
-		get => GetProperty(() => NativeIcon);
+		get;
 		set {
-			if (SetProperty(() => NativeIcon, value)) {
+			if (SetProperty(ref field, value, nameof(NativeIcon))) {
 				RaisePropertyChanged(nameof(NativeIconVisibility));
 				RaisePropertyChanged(nameof(FallbackIconVisibility));
 			}
@@ -126,18 +126,18 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 	public ObservableCollection<LockingProcessRowViewModel> Processes { get; } = [];
 
 	public LockingProcessRowViewModel? SelectedProcess {
-		get => GetProperty(() => SelectedProcess);
+		get;
 		set {
-			if (SetProperty(() => SelectedProcess, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedProcess))) {
 				RaisePropertyChanged(nameof(CanRevealSelectedProcess));
 			}
 		}
 	}
 
 	public bool IsBusy {
-		get => GetProperty(() => IsBusy);
+		get;
 		private set {
-			if (SetProperty(() => IsBusy, value)) {
+			if (SetProperty(ref field, value, nameof(IsBusy))) {
 				RaisePropertyChanged(nameof(IsNotBusy));
 				RaisePropertyChanged(nameof(UnlockedEmptyVisibility));
 				SyncActionButtonsState();
@@ -223,41 +223,32 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 			: (ThemeManager.Instance.IsDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61))
 	);
 
-	public string SummaryHeaderText {
-		get => GetProperty(() => SummaryHeaderText) ?? "正在检查文件占用状态...";
-		private set => SetProperty(() => SummaryHeaderText, value);
-	}
+	public string SummaryHeaderText { get; private set => SetProperty(ref field, value ?? "正在检查文件占用状态...", nameof(SummaryHeaderText)); } = "正在检查文件占用状态...";
 
-	public string TargetPathsTooltip {
-		get => GetProperty(() => TargetPathsTooltip) ?? string.Empty;
-		private set => SetProperty(() => TargetPathsTooltip, value);
-	}
+	public string TargetPathsTooltip { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(TargetPathsTooltip)); } = string.Empty;
 
 	public string PendingContextText {
-		get => GetProperty(() => PendingContextText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => PendingContextText, value)) {
+			if (SetProperty(ref field, value, nameof(PendingContextText))) {
 				RaisePropertyChanged(nameof(PendingContextVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility PendingContextVisibility =>
 		string.IsNullOrEmpty(PendingContextText) ? Visibility.Collapsed : Visibility.Visible;
 
 	public string FeedbackMessage {
-		get => GetProperty(() => FeedbackMessage) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => FeedbackMessage, value)) {
+			if (SetProperty(ref field, value, nameof(FeedbackMessage))) {
 				RaisePropertyChanged(nameof(FeedbackVisibility));
 			}
 		}
-	}
+	} = string.Empty;
 
-	public SolidColorBrush FeedbackBrush {
-		get => GetProperty(() => FeedbackBrush);
-		private set => SetProperty(() => FeedbackBrush, value);
-	}
+	public SolidColorBrush FeedbackBrush { get; private set => SetProperty(ref field, value, nameof(FeedbackBrush)); }
 
 	public Visibility FeedbackVisibility =>
 		string.IsNullOrEmpty(FeedbackMessage) ? Visibility.Collapsed : Visibility.Visible;

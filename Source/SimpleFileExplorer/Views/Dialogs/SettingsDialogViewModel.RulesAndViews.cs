@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
@@ -119,10 +119,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IReadOnlyList<SettingChoiceItem<LastTabCloseBehavior>> LastTabCloseBehaviorOptions =>
 		BuiltInLastTabCloseBehaviorOptions;
 
-	public LastTabCloseBehavior SelectedLastTabCloseBehavior {
-		get => GetProperty(() => SelectedLastTabCloseBehavior);
-		set => SetProperty(() => SelectedLastTabCloseBehavior, value);
-	}
+	public LastTabCloseBehavior SelectedLastTabCloseBehavior { get; set => SetProperty(ref field, value, nameof(SelectedLastTabCloseBehavior)); }
 
 	private static readonly IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> BuiltInTabStripButtonsPositionOptions = [
 		new(TabStripButtonsPosition.FixedRight, "固定右侧"),
@@ -132,10 +129,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> TabStripButtonsPositionOptions =>
 		BuiltInTabStripButtonsPositionOptions;
 
-	public TabStripButtonsPosition SelectedTabStripButtonsPosition {
-		get => GetProperty(() => SelectedTabStripButtonsPosition);
-		set => SetProperty(() => SelectedTabStripButtonsPosition, value);
-	}
+	public TabStripButtonsPosition SelectedTabStripButtonsPosition { get; set => SetProperty(ref field, value, nameof(SelectedTabStripButtonsPosition)); }
 
 	private static readonly IReadOnlyList<SettingChoiceItem<TabAnimationStyle>> BuiltInTabAnimationStyleOptions = [
 		new(TabAnimationStyle.SmoothSlide, "平滑伸缩"),
@@ -147,10 +141,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IReadOnlyList<SettingChoiceItem<TabAnimationStyle>> TabAnimationStyleOptions =>
 		BuiltInTabAnimationStyleOptions;
 
-	public TabAnimationStyle SelectedTabAnimationStyle {
-		get => GetProperty(() => SelectedTabAnimationStyle);
-		set => SetProperty(() => SelectedTabAnimationStyle, value);
-	}
+	public TabAnimationStyle SelectedTabAnimationStyle { get; set => SetProperty(ref field, value, nameof(SelectedTabAnimationStyle)); }
 
 	private static readonly IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> BuiltInCommandBarPlacementOptions = [
 		new(CommandBarPlacement.FullWidth, "全宽"),
@@ -161,10 +152,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> CommandBarPlacementOptions =>
 		BuiltInCommandBarPlacementOptions;
 
-	public CommandBarPlacement SelectedCommandBarPlacement {
-		get => GetProperty(() => SelectedCommandBarPlacement);
-		set => SetProperty(() => SelectedCommandBarPlacement, value);
-	}
+	public CommandBarPlacement SelectedCommandBarPlacement { get; set => SetProperty(ref field, value, nameof(SelectedCommandBarPlacement)); }
 
 	private static readonly IReadOnlyList<SettingChoiceItem<StatusBarSpanMode>> BuiltInStatusBarSpanModeOptions = [
 		new(StatusBarSpanMode.FullWidth, "全宽"),
@@ -174,25 +162,13 @@ internal sealed partial class SettingsDialogViewModel {
 	public IReadOnlyList<SettingChoiceItem<StatusBarSpanMode>> StatusBarSpanModeOptions =>
 		BuiltInStatusBarSpanModeOptions;
 
-	public StatusBarSpanMode SelectedStatusBarSpanMode {
-		get => GetProperty(() => SelectedStatusBarSpanMode);
-		set => SetProperty(() => SelectedStatusBarSpanMode, value);
-	}
+	public StatusBarSpanMode SelectedStatusBarSpanMode { get; set => SetProperty(ref field, value, nameof(SelectedStatusBarSpanMode)); }
 
-	public bool ShowTopmostButtonInTitleBar {
-		get => GetProperty(() => ShowTopmostButtonInTitleBar);
-		set => SetProperty(() => ShowTopmostButtonInTitleBar, value);
-	}
+	public bool ShowTopmostButtonInTitleBar { get; set => SetProperty(ref field, value, nameof(ShowTopmostButtonInTitleBar)); }
 
-	public bool ShowSidebarTree {
-		get => GetProperty(() => ShowSidebarTree);
-		set => SetProperty(() => ShowSidebarTree, value);
-	}
+	public bool ShowSidebarTree { get; set => SetProperty(ref field, value, nameof(ShowSidebarTree)); }
 
-	public bool EnableCustomHideRules {
-		get => GetProperty(() => EnableCustomHideRules);
-		set => SetProperty(() => EnableCustomHideRules, value);
-	}
+	public bool EnableCustomHideRules { get; set => SetProperty(ref field, value, nameof(EnableCustomHideRules)); }
 
 	public Visibility EmptyCustomHideRulesVisibility =>
 		CustomHideRules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -366,9 +342,9 @@ internal sealed partial class SettingsDialogViewModel {
 	public ObservableCollection<ThumbnailSizePresetItemViewModel> ThumbnailSizePresets { get; } = [];
 
 	public ThumbnailSizePresetItemViewModel? SelectedThumbnailSizePreset {
-		get => GetProperty(() => SelectedThumbnailSizePreset);
+		get;
 		set {
-			if (SetProperty(() => SelectedThumbnailSizePreset, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedThumbnailSizePreset))) {
 				RaiseThumbnailPresetSelectionChanged();
 			}
 		}
@@ -624,95 +600,56 @@ internal sealed partial class SettingsDialogViewModel {
 		LoadThumbnailSizePresetModels(ThumbnailSizePresetModel.CreateDefaultPresets());
 	});
 
-	public ThumbnailStretchMode SelectedThumbnailStretchMode {
-		get => GetProperty(() => SelectedThumbnailStretchMode);
-		set => SetProperty(() => SelectedThumbnailStretchMode, value);
-	}
+	public ThumbnailStretchMode SelectedThumbnailStretchMode { get; set => SetProperty(ref field, value, nameof(SelectedThumbnailStretchMode)); }
 
-	public WaterfallOrientation SelectedWaterfallOrientation {
-		get => GetProperty(() => SelectedWaterfallOrientation);
-		set => SetProperty(() => SelectedWaterfallOrientation, value);
-	}
+	public WaterfallOrientation SelectedWaterfallOrientation { get; set => SetProperty(ref field, value, nameof(SelectedWaterfallOrientation)); }
 
-	public WaterfallLabelMode SelectedWaterfallLabelMode {
-		get => GetProperty(() => SelectedWaterfallLabelMode);
-		set => SetProperty(() => SelectedWaterfallLabelMode, value);
-	}
+	public WaterfallLabelMode SelectedWaterfallLabelMode { get; set => SetProperty(ref field, value, nameof(SelectedWaterfallLabelMode)); }
 
 	public int SelectedWaterfallBaseSize {
-		get => GetProperty(() => SelectedWaterfallBaseSize);
+		get;
 		set {
 			int clamped = WaterfallViewLimits.ClampBaseSize(value);
-			if (SetProperty(() => SelectedWaterfallBaseSize, clamped)) {
+			if (SetProperty(ref field, clamped, nameof(SelectedWaterfallBaseSize))) {
 				RaisePropertyChanged(nameof(WaterfallBaseSizeOptions));
 			}
 		}
 	}
 
-	public WaterfallMediaPlaybackMode SelectedWaterfallGifPlaybackMode {
-		get => GetProperty(() => SelectedWaterfallGifPlaybackMode);
-		set => SetProperty(() => SelectedWaterfallGifPlaybackMode, value);
-	}
+	public WaterfallMediaPlaybackMode SelectedWaterfallGifPlaybackMode { get; set => SetProperty(ref field, value, nameof(SelectedWaterfallGifPlaybackMode)); }
 
-	public WaterfallMediaPlaybackMode SelectedWaterfallVideoPlaybackMode {
-		get => GetProperty(() => SelectedWaterfallVideoPlaybackMode);
-		set => SetProperty(() => SelectedWaterfallVideoPlaybackMode, value);
-	}
+	public WaterfallMediaPlaybackMode SelectedWaterfallVideoPlaybackMode { get; set => SetProperty(ref field, value, nameof(SelectedWaterfallVideoPlaybackMode)); }
 
-	public bool EnableThumbnailDiskCache {
-		get => GetProperty(() => EnableThumbnailDiskCache);
-		set => SetProperty(() => EnableThumbnailDiskCache, value);
-	}
+	public bool EnableThumbnailDiskCache { get; set => SetProperty(ref field, value, nameof(EnableThumbnailDiskCache)); }
 
-	public bool CacheThumbnailsLocalDisk {
-		get => GetProperty(() => CacheThumbnailsLocalDisk);
-		set => SetProperty(() => CacheThumbnailsLocalDisk, value);
-	}
+	public bool CacheThumbnailsLocalDisk { get; set => SetProperty(ref field, value, nameof(CacheThumbnailsLocalDisk)); }
 
-	public bool CacheThumbnailsRemovableAndNetwork {
-		get => GetProperty(() => CacheThumbnailsRemovableAndNetwork);
-		set => SetProperty(() => CacheThumbnailsRemovableAndNetwork, value);
-	}
+	public bool CacheThumbnailsRemovableAndNetwork { get; set => SetProperty(ref field, value, nameof(CacheThumbnailsRemovableAndNetwork)); }
 
-	public bool CacheThumbnailsSearchResults {
-		get => GetProperty(() => CacheThumbnailsSearchResults);
-		set => SetProperty(() => CacheThumbnailsSearchResults, value);
-	}
+	public bool CacheThumbnailsSearchResults { get; set => SetProperty(ref field, value, nameof(CacheThumbnailsSearchResults)); }
 
 	public string CustomThumbnailCacheDirectory {
-		get => GetProperty(() => CustomThumbnailCacheDirectory) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => CustomThumbnailCacheDirectory, value)) {
+			if (SetProperty(ref field, value, nameof(CustomThumbnailCacheDirectory))) {
 				RaisePropertyChanged(nameof(EffectiveThumbnailCacheDirHint));
 				_ = RefreshThumbnailCacheStatsAsync();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string EffectiveThumbnailCacheDirHint =>
 		string.IsNullOrWhiteSpace(CustomThumbnailCacheDirectory)
 			? $"默认集中目录：{FolderConfig.DefaultThumbnailCacheFolder}"
 			: $"当前自定义目录：{CustomThumbnailCacheDirectory}";
 
-	public string ThumbnailCacheStatsText {
-		get => GetProperty(() => ThumbnailCacheStatsText) ?? "正在统计磁盘缓存...";
-		private set => SetProperty(() => ThumbnailCacheStatsText, value);
-	}
+	public string ThumbnailCacheStatsText { get; private set => SetProperty(ref field, value ?? "正在统计磁盘缓存...", nameof(ThumbnailCacheStatsText)); } = "正在统计磁盘缓存...";
 
-	public bool PreGenerateAllThumbnailsInFolder {
-		get => GetProperty(() => PreGenerateAllThumbnailsInFolder);
-		set => SetProperty(() => PreGenerateAllThumbnailsInFolder, value);
-	}
+	public bool PreGenerateAllThumbnailsInFolder { get; set => SetProperty(ref field, value, nameof(PreGenerateAllThumbnailsInFolder)); }
 
-	public bool ShowThumbnailDimensionBadge {
-		get => GetProperty(() => ShowThumbnailDimensionBadge);
-		set => SetProperty(() => ShowThumbnailDimensionBadge, value);
-	}
+	public bool ShowThumbnailDimensionBadge { get; set => SetProperty(ref field, value, nameof(ShowThumbnailDimensionBadge)); }
 
-	public bool ShowThumbnailTypeIconOverlay {
-		get => GetProperty(() => ShowThumbnailTypeIconOverlay);
-		set => SetProperty(() => ShowThumbnailTypeIconOverlay, value);
-	}
+	public bool ShowThumbnailTypeIconOverlay { get; set => SetProperty(ref field, value, nameof(ShowThumbnailTypeIconOverlay)); }
 
 	public IDelegateCommand BrowseThumbnailCacheDirCommand => field ??= new DelegateCommand(() => {
 		OpenFolderDialog dlg = new() {
@@ -893,86 +830,50 @@ internal sealed partial class SettingsDialogViewModel {
 
 	// ==================== M24 左侧目录树根节点与“此电脑”系统目录列表 ====================
 
-	public bool ShowQuickAccessInTree {
-		get => GetProperty(() => ShowQuickAccessInTree);
-		set => SetProperty(() => ShowQuickAccessInTree, value);
-	}
+	public bool ShowQuickAccessInTree { get; set => SetProperty(ref field, value, nameof(ShowQuickAccessInTree)); }
 
-	public bool ShowRecycleBinInTree {
-		get => GetProperty(() => ShowRecycleBinInTree);
-		set => SetProperty(() => ShowRecycleBinInTree, value);
-	}
+	public bool ShowRecycleBinInTree { get; set => SetProperty(ref field, value, nameof(ShowRecycleBinInTree)); }
 
-	public bool ThisPcShowSystemFoldersInView {
-		get => GetProperty(() => ThisPcShowSystemFoldersInView);
-		set => SetProperty(() => ThisPcShowSystemFoldersInView, value);
-	}
+	public bool ThisPcShowSystemFoldersInView { get; set => SetProperty(ref field, value, nameof(ThisPcShowSystemFoldersInView)); }
 
-	public bool ThisPcSkipNetworkDriveSpaceProbe {
-		get => GetProperty(() => ThisPcSkipNetworkDriveSpaceProbe);
-		set => SetProperty(() => ThisPcSkipNetworkDriveSpaceProbe, value);
-	}
+	public bool ThisPcSkipNetworkDriveSpaceProbe { get; set => SetProperty(ref field, value, nameof(ThisPcSkipNetworkDriveSpaceProbe)); }
 
-	public bool ThisPcShowVolumeSerial {
-		get => GetProperty(() => ThisPcShowVolumeSerial);
-		set => SetProperty(() => ThisPcShowVolumeSerial, value);
-	}
+	public bool ThisPcShowVolumeSerial { get; set => SetProperty(ref field, value, nameof(ThisPcShowVolumeSerial)); }
 
-	public bool ThisPcShowUsedPercentage {
-		get => GetProperty(() => ThisPcShowUsedPercentage);
-		set => SetProperty(() => ThisPcShowUsedPercentage, value);
-	}
+	public bool ThisPcShowUsedPercentage { get; set => SetProperty(ref field, value, nameof(ThisPcShowUsedPercentage)); }
 
-	public bool ThisPcShowClusterSize {
-		get => GetProperty(() => ThisPcShowClusterSize);
-		set => SetProperty(() => ThisPcShowClusterSize, value);
-	}
+	public bool ThisPcShowClusterSize { get; set => SetProperty(ref field, value, nameof(ThisPcShowClusterSize)); }
 
-	public bool ThisPcLargeTilesMode {
-		get => GetProperty(() => ThisPcLargeTilesMode);
-		set => SetProperty(() => ThisPcLargeTilesMode, value);
-	}
+	public bool ThisPcLargeTilesMode { get; set => SetProperty(ref field, value, nameof(ThisPcLargeTilesMode)); }
 
-	public bool ThisPcShowTotalStorageInStatusBar {
-		get => GetProperty(() => ThisPcShowTotalStorageInStatusBar);
-		set => SetProperty(() => ThisPcShowTotalStorageInStatusBar, value);
-	}
+	public bool ThisPcShowTotalStorageInStatusBar { get; set => SetProperty(ref field, value, nameof(ThisPcShowTotalStorageInStatusBar)); }
 
-	public bool IndependentTreePerTab {
-		get => GetProperty(() => IndependentTreePerTab);
-		set => SetProperty(() => IndependentTreePerTab, value);
-	}
+	public bool IndependentTreePerTab { get; set => SetProperty(ref field, value, nameof(IndependentTreePerTab)); }
 
 	public bool AutoSyncTreeOnNavigation {
-		get => GetProperty(() => AutoSyncTreeOnNavigation);
+		get;
 		set {
-			if (SetProperty(() => AutoSyncTreeOnNavigation, value)) {
+			if (SetProperty(ref field, value, nameof(AutoSyncTreeOnNavigation))) {
 				RaisePropertyChanged(nameof(CanEditAutoCollapseCurrentTreeNodeChildren));
 			}
 		}
 	}
 
 	public bool AutoCollapseUnrelatedTreeNodes {
-		get => GetProperty(() => AutoCollapseUnrelatedTreeNodes);
+		get;
 		set {
-			if (SetProperty(() => AutoCollapseUnrelatedTreeNodes, value)) {
+			if (SetProperty(ref field, value, nameof(AutoCollapseUnrelatedTreeNodes))) {
 				RaisePropertyChanged(nameof(CanEditAutoCollapseCurrentTreeNodeChildren));
 			}
 		}
 	}
 
-	public bool AutoCollapseCurrentTreeNodeChildren {
-		get => GetProperty(() => AutoCollapseCurrentTreeNodeChildren);
-		set => SetProperty(() => AutoCollapseCurrentTreeNodeChildren, value);
-	}
+	public bool AutoCollapseCurrentTreeNodeChildren { get; set => SetProperty(ref field, value, nameof(AutoCollapseCurrentTreeNodeChildren)); }
 
 	public bool CanEditAutoCollapseCurrentTreeNodeChildren =>
 		AutoSyncTreeOnNavigation && AutoCollapseUnrelatedTreeNodes;
 
-	public bool IncludeSystemShellNewItems {
-		get => GetProperty(() => IncludeSystemShellNewItems);
-		set => SetProperty(() => IncludeSystemShellNewItems, value);
-	}
+	public bool IncludeSystemShellNewItems { get; set => SetProperty(ref field, value, nameof(IncludeSystemShellNewItems)); }
 
 	public IDelegateCommand OpenTemplatesFolderCommand => field ??= new DelegateCommand(() => {
 		NewItemTemplateService.Instance.EnsureDefaultTemplatesSeeded();
@@ -980,9 +881,9 @@ internal sealed partial class SettingsDialogViewModel {
 	});
 
 	public SystemTreeEntryItemViewModel? SelectedSystemTreeEntry {
-		get => GetProperty(() => SelectedSystemTreeEntry);
+		get;
 		set {
-			if (SetProperty(() => SelectedSystemTreeEntry, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedSystemTreeEntry))) {
 				MoveSystemTreeEntryUpCommand.RaiseCanExecuteChanged();
 				MoveSystemTreeEntryDownCommand.RaiseCanExecuteChanged();
 			}
@@ -1034,25 +935,16 @@ internal sealed partial class SettingsDialogViewModel {
 
 	// ==================== 颜色过滤器核心选项与有序规则列表 ====================
 
-	public bool EnableColorFilters {
-		get => GetProperty(() => EnableColorFilters);
-		set => SetProperty(() => EnableColorFilters, value);
-	}
+	public bool EnableColorFilters { get; set => SetProperty(ref field, value, nameof(EnableColorFilters)); }
 
-	public bool ApplyColorFilterToFileList {
-		get => GetProperty(() => ApplyColorFilterToFileList);
-		set => SetProperty(() => ApplyColorFilterToFileList, value);
-	}
+	public bool ApplyColorFilterToFileList { get; set => SetProperty(ref field, value, nameof(ApplyColorFilterToFileList)); }
 
-	public bool ApplyColorFilterToFolderTree {
-		get => GetProperty(() => ApplyColorFilterToFolderTree);
-		set => SetProperty(() => ApplyColorFilterToFolderTree, value);
-	}
+	public bool ApplyColorFilterToFolderTree { get; set => SetProperty(ref field, value, nameof(ApplyColorFilterToFolderTree)); }
 
 	public ColorFilterRuleItemViewModel? SelectedColorRule {
-		get => GetProperty(() => SelectedColorRule);
+		get;
 		set {
-			if (SetProperty(() => SelectedColorRule, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedColorRule))) {
 				RaiseSelectedRuleStateChanged();
 			}
 		}
@@ -1107,9 +999,9 @@ internal sealed partial class SettingsDialogViewModel {
 		FolderViewRuleItemViewModel.BuildDefaultProfileSummaryChips(editingDefaultThisPcView, isThisPc: true);
 
 	public FolderViewRuleItemViewModel? SelectedFolderViewRule {
-		get => GetProperty(() => SelectedFolderViewRule);
+		get;
 		set {
-			if (SetProperty(() => SelectedFolderViewRule, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedFolderViewRule))) {
 				RaiseFolderViewRuleSelectionStateChanged();
 			}
 		}
@@ -1266,9 +1158,9 @@ internal sealed partial class SettingsDialogViewModel {
 	private bool suppressDirtyTracking;
 
 	public bool HasPendingChanges {
-		get => GetProperty(() => HasPendingChanges);
+		get;
 		private set {
-			if (SetProperty(() => HasPendingChanges, value)) {
+			if (SetProperty(ref field, value, nameof(HasPendingChanges))) {
 				applyDialogCommand.IsEnabled = value;
 				ApplyCommand.RaiseCanExecuteChanged();
 			}

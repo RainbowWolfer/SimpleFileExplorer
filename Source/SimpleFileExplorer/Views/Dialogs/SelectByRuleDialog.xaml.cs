@@ -41,23 +41,23 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 	public Visibility HasRecentPatternsVisibility => RecentPatterns.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
 	public string? SelectedHistoryPattern {
-		get => GetProperty(() => SelectedHistoryPattern);
+		get;
 		set {
-			if (SetProperty(() => SelectedHistoryPattern, value) && !isUpdatingHistorySelection && !string.IsNullOrWhiteSpace(value)) {
+			if (SetProperty(ref field, value, nameof(SelectedHistoryPattern)) && !isUpdatingHistorySelection && !string.IsNullOrWhiteSpace(value)) {
 				PatternText = value;
 			}
 		}
 	}
 
 	public string PatternText {
-		get => GetProperty(() => PatternText) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => PatternText, value)) {
+			if (SetProperty(ref field, value, nameof(PatternText))) {
 				RaisePropertyChanged(nameof(WatermarkVisibility));
 				RefreshLivePreview();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility WatermarkVisibility => string.IsNullOrEmpty(PatternText) ? Visibility.Visible : Visibility.Collapsed;
 
@@ -75,9 +75,9 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 	}
 
 	public bool IsRegexMode {
-		get => GetProperty(() => IsRegexMode);
+		get;
 		set {
-			if (SetProperty(() => IsRegexMode, value)) {
+			if (SetProperty(ref field, value, nameof(IsRegexMode))) {
 				RaisePropertyChanged(nameof(IsWildcardMode));
 				RaisePropertyChanged(nameof(PatternWatermark));
 				RefreshLivePreview();
@@ -86,18 +86,18 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 	}
 
 	public bool CaseSensitive {
-		get => GetProperty(() => CaseSensitive);
+		get;
 		set {
-			if (SetProperty(() => CaseSensitive, value)) {
+			if (SetProperty(ref field, value, nameof(CaseSensitive))) {
 				RefreshLivePreview();
 			}
 		}
 	}
 
 	public SelectionRuleScope Scope {
-		get => GetProperty(() => Scope);
+		get;
 		set {
-			if (SetProperty(() => Scope, value)) {
+			if (SetProperty(ref field, value, nameof(Scope))) {
 				RaisePropertyChanged(nameof(IsScopeAll));
 				RaisePropertyChanged(nameof(IsScopeFilesOnly));
 				RaisePropertyChanged(nameof(IsScopeFoldersOnly));
@@ -134,9 +134,9 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 	}
 
 	public SelectionRuleApplyMode ApplyMode {
-		get => GetProperty(() => ApplyMode);
+		get;
 		set {
-			if (SetProperty(() => ApplyMode, value)) {
+			if (SetProperty(ref field, value, nameof(ApplyMode))) {
 				RaisePropertyChanged(nameof(IsApplyReplace));
 				RaisePropertyChanged(nameof(IsApplyAdd));
 				RaisePropertyChanged(nameof(IsApplySubtract));
@@ -176,20 +176,11 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 		}
 	}
 
-	public string PreviewStatusText {
-		get => GetProperty(() => PreviewStatusText) ?? string.Empty;
-		private set => SetProperty(() => PreviewStatusText, value);
-	}
+	public string PreviewStatusText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(PreviewStatusText)); } = string.Empty;
 
-	public IconNameEnum PreviewStatusIcon {
-		get => GetProperty(() => PreviewStatusIcon);
-		private set => SetProperty(() => PreviewStatusIcon, value);
-	}
+	public IconNameEnum PreviewStatusIcon { get; private set => SetProperty(ref field, value, nameof(PreviewStatusIcon)); }
 
-	public Brush PreviewStatusBrush {
-		get => GetProperty(() => PreviewStatusBrush) ?? Brushes.Gray;
-		private set => SetProperty(() => PreviewStatusBrush, value);
-	}
+	public Brush PreviewStatusBrush { get; private set => SetProperty(ref field, value, nameof(PreviewStatusBrush)); } = Brushes.Gray;
 
 	public SelectByRuleDialogViewModel() {
 		DialogTitle = "按规则选中";

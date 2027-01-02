@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -423,9 +423,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	});
 
 	public ExplorerViewMode CurrentViewMode {
-		get => GetProperty(() => CurrentViewMode);
+		get;
 		private set {
-			if (SetProperty(() => CurrentViewMode, value)) {
+			if (SetProperty(ref field, value, nameof(CurrentViewMode))) {
 				RaisePropertyChanged(nameof(IsThumbnailsView));
 				RaisePropertyChanged(nameof(IsWaterfallView));
 				RaisePropertyChanged(nameof(IsThisPcSpecialView));
@@ -519,24 +519,18 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		ActiveTab is not null && (ActiveTab.HasAdHocViewTweaks || !string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleId));
 
 	public WaterfallOrientation CurrentWaterfallOrientation {
-		get => GetProperty(() => CurrentWaterfallOrientation);
+		get;
 		private set {
-			if (SetProperty(() => CurrentWaterfallOrientation, value)) {
+			if (SetProperty(ref field, value, nameof(CurrentWaterfallOrientation))) {
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
 			}
 		}
 	}
 
-	public WaterfallLabelMode CurrentWaterfallLabelMode {
-		get => GetProperty(() => CurrentWaterfallLabelMode);
-		private set => SetProperty(() => CurrentWaterfallLabelMode, value);
-	}
+	public WaterfallLabelMode CurrentWaterfallLabelMode { get; private set => SetProperty(ref field, value, nameof(CurrentWaterfallLabelMode)); }
 
-	public ThumbnailStretchMode CurrentThumbnailStretchMode {
-		get => GetProperty(() => CurrentThumbnailStretchMode);
-		private set => SetProperty(() => CurrentThumbnailStretchMode, value);
-	}
+	public ThumbnailStretchMode CurrentThumbnailStretchMode { get; private set => SetProperty(ref field, value, nameof(CurrentThumbnailStretchMode)); }
 
 	public string ActiveFolderViewRuleStatusText {
 		get {
@@ -574,9 +568,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public int ThumbnailCardSize {
-		get => GetProperty(() => ThumbnailCardSize);
+		get;
 		private set {
-			if (SetProperty(() => ThumbnailCardSize, value)) {
+			if (SetProperty(ref field, value, nameof(ThumbnailCardSize))) {
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
 				RaisePropertyChanged(nameof(ViewSizeStatusIcon));
 				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
@@ -586,9 +580,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public int ThumbnailCardHeight {
-		get => GetProperty(() => ThumbnailCardHeight);
+		get;
 		private set {
-			if (SetProperty(() => ThumbnailCardHeight, value)) {
+			if (SetProperty(ref field, value, nameof(ThumbnailCardHeight))) {
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
 				RaisePropertyChanged(nameof(ViewSizeStatusIcon));
 				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
@@ -598,9 +592,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public int WaterfallBaseSize {
-		get => GetProperty(() => WaterfallBaseSize);
+		get;
 		private set {
-			if (SetProperty(() => WaterfallBaseSize, value)) {
+			if (SetProperty(ref field, value, nameof(WaterfallBaseSize))) {
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
 				RaisePropertyChanged(nameof(ViewSizeStatusIcon));
 				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
@@ -1410,16 +1404,16 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	private CancellationTokenSource? gitStatusCts;
 
 	public GitRepositorySnapshot CurrentGitSnapshot {
-		get => GetProperty(() => CurrentGitSnapshot) ?? GitRepositorySnapshot.NotARepository;
+		get;
 		private set {
-			if (SetProperty(() => CurrentGitSnapshot, value)) {
+			if (SetProperty(ref field, value, nameof(CurrentGitSnapshot))) {
 				RaisePropertyChanged(nameof(HasGitRepository));
 				RaisePropertyChanged(nameof(GitStatusBarText));
 				RaisePropertyChanged(nameof(IsGitWorkingTreeDirty));
 				PreviewPane.UpdateWorkspaceGitContext(CurrentLocalDirectoryPath, value);
 			}
 		}
-	}
+	} = GitRepositorySnapshot.NotARepository;
 
 	public bool HasGitRepository => CurrentGitSnapshot.IsRepository;
 
@@ -1456,9 +1450,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public string? DetectedSolutionPath {
-		get => GetProperty(() => DetectedSolutionPath);
+		get;
 		private set {
-			if (SetProperty(() => DetectedSolutionPath, value)) {
+			if (SetProperty(ref field, value, nameof(DetectedSolutionPath))) {
 				RaisePropertyChanged(nameof(CanOpenNearestSolution));
 				RaisePropertyChanged(nameof(OpenSolutionTooltip));
 				OpenNearestSolutionCommand.RaiseCanExecuteChanged();
@@ -1767,106 +1761,82 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		ShowCommandBarPropertiesCommand.RaiseCanExecuteChanged();
 	}
 
-	public bool CanUndoFileOperation {
-		get => GetProperty(() => CanUndoFileOperation);
-		private set => SetProperty(() => CanUndoFileOperation, value);
-	}
+	public bool CanUndoFileOperation { get; private set => SetProperty(ref field, value, nameof(CanUndoFileOperation)); }
 
-	public bool CanRedoFileOperation {
-		get => GetProperty(() => CanRedoFileOperation);
-		private set => SetProperty(() => CanRedoFileOperation, value);
-	}
+	public bool CanRedoFileOperation { get; private set => SetProperty(ref field, value, nameof(CanRedoFileOperation)); }
 
-	public string UndoOperationTooltip {
-		get => GetProperty(() => UndoOperationTooltip);
-		private set => SetProperty(() => UndoOperationTooltip, value);
-	}
+	public string UndoOperationTooltip { get; private set => SetProperty(ref field, value, nameof(UndoOperationTooltip)); }
 
-	public string RedoOperationTooltip {
-		get => GetProperty(() => RedoOperationTooltip);
-		private set => SetProperty(() => RedoOperationTooltip, value);
-	}
+	public string RedoOperationTooltip { get; private set => SetProperty(ref field, value, nameof(RedoOperationTooltip)); }
 
 	public string CurrentTabTitle {
-		get => GetProperty(() => CurrentTabTitle);
+		get;
 		private set {
-			if (SetProperty(() => CurrentTabTitle, value)) {
+			if (SetProperty(ref field, value, nameof(CurrentTabTitle))) {
 				RaisePropertyChanged(nameof(TitleName));
 			}
 		}
 	}
 
-	public bool CanGoBack {
-		get => GetProperty(() => CanGoBack);
-		private set => SetProperty(() => CanGoBack, value);
-	}
+	public bool CanGoBack { get; private set => SetProperty(ref field, value, nameof(CanGoBack)); }
 
-	public bool CanGoForward {
-		get => GetProperty(() => CanGoForward);
-		private set => SetProperty(() => CanGoForward, value);
-	}
+	public bool CanGoForward { get; private set => SetProperty(ref field, value, nameof(CanGoForward)); }
 
 	public bool CanGoUp {
-		get => GetProperty(() => CanGoUp);
+		get;
 		private set {
-			if (SetProperty(() => CanGoUp, value)) {
+			if (SetProperty(ref field, value, nameof(CanGoUp))) {
 				RaiseEmptyOverlayPropertiesChanged();
 			}
 		}
 	}
 
 	public FileEntry[] CurrentEntries {
-		get => GetProperty(() => CurrentEntries);
+		get;
 		private set {
-			if (SetProperty(() => CurrentEntries, value)) {
+			if (SetProperty(ref field, value, nameof(CurrentEntries))) {
 				RaiseEmptyOverlayPropertiesChanged();
 				RaiseCommandBarContextualStateChanged();
 			}
 		}
 	}
 
-	public FileEntryGroupSection[] CurrentGroupSections {
-		get => GetProperty(() => CurrentGroupSections) ?? [];
-		private set => SetProperty(() => CurrentGroupSections, value);
-	}
+	public FileEntryGroupSection[] CurrentGroupSections { get; private set => SetProperty(ref field, value, nameof(CurrentGroupSections)); } = [];
 
 	public FileGroupOptions GroupOptions {
-		get => GetProperty(() => GroupOptions);
+		get;
 		private set {
-			if (SetProperty(() => GroupOptions, value)) {
+			if (SetProperty(ref field, value, nameof(GroupOptions))) {
 				RaisePropertyChanged(nameof(ViewModeToggleTooltip));
 				RaisePropertyChanged(nameof(IsGroupingActive));
 			}
 		}
 	}
 
-	public FileSelectionModel ActiveSelectionModel {
-		get => GetProperty(() => ActiveSelectionModel);
-		private set => SetProperty(() => ActiveSelectionModel, value);
-	}
+	public FileSelectionModel ActiveSelectionModel { get; private set => SetProperty(ref field, value, nameof(ActiveSelectionModel)); }
 
 	public FileSortOptions SortOptions {
-		get => GetProperty(() => SortOptions);
+		get;
 		private set {
-			if (SetProperty(() => SortOptions, value)) {
+			if (SetProperty(ref field, value, nameof(SortOptions))) {
 				RaisePropertyChanged(nameof(IsDetailsBranchTreeIndentEnabled));
 			}
 		}
 	}
 
 	public string EmptyMessage {
-		get => GetProperty(() => EmptyMessage);
+		get;
 		private set {
-			if (SetProperty(() => EmptyMessage, value)) {
+			if (SetProperty(ref field, value, nameof(EmptyMessage))) {
 				RaiseEmptyOverlayPropertiesChanged();
 			}
 		}
 	}
 
 	public bool IsErrorState {
-		get => GetProperty(() => IsErrorState);
+		get;
 		private set {
-			if (SetProperty(() => IsErrorState, value)) {
+			if (SetProperty(ref field, value, nameof(IsErrorState))) {
 				RaiseEmptyOverlayPropertiesChanged();
 			}
 		}
@@ -2003,9 +1973,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public int ListFontSize {
-		get => GetProperty(() => ListFontSize);
+		get;
 		private set {
-			if (SetProperty(() => ListFontSize, value)) {
+			if (SetProperty(ref field, value, nameof(ListFontSize))) {
 				RaisePropertyChanged(nameof(ViewSizeStatusText));
 				RaisePropertyChanged(nameof(ViewSizeStatusShortText));
 			}
@@ -2013,9 +1983,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public bool ShowHiddenItems {
-		get => GetProperty(() => ShowHiddenItems);
+		get;
 		private set {
-			if (SetProperty(() => ShowHiddenItems, value)) {
+			if (SetProperty(ref field, value, nameof(ShowHiddenItems))) {
 				RaisePropertyChanged(nameof(HiddenToggleIcon));
 				RaisePropertyChanged(nameof(HiddenToggleTooltip));
 			}
@@ -2028,15 +1998,12 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		? "已显示隐藏项目"
 		: "已隐藏隐藏项目";
 
-	public string StatusSummaryText {
-		get => GetProperty(() => StatusSummaryText);
-		private set => SetProperty(() => StatusSummaryText, value);
-	}
+	public string StatusSummaryText { get; private set => SetProperty(ref field, value, nameof(StatusSummaryText)); }
 
 	public string SelectionSummaryText {
-		get => GetProperty(() => SelectionSummaryText);
+		get;
 		private set {
-			if (SetProperty(() => SelectionSummaryText, value)) {
+			if (SetProperty(ref field, value, nameof(SelectionSummaryText))) {
 				RaisePropertyChanged(nameof(HasSelectionSummary));
 			}
 		}
@@ -2045,9 +2012,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public bool HasSelectionSummary => !string.IsNullOrEmpty(SelectionSummaryText);
 
 	public string ActiveQueryText {
-		get => GetProperty(() => ActiveQueryText) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => ActiveQueryText, value)) {
+			if (SetProperty(ref field, value, nameof(ActiveQueryText))) {
 				if (!suppressWorkspaceSync && ActiveTab is not null) {
 					ActiveTab.PendingSearchInputText = value;
 				}
@@ -2059,7 +2026,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				}
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string ActiveHighlightFilterQuery => HasActiveFilterOrSearch ? ActiveQueryText : string.Empty;
 
@@ -2077,10 +2044,10 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public RecursiveSearchFilterProfile ActiveSearchFilterProfile {
-		get => GetProperty(() => ActiveSearchFilterProfile) ?? RecursiveSearchFilterProfile.Default;
+		get;
 		set {
 			RecursiveSearchFilterProfile next = value ?? RecursiveSearchFilterProfile.Default;
-			if (SetProperty(() => ActiveSearchFilterProfile, next)) {
+			if (SetProperty(ref field, next, nameof(ActiveSearchFilterProfile))) {
 				if (!suppressWorkspaceSync && ActiveTab is not null) {
 					ActiveTab.SearchFilterProfile = next;
 					ActiveTab.RefreshTabVisualIdentity();
@@ -2091,21 +2058,18 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				RefreshContextBanner();
 			}
 		}
-	}
+	} = RecursiveSearchFilterProfile.Default;
 
 	public string TypeAheadStatusText {
-		get => GetProperty(() => TypeAheadStatusText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => TypeAheadStatusText, value)) {
+			if (SetProperty(ref field, value, nameof(TypeAheadStatusText))) {
 				RaisePropertyChanged(nameof(HasTypeAheadStatus));
 			}
 		}
-	}
+	} = string.Empty;
 
-	public bool IsTypeAheadNoMatch {
-		get => GetProperty(() => IsTypeAheadNoMatch);
-		private set => SetProperty(() => IsTypeAheadNoMatch, value);
-	}
+	public bool IsTypeAheadNoMatch { get; private set => SetProperty(ref field, value, nameof(IsTypeAheadNoMatch)); }
 
 	public bool HasTypeAheadStatus => !string.IsNullOrEmpty(TypeAheadStatusText);
 
@@ -2120,9 +2084,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public bool IsRecursiveSearchMode {
-		get => GetProperty(() => IsRecursiveSearchMode);
+		get;
 		set {
-			if (SetProperty(() => IsRecursiveSearchMode, value)) {
+			if (SetProperty(ref field, value, nameof(IsRecursiveSearchMode))) {
 				if (!suppressWorkspaceSync && ActiveTab is not null) {
 					ActiveTab.IsRecursiveSearchMode = value;
 					if (value && !ActiveTab.IsShowingSearchResults && !string.IsNullOrEmpty(ActiveTab.FilterOrSearchQuery)) {
@@ -2135,9 +2099,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public bool IsSearchRunning {
-		get => GetProperty(() => IsSearchRunning);
+		get;
 		private set {
-			if (SetProperty(() => IsSearchRunning, value)) {
+			if (SetProperty(ref field, value, nameof(IsSearchRunning))) {
 				RaisePropertyChanged(nameof(HasActiveFilterOrSearch));
 				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
@@ -2152,9 +2116,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public bool IsShowingSearchResults {
-		get => GetProperty(() => IsShowingSearchResults);
+		get;
 		private set {
-			if (SetProperty(() => IsShowingSearchResults, value)) {
+			if (SetProperty(ref field, value, nameof(IsShowingSearchResults))) {
 				RaisePropertyChanged(nameof(HasActiveFilterOrSearch));
 				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
 				RaisePropertyChanged(nameof(ActiveHighlightMatcher));
@@ -2164,15 +2128,12 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 	}
 
-	public string? CurrentSearchRootPath {
-		get => GetProperty(() => CurrentSearchRootPath);
-		private set => SetProperty(() => CurrentSearchRootPath, value);
-	}
+	public string? CurrentSearchRootPath { get; private set => SetProperty(ref field, value, nameof(CurrentSearchRootPath)); }
 
 	public string FilterOrSearchBadgeText {
-		get => GetProperty(() => FilterOrSearchBadgeText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => FilterOrSearchBadgeText, value)) {
+			if (SetProperty(ref field, value, nameof(FilterOrSearchBadgeText))) {
 				RaisePropertyChanged(nameof(HasFilterOrSearchBadge));
 				RaisePropertyChanged(nameof(HasActiveFilterOrSearch));
 				RaisePropertyChanged(nameof(ActiveHighlightFilterQuery));
@@ -2181,7 +2142,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				RaiseEmptyOverlayPropertiesChanged();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public bool HasFilterOrSearchBadge => !string.IsNullOrEmpty(FilterOrSearchBadgeText);
 
@@ -2194,9 +2155,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			: (IsShowingSearchResults ? "退出搜索" : "清空过滤"));
 
 	public string StatusMetricsText {
-		get => GetProperty(() => StatusMetricsText);
+		get;
 		private set {
-			if (SetProperty(() => StatusMetricsText, value)) {
+			if (SetProperty(ref field, value, nameof(StatusMetricsText))) {
 				RaisePropertyChanged(nameof(StatusMetricsVisibility));
 			}
 		}
@@ -2205,15 +2166,12 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public Visibility StatusMetricsVisibility =>
 		string.IsNullOrWhiteSpace(StatusMetricsText) ? Visibility.Collapsed : Visibility.Visible;
 
-	public string CurrentThemeLabel {
-		get => GetProperty(() => CurrentThemeLabel);
-		private set => SetProperty(() => CurrentThemeLabel, value);
-	}
+	public string CurrentThemeLabel { get; private set => SetProperty(ref field, value, nameof(CurrentThemeLabel)); }
 
 	public int OpenWindowCount {
-		get => GetProperty(() => OpenWindowCount);
+		get;
 		private set {
-			if (SetProperty(() => OpenWindowCount, value)) {
+			if (SetProperty(ref field, value, nameof(OpenWindowCount))) {
 				RaisePropertyChanged(nameof(MultiWindowCountVisibility));
 			}
 		}
@@ -2891,9 +2849,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	// ==================== 快捷键目录辅助方法 ====================
 
 	public bool IsWindowTopmost {
-		get => GetProperty(() => IsWindowTopmost);
+		get;
 		set {
-			if (SetProperty(() => IsWindowTopmost, value)) {
+			if (SetProperty(ref field, value, nameof(IsWindowTopmost))) {
 				RaisePropertyChanged(nameof(TopmostStatusVisibility));
 				RaisePropertyChanged(nameof(TitleBarTopmostIcon));
 				RaisePropertyChanged(nameof(TitleBarTopmostTooltip));

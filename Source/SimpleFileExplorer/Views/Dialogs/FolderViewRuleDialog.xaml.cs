@@ -185,52 +185,40 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		: "默认视图参数";
 
 	public string Pattern {
-		get => GetProperty(() => Pattern) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => Pattern, value)) {
+			if (SetProperty(ref field, value, nameof(Pattern))) {
 				RaisePropertyChanged(nameof(MatchCaseOptionVisibility));
 				RaisePropertyChanged(nameof(IsMatchScopeEditable));
 			}
 		}
-	}
+	} = string.Empty;
 
-	public string RuleName {
-		get => GetProperty(() => RuleName) ?? string.Empty;
-		set => SetProperty(() => RuleName, value);
-	}
+	public string RuleName { get; set => SetProperty(ref field, value ?? string.Empty, nameof(RuleName)); } = string.Empty;
 
 	public IReadOnlyList<SettingChoiceItem<FolderRuleMatchScope>> MatchScopeOptions => BuiltInMatchScopeOptions;
 
 	public bool IsMatchScopeEditable => !FolderViewProfileService.IsWildcardOrRegexPattern(Pattern);
 
-	public FolderRuleMatchScope SelectedMatchScope {
-		get => GetProperty(() => SelectedMatchScope);
-		set => SetProperty(() => SelectedMatchScope, value);
-	}
+	public FolderRuleMatchScope SelectedMatchScope { get; set => SetProperty(ref field, value, nameof(SelectedMatchScope)); }
 
 	public bool MatchCase {
-		get => GetProperty(() => MatchCase);
+		get;
 		set {
-			if (SetProperty(() => MatchCase, value)) {
+			if (SetProperty(ref field, value, nameof(MatchCase))) {
 				RaisePropertyChanged(nameof(MatchCaseOptionVisibility));
 			}
 		}
 	}
 
-	public bool AutoSaveChanges {
-		get => GetProperty(() => AutoSaveChanges);
-		set => SetProperty(() => AutoSaveChanges, value);
-	}
+	public bool AutoSaveChanges { get; set => SetProperty(ref field, value, nameof(AutoSaveChanges)); }
 
-	public bool ApplyViewModeAndSize {
-		get => GetProperty(() => ApplyViewModeAndSize);
-		set => SetProperty(() => ApplyViewModeAndSize, value);
-	}
+	public bool ApplyViewModeAndSize { get; set => SetProperty(ref field, value, nameof(ApplyViewModeAndSize)); }
 
 	public ExplorerViewMode SelectedViewMode {
-		get => GetProperty(() => SelectedViewMode);
+		get;
 		set {
-			if (SetProperty(() => SelectedViewMode, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedViewMode))) {
 				RaisePropertyChanged(nameof(SecondarySizeLabel));
 				RaisePropertyChanged(nameof(DetailsSizeVisibility));
 				RaisePropertyChanged(nameof(ThumbnailsSizeVisibility));
@@ -354,20 +342,14 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		RaisePropertyChanged(nameof(SelectedWaterfallBaseSize));
 	}
 
-	public bool ApplySortAndGroup {
-		get => GetProperty(() => ApplySortAndGroup);
-		set => SetProperty(() => ApplySortAndGroup, value);
-	}
+	public bool ApplySortAndGroup { get; set => SetProperty(ref field, value, nameof(ApplySortAndGroup)); }
 
-	public FileSortColumn SelectedSortColumn {
-		get => GetProperty(() => SelectedSortColumn);
-		set => SetProperty(() => SelectedSortColumn, value);
-	}
+	public FileSortColumn SelectedSortColumn { get; set => SetProperty(ref field, value, nameof(SelectedSortColumn)); }
 
 	public bool SortAscending {
-		get => GetProperty(() => SortAscending);
+		get;
 		set {
-			if (SetProperty(() => SortAscending, value)) {
+			if (SetProperty(ref field, value, nameof(SortAscending))) {
 				RaisePropertyChanged(nameof(SortDirectionLabel));
 				RaisePropertyChanged(nameof(SortDirectionIcon));
 			}
@@ -398,9 +380,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	public bool HasGroupingSelected => SelectedGroupBy != FileGroupBy.None;
 
 	public bool GroupAscending {
-		get => GetProperty(() => GroupAscending);
+		get;
 		set {
-			if (SetProperty(() => GroupAscending, value)) {
+			if (SetProperty(ref field, value, nameof(GroupAscending))) {
 				RaisePropertyChanged(nameof(GroupDirectionLabel));
 				RaisePropertyChanged(nameof(GroupDirectionIcon));
 			}
@@ -413,44 +395,23 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 
 	public IDelegateCommand ToggleGroupDirectionCommand => field ??= new DelegateCommand(() => GroupAscending = !GroupAscending);
 
-	public bool ApplyColumnLayout {
-		get => GetProperty(() => ApplyColumnLayout);
-		set => SetProperty(() => ApplyColumnLayout, value);
-	}
+	public bool ApplyColumnLayout { get; set => SetProperty(ref field, value, nameof(ApplyColumnLayout)); }
 
-	public bool ApplyVisualFilter {
-		get => GetProperty(() => ApplyVisualFilter);
-		set => SetProperty(() => ApplyVisualFilter, value);
-	}
+	public bool ApplyVisualFilter { get; set => SetProperty(ref field, value, nameof(ApplyVisualFilter)); }
 
-	public string VisualFilter {
-		get => GetProperty(() => VisualFilter) ?? string.Empty;
-		set => SetProperty(() => VisualFilter, value);
-	}
+	public string VisualFilter { get; set => SetProperty(ref field, value ?? string.Empty, nameof(VisualFilter)); } = string.Empty;
 
-	public bool ApplyBranchView {
-		get => GetProperty(() => ApplyBranchView);
-		set => SetProperty(() => ApplyBranchView, value);
-	}
+	public bool ApplyBranchView { get; set => SetProperty(ref field, value, nameof(ApplyBranchView)); }
 
-	public bool EnableBranchView {
-		get => GetProperty(() => EnableBranchView);
-		set => SetProperty(() => EnableBranchView, value);
-	}
+	public bool EnableBranchView { get; set => SetProperty(ref field, value, nameof(EnableBranchView)); }
 
-	public bool BranchIncludeFolders {
-		get => GetProperty(() => BranchIncludeFolders);
-		set => SetProperty(() => BranchIncludeFolders, value);
-	}
+	public bool BranchIncludeFolders { get; set => SetProperty(ref field, value, nameof(BranchIncludeFolders)); }
 
-	public bool BranchIncludeArchives {
-		get => GetProperty(() => BranchIncludeArchives);
-		set => SetProperty(() => BranchIncludeArchives, value);
-	}
+	public bool BranchIncludeArchives { get; set => SetProperty(ref field, value, nameof(BranchIncludeArchives)); }
 
 	public int SelectedBranchMaxDepth {
-		get => GetProperty(() => SelectedBranchMaxDepth);
-		set => SetProperty(() => SelectedBranchMaxDepth, Math.Max(0, value));
+		get;
+		set => SetProperty(ref field, Math.Max(0, value), nameof(SelectedBranchMaxDepth));
 	}
 
 	public Visibility CanCaptureLiveColumnsVisibility =>

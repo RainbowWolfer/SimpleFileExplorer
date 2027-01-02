@@ -72,9 +72,9 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 	public IReadOnlyList<ZipCompressionLevelChoice> CompressionLevelChoices => LevelChoices;
 
 	public bool IsCompressing {
-		get => GetProperty(() => IsCompressing);
+		get;
 		private set {
-			if (SetProperty(() => IsCompressing, value)) {
+			if (SetProperty(ref field, value, nameof(IsCompressing))) {
 				RaisePropertyChanged(nameof(ConfirmStageVisibility));
 				RaisePropertyChanged(nameof(ProgressStageVisibility));
 				RaisePropertyChanged(nameof(StageBadgeText));
@@ -89,42 +89,33 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 
 	public Visibility ProgressStageVisibility => IsCompressing ? Visibility.Visible : Visibility.Collapsed;
 
-	public string HeaderSummaryText {
-		get => GetProperty(() => HeaderSummaryText) ?? "压缩为 ZIP";
-		private set => SetProperty(() => HeaderSummaryText, value);
-	}
+	public string HeaderSummaryText { get; private set => SetProperty(ref field, value ?? "压缩为 ZIP", nameof(HeaderSummaryText)); } = "压缩为 ZIP";
 
 	public string StageBadgeText => IsCompressing ? $"{ProgressPercent:F0}%" : "ZIP";
 
-	public string DestinationDirectory {
-		get => GetProperty(() => DestinationDirectory) ?? string.Empty;
-		private set => SetProperty(() => DestinationDirectory, value);
-	}
+	public string DestinationDirectory { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(DestinationDirectory)); } = string.Empty;
 
 	public string OutputFileName {
-		get => GetProperty(() => OutputFileName) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => OutputFileName, value)) {
+			if (SetProperty(ref field, value, nameof(OutputFileName))) {
 				ValidateFileName();
 			}
 		}
-	}
+	} = string.Empty;
 
-	public CompressionLevel SelectedCompressionLevel {
-		get => GetProperty(() => SelectedCompressionLevel);
-		set => SetProperty(() => SelectedCompressionLevel, value);
-	}
+	public CompressionLevel SelectedCompressionLevel { get; set => SetProperty(ref field, value, nameof(SelectedCompressionLevel)); }
 
 	public string ValidationErrorText {
-		get => GetProperty(() => ValidationErrorText) ?? string.Empty;
+		get;
 		private set {
-			if (SetProperty(() => ValidationErrorText, value)) {
+			if (SetProperty(ref field, value, nameof(ValidationErrorText))) {
 				RaisePropertyChanged(nameof(ValidationErrorVisibility));
 				RaisePropertyChanged(nameof(CanStartCompress));
 				startDialogCommand.IsEnabled = CanStartCompress;
 			}
 		}
-	}
+	} = string.Empty;
 
 	public Visibility ValidationErrorVisibility => string.IsNullOrEmpty(ValidationErrorText)
 		? Visibility.Collapsed
@@ -133,28 +124,19 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 	public bool CanStartCompress => !IsCompressing && string.IsNullOrEmpty(ValidationErrorText) && !string.IsNullOrWhiteSpace(OutputFileName);
 
 	public double ProgressPercent {
-		get => GetProperty(() => ProgressPercent);
+		get;
 		private set {
-			if (SetProperty(() => ProgressPercent, value)) {
+			if (SetProperty(ref field, value, nameof(ProgressPercent))) {
 				RaisePropertyChanged(nameof(StageBadgeText));
 			}
 		}
 	}
 
-	public string ProgressCountText {
-		get => GetProperty(() => ProgressCountText) ?? string.Empty;
-		private set => SetProperty(() => ProgressCountText, value);
-	}
+	public string ProgressCountText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ProgressCountText)); } = string.Empty;
 
-	public string ProgressBytesText {
-		get => GetProperty(() => ProgressBytesText) ?? string.Empty;
-		private set => SetProperty(() => ProgressBytesText, value);
-	}
+	public string ProgressBytesText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ProgressBytesText)); } = string.Empty;
 
-	public string CurrentEntryText {
-		get => GetProperty(() => CurrentEntryText) ?? string.Empty;
-		private set => SetProperty(() => CurrentEntryText, value);
-	}
+	public string CurrentEntryText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(CurrentEntryText)); } = string.Empty;
 
 	public ZipCompressDialogViewModel() {
 		DialogTitle = "压缩为 ZIP";
