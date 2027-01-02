@@ -14,7 +14,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="DevExpressMvvm" Version="24.1.6" />
 		<PackageReference Include="SharpCompress" Version="$(SharpCompress_Version)" />
 		<PackageReference Include="DiffPlex" Version="$(DiffPlex_Version)" />
 		<PackageReference Include="Riok.Mapperly" Version="$(Riok_Mapperly_Version)" ExcludeAssets="runtime" PrivateAssets="all" />

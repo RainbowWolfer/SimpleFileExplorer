@@ -201,8 +201,8 @@ public sealed class FileLockAndBatchRenameTests {
 		BatchRenameDialogParameter param = new(entries);
 		BatchRenameDialogViewModel vm = new();
 		vm.InitializeDialogCommands();
-		((DevExpress.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
-		((DevExpress.Mvvm.ISupportParameter)vm).Parameter = param;
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)vm).Parameter = param;
 
 		vm.FindText = "Draft";
 		vm.ReplaceText = "Final";

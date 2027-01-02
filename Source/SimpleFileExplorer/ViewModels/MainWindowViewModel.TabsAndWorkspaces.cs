@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
@@ -869,7 +869,7 @@ internal partial class MainWindowViewModel {
 			ConfirmButtonText: AppStrings.Common_Ok
 		);
 
-		if (!TextPromptDialog.ShowOKCancel(this, param)) {
+		if (!DialogHost.ShowOKCancel<TextPromptDialog>(this, param)) {
 			return;
 		}
 
@@ -1323,7 +1323,7 @@ internal partial class MainWindowViewModel {
 			ConfirmButtonText: AppStrings.Workspace_Dialog_SaveConfirm
 		);
 
-		if (!TextPromptDialog.ShowOKCancel(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
+		if (!DialogHost.ShowOKCancel<TextPromptDialog>(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
 			return;
 		}
 
@@ -1449,7 +1449,7 @@ internal partial class MainWindowViewModel {
 
 	public void PromptAddOrEditCustomQuickTool(CustomQuickToolModel? existing = null) {
 		QuickToolEditDialogParameter param = new(existing?.Clone());
-		if (!QuickToolEditDialog.ShowOKCancel(this, param) || param.ResultTool is null) {
+		if (!DialogHost.ShowOKCancel<QuickToolEditDialog>(this, param) || param.ResultTool is null) {
 			return;
 		}
 

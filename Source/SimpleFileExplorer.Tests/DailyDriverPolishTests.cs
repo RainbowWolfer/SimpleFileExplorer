@@ -493,8 +493,8 @@ public sealed class DailyDriverPolishTests {
 			Assert.False(extractPreview!.HasSingleMatchingRootFolder);
 			SimpleFileExplorer.Views.Dialogs.ArchiveExtractConfirmDialogParameter confirmParam = new(extractPreview, sandbox);
 			SimpleFileExplorer.Views.Dialogs.ArchiveExtractConfirmDialogViewModel confirmVm = new();
-			((DevExpress.Mvvm.ISupportParameter)confirmVm).Parameter = confirmParam;
-			((DevExpress.Mvvm.ISupportParentViewModel)confirmVm).ParentViewModel = vm;
+			((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)confirmVm).Parameter = confirmParam;
+			((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)confirmVm).ParentViewModel = vm;
 			Assert.True(confirmVm.ExtractIntoNamedSubfolder);
 			Assert.Equal(Visibility.Collapsed, confirmVm.WarningVisibility);
 
@@ -1687,8 +1687,8 @@ public sealed class DailyDriverPolishTests {
 						AppSettingsModel.CreateWithDefaults(),
 						InitialCategoryKey: SimpleFileExplorer.Views.Dialogs.SettingsCategoryKeys.ContextMenu
 					);
-					((DevExpress.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
-					((DevExpress.Mvvm.ISupportParameter)settingsVm).Parameter = param;
+					((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
+					((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)settingsVm).Parameter = param;
 					Assert.Equal(ContextMenuItemKeys.AllDescriptors.Count, settingsVm.ContextMenuItems.Count);
 					Assert.Equal(Visibility.Visible, settingsVm.PageContextMenuVisibility);
 					Assert.False(settingsVm.HasPendingChanges);

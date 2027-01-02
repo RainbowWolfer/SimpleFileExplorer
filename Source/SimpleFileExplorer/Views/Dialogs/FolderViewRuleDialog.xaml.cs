@@ -1,4 +1,4 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using Microsoft.Win32;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;

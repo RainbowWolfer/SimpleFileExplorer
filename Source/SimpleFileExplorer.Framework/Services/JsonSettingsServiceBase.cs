@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+﻿using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Interfaces;
 using SimpleFileExplorer.Framework.Logging;

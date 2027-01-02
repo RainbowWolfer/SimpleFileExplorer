@@ -77,57 +77,35 @@ internal class XxxDialogViewModel : DialogViewModelOkCancel<XxxDialogParameter>
 
 ---
 
-## Step 2 — Dialog View（XAML）
+## Step 2 — Dialog View（XAML & Code-Behind）
 
-先读取 `Source/XAML_Preset.txt` 中 `-------------- Dialog --------------` 区段复制 xmlns，注意：
-
-- `Style="{StaticResource DialogStyle.Base}"`（`StaticResource`，不是 `DynamicResource`）
-- `DataContext="{core:DISource Type=local:XxxDialogViewModel}"`
+- XAML 顶层设置 `Style="{StaticResource DialogStyle.Base}"`（`StaticResource`，自动挂载 `f:ViewHost.Attach="True"`）
+- Code-Behind 构造函数中显式赋值 `DataContext = new XxxDialogViewModel();`（无 Autofac 容器，禁止 `{core:DISource ...}`）
 
 ---
 
-## Step 3 — 调用方 View（XAML）注册
+## Step 3 — 调用方 ViewModel 直接强类型调用
 
-```xml
-<dxmvvm:Interaction.Behaviors>
-    <f:DialogService Name="XxxDialog" ContentType="{x:Type dialogs:XxxDialog}"/>
-</dxmvvm:Interaction.Behaviors>
-```
-
-`dialogs` 命名空间：
-
-```xml
-xmlns:dialogs="clr-namespace:SimpleFileExplorer.<模块名>.Views.Dialogs"
-```
-
-XAML 里的类型是 `DialogService`，不是 `DialogServiceEx`。
-
----
-
-## Step 4 — 调用方 ViewModel 注册与调用
+无需在调用方 XAML 注册任何 Behavior 或字符串名称，直接通过 `DialogHost` 泛型调用：
 
 ```csharp
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Framework.ViewModelServices;
-
-public IDialogServiceEx XxxDialog => GetService<IDialogServiceEx>(nameof(XxxDialog));
+using SimpleFileExplorer.Views.Dialogs;
 
 public IDelegateCommand AddCommand => field ??= new DelegateCommand(Add);
-private void Add()
-{
-    XxxDialogParameter parameter = new(null);
-    if (XxxDialog.ShowOKCancel(this, parameter))
-    {
-        XxxItem result = parameter.Result;
-    }
+private void Add() {
+	XxxDialogParameter parameter = new(null);
+	if (DialogHost.ShowOKCancel<XxxDialog>(this, parameter)) {
+		XxxItem? result = parameter.Result;
+	}
 }
 ```
 
-`IDialogServiceEx` 是 ViewModel 服务，XAML `<dxmvvm:Interaction.Behaviors>` 注册，构造函数不要注入。
-
 | 方法 | 作用 |
 |---|---|
-| `ShowOKCancel(parentVM, parameter)` | 模态；`true` 表示确定 |
-| `ShowDialog(parentVM, parameter)` | 模态；返回 `DialogResult` |
+| `DialogHost.ShowOKCancel<TDialog>(parentVM, parameter, options?)` | 模态；`true` 表示确定 |
+| `DialogHost.ShowDialog<TDialog>(parentVM, parameter, options?)` | 模态或非模态；返回 `DialogResult`（`options` 可配 `SingleInstance` / `SetOwner` / `ShowDialogWindow`） |
 
 ---
 
@@ -138,7 +116,6 @@ private void Add()
 - [ ] 标题用 `DialogTitle`
 - [ ] 传出结果在 `OnConfirmed()` 写入 `Parameter.Result`
 - [ ] 校验写在 `Validate(out string message)`
-- [ ] Dialog View 使用 `Style="{StaticResource DialogStyle.Base}"`
-- [ ] 调用方 XAML 已声明 `f:DialogService`，`Name` 与 ViewModel 属性名一致
-- [ ] 调用方用 `GetService<IDialogServiceEx>(nameof(XxxDialog))`
+- [ ] Dialog View 使用 `Style="{StaticResource DialogStyle.Base}"` 并在构造函数显式赋值 `DataContext`
+- [ ] 调用方直接使用 `DialogHost.ShowOKCancel<XxxDialog>(...)` / `DialogHost.ShowDialog<XxxDialog>(...)`
 - [ ] 对话框内输入框已显式 `MaxLength="{x:Static shared:InputLimits.Path/Text}"`（完整路径用文件夹选择器）

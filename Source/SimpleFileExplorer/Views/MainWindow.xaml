@@ -4,8 +4,6 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:controls="clr-namespace:SimpleFileExplorer.Controls"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-	xmlns:dialogs="clr-namespace:SimpleFileExplorer.Views.Dialogs"
-	xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
 	xmlns:f="SimpleFileExplorer.Framework"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -17,6 +15,7 @@
 	Title="{Binding TitleName}"
 	d:DataContext="{d:DesignInstance Type=vms:MainWindowViewModel}"
 	Style="{StaticResource WindowBaseStyle}"
+	f:ViewHost.Attach="True"
 	Width="1080"
 	Height="680"
 	MinWidth="480"
@@ -214,29 +213,6 @@
 			</Setter>
 		</Style>
 	</Window.Resources>
-
-	<dxmvvm:Interaction.Behaviors>
-		<f:DialogService x:Name="SettingsDialog" ContentType="{x:Type dialogs:SettingsDialog}"/>
-		<f:DialogService x:Name="FileLockDialog" ContentType="{x:Type dialogs:FileLockDialog}"/>
-		<f:DialogService x:Name="BatchRenameDialog" ContentType="{x:Type dialogs:BatchRenameDialog}"/>
-		<f:DialogService x:Name="TextPromptDialog" ContentType="{x:Type dialogs:TextPromptDialog}"/>
-		<f:DialogService x:Name="SelectByRuleDialog" ContentType="{x:Type dialogs:SelectByRuleDialog}"/>
-		<f:DialogService x:Name="QuickToolEditDialog" ContentType="{x:Type dialogs:QuickToolEditDialog}"/>
-		<f:DialogService x:Name="StorageAnalysisDialog" ContentType="{x:Type dialogs:StorageAnalysisDialog}"/>
-		<f:DialogService x:Name="FolderViewRuleDialog" ContentType="{x:Type dialogs:FolderViewRuleDialog}"/>
-		<f:DialogService x:Name="DragDropConfirmDialog" ContentType="{x:Type dialogs:DragDropConfirmDialog}"/>
-		<f:DialogService x:Name="ArchiveExtractConfirmDialog" ContentType="{x:Type dialogs:ArchiveExtractConfirmDialog}"/>
-		<f:DialogService x:Name="ZipCompressDialog" ContentType="{x:Type dialogs:ZipCompressDialog}"/>
-		<f:DialogService x:Name="FileCompareDialog" ContentType="{x:Type dialogs:FileCompareDialog}"/>
-
-		<f:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
-		<f:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
-
-		<f:TypedUIObjectService Name="WindowService"/>
-
-		<f:DispatcherServiceEx/>
-		<f:MessageBoxServiceEx/>
-	</dxmvvm:Interaction.Behaviors>
 
 	<Border x:Name="WindowChromeRootBorder" Background="{DynamicResource Brush.Surface}">
 		<DockPanel Background="{DynamicResource Brush.Surface}">

@@ -1,11 +1,37 @@
-﻿using DevExpress.Mvvm;
-using DevExpress.Mvvm.UI;
-using SimpleFileExplorer.Framework.Configs;
+﻿using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Controls;
 using System;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace SimpleFileExplorer.Framework.ViewModelServices;
+
+public enum MessageResult {
+	None = 0,
+	OK = 1,
+	Cancel = 2,
+	Yes = 6,
+	No = 7,
+}
+
+public enum MessageButton {
+	OK = 0,
+	OKCancel = 1,
+	YesNoCancel = 3,
+	YesNo = 4,
+}
+
+public enum MessageIcon {
+	None = 0,
+	Error = 16,
+	Question = 32,
+	Warning = 48,
+	Information = 64,
+}
+
+public interface IMessageBoxService {
+	MessageResult Show(string messageBoxText, string caption, MessageButton button, MessageIcon icon, MessageResult defaultResult);
+}
 
 public interface IMessageBoxServiceEx : IMessageBoxService {
 	void ShowInformation(string content);
@@ -23,73 +49,109 @@ public interface IMessageBoxServiceEx : IMessageBoxService {
 	MessageResult ShowYesNoCancelError(string content);
 }
 
-public class MessageBoxServiceEx : ServiceBase, IMessageBoxServiceEx {
-	protected readonly Guid id = Guid.NewGuid();
+/// <summary>
+/// 纯 C# 主题化消息框服务（无 WPF <c>DependencyObject</c> 线程亲和性限制），自动解析宿主窗口作为 Owner。
+/// </summary>
+public class MessageBoxServiceEx : IMessageBoxServiceEx {
+	private readonly Func<Window?>? ownerResolver;
 
-	public string MessageTitle { get; set; } = string.Empty;
+	public string MessageTitle { get; set; }
 
-	public MessageBoxServiceEx() => MessageTitle = AppConfig.AppDisplayName;
-
-	public virtual MessageResult Show(string messageBoxText, string caption, MessageButton button, MessageIcon icon, MessageResult defaultResult) {
-		Window? window = AssociatedObject is not null ? Window.GetWindow(AssociatedObject) : null;
-		return ThemedMessageBox.Show(
-			owner: window,
-			messageBoxText: messageBoxText,
-			caption: caption,
-			button: button.ToMessageBoxButton(),
-			icon: icon.ToMessageBoxImage(),
-			defaultResult: defaultResult.ToMessageBoxResult()
-		).ToMessageResult();
+	public MessageBoxServiceEx(Func<Window?>? ownerResolver = null) {
+		this.ownerResolver = ownerResolver;
+		MessageTitle = AppConfig.AppDisplayName;
 	}
 
-	public void ShowInformation(string content) => _ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Information, MessageResult.OK);
+	public virtual MessageResult Show(string messageBoxText, string caption, MessageButton button, MessageIcon icon, MessageResult defaultResult) {
+		Dispatcher? dispatcher = Application.Current?.Dispatcher;
+		if (dispatcher is not null && !dispatcher.CheckAccess()) {
+			return dispatcher.Invoke(() => ShowOnUIThread(messageBoxText, caption, button, icon, defaultResult));
+		}
+		return ShowOnUIThread(messageBoxText, caption, button, icon, defaultResult);
+	}
 
-	public void ShowWarning(string content) => _ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Warning, MessageResult.OK);
+	private MessageResult ShowOnUIThread(string messageBoxText, string caption, MessageButton button, MessageIcon icon, MessageResult defaultResult) {
+		Window? owner = ownerResolver?.Invoke();
+		MessageBoxResult rawResult = ThemedMessageBox.Show(
+			owner: owner,
+			messageBoxText: messageBoxText,
+			caption: caption,
+			button: ToMessageBoxButton(button),
+			icon: ToMessageBoxImage(icon),
+			defaultResult: ToMessageBoxResult(defaultResult)
+		);
+		return ToMessageResult(rawResult);
+	}
+
+	public void ShowInformation(string content) => _ = Show(content, MessageTitle, MessageButton.OK, MessageIcon.Information, MessageResult.OK);
+
+	public void ShowWarning(string content) => _ = Show(content, MessageTitle, MessageButton.OK, MessageIcon.Warning, MessageResult.OK);
 
 	public void ShowError(string content, Exception exception) {
 		if (exception is null) {
 			ShowError(content);
 		} else {
-			_ = this.ShowMessage(content + "\n" + exception.Message, MessageTitle, MessageButton.OK, MessageIcon.Error, MessageResult.OK);
+			_ = Show(content + "\n" + exception.Message, MessageTitle, MessageButton.OK, MessageIcon.Error, MessageResult.OK);
 		}
 	}
 
-	public void ShowError(string content) => _ = this.ShowMessage(content, MessageTitle, MessageButton.OK, MessageIcon.Error, MessageResult.OK);
+	public void ShowError(string content) => _ = Show(content, MessageTitle, MessageButton.OK, MessageIcon.Error, MessageResult.OK);
 
-	public bool ShowYesNoQuestion(string content) {
-		MessageResult result = this.ShowMessage(content, MessageTitle, MessageButton.YesNo, MessageIcon.Question, MessageResult.No);
-		return result == MessageResult.Yes;
-	}
+	public bool ShowYesNoQuestion(string content) =>
+		Show(content, MessageTitle, MessageButton.YesNo, MessageIcon.Question, MessageResult.No) == MessageResult.Yes;
 
-	public bool ShowYesNoWarning(string content) {
-		MessageResult result = this.ShowMessage(content, MessageTitle, MessageButton.YesNo, MessageIcon.Warning, MessageResult.No);
-		return result == MessageResult.Yes;
-	}
+	public bool ShowYesNoWarning(string content) =>
+		Show(content, MessageTitle, MessageButton.YesNo, MessageIcon.Warning, MessageResult.No) == MessageResult.Yes;
 
-	public bool ShowYesNoError(string content) {
-		MessageResult result = this.ShowMessage(content, MessageTitle, MessageButton.YesNo, MessageIcon.Error, MessageResult.No);
-		return result == MessageResult.Yes;
-	}
+	public bool ShowYesNoError(string content) =>
+		Show(content, MessageTitle, MessageButton.YesNo, MessageIcon.Error, MessageResult.No) == MessageResult.Yes;
 
-	public bool ShowOkCancelQuestion(string content) {
-		MessageResult result = this.ShowMessage(content, MessageTitle, MessageButton.OKCancel, MessageIcon.Question, MessageResult.OK);
-		return result == MessageResult.OK;
-	}
+	public bool ShowOkCancelQuestion(string content) =>
+		Show(content, MessageTitle, MessageButton.OKCancel, MessageIcon.Question, MessageResult.OK) == MessageResult.OK;
 
-	public bool ShowOkCancelWarning(string content) {
-		MessageResult result = this.ShowMessage(content, MessageTitle, MessageButton.OKCancel, MessageIcon.Warning, MessageResult.OK);
-		return result == MessageResult.OK;
-	}
+	public bool ShowOkCancelWarning(string content) =>
+		Show(content, MessageTitle, MessageButton.OKCancel, MessageIcon.Warning, MessageResult.OK) == MessageResult.OK;
 
-	public bool ShowOkCancelError(string content) {
-		MessageResult result = this.ShowMessage(content, MessageTitle, MessageButton.OKCancel, MessageIcon.Error, MessageResult.OK);
-		return result == MessageResult.OK;
-	}
+	public bool ShowOkCancelError(string content) =>
+		Show(content, MessageTitle, MessageButton.OKCancel, MessageIcon.Error, MessageResult.OK) == MessageResult.OK;
 
-	public MessageResult ShowYesNoCancelQuestion(string content) => this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Question, MessageResult.Cancel);
+	public MessageResult ShowYesNoCancelQuestion(string content) =>
+		Show(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Question, MessageResult.Cancel);
 
-	public MessageResult ShowYesNoCancelWarning(string content) => this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Warning, MessageResult.Cancel);
+	public MessageResult ShowYesNoCancelWarning(string content) =>
+		Show(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Warning, MessageResult.Cancel);
 
-	public MessageResult ShowYesNoCancelError(string content) => this.ShowMessage(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Error, MessageResult.Cancel);
+	public MessageResult ShowYesNoCancelError(string content) =>
+		Show(content, MessageTitle, MessageButton.YesNoCancel, MessageIcon.Error, MessageResult.Cancel);
 
+	private static MessageBoxButton ToMessageBoxButton(MessageButton button) => button switch {
+		MessageButton.OKCancel => MessageBoxButton.OKCancel,
+		MessageButton.YesNoCancel => MessageBoxButton.YesNoCancel,
+		MessageButton.YesNo => MessageBoxButton.YesNo,
+		_ => MessageBoxButton.OK,
+	};
+
+	private static MessageBoxImage ToMessageBoxImage(MessageIcon icon) => icon switch {
+		MessageIcon.Error => MessageBoxImage.Error,
+		MessageIcon.Question => MessageBoxImage.Question,
+		MessageIcon.Warning => MessageBoxImage.Warning,
+		MessageIcon.Information => MessageBoxImage.Information,
+		_ => MessageBoxImage.None,
+	};
+
+	private static MessageBoxResult ToMessageBoxResult(MessageResult result) => result switch {
+		MessageResult.OK => MessageBoxResult.OK,
+		MessageResult.Cancel => MessageBoxResult.Cancel,
+		MessageResult.Yes => MessageBoxResult.Yes,
+		MessageResult.No => MessageBoxResult.No,
+		_ => MessageBoxResult.None,
+	};
+
+	private static MessageResult ToMessageResult(MessageBoxResult result) => result switch {
+		MessageBoxResult.OK => MessageResult.OK,
+		MessageBoxResult.Cancel => MessageResult.Cancel,
+		MessageBoxResult.Yes => MessageResult.Yes,
+		MessageBoxResult.No => MessageResult.No,
+		_ => MessageResult.None,
+	};
 }

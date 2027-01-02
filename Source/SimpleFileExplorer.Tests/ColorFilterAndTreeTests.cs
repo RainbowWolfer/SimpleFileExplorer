@@ -211,8 +211,8 @@ public sealed class ColorFilterAndTreeTests {
 			ColorFilterRuleDialogParameter editParam = new(ExistingRule: builtIn);
 			ColorFilterRuleDialogViewModel editVm = new();
 			editVm.InitializeDialogCommands();
-			((DevExpress.Mvvm.ISupportParentViewModel)editVm).ParentViewModel = new object();
-			((DevExpress.Mvvm.ISupportParameter)editVm).Parameter = editParam;
+			((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)editVm).ParentViewModel = new object();
+			((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)editVm).Parameter = editParam;
 
 			Assert.NotEqual(RuleConditionMode.CustomExpression, editVm.SelectedConditionMode);
 			Assert.Equal(builtIn.Name, editVm.RuleNameInput);
@@ -223,8 +223,8 @@ public sealed class ColorFilterAndTreeTests {
 		ColorFilterRuleDialogParameter createParam = new(ExistingRule: null);
 		ColorFilterRuleDialogViewModel ruleVm = new();
 		ruleVm.InitializeDialogCommands();
-		((DevExpress.Mvvm.ISupportParentViewModel)ruleVm).ParentViewModel = new object();
-		((DevExpress.Mvvm.ISupportParameter)ruleVm).Parameter = createParam;
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)ruleVm).ParentViewModel = new object();
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)ruleVm).Parameter = createParam;
 
 		ruleVm.RuleNameInput = "大型日志文件";
 		ruleVm.SelectedConditionMode = RuleConditionMode.Extension;

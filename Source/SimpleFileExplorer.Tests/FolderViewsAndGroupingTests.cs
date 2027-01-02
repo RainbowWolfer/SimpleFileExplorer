@@ -804,7 +804,7 @@ public sealed class FolderViewsAndGroupingTests {
 					ExistingRule: existing
 				);
 				FolderViewRuleDialogViewModel vm = new();
-				((DevExpress.Mvvm.ISupportParameter)vm).Parameter = param;
+				((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)vm).Parameter = param;
 				System.Reflection.MethodInfo? onInitialized = typeof(FolderViewRuleDialogViewModel)
 					.GetMethod("OnInitialized", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 				Assert.NotNull(onInitialized);
@@ -1057,8 +1057,8 @@ public sealed class FolderViewsAndGroupingTests {
 					EditKind: FolderViewEditKind.CustomRule,
 					ExistingRule: existing
 				);
-				((DevExpress.Mvvm.ISupportParameter)vm).Parameter = param;
-				((DevExpress.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
+				((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)vm).Parameter = param;
+				((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
 
 				ComboBox fontBox = new() {
 					DataContext = vm,

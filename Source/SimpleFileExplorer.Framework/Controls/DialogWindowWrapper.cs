@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+﻿using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Framework.ViewModels;
 using System.Collections.Generic;
 using System.Windows;

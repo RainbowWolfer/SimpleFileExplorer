@@ -1,4 +1,4 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -104,8 +104,6 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	private bool ruleEnabled = true;
 	private bool isLoadingModel;
 	private string lastValidGeneratedExpression = "*.slnx; *.sln";
-
-	public IDialogServiceEx ColorPickerDialog => GetService<IDialogServiceEx>(nameof(ColorPickerDialog));
 
 	public IReadOnlyList<SettingChoiceItem<RuleConditionMode>> ConditionModeOptions => BuiltInConditionModes;
 	public IReadOnlyList<SettingChoiceItem<string>> FolderStructureOptions => BuiltInFolderStructureOptions;
@@ -434,7 +432,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 
 	public IDelegateCommand PickTextColorCommand => field ??= new DelegateCommand(() => {
 		ColorPickerDialogParameter param = new(AppStrings.ColorRule_PickTextColorTitle, TextColorHex ?? "#5B8DEF");
-		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+		if (DialogHost.ShowOKCancel<ColorPickerDialog>(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			TextColorHex = param.ResultHexColor;
 		}
 	});
@@ -443,7 +441,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 
 	public IDelegateCommand PickBackColorCommand => field ??= new DelegateCommand(() => {
 		ColorPickerDialogParameter param = new(AppStrings.ColorRule_PickBackColorTitle, BackColorHex ?? "#D94235");
-		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+		if (DialogHost.ShowOKCancel<ColorPickerDialog>(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			BackColorHex = param.ResultHexColor;
 		}
 	});

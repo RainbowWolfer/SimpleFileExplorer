@@ -2,7 +2,6 @@
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:c="clr-namespace:SimpleFileExplorer.Framework.Controls"
-	xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:res="SimpleFileExplorer.Resources"
 	xmlns:sys="clr-namespace:System;assembly=System.Runtime"
@@ -334,34 +333,11 @@
 		<Setter Property="Padding" Value="16"/>
 		<Setter Property="Background" Value="{DynamicResource Brush.Surface}"/>
 		<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
-		<Setter Property="dxmvvm:Interaction.BehaviorsTemplate">
-			<Setter.Value>
-				<DataTemplate DataType="{x:Type vm:IDialogViewModel}">
-					<ItemsControl>
-						<dxmvvm:EventToCommand Command="{Binding LoadedCommand}" EventName="Loaded" PassEventArgsToCommand="True"/>
-						<vms:DispatcherServiceEx/>
-						<vms:MessageBoxServiceEx/>
-						<vms:TypedUIObjectService Name="DialogUserControlService"/>
-					</ItemsControl>
-				</DataTemplate>
-			</Setter.Value>
-		</Setter>
+		<Setter Property="vms:ViewHost.Attach" Value="True"/>
 	</Style>
 
 	<Style x:Key="UserControlStyle" TargetType="UserControl">
-		<Setter Property="dxmvvm:Interaction.BehaviorsTemplate">
-			<Setter.Value>
-				<DataTemplate DataType="{x:Type vm:ViewModelBaseEx}">
-					<ItemsControl>
-						<vms:LoadedService Command="{Binding LoadedCommand}" OnlyOnce="False"/>
-						<vms:LoadedService Command="{Binding LoadedOnceCommand}" OnlyOnce="True"/>
-						<vms:DispatcherServiceEx/>
-						<vms:MessageBoxServiceEx/>
-						<vms:TypedUIObjectService Name="UserControlService"/>
-					</ItemsControl>
-				</DataTemplate>
-			</Setter.Value>
-		</Setter>
+		<Setter Property="vms:ViewHost.Attach" Value="True"/>
 	</Style>
 
 </ResourceDictionary>

@@ -3,7 +3,6 @@
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-	xmlns:dxmvvm="http://schemas.devexpress.com/winfx/2008/xaml/mvvm"
 	xmlns:f="SimpleFileExplorer.Framework"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
@@ -21,14 +20,6 @@
 	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
-
-	<dxmvvm:Interaction.Behaviors>
-		<f:MessageBoxServiceEx/>
-		<f:DialogService Name="ColorPickerDialog" ContentType="{x:Type local:ColorPickerDialog}"/>
-		<f:DialogService Name="ColorFilterRuleDialog" ContentType="{x:Type local:ColorFilterRuleDialog}"/>
-		<f:DialogService Name="FolderViewRuleDialog" ContentType="{x:Type local:FolderViewRuleDialog}"/>
-		<f:DialogService Name="IconPickerDialog" ContentType="{x:Type local:IconPickerDialog}"/>
-	</dxmvvm:Interaction.Behaviors>
 
 	<UserControl.Resources>
 		<ResourceDictionary>

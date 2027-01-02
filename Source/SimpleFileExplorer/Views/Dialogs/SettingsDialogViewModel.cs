@@ -1,4 +1,4 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
@@ -190,30 +190,11 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	private readonly DialogCommand cancelDialogCommand;
 	private Window? hostWindow;
 
-	public IDialogServiceEx ColorPickerDialog => GetService<IDialogServiceEx>(nameof(ColorPickerDialog));
-
-	public IDialogServiceEx ColorFilterRuleDialog => GetService<IDialogServiceEx>(nameof(ColorFilterRuleDialog));
-
-	public IDialogServiceEx FolderViewRuleDialog => GetService<IDialogServiceEx>(nameof(FolderViewRuleDialog));
-
-	public IDialogServiceEx IconPickerDialog => GetService<IDialogServiceEx>(nameof(IconPickerDialog));
-
 	private bool ConfirmHighCostActionIfInteractive(string warningText) {
 		if (hostWindow is null || !hostWindow.IsVisible) {
 			return true;
 		}
-		IMessageBoxServiceEx? msgSvc = GetService<IMessageBoxServiceEx>();
-		if (msgSvc is not null) {
-			return msgSvc.ShowYesNoWarning(warningText);
-		}
-		return ThemedMessageBox.Show(
-			hostWindow,
-			warningText,
-			AppConfig.AppDisplayName,
-			MessageBoxButton.YesNo,
-			MessageBoxImage.Warning,
-			MessageBoxResult.No
-		) == MessageBoxResult.Yes;
+		return MessageBoxService.ShowYesNoWarning(warningText);
 	}
 
 	public override DialogWindowParameter DialogWindowParameter { get; } = new(
@@ -844,7 +825,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			? TreeActivePathLineColorHex
 			: $"#{accent.R:X2}{accent.G:X2}{accent.B:X2}";
 		ColorPickerDialogParameter param = new(AppStrings.Settings_Vm_PickTreeLineColor, seedHex);
-		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+		if (DialogHost.ShowOKCancel<ColorPickerDialog>(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			TreeActivePathLineColorHex = param.ResultHexColor;
 		}
 	});
@@ -855,7 +836,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public IDelegateCommand PickTreeRecentIndicatorColorCommand => field ??= new DelegateCommand(() => {
 		ColorPickerDialogParameter param = new(AppStrings.Settings_Vm_PickRecentColor, TreeRecentIndicatorColorHex);
-		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
+		if (DialogHost.ShowOKCancel<ColorPickerDialog>(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			TreeRecentIndicatorColorHex = param.ResultHexColor;
 		}
 	});

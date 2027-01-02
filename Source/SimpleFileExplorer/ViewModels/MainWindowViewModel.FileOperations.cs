@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
@@ -87,7 +87,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		BatchRenameDialogParameter param = new(selected);
-		if (!BatchRenameDialog.ShowOKCancel(this, param) || param.ResultOperations is null || param.ResultOperations.Count == 0) {
+		if (!DialogHost.ShowOKCancel<BatchRenameDialog>(this, param) || param.ResultOperations is null || param.ResultOperations.Count == 0) {
 			return;
 		}
 
@@ -213,7 +213,7 @@ internal partial class MainWindowViewModel {
 			PendingOperationDescription: null,
 			PreloadedProcesses: preloaded
 		);
-		_ = FileLockDialog.ShowDialog(this, param);
+		_ = DialogHost.ShowDialog<FileLockDialog>(this, param);
 	}
 
 	private async Task<FileOperationResult?> ExecuteOperationWithLockRecoveryAsync(
@@ -235,7 +235,7 @@ internal partial class MainWindowViewModel {
 					PendingOperationDescription: operationDescription,
 					PreloadedProcesses: preLocks
 				);
-				_ = FileLockDialog.ShowDialog(this, preParam);
+				_ = DialogHost.ShowDialog<FileLockDialog>(this, preParam);
 				if (!preParam.ShouldRetryOperation) {
 					StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CancelledOpFormat, operationDescription);
 					return null;
@@ -256,7 +256,7 @@ internal partial class MainWindowViewModel {
 						PendingOperationDescription: operationDescription,
 						PreloadedProcesses: postLocks
 					);
-					_ = FileLockDialog.ShowDialog(this, postParam);
+					_ = DialogHost.ShowDialog<FileLockDialog>(this, postParam);
 					if (postParam.ShouldRetryOperation) {
 						result = await operationFactory();
 					} else {
@@ -1058,7 +1058,7 @@ internal partial class MainWindowViewModel {
 			InitialText: string.IsNullOrWhiteSpace(spacing.BreadcrumbCustomSeparator) ? ">" : spacing.BreadcrumbCustomSeparator,
 			ConfirmButtonText: AppStrings.Common_Apply
 		);
-		if (!TextPromptDialog.ShowOKCancel(this, param)) {
+		if (!DialogHost.ShowOKCancel<TextPromptDialog>(this, param)) {
 			return;
 		}
 		string trimmed = (param.ResultText ?? string.Empty).Trim();
@@ -1179,7 +1179,7 @@ internal partial class MainWindowViewModel {
 	private DragDropConfirmChoice ShowThemedDragDropConfirmation(FileDropRequest request) {
 		try {
 			DragDropConfirmDialogParameter param = new(request);
-			_ = DragDropConfirmDialog.ShowDialog(this, param);
+			_ = DialogHost.ShowDialog<DragDropConfirmDialog>(this, param);
 			if (param.Choice != DragDropConfirmChoice.Cancel && param.DisableConfirmDragDrop) {
 				AppSettingsService.Instance.Model.ConfirmDragDrop = false;
 				AppSettingsService.Instance.SaveAndNotify();
@@ -1591,7 +1591,7 @@ internal partial class MainWindowViewModel {
 			ConfirmButtonText: AppStrings.Common_Ok
 		);
 
-		if (!TextPromptDialog.ShowOKCancel(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
+		if (!DialogHost.ShowOKCancel<TextPromptDialog>(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
 			return;
 		}
 
@@ -1650,7 +1650,7 @@ internal partial class MainWindowViewModel {
 			InitialText: currentName,
 			ConfirmButtonText: AppStrings.Shortcut_Title_FileRename
 		);
-		if (!TextPromptDialog.ShowOKCancel(this, param)) {
+		if (!DialogHost.ShowOKCancel<TextPromptDialog>(this, param)) {
 			return;
 		}
 

@@ -1167,8 +1167,8 @@ public sealed class TabAndNavigationTests {
 					AppSettingsModel.CreateWithDefaults(),
 					InitialCategoryKey: SimpleFileExplorer.Views.Dialogs.SettingsCategoryKeys.TreeAndList
 				);
-				((DevExpress.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
-				((DevExpress.Mvvm.ISupportParameter)settingsVm).Parameter = param;
+				((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
+				((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)settingsVm).Parameter = param;
 
 				Assert.True(settingsVm.AutoSyncTreeOnNavigation);
 				Assert.False(settingsVm.AutoCollapseUnrelatedTreeNodes);
@@ -1329,8 +1329,8 @@ public sealed class TabAndNavigationTests {
 				seed,
 				InitialCategoryKey: SimpleFileExplorer.Views.Dialogs.SettingsCategoryKeys.Tabs
 			);
-			((DevExpress.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
-			((DevExpress.Mvvm.ISupportParameter)settingsVm).Parameter = param;
+			((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
+			((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)settingsVm).Parameter = param;
 
 			Assert.Equal(System.Windows.Visibility.Visible, settingsVm.PageTabsVisibility);
 			Assert.Equal(LastTabCloseBehavior.ShowWelcomePage, settingsVm.SelectedLastTabCloseBehavior);

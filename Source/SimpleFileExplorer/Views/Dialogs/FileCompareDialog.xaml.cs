@@ -1,4 +1,4 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using DiffPlex.DiffBuilder.Model;
 using RW.Common.WPF.Helpers;
 using RW.Icons;

@@ -9,7 +9,7 @@
 
 ## 1. 技术栈与目录结构
 
-- **技术栈**：`.NET 10.0-windows` WPF、原生 `Application` + `Program.Main` 前置单实例极速启动（无 `RW.Base.WPF` / 无 `Autofac` / 无 `Mapster` / 无 `Newtonsoft.Json`）、`RW.Common`、`RW.Common.WPF`、`RW.Icons`（`v2.0.0`）、`DevExpressMvvm`、纯自研深浅色/跟随系统主题字典（`ThemeManager` + `Dark.xaml` / `Light.xaml`）、`System.Text.Json` 本地配置持久化。
+- **技术栈**：`.NET 10.0-windows` WPF、原生 `Application` + `Program.Main` 前置单实例极速启动（无 `RW.Base.WPF` / 无 `Autofac` / 无 `DevExpressMvvm` / 无 `Mapster` / 无 `Newtonsoft.Json`）、`RW.Common`、`RW.Common.WPF`、`RW.Icons`（`v2.0.0`）、自研零依赖 MVVM 内核（`SimpleFileExplorer.Framework.Mvvm`：`BindableBase` / `DelegateCommand` / `ViewModelBase`）与强类型弹窗宿主（`DialogHost` + `ViewHost.Attach`）、纯自研深浅色/跟随系统主题字典（`ThemeManager` + `Dark.xaml` / `Light.xaml`）、`System.Text.Json` 本地配置持久化。
 - **单进程多窗口**：主程序 `ShutdownMode = OnExplicitShutdown`，`Program.Main` 在加载 WPF 前优先执行 `SingleInstanceCoordinator` 互斥锁与命名管道转发，所有主窗口由 `ExplorerWindowManager.Instance` 统一创建、跟踪与销毁（关闭最后一个窗口时调用 `App.TotalShutdown()`）。
 - **目录**：
   - `Source/SimpleFileExplorer/`（主程序：主窗口、多窗口管理、核心工作区视图与 ViewModel）
@@ -37,7 +37,7 @@
 ### 无容器模式与 MVVM 核心约定
 - **无 Autofac 容器**：禁止使用 `{core:DISource ...}`、`IoC.Resolve*`、`ISingletonDependency`、`IAppInitialize*`；业务服务统一定义为 `public interface IXxxService` + `public sealed class XxxService : IXxxService`（暴露 `public static XxxService Instance { get; } = new();`），View / Dialog 的 `DataContext` 在构造函数或父级 ViewModel 中显式赋值。
 - **View / ViewModel 命名**：功能名 `Xxx` 不含 `View` 后缀 → `XxxView.xaml` + `XxxViewModel`（严禁 `XxxViewViewModel`）；对话框 `XxxDialog.xaml` + `XxxDialogViewModel`。
-- **基类与服务**：普通页面继承 `ViewModelBaseEx`（配 `UserControlStyle`）；对话框继承 `DialogViewModel<T>` / `DialogViewModelOk<T>` / `DialogViewModelOkCancel<T>`（配 `DialogStyle.Base` 与 `<f:DialogService>` + `IDialogServiceEx`）。继承 `ServiceBase` 的服务在 XAML `<dxmvvm:Interaction.Behaviors>` 注册并通过 `GetService<T>()` 获取（严禁在后台线程调用）。
+- **基类与服务**：普通页面继承 `WindowViewModelBase` / `UserControlViewModelBase` / `ViewModelBaseEx`（配 `UserControlStyle` 或 `f:ViewHost.Attach="True"`）；对话框继承 `DialogViewModel<T>` / `DialogViewModelOk<T>` / `DialogViewModelOkCancel<T>`（配 `DialogStyle.Base`，调用方直接用强类型 `DialogHost.ShowOKCancel<XxxDialog>(this, param)` / `DialogHost.ShowDialog<XxxDialog>(this, param)`，无需在 XAML 注册 Behavior）。`MessageBoxService` 与 `DispatcherService` 均为纯 C# 线程安全实现。
 - **偶数字号阶梯规范**：所有 `FontSize`（含 `<icons:IconView/>` 及自绘文本字号）必须采用正偶整数（`10 / 12 / 14 / 16 / 18 / 20 / 24 / 28`），严禁出现奇数字号或 `.5` 小数。
 - **从点击源向上找父节点**：从 `OriginalSource` / `FocusedElement` / `DirectlyOver` 向上遍历必须用 `RW.Common.WPF.Helpers.ViewHelper.GetParent` / `FindVisualParent`，禁止直接调用 `VisualTreeHelper.GetParent`。
 

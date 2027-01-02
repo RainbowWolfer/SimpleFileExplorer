@@ -194,8 +194,8 @@ public sealed class FilterSearchAndSettingsTests {
 
 		SettingsDialogViewModel dialogVm = new();
 		dialogVm.InitializeDialogCommands();
-		((DevExpress.Mvvm.ISupportParentViewModel)dialogVm).ParentViewModel = new object();
-		((DevExpress.Mvvm.ISupportParameter)dialogVm).Parameter = param;
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)dialogVm).ParentViewModel = new object();
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)dialogVm).Parameter = param;
 
 		Assert.Equal(AppTheme.Dark, dialogVm.SelectedTheme);
 		Assert.Equal(14, dialogVm.SelectedFontSize);
@@ -455,8 +455,8 @@ public sealed class FilterSearchAndSettingsTests {
 
 		SettingsDialogViewModel vm = new();
 		vm.InitializeDialogCommands();
-		((DevExpress.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
-		((DevExpress.Mvvm.ISupportParameter)vm).Parameter = param;
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParentViewModel)vm).ParentViewModel = new object();
+		((SimpleFileExplorer.Framework.Mvvm.ISupportParameter)vm).Parameter = param;
 
 		Assert.Equal(System.Windows.Visibility.Visible, vm.PageCustomHideRulesVisibility);
 		Assert.True(vm.EnableCustomHideRules);

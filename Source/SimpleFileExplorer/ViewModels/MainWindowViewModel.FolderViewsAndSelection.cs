@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
@@ -374,7 +374,7 @@ internal partial class MainWindowViewModel {
 			LiveWindowColumns: snap.Columns
 		);
 
-		if (!FolderViewRuleDialog.ShowOKCancel(this, param) || param.ResultRule is null) {
+		if (!DialogHost.ShowOKCancel<FolderViewRuleDialog>(this, param) || param.ResultRule is null) {
 			return;
 		}
 
@@ -744,7 +744,7 @@ internal partial class MainWindowViewModel {
 		// 等待右键 ContextMenu 完整关闭并归还主窗焦点后再弹模态窗，避免弹窗被菜单收尾抢走激活态
 		await Task.Yield();
 
-		_ = ZipCompressDialog.ShowDialog(this, param);
+		_ = DialogHost.ShowDialog<ZipCompressDialog>(this, param);
 		if (param.Result is not { IsSuccess: true } res) {
 			if (param.Result is { IsCancelled: true }) {
 				StatusSummaryText = AppStrings.ZipVm_Status_Cancelled;

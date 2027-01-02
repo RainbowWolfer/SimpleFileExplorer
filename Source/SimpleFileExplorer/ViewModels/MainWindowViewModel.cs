@@ -1,4 +1,4 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
@@ -70,30 +70,6 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	private bool isDisposed;
 
 	internal Func<string, bool>? ExternalFileLauncherOverride { get; set; }
-
-	public IDialogServiceEx SettingsDialog => GetService<IDialogServiceEx>(nameof(SettingsDialog));
-
-	public IDialogServiceEx FileLockDialog => GetService<IDialogServiceEx>(nameof(FileLockDialog));
-
-	public IDialogServiceEx BatchRenameDialog => GetService<IDialogServiceEx>(nameof(BatchRenameDialog));
-
-	public IDialogServiceEx TextPromptDialog => GetService<IDialogServiceEx>(nameof(TextPromptDialog));
-
-	public IDialogServiceEx SelectByRuleDialog => GetService<IDialogServiceEx>(nameof(SelectByRuleDialog));
-
-	public IDialogServiceEx QuickToolEditDialog => GetService<IDialogServiceEx>(nameof(QuickToolEditDialog));
-
-	public IDialogServiceEx StorageAnalysisDialog => GetService<IDialogServiceEx>(nameof(StorageAnalysisDialog));
-
-	public IDialogServiceEx FolderViewRuleDialog => GetService<IDialogServiceEx>(nameof(FolderViewRuleDialog));
-
-	public IDialogServiceEx DragDropConfirmDialog => GetService<IDialogServiceEx>(nameof(DragDropConfirmDialog));
-
-	public IDialogServiceEx ArchiveExtractConfirmDialog => GetService<IDialogServiceEx>(nameof(ArchiveExtractConfirmDialog));
-
-	public IDialogServiceEx ZipCompressDialog => GetService<IDialogServiceEx>(nameof(ZipCompressDialog));
-
-	public IDialogServiceEx FileCompareDialog => GetService<IDialogServiceEx>(nameof(FileCompareDialog));
 
 	private readonly FolderTreeController sharedTreeController = new();
 
@@ -2801,7 +2777,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			RevealPathInMainWindowCallback: RevealLocalFileOrFolderInNewOrActiveTab
 		);
 
-		_ = StorageAnalysisDialog.ShowDialog(this, param);
+		_ = DialogHost.ShowDialog<StorageAnalysisDialog>(this, param);
 		if (param.AnyFilesDeleted && ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath) {
 			RefreshCommand.Execute(null);
 		}
@@ -3037,7 +3013,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 
 		FileCompareDialogParameter param = new(leftPath, rightPath);
-		_ = FileCompareDialog.ShowDialog(this, param);
+		_ = DialogHost.ShowDialog<FileCompareDialog>(this, param);
 	}
 
 	public void InvertSelectionInActiveTab() => ActiveTab?.SelectionModel.InvertSelection();
@@ -3210,7 +3186,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			InitialPattern: initialPattern,
 			RecentPatterns: [.. recentPatterns]
 		);
-		if (SelectByRuleDialog.ShowOKCancel(this, param) && param.ResultOptions is not null) {
+		if (DialogHost.ShowOKCancel<SelectByRuleDialog>(this, param) && param.ResultOptions is not null) {
 			_ = SelectByRuleInActiveTab(param.ResultOptions);
 		}
 	}

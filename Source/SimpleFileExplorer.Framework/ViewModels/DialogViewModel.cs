@@ -1,5 +1,7 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Controls;
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Framework.ViewModelServices;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Windows;
@@ -22,16 +24,16 @@ public interface IDialogViewModel {
 
 	void InitializeDialogCommands();
 
+	void AttachDialogWrapper(DialogWindowWrapper wrapper);
+
 	void OnWindowInitialized(Window window);
 
 	DialogCommandResult? HandleDialogCommand(DialogCommand command);
 
 	void OnWindowClosed();
-
 }
 
 public class DialogCommand : BindableBase {
-
 	public object? Tag { get; set => SetProperty(ref field, value, nameof(Tag)); }
 
 	public string Content { get; set => SetProperty(ref field, value, nameof(Content)); }
@@ -67,7 +69,6 @@ public class DialogCommand : BindableBase {
 		Command = command;
 		IsEnabled = isEnabled;
 	}
-
 }
 
 public class DialogCommandResult {
@@ -92,31 +93,28 @@ public record class DialogWindowParameter(
 ) {
 	public static DialogWindowParameter Default { get; } = new();
 
-	//todo 
 	public static DialogWindowParameter Resizable { get; } = Default with {
 
 	};
 }
 
 public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
-	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
-	protected IMessageBoxServiceEx MessageBoxService => GetService<IMessageBoxServiceEx>();
+	private WeakReference<DialogWindowWrapper>? attachedDialogWrapper;
 
 	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
-	protected IDispatcherServiceEx DispatcherService => GetService<IDispatcherServiceEx>();
+	protected IMessageBoxServiceEx MessageBoxService => field ??= new MessageBoxServiceEx(ResolveOwnerWindow);
 
 	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
-	protected ICurrentDialogService CurrentDialogService => GetService<ICurrentDialogService>();
+	protected IDispatcherServiceEx DispatcherService => DispatcherServiceEx.Instance;
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	protected ICurrentDialogService CurrentDialogService => field ??= new CurrentDialogService(TryGetAttachedDialogWrapper);
 
 	protected IUIObjectService<UserControl>? GetDialogUserControlService() =>
-		GetService<ITypedUIObjectService>("DialogUserControlService")?.As<UserControl>();
+		TryGetAttachedView() is UserControl control ? new UIObjectService<UserControl>(control) : null;
 
-
-
-
-
-	private bool isParameterLoaded = false;
-	private bool isParentViewModelLoaded = false;
+	private bool isParameterLoaded;
+	private bool isParentViewModelLoaded;
 
 	public string DialogTitle { get; set => SetProperty(ref field, value ?? string.Empty, nameof(DialogTitle)); } = string.Empty;
 
@@ -126,13 +124,11 @@ public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
 
 	public virtual DialogWindowParameter DialogWindowParameter { get; } = DialogWindowParameter.Default;
 
+	public IReadOnlyList<DialogCommand> DialogCommands { get; set => SetProperty(ref field, value, nameof(DialogCommands)); } = [];
 
-	public IReadOnlyList<DialogCommand> DialogCommands { get; set => SetProperty(ref field, value, nameof(DialogCommands)); }
+	public new T Parameter { get; protected set => SetProperty(ref field, value, nameof(Parameter)); } = default!;
 
-
-	public new T Parameter { get; protected set => SetProperty(ref field, value, nameof(Parameter)); }
-
-	public object ParentViewModel { get; set => SetProperty(ref field, value, nameof(ParentViewModel)); }
+	public new object ParentViewModel { get; set => SetProperty(ref field, value, nameof(ParentViewModel)); } = default!;
 
 	public DialogViewModel() {
 
@@ -140,19 +136,29 @@ public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
 
 	public void InitializeDialogCommands() => DialogCommands = [.. GetDialogCommands()];
 
-	protected override void OnParameterChanged(object parameter) {
+	public void AttachDialogWrapper(DialogWindowWrapper wrapper) =>
+		attachedDialogWrapper = new WeakReference<DialogWindowWrapper>(wrapper);
+
+	private DialogWindowWrapper? TryGetAttachedDialogWrapper() =>
+		attachedDialogWrapper is not null && attachedDialogWrapper.TryGetTarget(out DialogWindowWrapper? wrapper)
+			? wrapper
+			: null;
+
+	protected override void OnParameterChanged(object? parameter) {
 		base.OnParameterChanged(parameter);
 		isParameterLoaded = true;
-		if (parameter is T _parameter) {
-			Parameter = _parameter;
+		if (parameter is T typedParameter) {
+			Parameter = typedParameter;
 		}
 		TryInitialize();
 	}
 
-	protected override void OnParentViewModelChanged(object parentViewModel) {
+	protected override void OnParentViewModelChanged(object? parentViewModel) {
 		base.OnParentViewModelChanged(parentViewModel);
 		isParentViewModelLoaded = true;
-		ParentViewModel = parentViewModel;
+		if (parentViewModel is not null) {
+			ParentViewModel = parentViewModel;
+		}
 		TryInitialize();
 	}
 
@@ -179,27 +185,24 @@ public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
 	}
 
 	public virtual DialogCommandResult? HandleDialogCommand(DialogCommand command) {
-		ICommand? _command = command.Command;
-		if (_command is null) {
+		ICommand? targetCommand = command.Command;
+		if (targetCommand is null) {
 			return null;
 		}
 
 		DialogCommandResult result = new();
 
-		if (command.IsEnabled && _command.CanExecute(result)) {
-			_command.Execute(result);
+		if (command.IsEnabled && targetCommand.CanExecute(result)) {
+			targetCommand.Execute(result);
 		}
 
 		return result;
 	}
 
-
 	public IDelegateCommand LoadedCommand => field ??= new DelegateCommand(Loaded);
 	protected virtual void Loaded() {
 
 	}
-
-
 }
 
 public abstract class DialogViewModelOk<T> : DialogViewModel<T> {
@@ -240,7 +243,6 @@ public abstract class DialogViewModelOkCancel<T> : DialogViewModel<T> {
 		yield return CancelDialogCommand;
 	}
 
-
 	private DelegateCommand<DialogCommandResult>? confirmCommand;
 	public IDelegateCommand ConfirmCommand => confirmCommand ??= new(Confirm);
 	protected virtual void Confirm(DialogCommandResult result) {
@@ -259,7 +261,6 @@ public abstract class DialogViewModelOkCancel<T> : DialogViewModel<T> {
 		}
 	}
 
-
 	private DelegateCommand<DialogCommandResult>? cancelCommand;
 	public IDelegateCommand CancelCommand => cancelCommand ??= new(Cancel);
 	protected virtual void Cancel(DialogCommandResult result) {
@@ -274,11 +275,8 @@ public abstract class DialogViewModelOkCancel<T> : DialogViewModel<T> {
 
 	protected virtual void ShowErrorDialog(string message) => MessageBoxService.ShowError(message);
 
-
 	protected virtual bool OnConfirmed() => true;
 }
-
-
 
 public abstract class DialogViewModel : DialogViewModel<object>;
 public abstract class DialogViewModelOk : DialogViewModelOk<object>;

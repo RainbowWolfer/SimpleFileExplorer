@@ -1,4 +1,4 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using Microsoft.Win32;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
@@ -78,7 +78,7 @@ internal sealed partial class SettingsDialogViewModel {
 			InitialExternalPath: item.ExternalIconPath,
 			InitialExternalIndex: item.ExternalIconIndex
 		);
-		if (IconPickerDialog.ShowOKCancel(this, param)) {
+		if (DialogHost.ShowOKCancel<IconPickerDialog>(this, param)) {
 			item.ApplyPickedIcon(param);
 		}
 	}
@@ -1031,7 +1031,7 @@ internal sealed partial class SettingsDialogViewModel {
 			ExistingDefaultProfile: editingDefaultDirectoryView.Clone(),
 			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
 		);
-		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultDefaultProfile is not null) {
+		if (DialogHost.ShowOKCancel<FolderViewRuleDialog>(this, param) && param.ResultDefaultProfile is not null) {
 			editingDefaultDirectoryView = param.ResultDefaultProfile;
 			SelectedFontSize = editingDefaultDirectoryView.ListFontSize;
 			SetDefaultThumbnailDimensions(editingDefaultDirectoryView.ThumbnailCardSize, editingDefaultDirectoryView.ThumbnailCardHeight);
@@ -1049,7 +1049,7 @@ internal sealed partial class SettingsDialogViewModel {
 			EditKind: FolderViewEditKind.DefaultThisPcProfile,
 			ExistingDefaultProfile: editingDefaultThisPcView.Clone()
 		);
-		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultDefaultProfile is not null) {
+		if (DialogHost.ShowOKCancel<FolderViewRuleDialog>(this, param) && param.ResultDefaultProfile is not null) {
 			editingDefaultThisPcView = param.ResultDefaultProfile;
 			RaisePropertyChanged(nameof(DefaultThisPcViewSummary));
 			RaisePropertyChanged(nameof(DefaultThisPcViewChips));
@@ -1062,7 +1062,7 @@ internal sealed partial class SettingsDialogViewModel {
 			ExistingRule: null,
 			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
 		);
-		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+		if (DialogHost.ShowOKCancel<FolderViewRuleDialog>(this, param) && param.ResultRule is not null) {
 			FolderViewRuleItemViewModel vmItem = new(param.ResultRule);
 			int insertIdx = SelectedFolderViewRule is not null
 				? (FolderViewRules.IndexOf(SelectedFolderViewRule) + 1)
@@ -1081,7 +1081,7 @@ internal sealed partial class SettingsDialogViewModel {
 			ExistingRule: SelectedFolderViewRule.ToModel(),
 			LiveWindowColumns: Parameter?.LiveWindowDirectoryColumns
 		);
-		if (FolderViewRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+		if (DialogHost.ShowOKCancel<FolderViewRuleDialog>(this, param) && param.ResultRule is not null) {
 			SelectedFolderViewRule.UpdateFromModel(param.ResultRule);
 			RaiseFolderViewRuleSelectionStateChanged();
 		}
@@ -1180,7 +1180,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	private void AddColorRule() {
 		ColorFilterRuleDialogParameter param = new(ExistingRule: null);
-		if (ColorFilterRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+		if (DialogHost.ShowOKCancel<ColorFilterRuleDialog>(this, param) && param.ResultRule is not null) {
 			ColorFilterRuleItemViewModel created = CreateRuleItemVm(param.ResultRule);
 			int insertIdx = SelectedColorRule is not null
 				? (ColorRules.IndexOf(SelectedColorRule) + 1)
@@ -1196,7 +1196,7 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 
 		ColorFilterRuleDialogParameter param = new(SelectedColorRule.ToModel());
-		if (ColorFilterRuleDialog.ShowOKCancel(this, param) && param.ResultRule is not null) {
+		if (DialogHost.ShowOKCancel<ColorFilterRuleDialog>(this, param) && param.ResultRule is not null) {
 			SelectedColorRule.IsEnabled = param.ResultRule.IsEnabled;
 			SelectedColorRule.Name = param.ResultRule.Name;
 			SelectedColorRule.Expression = param.ResultRule.Expression;

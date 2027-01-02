@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
@@ -585,7 +585,7 @@ internal partial class MainWindowViewModel {
 			ApplyCallback: ApplyUpdatedSettings,
 			LiveWindowDirectoryColumns: liveDirCols
 		);
-		if (SettingsDialog.ShowOKCancel(this, param) && param.Result is not null) {
+		if (DialogHost.ShowOKCancel<SettingsDialog>(this, param) && param.Result is not null) {
 			ApplyUpdatedSettings(param.Result);
 		}
 	}

@@ -1,4 +1,4 @@
-﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
@@ -888,7 +888,7 @@ internal partial class MainWindowViewModel {
 		string finalDestDir = string.Empty;
 		try {
 			ArchiveExtractConfirmDialogParameter param = new(preview, hostDir);
-			_ = ArchiveExtractConfirmDialog.ShowDialog(this, param);
+			_ = DialogHost.ShowDialog<ArchiveExtractConfirmDialog>(this, param);
 			if (!param.Confirmed) {
 				return;
 			}
@@ -951,7 +951,7 @@ internal partial class MainWindowViewModel {
 					SelectedInnerPaths: null,
 					BaseInnerFolderToStrip: string.Empty
 				);
-				_ = ArchiveExtractConfirmDialog.ShowDialog(this, param);
+				_ = DialogHost.ShowDialog<ArchiveExtractConfirmDialog>(this, param);
 				if (!param.Confirmed) {
 					return;
 				}

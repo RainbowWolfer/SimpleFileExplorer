@@ -1,4 +1,4 @@
-using DevExpress.Mvvm;
+using SimpleFileExplorer.Framework.Mvvm;
 using RW.Common.WPF.Helpers;
 using RW.Icons;
 using SimpleFileExplorer.Framework.FileOperations;
