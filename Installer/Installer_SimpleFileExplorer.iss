@@ -105,8 +105,9 @@ ArchitecturesAllowed={#ArchAllowed}
 ArchitecturesInstallIn64BitMode={#ArchInstall64}
 ChangesAssociations=no
 DisableProgramGroupPage=yes
-; 包含机器级 .NET Desktop Runtime 依赖与 Program Files 默认路径，固定要求管理员权限
+; 默认提供「为所有用户安装（管理员）」与「仅为我安装（非管理员）」弹窗选择
 PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
 RestartApplications=no
 ShowLanguageDialog=auto
@@ -126,7 +127,7 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "uninstshortcut"; Description: "{cm:CreateUninstallShortcut}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "ntfsservice"; Description: "{cm:InstallNtfsService}"; GroupDescription: "{cm:AdditionalTasks}"
+Name: "ntfsservice"; Description: "{cm:InstallNtfsService}"; GroupDescription: "{cm:AdditionalTasks}"; Check: IsAdminInstallMode
 
 [InstallDelete]
 ; 覆盖升级前清理旧版运行库、卫星资源与主程序，避免误删 unins000.exe
@@ -152,7 +153,7 @@ Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; Ta
 Name: "{autoprograms}\{#MyAppCompanyName}\{#MyAppDisplayName}\{cm:UninstallProgram}"; Filename: "{uninstallexe}"; Tasks: uninstshortcut
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--ntfs-service-install"; StatusMsg: "{cm:InstallingNtfsService}"; Flags: runhidden waituntilterminated; Tasks: ntfsservice
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--ntfs-service-install"; StatusMsg: "{cm:InstallingNtfsService}"; Flags: runhidden waituntilterminated; Tasks: ntfsservice; Check: IsAdminInstallMode
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppDisplayName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
@@ -179,6 +180,9 @@ var
   I: Integer;
   StillRunning: Boolean;
 begin
+  if not IsAdminInstallMode then
+    exit;
+
   // 覆盖升级前先通过 SCM 优雅停止正在运行的 NTFS 索引系统服务，防止占用 {app}\*.dll
   if (not Exec(ExpandConstant('{sys}\sc.exe'), 'stop SimpleFileExplorerNtfsIndex', '', SW_HIDE, ewWaitUntilTerminated, ResultCode))
     or (ResultCode <> 0) then

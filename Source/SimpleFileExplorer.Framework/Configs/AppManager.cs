@@ -51,9 +51,6 @@ public sealed class AppManagerEx {
 
 		Assembly currentAssembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
 		string exePath = Environment.ProcessPath ?? string.Empty;
-		if (string.IsNullOrWhiteSpace(exePath) && !string.IsNullOrWhiteSpace(currentAssembly.Location)) {
-			exePath = currentAssembly.Location;
-		}
 
 		FileVersionInfo? fvi = null;
 		if (!string.IsNullOrWhiteSpace(exePath)) {

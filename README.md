@@ -51,7 +51,7 @@ English | [简体中文](README_zh.md)
 - **Quick Jump, dedicated search tabs & dual-slot shortcuts**: Jump across tabs, Quick Access, path aliases, recent folders and system folders with **Quick Jump** (`Ctrl+P`), filter large directories in milliseconds (`Ctrl+Shift+F`), run multi-criteria recursive searches in dedicated tabs (`Ctrl+Alt+F`), autocomplete paths in the breadcrumb bar (`Tab`), and customize **primary + secondary shortcuts** with conflict detection.
 - **Per-folder view presets & color filter rules**: Keep clean global defaults while binding custom view modes, grouping, column layouts or thumbnail sizes to specific paths, wildcards or regex rules (`Ctrl+Shift+V`). Highlight files and folders by extension, empty/leaf folder status, size, age or pattern.
 - **Dockable preview pane (`F3` / `Alt+P`) & Quick Look (`Space`)**: Inspect code, logs, Markdown, CSV tables, structured JSON outlines, linked Hex/ASCII bytes, images, audio/video media, fonts, multi-page PDFs and PE/.NET assembly metadata without locking files on disk. Dock the pane on the **Right** or **Bottom**, or press `Space` for a centered floating Quick Look window with `↑`/`↓` stepping.
-- **Inline archive browsing & everyday tools**: Step directly inside `.zip`, `.7z`, `.rar`, `.tar.*` and `.nupkg` archives with context banners, cross-app `Ctrl+C`/`Ctrl+X` copy-paste and drag-out extraction; use the Clipboard Inspector, undoable batch rename (`Ctrl+M`), disk usage & 3-stage duplicate analysis (`Ctrl+Shift+D`), locked-file process lookup, status-bar Git cues, System Folders/Tools menus, and an optional background NTFS MFT indexer.
+- **Inline archive browsing, everyday tools & external language packs**: Step directly inside `.zip`, `.7z`, `.rar`, `.tar.*` and `.nupkg` archives with context banners, cross-app `Ctrl+C`/`Ctrl+X` copy-paste and drag-out extraction; use the Clipboard Inspector, undoable batch rename (`Ctrl+M`), disk usage & 3-stage duplicate analysis (`Ctrl+Shift+D`), locked-file process lookup, status-bar Git cues, System Folders/Tools menus, an optional background NTFS MFT indexer, and external JSON language packs (`en` / `zh-Hans`, extensible in `Languages/`).
 
 ---
 
@@ -83,19 +83,19 @@ English | [简体中文](README_zh.md)
 - Windows 10 (version 19041 or later) or Windows 11, on **x64** or **ARM64**.
 
 ### Which file?
-Every [release](https://github.com/RainbowWolfer/SimpleFileExplorer/releases/latest) includes 4 executables:
+Every [release](https://github.com/RainbowWolfer/SimpleFileExplorer/releases/latest) includes 4 release packages:
 
 1. **x64 or ARM64?** Most PCs are x64 (`Win64`). Pick `ARM64` for Snapdragon laptops and tablets such as Surface Pro 11.
 2. **Installer or Portable?**
-   - **Installer** is a compact framework-dependent setup. If the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) is missing, it downloads and installs it automatically, installs to `C:\Program Files\RainbowWolfer\Simple File Explorer\`, and optionally adds a folder right-click menu entry.
-   - **Portable** is a self-contained single-file `.exe` with the .NET 10 runtime bundled inside. No installation or admin rights needed—run it from any folder or USB drive.
+   - **Installer** is a compact framework-dependent setup. You can choose **All Users** (`C:\Program Files\RainbowWolfer\SimpleFileExplorer\`) or **Current User** installation, and it installs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) automatically if missing.
+   - **Portable** is a lightweight framework-dependent `.zip` package containing the single-file executable, FFmpeg libraries, and external `Languages/*.json` packs. Requires the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); extract anywhere and run with zero installation.
 
 | File | Package |
 | --- | --- |
 | `SimpleFileExplorer_V*_Win64_Installer.exe` | x64 installer, framework-dependent (**recommended for most PCs**) |
-| `SimpleFileExplorer_V*_Win64_Portable.exe` | x64 single-file portable `.exe`, self-contained |
+| `SimpleFileExplorer_V*_Win64_Portable.zip` | x64 portable `.zip`, framework-dependent |
 | `SimpleFileExplorer_V*_ARM64_Installer.exe` | ARM64 installer, framework-dependent (**recommended for Snapdragon / Surface Pro**) |
-| `SimpleFileExplorer_V*_ARM64_Portable.exe` | ARM64 single-file portable `.exe`, self-contained |
+| `SimpleFileExplorer_V*_ARM64_Portable.zip` | ARM64 portable `.zip`, framework-dependent |
 
 > [!NOTE]
 > **Windows SmartScreen**: Simple File Explorer is not signed with a paid commercial code-signing certificate, so Windows may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway**. Every release package is built by GitHub Actions from the public source code, and you can verify downloads against `SHA256SUMS.txt`.

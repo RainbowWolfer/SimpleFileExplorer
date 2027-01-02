@@ -9,11 +9,13 @@ using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -110,16 +112,18 @@ public sealed class AppDiagnosticsSnapshot {
 			CommandLineArgs = Environment.GetCommandLineArgs(),
 			LoadedAssemblies = [.. AppDomain.CurrentDomain.GetAssemblies()
 				.Where(static a => !a.IsDynamic)
-				.Select(static a => {
-					string location;
-					try {
-						location = a.Location;
-					} catch (Exception ex) {
-						location = ex.Message;
-					}
-					return $"{a.GetName().Name}, v{a.GetName().Version}, {location}";
-				})],
+				.Select(static a => $"{a.GetName().Name}, v{a.GetName().Version}, {TryGetAssemblyLocation(a)}")],
 		};
+	}
+
+	[UnconditionalSuppressMessage("SingleFile", "IL3000:Avoid accessing Assembly file path when publishing as a single file", Justification = "Diagnostic snapshot handles empty Location gracefully in single-file mode.")]
+	private static string TryGetAssemblyLocation(Assembly assembly) {
+		try {
+			string location = assembly.Location;
+			return string.IsNullOrEmpty(location) ? "(bundled)" : location;
+		} catch (Exception ex) {
+			return ex.Message;
+		}
 	}
 }
 

@@ -344,8 +344,8 @@
 							<span data-i18n="en">Dev cues, themes &amp; touch ergonomics</span>
 							<span data-i18n="zh">开发辅助、双主题与触屏手感</span>
 						</h3>
-						<p data-i18n="en">Status-bar Git branch indicators, one-click build-noise hiding (<kbd>Ctrl+Shift+B</kbd>), clipboard image/text paste-to-file (<kbd>Ctrl+V</kbd>), Dark / Light / System themes, even-pixel typography and touch-safe splitters.</p>
-						<p data-i18n="zh">状态栏 Git 分支提示、一键隐藏构建产物噪音（<kbd>Ctrl+Shift+B</kbd>）、剪贴板截图/文本直存文件（<kbd>Ctrl+V</kbd>）、深浅色主题热切换与适配 Surface 的触控热区。</p>
+						<p data-i18n="en">Status-bar Git branch indicators, one-click build-noise hiding (<kbd>Ctrl+Shift+B</kbd>), clipboard paste-to-file (<kbd>Ctrl+V</kbd>), Dark / Light / System themes, external JSON language packs (<code>Languages/</code>) and touch-safe splitters.</p>
+						<p data-i18n="zh">状态栏 Git 分支提示、一键隐藏构建产物噪音（<kbd>Ctrl+Shift+B</kbd>）、剪贴板直存文件（<kbd>Ctrl+V</kbd>）、深浅色主题热切换、外置 JSON 语言包（<code>Languages/</code>）与适配 Surface 的触控热区。</p>
 					</li>
 				</ul>
 			</div>
@@ -409,8 +409,8 @@
 							<span data-i18n="zh">下载</span>
 						</span>
 					</h2>
-					<p data-i18n="en">Windows 10 (19041 or later) or Windows 11, natively compiled for both x64 and ARM64. Every release ships 4 clean executables:</p>
-					<p data-i18n="zh">支持 Windows 10（19041 及以上）与 Windows 11，原生提供 x64 与 ARM64 架构版本。每次发版固定产出 4 个安装包与单文件便携版：</p>
+					<p data-i18n="en">Windows 10 (19041 or later) or Windows 11, natively compiled for both x64 and ARM64. Every release ships 4 clean packages:</p>
+					<p data-i18n="zh">支持 Windows 10（19041 及以上）与 Windows 11，原生提供 x64 与 ARM64 架构版本。每次发版固定产出 4 个安装版与便携版压缩包：</p>
 				</div>
 
 				<div class="matrix-card">
@@ -428,8 +428,8 @@
 										<span data-i18n="zh">安装版 (.exe，框架依赖 · 推荐)</span>
 									</th>
 									<th scope="col">
-										<span data-i18n="en">Portable single-file (.exe, self-contained)</span>
-										<span data-i18n="zh">单文件便携版 (.exe，自包含免安装)</span>
+										<span data-i18n="en">Portable (.zip, framework-dependent)</span>
+										<span data-i18n="zh">便携版 (.zip，框架依赖免安装)</span>
 									</th>
 								</tr>
 							</thead>
@@ -486,12 +486,12 @@
 				</div>
 
 				<ul class="download-notes" data-i18n="en">
-					<li><strong>Installer (recommended)</strong>: Compact framework-dependent setup. Automatically installs the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 Desktop Runtime</a> if missing, installs to <code>C:\Program Files\RainbowWolfer\Simple File Explorer\</code>, and supports an optional folder right-click menu entry.</li>
-					<li><strong>Portable single-file</strong>: Self-contained single <code>.exe</code> with the .NET 10 runtime bundled inside. No installation and no admin rights needed — run it from any folder or USB drive.</li>
+					<li><strong>Installer (recommended)</strong>: Compact framework-dependent setup. Choose between All Users (<code>C:\Program Files\RainbowWolfer\SimpleFileExplorer\</code>) or Current User installation, with automatic <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 Desktop Runtime</a> setup when missing.</li>
+					<li><strong>Portable (<code>.zip</code>)</strong>: Lightweight framework-dependent single-file package with FFmpeg libraries and external <code>Languages/*.json</code> packs bundled. Requires the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 Desktop Runtime</a>; extract anywhere and run with zero installation.</li>
 				</ul>
 				<ul class="download-notes" data-i18n="zh">
-					<li><strong>安装版（推荐）</strong>：体积小巧（框架依赖），缺少 <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 桌面运行时</a> 时会自动引导下载安装，默认装入 <code>C:\Program Files\RainbowWolfer\Simple File Explorer\</code>，并支持添加文件夹右键入口。</li>
-					<li><strong>单文件便携版</strong>：内置完整 .NET 10 运行时的独立单文件 <code>.exe</code>，无需安装、无需管理员权限，放到任意目录或 U 盘双击即用。</li>
+					<li><strong>安装版（推荐）</strong>：体积小巧（框架依赖），安装时可自由选择为所有用户或仅为当前用户安装，缺少 <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 桌面运行时</a> 时会自动引导下载安装。</li>
+					<li><strong>便携版（<code>.zip</code>）</strong>：轻量框架依赖单文件包，内置 FFmpeg 预览库与外置 <code>Languages/*.json</code> 语言包；需系统已安装 <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 桌面运行时</a>，解压到任意目录即用，免安装。</li>
 				</ul>
 
 				<div class="download-meta">

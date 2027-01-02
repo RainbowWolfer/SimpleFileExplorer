@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Localization & external JSON language packs**:
+  - Switched default UI language to English (`en`) with external JSON language packs (`en.json` and `zh-Hans.json`) loaded from `Languages/` and `%LOCALAPPDATA%\RainbowWolfer\SimpleFileExplorer\Languages\` so new languages can be added without recompiling.
+  - Added a Language selector in **Settings → General**, `--lang=<code>` CLI override for testing, and `Scripts/Sync-LanguagePacks.ps1 -CheckOnly` validation in CI.
+- **Last-tab behavior, Welcome page & This PC options**:
+  - Added a dedicated **Tabs** settings page with configurable last-tab close behavior (exit app, keep a **This PC** tab, or show a quick-launch **Welcome** page).
+  - Added blank tab-strip right-click menu and left-drag window move support.
+  - Added optional **This PC** display toggles and MTP/WPD portable device listing (such as connected phones).
 - **Floating Quick Look preview (`Space`)**: press `Space` (or right-click → **Quick Look**) to preview the focused item in a centered, theme-adaptive floating window reusing the full preview engine (images, animated GIF/WebP, SVG, audio/video, PDF, code/text, Hex, metadata) with `↑`/`↓` stepping and instant `Space`/`Esc` dismissal.
 - **Customizable window chrome & automatic command bar overflow**:
   - Top command bar with exact-width progressive overflow into a dedicated `»` menu so no commands disappear on narrower windows.
@@ -22,9 +29,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Virtualized Hex preview** with linked Hex/ASCII selection, **inline preview pane dock position** (`Right` or `Bottom`), and **Archive / Recycle Bin context banners**.
   - **Cross-app archive copy/cut & drag-out extraction**: `Ctrl+C` and `Ctrl+X` inside archives both safely copy and stage standard `CF_HDROP` (`FileDrop`) files for direct pasting into Desktop, Windows Explorer, or external apps alongside direct drag-out extraction.
 - **Performance & architecture**:
-  - Stripped `RW.Base.WPF` / Autofac / Mapster in favor of a containerless `Program.Main` single-instance native WPF startup.
+  - Stripped `RW.Base.WPF` / Autofac / Mapster in favor of a containerless `Program.Main` single-instance native WPF startup and compile-time Mapperly mappers.
   - Upgraded thumbnail disk caching to a persistent in-memory hash index + chunked `.pak` storage with magic-header pre-checks, corrupt-file negative cache, and LIFO viewport scheduling.
   - Added canonical on-disk path casing normalization (preserving symlinks/junctions) for local navigation and system folder shortcuts.
+
+### Changed
+- **Installer privilege selection**: the Inno Setup 7 installer now allows choosing between **All Users (Admin)** and **Current User (Non-Admin)** installation, gating the optional NTFS Windows service task to admin installs.
+- **Framework-dependent Portable `.zip`**: switched portable release packages from self-contained to compact framework-dependent single-file `.zip` archives bundling FFmpeg and external `Languages/*.json` packs (requires .NET 10 Desktop Runtime).
+- **Details view selection & marquee drag**: clamped row selection highlight to the last column edge and started marquee selection when dragging from non-text whitespace on unselected rows while preserving item drag on selected rows.
 
 ### Fixed
 - Fixed Windows **Properties** dialog and **Open in File Explorer** inside custom Shell Namespace Extension folders (such as `C:\Windows\Fonts`) via `IFileSystemBindData` PIDL fallback and direct parent-folder reveal.

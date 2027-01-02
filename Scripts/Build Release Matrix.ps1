@@ -46,6 +46,14 @@ function Assert-CleanReleaseOutput([string]$DirPath, [string]$ExeFilePath, [stri
 			throw "FFmpeg DLL architecture mismatch for $($dll.FullName): expected $ExpectedMachine, actual $dllMachine"
 		}
 	}
+
+	$langDir = Join-Path $DirPath "Languages"
+	foreach ($requiredLang in @("en.json", "zh-Hans.json")) {
+		$langPath = Join-Path $langDir $requiredLang
+		if (-not (Test-Path $langPath)) {
+			throw "Missing required language pack in Release output: $langPath"
+		}
+	}
 }
 
 function Resolve-RepositorySlug([string]$ExplicitRepo) {
@@ -266,15 +274,15 @@ foreach ($a in $architectures) {
 	$finalInstaller = Join-Path $resolvedOutDir $installerName
 	Copy-Item -Path $builtInstaller -Destination $finalInstaller -Force
 
-	# 2. Self-Contained Single-File ReadyToRun Portable .exe
-	$scDir = Join-Path $matrixRoot "$($a.Rid)-portable"
-	if (Test-Path $scDir) {
-		Remove-Item $scDir -Recurse -Force
+	# 2. Framework-Dependent Single-File ReadyToRun Portable .zip
+	$portableDir = Join-Path $matrixRoot "$($a.Rid)-portable"
+	if (Test-Path $portableDir) {
+		Remove-Item $portableDir -Recurse -Force
 	}
 
 	Write-Host ""
 	Write-Host "============================================================"
-	Write-Host "[MATRIX] Publishing $($a.ArchTag) Self-Contained Single-File Portable .exe (v$Version)..."
+	Write-Host "[MATRIX] Publishing $($a.ArchTag) Framework-Dependent Single-File Portable .zip (v$Version)..."
 	Write-Host "============================================================"
 
 	& dotnet publish $projectPath `
@@ -283,28 +291,26 @@ foreach ($a in $architectures) {
 		-r $a.Rid `
 		-p:Version=$Version `
 		-p:TargetFFmpegRid=$($a.Rid) `
-		-p:SelfContained=true `
+		-p:SelfContained=false `
 		-p:PublishSingleFile=true `
 		-p:PublishReadyToRun=true `
-		-p:PublishReadyToRunComposite=true `
 		-p:IncludeNativeLibrariesForSelfExtract=true `
-		-p:EnableCompressionInSingleFile=true `
 		-warnaserror `
-		-o $scDir
+		-o $portableDir
 	if ($LASTEXITCODE -ne 0) {
-		throw "Self-contained single-file dotnet publish failed for $($a.Rid) (exit code $LASTEXITCODE)."
+		throw "Framework-dependent single-file dotnet publish failed for $($a.Rid) (exit code $LASTEXITCODE)."
 	}
 
-	Get-ChildItem -Path $scDir -Filter "*.pdb" -Recurse -File -ErrorAction SilentlyContinue | Remove-Item -Force
-	$portableSourceExe = Join-Path $scDir "SimpleFileExplorer.exe"
-	Assert-CleanReleaseOutput -DirPath $scDir -ExeFilePath $portableSourceExe -ExpectedMachine $a.ExpectedMachine
+	Get-ChildItem -Path $portableDir -Filter "*.pdb" -Recurse -File -ErrorAction SilentlyContinue | Remove-Item -Force
+	$portableSourceExe = Join-Path $portableDir "SimpleFileExplorer.exe"
+	Assert-CleanReleaseOutput -DirPath $portableDir -ExeFilePath $portableSourceExe -ExpectedMachine $a.ExpectedMachine
 
 	$portableName = "SimpleFileExplorer_V$($Version)_$($a.ArchTag)_Portable.zip"
 	$finalPortable = Join-Path $resolvedOutDir $portableName
 	if (Test-Path $finalPortable) {
 		Remove-Item $finalPortable -Force
 	}
-	[System.IO.Compression.ZipFile]::CreateFromDirectory($scDir, $finalPortable, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+	[System.IO.Compression.ZipFile]::CreateFromDirectory($portableDir, $finalPortable, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
 	foreach ($pkg in @(
 		@{ Name = $installerName; Path = $finalInstaller; FormatKey = "Installer" },
@@ -350,10 +356,10 @@ $sb = New-Object System.Text.StringBuilder
 
 [void]$sb.AppendLine('## Download')
 [void]$sb.AppendLine('')
-[void]$sb.AppendLine('> **Installer (`.exe`)**: Lightweight framework-dependent setup. Automatically installs the matching **.NET 10 Desktop Runtime** if missing, and adds Start Menu and optional desktop shortcuts.')
-[void]$sb.AppendLine('> **Portable (`.zip`)**: Self-contained package with the .NET 10 runtime and FFmpeg libraries built in. Zero installation required - extract anywhere and run.')
+[void]$sb.AppendLine('> **Installer (`.exe`)**: Lightweight framework-dependent setup. Lets you choose All Users (admin) or Current User installation, installs the matching **.NET 10 Desktop Runtime** if missing, and adds Start Menu and optional desktop shortcuts.')
+[void]$sb.AppendLine('> **Portable (`.zip`)**: Lightweight framework-dependent single-file package with FFmpeg libraries and external language packs bundled. Requires the **.NET 10 Desktop Runtime**; zero installation required - extract anywhere and run.')
 [void]$sb.AppendLine('')
-[void]$sb.AppendLine('| Architecture | Installer (Framework-dependent) | Portable (Self-contained `.zip`) |')
+[void]$sb.AppendLine('| Architecture | Installer (Framework-dependent) | Portable (Framework-dependent `.zip`) |')
 [void]$sb.AppendLine('| :--- | :--- | :--- |')
 
 foreach ($row in $architectures) {

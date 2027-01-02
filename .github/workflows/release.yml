@@ -40,6 +40,10 @@ jobs:
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
           echo "version=$cleanVersion" >> $env:GITHUB_OUTPUT
 
+      - name: Verify language pack sync
+        shell: pwsh
+        run: ./Scripts/Sync-LanguagePacks.ps1 -CheckOnly
+
       - name: Run unit tests
         run: dotnet test Source/SimpleFileExplorer.Tests/SimpleFileExplorer.Tests.csproj -c Release -warnaserror --verbosity normal
 

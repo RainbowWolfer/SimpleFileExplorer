@@ -28,6 +28,18 @@ Please follow the rules enforced by `.editorconfig` and `AGENTS.md`:
 5. **Icons & Input Safety**: Use `RW.Icons` (`<icons:IconView/>` or `{icons:Icon ...}`) instead of font/emoji icons, and set `MaxLength` on editable text inputs.
 6. **Zero Warnings Gate**: Every change must build with **0 Warnings, 0 Errors** (`-warnaserror`) and pass all xUnit tests in `SimpleFileExplorer.Tests`.
 
+## Translations & Language Packs
+
+Simple File Explorer loads UI text from external JSON language packs (`en.json` is the default and fallback; `zh-Hans.json` is bundled alongside it).
+
+- **Built-in packs**: located in `Source/SimpleFileExplorer.Strings/Languages/` and copied to `Languages/` beside the executable.
+- **Custom / community packs without rebuilding**: copy `en.json` to `<culture>.json` (for example `ja.json` or `de.json`), translate the string values, and place the file in either `<AppDir>\Languages\` or `%LOCALAPPDATA%\RainbowWolfer\SimpleFileExplorer\Languages\`.
+- **Quick testing**: launch with `--lang=<code>` (for example `SimpleFileExplorer.exe --lang=ja`) to preview your translation immediately. Missing keys fall back to `en.json` automatically.
+- **Sync check for PRs**: when adding or editing built-in strings in `Source/SimpleFileExplorer.Strings/Languages/`, run:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File Scripts\Sync-LanguagePacks.ps1 -CheckOnly
+  ```
+
 ## Pull Request Workflow
 
 1. **Fork & Clone** the repository.

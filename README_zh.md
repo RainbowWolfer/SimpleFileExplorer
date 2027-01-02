@@ -51,7 +51,7 @@
 - **快速跳转、独立搜索标签与双槽快捷键**：按 `Ctrl+P` 在标签页、快速访问、路径别名、最近目录与系统特殊文件夹间模糊直达；支持字符快跳、毫秒级实时过滤（`Ctrl+Shift+F`）、独立多条件递归搜索标签页（`Ctrl+Alt+F`）、面包屑 `Tab` 补全，以及全部操作的**第一 / 第二双快捷键**自定义录制与冲突检测。
 - **按目录定制的专属视图与颜色规则**：在保持清爽全局默认布局的同时，可按精确路径、通配符或正则为图片库、代码仓自动切换缩略图尺寸、分组或列宽（`Ctrl+Shift+V`），并按扩展名、空目录/叶目录、容量或修改时间为项目着色。
 - **侧边/底部预览（`F3` / `Alt+P`）与空格悬浮速览（`Space`）**：不锁文件即看代码、日志、Markdown、CSV 表格、结构化 JSON、Hex/ASCII 联动十六进制、图片、音视频媒体、字体样张、多页 PDF 与 .NET 程序集元数据；既可常驻停靠在右侧或底部，也可选中文件直接按 `Space` 弹出居中悬浮预览大窗并用方向键连续翻看。
-- **压缩包直读与日常效率工具箱**：双击直接分层浏览 `.zip`、`.7z`、`.rar`、`.tar.*`、`.nupkg`，支持包内 `Ctrl+C`/`Ctrl+X` 跨应用复制粘贴与直接拖出解压；内置剪贴板内容查看器、可撤销批量重命名（`Ctrl+M`）、空间占用分析与三级查重（`Ctrl+Shift+D`）、占用进程定位、状态栏 Git 分支提示、系统文件夹/工具快捷入口、配置一键导出/导入及按需开启的本地 NTFS MFT 秒级索引。
+- **压缩包直读、日常工具箱与外置语言包**：双击直接分层浏览 `.zip`、`.7z`、`.rar`、`.tar.*`、`.nupkg`，支持包内 `Ctrl+C`/`Ctrl+X` 跨应用复制粘贴与直接拖出解压；内置剪贴板内容查看器、可撤销批量重命名（`Ctrl+M`）、空间占用分析与三级查重（`Ctrl+Shift+D`）、占用进程定位、状态栏 Git 分支提示、系统文件夹/工具快捷入口、配置一键导出/导入、按需开启的本地 NTFS MFT 秒级索引，以及开箱即用的中英双语外置 JSON 语言包（可在 `Languages/` 目录自由扩展）。
 
 ---
 
@@ -83,19 +83,19 @@
 - Windows 10（19041 及以上）或 Windows 11，原生支持 **x64** 与 **ARM64**。
 
 ### 该下哪个文件？
-每个 [Release](https://github.com/RainbowWolfer/SimpleFileExplorer/releases/latest) 固定提供 4 个安装包与便携版：
+每个 [Release](https://github.com/RainbowWolfer/SimpleFileExplorer/releases/latest) 固定提供 4 个发行包：
 
 1. **x64 还是 ARM64？** 绝大多数电脑选 `Win64`（x64）；高通骁龙本或平板（如 Surface Pro 11）选 `ARM64`。
 2. **安装版还是便携版？**
-   - **安装版（Installer）** 体积小巧（框架依赖），电脑缺少 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0) 时会自动下载安装，默认装入 `C:\Program Files\RainbowWolfer\Simple File Explorer\`，并支持添加资源管理器文件夹右键入口。
-   - **便携版（Portable）** 内置完整 .NET 10 运行时，单文件 `.exe` 免安装、免管理员权限，放进任意目录或 U 盘双击即用。
+   - **安装版（Installer）** 体积小巧（框架依赖），安装时可自由选择 **为所有用户安装（管理员）** 或 **仅为当前用户安装**；缺少 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0) 时会自动引导下载安装。
+   - **便携版（Portable）** 为轻量框架依赖 `.zip` 压缩包，内含单文件主程序、FFmpeg 预览库与外置 `Languages/*.json` 语言包；需系统已安装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)，解压到任意目录即用，免安装。
 
 | 文件 | 说明 |
 | --- | --- |
 | `SimpleFileExplorer_V*_Win64_Installer.exe` | x64 安装版，框架依赖（**绝大多数电脑推荐**） |
-| `SimpleFileExplorer_V*_Win64_Portable.exe` | x64 单文件便携版 `.exe`，自包含免安装 |
+| `SimpleFileExplorer_V*_Win64_Portable.zip` | x64 便携版 `.zip`，框架依赖免安装 |
 | `SimpleFileExplorer_V*_ARM64_Installer.exe` | ARM64 安装版，框架依赖（**骁龙本 / Surface Pro 推荐**） |
-| `SimpleFileExplorer_V*_ARM64_Portable.exe` | ARM64 单文件便携版 `.exe`，自包含免安装 |
+| `SimpleFileExplorer_V*_ARM64_Portable.zip` | ARM64 便携版 `.zip`，框架依赖免安装 |
 
 > [!NOTE]
 > **关于 Windows SmartScreen 提示**：本项目未购买商业代码签名证书，首次运行时 Windows 可能会提示 *“Windows 已保护你的电脑”*，点击 **“更多信息 → 仍要运行”** 即可。所有发行包均由 GitHub Actions 从公开源码自动编译生成，可配合 `SHA256SUMS.txt` 校验文件哈希。
