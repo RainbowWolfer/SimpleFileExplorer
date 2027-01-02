@@ -649,6 +649,28 @@ public partial class MainWindow : WindowBase {
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static extern bool GetMonitorInfoW(nint hMonitor, ref NativeMonitorInfo lpmi);
 
+	[DllImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool ReleaseCapture();
+
+	[DllImport("user32.dll", EntryPoint = "SendMessageW")]
+	private static extern nint SendMessageW(nint hWnd, int msg, nint wParam, nint lParam);
+
+	private void BeginNativeWindowCaptionDrag() {
+		try {
+			nint hwnd = new WindowInteropHelper(this).Handle;
+			if (hwnd == 0) {
+				return;
+			}
+			const int WmNcLButtonDown = 0x00A1;
+			const nint HtCaption = 0x0002;
+			_ = ReleaseCapture();
+			_ = SendMessageW(hwnd, WmNcLButtonDown, HtCaption, 0);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
 	private void ApplySavedWindowPlacement() {
 		ExplorerSessionModel session = ExplorerSessionService.Instance.Model;
 

@@ -1040,6 +1040,116 @@ internal static partial class ExplorerContextMenuBuilder {
 		return root;
 	}
 
+	private static MenuItem BuildLastTabCloseBehaviorSubmenu(MainWindowViewModel vm) {
+		MenuItem root = CreateSubmenuHeader("关闭最后一个标签页时", IconNameEnum.TabDesktop_Regular);
+		LastTabCloseBehavior current = AppSettingsService.Instance.Model.LastTabCloseBehavior;
+
+		void AddOpt(string label, LastTabCloseBehavior mode) => _ = root.Items.Add(CreateActionItem(
+			label,
+			null,
+			current == mode ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetLastTabCloseBehavior(mode)
+		));
+
+		AddOpt("保留并重置为“此电脑”", LastTabCloseBehavior.ResetToThisPc);
+		AddOpt("关闭当前窗口", LastTabCloseBehavior.CloseWindow);
+		AddOpt("关闭全部标签页并显示欢迎页", LastTabCloseBehavior.ShowWelcomePage);
+		return root;
+	}
+
+	public static ContextMenu BuildTabStripBlankContextMenu(UIElement placementTarget, MainWindowViewModel vm) {
+		ContextMenu menu = new() {
+			PlacementTarget = placementTarget,
+			Placement = PlacementMode.MousePoint,
+		};
+
+		// ① 新建与恢复
+		_ = menu.Items.Add(CreateActionItem(
+			"新建标签页",
+			GetShortcutGesture(ShortcutActionIds.TabNew),
+			IconNameEnum.Add_Regular,
+			() => vm.NewTabCommand.Execute(null),
+			isPrimaryAction: true
+		));
+		_ = menu.Items.Add(CreateActionItem(
+			"新建搜索标签页",
+			GetShortcutGesture(ShortcutActionIds.SearchNewTab),
+			IconNameEnum.Search_Regular,
+			() => _ = vm.OpenNewDedicatedSearchTabAsync()
+		));
+		string restoreHeader = vm.CanRestoreClosedTab && !string.IsNullOrWhiteSpace(vm.NextClosedTabTitle)
+			? $"恢复“{vm.NextClosedTabTitle}”"
+			: "恢复关闭的标签页";
+		MenuItem restoreItem = CreateActionItem(
+			restoreHeader,
+			GetShortcutGesture(ShortcutActionIds.TabRestoreClosed),
+			IconNameEnum.ArrowCounterclockwise_Regular,
+			() => _ = vm.RestoreLastClosedTab()
+		);
+		restoreItem.IsEnabled = vm.CanRestoreClosedTab;
+		_ = menu.Items.Add(restoreItem);
+		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(vm, openInNewTab: true));
+
+		// ② 标签管理（高危批量关闭收进二级子菜单）
+		_ = menu.Items.Add(new Separator());
+		MenuItem saveWsItem = CreateActionItem(
+			"保存为工作区快照...",
+			null,
+			IconNameEnum.BookmarkAdd_Regular,
+			vm.PromptSaveCurrentWorkspace
+		);
+		saveWsItem.IsEnabled = vm.Tabs.Count > 0;
+		_ = menu.Items.Add(saveWsItem);
+
+		MenuItem batchCloseSub = CreateSubmenuHeader("批量关闭", IconNameEnum.DismissCircle_Regular);
+		batchCloseSub.IsEnabled = vm.Tabs.Count > 0;
+		MenuItem closeDupItem = CreateActionItem(
+			"关闭重复路径标签页",
+			null,
+			IconNameEnum.TabDesktop_Regular,
+			() => _ = vm.CloseDuplicatePathTabs()
+		);
+		closeDupItem.IsEnabled = vm.Tabs.Count > 1;
+		_ = batchCloseSub.Items.Add(closeDupItem);
+		_ = batchCloseSub.Items.Add(CreateActionItem(
+			"关闭全部未锁定",
+			null,
+			IconNameEnum.DismissCircle_Regular,
+			vm.CloseAllUnlockedTabs
+		));
+		_ = menu.Items.Add(batchCloseSub);
+
+		// ③ 标签栏外观与行为
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(BuildLastTabCloseBehaviorSubmenu(vm));
+		MenuItem positionSubmenu = CreateSubmenuHeader("按钮位置", IconNameEnum.LayoutCellFour_Regular);
+		TabStripButtonsPosition currentPos = AppSettingsService.Instance.Model.TabStripButtonsPosition;
+		_ = positionSubmenu.Items.Add(CreateActionItem(
+			"固定右侧",
+			null,
+			currentPos == TabStripButtonsPosition.FixedRight ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.FixedRight)
+		));
+		_ = positionSubmenu.Items.Add(CreateActionItem(
+			"标签末尾",
+			null,
+			currentPos == TabStripButtonsPosition.AfterLastTab ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.AfterLastTab)
+		));
+		_ = menu.Items.Add(positionSubmenu);
+		_ = menu.Items.Add(BuildTabAnimationStyleSubmenu(vm));
+
+		// ④ 标签页设置直达
+		_ = menu.Items.Add(new Separator());
+		_ = menu.Items.Add(CreateActionItem(
+			"标签页设置...",
+			null,
+			IconNameEnum.Settings_Regular,
+			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.Tabs)
+		));
+		return menu;
+	}
+
 	public static ContextMenu BuildTopCommandBarContextMenu(UIElement placementTarget, MainWindowViewModel vm) {
 		ContextMenu menu = new() {
 			PlacementTarget = placementTarget,

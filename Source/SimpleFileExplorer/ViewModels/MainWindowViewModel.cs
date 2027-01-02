@@ -1262,6 +1262,25 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		StatusMetricsText = $"标签开关动效：{label}";
 	}
 
+	public void SetLastTabCloseBehavior(LastTabCloseBehavior behavior) {
+		LastTabCloseBehavior normalized = Enum.IsDefined(behavior)
+			? behavior
+			: LastTabCloseBehavior.ResetToThisPc;
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		if (model.LastTabCloseBehavior == normalized) {
+			return;
+		}
+		model.LastTabCloseBehavior = normalized;
+		AppSettingsService.Instance.SaveAndNotify();
+		RefreshTabCloseButtonsVisibility();
+		string label = normalized switch {
+			LastTabCloseBehavior.CloseWindow => "关闭当前窗口",
+			LastTabCloseBehavior.ShowWelcomePage => "显示欢迎页",
+			_ => "保留并重置为“此电脑”",
+		};
+		StatusMetricsText = $"关闭最后一个标签页：{label}";
+	}
+
 	public void SetCommandBarPlacement(CommandBarPlacement placement) {
 		CommandBarPlacement normalized = Enum.IsDefined(placement)
 			? placement

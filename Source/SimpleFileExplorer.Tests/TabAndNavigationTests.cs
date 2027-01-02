@@ -1298,6 +1298,36 @@ public sealed class TabAndNavigationTests {
 				Assert.Equal(System.Windows.Visibility.Collapsed, liveVm.Tabs[0].CloseButtonVisibility);
 				liveVm.ApplyUpdatedSettings(exported);
 				Assert.Equal(System.Windows.Visibility.Visible, liveVm.Tabs[0].CloseButtonVisibility);
+
+				liveVm.SetLastTabCloseBehavior(LastTabCloseBehavior.ResetToThisPc);
+				Assert.Equal(System.Windows.Visibility.Collapsed, liveVm.Tabs[0].CloseButtonVisibility);
+
+				// 5. 标签栏空白区右键菜单包含核心动作与三级设置子菜单
+				Exception? staEx = null;
+				Thread sta = new(() => {
+					try {
+						ContextMenu blankTabMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTabStripBlankContextMenu(
+							new Border(),
+							liveVm
+						);
+						List<string> titles = ExtractMenuTitles(blankTabMenu);
+						Assert.Contains("新建标签页", titles);
+						Assert.Contains("新建搜索标签页", titles);
+						Assert.Contains("批量关闭", titles);
+						Assert.Contains("关闭最后一个标签页时", titles);
+						Assert.Contains("按钮位置", titles);
+						Assert.Contains("标签开关动效", titles);
+						Assert.Contains("标签页设置...", titles);
+					} catch (Exception ex) {
+						staEx = ex;
+					}
+				});
+				sta.SetApartmentState(ApartmentState.STA);
+				sta.Start();
+				Assert.True(sta.Join(TimeSpan.FromSeconds(8)), "标签栏空白区右键菜单测试超时");
+				if (staEx is not null) {
+					throw new InvalidOperationException("标签栏空白区右键菜单测试失败", staEx);
+				}
 			}
 		} finally {
 			settings.LastTabCloseBehavior = savedBehavior;

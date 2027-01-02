@@ -1050,6 +1050,93 @@ public partial class MainWindow : WindowBase {
 		_ = viewModel.OpenNewDedicatedSearchTabAsync();
 	}
 
+	private bool isTabStripWindowDragPending;
+	private Point tabStripWindowDragStart;
+
+	private static bool IsTabStripBlankArea(DependencyObject? originalSource) =>
+		ViewHelper.FindVisualParent<ButtonBase>(originalSource) is null
+		&& ViewHelper.FindVisualParent<TabHeaderMotionHost>(originalSource) is null
+		&& ViewHelper.FindVisualParent<Popup>(originalSource) is null;
+
+	private void TabStripRootGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
+		if (e.Handled || !IsTabStripBlankArea(e.OriginalSource as DependencyObject)) {
+			return;
+		}
+
+		if (e.ClickCount == 2) {
+			isTabStripWindowDragPending = false;
+			if (TabStripRootGrid.IsMouseCaptured) {
+				TabStripRootGrid.ReleaseMouseCapture();
+			}
+			viewModel.NewTabCommand.Execute(null);
+			e.Handled = true;
+			return;
+		}
+
+		isTabStripWindowDragPending = true;
+		tabStripWindowDragStart = e.GetPosition(this);
+		_ = TabStripRootGrid.CaptureMouse();
+		e.Handled = true;
+	}
+
+	private void TabStripRootGrid_MouseMove(object sender, MouseEventArgs e) {
+		if (!isTabStripWindowDragPending) {
+			return;
+		}
+
+		if (e.LeftButton != MouseButtonState.Pressed) {
+			isTabStripWindowDragPending = false;
+			if (TabStripRootGrid.IsMouseCaptured) {
+				TabStripRootGrid.ReleaseMouseCapture();
+			}
+			return;
+		}
+
+		Point current = e.GetPosition(this);
+		if (Math.Abs(current.X - tabStripWindowDragStart.X) < 4.0
+			&& Math.Abs(current.Y - tabStripWindowDragStart.Y) < 4.0) {
+			return;
+		}
+
+		isTabStripWindowDragPending = false;
+		if (TabStripRootGrid.IsMouseCaptured) {
+			TabStripRootGrid.ReleaseMouseCapture();
+		}
+		e.Handled = true;
+		BeginNativeWindowCaptionDrag();
+	}
+
+	private void TabStripRootGrid_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
+		if (!isTabStripWindowDragPending) {
+			return;
+		}
+		isTabStripWindowDragPending = false;
+		if (TabStripRootGrid.IsMouseCaptured) {
+			TabStripRootGrid.ReleaseMouseCapture();
+		}
+		e.Handled = true;
+	}
+
+	private void TabStripRootGrid_LostMouseCapture(object sender, MouseEventArgs e) =>
+		isTabStripWindowDragPending = false;
+
+	private void TabStripRootGrid_MouseUp(object sender, MouseButtonEventArgs e) {
+		if (e.Handled || e.ChangedButton != MouseButton.Middle || !IsTabStripBlankArea(e.OriginalSource as DependencyObject)) {
+			return;
+		}
+		viewModel.NewTabCommand.Execute(null);
+		e.Handled = true;
+	}
+
+	private void TabStripRootGrid_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+		if (e.Handled || !IsTabStripBlankArea(e.OriginalSource as DependencyObject)) {
+			return;
+		}
+		e.Handled = true;
+		ContextMenu menu = ExplorerContextMenuBuilder.BuildTabStripBlankContextMenu(TabStripRootGrid, viewModel);
+		menu.IsOpen = true;
+	}
+
 	private void NewTabStripButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
 		if (sender is not UIElement target) {
 			return;
