@@ -150,7 +150,20 @@ public partial class MainWindow : WindowBase {
 		};
 
 		this.viewModel.TreeFocusRequested += OnTreeFocusRequested;
-		FolderTreeView.NavigateRequested += loc => _ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: false);
+		FolderTreeView.NavigateRequested += loc => {
+			ExplorerTabViewModel? curTab = this.viewModel.ActiveTab;
+			if (curTab is not null
+				&& curTab.HasLoadedOnce
+				&& !curTab.IsLoading
+				&& !curTab.IsErrorState
+				&& !curTab.IsShowingSearchResults
+				&& !curTab.IsDedicatedSearchTab
+				&& !curTab.IsBranchViewActive
+				&& curTab.CurrentLocation == loc) {
+				return;
+			}
+			_ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: false);
+		};
 		FolderTreeView.OpenInNewTabRequested += (loc, fromQa) => _ = this.viewModel.OpenNewTabFromTreeNode(loc, fromQa);
 		FolderTreeView.FilesDropped += ScheduleIncomingFileDrop;
 		FolderTreeView.QuickAccessPinDropped += req => this.viewModel.PinDirectoriesToQuickAccessAt(req.DirectoryPaths, req.InsertIndex);

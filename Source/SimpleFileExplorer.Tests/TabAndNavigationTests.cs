@@ -810,6 +810,140 @@ public sealed class TabAndNavigationTests {
 		}
 	}
 
+	[Fact]
+	public void ExplorerTreeView_DoubleClick_HandlesHighDpiJitterRapidRepeatedDoubleClicksAndLoadingToggle() {
+		Exception? staFailure = null;
+		Thread sta = new(() => {
+			try {
+				using FolderTreeController ctrl = new();
+				FolderTreeNode parentNode = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "Projects",
+					Location = ExplorerLocation.FromLocalPath(@"C:\Projects"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = ctrl.ThisPcRoot,
+					Depth = 1,
+					CanExpand = true,
+					IsExpanded = false,
+					ChildrenLoaded = true,
+				};
+				parentNode.Children.Add(new FolderTreeNode {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "Alpha",
+					Location = ExplorerLocation.FromLocalPath(@"C:\Projects\Alpha"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = parentNode,
+					Depth = 2,
+					CanExpand = false,
+					ChildrenLoaded = true,
+				});
+				FolderTreeNode siblingNode = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "Downloads",
+					Location = ExplorerLocation.FromLocalPath(@"C:\Downloads"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = ctrl.ThisPcRoot,
+					Depth = 1,
+					CanExpand = true,
+					IsExpanded = false,
+					ChildrenLoaded = true,
+				};
+				siblingNode.Children.Add(new FolderTreeNode {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "Sub",
+					Location = ExplorerLocation.FromLocalPath(@"C:\Downloads\Sub"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = siblingNode,
+					Depth = 2,
+					CanExpand = false,
+					ChildrenLoaded = true,
+				});
+
+				ctrl.ThisPcRoot.Children.Clear();
+				ctrl.ThisPcRoot.Children.Add(parentNode);
+				ctrl.ThisPcRoot.Children.Add(siblingNode);
+				ctrl.ThisPcRoot.ChildrenLoaded = true;
+				ctrl.ThisPcRoot.CanExpand = true;
+				ctrl.ThisPcRoot.IsExpanded = true;
+				ctrl.RebuildVisibleNodes();
+
+				ExplorerTreeView view = new() {
+					Controller = ctrl,
+					Width = 260.0,
+					Height = 400.0,
+				};
+				view.Measure(new Size(260.0, 400.0));
+				view.Arrange(new Rect(0.0, 0.0, 260.0, 400.0));
+
+				double rowH = ExplorerTreeView.CurrentRowHeight;
+				int parentRow = -1;
+				for (int i = 0; i < ctrl.VisibleNodes.Count; i++) {
+					if (ReferenceEquals(ctrl.VisibleNodes[i], parentNode)) {
+						parentRow = i;
+						break;
+					}
+				}
+				Assert.True(parentRow >= 0);
+				double parentY = (parentRow * rowH) + (rowH * 0.5);
+
+				// 1. 高 DPI 微抖动场景：第 2 下横向漂移 6 DIP 导致 WPF wpfClickCount 回落为 1，仍应稳定展开
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(80.0, parentY), wpfClickCount: 1, nowMs: 1000L, isStylus: false));
+				Assert.False(parentNode.IsExpanded);
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(86.0, parentY + 1.0), wpfClickCount: 1, nowMs: 1180L, isStylus: false));
+				Assert.True(parentNode.IsExpanded);
+
+				// 2. 紧接着快速第二次双击收起（模拟 WPF 连续 ClickCount = 3 -> 4）：不得丢失收起动作
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(86.0, parentY), wpfClickCount: 3, nowMs: 1320L, isStylus: false));
+				Assert.True(parentNode.IsExpanded);
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(86.0, parentY), wpfClickCount: 4, nowMs: 1460L, isStylus: false));
+				Assert.False(parentNode.IsExpanded);
+
+				// 3. 紧接着快速第三次双击展开（ClickCount = 5 -> 6）：同样稳定展开
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(86.0, parentY), wpfClickCount: 5, nowMs: 1580L, isStylus: false));
+				Assert.False(parentNode.IsExpanded);
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(86.0, parentY), wpfClickCount: 6, nowMs: 1700L, isStylus: false));
+				Assert.True(parentNode.IsExpanded);
+
+				// 4. 快速点击不同节点（parent -> sibling）不得误触发 sibling 展开
+				int siblingRow = -1;
+				for (int i = 0; i < ctrl.VisibleNodes.Count; i++) {
+					if (ReferenceEquals(ctrl.VisibleNodes[i], siblingNode)) {
+						siblingRow = i;
+						break;
+					}
+				}
+				Assert.True(siblingRow >= 0);
+				double siblingY = (siblingRow * rowH) + (rowH * 0.5);
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(80.0, parentY), wpfClickCount: 1, nowMs: 3000L, isStylus: false));
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(80.0, siblingY), wpfClickCount: 1, nowMs: 3120L, isStylus: false));
+				Assert.False(siblingNode.IsExpanded);
+
+				// 5. 间隔超过系统双击时长后，两次单击同一节点不得误触发折叠
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(80.0, parentY), wpfClickCount: 1, nowMs: 5000L, isStylus: false));
+				Assert.True(view.HandleMouseLeftButtonDownCore(new Point(80.0, parentY), wpfClickCount: 1, nowMs: 6500L, isStylus: false));
+				Assert.True(parentNode.IsExpanded);
+
+				// 6. 节点处于 IsLoading 期间调用 ToggleExpandAsync 仍应立即响应折叠/展开意图
+				parentNode.IsLoading = true;
+				ctrl.ToggleExpandAsync(parentNode).GetAwaiter().GetResult();
+				Assert.False(parentNode.IsExpanded);
+				parentNode.IsLoading = false;
+			} catch (Exception ex) {
+				staFailure = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		Assert.True(sta.Join(TimeSpan.FromSeconds(8)), "STA 目录树双击测试超时");
+		if (staFailure is not null) {
+			throw new InvalidOperationException("ExplorerTreeView 双击展开收起测试失败", staFailure);
+		}
+	}
+
 	private static async Task WaitNavigationIdleAsync(MainWindowViewModel vm, ExplorerLocation expectedLocation) {
 		for (int i = 0; i < 80; i++) {
 			ExplorerTabViewModel? tab = vm.ActiveTab;

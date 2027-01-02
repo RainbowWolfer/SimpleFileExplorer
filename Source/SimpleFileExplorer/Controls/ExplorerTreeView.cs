@@ -7,6 +7,7 @@ using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -39,6 +40,19 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private const double RecentGutterExtraPadding = 6.0;
 	private const double ChevronSlotWidth = 18.0;
 	private const double IconSize = 16.0;
+	private const double BodyDoubleClickMaxHorizontalDriftDip = 16.0;
+
+	[DllImport("user32.dll")]
+	private static extern uint GetDoubleClickTime();
+
+	private static long GetEffectiveDoubleClickIntervalMs() {
+		try {
+			uint sysMs = GetDoubleClickTime();
+			return Math.Clamp((long)sysMs, 350L, 1000L);
+		} catch {
+			return 500L;
+		}
+	}
 
 	private static double EffectiveBaseLeftPadding =>
 		BaseLeftPadding + (AppSettingsService.Instance.Model.ShowTreeRecentLocations ? RecentGutterExtraPadding : 0.0);
@@ -68,6 +82,10 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	private FolderTreeNode? pendingTreeNodeClickOrDrag;
 	private Point treeNodeMouseDownPoint;
 	private bool isTreeDragOutCandidate;
+	private FolderTreeNode? lastBodyClickNode;
+	private Point lastBodyClickPoint;
+	private long lastBodyClickTickMs;
+	private long lastChevronClickTickMs;
 	private bool isExternalQuickAccessPinDrop;
 	private int externalQuickAccessInsertSlot = -1;
 	private double externalQuickAccessInsertLineY = -1.0;
@@ -215,6 +233,8 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 		view.CancelQuickAccessReorder();
 		view.ClearTreeDropTarget();
+		view.ClearPendingTreeNodeInteraction();
+		view.ResetBodyDoubleClickTracking();
 		view.hoverIndex = -1;
 		view.toolTipController.Hide();
 		view.typeAhead.Clear();
@@ -795,6 +815,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (pendingQuickAccessDragNode is not null && e.LeftButton == MouseButtonState.Pressed) {
 			if (!isReorderingQuickAccess && Math.Abs(pos.Y - quickAccessMouseDownPoint.Y) >= 10.0) {
 				isReorderingQuickAccess = true;
+				ResetBodyDoubleClickTracking();
 				_ = CaptureMouse();
 			}
 
@@ -866,39 +887,69 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 		if (TouchTapHoldStateMachine.IsTouchPromotedMouseEvent(e)) {
 			return;
 		}
+		if (HandleMouseLeftButtonDownCore(e.GetPosition(this), e.ClickCount, Environment.TickCount64, e.StylusDevice is not null)) {
+			e.Handled = true;
+		}
+	}
+
+	internal bool HandleMouseLeftButtonDownCore(Point pos, int wpfClickCount, long nowMs, bool isStylus) {
 		typeAhead.Clear();
 		_ = Focus();
 
 		FolderTreeController? ctrl = Controller;
 		if (ctrl is null) {
-			return;
+			return false;
 		}
 
-		Point pos = e.GetPosition(this);
 		int idx = HitTestRowIndex(pos.Y);
 		if (idx < 0 || idx >= ctrl.VisibleNodes.Count) {
-			return;
+			ResetBodyDoubleClickTracking();
+			return false;
 		}
 
 		FolderTreeNode node = ctrl.VisibleNodes[idx];
 		double chevronLeft = Math.Max(1.0, EffectiveBaseLeftPadding + (node.Depth * CurrentIndentStep));
 		double chevronRight = chevronLeft + ChevronSlotWidth;
 
-		// 点击展开箭头槽位：仅展开/折叠，不强制切走主列表
+		// 点击展开箭头槽位：仅展开/折叠，不强制切走主列表，且不与后续节点正文点击误配对为双击
 		if (node.CanExpand && pos.X >= chevronLeft - 2.0 && pos.X <= chevronRight + 2.0) {
+			ResetBodyDoubleClickTracking();
+			lastChevronClickTickMs = nowMs;
+			ClearPendingTreeNodeInteraction();
+			CancelQuickAccessReorder();
 			_ = ctrl.ToggleExpandAsync(node);
-			e.Handled = true;
-			return;
+			return true;
 		}
 
-		// 双击节点：切换展开/折叠
-		if (e.ClickCount == 2 && node.CanExpand) {
-			_ = ctrl.ToggleExpandAsync(node);
-			e.Handled = true;
-			return;
+		// 基于同一节点 + 系统双击间隔 + 抗高 DPI 微抖动容差判定双击（兼容连续两次双击展开→收起产生的 ClickCount=3/4）
+		long doubleClickIntervalMs = GetEffectiveDoubleClickIntervalMs();
+		bool isSameNodeWithinWindow = ReferenceEquals(node, lastBodyClickNode)
+			&& lastBodyClickTickMs > 0
+			&& (nowMs - lastBodyClickTickMs) >= 0
+			&& (nowMs - lastBodyClickTickMs) <= doubleClickIntervalMs
+			&& Math.Abs(pos.X - lastBodyClickPoint.X) <= BodyDoubleClickMaxHorizontalDriftDip
+			&& Math.Abs(pos.Y - lastBodyClickPoint.Y) <= CurrentRowHeight;
+
+		bool recentChevronClick = lastChevronClickTickMs > 0 && (nowMs - lastChevronClickTickMs) <= doubleClickIntervalMs;
+		bool isDoubleClick = isSameNodeWithinWindow
+			|| (wpfClickCount >= 2 && (wpfClickCount % 2 == 0) && !recentChevronClick && (lastBodyClickNode is null || ReferenceEquals(node, lastBodyClickNode)));
+
+		if (isDoubleClick) {
+			ResetBodyDoubleClickTracking();
+			ClearPendingTreeNodeInteraction();
+			CancelQuickAccessReorder();
+			ctrl.SelectNode(node, scrollIntoView: false);
+			if (node.CanExpand) {
+				_ = ctrl.ToggleExpandAsync(node);
+			}
+			return true;
 		}
 
-		if (node.Kind == FolderTreeNodeKind.QuickAccessPin && e.ClickCount == 1) {
+		lastBodyClickNode = node;
+		lastBodyClickPoint = pos;
+		lastBodyClickTickMs = nowMs;
+
+		if (node.Kind == FolderTreeNodeKind.QuickAccessPin) {
 			pendingQuickAccessDragNode = node;
 			quickAccessMouseDownPoint = pos;
 			isReorderingQuickAccess = false;
@@ -906,25 +957,26 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			quickAccessInsertLineY = -1.0;
 			ctrl.SelectNode(node, scrollIntoView: false);
 			NavigateRequested?.Invoke(node.Location);
-			e.Handled = true;
-			return;
+			return true;
 		}
 
 		// 可拖拽的本地目录 / 系统文件夹 / 驱动器节点（鼠标操作）：延迟到 MouseUp 执行导航，避免拖动目录固定到快速访问或移入其他目录时误跳转并锁住目录
-		if (e.ClickCount == 1
-			&& e.StylusDevice is null
-			&& CanStartDragOutForNode(node)) {
+		if (!isStylus && CanStartDragOutForNode(node)) {
 			pendingTreeNodeClickOrDrag = node;
 			treeNodeMouseDownPoint = pos;
 			isTreeDragOutCandidate = true;
-			e.Handled = true;
-			return;
+			return true;
 		}
 
 		ClearPendingTreeNodeInteraction();
 		ctrl.SelectNode(node, scrollIntoView: false);
 		NavigateRequested?.Invoke(node.Location);
-		e.Handled = true;
+		return true;
+	}
+
+	private void ResetBodyDoubleClickTracking() {
+		lastBodyClickNode = null;
+		lastBodyClickTickMs = 0;
 	}
 
 	protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) {
@@ -981,6 +1033,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 	}
 
 	private void StartTreeNodeDragOut(FolderTreeNode node) {
+		ResetBodyDoubleClickTracking();
 		if (!CanStartDragOutForNode(node)) {
 			return;
 		}
@@ -1089,6 +1142,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 
 	protected override void OnMouseRightButtonDown(MouseButtonEventArgs e) {
 		base.OnMouseRightButtonDown(e);
+		ResetBodyDoubleClickTracking();
 		shiftHeldOnRightButtonDown = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 	}
 

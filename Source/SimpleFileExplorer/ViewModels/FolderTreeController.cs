@@ -761,7 +761,7 @@ public sealed class FolderTreeController : IDisposable {
 	}
 
 	public async Task ToggleExpandAsync(FolderTreeNode node, CancellationToken cancellationToken = default) {
-		if (!node.CanExpand || node.IsLoading) {
+		if (!node.CanExpand) {
 			return;
 		}
 
@@ -773,6 +773,10 @@ public sealed class FolderTreeController : IDisposable {
 
 		node.IsExpanded = true;
 		if (!node.ChildrenLoaded) {
+			if (node.IsLoading) {
+				RebuildVisibleNodes();
+				return;
+			}
 			await LoadNodeChildrenAsync(node, forceReload: false, cancellationToken);
 		} else {
 			RebuildVisibleNodes();
