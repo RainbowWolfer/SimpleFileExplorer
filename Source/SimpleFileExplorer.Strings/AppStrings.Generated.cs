@@ -10,8 +10,572 @@ namespace SimpleFileExplorer.Strings;
 /// Strongly-typed localization facade backed by <see cref="LocalizationManager"/> and external JSON language packs.
 /// </summary>
 public static class AppStrings {
+	/// <summary>Alias</summary>
+	public static string AddressAutoComplete_AliasBadge => LocalizationManager.Get(nameof(AddressAutoComplete_AliasBadge), "Alias");
+
+	/// <summary>Recent</summary>
+	public static string AddressAutoComplete_RecentBadge => LocalizationManager.Get(nameof(AddressAutoComplete_RecentBadge), "Recent");
+
+	/// <summary>Access denied reading archive: {0}</summary>
+	public static string Archive_Error_AccessDeniedFormat => LocalizationManager.Get(nameof(Archive_Error_AccessDeniedFormat), "Access denied reading archive: {0}");
+
+	/// <summary>Reading archive cancelled</summary>
+	public static string Archive_Error_Cancelled => LocalizationManager.Get(nameof(Archive_Error_Cancelled), "Reading archive cancelled");
+
+	/// <summary>Directory not found in archive: {0}</summary>
+	public static string Archive_Error_DirectoryNotFoundFormat => LocalizationManager.Get(nameof(Archive_Error_DirectoryNotFoundFormat), "Directory not found in archive: {0}");
+
+	/// <summary>Archive path is empty</summary>
+	public static string Archive_Error_EmptyPath => LocalizationManager.Get(nameof(Archive_Error_EmptyPath), "Archive path is empty");
+
+	/// <summary>Target entry not found in archive</summary>
+	public static string Archive_Error_EntryNotFound => LocalizationManager.Get(nameof(Archive_Error_EntryNotFound), "Target entry not found in archive");
+
+	/// <summary>Extraction cancelled</summary>
+	public static string Archive_Error_ExtractCancelled => LocalizationManager.Get(nameof(Archive_Error_ExtractCancelled), "Extraction cancelled");
+
+	/// <summary>Extraction failed: {0}</summary>
+	public static string Archive_Error_ExtractFailedFormat => LocalizationManager.Get(nameof(Archive_Error_ExtractFailedFormat), "Extraction failed: {0}");
+
+	/// <summary>Archive not found: {0}</summary>
+	public static string Archive_Error_FileNotFoundFormat => LocalizationManager.Get(nameof(Archive_Error_FileNotFoundFormat), "Archive not found: {0}");
+
+	/// <summary>Archive file does not exist or was moved</summary>
+	public static string Archive_Error_FileNotFoundOrMoved => LocalizationManager.Get(nameof(Archive_Error_FileNotFoundOrMoved), "Archive file does not exist or was moved");
+
+	/// <summary>Invalid archive entry path</summary>
+	public static string Archive_Error_InvalidEntryPath => LocalizationManager.Get(nameof(Archive_Error_InvalidEntryPath), "Invalid archive entry path");
+
+	/// <summary>Invalid source archive or target directory path</summary>
+	public static string Archive_Error_InvalidExtractPaths => LocalizationManager.Get(nameof(Archive_Error_InvalidExtractPaths), "Invalid source archive or target directory path");
+
+	/// <summary>Archive does not exist: {0}</summary>
+	public static string Archive_Error_NotFoundFormat => LocalizationManager.Get(nameof(Archive_Error_NotFoundFormat), "Archive does not exist: {0}");
+
+	/// <summary>Failed to parse archive structure: {0}</summary>
+	public static string Archive_Error_ParseFailedFormat => LocalizationManager.Get(nameof(Archive_Error_ParseFailedFormat), "Failed to parse archive structure: {0}");
+
+	/// <summary>Failed to parse archive contents: {0}</summary>
+	public static string Archive_Error_ParseTreeFailedFormat => LocalizationManager.Get(nameof(Archive_Error_ParseTreeFailedFormat), "Failed to parse archive contents: {0}");
+
+	/// <summary>Unable to parse archive contents. Switch to Hex view to inspect the raw header.</summary>
+	public static string Archive_Error_ParseTreeWarningFallback => LocalizationManager.Get(nameof(Archive_Error_ParseTreeWarningFallback), "Unable to parse archive contents. Switch to Hex view to inspect the raw header.");
+
+	/// <summary>This archive is password-protected. Right-click and choose "Open with external default app".</summary>
+	public static string Archive_Error_PasswordBrowse => LocalizationManager.Get(nameof(Archive_Error_PasswordBrowse), "This archive is password-protected. Right-click and choose \"Open with external default app\".");
+
+	/// <summary>This archive is password-protected. Right-click and open with an external extraction tool.</summary>
+	public static string Archive_Error_PasswordExtract => LocalizationManager.Get(nameof(Archive_Error_PasswordExtract), "This archive is password-protected. Right-click and open with an external extraction tool.");
+
+	/// <summary>This entry is password-protected and cannot be previewed inline.</summary>
+	public static string Archive_Error_PasswordPreview => LocalizationManager.Get(nameof(Archive_Error_PasswordPreview), "This entry is password-protected and cannot be previewed inline.");
+
+	/// <summary>This archive is password-protected; unable to read its file list.</summary>
+	public static string Archive_Error_PasswordTree => LocalizationManager.Get(nameof(Archive_Error_PasswordTree), "This archive is password-protected; unable to read its file list.");
+
+	/// <summary>Failed to read archive entry: {0}</summary>
+	public static string Archive_Error_ReadEntryFailedFormat => LocalizationManager.Get(nameof(Archive_Error_ReadEntryFailedFormat), "Failed to read archive entry: {0}");
+
+	/// <summary>{0} items</summary>
+	public static string Archive_FolderSummaryFormat => LocalizationManager.Get(nameof(Archive_FolderSummaryFormat), "{0} items");
+
+	/// <summary>{0} items · {1}</summary>
+	public static string Archive_FolderSummaryWithSizeFormat => LocalizationManager.Get(nameof(Archive_FolderSummaryWithSizeFormat), "{0} items · {1}");
+
+	/// <summary>Compression 100%</summary>
+	public static string Archive_Ratio100 => LocalizationManager.Get(nameof(Archive_Ratio100), "Compression 100%");
+
+	/// <summary>Compression {0}%</summary>
+	public static string Archive_RatioFormat => LocalizationManager.Get(nameof(Archive_RatioFormat), "Compression {0}%");
+
+	/// <summary>Compression &lt;1%</summary>
+	public static string Archive_RatioUnder1 => LocalizationManager.Get(nameof(Archive_RatioUnder1), "Compression <1%");
+
+	/// <summary>Duplicate name within this batch</summary>
+	public static string BatchRename_ConflictInBatch => LocalizationManager.Get(nameof(BatchRename_ConflictInBatch), "Duplicate name within this batch");
+
+	/// <summary>Duplicate target name within this batch</summary>
+	public static string BatchRename_ConflictTargetInBatch => LocalizationManager.Get(nameof(BatchRename_ConflictTargetInBatch), "Duplicate target name within this batch");
+
+	/// <summary>Invalid regular expression: {0}</summary>
+	public static string BatchRename_InvalidRegexFormat => LocalizationManager.Get(nameof(BatchRename_InvalidRegexFormat), "Invalid regular expression: {0}");
+
 	/// <summary>Cancel</summary>
 	public static string Cancel => LocalizationManager.Get(nameof(Cancel), "Cancel");
+
+	/// <summary>Paste (Ctrl+V) {0} archive item(s)</summary>
+	public static string Clipboard_PasteArchiveItemsFormat => LocalizationManager.Get(nameof(Clipboard_PasteArchiveItemsFormat), "Paste (Ctrl+V)\n{0} archive item(s)");
+
+	/// <summary>Paste (Ctrl+V) Copy: {0}</summary>
+	public static string Clipboard_PasteCopyItemFormat => LocalizationManager.Get(nameof(Clipboard_PasteCopyItemFormat), "Paste (Ctrl+V)\nCopy: {0}");
+
+	/// <summary>Paste (Ctrl+V) Copy {0} items</summary>
+	public static string Clipboard_PasteCopyItemsFormat => LocalizationManager.Get(nameof(Clipboard_PasteCopyItemsFormat), "Paste (Ctrl+V)\nCopy {0} items");
+
+	/// <summary>Paste (Ctrl+V) Cut: {0}</summary>
+	public static string Clipboard_PasteCutItemFormat => LocalizationManager.Get(nameof(Clipboard_PasteCutItemFormat), "Paste (Ctrl+V)\nCut: {0}");
+
+	/// <summary>Paste (Ctrl+V) Cut {0} items</summary>
+	public static string Clipboard_PasteCutItemsFormat => LocalizationManager.Get(nameof(Clipboard_PasteCutItemsFormat), "Paste (Ctrl+V)\nCut {0} items");
+
+	/// <summary>Paste (Ctrl+V)</summary>
+	public static string Clipboard_PasteDefault => LocalizationManager.Get(nameof(Clipboard_PasteDefault), "Paste (Ctrl+V)");
+
+	/// <summary>Paste (Ctrl+V) Clipboard image</summary>
+	public static string Clipboard_PasteImage => LocalizationManager.Get(nameof(Clipboard_PasteImage), "Paste (Ctrl+V)\nClipboard image");
+
+	/// <summary>Paste (Ctrl+V) Path text</summary>
+	public static string Clipboard_PastePathText => LocalizationManager.Get(nameof(Clipboard_PastePathText), "Paste (Ctrl+V)\nPath text");
+
+	/// <summary>Paste (Ctrl+V) Text ({0} chars)</summary>
+	public static string Clipboard_PasteTextFormat => LocalizationManager.Get(nameof(Clipboard_PasteTextFormat), "Paste (Ctrl+V)\nText ({0} chars)");
+
+	/// <summary>Archive</summary>
+	public static string ColorFilter_Attr_Archive => LocalizationManager.Get(nameof(ColorFilter_Attr_Archive), "Archive");
+
+	/// <summary>Compressed</summary>
+	public static string ColorFilter_Attr_Compressed => LocalizationManager.Get(nameof(ColorFilter_Attr_Compressed), "Compressed");
+
+	/// <summary>Directory</summary>
+	public static string ColorFilter_Attr_Directory => LocalizationManager.Get(nameof(ColorFilter_Attr_Directory), "Directory");
+
+	/// <summary>Encrypted</summary>
+	public static string ColorFilter_Attr_Encrypted => LocalizationManager.Get(nameof(ColorFilter_Attr_Encrypted), "Encrypted");
+
+	/// <summary>Hidden</summary>
+	public static string ColorFilter_Attr_Hidden => LocalizationManager.Get(nameof(ColorFilter_Attr_Hidden), "Hidden");
+
+	/// <summary>Read-only</summary>
+	public static string ColorFilter_Attr_ReadOnly => LocalizationManager.Get(nameof(ColorFilter_Attr_ReadOnly), "Read-only");
+
+	/// <summary>Symlink/Junction</summary>
+	public static string ColorFilter_Attr_Reparse => LocalizationManager.Get(nameof(ColorFilter_Attr_Reparse), "Symlink/Junction");
+
+	/// <summary>System</summary>
+	public static string ColorFilter_Attr_System => LocalizationManager.Get(nameof(ColorFilter_Attr_System), "System");
+
+	/// <summary>All Folders</summary>
+	public static string ColorFilter_Default_AllFolders => LocalizationManager.Get(nameof(ColorFilter_Default_AllFolders), "All Folders");
+
+	/// <summary>Archives</summary>
+	public static string ColorFilter_Default_Archives => LocalizationManager.Get(nameof(ColorFilter_Default_Archives), "Archives");
+
+	/// <summary>Audio &amp; Video</summary>
+	public static string ColorFilter_Default_AudioVideo => LocalizationManager.Get(nameof(ColorFilter_Default_AudioVideo), "Audio & Video");
+
+	/// <summary>Branch Folders</summary>
+	public static string ColorFilter_Default_BranchFolders => LocalizationManager.Get(nameof(ColorFilter_Default_BranchFolders), "Branch Folders");
+
+	/// <summary>Libraries &amp; Drivers</summary>
+	public static string ColorFilter_Default_DllAndDrivers => LocalizationManager.Get(nameof(ColorFilter_Default_DllAndDrivers), "Libraries & Drivers");
+
+	/// <summary>Empty Files (0 B)</summary>
+	public static string ColorFilter_Default_EmptyFiles => LocalizationManager.Get(nameof(ColorFilter_Default_EmptyFiles), "Empty Files (0 B)");
+
+	/// <summary>Empty Folders</summary>
+	public static string ColorFilter_Default_EmptyFolders => LocalizationManager.Get(nameof(ColorFilter_Default_EmptyFolders), "Empty Folders");
+
+	/// <summary>EFS Encrypted</summary>
+	public static string ColorFilter_Default_Encrypted => LocalizationManager.Get(nameof(ColorFilter_Default_Encrypted), "EFS Encrypted");
+
+	/// <summary>Executables &amp; Scripts</summary>
+	public static string ColorFilter_Default_Executables => LocalizationManager.Get(nameof(ColorFilter_Default_Executables), "Executables & Scripts");
+
+	/// <summary>Images</summary>
+	public static string ColorFilter_Default_Images => LocalizationManager.Get(nameof(ColorFilter_Default_Images), "Images");
+
+	/// <summary>Leaf Folders</summary>
+	public static string ColorFilter_Default_LeafFolders => LocalizationManager.Get(nameof(ColorFilter_Default_LeafFolders), "Leaf Folders");
+
+	/// <summary>Long Path</summary>
+	public static string ColorFilter_Default_LongPath => LocalizationManager.Get(nameof(ColorFilter_Default_LongPath), "Long Path");
+
+	/// <summary>Modified Within 30 Min</summary>
+	public static string ColorFilter_Default_Modified30m => LocalizationManager.Get(nameof(ColorFilter_Default_Modified30m), "Modified Within 30 Min");
+
+	/// <summary>Modified Today</summary>
+	public static string ColorFilter_Default_ModifiedToday => LocalizationManager.Get(nameof(ColorFilter_Default_ModifiedToday), "Modified Today");
+
+	/// <summary>NTFS Compressed</summary>
+	public static string ColorFilter_Default_NtfsCompressed => LocalizationManager.Get(nameof(ColorFilter_Default_NtfsCompressed), "NTFS Compressed");
+
+	/// <summary>Symlinks &amp; Junctions</summary>
+	public static string ColorFilter_Default_Symlinks => LocalizationManager.Get(nameof(ColorFilter_Default_Symlinks), "Symlinks & Junctions");
+
+	/// <summary>System Items</summary>
+	public static string ColorFilter_Default_SystemItems => LocalizationManager.Get(nameof(ColorFilter_Default_SystemItems), "System Items");
+
+	/// <summary>Text, Config &amp; Logs</summary>
+	public static string ColorFilter_Default_TextAndConfig => LocalizationManager.Get(nameof(ColorFilter_Default_TextAndConfig), "Text, Config & Logs");
+
+	/// <summary>Web Documents</summary>
+	public static string ColorFilter_Default_WebDocs => LocalizationManager.Get(nameof(ColorFilter_Default_WebDocs), "Web Documents");
+
+	/// <summary>Unable to compile condition: {0}</summary>
+	public static string ColorFilter_Err_CompileTokenFormat => LocalizationManager.Get(nameof(ColorFilter_Err_CompileTokenFormat), "Unable to compile condition: {0}");
+
+	/// <summary>Contains an empty condition branch</summary>
+	public static string ColorFilter_Err_EmptyBranch => LocalizationManager.Get(nameof(ColorFilter_Err_EmptyBranch), "Contains an empty condition branch");
+
+	/// <summary>Expression cannot be empty</summary>
+	public static string ColorFilter_Err_EmptyExpression => LocalizationManager.Get(nameof(ColorFilter_Err_EmptyExpression), "Expression cannot be empty");
+
+	/// <summary>Wildcard pattern cannot be empty</summary>
+	public static string ColorFilter_Err_EmptyPattern => LocalizationManager.Get(nameof(ColorFilter_Err_EmptyPattern), "Wildcard pattern cannot be empty");
+
+	/// <summary>Invalid folder:{0} (supported: folder:empty, folder:leaf, or folder:branch)</summary>
+	public static string ColorFilter_Err_InvalidFolderFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidFolderFormat), "Invalid folder:{0} (supported: folder:empty, folder:leaf, or folder:branch)");
+
+	/// <summary>Invalid length condition (e.g. pathlen:&gt;=260)</summary>
+	public static string ColorFilter_Err_InvalidLengthFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidLengthFormat), "Invalid length condition (e.g. pathlen:>=260)");
+
+	/// <summary>Length value '{0}' must be a non-negative integer</summary>
+	public static string ColorFilter_Err_InvalidLengthNumberFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidLengthNumberFormat), "Length value '{0}' must be a non-negative integer");
+
+	/// <summary>Invalid length range '{0}' (e.g. namelen:10..50)</summary>
+	public static string ColorFilter_Err_InvalidLengthRangeFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidLengthRangeFormat), "Invalid length range '{0}' (e.g. namelen:10..50)");
+
+	/// <summary>Invalid regular expression syntax: {0}</summary>
+	public static string ColorFilter_Err_InvalidRegexFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidRegexFormat), "Invalid regular expression syntax: {0}");
+
+	/// <summary>Invalid size condition (e.g. size:0, size:&gt;=100MB, size:1MB..50MB)</summary>
+	public static string ColorFilter_Err_InvalidSizeFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidSizeFormat), "Invalid size condition (e.g. size:0, size:>=100MB, size:1MB..50MB)");
+
+	/// <summary>Invalid size range '{0}' (e.g. size:1MB..50MB)</summary>
+	public static string ColorFilter_Err_InvalidSizeRangeFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidSizeRangeFormat), "Invalid size range '{0}' (e.g. size:1MB..50MB)");
+
+	/// <summary>Unrecognized size value '{0}' (supports numbers or B/KB/MB/GB/TB suffixes)</summary>
+	public static string ColorFilter_Err_InvalidSizeValueFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidSizeValueFormat), "Unrecognized size value '{0}' (supports numbers or B/KB/MB/GB/TB suffixes)");
+
+	/// <summary>Invalid time condition '{0}' (e.g. modified:&lt;=30m, modified:today, modified:&gt;30d)</summary>
+	public static string ColorFilter_Err_InvalidTimeFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidTimeFormat), "Invalid time condition '{0}' (e.g. modified:<=30m, modified:today, modified:>30d)");
+
+	/// <summary>Invalid time range '{0}' (e.g. modified:1h..24h)</summary>
+	public static string ColorFilter_Err_InvalidTimeRangeFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidTimeRangeFormat), "Invalid time range '{0}' (e.g. modified:1h..24h)");
+
+	/// <summary>Unrecognized duration '{0}' (supports s/m/min/h/d/w or today/yesterday)</summary>
+	public static string ColorFilter_Err_InvalidTimeSpanFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidTimeSpanFormat), "Unrecognized duration '{0}' (supports s/m/min/h/d/w or today/yesterday)");
+
+	/// <summary>Invalid type:{0} (supported: type:dir or type:file)</summary>
+	public static string ColorFilter_Err_InvalidTypeFormat => LocalizationManager.Get(nameof(ColorFilter_Err_InvalidTypeFormat), "Invalid type:{0} (supported: type:dir or type:file)");
+
+	/// <summary>attr: requires an attribute name</summary>
+	public static string ColorFilter_Err_MissingAttr => LocalizationManager.Get(nameof(ColorFilter_Err_MissingAttr), "attr: requires an attribute name");
+
+	/// <summary>ext: requires at least one extension (e.g. ext:exe;bat)</summary>
+	public static string ColorFilter_Err_MissingExt => LocalizationManager.Get(nameof(ColorFilter_Err_MissingExt), "ext: requires at least one extension (e.g. ext:exe;bat)");
+
+	/// <summary>Missing condition after negation '!'</summary>
+	public static string ColorFilter_Err_MissingNegationTarget => LocalizationManager.Get(nameof(ColorFilter_Err_MissingNegationTarget), "Missing condition after negation '!'");
+
+	/// <summary>Missing value after condition '{0}:'</summary>
+	public static string ColorFilter_Err_MissingParamFormat => LocalizationManager.Get(nameof(ColorFilter_Err_MissingParamFormat), "Missing value after condition '{0}:'");
+
+	/// <summary>No valid matching conditions found</summary>
+	public static string ColorFilter_Err_NoValidConditions => LocalizationManager.Get(nameof(ColorFilter_Err_NoValidConditions), "No valid matching conditions found");
+
+	/// <summary>Unable to parse condition: {0}</summary>
+	public static string ColorFilter_Err_ParseTokenFormat => LocalizationManager.Get(nameof(ColorFilter_Err_ParseTokenFormat), "Unable to parse condition: {0}");
+
+	/// <summary>Unknown attribute '{0}' (supported: reparse/hidden/system/readonly/encrypted/compressed/archive)</summary>
+	public static string ColorFilter_Err_UnknownAttrFormat => LocalizationManager.Get(nameof(ColorFilter_Err_UnknownAttrFormat), "Unknown attribute '{0}' (supported: reparse/hidden/system/readonly/encrypted/compressed/archive)");
+
+	/// <summary>Unknown condition prefix '{0}:' (supported: type/folder/attr/size/modified/created/pathlen/namelen/ext/name/regex)</summary>
+	public static string ColorFilter_Err_UnknownPrefixFormat => LocalizationManager.Get(nameof(ColorFilter_Err_UnknownPrefixFormat), "Unknown condition prefix '{0}:' (supported: type/folder/attr/size/modified/created/pathlen/namelen/ext/name/regex)");
+
+	/// <summary> AND </summary>
+	public static string ColorFilter_Summary_AndSeparator => LocalizationManager.Get(nameof(ColorFilter_Summary_AndSeparator), " AND ");
+
+	/// <summary>Attributes: {0}</summary>
+	public static string ColorFilter_Summary_AttrFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_AttrFormat), "Attributes: {0}");
+
+	/// <summary>Branch folder (has subfolders)</summary>
+	public static string ColorFilter_Summary_BranchFolder => LocalizationManager.Get(nameof(ColorFilter_Summary_BranchFolder), "Branch folder (has subfolders)");
+
+	/// <summary>Created</summary>
+	public static string ColorFilter_Summary_Created => LocalizationManager.Get(nameof(ColorFilter_Summary_Created), "Created");
+
+	/// <summary>0-byte empty file</summary>
+	public static string ColorFilter_Summary_EmptyFile => LocalizationManager.Get(nameof(ColorFilter_Summary_EmptyFile), "0-byte empty file");
+
+	/// <summary>Empty folder</summary>
+	public static string ColorFilter_Summary_EmptyFolder => LocalizationManager.Get(nameof(ColorFilter_Summary_EmptyFolder), "Empty folder");
+
+	/// <summary>Extension ∈ {{{0}}}</summary>
+	public static string ColorFilter_Summary_ExtFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_ExtFormat), "Extension ∈ {{{0}}}");
+
+	/// <summary>File</summary>
+	public static string ColorFilter_Summary_File => LocalizationManager.Get(nameof(ColorFilter_Summary_File), "File");
+
+	/// <summary>Folder</summary>
+	public static string ColorFilter_Summary_Folder => LocalizationManager.Get(nameof(ColorFilter_Summary_Folder), "Folder");
+
+	/// <summary>Leaf folder (no subfolders)</summary>
+	public static string ColorFilter_Summary_LeafFolder => LocalizationManager.Get(nameof(ColorFilter_Summary_LeafFolder), "Leaf folder (no subfolders)");
+
+	/// <summary>{0} {1} {2}</summary>
+	public static string ColorFilter_Summary_LengthCompareFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_LengthCompareFormat), "{0} {1} {2}");
+
+	/// <summary>{0} ∈ [{1}, {2}]</summary>
+	public static string ColorFilter_Summary_LengthRangeFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_LengthRangeFormat), "{0} ∈ [{1}, {2}]");
+
+	/// <summary>Modified</summary>
+	public static string ColorFilter_Summary_Modified => LocalizationManager.Get(nameof(ColorFilter_Summary_Modified), "Modified");
+
+	/// <summary>Name length</summary>
+	public static string ColorFilter_Summary_NameLength => LocalizationManager.Get(nameof(ColorFilter_Summary_NameLength), "Name length");
+
+	/// <summary>Name matches {0}</summary>
+	public static string ColorFilter_Summary_NameMatchFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_NameMatchFormat), "Name matches {0}");
+
+	/// <summary>NOT({0})</summary>
+	public static string ColorFilter_Summary_NotFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_NotFormat), "NOT({0})");
+
+	/// <summary> OR </summary>
+	public static string ColorFilter_Summary_OrSeparator => LocalizationManager.Get(nameof(ColorFilter_Summary_OrSeparator), " OR ");
+
+	/// <summary>Path length</summary>
+	public static string ColorFilter_Summary_PathLength => LocalizationManager.Get(nameof(ColorFilter_Summary_PathLength), "Path length");
+
+	/// <summary>Regex /{0}/</summary>
+	public static string ColorFilter_Summary_RegexFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_RegexFormat), "Regex /{0}/");
+
+	/// <summary>Size {0} {1}</summary>
+	public static string ColorFilter_Summary_SizeCompareFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_SizeCompareFormat), "Size {0} {1}");
+
+	/// <summary>Size ∈ [{0}, {1}]</summary>
+	public static string ColorFilter_Summary_SizeRangeFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_SizeRangeFormat), "Size ∈ [{0}, {1}]");
+
+	/// <summary>{0} age {1} {2}</summary>
+	public static string ColorFilter_Summary_TimeCompareFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_TimeCompareFormat), "{0} age {1} {2}");
+
+	/// <summary>{0} age ∈ [{1}]</summary>
+	public static string ColorFilter_Summary_TimeRangeFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_TimeRangeFormat), "{0} age ∈ [{1}]");
+
+	/// <summary>{0} today</summary>
+	public static string ColorFilter_Summary_TimeTodayFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_TimeTodayFormat), "{0} today");
+
+	/// <summary>{0} yesterday</summary>
+	public static string ColorFilter_Summary_TimeYesterdayFormat => LocalizationManager.Get(nameof(ColorFilter_Summary_TimeYesterdayFormat), "{0} yesterday");
+
+	/// <summary>Date Created</summary>
+	public static string Column_CreatedTime => LocalizationManager.Get(nameof(Column_CreatedTime), "Date Created");
+
+	/// <summary>Free Space</summary>
+	public static string Column_DriveFreeSpace => LocalizationManager.Get(nameof(Column_DriveFreeSpace), "Free Space");
+
+	/// <summary>Space Used</summary>
+	public static string Column_DriveUsageBar => LocalizationManager.Get(nameof(Column_DriveUsageBar), "Space Used");
+
+	/// <summary>Extension</summary>
+	public static string Column_Extension => LocalizationManager.Get(nameof(Column_Extension), "Extension");
+
+	/// <summary>Checksum</summary>
+	public static string Column_FileHash => LocalizationManager.Get(nameof(Column_FileHash), "Checksum");
+
+	/// <summary>Product Version</summary>
+	public static string Column_FileVersion => LocalizationManager.Get(nameof(Column_FileVersion), "Product Version");
+
+	/// <summary>Dimensions</summary>
+	public static string Column_ImageDimensions => LocalizationManager.Get(nameof(Column_ImageDimensions), "Dimensions");
+
+	/// <summary>Duration</summary>
+	public static string Column_MediaInfo => LocalizationManager.Get(nameof(Column_MediaInfo), "Duration");
+
+	/// <summary>Date Modified</summary>
+	public static string Column_ModifiedTime => LocalizationManager.Get(nameof(Column_ModifiedTime), "Date Modified");
+
+	/// <summary>Name</summary>
+	public static string Column_Name => LocalizationManager.Get(nameof(Column_Name), "Name");
+
+	/// <summary>Folder</summary>
+	public static string Column_ParentPath => LocalizationManager.Get(nameof(Column_ParentPath), "Folder");
+
+	/// <summary>Size</summary>
+	public static string Column_Size => LocalizationManager.Get(nameof(Column_Size), "Size");
+
+	/// <summary>Type</summary>
+	public static string Column_Type => LocalizationManager.Get(nameof(Column_Type), "Type");
+
+	/// <summary>Copied</summary>
+	public static string Common_Copied => LocalizationManager.Get(nameof(Common_Copied), "Copied");
+
+	/// <summary>Copy</summary>
+	public static string Common_Copy => LocalizationManager.Get(nameof(Common_Copy), "Copy");
+
+	/// <summary>Cut</summary>
+	public static string Common_Cut => LocalizationManager.Get(nameof(Common_Cut), "Cut");
+
+	/// <summary>Delete</summary>
+	public static string Common_Delete => LocalizationManager.Get(nameof(Common_Delete), "Delete");
+
+	/// <summary>Paste</summary>
+	public static string Common_Paste => LocalizationManager.Get(nameof(Common_Paste), "Paste");
+
+	/// <summary>Redo</summary>
+	public static string Common_Redo => LocalizationManager.Get(nameof(Common_Redo), "Redo");
+
+	/// <summary>Select All</summary>
+	public static string Common_SelectAll => LocalizationManager.Get(nameof(Common_SelectAll), "Select All");
+
+	/// <summary>Undo</summary>
+	public static string Common_Undo => LocalizationManager.Get(nameof(Common_Undo), "Undo");
+
+	/// <summary>Custom Compare Tool</summary>
+	public static string Compare_CustomToolDefaultName => LocalizationManager.Get(nameof(Compare_CustomToolDefaultName), "Custom Compare Tool");
+
+	/// <summary>Custom external compare tool path is empty or does not exist.</summary>
+	public static string Compare_CustomToolMissing => LocalizationManager.Get(nameof(Compare_CustomToolMissing), "Custom external compare tool path is empty or does not exist.");
+
+	/// <summary>Compare path is empty.</summary>
+	public static string Compare_EmptyPaths => LocalizationManager.Get(nameof(Compare_EmptyPaths), "Compare path is empty.");
+
+	/// <summary>Failed to launch {0}: {1}</summary>
+	public static string Compare_LaunchFailedFormat => LocalizationManager.Get(nameof(Compare_LaunchFailedFormat), "Failed to launch {0}: {1}");
+
+	/// <summary>Left path does not exist: {0}</summary>
+	public static string Compare_LeftMissingFormat => LocalizationManager.Get(nameof(Compare_LeftMissingFormat), "Left path does not exist: {0}");
+
+	/// <summary>Cannot compare a file with a folder. Select two files or two folders.</summary>
+	public static string Compare_MismatchKind => LocalizationManager.Get(nameof(Compare_MismatchKind), "Cannot compare a file with a folder. Select two files or two folders.");
+
+	/// <summary>No supported external compare tool detected (VS Code / WinMerge / Beyond Compare).</summary>
+	public static string Compare_NoExternalToolDetected => LocalizationManager.Get(nameof(Compare_NoExternalToolDetected), "No supported external compare tool detected (VS Code / WinMerge / Beyond Compare).");
+
+	/// <summary>Failed to read compare content: {0}</summary>
+	public static string Compare_ReadFailedFormat => LocalizationManager.Get(nameof(Compare_ReadFailedFormat), "Failed to read compare content: {0}");
+
+	/// <summary>Right path does not exist: {0}</summary>
+	public static string Compare_RightMissingFormat => LocalizationManager.Get(nameof(Compare_RightMissingFormat), "Right path does not exist: {0}");
+
+	/// <summary>Select two valid local files or folders.</summary>
+	public static string Compare_SelectTwoValid => LocalizationManager.Get(nameof(Compare_SelectTwoValid), "Select two valid local files or folders.");
+
+	/// <summary>Folder Background</summary>
+	public static string ContextMenu_Group_BlankArea => LocalizationManager.Get(nameof(ContextMenu_Group_BlankArea), "Folder Background");
+
+	/// <summary>Locate</summary>
+	public static string ContextMenu_Group_Locate => LocalizationManager.Get(nameof(ContextMenu_Group_Locate), "Locate");
+
+	/// <summary>Open &amp; Navigate</summary>
+	public static string ContextMenu_Group_OpenAndNav => LocalizationManager.Get(nameof(ContextMenu_Group_OpenAndNav), "Open & Navigate");
+
+	/// <summary>Organize &amp; Archive</summary>
+	public static string ContextMenu_Group_OrganizeAndPack => LocalizationManager.Get(nameof(ContextMenu_Group_OrganizeAndPack), "Organize & Archive");
+
+	/// <summary>Shortcuts &amp; Tools</summary>
+	public static string ContextMenu_Group_ShortcutsAndTools => LocalizationManager.Get(nameof(ContextMenu_Group_ShortcutsAndTools), "Shortcuts & Tools");
+
+	/// <summary>Analysis &amp; Diagnostics</summary>
+	public static string ContextMenu_Item_AnalysisAndDiagnostics => LocalizationManager.Get(nameof(ContextMenu_Item_AnalysisAndDiagnostics), "Analysis & Diagnostics");
+
+	/// <summary>Folder View Rules</summary>
+	public static string ContextMenu_Item_BlankFolderViewRules => LocalizationManager.Get(nameof(ContextMenu_Item_BlankFolderViewRules), "Folder View Rules");
+
+	/// <summary>Select</summary>
+	public static string ContextMenu_Item_BlankSelection => LocalizationManager.Get(nameof(ContextMenu_Item_BlankSelection), "Select");
+
+	/// <summary>Show Hidden Items</summary>
+	public static string ContextMenu_Item_BlankToggleHidden => LocalizationManager.Get(nameof(ContextMenu_Item_BlankToggleHidden), "Show Hidden Items");
+
+	/// <summary>Compress to .zip...</summary>
+	public static string ContextMenu_Item_CompressToZip => LocalizationManager.Get(nameof(ContextMenu_Item_CompressToZip), "Compress to .zip...");
+
+	/// <summary>Copy Path</summary>
+	public static string ContextMenu_Item_CopyPath => LocalizationManager.Get(nameof(ContextMenu_Item_CopyPath), "Copy Path");
+
+	/// <summary>Copy To</summary>
+	public static string ContextMenu_Item_CopyTo => LocalizationManager.Get(nameof(ContextMenu_Item_CopyTo), "Copy To");
+
+	/// <summary>Git Workbench &amp; History</summary>
+	public static string ContextMenu_Item_GitActions => LocalizationManager.Get(nameof(ContextMenu_Item_GitActions), "Git Workbench & History");
+
+	/// <summary>Locate in Tree</summary>
+	public static string ContextMenu_Item_LocateInTree => LocalizationManager.Get(nameof(ContextMenu_Item_LocateInTree), "Locate in Tree");
+
+	/// <summary>Move To</summary>
+	public static string ContextMenu_Item_MoveTo => LocalizationManager.Get(nameof(ContextMenu_Item_MoveTo), "Move To");
+
+	/// <summary>Open Archive Externally</summary>
+	public static string ContextMenu_Item_OpenArchiveExternally => LocalizationManager.Get(nameof(ContextMenu_Item_OpenArchiveExternally), "Open Archive Externally");
+
+	/// <summary>Open in New Window</summary>
+	public static string ContextMenu_Item_OpenInNewWindow => LocalizationManager.Get(nameof(ContextMenu_Item_OpenInNewWindow), "Open in New Window");
+
+	/// <summary>New Search Tab Here</summary>
+	public static string ContextMenu_Item_OpenSearchTab => LocalizationManager.Get(nameof(ContextMenu_Item_OpenSearchTab), "New Search Tab Here");
+
+	/// <summary>Open Terminal</summary>
+	public static string ContextMenu_Item_OpenTerminal => LocalizationManager.Get(nameof(ContextMenu_Item_OpenTerminal), "Open Terminal");
+
+	/// <summary>Pin to Quick Access</summary>
+	public static string ContextMenu_Item_PinToQuickAccess => LocalizationManager.Get(nameof(ContextMenu_Item_PinToQuickAccess), "Pin to Quick Access");
+
+	/// <summary>Plugin Commands</summary>
+	public static string ContextMenu_Item_PluginCommands => LocalizationManager.Get(nameof(ContextMenu_Item_PluginCommands), "Plugin Commands");
+
+	/// <summary>Quick Look</summary>
+	public static string ContextMenu_Item_QuickLook => LocalizationManager.Get(nameof(ContextMenu_Item_QuickLook), "Quick Look");
+
+	/// <summary>Show in File Explorer</summary>
+	public static string ContextMenu_Item_RevealInExplorer => LocalizationManager.Get(nameof(ContextMenu_Item_RevealInExplorer), "Show in File Explorer");
+
+	/// <summary>Build Outputs &amp; Package Caches</summary>
+	public static string CustomHide_Default_BuildAndPackages => LocalizationManager.Get(nameof(CustomHide_Default_BuildAndPackages), "Build Outputs & Package Caches");
+
+	/// <summary>IDE User State Caches</summary>
+	public static string CustomHide_Default_IdeState => LocalizationManager.Get(nameof(CustomHide_Default_IdeState), "IDE User State Caches");
+
+	/// <summary>System Thumbnails &amp; Desktop Config</summary>
+	public static string CustomHide_Default_SystemMeta => LocalizationManager.Get(nameof(CustomHide_Default_SystemMeta), "System Thumbnails & Desktop Config");
+
+	/// <summary>Temp &amp; Backup Lock Files</summary>
+	public static string CustomHide_Default_TempAndLock => LocalizationManager.Get(nameof(CustomHide_Default_TempAndLock), "Temp & Backup Lock Files");
+
+	/// <summary>Build &amp; Dependency Folders</summary>
+	public static string CustomIcon_Default_BuildAndDeps => LocalizationManager.Get(nameof(CustomIcon_Default_BuildAndDeps), "Build & Dependency Folders");
+
+	/// <summary>Configuration Files</summary>
+	public static string CustomIcon_Default_ConfigFiles => LocalizationManager.Get(nameof(CustomIcon_Default_ConfigFiles), "Configuration Files");
+
+	/// <summary>Scripts &amp; Automation</summary>
+	public static string CustomIcon_Default_Scripts => LocalizationManager.Get(nameof(CustomIcon_Default_Scripts), "Scripts & Automation");
+
+	/// <summary>Source &amp; Repository Folders</summary>
+	public static string CustomIcon_Default_SourceRepos => LocalizationManager.Get(nameof(CustomIcon_Default_SourceRepos), "Source & Repository Folders");
+
+	/// <summary>Auto-Fit Columns</summary>
+	public static string DataGrid_AutoSizeColumns => LocalizationManager.Get(nameof(DataGrid_AutoSizeColumns), "Auto-Fit Columns");
+
+	/// <summary>Clear Sort</summary>
+	public static string DataGrid_ClearSort => LocalizationManager.Get(nameof(DataGrid_ClearSort), "Clear Sort");
+
+	/// <summary>Reset Column Widths</summary>
+	public static string DataGrid_RestoreColumnWidths => LocalizationManager.Get(nameof(DataGrid_RestoreColumnWidths), "Reset Column Widths");
+
+	/// <summary>Error generating diagnostics</summary>
+	public static string Diagnostics_GenerateErrorTitle => LocalizationManager.Get(nameof(Diagnostics_GenerateErrorTitle), "Error generating diagnostics");
+
+	/// <summary>CD Drive</summary>
+	public static string Drive_CdRom => LocalizationManager.Get(nameof(Drive_CdRom), "CD Drive");
+
+	/// <summary>Disk</summary>
+	public static string Drive_DiskFallback => LocalizationManager.Get(nameof(Drive_DiskFallback), "Disk");
+
+	/// <summary>Local Disk</summary>
+	public static string Drive_LocalDisk => LocalizationManager.Get(nameof(Drive_LocalDisk), "Local Disk");
+
+	/// <summary>Network Drive</summary>
+	public static string Drive_NetworkDrive => LocalizationManager.Get(nameof(Drive_NetworkDrive), "Network Drive");
+
+	/// <summary>Offline</summary>
+	public static string Drive_Offline => LocalizationManager.Get(nameof(Drive_Offline), "Offline");
+
+	/// <summary>RAM Disk</summary>
+	public static string Drive_RamDisk => LocalizationManager.Get(nameof(Drive_RamDisk), "RAM Disk");
+
+	/// <summary>Removable Disk</summary>
+	public static string Drive_RemovableDisk => LocalizationManager.Get(nameof(Drive_RemovableDisk), "Removable Disk");
 
 	/// <summary>Dark</summary>
 	public static string Enum_AppTheme_Dark => LocalizationManager.Get(nameof(Enum_AppTheme_Dark), "Dark");
@@ -21,6 +585,870 @@ public static class AppStrings {
 
 	/// <summary>Follow System</summary>
 	public static string Enum_AppTheme_System => LocalizationManager.Get(nameof(Enum_AppTheme_System), "Follow System");
+
+	/// <summary>{0}, etc.</summary>
+	public static string FileLock_FileListEtcFormat => LocalizationManager.Get(nameof(FileLock_FileListEtcFormat), "{0}, etc.");
+
+	/// <summary>{0} (PID {1}): timed out waiting for process exit</summary>
+	public static string FileLock_WaitExitTimeoutFormat => LocalizationManager.Get(nameof(FileLock_WaitExitTimeoutFormat), "{0} (PID {1}): timed out waiting for process exit");
+
+	/// <summary>An item with this name already exists in this folder</summary>
+	public static string FileName_AlreadyExists => LocalizationManager.Get(nameof(FileName_AlreadyExists), "An item with this name already exists in this folder");
+
+	/// <summary>Name cannot be "." or ".."</summary>
+	public static string FileName_CannotBeDots => LocalizationManager.Get(nameof(FileName_CannotBeDots), "Name cannot be \".\" or \"..\"");
+
+	/// <summary>Name cannot be empty</summary>
+	public static string FileName_CannotBeEmpty => LocalizationManager.Get(nameof(FileName_CannotBeEmpty), "Name cannot be empty");
+
+	/// <summary>Name cannot contain: \ / : * ? " &lt; &gt; |</summary>
+	public static string FileName_InvalidChars => LocalizationManager.Get(nameof(FileName_InvalidChars), "Name cannot contain: \\ / : * ? \" < > |");
+
+	/// <summary>"{0}" is a reserved system device name</summary>
+	public static string FileName_ReservedDeviceFormat => LocalizationManager.Get(nameof(FileName_ReservedDeviceFormat), "\"{0}\" is a reserved system device name");
+
+	/// <summary>Name cannot exceed {0} characters</summary>
+	public static string FileName_TooLongFormat => LocalizationManager.Get(nameof(FileName_TooLongFormat), "Name cannot exceed {0} characters");
+
+	/// <summary>Windows file names cannot end with a space or period</summary>
+	public static string FileName_TrailingSpaceOrDot => LocalizationManager.Get(nameof(FileName_TrailingSpaceOrDot), "Windows file names cannot end with a space or period");
+
+	/// <summary>Duplicate target name conflict: {0}</summary>
+	public static string FileOp_BatchRenameDuplicateTargetFormat => LocalizationManager.Get(nameof(FileOp_BatchRenameDuplicateTargetFormat), "Duplicate target name conflict: {0}");
+
+	/// <summary>Batch rename failed: {0}</summary>
+	public static string FileOp_BatchRenameFailedFormat => LocalizationManager.Get(nameof(FileOp_BatchRenameFailedFormat), "Batch rename failed: {0}");
+
+	/// <summary>"{0}" is invalid: {1}</summary>
+	public static string FileOp_BatchRenameInvalidFormat => LocalizationManager.Get(nameof(FileOp_BatchRenameInvalidFormat), "\"{0}\" is invalid: {1}");
+
+	/// <summary>Item to rename does not exist: {0}</summary>
+	public static string FileOp_BatchRenameMissingSourceFormat => LocalizationManager.Get(nameof(FileOp_BatchRenameMissingSourceFormat), "Item to rename does not exist: {0}");
+
+	/// <summary>No item names changed</summary>
+	public static string FileOp_BatchRenameNoChanges => LocalizationManager.Get(nameof(FileOp_BatchRenameNoChanges), "No item names changed");
+
+	/// <summary>No items to rename</summary>
+	public static string FileOp_BatchRenameNoItems => LocalizationManager.Get(nameof(FileOp_BatchRenameNoItems), "No items to rename");
+
+	/// <summary>Root drives cannot be renamed</summary>
+	public static string FileOp_BatchRenameRootUnsupported => LocalizationManager.Get(nameof(FileOp_BatchRenameRootUnsupported), "Root drives cannot be renamed");
+
+	/// <summary>Batch renamed {0} item(s)</summary>
+	public static string FileOp_BatchRenameSuccessFormat => LocalizationManager.Get(nameof(FileOp_BatchRenameSuccessFormat), "Batch renamed {0} item(s)");
+
+	/// <summary>An item with this name already exists in the target folder: {0}</summary>
+	public static string FileOp_BatchRenameTargetExistsFormat => LocalizationManager.Get(nameof(FileOp_BatchRenameTargetExistsFormat), "An item with this name already exists in the target folder: {0}");
+
+	/// <summary>Copy operation cancelled</summary>
+	public static string FileOp_CopyCancelled => LocalizationManager.Get(nameof(FileOp_CopyCancelled), "Copy operation cancelled");
+
+	/// <summary>Failed to copy files</summary>
+	public static string FileOp_CopyFailed => LocalizationManager.Get(nameof(FileOp_CopyFailed), "Failed to copy files");
+
+	/// <summary>Cannot copy folder "{0}" into itself or its subfolder</summary>
+	public static string FileOp_CopyIntoSelfFormat => LocalizationManager.Get(nameof(FileOp_CopyIntoSelfFormat), "Cannot copy folder \"{0}\" into itself or its subfolder");
+
+	/// <summary>No items to copy</summary>
+	public static string FileOp_CopyNoItems => LocalizationManager.Get(nameof(FileOp_CopyNoItems), "No items to copy");
+
+	/// <summary>Unable to prepare items for copy</summary>
+	public static string FileOp_CopyPrepareFailed => LocalizationManager.Get(nameof(FileOp_CopyPrepareFailed), "Unable to prepare items for copy");
+
+	/// <summary>Copied {0} item(s)</summary>
+	public static string FileOp_CopySuccessFormat => LocalizationManager.Get(nameof(FileOp_CopySuccessFormat), "Copied {0} item(s)");
+
+	/// <summary>New Text Document.txt</summary>
+	public static string FileOp_CreateFileDefaultName => LocalizationManager.Get(nameof(FileOp_CreateFileDefaultName), "New Text Document.txt");
+
+	/// <summary>Failed to create file: {0}</summary>
+	public static string FileOp_CreateFileFailedFormat => LocalizationManager.Get(nameof(FileOp_CreateFileFailedFormat), "Failed to create file: {0}");
+
+	/// <summary>Created file: {0}</summary>
+	public static string FileOp_CreateFileSuccessFormat => LocalizationManager.Get(nameof(FileOp_CreateFileSuccessFormat), "Created file: {0}");
+
+	/// <summary>New Folder</summary>
+	public static string FileOp_CreateFolderDefaultName => LocalizationManager.Get(nameof(FileOp_CreateFolderDefaultName), "New Folder");
+
+	/// <summary>Failed to create folder: {0}</summary>
+	public static string FileOp_CreateFolderFailedFormat => LocalizationManager.Get(nameof(FileOp_CreateFolderFailedFormat), "Failed to create folder: {0}");
+
+	/// <summary>Created folder from template: {0}</summary>
+	public static string FileOp_CreateFolderFromTemplateSuccessFormat => LocalizationManager.Get(nameof(FileOp_CreateFolderFromTemplateSuccessFormat), "Created folder from template: {0}");
+
+	/// <summary>Created folder: {0}</summary>
+	public static string FileOp_CreateFolderSuccessFormat => LocalizationManager.Get(nameof(FileOp_CreateFolderSuccessFormat), "Created folder: {0}");
+
+	/// <summary>Delete operation cancelled</summary>
+	public static string FileOp_DeleteCancelled => LocalizationManager.Get(nameof(FileOp_DeleteCancelled), "Delete operation cancelled");
+
+	/// <summary>Failed to delete items</summary>
+	public static string FileOp_DeleteFailed => LocalizationManager.Get(nameof(FileOp_DeleteFailed), "Failed to delete items");
+
+	/// <summary>No items to delete</summary>
+	public static string FileOp_DeleteNoItems => LocalizationManager.Get(nameof(FileOp_DeleteNoItems), "No items to delete");
+
+	/// <summary>Target items no longer exist</summary>
+	public static string FileOp_DeleteNotFound => LocalizationManager.Get(nameof(FileOp_DeleteNotFound), "Target items no longer exist");
+
+	/// <summary>Permanently deleted {0} item(s)</summary>
+	public static string FileOp_DeletePermanentSuccessFormat => LocalizationManager.Get(nameof(FileOp_DeletePermanentSuccessFormat), "Permanently deleted {0} item(s)");
+
+	/// <summary>Unable to prepare items for deletion</summary>
+	public static string FileOp_DeletePrepareFailed => LocalizationManager.Get(nameof(FileOp_DeletePrepareFailed), "Unable to prepare items for deletion");
+
+	/// <summary>Moved {0} item(s) to Recycle Bin</summary>
+	public static string FileOp_DeleteToRecycleBinSuccessFormat => LocalizationManager.Get(nameof(FileOp_DeleteToRecycleBinSuccessFormat), "Moved {0} item(s) to Recycle Bin");
+
+	/// <summary>Batch rename {0} item(s)</summary>
+	public static string FileOp_Desc_BatchRenameFormat => LocalizationManager.Get(nameof(FileOp_Desc_BatchRenameFormat), "Batch rename {0} item(s)");
+
+	/// <summary>Copy {0}</summary>
+	public static string FileOp_Desc_CopyItemFormat => LocalizationManager.Get(nameof(FileOp_Desc_CopyItemFormat), "Copy {0}");
+
+	/// <summary>Copy {0} items</summary>
+	public static string FileOp_Desc_CopyItemsFormat => LocalizationManager.Get(nameof(FileOp_Desc_CopyItemsFormat), "Copy {0} items");
+
+	/// <summary>New file {0}</summary>
+	public static string FileOp_Desc_CreateFileFormat => LocalizationManager.Get(nameof(FileOp_Desc_CreateFileFormat), "New file {0}");
+
+	/// <summary>New folder {0}</summary>
+	public static string FileOp_Desc_CreateFolderFormat => LocalizationManager.Get(nameof(FileOp_Desc_CreateFolderFormat), "New folder {0}");
+
+	/// <summary>Delete {0}</summary>
+	public static string FileOp_Desc_DeleteItemFormat => LocalizationManager.Get(nameof(FileOp_Desc_DeleteItemFormat), "Delete {0}");
+
+	/// <summary>Delete {0} items</summary>
+	public static string FileOp_Desc_DeleteItemsFormat => LocalizationManager.Get(nameof(FileOp_Desc_DeleteItemsFormat), "Delete {0} items");
+
+	/// <summary>Move {0}</summary>
+	public static string FileOp_Desc_MoveItemFormat => LocalizationManager.Get(nameof(FileOp_Desc_MoveItemFormat), "Move {0}");
+
+	/// <summary>Move {0} items</summary>
+	public static string FileOp_Desc_MoveItemsFormat => LocalizationManager.Get(nameof(FileOp_Desc_MoveItemsFormat), "Move {0} items");
+
+	/// <summary>Rename {0} -&gt; {1}</summary>
+	public static string FileOp_Desc_RenameFormat => LocalizationManager.Get(nameof(FileOp_Desc_RenameFormat), "Rename {0} -> {1}");
+
+	/// <summary>Destination folder cannot be empty</summary>
+	public static string FileOp_DestDirEmpty => LocalizationManager.Get(nameof(FileOp_DestDirEmpty), "Destination folder cannot be empty");
+
+	/// <summary>Folder does not exist: {0}</summary>
+	public static string FileOp_DirNotFoundFormat => LocalizationManager.Get(nameof(FileOp_DirNotFoundFormat), "Folder does not exist: {0}");
+
+	/// <summary>File template not found: {0}</summary>
+	public static string FileOp_FileTemplateMissingFormat => LocalizationManager.Get(nameof(FileOp_FileTemplateMissingFormat), "File template not found: {0}");
+
+	/// <summary>Cannot instantiate a folder template inside itself or its subfolder</summary>
+	public static string FileOp_FolderTemplateIntoSelf => LocalizationManager.Get(nameof(FileOp_FolderTemplateIntoSelf), "Cannot instantiate a folder template inside itself or its subfolder");
+
+	/// <summary>Invalid folder template source path</summary>
+	public static string FileOp_FolderTemplateInvalid => LocalizationManager.Get(nameof(FileOp_FolderTemplateInvalid), "Invalid folder template source path");
+
+	/// <summary>Folder template not found: {0}</summary>
+	public static string FileOp_FolderTemplateMissingFormat => LocalizationManager.Get(nameof(FileOp_FolderTemplateMissingFormat), "Folder template not found: {0}");
+
+	/// <summary>Unable to initialize Windows IFileOperation component</summary>
+	public static string FileOp_InitIFileOpFailed => LocalizationManager.Get(nameof(FileOp_InitIFileOpFailed), "Unable to initialize Windows IFileOperation component");
+
+	/// <summary>Invalid file name</summary>
+	public static string FileOp_InvalidFileName => LocalizationManager.Get(nameof(FileOp_InvalidFileName), "Invalid file name");
+
+	/// <summary>Invalid destination parent folder</summary>
+	public static string FileOp_InvalidTargetParentDir => LocalizationManager.Get(nameof(FileOp_InvalidTargetParentDir), "Invalid destination parent folder");
+
+	/// <summary>Unable to locate item: {0}</summary>
+	public static string FileOp_LocateItemFailedFormat => LocalizationManager.Get(nameof(FileOp_LocateItemFailedFormat), "Unable to locate item: {0}");
+
+	/// <summary>Items are already in the destination folder</summary>
+	public static string FileOp_MoveAlreadyInDest => LocalizationManager.Get(nameof(FileOp_MoveAlreadyInDest), "Items are already in the destination folder");
+
+	/// <summary>Move operation cancelled</summary>
+	public static string FileOp_MoveCancelled => LocalizationManager.Get(nameof(FileOp_MoveCancelled), "Move operation cancelled");
+
+	/// <summary>Failed to move files</summary>
+	public static string FileOp_MoveFailed => LocalizationManager.Get(nameof(FileOp_MoveFailed), "Failed to move files");
+
+	/// <summary>Cannot move folder "{0}" into itself or its subfolder</summary>
+	public static string FileOp_MoveIntoSelfFormat => LocalizationManager.Get(nameof(FileOp_MoveIntoSelfFormat), "Cannot move folder \"{0}\" into itself or its subfolder");
+
+	/// <summary>No items to move</summary>
+	public static string FileOp_MoveNoItems => LocalizationManager.Get(nameof(FileOp_MoveNoItems), "No items to move");
+
+	/// <summary>Unable to prepare items for move</summary>
+	public static string FileOp_MovePrepareFailed => LocalizationManager.Get(nameof(FileOp_MovePrepareFailed), "Unable to prepare items for move");
+
+	/// <summary>Moved {0} item(s)</summary>
+	public static string FileOp_MoveSuccessFormat => LocalizationManager.Get(nameof(FileOp_MoveSuccessFormat), "Moved {0} item(s)");
+
+	/// <summary>Unable to open destination folder: {0}</summary>
+	public static string FileOp_OpenDestFailedFormat => LocalizationManager.Get(nameof(FileOp_OpenDestFailedFormat), "Unable to open destination folder: {0}");
+
+	/// <summary>Parent folder cannot be empty</summary>
+	public static string FileOp_ParentDirEmpty => LocalizationManager.Get(nameof(FileOp_ParentDirEmpty), "Parent folder cannot be empty");
+
+	/// <summary>Failed to redo "{0}"</summary>
+	public static string FileOp_RedoFailedFormat => LocalizationManager.Get(nameof(FileOp_RedoFailedFormat), "Failed to redo \"{0}\"");
+
+	/// <summary>Redid {0} step(s); remaining steps stopped</summary>
+	public static string FileOp_RedoMultiPartialFormat => LocalizationManager.Get(nameof(FileOp_RedoMultiPartialFormat), "Redid {0} step(s); remaining steps stopped");
+
+	/// <summary>Redid {0} step(s)</summary>
+	public static string FileOp_RedoMultiSuccessFormat => LocalizationManager.Get(nameof(FileOp_RedoMultiSuccessFormat), "Redid {0} step(s)");
+
+	/// <summary>No file operation to redo</summary>
+	public static string FileOp_RedoNoOp => LocalizationManager.Get(nameof(FileOp_RedoNoOp), "No file operation to redo");
+
+	/// <summary>Redid: {0}</summary>
+	public static string FileOp_RedoSuccessFormat => LocalizationManager.Get(nameof(FileOp_RedoSuccessFormat), "Redid: {0}");
+
+	/// <summary>Rename cancelled</summary>
+	public static string FileOp_RenameCancelled => LocalizationManager.Get(nameof(FileOp_RenameCancelled), "Rename cancelled");
+
+	/// <summary>Failed to rename "{0}"</summary>
+	public static string FileOp_RenameFailedFormat => LocalizationManager.Get(nameof(FileOp_RenameFailedFormat), "Failed to rename \"{0}\"");
+
+	/// <summary>Item to rename does not exist</summary>
+	public static string FileOp_RenameMissingSource => LocalizationManager.Get(nameof(FileOp_RenameMissingSource), "Item to rename does not exist");
+
+	/// <summary>Unable to prepare rename operation</summary>
+	public static string FileOp_RenamePrepareFailed => LocalizationManager.Get(nameof(FileOp_RenamePrepareFailed), "Unable to prepare rename operation");
+
+	/// <summary>Root drive path cannot be renamed directly</summary>
+	public static string FileOp_RenameRootUnsupported => LocalizationManager.Get(nameof(FileOp_RenameRootUnsupported), "Root drive path cannot be renamed directly");
+
+	/// <summary>Source path cannot be empty</summary>
+	public static string FileOp_RenameSourceEmpty => LocalizationManager.Get(nameof(FileOp_RenameSourceEmpty), "Source path cannot be empty");
+
+	/// <summary>Renamed to {0}</summary>
+	public static string FileOp_RenameSuccessFormat => LocalizationManager.Get(nameof(FileOp_RenameSuccessFormat), "Renamed to {0}");
+
+	/// <summary>Source items do not exist or are no longer valid</summary>
+	public static string FileOp_SourceMissing => LocalizationManager.Get(nameof(FileOp_SourceMissing), "Source items do not exist or are no longer valid");
+
+	/// <summary>Template definition cannot be empty</summary>
+	public static string FileOp_TemplateDefEmpty => LocalizationManager.Get(nameof(FileOp_TemplateDefEmpty), "Template definition cannot be empty");
+
+	/// <summary>Failed to undo "{0}"</summary>
+	public static string FileOp_UndoFailedFormat => LocalizationManager.Get(nameof(FileOp_UndoFailedFormat), "Failed to undo \"{0}\"");
+
+	/// <summary>Undid {0} step(s); remaining steps stopped</summary>
+	public static string FileOp_UndoMultiPartialFormat => LocalizationManager.Get(nameof(FileOp_UndoMultiPartialFormat), "Undid {0} step(s); remaining steps stopped");
+
+	/// <summary>Undid {0} step(s)</summary>
+	public static string FileOp_UndoMultiSuccessFormat => LocalizationManager.Get(nameof(FileOp_UndoMultiSuccessFormat), "Undid {0} step(s)");
+
+	/// <summary>No file operation to undo</summary>
+	public static string FileOp_UndoNoOp => LocalizationManager.Get(nameof(FileOp_UndoNoOp), "No file operation to undo");
+
+	/// <summary>Failed to restore from Recycle Bin</summary>
+	public static string FileOp_UndoRecycleBinFailed => LocalizationManager.Get(nameof(FileOp_UndoRecycleBinFailed), "Failed to restore from Recycle Bin");
+
+	/// <summary>Items to restore were not found in Recycle Bin (it may have been emptied)</summary>
+	public static string FileOp_UndoRecycleBinMissing => LocalizationManager.Get(nameof(FileOp_UndoRecycleBinMissing), "Items to restore were not found in Recycle Bin (it may have been emptied)");
+
+	/// <summary>Undid: {0}</summary>
+	public static string FileOp_UndoSuccessFormat => LocalizationManager.Get(nameof(FileOp_UndoSuccessFormat), "Undid: {0}");
+
+	/// <summary>No provider registered for protocol: {0}</summary>
+	public static string FileSystem_UnregisteredSchemeFormat => LocalizationManager.Get(nameof(FileSystem_UnregisteredSchemeFormat), "No provider registered for protocol: {0}");
+
+	/// <summary>7-Zip Archive</summary>
+	public static string FileType_7z => LocalizationManager.Get(nameof(FileType_7z), "7-Zip Archive");
+
+	/// <summary>AAC Audio</summary>
+	public static string FileType_Aac => LocalizationManager.Get(nameof(FileType_Aac), "AAC Audio");
+
+	/// <summary>Animated Cursor</summary>
+	public static string FileType_Ani => LocalizationManager.Get(nameof(FileType_Ani), "Animated Cursor");
+
+	/// <summary>Application</summary>
+	public static string FileType_App => LocalizationManager.Get(nameof(FileType_App), "Application");
+
+	/// <summary>Application Configuration</summary>
+	public static string FileType_AppConfig => LocalizationManager.Get(nameof(FileType_AppConfig), "Application Configuration");
+
+	/// <summary>Application Extension</summary>
+	public static string FileType_AppExt => LocalizationManager.Get(nameof(FileType_AppExt), "Application Extension");
+
+	/// <summary>AVI Video</summary>
+	public static string FileType_Avi => LocalizationManager.Get(nameof(FileType_Avi), "AVI Video");
+
+	/// <summary>Windows Batch File</summary>
+	public static string FileType_Bat => LocalizationManager.Get(nameof(FileType_Bat), "Windows Batch File");
+
+	/// <summary>BMP Image</summary>
+	public static string FileType_Bmp => LocalizationManager.Get(nameof(FileType_Bmp), "BMP Image");
+
+	/// <summary>C Source File</summary>
+	public static string FileType_C => LocalizationManager.Get(nameof(FileType_C), "C Source File");
+
+	/// <summary>C/C++ Header File</summary>
+	public static string FileType_CHeader => LocalizationManager.Get(nameof(FileType_CHeader), "C/C++ Header File");
+
+	/// <summary>Windows Command Script</summary>
+	public static string FileType_Cmd => LocalizationManager.Get(nameof(FileType_Cmd), "Windows Command Script");
+
+	/// <summary>C++ Source File</summary>
+	public static string FileType_Cpp => LocalizationManager.Get(nameof(FileType_Cpp), "C++ Source File");
+
+	/// <summary>C# Source File</summary>
+	public static string FileType_CSharp => LocalizationManager.Get(nameof(FileType_CSharp), "C# Source File");
+
+	/// <summary>C# Project File</summary>
+	public static string FileType_Csproj => LocalizationManager.Get(nameof(FileType_Csproj), "C# Project File");
+
+	/// <summary>CSS Stylesheet</summary>
+	public static string FileType_Css => LocalizationManager.Get(nameof(FileType_Css), "CSS Stylesheet");
+
+	/// <summary>CSV File</summary>
+	public static string FileType_Csv => LocalizationManager.Get(nameof(FileType_Csv), "CSV File");
+
+	/// <summary>Cursor File</summary>
+	public static string FileType_Cur => LocalizationManager.Get(nameof(FileType_Cur), "Cursor File");
+
+	/// <summary>Database File</summary>
+	public static string FileType_Database => LocalizationManager.Get(nameof(FileType_Database), "Database File");
+
+	/// <summary>Disk Drive</summary>
+	public static string FileType_DiskDrive => LocalizationManager.Get(nameof(FileType_DiskDrive), "Disk Drive");
+
+	/// <summary>Word 97-2003 Document</summary>
+	public static string FileType_Doc => LocalizationManager.Get(nameof(FileType_Doc), "Word 97-2003 Document");
+
+	/// <summary>Word Document</summary>
+	public static string FileType_Docx => LocalizationManager.Get(nameof(FileType_Docx), "Word Document");
+
+	/// <summary>{0} (Offline)</summary>
+	public static string FileType_DriveOfflineFormat => LocalizationManager.Get(nameof(FileType_DriveOfflineFormat), "{0} (Offline)");
+
+	/// <summary>EditorConfig File</summary>
+	public static string FileType_EditorConfig => LocalizationManager.Get(nameof(FileType_EditorConfig), "EditorConfig File");
+
+	/// <summary>Environment Config</summary>
+	public static string FileType_Env => LocalizationManager.Get(nameof(FileType_Env), "Environment Config");
+
+	/// <summary>FLAC Audio</summary>
+	public static string FileType_Flac => LocalizationManager.Get(nameof(FileType_Flac), "FLAC Audio");
+
+	/// <summary>Folder (Symlink)</summary>
+	public static string FileType_FolderSymlink => LocalizationManager.Get(nameof(FileType_FolderSymlink), "Folder (Symlink)");
+
+	/// <summary>GIF Image</summary>
+	public static string FileType_Gif => LocalizationManager.Get(nameof(FileType_Gif), "GIF Image");
+
+	/// <summary>Git Attributes</summary>
+	public static string FileType_GitAttributes => LocalizationManager.Get(nameof(FileType_GitAttributes), "Git Attributes");
+
+	/// <summary>Git Ignore File</summary>
+	public static string FileType_GitIgnore => LocalizationManager.Get(nameof(FileType_GitIgnore), "Git Ignore File");
+
+	/// <summary>Go Source File</summary>
+	public static string FileType_Go => LocalizationManager.Get(nameof(FileType_Go), "Go Source File");
+
+	/// <summary>GZIP Archive</summary>
+	public static string FileType_Gz => LocalizationManager.Get(nameof(FileType_Gz), "GZIP Archive");
+
+	/// <summary>HEIC Image</summary>
+	public static string FileType_Heic => LocalizationManager.Get(nameof(FileType_Heic), "HEIC Image");
+
+	/// <summary>HTML Document</summary>
+	public static string FileType_Html => LocalizationManager.Get(nameof(FileType_Html), "HTML Document");
+
+	/// <summary>Icon File</summary>
+	public static string FileType_Ico => LocalizationManager.Get(nameof(FileType_Ico), "Icon File");
+
+	/// <summary>Configuration Settings</summary>
+	public static string FileType_Ini => LocalizationManager.Get(nameof(FileType_Ini), "Configuration Settings");
+
+	/// <summary>Internet Shortcut</summary>
+	public static string FileType_InternetShortcut => LocalizationManager.Get(nameof(FileType_InternetShortcut), "Internet Shortcut");
+
+	/// <summary>Inno Setup Script</summary>
+	public static string FileType_Iss => LocalizationManager.Get(nameof(FileType_Iss), "Inno Setup Script");
+
+	/// <summary>Java Source File</summary>
+	public static string FileType_Java => LocalizationManager.Get(nameof(FileType_Java), "Java Source File");
+
+	/// <summary>JPEG Image</summary>
+	public static string FileType_Jpeg => LocalizationManager.Get(nameof(FileType_Jpeg), "JPEG Image");
+
+	/// <summary>JavaScript File</summary>
+	public static string FileType_Js => LocalizationManager.Get(nameof(FileType_Js), "JavaScript File");
+
+	/// <summary>JSON File</summary>
+	public static string FileType_Json => LocalizationManager.Get(nameof(FileType_Json), "JSON File");
+
+	/// <summary>JSON Lines Data</summary>
+	public static string FileType_Jsonl => LocalizationManager.Get(nameof(FileType_Jsonl), "JSON Lines Data");
+
+	/// <summary>JSX Component</summary>
+	public static string FileType_Jsx => LocalizationManager.Get(nameof(FileType_Jsx), "JSX Component");
+
+	/// <summary>Kotlin Source File</summary>
+	public static string FileType_Kotlin => LocalizationManager.Get(nameof(FileType_Kotlin), "Kotlin Source File");
+
+	/// <summary>Log File</summary>
+	public static string FileType_Log => LocalizationManager.Get(nameof(FileType_Log), "Log File");
+
+	/// <summary>M4A Audio</summary>
+	public static string FileType_M4a => LocalizationManager.Get(nameof(FileType_M4a), "M4A Audio");
+
+	/// <summary>Markdown Document</summary>
+	public static string FileType_Markdown => LocalizationManager.Get(nameof(FileType_Markdown), "Markdown Document");
+
+	/// <summary>MKV Video</summary>
+	public static string FileType_Mkv => LocalizationManager.Get(nameof(FileType_Mkv), "MKV Video");
+
+	/// <summary>QuickTime Video</summary>
+	public static string FileType_Mov => LocalizationManager.Get(nameof(FileType_Mov), "QuickTime Video");
+
+	/// <summary>MP3 Audio</summary>
+	public static string FileType_Mp3 => LocalizationManager.Get(nameof(FileType_Mp3), "MP3 Audio");
+
+	/// <summary>MP4 Video</summary>
+	public static string FileType_Mp4 => LocalizationManager.Get(nameof(FileType_Mp4), "MP4 Video");
+
+	/// <summary>MSBuild Properties</summary>
+	public static string FileType_MsBuildProps => LocalizationManager.Get(nameof(FileType_MsBuildProps), "MSBuild Properties");
+
+	/// <summary>MSBuild Targets</summary>
+	public static string FileType_MsBuildTargets => LocalizationManager.Get(nameof(FileType_MsBuildTargets), "MSBuild Targets");
+
+	/// <summary>Windows Installer Package</summary>
+	public static string FileType_Msi => LocalizationManager.Get(nameof(FileType_Msi), "Windows Installer Package");
+
+	/// <summary>NDJSON Data</summary>
+	public static string FileType_Ndjson => LocalizationManager.Get(nameof(FileType_Ndjson), "NDJSON Data");
+
+	/// <summary>NuGet Package</summary>
+	public static string FileType_Nupkg => LocalizationManager.Get(nameof(FileType_Nupkg), "NuGet Package");
+
+	/// <summary>OGG Audio</summary>
+	public static string FileType_Ogg => LocalizationManager.Get(nameof(FileType_Ogg), "OGG Audio");
+
+	/// <summary>Program Debug Symbols</summary>
+	public static string FileType_Pdb => LocalizationManager.Get(nameof(FileType_Pdb), "Program Debug Symbols");
+
+	/// <summary>PDF Document</summary>
+	public static string FileType_Pdf => LocalizationManager.Get(nameof(FileType_Pdf), "PDF Document");
+
+	/// <summary>PNG Image</summary>
+	public static string FileType_Png => LocalizationManager.Get(nameof(FileType_Png), "PNG Image");
+
+	/// <summary>PowerShell Script</summary>
+	public static string FileType_PowerShell => LocalizationManager.Get(nameof(FileType_PowerShell), "PowerShell Script");
+
+	/// <summary>PowerPoint 97-2003 Presentation</summary>
+	public static string FileType_Ppt => LocalizationManager.Get(nameof(FileType_Ppt), "PowerPoint 97-2003 Presentation");
+
+	/// <summary>PowerPoint Presentation</summary>
+	public static string FileType_Pptx => LocalizationManager.Get(nameof(FileType_Pptx), "PowerPoint Presentation");
+
+	/// <summary>Python Source File</summary>
+	public static string FileType_Python => LocalizationManager.Get(nameof(FileType_Python), "Python Source File");
+
+	/// <summary>RAR Archive</summary>
+	public static string FileType_Rar => LocalizationManager.Get(nameof(FileType_Rar), "RAR Archive");
+
+	/// <summary>Rich Text Document</summary>
+	public static string FileType_Rtf => LocalizationManager.Get(nameof(FileType_Rtf), "Rich Text Document");
+
+	/// <summary>Rust Source File</summary>
+	public static string FileType_Rust => LocalizationManager.Get(nameof(FileType_Rust), "Rust Source File");
+
+	/// <summary>Screen Saver</summary>
+	public static string FileType_Scr => LocalizationManager.Get(nameof(FileType_Scr), "Screen Saver");
+
+	/// <summary>Shell Script</summary>
+	public static string FileType_ShellScript => LocalizationManager.Get(nameof(FileType_ShellScript), "Shell Script");
+
+	/// <summary>Shortcut</summary>
+	public static string FileType_Shortcut => LocalizationManager.Get(nameof(FileType_Shortcut), "Shortcut");
+
+	/// <summary>Visual Studio Solution</summary>
+	public static string FileType_Sln => LocalizationManager.Get(nameof(FileType_Sln), "Visual Studio Solution");
+
+	/// <summary>SQL Script</summary>
+	public static string FileType_Sql => LocalizationManager.Get(nameof(FileType_Sql), "SQL Script");
+
+	/// <summary>SQLite Database</summary>
+	public static string FileType_Sqlite => LocalizationManager.Get(nameof(FileType_Sqlite), "SQLite Database");
+
+	/// <summary>SVG Vector Image</summary>
+	public static string FileType_Svg => LocalizationManager.Get(nameof(FileType_Svg), "SVG Vector Image");
+
+	/// <summary>System Driver File</summary>
+	public static string FileType_Sys => LocalizationManager.Get(nameof(FileType_Sys), "System Driver File");
+
+	/// <summary>TAR Archive</summary>
+	public static string FileType_Tar => LocalizationManager.Get(nameof(FileType_Tar), "TAR Archive");
+
+	/// <summary>Text Document</summary>
+	public static string FileType_Text => LocalizationManager.Get(nameof(FileType_Text), "Text Document");
+
+	/// <summary>TIFF Image</summary>
+	public static string FileType_Tiff => LocalizationManager.Get(nameof(FileType_Tiff), "TIFF Image");
+
+	/// <summary>TOML Config File</summary>
+	public static string FileType_Toml => LocalizationManager.Get(nameof(FileType_Toml), "TOML Config File");
+
+	/// <summary>TypeScript Source File</summary>
+	public static string FileType_Ts => LocalizationManager.Get(nameof(FileType_Ts), "TypeScript Source File");
+
+	/// <summary>TSV File</summary>
+	public static string FileType_Tsv => LocalizationManager.Get(nameof(FileType_Tsv), "TSV File");
+
+	/// <summary>TSX Component</summary>
+	public static string FileType_Tsx => LocalizationManager.Get(nameof(FileType_Tsx), "TSX Component");
+
+	/// <summary>WAV Audio</summary>
+	public static string FileType_Wav => LocalizationManager.Get(nameof(FileType_Wav), "WAV Audio");
+
+	/// <summary>WebM Video</summary>
+	public static string FileType_Webm => LocalizationManager.Get(nameof(FileType_Webm), "WebM Video");
+
+	/// <summary>WebP Image</summary>
+	public static string FileType_Webp => LocalizationManager.Get(nameof(FileType_Webp), "WebP Image");
+
+	/// <summary>WMV Video</summary>
+	public static string FileType_Wmv => LocalizationManager.Get(nameof(FileType_Wmv), "WMV Video");
+
+	/// <summary>XAML View File</summary>
+	public static string FileType_Xaml => LocalizationManager.Get(nameof(FileType_Xaml), "XAML View File");
+
+	/// <summary>Excel 97-2003 Workbook</summary>
+	public static string FileType_Xls => LocalizationManager.Get(nameof(FileType_Xls), "Excel 97-2003 Workbook");
+
+	/// <summary>Excel Binary Workbook</summary>
+	public static string FileType_Xlsb => LocalizationManager.Get(nameof(FileType_Xlsb), "Excel Binary Workbook");
+
+	/// <summary>Excel Workbook</summary>
+	public static string FileType_Xlsx => LocalizationManager.Get(nameof(FileType_Xlsx), "Excel Workbook");
+
+	/// <summary>XML Document</summary>
+	public static string FileType_Xml => LocalizationManager.Get(nameof(FileType_Xml), "XML Document");
+
+	/// <summary>XZ Archive</summary>
+	public static string FileType_Xz => LocalizationManager.Get(nameof(FileType_Xz), "XZ Archive");
+
+	/// <summary>YAML Config File</summary>
+	public static string FileType_Yaml => LocalizationManager.Get(nameof(FileType_Yaml), "YAML Config File");
+
+	/// <summary>ZIP Archive</summary>
+	public static string FileType_Zip => LocalizationManager.Get(nameof(FileType_Zip), "ZIP Archive");
+
+	/// <summary>Branch name cannot be empty</summary>
+	public static string Git_BranchNameEmpty => LocalizationManager.Get(nameof(Git_BranchNameEmpty), "Branch name cannot be empty");
+
+	/// <summary>{0} ({1} changes)</summary>
+	public static string Git_BranchStatusChangesFormat => LocalizationManager.Get(nameof(Git_BranchStatusChangesFormat), "{0} ({1} changes)");
+
+	/// <summary>Created and switched to {0}</summary>
+	public static string Git_CheckoutCreatedFormat => LocalizationManager.Get(nameof(Git_CheckoutCreatedFormat), "Created and switched to {0}");
+
+	/// <summary>Switched to {0}</summary>
+	public static string Git_CheckoutSwitchedFormat => LocalizationManager.Get(nameof(Git_CheckoutSwitchedFormat), "Switched to {0}");
+
+	/// <summary>Please enter a commit message</summary>
+	public static string Git_CommitMessageRequired => LocalizationManager.Get(nameof(Git_CommitMessageRequired), "Please enter a commit message");
+
+	/// <summary>Committed successfully</summary>
+	public static string Git_CommitSuccess => LocalizationManager.Get(nameof(Git_CommitSuccess), "Committed successfully");
+
+	/// <summary>Binary file or larger than 2 MB; text diff skipped</summary>
+	public static string Git_DiffBinaryOrLargeSkipped => LocalizationManager.Get(nameof(Git_DiffBinaryOrLargeSkipped), "Binary file or larger than 2 MB; text diff skipped");
+
+	/// <summary>Discarded {0} change(s)</summary>
+	public static string Git_DiscardCompletedFormat => LocalizationManager.Get(nameof(Git_DiscardCompletedFormat), "Discarded {0} change(s)");
+
+	/// <summary>Failed to switch branch</summary>
+	public static string Git_Err_CheckoutBranch => LocalizationManager.Get(nameof(Git_Err_CheckoutBranch), "Failed to switch branch");
+
+	/// <summary>Commit failed</summary>
+	public static string Git_Err_Commit => LocalizationManager.Get(nameof(Git_Err_Commit), "Commit failed");
+
+	/// <summary>Failed to create branch</summary>
+	public static string Git_Err_CreateBranch => LocalizationManager.Get(nameof(Git_Err_CreateBranch), "Failed to create branch");
+
+	/// <summary>Failed to delete untracked file: {0}</summary>
+	public static string Git_Err_DeleteUntrackedFormat => LocalizationManager.Get(nameof(Git_Err_DeleteUntrackedFormat), "Failed to delete untracked file: {0}");
+
+	/// <summary>Failed to discard changes</summary>
+	public static string Git_Err_Discard => LocalizationManager.Get(nameof(Git_Err_Discard), "Failed to discard changes");
+
+	/// <summary>Fetch failed</summary>
+	public static string Git_Err_Fetch => LocalizationManager.Get(nameof(Git_Err_Fetch), "Fetch failed");
+
+	/// <summary>git.exe was not found. Please install Git and add it to PATH.</summary>
+	public static string Git_Err_GitNotFound => LocalizationManager.Get(nameof(Git_Err_GitNotFound), "git.exe was not found. Please install Git and add it to PATH.");
+
+	/// <summary>git.exe not found</summary>
+	public static string Git_Err_GitNotFoundShort => LocalizationManager.Get(nameof(Git_Err_GitNotFoundShort), "git.exe not found");
+
+	/// <summary>git.exe is not installed</summary>
+	public static string Git_Err_GitNotInstalled => LocalizationManager.Get(nameof(Git_Err_GitNotInstalled), "git.exe is not installed");
+
+	/// <summary>Failed to initialize repository</summary>
+	public static string Git_Err_InitRepo => LocalizationManager.Get(nameof(Git_Err_InitRepo), "Failed to initialize repository");
+
+	/// <summary>Pull failed</summary>
+	public static string Git_Err_Pull => LocalizationManager.Get(nameof(Git_Err_Pull), "Pull failed");
+
+	/// <summary>Push failed</summary>
+	public static string Git_Err_Push => LocalizationManager.Get(nameof(Git_Err_Push), "Push failed");
+
+	/// <summary>Failed to read working tree status</summary>
+	public static string Git_Err_ReadStatus => LocalizationManager.Get(nameof(Git_Err_ReadStatus), "Failed to read working tree status");
+
+	/// <summary>Failed to stage files</summary>
+	public static string Git_Err_Stage => LocalizationManager.Get(nameof(Git_Err_Stage), "Failed to stage files");
+
+	/// <summary>Failed to stage all changes</summary>
+	public static string Git_Err_StageAll => LocalizationManager.Get(nameof(Git_Err_StageAll), "Failed to stage all changes");
+
+	/// <summary>Unable to start git process</summary>
+	public static string Git_Err_StartProcessFailed => LocalizationManager.Get(nameof(Git_Err_StartProcessFailed), "Unable to start git process");
+
+	/// <summary>Failed to apply stash</summary>
+	public static string Git_Err_StashApply => LocalizationManager.Get(nameof(Git_Err_StashApply), "Failed to apply stash");
+
+	/// <summary>Failed to drop stash</summary>
+	public static string Git_Err_StashDrop => LocalizationManager.Get(nameof(Git_Err_StashDrop), "Failed to drop stash");
+
+	/// <summary>Failed to pop stash</summary>
+	public static string Git_Err_StashPop => LocalizationManager.Get(nameof(Git_Err_StashPop), "Failed to pop stash");
+
+	/// <summary>Failed to save stash</summary>
+	public static string Git_Err_StashSave => LocalizationManager.Get(nameof(Git_Err_StashSave), "Failed to save stash");
+
+	/// <summary>Target directory does not exist</summary>
+	public static string Git_Err_TargetDirMissing => LocalizationManager.Get(nameof(Git_Err_TargetDirMissing), "Target directory does not exist");
+
+	/// <summary>Operation timed out</summary>
+	public static string Git_Err_Timeout => LocalizationManager.Get(nameof(Git_Err_Timeout), "Operation timed out");
+
+	/// <summary>Failed to unstage files</summary>
+	public static string Git_Err_Unstage => LocalizationManager.Get(nameof(Git_Err_Unstage), "Failed to unstage files");
+
+	/// <summary>Failed to unstage all changes</summary>
+	public static string Git_Err_UnstageAll => LocalizationManager.Get(nameof(Git_Err_UnstageAll), "Failed to unstage all changes");
+
+	/// <summary>Fetch completed</summary>
+	public static string Git_FetchSuccess => LocalizationManager.Get(nameof(Git_FetchSuccess), "Fetch completed");
+
+	/// <summary>Initialized Git repository</summary>
+	public static string Git_InitRepoSuccess => LocalizationManager.Get(nameof(Git_InitRepoSuccess), "Initialized Git repository");
+
+	/// <summary>Pull completed</summary>
+	public static string Git_PullSuccess => LocalizationManager.Get(nameof(Git_PullSuccess), "Pull completed");
+
+	/// <summary>Push completed</summary>
+	public static string Git_PushSuccess => LocalizationManager.Get(nameof(Git_PushSuccess), "Push completed");
+
+	/// <summary>Staged all changes</summary>
+	public static string Git_StageAllSuccess => LocalizationManager.Get(nameof(Git_StageAllSuccess), "Staged all changes");
+
+	/// <summary>Staged {0} file(s)</summary>
+	public static string Git_StageFilesSuccessFormat => LocalizationManager.Get(nameof(Git_StageFilesSuccessFormat), "Staged {0} file(s)");
+
+	/// <summary>Applied stash@{{{0}}}</summary>
+	public static string Git_StashAppliedFormat => LocalizationManager.Get(nameof(Git_StashAppliedFormat), "Applied stash@{{{0}}}");
+
+	/// <summary>Dropped stash@{{{0}}}</summary>
+	public static string Git_StashDroppedFormat => LocalizationManager.Get(nameof(Git_StashDroppedFormat), "Dropped stash@{{{0}}}");
+
+	/// <summary>Popped stash@{{{0}}}</summary>
+	public static string Git_StashPoppedFormat => LocalizationManager.Get(nameof(Git_StashPoppedFormat), "Popped stash@{{{0}}}");
+
+	/// <summary>Saved to stash</summary>
+	public static string Git_StashSaved => LocalizationManager.Get(nameof(Git_StashSaved), "Saved to stash");
+
+	/// <summary>Unstaged all changes</summary>
+	public static string Git_UnstageAllSuccess => LocalizationManager.Get(nameof(Git_UnstageAllSuccess), "Unstaged all changes");
+
+	/// <summary>Unstaged {0} file(s)</summary>
+	public static string Git_UnstageFilesSuccessFormat => LocalizationManager.Get(nameof(Git_UnstageFilesSuccessFormat), "Unstaged {0} file(s)");
+
+	/// <summary>Assembly</summary>
+	public static string Grammar_Assembly => LocalizationManager.Get(nameof(Grammar_Assembly), "Assembly");
+
+	/// <summary>CSV / TSV Source</summary>
+	public static string Grammar_CsvTsv => LocalizationManager.Get(nameof(Grammar_CsvTsv), "CSV / TSV Source");
+
+	/// <summary>INI / Config / REG</summary>
+	public static string Grammar_IniConfig => LocalizationManager.Get(nameof(Grammar_IniConfig), "INI / Config / REG");
+
+	/// <summary>Inno Setup Script</summary>
+	public static string Grammar_InnoSetup => LocalizationManager.Get(nameof(Grammar_InnoSetup), "Inno Setup Script");
+
+	/// <summary>Log</summary>
+	public static string Grammar_Log => LocalizationManager.Get(nameof(Grammar_Log), "Log");
+
+	/// <summary>Plain Text</summary>
+	public static string Grammar_PlainText => LocalizationManager.Get(nameof(Grammar_PlainText), "Plain Text");
+
+	/// <summary>Text</summary>
+	public static string Grammar_PlainTextShort => LocalizationManager.Get(nameof(Grammar_PlainTextShort), "Text");
+
+	/// <summary>All</summary>
+	public static string Group_All => LocalizationManager.Get(nameof(Group_All), "All");
+
+	/// <summary>Date Created</summary>
+	public static string Group_By_CreatedTime => LocalizationManager.Get(nameof(Group_By_CreatedTime), "Date Created");
+
+	/// <summary>Drive Type</summary>
+	public static string Group_By_DriveType => LocalizationManager.Get(nameof(Group_By_DriveType), "Drive Type");
+
+	/// <summary>File System</summary>
+	public static string Group_By_FileSystem => LocalizationManager.Get(nameof(Group_By_FileSystem), "File System");
+
+	/// <summary>Date Modified</summary>
+	public static string Group_By_ModifiedTime => LocalizationManager.Get(nameof(Group_By_ModifiedTime), "Date Modified");
+
+	/// <summary>Name Initial</summary>
+	public static string Group_By_NameInitial => LocalizationManager.Get(nameof(Group_By_NameInitial), "Name Initial");
+
+	/// <summary>None</summary>
+	public static string Group_By_None => LocalizationManager.Get(nameof(Group_By_None), "None");
+
+	/// <summary>None</summary>
+	public static string Group_By_NoneShort => LocalizationManager.Get(nameof(Group_By_NoneShort), "None");
+
+	/// <summary>Parent Folder</summary>
+	public static string Group_By_ParentDirectory => LocalizationManager.Get(nameof(Group_By_ParentDirectory), "Parent Folder");
+
+	/// <summary>Size</summary>
+	public static string Group_By_Size => LocalizationManager.Get(nameof(Group_By_Size), "Size");
+
+	/// <summary>Total Capacity</summary>
+	public static string Group_By_TotalCapacity => LocalizationManager.Get(nameof(Group_By_TotalCapacity), "Total Capacity");
+
+	/// <summary>Type</summary>
+	public static string Group_By_Type => LocalizationManager.Get(nameof(Group_By_Type), "Type");
+
+	/// <summary>Earlier This Month</summary>
+	public static string Group_Date_EarlierThisMonth => LocalizationManager.Get(nameof(Group_Date_EarlierThisMonth), "Earlier This Month");
+
+	/// <summary>Earlier This Week</summary>
+	public static string Group_Date_EarlierThisWeek => LocalizationManager.Get(nameof(Group_Date_EarlierThisWeek), "Earlier This Week");
+
+	/// <summary>Earlier This Year</summary>
+	public static string Group_Date_EarlierThisYear => LocalizationManager.Get(nameof(Group_Date_EarlierThisYear), "Earlier This Year");
+
+	/// <summary>Last Month</summary>
+	public static string Group_Date_LastMonth => LocalizationManager.Get(nameof(Group_Date_LastMonth), "Last Month");
+
+	/// <summary>Last Week</summary>
+	public static string Group_Date_LastWeek => LocalizationManager.Get(nameof(Group_Date_LastWeek), "Last Week");
+
+	/// <summary>A Long Time Ago</summary>
+	public static string Group_Date_Older => LocalizationManager.Get(nameof(Group_Date_Older), "A Long Time Ago");
+
+	/// <summary>Today</summary>
+	public static string Group_Date_Today => LocalizationManager.Get(nameof(Group_Date_Today), "Today");
+
+	/// <summary>Unknown Date</summary>
+	public static string Group_Date_Unknown => LocalizationManager.Get(nameof(Group_Date_Unknown), "Unknown Date");
+
+	/// <summary>Yesterday</summary>
+	public static string Group_Date_Yesterday => LocalizationManager.Get(nameof(Group_Date_Yesterday), "Yesterday");
+
+	/// <summary>Current Folder</summary>
+	public static string Group_Dir_Current => LocalizationManager.Get(nameof(Group_Dir_Current), "Current Folder");
+
+	/// <summary>Root Folder</summary>
+	public static string Group_Dir_Root => LocalizationManager.Get(nameof(Group_Dir_Root), "Root Folder");
+
+	/// <summary>Devices and Drives</summary>
+	public static string Group_Drive_DevicesAndDrives => LocalizationManager.Get(nameof(Group_Drive_DevicesAndDrives), "Devices and Drives");
+
+	/// <summary>Folders</summary>
+	public static string Group_Drive_Folders => LocalizationManager.Get(nameof(Group_Drive_Folders), "Folders");
+
+	/// <summary>Network Locations</summary>
+	public static string Group_Drive_NetworkLocations => LocalizationManager.Get(nameof(Group_Drive_NetworkLocations), "Network Locations");
+
+	/// <summary>Other Locations</summary>
+	public static string Group_Drive_OtherLocations => LocalizationManager.Get(nameof(Group_Drive_OtherLocations), "Other Locations");
+
+	/// <summary>Portable Devices</summary>
+	public static string Group_Drive_PortableDevices => LocalizationManager.Get(nameof(Group_Drive_PortableDevices), "Portable Devices");
+
+	/// <summary>Removable Storage</summary>
+	public static string Group_Drive_RemovableStorage => LocalizationManager.Get(nameof(Group_Drive_RemovableStorage), "Removable Storage");
+
+	/// <summary>Offline or Unknown</summary>
+	public static string Group_DriveCapacity_Offline => LocalizationManager.Get(nameof(Group_DriveCapacity_Offline), "Offline or Unknown");
+
+	/// <summary>Over 4 TB</summary>
+	public static string Group_DriveCapacity_Over4T => LocalizationManager.Get(nameof(Group_DriveCapacity_Over4T), "Over 4 TB");
+
+	/// <summary>Under 256 GB</summary>
+	public static string Group_DriveCapacity_Under256G => LocalizationManager.Get(nameof(Group_DriveCapacity_Under256G), "Under 256 GB");
+
+	/// <summary>File</summary>
+	public static string Group_File => LocalizationManager.Get(nameof(Group_File), "File");
+
+	/// <summary>{0} File</summary>
+	public static string Group_FileExtFormat => LocalizationManager.Get(nameof(Group_FileExtFormat), "{0} File");
+
+	/// <summary>Folder</summary>
+	public static string Group_Folder => LocalizationManager.Get(nameof(Group_Folder), "Folder");
+
+	/// <summary>CJK Characters</summary>
+	public static string Group_Initial_Cjk => LocalizationManager.Get(nameof(Group_Initial_Cjk), "CJK Characters");
+
+	/// <summary>Other</summary>
+	public static string Group_Initial_Other => LocalizationManager.Get(nameof(Group_Initial_Other), "Other");
+
+	/// <summary>Symbols &amp; Prefixes</summary>
+	public static string Group_Initial_Symbols => LocalizationManager.Get(nameof(Group_Initial_Symbols), "Symbols & Prefixes");
+
+	/// <summary>Offline or Inaccessible</summary>
+	public static string Group_OfflineOrInaccessible => LocalizationManager.Get(nameof(Group_OfflineOrInaccessible), "Offline or Inaccessible");
+
+	/// <summary>Empty (0 B)</summary>
+	public static string Group_Size_Empty => LocalizationManager.Get(nameof(Group_Size_Empty), "Empty (0 B)");
+
+	/// <summary>Gigantic (&gt; 1 GB)</summary>
+	public static string Group_Size_Huge => LocalizationManager.Get(nameof(Group_Size_Huge), "Gigantic (> 1 GB)");
+
+	/// <summary>Large (128 MB - 1 GB)</summary>
+	public static string Group_Size_Large => LocalizationManager.Get(nameof(Group_Size_Large), "Large (128 MB - 1 GB)");
+
+	/// <summary>Medium (1 MB - 128 MB)</summary>
+	public static string Group_Size_Medium => LocalizationManager.Get(nameof(Group_Size_Medium), "Medium (1 MB - 128 MB)");
+
+	/// <summary>Small (16 KB - 1 MB)</summary>
+	public static string Group_Size_Small => LocalizationManager.Get(nameof(Group_Size_Small), "Small (16 KB - 1 MB)");
+
+	/// <summary>Tiny (&lt; 16 KB)</summary>
+	public static string Group_Size_Tiny => LocalizationManager.Get(nameof(Group_Size_Tiny), "Tiny (< 16 KB)");
+
+	/// <summary>Unspecified</summary>
+	public static string Group_Size_Unknown => LocalizationManager.Get(nameof(Group_Size_Unknown), "Unspecified");
+
+	/// <summary>Unknown File System</summary>
+	public static string Group_UnknownFileSystem => LocalizationManager.Get(nameof(Group_UnknownFileSystem), "Unknown File System");
+
+	/// <summary>Access denied: {0}</summary>
+	public static string LocalFs_AccessDeniedFormat => LocalizationManager.Get(nameof(LocalFs_AccessDeniedFormat), "Access denied: {0}");
+
+	/// <summary>Device not ready: {0}</summary>
+	public static string LocalFs_DeviceNotReadyFormat => LocalizationManager.Get(nameof(LocalFs_DeviceNotReadyFormat), "Device not ready: {0}");
+
+	/// <summary>Invalid local directory path.</summary>
+	public static string LocalFs_InvalidPath => LocalizationManager.Get(nameof(LocalFs_InvalidPath), "Invalid local directory path.");
+
+	/// <summary>Path not found: {0}</summary>
+	public static string LocalFs_NotFoundFormat => LocalizationManager.Get(nameof(LocalFs_NotFoundFormat), "Path not found: {0}");
+
+	/// <summary>Unable to open directory (Win32 error {0}): {1}</summary>
+	public static string LocalFs_OpenErrorFormat => LocalizationManager.Get(nameof(LocalFs_OpenErrorFormat), "Unable to open directory (Win32 error {0}): {1}");
+
+	/// <summary>Path timed out (&gt;{0} ms). The drive or network share may be offline.</summary>
+	public static string LocalFs_TimeoutFormat => LocalizationManager.Get(nameof(LocalFs_TimeoutFormat), "Path timed out (>{0} ms). The drive or network share may be offline.");
 
 	/// <summary>Git History: {0}</summary>
 	public static string Location_GitHistoryFormat => LocalizationManager.Get(nameof(Location_GitHistoryFormat), "Git History: {0}");
@@ -43,11 +1471,680 @@ public static class AppStrings {
 	/// <summary>This PC</summary>
 	public static string Location_ThisPc => LocalizationManager.Get(nameof(Location_ThisPc), "This PC");
 
+	/// <summary>Copy full message (Ctrl+C)</summary>
+	public static string MsgBox_CopyFullContentTooltip => LocalizationManager.Get(nameof(MsgBox_CopyFullContentTooltip), "Copy full message (Ctrl+C)");
+
+	/// <summary>Audio Recorder</summary>
+	public static string Mtp_AudioRecorder => LocalizationManager.Get(nameof(Mtp_AudioRecorder), "Audio Recorder");
+
+	/// <summary>Unable to connect to portable device.</summary>
+	public static string Mtp_ConnectFailed => LocalizationManager.Get(nameof(Mtp_ConnectFailed), "Unable to connect to portable device.");
+
+	/// <summary>Unable to connect to portable device. Please confirm it is still connected.</summary>
+	public static string Mtp_ConnectFailedVerify => LocalizationManager.Get(nameof(Mtp_ConnectFailedVerify), "Unable to connect to portable device. Please confirm it is still connected.");
+
+	/// <summary>Open a storage volume on the portable device before creating a folder.</summary>
+	public static string Mtp_CreateFolderEnterStorageFirst => LocalizationManager.Get(nameof(Mtp_CreateFolderEnterStorageFirst), "Open a storage volume on the portable device before creating a folder.");
+
+	/// <summary>Failed to create folder (0x{0}).</summary>
+	public static string Mtp_CreateFolderFailedFormat => LocalizationManager.Get(nameof(Mtp_CreateFolderFailedFormat), "Failed to create folder (0x{0}).");
+
+	/// <summary>Unable to create folder "{0}" on the portable device.</summary>
+	public static string Mtp_CreateFolderFailedNameFormat => LocalizationManager.Get(nameof(Mtp_CreateFolderFailedNameFormat), "Unable to create folder \"{0}\" on the portable device.");
+
+	/// <summary>Delete failed (0x{0}). Confirm the device is unlocked and the item is not in use.</summary>
+	public static string Mtp_DeleteFailedFormat => LocalizationManager.Get(nameof(Mtp_DeleteFailedFormat), "Delete failed (0x{0}). Confirm the device is unlocked and the item is not in use.");
+
+	/// <summary>No items selected to delete.</summary>
+	public static string Mtp_DeleteNoSelection => LocalizationManager.Get(nameof(Mtp_DeleteNoSelection), "No items selected to delete.");
+
+	/// <summary>Digital Camera</summary>
+	public static string Mtp_DigitalCamera => LocalizationManager.Get(nameof(Mtp_DigitalCamera), "Digital Camera");
+
+	/// <summary>Download cancelled.</summary>
+	public static string Mtp_DownloadCancelled => LocalizationManager.Get(nameof(Mtp_DownloadCancelled), "Download cancelled.");
+
+	/// <summary>No portable device item or local destination folder specified.</summary>
+	public static string Mtp_DownloadMissingArgs => LocalizationManager.Get(nameof(Mtp_DownloadMissingArgs), "No portable device item or local destination folder specified.");
+
+	/// <summary>Folder name cannot be empty.</summary>
+	public static string Mtp_FolderNameEmpty => LocalizationManager.Get(nameof(Mtp_FolderNameEmpty), "Folder name cannot be empty.");
+
+	/// <summary>Unable to initialize portable device transfer channel.</summary>
+	public static string Mtp_InitTransferFailed => LocalizationManager.Get(nameof(Mtp_InitTransferFailed), "Unable to initialize portable device transfer channel.");
+
+	/// <summary>Invalid portable device path.</summary>
+	public static string Mtp_InvalidPath => LocalizationManager.Get(nameof(Mtp_InvalidPath), "Invalid portable device path.");
+
+	/// <summary>Local file not found: {0}</summary>
+	public static string Mtp_LocalFileNotFoundFormat => LocalizationManager.Get(nameof(Mtp_LocalFileNotFoundFormat), "Local file not found: {0}");
+
+	/// <summary>Media Player</summary>
+	public static string Mtp_MediaPlayer => LocalizationManager.Get(nameof(Mtp_MediaPlayer), "Media Player");
+
+	/// <summary>Mobile Phone</summary>
+	public static string Mtp_MobilePhone => LocalizationManager.Get(nameof(Mtp_MobilePhone), "Mobile Phone");
+
+	/// <summary>New Folder</summary>
+	public static string Mtp_NewFolderDefaultName => LocalizationManager.Get(nameof(Mtp_NewFolderDefaultName), "New Folder");
+
+	/// <summary>New name cannot be empty.</summary>
+	public static string Mtp_NewNameEmpty => LocalizationManager.Get(nameof(Mtp_NewNameEmpty), "New name cannot be empty.");
+
+	/// <summary>Failed to open portable device (0x{0}). Confirm it is unlocked and allows file transfer.</summary>
+	public static string Mtp_OpenDeviceFailedFormat => LocalizationManager.Get(nameof(Mtp_OpenDeviceFailedFormat), "Failed to open portable device (0x{0}). Confirm it is unlocked and allows file transfer.");
+
+	/// <summary>Unable to open portable device session.</summary>
+	public static string Mtp_OpenSessionFailed => LocalizationManager.Get(nameof(Mtp_OpenSessionFailed), "Unable to open portable device session.");
+
+	/// <summary>Portable Device</summary>
+	public static string Mtp_PortableDevice => LocalizationManager.Get(nameof(Mtp_PortableDevice), "Portable Device");
+
+	/// <summary>Portable Video Device</summary>
+	public static string Mtp_PortableVideoDevice => LocalizationManager.Get(nameof(Mtp_PortableVideoDevice), "Portable Video Device");
+
+	/// <summary>Unable to read portable device content interface.</summary>
+	public static string Mtp_ReadContentFailed => LocalizationManager.Get(nameof(Mtp_ReadContentFailed), "Unable to read portable device content interface.");
+
+	/// <summary>Unable to read portable device properties interface.</summary>
+	public static string Mtp_ReadPropsFailed => LocalizationManager.Get(nameof(Mtp_ReadPropsFailed), "Unable to read portable device properties interface.");
+
+	/// <summary>Rename failed (0x{0}). The device may not support renaming this item.</summary>
+	public static string Mtp_RenameFailedFormat => LocalizationManager.Get(nameof(Mtp_RenameFailedFormat), "Rename failed (0x{0}). The device may not support renaming this item.");
+
+	/// <summary>Renaming the device root is not supported.</summary>
+	public static string Mtp_RenameRootUnsupported => LocalizationManager.Get(nameof(Mtp_RenameRootUnsupported), "Renaming the device root is not supported.");
+
+	/// <summary>Storage</summary>
+	public static string Mtp_StorageFallback => LocalizationManager.Get(nameof(Mtp_StorageFallback), "Storage");
+
+	/// <summary>Reading portable device timed out. Confirm the device is unlocked and set to File Transfer (MTP) mode.</summary>
+	public static string Mtp_Timeout => LocalizationManager.Get(nameof(Mtp_Timeout), "Reading portable device timed out. Confirm the device is unlocked and set to File Transfer (MTP) mode.");
+
+	/// <summary>Upload cancelled.</summary>
+	public static string Mtp_UploadCancelled => LocalizationManager.Get(nameof(Mtp_UploadCancelled), "Upload cancelled.");
+
+	/// <summary>Open a storage volume or folder on the portable device before pasting or uploading files.</summary>
+	public static string Mtp_UploadEnterStorageFirst => LocalizationManager.Get(nameof(Mtp_UploadEnterStorageFirst), "Open a storage volume or folder on the portable device before pasting or uploading files.");
+
+	/// <summary>Failed to upload "{0}".</summary>
+	public static string Mtp_UploadFileFailedFormat => LocalizationManager.Get(nameof(Mtp_UploadFileFailedFormat), "Failed to upload \"{0}\".");
+
+	/// <summary>Device rejected writing "{0}" (0x{1}).</summary>
+	public static string Mtp_WriteRejectedFormat => LocalizationManager.Get(nameof(Mtp_WriteRejectedFormat), "Device rejected writing \"{0}\" (0x{1}).");
+
+	/// <summary>New</summary>
+	public static string NewItem_DefaultPrefix => LocalizationManager.Get(nameof(NewItem_DefaultPrefix), "New");
+
+	/// <summary>Folder</summary>
+	public static string NewItem_FolderBadge => LocalizationManager.Get(nameof(NewItem_FolderBadge), "Folder");
+
+	/// <summary>New {0}{1}</summary>
+	public static string NewItem_NewPrefixFormat => LocalizationManager.Get(nameof(NewItem_NewPrefixFormat), "New {0}{1}");
+
+	/// <summary>Batch Script.bat</summary>
+	public static string NewItem_SeedBatchScript => LocalizationManager.Get(nameof(NewItem_SeedBatchScript), "Batch Script.bat");
+
+	/// <summary>JSON File.json</summary>
+	public static string NewItem_SeedJsonFile => LocalizationManager.Get(nameof(NewItem_SeedJsonFile), "JSON File.json");
+
+	/// <summary>Markdown Document.md</summary>
+	public static string NewItem_SeedMarkdownFile => LocalizationManager.Get(nameof(NewItem_SeedMarkdownFile), "Markdown Document.md");
+
+	/// <summary># Heading    </summary>
+	public static string NewItem_SeedMarkdownHeader => LocalizationManager.Get(nameof(NewItem_SeedMarkdownHeader), "# Heading\r\n\r\n");
+
+	/// <summary>PowerShell Script.ps1</summary>
+	public static string NewItem_SeedPowerShellScript => LocalizationManager.Get(nameof(NewItem_SeedPowerShellScript), "PowerShell Script.ps1");
+
+	/// <summary>Text Document.txt</summary>
+	public static string NewItem_SeedTextFile => LocalizationManager.Get(nameof(NewItem_SeedTextFile), "Text Document.txt");
+
 	/// <summary>No</summary>
 	public static string No => LocalizationManager.Get(nameof(No), "No");
 
+	/// <summary>Provides local NTFS MFT memory indexing and USN real-time change monitoring for Simple File Explorer, enabling instant search and folder size calculation without UAC prompts.</summary>
+	public static string Ntfs_ServiceDescription => LocalizationManager.Get(nameof(Ntfs_ServiceDescription), "Provides local NTFS MFT memory indexing and USN real-time change monitoring for Simple File Explorer, enabling instant search and folder size calculation without UAC prompts.");
+
+	/// <summary>Unable to connect to Windows Service Manager (Win32 Error {0}).</summary>
+	public static string Ntfs_SvcErr_ConnectScmFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_ConnectScmFormat), "Unable to connect to Windows Service Manager (Win32 Error {0}).");
+
+	/// <summary>Failed to copy isolated service runtime files: {0}</summary>
+	public static string Ntfs_SvcErr_CopyFilesFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_CopyFilesFormat), "Failed to copy isolated service runtime files: {0}");
+
+	/// <summary>Failed to create Windows service (Win32 Error {0}).</summary>
+	public static string Ntfs_SvcErr_CreateFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_CreateFormat), "Failed to create Windows service (Win32 Error {0}).");
+
+	/// <summary>Failed to uninstall Windows service (Win32 Error {0}).</summary>
+	public static string Ntfs_SvcErr_DeleteFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_DeleteFormat), "Failed to uninstall Windows service (Win32 Error {0}).");
+
+	/// <summary>Main application executable not found.</summary>
+	public static string Ntfs_SvcErr_ExeNotFound => LocalizationManager.Get(nameof(Ntfs_SvcErr_ExeNotFound), "Main application executable not found.");
+
+	/// <summary>Invalid source application directory.</summary>
+	public static string Ntfs_SvcErr_InvalidSourceDir => LocalizationManager.Get(nameof(Ntfs_SvcErr_InvalidSourceDir), "Invalid source application directory.");
+
+	/// <summary>NTFS background indexer service is not installed.</summary>
+	public static string Ntfs_SvcErr_NotInstalled => LocalizationManager.Get(nameof(Ntfs_SvcErr_NotInstalled), "NTFS background indexer service is not installed.");
+
+	/// <summary>Unable to open Windows Service Manager (Win32 Error {0}). Run as administrator.</summary>
+	public static string Ntfs_SvcErr_OpenScmAdminFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_OpenScmAdminFormat), "Unable to open Windows Service Manager (Win32 Error {0}). Run as administrator.");
+
+	/// <summary>Unable to open Windows Service Manager (Win32 Error {0}).</summary>
+	public static string Ntfs_SvcErr_OpenScmFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_OpenScmFormat), "Unable to open Windows Service Manager (Win32 Error {0}).");
+
+	/// <summary>Failed to start Windows service (Win32 Error {0}).</summary>
+	public static string Ntfs_SvcErr_StartFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_StartFormat), "Failed to start Windows service (Win32 Error {0}).");
+
+	/// <summary>Timed out waiting for Windows service to stop.</summary>
+	public static string Ntfs_SvcErr_StopTimeout => LocalizationManager.Get(nameof(Ntfs_SvcErr_StopTimeout), "Timed out waiting for Windows service to stop.");
+
+	/// <summary>Failed to update Windows service configuration (Win32 Error {0}).</summary>
+	public static string Ntfs_SvcErr_UpdateConfigFormat => LocalizationManager.Get(nameof(Ntfs_SvcErr_UpdateConfigFormat), "Failed to update Windows service configuration (Win32 Error {0}).");
+
+	/// <summary>$MFT Data Runs is empty</summary>
+	public static string Ntfs_Vol_EmptyDataRuns => LocalizationManager.Get(nameof(Ntfs_Vol_EmptyDataRuns), "$MFT Data Runs is empty");
+
+	/// <summary>FSCTL_GET_NTFS_VOLUME_DATA failed (Win32={0})</summary>
+	public static string Ntfs_Vol_FsctlFailedFormat => LocalizationManager.Get(nameof(Ntfs_Vol_FsctlFailedFormat), "FSCTL_GET_NTFS_VOLUME_DATA failed (Win32={0})");
+
+	/// <summary>Invalid NTFS volume geometry</summary>
+	public static string Ntfs_Vol_InvalidGeometry => LocalizationManager.Get(nameof(Ntfs_Vol_InvalidGeometry), "Invalid NTFS volume geometry");
+
+	/// <summary>MFT snapshot ready (USN inactive)</summary>
+	public static string Ntfs_Vol_MftReadyNoUsn => LocalizationManager.Get(nameof(Ntfs_Vol_MftReadyNoUsn), "MFT snapshot ready (USN inactive)");
+
+	/// <summary>MFT + USN live monitoring</summary>
+	public static string Ntfs_Vol_MftUsnLive => LocalizationManager.Get(nameof(Ntfs_Vol_MftUsnLive), "MFT + USN live monitoring");
+
+	/// <summary>Failed to open volume handle (Win32={0})</summary>
+	public static string Ntfs_Vol_OpenHandleFailedFormat => LocalizationManager.Get(nameof(Ntfs_Vol_OpenHandleFailedFormat), "Failed to open volume handle (Win32={0})");
+
+	/// <summary>Failed to read $MFT root record #0</summary>
+	public static string Ntfs_Vol_ReadRootMftFailed => LocalizationManager.Get(nameof(Ntfs_Vol_ReadRootMftFailed), "Failed to read $MFT root record #0");
+
+	/// <summary>Scan error: {0}</summary>
+	public static string Ntfs_Vol_ScanExceptionFormat => LocalizationManager.Get(nameof(Ntfs_Vol_ScanExceptionFormat), "Scan error: {0}");
+
+	/// <summary>Memory snapshot ready</summary>
+	public static string Ntfs_Vol_SnapshotReady => LocalizationManager.Get(nameof(Ntfs_Vol_SnapshotReady), "Memory snapshot ready");
+
+	/// <summary>Uninitialized</summary>
+	public static string Ntfs_Vol_Uninitialized => LocalizationManager.Get(nameof(Ntfs_Vol_Uninitialized), "Uninitialized");
+
 	/// <summary>OK</summary>
 	public static string OK => LocalizationManager.Get(nameof(OK), "OK");
+
+	/// <summary>Dock Panel</summary>
+	public static string Plugin_Cap_DockPanel => LocalizationManager.Get(nameof(Plugin_Cap_DockPanel), "Dock Panel");
+
+	/// <summary>Extra Column</summary>
+	public static string Plugin_Cap_ExtColumn => LocalizationManager.Get(nameof(Plugin_Cap_ExtColumn), "Extra Column");
+
+	/// <summary>External Command</summary>
+	public static string Plugin_Cap_ExternalCommand => LocalizationManager.Get(nameof(Plugin_Cap_ExternalCommand), "External Command");
+
+	/// <summary>File Preview</summary>
+	public static string Plugin_Cap_FilePreview => LocalizationManager.Get(nameof(Plugin_Cap_FilePreview), "File Preview");
+
+	/// <summary>Syntax Highlighting</summary>
+	public static string Plugin_Cap_Syntax => LocalizationManager.Get(nameof(Plugin_Cap_Syntax), "Syntax Highlighting");
+
+	/// <summary>Theme Palette</summary>
+	public static string Plugin_Cap_Theme => LocalizationManager.Get(nameof(Plugin_Cap_Theme), "Theme Palette");
+
+	/// <summary>Thumbnails</summary>
+	public static string Plugin_Cap_Thumbnail => LocalizationManager.Get(nameof(Plugin_Cap_Thumbnail), "Thumbnails");
+
+	/// <summary>Virtual File System</summary>
+	public static string Plugin_Cap_Vfs => LocalizationManager.Get(nameof(Plugin_Cap_Vfs), "Virtual File System");
+
+	/// <summary>Workbench Tab</summary>
+	public static string Plugin_Cap_WorkbenchTab => LocalizationManager.Get(nameof(Plugin_Cap_WorkbenchTab), "Workbench Tab");
+
+	/// <summary>Plugin command failed: {0}</summary>
+	public static string Plugin_Err_CommandFailedFormat => LocalizationManager.Get(nameof(Plugin_Err_CommandFailedFormat), "Plugin command failed: {0}");
+
+	/// <summary>Failed to create plugin tab: {0}</summary>
+	public static string Plugin_Err_CreateTabFailedFormat => LocalizationManager.Get(nameof(Plugin_Err_CreateTabFailedFormat), "Failed to create plugin tab: {0}");
+
+	/// <summary>Plugin tab not found: {0}</summary>
+	public static string Plugin_Err_TabNotFoundFormat => LocalizationManager.Get(nameof(Plugin_Err_TabNotFoundFormat), "Plugin tab not found: {0}");
+
+	/// <summary>Plugin failed to read directory</summary>
+	public static string Plugin_Err_VfsDirReadFailed => LocalizationManager.Get(nameof(Plugin_Err_VfsDirReadFailed), "Plugin failed to read directory");
+
+	/// <summary>Virtual file system plugin error: {0}</summary>
+	public static string Plugin_Err_VfsExceptionFormat => LocalizationManager.Get(nameof(Plugin_Err_VfsExceptionFormat), "Virtual file system plugin error: {0}");
+
+	/// <summary>{0} lines</summary>
+	public static string Plugin_LinesMetaFormat => LocalizationManager.Get(nameof(Plugin_LinesMetaFormat), "{0} lines");
+
+	/// <summary>Audio in archive  ·  {0}</summary>
+	public static string Preview_ArchiveAudioSubtitleFormat => LocalizationManager.Get(nameof(Preview_ArchiveAudioSubtitleFormat), "Audio in archive  ·  {0}");
+
+	/// <summary>Encrypted</summary>
+	public static string Preview_ArchiveEncryptedTag => LocalizationManager.Get(nameof(Preview_ArchiveEncryptedTag), "Encrypted");
+
+	/// <summary>Unable to read archive entry content</summary>
+	public static string Preview_ArchiveEntryReadFailed => LocalizationManager.Get(nameof(Preview_ArchiveEntryReadFailed), "Unable to read archive entry content");
+
+	/// <summary>Archive entry</summary>
+	public static string Preview_ArchiveEntrySource => LocalizationManager.Get(nameof(Preview_ArchiveEntrySource), "Archive entry");
+
+	/// <summary>Unable to preview archive entry: {0}</summary>
+	public static string Preview_ArchiveFailedFormat => LocalizationManager.Get(nameof(Preview_ArchiveFailedFormat), "Unable to preview archive entry: {0}");
+
+	/// <summary>{0} files / {1} folders</summary>
+	public static string Preview_ArchiveFilesAndDirsFormat => LocalizationManager.Get(nameof(Preview_ArchiveFilesAndDirsFormat), "{0} files / {1} folders");
+
+	/// <summary>{0} files</summary>
+	public static string Preview_ArchiveFilesOnlyFormat => LocalizationManager.Get(nameof(Preview_ArchiveFilesOnlyFormat), "{0} files");
+
+	/// <summary>Font inside archive is too large ({0}); specimen preview skipped</summary>
+	public static string Preview_ArchiveFontTooLargeFormat => LocalizationManager.Get(nameof(Preview_ArchiveFontTooLargeFormat), "Font inside archive is too large ({0}); specimen preview skipped");
+
+	/// <summary>Image inside archive is too large ({0}); inline decode skipped</summary>
+	public static string Preview_ArchiveImageTooLargeFormat => LocalizationManager.Get(nameof(Preview_ArchiveImageTooLargeFormat), "Image inside archive is too large ({0}); inline decode skipped");
+
+	/// <summary>PDF inside archive is too large ({0}); inline render skipped</summary>
+	public static string Preview_ArchivePdfTooLargeFormat => LocalizationManager.Get(nameof(Preview_ArchivePdfTooLargeFormat), "PDF inside archive is too large ({0}); inline render skipped");
+
+	/// <summary>Video in archive  ·  {0}</summary>
+	public static string Preview_ArchiveVideoSubtitleFormat => LocalizationManager.Get(nameof(Preview_ArchiveVideoSubtitleFormat), "Video in archive  ·  {0}");
+
+	/// <summary>EFS Encrypted</summary>
+	public static string Preview_Attr_EfsEncrypted => LocalizationManager.Get(nameof(Preview_Attr_EfsEncrypted), "EFS Encrypted");
+
+	/// <summary>Normal</summary>
+	public static string Preview_Attr_Normal => LocalizationManager.Get(nameof(Preview_Attr_Normal), "Normal");
+
+	/// <summary>NTFS Compressed</summary>
+	public static string Preview_Attr_NtfsCompressed => LocalizationManager.Get(nameof(Preview_Attr_NtfsCompressed), "NTFS Compressed");
+
+	/// <summary>Symlink / Junction</summary>
+	public static string Preview_Attr_SymlinkJunction => LocalizationManager.Get(nameof(Preview_Attr_SymlinkJunction), "Symlink / Junction");
+
+	/// <summary>Audio</summary>
+	public static string Preview_Audio => LocalizationManager.Get(nameof(Preview_Audio), "Audio");
+
+	/// <summary>Audio file is empty</summary>
+	public static string Preview_AudioEmpty => LocalizationManager.Get(nameof(Preview_AudioEmpty), "Audio file is empty");
+
+	/// <summary>{0} Audio</summary>
+	public static string Preview_AudioFormat => LocalizationManager.Get(nameof(Preview_AudioFormat), "{0} Audio");
+
+	/// <summary>Binary file  ·  {0}</summary>
+	public static string Preview_BinarySubtitleFormat => LocalizationManager.Get(nameof(Preview_BinarySubtitleFormat), "Binary file  ·  {0}");
+
+	/// <summary>Column {0}</summary>
+	public static string Preview_CsvColumnFallbackFormat => LocalizationManager.Get(nameof(Preview_CsvColumnFallbackFormat), "Column {0}");
+
+	/// <summary>{0} files, {1} subfolders</summary>
+	public static string Preview_DirContentsFormat => LocalizationManager.Get(nameof(Preview_DirContentsFormat), "{0} files, {1} subfolders");
+
+	/// <summary>Empty file</summary>
+	public static string Preview_EmptyFile => LocalizationManager.Get(nameof(Preview_EmptyFile), "Empty file");
+
+	/// <summary>0-byte empty file</summary>
+	public static string Preview_EmptyFileZeroBytes => LocalizationManager.Get(nameof(Preview_EmptyFileZeroBytes), "0-byte empty file");
+
+	/// <summary>UTF-16 BE (No BOM)</summary>
+	public static string Preview_Enc_Utf16BeNoBom => LocalizationManager.Get(nameof(Preview_Enc_Utf16BeNoBom), "UTF-16 BE (No BOM)");
+
+	/// <summary>UTF-16 LE (No BOM)</summary>
+	public static string Preview_Enc_Utf16LeNoBom => LocalizationManager.Get(nameof(Preview_Enc_Utf16LeNoBom), "UTF-16 LE (No BOM)");
+
+	/// <summary>Unable to preview this file: {0}</summary>
+	public static string Preview_Err_CannotPreviewFormat => LocalizationManager.Get(nameof(Preview_Err_CannotPreviewFormat), "Unable to preview this file: {0}");
+
+	/// <summary>File is empty</summary>
+	public static string Preview_Err_FileEmpty => LocalizationManager.Get(nameof(Preview_Err_FileEmpty), "File is empty");
+
+	/// <summary>File no longer exists or is inaccessible</summary>
+	public static string Preview_Err_FileMissingOrInaccessible => LocalizationManager.Get(nameof(Preview_Err_FileMissingOrInaccessible), "File no longer exists or is inaccessible");
+
+	/// <summary>File is too large ({0}); inline rendering skipped</summary>
+	public static string Preview_Err_FileTooLargeFormat => LocalizationManager.Get(nameof(Preview_Err_FileTooLargeFormat), "File is too large ({0}); inline rendering skipped");
+
+	/// <summary>Unable to read font file</summary>
+	public static string Preview_Err_FontReadFailed => LocalizationManager.Get(nameof(Preview_Err_FontReadFailed), "Unable to read font file");
+
+	/// <summary>Preview load error: {0}</summary>
+	public static string Preview_Err_LoadExceptionFormat => LocalizationManager.Get(nameof(Preview_Err_LoadExceptionFormat), "Preview load error: {0}");
+
+	/// <summary>Unable to read file from portable device. Confirm it is unlocked and allows file transfer.</summary>
+	public static string Preview_Err_MtpReadFailed => LocalizationManager.Get(nameof(Preview_Err_MtpReadFailed), "Unable to read file from portable device. Confirm it is unlocked and allows file transfer.");
+
+	/// <summary>File on portable device is large ({0}). Double-click to open or copy locally to view.</summary>
+	public static string Preview_Err_MtpTooLargeFormat => LocalizationManager.Get(nameof(Preview_Err_MtpTooLargeFormat), "File on portable device is large ({0}). Double-click to open or copy locally to view.");
+
+	/// <summary>Unable to read PDF file</summary>
+	public static string Preview_Err_PdfReadFailed => LocalizationManager.Get(nameof(Preview_Err_PdfReadFailed), "Unable to read PDF file");
+
+	/// <summary>Font file is too small or corrupted</summary>
+	public static string Preview_FontCorrupt => LocalizationManager.Get(nameof(Preview_FontCorrupt), "Font file is too small or corrupted");
+
+	/// <summary>{0} glyphs</summary>
+	public static string Preview_FontGlyphCountFormat => LocalizationManager.Get(nameof(Preview_FontGlyphCountFormat), "{0} glyphs");
+
+	/// <summary>{0} ({1})  ·  {2} glyphs  ·  {3}</summary>
+	public static string Preview_FontSubtitleFormat => LocalizationManager.Get(nameof(Preview_FontSubtitleFormat), "{0} ({1})  ·  {2} glyphs  ·  {3}");
+
+	/// <summary>TrueType Collection</summary>
+	public static string Preview_FontTrueTypeCollection => LocalizationManager.Get(nameof(Preview_FontTrueTypeCollection), "TrueType Collection");
+
+	/// <summary>{0} × {1}  ·  GIF {2} frames  ·  {3}</summary>
+	public static string Preview_GifSubtitleFormat => LocalizationManager.Get(nameof(Preview_GifSubtitleFormat), "{0} × {1}  ·  GIF {2} frames  ·  {3}");
+
+	/// <summary>Image file is empty</summary>
+	public static string Preview_ImageEmpty => LocalizationManager.Get(nameof(Preview_ImageEmpty), "Image file is empty");
+
+	/// <summary>Image is too large ({0}); inline decode skipped</summary>
+	public static string Preview_ImageTooLargeFormat => LocalizationManager.Get(nameof(Preview_ImageTooLargeFormat), "Image is too large ({0}); inline decode skipped");
+
+	/// <summary>Array ({0} items)</summary>
+	public static string Preview_JsonArraySummaryFormat => LocalizationManager.Get(nameof(Preview_JsonArraySummaryFormat), "Array ({0} items)");
+
+	/// <summary>{0} items</summary>
+	public static string Preview_JsonItemCountFormat => LocalizationManager.Get(nameof(Preview_JsonItemCountFormat), "{0} items");
+
+	/// <summary>Object ({0} top-level keys)</summary>
+	public static string Preview_JsonObjectSummaryFormat => LocalizationManager.Get(nameof(Preview_JsonObjectSummaryFormat), "Object ({0} top-level keys)");
+
+	/// <summary>{0} properties</summary>
+	public static string Preview_JsonPropCountFormat => LocalizationManager.Get(nameof(Preview_JsonPropCountFormat), "{0} properties");
+
+	/// <summary>Mixed EOL</summary>
+	public static string Preview_LineEnding_Mixed => LocalizationManager.Get(nameof(Preview_LineEnding_Mixed), "Mixed EOL");
+
+	/// <summary>Single line</summary>
+	public static string Preview_LineEnding_SingleLine => LocalizationManager.Get(nameof(Preview_LineEnding_SingleLine), "Single line");
+
+	/// <summary>Nested archive is large ({0}). Double-click to open or switch to Hex view.</summary>
+	public static string Preview_NestedArchiveWarningFormat => LocalizationManager.Get(nameof(Preview_NestedArchiveWarningFormat), "Nested archive is large ({0}). Double-click to open or switch to Hex view.");
+
+	/// <summary>PDF file is empty or has a corrupted header</summary>
+	public static string Preview_PdfEmpty => LocalizationManager.Get(nameof(Preview_PdfEmpty), "PDF file is empty or has a corrupted header");
+
+	/// <summary>PDF document contains no pages</summary>
+	public static string Preview_PdfNoPages => LocalizationManager.Get(nameof(Preview_PdfNoPages), "PDF document contains no pages");
+
+	/// <summary>Page {0} / {1}  ·  {2}×{3} pt  ·  {4}</summary>
+	public static string Preview_PdfPageMetaFormat => LocalizationManager.Get(nameof(Preview_PdfPageMetaFormat), "Page {0} / {1}  ·  {2}×{3} pt  ·  {4}");
+
+	/// <summary>This PDF is password-protected. Double-click to open in an external viewer.</summary>
+	public static string Preview_PdfPasswordProtected => LocalizationManager.Get(nameof(Preview_PdfPasswordProtected), "This PDF is password-protected. Double-click to open in an external viewer.");
+
+	/// <summary>Unable to render PDF document: {0}</summary>
+	public static string Preview_PdfRenderFailedFormat => LocalizationManager.Get(nameof(Preview_PdfRenderFailedFormat), "Unable to render PDF document: {0}");
+
+	/// <summary>.NET AnyCPU (Prefer 32-bit)</summary>
+	public static string Preview_Pe_AnyCpu32Pref => LocalizationManager.Get(nameof(Preview_Pe_AnyCpu32Pref), ".NET AnyCPU (Prefer 32-bit)");
+
+	/// <summary>COFF Object / Library</summary>
+	public static string Preview_Pe_CoffObjLib => LocalizationManager.Get(nameof(Preview_Pe_CoffObjLib), "COFF Object / Library");
+
+	/// <summary>.NET Managed Assembly</summary>
+	public static string Preview_Pe_ManagedAssembly => LocalizationManager.Get(nameof(Preview_Pe_ManagedAssembly), ".NET Managed Assembly");
+
+	/// <summary>Native PE Binary</summary>
+	public static string Preview_Pe_NativeBinary => LocalizationManager.Get(nameof(Preview_Pe_NativeBinary), "Native PE Binary");
+
+	/// <summary>Windows Console</summary>
+	public static string Preview_Pe_SubsysConsole => LocalizationManager.Get(nameof(Preview_Pe_SubsysConsole), "Windows Console");
+
+	/// <summary>UEFI Application</summary>
+	public static string Preview_Pe_SubsysEfi => LocalizationManager.Get(nameof(Preview_Pe_SubsysEfi), "UEFI Application");
+
+	/// <summary>Windows Kernel Driver</summary>
+	public static string Preview_Pe_SubsysKernel => LocalizationManager.Get(nameof(Preview_Pe_SubsysKernel), "Windows Kernel Driver");
+
+	/// <summary>Assembly</summary>
+	public static string Preview_Prop_AssemblyIdentity => LocalizationManager.Get(nameof(Preview_Prop_AssemblyIdentity), "Assembly");
+
+	/// <summary>Attributes</summary>
+	public static string Preview_Prop_Attributes => LocalizationManager.Get(nameof(Preview_Prop_Attributes), "Attributes");
+
+	/// <summary>Bitrate</summary>
+	public static string Preview_Prop_Bitrate => LocalizationManager.Get(nameof(Preview_Prop_Bitrate), "Bitrate");
+
+	/// <summary>Calculated Size</summary>
+	public static string Preview_Prop_CalculatedSize => LocalizationManager.Get(nameof(Preview_Prop_CalculatedSize), "Calculated Size");
+
+	/// <summary>CLR Metadata</summary>
+	public static string Preview_Prop_ClrMetadata => LocalizationManager.Get(nameof(Preview_Prop_ClrMetadata), "CLR Metadata");
+
+	/// <summary>Company / Author</summary>
+	public static string Preview_Prop_Company => LocalizationManager.Get(nameof(Preview_Prop_Company), "Company / Author");
+
+	/// <summary>Contains</summary>
+	public static string Preview_Prop_Contains => LocalizationManager.Get(nameof(Preview_Prop_Contains), "Contains");
+
+	/// <summary>Copyright</summary>
+	public static string Preview_Prop_Copyright => LocalizationManager.Get(nameof(Preview_Prop_Copyright), "Copyright");
+
+	/// <summary>Date Created</summary>
+	public static string Preview_Prop_CreatedTime => LocalizationManager.Get(nameof(Preview_Prop_CreatedTime), "Date Created");
+
+	/// <summary>Date Deleted</summary>
+	public static string Preview_Prop_DeletedTime => LocalizationManager.Get(nameof(Preview_Prop_DeletedTime), "Date Deleted");
+
+	/// <summary>Duration</summary>
+	public static string Preview_Prop_Duration => LocalizationManager.Get(nameof(Preview_Prop_Duration), "Duration");
+
+	/// <summary>Description</summary>
+	public static string Preview_Prop_FileDescription => LocalizationManager.Get(nameof(Preview_Prop_FileDescription), "Description");
+
+	/// <summary>File Size</summary>
+	public static string Preview_Prop_FileSize => LocalizationManager.Get(nameof(Preview_Prop_FileSize), "File Size");
+
+	/// <summary>File Version</summary>
+	public static string Preview_Prop_FileVersion => LocalizationManager.Get(nameof(Preview_Prop_FileVersion), "File Version");
+
+	/// <summary>Designer / Vendor</summary>
+	public static string Preview_Prop_FontDesigner => LocalizationManager.Get(nameof(Preview_Prop_FontDesigner), "Designer / Vendor");
+
+	/// <summary>Font Family</summary>
+	public static string Preview_Prop_FontFamily => LocalizationManager.Get(nameof(Preview_Prop_FontFamily), "Font Family");
+
+	/// <summary>Full Name</summary>
+	public static string Preview_Prop_FontFullName => LocalizationManager.Get(nameof(Preview_Prop_FontFullName), "Full Name");
+
+	/// <summary>Glyphs</summary>
+	public static string Preview_Prop_FontGlyphs => LocalizationManager.Get(nameof(Preview_Prop_FontGlyphs), "Glyphs");
+
+	/// <summary>Outline Format</summary>
+	public static string Preview_Prop_FontOutline => LocalizationManager.Get(nameof(Preview_Prop_FontOutline), "Outline Format");
+
+	/// <summary>Weight / Style</summary>
+	public static string Preview_Prop_FontStyle => LocalizationManager.Get(nameof(Preview_Prop_FontStyle), "Weight / Style");
+
+	/// <summary>Version</summary>
+	public static string Preview_Prop_FontVersion => LocalizationManager.Get(nameof(Preview_Prop_FontVersion), "Version");
+
+	/// <summary>Format</summary>
+	public static string Preview_Prop_Format => LocalizationManager.Get(nameof(Preview_Prop_Format), "Format");
+
+	/// <summary>Free Space</summary>
+	public static string Preview_Prop_FreeSpace => LocalizationManager.Get(nameof(Preview_Prop_FreeSpace), "Free Space");
+
+	/// <summary>Full Path</summary>
+	public static string Preview_Prop_FullPath => LocalizationManager.Get(nameof(Preview_Prop_FullPath), "Full Path");
+
+	/// <summary>Date Modified</summary>
+	public static string Preview_Prop_ModifiedTime => LocalizationManager.Get(nameof(Preview_Prop_ModifiedTime), "Date Modified");
+
+	/// <summary>Network Address</summary>
+	public static string Preview_Prop_NetworkAddress => LocalizationManager.Get(nameof(Preview_Prop_NetworkAddress), "Network Address");
+
+	/// <summary>Original Path</summary>
+	public static string Preview_Prop_OriginalPath => LocalizationManager.Get(nameof(Preview_Prop_OriginalPath), "Original Path");
+
+	/// <summary>Original Size</summary>
+	public static string Preview_Prop_OriginalSize => LocalizationManager.Get(nameof(Preview_Prop_OriginalSize), "Original Size");
+
+	/// <summary>Path</summary>
+	public static string Preview_Prop_Path => LocalizationManager.Get(nameof(Preview_Prop_Path), "Path");
+
+	/// <summary>Product Name</summary>
+	public static string Preview_Prop_ProductName => LocalizationManager.Get(nameof(Preview_Prop_ProductName), "Product Name");
+
+	/// <summary>Product Version</summary>
+	public static string Preview_Prop_ProductVersion => LocalizationManager.Get(nameof(Preview_Prop_ProductVersion), "Product Version");
+
+	/// <summary>Resolution</summary>
+	public static string Preview_Prop_Resolution => LocalizationManager.Get(nameof(Preview_Prop_Resolution), "Resolution");
+
+	/// <summary>Runtime</summary>
+	public static string Preview_Prop_Runtime => LocalizationManager.Get(nameof(Preview_Prop_Runtime), "Runtime");
+
+	/// <summary>Source</summary>
+	public static string Preview_Prop_Source => LocalizationManager.Get(nameof(Preview_Prop_Source), "Source");
+
+	/// <summary>Subsystem</summary>
+	public static string Preview_Prop_Subsystem => LocalizationManager.Get(nameof(Preview_Prop_Subsystem), "Subsystem");
+
+	/// <summary>Architecture</summary>
+	public static string Preview_Prop_TargetArch => LocalizationManager.Get(nameof(Preview_Prop_TargetArch), "Architecture");
+
+	/// <summary>Total Capacity</summary>
+	public static string Preview_Prop_TotalCapacity => LocalizationManager.Get(nameof(Preview_Prop_TotalCapacity), "Total Capacity");
+
+	/// <summary>Volume Type</summary>
+	public static string Preview_Prop_VolumeType => LocalizationManager.Get(nameof(Preview_Prop_VolumeType), "Volume Type");
+
+	/// <summary>Video</summary>
+	public static string Preview_Video => LocalizationManager.Get(nameof(Preview_Video), "Video");
+
+	/// <summary>Video file is empty</summary>
+	public static string Preview_VideoEmpty => LocalizationManager.Get(nameof(Preview_VideoEmpty), "Video file is empty");
+
+	/// <summary>{0} Video</summary>
+	public static string Preview_VideoFormat => LocalizationManager.Get(nameof(Preview_VideoFormat), "{0} Video");
+
+	/// <summary>Quick tool executable path is empty</summary>
+	public static string QuickTool_EmptyExePath => LocalizationManager.Get(nameof(QuickTool_EmptyExePath), "Quick tool executable path is empty");
+
+	/// <summary>Unable to launch "{0}": {1}</summary>
+	public static string QuickTool_LaunchFailedFormat => LocalizationManager.Get(nameof(QuickTool_LaunchFailedFormat), "Unable to launch \"{0}\": {1}");
+
+	/// <summary>{0} hr ago</summary>
+	public static string RecentTime_HoursAgoFormat => LocalizationManager.Get(nameof(RecentTime_HoursAgoFormat), "{0} hr ago");
+
+	/// <summary>Just now</summary>
+	public static string RecentTime_JustNow => LocalizationManager.Get(nameof(RecentTime_JustNow), "Just now");
+
+	/// <summary>{0} min ago</summary>
+	public static string RecentTime_MinutesAgoFormat => LocalizationManager.Get(nameof(RecentTime_MinutesAgoFormat), "{0} min ago");
+
+	/// <summary>Yesterday {0}</summary>
+	public static string RecentTime_YesterdayFormat => LocalizationManager.Get(nameof(RecentTime_YesterdayFormat), "Yesterday {0}");
+
+	/// <summary>Failed to permanently delete "{0}": {1}</summary>
+	public static string RecycleBin_DeleteFailedFormat => LocalizationManager.Get(nameof(RecycleBin_DeleteFailedFormat), "Failed to permanently delete \"{0}\": {1}");
+
+	/// <summary>No items selected to delete permanently</summary>
+	public static string RecycleBin_DeleteNoSelection => LocalizationManager.Get(nameof(RecycleBin_DeleteNoSelection), "No items selected to delete permanently");
+
+	/// <summary>No items were deleted</summary>
+	public static string RecycleBin_DeleteNothingDone => LocalizationManager.Get(nameof(RecycleBin_DeleteNothingDone), "No items were deleted");
+
+	/// <summary>Permanently deleted {0} item(s) from Recycle Bin</summary>
+	public static string RecycleBin_DeleteSuccessFormat => LocalizationManager.Get(nameof(RecycleBin_DeleteSuccessFormat), "Permanently deleted {0} item(s) from Recycle Bin");
+
+	/// <summary>Failed to empty Recycle Bin</summary>
+	public static string RecycleBin_EmptyFailed => LocalizationManager.Get(nameof(RecycleBin_EmptyFailed), "Failed to empty Recycle Bin");
+
+	/// <summary>System returned error 0x{0} while emptying Recycle Bin</summary>
+	public static string RecycleBin_EmptyFailedDetailFormat => LocalizationManager.Get(nameof(RecycleBin_EmptyFailedDetailFormat), "System returned error 0x{0} while emptying Recycle Bin");
+
+	/// <summary>Failed to empty Recycle Bin (0x{0})</summary>
+	public static string RecycleBin_EmptyFailedHrFormat => LocalizationManager.Get(nameof(RecycleBin_EmptyFailedHrFormat), "Failed to empty Recycle Bin (0x{0})");
+
+	/// <summary>Recycle Bin emptied</summary>
+	public static string RecycleBin_EmptySuccess => LocalizationManager.Get(nameof(RecycleBin_EmptySuccess), "Recycle Bin emptied");
+
+	/// <summary>Recycle Bin metadata not found: {0}</summary>
+	public static string RecycleBin_MetadataMissingFormat => LocalizationManager.Get(nameof(RecycleBin_MetadataMissingFormat), "Recycle Bin metadata not found: {0}");
+
+	/// <summary> (Restored)</summary>
+	public static string RecycleBin_RestoredSuffix => LocalizationManager.Get(nameof(RecycleBin_RestoredSuffix), " (Restored)");
+
+	/// <summary> (Restored {0})</summary>
+	public static string RecycleBin_RestoredSuffixNumberedFormat => LocalizationManager.Get(nameof(RecycleBin_RestoredSuffixNumberedFormat), " (Restored {0})");
+
+	/// <summary>Failed to restore "{0}": {1}</summary>
+	public static string RecycleBin_RestoreFailedFormat => LocalizationManager.Get(nameof(RecycleBin_RestoreFailedFormat), "Failed to restore \"{0}\": {1}");
+
+	/// <summary>No items selected to restore</summary>
+	public static string RecycleBin_RestoreNoSelection => LocalizationManager.Get(nameof(RecycleBin_RestoreNoSelection), "No items selected to restore");
+
+	/// <summary>No items were restored</summary>
+	public static string RecycleBin_RestoreNothingDone => LocalizationManager.Get(nameof(RecycleBin_RestoreNothingDone), "No items were restored");
+
+	/// <summary>Restored {0} item(s) to original location</summary>
+	public static string RecycleBin_RestoreSuccessFormat => LocalizationManager.Get(nameof(RecycleBin_RestoreSuccessFormat), "Restored {0} item(s) to original location");
+
+	/// <summary>Apply hide rules</summary>
+	public static string SearchFilter_ApplyHideRules => LocalizationManager.Get(nameof(SearchFilter_ApplyHideRules), "Apply hide rules");
+
+	/// <summary>Contains "{0}"</summary>
+	public static string SearchFilter_ContainsTextFormat => LocalizationManager.Get(nameof(SearchFilter_ContainsTextFormat), "Contains \"{0}\"");
+
+	/// <summary>Current filters</summary>
+	public static string SearchFilter_CurrentCriteria => LocalizationManager.Get(nameof(SearchFilter_CurrentCriteria), "Current filters");
+
+	/// <summary>Current level only</summary>
+	public static string SearchFilter_CurrentLevelOnly => LocalizationManager.Get(nameof(SearchFilter_CurrentLevelOnly), "Current level only");
+
+	/// <summary>Custom size</summary>
+	public static string SearchFilter_CustomSize => LocalizationManager.Get(nameof(SearchFilter_CustomSize), "Custom size");
+
+	/// <summary>Past year</summary>
+	public static string SearchFilter_Date_Last1Year => LocalizationManager.Get(nameof(SearchFilter_Date_Last1Year), "Past year");
+
+	/// <summary>Past 24 hours</summary>
+	public static string SearchFilter_Date_Last24Hours => LocalizationManager.Get(nameof(SearchFilter_Date_Last24Hours), "Past 24 hours");
+
+	/// <summary>Past 30 days</summary>
+	public static string SearchFilter_Date_Last30Days => LocalizationManager.Get(nameof(SearchFilter_Date_Last30Days), "Past 30 days");
+
+	/// <summary>Past 7 days</summary>
+	public static string SearchFilter_Date_Last7Days => LocalizationManager.Get(nameof(SearchFilter_Date_Last7Days), "Past 7 days");
+
+	/// <summary>Today</summary>
+	public static string SearchFilter_Date_Today => LocalizationManager.Get(nameof(SearchFilter_Date_Today), "Today");
+
+	/// <summary>Up to {0} levels</summary>
+	public static string SearchFilter_DepthLimitFormat => LocalizationManager.Get(nameof(SearchFilter_DepthLimitFormat), "Up to {0} levels");
+
+	/// <summary>Folders only</summary>
+	public static string SearchFilter_DirsOnly => LocalizationManager.Get(nameof(SearchFilter_DirsOnly), "Folders only");
+
+	/// <summary>Files only</summary>
+	public static string SearchFilter_FilesOnly => LocalizationManager.Get(nameof(SearchFilter_FilesOnly), "Files only");
+
+	/// <summary>Include archives</summary>
+	public static string SearchFilter_IncludeArchives => LocalizationManager.Get(nameof(SearchFilter_IncludeArchives), "Include archives");
+
+	/// <summary>Invalid maximum size (e.g. 100 MB or 2 GB)</summary>
+	public static string SearchFilter_InvalidMaxSize => LocalizationManager.Get(nameof(SearchFilter_InvalidMaxSize), "Invalid maximum size (e.g. 100 MB or 2 GB)");
+
+	/// <summary>Invalid minimum size (e.g. 512 KB or 10 MB)</summary>
+	public static string SearchFilter_InvalidMinSize => LocalizationManager.Get(nameof(SearchFilter_InvalidMinSize), "Invalid minimum size (e.g. 512 KB or 10 MB)");
+
+	/// <summary>, </summary>
+	public static string SearchFilter_ListSeparator => LocalizationManager.Get(nameof(SearchFilter_ListSeparator), ", ");
+
+	/// <summary>Minimum size cannot be greater than maximum size</summary>
+	public static string SearchFilter_MinExceedsMax => LocalizationManager.Get(nameof(SearchFilter_MinExceedsMax), "Minimum size cannot be greater than maximum size");
+
+	/// <summary>Please enter a valid matching rule</summary>
+	public static string SelectionRule_EmptyInput => LocalizationManager.Get(nameof(SelectionRule_EmptyInput), "Please enter a valid matching rule");
+
+	/// <summary>Regular expression syntax error: {0}</summary>
+	public static string SelectionRule_InvalidRegexFormat => LocalizationManager.Get(nameof(SelectionRule_InvalidRegexFormat), "Regular expression syntax error: {0}");
 
 	/// <summary>Follow System</summary>
 	public static string Settings_Language_FollowSystem => LocalizationManager.Get(nameof(Settings_Language_FollowSystem), "Follow System");
@@ -67,7 +2164,1105 @@ public static class AppStrings {
 	/// <summary>Language change takes effect after restart (open tabs will be preserved).</summary>
 	public static string Settings_Language_RestartPrompt => LocalizationManager.Get(nameof(Settings_Language_RestartPrompt), "Language change takes effect after restart (open tabs will be preserved).");
 
+	/// <summary>Configuration file is empty.</summary>
+	public static string SettingsBundle_EmptyFile => LocalizationManager.Get(nameof(SettingsBundle_EmptyFile), "Configuration file is empty.");
+
+	/// <summary>Specified configuration backup file does not exist.</summary>
+	public static string SettingsBundle_FileNotFound => LocalizationManager.Get(nameof(SettingsBundle_FileNotFound), "Specified configuration backup file does not exist.");
+
+	/// <summary>Invalid JSON format: {0}</summary>
+	public static string SettingsBundle_InvalidJsonFormat => LocalizationManager.Get(nameof(SettingsBundle_InvalidJsonFormat), "Invalid JSON format: {0}");
+
+	/// <summary>Backup file is missing the core Settings section.</summary>
+	public static string SettingsBundle_MissingSettingsNode => LocalizationManager.Get(nameof(SettingsBundle_MissingSettingsNode), "Backup file is missing the core Settings section.");
+
+	/// <summary>This file belongs to another application ({0}) and cannot be imported.</summary>
+	public static string SettingsBundle_OtherAppFormat => LocalizationManager.Get(nameof(SettingsBundle_OtherAppFormat), "This file belongs to another application ({0}) and cannot be imported.");
+
+	/// <summary>Unable to parse configuration file contents.</summary>
+	public static string SettingsBundle_ParseFailed => LocalizationManager.Get(nameof(SettingsBundle_ParseFailed), "Unable to parse configuration file contents.");
+
+	/// <summary>Unsupported configuration backup version (v{0}).</summary>
+	public static string SettingsBundle_UnsupportedVersionFormat => LocalizationManager.Get(nameof(SettingsBundle_UnsupportedVersionFormat), "Unsupported configuration backup version (v{0}).");
+
+	/// <summary>Unable to locate current application executable path</summary>
+	public static string ShellIntegration_ExeNotFound => LocalizationManager.Get(nameof(ShellIntegration_ExeNotFound), "Unable to locate current application executable path");
+
+	/// <summary>Open with Simple File Explorer</summary>
+	public static string ShellIntegration_OpenWithVerb => LocalizationManager.Get(nameof(ShellIntegration_OpenWithVerb), "Open with Simple File Explorer");
+
+	/// <summary>Failed to register system folder context menu: {0}</summary>
+	public static string ShellIntegration_RegisterFailedFormat => LocalizationManager.Get(nameof(ShellIntegration_RegisterFailedFormat), "Failed to register system folder context menu: {0}");
+
+	/// <summary>Failed to remove system folder context menu: {0}</summary>
+	public static string ShellIntegration_UnregisterFailedFormat => LocalizationManager.Get(nameof(ShellIntegration_UnregisterFailedFormat), "Failed to remove system folder context menu: {0}");
+
+	/// <summary>Files &amp; Folders</summary>
+	public static string Shortcut_Cat_FileOps => LocalizationManager.Get(nameof(Shortcut_Cat_FileOps), "Files & Folders");
+
+	/// <summary>Navigation &amp; Address Bar</summary>
+	public static string Shortcut_Cat_Navigation => LocalizationManager.Get(nameof(Shortcut_Cat_Navigation), "Navigation & Address Bar");
+
+	/// <summary>Paths &amp; Clipboard</summary>
+	public static string Shortcut_Cat_PathClipboard => LocalizationManager.Get(nameof(Shortcut_Cat_PathClipboard), "Paths & Clipboard");
+
+	/// <summary>Preview, Filter &amp; Search</summary>
+	public static string Shortcut_Cat_PreviewSearch => LocalizationManager.Get(nameof(Shortcut_Cat_PreviewSearch), "Preview, Filter & Search");
+
+	/// <summary>Tabs, Workspaces &amp; Windows</summary>
+	public static string Shortcut_Cat_Tabs => LocalizationManager.Get(nameof(Shortcut_Cat_Tabs), "Tabs, Workspaces & Windows");
+
+	/// <summary>Tools, Appearance &amp; Diagnostics</summary>
+	public static string Shortcut_Cat_ToolsAppearance => LocalizationManager.Get(nameof(Shortcut_Cat_ToolsAppearance), "Tools, Appearance & Diagnostics");
+
+	/// <summary>View, Sort, Group &amp; Branch View</summary>
+	public static string Shortcut_Cat_ViewBranch => LocalizationManager.Get(nameof(Shortcut_Cat_ViewBranch), "View, Sort, Group & Branch View");
+
+	/// <summary>Open the rule-based batch rename dialog</summary>
+	public static string Shortcut_Desc_FileBatchRename => LocalizationManager.Get(nameof(Shortcut_Desc_FileBatchRename), "Open the rule-based batch rename dialog");
+
+	/// <summary>Copy selected items to the clipboard</summary>
+	public static string Shortcut_Desc_FileCopy => LocalizationManager.Get(nameof(Shortcut_Desc_FileCopy), "Copy selected items to the clipboard");
+
+	/// <summary>Cut selected items to the clipboard</summary>
+	public static string Shortcut_Desc_FileCut => LocalizationManager.Get(nameof(Shortcut_Desc_FileCut), "Cut selected items to the clipboard");
+
+	/// <summary>Move selected items to the Recycle Bin</summary>
+	public static string Shortcut_Desc_FileDelete => LocalizationManager.Get(nameof(Shortcut_Desc_FileDelete), "Move selected items to the Recycle Bin");
+
+	/// <summary>Permanently delete selected items, bypassing the Recycle Bin</summary>
+	public static string Shortcut_Desc_FileDeletePermanent => LocalizationManager.Get(nameof(Shortcut_Desc_FileDeletePermanent), "Permanently delete selected items, bypassing the Recycle Bin");
+
+	/// <summary>Invert the selection state of all items in the current view</summary>
+	public static string Shortcut_Desc_FileInvertSelection => LocalizationManager.Get(nameof(Shortcut_Desc_FileInvertSelection), "Invert the selection state of all items in the current view");
+
+	/// <summary>Create a new folder in the current directory and start inline rename</summary>
+	public static string Shortcut_Desc_FileNewFolder => LocalizationManager.Get(nameof(Shortcut_Desc_FileNewFolder), "Create a new folder in the current directory and start inline rename");
+
+	/// <summary>Create an empty .txt file in the current directory</summary>
+	public static string Shortcut_Desc_FileNewTextFile => LocalizationManager.Get(nameof(Shortcut_Desc_FileNewTextFile), "Create an empty .txt file in the current directory");
+
+	/// <summary>Open the selected folder in a new background tab</summary>
+	public static string Shortcut_Desc_FileOpenInNewTab => LocalizationManager.Get(nameof(Shortcut_Desc_FileOpenInNewTab), "Open the selected folder in a new background tab");
+
+	/// <summary>Show the system Open With dialog</summary>
+	public static string Shortcut_Desc_FileOpenWith => LocalizationManager.Get(nameof(Shortcut_Desc_FileOpenWith), "Show the system Open With dialog");
+
+	/// <summary>Paste files, navigate to a copied path, or save clipboard image/text as a file</summary>
+	public static string Shortcut_Desc_FilePaste => LocalizationManager.Get(nameof(Shortcut_Desc_FilePaste), "Paste files, navigate to a copied path, or save clipboard image/text as a file");
+
+	/// <summary>Open system Properties for selected items or the current folder</summary>
+	public static string Shortcut_Desc_FileProperties => LocalizationManager.Get(nameof(Shortcut_Desc_FileProperties), "Open system Properties for selected items or the current folder");
+
+	/// <summary>Redo the last undone file operation</summary>
+	public static string Shortcut_Desc_FileRedo => LocalizationManager.Get(nameof(Shortcut_Desc_FileRedo), "Redo the last undone file operation");
+
+	/// <summary>Inline rename for a single item, or open Batch Rename for multiple items</summary>
+	public static string Shortcut_Desc_FileRename => LocalizationManager.Get(nameof(Shortcut_Desc_FileRename), "Inline rename for a single item, or open Batch Rename for multiple items");
+
+	/// <summary>Open Windows File Explorer and select the focused item or current folder</summary>
+	public static string Shortcut_Desc_FileRevealInExplorer => LocalizationManager.Get(nameof(Shortcut_Desc_FileRevealInExplorer), "Open Windows File Explorer and select the focused item or current folder");
+
+	/// <summary>Select all items in the current view</summary>
+	public static string Shortcut_Desc_FileSelectAll => LocalizationManager.Get(nameof(Shortcut_Desc_FileSelectAll), "Select all items in the current view");
+
+	/// <summary>Select, append, or exclude items using wildcards or regular expressions</summary>
+	public static string Shortcut_Desc_FileSelectByPattern => LocalizationManager.Get(nameof(Shortcut_Desc_FileSelectByPattern), "Select, append, or exclude items using wildcards or regular expressions");
+
+	/// <summary>Select all items in the current folder sharing the focused item's extension</summary>
+	public static string Shortcut_Desc_FileSelectSameExtension => LocalizationManager.Get(nameof(Shortcut_Desc_FileSelectSameExtension), "Select all items in the current folder sharing the focused item's extension");
+
+	/// <summary>Undo the most recent create, move, rename, or delete operation</summary>
+	public static string Shortcut_Desc_FileUndo => LocalizationManager.Get(nameof(Shortcut_Desc_FileUndo), "Undo the most recent create, move, rename, or delete operation");
+
+	/// <summary>Return to the previous folder and restore focus and scroll position</summary>
+	public static string Shortcut_Desc_NavBack => LocalizationManager.Get(nameof(Shortcut_Desc_NavBack), "Return to the previous folder and restore focus and scroll position");
+
+	/// <summary>Focus the address bar in path-editing mode</summary>
+	public static string Shortcut_Desc_NavFocusAddress => LocalizationManager.Get(nameof(Shortcut_Desc_NavFocusAddress), "Focus the address bar in path-editing mode");
+
+	/// <summary>Go forward to the next folder in history</summary>
+	public static string Shortcut_Desc_NavForward => LocalizationManager.Get(nameof(Shortcut_Desc_NavForward), "Go forward to the next folder in history");
+
+	/// <summary>Open the Desktop folder in the current tab</summary>
+	public static string Shortcut_Desc_NavGoDesktop => LocalizationManager.Get(nameof(Shortcut_Desc_NavGoDesktop), "Open the Desktop folder in the current tab");
+
+	/// <summary>Open the Documents folder in the current tab</summary>
+	public static string Shortcut_Desc_NavGoDocuments => LocalizationManager.Get(nameof(Shortcut_Desc_NavGoDocuments), "Open the Documents folder in the current tab");
+
+	/// <summary>Open the Downloads folder in the current tab</summary>
+	public static string Shortcut_Desc_NavGoDownloads => LocalizationManager.Get(nameof(Shortcut_Desc_NavGoDownloads), "Open the Downloads folder in the current tab");
+
+	/// <summary>Navigate to the root of the current drive</summary>
+	public static string Shortcut_Desc_NavGoDriveRoot => LocalizationManager.Get(nameof(Shortcut_Desc_NavGoDriveRoot), "Navigate to the root of the current drive");
+
+	/// <summary>Open Quick Access in the current tab</summary>
+	public static string Shortcut_Desc_NavGoQuickAccess => LocalizationManager.Get(nameof(Shortcut_Desc_NavGoQuickAccess), "Open Quick Access in the current tab");
+
+	/// <summary>Open Recycle Bin in the current tab</summary>
+	public static string Shortcut_Desc_NavGoRecycleBin => LocalizationManager.Get(nameof(Shortcut_Desc_NavGoRecycleBin), "Open Recycle Bin in the current tab");
+
+	/// <summary>Open This PC in the current tab</summary>
+	public static string Shortcut_Desc_NavGoThisPc => LocalizationManager.Get(nameof(Shortcut_Desc_NavGoThisPc), "Open This PC in the current tab");
+
+	/// <summary>Expand and select the focused item or current folder in the navigation tree</summary>
+	public static string Shortcut_Desc_NavLocateInTree => LocalizationManager.Get(nameof(Shortcut_Desc_NavLocateInTree), "Expand and select the focused item or current folder in the navigation tree");
+
+	/// <summary>Fuzzy-search open tabs, Quick Access, recent folders, workspaces, and commands</summary>
+	public static string Shortcut_Desc_NavQuickJumpPalette => LocalizationManager.Get(nameof(Shortcut_Desc_NavQuickJumpPalette), "Fuzzy-search open tabs, Quick Access, recent folders, workspaces, and commands");
+
+	/// <summary>Open the recent folders list to jump or open in a new tab</summary>
+	public static string Shortcut_Desc_NavRecentLocations => LocalizationManager.Get(nameof(Shortcut_Desc_NavRecentLocations), "Open the recent folders list to jump or open in a new tab");
+
+	/// <summary>Refresh the current folder and sidebar tree in place</summary>
+	public static string Shortcut_Desc_NavRefresh => LocalizationManager.Get(nameof(Shortcut_Desc_NavRefresh), "Refresh the current folder and sidebar tree in place");
+
+	/// <summary>Go to the parent folder and select the folder you just left</summary>
+	public static string Shortcut_Desc_NavUp => LocalizationManager.Get(nameof(Shortcut_Desc_NavUp), "Go to the parent folder and select the folder you just left");
+
+	/// <summary>Always copy the full path of the active directory</summary>
+	public static string Shortcut_Desc_PathCopyCurrentDir => LocalizationManager.Get(nameof(Shortcut_Desc_PathCopyCurrentDir), "Always copy the full path of the active directory");
+
+	/// <summary>Copy selected paths using / separators</summary>
+	public static string Shortcut_Desc_PathCopyForwardSlash => LocalizationManager.Get(nameof(Shortcut_Desc_PathCopyForwardSlash), "Copy selected paths using / separators");
+
+	/// <summary>Copy the full file name of selected items</summary>
+	public static string Shortcut_Desc_PathCopyNameOnly => LocalizationManager.Get(nameof(Shortcut_Desc_PathCopyNameOnly), "Copy the full file name of selected items");
+
+	/// <summary>Copy the parent directory path of selected items</summary>
+	public static string Shortcut_Desc_PathCopyParentDir => LocalizationManager.Get(nameof(Shortcut_Desc_PathCopyParentDir), "Copy the parent directory path of selected items");
+
+	/// <summary>Copy the full path of selected items or the current folder</summary>
+	public static string Shortcut_Desc_PathCopySelected => LocalizationManager.Get(nameof(Shortcut_Desc_PathCopySelected), "Copy the full path of selected items or the current folder");
+
+	/// <summary>Copy the file stem of selected items</summary>
+	public static string Shortcut_Desc_PathCopyStemOnly => LocalizationManager.Get(nameof(Shortcut_Desc_PathCopyStemOnly), "Copy the file stem of selected items");
+
+	/// <summary>Open a centered floating preview for the selected item; press again to close</summary>
+	public static string Shortcut_Desc_PreviewQuickLook => LocalizationManager.Get(nameof(Shortcut_Desc_PreviewQuickLook), "Open a centered floating preview for the selected item; press again to close");
+
+	/// <summary>Show or hide inline preview for media, text, images, and PDFs</summary>
+	public static string Shortcut_Desc_PreviewToggle => LocalizationManager.Get(nameof(Shortcut_Desc_PreviewToggle), "Show or hide inline preview for media, text, images, and PDFs");
+
+	/// <summary>Toggle the preview pane between right and bottom docking</summary>
+	public static string Shortcut_Desc_PreviewToggleDock => LocalizationManager.Get(nameof(Shortcut_Desc_PreviewToggleDock), "Toggle the preview pane between right and bottom docking");
+
+	/// <summary>Clear active filters and restore the full file list</summary>
+	public static string Shortcut_Desc_SearchClear => LocalizationManager.Get(nameof(Shortcut_Desc_SearchClear), "Clear active filters and restore the full file list");
+
+	/// <summary>Move current search results and criteria into a dedicated tab without rescanning</summary>
+	public static string Shortcut_Desc_SearchDetachToNewTab => LocalizationManager.Get(nameof(Shortcut_Desc_SearchDetachToNewTab), "Move current search results and criteria into a dedicated tab without rescanning");
+
+	/// <summary>Focus the instant filter box for the current folder</summary>
+	public static string Shortcut_Desc_SearchLiveFilter => LocalizationManager.Get(nameof(Shortcut_Desc_SearchLiveFilter), "Focus the instant filter box for the current folder");
+
+	/// <summary>Open a new recursive search tab scoped to the current folder</summary>
+	public static string Shortcut_Desc_SearchNewTab => LocalizationManager.Get(nameof(Shortcut_Desc_SearchNewTab), "Open a new recursive search tab scoped to the current folder");
+
+	/// <summary>Start a recursive search across the current folder and subfolders</summary>
+	public static string Shortcut_Desc_SearchRecursive => LocalizationManager.Get(nameof(Shortcut_Desc_SearchRecursive), "Start a recursive search across the current folder and subfolders");
+
+	/// <summary>Activate tab 1 directly</summary>
+	public static string Shortcut_Desc_TabActivate1 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate1), "Activate tab 1 directly");
+
+	/// <summary>Activate tab 2 directly</summary>
+	public static string Shortcut_Desc_TabActivate2 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate2), "Activate tab 2 directly");
+
+	/// <summary>Activate tab 3 directly</summary>
+	public static string Shortcut_Desc_TabActivate3 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate3), "Activate tab 3 directly");
+
+	/// <summary>Activate tab 4 directly</summary>
+	public static string Shortcut_Desc_TabActivate4 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate4), "Activate tab 4 directly");
+
+	/// <summary>Activate tab 5 directly</summary>
+	public static string Shortcut_Desc_TabActivate5 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate5), "Activate tab 5 directly");
+
+	/// <summary>Activate tab 6 directly</summary>
+	public static string Shortcut_Desc_TabActivate6 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate6), "Activate tab 6 directly");
+
+	/// <summary>Activate tab 7 directly</summary>
+	public static string Shortcut_Desc_TabActivate7 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate7), "Activate tab 7 directly");
+
+	/// <summary>Activate tab 8 directly</summary>
+	public static string Shortcut_Desc_TabActivate8 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate8), "Activate tab 8 directly");
+
+	/// <summary>Activate tab 9 or the last tab</summary>
+	public static string Shortcut_Desc_TabActivate9 => LocalizationManager.Get(nameof(Shortcut_Desc_TabActivate9), "Activate tab 9 or the last tab");
+
+	/// <summary>Close the active unlocked tab</summary>
+	public static string Shortcut_Desc_TabClose => LocalizationManager.Get(nameof(Shortcut_Desc_TabClose), "Close the active unlocked tab");
+
+	/// <summary>Close every unlocked tab at once</summary>
+	public static string Shortcut_Desc_TabCloseAllUnlocked => LocalizationManager.Get(nameof(Shortcut_Desc_TabCloseAllUnlocked), "Close every unlocked tab at once");
+
+	/// <summary>Keep the first, locked, or active tab for each path and close unlocked duplicates</summary>
+	public static string Shortcut_Desc_TabCloseDuplicates => LocalizationManager.Get(nameof(Shortcut_Desc_TabCloseDuplicates), "Keep the first, locked, or active tab for each path and close unlocked duplicates");
+
+	/// <summary>Close all unlocked tabs to the left of the active tab</summary>
+	public static string Shortcut_Desc_TabCloseLeft => LocalizationManager.Get(nameof(Shortcut_Desc_TabCloseLeft), "Close all unlocked tabs to the left of the active tab");
+
+	/// <summary>Close all unlocked tabs except the active one</summary>
+	public static string Shortcut_Desc_TabCloseOthers => LocalizationManager.Get(nameof(Shortcut_Desc_TabCloseOthers), "Close all unlocked tabs except the active one");
+
+	/// <summary>Close all unlocked tabs to the right of the active tab</summary>
+	public static string Shortcut_Desc_TabCloseRight => LocalizationManager.Get(nameof(Shortcut_Desc_TabCloseRight), "Close all unlocked tabs to the right of the active tab");
+
+	/// <summary>Clone the current tab's path, sorting, and view state to the right</summary>
+	public static string Shortcut_Desc_TabDuplicate => LocalizationManager.Get(nameof(Shortcut_Desc_TabDuplicate), "Clone the current tab's path, sorting, and view state to the right");
+
+	/// <summary>Activate the leftmost tab</summary>
+	public static string Shortcut_Desc_TabFirst => LocalizationManager.Get(nameof(Shortcut_Desc_TabFirst), "Activate the leftmost tab");
+
+	/// <summary>Activate the rightmost tab</summary>
+	public static string Shortcut_Desc_TabLast => LocalizationManager.Get(nameof(Shortcut_Desc_TabLast), "Activate the rightmost tab");
+
+	/// <summary>Move the current tab one position to the left</summary>
+	public static string Shortcut_Desc_TabMoveLeft => LocalizationManager.Get(nameof(Shortcut_Desc_TabMoveLeft), "Move the current tab one position to the left");
+
+	/// <summary>Move the current tab one position to the right</summary>
+	public static string Shortcut_Desc_TabMoveRight => LocalizationManager.Get(nameof(Shortcut_Desc_TabMoveRight), "Move the current tab one position to the right");
+
+	/// <summary>Detach the current tab into a separate window</summary>
+	public static string Shortcut_Desc_TabMoveToNewWindow => LocalizationManager.Get(nameof(Shortcut_Desc_TabMoveToNewWindow), "Detach the current tab into a separate window");
+
+	/// <summary>Open a new This PC tab</summary>
+	public static string Shortcut_Desc_TabNew => LocalizationManager.Get(nameof(Shortcut_Desc_TabNew), "Open a new This PC tab");
+
+	/// <summary>Cycle forward to the next tab</summary>
+	public static string Shortcut_Desc_TabNext => LocalizationManager.Get(nameof(Shortcut_Desc_TabNext), "Cycle forward to the next tab");
+
+	/// <summary>Cycle backward to the previous tab</summary>
+	public static string Shortcut_Desc_TabPrevious => LocalizationManager.Get(nameof(Shortcut_Desc_TabPrevious), "Cycle backward to the previous tab");
+
+	/// <summary>Open a searchable list of open tabs to switch immediately</summary>
+	public static string Shortcut_Desc_TabQuickSwitch => LocalizationManager.Get(nameof(Shortcut_Desc_TabQuickSwitch), "Open a searchable list of open tabs to switch immediately");
+
+	/// <summary>Set a custom display label for the current tab</summary>
+	public static string Shortcut_Desc_TabRenameAlias => LocalizationManager.Get(nameof(Shortcut_Desc_TabRenameAlias), "Set a custom display label for the current tab");
+
+	/// <summary>Restore the most recently closed tab and its navigation history</summary>
+	public static string Shortcut_Desc_TabRestoreClosed => LocalizationManager.Get(nameof(Shortcut_Desc_TabRestoreClosed), "Restore the most recently closed tab and its navigation history");
+
+	/// <summary>Save all current tabs as a named workspace</summary>
+	public static string Shortcut_Desc_TabSaveWorkspace => LocalizationManager.Get(nameof(Shortcut_Desc_TabSaveWorkspace), "Save all current tabs as a named workspace");
+
+	/// <summary>Toggle between the current tab and the previously active tab</summary>
+	public static string Shortcut_Desc_TabSwitchLastActive => LocalizationManager.Get(nameof(Shortcut_Desc_TabSwitchLastActive), "Toggle between the current tab and the previously active tab");
+
+	/// <summary>Toggle close protection for the current tab</summary>
+	public static string Shortcut_Desc_TabToggleLock => LocalizationManager.Get(nameof(Shortcut_Desc_TabToggleLock), "Toggle close protection for the current tab");
+
+	/// <summary>Calculate sizes for all subfolders in the current directory</summary>
+	public static string Shortcut_Desc_ToolsCalcFolderSizes => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsCalcFolderSizes), "Calculate sizes for all subfolders in the current directory");
+
+	/// <summary>Compute XXH3 / SHA-256 hashes and show the Hash column</summary>
+	public static string Shortcut_Desc_ToolsCalcHashes => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsCalcHashes), "Compute XXH3 / SHA-256 hashes and show the Hash column");
+
+	/// <summary>Clear recent folder history and sidebar tree activity dots</summary>
+	public static string Shortcut_Desc_ToolsClearTreeRecentLocations => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsClearTreeRecentLocations), "Clear recent folder history and sidebar tree activity dots");
+
+	/// <summary>Diff the 2 selected files or 2 selected folders</summary>
+	public static string Shortcut_Desc_ToolsCompareSelected => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsCompareSelected), "Diff the 2 selected files or 2 selected folders");
+
+	/// <summary>Switch between Dark, Light, and Follow System themes</summary>
+	public static string Shortcut_Desc_ToolsCycleTheme => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsCycleTheme), "Switch between Dark, Light, and Follow System themes");
+
+	/// <summary>Open the Git commit graph and changes workbench in a tab</summary>
+	public static string Shortcut_Desc_ToolsOpenGitWorkbench => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsOpenGitWorkbench), "Open the Git commit graph and changes workbench in a tab");
+
+	/// <summary>Open the Settings and Keyboard Shortcuts dialog</summary>
+	public static string Shortcut_Desc_ToolsOpenSettings => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsOpenSettings), "Open the Settings and Keyboard Shortcuts dialog");
+
+	/// <summary>Launch the configured terminal in the current folder</summary>
+	public static string Shortcut_Desc_ToolsOpenTerminal => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsOpenTerminal), "Launch the configured terminal in the current folder");
+
+	/// <summary>Open disk usage drill-down and duplicate file cleanup</summary>
+	public static string Shortcut_Desc_ToolsStorageAnalysis => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsStorageAnalysis), "Open disk usage drill-down and duplicate file cleanup");
+
+	/// <summary>Filter or restore items using configured custom hide rules</summary>
+	public static string Shortcut_Desc_ToolsToggleCustomHide => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsToggleCustomHide), "Filter or restore items using configured custom hide rules");
+
+	/// <summary>Toggle visibility of hidden items in the current window</summary>
+	public static string Shortcut_Desc_ToolsToggleHidden => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsToggleHidden), "Toggle visibility of hidden items in the current window");
+
+	/// <summary>Pin or unpin the current folder in Quick Access</summary>
+	public static string Shortcut_Desc_ToolsToggleQuickAccessPin => LocalizationManager.Get(nameof(Shortcut_Desc_ToolsToggleQuickAccessPin), "Pin or unpin the current folder in Quick Access");
+
+	/// <summary>Cycle between Unlimited, 1 Level, 2 Levels, and 3 Levels</summary>
+	public static string Shortcut_Desc_ViewBranchCycleDepth => LocalizationManager.Get(nameof(Shortcut_Desc_ViewBranchCycleDepth), "Cycle between Unlimited, 1 Level, 2 Levels, and 3 Levels");
+
+	/// <summary>Toggle flattened subfolder listing or subfolder-grouped thumbnails</summary>
+	public static string Shortcut_Desc_ViewBranchToggle => LocalizationManager.Get(nameof(Shortcut_Desc_ViewBranchToggle), "Toggle flattened subfolder listing or subfolder-grouped thumbnails");
+
+	/// <summary>Also expand archive contents inside subfolders</summary>
+	public static string Shortcut_Desc_ViewBranchToggleArchives => LocalizationManager.Get(nameof(Shortcut_Desc_ViewBranchToggleArchives), "Also expand archive contents inside subfolders");
+
+	/// <summary>Toggle whether subfolders are listed in Branch View</summary>
+	public static string Shortcut_Desc_ViewBranchToggleFolders => LocalizationManager.Get(nameof(Shortcut_Desc_ViewBranchToggleFolders), "Toggle whether subfolders are listed in Branch View");
+
+	/// <summary>Cycle through Details, Thumbnails, and Waterfall views</summary>
+	public static string Shortcut_Desc_ViewCycleMode => LocalizationManager.Get(nameof(Shortcut_Desc_ViewCycleMode), "Cycle through Details, Thumbnails, and Waterfall views");
+
+	/// <summary>Switch to the virtualized details table</summary>
+	public static string Shortcut_Desc_ViewDetails => LocalizationManager.Get(nameof(Shortcut_Desc_ViewDetails), "Switch to the virtualized details table");
+
+	/// <summary>Toggle grouping by date modified and direction</summary>
+	public static string Shortcut_Desc_ViewGroupModified => LocalizationManager.Get(nameof(Shortcut_Desc_ViewGroupModified), "Toggle grouping by date modified and direction");
+
+	/// <summary>Show items in a flat ungrouped list</summary>
+	public static string Shortcut_Desc_ViewGroupNone => LocalizationManager.Get(nameof(Shortcut_Desc_ViewGroupNone), "Show items in a flat ungrouped list");
+
+	/// <summary>Group items by relative or parent subfolder</summary>
+	public static string Shortcut_Desc_ViewGroupParentDir => LocalizationManager.Get(nameof(Shortcut_Desc_ViewGroupParentDir), "Group items by relative or parent subfolder");
+
+	/// <summary>Collapse every group header in the current view</summary>
+	public static string Shortcut_Desc_ViewGroupsCollapseAll => LocalizationManager.Get(nameof(Shortcut_Desc_ViewGroupsCollapseAll), "Collapse every group header in the current view");
+
+	/// <summary>Expand every group header in the current view</summary>
+	public static string Shortcut_Desc_ViewGroupsExpandAll => LocalizationManager.Get(nameof(Shortcut_Desc_ViewGroupsExpandAll), "Expand every group header in the current view");
+
+	/// <summary>Toggle grouping by size tier and direction</summary>
+	public static string Shortcut_Desc_ViewGroupSize => LocalizationManager.Get(nameof(Shortcut_Desc_ViewGroupSize), "Toggle grouping by size tier and direction");
+
+	/// <summary>Toggle grouping by file type and direction</summary>
+	public static string Shortcut_Desc_ViewGroupType => LocalizationManager.Get(nameof(Shortcut_Desc_ViewGroupType), "Toggle grouping by file type and direction");
+
+	/// <summary>Discard temporary overrides and restore the matching rule or default view</summary>
+	public static string Shortcut_Desc_ViewRevertFolderRule => LocalizationManager.Get(nameof(Shortcut_Desc_ViewRevertFolderRule), "Discard temporary overrides and restore the matching rule or default view");
+
+	/// <summary>Save the current view mode, column widths, and grouping as a folder rule</summary>
+	public static string Shortcut_Desc_ViewSaveFolderRule => LocalizationManager.Get(nameof(Shortcut_Desc_ViewSaveFolderRule), "Save the current view mode, column widths, and grouping as a folder rule");
+
+	/// <summary>Toggle ascending/descending sort by date modified</summary>
+	public static string Shortcut_Desc_ViewSortModified => LocalizationManager.Get(nameof(Shortcut_Desc_ViewSortModified), "Toggle ascending/descending sort by date modified");
+
+	/// <summary>Toggle ascending/descending sort by name</summary>
+	public static string Shortcut_Desc_ViewSortName => LocalizationManager.Get(nameof(Shortcut_Desc_ViewSortName), "Toggle ascending/descending sort by name");
+
+	/// <summary>Toggle ascending/descending sort by size</summary>
+	public static string Shortcut_Desc_ViewSortSize => LocalizationManager.Get(nameof(Shortcut_Desc_ViewSortSize), "Toggle ascending/descending sort by size");
+
+	/// <summary>Toggle ascending/descending sort by file type</summary>
+	public static string Shortcut_Desc_ViewSortType => LocalizationManager.Get(nameof(Shortcut_Desc_ViewSortType), "Toggle ascending/descending sort by file type");
+
+	/// <summary>Cycle through Fill, Fit, Stretch, and Shrink Only</summary>
+	public static string Shortcut_Desc_ViewThumbCycleStretch => LocalizationManager.Get(nameof(Shortcut_Desc_ViewThumbCycleStretch), "Cycle through Fill, Fit, Stretch, and Shrink Only");
+
+	/// <summary>Switch to the 2D thumbnail grid</summary>
+	public static string Shortcut_Desc_ViewThumbnails => LocalizationManager.Get(nameof(Shortcut_Desc_ViewThumbnails), "Switch to the 2D thumbnail grid");
+
+	/// <summary>Switch to the thumbnail size preset bound to slot 1</summary>
+	public static string Shortcut_Desc_ViewThumbSlot1 => LocalizationManager.Get(nameof(Shortcut_Desc_ViewThumbSlot1), "Switch to the thumbnail size preset bound to slot 1");
+
+	/// <summary>Switch to the thumbnail size preset bound to slot 2</summary>
+	public static string Shortcut_Desc_ViewThumbSlot2 => LocalizationManager.Get(nameof(Shortcut_Desc_ViewThumbSlot2), "Switch to the thumbnail size preset bound to slot 2");
+
+	/// <summary>Switch to the thumbnail size preset bound to slot 3</summary>
+	public static string Shortcut_Desc_ViewThumbSlot3 => LocalizationManager.Get(nameof(Shortcut_Desc_ViewThumbSlot3), "Switch to the thumbnail size preset bound to slot 3");
+
+	/// <summary>Show or hide the left navigation tree pane</summary>
+	public static string Shortcut_Desc_ViewToggleSidebar => LocalizationManager.Get(nameof(Shortcut_Desc_ViewToggleSidebar), "Show or hide the left navigation tree pane");
+
+	/// <summary>Switch to the aspect-ratio adaptive waterfall gallery</summary>
+	public static string Shortcut_Desc_ViewWaterfall => LocalizationManager.Get(nameof(Shortcut_Desc_ViewWaterfall), "Switch to the aspect-ratio adaptive waterfall gallery");
+
+	/// <summary>Switch between horizontal justified rows and vertical masonry columns</summary>
+	public static string Shortcut_Desc_ViewWaterfallToggleOrientation => LocalizationManager.Get(nameof(Shortcut_Desc_ViewWaterfallToggleOrientation), "Switch between horizontal justified rows and vertical masonry columns");
+
+	/// <summary>Step up the font size or thumbnail card size</summary>
+	public static string Shortcut_Desc_ViewZoomIn => LocalizationManager.Get(nameof(Shortcut_Desc_ViewZoomIn), "Step up the font size or thumbnail card size");
+
+	/// <summary>Step down the font size or thumbnail card size</summary>
+	public static string Shortcut_Desc_ViewZoomOut => LocalizationManager.Get(nameof(Shortcut_Desc_ViewZoomOut), "Step down the font size or thumbnail card size");
+
+	/// <summary>Open a new Explorer window</summary>
+	public static string Shortcut_Desc_WindowNew => LocalizationManager.Get(nameof(Shortcut_Desc_WindowNew), "Open a new Explorer window");
+
+	/// <summary>Keep the current window above all other windows</summary>
+	public static string Shortcut_Desc_WindowToggleTopmost => LocalizationManager.Get(nameof(Shortcut_Desc_WindowToggleTopmost), "Keep the current window above all other windows");
+
+	/// <summary>Esc is reserved for cancelling recording, stopping scans, and clearing filters</summary>
+	public static string Shortcut_Err_EscReserved => LocalizationManager.Get(nameof(Shortcut_Err_EscReserved), "Esc is reserved for cancelling recording, stopping scans, and clearing filters");
+
+	/// <summary>Press a primary key to finish recording the shortcut</summary>
+	public static string Shortcut_Err_NeedPrimaryKey => LocalizationManager.Get(nameof(Shortcut_Err_NeedPrimaryKey), "Press a primary key to finish recording the shortcut");
+
+	/// <summary>Single letter, number, or punctuation keys cannot be bound alone (pair with Ctrl or Alt) to avoid conflicting with type-to-select</summary>
+	public static string Shortcut_Err_UnmodifiedCharBlocked => LocalizationManager.Get(nameof(Shortcut_Err_UnmodifiedCharBlocked), "Single letter, number, or punctuation keys cannot be bound alone (pair with Ctrl or Alt) to avoid conflicting with type-to-select");
+
+	/// <summary>The Win key is not supported (reserved by Windows)</summary>
+	public static string Shortcut_Err_WinKeyReserved => LocalizationManager.Get(nameof(Shortcut_Err_WinKeyReserved), "The Win key is not supported (reserved by Windows)");
+
+	/// <summary>Batch Rename</summary>
+	public static string Shortcut_Title_FileBatchRename => LocalizationManager.Get(nameof(Shortcut_Title_FileBatchRename), "Batch Rename");
+
+	/// <summary>Copy</summary>
+	public static string Shortcut_Title_FileCopy => LocalizationManager.Get(nameof(Shortcut_Title_FileCopy), "Copy");
+
+	/// <summary>Cut</summary>
+	public static string Shortcut_Title_FileCut => LocalizationManager.Get(nameof(Shortcut_Title_FileCut), "Cut");
+
+	/// <summary>Move to Recycle Bin</summary>
+	public static string Shortcut_Title_FileDelete => LocalizationManager.Get(nameof(Shortcut_Title_FileDelete), "Move to Recycle Bin");
+
+	/// <summary>Delete Permanently</summary>
+	public static string Shortcut_Title_FileDeletePermanent => LocalizationManager.Get(nameof(Shortcut_Title_FileDeletePermanent), "Delete Permanently");
+
+	/// <summary>Invert Selection</summary>
+	public static string Shortcut_Title_FileInvertSelection => LocalizationManager.Get(nameof(Shortcut_Title_FileInvertSelection), "Invert Selection");
+
+	/// <summary>New Folder</summary>
+	public static string Shortcut_Title_FileNewFolder => LocalizationManager.Get(nameof(Shortcut_Title_FileNewFolder), "New Folder");
+
+	/// <summary>New Text Document</summary>
+	public static string Shortcut_Title_FileNewTextFile => LocalizationManager.Get(nameof(Shortcut_Title_FileNewTextFile), "New Text Document");
+
+	/// <summary>Open Folder in New Tab</summary>
+	public static string Shortcut_Title_FileOpenInNewTab => LocalizationManager.Get(nameof(Shortcut_Title_FileOpenInNewTab), "Open Folder in New Tab");
+
+	/// <summary>Open With...</summary>
+	public static string Shortcut_Title_FileOpenWith => LocalizationManager.Get(nameof(Shortcut_Title_FileOpenWith), "Open With...");
+
+	/// <summary>Paste / Smart Navigate / Save</summary>
+	public static string Shortcut_Title_FilePaste => LocalizationManager.Get(nameof(Shortcut_Title_FilePaste), "Paste / Smart Navigate / Save");
+
+	/// <summary>Properties</summary>
+	public static string Shortcut_Title_FileProperties => LocalizationManager.Get(nameof(Shortcut_Title_FileProperties), "Properties");
+
+	/// <summary>Redo File Operation</summary>
+	public static string Shortcut_Title_FileRedo => LocalizationManager.Get(nameof(Shortcut_Title_FileRedo), "Redo File Operation");
+
+	/// <summary>Rename</summary>
+	public static string Shortcut_Title_FileRename => LocalizationManager.Get(nameof(Shortcut_Title_FileRename), "Rename");
+
+	/// <summary>Reveal in File Explorer</summary>
+	public static string Shortcut_Title_FileRevealInExplorer => LocalizationManager.Get(nameof(Shortcut_Title_FileRevealInExplorer), "Reveal in File Explorer");
+
+	/// <summary>Select All</summary>
+	public static string Shortcut_Title_FileSelectAll => LocalizationManager.Get(nameof(Shortcut_Title_FileSelectAll), "Select All");
+
+	/// <summary>Select by Pattern...</summary>
+	public static string Shortcut_Title_FileSelectByPattern => LocalizationManager.Get(nameof(Shortcut_Title_FileSelectByPattern), "Select by Pattern...");
+
+	/// <summary>Select Same Extension</summary>
+	public static string Shortcut_Title_FileSelectSameExtension => LocalizationManager.Get(nameof(Shortcut_Title_FileSelectSameExtension), "Select Same Extension");
+
+	/// <summary>Undo File Operation</summary>
+	public static string Shortcut_Title_FileUndo => LocalizationManager.Get(nameof(Shortcut_Title_FileUndo), "Undo File Operation");
+
+	/// <summary>Back</summary>
+	public static string Shortcut_Title_NavBack => LocalizationManager.Get(nameof(Shortcut_Title_NavBack), "Back");
+
+	/// <summary>Edit Address Bar</summary>
+	public static string Shortcut_Title_NavFocusAddress => LocalizationManager.Get(nameof(Shortcut_Title_NavFocusAddress), "Edit Address Bar");
+
+	/// <summary>Forward</summary>
+	public static string Shortcut_Title_NavForward => LocalizationManager.Get(nameof(Shortcut_Title_NavForward), "Forward");
+
+	/// <summary>Go to Desktop</summary>
+	public static string Shortcut_Title_NavGoDesktop => LocalizationManager.Get(nameof(Shortcut_Title_NavGoDesktop), "Go to Desktop");
+
+	/// <summary>Go to Documents</summary>
+	public static string Shortcut_Title_NavGoDocuments => LocalizationManager.Get(nameof(Shortcut_Title_NavGoDocuments), "Go to Documents");
+
+	/// <summary>Go to Downloads</summary>
+	public static string Shortcut_Title_NavGoDownloads => LocalizationManager.Get(nameof(Shortcut_Title_NavGoDownloads), "Go to Downloads");
+
+	/// <summary>Go to Drive Root</summary>
+	public static string Shortcut_Title_NavGoDriveRoot => LocalizationManager.Get(nameof(Shortcut_Title_NavGoDriveRoot), "Go to Drive Root");
+
+	/// <summary>Go to Quick Access</summary>
+	public static string Shortcut_Title_NavGoQuickAccess => LocalizationManager.Get(nameof(Shortcut_Title_NavGoQuickAccess), "Go to Quick Access");
+
+	/// <summary>Go to Recycle Bin</summary>
+	public static string Shortcut_Title_NavGoRecycleBin => LocalizationManager.Get(nameof(Shortcut_Title_NavGoRecycleBin), "Go to Recycle Bin");
+
+	/// <summary>Go to This PC</summary>
+	public static string Shortcut_Title_NavGoThisPc => LocalizationManager.Get(nameof(Shortcut_Title_NavGoThisPc), "Go to This PC");
+
+	/// <summary>Locate in Tree</summary>
+	public static string Shortcut_Title_NavLocateInTree => LocalizationManager.Get(nameof(Shortcut_Title_NavLocateInTree), "Locate in Tree");
+
+	/// <summary>Quick Jump Palette</summary>
+	public static string Shortcut_Title_NavQuickJumpPalette => LocalizationManager.Get(nameof(Shortcut_Title_NavQuickJumpPalette), "Quick Jump Palette");
+
+	/// <summary>Recent Folders</summary>
+	public static string Shortcut_Title_NavRecentLocations => LocalizationManager.Get(nameof(Shortcut_Title_NavRecentLocations), "Recent Folders");
+
+	/// <summary>Refresh</summary>
+	public static string Shortcut_Title_NavRefresh => LocalizationManager.Get(nameof(Shortcut_Title_NavRefresh), "Refresh");
+
+	/// <summary>Up One Level</summary>
+	public static string Shortcut_Title_NavUp => LocalizationManager.Get(nameof(Shortcut_Title_NavUp), "Up One Level");
+
+	/// <summary>Copy Current Folder Path</summary>
+	public static string Shortcut_Title_PathCopyCurrentDir => LocalizationManager.Get(nameof(Shortcut_Title_PathCopyCurrentDir), "Copy Current Folder Path");
+
+	/// <summary>Copy Path with Forward Slashes</summary>
+	public static string Shortcut_Title_PathCopyForwardSlash => LocalizationManager.Get(nameof(Shortcut_Title_PathCopyForwardSlash), "Copy Path with Forward Slashes");
+
+	/// <summary>Copy File Name</summary>
+	public static string Shortcut_Title_PathCopyNameOnly => LocalizationManager.Get(nameof(Shortcut_Title_PathCopyNameOnly), "Copy File Name");
+
+	/// <summary>Copy Parent Folder Path</summary>
+	public static string Shortcut_Title_PathCopyParentDir => LocalizationManager.Get(nameof(Shortcut_Title_PathCopyParentDir), "Copy Parent Folder Path");
+
+	/// <summary>Copy Full Path</summary>
+	public static string Shortcut_Title_PathCopySelected => LocalizationManager.Get(nameof(Shortcut_Title_PathCopySelected), "Copy Full Path");
+
+	/// <summary>Copy Name Without Extension</summary>
+	public static string Shortcut_Title_PathCopyStemOnly => LocalizationManager.Get(nameof(Shortcut_Title_PathCopyStemOnly), "Copy Name Without Extension");
+
+	/// <summary>Quick Look</summary>
+	public static string Shortcut_Title_PreviewQuickLook => LocalizationManager.Get(nameof(Shortcut_Title_PreviewQuickLook), "Quick Look");
+
+	/// <summary>Toggle Preview Pane</summary>
+	public static string Shortcut_Title_PreviewToggle => LocalizationManager.Get(nameof(Shortcut_Title_PreviewToggle), "Toggle Preview Pane");
+
+	/// <summary>Switch Preview Dock Position</summary>
+	public static string Shortcut_Title_PreviewToggleDock => LocalizationManager.Get(nameof(Shortcut_Title_PreviewToggleDock), "Switch Preview Dock Position");
+
+	/// <summary>Clear Filter / Exit Search</summary>
+	public static string Shortcut_Title_SearchClear => LocalizationManager.Get(nameof(Shortcut_Title_SearchClear), "Clear Filter / Exit Search");
+
+	/// <summary>Detach Search to New Tab</summary>
+	public static string Shortcut_Title_SearchDetachToNewTab => LocalizationManager.Get(nameof(Shortcut_Title_SearchDetachToNewTab), "Detach Search to New Tab");
+
+	/// <summary>Live Filter Current Folder</summary>
+	public static string Shortcut_Title_SearchLiveFilter => LocalizationManager.Get(nameof(Shortcut_Title_SearchLiveFilter), "Live Filter Current Folder");
+
+	/// <summary>New Search Tab</summary>
+	public static string Shortcut_Title_SearchNewTab => LocalizationManager.Get(nameof(Shortcut_Title_SearchNewTab), "New Search Tab");
+
+	/// <summary>Recursive Subfolder Search</summary>
+	public static string Shortcut_Title_SearchRecursive => LocalizationManager.Get(nameof(Shortcut_Title_SearchRecursive), "Recursive Subfolder Search");
+
+	/// <summary>Switch to Tab 1</summary>
+	public static string Shortcut_Title_TabActivate1 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate1), "Switch to Tab 1");
+
+	/// <summary>Switch to Tab 2</summary>
+	public static string Shortcut_Title_TabActivate2 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate2), "Switch to Tab 2");
+
+	/// <summary>Switch to Tab 3</summary>
+	public static string Shortcut_Title_TabActivate3 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate3), "Switch to Tab 3");
+
+	/// <summary>Switch to Tab 4</summary>
+	public static string Shortcut_Title_TabActivate4 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate4), "Switch to Tab 4");
+
+	/// <summary>Switch to Tab 5</summary>
+	public static string Shortcut_Title_TabActivate5 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate5), "Switch to Tab 5");
+
+	/// <summary>Switch to Tab 6</summary>
+	public static string Shortcut_Title_TabActivate6 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate6), "Switch to Tab 6");
+
+	/// <summary>Switch to Tab 7</summary>
+	public static string Shortcut_Title_TabActivate7 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate7), "Switch to Tab 7");
+
+	/// <summary>Switch to Tab 8</summary>
+	public static string Shortcut_Title_TabActivate8 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate8), "Switch to Tab 8");
+
+	/// <summary>Switch to Tab 9 / Last</summary>
+	public static string Shortcut_Title_TabActivate9 => LocalizationManager.Get(nameof(Shortcut_Title_TabActivate9), "Switch to Tab 9 / Last");
+
+	/// <summary>Close Current Tab</summary>
+	public static string Shortcut_Title_TabClose => LocalizationManager.Get(nameof(Shortcut_Title_TabClose), "Close Current Tab");
+
+	/// <summary>Close All Unlocked Tabs</summary>
+	public static string Shortcut_Title_TabCloseAllUnlocked => LocalizationManager.Get(nameof(Shortcut_Title_TabCloseAllUnlocked), "Close All Unlocked Tabs");
+
+	/// <summary>Close Duplicate Tabs</summary>
+	public static string Shortcut_Title_TabCloseDuplicates => LocalizationManager.Get(nameof(Shortcut_Title_TabCloseDuplicates), "Close Duplicate Tabs");
+
+	/// <summary>Close Tabs to the Left</summary>
+	public static string Shortcut_Title_TabCloseLeft => LocalizationManager.Get(nameof(Shortcut_Title_TabCloseLeft), "Close Tabs to the Left");
+
+	/// <summary>Close Other Tabs</summary>
+	public static string Shortcut_Title_TabCloseOthers => LocalizationManager.Get(nameof(Shortcut_Title_TabCloseOthers), "Close Other Tabs");
+
+	/// <summary>Close Tabs to the Right</summary>
+	public static string Shortcut_Title_TabCloseRight => LocalizationManager.Get(nameof(Shortcut_Title_TabCloseRight), "Close Tabs to the Right");
+
+	/// <summary>Duplicate Tab</summary>
+	public static string Shortcut_Title_TabDuplicate => LocalizationManager.Get(nameof(Shortcut_Title_TabDuplicate), "Duplicate Tab");
+
+	/// <summary>First Tab</summary>
+	public static string Shortcut_Title_TabFirst => LocalizationManager.Get(nameof(Shortcut_Title_TabFirst), "First Tab");
+
+	/// <summary>Last Tab</summary>
+	public static string Shortcut_Title_TabLast => LocalizationManager.Get(nameof(Shortcut_Title_TabLast), "Last Tab");
+
+	/// <summary>Move Tab Left</summary>
+	public static string Shortcut_Title_TabMoveLeft => LocalizationManager.Get(nameof(Shortcut_Title_TabMoveLeft), "Move Tab Left");
+
+	/// <summary>Move Tab Right</summary>
+	public static string Shortcut_Title_TabMoveRight => LocalizationManager.Get(nameof(Shortcut_Title_TabMoveRight), "Move Tab Right");
+
+	/// <summary>Move Tab to New Window</summary>
+	public static string Shortcut_Title_TabMoveToNewWindow => LocalizationManager.Get(nameof(Shortcut_Title_TabMoveToNewWindow), "Move Tab to New Window");
+
+	/// <summary>New Tab</summary>
+	public static string Shortcut_Title_TabNew => LocalizationManager.Get(nameof(Shortcut_Title_TabNew), "New Tab");
+
+	/// <summary>Next Tab</summary>
+	public static string Shortcut_Title_TabNext => LocalizationManager.Get(nameof(Shortcut_Title_TabNext), "Next Tab");
+
+	/// <summary>Previous Tab</summary>
+	public static string Shortcut_Title_TabPrevious => LocalizationManager.Get(nameof(Shortcut_Title_TabPrevious), "Previous Tab");
+
+	/// <summary>Quick Switch Tab</summary>
+	public static string Shortcut_Title_TabQuickSwitch => LocalizationManager.Get(nameof(Shortcut_Title_TabQuickSwitch), "Quick Switch Tab");
+
+	/// <summary>Rename Tab Alias</summary>
+	public static string Shortcut_Title_TabRenameAlias => LocalizationManager.Get(nameof(Shortcut_Title_TabRenameAlias), "Rename Tab Alias");
+
+	/// <summary>Reopen Closed Tab</summary>
+	public static string Shortcut_Title_TabRestoreClosed => LocalizationManager.Get(nameof(Shortcut_Title_TabRestoreClosed), "Reopen Closed Tab");
+
+	/// <summary>Save Workspace Snapshot</summary>
+	public static string Shortcut_Title_TabSaveWorkspace => LocalizationManager.Get(nameof(Shortcut_Title_TabSaveWorkspace), "Save Workspace Snapshot");
+
+	/// <summary>Switch to Last Active Tab</summary>
+	public static string Shortcut_Title_TabSwitchLastActive => LocalizationManager.Get(nameof(Shortcut_Title_TabSwitchLastActive), "Switch to Last Active Tab");
+
+	/// <summary>Lock / Unlock Tab</summary>
+	public static string Shortcut_Title_TabToggleLock => LocalizationManager.Get(nameof(Shortcut_Title_TabToggleLock), "Lock / Unlock Tab");
+
+	/// <summary>Calculate All Folder Sizes</summary>
+	public static string Shortcut_Title_ToolsCalcFolderSizes => LocalizationManager.Get(nameof(Shortcut_Title_ToolsCalcFolderSizes), "Calculate All Folder Sizes");
+
+	/// <summary>Calculate All File Hashes</summary>
+	public static string Shortcut_Title_ToolsCalcHashes => LocalizationManager.Get(nameof(Shortcut_Title_ToolsCalcHashes), "Calculate All File Hashes");
+
+	/// <summary>Clear Recent Folder Markers</summary>
+	public static string Shortcut_Title_ToolsClearTreeRecentLocations => LocalizationManager.Get(nameof(Shortcut_Title_ToolsClearTreeRecentLocations), "Clear Recent Folder Markers");
+
+	/// <summary>Compare Selected Items</summary>
+	public static string Shortcut_Title_ToolsCompareSelected => LocalizationManager.Get(nameof(Shortcut_Title_ToolsCompareSelected), "Compare Selected Items");
+
+	/// <summary>Cycle Theme</summary>
+	public static string Shortcut_Title_ToolsCycleTheme => LocalizationManager.Get(nameof(Shortcut_Title_ToolsCycleTheme), "Cycle Theme");
+
+	/// <summary>Open Git Workbench</summary>
+	public static string Shortcut_Title_ToolsOpenGitWorkbench => LocalizationManager.Get(nameof(Shortcut_Title_ToolsOpenGitWorkbench), "Open Git Workbench");
+
+	/// <summary>Open Settings</summary>
+	public static string Shortcut_Title_ToolsOpenSettings => LocalizationManager.Get(nameof(Shortcut_Title_ToolsOpenSettings), "Open Settings");
+
+	/// <summary>Open Default Terminal Here</summary>
+	public static string Shortcut_Title_ToolsOpenTerminal => LocalizationManager.Get(nameof(Shortcut_Title_ToolsOpenTerminal), "Open Default Terminal Here");
+
+	/// <summary>Storage Analysis &amp; Duplicates</summary>
+	public static string Shortcut_Title_ToolsStorageAnalysis => LocalizationManager.Get(nameof(Shortcut_Title_ToolsStorageAnalysis), "Storage Analysis & Duplicates");
+
+	/// <summary>Toggle Custom Hide Rules</summary>
+	public static string Shortcut_Title_ToolsToggleCustomHide => LocalizationManager.Get(nameof(Shortcut_Title_ToolsToggleCustomHide), "Toggle Custom Hide Rules");
+
+	/// <summary>Show / Hide Hidden Files</summary>
+	public static string Shortcut_Title_ToolsToggleHidden => LocalizationManager.Get(nameof(Shortcut_Title_ToolsToggleHidden), "Show / Hide Hidden Files");
+
+	/// <summary>Pin / Unpin Quick Access</summary>
+	public static string Shortcut_Title_ToolsToggleQuickAccessPin => LocalizationManager.Get(nameof(Shortcut_Title_ToolsToggleQuickAccessPin), "Pin / Unpin Quick Access");
+
+	/// <summary>Branch View: Cycle Depth</summary>
+	public static string Shortcut_Title_ViewBranchCycleDepth => LocalizationManager.Get(nameof(Shortcut_Title_ViewBranchCycleDepth), "Branch View: Cycle Depth");
+
+	/// <summary>Branch View</summary>
+	public static string Shortcut_Title_ViewBranchToggle => LocalizationManager.Get(nameof(Shortcut_Title_ViewBranchToggle), "Branch View");
+
+	/// <summary>Branch View: Toggle Archives</summary>
+	public static string Shortcut_Title_ViewBranchToggleArchives => LocalizationManager.Get(nameof(Shortcut_Title_ViewBranchToggleArchives), "Branch View: Toggle Archives");
+
+	/// <summary>Branch View: Folders / Files Only</summary>
+	public static string Shortcut_Title_ViewBranchToggleFolders => LocalizationManager.Get(nameof(Shortcut_Title_ViewBranchToggleFolders), "Branch View: Folders / Files Only");
+
+	/// <summary>Cycle View Mode</summary>
+	public static string Shortcut_Title_ViewCycleMode => LocalizationManager.Get(nameof(Shortcut_Title_ViewCycleMode), "Cycle View Mode");
+
+	/// <summary>Details View</summary>
+	public static string Shortcut_Title_ViewDetails => LocalizationManager.Get(nameof(Shortcut_Title_ViewDetails), "Details View");
+
+	/// <summary>Group by Date Modified</summary>
+	public static string Shortcut_Title_ViewGroupModified => LocalizationManager.Get(nameof(Shortcut_Title_ViewGroupModified), "Group by Date Modified");
+
+	/// <summary>No Grouping</summary>
+	public static string Shortcut_Title_ViewGroupNone => LocalizationManager.Get(nameof(Shortcut_Title_ViewGroupNone), "No Grouping");
+
+	/// <summary>Group by Folder</summary>
+	public static string Shortcut_Title_ViewGroupParentDir => LocalizationManager.Get(nameof(Shortcut_Title_ViewGroupParentDir), "Group by Folder");
+
+	/// <summary>Collapse All Groups</summary>
+	public static string Shortcut_Title_ViewGroupsCollapseAll => LocalizationManager.Get(nameof(Shortcut_Title_ViewGroupsCollapseAll), "Collapse All Groups");
+
+	/// <summary>Expand All Groups</summary>
+	public static string Shortcut_Title_ViewGroupsExpandAll => LocalizationManager.Get(nameof(Shortcut_Title_ViewGroupsExpandAll), "Expand All Groups");
+
+	/// <summary>Group by Size Tier</summary>
+	public static string Shortcut_Title_ViewGroupSize => LocalizationManager.Get(nameof(Shortcut_Title_ViewGroupSize), "Group by Size Tier");
+
+	/// <summary>Group by Type</summary>
+	public static string Shortcut_Title_ViewGroupType => LocalizationManager.Get(nameof(Shortcut_Title_ViewGroupType), "Group by Type");
+
+	/// <summary>Revert to Default Folder View</summary>
+	public static string Shortcut_Title_ViewRevertFolderRule => LocalizationManager.Get(nameof(Shortcut_Title_ViewRevertFolderRule), "Revert to Default Folder View");
+
+	/// <summary>Save as Folder View Rule</summary>
+	public static string Shortcut_Title_ViewSaveFolderRule => LocalizationManager.Get(nameof(Shortcut_Title_ViewSaveFolderRule), "Save as Folder View Rule");
+
+	/// <summary>Sort by Date Modified</summary>
+	public static string Shortcut_Title_ViewSortModified => LocalizationManager.Get(nameof(Shortcut_Title_ViewSortModified), "Sort by Date Modified");
+
+	/// <summary>Sort by Name</summary>
+	public static string Shortcut_Title_ViewSortName => LocalizationManager.Get(nameof(Shortcut_Title_ViewSortName), "Sort by Name");
+
+	/// <summary>Sort by Size</summary>
+	public static string Shortcut_Title_ViewSortSize => LocalizationManager.Get(nameof(Shortcut_Title_ViewSortSize), "Sort by Size");
+
+	/// <summary>Sort by Type</summary>
+	public static string Shortcut_Title_ViewSortType => LocalizationManager.Get(nameof(Shortcut_Title_ViewSortType), "Sort by Type");
+
+	/// <summary>Cycle Thumbnail Stretch Mode</summary>
+	public static string Shortcut_Title_ViewThumbCycleStretch => LocalizationManager.Get(nameof(Shortcut_Title_ViewThumbCycleStretch), "Cycle Thumbnail Stretch Mode");
+
+	/// <summary>Thumbnails View</summary>
+	public static string Shortcut_Title_ViewThumbnails => LocalizationManager.Get(nameof(Shortcut_Title_ViewThumbnails), "Thumbnails View");
+
+	/// <summary>Thumbnail Preset Slot 1</summary>
+	public static string Shortcut_Title_ViewThumbSlot1 => LocalizationManager.Get(nameof(Shortcut_Title_ViewThumbSlot1), "Thumbnail Preset Slot 1");
+
+	/// <summary>Thumbnail Preset Slot 2</summary>
+	public static string Shortcut_Title_ViewThumbSlot2 => LocalizationManager.Get(nameof(Shortcut_Title_ViewThumbSlot2), "Thumbnail Preset Slot 2");
+
+	/// <summary>Thumbnail Preset Slot 3</summary>
+	public static string Shortcut_Title_ViewThumbSlot3 => LocalizationManager.Get(nameof(Shortcut_Title_ViewThumbSlot3), "Thumbnail Preset Slot 3");
+
+	/// <summary>Toggle Navigation Tree</summary>
+	public static string Shortcut_Title_ViewToggleSidebar => LocalizationManager.Get(nameof(Shortcut_Title_ViewToggleSidebar), "Toggle Navigation Tree");
+
+	/// <summary>Waterfall View</summary>
+	public static string Shortcut_Title_ViewWaterfall => LocalizationManager.Get(nameof(Shortcut_Title_ViewWaterfall), "Waterfall View");
+
+	/// <summary>Toggle Waterfall Orientation</summary>
+	public static string Shortcut_Title_ViewWaterfallToggleOrientation => LocalizationManager.Get(nameof(Shortcut_Title_ViewWaterfallToggleOrientation), "Toggle Waterfall Orientation");
+
+	/// <summary>Zoom In Text / Thumbnails</summary>
+	public static string Shortcut_Title_ViewZoomIn => LocalizationManager.Get(nameof(Shortcut_Title_ViewZoomIn), "Zoom In Text / Thumbnails");
+
+	/// <summary>Zoom Out Text / Thumbnails</summary>
+	public static string Shortcut_Title_ViewZoomOut => LocalizationManager.Get(nameof(Shortcut_Title_ViewZoomOut), "Zoom Out Text / Thumbnails");
+
+	/// <summary>New Window</summary>
+	public static string Shortcut_Title_WindowNew => LocalizationManager.Get(nameof(Shortcut_Title_WindowNew), "New Window");
+
+	/// <summary>Always on Top</summary>
+	public static string Shortcut_Title_WindowToggleTopmost => LocalizationManager.Get(nameof(Shortcut_Title_WindowToggleTopmost), "Always on Top");
+
+	/// <summary>Date Created</summary>
+	public static string SortCol_CreatedTime => LocalizationManager.Get(nameof(SortCol_CreatedTime), "Date Created");
+
+	/// <summary>Free Space</summary>
+	public static string SortCol_DriveFreeSpace => LocalizationManager.Get(nameof(SortCol_DriveFreeSpace), "Free Space");
+
+	/// <summary>Extension</summary>
+	public static string SortCol_Extension => LocalizationManager.Get(nameof(SortCol_Extension), "Extension");
+
+	/// <summary>Hash</summary>
+	public static string SortCol_FileHash => LocalizationManager.Get(nameof(SortCol_FileHash), "Hash");
+
+	/// <summary>Version</summary>
+	public static string SortCol_FileVersion => LocalizationManager.Get(nameof(SortCol_FileVersion), "Version");
+
+	/// <summary>Dimensions</summary>
+	public static string SortCol_ImageDimensions => LocalizationManager.Get(nameof(SortCol_ImageDimensions), "Dimensions");
+
+	/// <summary>Duration</summary>
+	public static string SortCol_MediaDuration => LocalizationManager.Get(nameof(SortCol_MediaDuration), "Duration");
+
+	/// <summary>Date Modified</summary>
+	public static string SortCol_ModifiedTime => LocalizationManager.Get(nameof(SortCol_ModifiedTime), "Date Modified");
+
+	/// <summary>Name</summary>
+	public static string SortCol_Name => LocalizationManager.Get(nameof(SortCol_Name), "Name");
+
+	/// <summary>Path</summary>
+	public static string SortCol_ParentPath => LocalizationManager.Get(nameof(SortCol_ParentPath), "Path");
+
+	/// <summary>Size</summary>
+	public static string SortCol_Size => LocalizationManager.Get(nameof(SortCol_Size), "Size");
+
+	/// <summary>Type</summary>
+	public static string SortCol_Type => LocalizationManager.Get(nameof(SortCol_Type), "Type");
+
+	/// <summary>Stage 1/3: Enumerating files and grouping by byte size...</summary>
+	public static string Storage_DupStage1 => LocalizationManager.Get(nameof(Storage_DupStage1), "Stage 1/3: Enumerating files and grouping by byte size...");
+
+	/// <summary>Stage 2/3: Computing 8 KB edge fingerprints for {0} same-size files...</summary>
+	public static string Storage_DupStage2Format => LocalizationManager.Get(nameof(Storage_DupStage2Format), "Stage 2/3: Computing 8 KB edge fingerprints for {0} same-size files...");
+
+	/// <summary>Stage 3/3: Computing full XXH3 checksums for {0} candidate files...</summary>
+	public static string Storage_DupStage3Format => LocalizationManager.Get(nameof(Storage_DupStage3Format), "Stage 3/3: Computing full XXH3 checksums for {0} candidate files...");
+
+	/// <summary>Stage 3/3: Full XXH3 verification ({0}/{1})...</summary>
+	public static string Storage_DupStage3ProgressFormat => LocalizationManager.Get(nameof(Storage_DupStage3ProgressFormat), "Stage 3/3: Full XXH3 verification ({0}/{1})...");
+
+	/// <summary>Enumerating child items and reading MFT size index...</summary>
+	public static string Storage_EnumeratingChildren => LocalizationManager.Get(nameof(Storage_EnumeratingChildren), "Enumerating child items and reading MFT size index...");
+
+	/// <summary>Measured subfolder ({0}/{1}): {2}</summary>
+	public static string Storage_SubdirMeasuredFormat => LocalizationManager.Get(nameof(Storage_SubdirMeasuredFormat), "Measured subfolder ({0}/{1}): {2}");
+
+	/// <summary>Calculating sizes for {0} subfolders...</summary>
+	public static string Storage_SubdirMeasuringFormat => LocalizationManager.Get(nameof(Storage_SubdirMeasuringFormat), "Calculating sizes for {0} subfolders...");
+
+	/// <summary>Verifying sizes for {0} new subfolders...</summary>
+	public static string Storage_SubdirVerifyingFormat => LocalizationManager.Get(nameof(Storage_SubdirVerifyingFormat), "Verifying sizes for {0} new subfolders...");
+
+	/// <summary>Summarizing top 100 largest files in subtree...</summary>
+	public static string Storage_SummarizingTop100 => LocalizationManager.Get(nameof(Storage_SummarizingTop100), "Summarizing top 100 largest files in subtree...");
+
+	/// <summary>Desktop</summary>
+	public static string SystemFolder_Desktop => LocalizationManager.Get(nameof(SystemFolder_Desktop), "Desktop");
+
+	/// <summary>Documents</summary>
+	public static string SystemFolder_Documents => LocalizationManager.Get(nameof(SystemFolder_Documents), "Documents");
+
+	/// <summary>Downloads</summary>
+	public static string SystemFolder_Downloads => LocalizationManager.Get(nameof(SystemFolder_Downloads), "Downloads");
+
+	/// <summary>Music</summary>
+	public static string SystemFolder_Music => LocalizationManager.Get(nameof(SystemFolder_Music), "Music");
+
+	/// <summary>OneDrive</summary>
+	public static string SystemFolder_OneDrive => LocalizationManager.Get(nameof(SystemFolder_OneDrive), "OneDrive");
+
+	/// <summary>OneDrive Cloud Folder</summary>
+	public static string SystemFolder_OneDriveSetting => LocalizationManager.Get(nameof(SystemFolder_OneDriveSetting), "OneDrive Cloud Folder");
+
+	/// <summary>Pictures</summary>
+	public static string SystemFolder_Pictures => LocalizationManager.Get(nameof(SystemFolder_Pictures), "Pictures");
+
+	/// <summary>User Folder</summary>
+	public static string SystemFolder_UserHomeFallback => LocalizationManager.Get(nameof(SystemFolder_UserHomeFallback), "User Folder");
+
+	/// <summary>User Profile ({0})</summary>
+	public static string SystemFolder_UserProfileSettingFormat => LocalizationManager.Get(nameof(SystemFolder_UserProfileSettingFormat), "User Profile ({0})");
+
+	/// <summary>Videos</summary>
+	public static string SystemFolder_Videos => LocalizationManager.Get(nameof(SystemFolder_Videos), "Videos");
+
+	/// <summary>Failed to disconnect network drive</summary>
+	public static string SysTools_DisconnectDriveFailed => LocalizationManager.Get(nameof(SysTools_DisconnectDriveFailed), "Failed to disconnect network drive");
+
+	/// <summary>Failed to disconnect network drive {0}</summary>
+	public static string SysTools_DisconnectDriveFailedNamedFormat => LocalizationManager.Get(nameof(SysTools_DisconnectDriveFailedNamedFormat), "Failed to disconnect network drive {0}");
+
+	/// <summary>Network drive {0} still has open files or active handles.</summary>
+	public static string SysTools_DisconnectDriveInUseDetailFormat => LocalizationManager.Get(nameof(SysTools_DisconnectDriveInUseDetailFormat), "Network drive {0} still has open files or active handles.");
+
+	/// <summary>Network drive {0} is currently in use</summary>
+	public static string SysTools_DisconnectDriveInUseFormat => LocalizationManager.Get(nameof(SysTools_DisconnectDriveInUseFormat), "Network drive {0} is currently in use");
+
+	/// <summary>Network drive {0} is not currently connected.</summary>
+	public static string SysTools_DisconnectDriveNotConnectedDetailFormat => LocalizationManager.Get(nameof(SysTools_DisconnectDriveNotConnectedDetailFormat), "Network drive {0} is not currently connected.");
+
+	/// <summary>Network drive {0} is not connected</summary>
+	public static string SysTools_DisconnectDriveNotConnectedFormat => LocalizationManager.Get(nameof(SysTools_DisconnectDriveNotConnectedFormat), "Network drive {0} is not connected");
+
+	/// <summary>Network drive disconnected</summary>
+	public static string SysTools_DisconnectDriveSuccess => LocalizationManager.Get(nameof(SysTools_DisconnectDriveSuccess), "Network drive disconnected");
+
+	/// <summary>Disconnected network drive {0}</summary>
+	public static string SysTools_DisconnectDriveSuccessNamedFormat => LocalizationManager.Get(nameof(SysTools_DisconnectDriveSuccessNamedFormat), "Disconnected network drive {0}");
+
+	/// <summary>Common Startup</summary>
+	public static string SysTools_Folder_CommonStartup => LocalizationManager.Get(nameof(SysTools_Folder_CommonStartup), "Common Startup");
+
+	/// <summary>Fonts</summary>
+	public static string SysTools_Folder_Fonts => LocalizationManager.Get(nameof(SysTools_Folder_Fonts), "Fonts");
+
+	/// <summary>Hosts Directory</summary>
+	public static string SysTools_Folder_HostsEtc => LocalizationManager.Get(nameof(SysTools_Folder_HostsEtc), "Hosts Directory");
+
+	/// <summary>Public Desktop</summary>
+	public static string SysTools_Folder_PublicDesktop => LocalizationManager.Get(nameof(SysTools_Folder_PublicDesktop), "Public Desktop");
+
+	/// <summary>Public Documents</summary>
+	public static string SysTools_Folder_PublicDocuments => LocalizationManager.Get(nameof(SysTools_Folder_PublicDocuments), "Public Documents");
+
+	/// <summary>SendTo</summary>
+	public static string SysTools_Folder_SendTo => LocalizationManager.Get(nameof(SysTools_Folder_SendTo), "SendTo");
+
+	/// <summary>Start Menu Programs</summary>
+	public static string SysTools_Folder_StartMenuPrograms => LocalizationManager.Get(nameof(SysTools_Folder_StartMenuPrograms), "Start Menu Programs");
+
+	/// <summary>Startup Folder</summary>
+	public static string SysTools_Folder_Startup => LocalizationManager.Get(nameof(SysTools_Folder_Startup), "Startup Folder");
+
+	/// <summary>Temp Folder</summary>
+	public static string SysTools_Folder_Temp => LocalizationManager.Get(nameof(SysTools_Folder_Temp), "Temp Folder");
+
+	/// <summary>Windows Directory</summary>
+	public static string SysTools_Folder_WindowsDir => LocalizationManager.Get(nameof(SysTools_Folder_WindowsDir), "Windows Directory");
+
+	/// <summary>Windows Tools</summary>
+	public static string SysTools_Folder_WindowsTools => LocalizationManager.Get(nameof(SysTools_Folder_WindowsTools), "Windows Tools");
+
+	/// <summary>Invalid drive letter</summary>
+	public static string SysTools_InvalidDriveLetter => LocalizationManager.Get(nameof(SysTools_InvalidDriveLetter), "Invalid drive letter");
+
+	/// <summary>Unable to recognize network drive letter: {0}</summary>
+	public static string SysTools_InvalidDriveLetterDetailFormat => LocalizationManager.Get(nameof(SysTools_InvalidDriveLetterDetailFormat), "Unable to recognize network drive letter: {0}");
+
+	/// <summary>Failed to map network drive</summary>
+	public static string SysTools_MapDriveFailed => LocalizationManager.Get(nameof(SysTools_MapDriveFailed), "Failed to map network drive");
+
+	/// <summary>Network drive mapped</summary>
+	public static string SysTools_MapDriveSuccess => LocalizationManager.Get(nameof(SysTools_MapDriveSuccess), "Network drive mapped");
+
+	/// <summary>Failed to open All Control Panel Tasks</summary>
+	public static string SysTools_OpenAllTasksFailed => LocalizationManager.Get(nameof(SysTools_OpenAllTasksFailed), "Failed to open All Control Panel Tasks");
+
+	/// <summary>Opened All Control Panel Tasks</summary>
+	public static string SysTools_OpenAllTasksSuccess => LocalizationManager.Get(nameof(SysTools_OpenAllTasksSuccess), "Opened All Control Panel Tasks");
+
+	/// <summary>Failed to open Control Panel</summary>
+	public static string SysTools_OpenControlPanelFailed => LocalizationManager.Get(nameof(SysTools_OpenControlPanelFailed), "Failed to open Control Panel");
+
+	/// <summary>Opened Control Panel</summary>
+	public static string SysTools_OpenControlPanelSuccess => LocalizationManager.Get(nameof(SysTools_OpenControlPanelSuccess), "Opened Control Panel");
+
+	/// <summary>Failed to open Disk Management</summary>
+	public static string SysTools_OpenDiskMgmtFailed => LocalizationManager.Get(nameof(SysTools_OpenDiskMgmtFailed), "Failed to open Disk Management");
+
+	/// <summary>Opened Disk Management</summary>
+	public static string SysTools_OpenDiskMgmtSuccess => LocalizationManager.Get(nameof(SysTools_OpenDiskMgmtSuccess), "Opened Disk Management");
+
+	/// <summary>Failed to open Network Neighborhood</summary>
+	public static string SysTools_OpenNetworkFailed => LocalizationManager.Get(nameof(SysTools_OpenNetworkFailed), "Failed to open Network Neighborhood");
+
+	/// <summary>Opened Network Neighborhood</summary>
+	public static string SysTools_OpenNetworkSuccess => LocalizationManager.Get(nameof(SysTools_OpenNetworkSuccess), "Opened Network Neighborhood");
+
+	/// <summary>Failed to open Windows Settings</summary>
+	public static string SysTools_OpenSettingsFailed => LocalizationManager.Get(nameof(SysTools_OpenSettingsFailed), "Failed to open Windows Settings");
+
+	/// <summary>Opened Windows Settings</summary>
+	public static string SysTools_OpenSettingsSuccess => LocalizationManager.Get(nameof(SysTools_OpenSettingsSuccess), "Opened Windows Settings");
+
+	/// <summary>Failed to open Windows Tools</summary>
+	public static string SysTools_OpenWinToolsFailed => LocalizationManager.Get(nameof(SysTools_OpenWinToolsFailed), "Failed to open Windows Tools");
+
+	/// <summary>Opened Windows Tools</summary>
+	public static string SysTools_OpenWinToolsSuccess => LocalizationManager.Get(nameof(SysTools_OpenWinToolsSuccess), "Opened Windows Tools");
+
+	/// <summary>All {0} network drive(s) are already connected</summary>
+	public static string SysTools_ReconnectAllConnectedFormat => LocalizationManager.Get(nameof(SysTools_ReconnectAllConnectedFormat), "All {0} network drive(s) are already connected");
+
+	/// <summary>Failed to reconnect {0} network drive(s){1}</summary>
+	public static string SysTools_ReconnectAllFailedFormat => LocalizationManager.Get(nameof(SysTools_ReconnectAllFailedFormat), "Failed to reconnect {0} network drive(s){1}");
+
+	/// <summary>Reconnected {0}, {1} already connected, {2} failed{3}</summary>
+	public static string SysTools_ReconnectMixedFormat => LocalizationManager.Get(nameof(SysTools_ReconnectMixedFormat), "Reconnected {0}, {1} already connected, {2} failed{3}");
+
+	/// <summary>No persistent mapped network drives found</summary>
+	public static string SysTools_ReconnectNone => LocalizationManager.Get(nameof(SysTools_ReconnectNone), "No persistent mapped network drives found");
+
+	/// <summary>Reconnected {0} network drive(s) ({1} total available)</summary>
+	public static string SysTools_ReconnectSuccessFormat => LocalizationManager.Get(nameof(SysTools_ReconnectSuccessFormat), "Reconnected {0} network drive(s) ({1} total available)");
+
+	/// <summary>Paste and Go</summary>
+	public static string TextBoxMenu_PasteAndGo => LocalizationManager.Get(nameof(TextBoxMenu_PasteAndGo), "Paste and Go");
+
+	/// <summary>Large</summary>
+	public static string ThumbPreset_Large => LocalizationManager.Get(nameof(ThumbPreset_Large), "Large");
+
+	/// <summary>Small</summary>
+	public static string ThumbPreset_Small => LocalizationManager.Get(nameof(ThumbPreset_Small), "Small");
+
+	/// <summary>Standard</summary>
+	public static string ThumbPreset_Standard => LocalizationManager.Get(nameof(ThumbPreset_Standard), "Standard");
+
+	/// <summary>Extra Large</summary>
+	public static string ThumbPreset_XLarge => LocalizationManager.Get(nameof(ThumbPreset_XLarge), "Extra Large");
+
+	/// <summary>Auto-save</summary>
+	public static string ViewProfile_AutoSave => LocalizationManager.Get(nameof(ViewProfile_AutoSave), "Auto-save");
+
+	/// <summary>{0}L</summary>
+	public static string ViewProfile_BranchDepthFormat => LocalizationManager.Get(nameof(ViewProfile_BranchDepthFormat), "{0}L");
+
+	/// <summary>All</summary>
+	public static string ViewProfile_BranchDepthUnlimited => LocalizationManager.Get(nameof(ViewProfile_BranchDepthUnlimited), "All");
+
+	/// <summary>Files only</summary>
+	public static string ViewProfile_BranchFilesOnly => LocalizationManager.Get(nameof(ViewProfile_BranchFilesOnly), "Files only");
+
+	/// <summary>With folders</summary>
+	public static string ViewProfile_BranchIncludeFolders => LocalizationManager.Get(nameof(ViewProfile_BranchIncludeFolders), "With folders");
+
+	/// <summary>Branch View ({0} · {1})</summary>
+	public static string ViewProfile_BranchSummaryFormat => LocalizationManager.Get(nameof(ViewProfile_BranchSummaryFormat), "Branch View ({0} · {1})");
+
+	/// <summary>Columns ({0})</summary>
+	public static string ViewProfile_ColumnsCountFormat => LocalizationManager.Get(nameof(ViewProfile_ColumnsCountFormat), "Columns ({0})");
+
+	/// <summary>Custom columns</summary>
+	public static string ViewProfile_ColumnsCustom => LocalizationManager.Get(nameof(ViewProfile_ColumnsCustom), "Custom columns");
+
+	/// <summary>Details ({0}px)</summary>
+	public static string ViewProfile_DetailsSummaryFormat => LocalizationManager.Get(nameof(ViewProfile_DetailsSummaryFormat), "Details ({0}px)");
+
+	/// <summary>Filter: {0}</summary>
+	public static string ViewProfile_FilterFormat => LocalizationManager.Get(nameof(ViewProfile_FilterFormat), "Filter: {0}");
+
+	/// <summary>Group by {0}, {1}{2}</summary>
+	public static string ViewProfile_GroupAndSortFormat => LocalizationManager.Get(nameof(ViewProfile_GroupAndSortFormat), "Group by {0}, {1}{2}");
+
+	/// <summary>Inherit default view</summary>
+	public static string ViewProfile_InheritDefault => LocalizationManager.Get(nameof(ViewProfile_InheritDefault), "Inherit default view");
+
+	/// <summary>Subfolders only (exclude this folder)</summary>
+	public static string ViewProfile_ScopeSubfoldersOnly => LocalizationManager.Get(nameof(ViewProfile_ScopeSubfoldersOnly), "Subfolders only (exclude this folder)");
+
+	/// <summary>This folder and subfolders</summary>
+	public static string ViewProfile_ScopeThisAndSubfolders => LocalizationManager.Get(nameof(ViewProfile_ScopeThisAndSubfolders), "This folder and subfolders");
+
+	/// <summary>This folder only</summary>
+	public static string ViewProfile_ScopeThisOnly => LocalizationManager.Get(nameof(ViewProfile_ScopeThisOnly), "This folder only");
+
+	/// <summary>Sort: {0}{1}</summary>
+	public static string ViewProfile_SortFormat => LocalizationManager.Get(nameof(ViewProfile_SortFormat), "Sort: {0}{1}");
+
+	/// <summary>This PC Content Bars</summary>
+	public static string ViewProfile_ThisPcContentBars => LocalizationManager.Get(nameof(ViewProfile_ThisPcContentBars), "This PC Content Bars");
+
+	/// <summary>This PC Tiles</summary>
+	public static string ViewProfile_ThisPcTiles => LocalizationManager.Get(nameof(ViewProfile_ThisPcTiles), "This PC Tiles");
+
+	/// <summary>Thumbnails ({0}px)</summary>
+	public static string ViewProfile_ThumbnailsSummaryFormat => LocalizationManager.Get(nameof(ViewProfile_ThumbnailsSummaryFormat), "Thumbnails ({0}px)");
+
+	/// <summary>Unnamed Rule</summary>
+	public static string ViewProfile_UnnamedRule => LocalizationManager.Get(nameof(ViewProfile_UnnamedRule), "Unnamed Rule");
+
+	/// <summary>Horizontal Waterfall</summary>
+	public static string ViewProfile_WaterfallHorizontal => LocalizationManager.Get(nameof(ViewProfile_WaterfallHorizontal), "Horizontal Waterfall");
+
+	/// <summary>{0} ({1}px)</summary>
+	public static string ViewProfile_WaterfallSummaryFormat => LocalizationManager.Get(nameof(ViewProfile_WaterfallSummaryFormat), "{0} ({1}px)");
+
+	/// <summary>Vertical Waterfall</summary>
+	public static string ViewProfile_WaterfallVertical => LocalizationManager.Get(nameof(ViewProfile_WaterfallVertical), "Vertical Waterfall");
+
 	/// <summary>Yes</summary>
 	public static string Yes => LocalizationManager.Get(nameof(Yes), "Yes");
+
+	/// <summary>Compression cancelled.</summary>
+	public static string Zip_Cancelled => LocalizationManager.Get(nameof(Zip_Cancelled), "Compression cancelled.");
+
+	/// <summary>Invalid destination archive path.</summary>
+	public static string Zip_InvalidDestPath => LocalizationManager.Get(nameof(Zip_InvalidDestPath), "Invalid destination archive path.");
+
+	/// <summary>No items selected to compress.</summary>
+	public static string Zip_NoItemsSelected => LocalizationManager.Get(nameof(Zip_NoItemsSelected), "No items selected to compress.");
 
 }

@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -36,15 +37,15 @@ public readonly record struct FileGroupOptions(
 	}
 
 	public static string GetDisplayLabel(FileGroupBy groupBy, bool isThisPc = false) => groupBy switch {
-		FileGroupBy.None => "不分组",
-		FileGroupBy.ModifiedTime => "修改日期",
-		FileGroupBy.CreatedTime => "创建日期",
-		FileGroupBy.Type => isThisPc ? "文件系统" : "类型",
-		FileGroupBy.Size => isThisPc ? "总容量" : "大小分级",
-		FileGroupBy.NameInitial => "名称首字母",
-		FileGroupBy.ParentDirectory => "所在文件夹",
-		FileGroupBy.DriveType => "驱动器类型",
-		_ => "无",
+		FileGroupBy.None => AppStrings.Group_By_None,
+		FileGroupBy.ModifiedTime => AppStrings.Group_By_ModifiedTime,
+		FileGroupBy.CreatedTime => AppStrings.Group_By_CreatedTime,
+		FileGroupBy.Type => isThisPc ? AppStrings.Group_By_FileSystem : AppStrings.Group_By_Type,
+		FileGroupBy.Size => isThisPc ? AppStrings.Group_By_TotalCapacity : AppStrings.Group_By_Size,
+		FileGroupBy.NameInitial => AppStrings.Group_By_NameInitial,
+		FileGroupBy.ParentDirectory => AppStrings.Group_By_ParentDirectory,
+		FileGroupBy.DriveType => AppStrings.Group_By_DriveType,
+		_ => AppStrings.Group_By_NoneShort,
 	};
 }
 
@@ -335,25 +336,25 @@ public static class FileGroupingEngine {
 			case FileGroupBy.Type: {
 				if (entry.Kind == FileEntryKind.Drive) {
 					string fs = !entry.IsDriveOnline
-						? "离线或不可访问"
+						? AppStrings.Group_OfflineOrInaccessible
 						: string.IsNullOrWhiteSpace(entry.DriveFormat)
-							? "未知文件系统"
+							? AppStrings.Group_UnknownFileSystem
 							: entry.DriveFormat.ToUpperInvariant();
 					int rank = entry.IsDriveOnline ? 10 : 90;
 					return new BucketDescriptor(false, rank, "fs:" + fs, fs);
 				}
 
 				if (entry.Kind == FileEntryKind.Directory) {
-					return new BucketDescriptor(PinFolderGroupFirst: true, OrderRank: 0, Key: "type:__folder__", Title: "文件夹");
+					return new BucketDescriptor(PinFolderGroupFirst: true, OrderRank: 0, Key: "type:__folder__", Title: AppStrings.Group_Folder);
 				}
 
 				string typeLabel = typeDescriptionResolver is not null
 					? typeDescriptionResolver(entry)
 					: string.IsNullOrEmpty(entry.Extension)
-						? "文件"
-						: $"{entry.Extension.TrimStart('.').ToUpperInvariant()} 文件";
+						? AppStrings.Group_File
+						: LocalizationManager.Format(nameof(AppStrings.Group_FileExtFormat), "{0} File", entry.Extension.TrimStart('.').ToUpperInvariant());
 				if (string.IsNullOrWhiteSpace(typeLabel)) {
-					typeLabel = "文件";
+					typeLabel = AppStrings.Group_File;
 				}
 				return new BucketDescriptor(false, 10, "type:" + typeLabel.ToUpperInvariant(), typeLabel);
 			}
@@ -363,7 +364,7 @@ public static class FileGroupingEngine {
 					return ComputeDriveCapacityBucket(in entry);
 				}
 				if (entry.Kind == FileEntryKind.Directory) {
-					return new BucketDescriptor(PinFolderGroupFirst: true, OrderRank: 0, Key: "size:__folder__", Title: "文件夹");
+					return new BucketDescriptor(PinFolderGroupFirst: true, OrderRank: 0, Key: "size:__folder__", Title: AppStrings.Group_Folder);
 				}
 				return ComputeFileSizeBucket(entry.SizeBytes);
 			}
@@ -378,7 +379,7 @@ public static class FileGroupingEngine {
 				return ComputeDriveTypeBucket(in entry);
 
 			default:
-				return new BucketDescriptor(false, 0, "all", "全部");
+				return new BucketDescriptor(false, 0, "all", AppStrings.Group_All);
 		}
 	}
 
@@ -391,34 +392,34 @@ public static class FileGroupingEngine {
 		DateTime startOfLastMonth
 	) {
 		if (timestamp == default || timestamp.Year <= 1601) {
-			return new BucketDescriptor(false, 0, "date:unknown", "未知日期");
+			return new BucketDescriptor(false, 0, "date:unknown", AppStrings.Group_Date_Unknown);
 		}
 
 		DateTime d = timestamp.Date;
 		DateTime yesterday = today.AddDays(-1);
 
 		if (d >= today) {
-			return new BucketDescriptor(false, 800, "date:today", "今天");
+			return new BucketDescriptor(false, 800, "date:today", AppStrings.Group_Date_Today);
 		}
 		if (d == yesterday) {
-			return new BucketDescriptor(false, 700, "date:yesterday", "昨天");
+			return new BucketDescriptor(false, 700, "date:yesterday", AppStrings.Group_Date_Yesterday);
 		}
 		if (d >= startOfThisWeek) {
-			return new BucketDescriptor(false, 600, "date:this_week", "本周早些时候");
+			return new BucketDescriptor(false, 600, "date:this_week", AppStrings.Group_Date_EarlierThisWeek);
 		}
 		if (d >= startOfLastWeek) {
-			return new BucketDescriptor(false, 500, "date:last_week", "上周");
+			return new BucketDescriptor(false, 500, "date:last_week", AppStrings.Group_Date_LastWeek);
 		}
 		if (d >= startOfThisMonth) {
-			return new BucketDescriptor(false, 400, "date:this_month", "本月早些时候");
+			return new BucketDescriptor(false, 400, "date:this_month", AppStrings.Group_Date_EarlierThisMonth);
 		}
 		if (d >= startOfLastMonth) {
-			return new BucketDescriptor(false, 300, "date:last_month", "上月");
+			return new BucketDescriptor(false, 300, "date:last_month", AppStrings.Group_Date_LastMonth);
 		}
 		if (d.Year == today.Year) {
-			return new BucketDescriptor(false, 200, "date:this_year", "今年早些时候");
+			return new BucketDescriptor(false, 200, "date:this_year", AppStrings.Group_Date_EarlierThisYear);
 		}
-		return new BucketDescriptor(false, 100, "date:older", "更早");
+		return new BucketDescriptor(false, 100, "date:older", AppStrings.Group_Date_Older);
 	}
 
 	private static BucketDescriptor ComputeFileSizeBucket(long sizeBytes) {
@@ -427,24 +428,24 @@ public static class FileGroupingEngine {
 		const long Gb = 1024L * 1024L * 1024L;
 
 		if (sizeBytes < 0) {
-			return new BucketDescriptor(false, 0, "size:unknown", "未指定大小");
+			return new BucketDescriptor(false, 0, "size:unknown", AppStrings.Group_Size_Unknown);
 		}
 		if (sizeBytes == 0) {
-			return new BucketDescriptor(false, 100, "size:empty", "空 (0 B)");
+			return new BucketDescriptor(false, 100, "size:empty", AppStrings.Group_Size_Empty);
 		}
 		if (sizeBytes < 16 * Kb) {
-			return new BucketDescriptor(false, 200, "size:tiny", "微小 (< 16 KB)");
+			return new BucketDescriptor(false, 200, "size:tiny", AppStrings.Group_Size_Tiny);
 		}
 		if (sizeBytes < 1 * Mb) {
-			return new BucketDescriptor(false, 300, "size:small", "小 (16 KB - 1 MB)");
+			return new BucketDescriptor(false, 300, "size:small", AppStrings.Group_Size_Small);
 		}
 		if (sizeBytes < 128 * Mb) {
-			return new BucketDescriptor(false, 400, "size:medium", "中等 (1 MB - 128 MB)");
+			return new BucketDescriptor(false, 400, "size:medium", AppStrings.Group_Size_Medium);
 		}
 		if (sizeBytes < 1 * Gb) {
-			return new BucketDescriptor(false, 500, "size:large", "大 (128 MB - 1 GB)");
+			return new BucketDescriptor(false, 500, "size:large", AppStrings.Group_Size_Large);
 		}
-		return new BucketDescriptor(false, 600, "size:huge", "巨大 (> 1 GB)");
+		return new BucketDescriptor(false, 600, "size:huge", AppStrings.Group_Size_Huge);
 	}
 
 	private static BucketDescriptor ComputeDriveCapacityBucket(in FileEntry entry) {
@@ -452,10 +453,10 @@ public static class FileGroupingEngine {
 		const long Tb = 1024L * Gb;
 
 		if (!entry.IsDriveOnline || entry.SizeBytes <= 0) {
-			return new BucketDescriptor(false, 0, "dsize:offline", "离线或未知容量");
+			return new BucketDescriptor(false, 0, "dsize:offline", AppStrings.Group_DriveCapacity_Offline);
 		}
 		if (entry.SizeBytes < 256L * Gb) {
-			return new BucketDescriptor(false, 100, "dsize:sub256g", "小于 256 GB");
+			return new BucketDescriptor(false, 100, "dsize:sub256g", AppStrings.Group_DriveCapacity_Under256G);
 		}
 		if (entry.SizeBytes < 1L * Tb) {
 			return new BucketDescriptor(false, 200, "dsize:256g_1t", "256 GB - 1 TB");
@@ -463,12 +464,12 @@ public static class FileGroupingEngine {
 		if (entry.SizeBytes < 4L * Tb) {
 			return new BucketDescriptor(false, 300, "dsize:1t_4t", "1 TB - 4 TB");
 		}
-		return new BucketDescriptor(false, 400, "dsize:over4t", "大于 4 TB");
+		return new BucketDescriptor(false, 400, "dsize:over4t", AppStrings.Group_DriveCapacity_Over4T);
 	}
 
 	private static BucketDescriptor ComputeNameInitialBucket(string name) {
 		if (string.IsNullOrWhiteSpace(name)) {
-			return new BucketDescriptor(false, 900, "init:other", "其他");
+			return new BucketDescriptor(false, 900, "init:other", AppStrings.Group_Initial_Other);
 		}
 
 		char ch = char.ToUpperInvariant(name.TrimStart()[0]);
@@ -480,16 +481,16 @@ public static class FileGroupingEngine {
 			return new BucketDescriptor(false, 100 + (ch - 'A'), "init:" + letter, letter);
 		}
 		if (ch is >= (char)0x4E00 and <= (char)0x9FFF) {
-			return new BucketDescriptor(false, 500, "init:cjk", "中文名称");
+			return new BucketDescriptor(false, 500, "init:cjk", AppStrings.Group_Initial_Cjk);
 		}
-		return new BucketDescriptor(false, 5, "init:sym", "符号与特殊前缀");
+		return new BucketDescriptor(false, 5, "init:sym", AppStrings.Group_Initial_Symbols);
 	}
 
 	private static BucketDescriptor ComputeParentDirectoryBucket(string fullPath, string? searchRootPath) {
 		if (Services.RecycleBinService.Instance.TryGetMetadata(fullPath, out Services.RecycleBinEntryMetadata rbMeta)) {
 			string origDir = rbMeta.OriginalDirectory;
 			if (string.IsNullOrEmpty(origDir)) {
-				return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0, DirectoryPath: null);
+				return new BucketDescriptor(false, 0, "dir:root", AppStrings.Group_Dir_Root, Depth: 0, DirectoryPath: null);
 			}
 			return new BucketDescriptor(false, 10, "dir:" + origDir.ToUpperInvariant(), origDir, Depth: 0, DirectoryPath: origDir);
 		}
@@ -505,7 +506,7 @@ public static class FileGroupingEngine {
 						? ExplorerLocation.CreateArchive(rArch, rInner).AddressText
 						: ExplorerLocation.NormalizeLocalPath(searchRootPath);
 				}
-				return new BucketDescriptor(false, 0, "dir:.", "当前目录", Depth: 0, DirectoryPath: rootDir);
+				return new BucketDescriptor(false, 0, "dir:.", AppStrings.Group_Dir_Current, Depth: 0, DirectoryPath: rootDir);
 			}
 			string relKey = string.Join('/', relParentSegs).ToUpperInvariant();
 			string relTitle = string.Join(" › ", relParentSegs);
@@ -513,7 +514,7 @@ public static class FileGroupingEngine {
 		}
 
 		if (string.IsNullOrEmpty(exactParentDir)) {
-			return new BucketDescriptor(false, 0, "dir:root", "根目录", Depth: 0, DirectoryPath: null);
+			return new BucketDescriptor(false, 0, "dir:root", AppStrings.Group_Dir_Root, Depth: 0, DirectoryPath: null);
 		}
 		return new BucketDescriptor(false, 10, "dir:" + exactParentDir.ToUpperInvariant(), exactParentDir, Depth: 0, DirectoryPath: exactParentDir);
 	}
@@ -533,14 +534,14 @@ public static class FileGroupingEngine {
 
 	private static BucketDescriptor ComputeDriveTypeBucket(in FileEntry entry) {
 		if (entry.Kind == FileEntryKind.Directory) {
-			return new BucketDescriptor(false, 50, "drv:folders", "文件夹");
+			return new BucketDescriptor(false, 50, "drv:folders", AppStrings.Group_Drive_Folders);
 		}
 		return entry.DriveKind switch {
-			DriveKind.Fixed or DriveKind.Ram => new BucketDescriptor(false, 100, "drv:fixed", "设备和驱动器"),
-			DriveKind.Removable or DriveKind.CdRom => new BucketDescriptor(false, 200, "drv:removable", "可移动存储"),
-			DriveKind.PortableDevice => new BucketDescriptor(false, 250, "drv:portable", "便携设备"),
-			DriveKind.Network => new BucketDescriptor(false, 300, "drv:network", "网络位置"),
-			_ => new BucketDescriptor(false, 400, "drv:other", "其他位置"),
+			DriveKind.Fixed or DriveKind.Ram => new BucketDescriptor(false, 100, "drv:fixed", AppStrings.Group_Drive_DevicesAndDrives),
+			DriveKind.Removable or DriveKind.CdRom => new BucketDescriptor(false, 200, "drv:removable", AppStrings.Group_Drive_RemovableStorage),
+			DriveKind.PortableDevice => new BucketDescriptor(false, 250, "drv:portable", AppStrings.Group_Drive_PortableDevices),
+			DriveKind.Network => new BucketDescriptor(false, 300, "drv:network", AppStrings.Group_Drive_NetworkLocations),
+			_ => new BucketDescriptor(false, 400, "drv:other", AppStrings.Group_Drive_OtherLocations),
 		};
 	}
 }

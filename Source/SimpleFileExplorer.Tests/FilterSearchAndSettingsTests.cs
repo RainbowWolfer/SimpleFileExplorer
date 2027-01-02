@@ -1403,7 +1403,7 @@ public sealed class FilterSearchAndSettingsTests {
 				Assert.True(svc.TryGetRecency(@"D:\Alpha", out int alphaRank, out int total, out long alphaTicks));
 				Assert.Equal(0, alphaRank);
 				Assert.Equal(3, total);
-				Assert.Equal("刚刚", RecentVisitedLocationsService.FormatRelativeVisitedTime(alphaTicks, DateTime.UtcNow));
+				Assert.Equal(SimpleFileExplorer.Strings.AppStrings.RecentTime_JustNow, RecentVisitedLocationsService.FormatRelativeVisitedTime(alphaTicks, DateTime.UtcNow));
 
 				Assert.True(svc.TryGetRecency(@"D:\Gamma", out int gammaRank, out _, out _));
 				Assert.Equal(1, gammaRank);

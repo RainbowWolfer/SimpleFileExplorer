@@ -4,6 +4,7 @@ using SharpCompress.Readers;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -179,14 +180,14 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			return string.Empty;
 		}
 		if (compressedBytes >= uncompressedBytes) {
-			return "压缩率 100%";
+			return AppStrings.Archive_Ratio100;
 		}
 		double safeCompressed = Math.Max(0L, compressedBytes);
 		double ratioPercent = safeCompressed * 100.0 / uncompressedBytes;
 		if (ratioPercent is > 0.0 and < 1.0) {
-			return "压缩率 <1%";
+			return AppStrings.Archive_RatioUnder1;
 		}
-		return $"压缩率 {Math.Round(ratioPercent):0}%";
+		return LocalizationManager.Format(nameof(AppStrings.Archive_RatioFormat), "Compression {0}%", Math.Round(ratioPercent).ToString("0", CultureInfo.InvariantCulture));
 	}
 
 	public bool TryGetOrBuildExtractPreview(
@@ -303,7 +304,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				HasEncryptedEntries: false,
 				Entries: [],
 				OverflowEntryCount: 0,
-				WarningMessage: errorMsg ?? "无法解析压缩包目录结构，可点击右上角 Hex 查看原始文件头"
+				WarningMessage: errorMsg ?? AppStrings.Archive_Error_ParseTreeWarningFallback
 			);
 		}
 
@@ -341,8 +342,8 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			bool encryptedHint = ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase)
 				|| ex.Message.Contains("crypt", StringComparison.OrdinalIgnoreCase);
 			string warn = encryptedHint
-				? "此压缩包受密码保护，无法直接读取目录清单"
-				: $"无法解析压缩包目录结构：{ex.Message}";
+				? AppStrings.Archive_Error_PasswordTree
+				: LocalizationManager.Format(nameof(AppStrings.Archive_Error_ParseTreeFailedFormat), "Failed to parse archive contents: {0}", ex.Message);
 			return new ArchiveManifestPreviewData(
 				FormatLabel: formatLabel,
 				CompressedBytes: Math.Max(0L, totalArchiveBytes),
@@ -440,8 +441,8 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 	private static ArchiveManifestEntryItem CreateDirManifestRow(ArchiveDirNode dir, int depth) {
 		long childItems = dir.RecursiveFileCount + dir.RecursiveDirCount;
 		string rightMeta = dir.RecursiveBytes > 0L
-			? $"{childItems:N0} 项 · {FileFormatHelper.FormatSize(dir.RecursiveBytes)}"
-			: $"{childItems:N0} 项";
+			? LocalizationManager.Format(nameof(AppStrings.Archive_FolderSummaryWithSizeFormat), "{0} items · {1}", childItems.ToString("N0", CultureInfo.CurrentCulture), FileFormatHelper.FormatSize(dir.RecursiveBytes))
+			: LocalizationManager.Format(nameof(AppStrings.Archive_FolderSummaryFormat), "{0} items", childItems.ToString("N0", CultureInfo.CurrentCulture));
 		return new ArchiveManifestEntryItem(
 			Name: dir.Name + "/",
 			RelativePath: dir.InnerPath,
@@ -535,7 +536,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			return new DirectoryLoadResult {
 				Location = location,
 				Status = DirectoryLoadStatus.NotFound,
-				ErrorMessage = $"压缩包内不存在目录：{normInner}",
+				ErrorMessage = LocalizationManager.Format(nameof(AppStrings.Archive_Error_DirectoryNotFoundFormat), "Directory not found in archive: {0}", normInner),
 				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
 			};
 		}
@@ -955,13 +956,13 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
 		string normInner = ExplorerLocation.NormalizeArchiveInnerPath(innerRelativePath);
 		if (normArchive.Length == 0 || normInner.Length == 0) {
-			errorMessage = "无效的压缩包条目路径";
+			errorMessage = AppStrings.Archive_Error_InvalidEntryPath;
 			return null;
 		}
 
 		string extArchive = Win32FileSystemNative.ToExtendedLengthPath(normArchive);
 		if (!File.Exists(extArchive)) {
-			errorMessage = "压缩包文件不存在或已被移动";
+			errorMessage = AppStrings.Archive_Error_FileNotFoundOrMoved;
 			return null;
 		}
 
@@ -980,7 +981,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 						return ReadBoundedStream(es, maxBytesToRead, ze.Length, out isTruncated, cancellationToken);
 					}
 				}
-				errorMessage = "压缩包中未找到目标条目";
+				errorMessage = AppStrings.Archive_Error_EntryNotFound;
 				return null;
 			}
 
@@ -999,7 +1000,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 						return ReadBoundedStream(te.DataStream, maxBytesToRead, te.Length, out isTruncated, cancellationToken);
 					}
 				}
-				errorMessage = "归档包中未找到目标条目";
+				errorMessage = AppStrings.Archive_Error_EntryNotFound;
 				return null;
 			}
 
@@ -1014,7 +1015,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 					string aeInner = ExplorerLocation.NormalizeArchiveInnerPath(ae.Key);
 					if (string.Equals(aeInner, normInner, StringComparison.OrdinalIgnoreCase)) {
 						if (ae.IsEncrypted) {
-							errorMessage = "此条目受密码加密保护，无法直接内联预览";
+							errorMessage = AppStrings.Archive_Error_PasswordPreview;
 							return null;
 						}
 						totalUncompressedBytes = ae.Size;
@@ -1032,7 +1033,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 					string reInner = ExplorerLocation.NormalizeArchiveInnerPath(reader.Entry.Key);
 					if (string.Equals(reInner, normInner, StringComparison.OrdinalIgnoreCase)) {
 						if (reader.Entry.IsEncrypted) {
-							errorMessage = "此条目受密码加密保护，无法直接内联预览";
+							errorMessage = AppStrings.Archive_Error_PasswordPreview;
 							return null;
 						}
 						totalUncompressedBytes = reader.Entry.Size;
@@ -1042,13 +1043,13 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				}
 			}
 
-			errorMessage = "压缩包中未找到目标条目";
+			errorMessage = AppStrings.Archive_Error_EntryNotFound;
 			return null;
 		} catch (OperationCanceledException) {
 			throw;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			errorMessage = $"读取压缩包条目失败：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Archive_Error_ReadEntryFailedFormat), "Failed to read archive entry: {0}", ex.Message);
 			return null;
 		}
 	}
@@ -1178,12 +1179,12 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
 		string normDest = ExplorerLocation.NormalizeLocalPath(destinationDirectory);
 		if (normArchive.Length == 0 || normDest.Length == 0) {
-			return ArchiveExtractResult.Fail("源压缩包或目标目录路径无效");
+			return ArchiveExtractResult.Fail(AppStrings.Archive_Error_InvalidExtractPaths);
 		}
 
 		string extArchive = Win32FileSystemNative.ToExtendedLengthPath(normArchive);
 		if (!File.Exists(extArchive)) {
-			return ArchiveExtractResult.Fail($"压缩包不存在：{normArchive}");
+			return ArchiveExtractResult.Fail(LocalizationManager.Format(nameof(AppStrings.Archive_Error_NotFoundFormat), "Archive does not exist: {0}", normArchive));
 		}
 
 		_ = Directory.CreateDirectory(Win32FileSystemNative.ToExtendedLengthPath(normDest));
@@ -1453,7 +1454,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 						continue;
 					}
 					if (entry.IsEncrypted) {
-						return ArchiveExtractResult.Fail("此压缩包受密码保护，请右键选择使用外部解压工具打开");
+						return ArchiveExtractResult.Fail(AppStrings.Archive_Error_PasswordExtract);
 					}
 					if (!TryMapSafeDestination(inner, out string targetPath, out string relDisplay)) {
 						continue;
@@ -1477,7 +1478,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 						continue;
 					}
 					if (entry.IsEncrypted) {
-						return ArchiveExtractResult.Fail("此压缩包受密码保护，请右键选择使用外部解压工具打开");
+						return ArchiveExtractResult.Fail(AppStrings.Archive_Error_PasswordExtract);
 					}
 					if (!TryMapSafeDestination(inner, out string targetPath, out string relDisplay)) {
 						continue;
@@ -1509,14 +1510,14 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 				ExtractedFileCount: extractedFileCount,
 				DestinationDirectory: normDest,
 				CreatedTopLevelPaths: [.. topLevelCreated],
-				ErrorMessage: "已取消解压操作",
+				ErrorMessage: AppStrings.Archive_Error_ExtractCancelled,
 				IsCancelled: true,
 				SkippedFileCount: skippedFileCount,
 				RenamedFileCount: renamedFileCount
 			);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			return ArchiveExtractResult.Fail($"解压失败：{ex.Message}");
+			return ArchiveExtractResult.Fail(LocalizationManager.Format(nameof(AppStrings.Archive_Error_ExtractFailedFormat), "Extraction failed: {0}", ex.Message));
 		}
 	}
 
@@ -1625,7 +1626,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		string normArchive = ExplorerLocation.NormalizeLocalPath(archiveLocalPath);
 		if (normArchive.Length == 0) {
 			failStatus = DirectoryLoadStatus.NotFound;
-			errorMessage = "压缩包路径为空";
+			errorMessage = AppStrings.Archive_Error_EmptyPath;
 			return false;
 		}
 
@@ -1633,7 +1634,7 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 		FileInfo fi = new(extArchive);
 		if (!fi.Exists) {
 			failStatus = DirectoryLoadStatus.NotFound;
-			errorMessage = $"未找到压缩包：{normArchive}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Archive_Error_FileNotFoundFormat), "Archive not found: {0}", normArchive);
 			return false;
 		}
 
@@ -1678,12 +1679,12 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			return true;
 		} catch (OperationCanceledException) {
 			failStatus = DirectoryLoadStatus.Cancelled;
-			errorMessage = "已取消读取压缩包";
+			errorMessage = AppStrings.Archive_Error_Cancelled;
 			return false;
 		} catch (UnauthorizedAccessException ex) {
 			AppLogger.Error(AppLogCategory.Archive, "ArchiveAccessDenied", ex, $"Access denied reading archive: {normArchive}");
 			failStatus = DirectoryLoadStatus.AccessDenied;
-			errorMessage = $"无权限读取压缩包：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Archive_Error_AccessDeniedFormat), "Access denied reading archive: {0}", ex.Message);
 			return false;
 		} catch (Exception ex) {
 			bool encryptedHint = ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase)
@@ -1695,8 +1696,8 @@ public sealed class ArchiveFileSystemProvider : IFileSystemProvider {
 			}
 			failStatus = encryptedHint ? DirectoryLoadStatus.AccessDenied : DirectoryLoadStatus.Error;
 			errorMessage = encryptedHint
-				? "此压缩包受密码保护，请右键选择“使用外部默认程序打开”"
-				: $"无法解析压缩包结构：{ex.Message}";
+				? AppStrings.Archive_Error_PasswordBrowse
+				: LocalizationManager.Format(nameof(AppStrings.Archive_Error_ParseFailedFormat), "Failed to parse archive structure: {0}", ex.Message);
 			return false;
 		}
 	}

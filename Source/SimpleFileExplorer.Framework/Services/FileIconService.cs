@@ -1,6 +1,7 @@
 using RW.Icons;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
@@ -115,9 +116,11 @@ public sealed class FileIconService : IIconCacheService {
 	private readonly record struct ExtensionProfile(
 		IconNameEnum Icon,
 		FileIconTintKind Tint,
-		string TypeDescription,
+		Func<string> TypeDescriptionResolver,
 		bool ExtractPerFileNativeIcon = false
-	);
+	) {
+		public string TypeDescription => TypeDescriptionResolver();
+	}
 
 	private static readonly FrozenDictionary<string, ExtensionProfile> KnownExtensions = BuildExtensionTable();
 
@@ -451,29 +454,29 @@ public sealed class FileIconService : IIconCacheService {
 	public string GetTypeDescription(in FileEntry entry) {
 		if (entry.Kind == FileEntryKind.Drive) {
 			if (entry.DriveKind == DriveKind.PortableDevice) {
-				return string.IsNullOrWhiteSpace(entry.DriveFormat) ? "便携设备" : entry.DriveFormat;
+				return string.IsNullOrWhiteSpace(entry.DriveFormat) ? AppStrings.Mtp_PortableDevice : entry.DriveFormat;
 			}
 			string baseLabel = entry.DriveKind switch {
-				DriveKind.Fixed => "本地磁盘",
-				DriveKind.Removable => "可移动磁盘",
-				DriveKind.Network => "网络驱动器",
-				DriveKind.CdRom => "CD 驱动器",
-				DriveKind.Ram => "RAM 磁盘",
-				_ => "磁盘驱动器",
+				DriveKind.Fixed => AppStrings.Drive_LocalDisk,
+				DriveKind.Removable => AppStrings.Drive_RemovableDisk,
+				DriveKind.Network => AppStrings.Drive_NetworkDrive,
+				DriveKind.CdRom => AppStrings.Drive_CdRom,
+				DriveKind.Ram => AppStrings.Drive_RamDisk,
+				_ => AppStrings.FileType_DiskDrive,
 			};
 			if (!entry.IsDriveOnline) {
-				return $"{baseLabel} (离线)";
+				return LocalizationManager.FormatText(AppStrings.FileType_DriveOfflineFormat, baseLabel);
 			}
 			return string.IsNullOrEmpty(entry.DriveFormat) ? baseLabel : $"{baseLabel} ({entry.DriveFormat})";
 		}
 
 		if (entry.Kind == FileEntryKind.Directory) {
-			return entry.IsReparsePoint ? "文件夹 (符号链接)" : "文件夹";
+			return entry.IsReparsePoint ? AppStrings.FileType_FolderSymlink : AppStrings.Group_Folder;
 		}
 
 		string ext = entry.Extension;
 		if (string.IsNullOrEmpty(ext)) {
-			return "文件";
+			return AppStrings.Group_File;
 		}
 
 		if (KnownExtensions.TryGetValue(ext, out ExtensionProfile profile)) {
@@ -852,122 +855,122 @@ public sealed class FileIconService : IIconCacheService {
 		}
 
 		string clean = extension.TrimStart('.').ToUpperInvariant();
-		return string.IsNullOrEmpty(clean) ? "文件" : $"{clean} 文件";
+		return string.IsNullOrEmpty(clean) ? AppStrings.Group_File : LocalizationManager.FormatText(AppStrings.Group_FileExtFormat, clean);
 	}
 
 	private static FrozenDictionary<string, ExtensionProfile> BuildExtensionTable() {
 		Dictionary<string, ExtensionProfile> map = new(StringComparer.OrdinalIgnoreCase) {
 			// 程序、库与系统快捷方式（按路径提取各自原生应用图标）
-			[".exe"] = new(IconNameEnum.WindowApps_Regular, FileIconTintKind.Executable, "应用程序", ExtractPerFileNativeIcon: true),
-			[".lnk"] = new(IconNameEnum.Link_Regular, FileIconTintKind.Executable, "快捷方式", ExtractPerFileNativeIcon: true),
-			[".ico"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "图标文件", ExtractPerFileNativeIcon: true),
-			[".cur"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "光标文件", ExtractPerFileNativeIcon: true),
-			[".ani"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "动态光标文件", ExtractPerFileNativeIcon: true),
-			[".msi"] = new(IconNameEnum.WindowApps_Regular, FileIconTintKind.Executable, "Windows 安装包", ExtractPerFileNativeIcon: true),
-			[".url"] = new(IconNameEnum.Link_Regular, FileIconTintKind.Default, "Internet 快捷方式", ExtractPerFileNativeIcon: true),
-			[".scr"] = new(IconNameEnum.WindowApps_Regular, FileIconTintKind.Executable, "屏幕保护程序", ExtractPerFileNativeIcon: true),
-			[".dll"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "应用程序扩展"),
-			[".pdb"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Config, "程序调试符号"),
-			[".sys"] = new(IconNameEnum.ShieldLock_Regular, FileIconTintKind.Warning, "系统驱动文件"),
+			[".exe"] = new(IconNameEnum.WindowApps_Regular, FileIconTintKind.Executable, static () => AppStrings.FileType_App, ExtractPerFileNativeIcon: true),
+			[".lnk"] = new(IconNameEnum.Link_Regular, FileIconTintKind.Executable, static () => AppStrings.FileType_Shortcut, ExtractPerFileNativeIcon: true),
+			[".ico"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Ico, ExtractPerFileNativeIcon: true),
+			[".cur"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Cur, ExtractPerFileNativeIcon: true),
+			[".ani"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Ani, ExtractPerFileNativeIcon: true),
+			[".msi"] = new(IconNameEnum.WindowApps_Regular, FileIconTintKind.Executable, static () => AppStrings.FileType_Msi, ExtractPerFileNativeIcon: true),
+			[".url"] = new(IconNameEnum.Link_Regular, FileIconTintKind.Default, static () => AppStrings.FileType_InternetShortcut, ExtractPerFileNativeIcon: true),
+			[".scr"] = new(IconNameEnum.WindowApps_Regular, FileIconTintKind.Executable, static () => AppStrings.FileType_Scr, ExtractPerFileNativeIcon: true),
+			[".dll"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_AppExt),
+			[".pdb"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Pdb),
+			[".sys"] = new(IconNameEnum.ShieldLock_Regular, FileIconTintKind.Warning, static () => AppStrings.FileType_Sys),
 
 			// 脚本与终端
-			[".bat"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Executable, "Windows 批处理文件"),
-			[".cmd"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Executable, "Windows 命令脚本"),
-			[".ps1"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Code, "PowerShell 脚本"),
-			[".sh"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Code, "Shell 脚本"),
-			[".iss"] = new(IconNameEnum.Archive_Regular, FileIconTintKind.Code, "Inno Setup 安装脚本"),
+			[".bat"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Executable, static () => AppStrings.FileType_Bat),
+			[".cmd"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Executable, static () => AppStrings.FileType_Cmd),
+			[".ps1"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_PowerShell),
+			[".sh"] = new(IconNameEnum.WindowConsole_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_ShellScript),
+			[".iss"] = new(IconNameEnum.Archive_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Iss),
 
 			// .NET 与各类源码
-			[".cs"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "C# 源代码"),
-			[".xaml"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "XAML 视图文件"),
-			[".csproj"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Config, "C# 项目文件"),
-			[".slnx"] = new(IconNameEnum.Apps_Regular, FileIconTintKind.Code, "Visual Studio 解决方案"),
-			[".sln"] = new(IconNameEnum.Apps_Regular, FileIconTintKind.Code, "Visual Studio 解决方案"),
-			[".props"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "MSBuild 属性文件"),
-			[".targets"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "MSBuild 目标文件"),
-			[".py"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "Python 源代码"),
-			[".go"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "Go 源代码"),
-			[".rs"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "Rust 源代码"),
-			[".cpp"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "C++ 源代码"),
-			[".c"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "C 源代码"),
-			[".h"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "C/C++ 头文件"),
-			[".ts"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "TypeScript 源代码"),
-			[".tsx"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "TSX 组件文件"),
-			[".js"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "JavaScript 文件"),
-			[".jsx"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "JSX 组件文件"),
-			[".html"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "HTML 网页"),
-			[".htm"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "HTML 网页"),
-			[".css"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "CSS 样式表"),
-			[".java"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "Java 源代码"),
-			[".kt"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, "Kotlin 源代码"),
+			[".cs"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_CSharp),
+			[".xaml"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Xaml),
+			[".csproj"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Csproj),
+			[".slnx"] = new(IconNameEnum.Apps_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Sln),
+			[".sln"] = new(IconNameEnum.Apps_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Sln),
+			[".props"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_MsBuildProps),
+			[".targets"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_MsBuildTargets),
+			[".py"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Python),
+			[".go"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Go),
+			[".rs"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Rust),
+			[".cpp"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Cpp),
+			[".c"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_C),
+			[".h"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_CHeader),
+			[".ts"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Ts),
+			[".tsx"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Tsx),
+			[".js"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Js),
+			[".jsx"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Jsx),
+			[".html"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Html),
+			[".htm"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Html),
+			[".css"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Css),
+			[".java"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Java),
+			[".kt"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Code, static () => AppStrings.FileType_Kotlin),
 
 			// 结构化配置与数据库
-			[".json"] = new(IconNameEnum.Braces_Regular, FileIconTintKind.Data, "JSON 文件"),
-			[".jsonl"] = new(IconNameEnum.Braces_Regular, FileIconTintKind.Data, "JSON Lines 数据"),
-			[".ndjson"] = new(IconNameEnum.Braces_Regular, FileIconTintKind.Data, "NDJSON 数据"),
-			[".xml"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Config, "XML 文档"),
-			[".yaml"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "YAML 配置文件"),
-			[".yml"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "YAML 配置文件"),
-			[".toml"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "TOML 配置文件"),
-			[".ini"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "配置设置"),
-			[".config"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "应用程序配置"),
-			[".editorconfig"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "EditorConfig 规范"),
-			[".gitignore"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "Git 忽略配置"),
-			[".gitattributes"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, "Git 属性配置"),
-			[".env"] = new(IconNameEnum.Key_Regular, FileIconTintKind.Warning, "环境变量配置"),
-			[".sql"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, "SQL 脚本"),
-			[".db"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, "数据库文件"),
-			[".sqlite"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, "SQLite 数据库"),
-			[".sqlite3"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, "SQLite 数据库"),
+			[".json"] = new(IconNameEnum.Braces_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Json),
+			[".jsonl"] = new(IconNameEnum.Braces_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Jsonl),
+			[".ndjson"] = new(IconNameEnum.Braces_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Ndjson),
+			[".xml"] = new(IconNameEnum.Code_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Xml),
+			[".yaml"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Yaml),
+			[".yml"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Yaml),
+			[".toml"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Toml),
+			[".ini"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Ini),
+			[".config"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_AppConfig),
+			[".editorconfig"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_EditorConfig),
+			[".gitignore"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_GitIgnore),
+			[".gitattributes"] = new(IconNameEnum.Settings_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_GitAttributes),
+			[".env"] = new(IconNameEnum.Key_Regular, FileIconTintKind.Warning, static () => AppStrings.FileType_Env),
+			[".sql"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Sql),
+			[".db"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Database),
+			[".sqlite"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Sqlite),
+			[".sqlite3"] = new(IconNameEnum.Database_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Sqlite),
 
 			// 表格、文档与文本
-			[".csv"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, "CSV 逗号分隔值"),
-			[".tsv"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, "TSV 制表符分隔值"),
-			[".xlsx"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, "Excel 工作簿"),
-			[".xls"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, "Excel 97-2003 工作簿"),
-			[".xlsb"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, "Excel 二进制工作簿"),
-			[".md"] = new(IconNameEnum.Notebook_Regular, FileIconTintKind.Document, "Markdown 文档"),
-			[".txt"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, "文本文档"),
-			[".log"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Config, "日志文件"),
-			[".pdf"] = new(IconNameEnum.DocumentPdf_Regular, FileIconTintKind.Document, "PDF 文档"),
-			[".docx"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, "Word 文档"),
-			[".doc"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, "Word 97-2003 文档"),
-			[".pptx"] = new(IconNameEnum.SlideText_Regular, FileIconTintKind.Document, "PowerPoint 演示文稿"),
-			[".ppt"] = new(IconNameEnum.SlideText_Regular, FileIconTintKind.Document, "PowerPoint 97-2003 演示文稿"),
-			[".rtf"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, "富文本文档"),
+			[".csv"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Csv),
+			[".tsv"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Tsv),
+			[".xlsx"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Xlsx),
+			[".xls"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Xls),
+			[".xlsb"] = new(IconNameEnum.Table_Regular, FileIconTintKind.Data, static () => AppStrings.FileType_Xlsb),
+			[".md"] = new(IconNameEnum.Notebook_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Markdown),
+			[".txt"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Text),
+			[".log"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Config, static () => AppStrings.FileType_Log),
+			[".pdf"] = new(IconNameEnum.DocumentPdf_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Pdf),
+			[".docx"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Docx),
+			[".doc"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Doc),
+			[".pptx"] = new(IconNameEnum.SlideText_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Pptx),
+			[".ppt"] = new(IconNameEnum.SlideText_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Ppt),
+			[".rtf"] = new(IconNameEnum.DocumentText_Regular, FileIconTintKind.Document, static () => AppStrings.FileType_Rtf),
 
 			// 压缩包与安装包
-			[".zip"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, "ZIP 压缩归档"),
-			[".7z"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, "7-Zip 压缩归档"),
-			[".rar"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, "RAR 压缩归档"),
-			[".tar"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, "TAR 归档"),
-			[".gz"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, "GZIP 压缩归档"),
-			[".xz"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, "XZ 压缩归档"),
-			[".nupkg"] = new(IconNameEnum.Archive_Regular, FileIconTintKind.Archive, "NuGet 程序包"),
+			[".zip"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, static () => AppStrings.FileType_Zip),
+			[".7z"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, static () => AppStrings.FileType_7z),
+			[".rar"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, static () => AppStrings.FileType_Rar),
+			[".tar"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, static () => AppStrings.FileType_Tar),
+			[".gz"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, static () => AppStrings.FileType_Gz),
+			[".xz"] = new(IconNameEnum.FolderZip_Regular, FileIconTintKind.Archive, static () => AppStrings.FileType_Xz),
+			[".nupkg"] = new(IconNameEnum.Archive_Regular, FileIconTintKind.Archive, static () => AppStrings.FileType_Nupkg),
 
 			// 图像、音频与视频
-			[".png"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "PNG 图像"),
-			[".jpg"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "JPEG 图像"),
-			[".jpeg"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "JPEG 图像"),
-			[".gif"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "GIF 图像"),
-			[".webp"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "WebP 图像"),
-			[".bmp"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "BMP 位图"),
-			[".svg"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "SVG 矢量图像"),
-			[".tif"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "TIFF 图像"),
-			[".tiff"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "TIFF 图像"),
-			[".heic"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, "HEIC 图像"),
-			[".mp4"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, "MP4 视频"),
-			[".mkv"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, "MKV 视频"),
-			[".webm"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, "WebM 视频"),
-			[".mov"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, "QuickTime 视频"),
-			[".avi"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, "AVI 视频"),
-			[".wmv"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, "WMV 视频"),
-			[".mp3"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, "MP3 音频"),
-			[".flac"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, "FLAC 无损音频"),
-			[".wav"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, "WAV 音频"),
-			[".ogg"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, "OGG 音频"),
-			[".m4a"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, "M4A 音频"),
-			[".aac"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, "AAC 音频"),
+			[".png"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Png),
+			[".jpg"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Jpeg),
+			[".jpeg"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Jpeg),
+			[".gif"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Gif),
+			[".webp"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Webp),
+			[".bmp"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Bmp),
+			[".svg"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Svg),
+			[".tif"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Tiff),
+			[".tiff"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Tiff),
+			[".heic"] = new(IconNameEnum.Image_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Heic),
+			[".mp4"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Mp4),
+			[".mkv"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Mkv),
+			[".webm"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Webm),
+			[".mov"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Mov),
+			[".avi"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Avi),
+			[".wmv"] = new(IconNameEnum.Video_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Wmv),
+			[".mp3"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Mp3),
+			[".flac"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Flac),
+			[".wav"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Wav),
+			[".ogg"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Ogg),
+			[".m4a"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_M4a),
+			[".aac"] = new(IconNameEnum.MusicNote2_Regular, FileIconTintKind.Media, static () => AppStrings.FileType_Aac),
 		};
 		return map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 	}

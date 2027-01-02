@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -423,7 +424,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = entry.FullPath,
 				FileName = entry.Name,
-				ErrorMessage = $"预览加载异常：{ex.Message}",
+				ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_Err_LoadExceptionFormat, ex.Message),
 			};
 		}
 	}
@@ -479,7 +480,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 					Kind = FilePreviewKind.Error,
 					FullPath = entry.FullPath,
 					FileName = entry.Name,
-					ErrorMessage = $"便携设备文件较大 ({FileFormatHelper.FormatSize(entry.SizeBytes)})，请双击打开或复制到本地后查看。",
+					ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_Err_MtpTooLargeFormat, FileFormatHelper.FormatSize(entry.SizeBytes)),
 				};
 			}
 
@@ -493,7 +494,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 					Kind = FilePreviewKind.Error,
 					FullPath = entry.FullPath,
 					FileName = entry.Name,
-					ErrorMessage = "无法从便携设备读取文件内容，请确认设备已解锁并允许文件传输。",
+					ErrorMessage = AppStrings.Preview_Err_MtpReadFailed,
 				};
 			}
 
@@ -516,7 +517,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = normPath,
 				FileName = entry.Name,
-				ErrorMessage = "文件已不存在或无法访问",
+				ErrorMessage = AppStrings.Preview_Err_FileMissingOrInaccessible,
 			};
 		}
 
@@ -533,7 +534,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 						Kind = FilePreviewKind.Error,
 						FullPath = normPath,
 						FileName = entry.Name,
-						ErrorMessage = pdfSizeErr ?? "无法读取 PDF 文件",
+						ErrorMessage = pdfSizeErr ?? AppStrings.Preview_Err_PdfReadFailed,
 					};
 				}
 				return await FilePreviewAdvancedDecoders.BuildPdfDocumentPreviewAsync(normPath, pdfBytes, pdfTotalLen, pdfPageNumber, entry, cancellationToken).ConfigureAwait(false);
@@ -546,7 +547,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 						Kind = FilePreviewKind.Error,
 						FullPath = normPath,
 						FileName = entry.Name,
-						ErrorMessage = fontSizeErr ?? "无法读取字体文件",
+						ErrorMessage = fontSizeErr ?? AppStrings.Preview_Err_FontReadFailed,
 					};
 				}
 				return FilePreviewAdvancedDecoders.BuildFontSpecimenPreview(normPath, ext, fontBytes, fontTotalLen, in entry, cancellationToken);
@@ -593,7 +594,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = normPath,
 				FileName = entry.Name,
-				ErrorMessage = $"无法预览此文件：{ex.Message}",
+				ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_Err_CannotPreviewFormat, ex.Message),
 			};
 		}
 	}
@@ -609,11 +610,11 @@ public sealed class FilePreviewService : IFilePreviewService {
 		using FileStream fs = new(extPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 		totalLength = fs.Length;
 		if (totalLength <= 0) {
-			sizeErrorMessage = "文件为空";
+			sizeErrorMessage = AppStrings.Preview_Err_FileEmpty;
 			return null;
 		}
 		if (totalLength > maxAllowedBytes) {
-			sizeErrorMessage = $"文件体积过大 ({FileFormatHelper.FormatSize(totalLength)})，已跳过内联渲染";
+			sizeErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_Err_FileTooLargeFormat, FileFormatHelper.FormatSize(totalLength));
 			return null;
 		}
 
@@ -647,18 +648,18 @@ public sealed class FilePreviewService : IFilePreviewService {
 		if (isArchiveVideo || isArchiveAudio) {
 			string containerLabel = FormatMediaContainerLabel(ext, isArchiveVideo);
 			List<PreviewKeyValueItem> archiveMediaProps = [
-				new PreviewKeyValueItem("格式", containerLabel),
-				new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(entry.SizeBytes)),
-				new PreviewKeyValueItem("来源", "压缩包内条目"),
+				new PreviewKeyValueItem(AppStrings.Preview_Prop_Format, containerLabel),
+				new PreviewKeyValueItem(AppStrings.Preview_Prop_FileSize, FileFormatHelper.FormatSize(entry.SizeBytes)),
+				new PreviewKeyValueItem(AppStrings.Preview_Prop_Source, AppStrings.Preview_ArchiveEntrySource),
 			];
 			if (entry.ModifiedTime.Year > 1970) {
-				archiveMediaProps.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+				archiveMediaProps.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_ModifiedTime, FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
 			}
 			return new FilePreviewSnapshot {
 				Kind = isArchiveVideo ? FilePreviewKind.MediaVideo : FilePreviewKind.MediaAudio,
 				FullPath = virtualFullPath,
 				FileName = entry.Name,
-				SubtitleMeta = $"压缩包内{(isArchiveVideo ? "视频" : "音频")}  ·  {FileFormatHelper.FormatSize(entry.SizeBytes)}",
+				SubtitleMeta = LocalizationManager.FormatText(isArchiveVideo ? AppStrings.Preview_ArchiveVideoSubtitleFormat : AppStrings.Preview_ArchiveAudioSubtitleFormat, FileFormatHelper.FormatSize(entry.SizeBytes)),
 				SummaryItems = archiveMediaProps,
 				MediaData = new MediaPreviewData(
 					MediaPath: virtualFullPath,
@@ -703,7 +704,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = virtualFullPath,
 				FileName = entry.Name,
-				ErrorMessage = readErr ?? "无法读取压缩包条目内容",
+				ErrorMessage = readErr ?? AppStrings.Preview_ArchiveEntryReadFailed,
 			};
 		}
 
@@ -719,7 +720,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 						Kind = FilePreviewKind.Error,
 						FullPath = virtualFullPath,
 						FileName = entry.Name,
-						ErrorMessage = $"压缩包内 PDF 体积过大 ({FileFormatHelper.FormatSize(uncompressedBytes)})，已跳过内联渲染",
+						ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_ArchivePdfTooLargeFormat, FileFormatHelper.FormatSize(uncompressedBytes)),
 					};
 				}
 				return await FilePreviewAdvancedDecoders.BuildPdfDocumentPreviewAsync(virtualFullPath, bytes, bytes.Length, pdfPageNumber, entry, cancellationToken).ConfigureAwait(false);
@@ -731,7 +732,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 						Kind = FilePreviewKind.Error,
 						FullPath = virtualFullPath,
 						FileName = entry.Name,
-						ErrorMessage = $"压缩包内字体体积过大 ({FileFormatHelper.FormatSize(uncompressedBytes)})，已跳过样张预览",
+						ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_ArchiveFontTooLargeFormat, FileFormatHelper.FormatSize(uncompressedBytes)),
 					};
 				}
 				return FilePreviewAdvancedDecoders.BuildFontSpecimenPreview(virtualFullPath, ext, bytes, bytes.Length, in entry, cancellationToken);
@@ -758,7 +759,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 						Kind = FilePreviewKind.Error,
 						FullPath = virtualFullPath,
 						FileName = entry.Name,
-						ErrorMessage = $"压缩包内图像体积过大 ({FileFormatHelper.FormatSize(uncompressedBytes)})，已跳过内联解码",
+						ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_ArchiveImageTooLargeFormat, FileFormatHelper.FormatSize(uncompressedBytes)),
 					};
 				}
 				return BuildImagePreviewFromBytes(virtualFullPath, bytes, bytes.Length, in entry, cancellationToken);
@@ -777,7 +778,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 						HasEncryptedEntries: false,
 						Entries: [],
 						OverflowEntryCount: 0,
-						WarningMessage: $"嵌套压缩包体积较大 ({FileFormatHelper.FormatSize(totalNestedBytes)})，可双击打开或切换 Hex 查看文件头"
+						WarningMessage: LocalizationManager.FormatText(AppStrings.Preview_NestedArchiveWarningFormat, FileFormatHelper.FormatSize(totalNestedBytes))
 					)
 					: ArchiveFileSystemProvider.BuildArchiveManifestPreviewFromBytes(
 						bytes,
@@ -811,7 +812,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = virtualFullPath,
 				FileName = entry.Name,
-				ErrorMessage = $"无法预览压缩包内文件：{ex.Message}",
+				ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_ArchiveFailedFormat, ex.Message),
 			};
 		}
 	}
@@ -820,43 +821,43 @@ public sealed class FilePreviewService : IFilePreviewService {
 		List<PreviewKeyValueItem> props = [];
 
 		if (entry.Kind == FileEntryKind.Drive) {
-			props.Add(new PreviewKeyValueItem("路径", entry.FullPath));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Path, entry.FullPath));
 			if (entry.DriveKind == DriveKind.Network) {
 				string? remoteUnc = LocalFileSystemProvider.TryGetNetworkDriveRemotePath(entry.FullPath);
 				if (!string.IsNullOrEmpty(remoteUnc)) {
-					props.Add(new PreviewKeyValueItem("网络地址", remoteUnc));
+					props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_NetworkAddress, remoteUnc));
 				}
 			}
-			props.Add(new PreviewKeyValueItem("卷类型", entry.DriveFormat is { Length: > 0 } fmt ? fmt : entry.DriveKind.ToString()));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_VolumeType, entry.DriveFormat is { Length: > 0 } fmt ? fmt : entry.DriveKind.ToString()));
 			if (entry.SizeBytes > 0) {
-				props.Add(new PreviewKeyValueItem("总容量", FileFormatHelper.FormatSize(entry.SizeBytes)));
+				props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_TotalCapacity, FileFormatHelper.FormatSize(entry.SizeBytes)));
 				if (entry.DriveFreeBytes >= 0) {
-					props.Add(new PreviewKeyValueItem("可用空间", FileFormatHelper.FormatSize(entry.DriveFreeBytes)));
+					props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FreeSpace, FileFormatHelper.FormatSize(entry.DriveFreeBytes)));
 				}
 			}
 		} else if (RecycleBinService.Instance.TryGetMetadata(entry.FullPath, out RecycleBinEntryMetadata rbMeta)) {
-			props.Add(new PreviewKeyValueItem("原完整路径", rbMeta.OriginalFullPath));
-			props.Add(new PreviewKeyValueItem("删除前大小", FileFormatHelper.FormatSize(rbMeta.OriginalSizeBytes)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_OriginalPath, rbMeta.OriginalFullPath));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_OriginalSize, FileFormatHelper.FormatSize(rbMeta.OriginalSizeBytes)));
 			if (rbMeta.DeletedLocalTime.Year > 1970) {
-				props.Add(new PreviewKeyValueItem("删除时间", FileFormatHelper.FormatDateTime(rbMeta.DeletedLocalTime)));
+				props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_DeletedTime, FileFormatHelper.FormatDateTime(rbMeta.DeletedLocalTime)));
 			}
 			if (entry.CreatedTime.Year > 1970) {
-				props.Add(new PreviewKeyValueItem("创建时间", FileFormatHelper.FormatDateTime(entry.CreatedTime)));
+				props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_CreatedTime, FileFormatHelper.FormatDateTime(entry.CreatedTime)));
 			}
-			props.Add(new PreviewKeyValueItem("属性", FormatFileAttributes(entry.Attributes)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Attributes, FormatFileAttributes(entry.Attributes)));
 		} else {
-			props.Add(new PreviewKeyValueItem("完整路径", entry.FullPath));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FullPath, entry.FullPath));
 			if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics metrics)) {
-				props.Add(new PreviewKeyValueItem("已计算大小", FileFormatHelper.FormatSize(metrics.TotalBytes)));
-				props.Add(new PreviewKeyValueItem("包含内容", $"{metrics.FileCount:N0} 个文件，{metrics.SubdirectoryCount:N0} 个子目录"));
+				props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_CalculatedSize, FileFormatHelper.FormatSize(metrics.TotalBytes)));
+				props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Contains, LocalizationManager.FormatText(AppStrings.Preview_DirContentsFormat, metrics.FileCount.ToString("N0"), metrics.SubdirectoryCount.ToString("N0"))));
 			}
 			if (entry.ModifiedTime.Year > 1970) {
-				props.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+				props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_ModifiedTime, FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
 			}
 			if (entry.CreatedTime.Year > 1970) {
-				props.Add(new PreviewKeyValueItem("创建时间", FileFormatHelper.FormatDateTime(entry.CreatedTime)));
+				props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_CreatedTime, FileFormatHelper.FormatDateTime(entry.CreatedTime)));
 			}
-			props.Add(new PreviewKeyValueItem("属性", FormatFileAttributes(entry.Attributes)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Attributes, FormatFileAttributes(entry.Attributes)));
 		}
 
 		return new FilePreviewSnapshot {
@@ -888,7 +889,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = normPath,
 				FileName = entry.Name,
-				ErrorMessage = isVideo ? "视频文件为空" : "音频文件为空",
+				ErrorMessage = isVideo ? AppStrings.Preview_VideoEmpty : AppStrings.Preview_AudioEmpty,
 			};
 		}
 
@@ -921,22 +922,22 @@ public sealed class FilePreviewService : IFilePreviewService {
 		metaParts.Add(FileFormatHelper.FormatSize(fileSizeBytes));
 
 		List<PreviewKeyValueItem> props = [
-			new PreviewKeyValueItem("格式", containerLabel),
-			new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(fileSizeBytes)),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_Format, containerLabel),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_FileSize, FileFormatHelper.FormatSize(fileSizeBytes)),
 		];
 		if (videoWidth > 0 && videoHeight > 0) {
-			props.Add(new PreviewKeyValueItem("分辨率", FileExtendedMetadataService.FormatDimensionsWithAspectRatio(videoWidth, videoHeight)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Resolution, FileExtendedMetadataService.FormatDimensionsWithAspectRatio(videoWidth, videoHeight)));
 		}
 		if (duration100Ns > 0) {
-			props.Add(new PreviewKeyValueItem("时长", FormatMediaDurationClock(duration100Ns)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Duration, FormatMediaDurationClock(duration100Ns)));
 		}
 		if (bitrateBps > 0) {
 			double kbps = bitrateBps / 1000.0;
 			string rateStr = kbps >= 2500.0 ? $"{kbps / 1000.0:F1} Mbps" : $"{Math.Round(kbps):F0} kbps";
-			props.Add(new PreviewKeyValueItem("码率", rateStr));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Bitrate, rateStr));
 		}
 		if (entry.ModifiedTime.Year > 1970) {
-			props.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_ModifiedTime, FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
 		}
 
 		return new FilePreviewSnapshot {
@@ -963,9 +964,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	private static string FormatMediaContainerLabel(string ext, bool isVideo) {
 		string clean = string.IsNullOrWhiteSpace(ext)
-			? (isVideo ? "视频" : "音频")
+			? (isVideo ? AppStrings.Preview_Video : AppStrings.Preview_Audio)
 			: ext.TrimStart('.').ToUpperInvariant();
-		return isVideo ? $"{clean} 视频" : $"{clean} 音频";
+		return LocalizationManager.FormatText(isVideo ? AppStrings.Preview_VideoFormat : AppStrings.Preview_AudioFormat, clean);
 	}
 
 	internal static string FormatMediaDurationClock(long duration100Ns) {
@@ -996,7 +997,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 					Kind = FilePreviewKind.Error,
 					FullPath = normPath,
 					FileName = entry.Name,
-					ErrorMessage = "图像文件为空",
+					ErrorMessage = AppStrings.Preview_ImageEmpty,
 				};
 			}
 			if (totalLength > MaxImageFileBytes) {
@@ -1004,7 +1005,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 					Kind = FilePreviewKind.Error,
 					FullPath = normPath,
 					FileName = entry.Name,
-					ErrorMessage = $"图像体积过大 ({FileFormatHelper.FormatSize(totalLength)})，已跳过内联解码",
+					ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_ImageTooLargeFormat, FileFormatHelper.FormatSize(totalLength)),
 				};
 			}
 
@@ -1035,7 +1036,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 				Kind = FilePreviewKind.Error,
 				FullPath = displayFullPath,
 				FileName = entry.Name,
-				ErrorMessage = "图像文件为空",
+				ErrorMessage = AppStrings.Preview_ImageEmpty,
 			};
 		}
 
@@ -1081,7 +1082,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 		string sizeLabel = FileFormatHelper.FormatSize(totalLength);
 		string subtitleMeta = isAnimatedGif
-			? $"{naturalW} × {naturalH}  ·  GIF {frameCount} 帧  ·  {sizeLabel}"
+			? LocalizationManager.FormatText(AppStrings.Preview_GifSubtitleFormat, naturalW, naturalH, frameCount, sizeLabel)
 			: $"{naturalW} × {naturalH}  ·  {bpp}-bit  ·  {sizeLabel}";
 		return new FilePreviewSnapshot {
 			Kind = FilePreviewKind.Image,
@@ -1185,7 +1186,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			archSummary = FormatPeArchitecture(machine, corHeader);
 			subsysSummary = headers.PEHeader is { } peHdr
 				? FormatSubsystem(peHdr.Subsystem)
-				: "COFF 对象 / 库";
+				: AppStrings.Preview_Pe_CoffObjLib;
 
 			cancellationToken.ThrowIfCancellationRequested();
 
@@ -1211,38 +1212,38 @@ public sealed class FilePreviewService : IFilePreviewService {
 		}
 
 		List<PreviewKeyValueItem> props = [
-			new PreviewKeyValueItem("目标架构", archSummary),
-			new PreviewKeyValueItem("运行时类型", isManaged ? ".NET 托管程序集" : "原生 PE 二进制"),
-			new PreviewKeyValueItem("子系统", subsysSummary),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_TargetArch, archSummary),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_Runtime, isManaged ? AppStrings.Preview_Pe_ManagedAssembly : AppStrings.Preview_Pe_NativeBinary),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_Subsystem, subsysSummary),
 		];
 
 		if (!string.IsNullOrEmpty(targetFramework)) {
 			props.Add(new PreviewKeyValueItem("TargetFramework", FormatFriendlyTargetFramework(targetFramework)));
 		}
 		if (!string.IsNullOrEmpty(asmFullName)) {
-			props.Add(new PreviewKeyValueItem("程序集标识", asmFullName));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_AssemblyIdentity, asmFullName));
 		}
 		if (!string.IsNullOrEmpty(metadataVersion)) {
-			props.Add(new PreviewKeyValueItem("CLR 元数据", metadataVersion));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_ClrMetadata, metadataVersion));
 		}
 
 		if (!string.IsNullOrEmpty(localVersionInfoPath)) {
 			try {
 				FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(localVersionInfoPath);
-				AddIfNonEmpty(props, "产品名称", fvi.ProductName);
-				AddIfNonEmpty(props, "文件说明", fvi.FileDescription);
-				AddIfNonEmpty(props, "文件版本", fvi.FileVersion);
-				AddIfNonEmpty(props, "产品版本", fvi.ProductVersion);
-				AddIfNonEmpty(props, "公司 / 作者", fvi.CompanyName);
-				AddIfNonEmpty(props, "版权信息", fvi.LegalCopyright);
+				AddIfNonEmpty(props, AppStrings.Preview_Prop_ProductName, fvi.ProductName);
+				AddIfNonEmpty(props, AppStrings.Preview_Prop_FileDescription, fvi.FileDescription);
+				AddIfNonEmpty(props, AppStrings.Preview_Prop_FileVersion, fvi.FileVersion);
+				AddIfNonEmpty(props, AppStrings.Preview_Prop_ProductVersion, fvi.ProductVersion);
+				AddIfNonEmpty(props, AppStrings.Preview_Prop_Company, fvi.CompanyName);
+				AddIfNonEmpty(props, AppStrings.Preview_Prop_Copyright, fvi.LegalCopyright);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 			}
 		}
 
-		props.Add(new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(fileLength)));
+		props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FileSize, FileFormatHelper.FormatSize(fileLength)));
 		if (entry.ModifiedTime.Year > 1970) {
-			props.Add(new PreviewKeyValueItem("修改时间", FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_ModifiedTime, FileFormatHelper.FormatDateTime(entry.ModifiedTime)));
 		}
 
 		string shortMeta = !string.IsNullOrEmpty(targetFramework)
@@ -1282,7 +1283,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			}
 			if (machine == Machine.I386) {
 				if (req32) {
-					return pref32 ? ".NET AnyCPU (首选 32 位)" : ".NET x86";
+					return pref32 ? AppStrings.Preview_Pe_AnyCpu32Pref : ".NET x86";
 				}
 				return ilOnly ? ".NET AnyCPU" : ".NET Mixed x86";
 			}
@@ -1299,9 +1300,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 
 	private static string FormatSubsystem(Subsystem subsys) => subsys switch {
 		Subsystem.WindowsGui => "Windows GUI",
-		Subsystem.WindowsCui => "Windows 控制台",
-		Subsystem.Native or Subsystem.NativeWindows => "Windows 内核驱动",
-		Subsystem.EfiApplication => "UEFI 应用程序",
+		Subsystem.WindowsCui => AppStrings.Preview_Pe_SubsysConsole,
+		Subsystem.Native or Subsystem.NativeWindows => AppStrings.Preview_Pe_SubsysKernel,
+		Subsystem.EfiApplication => AppStrings.Preview_Pe_SubsysEfi,
 		_ => subsys.ToString(),
 	};
 
@@ -1389,8 +1390,8 @@ public sealed class FilePreviewService : IFilePreviewService {
 					FullPath = normPath,
 					FileName = entry.Name,
 					EncodingLabel = "UTF-8",
-					LineEndingLabel = "空文件",
-					SubtitleMeta = "0 字节空文件",
+					LineEndingLabel = AppStrings.Preview_EmptyFile,
+					SubtitleMeta = AppStrings.Preview_EmptyFileZeroBytes,
 					LineNumbersGutter = "1",
 					RawTextContent = string.Empty,
 					LoadedBytes = 0,
@@ -1455,8 +1456,8 @@ public sealed class FilePreviewService : IFilePreviewService {
 				FullPath = normPath,
 				FileName = entry.Name,
 				EncodingLabel = "UTF-8",
-				LineEndingLabel = "空文件",
-				SubtitleMeta = "0 字节空文件",
+				LineEndingLabel = AppStrings.Preview_EmptyFile,
+				SubtitleMeta = AppStrings.Preview_EmptyFileZeroBytes,
 				LineNumbersGutter = "1",
 				RawTextContent = string.Empty,
 				LoadedBytes = 0,
@@ -1676,13 +1677,13 @@ public sealed class FilePreviewService : IFilePreviewService {
 		if (oddNulls > sampleLen / 5 && evenNulls == 0) {
 			int evenLen = bytes.Length / 2 * 2;
 			decoded = Encoding.Unicode.GetString(bytes, 0, evenLen);
-			encodingLabel = "UTF-16 LE 无 BOM";
+			encodingLabel = AppStrings.Preview_Enc_Utf16LeNoBom;
 			return true;
 		}
 		if (evenNulls > sampleLen / 5 && oddNulls == 0) {
 			int evenLen = bytes.Length / 2 * 2;
 			decoded = Encoding.BigEndianUnicode.GetString(bytes, 0, evenLen);
-			encodingLabel = "UTF-16 BE 无 BOM";
+			encodingLabel = AppStrings.Preview_Enc_Utf16BeNoBom;
 			return true;
 		}
 
@@ -1802,9 +1803,9 @@ public sealed class FilePreviewService : IFilePreviewService {
 			return "CR";
 		}
 		if (crlf == 0 && loneLf == 0 && loneCr == 0) {
-			return "单行";
+			return AppStrings.Preview_LineEnding_SingleLine;
 		}
-		return "混合行尾";
+		return AppStrings.Preview_LineEnding_Mixed;
 	}
 
 	private static void BuildBoundedLinesAndGutter(
@@ -1968,7 +1969,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 		for (int c = 0; c < colCount; c++) {
 			string h = c < firstRow.Count && !string.IsNullOrWhiteSpace(firstRow[c])
 				? firstRow[c].Trim()
-				: $"列 {c + 1}";
+				: LocalizationManager.FormatText(AppStrings.Preview_CsvColumnFallbackFormat, c + 1);
 			headers.Add(h);
 		}
 
@@ -2272,15 +2273,15 @@ public sealed class FilePreviewService : IFilePreviewService {
 		List<string> metaParts = [manifest.FormatLabel];
 		if (string.IsNullOrEmpty(manifest.WarningMessage)) {
 			string countPart = manifest.TotalDirectoryCount > 0
-				? $"{manifest.TotalFileCount:N0} 文件 / {manifest.TotalDirectoryCount:N0} 文件夹"
-				: $"{manifest.TotalFileCount:N0} 文件";
+				? LocalizationManager.FormatText(AppStrings.Preview_ArchiveFilesAndDirsFormat, manifest.TotalFileCount.ToString("N0"), manifest.TotalDirectoryCount.ToString("N0"))
+				: LocalizationManager.FormatText(AppStrings.Preview_ArchiveFilesOnlyFormat, manifest.TotalFileCount.ToString("N0"));
 			metaParts.Add(countPart);
 			metaParts.Add($"{FileFormatHelper.FormatSize(manifest.UncompressedBytes)} → {FileFormatHelper.FormatSize(manifest.CompressedBytes)}");
 		} else {
 			metaParts.Add(FileFormatHelper.FormatSize(manifest.CompressedBytes));
 		}
 		if (manifest.HasEncryptedEntries) {
-			metaParts.Add("含加密项");
+			metaParts.Add(AppStrings.Preview_ArchiveEncryptedTag);
 		}
 
 		return new FilePreviewSnapshot {
@@ -2350,7 +2351,7 @@ public sealed class FilePreviewService : IFilePreviewService {
 			Kind = FilePreviewKind.BinaryHex,
 			FullPath = normPath,
 			FileName = entry.Name,
-			SubtitleMeta = $"二进制文件  ·  {FileFormatHelper.FormatSize(totalBytes)}",
+			SubtitleMeta = LocalizationManager.FormatText(AppStrings.Preview_BinarySubtitleFormat, FileFormatHelper.FormatSize(totalBytes)),
 			IsTruncated = isTruncated,
 			CanLoadMore = canLoadMore,
 			LoadedBytes = len,
@@ -2368,23 +2369,23 @@ public sealed class FilePreviewService : IFilePreviewService {
 	private static string FormatFileAttributes(FileAttributes attrs) {
 		List<string> flags = [];
 		if ((attrs & FileAttributes.ReadOnly) != 0) {
-			flags.Add("只读");
+			flags.Add(AppStrings.ColorFilter_Attr_ReadOnly);
 		}
 		if ((attrs & FileAttributes.Hidden) != 0) {
-			flags.Add("隐藏");
+			flags.Add(AppStrings.ColorFilter_Attr_Hidden);
 		}
 		if ((attrs & FileAttributes.System) != 0) {
-			flags.Add("系统");
+			flags.Add(AppStrings.ColorFilter_Attr_System);
 		}
 		if ((attrs & FileAttributes.ReparsePoint) != 0) {
-			flags.Add("符号链接 / Junction");
+			flags.Add(AppStrings.Preview_Attr_SymlinkJunction);
 		}
 		if ((attrs & FileAttributes.Compressed) != 0) {
-			flags.Add("NTFS 压缩");
+			flags.Add(AppStrings.Preview_Attr_NtfsCompressed);
 		}
 		if ((attrs & FileAttributes.Encrypted) != 0) {
-			flags.Add("EFS 加密");
+			flags.Add(AppStrings.Preview_Attr_EfsEncrypted);
 		}
-		return flags.Count > 0 ? string.Join(" / ", flags) : "常规";
+		return flags.Count > 0 ? string.Join(" / ", flags) : AppStrings.Preview_Attr_Normal;
 	}
 }

@@ -3,12 +3,12 @@ using System.ComponentModel;
 namespace SimpleFileExplorer.Framework.Enums;
 
 public enum AppTheme {
-	[Description("跟随系统")]
+	[Description("Follow System")]
 	System = 0,
 
-	[Description("深色")]
+	[Description("Dark")]
 	Dark = 1,
 
-	[Description("浅色")]
+	[Description("Light")]
 	Light = 2,
 }

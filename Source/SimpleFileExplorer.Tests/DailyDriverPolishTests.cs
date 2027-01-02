@@ -262,7 +262,7 @@ public sealed class DailyDriverPolishTests {
 		vm.SearchFilterText = "Ctrl+Shift+T";
 		Assert.Contains(vm.VisibleNavigationNodes, n => n.Key == SettingsCategoryKeys.KeyboardShortcuts);
 
-		vm.ShortcutSearchText = "展开视图";
+		vm.ShortcutSearchText = SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_ViewBranchToggle;
 		Assert.NotEmpty(vm.ShortcutGroups);
 		Assert.Contains(vm.ShortcutGroups[0].Items, i => i.ActionId == ShortcutActionIds.ViewBranchToggle);
 	}
@@ -482,7 +482,7 @@ public sealed class DailyDriverPolishTests {
 			Assert.Equal(Visibility.Collapsed, vm.ArchiveDiskReadOnlyVisibility);
 			Assert.True(vm.HasStructuredArchiveBannerMeta);
 			Assert.Equal(Visibility.Visible, vm.ArchiveStructuredMetaVisibility);
-			Assert.Contains("压缩率", vm.ArchiveCompressionRatioText, StringComparison.Ordinal);
+			Assert.Equal(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Archive_RatioFormat, "100"), vm.ArchiveCompressionRatioText);
 			Assert.Equal("1", vm.ArchiveFileCountText);
 			Assert.Equal("Sample.zip", vm.ContextBannerTitleText);
 			Assert.Contains("1 个文件", vm.ContextBannerMetaText, StringComparison.Ordinal);
@@ -791,7 +791,7 @@ public sealed class DailyDriverPolishTests {
 				typeDescriptionResolver: null,
 				searchRootPath: sandbox
 			);
-			Assert.Contains(sections, static s => s.Title == "当前目录" && s.Depth == 0);
+			Assert.Contains(sections, static s => s.Title == SimpleFileExplorer.Strings.AppStrings.Group_Dir_Current && s.Depth == 0);
 			Assert.Contains(sections, static s => s.Title == "3D Models" && s.Depth == 1);
 			Assert.Contains(sections, static s => s.Title == "3D Models › Characters" && s.Depth == 2);
 			Assert.Contains(sections, static s => s.Title == "3D Models › Characters › Bunny" && s.Depth == 3);
@@ -1384,7 +1384,7 @@ public sealed class DailyDriverPolishTests {
 				Assert.NotNull(snap.ImageData);
 				Assert.NotNull(snap.ImageData!.AnimatedGifBytes);
 				Assert.Equal(3, snap.ImageData.FrameCount);
-				Assert.Contains("GIF 3 帧", snap.SubtitleMeta, StringComparison.Ordinal);
+				Assert.Contains("GIF 3", snap.SubtitleMeta, StringComparison.Ordinal);
 
 				// 零句柄占用验证：即使 PreviewImageViewer 正在持有动图字节流，磁盘原文件仍可立即重命名/删除
 				PreviewImageViewer gifViewer = new() { Width = 400, Height = 240 };

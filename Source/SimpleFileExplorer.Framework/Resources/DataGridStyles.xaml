@@ -2,7 +2,8 @@
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:helpers="clr-namespace:SimpleFileExplorer.Framework.Helpers"
-	xmlns:icons="http://schemas.rainbowwolfer.com/icons">
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings">
 
 	<!--
 		列头统一右键：清理排序 / 还原列宽（自动列宽代码保留但菜单隐藏）。
@@ -13,17 +14,17 @@
 		<MenuItem
 			Command="{x:Static helpers:DataGridHeaderMenuCommands.ClearSortCommand}"
 			CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-			Header="清理排序"
+			Header="{x:Static strings:AppStrings.DataGrid_ClearSort}"
 			Icon="{icons:Icon ArrowSort_Regular}"/>
 		<MenuItem
 			Command="{x:Static helpers:DataGridHeaderMenuCommands.RestoreColumnWidthsCommand}"
 			CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-			Header="还原列宽"
+			Header="{x:Static strings:AppStrings.DataGrid_RestoreColumnWidths}"
 			Icon="{icons:Icon ArrowReset_Regular}"/>
 		<MenuItem
 			Command="{x:Static helpers:DataGridHeaderMenuCommands.AutoSizeColumnsCommand}"
 			CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-			Header="自动列宽"
+			Header="{x:Static strings:AppStrings.DataGrid_AutoSizeColumns}"
 			Icon="{icons:Icon TableResizeColumn_Regular}"
 			Visibility="Collapsed"/>
 	</ContextMenu>

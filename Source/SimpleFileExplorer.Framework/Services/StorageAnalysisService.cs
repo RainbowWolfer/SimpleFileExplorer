@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Utilities;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
@@ -147,7 +148,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 		}
 
 		Stopwatch sw = Stopwatch.StartNew();
-		onProgress?.Invoke("正在枚举直接子项与读取 MFT 容量索引...");
+		onProgress?.Invoke(AppStrings.Storage_EnumeratingChildren);
 
 		bool usedMft = await NtfsIndexClientService.Instance.TryPopulateDirectoryAndChildSizesAsync(normRoot, cancellationToken).ConfigureAwait(false);
 
@@ -174,13 +175,13 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 
 		if (uncachedChildDirs.Count > 0) {
 			int doneDirs = 0;
-			onProgress?.Invoke($"正在统计 {uncachedChildDirs.Count} 个子文件夹大小...");
+			onProgress?.Invoke(LocalizationManager.Format(nameof(AppStrings.Storage_SubdirMeasuringFormat), "Calculating sizes for {0} subfolders...", uncachedChildDirs.Count));
 			await FolderSizeService.Instance.CalculateFoldersAsync(
 				uncachedChildDirs,
 				(dirPath, metrics) => {
 					if (!metrics.IsPartialInProgress) {
 						int cur = Interlocked.Increment(ref doneDirs);
-						onProgress?.Invoke($"已统计子文件夹 ({cur}/{uncachedChildDirs.Count}): {Path.GetFileName(dirPath)}");
+						onProgress?.Invoke(LocalizationManager.Format(nameof(AppStrings.Storage_SubdirMeasuredFormat), "Measured subfolder ({0}/{1}): {2}", cur, uncachedChildDirs.Count, Path.GetFileName(dirPath)));
 					}
 				},
 				cancellationToken
@@ -199,13 +200,13 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 
 		if (staleZeroChildDirs.Count > 0) {
 			int doneDiskDirs = 0;
-			onProgress?.Invoke($"正在校验 {staleZeroChildDirs.Count} 个新建子文件夹大小...");
+			onProgress?.Invoke(LocalizationManager.Format(nameof(AppStrings.Storage_SubdirVerifyingFormat), "Verifying sizes for {0} new subfolders...", staleZeroChildDirs.Count));
 			await FolderSizeService.Instance.CalculateFoldersFromDiskAsync(
 				staleZeroChildDirs,
 				(dirPath, metrics) => {
 					if (!metrics.IsPartialInProgress) {
 						int cur = Interlocked.Increment(ref doneDiskDirs);
-						onProgress?.Invoke($"已统计子文件夹 ({cur}/{staleZeroChildDirs.Count}): {Path.GetFileName(dirPath)}");
+						onProgress?.Invoke(LocalizationManager.Format(nameof(AppStrings.Storage_SubdirMeasuredFormat), "Measured subfolder ({0}/{1}): {2}", cur, staleZeroChildDirs.Count, Path.GetFileName(dirPath)));
 					}
 				},
 				cancellationToken
@@ -252,7 +253,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 			));
 		}
 
-		onProgress?.Invoke("正在汇总子树前 100 大单文件...");
+		onProgress?.Invoke(AppStrings.Storage_SummarizingTop100);
 		List<SpaceBreakdownItem> topFiles = await CollectTopLargestFilesAsync(
 			normRoot,
 			totalBytes,
@@ -288,7 +289,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 		long minSize = Math.Max(1L, options.MinFileSizeBytes);
 
 		// ==================== 阶段 1：收集候选文件并按精确字节大小分组（零文件打开） ====================
-		onProgress?.Invoke("阶段 1/3：正在枚举文件并按字节大小初筛...");
+		onProgress?.Invoke(AppStrings.Storage_DupStage1);
 		List<FileEntry> candidates = await Task.Run(
 			() => EnumerateCandidateFilesStackWalk(normRoot, minSize, options, cancellationToken),
 			cancellationToken
@@ -324,7 +325,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 		}
 
 		// ==================== 阶段 2：首尾 8 KB (4KB + 4KB) XXH3-64 快速边缘指纹过滤 ====================
-		onProgress?.Invoke($"阶段 2/3：正在对 {sizeCollisionFiles.Count:N0} 个同大小文件计算 8KB 边缘指纹...");
+		onProgress?.Invoke(LocalizationManager.Format(nameof(AppStrings.Storage_DupStage2Format), "Stage 2/3: Computing 8 KB edge fingerprints for {0} same-size files...", sizeCollisionFiles.Count.ToString("N0", LocalizationManager.ActiveCulture)));
 		ConcurrentBag<(FileEntry Entry, ulong EdgeHash, bool IsAlreadyFullHash)> edgeResults = [];
 		int maxConcurrency = Math.Clamp(Environment.ProcessorCount, 2, 8);
 
@@ -377,7 +378,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 		}
 
 		// ==================== 阶段 3：全量流式 XXH3-64 哈希精确确认 ====================
-		onProgress?.Invoke($"阶段 3/3：正在对 {stage3Targets.Count:N0} 个高度疑似文件执行全量 XXH3 校验...");
+		onProgress?.Invoke(LocalizationManager.Format(nameof(AppStrings.Storage_DupStage3Format), "Stage 3/3: Computing full XXH3 checksums for {0} candidate files...", stage3Targets.Count.ToString("N0", LocalizationManager.ActiveCulture)));
 		ConcurrentBag<(FileEntry Entry, ulong FullHash)> verified = [];
 		int hashedCount = 0;
 
@@ -400,7 +401,7 @@ public sealed class StorageAnalysisService : IStorageAnalysisService {
 
 				int done = Interlocked.Increment(ref hashedCount);
 				if ((done & 7) == 0) {
-					onProgress?.Invoke($"阶段 3/3：全量 XXH3 校验 ({done}/{stage3Targets.Count})...");
+					onProgress?.Invoke(LocalizationManager.Format(nameof(AppStrings.Storage_DupStage3ProgressFormat), "Stage 3/3: Full XXH3 verification ({0}/{1})...", done, stage3Targets.Count));
 				}
 			}
 		).ConfigureAwait(false);

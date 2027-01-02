@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -43,7 +44,7 @@ public sealed class ColorFilterRuleModel {
 	public static List<ColorFilterRuleModel> CreateDefaultRules() => [
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "超长路径",
+				Name = AppStrings.ColorFilter_Default_LongPath,
 				Expression = "pathlen:>=260",
 				TextColorHex = "#FFFFFF",
 				BackColorHex = "#D94235",
@@ -51,7 +52,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "符号链接与目录联接",
+				Name = AppStrings.ColorFilter_Default_Symlinks,
 				Expression = "attr:reparse",
 				TextColorHex = "#D946EF",
 				BackColorHex = null,
@@ -59,7 +60,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "系统属性项目",
+				Name = AppStrings.ColorFilter_Default_SystemItems,
 				Expression = "attr:system",
 				TextColorHex = "#EF4444",
 				BackColorHex = null,
@@ -67,7 +68,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "EFS 加密项目",
+				Name = AppStrings.ColorFilter_Default_Encrypted,
 				Expression = "attr:encrypted",
 				TextColorHex = "#22C55E",
 				BackColorHex = null,
@@ -75,7 +76,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "NTFS 压缩项目",
+				Name = AppStrings.ColorFilter_Default_NtfsCompressed,
 				Expression = "attr:compressed",
 				TextColorHex = "#3B82F6",
 				BackColorHex = null,
@@ -83,7 +84,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = false,
-				Name = "最近 30 分钟内修改",
+				Name = AppStrings.ColorFilter_Default_Modified30m,
 				Expression = "modified:<=30m",
 				TextColorHex = "#FEF08A",
 				BackColorHex = "#5C9E1B",
@@ -91,7 +92,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = false,
-				Name = "今日修改",
+				Name = AppStrings.ColorFilter_Default_ModifiedToday,
 				Expression = "modified:today",
 				TextColorHex = "#FFFFFF",
 				BackColorHex = "#65A30D",
@@ -99,7 +100,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = false,
-				Name = "所有文件夹统一样式",
+				Name = AppStrings.ColorFilter_Default_AllFolders,
 				Expression = "type:dir",
 				TextColorHex = "#64748B",
 				BackColorHex = null,
@@ -107,7 +108,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "0 字节空文件",
+				Name = AppStrings.ColorFilter_Default_EmptyFiles,
 				Expression = "size:0",
 				TextColorHex = "#38BDF8",
 				BackColorHex = null,
@@ -115,7 +116,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "空文件夹",
+				Name = AppStrings.ColorFilter_Default_EmptyFolders,
 				Expression = "folder:empty",
 				TextColorHex = "#A1A8B5",
 				BackColorHex = null,
@@ -123,7 +124,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "无子目录的叶子文件夹",
+				Name = AppStrings.ColorFilter_Default_LeafFolders,
 				Expression = "folder:leaf",
 				TextColorHex = "#5B8DEF",
 				BackColorHex = null,
@@ -131,7 +132,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "可执行程序与脚本",
+				Name = AppStrings.ColorFilter_Default_Executables,
 				Expression = "*.exe; *.bat; *.cmd; *.ps1; *.msi",
 				TextColorHex = "#E07E8D",
 				BackColorHex = null,
@@ -139,7 +140,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "网页文档",
+				Name = AppStrings.ColorFilter_Default_WebDocs,
 				Expression = "*.htm; *.html; *.php",
 				TextColorHex = "#4A90E2",
 				BackColorHex = null,
@@ -147,7 +148,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "纯文本与配置日志",
+				Name = AppStrings.ColorFilter_Default_TextAndConfig,
 				Expression = "*.txt; *.ini; *.cfg; *.log",
 				TextColorHex = "#38A050",
 				BackColorHex = null,
@@ -155,7 +156,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "图像素材",
+				Name = AppStrings.ColorFilter_Default_Images,
 				Expression = "*.png; *.jpg; *.jpeg; *.gif; *.bmp; *.webp; *.svg; *.ico",
 				TextColorHex = "#B84B8C",
 				BackColorHex = null,
@@ -163,7 +164,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "压缩归档包",
+				Name = AppStrings.ColorFilter_Default_Archives,
 				Expression = "*.zip; *.rar; *.7z; *.tar; *.gz; *.nupkg",
 				TextColorHex = "#DF7A1E",
 				BackColorHex = null,
@@ -171,7 +172,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "动态链接库与驱动",
+				Name = AppStrings.ColorFilter_Default_DllAndDrivers,
 				Expression = "*.dll; *.ocx; *.sys",
 				TextColorHex = "#A855F7",
 				BackColorHex = null,
@@ -179,7 +180,7 @@ public sealed class ColorFilterRuleModel {
 			},
 			new ColorFilterRuleModel {
 				IsEnabled = true,
-				Name = "音频与视频",
+				Name = AppStrings.ColorFilter_Default_AudioVideo,
 				Expression = "*.mp3; *.wav; *.flac; *.mp4; *.mkv; *.webm",
 				TextColorHex = "#F97316",
 				BackColorHex = null,

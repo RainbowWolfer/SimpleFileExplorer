@@ -143,7 +143,7 @@ public sealed class StorageAnalysisAndDuplicateTests {
 
 		ShortcutActionDefinition? def = KeyboardShortcutService.GetDefinition(ShortcutActionIds.ToolsStorageAnalysis);
 		Assert.NotNull(def);
-		Assert.Equal("空间分析与重复文件清理", def!.Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_ToolsStorageAnalysis, def!.Title);
 		Assert.DoesNotContain("三级漏斗", def.Description, StringComparison.Ordinal);
 	}
 }

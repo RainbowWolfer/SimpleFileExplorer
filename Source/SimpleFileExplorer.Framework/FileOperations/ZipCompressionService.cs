@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -93,10 +94,10 @@ public static class ZipCompressionService {
 		CancellationToken cancellationToken
 	) {
 		if (sourcePaths is null || sourcePaths.Count == 0) {
-			return new ZipCompressionResult(false, false, destinationZipPath, 0, 0, 0, "未选择任何待压缩项目。");
+			return new ZipCompressionResult(false, false, destinationZipPath, 0, 0, 0, AppStrings.Zip_NoItemsSelected);
 		}
 		if (string.IsNullOrWhiteSpace(destinationZipPath)) {
-			return new ZipCompressionResult(false, false, string.Empty, 0, 0, 0, "目标压缩包路径无效。");
+			return new ZipCompressionResult(false, false, string.Empty, 0, 0, 0, AppStrings.Zip_InvalidDestPath);
 		}
 
 		string fullDestZip = Path.GetFullPath(destinationZipPath);
@@ -175,7 +176,7 @@ public static class ZipCompressionService {
 			);
 		} catch (OperationCanceledException) {
 			TryDeleteQuietly(tempZipPath);
-			return new ZipCompressionResult(false, IsCancelled: true, fullDestZip, 0, 0, 0, "已取消压缩。");
+			return new ZipCompressionResult(false, IsCancelled: true, fullDestZip, 0, 0, 0, AppStrings.Zip_Cancelled);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			TryDeleteQuietly(tempZipPath);

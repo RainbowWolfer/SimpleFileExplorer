@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -406,26 +407,26 @@ public sealed class SystemTreeEntryConfigModel {
 	}
 
 	public static string GetSettingLabel(SystemTreeFolderKind kind) => kind switch {
-		SystemTreeFolderKind.Desktop => "桌面",
-		SystemTreeFolderKind.Documents => "文档",
-		SystemTreeFolderKind.Downloads => "下载",
-		SystemTreeFolderKind.OneDrive => "OneDrive 云盘目录",
-		SystemTreeFolderKind.UserProfile => $"用户主目录 ({ResolveUserProfileDisplayName()})",
-		SystemTreeFolderKind.Pictures => "图片",
-		SystemTreeFolderKind.Videos => "视频",
-		SystemTreeFolderKind.Music => "音乐",
+		SystemTreeFolderKind.Desktop => AppStrings.SystemFolder_Desktop,
+		SystemTreeFolderKind.Documents => AppStrings.SystemFolder_Documents,
+		SystemTreeFolderKind.Downloads => AppStrings.SystemFolder_Downloads,
+		SystemTreeFolderKind.OneDrive => AppStrings.SystemFolder_OneDriveSetting,
+		SystemTreeFolderKind.UserProfile => LocalizationManager.Format(nameof(AppStrings.SystemFolder_UserProfileSettingFormat), "User Profile ({0})", ResolveUserProfileDisplayName()),
+		SystemTreeFolderKind.Pictures => AppStrings.SystemFolder_Pictures,
+		SystemTreeFolderKind.Videos => AppStrings.SystemFolder_Videos,
+		SystemTreeFolderKind.Music => AppStrings.SystemFolder_Music,
 		_ => kind.ToString(),
 	};
 
 	public static string GetTreeDisplayTitle(SystemTreeFolderKind kind) => kind switch {
-		SystemTreeFolderKind.Desktop => "桌面",
-		SystemTreeFolderKind.Documents => "文档",
-		SystemTreeFolderKind.Downloads => "下载",
-		SystemTreeFolderKind.OneDrive => "OneDrive",
+		SystemTreeFolderKind.Desktop => AppStrings.SystemFolder_Desktop,
+		SystemTreeFolderKind.Documents => AppStrings.SystemFolder_Documents,
+		SystemTreeFolderKind.Downloads => AppStrings.SystemFolder_Downloads,
+		SystemTreeFolderKind.OneDrive => AppStrings.SystemFolder_OneDrive,
 		SystemTreeFolderKind.UserProfile => ResolveUserProfileDisplayName(),
-		SystemTreeFolderKind.Pictures => "图片",
-		SystemTreeFolderKind.Videos => "视频",
-		SystemTreeFolderKind.Music => "音乐",
+		SystemTreeFolderKind.Pictures => AppStrings.SystemFolder_Pictures,
+		SystemTreeFolderKind.Videos => AppStrings.SystemFolder_Videos,
+		SystemTreeFolderKind.Music => AppStrings.SystemFolder_Music,
 		_ => kind.ToString(),
 	};
 
@@ -477,7 +478,7 @@ public sealed class SystemTreeEntryConfigModel {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
-		return string.IsNullOrWhiteSpace(Environment.UserName) ? "用户目录" : Environment.UserName;
+		return string.IsNullOrWhiteSpace(Environment.UserName) ? AppStrings.SystemFolder_UserHomeFallback : Environment.UserName;
 	}
 
 	private static string? ResolveOneDriveFolderPath() {

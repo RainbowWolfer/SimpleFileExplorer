@@ -4,6 +4,7 @@ using DiffPlex.DiffBuilder.Model;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Utilities;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -228,15 +229,15 @@ public sealed class FileCompareService : IFileCompareService {
 		errorMessage = string.Empty;
 
 		if (string.IsNullOrWhiteSpace(leftPath) || string.IsNullOrWhiteSpace(rightPath)) {
-			errorMessage = "对比路径为空。";
+			errorMessage = AppStrings.Compare_EmptyPaths;
 			return false;
 		}
 
 		ResolvedExternalCompareTool? tool = ResolveExternalTool(preset, customExecutablePath, customArgumentsTemplate);
 		if (tool is null) {
 			errorMessage = preset == ExternalCompareToolPreset.Custom
-				? "自定义外部对比工具路径不存在或未填写。"
-				: "未在本机检测到可用的外部对比工具（VS Code / WinMerge / Beyond Compare）。";
+				? AppStrings.Compare_CustomToolMissing
+				: AppStrings.Compare_NoExternalToolDetected;
 			return false;
 		}
 
@@ -265,7 +266,7 @@ public sealed class FileCompareService : IFileCompareService {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			AppLogger.Error(AppLogCategory.FileOps, $"Failed to launch external compare tool: {tool.ExecutablePath}", ex);
-			errorMessage = $"启动 {tool.DisplayName} 失败：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Compare_LaunchFailedFormat), "Failed to launch {0}: {1}", tool.DisplayName, ex.Message);
 			return false;
 		}
 	}
@@ -278,7 +279,7 @@ public sealed class FileCompareService : IFileCompareService {
 	) => Task.Run(async () => {
 		try {
 			if (string.IsNullOrWhiteSpace(leftPath) || string.IsNullOrWhiteSpace(rightPath)) {
-				return CreateErrorSnapshot(leftPath, rightPath, "请选择两个有效的本地文件或文件夹。");
+				return CreateErrorSnapshot(leftPath, rightPath, AppStrings.Compare_SelectTwoValid);
 			}
 
 			bool leftIsDir = Directory.Exists(leftPath);
@@ -287,13 +288,13 @@ public sealed class FileCompareService : IFileCompareService {
 			bool rightIsFile = !rightIsDir && File.Exists(rightPath);
 
 			if (!leftIsDir && !leftIsFile) {
-				return CreateErrorSnapshot(leftPath, rightPath, $"左侧路径不存在：{leftPath}");
+				return CreateErrorSnapshot(leftPath, rightPath, LocalizationManager.Format(nameof(AppStrings.Compare_LeftMissingFormat), "Left path does not exist: {0}", leftPath));
 			}
 			if (!rightIsDir && !rightIsFile) {
-				return CreateErrorSnapshot(leftPath, rightPath, $"右侧路径不存在：{rightPath}");
+				return CreateErrorSnapshot(leftPath, rightPath, LocalizationManager.Format(nameof(AppStrings.Compare_RightMissingFormat), "Right path does not exist: {0}", rightPath));
 			}
 			if (leftIsDir != rightIsDir) {
-				return CreateErrorSnapshot(leftPath, rightPath, "无法将文件与文件夹直接对比，请选择两个文件或两个文件夹。");
+				return CreateErrorSnapshot(leftPath, rightPath, AppStrings.Compare_MismatchKind);
 			}
 
 			if (leftIsDir) {
@@ -306,7 +307,7 @@ public sealed class FileCompareService : IFileCompareService {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			AppLogger.Error(AppLogCategory.FileOps, $"Compare failed: {leftPath} <-> {rightPath}", ex);
-			return CreateErrorSnapshot(leftPath, rightPath, $"读取对比内容失败：{ex.Message}");
+			return CreateErrorSnapshot(leftPath, rightPath, LocalizationManager.Format(nameof(AppStrings.Compare_ReadFailedFormat), "Failed to read compare content: {0}", ex.Message));
 		}
 	}, cancellationToken);
 
@@ -772,7 +773,7 @@ public sealed class FileCompareService : IFileCompareService {
 		}
 		string label = Path.GetFileNameWithoutExtension(trimmed);
 		return new ResolvedExternalCompareTool(
-			DisplayName: string.IsNullOrEmpty(label) ? "自定义对比工具" : label,
+			DisplayName: string.IsNullOrEmpty(label) ? AppStrings.Compare_CustomToolDefaultName : label,
 			ExecutablePath: trimmed,
 			ArgumentsTemplate: string.IsNullOrWhiteSpace(argsTemplate) ? DefaultCustomToolArgs : argsTemplate.Trim()
 		);

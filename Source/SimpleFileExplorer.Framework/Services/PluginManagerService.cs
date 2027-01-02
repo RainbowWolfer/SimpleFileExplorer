@@ -3,6 +3,7 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.PluginSdk;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
@@ -486,11 +487,11 @@ public sealed class PluginManagerService : IPluginManagerService {
 			string rawJson = File.ReadAllText(manifestPath, Encoding.UTF8);
 			PluginManifestModel? manifest = JsonSerializer.Deserialize<PluginManifestModel>(rawJson, ManifestJsonOptions);
 			if (manifest is null) {
-				return CreateFaultedRecord(fallbackId, pluginDir, "plugin.json 解析结果为空");
+				return CreateFaultedRecord(fallbackId, pluginDir, "plugin.json deserialized to null");
 			}
 			string id = (manifest.Id ?? string.Empty).Trim();
 			if (!IsValidPluginId(id)) {
-				return CreateFaultedRecord(fallbackId, pluginDir, $"无效插件 ID：{manifest.Id}");
+				return CreateFaultedRecord(fallbackId, pluginDir, $"Invalid plugin ID: {manifest.Id}");
 			}
 			manifest.Id = id;
 			manifest.Name = string.IsNullOrWhiteSpace(manifest.Name) ? id : manifest.Name.Trim();
@@ -507,7 +508,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 			return rec;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			return CreateFaultedRecord(fallbackId, pluginDir, $"清单解析失败：{ex.Message}");
+			return CreateFaultedRecord(fallbackId, pluginDir, $"Failed to parse manifest: {ex.Message}");
 		}
 	}
 
@@ -592,7 +593,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 				foreach (string rel in grammarPaths) {
 					string? full = ResolveSafeChildPath(rec.PluginDirectory, rel);
 					if (full is null || !File.Exists(full)) {
-						throw new FileNotFoundException($"语法文件不存在：{rel}");
+						throw new FileNotFoundException($"Grammar file not found: {rel}");
 					}
 					string json = File.ReadAllText(full, Encoding.UTF8);
 					SyntaxGrammarDefinition def = SyntaxHighlightingEngine.Instance.RegisterCustomGrammarFromJson(json);
@@ -605,12 +606,12 @@ public sealed class PluginManagerService : IPluginManagerService {
 				foreach (string rel in themePaths) {
 					string? full = ResolveSafeChildPath(rec.PluginDirectory, rel);
 					if (full is null || !File.Exists(full)) {
-						throw new FileNotFoundException($"主题文件不存在：{rel}");
+						throw new FileNotFoundException($"Theme file not found: {rel}");
 					}
 					string json = File.ReadAllText(full, Encoding.UTF8);
 					PluginThemeDefinitionDto? dto = JsonSerializer.Deserialize<PluginThemeDefinitionDto>(json, ManifestJsonOptions);
 					if (dto is null || string.IsNullOrWhiteSpace(dto.Id)) {
-						throw new InvalidDataException($"主题 JSON 缺少 id 字段：{rel}");
+						throw new InvalidDataException($"Theme JSON is missing 'id' field: {rel}");
 					}
 					Dictionary<string, Color> darkMap = ParseSafeThemeColors(dto.Dark);
 					Dictionary<string, Color> lightMap = ParseSafeThemeColors(dto.Light);
@@ -644,7 +645,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 			}
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			TripCircuitBreakerLocked(rec, $"轻量资源加载失败：{ex.Message}");
+			TripCircuitBreakerLocked(rec, $"Lightweight resource load failed: {ex.Message}");
 		}
 	}
 
@@ -733,15 +734,15 @@ public sealed class PluginManagerService : IPluginManagerService {
 						? null
 						: ResolveSafeChildPath(rec.PluginDirectory, entryRel);
 					if (dllPath is null || !File.Exists(dllPath)) {
-						throw new FileNotFoundException($"找不到核心插件程序集：{entryRel}");
+						throw new FileNotFoundException($"Core plugin assembly not found: {entryRel}");
 					}
 
 					loadCtx = new PluginLoadContext(rec.PluginDirectory);
 					Assembly asm = loadCtx.LoadAssemblyWithoutLock(dllPath);
 					Type? entryType = ResolvePluginEntryType(asm, rec.Manifest.EntryType)
-						?? throw new TypeLoadException($"未在程序集中找到实现 ISfePlugin 的类型：{rec.Manifest.EntryType ?? "(自动发现)"}");
+						?? throw new TypeLoadException($"No ISfePlugin implementation found in assembly: {rec.Manifest.EntryType ?? "(auto-discover)"}");
 					instance = (ISfePlugin)(Activator.CreateInstance(entryType)
-						?? throw new InvalidOperationException($"无法创建插件实例：{entryType.FullName}"));
+						?? throw new InvalidOperationException($"Unable to instantiate plugin type: {entryType.FullName}"));
 				}
 
 				string dataDir = GetPluginDataDirectory(rec.Id);
@@ -946,31 +947,31 @@ public sealed class PluginManagerService : IPluginManagerService {
 	private static List<string> BuildCapabilityLabelsLocked(PluginRecord rec) {
 		List<string> labels = [];
 		if ((rec.Manifest.Grammars?.Length ?? 0) > 0 || rec.RegisteredGrammarIds.Count > 0) {
-			labels.Add("语法高亮");
+			labels.Add(AppStrings.Plugin_Cap_Syntax);
 		}
 		if ((rec.Manifest.Themes?.Length ?? 0) > 0 || rec.ContributedThemes.Count > 0) {
-			labels.Add("主题色板");
+			labels.Add(AppStrings.Plugin_Cap_Theme);
 		}
 		if ((rec.Manifest.Commands?.Length ?? 0) > 0 || rec.CoreCommands.Count > 0) {
-			labels.Add("外部命令");
+			labels.Add(AppStrings.Plugin_Cap_ExternalCommand);
 		}
 		if (rec.PreviewProviders.Count > 0 || (rec.State == PluginRuntimeState.StandbyLazy && rec.DeclaredExtensions.Count > 0)) {
-			labels.Add("文件预览");
+			labels.Add(AppStrings.Plugin_Cap_FilePreview);
 		}
 		if (rec.ThumbnailProviders.Count > 0) {
-			labels.Add("缩略图");
+			labels.Add(AppStrings.Plugin_Cap_Thumbnail);
 		}
 		if (rec.VfsProviders.Count > 0 || (rec.State == PluginRuntimeState.StandbyLazy && rec.DeclaredSchemes.Count > 0)) {
-			labels.Add("虚拟文件系统");
+			labels.Add(AppStrings.Plugin_Cap_Vfs);
 		}
 		if (rec.ColumnProviders.Count > 0) {
-			labels.Add("扩展列");
+			labels.Add(AppStrings.Plugin_Cap_ExtColumn);
 		}
 		if (rec.DockPanels.Count > 0) {
-			labels.Add("副面板");
+			labels.Add(AppStrings.Plugin_Cap_DockPanel);
 		}
 		if (rec.TabViews.Count > 0) {
-			labels.Add("工作台标签");
+			labels.Add(AppStrings.Plugin_Cap_WorkbenchTab);
 		}
 		return labels;
 	}
@@ -1181,16 +1182,16 @@ public sealed class PluginManagerService : IPluginManagerService {
 		string manifestJson = """
 			{
 				"id": "sample.quick-toolkit",
-				"name": "示例轻量工具包",
+				"name": "Sample Lightweight Toolkit",
 				"version": "1.0.0",
 				"author": "RainbowWolfer",
-				"description": "演示 JSON 语法高亮、主题色板与外部命令扩展",
+				"description": "Demonstrates JSON syntax highlighting, theme palette, and external command extensions",
 				"grammars": [ "grammars/sfe-note.json" ],
 				"themes": [ "themes/ocean-slate.json" ],
 				"commands": [
 					{
 						"id": "copy_line_summary",
-						"title": "统计选中文件行数",
+						"title": "Count Selected File Lines",
 						"executable": "powershell.exe",
 						"arguments": "-NoProfile -Command \"$c = (Get-Content -LiteralPath '{file}' -ErrorAction SilentlyContinue | Measure-Object -Line).Lines; Set-Clipboard ('{file}: ' + $c + ' lines')\"",
 						"placement": [ "contextMenuItems", "toolsMenu", "quickJump" ],
@@ -1206,7 +1207,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 		string grammarJson = """
 			{
 				"id": "sfenote",
-				"displayName": "SFE 笔记",
+				"displayName": "SFE Notes",
 				"shortLabel": "NOTE",
 				"extensions": [ ".sfenote" ],
 				"comments": [ "#", "//" ],
@@ -1223,7 +1224,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 		string themeJson = """
 			{
 				"id": "ocean-slate",
-				"name": "海蓝石板",
+				"name": "Ocean Slate",
 				"dark": {
 					"Brush.Accent": "#38BDF8",
 					"Brush.Accent.Text": "#7DD3FC",
@@ -1354,7 +1355,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 				Kind = FilePreviewKind.PlainText,
 				FullPath = entry.FullPath,
 				FileName = entry.Name,
-				SubtitleMeta = res.SubtitleMeta ?? $"{lines:N0} 行",
+				SubtitleMeta = res.SubtitleMeta ?? LocalizationManager.Format(nameof(AppStrings.Plugin_LinesMetaFormat), "{0} lines", lines.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)),
 				RawTextContent = text,
 				LoadedLineCount = lines,
 				DetectedSyntaxLanguageId = string.IsNullOrWhiteSpace(res.SyntaxLanguageId) ? "plaintext" : res.SyntaxLanguageId,
@@ -1581,7 +1582,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 				}
 				return count == 1 && !string.IsNullOrWhiteSpace(first?.DisplayName)
 					? first.DisplayName
-					: "扩展列";
+					: AppStrings.Plugin_Cap_ExtColumn;
 			}
 		}
 	}
@@ -1766,7 +1767,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 		}
 
 		if (matchedRec is null || matchedTab is null) {
-			errorMessage = $"未找到插件标签页：{tabTypeId}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Plugin_Err_TabNotFoundFormat), "Plugin tab not found: {0}", tabTypeId);
 			return null;
 		}
 
@@ -1777,7 +1778,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 			return view;
 		} catch (Exception ex) {
 			RecordPluginFailure(matchedRec, "TabView", ex);
-			errorMessage = $"插件标签页创建失败：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Plugin_Err_CreateTabFailedFormat), "Failed to create plugin tab: {0}", ex.Message);
 			return null;
 		}
 	}
@@ -1927,7 +1928,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 			RecordPluginSuccess(rec);
 		} catch (Exception ex) {
 			RecordPluginFailure(rec, "ScriptCommand", ex);
-			GetPrimaryBridge()?.ShowStatusMessage($"插件命令失败：{ex.Message}");
+			GetPrimaryBridge()?.ShowStatusMessage(LocalizationManager.Format(nameof(AppStrings.Plugin_Err_CommandFailedFormat), "Plugin command failed: {0}", ex.Message));
 		}
 	});
 
@@ -2171,7 +2172,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 			ArgumentNullException.ThrowIfNull(provider);
 			string scheme = (provider.Scheme ?? string.Empty).Trim().ToLowerInvariant();
 			if (scheme.Length == 0 || ProtectedBuiltInSchemes.Contains(scheme)) {
-				LogWarning($"拒绝注册内置保留协议：{provider.Scheme}");
+				LogWarning($"Rejected registration of reserved built-in scheme: {provider.Scheme}");
 				return;
 			}
 			record.VfsProviders.Add(provider);
@@ -2236,7 +2237,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 					return new DirectoryLoadResult {
 						Location = location,
 						Status = DirectoryLoadStatus.Error,
-						ErrorMessage = res.ErrorMessage ?? "插件目录读取失败",
+						ErrorMessage = res.ErrorMessage ?? AppStrings.Plugin_Err_VfsDirReadFailed,
 						ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
 					};
 				}
@@ -2288,7 +2289,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 				return new DirectoryLoadResult {
 					Location = location,
 					Status = DirectoryLoadStatus.Error,
-					ErrorMessage = $"虚拟文件系统插件异常：{ex.Message}",
+					ErrorMessage = LocalizationManager.Format(nameof(AppStrings.Plugin_Err_VfsExceptionFormat), "Virtual file system plugin error: {0}", ex.Message),
 					ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
 				};
 			}

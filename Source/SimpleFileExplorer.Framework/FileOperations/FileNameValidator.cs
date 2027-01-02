@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Shared;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -46,7 +47,7 @@ public static class FileNameValidator {
 			return new FileNameValidationResult(
 				IsValid: false,
 				IsUnchanged: false,
-				ErrorMessage: "名称不能为空",
+				ErrorMessage: AppStrings.FileName_CannotBeEmpty,
 				NameLength: nameLen,
 				FullPathLength: fullPathLen,
 				IsOverlongPath: isOverlong
@@ -57,7 +58,7 @@ public static class FileNameValidator {
 			return new FileNameValidationResult(
 				IsValid: false,
 				IsUnchanged: false,
-				ErrorMessage: $"名称不能超过 {InputLimits.FileName} 个字符",
+				ErrorMessage: LocalizationManager.Format(nameof(AppStrings.FileName_TooLongFormat), "Name cannot exceed {0} characters", InputLimits.FileName),
 				NameLength: nameLen,
 				FullPathLength: fullPathLen,
 				IsOverlongPath: isOverlong
@@ -68,7 +69,7 @@ public static class FileNameValidator {
 			return new FileNameValidationResult(
 				IsValid: false,
 				IsUnchanged: false,
-				ErrorMessage: "不能使用“.”或“..”作为名称",
+				ErrorMessage: AppStrings.FileName_CannotBeDots,
 				NameLength: nameLen,
 				FullPathLength: fullPathLen,
 				IsOverlongPath: isOverlong
@@ -80,7 +81,7 @@ public static class FileNameValidator {
 			return new FileNameValidationResult(
 				IsValid: false,
 				IsUnchanged: false,
-				ErrorMessage: "Windows 名称末尾不能包含空格或句点",
+				ErrorMessage: AppStrings.FileName_TrailingSpaceOrDot,
 				NameLength: nameLen,
 				FullPathLength: fullPathLen,
 				IsOverlongPath: isOverlong
@@ -91,7 +92,7 @@ public static class FileNameValidator {
 			return new FileNameValidationResult(
 				IsValid: false,
 				IsUnchanged: false,
-				ErrorMessage: "不能包含字符: \\ / : * ? \" < > |",
+				ErrorMessage: AppStrings.FileName_InvalidChars,
 				NameLength: nameLen,
 				FullPathLength: fullPathLen,
 				IsOverlongPath: isOverlong
@@ -104,7 +105,7 @@ public static class FileNameValidator {
 			return new FileNameValidationResult(
 				IsValid: false,
 				IsUnchanged: false,
-				ErrorMessage: $"“{stemForDeviceCheck.ToUpperInvariant()}”是系统保留设备名",
+				ErrorMessage: LocalizationManager.Format(nameof(AppStrings.FileName_ReservedDeviceFormat), "\"{0}\" is a reserved system device name", stemForDeviceCheck.ToUpperInvariant()),
 				NameLength: nameLen,
 				FullPathLength: fullPathLen,
 				IsOverlongPath: isOverlong
@@ -132,7 +133,7 @@ public static class FileNameValidator {
 				return new FileNameValidationResult(
 					IsValid: false,
 					IsUnchanged: false,
-					ErrorMessage: "当前目录下已存在同名项目",
+					ErrorMessage: AppStrings.FileName_AlreadyExists,
 					NameLength: nameLen,
 					FullPathLength: fullPathLen,
 					IsOverlongPath: isOverlong

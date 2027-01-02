@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -64,27 +65,27 @@ public static class SettingsBundleService {
 		bundle = null;
 		errorMessage = null;
 		if (string.IsNullOrWhiteSpace(json)) {
-			errorMessage = "配置文件为空。";
+			errorMessage = AppStrings.SettingsBundle_EmptyFile;
 			return false;
 		}
 
 		try {
 			SettingsExportBundle? parsed = JsonSerializer.Deserialize<SettingsExportBundle>(json, BundleJsonOptions);
 			if (parsed is null) {
-				errorMessage = "无法解析配置文件内容。";
+				errorMessage = AppStrings.SettingsBundle_ParseFailed;
 				return false;
 			}
 			if (!string.IsNullOrWhiteSpace(parsed.AppName)
 				&& !string.Equals(parsed.AppName, AppConfig.AppName, StringComparison.OrdinalIgnoreCase)) {
-				errorMessage = $"该文件属于其他应用 ({parsed.AppName})，无法导入。";
+				errorMessage = LocalizationManager.Format(nameof(AppStrings.SettingsBundle_OtherAppFormat), "This file belongs to another application ({0}) and cannot be imported.", parsed.AppName);
 				return false;
 			}
 			if (parsed.SchemaVersion <= 0 || parsed.SchemaVersion > SettingsExportBundle.CurrentSchemaVersion) {
-				errorMessage = $"不支持的配置备份版本 (v{parsed.SchemaVersion})。";
+				errorMessage = LocalizationManager.Format(nameof(AppStrings.SettingsBundle_UnsupportedVersionFormat), "Unsupported configuration backup version (v{0}).", parsed.SchemaVersion);
 				return false;
 			}
 			if (parsed.Settings is null) {
-				errorMessage = "备份文件缺少核心配置节点 (Settings)。";
+				errorMessage = AppStrings.SettingsBundle_MissingSettingsNode;
 				return false;
 			}
 
@@ -92,7 +93,7 @@ public static class SettingsBundleService {
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			errorMessage = $"JSON 格式错误: {ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.SettingsBundle_InvalidJsonFormat), "Invalid JSON format: {0}", ex.Message);
 			return false;
 		}
 	}
@@ -122,7 +123,7 @@ public static class SettingsBundleService {
 		errorMessage = null;
 		try {
 			if (!File.Exists(filePath)) {
-				errorMessage = "指定的配置备份文件不存在。";
+				errorMessage = AppStrings.SettingsBundle_FileNotFound;
 				return false;
 			}
 

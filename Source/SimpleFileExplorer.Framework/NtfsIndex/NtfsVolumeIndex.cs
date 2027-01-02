@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
@@ -77,7 +78,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 	private bool isUsnActive;
 	private bool isReady;
 	private double scanElapsedMs;
-	private string statusDetail = "未初始化";
+	private string statusDetail = AppStrings.Ntfs_Vol_Uninitialized;
 
 	private NodeSlot[] slots = [];
 	private int maxActiveRecordIndex;
@@ -141,7 +142,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 			IngestParsedRecordIntoStaging(records[i], ref nextSlots, extensions, nextHardLinks);
 		}
 
-		FinalizeStagedIndex(nextSlots, maxIdx, extensions, nextHardLinks, sw.Elapsed.TotalMilliseconds, usnActive: false, detail: "内存快照就绪");
+		FinalizeStagedIndex(nextSlots, maxIdx, extensions, nextHardLinks, sw.Elapsed.TotalMilliseconds, usnActive: false, detail: AppStrings.Ntfs_Vol_SnapshotReady);
 	}
 
 	public unsafe bool TryBuildFromLiveVolume(CancellationToken cancellationToken = default) {
@@ -161,7 +162,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 
 		if (hVol is -1 or 0) {
 			int err = Marshal.GetLastWin32Error();
-			SetFailedStatus($"无法打开卷句柄 (Win32={err})");
+			SetFailedStatus(LocalizationManager.Format(nameof(AppStrings.Ntfs_Vol_OpenHandleFailedFormat), "Failed to open volume handle (Win32={0})", err));
 			return false;
 		}
 
@@ -176,7 +177,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 				(uint)sizeof(NtfsMftNative.NtfsVolumeDataBuffer),
 				out _,
 				nint.Zero)) {
-				SetFailedStatus($"FSCTL_GET_NTFS_VOLUME_DATA 失败 (Win32={Marshal.GetLastWin32Error()})");
+				SetFailedStatus(LocalizationManager.Format(nameof(AppStrings.Ntfs_Vol_FsctlFailedFormat), "FSCTL_GET_NTFS_VOLUME_DATA failed (Win32={0})", Marshal.GetLastWin32Error()));
 				_ = NtfsMftNative.CloseHandle(hVol);
 				return false;
 			}
@@ -184,7 +185,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 			uint recordSize = volData.BytesPerFileRecordSegment;
 			uint clusterSize = volData.BytesPerCluster;
 			if (recordSize is < 512 or > 16384 || clusterSize < 512 || volData.MftValidDataLength <= 0) {
-				SetFailedStatus("NTFS 卷几何参数异常");
+				SetFailedStatus(AppStrings.Ntfs_Vol_InvalidGeometry);
 				_ = NtfsMftNative.CloseHandle(hVol);
 				return false;
 			}
@@ -205,7 +206,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 			// 2. 读取 MFT Record #0 ($MFT 自身) 解出完整物理簇区间 (Data Runs)
 			byte[] rec0 = new byte[recordSize];
 			if (!NtfsMftNative.TryFetchSingleFileRecordByFsctl(hVol, 0, recordSize, rec0)) {
-				SetFailedStatus("无法读取 $MFT 根记录 #0");
+				SetFailedStatus(AppStrings.Ntfs_Vol_ReadRootMftFailed);
 				_ = NtfsMftNative.CloseHandle(hVol);
 				return false;
 			}
@@ -233,7 +234,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 
 			mftRuns.Sort(static (a, b) => a.StartingVcn.CompareTo(b.StartingVcn));
 			if (mftRuns.Count == 0) {
-				SetFailedStatus("$MFT Data Runs 为空");
+				SetFailedStatus(AppStrings.Ntfs_Vol_EmptyDataRuns);
 				_ = NtfsMftNative.CloseHandle(hVol);
 				return false;
 			}
@@ -329,7 +330,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 				nextHardLinks,
 				sw.Elapsed.TotalMilliseconds,
 				usnActive: hasUsn,
-				detail: hasUsn ? "MFT + USN 实时监听中" : "MFT 快照就绪 (USN 未激活)"
+				detail: hasUsn ? AppStrings.Ntfs_Vol_MftUsnLive : AppStrings.Ntfs_Vol_MftReadyNoUsn
 			);
 
 			liveVolumeHandle = hVol;
@@ -346,7 +347,7 @@ internal sealed class NtfsVolumeIndex : IDisposable {
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			_ = NtfsMftNative.CloseHandle(hVol);
-			SetFailedStatus($"扫描异常: {ex.Message}");
+			SetFailedStatus(LocalizationManager.Format(nameof(AppStrings.Ntfs_Vol_ScanExceptionFormat), "Scan error: {0}", ex.Message));
 			return false;
 		}
 	}

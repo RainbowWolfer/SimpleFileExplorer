@@ -316,7 +316,7 @@ public sealed class SyntaxHighlightingEngine {
 	public SyntaxGrammarDefinition RegisterCustomGrammar(SyntaxGrammarDefinition definition) {
 		ArgumentNullException.ThrowIfNull(definition);
 		if (string.IsNullOrWhiteSpace(definition.Id)) {
-			throw new ArgumentException("语法 Id 不能为空", nameof(definition));
+			throw new ArgumentException("Grammar Id cannot be empty.", nameof(definition));
 		}
 		lock (syncRoot) {
 			RegisterGrammarCore(definition, overwriteExisting: true);
@@ -326,12 +326,12 @@ public sealed class SyntaxHighlightingEngine {
 
 	public SyntaxGrammarDefinition RegisterCustomGrammarFromJson(string json) {
 		if (string.IsNullOrWhiteSpace(json)) {
-			throw new ArgumentException("语法 JSON 不能为空", nameof(json));
+			throw new ArgumentException("Grammar JSON cannot be empty.", nameof(json));
 		}
 		SyntaxGrammarJsonDto? dto = JsonSerializer.Deserialize<SyntaxGrammarJsonDto>(json, GrammarJsonOptions)
-			?? throw new InvalidOperationException("无法解析语法 JSON 定义");
+			?? throw new InvalidOperationException("Failed to deserialize grammar JSON definition.");
 		if (string.IsNullOrWhiteSpace(dto.Id)) {
-			throw new InvalidOperationException("语法 JSON 缺少 id 字段");
+			throw new InvalidOperationException("Grammar JSON is missing required 'id' field.");
 		}
 
 		SyntaxGrammarFlags flags = SyntaxGrammarFlags.None;
@@ -477,7 +477,7 @@ public sealed class SyntaxHighlightingEngine {
 			grammarsByIndex[existing.RegistryIndex] = def;
 		} else {
 			if (grammarsByIndex.Count >= 254) {
-				throw new InvalidOperationException("已达到语法注册上限 (254)");
+				throw new InvalidOperationException("Maximum grammar registration limit (254) reached.");
 			}
 			def.RegistryIndex = (byte)grammarsByIndex.Count;
 			grammarsByIndex.Add(def);

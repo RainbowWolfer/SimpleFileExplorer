@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 
@@ -19,10 +20,14 @@ public enum ContextMenuItemPlacement {
 
 public sealed record ContextMenuItemDescriptor(
 	string Key,
-	string GroupTitle,
-	string DisplayTitle,
+	Func<string> GroupTitleResolver,
+	Func<string> DisplayTitleResolver,
 	ContextMenuItemPlacement DefaultPlacement
-);
+) {
+	public string GroupTitle => GroupTitleResolver();
+
+	public string DisplayTitle => DisplayTitleResolver();
+}
 
 public static class ContextMenuItemKeys {
 	public const string QuickLook = "quick_look";
@@ -46,32 +51,32 @@ public static class ContextMenuItemKeys {
 
 	public static IReadOnlyList<ContextMenuItemDescriptor> AllDescriptors { get; } = [
 		// 打开与导航
-		new(QuickLook, "打开与导航", "快速预览", ContextMenuItemPlacement.MoreSubmenu),
-		new(OpenSearchTab, "打开与导航", "在此新建搜索标签页", ContextMenuItemPlacement.MoreSubmenu),
-		new(OpenInNewWindow, "打开与导航", "在新窗口中打开", ContextMenuItemPlacement.MoreSubmenu),
-		new(OpenArchiveExternally, "打开与导航", "外部程序打开（压缩包）", ContextMenuItemPlacement.MoreSubmenu),
+		new(QuickLook, static () => AppStrings.ContextMenu_Group_OpenAndNav, static () => AppStrings.ContextMenu_Item_QuickLook, ContextMenuItemPlacement.MoreSubmenu),
+		new(OpenSearchTab, static () => AppStrings.ContextMenu_Group_OpenAndNav, static () => AppStrings.ContextMenu_Item_OpenSearchTab, ContextMenuItemPlacement.MoreSubmenu),
+		new(OpenInNewWindow, static () => AppStrings.ContextMenu_Group_OpenAndNav, static () => AppStrings.ContextMenu_Item_OpenInNewWindow, ContextMenuItemPlacement.MoreSubmenu),
+		new(OpenArchiveExternally, static () => AppStrings.ContextMenu_Group_OpenAndNav, static () => AppStrings.ContextMenu_Item_OpenArchiveExternally, ContextMenuItemPlacement.MoreSubmenu),
 
 		// 整理与打包
-		new(CopyTo, "整理与打包", "复制到", ContextMenuItemPlacement.MoreSubmenu),
-		new(MoveTo, "整理与打包", "移动到", ContextMenuItemPlacement.MoreSubmenu),
-		new(CompressToZip, "整理与打包", "压缩为 .zip...", ContextMenuItemPlacement.MoreSubmenu),
+		new(CopyTo, static () => AppStrings.ContextMenu_Group_OrganizeAndPack, static () => AppStrings.ContextMenu_Item_CopyTo, ContextMenuItemPlacement.MoreSubmenu),
+		new(MoveTo, static () => AppStrings.ContextMenu_Group_OrganizeAndPack, static () => AppStrings.ContextMenu_Item_MoveTo, ContextMenuItemPlacement.MoreSubmenu),
+		new(CompressToZip, static () => AppStrings.ContextMenu_Group_OrganizeAndPack, static () => AppStrings.ContextMenu_Item_CompressToZip, ContextMenuItemPlacement.MoreSubmenu),
 
 		// 快捷与工具
-		new(OpenTerminal, "快捷与工具", "打开终端", ContextMenuItemPlacement.TopLevel),
-		new(CopyPath, "快捷与工具", "复制路径", ContextMenuItemPlacement.TopLevel),
-		new(PinToQuickAccess, "快捷与工具", "固定到快速访问", ContextMenuItemPlacement.MoreSubmenu),
-		new(AnalysisAndDiagnostics, "快捷与工具", "分析与诊断", ContextMenuItemPlacement.MoreSubmenu),
-		new(GitActions, "快捷与工具", "Git 工作台与文件历史", ContextMenuItemPlacement.MoreSubmenu),
-		new(PluginCommands, "快捷与工具", "插件扩展命令", ContextMenuItemPlacement.MoreSubmenu),
+		new(OpenTerminal, static () => AppStrings.ContextMenu_Group_ShortcutsAndTools, static () => AppStrings.ContextMenu_Item_OpenTerminal, ContextMenuItemPlacement.TopLevel),
+		new(CopyPath, static () => AppStrings.ContextMenu_Group_ShortcutsAndTools, static () => AppStrings.ContextMenu_Item_CopyPath, ContextMenuItemPlacement.TopLevel),
+		new(PinToQuickAccess, static () => AppStrings.ContextMenu_Group_ShortcutsAndTools, static () => AppStrings.ContextMenu_Item_PinToQuickAccess, ContextMenuItemPlacement.MoreSubmenu),
+		new(AnalysisAndDiagnostics, static () => AppStrings.ContextMenu_Group_ShortcutsAndTools, static () => AppStrings.ContextMenu_Item_AnalysisAndDiagnostics, ContextMenuItemPlacement.MoreSubmenu),
+		new(GitActions, static () => AppStrings.ContextMenu_Group_ShortcutsAndTools, static () => AppStrings.ContextMenu_Item_GitActions, ContextMenuItemPlacement.MoreSubmenu),
+		new(PluginCommands, static () => AppStrings.ContextMenu_Group_ShortcutsAndTools, static () => AppStrings.ContextMenu_Item_PluginCommands, ContextMenuItemPlacement.MoreSubmenu),
 
 		// 定位
-		new(LocateInTree, "定位", "在目录树中定位", ContextMenuItemPlacement.MoreSubmenu),
-		new(RevealInExplorer, "定位", "在资源管理器中打开", ContextMenuItemPlacement.TopLevel),
+		new(LocateInTree, static () => AppStrings.ContextMenu_Group_Locate, static () => AppStrings.ContextMenu_Item_LocateInTree, ContextMenuItemPlacement.MoreSubmenu),
+		new(RevealInExplorer, static () => AppStrings.ContextMenu_Group_Locate, static () => AppStrings.ContextMenu_Item_RevealInExplorer, ContextMenuItemPlacement.TopLevel),
 
 		// 目录空白处
-		new(BlankSelection, "目录空白处", "选择", ContextMenuItemPlacement.MoreSubmenu),
-		new(BlankFolderViewRules, "目录空白处", "文件夹视图规则", ContextMenuItemPlacement.MoreSubmenu),
-		new(BlankToggleHidden, "目录空白处", "显示隐藏项目", ContextMenuItemPlacement.MoreSubmenu),
+		new(BlankSelection, static () => AppStrings.ContextMenu_Group_BlankArea, static () => AppStrings.ContextMenu_Item_BlankSelection, ContextMenuItemPlacement.MoreSubmenu),
+		new(BlankFolderViewRules, static () => AppStrings.ContextMenu_Group_BlankArea, static () => AppStrings.ContextMenu_Item_BlankFolderViewRules, ContextMenuItemPlacement.MoreSubmenu),
+		new(BlankToggleHidden, static () => AppStrings.ContextMenu_Group_BlankArea, static () => AppStrings.ContextMenu_Item_BlankToggleHidden, ContextMenuItemPlacement.MoreSubmenu),
 	];
 
 	private static readonly Dictionary<string, ContextMenuItemDescriptor> DescriptorMap = BuildDescriptorMap();

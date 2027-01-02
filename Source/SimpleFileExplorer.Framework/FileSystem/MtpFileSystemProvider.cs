@@ -67,12 +67,12 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 
 	public string GetDeviceDisplayName(string deviceId) {
 		if (string.IsNullOrWhiteSpace(deviceId)) {
-			return "便携设备";
+			return AppStrings.Mtp_PortableDevice;
 		}
 		if (deviceMetaCache.TryGetValue(deviceId, out MtpDeviceMeta meta) && !string.IsNullOrWhiteSpace(meta.FriendlyName)) {
 			return meta.FriendlyName;
 		}
-		return "便携设备";
+		return AppStrings.Mtp_PortableDevice;
 	}
 
 	public string GetObjectDisplayName(string deviceId, string? objectId) {
@@ -141,7 +141,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 	/// 注册单元测试或热缓存用的设备与对象元数据（不访问真实 WPD）。
 	/// </summary>
 	internal void SeedMetadataForTest(string deviceId, string friendlyName, string? objectId = null, string? objectName = null, string? parentObjectId = null) {
-		deviceMetaCache[deviceId] = new MtpDeviceMeta(friendlyName, "移动电话");
+		deviceMetaCache[deviceId] = new MtpDeviceMeta(friendlyName, AppStrings.Mtp_MobilePhone);
 		if (!string.IsNullOrWhiteSpace(objectId)) {
 			objectMetaCache[BuildObjectCacheKey(deviceId, objectId)] = new MtpObjectMeta(
 				objectName ?? objectId,
@@ -227,7 +227,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 					string description = ReadManagerDeviceString(manager, deviceId, isFriendlyName: false);
 					string displayName = !string.IsNullOrWhiteSpace(friendly)
 						? friendly
-						: (!string.IsNullOrWhiteSpace(description) ? description : "便携设备");
+						: (!string.IsNullOrWhiteSpace(description) ? description : AppStrings.Mtp_PortableDevice);
 
 					string deviceTypeLabel = ResolveDeviceTypeLabel(deviceId, description);
 					deviceMetaCache[deviceId] = new MtpDeviceMeta(displayName, deviceTypeLabel);
@@ -305,17 +305,17 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 			|| description.Contains("iphone", StringComparison.OrdinalIgnoreCase)
 			|| description.Contains("android", StringComparison.OrdinalIgnoreCase)
 			|| description.Contains("手机", StringComparison.OrdinalIgnoreCase)) {
-			return "移动电话";
+			return AppStrings.Mtp_MobilePhone;
 		}
 		if (description.Contains("camera", StringComparison.OrdinalIgnoreCase)
 			|| description.Contains("相机", StringComparison.OrdinalIgnoreCase)) {
-			return "数码相机";
+			return AppStrings.Mtp_DigitalCamera;
 		}
 		if (description.Contains("quest", StringComparison.OrdinalIgnoreCase)
 			|| description.Contains("vr", StringComparison.OrdinalIgnoreCase)) {
-			return "便携设备";
+			return AppStrings.Mtp_PortableDevice;
 		}
-		return "便携设备";
+		return AppStrings.Mtp_PortableDevice;
 	}
 
 	public async Task<DirectoryLoadResult> LoadDirectoryAsync(
@@ -329,7 +329,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 				Location = location,
 				Status = DirectoryLoadStatus.NotFound,
 				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-				ErrorMessage = "无效的便携设备路径。",
+				ErrorMessage = AppStrings.Mtp_InvalidPath,
 			};
 		}
 
@@ -354,7 +354,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 				Location = location,
 				Status = DirectoryLoadStatus.TimedOut,
 				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-				ErrorMessage = "读取便携设备超时，请确认设备已解锁并开启「文件传输 (MTP)」模式。",
+				ErrorMessage = AppStrings.Mtp_Timeout,
 			};
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
@@ -414,7 +414,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 					Location = location,
 					Status = DirectoryLoadStatus.NotFound,
 					ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-					ErrorMessage = openError ?? "无法连接到便携设备，请确认设备仍处于连接状态。",
+					ErrorMessage = openError ?? AppStrings.Mtp_ConnectFailedVerify,
 				};
 			}
 
@@ -497,12 +497,12 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 			uint? devType = WpdComNative.TryGetUInt32(values, in WpdComNative.DeviceType);
 
 			string typeLabel = devType switch {
-				WpdComNative.WpdDeviceTypePhone => "移动电话",
-				WpdComNative.WpdDeviceTypeCamera => "数码相机",
-				WpdComNative.WpdDeviceTypeMediaPlayer => "媒体播放器",
-				WpdComNative.WpdDeviceTypeVideo => "便携视频设备",
-				WpdComNative.WpdDeviceTypeAudioRecorder => "录音设备",
-				_ => deviceMetaCache.TryGetValue(deviceId, out MtpDeviceMeta existing) ? existing.TypeLabel : "便携设备",
+				WpdComNative.WpdDeviceTypePhone => AppStrings.Mtp_MobilePhone,
+				WpdComNative.WpdDeviceTypeCamera => AppStrings.Mtp_DigitalCamera,
+				WpdComNative.WpdDeviceTypeMediaPlayer => AppStrings.Mtp_MediaPlayer,
+				WpdComNative.WpdDeviceTypeVideo => AppStrings.Mtp_PortableVideoDevice,
+				WpdComNative.WpdDeviceTypeAudioRecorder => AppStrings.Mtp_AudioRecorder,
+				_ => deviceMetaCache.TryGetValue(deviceId, out MtpDeviceMeta existing) ? existing.TypeLabel : AppStrings.Mtp_PortableDevice,
 			};
 
 			string displayName = !string.IsNullOrWhiteSpace(friendly)
@@ -651,7 +651,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 			if (isStorage) {
 				displayName = !string.IsNullOrWhiteSpace(storageDesc)
 					? storageDesc.Trim()
-					: (!string.IsNullOrWhiteSpace(objName) ? objName.Trim() : (!string.IsNullOrWhiteSpace(originalName) ? originalName.Trim() : "存储空间"));
+					: (!string.IsNullOrWhiteSpace(objName) ? objName.Trim() : (!string.IsNullOrWhiteSpace(originalName) ? originalName.Trim() : AppStrings.Mtp_StorageFallback));
 			} else {
 				displayName = !string.IsNullOrWhiteSpace(originalName)
 					? originalName.Trim()
@@ -784,7 +784,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 		CancellationToken cancellationToken = default
 	) {
 		if (sourceEntries.Count == 0 || string.IsNullOrWhiteSpace(destinationLocalDirectory)) {
-			return new MtpOperationResult(false, 0, "未指定要下载的便携设备项目或本地目标目录。");
+			return new MtpOperationResult(false, 0, AppStrings.Mtp_DownloadMissingArgs);
 		}
 
 		return await Task.Run(async () => {
@@ -815,7 +815,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 				}
 				return new MtpOperationResult(true, processed);
 			} catch (OperationCanceledException) {
-				return new MtpOperationResult(false, processed, "已取消下载。");
+				return new MtpOperationResult(false, processed, AppStrings.Mtp_DownloadCancelled);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				return new MtpOperationResult(false, processed, ex.Message);
@@ -931,7 +931,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 		if (!destinationMtpLocation.IsMtpLocation
 			|| string.IsNullOrWhiteSpace(destinationMtpLocation.Path)
 			|| string.IsNullOrWhiteSpace(destinationMtpLocation.Query)) {
-			return new MtpOperationResult(false, 0, "请先进入便携设备的存储卷或子文件夹后再粘贴/上传文件。");
+			return new MtpOperationResult(false, 0, AppStrings.Mtp_UploadEnterStorageFirst);
 		}
 
 		string deviceId = destinationMtpLocation.Path;
@@ -957,7 +957,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 				}
 				return new MtpOperationResult(true, processed);
 			} catch (OperationCanceledException) {
-				return new MtpOperationResult(false, processed, "已取消上传。");
+				return new MtpOperationResult(false, processed, AppStrings.Mtp_UploadCancelled);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				return new MtpOperationResult(false, processed, ex.Message);
@@ -974,7 +974,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 	) {
 		string folderName = Path.GetFileName(localDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 		if (string.IsNullOrWhiteSpace(folderName)) {
-			folderName = "新建文件夹";
+			folderName = AppStrings.Mtp_NewFolderDefaultName;
 		}
 
 		MtpOperationResult folderResult = await CreateFolderAsync(
@@ -984,7 +984,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 		).ConfigureAwait(false);
 
 		if (!folderResult.IsSuccess || string.IsNullOrWhiteSpace(folderResult.CreatedObjectId)) {
-			throw new IOException(folderResult.ErrorMessage ?? $"无法在便携设备上创建目录“{folderName}”。");
+			throw new IOException(folderResult.ErrorMessage ?? LocalizationManager.Format(nameof(AppStrings.Mtp_CreateFolderFailedNameFormat), "Unable to create folder \"{0}\" on the portable device.", folderName));
 		}
 
 		int count = 1;
@@ -995,7 +995,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 			progress?.Report(new MtpTransferProgress(Path.GetFileName(file), count, count + 1, 0, new FileInfo(file).Length));
 			MtpOperationResult fileRes = await UploadSingleFileAsync(deviceId, newParentId, file, cancellationToken).ConfigureAwait(false);
 			if (!fileRes.IsSuccess) {
-				throw new IOException(fileRes.ErrorMessage ?? $"上传文件“{Path.GetFileName(file)}”失败。");
+				throw new IOException(fileRes.ErrorMessage ?? LocalizationManager.Format(nameof(AppStrings.Mtp_UploadFileFailedFormat), "Failed to upload \"{0}\".", Path.GetFileName(file)));
 			}
 			count++;
 		}
@@ -1016,14 +1016,14 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 	) {
 		FileInfo info = new(localFilePath);
 		if (!info.Exists) {
-			return new MtpOperationResult(false, 0, $"找不到本地文件：{localFilePath}");
+			return new MtpOperationResult(false, 0, LocalizationManager.Format(nameof(AppStrings.Mtp_LocalFileNotFoundFormat), "Local file not found: {0}", localFilePath));
 		}
 
 		MtpDeviceSession session = GetOrCreateSession(deviceId);
 		await session.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 		try {
 			if (!session.EnsureOpen(out string? err) || session.Content is null) {
-				return new MtpOperationResult(false, 0, err ?? "无法打开便携设备会话。");
+				return new MtpOperationResult(false, 0, err ?? AppStrings.Mtp_OpenSessionFailed);
 			}
 
 			WpdComNative.IPortableDeviceValues? values = null;
@@ -1041,7 +1041,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 				uint optimalWriteSize = DefaultBufferBytes;
 				int hr = session.Content.CreateObjectWithPropertiesAndData(values, out destStream, ref optimalWriteSize, ref cookiePtr);
 				if (hr < 0 || destStream is null) {
-					return new MtpOperationResult(false, 0, $"设备拒绝写入文件“{info.Name}”(0x{hr:X8})。");
+					return new MtpOperationResult(false, 0, LocalizationManager.Format(nameof(AppStrings.Mtp_WriteRejectedFormat), "Device rejected writing \"{0}\" (0x{1}).", info.Name, hr.ToString("X8")));
 				}
 
 				int bufSize = (int)Math.Clamp(optimalWriteSize, 16 * 1024, 1024 * 1024);
@@ -1097,12 +1097,12 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 		if (!parentMtpLocation.IsMtpLocation
 			|| string.IsNullOrWhiteSpace(parentMtpLocation.Path)
 			|| string.IsNullOrWhiteSpace(parentMtpLocation.Query)) {
-			return new MtpOperationResult(false, 0, "请先进入便携设备的存储卷后再新建文件夹。");
+			return new MtpOperationResult(false, 0, AppStrings.Mtp_CreateFolderEnterStorageFirst);
 		}
 
 		string cleanName = SanitizeFileName(folderName);
 		if (string.IsNullOrWhiteSpace(cleanName)) {
-			return new MtpOperationResult(false, 0, "文件夹名称不能为空。");
+			return new MtpOperationResult(false, 0, AppStrings.Mtp_FolderNameEmpty);
 		}
 
 		string deviceId = parentMtpLocation.Path;
@@ -1113,7 +1113,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 			await session.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 			try {
 				if (!session.EnsureOpen(out string? err) || session.Content is null) {
-					return new MtpOperationResult(false, 0, err ?? "无法连接到便携设备。");
+					return new MtpOperationResult(false, 0, err ?? AppStrings.Mtp_ConnectFailed);
 				}
 
 				WpdComNative.IPortableDeviceValues? values = null;
@@ -1127,7 +1127,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 
 					int hr = session.Content.CreateObjectWithPropertiesOnly(values, ref newIdPtr);
 					if (hr < 0) {
-						return new MtpOperationResult(false, 0, $"创建文件夹失败 (0x{hr:X8})。");
+						return new MtpOperationResult(false, 0, LocalizationManager.Format(nameof(AppStrings.Mtp_CreateFolderFailedFormat), "Failed to create folder (0x{0}).", hr.ToString("X8")));
 					}
 
 					string? createdId = newIdPtr != 0 ? Marshal.PtrToStringUni(newIdPtr) : null;
@@ -1157,12 +1157,12 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 	) {
 		if (!ExplorerLocation.TryParseMtpVirtualPath(mtpVirtualPath, out string deviceId, out string objectId)
 			|| string.IsNullOrWhiteSpace(objectId)) {
-			return new MtpOperationResult(false, 0, "不支持重命名设备根节点。");
+			return new MtpOperationResult(false, 0, AppStrings.Mtp_RenameRootUnsupported);
 		}
 
 		string cleanName = SanitizeFileName(newName);
 		if (string.IsNullOrWhiteSpace(cleanName)) {
-			return new MtpOperationResult(false, 0, "新名称不能为空。");
+			return new MtpOperationResult(false, 0, AppStrings.Mtp_NewNameEmpty);
 		}
 
 		return await Task.Run(async () => {
@@ -1170,7 +1170,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 			await session.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 			try {
 				if (!session.EnsureOpen(out string? err) || session.Properties is null) {
-					return new MtpOperationResult(false, 0, err ?? "无法连接到便携设备。");
+					return new MtpOperationResult(false, 0, err ?? AppStrings.Mtp_ConnectFailed);
 				}
 
 				WpdComNative.IPortableDeviceValues? toSet = null;
@@ -1189,7 +1189,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 					}
 
 					if (hr < 0) {
-						return new MtpOperationResult(false, 0, $"重命名失败 (0x{hr:X8})，该设备可能不支持修改此对象名称。");
+						return new MtpOperationResult(false, 0, LocalizationManager.Format(nameof(AppStrings.Mtp_RenameFailedFormat), "Rename failed (0x{0}). The device may not support renaming this item.", hr.ToString("X8")));
 					}
 
 					string cacheKey = BuildObjectCacheKey(deviceId, objectId);
@@ -1216,7 +1216,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 		CancellationToken cancellationToken = default
 	) {
 		if (mtpVirtualPaths.Count == 0) {
-			return new MtpOperationResult(false, 0, "未选择要删除的项目。");
+			return new MtpOperationResult(false, 0, AppStrings.Mtp_DeleteNoSelection);
 		}
 
 		return await Task.Run(async () => {
@@ -1238,7 +1238,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 				await session.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 				try {
 					if (!session.EnsureOpen(out string? err) || session.Content is null) {
-						return new MtpOperationResult(false, deleted, err ?? "无法连接到便携设备。");
+						return new MtpOperationResult(false, deleted, err ?? AppStrings.Mtp_ConnectFailed);
 					}
 
 					WpdComNative.IPortableDevicePropVariantCollection? idCollection = null;
@@ -1258,7 +1258,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 
 						int hr = session.Content.Delete(WpdComNative.PortableDeviceDeleteWithRecursion, idCollection, 0);
 						if (hr < 0) {
-							return new MtpOperationResult(false, deleted, $"删除失败 (0x{hr:X8})，请确认设备已解锁且项目未被占用。");
+							return new MtpOperationResult(false, deleted, LocalizationManager.Format(nameof(AppStrings.Mtp_DeleteFailedFormat), "Delete failed (0x{0}). Confirm the device is unlocked and the item is not in use.", hr.ToString("X8")));
 						}
 
 						for (int i = 0; i < kv.Value.Count; i++) {
@@ -1389,20 +1389,20 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 
 				int hr = device.Open(deviceId, clientInfo);
 				if (hr < 0) {
-					errorMessage = $"打开便携设备失败 (0x{hr:X8})，请确认设备已解锁并允许文件传输。";
+					errorMessage = LocalizationManager.Format(nameof(AppStrings.Mtp_OpenDeviceFailedFormat), "Failed to open portable device (0x{0}). Confirm it is unlocked and allows file transfer.", hr.ToString("X8"));
 					WpdComNative.SafeRelease(device);
 					return false;
 				}
 
 				if (device.Content(out content) < 0 || content is null) {
-					errorMessage = "无法读取便携设备内容接口。";
+					errorMessage = AppStrings.Mtp_ReadContentFailed;
 					_ = device.Close();
 					WpdComNative.SafeRelease(device);
 					return false;
 				}
 
 				if (content.Properties(out properties) < 0 || properties is null) {
-					errorMessage = "无法读取便携设备属性接口。";
+					errorMessage = AppStrings.Mtp_ReadPropsFailed;
 					WpdComNative.SafeRelease(content);
 					_ = device.Close();
 					WpdComNative.SafeRelease(device);
@@ -1410,7 +1410,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 				}
 
 				if (content.Transfer(out resources) < 0 || resources is null) {
-					errorMessage = "无法初始化便携设备传输通道。";
+					errorMessage = AppStrings.Mtp_InitTransferFailed;
 					WpdComNative.SafeRelease(properties);
 					WpdComNative.SafeRelease(content);
 					_ = device.Close();

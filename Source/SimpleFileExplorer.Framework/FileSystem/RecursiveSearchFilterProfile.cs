@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Buffers;
 using System.Collections.Frozen;
@@ -161,20 +162,20 @@ public sealed record RecursiveSearchFilterProfile(
 				string maxRaw = CustomMaxSizeText?.Trim() ?? string.Empty;
 				if (minRaw.Length > 0) {
 					if (!TryParseSizeText(minRaw, out long parsedMin)) {
-						validationError = "最小大小格式无效，示例：512 KB 或 10 MB";
+						validationError = AppStrings.SearchFilter_InvalidMinSize;
 						return false;
 					}
 					minBytes = parsedMin;
 				}
 				if (maxRaw.Length > 0) {
 					if (!TryParseSizeText(maxRaw, out long parsedMax)) {
-						validationError = "最大大小格式无效，示例：100 MB 或 2 GB";
+						validationError = AppStrings.SearchFilter_InvalidMaxSize;
 						return false;
 					}
 					maxBytes = parsedMax;
 				}
 				if (minBytes.HasValue && maxBytes.HasValue && minBytes.Value > maxBytes.Value) {
-					validationError = "最小大小不能大于最大大小";
+					validationError = AppStrings.SearchFilter_MinExceedsMax;
 					return false;
 				}
 				return true;
@@ -352,9 +353,9 @@ public sealed record RecursiveSearchFilterProfile(
 	public string DescribeCriteriaForDisplay() {
 		List<string> parts = new(4);
 		if (TargetKind == SearchTargetKind.FilesOnly) {
-			parts.Add("仅文件");
+			parts.Add(AppStrings.SearchFilter_FilesOnly);
 		} else if (TargetKind == SearchTargetKind.DirectoriesOnly) {
-			parts.Add("仅文件夹");
+			parts.Add(AppStrings.SearchFilter_DirsOnly);
 		}
 		if (HasSizeConstraint) {
 			parts.Add(SizePreset switch {
@@ -364,33 +365,35 @@ public sealed record RecursiveSearchFilterProfile(
 				SearchSizePreset.Medium1MBTo100MB => "1–100 MB",
 				SearchSizePreset.LargeOver100MB => ">= 100 MB",
 				SearchSizePreset.HugeOver1GB => ">= 1 GB",
-				SearchSizePreset.CustomRange => "自定义大小",
+				SearchSizePreset.CustomRange => AppStrings.SearchFilter_CustomSize,
 				_ => string.Empty,
 			});
 		}
 		if (HasDateConstraint) {
 			parts.Add(DatePreset switch {
-				SearchDatePreset.Today => "今天",
-				SearchDatePreset.Last24Hours => "24 小时内",
-				SearchDatePreset.Last7Days => "7 天内",
-				SearchDatePreset.Last30Days => "30 天内",
-				SearchDatePreset.Last1Year => "1 年内",
+				SearchDatePreset.Today => AppStrings.SearchFilter_Date_Today,
+				SearchDatePreset.Last24Hours => AppStrings.SearchFilter_Date_Last24Hours,
+				SearchDatePreset.Last7Days => AppStrings.SearchFilter_Date_Last7Days,
+				SearchDatePreset.Last30Days => AppStrings.SearchFilter_Date_Last30Days,
+				SearchDatePreset.Last1Year => AppStrings.SearchFilter_Date_Last1Year,
 				_ => string.Empty,
 			});
 		}
 		if (HasContentConstraint) {
-			parts.Add($"含文本「{ContentQuery.Trim()}」");
+			parts.Add(LocalizationManager.Format(nameof(AppStrings.SearchFilter_ContainsTextFormat), "Contains \"{0}\"", ContentQuery.Trim()));
 		}
 		if (MaxDepth > 0) {
-			parts.Add(MaxDepth == 1 ? "仅当前层" : $"{MaxDepth} 层内");
+			parts.Add(MaxDepth == 1
+				? AppStrings.SearchFilter_CurrentLevelOnly
+				: LocalizationManager.Format(nameof(AppStrings.SearchFilter_DepthLimitFormat), "Up to {0} levels", MaxDepth));
 		}
 		if (ApplyCustomHideRules) {
-			parts.Add("应用隐藏规则");
+			parts.Add(AppStrings.SearchFilter_ApplyHideRules);
 		}
 		if (SearchInsideArchives) {
-			parts.Add("含压缩包内");
+			parts.Add(AppStrings.SearchFilter_IncludeArchives);
 		}
-		return parts.Count > 0 ? string.Join("，", parts) : "当前筛选条件";
+		return parts.Count > 0 ? string.Join(AppStrings.SearchFilter_ListSeparator, parts) : AppStrings.SearchFilter_CurrentCriteria;
 	}
 }
 

@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -79,7 +80,7 @@ public sealed class FileSystemService : IFileSystemService {
 			return new DirectoryLoadResult {
 				Location = location,
 				Status = DirectoryLoadStatus.NotFound,
-				ErrorMessage = $"未注册协议提供者：{location.Scheme}",
+				ErrorMessage = LocalizationManager.Format(nameof(AppStrings.FileSystem_UnregisteredSchemeFormat), "No provider registered for protocol: {0}", location.Scheme),
 			};
 		}
 

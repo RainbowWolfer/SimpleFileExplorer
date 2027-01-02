@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Windows.Media;
@@ -72,7 +73,7 @@ public sealed class CustomIconRuleModel {
 	public static List<CustomIconRuleModel> CreateDefaultRules() => [
 			new CustomIconRuleModel {
 				IsEnabled = true,
-				Name = "源码与仓库目录",
+				Name = AppStrings.CustomIcon_Default_SourceRepos,
 				Expression = "src;source;repos;.git",
 				TargetKind = SearchTargetKind.DirectoriesOnly,
 				SourceKind = CustomIconSourceKind.BuiltInVector,
@@ -81,7 +82,7 @@ public sealed class CustomIconRuleModel {
 			},
 			new CustomIconRuleModel {
 				IsEnabled = true,
-				Name = "构建与依赖目录",
+				Name = AppStrings.CustomIcon_Default_BuildAndDeps,
 				Expression = "bin;obj;node_modules;dist;build;target;packages",
 				TargetKind = SearchTargetKind.DirectoriesOnly,
 				SourceKind = CustomIconSourceKind.BuiltInVector,
@@ -90,7 +91,7 @@ public sealed class CustomIconRuleModel {
 			},
 			new CustomIconRuleModel {
 				IsEnabled = true,
-				Name = "配置文件",
+				Name = AppStrings.CustomIcon_Default_ConfigFiles,
 				Expression = "*.json;*.yaml;*.yml;*.toml;*.ini;*.config;*.editorconfig",
 				TargetKind = SearchTargetKind.FilesOnly,
 				SourceKind = CustomIconSourceKind.BuiltInVector,
@@ -99,7 +100,7 @@ public sealed class CustomIconRuleModel {
 			},
 			new CustomIconRuleModel {
 				IsEnabled = true,
-				Name = "脚本与自动化",
+				Name = AppStrings.CustomIcon_Default_Scripts,
 				Expression = "*.ps1;*.bat;*.cmd;*.sh",
 				TargetKind = SearchTargetKind.FilesOnly,
 				SourceKind = CustomIconSourceKind.BuiltInVector,

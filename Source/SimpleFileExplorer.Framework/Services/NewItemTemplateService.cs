@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -110,17 +111,17 @@ public sealed class NewItemTemplateService : INewItemTemplateService {
 		Encoding utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 		Encoding utf8WithBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
 
-		WriteIfMissing(Path.Combine(directoryPath, "文本文档.txt"), string.Empty, utf8NoBom);
-		WriteIfMissing(Path.Combine(directoryPath, "Markdown 文档.md"), "# 标题\r\n\r\n", utf8NoBom);
-		WriteIfMissing(Path.Combine(directoryPath, "JSON 文件.json"), "{\r\n\t\r\n}\r\n", utf8NoBom);
+		WriteIfMissing(Path.Combine(directoryPath, AppStrings.NewItem_SeedTextFile), string.Empty, utf8NoBom);
+		WriteIfMissing(Path.Combine(directoryPath, AppStrings.NewItem_SeedMarkdownFile), AppStrings.NewItem_SeedMarkdownHeader, utf8NoBom);
+		WriteIfMissing(Path.Combine(directoryPath, AppStrings.NewItem_SeedJsonFile), "{\r\n\t\r\n}\r\n", utf8NoBom);
 		// Windows PowerShell 5.1 含中文脚本需带 UTF-8 BOM 防 CP936 乱码
 		WriteIfMissing(
-			Path.Combine(directoryPath, "PowerShell 脚本.ps1"),
+			Path.Combine(directoryPath, AppStrings.NewItem_SeedPowerShellScript),
 			"Set-StrictMode -Version Latest\r\n$ErrorActionPreference = 'Stop'\r\n\r\n",
 			utf8WithBom
 		);
 		WriteIfMissing(
-			Path.Combine(directoryPath, "批处理脚本.bat"),
+			Path.Combine(directoryPath, AppStrings.NewItem_SeedBatchScript),
 			"@echo off\r\nchcp 65001 >nul\r\n\r\n",
 			utf8NoBom
 		);
@@ -167,7 +168,7 @@ public sealed class NewItemTemplateService : INewItemTemplateService {
 
 				folderTemplates.Add(new NewItemTemplateEntry(
 					DisplayTitle: dirName,
-					RightBadgeText: "目录",
+					RightBadgeText: AppStrings.NewItem_FolderBadge,
 					PreferredCreateName: dirName,
 					Icon: IconNameEnum.Folder_Regular,
 					Source: NewItemTemplateSource.UserTemplateDirectory,
@@ -280,11 +281,11 @@ public sealed class NewItemTemplateService : INewItemTemplateService {
 					string rawTypeTitle = ResolveCleanTypeTitle(extLower);
 					string safeNameStem = SanitizeFileNameComponent(rawTypeTitle);
 					if (string.IsNullOrWhiteSpace(safeNameStem)) {
-						safeNameStem = extLower.TrimStart('.').ToUpperInvariant() + " 文件";
+						safeNameStem = LocalizationManager.Format(nameof(AppStrings.Group_FileExtFormat), "{0} File", extLower.TrimStart('.').ToUpperInvariant());
 					}
-					string preferredName = safeNameStem.StartsWith("新建", StringComparison.Ordinal)
+					string preferredName = safeNameStem.StartsWith(AppStrings.NewItem_DefaultPrefix, StringComparison.OrdinalIgnoreCase)
 						? $"{safeNameStem}{extLower}"
-						: $"新建 {safeNameStem}{extLower}";
+						: LocalizationManager.Format(nameof(AppStrings.NewItem_NewPrefixFormat), "New {0}{1}", safeNameStem, extLower);
 					IconNameEnum icon = ResolveSemanticFileIcon(preferredName, extLower);
 
 					discovered.Add(new NewItemTemplateEntry(
@@ -481,7 +482,7 @@ public sealed class NewItemTemplateService : INewItemTemplateService {
 		);
 		string desc = FileIconService.Instance.GetTypeDescription(in synthetic);
 		if (string.IsNullOrWhiteSpace(desc)) {
-			return extLower.TrimStart('.').ToUpperInvariant() + " 文件";
+			return LocalizationManager.Format(nameof(AppStrings.Group_FileExtFormat), "{0} File", extLower.TrimStart('.').ToUpperInvariant());
 		}
 
 		// 剥离系统类型名中可能自带的小括号注脚（如“压缩(zipped)文件夹” -> “压缩文件夹”）

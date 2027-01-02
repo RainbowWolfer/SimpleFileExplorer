@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -128,43 +129,43 @@ public sealed class SystemToolsService : ISystemToolsService {
 
 	public static string FormatReconnectSummaryMessage(NetworkDriveReconnectSummary summary) {
 		if (summary.TotalPersistent <= 0) {
-			return "未发现已映射的持久网络驱动器";
+			return AppStrings.SysTools_ReconnectNone;
 		}
 
 		if (summary.FailedCount == 0 && summary.ReconnectedCount == 0) {
-			return $"全部 {summary.TotalPersistent} 个网络驱动器均已连接";
+			return LocalizationManager.Format(nameof(AppStrings.SysTools_ReconnectAllConnectedFormat), "All {0} network drive(s) are already connected", summary.TotalPersistent);
 		}
 
 		if (summary.FailedCount == 0) {
-			return $"已重新连接 {summary.ReconnectedCount} 个网络驱动器（共 {summary.TotalPersistent} 个可用）";
+			return LocalizationManager.Format(nameof(AppStrings.SysTools_ReconnectSuccessFormat), "Reconnected {0} network drive(s) ({1} total available)", summary.ReconnectedCount, summary.TotalPersistent);
 		}
 
 		string failedPart = summary.FailedDrives.Count > 0
-			? $"（{string.Join("、", summary.FailedDrives)}）"
+			? $" ({string.Join(", ", summary.FailedDrives)})"
 			: string.Empty;
 
 		if (summary.ReconnectedCount == 0 && summary.AlreadyConnectedCount == 0) {
-			return $"未能重新连接 {summary.FailedCount} 个网络驱动器{failedPart}";
+			return LocalizationManager.Format(nameof(AppStrings.SysTools_ReconnectAllFailedFormat), "Failed to reconnect {0} network drive(s){1}", summary.FailedCount, failedPart);
 		}
 
-		return $"已重新连接 {summary.ReconnectedCount} 个，{summary.AlreadyConnectedCount} 个已连接，{summary.FailedCount} 个失败{failedPart}";
+		return LocalizationManager.Format(nameof(AppStrings.SysTools_ReconnectMixedFormat), "Reconnected {0}, {1} already connected, {2} failed{3}", summary.ReconnectedCount, summary.AlreadyConnectedCount, summary.FailedCount, failedPart);
 	}
 
 	public SystemToolActionResult ShowMapNetworkDriveDialog(nint ownerHwnd) {
 		try {
 			int rc = WNetConnectionDialog(ownerHwnd, ResourceTypeDisk);
 			if (rc == NoError) {
-				return new SystemToolActionResult(true, "已映射网络驱动器");
+				return new SystemToolActionResult(true, AppStrings.SysTools_MapDriveSuccess);
 			}
 			if (rc == DialogCancelledResult) {
 				return new SystemToolActionResult(true, string.Empty, WasCancelled: true);
 			}
 			string err = new Win32Exception(rc).Message;
-			return new SystemToolActionResult(false, "映射网络驱动器失败", err, rc);
+			return new SystemToolActionResult(false, AppStrings.SysTools_MapDriveFailed, err, rc);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			AppLogService.Instance.Enqueue(AppLogSeverity.Error, AppLogCategory.FileSystem, $"WNetConnectionDialog 失败: {ex.Message}");
-			return new SystemToolActionResult(false, "映射网络驱动器失败", ex.Message);
+			AppLogService.Instance.Enqueue(AppLogSeverity.Error, AppLogCategory.FileSystem, $"WNetConnectionDialog failed: {ex.Message}");
+			return new SystemToolActionResult(false, AppStrings.SysTools_MapDriveFailed, ex.Message);
 		}
 	}
 
@@ -172,43 +173,43 @@ public sealed class SystemToolsService : ISystemToolsService {
 		try {
 			int rc = WNetDisconnectDialog(ownerHwnd, ResourceTypeDisk);
 			if (rc == NoError) {
-				return new SystemToolActionResult(true, "已断开网络驱动器");
+				return new SystemToolActionResult(true, AppStrings.SysTools_DisconnectDriveSuccess);
 			}
 			if (rc == DialogCancelledResult) {
 				return new SystemToolActionResult(true, string.Empty, WasCancelled: true);
 			}
 			string err = new Win32Exception(rc).Message;
-			return new SystemToolActionResult(false, "断开网络驱动器失败", err, rc);
+			return new SystemToolActionResult(false, AppStrings.SysTools_DisconnectDriveFailed, err, rc);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			AppLogService.Instance.Enqueue(AppLogSeverity.Error, AppLogCategory.FileSystem, $"WNetDisconnectDialog 失败: {ex.Message}");
-			return new SystemToolActionResult(false, "断开网络驱动器失败", ex.Message);
+			AppLogService.Instance.Enqueue(AppLogSeverity.Error, AppLogCategory.FileSystem, $"WNetDisconnectDialog failed: {ex.Message}");
+			return new SystemToolActionResult(false, AppStrings.SysTools_DisconnectDriveFailed, ex.Message);
 		}
 	}
 
 	public Task<SystemToolActionResult> DisconnectNetworkDriveAsync(string drivePath, bool force = false) {
 		if (!TryNormalizeDriveLetterName(drivePath, out string driveName)) {
-			return Task.FromResult(new SystemToolActionResult(false, "无效的驱动器盘符", $"无法识别网络驱动器盘符：{drivePath}"));
+			return Task.FromResult(new SystemToolActionResult(false, AppStrings.SysTools_InvalidDriveLetter, LocalizationManager.Format(nameof(AppStrings.SysTools_InvalidDriveLetterDetailFormat), "Unable to recognize network drive letter: {0}", drivePath)));
 		}
 
 		return Task.Run(() => {
 			try {
 				int rc = WNetCancelConnection2W(driveName, ConnectUpdateProfile, force);
 				if (rc == NoError) {
-					return new SystemToolActionResult(true, $"已断开网络驱动器 {driveName}");
+					return new SystemToolActionResult(true, LocalizationManager.Format(nameof(AppStrings.SysTools_DisconnectDriveSuccessNamedFormat), "Disconnected network drive {0}", driveName));
 				}
 				if (rc == ErrorNotConnected) {
-					return new SystemToolActionResult(false, $"网络驱动器 {driveName} 当前未连接", $"网络驱动器 {driveName} 当前未连接。", rc);
+					return new SystemToolActionResult(false, LocalizationManager.Format(nameof(AppStrings.SysTools_DisconnectDriveNotConnectedFormat), "Network drive {0} is not connected", driveName), LocalizationManager.Format(nameof(AppStrings.SysTools_DisconnectDriveNotConnectedDetailFormat), "Network drive {0} is not currently connected.", driveName), rc);
 				}
 				if (rc is ErrorOpenFiles or ErrorDeviceInUse) {
-					return new SystemToolActionResult(false, $"网络驱动器 {driveName} 正被占用", $"网络驱动器 {driveName} 中仍有打开的文件或占用句柄。", rc);
+					return new SystemToolActionResult(false, LocalizationManager.Format(nameof(AppStrings.SysTools_DisconnectDriveInUseFormat), "Network drive {0} is currently in use", driveName), LocalizationManager.Format(nameof(AppStrings.SysTools_DisconnectDriveInUseDetailFormat), "Network drive {0} still has open files or active handles.", driveName), rc);
 				}
 				string err = new Win32Exception(rc).Message;
-				return new SystemToolActionResult(false, $"断开网络驱动器 {driveName} 失败", err, rc);
+				return new SystemToolActionResult(false, LocalizationManager.Format(nameof(AppStrings.SysTools_DisconnectDriveFailedNamedFormat), "Failed to disconnect network drive {0}", driveName), err, rc);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
-				AppLogService.Instance.Enqueue(AppLogSeverity.Error, AppLogCategory.FileSystem, $"断开网络驱动器 {driveName} 失败: {ex.Message}");
-				return new SystemToolActionResult(false, $"断开网络驱动器 {driveName} 失败", ex.Message);
+				AppLogService.Instance.Enqueue(AppLogSeverity.Error, AppLogCategory.FileSystem, $"Failed to disconnect network drive {driveName}: {ex.Message}");
+				return new SystemToolActionResult(false, LocalizationManager.Format(nameof(AppStrings.SysTools_DisconnectDriveFailedNamedFormat), "Failed to disconnect network drive {0}", driveName), ex.Message);
 			}
 		});
 	}
@@ -273,49 +274,49 @@ public sealed class SystemToolsService : ISystemToolsService {
 		// 1. 应用数据与配置（现代 Windows 高频目录）
 		TryAdd("appdata_roaming", "AppData (Roaming)", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), SpecialSystemFolderGroup.AppDataAndConfig, "appdata roaming config 配置 存档");
 		TryAdd("appdata_local", "AppData (Local)", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), SpecialSystemFolderGroup.AppDataAndConfig, "appdata local cache 缓存 日志");
-		TryAdd("temp", "临时文件夹", Path.GetTempPath(), SpecialSystemFolderGroup.AppDataAndConfig, "temp tmp 临时");
+		TryAdd("temp", AppStrings.SysTools_Folder_Temp, Path.GetTempPath(), SpecialSystemFolderGroup.AppDataAndConfig, "temp tmp 临时");
 		TryAdd("program_data", "ProgramData", Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), SpecialSystemFolderGroup.AppDataAndConfig, "programdata 全局配置");
-		TryAdd("startup", "启动文件夹", Environment.GetFolderPath(Environment.SpecialFolder.Startup), SpecialSystemFolderGroup.AppDataAndConfig, "startup autostart 启动 自启 开机");
-		TryAdd("common_startup", "公共启动文件夹", Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), SpecialSystemFolderGroup.AppDataAndConfig, "common startup 公共启动 全局自启");
+		TryAdd("startup", AppStrings.SysTools_Folder_Startup, Environment.GetFolderPath(Environment.SpecialFolder.Startup), SpecialSystemFolderGroup.AppDataAndConfig, "startup autostart 启动 自启 开机");
+		TryAdd("common_startup", AppStrings.SysTools_Folder_CommonStartup, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), SpecialSystemFolderGroup.AppDataAndConfig, "common startup 公共启动 全局自启");
 
 		// 2. 系统与工具目录
-		TryAdd("windows_tools", "Windows 工具", Environment.GetFolderPath(Environment.SpecialFolder.CommonAdminTools), SpecialSystemFolderGroup.SystemAndTools, "windows tools admin administrative 管理工具 事件 服务 注册表");
+		TryAdd("windows_tools", AppStrings.SysTools_Folder_WindowsTools, Environment.GetFolderPath(Environment.SpecialFolder.CommonAdminTools), SpecialSystemFolderGroup.SystemAndTools, "windows tools admin administrative 管理工具 事件 服务 注册表");
 		TryAdd("program_files", "Program Files", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), SpecialSystemFolderGroup.SystemAndTools, "program files 程序文件 安装目录");
 		TryAdd("program_files_x86", "Program Files (x86)", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), SpecialSystemFolderGroup.SystemAndTools, "program files x86 32位 程序文件");
-		TryAdd("windows", "Windows 目录", Environment.GetFolderPath(Environment.SpecialFolder.Windows), SpecialSystemFolderGroup.SystemAndTools, "windows win 系统目录");
+		TryAdd("windows", AppStrings.SysTools_Folder_WindowsDir, Environment.GetFolderPath(Environment.SpecialFolder.Windows), SpecialSystemFolderGroup.SystemAndTools, "windows win 系统目录");
 		string system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
 		TryAdd("system32", "System32", system32, SpecialSystemFolderGroup.SystemAndTools, "system32 sys 系统文件夹 dll");
 		if (!string.IsNullOrEmpty(system32)) {
-			TryAdd("hosts_etc", "Hosts 目录", Path.Combine(system32, "drivers", "etc"), SpecialSystemFolderGroup.SystemAndTools, "hosts etc drivers 域名 网络");
+			TryAdd("hosts_etc", AppStrings.SysTools_Folder_HostsEtc, Path.Combine(system32, "drivers", "etc"), SpecialSystemFolderGroup.SystemAndTools, "hosts etc drivers 域名 网络");
 		}
-		TryAdd("fonts", "字体目录", Environment.GetFolderPath(Environment.SpecialFolder.Fonts), SpecialSystemFolderGroup.SystemAndTools, "fonts 字体");
+		TryAdd("fonts", AppStrings.SysTools_Folder_Fonts, Environment.GetFolderPath(Environment.SpecialFolder.Fonts), SpecialSystemFolderGroup.SystemAndTools, "fonts 字体");
 
 		// 3. 开始菜单与公共目录
-		TryAdd("start_menu_programs", "开始菜单程序", Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), SpecialSystemFolderGroup.StartMenuAndPublic, "start menu programs 开始菜单 程序快捷方式");
-		TryAdd("sendto", "发送到", Environment.GetFolderPath(Environment.SpecialFolder.SendTo), SpecialSystemFolderGroup.StartMenuAndPublic, "sendto 发送到 右键");
-		TryAdd("public_desktop", "公共桌面", Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), SpecialSystemFolderGroup.StartMenuAndPublic, "public desktop 公共桌面 所有用户");
-		TryAdd("public_documents", "公共文档", Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments), SpecialSystemFolderGroup.StartMenuAndPublic, "public documents 公共文档 所有用户");
+		TryAdd("start_menu_programs", AppStrings.SysTools_Folder_StartMenuPrograms, Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), SpecialSystemFolderGroup.StartMenuAndPublic, "start menu programs 开始菜单 程序快捷方式");
+		TryAdd("sendto", AppStrings.SysTools_Folder_SendTo, Environment.GetFolderPath(Environment.SpecialFolder.SendTo), SpecialSystemFolderGroup.StartMenuAndPublic, "sendto 发送到 右键");
+		TryAdd("public_desktop", AppStrings.SysTools_Folder_PublicDesktop, Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), SpecialSystemFolderGroup.StartMenuAndPublic, "public desktop 公共桌面 所有用户");
+		TryAdd("public_documents", AppStrings.SysTools_Folder_PublicDocuments, Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments), SpecialSystemFolderGroup.StartMenuAndPublic, "public documents 公共文档 所有用户");
 
 		return result;
 	}
 
 	public SystemToolActionResult OpenWindowsSettings() =>
-		StartShellTarget("ms-settings:", null, "已打开 Windows 设置", "打开 Windows 设置失败");
+		StartShellTarget("ms-settings:", null, AppStrings.SysTools_OpenSettingsSuccess, AppStrings.SysTools_OpenSettingsFailed);
 
 	public SystemToolActionResult OpenControlPanel() =>
-		StartShellTarget("control.exe", null, "已打开控制面板", "打开控制面板失败");
+		StartShellTarget("control.exe", null, AppStrings.SysTools_OpenControlPanelSuccess, AppStrings.SysTools_OpenControlPanelFailed);
 
 	public SystemToolActionResult OpenWindowsToolsNative() =>
-		StartShellTarget("explorer.exe", "shell:::{D20EA4E1-3957-11d2-A40B-0C5020524153}", "已打开 Windows 工具", "打开 Windows 工具失败");
+		StartShellTarget("explorer.exe", "shell:::{D20EA4E1-3957-11d2-A40B-0C5020524153}", AppStrings.SysTools_OpenWinToolsSuccess, AppStrings.SysTools_OpenWinToolsFailed);
 
 	public SystemToolActionResult OpenAllControlPanelTasks() =>
-		StartShellTarget("explorer.exe", "shell:::{ED7BA470-8E54-465E-825C-99712043E01C}", "已打开所有控制面板任务", "打开所有控制面板任务失败");
+		StartShellTarget("explorer.exe", "shell:::{ED7BA470-8E54-465E-825C-99712043E01C}", AppStrings.SysTools_OpenAllTasksSuccess, AppStrings.SysTools_OpenAllTasksFailed);
 
 	public SystemToolActionResult OpenDiskManagement() =>
-		StartShellTarget("diskmgmt.msc", null, "已打开磁盘管理", "打开磁盘管理失败");
+		StartShellTarget("diskmgmt.msc", null, AppStrings.SysTools_OpenDiskMgmtSuccess, AppStrings.SysTools_OpenDiskMgmtFailed);
 
 	public SystemToolActionResult OpenNetworkNeighborhood() =>
-		StartShellTarget("explorer.exe", "shell:NetworkPlacesFolder", "已打开系统网络邻居", "打开系统网络邻居失败");
+		StartShellTarget("explorer.exe", "shell:NetworkPlacesFolder", AppStrings.SysTools_OpenNetworkSuccess, AppStrings.SysTools_OpenNetworkFailed);
 
 	private static SystemToolActionResult StartShellTarget(string fileName, string? arguments, string successMessage, string failureMessage) {
 		try {

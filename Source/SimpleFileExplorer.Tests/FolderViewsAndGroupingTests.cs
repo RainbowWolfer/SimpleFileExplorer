@@ -196,12 +196,12 @@ public sealed class FolderViewsAndGroupingTests {
 		);
 
 		Assert.Equal(3, dateGroups.Length);
-		Assert.Equal("今天", dateGroups[0].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Date_Today, dateGroups[0].Title);
 		Assert.Equal(2, dateGroups[0].Count);
 		Assert.Equal(FileEntryKind.Directory, entries[dateGroups[0].StartIndex].Kind);
-		Assert.Equal("昨天", dateGroups[1].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Date_Yesterday, dateGroups[1].Title);
 		Assert.True(dateGroups[1].IsCollapsed);
-		Assert.Equal("更早", dateGroups[2].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Date_Older, dateGroups[2].Title);
 
 		// 2) 按大小分级分组：子文件夹自动独立置顶为“文件夹”分组
 		FileEntryGroupSection[] sizeGroups = FileGroupingEngine.SortAndGroupInPlace(
@@ -211,7 +211,7 @@ public sealed class FolderViewsAndGroupingTests {
 			collapsedGroupKeys: null,
 			now
 		);
-		Assert.Equal("文件夹", sizeGroups[0].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Folder, sizeGroups[0].Title);
 		Assert.Equal(1, sizeGroups[0].Count);
 		Assert.Equal("TodayDocs", entries[sizeGroups[0].StartIndex].Name);
 
@@ -228,9 +228,9 @@ public sealed class FolderViewsAndGroupingTests {
 			now
 		);
 		Assert.Equal(2, driveGroups.Length);
-		Assert.Equal("设备和驱动器", driveGroups[0].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_DevicesAndDrives, driveGroups[0].Title);
 		Assert.Equal(@"C:\", drives[driveGroups[0].StartIndex].FullPath);
-		Assert.Equal("网络位置", driveGroups[1].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_NetworkLocations, driveGroups[1].Title);
 		Assert.Equal(@"Z:\", drives[driveGroups[1].StartIndex].FullPath);
 	}
 
@@ -279,14 +279,14 @@ public sealed class FolderViewsAndGroupingTests {
 		);
 
 		Assert.Equal(2, ascGroups.Length);
-		Assert.Equal("设备和驱动器", ascGroups[0].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_DevicesAndDrives, ascGroups[0].Title);
 		Assert.Equal(5, ascGroups[0].Count);
 		Assert.Equal(@"C:\", drives[0].FullPath);
 		Assert.Equal(@"D:\", drives[1].FullPath);
 		Assert.Equal(@"E:\", drives[2].FullPath);
 		Assert.Equal(@"F:\", drives[3].FullPath);
 		Assert.Equal(@"H:\", drives[4].FullPath);
-		Assert.Equal("网络位置", ascGroups[1].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_NetworkLocations, ascGroups[1].Title);
 		Assert.Equal(@"Z:\", drives[5].FullPath);
 
 		// 2) 按“盘符 / 名称”递减：组内按 H: -> F: -> E: -> D: -> C:
@@ -415,7 +415,7 @@ public sealed class FolderViewsAndGroupingTests {
 		);
 
 		Assert.Equal(
-			"网络驱动器 (Z:)",
+			$"{SimpleFileExplorer.Strings.AppStrings.Drive_NetworkDrive} (Z:)",
 			LocalFileSystemProvider.FormatNetworkDriveDisplayName('Z', null, null, string.Empty)
 		);
 	}
@@ -452,7 +452,7 @@ public sealed class FolderViewsAndGroupingTests {
 			);
 
 			Assert.Equal(2, sections.Length);
-			Assert.Equal("当前目录", sections[0].Title);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Dir_Current, sections[0].Title);
 			Assert.Equal(ExplorerLocation.NormalizeLocalPath(sandbox), sections[0].DirectoryPath);
 			Assert.Equal("Phones › 2026_02 › Comic_Vol1", sections[1].Title);
 			Assert.Equal(ExplorerLocation.NormalizeLocalPath(deepSub), sections[1].DirectoryPath);

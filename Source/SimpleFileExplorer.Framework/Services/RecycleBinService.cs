@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
@@ -412,7 +413,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		CancellationToken cancellationToken
 	) {
 		if (backingDataPaths is null || backingDataPaths.Count == 0) {
-			return new RecycleBinOperationResult { IsSuccess = true, StatusMessage = "未选择要还原的项目" };
+			return new RecycleBinOperationResult { IsSuccess = true, StatusMessage = AppStrings.RecycleBin_RestoreNoSelection };
 		}
 
 		List<string> restored = new(backingDataPaths.Count);
@@ -427,7 +428,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 
 			RecycleBinEntryMetadata? meta = ResolveOrLoadMetadata(backing);
 			if (meta is null) {
-				firstError ??= $"未找到回收站元数据：{Path.GetFileName(backing)}";
+				firstError ??= LocalizationManager.Format(nameof(AppStrings.RecycleBin_MetadataMissingFormat), "Recycle Bin metadata not found: {0}", Path.GetFileName(backing));
 				continue;
 			}
 
@@ -455,7 +456,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 				affectedDirs.Add(targetDir);
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
-				firstError ??= $"还原“{meta.OriginalName}”失败：{ex.Message}";
+				firstError ??= LocalizationManager.Format(nameof(AppStrings.RecycleBin_RestoreFailedFormat), "Failed to restore \"{0}\": {1}", meta.OriginalName, ex.Message);
 			}
 		}
 
@@ -468,7 +469,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 			ProcessedCount = restored.Count,
 			RestoredPaths = restored,
 			AffectedDirectories = [.. affectedDirs],
-			StatusMessage = restored.Count > 0 ? $"已还原 {restored.Count} 个项目至原位置" : (firstError ?? "未还原任何项目"),
+			StatusMessage = restored.Count > 0 ? LocalizationManager.Format(nameof(AppStrings.RecycleBin_RestoreSuccessFormat), "Restored {0} item(s) to original location", restored.Count) : (firstError ?? AppStrings.RecycleBin_RestoreNothingDone),
 			ErrorMessage = firstError,
 		};
 	}
@@ -483,7 +484,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		CancellationToken cancellationToken
 	) {
 		if (backingDataPaths is null || backingDataPaths.Count == 0) {
-			return new RecycleBinOperationResult { IsSuccess = true, StatusMessage = "未选择要彻底删除的项目" };
+			return new RecycleBinOperationResult { IsSuccess = true, StatusMessage = AppStrings.RecycleBin_DeleteNoSelection };
 		}
 
 		int deleted = 0;
@@ -512,7 +513,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				string label = meta?.OriginalName ?? Path.GetFileName(backing);
-				firstError ??= $"彻底删除“{label}”失败：{ex.Message}";
+				firstError ??= LocalizationManager.Format(nameof(AppStrings.RecycleBin_DeleteFailedFormat), "Failed to permanently delete \"{0}\": {1}", label, ex.Message);
 			}
 		}
 
@@ -523,7 +524,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		return new RecycleBinOperationResult {
 			IsSuccess = deleted > 0 || firstError is null,
 			ProcessedCount = deleted,
-			StatusMessage = deleted > 0 ? $"已从回收站彻底删除 {deleted} 个项目" : (firstError ?? "未删除任何项目"),
+			StatusMessage = deleted > 0 ? LocalizationManager.Format(nameof(AppStrings.RecycleBin_DeleteSuccessFormat), "Permanently deleted {0} item(s) from Recycle Bin", deleted) : (firstError ?? AppStrings.RecycleBin_DeleteNothingDone),
 			ErrorMessage = firstError,
 		};
 	}
@@ -545,14 +546,14 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 
 			return new RecycleBinOperationResult {
 				IsSuccess = ok,
-				StatusMessage = ok ? "已清空回收站" : $"清空回收站失败 (0x{hr:X8})",
-				ErrorMessage = ok ? null : $"系统清空回收站返回错误码 0x{hr:X8}",
+				StatusMessage = ok ? AppStrings.RecycleBin_EmptySuccess : LocalizationManager.Format(nameof(AppStrings.RecycleBin_EmptyFailedHrFormat), "Failed to empty Recycle Bin (0x{0})", hr.ToString("X8")),
+				ErrorMessage = ok ? null : LocalizationManager.Format(nameof(AppStrings.RecycleBin_EmptyFailedDetailFormat), "System returned error 0x{0} while emptying Recycle Bin", hr.ToString("X8")),
 			};
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return new RecycleBinOperationResult {
 				IsSuccess = false,
-				StatusMessage = "清空回收站失败",
+				StatusMessage = AppStrings.RecycleBin_EmptyFailed,
 				ErrorMessage = ex.Message,
 			};
 		}
@@ -610,7 +611,7 @@ public sealed class RecycleBinService : IRecycleBinService, IFileSystemProvider 
 		string ext = isDirectory ? string.Empty : Path.GetExtension(desiredPath);
 
 		for (int i = 1; i <= 9999; i++) {
-			string suffix = i == 1 ? " (还原)" : $" (还原 {i})";
+			string suffix = i == 1 ? AppStrings.RecycleBin_RestoredSuffix : LocalizationManager.Format(nameof(AppStrings.RecycleBin_RestoredSuffixNumberedFormat), " (Restored {0})", i);
 			string candidate = Path.Combine(dir, $"{stem}{suffix}{ext}");
 			if (!File.Exists(candidate) && !Directory.Exists(candidate)) {
 				return candidate;

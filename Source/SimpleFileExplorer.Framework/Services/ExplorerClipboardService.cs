@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -297,15 +298,15 @@ public sealed class ExplorerClipboardService : IExplorerClipboardService {
 		ClipboardInspectionResult snap = snapshotOverride ?? InspectClipboard();
 		return snap.Kind switch {
 			ClipboardPayloadKind.FileDrop => snap.FilePaths.Count == 1
-				? $"粘贴 (Ctrl+V)\n{(snap.IsMoveEffect ? "剪切" : "复制")}: {Path.GetFileName(snap.FilePaths[0])}"
-				: $"粘贴 (Ctrl+V)\n{(snap.IsMoveEffect ? "剪切" : "复制")} {snap.FilePaths.Count:N0} 项",
+				? LocalizationManager.Format(snap.IsMoveEffect ? nameof(AppStrings.Clipboard_PasteCutItemFormat) : nameof(AppStrings.Clipboard_PasteCopyItemFormat), snap.IsMoveEffect ? "Paste (Ctrl+V)\nCut: {0}" : "Paste (Ctrl+V)\nCopy: {0}", Path.GetFileName(snap.FilePaths[0]))
+				: LocalizationManager.Format(snap.IsMoveEffect ? nameof(AppStrings.Clipboard_PasteCutItemsFormat) : nameof(AppStrings.Clipboard_PasteCopyItemsFormat), snap.IsMoveEffect ? "Paste (Ctrl+V)\nCut {0} items" : "Paste (Ctrl+V)\nCopy {0} items", snap.FilePaths.Count.ToString("N0", CultureInfo.CurrentCulture)),
 			ClipboardPayloadKind.ArchiveEntries when snap.ArchivePayload is not null =>
-				$"粘贴 (Ctrl+V)\n压缩包内 {snap.ArchivePayload.SelectedInnerPaths.Count:N0} 项",
-			ClipboardPayloadKind.ImageBitmap => "粘贴 (Ctrl+V)\n剪贴板图像",
-			ClipboardPayloadKind.NavigableTextPath => "粘贴 (Ctrl+V)\n路径文本",
+				LocalizationManager.Format(nameof(AppStrings.Clipboard_PasteArchiveItemsFormat), "Paste (Ctrl+V)\n{0} archive item(s)", snap.ArchivePayload.SelectedInnerPaths.Count.ToString("N0", CultureInfo.CurrentCulture)),
+			ClipboardPayloadKind.ImageBitmap => AppStrings.Clipboard_PasteImage,
+			ClipboardPayloadKind.NavigableTextPath => AppStrings.Clipboard_PastePathText,
 			ClipboardPayloadKind.PlainTextContent when !string.IsNullOrEmpty(snap.RawTextContent) =>
-				$"粘贴 (Ctrl+V)\n文本（{snap.RawTextContent.Length:N0} 字符）",
-			_ => "粘贴 (Ctrl+V)",
+				LocalizationManager.Format(nameof(AppStrings.Clipboard_PasteTextFormat), "Paste (Ctrl+V)\nText ({0} chars)", snap.RawTextContent.Length.ToString("N0", CultureInfo.CurrentCulture)),
+			_ => AppStrings.Clipboard_PasteDefault,
 		};
 	}
 

@@ -3,6 +3,7 @@ using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -48,7 +49,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 				Location = location,
 				Status = DirectoryLoadStatus.NotFound,
 				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-				ErrorMessage = "无效的本地目录路径。",
+				ErrorMessage = AppStrings.LocalFs_InvalidPath,
 			};
 		}
 
@@ -70,7 +71,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 				Location = location,
 				Status = DirectoryLoadStatus.TimedOut,
 				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-				ErrorMessage = $"访问路径超时（>{timeoutMs} ms），目标磁盘或网络共享可能已离线。",
+				ErrorMessage = LocalizationManager.Format(nameof(AppStrings.LocalFs_TimeoutFormat), "Path timed out (>{0} ms). The drive or network share may be offline.", timeoutMs),
 			};
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
@@ -289,7 +290,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 				CreatedTime: default,
 				DriveFreeBytes: -1,
 				DriveKind: driveKind,
-				DriveFormat: "离线",
+				DriveFormat: AppStrings.Drive_Offline,
 				IsDriveOnline: false
 			);
 		} catch (Exception ex) {
@@ -820,12 +821,12 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 	};
 
 	private static string GetDefaultDriveLabel(DriveKind kind) => kind switch {
-		DriveKind.Fixed => "本地磁盘",
-		DriveKind.Removable => "可移动磁盘",
-		DriveKind.Network => "网络驱动器",
-		DriveKind.CdRom => "CD 驱动器",
-		DriveKind.Ram => "RAM 磁盘",
-		_ => "磁盘",
+		DriveKind.Fixed => AppStrings.Drive_LocalDisk,
+		DriveKind.Removable => AppStrings.Drive_RemovableDisk,
+		DriveKind.Network => AppStrings.Drive_NetworkDrive,
+		DriveKind.CdRom => AppStrings.Drive_CdRom,
+		DriveKind.Ram => AppStrings.Drive_RamDisk,
+		_ => AppStrings.Drive_DiskFallback,
 	};
 
 	private static string InternCommonFileSystem(ReadOnlySpan<char> fsSpan) {
@@ -849,16 +850,16 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 
 	private static (DirectoryLoadStatus Status, string Message) ClassifyWin32Error(int win32Error, string path) => win32Error switch {
 		Win32FileSystemNative.ErrorAccessDenied or Win32FileSystemNative.ErrorLogonFailure =>
-			(DirectoryLoadStatus.AccessDenied, $"拒绝访问路径：{path}"),
+			(DirectoryLoadStatus.AccessDenied, LocalizationManager.Format(nameof(AppStrings.LocalFs_AccessDeniedFormat), "Access denied: {0}", path)),
 		Win32FileSystemNative.ErrorFileNotFound
 			or Win32FileSystemNative.ErrorPathNotFound
 			or Win32FileSystemNative.ErrorInvalidName
 			or Win32FileSystemNative.ErrorDirectory
 			or Win32FileSystemNative.ErrorBadNetPath
 			or Win32FileSystemNative.ErrorBadNetName =>
-			(DirectoryLoadStatus.NotFound, $"找不到路径：{path}"),
+			(DirectoryLoadStatus.NotFound, LocalizationManager.Format(nameof(AppStrings.LocalFs_NotFoundFormat), "Path not found: {0}", path)),
 		Win32FileSystemNative.ErrorNotReady =>
-			(DirectoryLoadStatus.Error, $"设备未就绪：{path}"),
-		_ => (DirectoryLoadStatus.Error, $"无法打开目录（Win32 错误码 {win32Error}）：{path}"),
+			(DirectoryLoadStatus.Error, LocalizationManager.Format(nameof(AppStrings.LocalFs_DeviceNotReadyFormat), "Device not ready: {0}", path)),
+		_ => (DirectoryLoadStatus.Error, LocalizationManager.Format(nameof(AppStrings.LocalFs_OpenErrorFormat), "Unable to open directory (Win32 error {0}): {1}", win32Error, path)),
 	};
 }

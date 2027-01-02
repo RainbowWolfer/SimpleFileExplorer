@@ -1,5 +1,6 @@
 ﻿using RW.Icons;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -19,7 +20,7 @@ public sealed record AddressSuggestionItem(
 ) {
 	public string BadgeText => !string.IsNullOrEmpty(CustomBadgeText)
 		? CustomBadgeText
-		: (IsRecentHistory ? "最近访问" : string.Empty);
+		: (IsRecentHistory ? AppStrings.AddressAutoComplete_RecentBadge : string.Empty);
 }
 
 public interface IAddressAutoCompleteService {
@@ -112,7 +113,7 @@ public sealed class AddressAutoCompleteService : IAddressAutoCompleteService {
 					CompletionText: completion,
 					Icon: IconNameEnum.Bookmark_Regular,
 					IsRecentHistory: false,
-					CustomBadgeText: "别名"
+					CustomBadgeText: AppStrings.AddressAutoComplete_AliasBadge
 				));
 				if (results.Count >= cap) {
 					return results;

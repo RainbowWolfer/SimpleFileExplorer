@@ -1,6 +1,7 @@
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -344,11 +345,11 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 		}
 
 		Model.InitializedDefaults = true;
-		TryAddCandidate("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), IconNameEnum.Desktop_Regular);
-		TryAddCandidate("下载", ResolveDownloadsFolderPath(), IconNameEnum.ArrowDownload_Regular);
-		TryAddCandidate("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), IconNameEnum.Document_Regular);
-		TryAddCandidate("图片", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), IconNameEnum.Image_Regular);
-		TryAddCandidate("视频", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), IconNameEnum.Video_Regular);
+		TryAddCandidate(AppStrings.SystemFolder_Desktop, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), IconNameEnum.Desktop_Regular);
+		TryAddCandidate(AppStrings.SystemFolder_Downloads, ResolveDownloadsFolderPath(), IconNameEnum.ArrowDownload_Regular);
+		TryAddCandidate(AppStrings.SystemFolder_Documents, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), IconNameEnum.Document_Regular);
+		TryAddCandidate(AppStrings.SystemFolder_Pictures, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), IconNameEnum.Image_Regular);
+		TryAddCandidate(AppStrings.SystemFolder_Videos, Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), IconNameEnum.Video_Regular);
 		SaveSettings();
 	}
 

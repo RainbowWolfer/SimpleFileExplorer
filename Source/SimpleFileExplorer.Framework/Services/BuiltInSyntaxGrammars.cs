@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System.Collections.Generic;
 
 namespace SimpleFileExplorer.Framework.Services;
@@ -6,8 +7,8 @@ internal static class BuiltInSyntaxGrammars {
 	public static List<SyntaxGrammarDefinition> CreateAll() => [
 		new SyntaxGrammarDefinition {
 			Id = "plaintext",
-			DisplayName = "纯文本",
-			ShortLabel = "文本",
+			DisplayName = AppStrings.Grammar_PlainText,
+			ShortLabel = AppStrings.Grammar_PlainTextShort,
 			Extensions = [".txt"],
 			Aliases = ["text", "plain", "txt"],
 			Flags = SyntaxGrammarFlags.None,
@@ -336,7 +337,7 @@ internal static class BuiltInSyntaxGrammars {
 		},
 		new SyntaxGrammarDefinition {
 			Id = "ini",
-			DisplayName = "INI / 配置 / REG",
+			DisplayName = AppStrings.Grammar_IniConfig,
 			ShortLabel = "INI",
 			Extensions = [".ini", ".cfg", ".conf", ".inf", ".properties", ".editorconfig", ".gitconfig", ".gitmodules", ".gitignore", ".gitattributes", ".npmrc", ".yarnrc", ".env", ".reg", ".service", ".desktop", ".sln"],
 			ExactFileNames = [".editorconfig", ".gitignore", ".gitattributes", ".gitconfig", ".gitmodules", ".npmrc", ".yarnrc", ".env", "LICENSE", "NOTICE"],
@@ -347,7 +348,7 @@ internal static class BuiltInSyntaxGrammars {
 		},
 		new SyntaxGrammarDefinition {
 			Id = "innosetup",
-			DisplayName = "Inno Setup 脚本",
+			DisplayName = AppStrings.Grammar_InnoSetup,
 			ShortLabel = "ISS",
 			Extensions = [".iss"],
 			Aliases = ["iss", "inno", "pascal", "pas"],
@@ -384,7 +385,7 @@ internal static class BuiltInSyntaxGrammars {
 		},
 		new SyntaxGrammarDefinition {
 			Id = "log",
-			DisplayName = "日志 (Log)",
+			DisplayName = AppStrings.Grammar_Log,
 			ShortLabel = "Log",
 			Extensions = [".log", ".out", ".err", ".trace"],
 			Aliases = ["logs", "trace"],
@@ -646,7 +647,7 @@ internal static class BuiltInSyntaxGrammars {
 		},
 		new SyntaxGrammarDefinition {
 			Id = "asm",
-			DisplayName = "汇编 (Assembly)",
+			DisplayName = AppStrings.Grammar_Assembly,
 			ShortLabel = "ASM",
 			Extensions = [".asm", ".s", ".inc"],
 			Aliases = ["assembly", "nasm", "masm", "gas"],
@@ -668,7 +669,7 @@ internal static class BuiltInSyntaxGrammars {
 		},
 		new SyntaxGrammarDefinition {
 			Id = "csv",
-			DisplayName = "CSV / TSV 源码",
+			DisplayName = AppStrings.Grammar_CsvTsv,
 			ShortLabel = "CSV",
 			Extensions = [".csv", ".tsv"],
 			Aliases = ["tsv"],

@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -141,18 +142,18 @@ public sealed class RecentVisitedLocationsService : IRecentVisitedLocationsServi
 		DateTime nowUtc = nowUtcOverride ?? DateTime.UtcNow;
 		TimeSpan elapsed = nowUtc - visitedUtc;
 		if (elapsed.TotalSeconds < 60.0) {
-			return "刚刚";
+			return AppStrings.RecentTime_JustNow;
 		}
 		if (elapsed.TotalMinutes < 60.0) {
-			return $"{(int)Math.Floor(elapsed.TotalMinutes)} 分钟前";
+			return LocalizationManager.Format(nameof(AppStrings.RecentTime_MinutesAgoFormat), "{0} min ago", (int)Math.Floor(elapsed.TotalMinutes));
 		}
 		if (elapsed.TotalHours < 24.0) {
-			return $"{(int)Math.Floor(elapsed.TotalHours)} 小时前";
+			return LocalizationManager.Format(nameof(AppStrings.RecentTime_HoursAgoFormat), "{0} hr ago", (int)Math.Floor(elapsed.TotalHours));
 		}
 		DateTime visitedLocal = visitedUtc.ToLocalTime();
 		DateTime nowLocal = nowUtc.ToLocalTime();
 		if (visitedLocal.Date == nowLocal.Date.AddDays(-1)) {
-			return $"昨天 {visitedLocal:HH:mm}";
+			return LocalizationManager.Format(nameof(AppStrings.RecentTime_YesterdayFormat), "Yesterday {0}", visitedLocal.ToString("HH:mm", LocalizationManager.ActiveCulture));
 		}
 		if (visitedLocal.Year == nowLocal.Year) {
 			return $"{visitedLocal:MM/dd HH:mm}";

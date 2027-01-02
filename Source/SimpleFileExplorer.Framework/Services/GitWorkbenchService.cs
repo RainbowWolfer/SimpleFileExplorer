@@ -2,6 +2,7 @@ using DiffPlex;
 using DiffPlex.DiffBuilder;
 using DiffPlex.DiffBuilder.Model;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -196,15 +197,15 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 
 	public async Task<GitOperationResult> InitRepositoryAsync(string directoryPath, CancellationToken cancellationToken = default) {
 		if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath)) {
-			return new GitOperationResult(false, "目标目录不存在");
+			return new GitOperationResult(false, AppStrings.Git_Err_TargetDirMissing);
 		}
 		string normDir = ExplorerLocation.NormalizeLocalPath(directoryPath);
 		GitProcessResult res = await RunGitAsync(normDir, ["init"], LocalTimeoutMs, stdinText: null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("初始化仓库失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_InitRepo, res));
 		}
 		NotifyMutated(normDir);
-		return new GitOperationResult(true, "已初始化 Git 仓库");
+		return new GitOperationResult(true, AppStrings.Git_InitRepoSuccess);
 	}
 
 	public async Task<GitWorkingTreeStatus> QueryWorkingTreeStatusAsync(string repoRoot, CancellationToken cancellationToken = default) {
@@ -218,10 +219,10 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		).ConfigureAwait(false);
 
 		if (res.GitMissing) {
-			return new GitWorkingTreeStatus(normRoot, "HEAD", null, 0, 0, false, false, [], [], "未检测到 git.exe，请先安装 Git 并加入 PATH");
+			return new GitWorkingTreeStatus(normRoot, "HEAD", null, 0, 0, false, false, [], [], AppStrings.Git_Err_GitNotFound);
 		}
 		if (!res.Success) {
-			return new GitWorkingTreeStatus(normRoot, "HEAD", null, 0, 0, false, false, [], [], FormatError("读取工作区状态失败", res));
+			return new GitWorkingTreeStatus(normRoot, "HEAD", null, 0, 0, false, false, [], [], FormatError(AppStrings.Git_Err_ReadStatus, res));
 		}
 
 		bool hasCommits = await HasHeadCommitAsync(normRoot, cancellationToken).ConfigureAwait(false);
@@ -547,7 +548,7 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		}
 
 		if (binary) {
-			return CreateBinaryDiffDocument(change.FileName, change.RelativePath, "二进制文件或体积超过 2 MB，已跳过文本差异对比");
+			return CreateBinaryDiffDocument(change.FileName, change.RelativePath, AppStrings.Git_DiffBinaryOrLargeSkipped);
 		}
 
 		return BuildTextDiffDocument(change.FileName, change.RelativePath, oldText, newText, ignoreWhitespace);
@@ -577,7 +578,7 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		}
 
 		if (binary) {
-			return CreateBinaryDiffDocument(file.FileName, file.RelativePath, "二进制文件或体积超过 2 MB，已跳过文本差异对比");
+			return CreateBinaryDiffDocument(file.FileName, file.RelativePath, AppStrings.Git_DiffBinaryOrLargeSkipped);
 		}
 
 		return BuildTextDiffDocument(file.FileName, file.RelativePath, oldText, newText, ignoreWhitespace);
@@ -725,20 +726,20 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		}
 		GitProcessResult res = await RunGitAsync(normRoot, args, LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("暂存失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_Stage, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, $"已暂存 {relativePaths.Count} 个文件");
+		return new GitOperationResult(true, LocalizationManager.Format(nameof(AppStrings.Git_StageFilesSuccessFormat), "Staged {0} file(s)", relativePaths.Count));
 	}
 
 	public async Task<GitOperationResult> StageAllAsync(string repoRoot, CancellationToken cancellationToken = default) {
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		GitProcessResult res = await RunGitAsync(normRoot, ["add", "-A"], LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("全部暂存失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_StageAll, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, "已暂存全部变更");
+		return new GitOperationResult(true, AppStrings.Git_StageAllSuccess);
 	}
 
 	public async Task<GitOperationResult> UnstageFilesAsync(string repoRoot, IReadOnlyList<string> relativePaths, CancellationToken cancellationToken = default) {
@@ -755,10 +756,10 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		}
 		GitProcessResult res = await RunGitAsync(normRoot, args, LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("取消暂存失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_Unstage, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, $"已取消暂存 {relativePaths.Count} 个文件");
+		return new GitOperationResult(true, LocalizationManager.Format(nameof(AppStrings.Git_UnstageFilesSuccessFormat), "Unstaged {0} file(s)", relativePaths.Count));
 	}
 
 	public async Task<GitOperationResult> UnstageAllAsync(string repoRoot, CancellationToken cancellationToken = default) {
@@ -769,10 +770,10 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 			: ["rm", "--cached", "-r", "."];
 		GitProcessResult res = await RunGitAsync(normRoot, args, LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("取消全部暂存失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_UnstageAll, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, "已取消全部暂存");
+		return new GitOperationResult(true, AppStrings.Git_UnstageAllSuccess);
 	}
 
 	public async Task<GitOperationResult> DiscardUnstagedAsync(string repoRoot, IReadOnlyList<GitWorkingFileChange> items, CancellationToken cancellationToken = default) {
@@ -796,7 +797,7 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 			args.AddRange(trackedPaths);
 			GitProcessResult res = await RunGitAsync(normRoot, args, LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 			if (!res.Success) {
-				return new GitOperationResult(false, FormatError("放弃更改失败", res));
+				return new GitOperationResult(false, FormatError(AppStrings.Git_Err_Discard, res));
 			}
 		}
 
@@ -809,26 +810,26 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 				}
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
-				return new GitOperationResult(false, $"删除未跟踪文件失败：{ex.Message}");
+				return new GitOperationResult(false, LocalizationManager.Format(nameof(AppStrings.Git_Err_DeleteUntrackedFormat), "Failed to delete untracked file: {0}", ex.Message));
 			}
 		}
 
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, $"已放弃 {items.Count} 项更改");
+		return new GitOperationResult(true, LocalizationManager.Format(nameof(AppStrings.Git_DiscardCompletedFormat), "Discarded {0} change(s)", items.Count));
 	}
 
 	public async Task<GitOperationResult> CommitAsync(string repoRoot, string commitMessage, CancellationToken cancellationToken = default) {
 		string trimmed = (commitMessage ?? string.Empty).Trim();
 		if (trimmed.Length == 0) {
-			return new GitOperationResult(false, "请输入提交说明");
+			return new GitOperationResult(false, AppStrings.Git_CommitMessageRequired);
 		}
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		GitProcessResult res = await RunGitAsync(normRoot, ["commit", "-F", "-"], LocalTimeoutMs, stdinText: trimmed + "\n", cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("提交失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_Commit, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, "提交成功");
+		return new GitOperationResult(true, AppStrings.Git_CommitSuccess);
 	}
 
 	public async Task<IReadOnlyList<GitBranchInfo>> QueryBranchesAsync(string repoRoot, CancellationToken cancellationToken = default) {
@@ -866,46 +867,46 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 	public async Task<GitOperationResult> CheckoutBranchAsync(string repoRoot, string branchName, bool createNew, CancellationToken cancellationToken = default) {
 		string trimmed = (branchName ?? string.Empty).Trim();
 		if (trimmed.Length == 0) {
-			return new GitOperationResult(false, "分支名不能为空");
+			return new GitOperationResult(false, AppStrings.Git_BranchNameEmpty);
 		}
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		string[] args = createNew ? ["checkout", "-b", trimmed] : ["checkout", trimmed];
 		GitProcessResult res = await RunGitAsync(normRoot, args, LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError(createNew ? "新建分支失败" : "切换分支失败", res));
+			return new GitOperationResult(false, FormatError(createNew ? AppStrings.Git_Err_CreateBranch : AppStrings.Git_Err_CheckoutBranch, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, createNew ? $"已创建并切换到 {trimmed}" : $"已切换到 {trimmed}");
+		return new GitOperationResult(true, createNew ? LocalizationManager.Format(nameof(AppStrings.Git_CheckoutCreatedFormat), "Created and switched to {0}", trimmed) : LocalizationManager.Format(nameof(AppStrings.Git_CheckoutSwitchedFormat), "Switched to {0}", trimmed));
 	}
 
 	public async Task<GitOperationResult> FetchAsync(string repoRoot, CancellationToken cancellationToken = default) {
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		GitProcessResult res = await RunGitAsync(normRoot, ["fetch", "--all", "--prune"], NetworkTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("获取 (Fetch) 失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_Fetch, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, "Fetch 完成");
+		return new GitOperationResult(true, AppStrings.Git_FetchSuccess);
 	}
 
 	public async Task<GitOperationResult> PullAsync(string repoRoot, CancellationToken cancellationToken = default) {
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		GitProcessResult res = await RunGitAsync(normRoot, ["pull"], NetworkTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("拉取 (Pull) 失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_Pull, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, "Pull 完成");
+		return new GitOperationResult(true, AppStrings.Git_PullSuccess);
 	}
 
 	public async Task<GitOperationResult> PushAsync(string repoRoot, CancellationToken cancellationToken = default) {
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		GitProcessResult res = await RunGitAsync(normRoot, ["push"], NetworkTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("推送 (Push) 失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_Push, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, "Push 完成");
+		return new GitOperationResult(true, AppStrings.Git_PushSuccess);
 	}
 
 	public async Task<IReadOnlyList<GitStashEntry>> QueryStashesAsync(string repoRoot, CancellationToken cancellationToken = default) {
@@ -935,10 +936,10 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		}
 		GitProcessResult res = await RunGitAsync(normRoot, args, LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("暂存架保存失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_StashSave, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, "已保存到暂存架");
+		return new GitOperationResult(true, AppStrings.Git_StashSaved);
 	}
 
 	public async Task<GitOperationResult> StashApplyOrPopAsync(string repoRoot, int stashIndex, bool pop, CancellationToken cancellationToken = default) {
@@ -946,20 +947,20 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		string verb = pop ? "pop" : "apply";
 		GitProcessResult res = await RunGitAsync(normRoot, ["stash", verb, $"stash@{{{stashIndex}}}"], LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError(pop ? "弹出暂存架失败" : "应用暂存架失败", res));
+			return new GitOperationResult(false, FormatError(pop ? AppStrings.Git_Err_StashPop : AppStrings.Git_Err_StashApply, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, pop ? $"已弹出 stash@{{{stashIndex}}}" : $"已应用 stash@{{{stashIndex}}}");
+		return new GitOperationResult(true, pop ? LocalizationManager.Format(nameof(AppStrings.Git_StashPoppedFormat), "Popped stash@{{{0}}}", stashIndex) : LocalizationManager.Format(nameof(AppStrings.Git_StashAppliedFormat), "Applied stash@{{{0}}}", stashIndex));
 	}
 
 	public async Task<GitOperationResult> StashDropAsync(string repoRoot, int stashIndex, CancellationToken cancellationToken = default) {
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		GitProcessResult res = await RunGitAsync(normRoot, ["stash", "drop", $"stash@{{{stashIndex}}}"], LocalTimeoutMs, null, cancellationToken).ConfigureAwait(false);
 		if (!res.Success) {
-			return new GitOperationResult(false, FormatError("删除暂存架失败", res));
+			return new GitOperationResult(false, FormatError(AppStrings.Git_Err_StashDrop, res));
 		}
 		NotifyMutated(normRoot);
-		return new GitOperationResult(true, $"已删除 stash@{{{stashIndex}}}");
+		return new GitOperationResult(true, LocalizationManager.Format(nameof(AppStrings.Git_StashDroppedFormat), "Dropped stash@{{{0}}}", stashIndex));
 	}
 
 	private async Task<bool> HasHeadCommitAsync(string repoRoot, CancellationToken cancellationToken) {
@@ -1030,10 +1031,10 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 
 	private static string FormatError(string prefix, GitProcessResult res) {
 		if (res.GitMissing) {
-			return $"{prefix}：未检测到 git.exe";
+			return $"{prefix}: {AppStrings.Git_Err_GitNotFoundShort}";
 		}
 		if (res.TimedOut) {
-			return $"{prefix}：操作超时";
+			return $"{prefix}: {AppStrings.Git_Err_Timeout}";
 		}
 		string detail = !string.IsNullOrWhiteSpace(res.StdErr) ? res.StdErr.Trim() : res.StdOut.Trim();
 		return string.IsNullOrEmpty(detail) ? prefix : $"{prefix}：{detail}";
@@ -1068,7 +1069,7 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 
 			using Process? proc = Process.Start(psi);
 			if (proc is null) {
-				return new GitProcessResult(-1, string.Empty, "无法启动 git 进程", false, false);
+				return new GitProcessResult(-1, string.Empty, AppStrings.Git_Err_StartProcessFailed, false, false);
 			}
 
 			using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -1104,7 +1105,7 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 			string stdErr = errTask.GetAwaiter().GetResult();
 			return new GitProcessResult(proc.ExitCode, stdOut, stdErr, timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested, false);
 		} catch (System.ComponentModel.Win32Exception) {
-			return new GitProcessResult(-1, string.Empty, "未安装 git.exe", false, true);
+			return new GitProcessResult(-1, string.Empty, AppStrings.Git_Err_GitNotInstalled, false, true);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 			return new GitProcessResult(-1, string.Empty, ex.Message, false, false);

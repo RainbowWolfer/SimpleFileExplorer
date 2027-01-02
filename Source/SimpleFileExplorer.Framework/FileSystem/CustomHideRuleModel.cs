@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 
@@ -35,25 +36,25 @@ public sealed class CustomHideRuleModel {
 	public static List<CustomHideRuleModel> CreateDefaultRules() => [
 			new CustomHideRuleModel {
 				IsEnabled = true,
-				Name = "临时与备份锁文件",
+				Name = AppStrings.CustomHide_Default_TempAndLock,
 				Expression = "~$*;*.tmp;*.bak;*.swp",
 				TargetKind = SearchTargetKind.FilesOnly,
 			},
 			new CustomHideRuleModel {
 				IsEnabled = true,
-				Name = "系统缩略图与桌面配置",
+				Name = AppStrings.CustomHide_Default_SystemMeta,
 				Expression = "Thumbs.db;desktop.ini;.DS_Store",
 				TargetKind = SearchTargetKind.FilesOnly,
 			},
 			new CustomHideRuleModel {
 				IsEnabled = true,
-				Name = "构建产物与包依赖目录",
+				Name = AppStrings.CustomHide_Default_BuildAndPackages,
 				Expression = "bin;obj;.vs;.git;.idea;node_modules;__pycache__;.pytest_cache;.mypy_cache;TestResults;packages;.next;.nuxt;.turbo;.gradle;coverage;target",
 				TargetKind = SearchTargetKind.DirectoriesOnly,
 			},
 			new CustomHideRuleModel {
 				IsEnabled = true,
-				Name = "IDE 用户状态缓存",
+				Name = AppStrings.CustomHide_Default_IdeState,
 				Expression = "*.csproj.user;*.vbproj.user;*.fsproj.user;*.vcxproj.user;*.suo;*.pyc",
 				TargetKind = SearchTargetKind.FilesOnly,
 			},

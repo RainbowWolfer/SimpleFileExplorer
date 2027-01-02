@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 
@@ -59,10 +60,10 @@ public sealed class ThumbnailSizePresetModel {
 	public ThumbnailSizePresetModel Clone() => Services.SettingsModelMapper.Clone(this);
 
 	public static List<ThumbnailSizePresetModel> CreateDefaultPresets() => [
-		new ThumbnailSizePresetModel { Id = "preset-small", Name = "小缩略图", Width = 96, Height = 72 },
-		new ThumbnailSizePresetModel { Id = "preset-standard", Name = "标准缩略图", Width = 144, Height = 104 },
-		new ThumbnailSizePresetModel { Id = "preset-large", Name = "大缩略图", Width = 208, Height = 150 },
-		new ThumbnailSizePresetModel { Id = "preset-xlarge", Name = "最大缩略图", Width = 280, Height = 202 },
+		new ThumbnailSizePresetModel { Id = "preset-small", Name = AppStrings.ThumbPreset_Small, Width = 96, Height = 72 },
+		new ThumbnailSizePresetModel { Id = "preset-standard", Name = AppStrings.ThumbPreset_Standard, Width = 144, Height = 104 },
+		new ThumbnailSizePresetModel { Id = "preset-large", Name = AppStrings.ThumbPreset_Large, Width = 208, Height = 150 },
+		new ThumbnailSizePresetModel { Id = "preset-xlarge", Name = AppStrings.ThumbPreset_XLarge, Width = 280, Height = 202 },
 	];
 
 	public static List<ThumbnailSizePresetModel> NormalizePresets(IReadOnlyList<ThumbnailSizePresetModel>? raw) {

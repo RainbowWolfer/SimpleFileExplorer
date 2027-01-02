@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -47,13 +48,13 @@ public static class TextBoxContextMenuManager {
 
 	private static void SetIsContextMenuOpen(DependencyObject element, bool value) => element?.SetValue(IsContextMenuOpenProperty, value);
 
-	public static void AttachPasteAndSubmitHandler(TextBox textBox, Action<string> onPasteAndSubmit, string title = "粘贴并转到") {
+	public static void AttachPasteAndSubmitHandler(TextBox textBox, Action<string> onPasteAndSubmit, string? title = null) {
 		if (textBox is null || onPasteAndSubmit is null) {
 			return;
 		}
 		EnsureInitialized();
 		EnsureManagedContextMenuAssigned(textBox);
-		textBox.SetValue(PasteAndSubmitRegistrationProperty, new PasteAndSubmitRegistration(title, onPasteAndSubmit));
+		textBox.SetValue(PasteAndSubmitRegistrationProperty, new PasteAndSubmitRegistration(title ?? AppStrings.TextBoxMenu_PasteAndGo, onPasteAndSubmit));
 	}
 
 	public static void AttachContextMenuClosedCallback(FrameworkElement element, Action<bool> onClosed) {
@@ -189,7 +190,7 @@ public static class TextBoxContextMenuManager {
 
 		if (textBox.IsReadOnly) {
 			_ = menu.Items.Add(CreateMenuItem(
-				"复制",
+				AppStrings.Common_Copy,
 				"Ctrl+C",
 				IconNameEnum.Copy_Regular,
 				isEnabled: hasSelection,
@@ -200,7 +201,7 @@ public static class TextBoxContextMenuManager {
 				}
 			));
 			_ = menu.Items.Add(CreateMenuItem(
-				"全选",
+				AppStrings.Common_SelectAll,
 				"Ctrl+A",
 				IconNameEnum.SelectAllOn_Regular,
 				isEnabled: hasText,
@@ -233,7 +234,7 @@ public static class TextBoxContextMenuManager {
 		}
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"撤销",
+			AppStrings.Common_Undo,
 			"Ctrl+Z",
 			IconNameEnum.ArrowUndo_Regular,
 			isEnabled: textBox.CanUndo && textBox.IsEnabled,
@@ -244,7 +245,7 @@ public static class TextBoxContextMenuManager {
 			}
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"重做",
+			AppStrings.Common_Redo,
 			"Ctrl+Y",
 			IconNameEnum.ArrowRedo_Regular,
 			isEnabled: textBox.CanRedo && textBox.IsEnabled,
@@ -258,7 +259,7 @@ public static class TextBoxContextMenuManager {
 		_ = menu.Items.Add(new Separator());
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"剪切",
+			AppStrings.Common_Cut,
 			"Ctrl+X",
 			IconNameEnum.Cut_Regular,
 			isEnabled: hasSelection && textBox.IsEnabled,
@@ -269,7 +270,7 @@ public static class TextBoxContextMenuManager {
 			}
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"复制",
+			AppStrings.Common_Copy,
 			"Ctrl+C",
 			IconNameEnum.Copy_Regular,
 			isEnabled: hasSelection,
@@ -280,7 +281,7 @@ public static class TextBoxContextMenuManager {
 			}
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"粘贴",
+			AppStrings.Common_Paste,
 			"Ctrl+V",
 			IconNameEnum.ClipboardPaste_Regular,
 			isEnabled: hasClipboardText && textBox.IsEnabled,
@@ -291,7 +292,7 @@ public static class TextBoxContextMenuManager {
 			}
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"删除",
+			AppStrings.Common_Delete,
 			"Delete",
 			IconNameEnum.Delete_Regular,
 			isEnabled: hasSelection && textBox.IsEnabled,
@@ -309,7 +310,7 @@ public static class TextBoxContextMenuManager {
 		_ = menu.Items.Add(new Separator());
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"全选",
+			AppStrings.Common_SelectAll,
 			"Ctrl+A",
 			IconNameEnum.SelectAllOn_Regular,
 			isEnabled: hasText,
@@ -327,32 +328,32 @@ public static class TextBoxContextMenuManager {
 		bool hasClipboardText = TryHasClipboardText();
 
 		if (!richTextBox.IsReadOnly) {
-			_ = menu.Items.Add(CreateMenuItem("撤销", "Ctrl+Z", IconNameEnum.ArrowUndo_Regular, richTextBox.CanUndo, () => {
+			_ = menu.Items.Add(CreateMenuItem(AppStrings.Common_Undo, "Ctrl+Z", IconNameEnum.ArrowUndo_Regular, richTextBox.CanUndo, () => {
 				onItemExecuted?.Invoke();
 				FocusControl(richTextBox);
 				_ = richTextBox.Undo();
 			}));
-			_ = menu.Items.Add(CreateMenuItem("重做", "Ctrl+Y", IconNameEnum.ArrowRedo_Regular, richTextBox.CanRedo, () => {
+			_ = menu.Items.Add(CreateMenuItem(AppStrings.Common_Redo, "Ctrl+Y", IconNameEnum.ArrowRedo_Regular, richTextBox.CanRedo, () => {
 				onItemExecuted?.Invoke();
 				FocusControl(richTextBox);
 				_ = richTextBox.Redo();
 			}));
 			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(CreateMenuItem("剪切", "Ctrl+X", IconNameEnum.Cut_Regular, hasSelection, () => {
+			_ = menu.Items.Add(CreateMenuItem(AppStrings.Common_Cut, "Ctrl+X", IconNameEnum.Cut_Regular, hasSelection, () => {
 				onItemExecuted?.Invoke();
 				FocusControl(richTextBox);
 				richTextBox.Cut();
 			}));
 		}
 
-		_ = menu.Items.Add(CreateMenuItem("复制", "Ctrl+C", IconNameEnum.Copy_Regular, hasSelection, () => {
+		_ = menu.Items.Add(CreateMenuItem(AppStrings.Common_Copy, "Ctrl+C", IconNameEnum.Copy_Regular, hasSelection, () => {
 			onItemExecuted?.Invoke();
 			FocusControl(richTextBox);
 			richTextBox.Copy();
 		}));
 
 		if (!richTextBox.IsReadOnly) {
-			_ = menu.Items.Add(CreateMenuItem("粘贴", "Ctrl+V", IconNameEnum.ClipboardPaste_Regular, hasClipboardText, () => {
+			_ = menu.Items.Add(CreateMenuItem(AppStrings.Common_Paste, "Ctrl+V", IconNameEnum.ClipboardPaste_Regular, hasClipboardText, () => {
 				onItemExecuted?.Invoke();
 				FocusControl(richTextBox);
 				richTextBox.Paste();
@@ -360,7 +361,7 @@ public static class TextBoxContextMenuManager {
 			_ = menu.Items.Add(new Separator());
 		}
 
-		_ = menu.Items.Add(CreateMenuItem("全选", "Ctrl+A", IconNameEnum.SelectAllOn_Regular, true, () => {
+		_ = menu.Items.Add(CreateMenuItem(AppStrings.Common_SelectAll, "Ctrl+A", IconNameEnum.SelectAllOn_Regular, true, () => {
 			onItemExecuted?.Invoke();
 			FocusControl(richTextBox);
 			richTextBox.SelectAll();
@@ -373,7 +374,7 @@ public static class TextBoxContextMenuManager {
 		bool hasPassword = passwordBox.SecurePassword.Length > 0;
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"粘贴",
+			AppStrings.Common_Paste,
 			"Ctrl+V",
 			IconNameEnum.ClipboardPaste_Regular,
 			isEnabled: hasClipboardText && passwordBox.IsEnabled,
@@ -384,7 +385,7 @@ public static class TextBoxContextMenuManager {
 			}
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"全选",
+			AppStrings.Common_SelectAll,
 			"Ctrl+A",
 			IconNameEnum.SelectAllOn_Regular,
 			isEnabled: hasPassword,

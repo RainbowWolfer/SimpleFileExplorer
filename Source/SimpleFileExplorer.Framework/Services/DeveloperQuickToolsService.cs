@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -205,7 +206,7 @@ public sealed class DeveloperQuickToolsService : IDeveloperQuickToolsService {
 	) {
 		errorMessage = null;
 		if (tool is null || string.IsNullOrWhiteSpace(tool.ExecutablePath)) {
-			errorMessage = "快捷工具可执行程序路径为空";
+			errorMessage = AppStrings.QuickTool_EmptyExePath;
 			return false;
 		}
 
@@ -230,7 +231,7 @@ public sealed class DeveloperQuickToolsService : IDeveloperQuickToolsService {
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			errorMessage = $"无法启动“{tool.Name}”：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.QuickTool_LaunchFailedFormat), "Unable to launch \"{0}\": {1}", tool.Name, ex.Message);
 			return false;
 		}
 	}

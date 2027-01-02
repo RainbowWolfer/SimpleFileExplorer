@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -243,7 +244,7 @@ public sealed class FolderViewRuleModel {
 		if (!string.IsNullOrWhiteSpace(Name)) {
 			return Name;
 		}
-		return string.IsNullOrWhiteSpace(Pattern) ? "未命名规则" : Pattern;
+		return string.IsNullOrWhiteSpace(Pattern) ? AppStrings.ViewProfile_UnnamedRule : Pattern;
 	}
 
 	public string GetAppliedSummary() {
@@ -251,19 +252,19 @@ public sealed class FolderViewRuleModel {
 
 		if (ApplyViewModeAndSize) {
 			string modeText = ViewMode switch {
-				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)}px)",
-				ExplorerViewMode.Waterfall => $"{(WaterfallOrientation == WaterfallOrientation.Vertical ? "纵向瀑布流" : "横向瀑布流")} ({WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize)}px)",
-				ExplorerViewMode.ThisPcContentBars => "此电脑宽容量条",
-				ExplorerViewMode.ThisPcTiles => "此电脑磁贴",
-				_ => $"表格 ({ListFontSize}px)",
+				ExplorerViewMode.Thumbnails => LocalizationManager.Format(nameof(AppStrings.ViewProfile_ThumbnailsSummaryFormat), "Thumbnails ({0}px)", ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)),
+				ExplorerViewMode.Waterfall => LocalizationManager.Format(nameof(AppStrings.ViewProfile_WaterfallSummaryFormat), "{0} ({1}px)", WaterfallOrientation == WaterfallOrientation.Vertical ? AppStrings.ViewProfile_WaterfallVertical : AppStrings.ViewProfile_WaterfallHorizontal, WaterfallViewLimits.ClampBaseSize(WaterfallBaseSize)),
+				ExplorerViewMode.ThisPcContentBars => AppStrings.ViewProfile_ThisPcContentBars,
+				ExplorerViewMode.ThisPcTiles => AppStrings.ViewProfile_ThisPcTiles,
+				_ => LocalizationManager.Format(nameof(AppStrings.ViewProfile_DetailsSummaryFormat), "Details ({0}px)", ListFontSize),
 			};
 			parts.Add(modeText);
 		}
 
 		if (ApplyBranchView && EnableBranchView) {
-			string depthText = BranchMaxDepth > 0 ? $"{BranchMaxDepth}层" : "不限";
-			string folderText = BranchIncludeFolders ? "含目录" : "仅文件";
-			parts.Add($"展开视图 ({folderText}·{depthText})");
+			string depthText = BranchMaxDepth > 0 ? LocalizationManager.Format(nameof(AppStrings.ViewProfile_BranchDepthFormat), "{0}L", BranchMaxDepth) : AppStrings.ViewProfile_BranchDepthUnlimited;
+			string folderText = BranchIncludeFolders ? AppStrings.ViewProfile_BranchIncludeFolders : AppStrings.ViewProfile_BranchFilesOnly;
+			parts.Add(LocalizationManager.Format(nameof(AppStrings.ViewProfile_BranchSummaryFormat), "Branch View ({0} · {1})", folderText, depthText));
 		}
 
 		if (ApplySortAndGroup) {
@@ -271,9 +272,9 @@ public sealed class FolderViewRuleModel {
 			string sortCol = GetSortColumnShortName(SortColumn);
 			if (GroupBy != FileGroupBy.None) {
 				string grpName = FileGroupOptions.GetDisplayLabel(GroupBy, ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles);
-				parts.Add($"按{grpName}分组，{sortCol}{sortDir}");
+				parts.Add(LocalizationManager.Format(nameof(AppStrings.ViewProfile_GroupAndSortFormat), "Group by {0}, {1}{2}", grpName, sortCol, sortDir));
 			} else {
-				parts.Add($"排序:{sortCol}{sortDir}");
+				parts.Add(LocalizationManager.Format(nameof(AppStrings.ViewProfile_SortFormat), "Sort: {0}{1}", sortCol, sortDir));
 			}
 		}
 
@@ -284,50 +285,50 @@ public sealed class FolderViewRuleModel {
 					visCount++;
 				}
 			}
-			parts.Add(visCount > 0 ? $"列布局 ({visCount}列)" : "自定义列布局");
+			parts.Add(visCount > 0 ? LocalizationManager.Format(nameof(AppStrings.ViewProfile_ColumnsCountFormat), "Columns ({0})", visCount) : AppStrings.ViewProfile_ColumnsCustom);
 		}
 
 		if (ApplyVisualFilter && !string.IsNullOrWhiteSpace(VisualFilter)) {
-			parts.Add($"过滤:{VisualFilter}");
+			parts.Add(LocalizationManager.Format(nameof(AppStrings.ViewProfile_FilterFormat), "Filter: {0}", VisualFilter));
 		}
 
 		if (AutoSaveChanges) {
-			parts.Add("自动保存");
+			parts.Add(AppStrings.ViewProfile_AutoSave);
 		}
 
-		return parts.Count > 0 ? string.Join("，", parts) : "继承默认视图";
+		return parts.Count > 0 ? string.Join(AppStrings.SearchFilter_ListSeparator, parts) : AppStrings.ViewProfile_InheritDefault;
 	}
 
 	public static string GetSortColumnShortName(FileSortColumn col) => col switch {
-		FileSortColumn.Name => "名称",
-		FileSortColumn.ModifiedTime => "修改时间",
-		FileSortColumn.CreatedTime => "创建时间",
-		FileSortColumn.Type => "类型",
-		FileSortColumn.Size => "大小",
-		FileSortColumn.Extension => "扩展名",
-		FileSortColumn.ParentPath => "路径",
-		FileSortColumn.ImageDimensions => "尺寸",
-		FileSortColumn.MediaDuration => "时长",
-		FileSortColumn.FileVersion => "版本",
-		FileSortColumn.FileHash => "哈希",
-		FileSortColumn.DriveFreeSpace => "可用空间",
-		_ => "名称",
+		FileSortColumn.Name => AppStrings.SortCol_Name,
+		FileSortColumn.ModifiedTime => AppStrings.SortCol_ModifiedTime,
+		FileSortColumn.CreatedTime => AppStrings.SortCol_CreatedTime,
+		FileSortColumn.Type => AppStrings.SortCol_Type,
+		FileSortColumn.Size => AppStrings.SortCol_Size,
+		FileSortColumn.Extension => AppStrings.SortCol_Extension,
+		FileSortColumn.ParentPath => AppStrings.SortCol_ParentPath,
+		FileSortColumn.ImageDimensions => AppStrings.SortCol_ImageDimensions,
+		FileSortColumn.MediaDuration => AppStrings.SortCol_MediaDuration,
+		FileSortColumn.FileVersion => AppStrings.SortCol_FileVersion,
+		FileSortColumn.FileHash => AppStrings.SortCol_FileHash,
+		FileSortColumn.DriveFreeSpace => AppStrings.SortCol_DriveFreeSpace,
+		_ => AppStrings.SortCol_Name,
 	};
 
 	public static string GetColumnDisplayTitle(DetailsColumnKind kind) => kind switch {
 		DetailsColumnKind.RowNumber => "#",
-		DetailsColumnKind.Name => "名称",
-		DetailsColumnKind.Type => "类型",
-		DetailsColumnKind.Size => "大小",
-		DetailsColumnKind.ModifiedTime => "修改时间",
-		DetailsColumnKind.CreatedTime => "创建时间",
-		DetailsColumnKind.DriveFreeSpace => "可用空间",
-		DetailsColumnKind.DriveUsageBar => "空间占用",
-		DetailsColumnKind.ParentPath => "所在路径",
-		DetailsColumnKind.ImageDimensions => "分辨率",
-		DetailsColumnKind.MediaInfo => "音视频时长",
-		DetailsColumnKind.FileVersion => "产品版本",
-		DetailsColumnKind.FileHash => "文件校验",
+		DetailsColumnKind.Name => AppStrings.Column_Name,
+		DetailsColumnKind.Type => AppStrings.Column_Type,
+		DetailsColumnKind.Size => AppStrings.Column_Size,
+		DetailsColumnKind.ModifiedTime => AppStrings.Column_ModifiedTime,
+		DetailsColumnKind.CreatedTime => AppStrings.Column_CreatedTime,
+		DetailsColumnKind.DriveFreeSpace => AppStrings.Column_DriveFreeSpace,
+		DetailsColumnKind.DriveUsageBar => AppStrings.Column_DriveUsageBar,
+		DetailsColumnKind.ParentPath => AppStrings.Column_ParentPath,
+		DetailsColumnKind.ImageDimensions => AppStrings.Column_ImageDimensions,
+		DetailsColumnKind.MediaInfo => AppStrings.Column_MediaInfo,
+		DetailsColumnKind.FileVersion => AppStrings.Column_FileVersion,
+		DetailsColumnKind.FileHash => AppStrings.Column_FileHash,
 		_ => kind.ToString(),
 	};
 }
@@ -970,9 +971,9 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 	}
 
 	public static string GetMatchScopeDisplayLabel(FolderRuleMatchScope scope) => scope switch {
-		FolderRuleMatchScope.ThisFolderAndSubfolders => "当前及子文件夹",
-		FolderRuleMatchScope.SubfoldersOnly => "仅子文件夹（不含本目录）",
-		_ => "仅当前目录",
+		FolderRuleMatchScope.ThisFolderAndSubfolders => AppStrings.ViewProfile_ScopeThisAndSubfolders,
+		FolderRuleMatchScope.SubfoldersOnly => AppStrings.ViewProfile_ScopeSubfoldersOnly,
+		_ => AppStrings.ViewProfile_ScopeThisOnly,
 	};
 
 	public static string GetCanonicalPatternForLocation(ExplorerLocation location) {

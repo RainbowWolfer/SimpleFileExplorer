@@ -606,7 +606,15 @@ public sealed class TabAndNavigationTests {
 				TextBoxContextMenuManager.PopulateTextBoxMenuItems(editableMenu, editable);
 
 				List<string> editableTitles = ExtractMenuTitles(editableMenu);
-				Assert.Equal(["撤销", "重做", "剪切", "复制", "粘贴", "删除", "全选"], editableTitles);
+				Assert.Equal([
+					SimpleFileExplorer.Strings.AppStrings.Common_Undo,
+					SimpleFileExplorer.Strings.AppStrings.Common_Redo,
+					SimpleFileExplorer.Strings.AppStrings.Common_Cut,
+					SimpleFileExplorer.Strings.AppStrings.Common_Copy,
+					SimpleFileExplorer.Strings.AppStrings.Common_Paste,
+					SimpleFileExplorer.Strings.AppStrings.Common_Delete,
+					SimpleFileExplorer.Strings.AppStrings.Common_SelectAll,
+				], editableTitles);
 				foreach (string title in editableTitles) {
 					Assert.DoesNotContain("(", title, StringComparison.Ordinal);
 					Assert.DoesNotContain("（", title, StringComparison.Ordinal);
@@ -619,7 +627,7 @@ public sealed class TabAndNavigationTests {
 				};
 				ContextMenu readOnlyMenu = new();
 				TextBoxContextMenuManager.PopulateTextBoxMenuItems(readOnlyMenu, readOnlyBox);
-				Assert.Equal(["复制", "全选"], ExtractMenuTitles(readOnlyMenu));
+				Assert.Equal([SimpleFileExplorer.Strings.AppStrings.Common_Copy, SimpleFileExplorer.Strings.AppStrings.Common_SelectAll], ExtractMenuTitles(readOnlyMenu));
 
 				// 3. SmartAddressBar：进入编辑态后模拟打开右键菜单期间触发失焦，绝不能提前退出回面包屑态
 				SmartAddressBar addressBar = new() {
@@ -636,7 +644,7 @@ public sealed class TabAndNavigationTests {
 				addressBar.AddressSubmitted += p => submittedViaPasteAndGo = p;
 				TextBoxContextMenuManager.PopulateTextBoxMenuItems(addrMenu, innerBox);
 				List<string> addrTitles = ExtractMenuTitles(addrMenu);
-				Assert.Equal("粘贴并转到", addrTitles[0]);
+				Assert.Equal(SimpleFileExplorer.Strings.AppStrings.TextBoxMenu_PasteAndGo, addrTitles[0]);
 
 				innerBox.SetValue(TextBoxContextMenuManager.IsContextMenuOpenProperty, true);
 				innerBox.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(

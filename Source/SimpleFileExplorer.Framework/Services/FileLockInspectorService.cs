@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -312,7 +313,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 
 			string sampleLabel = files.Count == 1
 				? Path.GetFileName(files[0])
-				: $"{Path.GetFileName(files[0])} 等";
+				: LocalizationManager.Format(nameof(AppStrings.FileLock_FileListEtcFormat), "{0}, etc.", Path.GetFileName(files[0]));
 
 			for (int i = 0; i < countReturned && i < buffer.Length; i++) {
 				RmProcessInfo info = buffer[i];
@@ -480,7 +481,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 				if (proc.WaitForExit(2500)) {
 					terminated++;
 				} else {
-					failures.Add($"{item.ProcessName} (PID {item.ProcessId})：等待进程退出超时");
+					failures.Add(LocalizationManager.Format(nameof(AppStrings.FileLock_WaitExitTimeoutFormat), "{0} (PID {1}): timed out waiting for process exit", item.ProcessName, item.ProcessId));
 				}
 			} catch (ArgumentException) {
 				// 进程在点击瞬间已自行退出

@@ -5,6 +5,7 @@ using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -159,14 +160,14 @@ public sealed class DiagnosticsGenerator {
 			_ = DispatcherHelper.AppDispatcher.BeginInvoke(() => {
 				try {
 					_ = ThemedMessageBox.Show(
-						$"生成诊断信息发生错误\n{ex.Message}",
+						$"{AppStrings.Diagnostics_GenerateErrorTitle}\n{ex.Message}",
 						AppConfig.AppDisplayName,
 						System.Windows.MessageBoxButton.OK,
 						System.Windows.MessageBoxImage.Error
 					);
 				} catch (Exception uiEx) {
 					Debug.WriteLine(uiEx);
-					NativeMessageBoxService.Error("生成诊断信息发生错误", ex);
+					NativeMessageBoxService.Error(AppStrings.Diagnostics_GenerateErrorTitle, ex);
 				}
 			});
 		} finally {

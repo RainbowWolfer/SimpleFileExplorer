@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Shell;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -1157,7 +1158,7 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 
 	private const string DefaultHkcuClassesSubKey = @"Software\Classes";
 	private const string ShellVerbKeyName = "SimpleFileExplorer";
-	private const string ContextMenuVerbTitle = "使用 Simple File Explorer 打开";
+	private static string ContextMenuVerbTitle => AppStrings.ShellIntegration_OpenWithVerb;
 
 	private static readonly string[] ContextMenuTargetSubPaths = [
 		@"Directory\shell\" + ShellVerbKeyName,
@@ -1192,7 +1193,7 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			: executablePathOverride;
 
 		if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) {
-			errorMessage = "未能定位当前程序可执行文件路径";
+			errorMessage = AppStrings.ShellIntegration_ExeNotFound;
 			return false;
 		}
 
@@ -1220,7 +1221,7 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			errorMessage = $"注册系统文件夹右键菜单失败：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.ShellIntegration_RegisterFailedFormat), "Failed to register system folder context menu: {0}", ex.Message);
 			return false;
 		}
 	}
@@ -1246,7 +1247,7 @@ public sealed class ShellIntegrationService : IShellIntegrationService {
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			errorMessage = $"移除系统文件夹右键菜单失败：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.ShellIntegration_UnregisterFailedFormat), "Failed to remove system folder context menu: {0}", ex.Message);
 			return false;
 		}
 	}

@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -45,7 +46,7 @@ public readonly record struct NtfsWindowsServiceInfo(
 public static class NtfsWindowsServiceManager {
 	public const string ServiceName = "SimpleFileExplorerNtfsIndex";
 	public const string ServiceDisplayName = "Simple File Explorer NTFS Index Service";
-	public const string ServiceDescription = "为 Simple File Explorer 提供本地 NTFS 卷 MFT 内存索引与 USN 实时增量监听，实现免 UAC 秒级搜索与文件夹大小统计。";
+	public static string ServiceDescription => AppStrings.Ntfs_ServiceDescription;
 
 	public static string StagedServiceDirectory => Path.Combine(
 		Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -167,7 +168,7 @@ public static class NtfsWindowsServiceManager {
 	public static bool InstallOrUpdateAndStart(string sourceExePath, out string errorMessage) {
 		errorMessage = string.Empty;
 		if (string.IsNullOrWhiteSpace(sourceExePath) || !File.Exists(sourceExePath)) {
-			errorMessage = "找不到主程序可执行文件。";
+			errorMessage = AppStrings.Ntfs_SvcErr_ExeNotFound;
 			return false;
 		}
 
@@ -188,7 +189,7 @@ public static class NtfsWindowsServiceManager {
 		nint scm = OpenSCManagerW(null, null, ScManagerAllAccess);
 		if (scm == 0) {
 			int err = Marshal.GetLastWin32Error();
-			errorMessage = $"无法打开 Windows 服务管理器 (Win32 Error {err})，请以管理员身份执行。";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_OpenScmAdminFormat), "Unable to open Windows Service Manager (Win32 Error {0}). Run as administrator.", err);
 			return false;
 		}
 
@@ -212,7 +213,7 @@ public static class NtfsWindowsServiceManager {
 				);
 				if (svc == 0) {
 					int err = Marshal.GetLastWin32Error();
-					errorMessage = $"创建 Windows 服务失败 (Win32 Error {err})。";
+					errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_CreateFormat), "Failed to create Windows service (Win32 Error {0}).", err);
 					return false;
 				}
 			} else {
@@ -231,7 +232,7 @@ public static class NtfsWindowsServiceManager {
 				)) {
 					int err = Marshal.GetLastWin32Error();
 					_ = CloseServiceHandle(svc);
-					errorMessage = $"更新 Windows 服务配置失败 (Win32 Error {err})。";
+					errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_UpdateConfigFormat), "Failed to update Windows service configuration (Win32 Error {0}).", err);
 					return false;
 				}
 			}
@@ -258,7 +259,7 @@ public static class NtfsWindowsServiceManager {
 		nint scm = OpenSCManagerW(null, null, ScManagerAllAccess);
 		if (scm == 0) {
 			int err = Marshal.GetLastWin32Error();
-			errorMessage = $"无法打开 Windows 服务管理器 (Win32 Error {err})。";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_OpenScmFormat), "Unable to open Windows Service Manager (Win32 Error {0}).", err);
 			return false;
 		}
 
@@ -276,7 +277,7 @@ public static class NtfsWindowsServiceManager {
 				if (!DeleteService(svc)) {
 					int err = Marshal.GetLastWin32Error();
 					if (err != ErrorServiceMarkedForDelete) {
-						errorMessage = $"卸载 Windows 服务失败 (Win32 Error {err})。";
+						errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_DeleteFormat), "Failed to uninstall Windows service (Win32 Error {0}).", err);
 						return false;
 					}
 				}
@@ -299,14 +300,14 @@ public static class NtfsWindowsServiceManager {
 		nint scm = OpenSCManagerW(null, null, ScManagerConnect);
 		if (scm == 0) {
 			int err = Marshal.GetLastWin32Error();
-			errorMessage = $"无法连接 Windows 服务管理器 (Win32 Error {err})。";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_ConnectScmFormat), "Unable to connect to Windows Service Manager (Win32 Error {0}).", err);
 			return false;
 		}
 
 		try {
 			nint svc = OpenServiceW(scm, ServiceName, ServiceStart | ServiceQueryStatus);
 			if (svc == 0) {
-				errorMessage = "未安装 NTFS 后台索引服务。";
+				errorMessage = AppStrings.Ntfs_SvcErr_NotInstalled;
 				return false;
 			}
 
@@ -325,7 +326,7 @@ public static class NtfsWindowsServiceManager {
 		nint scm = OpenSCManagerW(null, null, ScManagerConnect);
 		if (scm == 0) {
 			int err = Marshal.GetLastWin32Error();
-			errorMessage = $"无法连接 Windows 服务管理器 (Win32 Error {err})。";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_ConnectScmFormat), "Unable to connect to Windows Service Manager (Win32 Error {0}).", err);
 			return false;
 		}
 
@@ -337,7 +338,7 @@ public static class NtfsWindowsServiceManager {
 
 			try {
 				if (!StopServiceHandleAndWait(svc, timeoutMs: 8000)) {
-					errorMessage = "停止 Windows 服务超时。";
+					errorMessage = AppStrings.Ntfs_SvcErr_StopTimeout;
 					return false;
 				}
 				return true;
@@ -529,7 +530,7 @@ public static class NtfsWindowsServiceManager {
 		errorMessage = string.Empty;
 		string? sourceDir = Path.GetDirectoryName(sourceExePath);
 		if (string.IsNullOrEmpty(sourceDir) || !Directory.Exists(sourceDir)) {
-			errorMessage = "源程序目录无效。";
+			errorMessage = AppStrings.Ntfs_SvcErr_InvalidSourceDir;
 			return false;
 		}
 
@@ -560,7 +561,7 @@ public static class NtfsWindowsServiceManager {
 			stagedExePath = Path.Combine(stageDir, Path.GetFileName(sourceExePath));
 			return File.Exists(stagedExePath);
 		} catch (Exception ex) {
-			errorMessage = $"复制隔离服务运行文件失败：{ex.Message}";
+			errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_CopyFilesFormat), "Failed to copy isolated service runtime files: {0}", ex.Message);
 			return false;
 		}
 	}
@@ -618,7 +619,7 @@ public static class NtfsWindowsServiceManager {
 		if (!StartServiceW(svc, 0, 0)) {
 			int err = Marshal.GetLastWin32Error();
 			if (err != ErrorServiceAlreadyRunning) {
-				errorMessage = $"启动 Windows 服务失败 (Win32 Error {err})。";
+				errorMessage = LocalizationManager.Format(nameof(AppStrings.Ntfs_SvcErr_StartFormat), "Failed to start Windows service (Win32 Error {0}).", err);
 				return false;
 			}
 		}

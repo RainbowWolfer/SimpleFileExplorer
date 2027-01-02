@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.Enums;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -97,7 +98,7 @@ public static class ColorFilterExpressionCompiler {
 	public static CompiledColorFilterExpression Compile(string? rawExpression) {
 		string codeOnly = StripTrailingComment(rawExpression, out _).Trim();
 		if (codeOnly.Length == 0) {
-			return Invalid("表达式不能为空");
+			return Invalid(AppStrings.ColorFilter_Err_EmptyExpression);
 		}
 
 		List<string> rawOrBranches = SplitTopLevelOrBranches(codeOnly);
@@ -132,7 +133,7 @@ public static class ColorFilterExpressionCompiler {
 					out string termDesc,
 					out bool termNeedsFolderProbe,
 					out string? error)) {
-					return Invalid(error ?? $"无法解析条件：{token}");
+					return Invalid(error ?? LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_ParseTokenFormat), "Unable to parse condition: {0}", token));
 				}
 
 				if (predicate is not null) {
@@ -145,18 +146,18 @@ public static class ColorFilterExpressionCompiler {
 			}
 
 			if (andPredicates.Count == 0) {
-				return Invalid("包含空的条件分支");
+				return Invalid(AppStrings.ColorFilter_Err_EmptyBranch);
 			}
 
 			compiledBranches.Add(andPredicates.ToArray());
 			if (summaryBuilder.Length > 0) {
-				_ = summaryBuilder.Append(" 或 ");
+				_ = summaryBuilder.Append(AppStrings.ColorFilter_Summary_OrSeparator);
 			}
-			_ = summaryBuilder.Append(string.Join(" 且 ", termSummaries));
+			_ = summaryBuilder.Append(string.Join(AppStrings.ColorFilter_Summary_AndSeparator, termSummaries));
 		}
 
 		if (compiledBranches.Count == 0) {
-			return Invalid("未找到有效的匹配条件");
+			return Invalid(AppStrings.ColorFilter_Err_NoValidConditions);
 		}
 
 		return new CompiledColorFilterExpression(
@@ -325,7 +326,7 @@ public static class ColorFilterExpressionCompiler {
 		}
 
 		if (token.Length == 0) {
-			error = "空取反符号 '!' 后缺少条件";
+			error = AppStrings.ColorFilter_Err_MissingNegationTarget;
 			return false;
 		}
 
@@ -342,7 +343,7 @@ public static class ColorFilterExpressionCompiler {
 			string key = token[..colonIdx].Trim();
 			string val = token[(colonIdx + 1)..].Trim();
 			if (val.Length == 0) {
-				error = $"条件 '{key}:' 后缺少参数值";
+				error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_MissingParamFormat), "Missing value after condition '{0}:'", key);
 				return false;
 			}
 
@@ -416,20 +417,20 @@ public static class ColorFilterExpressionCompiler {
 					break;
 
 				default:
-					error = $"未知的条件前缀 '{key}:'（支持 type/folder/attr/size/modified/created/pathlen/namelen/ext/name/regex）";
+					error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_UnknownPrefixFormat), "Unknown condition prefix '{0}:' (supported: type/folder/attr/size/modified/created/pathlen/namelen/ext/name/regex)", key);
 					return false;
 			}
 		}
 
 		if (innerPred is null) {
-			error = $"无法编译条件：{rawToken}";
+			error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_CompileTokenFormat), "Unable to compile condition: {0}", rawToken);
 			return false;
 		}
 
 		if (negated) {
 			CompiledRuleTermPredicate captured = innerPred;
 			predicate = (in FileEntry entry, in ColorFilterEvaluationContext ctx) => !captured(in entry, in ctx);
-			description = $"非({innerDesc})";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_NotFormat), "NOT({0})", innerDesc);
 		} else {
 			predicate = innerPred;
 			description = innerDesc;
@@ -451,7 +452,7 @@ public static class ColorFilterExpressionCompiler {
 
 		string[] parts = rawPatterns.Split([';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 		if (parts.Length == 0) {
-			error = "通配模式不能为空";
+			error = AppStrings.ColorFilter_Err_EmptyPattern;
 			return false;
 		}
 
@@ -471,7 +472,7 @@ public static class ColorFilterExpressionCompiler {
 			HashSet<string> extSet = new(simpleExts, StringComparer.OrdinalIgnoreCase);
 			predicate = (in FileEntry entry, in ColorFilterEvaluationContext _) =>
 				entry.Kind == FileEntryKind.File && !string.IsNullOrEmpty(entry.Extension) && extSet.Contains(entry.Extension);
-			description = $"扩展名 ∈ {{{string.Join(", ", simpleExts)}}}";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_ExtFormat), "Extension ∈ {{{0}}}", string.Join(", ", simpleExts));
 			return true;
 		}
 
@@ -491,7 +492,7 @@ public static class ColorFilterExpressionCompiler {
 			}
 			return false;
 		};
-		description = $"名称匹配 {string.Join(" / ", patterns)}";
+		description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_NameMatchFormat), "Name matches {0}", string.Join(" / ", patterns));
 		return true;
 	}
 
@@ -507,7 +508,7 @@ public static class ColorFilterExpressionCompiler {
 
 		string[] parts = rawExts.Split([';', '|', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 		if (parts.Length == 0) {
-			error = "ext: 后需指定至少一个扩展名（如 ext:exe;bat）";
+			error = AppStrings.ColorFilter_Err_MissingExt;
 			return false;
 		}
 
@@ -523,7 +524,7 @@ public static class ColorFilterExpressionCompiler {
 
 		predicate = (in FileEntry entry, in ColorFilterEvaluationContext _) =>
 			entry.Kind == FileEntryKind.File && !string.IsNullOrEmpty(entry.Extension) && extSet.Contains(entry.Extension);
-		description = $"扩展名 ∈ {{{string.Join(", ", normalizedLabels)}}}";
+		description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_ExtFormat), "Extension ∈ {{{0}}}", string.Join(", ", normalizedLabels));
 		return true;
 	}
 
@@ -549,10 +550,10 @@ public static class ColorFilterExpressionCompiler {
 					return false;
 				}
 			};
-			description = $"正则 /{pattern}/";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_RegexFormat), "Regex /{0}/", pattern);
 			return true;
 		} catch (ArgumentException ex) {
-			error = $"正则表达式语法无效：{ex.Message}";
+			error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidRegexFormat), "Invalid regular expression syntax: {0}", ex.Message);
 			return false;
 		}
 	}
@@ -572,16 +573,16 @@ public static class ColorFilterExpressionCompiler {
 			case "folder":
 			case "directory":
 				predicate = static (in FileEntry entry, in ColorFilterEvaluationContext _) => entry.Kind == FileEntryKind.Directory;
-				description = "文件夹";
+				description = AppStrings.ColorFilter_Summary_Folder;
 				return true;
 
 			case "file":
 				predicate = static (in FileEntry entry, in ColorFilterEvaluationContext _) => entry.Kind == FileEntryKind.File;
-				description = "普通文件";
+				description = AppStrings.ColorFilter_Summary_File;
 				return true;
 
 			default:
-				error = $"type:{val} 无效（仅支持 type:dir 或 type:file）";
+				error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidTypeFormat), "Invalid type:{0} (supported: type:dir or type:file)", val);
 				return false;
 		}
 	}
@@ -600,20 +601,20 @@ public static class ColorFilterExpressionCompiler {
 		switch (val.ToLowerInvariant()) {
 			case "empty":
 				targetState = FolderStructureState.Empty;
-				description = "空文件夹";
+				description = AppStrings.ColorFilter_Summary_EmptyFolder;
 				break;
 			case "leaf":
 			case "nosubs":
 				targetState = FolderStructureState.LeafWithFiles;
-				description = "无子目录叶文件夹";
+				description = AppStrings.ColorFilter_Summary_LeafFolder;
 				break;
 			case "branch":
 			case "hassubs":
 				targetState = FolderStructureState.HasSubfolders;
-				description = "含子目录分支文件夹";
+				description = AppStrings.ColorFilter_Summary_BranchFolder;
 				break;
 			default:
-				error = $"folder:{val} 无效（支持 folder:empty、folder:leaf 或 folder:branch）";
+				error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidFolderFormat), "Invalid folder:{0} (supported: folder:empty, folder:leaf, or folder:branch)", val);
 				return false;
 		}
 
@@ -634,7 +635,7 @@ public static class ColorFilterExpressionCompiler {
 
 		string[] parts = val.Split(['|', ';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 		if (parts.Length == 0) {
-			error = "attr: 后需指定属性名";
+			error = AppStrings.ColorFilter_Err_MissingAttr;
 			return false;
 		}
 
@@ -648,52 +649,52 @@ public static class ColorFilterExpressionCompiler {
 				case "symlink":
 				case "link":
 					anyMask |= FileAttributes.ReparsePoint;
-					labels.Add("符号链接/Junction");
+					labels.Add(AppStrings.ColorFilter_Attr_Reparse);
 					break;
 				case "hidden":
 				case "h":
 					anyMask |= FileAttributes.Hidden;
-					labels.Add("隐藏");
+					labels.Add(AppStrings.ColorFilter_Attr_Hidden);
 					break;
 				case "system":
 				case "s":
 					anyMask |= FileAttributes.System;
-					labels.Add("系统");
+					labels.Add(AppStrings.ColorFilter_Attr_System);
 					break;
 				case "readonly":
 				case "r":
 					anyMask |= FileAttributes.ReadOnly;
-					labels.Add("只读");
+					labels.Add(AppStrings.ColorFilter_Attr_ReadOnly);
 					break;
 				case "encrypted":
 				case "e":
 					anyMask |= FileAttributes.Encrypted;
-					labels.Add("加密");
+					labels.Add(AppStrings.ColorFilter_Attr_Encrypted);
 					break;
 				case "compressed":
 				case "c":
 					anyMask |= FileAttributes.Compressed;
-					labels.Add("压缩");
+					labels.Add(AppStrings.ColorFilter_Attr_Compressed);
 					break;
 				case "archive":
 				case "a":
 					anyMask |= FileAttributes.Archive;
-					labels.Add("归档");
+					labels.Add(AppStrings.ColorFilter_Attr_Archive);
 					break;
 				case "dir":
 				case "d":
 					anyMask |= FileAttributes.Directory;
-					labels.Add("目录属性");
+					labels.Add(AppStrings.ColorFilter_Attr_Directory);
 					break;
 				default:
-					error = $"未知属性 '{p}'（支持 reparse/hidden/system/readonly/encrypted/compressed/archive）";
+					error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_UnknownAttrFormat), "Unknown attribute '{0}' (supported: reparse/hidden/system/readonly/encrypted/compressed/archive)", p);
 					return false;
 			}
 		}
 
 		predicate = (in FileEntry entry, in ColorFilterEvaluationContext _) =>
 			entry.Kind != FileEntryKind.Drive && (entry.Attributes & anyMask) != 0;
-		description = $"属性含 {string.Join("/", labels)}";
+		description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_AttrFormat), "Attributes: {0}", string.Join("/", labels));
 		return true;
 	}
 
@@ -708,7 +709,7 @@ public static class ColorFilterExpressionCompiler {
 		description = string.Empty;
 
 		if (!TryParseCompareOperator(val, out NumericCompareOp op, out string rhsText, out string opSymbol)) {
-			error = "长度比较格式无效（示例：pathlen:>=260）";
+			error = AppStrings.ColorFilter_Err_InvalidLengthFormat;
 			return false;
 		}
 
@@ -716,7 +717,7 @@ public static class ColorFilterExpressionCompiler {
 			int dots = rhsText.IndexOf("..", StringComparison.Ordinal);
 			if (!long.TryParse(rhsText[..dots], NumberStyles.Integer, CultureInfo.InvariantCulture, out long minL)
 				|| !long.TryParse(rhsText[(dots + 2)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out long maxL)) {
-				error = $"长度区间 '{rhsText}' 无效（示例：namelen:10..50）";
+				error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidLengthRangeFormat), "Invalid length range '{0}' (e.g. namelen:10..50)", rhsText);
 				return false;
 			}
 			error = null;
@@ -724,12 +725,12 @@ public static class ColorFilterExpressionCompiler {
 				int len = checkFullPath ? entry.FullPath.Length : entry.Name.Length;
 				return len >= minL && len <= maxL;
 			};
-			description = $"{(checkFullPath ? "路径长度" : "名称长度")} ∈ [{minL}, {maxL}]";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_LengthRangeFormat), "{0} ∈ [{1}, {2}]", checkFullPath ? AppStrings.ColorFilter_Summary_PathLength : AppStrings.ColorFilter_Summary_NameLength, minL, maxL);
 			return true;
 		}
 
 		if (!long.TryParse(rhsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out long threshold) || threshold < 0) {
-			error = $"长度数值 '{rhsText}' 必须为非负整数";
+			error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidLengthNumberFormat), "Length value '{0}' must be a non-negative integer", rhsText);
 			return false;
 		}
 
@@ -738,7 +739,7 @@ public static class ColorFilterExpressionCompiler {
 			int len = checkFullPath ? entry.FullPath.Length : entry.Name.Length;
 			return EvaluateLongCompare(len, op, threshold);
 		};
-		description = $"{(checkFullPath ? "路径长度" : "名称长度")} {opSymbol} {threshold}";
+		description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_LengthCompareFormat), "{0} {1} {2}", checkFullPath ? AppStrings.ColorFilter_Summary_PathLength : AppStrings.ColorFilter_Summary_NameLength, opSymbol, threshold);
 		return true;
 	}
 
@@ -752,7 +753,7 @@ public static class ColorFilterExpressionCompiler {
 		description = string.Empty;
 
 		if (!TryParseCompareOperator(val, out NumericCompareOp op, out string rhsText, out string opSymbol)) {
-			error = "大小条件格式无效（示例：size:0、size:>=100MB、size:1MB..50MB）";
+			error = AppStrings.ColorFilter_Err_InvalidSizeFormat;
 			return false;
 		}
 
@@ -760,7 +761,7 @@ public static class ColorFilterExpressionCompiler {
 			int dots = rhsText.IndexOf("..", StringComparison.Ordinal);
 			if (!TryParseByteSizeLiteral(rhsText[..dots], out long minBytes)
 				|| !TryParseByteSizeLiteral(rhsText[(dots + 2)..], out long maxBytes)) {
-				error = $"大小区间 '{rhsText}' 无效（示例：size:1MB..50MB）";
+				error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidSizeRangeFormat), "Invalid size range '{0}' (e.g. size:1MB..50MB)", rhsText);
 				return false;
 			}
 			error = null;
@@ -768,12 +769,12 @@ public static class ColorFilterExpressionCompiler {
 				long bytes = ResolveEntrySize(in entry, in ctx);
 				return bytes >= 0 && bytes >= minBytes && bytes <= maxBytes;
 			};
-			description = $"大小 ∈ [{FileFormatHelper.FormatSize(minBytes)}, {FileFormatHelper.FormatSize(maxBytes)}]";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_SizeRangeFormat), "Size ∈ [{0}, {1}]", FileFormatHelper.FormatSize(minBytes), FileFormatHelper.FormatSize(maxBytes));
 			return true;
 		}
 
 		if (!TryParseByteSizeLiteral(rhsText, out long targetBytes)) {
-			error = $"无法识别容量值 '{rhsText}'（支持纯数字或 B/KB/MB/GB/TB 后缀）";
+			error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidSizeValueFormat), "Unrecognized size value '{0}' (supports numbers or B/KB/MB/GB/TB suffixes)", rhsText);
 			return false;
 		}
 
@@ -790,7 +791,9 @@ public static class ColorFilterExpressionCompiler {
 			long bytes = ResolveEntrySize(in entry, in ctx);
 			return bytes >= 0 && EvaluateLongCompare(bytes, op, targetBytes);
 		};
-		description = zeroFileDefault ? "0 字节空文件" : $"大小 {opSymbol} {FileFormatHelper.FormatSize(targetBytes)}";
+		description = zeroFileDefault
+			? AppStrings.ColorFilter_Summary_EmptyFile
+			: LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_SizeCompareFormat), "Size {0} {1}", opSymbol, FileFormatHelper.FormatSize(targetBytes));
 		return true;
 	}
 
@@ -812,7 +815,7 @@ public static class ColorFilterExpressionCompiler {
 		description = string.Empty;
 		error = null;
 
-		string timeLabel = useCreatedTime ? "创建" : "修改";
+		string timeLabel = useCreatedTime ? AppStrings.ColorFilter_Summary_Created : AppStrings.ColorFilter_Summary_Modified;
 		string lower = val.ToLowerInvariant();
 
 		if (lower == "today") {
@@ -820,7 +823,7 @@ public static class ColorFilterExpressionCompiler {
 				DateTime dt = useCreatedTime ? entry.CreatedTime : entry.ModifiedTime;
 				return dt.Year > 1980 && dt.Date == ctx.NowLocal.Date;
 			};
-			description = $"今日{timeLabel}";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_TimeTodayFormat), "{0} today", timeLabel);
 			return true;
 		}
 
@@ -829,12 +832,12 @@ public static class ColorFilterExpressionCompiler {
 				DateTime dt = useCreatedTime ? entry.CreatedTime : entry.ModifiedTime;
 				return dt.Year > 1980 && dt.Date == ctx.NowLocal.Date.AddDays(-1);
 			};
-			description = $"昨日{timeLabel}";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_TimeYesterdayFormat), "{0} yesterday", timeLabel);
 			return true;
 		}
 
 		if (!TryParseCompareOperator(val, out NumericCompareOp op, out string rhsText, out string opSymbol)) {
-			error = $"时间条件 '{val}' 无效（示例：modified:<=30m、modified:today、modified:>30d）";
+			error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidTimeFormat), "Invalid time condition '{0}' (e.g. modified:<=30m, modified:today, modified:>30d)", val);
 			return false;
 		}
 
@@ -842,7 +845,7 @@ public static class ColorFilterExpressionCompiler {
 			int dots = rhsText.IndexOf("..", StringComparison.Ordinal);
 			if (!TryParseDurationLiteral(rhsText[..dots], out TimeSpan minSpan)
 				|| !TryParseDurationLiteral(rhsText[(dots + 2)..], out TimeSpan maxSpan)) {
-				error = $"时间区间 '{rhsText}' 无效（示例：modified:1h..24h）";
+				error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidTimeRangeFormat), "Invalid time range '{0}' (e.g. modified:1h..24h)", rhsText);
 				return false;
 			}
 			predicate = (in FileEntry entry, in ColorFilterEvaluationContext ctx) => {
@@ -853,7 +856,7 @@ public static class ColorFilterExpressionCompiler {
 				TimeSpan age = ctx.NowLocal - dt;
 				return age >= minSpan && age <= maxSpan;
 			};
-			description = $"{timeLabel}距今 ∈ [{rhsText}]";
+			description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_TimeRangeFormat), "{0} age ∈ [{1}]", timeLabel, rhsText);
 			return true;
 		}
 
@@ -864,7 +867,7 @@ public static class ColorFilterExpressionCompiler {
 		}
 
 		if (!TryParseDurationLiteral(rhsText, out TimeSpan thresholdSpan)) {
-			error = $"无法识别时长 '{rhsText}'（支持 s/m/min/h/d/w 或 today/yesterday）";
+			error = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Err_InvalidTimeSpanFormat), "Unrecognized duration '{0}' (supports s/m/min/h/d/w or today/yesterday)", rhsText);
 			return false;
 		}
 
@@ -883,7 +886,7 @@ public static class ColorFilterExpressionCompiler {
 			}
 			return EvaluateLongCompare(age.Ticks, op, thresholdSpan.Ticks);
 		};
-		description = $"{timeLabel}距今 {opSymbol} {rhsText}";
+		description = LocalizationManager.Format(nameof(AppStrings.ColorFilter_Summary_TimeCompareFormat), "{0} age {1} {2}", timeLabel, opSymbol, rhsText);
 		return true;
 	}
 

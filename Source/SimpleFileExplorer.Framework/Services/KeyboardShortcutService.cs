@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Windows.Input;
@@ -29,13 +30,19 @@ public sealed class ShortcutBindingModel {
 
 public sealed record ShortcutActionDefinition(
 	string Id,
-	string Category,
-	string Title,
-	string Description,
+	Func<string> CategoryResolver,
+	Func<string> TitleResolver,
+	Func<string> DescriptionResolver,
 	ShortcutScope Scope,
 	string? DefaultPrimary = null,
 	string? DefaultSecondary = null
-);
+) {
+	public string Category => CategoryResolver();
+
+	public string Title => TitleResolver();
+
+	public string Description => DescriptionResolver();
+}
 
 public sealed record ShortcutConflictInfo(
 	string ChordText,
@@ -97,12 +104,12 @@ public readonly record struct ShortcutChord(ModifierKeys Modifiers, Key Key) {
 
 		Key key = rawKey == Key.System ? Key.None : rawKey;
 		if (key == Key.None || IsModifierKey(key)) {
-			rejectReason = "请再按一个主键以完成组合键录制";
+			rejectReason = AppStrings.Shortcut_Err_NeedPrimaryKey;
 			return false;
 		}
 
 		if ((rawModifiers & ModifierKeys.Windows) != 0) {
-			rejectReason = "不支持使用 Win 徽标键（系统全局保留）";
+			rejectReason = AppStrings.Shortcut_Err_WinKeyReserved;
 			return false;
 		}
 
@@ -110,13 +117,13 @@ public readonly record struct ShortcutChord(ModifierKeys Modifiers, Key Key) {
 		ModifierKeys mods = NormalizeModifiers(rawModifiers);
 
 		if (key == Key.Escape) {
-			rejectReason = "Esc 键保留用于取消录制、停止扫描与清除筛选";
+			rejectReason = AppStrings.Shortcut_Err_EscReserved;
 			return false;
 		}
 
 		bool hasCtrlOrAlt = (mods & (ModifierKeys.Control | ModifierKeys.Alt)) != 0;
 		if (!hasCtrlOrAlt && !IsAllowedUnmodifiedKey(key)) {
-			rejectReason = "为避免与列表打字快跳冲突，不允许单独绑定字母/数字/标点键（请搭配 Ctrl 或 Alt）";
+			rejectReason = AppStrings.Shortcut_Err_UnmodifiedCharBlocked;
 			return false;
 		}
 
@@ -471,149 +478,157 @@ public interface IKeyboardShortcutService {
 /// 统一维护约 80+ 个动作定义、默认绑定、覆盖项持久化、冲突检测与毫秒级按键反查索引。
 /// </summary>
 public sealed class KeyboardShortcutService : IKeyboardShortcutService {
-	public const string CategoryNavigation = "导航与地址栏";
-	public const string CategoryTabs = "多标签、工作区与多窗口";
-	public const string CategoryFileOps = "文件与文件夹操作";
-	public const string CategoryPathClipboard = "路径与剪贴板扩展";
-	public const string CategoryViewBranch = "视图、排序、分组与展开视图";
-	public const string CategoryPreviewSearch = "预览、筛选与搜索";
-	public const string CategoryToolsAppearance = "工具、外观与诊断";
+	public static string CategoryNavigation => AppStrings.Shortcut_Cat_Navigation;
+	public static string CategoryTabs => AppStrings.Shortcut_Cat_Tabs;
+	public static string CategoryFileOps => AppStrings.Shortcut_Cat_FileOps;
+	public static string CategoryPathClipboard => AppStrings.Shortcut_Cat_PathClipboard;
+	public static string CategoryViewBranch => AppStrings.Shortcut_Cat_ViewBranch;
+	public static string CategoryPreviewSearch => AppStrings.Shortcut_Cat_PreviewSearch;
+	public static string CategoryToolsAppearance => AppStrings.Shortcut_Cat_ToolsAppearance;
+
+	private static readonly Func<string> ResolveCategoryNavigation = static () => AppStrings.Shortcut_Cat_Navigation;
+	private static readonly Func<string> ResolveCategoryTabs = static () => AppStrings.Shortcut_Cat_Tabs;
+	private static readonly Func<string> ResolveCategoryFileOps = static () => AppStrings.Shortcut_Cat_FileOps;
+	private static readonly Func<string> ResolveCategoryPathClipboard = static () => AppStrings.Shortcut_Cat_PathClipboard;
+	private static readonly Func<string> ResolveCategoryViewBranch = static () => AppStrings.Shortcut_Cat_ViewBranch;
+	private static readonly Func<string> ResolveCategoryPreviewSearch = static () => AppStrings.Shortcut_Cat_PreviewSearch;
+	private static readonly Func<string> ResolveCategoryToolsAppearance = static () => AppStrings.Shortcut_Cat_ToolsAppearance;
 
 	public static readonly IReadOnlyList<ShortcutActionDefinition> AllDefinitions = [
 		// 1. 导航与地址栏
-		new(ShortcutActionIds.NavBack, CategoryNavigation, "后退", "返回上一浏览目录并还原焦点与滚动位置", ShortcutScope.WorkspaceOnly, "Alt+Left", "BrowserBack"),
-		new(ShortcutActionIds.NavForward, CategoryNavigation, "前进", "前进至下一浏览目录", ShortcutScope.WorkspaceOnly, "Alt+Right", "BrowserForward"),
-		new(ShortcutActionIds.NavUp, CategoryNavigation, "返回上级目录", "进入父目录并自动选中刚才退出的子文件夹", ShortcutScope.WorkspaceOnly, "Alt+Up", null),
-		new(ShortcutActionIds.NavFocusAddress, CategoryNavigation, "编辑地址栏", "切换地址栏到明文路径编辑态", ShortcutScope.Global, "Ctrl+L", "Alt+D"),
-		new(ShortcutActionIds.NavRefresh, CategoryNavigation, "刷新目录", "原位刷新当前目录与左侧目录树", ShortcutScope.Global, "F5", "Ctrl+R"),
-		new(ShortcutActionIds.NavLocateInTree, CategoryNavigation, "在目录树中定位", "在左侧目录树真实路径下展开并选中当前列表选中项或当前目录", ShortcutScope.Global, "Alt+L", null),
-		new(ShortcutActionIds.NavRecentLocations, CategoryNavigation, "最近访问目录", "打开最近访问目录快捷列表，支持一键跳转与新标签打开", ShortcutScope.Global, "Ctrl+H", null),
-		new(ShortcutActionIds.NavQuickJumpPalette, CategoryNavigation, "快速跳转面板", "一键模糊检索已打开标签、快速访问、最近目录、工作区与常用命令", ShortcutScope.Global, "Ctrl+P", "Ctrl+K"),
-		new(ShortcutActionIds.NavGoThisPc, CategoryNavigation, "跳转「此电脑」", "在当前标签页直接打开此电脑", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.NavGoQuickAccess, CategoryNavigation, "跳转「快速访问」", "在当前标签页打开快速访问视图", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.NavGoRecycleBin, CategoryNavigation, "跳转「回收站」", "在当前标签页打开回收站视图", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.NavGoDesktop, CategoryNavigation, "跳转「桌面」", "在当前标签页打开系统桌面目录", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.NavGoDownloads, CategoryNavigation, "跳转「下载」", "在当前标签页打开系统下载目录", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.NavGoDocuments, CategoryNavigation, "跳转「文档」", "在当前标签页打开系统文档目录", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.NavGoDriveRoot, CategoryNavigation, "跳转当前盘符根目录", "回到当前所在磁盘根目录", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.NavBack, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavBack, static () => AppStrings.Shortcut_Desc_NavBack, ShortcutScope.WorkspaceOnly, "Alt+Left", "BrowserBack"),
+		new(ShortcutActionIds.NavForward, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavForward, static () => AppStrings.Shortcut_Desc_NavForward, ShortcutScope.WorkspaceOnly, "Alt+Right", "BrowserForward"),
+		new(ShortcutActionIds.NavUp, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavUp, static () => AppStrings.Shortcut_Desc_NavUp, ShortcutScope.WorkspaceOnly, "Alt+Up", null),
+		new(ShortcutActionIds.NavFocusAddress, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavFocusAddress, static () => AppStrings.Shortcut_Desc_NavFocusAddress, ShortcutScope.Global, "Ctrl+L", "Alt+D"),
+		new(ShortcutActionIds.NavRefresh, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavRefresh, static () => AppStrings.Shortcut_Desc_NavRefresh, ShortcutScope.Global, "F5", "Ctrl+R"),
+		new(ShortcutActionIds.NavLocateInTree, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavLocateInTree, static () => AppStrings.Shortcut_Desc_NavLocateInTree, ShortcutScope.Global, "Alt+L", null),
+		new(ShortcutActionIds.NavRecentLocations, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavRecentLocations, static () => AppStrings.Shortcut_Desc_NavRecentLocations, ShortcutScope.Global, "Ctrl+H", null),
+		new(ShortcutActionIds.NavQuickJumpPalette, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavQuickJumpPalette, static () => AppStrings.Shortcut_Desc_NavQuickJumpPalette, ShortcutScope.Global, "Ctrl+P", "Ctrl+K"),
+		new(ShortcutActionIds.NavGoThisPc, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavGoThisPc, static () => AppStrings.Shortcut_Desc_NavGoThisPc, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.NavGoQuickAccess, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavGoQuickAccess, static () => AppStrings.Shortcut_Desc_NavGoQuickAccess, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.NavGoRecycleBin, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavGoRecycleBin, static () => AppStrings.Shortcut_Desc_NavGoRecycleBin, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.NavGoDesktop, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavGoDesktop, static () => AppStrings.Shortcut_Desc_NavGoDesktop, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.NavGoDownloads, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavGoDownloads, static () => AppStrings.Shortcut_Desc_NavGoDownloads, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.NavGoDocuments, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavGoDocuments, static () => AppStrings.Shortcut_Desc_NavGoDocuments, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.NavGoDriveRoot, ResolveCategoryNavigation, static () => AppStrings.Shortcut_Title_NavGoDriveRoot, static () => AppStrings.Shortcut_Desc_NavGoDriveRoot, ShortcutScope.WorkspaceOnly, null, null),
 
 		// 2. 多标签、工作区与多窗口
-		new(ShortcutActionIds.TabNew, CategoryTabs, "新建标签页", "打开新的「此电脑」标签页", ShortcutScope.Global, "Ctrl+T", null),
-		new(ShortcutActionIds.TabClose, CategoryTabs, "关闭当前标签页", "关闭当前未锁定标签页", ShortcutScope.Global, "Ctrl+W", null),
-		new(ShortcutActionIds.TabRestoreClosed, CategoryTabs, "恢复关闭的标签页", "按顺序恢复最近关闭的标签页与历史栈", ShortcutScope.Global, "Ctrl+Shift+T", null),
-		new(ShortcutActionIds.TabDuplicate, CategoryTabs, "复制当前标签页", "在右侧克隆当前标签页路径、排序与视图状态", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabToggleLock, CategoryTabs, "锁定 / 解锁当前标签页", "切换当前标签页防误关锁定状态", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabRenameAlias, CategoryTabs, "重命名标签页别名", "设置当前标签页的自定义显示名称", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabNext, CategoryTabs, "下一个标签页", "向后循环切换标签页", ShortcutScope.Global, "Ctrl+Tab", "Ctrl+PageDown"),
-		new(ShortcutActionIds.TabPrevious, CategoryTabs, "上一个标签页", "向前循环切换标签页", ShortcutScope.Global, "Ctrl+Shift+Tab", "Ctrl+PageUp"),
-		new(ShortcutActionIds.TabSwitchLastActive, CategoryTabs, "往返上一活跃标签页", "在当前标签与上一个最近浏览的标签间快速来回切换", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabFirst, CategoryTabs, "切换到首个标签页", "激活最左侧标签页", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabLast, CategoryTabs, "切换到末个标签页", "激活最右侧标签页", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabMoveLeft, CategoryTabs, "标签页向左移动", "将当前标签页在标签栏左移一位", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabMoveRight, CategoryTabs, "标签页向右移动", "将当前标签页在标签栏右移一位", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabCloseOthers, CategoryTabs, "关闭其他标签页", "关闭除当前与已锁定外的所有标签页", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabCloseLeft, CategoryTabs, "关闭左侧标签页", "关闭当前标签页左侧未锁定的全部标签页", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabCloseRight, CategoryTabs, "关闭右侧标签页", "关闭当前标签页右侧未锁定的全部标签页", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabCloseAllUnlocked, CategoryTabs, "关闭全部未锁定标签页", "一键清理所有未锁定标签页", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabCloseDuplicates, CategoryTabs, "关闭重复路径标签页", "保留首个/锁定/活跃项，关闭其余同路径未锁定标签", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabMoveToNewWindow, CategoryTabs, "标签页移至新窗口", "将当前标签页分离至独立窗口", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.TabSaveWorkspace, CategoryTabs, "保存工作区快照", "将当前全部标签页保存为命名工作区", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+S", null),
-		new(ShortcutActionIds.TabQuickSwitch, CategoryTabs, "标签页快速检索切换", "弹出可模糊搜索的标签页列表并直达切换", ShortcutScope.Global, "Ctrl+Shift+A", null),
-		new(ShortcutActionIds.WindowNew, CategoryTabs, "新建独立窗口", "打开新的独立资源管理器窗口", ShortcutScope.Global, "Ctrl+N", null),
-		new(ShortcutActionIds.WindowToggleTopmost, CategoryTabs, "窗口置顶", "切换当前窗口始终保持在最前端", ShortcutScope.Global, null, null),
-		new(ShortcutActionIds.TabActivate1, CategoryTabs, "切换到第 1 个标签页", "直接激活第 1 个标签页", ShortcutScope.Global, "Ctrl+1", null),
-		new(ShortcutActionIds.TabActivate2, CategoryTabs, "切换到第 2 个标签页", "直接激活第 2 个标签页", ShortcutScope.Global, "Ctrl+2", null),
-		new(ShortcutActionIds.TabActivate3, CategoryTabs, "切换到第 3 个标签页", "直接激活第 3 个标签页", ShortcutScope.Global, "Ctrl+3", null),
-		new(ShortcutActionIds.TabActivate4, CategoryTabs, "切换到第 4 个标签页", "直接激活第 4 个标签页", ShortcutScope.Global, "Ctrl+4", null),
-		new(ShortcutActionIds.TabActivate5, CategoryTabs, "切换到第 5 个标签页", "直接激活第 5 个标签页", ShortcutScope.Global, "Ctrl+5", null),
-		new(ShortcutActionIds.TabActivate6, CategoryTabs, "切换到第 6 个标签页", "直接激活第 6 个标签页", ShortcutScope.Global, "Ctrl+6", null),
-		new(ShortcutActionIds.TabActivate7, CategoryTabs, "切换到第 7 个标签页", "直接激活第 7 个标签页", ShortcutScope.Global, "Ctrl+7", null),
-		new(ShortcutActionIds.TabActivate8, CategoryTabs, "切换到第 8 个标签页", "直接激活第 8 个标签页", ShortcutScope.Global, "Ctrl+8", null),
-		new(ShortcutActionIds.TabActivate9, CategoryTabs, "切换到第 9 个/末个标签页", "激活第 9 个或最后一个标签页", ShortcutScope.Global, "Ctrl+9", null),
+		new(ShortcutActionIds.TabNew, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabNew, static () => AppStrings.Shortcut_Desc_TabNew, ShortcutScope.Global, "Ctrl+T", null),
+		new(ShortcutActionIds.TabClose, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabClose, static () => AppStrings.Shortcut_Desc_TabClose, ShortcutScope.Global, "Ctrl+W", null),
+		new(ShortcutActionIds.TabRestoreClosed, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabRestoreClosed, static () => AppStrings.Shortcut_Desc_TabRestoreClosed, ShortcutScope.Global, "Ctrl+Shift+T", null),
+		new(ShortcutActionIds.TabDuplicate, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabDuplicate, static () => AppStrings.Shortcut_Desc_TabDuplicate, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabToggleLock, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabToggleLock, static () => AppStrings.Shortcut_Desc_TabToggleLock, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabRenameAlias, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabRenameAlias, static () => AppStrings.Shortcut_Desc_TabRenameAlias, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabNext, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabNext, static () => AppStrings.Shortcut_Desc_TabNext, ShortcutScope.Global, "Ctrl+Tab", "Ctrl+PageDown"),
+		new(ShortcutActionIds.TabPrevious, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabPrevious, static () => AppStrings.Shortcut_Desc_TabPrevious, ShortcutScope.Global, "Ctrl+Shift+Tab", "Ctrl+PageUp"),
+		new(ShortcutActionIds.TabSwitchLastActive, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabSwitchLastActive, static () => AppStrings.Shortcut_Desc_TabSwitchLastActive, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabFirst, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabFirst, static () => AppStrings.Shortcut_Desc_TabFirst, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabLast, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabLast, static () => AppStrings.Shortcut_Desc_TabLast, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabMoveLeft, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabMoveLeft, static () => AppStrings.Shortcut_Desc_TabMoveLeft, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabMoveRight, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabMoveRight, static () => AppStrings.Shortcut_Desc_TabMoveRight, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabCloseOthers, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabCloseOthers, static () => AppStrings.Shortcut_Desc_TabCloseOthers, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabCloseLeft, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabCloseLeft, static () => AppStrings.Shortcut_Desc_TabCloseLeft, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabCloseRight, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabCloseRight, static () => AppStrings.Shortcut_Desc_TabCloseRight, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabCloseAllUnlocked, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabCloseAllUnlocked, static () => AppStrings.Shortcut_Desc_TabCloseAllUnlocked, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabCloseDuplicates, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabCloseDuplicates, static () => AppStrings.Shortcut_Desc_TabCloseDuplicates, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabMoveToNewWindow, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabMoveToNewWindow, static () => AppStrings.Shortcut_Desc_TabMoveToNewWindow, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.TabSaveWorkspace, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabSaveWorkspace, static () => AppStrings.Shortcut_Desc_TabSaveWorkspace, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+S", null),
+		new(ShortcutActionIds.TabQuickSwitch, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabQuickSwitch, static () => AppStrings.Shortcut_Desc_TabQuickSwitch, ShortcutScope.Global, "Ctrl+Shift+A", null),
+		new(ShortcutActionIds.WindowNew, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_WindowNew, static () => AppStrings.Shortcut_Desc_WindowNew, ShortcutScope.Global, "Ctrl+N", null),
+		new(ShortcutActionIds.WindowToggleTopmost, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_WindowToggleTopmost, static () => AppStrings.Shortcut_Desc_WindowToggleTopmost, ShortcutScope.Global, null, null),
+		new(ShortcutActionIds.TabActivate1, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate1, static () => AppStrings.Shortcut_Desc_TabActivate1, ShortcutScope.Global, "Ctrl+1", null),
+		new(ShortcutActionIds.TabActivate2, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate2, static () => AppStrings.Shortcut_Desc_TabActivate2, ShortcutScope.Global, "Ctrl+2", null),
+		new(ShortcutActionIds.TabActivate3, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate3, static () => AppStrings.Shortcut_Desc_TabActivate3, ShortcutScope.Global, "Ctrl+3", null),
+		new(ShortcutActionIds.TabActivate4, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate4, static () => AppStrings.Shortcut_Desc_TabActivate4, ShortcutScope.Global, "Ctrl+4", null),
+		new(ShortcutActionIds.TabActivate5, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate5, static () => AppStrings.Shortcut_Desc_TabActivate5, ShortcutScope.Global, "Ctrl+5", null),
+		new(ShortcutActionIds.TabActivate6, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate6, static () => AppStrings.Shortcut_Desc_TabActivate6, ShortcutScope.Global, "Ctrl+6", null),
+		new(ShortcutActionIds.TabActivate7, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate7, static () => AppStrings.Shortcut_Desc_TabActivate7, ShortcutScope.Global, "Ctrl+7", null),
+		new(ShortcutActionIds.TabActivate8, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate8, static () => AppStrings.Shortcut_Desc_TabActivate8, ShortcutScope.Global, "Ctrl+8", null),
+		new(ShortcutActionIds.TabActivate9, ResolveCategoryTabs, static () => AppStrings.Shortcut_Title_TabActivate9, static () => AppStrings.Shortcut_Desc_TabActivate9, ShortcutScope.Global, "Ctrl+9", null),
 
 		// 3. 文件与文件夹操作
-		new(ShortcutActionIds.FileRename, CategoryFileOps, "重命名", "单选原位重命名；多选自动打开批量重命名器", ShortcutScope.WorkspaceOnly, "F2", null),
-		new(ShortcutActionIds.FileBatchRename, CategoryFileOps, "批量重命名器", "打开可视化规则批量重命名对话框", ShortcutScope.WorkspaceOnly, "Ctrl+M", null),
-		new(ShortcutActionIds.FileNewFolder, CategoryFileOps, "新建文件夹", "在当前目录创建新文件夹并进入内联重命名", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+N", null),
-		new(ShortcutActionIds.FileNewTextFile, CategoryFileOps, "新建文本文档", "在当前目录快速创建空白 .txt 文件", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.FileDelete, CategoryFileOps, "移至回收站", "将所选项目移入系统回收站", ShortcutScope.WorkspaceOnly, "Delete", null),
-		new(ShortcutActionIds.FileDeletePermanent, CategoryFileOps, "永久删除", "跳过回收站永久删除所选项目", ShortcutScope.WorkspaceOnly, "Shift+Delete", null),
-		new(ShortcutActionIds.FileCopy, CategoryFileOps, "复制", "复制所选项目到剪贴板", ShortcutScope.WorkspaceOnly, "Ctrl+C", null),
-		new(ShortcutActionIds.FileCut, CategoryFileOps, "剪切", "剪切所选项目到剪贴板", ShortcutScope.WorkspaceOnly, "Ctrl+X", null),
-		new(ShortcutActionIds.FilePaste, CategoryFileOps, "粘贴 / 智能跳转 / 直存", "粘贴文件；若为路径则跳转；若为截图/文本则直存为文件", ShortcutScope.WorkspaceOnly, "Ctrl+V", null),
-		new(ShortcutActionIds.FileUndo, CategoryFileOps, "撤销文件操作", "撤销最近一次创建/移动/重命名/删除", ShortcutScope.WorkspaceOnly, "Ctrl+Z", null),
-		new(ShortcutActionIds.FileRedo, CategoryFileOps, "重做文件操作", "重做已撤销的文件操作", ShortcutScope.WorkspaceOnly, "Ctrl+Y", null),
-		new(ShortcutActionIds.FileSelectAll, CategoryFileOps, "全选", "选中当前列表中的全部项目", ShortcutScope.WorkspaceOnly, "Ctrl+A", null),
-		new(ShortcutActionIds.FileInvertSelection, CategoryFileOps, "反选", "反转当前列表的选中状态", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.FileSelectSameExtension, CategoryFileOps, "选中相同扩展名", "一键选中当前目录内与焦点项同扩展名的全部项目", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.FileSelectByPattern, CategoryFileOps, "按规则选中...", "按通配符或正则表达式批量选中、追加或排除匹配项", ShortcutScope.WorkspaceOnly, "Ctrl+G", null),
-		new(ShortcutActionIds.FileProperties, CategoryFileOps, "属性窗口", "打开所选项目或当前目录的系统属性", ShortcutScope.WorkspaceOnly, "Alt+Enter", null),
-		new(ShortcutActionIds.FileOpenWith, CategoryFileOps, "打开方式...", "弹出系统「打开方式」选择框", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.FileRevealInExplorer, CategoryFileOps, "在资源管理器中打开", "打开 explorer.exe 并定位选中项或当前目录", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.FileOpenInNewTab, CategoryFileOps, "在新标签页打开所选文件夹", "将当前选中的文件夹在后台新标签打开", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileRename, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileRename, static () => AppStrings.Shortcut_Desc_FileRename, ShortcutScope.WorkspaceOnly, "F2", null),
+		new(ShortcutActionIds.FileBatchRename, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileBatchRename, static () => AppStrings.Shortcut_Desc_FileBatchRename, ShortcutScope.WorkspaceOnly, "Ctrl+M", null),
+		new(ShortcutActionIds.FileNewFolder, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileNewFolder, static () => AppStrings.Shortcut_Desc_FileNewFolder, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+N", null),
+		new(ShortcutActionIds.FileNewTextFile, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileNewTextFile, static () => AppStrings.Shortcut_Desc_FileNewTextFile, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileDelete, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileDelete, static () => AppStrings.Shortcut_Desc_FileDelete, ShortcutScope.WorkspaceOnly, "Delete", null),
+		new(ShortcutActionIds.FileDeletePermanent, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileDeletePermanent, static () => AppStrings.Shortcut_Desc_FileDeletePermanent, ShortcutScope.WorkspaceOnly, "Shift+Delete", null),
+		new(ShortcutActionIds.FileCopy, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileCopy, static () => AppStrings.Shortcut_Desc_FileCopy, ShortcutScope.WorkspaceOnly, "Ctrl+C", null),
+		new(ShortcutActionIds.FileCut, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileCut, static () => AppStrings.Shortcut_Desc_FileCut, ShortcutScope.WorkspaceOnly, "Ctrl+X", null),
+		new(ShortcutActionIds.FilePaste, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FilePaste, static () => AppStrings.Shortcut_Desc_FilePaste, ShortcutScope.WorkspaceOnly, "Ctrl+V", null),
+		new(ShortcutActionIds.FileUndo, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileUndo, static () => AppStrings.Shortcut_Desc_FileUndo, ShortcutScope.WorkspaceOnly, "Ctrl+Z", null),
+		new(ShortcutActionIds.FileRedo, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileRedo, static () => AppStrings.Shortcut_Desc_FileRedo, ShortcutScope.WorkspaceOnly, "Ctrl+Y", null),
+		new(ShortcutActionIds.FileSelectAll, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileSelectAll, static () => AppStrings.Shortcut_Desc_FileSelectAll, ShortcutScope.WorkspaceOnly, "Ctrl+A", null),
+		new(ShortcutActionIds.FileInvertSelection, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileInvertSelection, static () => AppStrings.Shortcut_Desc_FileInvertSelection, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileSelectSameExtension, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileSelectSameExtension, static () => AppStrings.Shortcut_Desc_FileSelectSameExtension, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileSelectByPattern, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileSelectByPattern, static () => AppStrings.Shortcut_Desc_FileSelectByPattern, ShortcutScope.WorkspaceOnly, "Ctrl+G", null),
+		new(ShortcutActionIds.FileProperties, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileProperties, static () => AppStrings.Shortcut_Desc_FileProperties, ShortcutScope.WorkspaceOnly, "Alt+Enter", null),
+		new(ShortcutActionIds.FileOpenWith, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileOpenWith, static () => AppStrings.Shortcut_Desc_FileOpenWith, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileRevealInExplorer, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileRevealInExplorer, static () => AppStrings.Shortcut_Desc_FileRevealInExplorer, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.FileOpenInNewTab, ResolveCategoryFileOps, static () => AppStrings.Shortcut_Title_FileOpenInNewTab, static () => AppStrings.Shortcut_Desc_FileOpenInNewTab, ShortcutScope.WorkspaceOnly, null, null),
 
 		// 4. 路径与剪贴板扩展
-		new(ShortcutActionIds.PathCopySelected, CategoryPathClipboard, "复制完整路径", "复制所选项目或当前目录完整路径", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+C", null),
-		new(ShortcutActionIds.PathCopyCurrentDir, CategoryPathClipboard, "复制当前目录路径", "始终复制地址栏所在当前目录完整路径", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.PathCopyForwardSlash, CategoryPathClipboard, "复制正斜杠路径", "将选中项路径转为 / 分隔后复制", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.PathCopyNameOnly, CategoryPathClipboard, "仅复制文件名", "复制选中项完整文件名", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.PathCopyStemOnly, CategoryPathClipboard, "仅复制主文件名", "复制选中项主文件名", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.PathCopyParentDir, CategoryPathClipboard, "复制父目录路径", "复制选中项所在上级目录路径", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PathCopySelected, ResolveCategoryPathClipboard, static () => AppStrings.Shortcut_Title_PathCopySelected, static () => AppStrings.Shortcut_Desc_PathCopySelected, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+C", null),
+		new(ShortcutActionIds.PathCopyCurrentDir, ResolveCategoryPathClipboard, static () => AppStrings.Shortcut_Title_PathCopyCurrentDir, static () => AppStrings.Shortcut_Desc_PathCopyCurrentDir, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PathCopyForwardSlash, ResolveCategoryPathClipboard, static () => AppStrings.Shortcut_Title_PathCopyForwardSlash, static () => AppStrings.Shortcut_Desc_PathCopyForwardSlash, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PathCopyNameOnly, ResolveCategoryPathClipboard, static () => AppStrings.Shortcut_Title_PathCopyNameOnly, static () => AppStrings.Shortcut_Desc_PathCopyNameOnly, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PathCopyStemOnly, ResolveCategoryPathClipboard, static () => AppStrings.Shortcut_Title_PathCopyStemOnly, static () => AppStrings.Shortcut_Desc_PathCopyStemOnly, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PathCopyParentDir, ResolveCategoryPathClipboard, static () => AppStrings.Shortcut_Title_PathCopyParentDir, static () => AppStrings.Shortcut_Desc_PathCopyParentDir, ShortcutScope.WorkspaceOnly, null, null),
 
 		// 5. 视图、排序、分组与展开视图
-		new(ShortcutActionIds.ViewDetails, CategoryViewBranch, "详细信息视图", "切换到虚拟化详细信息表格", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+1", null),
-		new(ShortcutActionIds.ViewThumbnails, CategoryViewBranch, "缩略图视图", "切换到高帧率二维缩略图网格", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+2", null),
-		new(ShortcutActionIds.ViewWaterfall, CategoryViewBranch, "瀑布流视图", "切换到自适应真实比例的横向或纵向瀑布流画廊", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+3", null),
-		new(ShortcutActionIds.ViewWaterfallToggleOrientation, CategoryViewBranch, "切换瀑布流方向", "在横向等高齐边与纵向等宽错落瀑布之间切换", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewCycleMode, CategoryViewBranch, "循环切换视图模式", "在详细信息、缩略图与瀑布流视图间切换", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewBranchToggle, CategoryViewBranch, "展开视图", "开关树状展开列表 / 按子目录分组缩略图", ShortcutScope.WorkspaceOnly, "Ctrl+B", "Alt+4"),
-		new(ShortcutActionIds.ViewToggleSidebar, CategoryViewBranch, "显示/隐藏左侧目录树", "手动显示或隐藏左侧导航目录树面板", ShortcutScope.Global, "F8", null),
-		new(ShortcutActionIds.ViewBranchToggleFolders, CategoryViewBranch, "展开视图：含文件夹 / 仅文件", "展开视图内切换是否包含子文件夹行", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewBranchCycleDepth, CategoryViewBranch, "展开视图：循环切换深度", "在 全部 / 1层 / 2层 / 3层 间切换", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewBranchToggleArchives, CategoryViewBranch, "展开视图：开关含压缩包", "同时展开子目录中的压缩包内容", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewSortName, CategoryViewBranch, "按名称排序", "切换按名称升序/降序排序", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewSortModified, CategoryViewBranch, "按修改日期排序", "切换按修改日期升序/降序排序", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewSortSize, CategoryViewBranch, "按大小排序", "切换按大小升序/降序排序", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewSortType, CategoryViewBranch, "按类型排序", "切换按类型升序/降序排序", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewGroupNone, CategoryViewBranch, "取消分组", "恢复平铺无分组显示", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewGroupModified, CategoryViewBranch, "按修改日期分组", "切换按修改日期分组及方向", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewGroupType, CategoryViewBranch, "按类型分组", "切换按文件类型分组及方向", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewGroupSize, CategoryViewBranch, "按大小分级分组", "切换按大小等级分组及方向", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewGroupParentDir, CategoryViewBranch, "按所在文件夹分组", "按相对/父级子目录折叠分组", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewGroupsCollapseAll, CategoryViewBranch, "折叠全部分组", "一次性收起当前视图全部组标题", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewGroupsExpandAll, CategoryViewBranch, "展开全部分组", "一次性展开当前视图全部组标题", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewZoomIn, CategoryViewBranch, "放大字号 / 缩略图", "放大偶数字号阶梯或缩略图卡片尺寸", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewZoomOut, CategoryViewBranch, "缩小字号 / 缩略图", "缩小偶数字号阶梯或缩略图卡片尺寸", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbSlot1, CategoryViewBranch, "缩略图快捷槽位 1", "切至绑定到槽位 1 的自定义缩略图尺寸预设", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbSlot2, CategoryViewBranch, "缩略图快捷槽位 2", "切至绑定到槽位 2 的自定义缩略图尺寸预设", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbSlot3, CategoryViewBranch, "缩略图快捷槽位 3", "切至绑定到槽位 3 的自定义缩略图尺寸预设", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewThumbCycleStretch, CategoryViewBranch, "切换缩略图裁剪模式", "循环切换铺满 / 适应 / 拉伸 / 仅缩小", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ViewSaveFolderRule, CategoryViewBranch, "保存为当前目录视图规则", "将当前视图模式、列宽与分组保存为专属规则", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+V", null),
-		new(ShortcutActionIds.ViewRevertFolderRule, CategoryViewBranch, "还原目录默认视图", "清除临时调整，还原关联规则或默认视图", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewDetails, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewDetails, static () => AppStrings.Shortcut_Desc_ViewDetails, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+1", null),
+		new(ShortcutActionIds.ViewThumbnails, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewThumbnails, static () => AppStrings.Shortcut_Desc_ViewThumbnails, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+2", null),
+		new(ShortcutActionIds.ViewWaterfall, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewWaterfall, static () => AppStrings.Shortcut_Desc_ViewWaterfall, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+3", null),
+		new(ShortcutActionIds.ViewWaterfallToggleOrientation, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewWaterfallToggleOrientation, static () => AppStrings.Shortcut_Desc_ViewWaterfallToggleOrientation, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewCycleMode, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewCycleMode, static () => AppStrings.Shortcut_Desc_ViewCycleMode, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewBranchToggle, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewBranchToggle, static () => AppStrings.Shortcut_Desc_ViewBranchToggle, ShortcutScope.WorkspaceOnly, "Ctrl+B", "Alt+4"),
+		new(ShortcutActionIds.ViewToggleSidebar, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewToggleSidebar, static () => AppStrings.Shortcut_Desc_ViewToggleSidebar, ShortcutScope.Global, "F8", null),
+		new(ShortcutActionIds.ViewBranchToggleFolders, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewBranchToggleFolders, static () => AppStrings.Shortcut_Desc_ViewBranchToggleFolders, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewBranchCycleDepth, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewBranchCycleDepth, static () => AppStrings.Shortcut_Desc_ViewBranchCycleDepth, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewBranchToggleArchives, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewBranchToggleArchives, static () => AppStrings.Shortcut_Desc_ViewBranchToggleArchives, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewSortName, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewSortName, static () => AppStrings.Shortcut_Desc_ViewSortName, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewSortModified, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewSortModified, static () => AppStrings.Shortcut_Desc_ViewSortModified, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewSortSize, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewSortSize, static () => AppStrings.Shortcut_Desc_ViewSortSize, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewSortType, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewSortType, static () => AppStrings.Shortcut_Desc_ViewSortType, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewGroupNone, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewGroupNone, static () => AppStrings.Shortcut_Desc_ViewGroupNone, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewGroupModified, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewGroupModified, static () => AppStrings.Shortcut_Desc_ViewGroupModified, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewGroupType, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewGroupType, static () => AppStrings.Shortcut_Desc_ViewGroupType, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewGroupSize, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewGroupSize, static () => AppStrings.Shortcut_Desc_ViewGroupSize, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewGroupParentDir, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewGroupParentDir, static () => AppStrings.Shortcut_Desc_ViewGroupParentDir, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewGroupsCollapseAll, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewGroupsCollapseAll, static () => AppStrings.Shortcut_Desc_ViewGroupsCollapseAll, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewGroupsExpandAll, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewGroupsExpandAll, static () => AppStrings.Shortcut_Desc_ViewGroupsExpandAll, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewZoomIn, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewZoomIn, static () => AppStrings.Shortcut_Desc_ViewZoomIn, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewZoomOut, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewZoomOut, static () => AppStrings.Shortcut_Desc_ViewZoomOut, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewThumbSlot1, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewThumbSlot1, static () => AppStrings.Shortcut_Desc_ViewThumbSlot1, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewThumbSlot2, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewThumbSlot2, static () => AppStrings.Shortcut_Desc_ViewThumbSlot2, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewThumbSlot3, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewThumbSlot3, static () => AppStrings.Shortcut_Desc_ViewThumbSlot3, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewThumbCycleStretch, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewThumbCycleStretch, static () => AppStrings.Shortcut_Desc_ViewThumbCycleStretch, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ViewSaveFolderRule, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewSaveFolderRule, static () => AppStrings.Shortcut_Desc_ViewSaveFolderRule, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+V", null),
+		new(ShortcutActionIds.ViewRevertFolderRule, ResolveCategoryViewBranch, static () => AppStrings.Shortcut_Title_ViewRevertFolderRule, static () => AppStrings.Shortcut_Desc_ViewRevertFolderRule, ShortcutScope.WorkspaceOnly, null, null),
 
 		// 6. 预览、筛选与搜索
-		new(ShortcutActionIds.PreviewToggle, CategoryPreviewSearch, "开关内联预览面板", "显示或隐藏零锁音视频/文本/图像/PDF 预览", ShortcutScope.Global, "F3", "Alt+P"),
-		new(ShortcutActionIds.PreviewToggleDock, CategoryPreviewSearch, "切换预览停靠位置", "在右侧停靠与底部停靠之间切换预览面板", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.PreviewQuickLook, CategoryPreviewSearch, "空格键悬浮快速预览", "居中弹出悬浮预览大窗速览当前选中项，再按即关", ShortcutScope.WorkspaceOnly, "Space", null),
-		new(ShortcutActionIds.SearchLiveFilter, CategoryPreviewSearch, "实时过滤本目录", "激活当前目录毫秒级实时过滤框", ShortcutScope.Global, "Ctrl+Shift+F", null),
-		new(ShortcutActionIds.SearchRecursive, CategoryPreviewSearch, "递归搜索子目录", "启动当前目录及子目录递归搜索", ShortcutScope.Global, "Ctrl+F", null),
-		new(ShortcutActionIds.SearchNewTab, CategoryPreviewSearch, "新建搜索标签页", "以当前目录为范围新建独立递归搜索标签页", ShortcutScope.Global, "Ctrl+Alt+F", null),
-		new(ShortcutActionIds.SearchDetachToNewTab, CategoryPreviewSearch, "将当前搜索独立为新标签", "把当前标签页的搜索结果与条件零重扫剥离至独立搜索标签页", ShortcutScope.Global, null, null),
-		new(ShortcutActionIds.SearchClear, CategoryPreviewSearch, "清除过滤 / 退出搜索", "一键清空过滤条件并恢复完整列表", ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PreviewToggle, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_PreviewToggle, static () => AppStrings.Shortcut_Desc_PreviewToggle, ShortcutScope.Global, "F3", "Alt+P"),
+		new(ShortcutActionIds.PreviewToggleDock, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_PreviewToggleDock, static () => AppStrings.Shortcut_Desc_PreviewToggleDock, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.PreviewQuickLook, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_PreviewQuickLook, static () => AppStrings.Shortcut_Desc_PreviewQuickLook, ShortcutScope.WorkspaceOnly, "Space", null),
+		new(ShortcutActionIds.SearchLiveFilter, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_SearchLiveFilter, static () => AppStrings.Shortcut_Desc_SearchLiveFilter, ShortcutScope.Global, "Ctrl+Shift+F", null),
+		new(ShortcutActionIds.SearchRecursive, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_SearchRecursive, static () => AppStrings.Shortcut_Desc_SearchRecursive, ShortcutScope.Global, "Ctrl+F", null),
+		new(ShortcutActionIds.SearchNewTab, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_SearchNewTab, static () => AppStrings.Shortcut_Desc_SearchNewTab, ShortcutScope.Global, "Ctrl+Alt+F", null),
+		new(ShortcutActionIds.SearchDetachToNewTab, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_SearchDetachToNewTab, static () => AppStrings.Shortcut_Desc_SearchDetachToNewTab, ShortcutScope.Global, null, null),
+		new(ShortcutActionIds.SearchClear, ResolveCategoryPreviewSearch, static () => AppStrings.Shortcut_Title_SearchClear, static () => AppStrings.Shortcut_Desc_SearchClear, ShortcutScope.WorkspaceOnly, null, null),
 
 		// 7. 工具、外观与诊断
-		new(ShortcutActionIds.ToolsCalcFolderSizes, CategoryToolsAppearance, "计算全部文件夹大小", "按需统计当前目录全部子文件夹大小", ShortcutScope.Global, "Shift+F5", null),
-		new(ShortcutActionIds.ToolsCalcHashes, CategoryToolsAppearance, "计算全部文件哈希", "计算 XXH3 / SHA-256 哈希并显示哈希列", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+H", null),
-		new(ShortcutActionIds.ToolsCompareSelected, CategoryToolsAppearance, "对比选中的两项", "对选中的 2 个文件或 2 个文件夹执行差异对比", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ToolsStorageAnalysis, CategoryToolsAppearance, "空间分析与重复文件清理", "打开空间占用下钻与重复文件清理窗口", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+D", null),
-		new(ShortcutActionIds.ToolsOpenGitWorkbench, CategoryToolsAppearance, "打开 Git 工作台", "在独立标签页打开当前仓库的 Git 提交树与变更工作台", ShortcutScope.Global, "Ctrl+Shift+G", null),
-		new(ShortcutActionIds.ToolsToggleCustomHide, CategoryToolsAppearance, "开关自定义隐藏规则", "按配置的自定义隐藏表达式过滤或恢复列表项", ShortcutScope.WorkspaceOnly, "Ctrl+Shift+B", null),
-		new(ShortcutActionIds.ToolsToggleHidden, CategoryToolsAppearance, "显示 / 隐藏隐藏文件", "切换当前窗口隐藏项目可见性", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ToolsOpenTerminal, CategoryToolsAppearance, "在默认终端打开当前目录", "启动配置的终端并定位到当前文件夹", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ToolsToggleQuickAccessPin, CategoryToolsAppearance, "固定 / 取消固定到快速访问", "切换当前目录在左侧快速访问栏的固定状态", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ToolsClearTreeRecentLocations, CategoryToolsAppearance, "清除最近访问目录标记", "清空最近访问目录记录与目录树左侧热度圆点", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ToolsCycleTheme, CategoryToolsAppearance, "循环切换主题", "在深色 / 浅色 / 跟随系统之间切换", ShortcutScope.WorkspaceOnly, null, null),
-		new(ShortcutActionIds.ToolsOpenSettings, CategoryToolsAppearance, "打开配置中心", "打开设置与快捷键配置对话框", ShortcutScope.Global, "Ctrl+,", null),
+		new(ShortcutActionIds.ToolsCalcFolderSizes, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsCalcFolderSizes, static () => AppStrings.Shortcut_Desc_ToolsCalcFolderSizes, ShortcutScope.Global, "Shift+F5", null),
+		new(ShortcutActionIds.ToolsCalcHashes, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsCalcHashes, static () => AppStrings.Shortcut_Desc_ToolsCalcHashes, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+H", null),
+		new(ShortcutActionIds.ToolsCompareSelected, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsCompareSelected, static () => AppStrings.Shortcut_Desc_ToolsCompareSelected, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ToolsStorageAnalysis, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsStorageAnalysis, static () => AppStrings.Shortcut_Desc_ToolsStorageAnalysis, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+D", null),
+		new(ShortcutActionIds.ToolsOpenGitWorkbench, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsOpenGitWorkbench, static () => AppStrings.Shortcut_Desc_ToolsOpenGitWorkbench, ShortcutScope.Global, "Ctrl+Shift+G", null),
+		new(ShortcutActionIds.ToolsToggleCustomHide, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsToggleCustomHide, static () => AppStrings.Shortcut_Desc_ToolsToggleCustomHide, ShortcutScope.WorkspaceOnly, "Ctrl+Shift+B", null),
+		new(ShortcutActionIds.ToolsToggleHidden, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsToggleHidden, static () => AppStrings.Shortcut_Desc_ToolsToggleHidden, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ToolsOpenTerminal, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsOpenTerminal, static () => AppStrings.Shortcut_Desc_ToolsOpenTerminal, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ToolsToggleQuickAccessPin, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsToggleQuickAccessPin, static () => AppStrings.Shortcut_Desc_ToolsToggleQuickAccessPin, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ToolsClearTreeRecentLocations, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsClearTreeRecentLocations, static () => AppStrings.Shortcut_Desc_ToolsClearTreeRecentLocations, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ToolsCycleTheme, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsCycleTheme, static () => AppStrings.Shortcut_Desc_ToolsCycleTheme, ShortcutScope.WorkspaceOnly, null, null),
+		new(ShortcutActionIds.ToolsOpenSettings, ResolveCategoryToolsAppearance, static () => AppStrings.Shortcut_Title_ToolsOpenSettings, static () => AppStrings.Shortcut_Desc_ToolsOpenSettings, ShortcutScope.Global, "Ctrl+,", null),
 	];
 
 	private static readonly Dictionary<string, ShortcutActionDefinition> DefinitionMap = BuildDefinitionMap();

@@ -242,6 +242,20 @@ public static class LocalizationManager {
 		}
 	}
 
+	/// <summary>
+	/// 安全格式化已由 <see cref="AppStrings"/> 解析出的模板文本；若翻译占位符异常则回退原文本防崩溃。
+	/// </summary>
+	public static string FormatText(string template, params object?[] args) {
+		if (string.IsNullOrEmpty(template) || args.Length == 0) {
+			return template;
+		}
+		try {
+			return string.Format(ActiveCulture, template, args);
+		} catch (FormatException) {
+			return template;
+		}
+	}
+
 	public static string NormalizeCodeOrDefault(string? raw) {
 		if (string.IsNullOrWhiteSpace(raw)) {
 			return DefaultLanguageCode;

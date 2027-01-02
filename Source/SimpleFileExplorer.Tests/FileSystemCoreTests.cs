@@ -292,7 +292,7 @@ public sealed class FileSystemCoreTests {
 		FileEntry csFile = new("Program.cs", @"D:\Program.cs", ".cs", FileEntryKind.File, FileAttributes.Normal, 42, now, now);
 		FileIconVisual csVisual = FileIconService.Instance.ResolveVisual(in csFile, autoQueueNativeIcon: false);
 		Assert.Equal(IconNameEnum.Code_Regular, csVisual.FallbackIcon);
-		Assert.Equal("C# 源代码", FileIconService.Instance.GetTypeDescription(in csFile));
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.FileType_CSharp, FileIconService.Instance.GetTypeDescription(in csFile));
 
 		FileEntry junctionDir = new("LinkDir", @"D:\LinkDir", string.Empty, FileEntryKind.Directory, FileAttributes.Directory | FileAttributes.ReparsePoint, -1, now, now);
 		FileIconVisual junctionVisual = FileIconService.Instance.ResolveVisual(in junctionDir);

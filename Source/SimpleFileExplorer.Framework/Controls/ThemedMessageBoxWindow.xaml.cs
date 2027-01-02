@@ -1,5 +1,6 @@
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Diagnostics;
 using System.Windows;
@@ -211,19 +212,19 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 
 		switch (button) {
 			case MessageBoxButton.OK:
-				AddActionButton("确定", MessageBoxResult.OK, isPrimary: true, isCautionAffirmative: false, isCancel: true);
+				AddActionButton(AppStrings.OK, MessageBoxResult.OK, isPrimary: true, isCautionAffirmative: false, isCancel: true);
 				break;
 
 			case MessageBoxButton.OKCancel:
 				AddActionButton(
-					"确定",
+					AppStrings.OK,
 					MessageBoxResult.OK,
 					isPrimary: defaultResult == MessageBoxResult.OK,
 					isCautionAffirmative: hasCautionTone && defaultResult != MessageBoxResult.OK,
 					isCancel: false
 				);
 				AddActionButton(
-					"取消",
+					AppStrings.Cancel,
 					MessageBoxResult.Cancel,
 					isPrimary: defaultResult == MessageBoxResult.Cancel,
 					isCautionAffirmative: false,
@@ -233,14 +234,14 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 
 			case MessageBoxButton.YesNo:
 				AddActionButton(
-					"是",
+					AppStrings.Yes,
 					MessageBoxResult.Yes,
 					isPrimary: defaultResult == MessageBoxResult.Yes,
 					isCautionAffirmative: hasCautionTone && defaultResult != MessageBoxResult.Yes,
 					isCancel: false
 				);
 				AddActionButton(
-					"否",
+					AppStrings.No,
 					MessageBoxResult.No,
 					isPrimary: defaultResult == MessageBoxResult.No,
 					isCautionAffirmative: false,
@@ -250,21 +251,21 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 
 			case MessageBoxButton.YesNoCancel:
 				AddActionButton(
-					"是",
+					AppStrings.Yes,
 					MessageBoxResult.Yes,
 					isPrimary: defaultResult == MessageBoxResult.Yes,
 					isCautionAffirmative: hasCautionTone && defaultResult != MessageBoxResult.Yes,
 					isCancel: false
 				);
 				AddActionButton(
-					"否",
+					AppStrings.No,
 					MessageBoxResult.No,
 					isPrimary: defaultResult == MessageBoxResult.No,
 					isCautionAffirmative: false,
 					isCancel: false
 				);
 				AddActionButton(
-					"取消",
+					AppStrings.Cancel,
 					MessageBoxResult.Cancel,
 					isPrimary: defaultResult == MessageBoxResult.Cancel,
 					isCautionAffirmative: false,
@@ -330,7 +331,7 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 		try {
 			Clipboard.SetText(fullCopyPayload);
 			CopyButtonIcon.Icon = IconNameEnum.Checkmark_Regular;
-			CopyButtonLabel.Text = "已复制";
+			CopyButtonLabel.Text = AppStrings.Common_Copied;
 
 			copyFeedbackTimer?.Stop();
 			copyFeedbackTimer = new DispatcherTimer {
@@ -339,7 +340,7 @@ public partial class ThemedMessageBoxWindow : WindowBase {
 			copyFeedbackTimer.Tick += (_, _) => {
 				copyFeedbackTimer?.Stop();
 				CopyButtonIcon.Icon = IconNameEnum.Copy_Regular;
-				CopyButtonLabel.Text = "复制";
+				CopyButtonLabel.Text = AppStrings.Common_Copy;
 			};
 			copyFeedbackTimer.Start();
 		} catch (Exception ex) {

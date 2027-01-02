@@ -205,27 +205,27 @@ public sealed class PolishAndUtilitiesTests {
 	[Fact]
 	public void SystemToolsService_FormatsReconnectSummaryForAllBranches() {
 		Assert.Equal(
-			"未发现已映射的持久网络驱动器",
+			SimpleFileExplorer.Strings.AppStrings.SysTools_ReconnectNone,
 			SystemToolsService.FormatReconnectSummaryMessage(new NetworkDriveReconnectSummary(0, 0, 0, 0, []))
 		);
 
 		Assert.Equal(
-			"全部 2 个网络驱动器均已连接",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.SysTools_ReconnectAllConnectedFormat, 2),
 			SystemToolsService.FormatReconnectSummaryMessage(new NetworkDriveReconnectSummary(2, 0, 2, 0, []))
 		);
 
 		Assert.Equal(
-			"已重新连接 1 个网络驱动器（共 2 个可用）",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.SysTools_ReconnectSuccessFormat, 1, 2),
 			SystemToolsService.FormatReconnectSummaryMessage(new NetworkDriveReconnectSummary(2, 1, 1, 0, []))
 		);
 
 		Assert.Equal(
-			"未能重新连接 2 个网络驱动器（Y:、Z:）",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.SysTools_ReconnectAllFailedFormat, 2, " (Y:, Z:)"),
 			SystemToolsService.FormatReconnectSummaryMessage(new NetworkDriveReconnectSummary(2, 0, 0, 2, ["Y:", "Z:"]))
 		);
 
 		Assert.Equal(
-			"已重新连接 1 个，1 个已连接，1 个失败（Z:）",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.SysTools_ReconnectMixedFormat, 1, 1, 1, " (Z:)"),
 			SystemToolsService.FormatReconnectSummaryMessage(new NetworkDriveReconnectSummary(3, 1, 1, 1, ["Z:"]))
 		);
 	}
@@ -797,7 +797,7 @@ public sealed class PolishAndUtilitiesTests {
 						}
 					}
 				}
-				Assert.Contains("Windows 工具", labels);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.SysTools_Folder_WindowsTools, labels);
 				Assert.Contains("Windows 工具（系统窗口）", labels);
 				Assert.Contains("控制面板", labels);
 			} catch (Exception ex) {

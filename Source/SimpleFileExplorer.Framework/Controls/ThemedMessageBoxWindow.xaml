@@ -4,6 +4,7 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:c="clr-namespace:SimpleFileExplorer.Framework.Controls"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	Style="{StaticResource WindowBaseStyle}"
 	MinWidth="380"
 	MaxWidth="560"
@@ -82,7 +83,7 @@
 						Click="CopyContentButton_Click"
 						DockPanel.Dock="Left"
 						Focusable="False"
-						ToolTip="复制完整提示内容 (Ctrl+C)">
+						ToolTip="{x:Static strings:AppStrings.MsgBox_CopyFullContentTooltip}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView x:Name="CopyButtonIcon"
 								Margin="0,0,6,0"
@@ -94,7 +95,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="复制"
+								Text="{x:Static strings:AppStrings.Common_Copy}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>

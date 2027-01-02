@@ -137,10 +137,10 @@ public sealed class ThisPcAndMtpTests {
 		);
 
 		Assert.Equal(4, sections.Length);
-		Assert.Equal("文件夹", sections[0].Title);
-		Assert.Equal("设备和驱动器", sections[1].Title);
-		Assert.Equal("便携设备", sections[2].Title);
-		Assert.Equal("网络位置", sections[3].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_Folders, sections[0].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_DevicesAndDrives, sections[1].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_PortableDevices, sections[2].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Drive_NetworkLocations, sections[3].Title);
 
 		// 按已用空间降序：C: (1.75TB) 排在 D: (0.3TB) 前面
 		FileEntry[] byUsed = [dDrive, cDrive];

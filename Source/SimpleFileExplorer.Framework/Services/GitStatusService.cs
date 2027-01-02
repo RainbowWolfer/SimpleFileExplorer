@@ -1,4 +1,5 @@
 ﻿using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -60,7 +61,7 @@ public sealed class GitRepositorySnapshot {
 				return string.Empty;
 			}
 			return TotalChangedCount > 0
-				? $"{BranchName} ({TotalChangedCount} 变更)"
+				? LocalizationManager.Format(nameof(AppStrings.Git_BranchStatusChangesFormat), "{0} ({1} changes)", BranchName, TotalChangedCount)
 				: BranchName;
 		}
 	}

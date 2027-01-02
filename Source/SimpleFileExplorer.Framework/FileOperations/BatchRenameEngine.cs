@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -127,7 +128,7 @@ public static class BatchRenameEngine {
 						IsOverlongPath: false
 					));
 				}
-				return new BatchRenamePlanResult(fallbackRows, inc, 0, 0, $"正则表达式无效：{ex.Message}");
+				return new BatchRenamePlanResult(fallbackRows, inc, 0, 0, LocalizationManager.Format(nameof(AppStrings.BatchRename_InvalidRegexFormat), "Invalid regular expression: {0}", ex.Message));
 			}
 		}
 
@@ -198,7 +199,7 @@ public static class BatchRenameEngine {
 				string normSelf = ExplorerLocation.NormalizeLocalPath(item.FullPath);
 				if (finalTargetCounts.TryGetValue(normSelf, out int selfCnt) && selfCnt > 1) {
 					errorCount++;
-					rows.Add(new BatchRenamePreviewRow(i, item, candidate, BatchRenameRowStatus.ConflictOrInvalid, "与批次内其他重命名目标重名", isOverlong));
+					rows.Add(new BatchRenamePreviewRow(i, item, candidate, BatchRenameRowStatus.ConflictOrInvalid, AppStrings.BatchRename_ConflictTargetInBatch, isOverlong));
 				} else {
 					rows.Add(new BatchRenamePreviewRow(i, item, candidate, BatchRenameRowStatus.Unchanged, null, isOverlong));
 				}
@@ -228,7 +229,7 @@ public static class BatchRenameEngine {
 					Source: item,
 					ProposedName: candidate,
 					Status: BatchRenameRowStatus.ConflictOrInvalid,
-					ErrorMessage: "与批次内其他项目重名",
+					ErrorMessage: AppStrings.BatchRename_ConflictInBatch,
 					IsOverlongPath: isOverlong
 				));
 				continue;
@@ -242,7 +243,7 @@ public static class BatchRenameEngine {
 					Source: item,
 					ProposedName: candidate,
 					Status: BatchRenameRowStatus.ConflictOrInvalid,
-					ErrorMessage: "当前目录下已存在同名项目",
+					ErrorMessage: AppStrings.FileName_AlreadyExists,
 					IsOverlongPath: isOverlong
 				));
 				continue;

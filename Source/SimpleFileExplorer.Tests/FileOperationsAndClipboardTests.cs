@@ -287,7 +287,7 @@ public sealed class FileOperationsAndClipboardTests {
 		try {
 			// 1. 默认模板播种（含带 UTF-8 BOM 的 .ps1）
 			NewItemTemplateService.SeedDefaultTemplatesIntoDirectory(templatesDir);
-			string seededPs1 = Path.Combine(templatesDir, "PowerShell 脚本.ps1");
+			string seededPs1 = Path.Combine(templatesDir, SimpleFileExplorer.Strings.AppStrings.NewItem_SeedPowerShellScript);
 			Assert.True(File.Exists(seededPs1));
 			byte[] ps1Raw = await File.ReadAllBytesAsync(seededPs1);
 			Assert.True(ps1Raw.Length >= 3 && ps1Raw[0] == 0xEF && ps1Raw[1] == 0xBB && ps1Raw[2] == 0xBF);
@@ -302,10 +302,11 @@ public sealed class FileOperationsAndClipboardTests {
 			IReadOnlyList<NewItemTemplateEntry> custom = NewItemTemplateService.Instance.GetCustomTemplates(templatesDir);
 			Assert.True(custom.Count >= 6);
 
+			string expectedMdTitle = Path.GetFileNameWithoutExtension(SimpleFileExplorer.Strings.AppStrings.NewItem_SeedMarkdownFile);
 			NewItemTemplateEntry? mdTmpl = null;
 			NewItemTemplateEntry? folderTmpl = null;
 			foreach (NewItemTemplateEntry item in custom) {
-				if (item.DisplayTitle == "Markdown 文档" && item.RightBadgeText == ".md") {
+				if (item.DisplayTitle == expectedMdTitle && item.RightBadgeText == ".md") {
 					mdTmpl = item;
 				} else if (item.DisplayTitle == "C# 模块骨架" && item.Source == NewItemTemplateSource.UserTemplateDirectory) {
 					folderTmpl = item;
@@ -313,15 +314,15 @@ public sealed class FileOperationsAndClipboardTests {
 			}
 			Assert.NotNull(mdTmpl);
 			Assert.NotNull(folderTmpl);
-			Assert.Equal("目录", folderTmpl!.RightBadgeText);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.NewItem_FolderBadge, folderTmpl!.RightBadgeText);
 
 			// 3. 实例化文件模板（含同名二次创建自动追加 "(2)" 避让）
 			FileOperationResult f1 = await svc.CreateFromTemplateAsync(mdTmpl!, workDir, ctx);
 			FileOperationResult f2 = await svc.CreateFromTemplateAsync(mdTmpl!, workDir, ctx);
 			Assert.True(f1.IsSuccess);
 			Assert.True(f2.IsSuccess);
-			Assert.Contains("# 标题", await File.ReadAllTextAsync(f1.AffectedDestinationPaths[0], Encoding.UTF8), StringComparison.Ordinal);
-			Assert.Equal("Markdown 文档 (2).md", Path.GetFileName(f2.AffectedDestinationPaths[0]));
+			Assert.Contains(SimpleFileExplorer.Strings.AppStrings.NewItem_SeedMarkdownHeader.Trim(), await File.ReadAllTextAsync(f1.AffectedDestinationPaths[0], Encoding.UTF8), StringComparison.Ordinal);
+			Assert.Equal($"{expectedMdTitle} (2).md", Path.GetFileName(f2.AffectedDestinationPaths[0]));
 
 			// 4. 实例化多级目录骨架模板（完整复制嵌套子目录与文件，二次创建自动重命名避让）
 			FileOperationResult d1 = await svc.CreateFromTemplateAsync(folderTmpl, workDir, ctx);
@@ -427,17 +428,17 @@ public sealed class FileOperationsAndClipboardTests {
 
 		// 2. 动态摘要 ToolTip 覆盖全部 6 种剪贴板载荷形态
 		ExplorerClipboardService svc = ExplorerClipboardService.Instance;
-		Assert.Equal("粘贴 (Ctrl+V)", svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.None, [], false, null)));
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Clipboard_PasteDefault, svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.None, [], false, null)));
 		Assert.Equal(
-			"粘贴 (Ctrl+V)\n剪切: One.png",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Clipboard_PasteCutItemFormat, "One.png"),
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.FileDrop, [@"F:\Collection\One.png"], IsMoveEffect: true, null))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V)\n复制 3 项",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Clipboard_PasteCopyItemsFormat, 3),
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.FileDrop, existing, IsMoveEffect: false, null))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V)\n压缩包内 2 项",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Clipboard_PasteArchiveItemsFormat, 2),
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(
 				ClipboardPayloadKind.ArchiveEntries,
 				[],
@@ -447,15 +448,15 @@ public sealed class FileOperationsAndClipboardTests {
 			))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V)\n剪贴板图像",
+			SimpleFileExplorer.Strings.AppStrings.Clipboard_PasteImage,
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.ImageBitmap, [], false, null))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V)\n路径文本",
+			SimpleFileExplorer.Strings.AppStrings.Clipboard_PastePathText,
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.NavigableTextPath, [], false, @"C:\Windows"))
 		);
 		Assert.Equal(
-			"粘贴 (Ctrl+V)\n文本（12 字符）",
+			SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Clipboard_PasteTextFormat, 12),
 			svc.BuildShortSummaryTooltip(new ClipboardInspectionResult(ClipboardPayloadKind.PlainTextContent, [], false, null, RawTextContent: "Hello World!"))
 		);
 

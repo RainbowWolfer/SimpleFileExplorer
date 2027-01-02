@@ -213,7 +213,7 @@ public sealed class WaterfallViewAndMediaTests {
 
 		Assert.Equal(ExplorerViewMode.Waterfall, saved.ViewMode);
 		Assert.Equal(260, saved.WaterfallBaseSize);
-		Assert.Contains("瀑布流", saved.GetAppliedSummary(), StringComparison.Ordinal);
+		Assert.Contains(SimpleFileExplorer.Strings.AppStrings.ViewProfile_WaterfallHorizontal, saved.GetAppliedSummary(), StringComparison.Ordinal);
 
 		ResolvedFolderViewProfile resolved = FolderViewProfileService.Instance.ResolveProfile(
 			ExplorerLocation.FromLocalPath(@"F:\Collection\Photos\2026"),
@@ -389,7 +389,7 @@ public sealed class WaterfallViewAndMediaTests {
 		sw.Stop();
 
 		Assert.True(sections.Length > 20);
-		Assert.Equal("当前目录", sections[0].Title);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Dir_Current, sections[0].Title);
 
 		// 校验连续区间完整性、自然序分组标题与同组内「直属文件优先于子文件夹 + 自然序文件名」
 		int cursor = 0;

@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Utilities;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -104,10 +105,10 @@ internal static class FilePreviewAdvancedDecoders {
 				foreach (JsonProperty _ in root.EnumerateObject()) {
 					topCount++;
 				}
-				rootKindSummary = $"Object ({topCount:N0} 顶层键)";
+				rootKindSummary = LocalizationManager.FormatText(AppStrings.Preview_JsonObjectSummaryFormat, topCount.ToString("N0"));
 			} else if (root.ValueKind == JsonValueKind.Array) {
 				topCount = root.GetArrayLength();
-				rootKindSummary = $"Array ({topCount:N0} 元素)";
+				rootKindSummary = LocalizationManager.FormatText(AppStrings.Preview_JsonArraySummaryFormat, topCount.ToString("N0"));
 			} else {
 				return null;
 			}
@@ -155,7 +156,7 @@ internal static class FilePreviewAdvancedDecoders {
 					propCount++;
 				}
 				if (depth > 0) {
-					output.Add(new JsonOutlineNode(depth - 1, keyLabel, "{ }", $"{propCount:N0} 个属性", IsContainer: true));
+					output.Add(new JsonOutlineNode(depth - 1, keyLabel, "{ }", LocalizationManager.FormatText(AppStrings.Preview_JsonPropCountFormat, propCount.ToString("N0")), IsContainer: true));
 				}
 				if (depth >= 6) {
 					return;
@@ -173,7 +174,7 @@ internal static class FilePreviewAdvancedDecoders {
 			case JsonValueKind.Array: {
 				int len = elem.GetArrayLength();
 				if (depth > 0) {
-					output.Add(new JsonOutlineNode(depth - 1, keyLabel, "[ ]", $"{len:N0} 项", IsContainer: true));
+					output.Add(new JsonOutlineNode(depth - 1, keyLabel, "[ ]", LocalizationManager.FormatText(AppStrings.Preview_JsonItemCountFormat, len.ToString("N0")), IsContainer: true));
 				}
 				if (depth >= 6) {
 					return;
@@ -273,7 +274,7 @@ internal static class FilePreviewAdvancedDecoders {
 				Kind = FilePreviewKind.Error,
 				FullPath = displayFullPath,
 				FileName = entry.Name,
-				ErrorMessage = "字体文件体积过小或已损坏",
+				ErrorMessage = AppStrings.Preview_FontCorrupt,
 			};
 		}
 
@@ -335,26 +336,26 @@ internal static class FilePreviewAdvancedDecoders {
 		FontFamily previewFamily = new(baseDirUri, $"./#{wpfFamilyTarget}");
 
 		List<PreviewKeyValueItem> props = [
-			new PreviewKeyValueItem("字体家族", sfnt.DisplayFamilyName),
-			new PreviewKeyValueItem("字重 / 样式", sfnt.SubfamilyName),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_FontFamily, sfnt.DisplayFamilyName),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_FontStyle, sfnt.SubfamilyName),
 		];
 		if (!string.IsNullOrWhiteSpace(sfnt.FullName) && !string.Equals(sfnt.FullName, sfnt.DisplayFamilyName, StringComparison.Ordinal)) {
-			props.Add(new PreviewKeyValueItem("完整名称", sfnt.FullName));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FontFullName, sfnt.FullName));
 		}
-		props.Add(new PreviewKeyValueItem("轮廓格式", sfnt.OutlineFormat));
+		props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FontOutline, sfnt.OutlineFormat));
 		if (glyphCount > 0) {
-			props.Add(new PreviewKeyValueItem("字形总数", $"{glyphCount:N0} 个字形"));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FontGlyphs, LocalizationManager.FormatText(AppStrings.Preview_FontGlyphCountFormat, glyphCount.ToString("N0"))));
 		}
 		if (!string.IsNullOrWhiteSpace(sfnt.VersionText)) {
-			props.Add(new PreviewKeyValueItem("版本信息", sfnt.VersionText));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FontVersion, sfnt.VersionText));
 		}
 		if (!string.IsNullOrWhiteSpace(sfnt.DesignerOrVendor)) {
-			props.Add(new PreviewKeyValueItem("设计 / 厂商", sfnt.DesignerOrVendor));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FontDesigner, sfnt.DesignerOrVendor));
 		}
-		props.Add(new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(totalLength)));
+		props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_FileSize, FileFormatHelper.FormatSize(totalLength)));
 
 		string subtitle = glyphCount > 0
-			? $"{sfnt.DisplayFamilyName} ({sfnt.SubfamilyName})  ·  {glyphCount:N0} 字形  ·  {FileFormatHelper.FormatSize(totalLength)}"
+			? LocalizationManager.FormatText(AppStrings.Preview_FontSubtitleFormat, sfnt.DisplayFamilyName, sfnt.SubfamilyName, glyphCount.ToString("N0"), FileFormatHelper.FormatSize(totalLength))
 			: $"{sfnt.DisplayFamilyName} ({sfnt.SubfamilyName})  ·  {FileFormatHelper.FormatSize(totalLength)}";
 
 		return new FilePreviewSnapshot {
@@ -390,7 +391,7 @@ internal static class FilePreviewAdvancedDecoders {
 				Kind = FilePreviewKind.Error,
 				FullPath = displayFullPath,
 				FileName = entry.Name,
-				ErrorMessage = "PDF 文件为空或头部损坏",
+				ErrorMessage = AppStrings.Preview_PdfEmpty,
 			};
 		}
 
@@ -404,7 +405,7 @@ internal static class FilePreviewAdvancedDecoders {
 					Kind = FilePreviewKind.Error,
 					FullPath = displayFullPath,
 					FileName = entry.Name,
-					ErrorMessage = "此 PDF 文档受密码保护，请双击使用外部阅读器打开",
+					ErrorMessage = AppStrings.Preview_PdfPasswordProtected,
 				};
 			}
 
@@ -414,7 +415,7 @@ internal static class FilePreviewAdvancedDecoders {
 					Kind = FilePreviewKind.Error,
 					FullPath = displayFullPath,
 					FileName = entry.Name,
-					ErrorMessage = "PDF 文档不包含任何页面",
+					ErrorMessage = AppStrings.Preview_PdfNoPages,
 				};
 			}
 
@@ -458,7 +459,7 @@ internal static class FilePreviewAdvancedDecoders {
 				bmp.Freeze();
 			}
 
-			string meta = $"第 {clampedPage} / {totalPages} 页  ·  {Math.Round(widthPt):0}×{Math.Round(heightPt):0} pt  ·  {FileFormatHelper.FormatSize(totalLength)}";
+			string meta = LocalizationManager.FormatText(AppStrings.Preview_PdfPageMetaFormat, clampedPage, totalPages, Math.Round(widthPt).ToString("0"), Math.Round(heightPt).ToString("0"), FileFormatHelper.FormatSize(totalLength));
 			return new FilePreviewSnapshot {
 				Kind = FilePreviewKind.PdfDocument,
 				FullPath = displayFullPath,
@@ -487,7 +488,7 @@ internal static class FilePreviewAdvancedDecoders {
 				Kind = FilePreviewKind.Error,
 				FullPath = displayFullPath,
 				FileName = entry.Name,
-				ErrorMessage = $"无法渲染 PDF 文档：{ex.Message}",
+				ErrorMessage = LocalizationManager.FormatText(AppStrings.Preview_PdfRenderFailedFormat, ex.Message),
 			};
 		}
 	}
@@ -509,7 +510,7 @@ internal static class FilePreviewAdvancedDecoders {
 		string outlineFmt = "TrueType";
 
 		if (tag == 0x74746366u) { // 'ttcf' TrueType Collection
-			outlineFmt = "TrueType 合集";
+			outlineFmt = AppStrings.Preview_FontTrueTypeCollection;
 			if (data.Length >= 16) {
 				uint firstOffset = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(12, 4));
 				if (firstOffset < (uint)(data.Length - 12)) {

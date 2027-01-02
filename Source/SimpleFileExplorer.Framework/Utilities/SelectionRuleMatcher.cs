@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -62,7 +63,7 @@ public static class SelectionRuleMatcher {
 					}
 				};
 			} catch (ArgumentException ex) {
-				return new SelectionRuleMatchResult([], 0, 0, ErrorMessage: $"正则表达式语法错误：{ex.Message}");
+				return new SelectionRuleMatchResult([], 0, 0, ErrorMessage: LocalizationManager.Format(nameof(AppStrings.SelectionRule_InvalidRegexFormat), "Regular expression syntax error: {0}", ex.Message));
 			}
 		} else {
 			if (!TryBuildWildcardPredicate(raw, options.CaseSensitive, out predicate, out string? error)) {
@@ -166,7 +167,7 @@ public static class SelectionRuleMatcher {
 		}
 
 		if (includes.Count == 0 && excludes.Count == 0) {
-			errorMessage = "请输入有效的匹配规则";
+			errorMessage = AppStrings.SelectionRule_EmptyInput;
 			return false;
 		}
 

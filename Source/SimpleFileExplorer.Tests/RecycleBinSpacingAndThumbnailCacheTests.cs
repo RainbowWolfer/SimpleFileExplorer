@@ -67,7 +67,7 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 			Assert.Equal(1, restoreRes.ProcessedCount);
 			Assert.Equal("Existing Newer File", File.ReadAllText(origFile1, Encoding.UTF8));
 
-			string conflictRestoredPath = Path.Combine(origFolder, "report (还原).md");
+			string conflictRestoredPath = Path.Combine(origFolder, $"report{SimpleFileExplorer.Strings.AppStrings.RecycleBin_RestoredSuffix}.md");
 			Assert.True(File.Exists(conflictRestoredPath));
 			Assert.Equal("# Hello Recycle", File.ReadAllText(conflictRestoredPath, Encoding.UTF8));
 			Assert.False(File.Exists(backingR1));
