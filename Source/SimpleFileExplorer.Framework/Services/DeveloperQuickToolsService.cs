@@ -16,11 +16,7 @@ public sealed class CustomQuickToolModel {
 	/// <summary>支持占位符：<c>{dir}</c> 当前目录、<c>{file}</c> 当前选中文件（无则回退至目录）、<c>{sln}</c> 最近解决方案路径。</summary>
 	public string ArgumentsTemplate { get; set; } = "\"{dir}\"";
 
-	public CustomQuickToolModel Clone() => new() {
-		Name = Name,
-		ExecutablePath = ExecutablePath,
-		ArgumentsTemplate = ArgumentsTemplate,
-	};
+	public CustomQuickToolModel Clone() => SettingsModelMapper.Clone(this);
 }
 
 public sealed class WorkspaceTabEntryModel {
@@ -70,37 +66,7 @@ public sealed class TabWorkspaceSnapshotModel {
 
 	public List<WorkspaceTabEntryModel> Tabs { get; set; } = [];
 
-	public TabWorkspaceSnapshotModel Clone() {
-		List<WorkspaceTabEntryModel> tabsCopy = new(Tabs.Count);
-		foreach (WorkspaceTabEntryModel t in Tabs) {
-			tabsCopy.Add(new WorkspaceTabEntryModel {
-				Path = t.Path,
-				IsLocked = t.IsLocked,
-				SortColumn = t.SortColumn,
-				SortAscending = t.SortAscending,
-				ViewMode = t.ViewMode,
-				GroupBy = t.GroupBy,
-				GroupAscending = t.GroupAscending,
-				ThumbnailCardSize = t.ThumbnailCardSize,
-				ThumbnailCardHeight = t.ThumbnailCardHeight,
-				WaterfallBaseSize = t.WaterfallBaseSize,
-				WaterfallOrientation = t.WaterfallOrientation,
-				WaterfallLabelMode = t.WaterfallLabelMode,
-				ThumbnailStretchMode = t.ThumbnailStretchMode,
-				ListFontSize = t.ListFontSize,
-				CustomTitle = t.CustomTitle,
-				IsBranchViewActive = t.IsBranchViewActive,
-				BranchIncludeFolders = t.BranchIncludeFolders,
-				BranchMaxDepth = t.BranchMaxDepth,
-				BranchIncludeArchives = t.BranchIncludeArchives,
-			});
-		}
-		return new TabWorkspaceSnapshotModel {
-			Name = Name,
-			ActiveTabIndex = ActiveTabIndex,
-			Tabs = tabsCopy,
-		};
-	}
+	public TabWorkspaceSnapshotModel Clone() => SettingsModelMapper.Clone(this);
 }
 
 public interface IDeveloperQuickToolsService {

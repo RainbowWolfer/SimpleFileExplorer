@@ -35,14 +35,7 @@ public sealed class ColorFilterRuleModel {
 	}
 
 	public ColorFilterRuleModel Clone() {
-		ColorFilterRuleModel copy = new() {
-			IsEnabled = IsEnabled,
-			Name = Name,
-			Expression = Expression,
-			TextColorHex = TextColorHex,
-			BackColorHex = BackColorHex,
-			IsBold = IsBold,
-		};
+		ColorFilterRuleModel copy = Services.SettingsModelMapper.Clone(this);
 		copy.NormalizeInPlace();
 		return copy;
 	}

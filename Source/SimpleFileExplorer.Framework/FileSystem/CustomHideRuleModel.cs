@@ -19,14 +19,7 @@ public sealed class CustomHideRuleModel {
 
 	public bool CaseSensitive { get; set; }
 
-	public CustomHideRuleModel Clone() => new() {
-		IsEnabled = IsEnabled,
-		Name = Name,
-		Expression = Expression,
-		TargetKind = TargetKind,
-		UseRegex = UseRegex,
-		CaseSensitive = CaseSensitive,
-	};
+	public CustomHideRuleModel Clone() => Services.SettingsModelMapper.Clone(this);
 
 	public void NormalizeInPlace() {
 		Name = (Name ?? string.Empty).Trim();

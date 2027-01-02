@@ -1134,25 +1134,12 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		}
 		AppSettingsModel src = Parameter.SourceSettings;
 
-		SelectedTheme = src.Theme;
-		SelectedFontSize = src.ListFontSize;
-		ShowHiddenItems = src.ShowHiddenItems;
-		ShowProtectedSystemFiles = src.ShowProtectedSystemFiles;
-		RememberFolderSelection = src.RememberFolderSelection;
-		OpenFoldersInNewTabFromSearchTab = src.OpenFoldersInNewTabFromSearchTab;
-		EnableStatusBarQuickActions = src.EnableStatusBarQuickActions;
-		SelectedDetailsGridLines = src.DetailsGridLines;
-		ShowAlternatingRowColors = src.ShowAlternatingRowColors;
-		PreviewTextWordWrap = src.PreviewTextWordWrap;
+		SettingsDialogMapper.CopyScalarSettingsFromModel(src, this);
+
 		RememberedFolderSelectionCount = FolderSelectionMemoryService.Instance.RememberedFolderCount;
-		SelectedLogVerbosity = src.LogVerbosity;
 		SelectedLogRetentionDays = src.LogRetentionDays is 7 or 14 or 30 or 90 ? src.LogRetentionDays : 30;
 		ApplyLogCategoriesMask(src.EnabledLogCategories);
 		RefreshLogPreviewAndStats();
-		ConfirmDragDrop = src.ConfirmDragDrop;
-		IncludeSystemShellNewItems = src.IncludeSystemShellNewItems;
-		ShowTopmostButtonInTitleBar = src.ShowTopmostButtonInTitleBar;
-		ShowSidebarTree = src.ShowSidebarTree;
 		SelectedTabStripButtonsPosition = Enum.IsDefined(src.TabStripButtonsPosition)
 			? src.TabStripButtonsPosition
 			: TabStripButtonsPosition.FixedRight;
@@ -1168,17 +1155,12 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		SelectedStatusBarSpanMode = Enum.IsDefined(src.StatusBarSpanMode)
 			? src.StatusBarSpanMode
 			: StatusBarSpanMode.FullWidth;
-		EnableCustomHideRules = src.EnableCustomHideRules;
 		LoadCustomHideRuleModels(src.CustomHideRules ?? AppSettingsService.Instance.Model.CustomHideRules);
 		LoadPathAliasModels(src.PathAliases ?? AppSettingsService.Instance.Model.PathAliases);
 		SelectedIconStyleMode = Enum.IsDefined(src.IconStyleMode)
 			? src.IconStyleMode
 			: FileIconStyleMode.SystemNative;
-		EnableCustomIconRules = src.EnableCustomIconRules;
 		LoadCustomIconRuleModels(src.CustomIconRules ?? AppSettingsService.Instance.Model.CustomIconRules);
-		RenameTabCyclesAdjacentItem = src.RenameTabCyclesAdjacentItem;
-		SelectedCompareMode = src.CompareMode;
-		SelectedExternalCompareTool = src.ExternalCompareToolPreset;
 		CustomExternalCompareToolPath = src.CustomExternalCompareToolPath ?? string.Empty;
 		CustomExternalCompareToolArgs = string.IsNullOrWhiteSpace(src.CustomExternalCompareToolArgs)
 			? FileCompareService.DefaultCustomToolArgs
@@ -1187,24 +1169,6 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			? TerminalKind.WindowsTerminal
 			: src.DefaultTerminal;
 
-		SelectedSizeUnitMode = src.SizeUnitMode;
-		SelectedStatusBarSizeUnitMode = src.StatusBarSizeUnitMode;
-		SelectedSizeGraphicStyle = src.SizeGraphicStyle;
-		SelectedColumnClickSortOrder = src.ColumnClickSortOrder;
-		ShowFolderFileCount = src.ShowFolderFileCount;
-		CacheFolderSizes = src.CacheFolderSizes;
-		AutoCalculateFolderSizes = src.AutoCalculateFolderSizes;
-
-		EnableColorFilters = src.EnableColorFilters;
-		ApplyColorFilterToFileList = src.ApplyColorFilterToFileList;
-		ApplyColorFilterToFolderTree = src.ApplyColorFilterToFolderTree;
-		ShowTreeActivePathLine = src.ShowTreeActivePathLine;
-		IndependentTreePerTab = src.IndependentTreePerTab;
-		AutoSyncTreeOnNavigation = src.AutoSyncTreeOnNavigation;
-		AutoCollapseUnrelatedTreeNodes = src.AutoCollapseUnrelatedTreeNodes;
-		AutoCollapseCurrentTreeNodeChildren = src.AutoCollapseCurrentTreeNodeChildren;
-		SelectedPreviewPaneDockPosition = src.PreviewPaneDockPosition;
-		SelectedNonGitDockBehavior = src.NonGitDockBehavior;
 		enablePluginSystem = src.EnablePluginSystem;
 		RaisePropertyChanged(nameof(EnablePluginSystem));
 		RefreshPluginsView();
@@ -1214,7 +1178,6 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		BinaryHexPreviewBytesText = initialHexBytes.ToString(CultureInfo.InvariantCulture);
 		InitializeShortcutEntries(src.CustomShortcuts ?? AppSettingsService.Instance.Model.CustomShortcuts);
 		TreeActivePathLineColorHex = (src.TreeActivePathLineColorHex ?? string.Empty).Trim();
-		ShowTreeRecentLocations = src.ShowTreeRecentLocations;
 		SelectedTreeRecentIndicatorStyle = Enum.IsDefined(src.TreeRecentIndicatorStyle)
 			? src.TreeRecentIndicatorStyle
 			: TreeRecentIndicatorStyle.EdgeDots;
@@ -1225,10 +1188,6 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			? src.RecentVisitedLocationsMaxCount
 			: RecentVisitedLocationsService.DefaultMaxCount;
 		RecentVisitedLocationCount = RecentVisitedLocationsService.Instance.Count;
-
-		EnableNtfsMftIndex = src.EnableNtfsMftIndex;
-		AutoLaunchNtfsIndexerOnStartup = src.AutoLaunchNtfsIndexerOnStartup;
-		KeepNtfsIndexerResident = src.KeepNtfsIndexerResident;
 
 		editingDefaultDirectoryView = src.DefaultDirectoryView?.Clone()
 			?? AppSettingsService.Instance.Model.DefaultDirectoryView.Clone();
@@ -1249,15 +1208,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 		LoadThumbnailSizePresetModels(src.ThumbnailSizePresets ?? AppSettingsService.Instance.Model.ThumbnailSizePresets);
 		SetDefaultThumbnailDimensions(editingDefaultDirectoryView.ThumbnailCardSize, editingDefaultDirectoryView.ThumbnailCardHeight);
-		SelectedThumbnailStretchMode = src.ThumbnailStretchMode;
-		EnableThumbnailDiskCache = src.EnableThumbnailDiskCache;
-		CacheThumbnailsLocalDisk = src.CacheThumbnailsLocalDisk;
-		CacheThumbnailsRemovableAndNetwork = src.CacheThumbnailsRemovableAndNetwork;
-		CacheThumbnailsSearchResults = src.CacheThumbnailsSearchResults;
 		CustomThumbnailCacheDirectory = src.CustomThumbnailCacheDirectory ?? string.Empty;
-		PreGenerateAllThumbnailsInFolder = src.PreGenerateAllThumbnailsInFolder;
-		ShowThumbnailDimensionBadge = src.ShowThumbnailDimensionBadge;
-		ShowThumbnailTypeIconOverlay = src.ShowThumbnailTypeIconOverlay;
 		SelectedWaterfallOrientation = Enum.IsDefined(src.WaterfallOrientation) ? src.WaterfallOrientation : WaterfallOrientation.Horizontal;
 		SelectedWaterfallLabelMode = Enum.IsDefined(src.WaterfallLabelMode) ? src.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
 		SelectedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(src.WaterfallBaseSize);
@@ -1274,15 +1225,6 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		}
 		RaiseUiDensityPresetPropertiesChanged();
 
-		ShowQuickAccessInTree = src.ShowQuickAccessInTree;
-		ShowRecycleBinInTree = src.ShowRecycleBinInTree;
-		ThisPcShowSystemFoldersInView = src.ThisPcShowSystemFoldersInView;
-		ThisPcSkipNetworkDriveSpaceProbe = src.ThisPcSkipNetworkDriveSpaceProbe;
-		ThisPcShowVolumeSerial = src.ThisPcShowVolumeSerial;
-		ThisPcShowUsedPercentage = src.ThisPcShowUsedPercentage;
-		ThisPcShowClusterSize = src.ThisPcShowClusterSize;
-		ThisPcLargeTilesMode = src.ThisPcLargeTilesMode;
-		ThisPcShowTotalStorageInStatusBar = src.ThisPcShowTotalStorageInStatusBar;
 		SystemTreeEntries.Clear();
 		List<SystemTreeEntryConfigModel> srcSysEntries = SystemTreeEntryConfigModel.NormalizeEntries(
 			src.ThisPcSystemFolders is not null
@@ -1546,108 +1488,35 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		exportedSpacing.NormalizeInPlace();
 
 		AppSettingsModel snap = (Parameter?.SourceSettings ?? AppSettingsService.Instance.Model).Clone();
-		snap.Theme = SelectedTheme;
-		snap.ListFontSize = SelectedFontSize;
-		snap.ShowHiddenItems = ShowHiddenItems;
-		snap.ShowProtectedSystemFiles = ShowProtectedSystemFiles;
-		snap.ConfirmDragDrop = ConfirmDragDrop;
-		snap.DefaultTerminal = SelectedTerminal;
-		snap.SizeUnitMode = SelectedSizeUnitMode;
-		snap.StatusBarSizeUnitMode = SelectedStatusBarSizeUnitMode;
-		snap.SizeGraphicStyle = SelectedSizeGraphicStyle;
-		snap.ShowFolderFileCount = ShowFolderFileCount;
-		snap.CacheFolderSizes = CacheFolderSizes;
-		snap.AutoCalculateFolderSizes = AutoCalculateFolderSizes;
-		snap.EnableColorFilters = EnableColorFilters;
-		snap.ApplyColorFilterToFileList = ApplyColorFilterToFileList;
-		snap.ApplyColorFilterToFolderTree = ApplyColorFilterToFolderTree;
+		SettingsDialogMapper.CopyScalarSettingsToModel(this, snap);
+
 		snap.ColorFilterRules = exportedRules;
 		snap.ColorFilterRulesInitialized = true;
-		snap.ShowTreeActivePathLine = ShowTreeActivePathLine;
-		snap.TreeActivePathLineColorHex = TreeActivePathLineColorHex;
-		snap.EnableNtfsMftIndex = EnableNtfsMftIndex;
-		snap.AutoLaunchNtfsIndexerOnStartup = AutoLaunchNtfsIndexerOnStartup;
-		snap.KeepNtfsIndexerResident = KeepNtfsIndexerResident;
-		snap.LastSettingsCategoryKey = SelectedCategoryKey;
 		snap.DefaultDirectoryView = exportedDirView;
 		snap.DefaultThisPcView = editingDefaultThisPcView.Clone();
 		snap.FolderViewRules = exportedFolderViews;
 		snap.ThumbnailSizePresets = exportedThumbPresets;
 		snap.ThumbnailCardSize = exportedDirView.ThumbnailCardSize;
 		snap.ThumbnailCardHeight = exportedDirView.ThumbnailCardHeight;
-		snap.ThumbnailStretchMode = SelectedThumbnailStretchMode;
-		snap.EnableThumbnailDiskCache = EnableThumbnailDiskCache;
-		snap.CacheThumbnailsLocalDisk = CacheThumbnailsLocalDisk;
-		snap.CacheThumbnailsRemovableAndNetwork = CacheThumbnailsRemovableAndNetwork;
-		snap.CacheThumbnailsSearchResults = CacheThumbnailsSearchResults;
 		snap.CustomThumbnailCacheDirectory = (CustomThumbnailCacheDirectory ?? string.Empty).Trim();
-		snap.PreGenerateAllThumbnailsInFolder = PreGenerateAllThumbnailsInFolder;
-		snap.ShowThumbnailDimensionBadge = ShowThumbnailDimensionBadge;
-		snap.ShowThumbnailTypeIconOverlay = ShowThumbnailTypeIconOverlay;
-		snap.WaterfallOrientation = SelectedWaterfallOrientation;
-		snap.WaterfallLabelMode = SelectedWaterfallLabelMode;
 		snap.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize);
-		snap.WaterfallGifPlaybackMode = SelectedWaterfallGifPlaybackMode;
-		snap.WaterfallVideoPlaybackMode = SelectedWaterfallVideoPlaybackMode;
 		snap.UiSpacing = exportedSpacing;
-		snap.ShowQuickAccessInTree = ShowQuickAccessInTree;
-		snap.ShowRecycleBinInTree = ShowRecycleBinInTree;
-		snap.ThisPcShowSystemFoldersInView = ThisPcShowSystemFoldersInView;
-		snap.ThisPcSkipNetworkDriveSpaceProbe = ThisPcSkipNetworkDriveSpaceProbe;
-		snap.ThisPcShowVolumeSerial = ThisPcShowVolumeSerial;
-		snap.ThisPcShowUsedPercentage = ThisPcShowUsedPercentage;
-		snap.ThisPcShowClusterSize = ThisPcShowClusterSize;
-		snap.ThisPcLargeTilesMode = ThisPcLargeTilesMode;
-		snap.ThisPcShowTotalStorageInStatusBar = ThisPcShowTotalStorageInStatusBar;
 		snap.ThisPcSystemFolders = exportedSysTree;
-		snap.PreviewPaneDockPosition = SelectedPreviewPaneDockPosition;
-		snap.NonGitDockBehavior = SelectedNonGitDockBehavior;
-		snap.EnablePluginSystem = EnablePluginSystem;
 		snap.CustomShortcuts = KeyboardShortcutService.BuildOverridesDictionary(CollectEffectiveShortcuts());
-		snap.RememberFolderSelection = RememberFolderSelection;
-		snap.LogVerbosity = SelectedLogVerbosity;
 		snap.EnabledLogCategories = CollectSelectedLogCategoriesMask();
 		snap.LogRetentionDays = SelectedLogRetentionDays <= 0 ? 30 : SelectedLogRetentionDays;
 		snap.LogSettingsInitialized = true;
 		snap.BinaryHexPreviewBytes = TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out int resolvedHexBytes)
 			? resolvedHexBytes
 			: Math.Clamp(AppSettingsService.Instance.Model.BinaryHexPreviewBytes, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes);
-		snap.RenameTabCyclesAdjacentItem = RenameTabCyclesAdjacentItem;
-		snap.EnableStatusBarQuickActions = EnableStatusBarQuickActions;
-		snap.PreviewTextWordWrap = PreviewTextWordWrap;
-		snap.CompareMode = SelectedCompareMode;
-		snap.ExternalCompareToolPreset = SelectedExternalCompareTool;
 		snap.CustomExternalCompareToolPath = (CustomExternalCompareToolPath ?? string.Empty).Trim();
 		snap.CustomExternalCompareToolArgs = string.IsNullOrWhiteSpace(CustomExternalCompareToolArgs)
 			? FileCompareService.DefaultCustomToolArgs
 			: CustomExternalCompareToolArgs.Trim();
-		snap.ColumnClickSortOrder = SelectedColumnClickSortOrder;
-		snap.DetailsGridLines = SelectedDetailsGridLines;
-		snap.ShowAlternatingRowColors = ShowAlternatingRowColors;
-		snap.IndependentTreePerTab = IndependentTreePerTab;
-		snap.IncludeSystemShellNewItems = IncludeSystemShellNewItems;
-		snap.ShowTopmostButtonInTitleBar = ShowTopmostButtonInTitleBar;
-		snap.ShowSidebarTree = ShowSidebarTree;
-		snap.TabStripButtonsPosition = SelectedTabStripButtonsPosition;
-		snap.TabAnimationStyle = SelectedTabAnimationStyle;
-		snap.LastTabCloseBehavior = SelectedLastTabCloseBehavior;
-		snap.CommandBarPlacement = SelectedCommandBarPlacement;
-		snap.StatusBarSpanMode = SelectedStatusBarSpanMode;
-		snap.EnableCustomHideRules = EnableCustomHideRules;
 		snap.CustomHideRules = exportedHideRules;
 		snap.CustomHideRulesInitialized = true;
-		snap.AutoSyncTreeOnNavigation = AutoSyncTreeOnNavigation;
-		snap.AutoCollapseUnrelatedTreeNodes = AutoCollapseUnrelatedTreeNodes;
-		snap.AutoCollapseCurrentTreeNodeChildren = AutoCollapseCurrentTreeNodeChildren;
-		snap.OpenFoldersInNewTabFromSearchTab = OpenFoldersInNewTabFromSearchTab;
-		snap.IconStyleMode = SelectedIconStyleMode;
-		snap.EnableCustomIconRules = EnableCustomIconRules;
 		snap.CustomIconRules = exportedIconRules;
 		snap.CustomIconRulesInitialized = true;
-		snap.ShowTreeRecentLocations = ShowTreeRecentLocations;
-		snap.TreeRecentIndicatorStyle = SelectedTreeRecentIndicatorStyle;
-		snap.TreeRecentIndicatorColorHex = TreeRecentIndicatorColorHex;
-		snap.RecentVisitedLocationsMaxCount = SelectedRecentVisitedMaxCount;
 		snap.PathAliases = exportedPathAliases;
 		Dictionary<string, ContextMenuItemPlacement> rawPlacements = new(ContextMenuItems.Count, StringComparer.Ordinal);
 		foreach (ContextMenuItemPlacementViewModel cmItem in ContextMenuItems) {

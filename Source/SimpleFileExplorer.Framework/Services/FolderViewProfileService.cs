@@ -68,28 +68,7 @@ public sealed class DefaultFolderViewModel {
 		Columns ??= [];
 	}
 
-	public DefaultFolderViewModel Clone() {
-		List<ColumnStateSnapshot> colsCopy = new(Columns.Count);
-		foreach (ColumnStateSnapshot col in Columns) {
-			colsCopy.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
-		}
-
-		return new DefaultFolderViewModel {
-			ViewMode = ViewMode,
-			ListFontSize = ListFontSize,
-			ThumbnailCardSize = ThumbnailCardSize,
-			ThumbnailCardHeight = ThumbnailCardHeight,
-			WaterfallBaseSize = WaterfallBaseSize,
-			WaterfallOrientation = WaterfallOrientation,
-			WaterfallLabelMode = WaterfallLabelMode,
-			ThumbnailStretchMode = ThumbnailStretchMode,
-			SortColumn = SortColumn,
-			SortAscending = SortAscending,
-			GroupBy = GroupBy,
-			GroupAscending = GroupAscending,
-			Columns = colsCopy,
-		};
-	}
+	public DefaultFolderViewModel Clone() => SettingsModelMapper.Clone(this);
 
 	public static DefaultFolderViewModel CreateDirectoryDefault() => new() {
 		ViewMode = ExplorerViewMode.Details,
@@ -258,51 +237,7 @@ public sealed class FolderViewRuleModel {
 		BranchColumns ??= [];
 	}
 
-	public FolderViewRuleModel Clone() {
-		List<ColumnStateSnapshot> colsCopy = new(Columns.Count);
-		foreach (ColumnStateSnapshot col in Columns) {
-			colsCopy.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
-		}
-
-		List<ColumnStateSnapshot> branchColsCopy = new(BranchColumns.Count);
-		foreach (ColumnStateSnapshot col in BranchColumns) {
-			branchColsCopy.Add(new ColumnStateSnapshot(col.Kind, col.Width, col.IsVisible));
-		}
-
-		return new FolderViewRuleModel {
-			Id = Id,
-			IsEnabled = IsEnabled,
-			Name = Name,
-			Pattern = Pattern,
-			MatchCase = MatchCase,
-			MatchScope = MatchScope,
-			AutoSaveChanges = AutoSaveChanges,
-			ApplyViewModeAndSize = ApplyViewModeAndSize,
-			ViewMode = ViewMode,
-			ThumbnailCardSize = ThumbnailCardSize,
-			ThumbnailCardHeight = ThumbnailCardHeight,
-			WaterfallBaseSize = WaterfallBaseSize,
-			WaterfallOrientation = WaterfallOrientation,
-			WaterfallLabelMode = WaterfallLabelMode,
-			ThumbnailStretchMode = ThumbnailStretchMode,
-			ListFontSize = ListFontSize,
-			ApplySortAndGroup = ApplySortAndGroup,
-			SortColumn = SortColumn,
-			SortAscending = SortAscending,
-			GroupBy = GroupBy,
-			GroupAscending = GroupAscending,
-			ApplyColumnLayout = ApplyColumnLayout,
-			Columns = colsCopy,
-			BranchColumns = branchColsCopy,
-			ApplyVisualFilter = ApplyVisualFilter,
-			VisualFilter = VisualFilter,
-			ApplyBranchView = ApplyBranchView,
-			EnableBranchView = EnableBranchView,
-			BranchIncludeFolders = BranchIncludeFolders,
-			BranchMaxDepth = BranchMaxDepth,
-			BranchIncludeArchives = BranchIncludeArchives,
-		};
-	}
+	public FolderViewRuleModel Clone() => SettingsModelMapper.Clone(this);
 
 	public string GetDisplayTitle() {
 		if (!string.IsNullOrWhiteSpace(Name)) {

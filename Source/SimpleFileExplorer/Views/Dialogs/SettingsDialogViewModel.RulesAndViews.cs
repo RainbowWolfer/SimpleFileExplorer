@@ -1263,37 +1263,7 @@ internal sealed partial class SettingsDialogViewModel {
 		MoveRuleDownCommand.RaiseCanExecuteChanged();
 	}
 
-	private void CopySpacingIntoEditingModel(UiSpacingSettingsModel src) {
-		editingUiSpacing.Preset = src.Preset;
-		editingUiSpacing.TabStripHeight = src.TabStripHeight;
-		editingUiSpacing.TabItemHorizontalPadding = src.TabItemHorizontalPadding;
-		editingUiSpacing.TabItemGap = src.TabItemGap;
-		editingUiSpacing.ToolbarHeight = src.ToolbarHeight;
-		editingUiSpacing.ToolbarHorizontalPadding = src.ToolbarHorizontalPadding;
-		editingUiSpacing.ToolbarButtonSize = src.ToolbarButtonSize;
-		editingUiSpacing.AddressBarHeight = src.AddressBarHeight;
-		editingUiSpacing.BreadcrumbSeparatorStyle = src.BreadcrumbSeparatorStyle;
-		editingUiSpacing.BreadcrumbCustomSeparator = src.BreadcrumbCustomSeparator;
-		editingUiSpacing.BreadcrumbSeparatorSize = src.BreadcrumbSeparatorSize;
-		editingUiSpacing.BreadcrumbSeparatorMargin = src.BreadcrumbSeparatorMargin;
-		editingUiSpacing.BreadcrumbSeparatorPadding = src.BreadcrumbSeparatorPadding;
-		editingUiSpacing.BreadcrumbSegmentHorizontalPadding = src.BreadcrumbSegmentHorizontalPadding;
-		editingUiSpacing.StatusBarHeight = src.StatusBarHeight;
-		editingUiSpacing.StatusBarHorizontalPadding = src.StatusBarHorizontalPadding;
-		editingUiSpacing.TreeRowHeight = src.TreeRowHeight;
-		editingUiSpacing.TreeIndentStep = src.TreeIndentStep;
-		editingUiSpacing.TreeOuterVerticalPadding = src.TreeOuterVerticalPadding;
-		editingUiSpacing.TreeRowHorizontalInset = src.TreeRowHorizontalInset;
-		editingUiSpacing.DetailsHeaderHeight = src.DetailsHeaderHeight;
-		editingUiSpacing.DetailsRowVerticalPadding = src.DetailsRowVerticalPadding;
-		editingUiSpacing.DetailsCellHorizontalPadding = src.DetailsCellHorizontalPadding;
-		editingUiSpacing.ThumbnailOuterPadding = src.ThumbnailOuterPadding;
-		editingUiSpacing.ThumbnailCardGap = src.ThumbnailCardGap;
-		editingUiSpacing.ThumbnailCardInnerPadding = src.ThumbnailCardInnerPadding;
-		editingUiSpacing.ThumbnailTitleTopSpacing = src.ThumbnailTitleTopSpacing;
-		editingUiSpacing.ThisPcRowHeight = src.ThisPcRowHeight;
-		editingUiSpacing.ThisPcOuterPadding = src.ThisPcOuterPadding;
-		editingUiSpacing.ThisPcTileGap = src.ThisPcTileGap;
-	}
+	private void CopySpacingIntoEditingModel(UiSpacingSettingsModel src) =>
+		SettingsModelMapper.CopyTo(src, editingUiSpacing);
 
 }

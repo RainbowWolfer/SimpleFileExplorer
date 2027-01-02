@@ -24,10 +24,7 @@ public sealed class ShortcutBindingModel {
 	/// <summary>第二快捷键文本；<c>null</c> 表示跟随默认，<c>""</c> 表示显式清空（未绑定）。</summary>
 	public string? Secondary { get; set; }
 
-	public ShortcutBindingModel Clone() => new() {
-		Primary = Primary,
-		Secondary = Secondary,
-	};
+	public ShortcutBindingModel Clone() => SettingsModelMapper.Clone(this);
 }
 
 public sealed record ShortcutActionDefinition(

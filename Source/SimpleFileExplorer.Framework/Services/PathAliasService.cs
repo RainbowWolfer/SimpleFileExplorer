@@ -18,11 +18,7 @@ public sealed class PathAliasModel {
 		TargetPath = (TargetPath ?? string.Empty).Trim().Trim('"').Trim();
 	}
 
-	public PathAliasModel Clone() => new() {
-		Alias = Alias,
-		TargetPath = TargetPath,
-		Enabled = Enabled,
-	};
+	public PathAliasModel Clone() => SettingsModelMapper.Clone(this);
 
 	public static bool IsValidAliasName(string? alias) {
 		if (string.IsNullOrWhiteSpace(alias)) {

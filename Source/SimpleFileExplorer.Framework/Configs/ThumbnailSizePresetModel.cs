@@ -56,13 +56,7 @@ public sealed class ThumbnailSizePresetModel {
 		ShortcutSlot = Math.Clamp(ShortcutSlot, 0, MaxShortcutSlot);
 	}
 
-	public ThumbnailSizePresetModel Clone() => new() {
-		Id = Id,
-		Name = Name,
-		Width = Width,
-		Height = Height,
-		ShortcutSlot = ShortcutSlot,
-	};
+	public ThumbnailSizePresetModel Clone() => Services.SettingsModelMapper.Clone(this);
 
 	public static List<ThumbnailSizePresetModel> CreateDefaultPresets() => [
 		new ThumbnailSizePresetModel { Id = "preset-small", Name = "小缩略图", Width = 96, Height = 72 },

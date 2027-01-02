@@ -170,38 +170,7 @@ public sealed class UiSpacingSettingsModel {
 
 	public double EffectiveThisPcRowHeight => Math.Clamp(ThisPcRowHeight, 36, 96);
 
-	public UiSpacingSettingsModel Clone() => new() {
-		Preset = Preset,
-		TabStripHeight = TabStripHeight,
-		TabItemHorizontalPadding = TabItemHorizontalPadding,
-		TabItemGap = TabItemGap,
-		ToolbarHeight = ToolbarHeight,
-		ToolbarHorizontalPadding = ToolbarHorizontalPadding,
-		ToolbarButtonSize = ToolbarButtonSize,
-		AddressBarHeight = AddressBarHeight,
-		BreadcrumbSeparatorStyle = BreadcrumbSeparatorStyle,
-		BreadcrumbCustomSeparator = BreadcrumbCustomSeparator,
-		BreadcrumbSeparatorSize = BreadcrumbSeparatorSize,
-		BreadcrumbSeparatorMargin = BreadcrumbSeparatorMargin,
-		BreadcrumbSeparatorPadding = BreadcrumbSeparatorPadding,
-		BreadcrumbSegmentHorizontalPadding = BreadcrumbSegmentHorizontalPadding,
-		StatusBarHeight = StatusBarHeight,
-		StatusBarHorizontalPadding = StatusBarHorizontalPadding,
-		TreeRowHeight = TreeRowHeight,
-		TreeIndentStep = TreeIndentStep,
-		TreeOuterVerticalPadding = TreeOuterVerticalPadding,
-		TreeRowHorizontalInset = TreeRowHorizontalInset,
-		DetailsHeaderHeight = DetailsHeaderHeight,
-		DetailsRowVerticalPadding = DetailsRowVerticalPadding,
-		DetailsCellHorizontalPadding = DetailsCellHorizontalPadding,
-		ThumbnailOuterPadding = ThumbnailOuterPadding,
-		ThumbnailCardGap = ThumbnailCardGap,
-		ThumbnailCardInnerPadding = ThumbnailCardInnerPadding,
-		ThumbnailTitleTopSpacing = ThumbnailTitleTopSpacing,
-		ThisPcRowHeight = ThisPcRowHeight,
-		ThisPcOuterPadding = ThisPcOuterPadding,
-		ThisPcTileGap = ThisPcTileGap,
-	};
+	public UiSpacingSettingsModel Clone() => Services.SettingsModelMapper.Clone(this);
 
 	public static UiSpacingSettingsModel CreateForPreset(UiDensityPreset preset) {
 		UiSpacingSettingsModel m = new() { Preset = preset == UiDensityPreset.Custom ? UiDensityPreset.Compact : preset };
