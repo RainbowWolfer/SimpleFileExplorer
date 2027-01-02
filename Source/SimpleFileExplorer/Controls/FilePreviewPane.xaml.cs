@@ -5,6 +5,7 @@ using FlyleafLib.MediaPlayer;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Services;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
@@ -232,7 +233,7 @@ public partial class FilePreviewPane : UserControl {
 		SyntaxGrammarDefinition detected = SyntaxHighlightingEngine.Instance.ResolveLanguageByIdOrAlias(attachedVm.DetectedSyntaxLanguageId);
 		bool isAuto = string.IsNullOrWhiteSpace(attachedVm.OverrideSyntaxLanguageId);
 		if (q.Length == 0 || "自动检测 auto".Contains(q, StringComparison.OrdinalIgnoreCase) || detected.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)) {
-			allLanguageOptions.Add(new SyntaxLanguageOptionItem(null, $"自动检测 ({detected.DisplayName})", "自动", isAuto ? "✓" : string.Empty));
+			allLanguageOptions.Add(new SyntaxLanguageOptionItem(null, LocalizationManager.FormatText(AppStrings.PreviewPane_SyntaxAutoFormat, detected.DisplayName), AppStrings.PreviewPane_SyntaxAutoBadge, isAuto ? "✓" : string.Empty));
 		}
 
 		IReadOnlyList<SyntaxGrammarDefinition> grammars = SyntaxHighlightingEngine.Instance.GetAllGrammars();
@@ -587,7 +588,7 @@ public partial class FilePreviewPane : UserControl {
 		}
 
 		if (findMatchOffsets.Count == 0) {
-			PreviewFindMatchCountText.Text = "无匹配";
+			PreviewFindMatchCountText.Text = AppStrings.PreviewPane_FindNoMatch;
 			PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Danger");
 			SyncFindHighlightOverlay();
 			return;
@@ -742,7 +743,7 @@ public partial class FilePreviewPane : UserControl {
 
 	private void UpdateFindMatchCounterText() {
 		if (findMatchOffsets.Count == 0 || DebugCurrentFindMatchIndex < 0) {
-			PreviewFindMatchCountText.Text = "无匹配";
+			PreviewFindMatchCountText.Text = AppStrings.PreviewPane_FindNoMatch;
 			PreviewFindMatchCountText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Danger");
 			return;
 		}
@@ -1185,7 +1186,7 @@ public partial class FilePreviewPane : UserControl {
 			HideMediaSurface();
 			attachedVm.IsMediaLoading = false;
 			attachedVm.IsMediaPlaying = false;
-			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? "媒体引擎不可用，请使用外部播放器打开";
+			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? AppStrings.PreviewPane_MediaEngineUnavailable;
 			return;
 		}
 
@@ -1193,7 +1194,7 @@ public partial class FilePreviewPane : UserControl {
 			HideMediaSurface();
 			attachedVm.IsMediaLoading = false;
 			attachedVm.IsMediaPlaying = false;
-			attachedVm.MediaPlaybackError = $"无法打开媒体文件：{streamError}";
+			attachedVm.MediaPlaybackError = LocalizationManager.FormatText(AppStrings.PreviewPane_MediaOpenFailedFormat, streamError);
 			return;
 		}
 
@@ -1203,7 +1204,7 @@ public partial class FilePreviewPane : UserControl {
 			HideMediaSurface();
 			attachedVm.IsMediaLoading = false;
 			attachedVm.IsMediaPlaying = false;
-			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? "媒体引擎不可用，请使用外部播放器打开";
+			attachedVm.MediaPlaybackError = FlyleafMediaEngine.LastError ?? AppStrings.PreviewPane_MediaEngineUnavailable;
 			return;
 		}
 
@@ -1243,7 +1244,7 @@ public partial class FilePreviewPane : UserControl {
 			if (!string.IsNullOrWhiteSpace(e.Error)) {
 				HideMediaSurface();
 				attachedVm.IsMediaPlaying = false;
-				attachedVm.MediaPlaybackError = $"无法解码此媒体文件：{e.Error}";
+				attachedVm.MediaPlaybackError = LocalizationManager.FormatText(AppStrings.PreviewPane_MediaDecodeFailedFormat, e.Error);
 				return;
 			}
 
@@ -1314,32 +1315,32 @@ public partial class FilePreviewPane : UserControl {
 		subtitleParts.Add(FileFormatHelper.FormatSize(data.FileSizeBytes));
 
 		List<PreviewKeyValueItem> props = [
-			new PreviewKeyValueItem("格式", data.ContainerLabel),
-			new PreviewKeyValueItem("文件大小", FileFormatHelper.FormatSize(data.FileSizeBytes)),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_Format, data.ContainerLabel),
+			new PreviewKeyValueItem(AppStrings.Preview_Prop_FileSize, FileFormatHelper.FormatSize(data.FileSizeBytes)),
 		];
 		if (data.IsVideo && width > 0 && height > 0) {
-			props.Add(new PreviewKeyValueItem("分辨率", FileExtendedMetadataService.FormatDimensionsWithAspectRatio(width, height)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Resolution, FileExtendedMetadataService.FormatDimensionsWithAspectRatio(width, height)));
 		}
 		if (data.IsVideo && !string.IsNullOrEmpty(vCodec)) {
-			props.Add(new PreviewKeyValueItem("视频编码", fps > 0.0 ? $"{vCodec} ({fps:0.##} fps)" : vCodec));
+			props.Add(new PreviewKeyValueItem(AppStrings.PreviewPane_MediaProp_VideoCodec, fps > 0.0 ? $"{vCodec} ({fps:0.##} fps)" : vCodec));
 		}
 		if (!string.IsNullOrEmpty(aCodec)) {
-			props.Add(new PreviewKeyValueItem("音频编码", aCodec));
+			props.Add(new PreviewKeyValueItem(AppStrings.PreviewPane_MediaProp_AudioCodec, aCodec));
 		}
 		if (sampleRate > 0) {
 			string chLabel = channels switch {
-				1 => "单声道",
-				2 => "立体声",
-				> 2 => $"{channels} 声道",
+				1 => AppStrings.PreviewPane_AudioMono,
+				2 => AppStrings.PreviewPane_AudioStereo,
+				> 2 => LocalizationManager.FormatText(AppStrings.PreviewPane_AudioChannelsFormat, channels),
 				_ => string.Empty,
 			};
-			props.Add(new PreviewKeyValueItem("采样率", string.IsNullOrEmpty(chLabel) ? $"{sampleRate:N0} Hz" : $"{sampleRate:N0} Hz，{chLabel}"));
+			props.Add(new PreviewKeyValueItem(AppStrings.PreviewPane_MediaProp_SampleRate, string.IsNullOrEmpty(chLabel) ? $"{sampleRate:N0} Hz" : $"{sampleRate:N0} Hz, {chLabel}"));
 		}
 		if (durationSec > 0.0) {
-			props.Add(new PreviewKeyValueItem("时长", FormatDurationClock(durationSec)));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Duration, FormatDurationClock(durationSec)));
 		}
 		if (!string.IsNullOrEmpty(rateText)) {
-			props.Add(new PreviewKeyValueItem("码率", rateText));
+			props.Add(new PreviewKeyValueItem(AppStrings.Preview_Prop_Bitrate, rateText));
 		}
 
 		attachedVm.UpdateMediaMetadataFromPlayer(string.Join(" · ", subtitleParts), props);

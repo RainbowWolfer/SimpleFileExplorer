@@ -9,6 +9,7 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	d:DataContext="{d:DesignInstance Type=vms:FilePreviewPaneViewModel}"
 	d:DesignHeight="520"
@@ -330,7 +331,7 @@
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Muted}"
 											IsHitTestVisible="False"
-											Text="搜索语言..."/>
+											Text="{x:Static strings:AppStrings.PreviewPane_SearchLanguage}"/>
 									</Grid>
 									<ListBox x:Name="PreviewLanguageListBox"
 										Grid.Row="1"
@@ -409,7 +410,7 @@
 						Height="22"
 						Margin="2,0,0,0"
 						Click="PreviewFindToggleButton_Click"
-						ToolTip="在预览内容中查找 (Ctrl+F)"
+						ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_Find}"
 						Visibility="{Binding PreviewFindButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="Search_Regular"/>
 					</Button>
@@ -443,7 +444,7 @@
 						Height="22"
 						Margin="2,0,0,0"
 						Command="{Binding CopyPreviewTextCommand}"
-						ToolTip="复制预览文本内容"
+						ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_CopyText}"
 						Visibility="{Binding CopyTextButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="Copy_Regular"/>
 					</Button>
@@ -459,7 +460,7 @@
 							Width="22"
 							Height="22"
 							Command="{Binding PreviousPdfPageCommand}"
-							ToolTip="上一页">
+							ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_PrevPage}">
 							<icons:IconView FontSize="12" Icon="ChevronLeft_Regular"/>
 						</Button>
 						<TextBlock
@@ -474,7 +475,7 @@
 							Width="22"
 							Height="22"
 							Command="{Binding NextPdfPageCommand}"
-							ToolTip="下一页">
+							ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_NextPage}">
 							<icons:IconView FontSize="12" Icon="ChevronRight_Regular"/>
 						</Button>
 					</StackPanel>
@@ -569,7 +570,7 @@
 													VerticalAlignment="Center"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Primary}"
-													Text="适应窗口"
+													Text="{x:Static strings:AppStrings.PreviewPane_FitWindow}"
 													TextWrapping="NoWrap"/>
 											</Grid>
 										</Button>
@@ -621,7 +622,7 @@
 													VerticalAlignment="Center"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Primary}"
-													Text="适应宽度"
+													Text="{x:Static strings:AppStrings.PreviewPane_FitWidth}"
 													TextWrapping="NoWrap"/>
 											</Grid>
 										</Button>
@@ -674,7 +675,7 @@
 													VerticalAlignment="Center"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Primary}"
-													Text="原始比例"
+													Text="{x:Static strings:AppStrings.PreviewPane_ActualSize}"
 													TextWrapping="NoWrap"/>
 												<TextBlock
 													Grid.Column="3"
@@ -697,7 +698,7 @@
 							Height="22"
 							Margin="3,0,0,0"
 							Command="{Binding CopyPreviewImageCommand}"
-							ToolTip="复制图像"
+							ToolTip="{x:Static strings:AppStrings.PreviewPane_CopyImage}"
 							Visibility="{Binding CopyImageButtonVisibility}">
 							<icons:IconView FontSize="14" Icon="ImageCopy_Regular"/>
 						</Button>
@@ -710,7 +711,7 @@
 						Height="22"
 						Margin="2,0,0,0"
 						Command="{Binding OpenExternalMediaCommand}"
-						ToolTip="使用系统默认播放器打开"
+						ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_OpenSystemPlayer}"
 						Visibility="{Binding OpenExternalMediaButtonVisibility}">
 						<icons:IconView FontSize="14" Icon="Open_Regular"/>
 					</Button>
@@ -735,11 +736,11 @@
 							Margin="0,0,4,0"
 							Padding="6,0"
 							Command="{Binding GitSubPane.CancelActiveOperationCommand}"
-							ToolTip="取消当前正在进行的远端请求"
+							ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_CancelRemote}"
 							Visibility="{Binding GitSubPane.CancelOperationVisibility}">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView Margin="0,0,3,0" VerticalAlignment="Center" FontSize="12" Icon="Dismiss_Regular"/>
-								<TextBlock VerticalAlignment="Center" FontSize="12" Text="取消" TextWrapping="NoWrap"/>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Common_Cancel}" TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
 						<Button x:Name="InspectorGitRefreshButton"
@@ -748,7 +749,7 @@
 							Height="22"
 							Margin="2,0,0,0"
 							Command="{Binding GitSubPane.RefreshCommand}"
-							ToolTip="刷新 Git 提交树与状态"
+							ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_Refresh}"
 							Visibility="{Binding GitSubPane.OpenWorkbenchButtonVisibility}">
 							<Grid Width="14" Height="14">
 								<icons:IconView HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Icon="ArrowClockwise_Regular">
@@ -788,11 +789,11 @@
 							Margin="4,0,0,0"
 							Padding="6,0"
 							Command="{Binding GitSubPane.OpenWorkbenchCommand}"
-							ToolTip="在独立标签页打开完整 Git 工作台 (Ctrl+Shift+G)"
+							ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_OpenFullWorkbench}"
 							Visibility="{Binding GitSubPane.OpenWorkbenchButtonVisibility}">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView Margin="0,0,3,0" VerticalAlignment="Center" FontSize="12" Icon="ArrowMaximize_Regular"/>
-								<TextBlock VerticalAlignment="Center" FontSize="12" Text="新标签" TextWrapping="NoWrap"/>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.GitUi_NewTab}" TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
 					</StackPanel>
@@ -814,7 +815,7 @@
 						Height="22"
 						Margin="2,0,0,0"
 						Command="{Binding ClosePaneCommand}"
-						ToolTip="关闭预览面板 (F3 / Alt+P)"
+						ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_ClosePane}"
 						Visibility="{Binding ClosePaneButtonVisibility}">
 						<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 					</Button>
@@ -859,7 +860,7 @@
 										</Style>
 									</icons:IconView.Style>
 								</icons:IconView>
-								<TextBlock VerticalAlignment="Center" FontSize="12" Text="预览" TextWrapping="NoWrap"/>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.PreviewPane_Title}" TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
 						<Button x:Name="DockTabGitButton" Margin="2,0,0,0" Command="{Binding SelectGitDockPageCommand}">
@@ -957,7 +958,7 @@
 						Padding="7,0"
 						Click="DockPageDropdownButton_Click"
 						Focusable="False"
-						ToolTip="切换副面板页面">
+						ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_SwitchSubPane}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
 								Margin="0,0,4,0"
@@ -1032,7 +1033,7 @@
 										</Grid.ColumnDefinitions>
 										<icons:IconView Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsPreviewDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
 										<icons:IconView Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Eye_Regular"/>
-										<TextBlock Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="预览" TextWrapping="NoWrap"/>
+										<TextBlock Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{x:Static strings:AppStrings.PreviewPane_Title}" TextWrapping="NoWrap"/>
 									</Grid>
 								</Button>
 								<Button x:Name="DockPopupGitOption"
@@ -1064,7 +1065,7 @@
 										</Grid.ColumnDefinitions>
 										<icons:IconView Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Checkmark_Regular" Visibility="{Binding IsGitDockPageActive, Converter={StaticResource BooleanToVisibilityConverter}}"/>
 										<icons:IconView Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Branch_Regular"/>
-										<TextBlock Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="Git 变更" TextWrapping="NoWrap"/>
+										<TextBlock Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{x:Static strings:AppStrings.PreviewPane_GitChangesTab}" TextWrapping="NoWrap"/>
 										<TextBlock
 											Grid.Column="3"
 											Margin="8,0,2,0"
@@ -1241,7 +1242,7 @@
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							IsHitTestVisible="False"
-							Text="在预览中查找..."/>
+							Text="{x:Static strings:AppStrings.PreviewPane_FindPlaceholder}"/>
 					</Grid>
 				</Border>
 
@@ -1264,7 +1265,7 @@
 					Margin="2,0,0,0"
 					Click="PreviewFindPrevButton_Click"
 					Focusable="False"
-					ToolTip="上一处匹配 (Shift+Enter)">
+					ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_PrevMatch}">
 					<icons:IconView FontSize="12" Icon="ChevronUp_Regular"/>
 				</Button>
 				<Button x:Name="PreviewFindNextButton"
@@ -1275,7 +1276,7 @@
 					Margin="2,0,0,0"
 					Click="PreviewFindNextButton_Click"
 					Focusable="False"
-					ToolTip="下一处匹配 (Enter)">
+					ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_NextMatch}">
 					<icons:IconView FontSize="12" Icon="ChevronDown_Regular"/>
 				</Button>
 				<Button x:Name="PreviewFindCloseButton"
@@ -1286,7 +1287,7 @@
 					Margin="2,0,0,0"
 					Click="PreviewFindCloseButton_Click"
 					Focusable="False"
-					ToolTip="关闭查找 (Esc)">
+					ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_CloseFind}">
 					<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 				</Button>
 			</Grid>
@@ -1311,7 +1312,7 @@
 					HorizontalAlignment="Center"
 					FontSize="14"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="选中文件即可实时预览"/>
+					Text="{x:Static strings:AppStrings.PreviewPane_EmptySelectFile}"/>
 			</StackPanel>
 
 			<!-- B. 高性能虚拟化多语言语法高亮代码 / 文本预览（视口行级词法着色 + 超长单行切片 + 折行保持行号 + 固定底栏） -->
@@ -1581,7 +1582,7 @@
 					VerticalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Muted}"
-					Text="此压缩包为空"
+					Text="{x:Static strings:AppStrings.PreviewPane_EmptyArchive}"
 					Visibility="{Binding ArchiveEmptyVisibility}"/>
 
 				<ListBox x:Name="ArchiveManifestListBox"
@@ -1666,7 +1667,7 @@
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Warning}"
 									Icon="LockClosed_Regular"
-									ToolTip="加密条目"
+									ToolTip="{x:Static strings:AppStrings.PreviewPane_Tooltip_EncryptedEntry}"
 									Visibility="Collapsed"/>
 
 								<TextBlock
@@ -1721,7 +1722,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="结构大纲"/>
+						Text="{x:Static strings:AppStrings.PreviewPane_JsonOutline}"/>
 					<Border
 						BorderThickness="1"
 						BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -1784,7 +1785,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="格式化 JSON"/>
+						Text="{x:Static strings:AppStrings.PreviewPane_JsonFormatted}"/>
 					<Border
 						BorderThickness="1"
 						BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -1847,7 +1848,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="字符集速览"/>
+						Text="{x:Static strings:AppStrings.PreviewPane_FontCharset}"/>
 					<Border
 						Padding="10,8"
 						BorderThickness="1"
@@ -1883,7 +1884,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="字号样张"/>
+						Text="{x:Static strings:AppStrings.PreviewPane_FontSizes}"/>
 					<Border
 						Padding="10,8"
 						BorderThickness="1"
@@ -1997,7 +1998,7 @@
 								Height="24"
 								Margin="2,0,6,0"
 								Command="{Binding RewindGifCommand}"
-								ToolTip="回到首帧">
+								ToolTip="{x:Static strings:AppStrings.PreviewPane_GifResetFirstFrame}">
 								<icons:IconView FontSize="14" Icon="ArrowCounterclockwise_Regular"/>
 							</Button>
 						</StackPanel>
@@ -2253,7 +2254,7 @@
 									HorizontalAlignment="Center"
 									Command="{Binding OpenExternalMediaCommand}"
 									Visibility="{Binding OpenExternalMediaButtonVisibility}">
-									<TextBlock FontSize="12" Text="使用默认播放器打开"/>
+									<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.PreviewPane_OpenInDefaultPlayer}"/>
 								</Button>
 							</StackPanel>
 						</Border>
@@ -2500,7 +2501,7 @@
 					Padding="12,0"
 					HorizontalAlignment="Center"
 					Command="{Binding GitSubPane.InitRepositoryCommand}"
-					Content="在此初始化 Git 仓库"
+					Content="{x:Static strings:AppStrings.GitUi_InitRepoHere}"
 					Visibility="{Binding GitSubPane.InitButtonVisibility}"/>
 			</StackPanel>
 
@@ -2533,7 +2534,7 @@
 								<StackPanel Orientation="Horizontal">
 									<Button x:Name="InspectorGitFetchButton"
 										Command="{Binding GitSubPane.FetchCommand}"
-										ToolTip="从远端获取最新引用与提交">
+										ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_Fetch}">
 										<Button.Style>
 											<Style TargetType="Button" BasedOn="{StaticResource SubPaneGitSyncSegmentButtonStyle}">
 												<Style.Triggers>
@@ -2578,7 +2579,7 @@
 
 									<Button x:Name="InspectorGitPullButton"
 										Command="{Binding GitSubPane.PullCommand}"
-										ToolTip="拉取并合并远端提交">
+										ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_Pull}">
 										<Button.Style>
 											<Style TargetType="Button" BasedOn="{StaticResource SubPaneGitSyncSegmentButtonStyle}">
 												<Style.Triggers>
@@ -2635,7 +2636,7 @@
 
 									<Button x:Name="InspectorGitPushButton"
 										Command="{Binding GitSubPane.PushCommand}"
-										ToolTip="推送本地提交至远端">
+										ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_Push}">
 										<Button.Style>
 											<Style TargetType="Button" BasedOn="{StaticResource SubPaneGitSyncSegmentButtonStyle}">
 												<Style.Triggers>
@@ -2991,7 +2992,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="尚无提交记录"
+							Text="{x:Static strings:AppStrings.GitUi_NoCommitsYet}"
 							Visibility="{Binding GitSubPane.EmptyCommitListVisibility}"/>
 					</Grid>
 
@@ -3088,7 +3089,7 @@
 									Padding="7,0"
 									Command="{Binding GitSubPane.StageAllCommand}"
 									Visibility="{Binding GitSubPane.StageAllButtonVisibility}">
-									<TextBlock FontSize="12" Text="全部暂存" TextWrapping="NoWrap"/>
+									<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_StageAll}" TextWrapping="NoWrap"/>
 								</Button>
 								<Button
 									Style="{StaticResource DesktopToolButtonStyle}"
@@ -3097,7 +3098,7 @@
 									Padding="7,0"
 									Command="{Binding GitSubPane.UnstageAllCommand}"
 									Visibility="{Binding GitSubPane.UnstageAllButtonVisibility}">
-									<TextBlock FontSize="12" Text="全部取消" TextWrapping="NoWrap"/>
+									<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_UnstageAll}" TextWrapping="NoWrap"/>
 								</Button>
 							</StackPanel>
 						</Border>
@@ -3137,7 +3138,7 @@
 										FontSize="12"
 										Foreground="{DynamicResource Brush.Text.Muted}"
 										IsHitTestVisible="False"
-										Text="输入提交说明，Ctrl+Enter 提交"
+										Text="{x:Static strings:AppStrings.GitUi_CommitPlaceholder}"
 										TextTrimming="CharacterEllipsis">
 										<TextBlock.Style>
 											<Style TargetType="TextBlock">
@@ -3161,7 +3162,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="此提交无文件改动"
+								Text="{x:Static strings:AppStrings.GitUi_CommitNoFileChanges}"
 								Visibility="{Binding GitSubPane.EmptyRowFilesVisibility}"/>
 							<ListBox x:Name="InspectorGitChangesListBox"
 								BorderThickness="0"
@@ -3255,7 +3256,7 @@
 														Click="InspectorGitStageButton_Click"
 														IsEnabled="{Binding DataContext.GitSubPane.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}"
 														Tag="{Binding}"
-														ToolTip="暂存"
+														ToolTip="{x:Static strings:AppStrings.GitUi_Stage}"
 														Visibility="{Binding StageButtonVisibility}">
 														<icons:IconView FontSize="12" Icon="Add_Regular"/>
 													</Button>
@@ -3266,7 +3267,7 @@
 														Click="InspectorGitDiscardButton_Click"
 														IsEnabled="{Binding DataContext.GitSubPane.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}"
 														Tag="{Binding}"
-														ToolTip="放弃更改"
+														ToolTip="{x:Static strings:AppStrings.GitUi_Discard}"
 														Visibility="{Binding DiscardButtonVisibility}">
 														<icons:IconView FontSize="12" Icon="ArrowUndo_Regular"/>
 													</Button>
@@ -3277,7 +3278,7 @@
 														Click="InspectorGitUnstageButton_Click"
 														IsEnabled="{Binding DataContext.GitSubPane.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}"
 														Tag="{Binding}"
-														ToolTip="取消暂存"
+														ToolTip="{x:Static strings:AppStrings.GitUi_Unstage}"
 														Visibility="{Binding UnstageButtonVisibility}">
 														<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
 													</Button>

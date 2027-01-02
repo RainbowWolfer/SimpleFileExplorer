@@ -1,4 +1,5 @@
 using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
@@ -82,7 +83,7 @@ public partial class QuickLookWindow : WindowBase {
 
 	public void UpdatePreviewTarget(FileEntry? entry, int zeroBasedIndex, int totalCount) {
 		currentEntry = entry;
-		Title = entry is FileEntry target && target.Name.Length > 0 ? $"{target.Name} - 快速预览" : "快速预览";
+		Title = entry is FileEntry target && target.Name.Length > 0 ? LocalizationManager.FormatText(AppStrings.QuickLook_WindowTitleNamedFormat, target.Name) : AppStrings.Ctx_QuickLook;
 
 		if (totalCount > 1 && zeroBasedIndex >= 0 && zeroBasedIndex < totalCount) {
 			QuickLookIndexText.Text = $"{zeroBasedIndex + 1} / {totalCount}";

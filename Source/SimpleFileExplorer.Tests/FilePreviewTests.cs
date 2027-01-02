@@ -1,6 +1,7 @@
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.IO;
@@ -459,7 +460,7 @@ public sealed class FilePreviewTests {
 
 			// 2. 点击 Hex 切换按钮后无缝切换至十六进制视图，并支持流式“加载更多”
 			paneVm.ToggleRawSourceCommand.Execute(null);
-			Assert.Equal("清单", paneVm.RawToggleButtonLabel);
+			Assert.Equal(AppStrings.PreviewPane_ToggleManifest, paneVm.RawToggleButtonLabel);
 			Assert.Equal(Visibility.Collapsed, paneVm.ArchiveManifestViewVisibility);
 			Assert.Equal(Visibility.Visible, paneVm.BinaryHexViewVisibility);
 			Assert.Equal(Visibility.Visible, paneVm.PreviewFindButtonVisibility);
@@ -505,7 +506,7 @@ public sealed class FilePreviewTests {
 		Assert.Equal("94%", vm.ImageZoomPercentText);
 		Assert.True(vm.IsImageFitWindowActive);
 		Assert.Contains("94%", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
-		Assert.Contains("适应窗口", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+		Assert.Contains(AppStrings.PreviewPane_FitWindow, vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
 
 		PreviewImageFitMode? requestedMode = null;
 		vm.ImageFitModeRequested += mode => requestedMode = mode;
@@ -514,7 +515,7 @@ public sealed class FilePreviewTests {
 		Assert.Equal(PreviewImageFitMode.FitWidth, requestedMode);
 		vm.CurrentImageFitMode = PreviewImageFitMode.FitWidth;
 		Assert.True(vm.IsImageFitWidthActive);
-		Assert.Contains("适应宽度", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+		Assert.Contains(AppStrings.PreviewPane_FitWidth, vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
 
 		vm.ActualSizeImageCommand.Execute(null);
 		Assert.Equal(PreviewImageFitMode.ActualSize, requestedMode);
@@ -530,7 +531,7 @@ public sealed class FilePreviewTests {
 		Assert.False(vm.IsImageFitWidthActive);
 		Assert.False(vm.IsImageActualSizeActive);
 		Assert.Contains("125%", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
-		Assert.Contains("手动缩放", vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
+		Assert.Contains(AppStrings.PreviewPane_ManualZoom, vm.ImageZoomButtonTooltip, StringComparison.Ordinal);
 	}
 
 	private static void WriteTinyTestPng(string filePath, int width, int height) {

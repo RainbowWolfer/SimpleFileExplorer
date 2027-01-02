@@ -1,4 +1,5 @@
 using DiffPlex.DiffBuilder.Model;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Services;
 using System;
@@ -347,13 +348,13 @@ public sealed class GitDiffViewControl : FrameworkElement, IScrollInfo {
 			return;
 		}
 		if (doc.IsBinaryOrOversized) {
-			DrawCenteredMessage(dc, width, height, doc.InfoMessage ?? "无法对比此文件");
+			DrawCenteredMessage(dc, width, height, doc.InfoMessage ?? AppStrings.GitDiff_CannotCompare);
 			return;
 		}
 
 		int totalRows = RowCount;
 		if (totalRows == 0) {
-			DrawCenteredMessage(dc, width, height, doc.InfoMessage ?? "无文本差异");
+			DrawCenteredMessage(dc, width, height, doc.InfoMessage ?? AppStrings.GitDiff_NoTextDiff);
 			return;
 		}
 
@@ -634,7 +635,7 @@ public sealed class GitDiffViewControl : FrameworkElement, IScrollInfo {
 		_ = Focus();
 		ContextMenu menu = new();
 		MenuItem copyItem = new() {
-			Header = new TextBlock { Text = "复制选中行" },
+			Header = new TextBlock { Text = AppStrings.GitDiff_CopySelectedLines },
 			Icon = new IconView { Icon = IconNameEnum.Copy_Regular, FontSize = 16 },
 			IsEnabled = selectedStartRow >= 0,
 			InputGestureText = "Ctrl+C",
@@ -643,7 +644,7 @@ public sealed class GitDiffViewControl : FrameworkElement, IScrollInfo {
 		_ = menu.Items.Add(copyItem);
 
 		MenuItem selectAll = new() {
-			Header = new TextBlock { Text = "全选" },
+			Header = new TextBlock { Text = AppStrings.Common_SelectAll },
 			Icon = new IconView { Icon = IconNameEnum.SelectAllOn_Regular, FontSize = 16 },
 			IsEnabled = RowCount > 0,
 			InputGestureText = "Ctrl+A",

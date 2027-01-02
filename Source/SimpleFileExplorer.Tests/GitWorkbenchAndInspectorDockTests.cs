@@ -2,6 +2,7 @@ using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.ViewModels;
 using SimpleFileExplorer.Views.Dialogs;
 using System;
@@ -334,9 +335,9 @@ public sealed class GitWorkbenchAndInspectorDockTests {
 
 			Assert.Equal(2, workbenchVm.CommitRows.Count);
 			Assert.True(workbenchVm.CommitRows[0].IsWorktreeRow);
-			Assert.Equal("未提交更改", workbenchVm.CommitRows[0].Subject);
-			Assert.Equal("1 个文件", workbenchVm.CommitRows[0].ShortHash);
-			Assert.Equal("工作区", workbenchVm.CommitRows[0].TimeText);
+			Assert.Equal(AppStrings.GitUi_UncommittedChanges, workbenchVm.CommitRows[0].Subject);
+			Assert.Equal(LocalizationManager.FormatText(AppStrings.GitUi_FilesCountShortFormat, 1), workbenchVm.CommitRows[0].ShortHash);
+			Assert.Equal(AppStrings.GitUi_WorkingTree, workbenchVm.CommitRows[0].TimeText);
 
 			Assert.Equal(2, subPaneVm.CommitRows.Count);
 			Assert.True(subPaneVm.CommitRows[0].IsWorktreeRow);
@@ -376,7 +377,7 @@ public sealed class GitWorkbenchAndInspectorDockTests {
 			Assert.True(workbenchVm.IsOperationInProgress);
 			Assert.Equal(Visibility.Visible, workbenchVm.ProgressBarVisibility);
 			Assert.True(workbenchVm.IsPulling);
-			Assert.Equal("拉取中…", workbenchVm.PullButtonLabel);
+			Assert.Equal(AppStrings.GitUi_Pulling, workbenchVm.PullButtonLabel);
 			Assert.True(workbenchVm.CanCancelActiveOperation);
 			Assert.Equal(Visibility.Visible, workbenchVm.CancelOperationVisibility);
 			Assert.False(workbenchVm.CanOperateRepository);
@@ -390,11 +391,11 @@ public sealed class GitWorkbenchAndInspectorDockTests {
 
 			Assert.False(result);
 			Assert.True(tokenCanceled);
-			Assert.Equal("已取消操作", workbenchVm.StatusMessage);
+			Assert.Equal(AppStrings.GitUi_OperationCancelled, workbenchVm.StatusMessage);
 			Assert.True(string.IsNullOrEmpty(workbenchVm.ErrorMessage));
 			Assert.False(workbenchVm.IsBusy);
 			Assert.False(workbenchVm.IsOperationInProgress);
-			Assert.Equal("拉取", workbenchVm.PullButtonLabel);
+			Assert.Equal(AppStrings.GitUi_Pull, workbenchVm.PullButtonLabel);
 			Assert.Equal(Visibility.Collapsed, workbenchVm.CancelOperationVisibility);
 			Assert.True(workbenchVm.CanOperateRepository);
 			Assert.True(workbenchVm.FetchCommand.CanExecute(null));
@@ -417,7 +418,7 @@ public sealed class GitWorkbenchAndInspectorDockTests {
 
 			Assert.True(subPaneVm.IsOperationInProgress);
 			Assert.True(subPaneVm.IsFetching);
-			Assert.Equal("获取中…", subPaneVm.FetchButtonLabel);
+			Assert.Equal(AppStrings.GitUi_Fetching, subPaneVm.FetchButtonLabel);
 			Assert.True(subPaneVm.CanCancelActiveOperation);
 			Assert.False(subPaneVm.PullCommand.CanExecute(null));
 			Assert.False(subPaneVm.PushCommand.CanExecute(null));
@@ -427,7 +428,7 @@ public sealed class GitWorkbenchAndInspectorDockTests {
 			Assert.False(await subTask);
 			Assert.True(subCanceled);
 			Assert.False(subPaneVm.IsOperationInProgress);
-			Assert.Equal("获取", subPaneVm.FetchButtonLabel);
+			Assert.Equal(AppStrings.GitUi_Fetch, subPaneVm.FetchButtonLabel);
 			Assert.True(subPaneVm.CanOperateRepository);
 		} finally {
 			DeleteDirectoryForce(tempDir);

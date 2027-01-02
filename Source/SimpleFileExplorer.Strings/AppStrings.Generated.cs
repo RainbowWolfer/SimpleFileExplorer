@@ -2635,6 +2635,216 @@ public static class AppStrings {
 	/// <summary>Unstaged {0} file(s)</summary>
 	public static string Git_UnstageFilesSuccessFormat => LocalizationManager.Get(nameof(Git_UnstageFilesSuccessFormat), "Unstaged {0} file(s)");
 
+	/// <summary>Unable to compare this file</summary>
+	public static string GitDiff_CannotCompare => LocalizationManager.Get(nameof(GitDiff_CannotCompare), "Unable to compare this file");
+
+	/// <summary>Copy Selected Lines</summary>
+	public static string GitDiff_CopySelectedLines => LocalizationManager.Get(nameof(GitDiff_CopySelectedLines), "Copy Selected Lines");
+
+	/// <summary>No text differences</summary>
+	public static string GitDiff_NoTextDiff => LocalizationManager.Get(nameof(GitDiff_NoTextDiff), "No text differences");
+
+	/// <summary>{0}  {1} commits</summary>
+	public static string GitUi_BranchCommitsStatusFormat => LocalizationManager.Get(nameof(GitUi_BranchCommitsStatusFormat), "{0}  {1} commits");
+
+	/// <summary>Commit</summary>
+	public static string GitUi_Commit => LocalizationManager.Get(nameof(GitUi_Commit), "Commit");
+
+	/// <summary>{0} · {1} files</summary>
+	public static string GitUi_CommitFileCountFormat => LocalizationManager.Get(nameof(GitUi_CommitFileCountFormat), "{0} · {1} files");
+
+	/// <summary>{0} · Loading...</summary>
+	public static string GitUi_CommitLoadingFormat => LocalizationManager.Get(nameof(GitUi_CommitLoadingFormat), "{0} · Loading...");
+
+	/// <summary>No file changes in this commit</summary>
+	public static string GitUi_CommitNoFileChanges => LocalizationManager.Get(nameof(GitUi_CommitNoFileChanges), "No file changes in this commit");
+
+	/// <summary>Commit message (Ctrl+Enter to commit)</summary>
+	public static string GitUi_CommitPlaceholder => LocalizationManager.Get(nameof(GitUi_CommitPlaceholder), "Commit message (Ctrl+Enter to commit)");
+
+	/// <summary>Committing...</summary>
+	public static string GitUi_Committing => LocalizationManager.Get(nameof(GitUi_Committing), "Committing...");
+
+	/// <summary>Enter commit message, press Ctrl+Enter to commit</summary>
+	public static string GitUi_CommitTooltip => LocalizationManager.Get(nameof(GitUi_CommitTooltip), "Enter commit message, press Ctrl+Enter to commit");
+
+	/// <summary>Permanently delete untracked file "{0}"? This cannot be undone.</summary>
+	public static string GitUi_ConfirmDeleteUntrackedFormat => LocalizationManager.Get(nameof(GitUi_ConfirmDeleteUntrackedFormat), "Permanently delete untracked file \"{0}\"? This cannot be undone.");
+
+	/// <summary>Discard unstaged changes to "{0}"? It will revert to the staged/HEAD state.</summary>
+	public static string GitUi_ConfirmDiscardChangesFormat => LocalizationManager.Get(nameof(GitUi_ConfirmDiscardChangesFormat), "Discard unstaged changes to \"{0}\"? It will revert to the staged/HEAD state.");
+
+	/// <summary>Delete stash entry "{0}: {1}"? This cannot be undone.</summary>
+	public static string GitUi_ConfirmDropStashFormat => LocalizationManager.Get(nameof(GitUi_ConfirmDropStashFormat), "Delete stash entry \"{0}: {1}\"? This cannot be undone.");
+
+	/// <summary>Create &amp; Switch</summary>
+	public static string GitUi_CreateAndCheckout => LocalizationManager.Get(nameof(GitUi_CreateAndCheckout), "Create & Switch");
+
+	/// <summary>Inline</summary>
+	public static string GitUi_DiffInline => LocalizationManager.Get(nameof(GitUi_DiffInline), "Inline");
+
+	/// <summary>Side-by-Side</summary>
+	public static string GitUi_DiffSideBySide => LocalizationManager.Get(nameof(GitUi_DiffSideBySide), "Side-by-Side");
+
+	/// <summary>Discard Changes</summary>
+	public static string GitUi_Discard => LocalizationManager.Get(nameof(GitUi_Discard), "Discard Changes");
+
+	/// <summary>Fetch</summary>
+	public static string GitUi_Fetch => LocalizationManager.Get(nameof(GitUi_Fetch), "Fetch");
+
+	/// <summary>Fetching...</summary>
+	public static string GitUi_Fetching => LocalizationManager.Get(nameof(GitUi_Fetching), "Fetching...");
+
+	/// <summary>Showing file history: {0}</summary>
+	public static string GitUi_FileHistoryFilterFormat => LocalizationManager.Get(nameof(GitUi_FileHistoryFilterFormat), "Showing file history: {0}");
+
+	/// <summary>This file has no commit history yet</summary>
+	public static string GitUi_FileNoCommitHistory => LocalizationManager.Get(nameof(GitUi_FileNoCommitHistory), "This file has no commit history yet");
+
+	/// <summary>{0} files</summary>
+	public static string GitUi_FilesCountShortFormat => LocalizationManager.Get(nameof(GitUi_FilesCountShortFormat), "{0} files");
+
+	/// <summary>Ignore Whitespace</summary>
+	public static string GitUi_IgnoreWhitespace => LocalizationManager.Get(nameof(GitUi_IgnoreWhitespace), "Ignore Whitespace");
+
+	/// <summary>Initialize Git Repository Here</summary>
+	public static string GitUi_InitRepoHere => LocalizationManager.Get(nameof(GitUi_InitRepoHere), "Initialize Git Repository Here");
+
+	/// <summary>Git initialization is not supported at this location</summary>
+	public static string GitUi_InitUnsupportedHere => LocalizationManager.Get(nameof(GitUi_InitUnsupportedHere), "Git initialization is not supported at this location");
+
+	/// <summary>New branch name...</summary>
+	public static string GitUi_NewBranchPlaceholder => LocalizationManager.Get(nameof(GitUi_NewBranchPlaceholder), "New branch name...");
+
+	/// <summary>New Tab</summary>
+	public static string GitUi_NewTab => LocalizationManager.Get(nameof(GitUi_NewTab), "New Tab");
+
+	/// <summary>No commits yet</summary>
+	public static string GitUi_NoCommitsYet => LocalizationManager.Get(nameof(GitUi_NoCommitsYet), "No commits yet");
+
+	/// <summary>No matching commits</summary>
+	public static string GitUi_NoMatchingCommits => LocalizationManager.Get(nameof(GitUi_NoMatchingCommits), "No matching commits");
+
+	/// <summary>No stashes saved</summary>
+	public static string GitUi_NoStashes => LocalizationManager.Get(nameof(GitUi_NoStashes), "No stashes saved");
+
+	/// <summary>Current folder is not a Git repository</summary>
+	public static string GitUi_NotAGitRepo => LocalizationManager.Get(nameof(GitUi_NotAGitRepo), "Current folder is not a Git repository");
+
+	/// <summary>No uncommitted changes in working tree</summary>
+	public static string GitUi_NoUncommittedChanges => LocalizationManager.Get(nameof(GitUi_NoUncommittedChanges), "No uncommitted changes in working tree");
+
+	/// <summary>Open Folder</summary>
+	public static string GitUi_OpenFolder => LocalizationManager.Get(nameof(GitUi_OpenFolder), "Open Folder");
+
+	/// <summary>Operation cancelled</summary>
+	public static string GitUi_OperationCancelled => LocalizationManager.Get(nameof(GitUi_OperationCancelled), "Operation cancelled");
+
+	/// <summary>Pull</summary>
+	public static string GitUi_Pull => LocalizationManager.Get(nameof(GitUi_Pull), "Pull");
+
+	/// <summary>Pulling...</summary>
+	public static string GitUi_Pulling => LocalizationManager.Get(nameof(GitUi_Pulling), "Pulling...");
+
+	/// <summary>Push</summary>
+	public static string GitUi_Push => LocalizationManager.Get(nameof(GitUi_Push), "Push");
+
+	/// <summary>Pushing...</summary>
+	public static string GitUi_Pushing => LocalizationManager.Get(nameof(GitUi_Pushing), "Pushing...");
+
+	/// <summary>Search commit messages...</summary>
+	public static string GitUi_SearchCommitsPlaceholder => LocalizationManager.Get(nameof(GitUi_SearchCommitsPlaceholder), "Search commit messages...");
+
+	/// <summary>Search commit messages and press Enter</summary>
+	public static string GitUi_SearchCommitsTooltip => LocalizationManager.Get(nameof(GitUi_SearchCommitsTooltip), "Search commit messages and press Enter");
+
+	/// <summary>Show All Commits</summary>
+	public static string GitUi_ShowAllCommits => LocalizationManager.Get(nameof(GitUi_ShowAllCommits), "Show All Commits");
+
+	/// <summary>Stage</summary>
+	public static string GitUi_Stage => LocalizationManager.Get(nameof(GitUi_Stage), "Stage");
+
+	/// <summary>Stage All</summary>
+	public static string GitUi_StageAll => LocalizationManager.Get(nameof(GitUi_StageAll), "Stage All");
+
+	/// <summary>Staged ({0})</summary>
+	public static string GitUi_StagedHeaderFormat => LocalizationManager.Get(nameof(GitUi_StagedHeaderFormat), "Staged ({0})");
+
+	/// <summary>Staged {0} / Unstaged {1}</summary>
+	public static string GitUi_StagedUnstagedMetaFormat => LocalizationManager.Get(nameof(GitUi_StagedUnstagedMetaFormat), "Staged {0} / Unstaged {1}");
+
+	/// <summary>Stash</summary>
+	public static string GitUi_Stash => LocalizationManager.Get(nameof(GitUi_Stash), "Stash");
+
+	/// <summary>Stash message (optional)...</summary>
+	public static string GitUi_StashMessagePlaceholder => LocalizationManager.Get(nameof(GitUi_StashMessagePlaceholder), "Stash message (optional)...");
+
+	/// <summary>Pop</summary>
+	public static string GitUi_StashPop => LocalizationManager.Get(nameof(GitUi_StashPop), "Pop");
+
+	/// <summary>Save</summary>
+	public static string GitUi_StashSave => LocalizationManager.Get(nameof(GitUi_StashSave), "Save");
+
+	/// <summary>Cancel active remote operation</summary>
+	public static string GitUi_Tooltip_CancelRemote => LocalizationManager.Get(nameof(GitUi_Tooltip_CancelRemote), "Cancel active remote operation");
+
+	/// <summary>Drop stash entry</summary>
+	public static string GitUi_Tooltip_DropStash => LocalizationManager.Get(nameof(GitUi_Tooltip_DropStash), "Drop stash entry");
+
+	/// <summary>Fetch latest refs and commits from remote</summary>
+	public static string GitUi_Tooltip_Fetch => LocalizationManager.Get(nameof(GitUi_Tooltip_Fetch), "Fetch latest refs and commits from remote");
+
+	/// <summary>Manage Stash</summary>
+	public static string GitUi_Tooltip_ManageStash => LocalizationManager.Get(nameof(GitUi_Tooltip_ManageStash), "Manage Stash");
+
+	/// <summary>Next change</summary>
+	public static string GitUi_Tooltip_NextDiff => LocalizationManager.Get(nameof(GitUi_Tooltip_NextDiff), "Next change");
+
+	/// <summary>Open full Git Workbench in a dedicated tab (Ctrl+Shift+G)</summary>
+	public static string GitUi_Tooltip_OpenFullWorkbench => LocalizationManager.Get(nameof(GitUi_Tooltip_OpenFullWorkbench), "Open full Git Workbench in a dedicated tab (Ctrl+Shift+G)");
+
+	/// <summary>Open repository root folder</summary>
+	public static string GitUi_Tooltip_OpenRepoFolder => LocalizationManager.Get(nameof(GitUi_Tooltip_OpenRepoFolder), "Open repository root folder");
+
+	/// <summary>Previous change</summary>
+	public static string GitUi_Tooltip_PrevDiff => LocalizationManager.Get(nameof(GitUi_Tooltip_PrevDiff), "Previous change");
+
+	/// <summary>Pull and merge remote commits</summary>
+	public static string GitUi_Tooltip_Pull => LocalizationManager.Get(nameof(GitUi_Tooltip_Pull), "Pull and merge remote commits");
+
+	/// <summary>Push local commits to remote</summary>
+	public static string GitUi_Tooltip_Push => LocalizationManager.Get(nameof(GitUi_Tooltip_Push), "Push local commits to remote");
+
+	/// <summary>Refresh Git commit graph and status</summary>
+	public static string GitUi_Tooltip_Refresh => LocalizationManager.Get(nameof(GitUi_Tooltip_Refresh), "Refresh Git commit graph and status");
+
+	/// <summary>Refresh Git Workbench (F5)</summary>
+	public static string GitUi_Tooltip_RefreshF5 => LocalizationManager.Get(nameof(GitUi_Tooltip_RefreshF5), "Refresh Git Workbench (F5)");
+
+	/// <summary>Search commits</summary>
+	public static string GitUi_Tooltip_RunSearch => LocalizationManager.Get(nameof(GitUi_Tooltip_RunSearch), "Search commits");
+
+	/// <summary>Switch or create branch</summary>
+	public static string GitUi_Tooltip_SwitchOrCreateBranch => LocalizationManager.Get(nameof(GitUi_Tooltip_SwitchOrCreateBranch), "Switch or create branch");
+
+	/// <summary>Uncommitted Changes</summary>
+	public static string GitUi_UncommittedChanges => LocalizationManager.Get(nameof(GitUi_UncommittedChanges), "Uncommitted Changes");
+
+	/// <summary>Unstage</summary>
+	public static string GitUi_Unstage => LocalizationManager.Get(nameof(GitUi_Unstage), "Unstage");
+
+	/// <summary>Unstage All</summary>
+	public static string GitUi_UnstageAll => LocalizationManager.Get(nameof(GitUi_UnstageAll), "Unstage All");
+
+	/// <summary>Unstaged ({0})</summary>
+	public static string GitUi_UnstagedHeaderFormat => LocalizationManager.Get(nameof(GitUi_UnstagedHeaderFormat), "Unstaged ({0})");
+
+	/// <summary>Working Tree</summary>
+	public static string GitUi_WorkingTree => LocalizationManager.Get(nameof(GitUi_WorkingTree), "Working Tree");
+
+	/// <summary>Uncommitted Changes · Staged {0} / Unstaged {1}</summary>
+	public static string GitUi_WorktreeSummaryFormat => LocalizationManager.Get(nameof(GitUi_WorktreeSummaryFormat), "Uncommitted Changes · Staged {0} / Unstaged {1}");
+
 	/// <summary>Folder "{0}" is not a Git repository yet.  Run git init and open Git Workbench now?</summary>
 	public static string GitVm_ConfirmInitFormat => LocalizationManager.Get(nameof(GitVm_ConfirmInitFormat), "Folder \"{0}\" is not a Git repository yet.\n\nRun git init and open Git Workbench now?");
 
@@ -2895,6 +3105,18 @@ public static class AppStrings {
 
 	/// <summary>Unable to read "{0}" for hashing</summary>
 	public static string HashVm_ReadFailedFormat => LocalizationManager.Get(nameof(HashVm_ReadFailedFormat), "Unable to read \"{0}\" for hashing");
+
+	/// <summary>Offset</summary>
+	public static string Hex_ColumnAddress => LocalizationManager.Get(nameof(Hex_ColumnAddress), "Offset");
+
+	/// <summary>Copy ASCII Text</summary>
+	public static string Hex_CopyAsciiText => LocalizationManager.Get(nameof(Hex_CopyAsciiText), "Copy ASCII Text");
+
+	/// <summary>Copy Hex Bytes</summary>
+	public static string Hex_CopyHexBytes => LocalizationManager.Get(nameof(Hex_CopyHexBytes), "Copy Hex Bytes");
+
+	/// <summary>Copy Offset Address</summary>
+	public static string Hex_CopyOffset => LocalizationManager.Get(nameof(Hex_CopyOffset), "Copy Offset Address");
 
 	/// <summary>Name {0}/{1}, path {2} chars</summary>
 	public static string InlineRename_CharCountFormat => LocalizationManager.Get(nameof(InlineRename_CharCountFormat), "Name {0}/{1}, path {2} chars");
@@ -4015,6 +4237,273 @@ public static class AppStrings {
 	/// <summary>{0} Video</summary>
 	public static string Preview_VideoFormat => LocalizationManager.Get(nameof(Preview_VideoFormat), "{0} Video");
 
+	/// <summary>Actual Size</summary>
+	public static string PreviewPane_ActualSize => LocalizationManager.Get(nameof(PreviewPane_ActualSize), "Actual Size");
+
+	/// <summary>Actual Size 1:1</summary>
+	public static string PreviewPane_ActualSize1to1 => LocalizationManager.Get(nameof(PreviewPane_ActualSize1to1), "Actual Size 1:1");
+
+	/// <summary>Inline playback is not supported for audio inside archives; extract to view</summary>
+	public static string PreviewPane_ArchiveAudioUnsupported => LocalizationManager.Get(nameof(PreviewPane_ArchiveAudioUnsupported), "Inline playback is not supported for audio inside archives; extract to view");
+
+	/// <summary>{0} more items not shown; double-click to browse full archive</summary>
+	public static string PreviewPane_ArchiveOverflowFormat => LocalizationManager.Get(nameof(PreviewPane_ArchiveOverflowFormat), "{0} more items not shown; double-click to browse full archive");
+
+	/// <summary>Inline playback is not supported for videos inside archives; extract to view</summary>
+	public static string PreviewPane_ArchiveVideoUnsupported => LocalizationManager.Get(nameof(PreviewPane_ArchiveVideoUnsupported), "Inline playback is not supported for videos inside archives; extract to view");
+
+	/// <summary>{0} ch</summary>
+	public static string PreviewPane_AudioChannelsFormat => LocalizationManager.Get(nameof(PreviewPane_AudioChannelsFormat), "{0} ch");
+
+	/// <summary>Mono</summary>
+	public static string PreviewPane_AudioMono => LocalizationManager.Get(nameof(PreviewPane_AudioMono), "Mono");
+
+	/// <summary>Stereo</summary>
+	public static string PreviewPane_AudioStereo => LocalizationManager.Get(nameof(PreviewPane_AudioStereo), "Stereo");
+
+	/// <summary>Copy Image</summary>
+	public static string PreviewPane_CopyImage => LocalizationManager.Get(nameof(PreviewPane_CopyImage), "Copy Image");
+
+	/// <summary>Dock Preview Pane at Bottom</summary>
+	public static string PreviewPane_DockToBottom => LocalizationManager.Get(nameof(PreviewPane_DockToBottom), "Dock Preview Pane at Bottom");
+
+	/// <summary>Dock Preview Pane on Right</summary>
+	public static string PreviewPane_DockToRight => LocalizationManager.Get(nameof(PreviewPane_DockToRight), "Dock Preview Pane on Right");
+
+	/// <summary>Double-Click</summary>
+	public static string PreviewPane_DoubleClick => LocalizationManager.Get(nameof(PreviewPane_DoubleClick), "Double-Click");
+
+	/// <summary>This archive is empty</summary>
+	public static string PreviewPane_EmptyArchive => LocalizationManager.Get(nameof(PreviewPane_EmptyArchive), "This archive is empty");
+
+	/// <summary>Select a file to preview</summary>
+	public static string PreviewPane_EmptySelectFile => LocalizationManager.Get(nameof(PreviewPane_EmptySelectFile), "Select a file to preview");
+
+	/// <summary>FFmpeg libraries not found; please open with an external player</summary>
+	public static string PreviewPane_FfmpegMissing => LocalizationManager.Get(nameof(PreviewPane_FfmpegMissing), "FFmpeg libraries not found; please open with an external player");
+
+	/// <summary>No match</summary>
+	public static string PreviewPane_FindNoMatch => LocalizationManager.Get(nameof(PreviewPane_FindNoMatch), "No match");
+
+	/// <summary>Find in preview...</summary>
+	public static string PreviewPane_FindPlaceholder => LocalizationManager.Get(nameof(PreviewPane_FindPlaceholder), "Find in preview...");
+
+	/// <summary>Fit Width</summary>
+	public static string PreviewPane_FitWidth => LocalizationManager.Get(nameof(PreviewPane_FitWidth), "Fit Width");
+
+	/// <summary>Fit Window</summary>
+	public static string PreviewPane_FitWindow => LocalizationManager.Get(nameof(PreviewPane_FitWindow), "Fit Window");
+
+	/// <summary>Flip Horizontal</summary>
+	public static string PreviewPane_FlipHorizontal => LocalizationManager.Get(nameof(PreviewPane_FlipHorizontal), "Flip Horizontal");
+
+	/// <summary>Flip Vertical</summary>
+	public static string PreviewPane_FlipVertical => LocalizationManager.Get(nameof(PreviewPane_FlipVertical), "Flip Vertical");
+
+	/// <summary>Character Set</summary>
+	public static string PreviewPane_FontCharset => LocalizationManager.Get(nameof(PreviewPane_FontCharset), "Character Set");
+
+	/// <summary>Size Specimen</summary>
+	public static string PreviewPane_FontSizes => LocalizationManager.Get(nameof(PreviewPane_FontSizes), "Size Specimen");
+
+	/// <summary>{0} / {1} frames</summary>
+	public static string PreviewPane_GifFrameFormat => LocalizationManager.Get(nameof(PreviewPane_GifFrameFormat), "{0} / {1} frames");
+
+	/// <summary>Pause Animation</summary>
+	public static string PreviewPane_GifPause => LocalizationManager.Get(nameof(PreviewPane_GifPause), "Pause Animation");
+
+	/// <summary>Play Animation</summary>
+	public static string PreviewPane_GifPlay => LocalizationManager.Get(nameof(PreviewPane_GifPlay), "Play Animation");
+
+	/// <summary>First Frame</summary>
+	public static string PreviewPane_GifResetFirstFrame => LocalizationManager.Get(nameof(PreviewPane_GifResetFirstFrame), "First Frame");
+
+	/// <summary>Git Changes</summary>
+	public static string PreviewPane_GitChangesTab => LocalizationManager.Get(nameof(PreviewPane_GitChangesTab), "Git Changes");
+
+	/// <summary>Formatted JSON</summary>
+	public static string PreviewPane_JsonFormatted => LocalizationManager.Get(nameof(PreviewPane_JsonFormatted), "Formatted JSON");
+
+	/// <summary>Outline</summary>
+	public static string PreviewPane_JsonOutline => LocalizationManager.Get(nameof(PreviewPane_JsonOutline), "Outline");
+
+	/// <summary>Loading...</summary>
+	public static string PreviewPane_Loading => LocalizationManager.Get(nameof(PreviewPane_Loading), "Loading...");
+
+	/// <summary>Loading audio...</summary>
+	public static string PreviewPane_LoadingAudio => LocalizationManager.Get(nameof(PreviewPane_LoadingAudio), "Loading audio...");
+
+	/// <summary>Loading video...</summary>
+	public static string PreviewPane_LoadingVideo => LocalizationManager.Get(nameof(PreviewPane_LoadingVideo), "Loading video...");
+
+	/// <summary>Load More</summary>
+	public static string PreviewPane_LoadMore => LocalizationManager.Get(nameof(PreviewPane_LoadMore), "Load More");
+
+	/// <summary>Load {0} B more</summary>
+	public static string PreviewPane_LoadMoreBytesFormat => LocalizationManager.Get(nameof(PreviewPane_LoadMoreBytesFormat), "Load {0} B more");
+
+	/// <summary>Load {0} more lines</summary>
+	public static string PreviewPane_LoadMoreLinesFormat => LocalizationManager.Get(nameof(PreviewPane_LoadMoreLinesFormat), "Load {0} more lines");
+
+	/// <summary>Disable Loop</summary>
+	public static string PreviewPane_LoopOff => LocalizationManager.Get(nameof(PreviewPane_LoopOff), "Disable Loop");
+
+	/// <summary>Enable Loop</summary>
+	public static string PreviewPane_LoopOn => LocalizationManager.Get(nameof(PreviewPane_LoopOn), "Enable Loop");
+
+	/// <summary>Manual Zoom</summary>
+	public static string PreviewPane_ManualZoom => LocalizationManager.Get(nameof(PreviewPane_ManualZoom), "Manual Zoom");
+
+	/// <summary>Media engine configuration failed; please open with an external player</summary>
+	public static string PreviewPane_MediaConfigInitFailed => LocalizationManager.Get(nameof(PreviewPane_MediaConfigInitFailed), "Media engine configuration failed; please open with an external player");
+
+	/// <summary>Unable to decode media file: {0}</summary>
+	public static string PreviewPane_MediaDecodeFailedFormat => LocalizationManager.Get(nameof(PreviewPane_MediaDecodeFailedFormat), "Unable to decode media file: {0}");
+
+	/// <summary>Media engine unavailable; please open with an external player</summary>
+	public static string PreviewPane_MediaEngineUnavailable => LocalizationManager.Get(nameof(PreviewPane_MediaEngineUnavailable), "Media engine unavailable; please open with an external player");
+
+	/// <summary>Media engine initialization failed: {0}</summary>
+	public static string PreviewPane_MediaInitFailedFormat => LocalizationManager.Get(nameof(PreviewPane_MediaInitFailedFormat), "Media engine initialization failed: {0}");
+
+	/// <summary>Unable to open media file: {0}</summary>
+	public static string PreviewPane_MediaOpenFailedFormat => LocalizationManager.Get(nameof(PreviewPane_MediaOpenFailedFormat), "Unable to open media file: {0}");
+
+	/// <summary>Audio Codec</summary>
+	public static string PreviewPane_MediaProp_AudioCodec => LocalizationManager.Get(nameof(PreviewPane_MediaProp_AudioCodec), "Audio Codec");
+
+	/// <summary>Sample Rate</summary>
+	public static string PreviewPane_MediaProp_SampleRate => LocalizationManager.Get(nameof(PreviewPane_MediaProp_SampleRate), "Sample Rate");
+
+	/// <summary>Video Codec</summary>
+	public static string PreviewPane_MediaProp_VideoCodec => LocalizationManager.Get(nameof(PreviewPane_MediaProp_VideoCodec), "Video Codec");
+
+	/// <summary>Mute</summary>
+	public static string PreviewPane_Mute => LocalizationManager.Get(nameof(PreviewPane_Mute), "Mute");
+
+	/// <summary>Open in Default Player</summary>
+	public static string PreviewPane_OpenInDefaultPlayer => LocalizationManager.Get(nameof(PreviewPane_OpenInDefaultPlayer), "Open in Default Player");
+
+	/// <summary>Preview Pane</summary>
+	public static string PreviewPane_PanelTitle => LocalizationManager.Get(nameof(PreviewPane_PanelTitle), "Preview Pane");
+
+	/// <summary>Pause</summary>
+	public static string PreviewPane_Pause => LocalizationManager.Get(nameof(PreviewPane_Pause), "Pause");
+
+	/// <summary>Play</summary>
+	public static string PreviewPane_Play => LocalizationManager.Get(nameof(PreviewPane_Play), "Play");
+
+	/// <summary>Plugin</summary>
+	public static string PreviewPane_Plugin => LocalizationManager.Get(nameof(PreviewPane_Plugin), "Plugin");
+
+	/// <summary>Failed to create plugin preview control: {0}</summary>
+	public static string PreviewPane_PluginControlFailedFormat => LocalizationManager.Get(nameof(PreviewPane_PluginControlFailedFormat), "Failed to create plugin preview control: {0}");
+
+	/// <summary>Failed to load plugin sub-pane: {0}</summary>
+	public static string PreviewPane_PluginSubPaneFailedFormat => LocalizationManager.Get(nameof(PreviewPane_PluginSubPaneFailedFormat), "Failed to load plugin sub-pane: {0}");
+
+	/// <summary>Referenced Assemblies ({0})</summary>
+	public static string PreviewPane_ReferencedAssembliesFormat => LocalizationManager.Get(nameof(PreviewPane_ReferencedAssembliesFormat), "Referenced Assemblies ({0})");
+
+	/// <summary>Rotate Left 90°</summary>
+	public static string PreviewPane_RotateLeft90 => LocalizationManager.Get(nameof(PreviewPane_RotateLeft90), "Rotate Left 90°");
+
+	/// <summary>Rotate Right 90°</summary>
+	public static string PreviewPane_RotateRight90 => LocalizationManager.Get(nameof(PreviewPane_RotateRight90), "Rotate Right 90°");
+
+	/// <summary>Search language...</summary>
+	public static string PreviewPane_SearchLanguage => LocalizationManager.Get(nameof(PreviewPane_SearchLanguage), "Search language...");
+
+	/// <summary>Auto</summary>
+	public static string PreviewPane_SyntaxAutoBadge => LocalizationManager.Get(nameof(PreviewPane_SyntaxAutoBadge), "Auto");
+
+	/// <summary>Auto ({0})</summary>
+	public static string PreviewPane_SyntaxAutoFormat => LocalizationManager.Get(nameof(PreviewPane_SyntaxAutoFormat), "Auto ({0})");
+
+	/// <summary>Syntax: {0} (Auto-detected, click to switch)</summary>
+	public static string PreviewPane_SyntaxTooltipAutoFormat => LocalizationManager.Get(nameof(PreviewPane_SyntaxTooltipAutoFormat), "Syntax: {0} (Auto-detected, click to switch)");
+
+	/// <summary>Syntax: {0} (Click to switch)</summary>
+	public static string PreviewPane_SyntaxTooltipManualFormat => LocalizationManager.Get(nameof(PreviewPane_SyntaxTooltipManualFormat), "Syntax: {0} (Click to switch)");
+
+	/// <summary>Preview</summary>
+	public static string PreviewPane_Title => LocalizationManager.Get(nameof(PreviewPane_Title), "Preview");
+
+	/// <summary>Copied preview image to clipboard</summary>
+	public static string PreviewPane_Toast_CopiedImage => LocalizationManager.Get(nameof(PreviewPane_Toast_CopiedImage), "Copied preview image to clipboard");
+
+	/// <summary>Copied archive listing</summary>
+	public static string PreviewPane_Toast_CopiedManifest => LocalizationManager.Get(nameof(PreviewPane_Toast_CopiedManifest), "Copied archive listing");
+
+	/// <summary>Copied preview text</summary>
+	public static string PreviewPane_Toast_CopiedText => LocalizationManager.Get(nameof(PreviewPane_Toast_CopiedText), "Copied preview text");
+
+	/// <summary>List</summary>
+	public static string PreviewPane_ToggleManifest => LocalizationManager.Get(nameof(PreviewPane_ToggleManifest), "List");
+
+	/// <summary>Preview</summary>
+	public static string PreviewPane_ToggleRendered => LocalizationManager.Get(nameof(PreviewPane_ToggleRendered), "Preview");
+
+	/// <summary>Source</summary>
+	public static string PreviewPane_ToggleSource => LocalizationManager.Get(nameof(PreviewPane_ToggleSource), "Source");
+
+	/// <summary>Table</summary>
+	public static string PreviewPane_ToggleTable => LocalizationManager.Get(nameof(PreviewPane_ToggleTable), "Table");
+
+	/// <summary>Tree</summary>
+	public static string PreviewPane_ToggleTree => LocalizationManager.Get(nameof(PreviewPane_ToggleTree), "Tree");
+
+	/// <summary>Close find (Esc)</summary>
+	public static string PreviewPane_Tooltip_CloseFind => LocalizationManager.Get(nameof(PreviewPane_Tooltip_CloseFind), "Close find (Esc)");
+
+	/// <summary>Close Preview Pane (F3 / Alt+P)</summary>
+	public static string PreviewPane_Tooltip_ClosePane => LocalizationManager.Get(nameof(PreviewPane_Tooltip_ClosePane), "Close Preview Pane (F3 / Alt+P)");
+
+	/// <summary>Copy preview text</summary>
+	public static string PreviewPane_Tooltip_CopyText => LocalizationManager.Get(nameof(PreviewPane_Tooltip_CopyText), "Copy preview text");
+
+	/// <summary>Encrypted entry</summary>
+	public static string PreviewPane_Tooltip_EncryptedEntry => LocalizationManager.Get(nameof(PreviewPane_Tooltip_EncryptedEntry), "Encrypted entry");
+
+	/// <summary>Find in preview (Ctrl+F)</summary>
+	public static string PreviewPane_Tooltip_Find => LocalizationManager.Get(nameof(PreviewPane_Tooltip_Find), "Find in preview (Ctrl+F)");
+
+	/// <summary>Next match (Enter)</summary>
+	public static string PreviewPane_Tooltip_NextMatch => LocalizationManager.Get(nameof(PreviewPane_Tooltip_NextMatch), "Next match (Enter)");
+
+	/// <summary>Next page</summary>
+	public static string PreviewPane_Tooltip_NextPage => LocalizationManager.Get(nameof(PreviewPane_Tooltip_NextPage), "Next page");
+
+	/// <summary>Open with system default player</summary>
+	public static string PreviewPane_Tooltip_OpenSystemPlayer => LocalizationManager.Get(nameof(PreviewPane_Tooltip_OpenSystemPlayer), "Open with system default player");
+
+	/// <summary>Previous match (Shift+Enter)</summary>
+	public static string PreviewPane_Tooltip_PrevMatch => LocalizationManager.Get(nameof(PreviewPane_Tooltip_PrevMatch), "Previous match (Shift+Enter)");
+
+	/// <summary>Previous page</summary>
+	public static string PreviewPane_Tooltip_PrevPage => LocalizationManager.Get(nameof(PreviewPane_Tooltip_PrevPage), "Previous page");
+
+	/// <summary>Switch sub-pane</summary>
+	public static string PreviewPane_Tooltip_SwitchSubPane => LocalizationManager.Get(nameof(PreviewPane_Tooltip_SwitchSubPane), "Switch sub-pane");
+
+	/// <summary>Switch between archive listing and Hex view</summary>
+	public static string PreviewPane_Tooltip_ToggleArchiveHex => LocalizationManager.Get(nameof(PreviewPane_Tooltip_ToggleArchiveHex), "Switch between archive listing and Hex view");
+
+	/// <summary>Switch between formatted preview and raw source</summary>
+	public static string PreviewPane_Tooltip_ToggleFormattedSource => LocalizationManager.Get(nameof(PreviewPane_Tooltip_ToggleFormattedSource), "Switch between formatted preview and raw source");
+
+	/// <summary>Unmute</summary>
+	public static string PreviewPane_Unmute => LocalizationManager.Get(nameof(PreviewPane_Unmute), "Unmute");
+
+	/// <summary>Disable Word Wrap</summary>
+	public static string PreviewPane_WordWrapOff => LocalizationManager.Get(nameof(PreviewPane_WordWrapOff), "Disable Word Wrap");
+
+	/// <summary>Enable Word Wrap</summary>
+	public static string PreviewPane_WordWrapOn => LocalizationManager.Get(nameof(PreviewPane_WordWrapOn), "Enable Word Wrap");
+
+	/// <summary>Image zoom: {0} ({1})</summary>
+	public static string PreviewPane_ZoomTooltipFormat => LocalizationManager.Get(nameof(PreviewPane_ZoomTooltipFormat), "Image zoom: {0} ({1})");
+
 	/// <summary>Active Tab</summary>
 	public static string QuickJump_Cat_ActiveTab => LocalizationManager.Get(nameof(QuickJump_Cat_ActiveTab), "Active Tab");
 
@@ -4179,6 +4668,24 @@ public static class AppStrings {
 
 	/// <summary>{0} tab(s)</summary>
 	public static string QuickJump_WorkspaceSubtitleFormat => LocalizationManager.Get(nameof(QuickJump_WorkspaceSubtitleFormat), "{0} tab(s)");
+
+	/// <summary>Close (Space / Esc)</summary>
+	public static string QuickLook_Tooltip_Close => LocalizationManager.Get(nameof(QuickLook_Tooltip_Close), "Close (Space / Esc)");
+
+	/// <summary>Maximize / Restore</summary>
+	public static string QuickLook_Tooltip_MaxRestore => LocalizationManager.Get(nameof(QuickLook_Tooltip_MaxRestore), "Maximize / Restore");
+
+	/// <summary>Next item (↓ / →)</summary>
+	public static string QuickLook_Tooltip_Next => LocalizationManager.Get(nameof(QuickLook_Tooltip_Next), "Next item (↓ / →)");
+
+	/// <summary>Open (Enter)</summary>
+	public static string QuickLook_Tooltip_Open => LocalizationManager.Get(nameof(QuickLook_Tooltip_Open), "Open (Enter)");
+
+	/// <summary>Previous item (↑ / ←)</summary>
+	public static string QuickLook_Tooltip_Prev => LocalizationManager.Get(nameof(QuickLook_Tooltip_Prev), "Previous item (↑ / ←)");
+
+	/// <summary>{0} - Quick Look</summary>
+	public static string QuickLook_WindowTitleNamedFormat => LocalizationManager.Get(nameof(QuickLook_WindowTitleNamedFormat), "{0} - Quick Look");
 
 	/// <summary>Quick tool executable path is empty</summary>
 	public static string QuickTool_EmptyExePath => LocalizationManager.Get(nameof(QuickTool_EmptyExePath), "Quick tool executable path is empty");

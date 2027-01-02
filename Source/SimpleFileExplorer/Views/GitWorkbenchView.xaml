@@ -8,6 +8,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	d:DataContext="{d:DesignInstance Type=vms:GitWorkbenchViewModel}"
 	d:DesignHeight="640"
@@ -161,11 +162,11 @@
 							Margin="0,0,6,0"
 							Padding="8,0"
 							Command="{Binding CancelActiveOperationCommand}"
-							ToolTip="取消当前正在进行的远端请求"
+							ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_CancelRemote}"
 							Visibility="{Binding CancelOperationVisibility}">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView Margin="0,0,4,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Icon="Dismiss_Regular"/>
-								<TextBlock VerticalAlignment="Center" FontSize="12" Text="取消" TextWrapping="NoWrap"/>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Common_Cancel}" TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
 						<Grid Width="168" Height="26" Margin="0,0,6,0">
@@ -177,14 +178,14 @@
 								MaxLength="{x:Static shared:InputLimits.Text}"
 								PreviewKeyDown="CommitSearchBox_PreviewKeyDown"
 								Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"
-								ToolTip="搜索提交说明并按回车"/>
+								ToolTip="{x:Static strings:AppStrings.GitUi_SearchCommitsTooltip}"/>
 							<TextBlock
 								Margin="9,0,6,0"
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
 								IsHitTestVisible="False"
-								Text="搜索提交说明..."
+								Text="{x:Static strings:AppStrings.GitUi_SearchCommitsPlaceholder}"
 								TextTrimming="CharacterEllipsis">
 								<TextBlock.Style>
 									<Style TargetType="TextBlock">
@@ -204,7 +205,7 @@
 							Margin="0,0,4,0"
 							Padding="8,0"
 							Command="{Binding SearchCommitsCommand}"
-							ToolTip="执行提交检索">
+							ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_RunSearch}">
 							<icons:IconView FontSize="14" Icon="Search_Regular"/>
 						</Button>
 						<Button x:Name="WorkbenchRefreshButton"
@@ -213,7 +214,7 @@
 							Margin="2,0,0,0"
 							Padding="8,0"
 							Command="{Binding RefreshCommand}"
-							ToolTip="刷新 Git 工作台 (F5)">
+							ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_RefreshF5}">
 							<Grid Width="14" Height="14">
 								<icons:IconView HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Icon="ArrowClockwise_Regular">
 									<icons:IconView.Style>
@@ -255,7 +256,7 @@
 							Click="BranchPickerButton_Click"
 							Focusable="False"
 							IsEnabled="{Binding CanOperateRepository}"
-							ToolTip="切换或新建分支">
+							ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_SwitchOrCreateBranch}">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource Brush.Accent.Text}" Icon="Branch_Regular"/>
 								<TextBlock MaxWidth="150" VerticalAlignment="Center" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" FontWeight="SemiBold" Text="{Binding BranchName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
@@ -294,7 +295,7 @@
 										Style="{StaticResource DesktopToolButtonStyle}"
 										Command="{Binding CreateBranchCommand}"
 										Click="CreateBranchButton_Click">
-										<TextBlock FontSize="12" Text="新建并切换" TextWrapping="NoWrap"/>
+										<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_CreateAndCheckout}" TextWrapping="NoWrap"/>
 									</Button>
 									<Grid Height="26">
 										<TextBox x:Name="NewBranchTextBox"
@@ -310,7 +311,7 @@
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Muted}"
 											IsHitTestVisible="False"
-											Text="输入新分支名称..."
+											Text="{x:Static strings:AppStrings.GitUi_NewBranchPlaceholder}"
 											TextTrimming="CharacterEllipsis">
 											<TextBlock.Style>
 												<Style TargetType="TextBlock">
@@ -398,7 +399,7 @@
 						<StackPanel Orientation="Horizontal">
 							<Button x:Name="WorkbenchFetchButton"
 								Command="{Binding FetchCommand}"
-								ToolTip="从远端获取最新引用与提交">
+								ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_Fetch}">
 								<Button.Style>
 									<Style TargetType="Button" BasedOn="{StaticResource GitSyncSegmentButtonStyle}">
 										<Style.Triggers>
@@ -443,7 +444,7 @@
 
 							<Button x:Name="WorkbenchPullButton"
 								Command="{Binding PullCommand}"
-								ToolTip="拉取并合并远端提交">
+								ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_Pull}">
 								<Button.Style>
 									<Style TargetType="Button" BasedOn="{StaticResource GitSyncSegmentButtonStyle}">
 										<Style.Triggers>
@@ -500,7 +501,7 @@
 
 							<Button x:Name="WorkbenchPushButton"
 								Command="{Binding PushCommand}"
-								ToolTip="推送本地提交至远端">
+								ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_Push}">
 								<Button.Style>
 									<Style TargetType="Button" BasedOn="{StaticResource GitSyncSegmentButtonStyle}">
 										<Style.Triggers>
@@ -563,10 +564,10 @@
 						Click="StashPickerButton_Click"
 						Focusable="False"
 						IsEnabled="{Binding CanOperateRepository}"
-						ToolTip="管理暂存架 (Stash)">
+						ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_ManageStash}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="Archive_Regular"/>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Text="暂存架" TextWrapping="NoWrap"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.GitUi_Stash}" TextWrapping="NoWrap"/>
 							<Border
 								Margin="5,0,0,0"
 								Padding="5,0"
@@ -611,7 +612,7 @@
 										DockPanel.Dock="Right"
 										Style="{StaticResource DesktopToolButtonStyle}"
 										Command="{Binding StashPushCommand}">
-										<TextBlock FontSize="12" Text="存入" TextWrapping="NoWrap"/>
+										<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_StashSave}" TextWrapping="NoWrap"/>
 									</Button>
 									<Grid Height="26">
 										<TextBox x:Name="StashMessageTextBox"
@@ -626,7 +627,7 @@
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Muted}"
 											IsHitTestVisible="False"
-											Text="暂存说明（可选）..."
+											Text="{x:Static strings:AppStrings.GitUi_StashMessagePlaceholder}"
 											TextTrimming="CharacterEllipsis">
 											<TextBlock.Style>
 												<Style TargetType="TextBlock">
@@ -648,7 +649,7 @@
 										VerticalAlignment="Center"
 										FontSize="12"
 										Foreground="{DynamicResource Brush.Text.Muted}"
-										Text="暂无暂存记录"
+										Text="{x:Static strings:AppStrings.GitUi_NoStashes}"
 										Visibility="{Binding EmptyStashesVisibility}"/>
 									<ListBox MaxHeight="260" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Stashes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly" Stylus.IsFlicksEnabled="False">
 										<ListBox.ItemContainerStyle>
@@ -676,12 +677,12 @@
 												<DockPanel LastChildFill="True">
 													<StackPanel DockPanel.Dock="Right" Margin="8,0,0,0" Orientation="Horizontal">
 														<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Margin="0,0,4,0" Padding="7,0" Click="StashApplyButton_Click" Tag="{Binding}">
-															<TextBlock FontSize="12" Text="应用" TextWrapping="NoWrap"/>
+															<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Common_Apply}" TextWrapping="NoWrap"/>
 														</Button>
 														<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Margin="0,0,4,0" Padding="7,0" Click="StashPopButton_Click" Tag="{Binding}">
-															<TextBlock FontSize="12" Text="弹出" TextWrapping="NoWrap"/>
+															<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_StashPop}" TextWrapping="NoWrap"/>
 														</Button>
-														<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="StashDropButton_Click" Tag="{Binding}" ToolTip="删除暂存架条目">
+														<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="StashDropButton_Click" Tag="{Binding}" ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_DropStash}">
 															<icons:IconView FontSize="12" Foreground="{DynamicResource Brush.Danger}" Icon="Delete_Regular"/>
 														</Button>
 													</StackPanel>
@@ -705,10 +706,10 @@
 						Style="{StaticResource GitGhostToolButtonStyle}"
 						Margin="2,0,0,0"
 						Command="{Binding OpenRepoFolderCommand}"
-						ToolTip="回到仓库根目录浏览文件">
+						ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_OpenRepoFolder}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Text="打开目录" TextWrapping="NoWrap"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.GitUi_OpenFolder}" TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>
 				</StackPanel>
@@ -739,7 +740,7 @@
 						Padding="8,0"
 						DockPanel.Dock="Right"
 						Command="{Binding ClearFileFilterCommand}">
-						<TextBlock FontSize="12" Text="显示全部提交" TextWrapping="NoWrap"/>
+						<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_ShowAllCommits}" TextWrapping="NoWrap"/>
 					</Button>
 					<TextBlock
 						VerticalAlignment="Center"
@@ -945,10 +946,10 @@
 						<DockPanel>
 							<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding WorktreeActionBarVisibility}">
 								<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Margin="0,0,4,0" Padding="8,0" Command="{Binding StageAllCommand}" Visibility="{Binding StageAllVisibility}">
-									<TextBlock FontSize="12" Text="全部暂存" TextWrapping="NoWrap"/>
+									<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_StageAll}" TextWrapping="NoWrap"/>
 								</Button>
 								<Button Style="{StaticResource DesktopToolButtonStyle}" Height="22" Padding="8,0" Command="{Binding UnstageAllCommand}" Visibility="{Binding UnstageAllVisibility}">
-									<TextBlock FontSize="12" Text="全部取消" TextWrapping="NoWrap"/>
+									<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_UnstageAll}" TextWrapping="NoWrap"/>
 								</Button>
 							</StackPanel>
 							<TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" Text="{Binding SelectedCommitDetailTitle}" TextTrimming="CharacterEllipsis"/>
@@ -1036,13 +1037,13 @@
 										</TextBlock.Style>
 									</TextBlock>
 									<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchStageButton_Click" IsEnabled="{Binding DataContext.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}" Tag="{Binding}" ToolTip="暂存" Visibility="{Binding StageButtonVisibility}">
+										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchStageButton_Click" IsEnabled="{Binding DataContext.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}" Tag="{Binding}" ToolTip="{x:Static strings:AppStrings.GitUi_Stage}" Visibility="{Binding StageButtonVisibility}">
 											<icons:IconView FontSize="12" Icon="Add_Regular"/>
 										</Button>
-										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchDiscardButton_Click" IsEnabled="{Binding DataContext.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}" Tag="{Binding}" ToolTip="放弃更改" Visibility="{Binding DiscardButtonVisibility}">
+										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchDiscardButton_Click" IsEnabled="{Binding DataContext.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}" Tag="{Binding}" ToolTip="{x:Static strings:AppStrings.GitUi_Discard}" Visibility="{Binding DiscardButtonVisibility}">
 											<icons:IconView FontSize="12" Icon="ArrowUndo_Regular"/>
 										</Button>
-										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchUnstageButton_Click" IsEnabled="{Binding DataContext.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}" Tag="{Binding}" ToolTip="取消暂存" Visibility="{Binding UnstageButtonVisibility}">
+										<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Click="WorkbenchUnstageButton_Click" IsEnabled="{Binding DataContext.CanOperateRepository, RelativeSource={RelativeSource AncestorType=UserControl}}" Tag="{Binding}" ToolTip="{x:Static strings:AppStrings.GitUi_Unstage}" Visibility="{Binding UnstageButtonVisibility}">
 											<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
 										</Button>
 									</StackPanel>
@@ -1080,13 +1081,13 @@
 					Background="{DynamicResource Brush.Surface.Header}">
 					<DockPanel>
 						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-							<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Command="{Binding PrevDiffBlockCommand}" IsEnabled="{Binding HasDiffBlocks}" ToolTip="上一处差异">
+							<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Command="{Binding PrevDiffBlockCommand}" IsEnabled="{Binding HasDiffBlocks}" ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_PrevDiff}">
 								<icons:IconView FontSize="12" Icon="ChevronUp_Regular"/>
 							</Button>
-							<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Margin="2,0,6,0" Command="{Binding NextDiffBlockCommand}" IsEnabled="{Binding HasDiffBlocks}" ToolTip="下一处差异">
+							<Button Style="{StaticResource ExplorerIconButtonStyle}" Width="22" Height="22" Margin="2,0,6,0" Command="{Binding NextDiffBlockCommand}" IsEnabled="{Binding HasDiffBlocks}" ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_NextDiff}">
 								<icons:IconView FontSize="12" Icon="ChevronDown_Regular"/>
 							</Button>
-							<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,0,8,0" VerticalAlignment="Center" Content="忽略空白" IsChecked="{Binding IgnoreWhitespaceDiff}"/>
+							<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,0,8,0" VerticalAlignment="Center" Content="{x:Static strings:AppStrings.GitUi_IgnoreWhitespace}" IsChecked="{Binding IgnoreWhitespaceDiff}"/>
 							<Button Height="22" Margin="0,0,4,0" Padding="8,0" Command="{Binding SetInlineDiffCommand}">
 								<Button.Style>
 									<Style TargetType="Button" BasedOn="{StaticResource ExplorerPillButtonStyle}">
@@ -1098,7 +1099,7 @@
 										</Style.Triggers>
 									</Style>
 								</Button.Style>
-								<TextBlock FontSize="12" Text="单栏" TextWrapping="NoWrap"/>
+								<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_DiffInline}" TextWrapping="NoWrap"/>
 							</Button>
 							<Button Height="22" Padding="8,0" Command="{Binding SetSideBySideDiffCommand}">
 								<Button.Style>
@@ -1111,7 +1112,7 @@
 										</Style.Triggers>
 									</Style>
 								</Button.Style>
-								<TextBlock FontSize="12" Text="并排" TextWrapping="NoWrap"/>
+								<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_DiffSideBySide}" TextWrapping="NoWrap"/>
 							</Button>
 						</StackPanel>
 						<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -1163,14 +1164,14 @@
 								MaxLength="{x:Static shared:InputLimits.Text}"
 								PreviewKeyDown="CommitMessageBox_PreviewKeyDown"
 								Text="{Binding CommitMessage, UpdateSourceTrigger=PropertyChanged}"
-								ToolTip="输入提交说明，按 Ctrl+Enter 提交"/>
+								ToolTip="{x:Static strings:AppStrings.GitUi_CommitTooltip}"/>
 							<TextBlock
 								Margin="9,0,6,0"
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
 								IsHitTestVisible="False"
-								Text="输入提交说明，Ctrl+Enter 提交"
+								Text="{x:Static strings:AppStrings.GitUi_CommitPlaceholder}"
 								TextTrimming="CharacterEllipsis">
 								<TextBlock.Style>
 									<Style TargetType="TextBlock">

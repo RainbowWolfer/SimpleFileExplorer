@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
@@ -545,7 +546,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 
 		double headerTextY = Math.Floor((HeaderHeightDip - FontSizeDip - 2.0) * 0.5);
 		FormattedText addrHeader = new(
-			"地址",
+			AppStrings.Hex_ColumnAddress,
 			CultureInfo.CurrentUICulture,
 			FlowDirection.LeftToRight,
 			HeaderLabelTypeface,
@@ -929,7 +930,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		bool hasSel = HasSelection;
 
 		MenuItem copyHexItem = new() {
-			Header = new TextBlock { Text = "复制十六进制字节", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Hex_CopyHexBytes, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.Copy_Regular, FontSize = 16.0 },
 			InputGestureText = ActiveSelectionPane == HexSelectionPane.Hex ? "Ctrl+C" : string.Empty,
 			IsEnabled = hasSel,
@@ -938,7 +939,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		_ = menu.Items.Add(copyHexItem);
 
 		MenuItem copyAsciiItem = new() {
-			Header = new TextBlock { Text = "复制 ASCII 文本", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Hex_CopyAsciiText, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.DocumentText_Regular, FontSize = 16.0 },
 			InputGestureText = ActiveSelectionPane == HexSelectionPane.Ascii ? "Ctrl+C" : string.Empty,
 			IsEnabled = hasSel,
@@ -947,7 +948,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		_ = menu.Items.Add(copyAsciiItem);
 
 		MenuItem copyOffsetItem = new() {
-			Header = new TextBlock { Text = "复制偏移地址", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Hex_CopyOffset, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.Code_Regular, FontSize = 16.0 },
 			IsEnabled = hasSel,
 		};
@@ -961,7 +962,7 @@ public sealed class HexPreviewControl : FrameworkElement, IScrollInfo {
 		_ = menu.Items.Add(new Separator());
 
 		MenuItem selectAllItem = new() {
-			Header = new TextBlock { Text = "全选", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Common_SelectAll, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.SelectAllOn_Regular, FontSize = 16.0 },
 			InputGestureText = "Ctrl+A",
 			IsEnabled = data.Length > 0,

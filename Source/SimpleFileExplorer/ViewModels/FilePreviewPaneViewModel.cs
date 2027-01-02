@@ -5,6 +5,7 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -134,7 +135,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			Debug.WriteLine(ex);
 			PluginManagerService.Instance.NotifyPluginUiFault(item.Descriptor.PluginId, "DockPanelView", ex);
 			ActivePluginDockContent = new System.Windows.Controls.TextBlock {
-				Text = $"插件副面板加载失败：{ex.Message}",
+				Text = LocalizationManager.FormatText(AppStrings.PreviewPane_PluginSubPaneFailedFormat, ex.Message),
 				Margin = new Thickness(16),
 				FontSize = 12,
 				TextWrapping = TextWrapping.Wrap,
@@ -215,9 +216,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 						return item.Title;
 					}
 				}
-				return "插件";
+				return AppStrings.PreviewPane_Plugin;
 			}
-			return "预览";
+			return AppStrings.PreviewPane_Title;
 		}
 	}
 
@@ -232,9 +233,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 						return item.Title;
 					}
 				}
-				return "插件";
+				return AppStrings.PreviewPane_Plugin;
 			}
-			return "预览";
+			return AppStrings.PreviewPane_Title;
 		}
 	}
 
@@ -360,7 +361,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public Visibility LineNumbersGutterVisibility => IsTextWordWrapEnabled ? Visibility.Collapsed : Visibility.Visible;
 
-	public string TextWordWrapTooltip => IsTextWordWrapEnabled ? "关闭自动换行" : "开启自动换行";
+	public string TextWordWrapTooltip => IsTextWordWrapEnabled ? AppStrings.PreviewPane_WordWrapOff : AppStrings.PreviewPane_WordWrapOn;
 
 	public void AttachStatusNotificationHandler(Action<string> callback) => statusNotificationCallback = callback;
 
@@ -400,7 +401,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public IconNameEnum DockToggleIcon => IsBottomDocked ? IconNameEnum.PanelRight_Regular : IconNameEnum.PanelBottom_Regular;
 
-	public string DockToggleTooltip => IsBottomDocked ? "切换预览面板停靠到右侧" : "切换预览面板停靠到底部";
+	public string DockToggleTooltip => IsBottomDocked ? AppStrings.PreviewPane_DockToRight : AppStrings.PreviewPane_DockToBottom;
 
 	public bool IsOpen {
 		get;
@@ -464,7 +465,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public Visibility HeaderFallbackIconVisibility => HeaderNativeIcon is null ? Visibility.Visible : Visibility.Collapsed;
 
-	public string HeaderTitle { get; private set => SetProperty(ref field, value ?? "预览", nameof(HeaderTitle)); } = "预览";
+	public string HeaderTitle { get; private set => SetProperty(ref field, value ?? AppStrings.PreviewPane_Title, nameof(HeaderTitle)); } = AppStrings.PreviewPane_Title;
 
 	public string SubtitleMeta {
 		get;
@@ -509,6 +510,10 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		if (segment.Contains("Hz", StringComparison.OrdinalIgnoreCase)
 			|| segment.Contains("声道", StringComparison.Ordinal)
 			|| segment.Contains("立体声", StringComparison.Ordinal)
+			|| segment.Contains("单声道", StringComparison.Ordinal)
+			|| segment.Contains(" ch", StringComparison.OrdinalIgnoreCase)
+			|| segment.Contains("Stereo", StringComparison.OrdinalIgnoreCase)
+			|| segment.Contains("Mono", StringComparison.OrdinalIgnoreCase)
 			|| segment.Contains("kbps", StringComparison.OrdinalIgnoreCase)) {
 			return (IconNameEnum.MusicNote2_Regular, true);
 		}
@@ -521,7 +526,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		if (segment is "ZIP" or "7Z" or "RAR" or "TAR" or "TAR.GZ" or "TAR.BZ2" or "TAR.XZ" or "TAR.ZST" or "NUPKG" or "ARCHIVE") {
 			return (IconNameEnum.FolderZip_Regular, true);
 		}
-		if (segment.Contains("加密", StringComparison.Ordinal)) {
+		if (segment.Contains("加密", StringComparison.Ordinal)
+			|| segment.Contains("Encrypted", StringComparison.OrdinalIgnoreCase)) {
 			return (IconNameEnum.LockClosed_Regular, false);
 		}
 		if (segment.EndsWith(" B", StringComparison.Ordinal)
@@ -536,7 +542,18 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			|| segment.EndsWith("帧", StringComparison.Ordinal)
 			|| segment.EndsWith("列", StringComparison.Ordinal)
 			|| segment.EndsWith("文件", StringComparison.Ordinal)
-			|| segment.EndsWith("文件夹", StringComparison.Ordinal)) {
+			|| segment.EndsWith("文件夹", StringComparison.Ordinal)
+			|| segment.EndsWith("lines", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("line", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("pages", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("page", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("frames", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("frame", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("cols", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("columns", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("files", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("folders", StringComparison.OrdinalIgnoreCase)
+			|| segment.EndsWith("items", StringComparison.OrdinalIgnoreCase)) {
 			return (IconNameEnum.TextBulletList_Regular, true);
 		}
 		if (segment.StartsWith("UTF", StringComparison.OrdinalIgnoreCase)
@@ -614,8 +631,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		get {
 			SyntaxGrammarDefinition effective = SyntaxHighlightingEngine.Instance.ResolveLanguageByIdOrAlias(EffectiveSyntaxLanguageId);
 			return !string.IsNullOrWhiteSpace(OverrideSyntaxLanguageId)
-				? $"语法高亮：{effective.DisplayName}（点击切换）"
-				: $"语法高亮：{effective.DisplayName}（自动识别，点击切换）";
+				? LocalizationManager.FormatText(AppStrings.PreviewPane_SyntaxTooltipManualFormat, effective.DisplayName)
+				: LocalizationManager.FormatText(AppStrings.PreviewPane_SyntaxTooltipAutoFormat, effective.DisplayName);
 		}
 	}
 
@@ -694,15 +711,15 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public string TruncationProgressText => FormatLoadedVsTotalProgress(LoadedBytes, TotalFileBytes);
 
-	public string LoadMoreButtonLabel => IsLoadingMore ? "加载中..." : "加载更多";
+	public string LoadMoreButtonLabel => IsLoadingMore ? AppStrings.PreviewPane_Loading : AppStrings.PreviewPane_LoadMore;
 
 	public string LoadMoreButtonTooltip {
 		get {
 			if (ActiveKind == FilePreviewKind.BinaryHex || (ActiveKind == FilePreviewKind.ArchiveManifest && ShowRawSourceOverride)) {
 				int step = FilePreviewService.GetConfiguredBinaryHexStepBytes();
-				return $"继续加载 {step:N0} B";
+				return LocalizationManager.FormatText(AppStrings.PreviewPane_LoadMoreBytesFormat, step.ToString("N0"));
 			}
-			return $"继续加载 {FilePreviewService.DefaultTextPreviewLines:N0} 行";
+			return LocalizationManager.FormatText(AppStrings.PreviewPane_LoadMoreLinesFormat, FilePreviewService.DefaultTextPreviewLines.ToString("N0"));
 		}
 	}
 
@@ -777,7 +794,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		(ArchiveData is { OverflowEntryCount: > 0 }) ? Visibility.Visible : Visibility.Collapsed;
 
 	public string ArchiveOverflowFooterText =>
-		ArchiveData is { OverflowEntryCount: > 0 } data ? $"还有 {data.OverflowEntryCount:N0} 项未列出，双击进入压缩包浏览全部内容" : string.Empty;
+		ArchiveData is { OverflowEntryCount: > 0 } data ? LocalizationManager.FormatText(AppStrings.PreviewPane_ArchiveOverflowFormat, data.OverflowEntryCount.ToString("N0")) : string.Empty;
 
 	public int PdfCurrentPage {
 		get;
@@ -841,12 +858,12 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string ImageZoomButtonTooltip {
 		get {
 			string modeLabel = CurrentImageFitMode switch {
-				PreviewImageFitMode.FitWindow => "适应窗口",
-				PreviewImageFitMode.FitWidth => "适应宽度",
-				PreviewImageFitMode.ActualSize => "原始比例 1:1",
-				_ => "手动缩放",
+				PreviewImageFitMode.FitWindow => AppStrings.PreviewPane_FitWindow,
+				PreviewImageFitMode.FitWidth => AppStrings.PreviewPane_FitWidth,
+				PreviewImageFitMode.ActualSize => AppStrings.PreviewPane_ActualSize1to1,
+				_ => AppStrings.PreviewPane_ManualZoom,
 			};
-			return $"图像缩放：{ImageZoomPercentText}（{modeLabel}）";
+			return LocalizationManager.FormatText(AppStrings.PreviewPane_ZoomTooltipFormat, ImageZoomPercentText, modeLabel);
 		}
 	}
 
@@ -876,7 +893,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 	public IconNameEnum GifPlayPauseIcon => IsGifPlaying ? IconNameEnum.Pause_Filled : IconNameEnum.Play_Filled;
 
-	public string GifPlayPauseTooltip => IsGifPlaying ? "暂停" : "播放";
+	public string GifPlayPauseTooltip => IsGifPlaying ? AppStrings.PreviewPane_Pause : AppStrings.PreviewPane_Play;
 
 	public int GifCurrentFrame {
 		get;
@@ -896,7 +913,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public string GifFrameIndicatorText => $"{GifCurrentFrame} / {GifFrameCount} 帧";
+	public string GifFrameIndicatorText => LocalizationManager.FormatText(AppStrings.PreviewPane_GifFrameFormat, GifCurrentFrame, GifFrameCount);
 
 	public IReadOnlyList<PreviewKeyValueItem> KeyValueProperties {
 		get;
@@ -927,8 +944,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 
 		PreviewKeyValueItem? pendingLeft = null;
 		foreach (PreviewKeyValueItem item in source) {
-			bool shouldSpanFullWidth = string.Equals(item.Key, "完整路径", StringComparison.Ordinal)
-				|| string.Equals(item.Key, "程序集全名", StringComparison.Ordinal)
+			bool shouldSpanFullWidth = string.Equals(item.Key, AppStrings.Preview_Prop_FullPath, StringComparison.Ordinal)
+				|| string.Equals(item.Key, AppStrings.Preview_Prop_AssemblyIdentity, StringComparison.Ordinal)
 				|| (item.Value?.Length ?? 0) >= 44;
 
 			if (shouldSpanFullWidth) {
@@ -961,7 +978,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 	} = [];
 
-	public string ReferencedAssembliesHeader => $"引用的程序集 ({ReferencedAssemblies.Count})";
+	public string ReferencedAssembliesHeader => LocalizationManager.FormatText(AppStrings.PreviewPane_ReferencedAssembliesFormat, ReferencedAssemblies.Count);
 
 	public Visibility ReferencedAssembliesVisibility =>
 		ReferencedAssemblies.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1083,9 +1100,9 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				return MediaPlaybackError;
 			}
 			if (IsMediaArchiveEntry) {
-				return "压缩包内视频暂不支持内联播放，请解压后预览";
+				return AppStrings.PreviewPane_ArchiveVideoUnsupported;
 			}
-			return IsMediaLoading ? "正在加载视频..." : string.Empty;
+			return IsMediaLoading ? AppStrings.PreviewPane_LoadingVideo : string.Empty;
 		}
 	}
 
@@ -1095,23 +1112,23 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 				return MediaPlaybackError;
 			}
 			if (IsMediaArchiveEntry) {
-				return "压缩包内音频暂不支持内联播放，请解压后预览";
+				return AppStrings.PreviewPane_ArchiveAudioUnsupported;
 			}
-			return IsMediaLoading ? "正在加载音频..." : string.Empty;
+			return IsMediaLoading ? AppStrings.PreviewPane_LoadingAudio : string.Empty;
 		}
 	}
 
 	public IconNameEnum MediaPlayPauseIcon => IsMediaPlaying ? IconNameEnum.Pause_Filled : IconNameEnum.Play_Filled;
 
-	public string MediaPlayPauseTooltip => IsMediaPlaying ? "暂停" : "播放";
+	public string MediaPlayPauseTooltip => IsMediaPlaying ? AppStrings.PreviewPane_Pause : AppStrings.PreviewPane_Play;
 
 	public IconNameEnum MediaMuteIcon => (IsMediaMuted || MediaVolume <= 0)
 		? IconNameEnum.SpeakerOff_Regular
 		: (MediaVolume < 50 ? IconNameEnum.Speaker1_Regular : IconNameEnum.Speaker2_Regular);
 
-	public string MediaMuteTooltip => IsMediaMuted ? "取消静音" : "静音";
+	public string MediaMuteTooltip => IsMediaMuted ? AppStrings.PreviewPane_Unmute : AppStrings.PreviewPane_Mute;
 
-	public string MediaLoopTooltip => IsMediaLoopEnabled ? "关闭循环播放" : "开启循环播放";
+	public string MediaLoopTooltip => IsMediaLoopEnabled ? AppStrings.PreviewPane_LoopOff : AppStrings.PreviewPane_LoopOn;
 
 	// ==================== 各视图层显隐计算 ====================
 
@@ -1244,16 +1261,16 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public string RawToggleButtonLabel {
 		get {
 			if (ActiveKind == FilePreviewKind.ArchiveManifest) {
-				return ShowRawSourceOverride ? "清单" : "Hex";
+				return ShowRawSourceOverride ? AppStrings.PreviewPane_ToggleManifest : "Hex";
 			}
 			if (ShowRawSourceOverride) {
 				return ActiveKind switch {
-					FilePreviewKind.TabularCsv => "表格",
-					FilePreviewKind.StructuredJson => "结构",
-					_ => "排版",
+					FilePreviewKind.TabularCsv => AppStrings.PreviewPane_ToggleTable,
+					FilePreviewKind.StructuredJson => AppStrings.PreviewPane_ToggleTree,
+					_ => AppStrings.PreviewPane_ToggleRendered,
 				};
 			}
-			return "源码";
+			return AppStrings.PreviewPane_ToggleSource;
 		}
 	}
 
@@ -1273,8 +1290,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	}
 
 	public string RawToggleButtonTooltip => ActiveKind == FilePreviewKind.ArchiveManifest
-		? "切换归档目录清单与十六进制字节视图"
-		: "切换结构化排版预览与原始源码文本";
+		? AppStrings.PreviewPane_Tooltip_ToggleArchiveHex
+		: AppStrings.PreviewPane_Tooltip_ToggleFormattedSource;
 
 	// ==================== 命令 ====================
 
@@ -1296,13 +1313,13 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		string toast;
 		if (ActiveKind == FilePreviewKind.ArchiveManifest && !ShowRawSourceOverride && ArchiveData is not null) {
 			toCopy = FormatArchiveManifestCopyText(HeaderTitle, ArchiveData);
-			toast = "已复制归档清单";
+			toast = AppStrings.PreviewPane_Toast_CopiedManifest;
 		} else if (ActiveKind == FilePreviewKind.StructuredJson && !ShowRawSourceOverride && JsonData is not null) {
 			toCopy = JsonData.PrettyFormattedJson;
-			toast = "已复制预览文本";
+			toast = AppStrings.PreviewPane_Toast_CopiedText;
 		} else {
 			toCopy = RawTextContent;
-			toast = "已复制预览文本";
+			toast = AppStrings.PreviewPane_Toast_CopiedText;
 		}
 		if (!string.IsNullOrEmpty(toCopy) && ExplorerClipboardService.Instance.SetPlainText(toCopy)) {
 			statusNotificationCallback?.Invoke(toast);
@@ -1316,8 +1333,8 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 			_ = sb.AppendLine(data.WarningMessage);
 			return sb.ToString().TrimEnd();
 		}
-		_ = sb.Append(data.TotalFileCount.ToString("N0")).Append(" 个文件 / ")
-			.Append(data.TotalDirectoryCount.ToString("N0")).Append(" 个文件夹  |  ")
+		_ = sb.Append(LocalizationManager.FormatText(AppStrings.Preview_ArchiveFilesAndDirsFormat, data.TotalFileCount.ToString("N0"), data.TotalDirectoryCount.ToString("N0")))
+			.Append("  |  ")
 			.Append(FileFormatHelper.FormatSize(data.UncompressedBytes)).Append(" -> ")
 			.AppendLine(FileFormatHelper.FormatSize(data.CompressedBytes));
 		foreach (ArchiveManifestEntryItem item in data.Entries) {
@@ -1336,7 +1353,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		}
 		try {
 			Clipboard.SetImage(bitmap);
-			statusNotificationCallback?.Invoke("已复制预览图像到剪贴板");
+			statusNotificationCallback?.Invoke(AppStrings.PreviewPane_Toast_CopiedImage);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
@@ -1407,7 +1424,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 	public FilePreviewPaneViewModel() {
 		HeaderIcon = IconNameEnum.Eye_Regular;
 		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(Color.FromRgb(156, 163, 175));
-		HeaderTitle = "预览";
+		HeaderTitle = AppStrings.PreviewPane_Title;
 		ImageZoomScale = 1.0;
 		CurrentImageFitMode = PreviewImageFitMode.FitWindow;
 		GifCurrentFrame = 1;
@@ -1781,7 +1798,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 						PluginManagerService.Instance.NotifyPluginUiFault(snap.PluginId, "PreviewView", ex);
 					}
 					ActivePluginPreviewView = null;
-					ErrorText = $"插件预览控件创建失败：{ex.Message}";
+					ErrorText = LocalizationManager.FormatText(AppStrings.PreviewPane_PluginControlFailedFormat, ex.Message);
 				}
 			} else if (snap.PluginProperties is { Count: > 0 }) {
 				System.Windows.Controls.StackPanel kvPanel = new() { Margin = new Thickness(12) };
@@ -1830,7 +1847,7 @@ internal sealed class FilePreviewPaneViewModel : BindableBase, IDisposable {
 		HeaderIconBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 			ThemeManager.Instance.IsDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(102, 112, 133)
 		);
-		HeaderTitle = "预览面板";
+		HeaderTitle = AppStrings.PreviewPane_PanelTitle;
 		SubtitleMeta = string.Empty;
 		LineNumbersGutter = string.Empty;
 		OverrideSyntaxLanguageId = null;

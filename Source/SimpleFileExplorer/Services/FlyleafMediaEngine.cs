@@ -1,6 +1,7 @@
 ﻿using FlyleafLib;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -61,7 +62,7 @@ internal static class FlyleafMediaEngine {
 			string ffmpegDir = Path.Combine(AppContext.BaseDirectory, "FFmpeg");
 			if (!Directory.Exists(ffmpegDir)) {
 				available = false;
-				LastError = "未找到 FFmpeg 运行库目录，请使用外部播放器打开";
+				LastError = AppStrings.PreviewPane_FfmpegMissing;
 				return false;
 			}
 
@@ -83,7 +84,7 @@ internal static class FlyleafMediaEngine {
 				};
 				Engine.Start(config);
 				available = Engine.Config is not null;
-				LastError = available ? null : "媒体引擎配置初始化失败，请使用外部播放器打开";
+				LastError = available ? null : AppStrings.PreviewPane_MediaConfigInitFailed;
 				AppLogger.Info(
 					AppLogCategory.Preview,
 					$"Flyleaf/FFmpeg media engine initialized: Available={available}, elapsed={sw.Elapsed.TotalMilliseconds:F1} ms"
@@ -92,7 +93,7 @@ internal static class FlyleafMediaEngine {
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				available = false;
-				LastError = $"媒体引擎初始化失败：{ex.Message}";
+				LastError = LocalizationManager.FormatText(AppStrings.PreviewPane_MediaInitFailedFormat, ex.Message);
 				AppLogger.Warn(AppLogCategory.Preview, $"Flyleaf/FFmpeg media engine initialization failed ({sw.Elapsed.TotalMilliseconds:F1} ms)", ex);
 				return false;
 			}

@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
@@ -1329,7 +1330,7 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 		ContextMenu menu = new();
 
 		MenuItem copyItem = new() {
-			Header = new TextBlock { Text = "复制" },
+			Header = new TextBlock { Text = AppStrings.Common_Copy },
 			Icon = new IconView { Icon = IconNameEnum.Copy_Regular, FontSize = 16 },
 			IsEnabled = HasSelection,
 			InputGestureText = "Ctrl+C",
@@ -1338,7 +1339,7 @@ public sealed class CodePreviewControl : FrameworkElement, IScrollInfo {
 		_ = menu.Items.Add(copyItem);
 
 		MenuItem selectAllItem = new() {
-			Header = new TextBlock { Text = "全选" },
+			Header = new TextBlock { Text = AppStrings.Common_SelectAll },
 			Icon = new IconView { Icon = IconNameEnum.SelectAllOn_Regular, FontSize = 16 },
 			IsEnabled = document.Text.Length > 0,
 			InputGestureText = "Ctrl+A",

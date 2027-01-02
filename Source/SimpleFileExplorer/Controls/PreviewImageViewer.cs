@@ -1,5 +1,6 @@
 using RW.Icons;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -1064,13 +1065,13 @@ internal sealed class PreviewImageViewer : Border {
 
 		if (IsAnimatedGif) {
 			_ = menu.Items.Add(CreateMenuItem(
-				IsGifPlaying ? "暂停动图" : "播放动图",
+				IsGifPlaying ? AppStrings.PreviewPane_GifPause : AppStrings.PreviewPane_GifPlay,
 				null,
 				IsGifPlaying ? IconNameEnum.Pause_Regular : IconNameEnum.Play_Regular,
 				ToggleGifPlayPause
 			));
 			_ = menu.Items.Add(CreateMenuItem(
-				"回到首帧",
+				AppStrings.PreviewPane_GifResetFirstFrame,
 				null,
 				IconNameEnum.ArrowCounterclockwise_Regular,
 				RewindGif
@@ -1079,45 +1080,45 @@ internal sealed class PreviewImageViewer : Border {
 		}
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"适应窗口",
-			"中键",
+			AppStrings.PreviewPane_FitWindow,
+			AppStrings.Ctx_MiddleClick,
 			ActiveFitMode == PreviewImageFitMode.FitWindow ? IconNameEnum.Checkmark_Regular : IconNameEnum.ZoomFit_Regular,
 			() => ApplyFitModeImmediate(PreviewImageFitMode.FitWindow)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"适应宽度",
+			AppStrings.PreviewPane_FitWidth,
 			null,
 			ActiveFitMode == PreviewImageFitMode.FitWidth ? IconNameEnum.Checkmark_Regular : IconNameEnum.AutoFitWidth_Regular,
 			() => ApplyFitModeImmediate(PreviewImageFitMode.FitWidth)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"原始比例 1:1",
-			"双击",
+			AppStrings.PreviewPane_ActualSize1to1,
+			AppStrings.PreviewPane_DoubleClick,
 			ActiveFitMode == PreviewImageFitMode.ActualSize ? IconNameEnum.Checkmark_Regular : null,
 			() => ApplyFitModeImmediate(PreviewImageFitMode.ActualSize)
 		));
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"向左旋转 90°",
+			AppStrings.PreviewPane_RotateLeft90,
 			null,
 			IconNameEnum.ArrowRotateCounterclockwise_Regular,
 			RotateLeft
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"向右旋转 90°",
+			AppStrings.PreviewPane_RotateRight90,
 			null,
 			IconNameEnum.ArrowRotateClockwise_Regular,
 			RotateRight
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"水平翻转",
+			AppStrings.PreviewPane_FlipHorizontal,
 			null,
 			IsFlippedHorizontal ? IconNameEnum.Checkmark_Regular : IconNameEnum.FlipHorizontal_Regular,
 			ToggleFlipHorizontal
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"垂直翻转",
+			AppStrings.PreviewPane_FlipVertical,
 			null,
 			IsFlippedVertical ? IconNameEnum.Checkmark_Regular : IconNameEnum.FlipVertical_Regular,
 			ToggleFlipVertical
@@ -1125,7 +1126,7 @@ internal sealed class PreviewImageViewer : Border {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"复制图像",
+			AppStrings.PreviewPane_CopyImage,
 			null,
 			IconNameEnum.ImageCopy_Regular,
 			() => CopyImageRequested?.Invoke()

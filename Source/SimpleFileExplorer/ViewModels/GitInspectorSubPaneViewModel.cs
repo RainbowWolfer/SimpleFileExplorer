@@ -1,6 +1,7 @@
 using DevExpress.Mvvm;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -107,10 +108,10 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 
 	public string ChangedBadgeText => TotalChangedCount > 0 ? TotalChangedCount.ToString() : string.Empty;
 	public bool HasChangesBadge => TotalChangedCount > 0;
-	public string FetchButtonLabel => IsFetching ? "获取中…" : "获取";
-	public string PullButtonLabel => IsPulling ? "拉取中…" : "拉取";
-	public string PushButtonLabel => IsPushing ? "推送中…" : "推送";
-	public string CommitButtonLabel => IsCommitting ? "提交中…" : "提交";
+	public string FetchButtonLabel => IsFetching ? AppStrings.GitUi_Fetching : AppStrings.GitUi_Fetch;
+	public string PullButtonLabel => IsPulling ? AppStrings.GitUi_Pulling : AppStrings.GitUi_Pull;
+	public string PushButtonLabel => IsPushing ? AppStrings.GitUi_Pushing : AppStrings.GitUi_Push;
+	public string CommitButtonLabel => IsCommitting ? AppStrings.GitUi_Committing : AppStrings.GitUi_Commit;
 	public string PullBadgeText => BehindCount > 0 ? BehindCount.ToString() : string.Empty;
 	public string PushBadgeText => AheadCount > 0 ? AheadCount.ToString() : string.Empty;
 	public bool HasBehindCount => BehindCount > 0;
@@ -121,8 +122,8 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	public bool CanInitInCurrentLocation => !IsRepository && !string.IsNullOrWhiteSpace(currentLocalDir) && Directory.Exists(currentLocalDir);
 
 	public string NonRepoHintText => CanInitInCurrentLocation
-		? "当前目录尚未纳入 Git 版本控制"
-		: "当前位置不支持 Git 初始化";
+		? AppStrings.GitUi_NotAGitRepo
+		: AppStrings.GitUi_InitUnsupportedHere;
 
 	public Visibility RepoContentVisibility => IsRepository ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility NonRepoEmptyVisibility => IsRepository ? Visibility.Collapsed : Visibility.Visible;
@@ -428,7 +429,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 
 			CommitRows.Clear();
 			if (!hasStatusLoadError && status.TotalChangedCount > 0) {
-				CommitRows.Add(new GitCommitRowViewModel("未提交更改", status.TotalChangedCount));
+				CommitRows.Add(new GitCommitRowViewModel(AppStrings.GitUi_UncommittedChanges, status.TotalChangedCount));
 			}
 			if (!hasStatusLoadError) {
 				foreach (GitCommitInfo c in commits) {
@@ -495,16 +496,16 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 				UnstagedCount = st.UnstagedChanges.Count;
 				TotalChangedCount = st.TotalChangedCount;
 				for (int i = 0; i < st.StagedChanges.Count; i++) {
-					string header = i == 0 ? $"已暂存 ({st.StagedChanges.Count})" : string.Empty;
+					string header = i == 0 ? LocalizationManager.FormatText(AppStrings.GitUi_StagedHeaderFormat, st.StagedChanges.Count) : string.Empty;
 					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(st.StagedChanges[i], header));
 				}
 				for (int i = 0; i < st.UnstagedChanges.Count; i++) {
-					string header = i == 0 ? $"未暂存 ({st.UnstagedChanges.Count})" : string.Empty;
+					string header = i == 0 ? LocalizationManager.FormatText(AppStrings.GitUi_UnstagedHeaderFormat, st.UnstagedChanges.Count) : string.Empty;
 					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(st.UnstagedChanges[i], header));
 				}
-				SelectedRowHeaderText = $"未提交更改 · 已暂存 {StagedCount} / 未暂存 {UnstagedCount}";
+				SelectedRowHeaderText = LocalizationManager.FormatText(AppStrings.GitUi_WorktreeSummaryFormat, StagedCount, UnstagedCount);
 			} else if (row.Commit is GitCommitInfo commit) {
-				SelectedRowHeaderText = $"{commit.ShortHash} · 加载中…";
+				SelectedRowHeaderText = LocalizationManager.FormatText(AppStrings.GitUi_CommitLoadingFormat, commit.ShortHash);
 				GitCommitDetail detail = await GitWorkbenchService.Instance.QueryCommitDetailAsync(RepositoryRoot, commit.Hash, token);
 				if (token.IsCancellationRequested) {
 					return;
@@ -512,7 +513,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 				foreach (GitCommitFileChange fc in detail.ChangedFiles) {
 					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(fc));
 				}
-				SelectedRowHeaderText = $"{commit.ShortHash} · {SelectedRowFiles.Count} 个文件";
+				SelectedRowHeaderText = LocalizationManager.FormatText(AppStrings.GitUi_CommitFileCountFormat, commit.ShortHash, SelectedRowFiles.Count);
 			}
 
 			RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
@@ -548,7 +549,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 						string.Empty,
 						"plaintext",
 						true,
-						row.IsWorktreeRow ? "当前工作区暂无未提交更改" : "此提交无文件改动",
+						row.IsWorktreeRow ? AppStrings.GitUi_NoUncommittedChanges : AppStrings.GitUi_CommitNoFileChanges,
 						0, 0, [], [], [], []
 					)
 					: GitDiffDocument.Empty;
@@ -602,8 +603,8 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			return;
 		}
 		string msg = wc.BadgeKind == GitEntryBadgeKind.Untracked
-			? $"确定永久删除未跟踪文件“{wc.RelativePath}”吗？此操作无法撤销。"
-			: $"确定放弃“{wc.RelativePath}”的未暂存修改吗？文件将恢复到暂存区/HEAD 状态。";
+			? LocalizationManager.FormatText(AppStrings.GitUi_ConfirmDeleteUntrackedFormat, wc.RelativePath)
+			: LocalizationManager.FormatText(AppStrings.GitUi_ConfirmDiscardChangesFormat, wc.RelativePath);
 		bool confirmed = confirmDiscardCallback?.Invoke(msg) ?? false;
 		if (!confirmed) {
 			return;
@@ -645,7 +646,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		try {
 			GitOperationResult res = await action(token);
 			if (token.IsCancellationRequested) {
-				statusCallback?.Invoke("已取消操作");
+				statusCallback?.Invoke(AppStrings.GitUi_OperationCancelled);
 				return false;
 			}
 			if (res.Success) {
@@ -657,7 +658,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 				ErrorMessage = res.Message;
 			}
 		} catch (OperationCanceledException) {
-			statusCallback?.Invoke("已取消操作");
+			statusCallback?.Invoke(AppStrings.GitUi_OperationCancelled);
 			return false;
 		} finally {
 			_ = Interlocked.CompareExchange(ref mutationCts, null, cts);
