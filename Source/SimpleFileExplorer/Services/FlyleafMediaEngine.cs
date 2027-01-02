@@ -86,14 +86,14 @@ internal static class FlyleafMediaEngine {
 				LastError = available ? null : "媒体引擎配置初始化失败，请使用外部播放器打开";
 				AppLogger.Info(
 					AppLogCategory.Preview,
-					$"Flyleaf/FFmpeg 媒体引擎初始化完成: Available={available}, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+					$"Flyleaf/FFmpeg media engine initialized: Available={available}, elapsed={sw.Elapsed.TotalMilliseconds:F1} ms"
 				);
 				return available;
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				available = false;
 				LastError = $"媒体引擎初始化失败：{ex.Message}";
-				AppLogger.Warn(AppLogCategory.Preview, $"Flyleaf/FFmpeg 媒体引擎初始化失败 ({sw.Elapsed.TotalMilliseconds:F1} ms)", ex);
+				AppLogger.Warn(AppLogCategory.Preview, $"Flyleaf/FFmpeg media engine initialization failed ({sw.Elapsed.TotalMilliseconds:F1} ms)", ex);
 				return false;
 			}
 		}

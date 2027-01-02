@@ -109,10 +109,10 @@ public sealed class ActiveDirectoryWatchController : IDisposable {
 				watcher = nextWatcher;
 				currentWatchedPath = normalized;
 			}
-			AppLogger.Trace(AppLogCategory.FileSystem, $"已挂载目录实时监听: \"{normalized}\"");
+			AppLogger.Trace(AppLogCategory.FileSystem, $"Attached directory watcher: \"{normalized}\"");
 		} catch (Exception ex) {
 			// 网络盘离线、权限不足或虚拟路径不支持通知时静默降级，绝不影响正常浏览
-			AppLogger.Debug(AppLogCategory.FileSystem, $"目录实时监听降级跳过: \"{normalized}\" ({ex.GetType().Name}: {ex.Message})");
+			AppLogger.Debug(AppLogCategory.FileSystem, $"Skipped directory watcher (fallback): \"{normalized}\" ({ex.GetType().Name}: {ex.Message})");
 		}
 	}
 
@@ -142,7 +142,7 @@ public sealed class ActiveDirectoryWatchController : IDisposable {
 
 	private void OnError(object sender, ErrorEventArgs e) {
 		Exception? errEx = e.GetException();
-		AppLogger.Warn(AppLogCategory.FileSystem, $"FileSystemWatcher 触发缓冲区溢出或异常: \"{CurrentWatchedPath ?? "-"}\"", errEx);
+		AppLogger.Warn(AppLogCategory.FileSystem, $"FileSystemWatcher buffer overflow or error: \"{CurrentWatchedPath ?? "-"}\"", errEx);
 		RecordIncomingEvent(isStructural: true, isOverflow: true, oldFullPath: null, newFullPath: null);
 	}
 
@@ -221,11 +221,11 @@ public sealed class ActiveDirectoryWatchController : IDisposable {
 		try {
 			AppLogger.Trace(
 				AppLogCategory.FileSystem,
-				$"派发目录变更批次: \"{batch.WatchedDirectory}\" (Structural={batch.HasStructuralChange}, Overflow={batch.Overflowed}, Renames={batch.RenamedPathMap.Count})"
+				$"Dispatching directory watch batch: \"{batch.WatchedDirectory}\" (Structural={batch.HasStructuralChange}, Overflow={batch.Overflowed}, Renames={batch.RenamedPathMap.Count})"
 			);
 			onBatchReady(batch);
 		} catch (Exception ex) {
-			AppLogger.Error(AppLogCategory.FileSystem, "DirectoryWatchBatch", ex, $"处理目录变更批次异常: {batch.WatchedDirectory}");
+			AppLogger.Error(AppLogCategory.FileSystem, "DirectoryWatchBatch", ex, $"Failed to process directory change batch: {batch.WatchedDirectory}");
 		}
 	}
 

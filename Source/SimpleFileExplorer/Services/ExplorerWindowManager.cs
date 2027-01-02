@@ -100,7 +100,7 @@ public sealed class ExplorerWindowManager {
 
 		AppLogger.Debug(
 			AppLogCategory.FileOps,
-			$"跨窗口释放本进程占用句柄: 目标数={normalizedTargets.Count}, 命中窗口数={resumeCallbacks.Count}/{openWindows.Count}, 挂起目录监听={suspendWatchers}"
+			$"Released in-process file handles across windows: targets={normalizedTargets.Count}, matchedWindows={resumeCallbacks.Count}/{openWindows.Count}, suspendWatchers={suspendWatchers}"
 		);
 
 		return () => {
@@ -135,13 +135,13 @@ public sealed class ExplorerWindowManager {
 				Height = 780.0,
 			});
 			ConfigureCloakedVerifyWindow(isolatedWindow);
-			AppLogger.Info(AppLogCategory.Lifecycle, $"已创建独立静默验收主窗口: 路径=\"{initialPath ?? "此电脑"}\"");
+			AppLogger.Info(AppLogCategory.Lifecycle, $"Created isolated verification main window: path=\"{initialPath ?? ExplorerLocation.ThisPc.CanonicalAddress}\"");
 			return isolatedWindow;
 		}
 #endif
 		MainWindowViewModel vm = MainWindowViewModel.CreateForInitialSession(initialPath);
 		MainWindow window = RegisterWindow(new MainWindow(vm, restoreWindowPlacement: true));
-		AppLogger.Info(AppLogCategory.Lifecycle, $"已创建主窗口 #1: 初始参数=\"{initialPath ?? "(会话恢复)"}\", 标签数={vm.Tabs.Count}");
+		AppLogger.Info(AppLogCategory.Lifecycle, $"Created main window #1: initialArg=\"{initialPath ?? "(session-restore)"}\", tabs={vm.Tabs.Count}");
 		return window;
 	}
 
@@ -204,7 +204,7 @@ public sealed class ExplorerWindowManager {
 		OffsetSecondaryWindow(window);
 		window.Show();
 		_ = window.Activate();
-		AppLogger.Info(AppLogCategory.Lifecycle, $"已新建独立主窗口 #{openWindows.Count}: 路径=\"{initialPath ?? "此电脑"}\"");
+		AppLogger.Info(AppLogCategory.Lifecycle, $"Created standalone main window #{openWindows.Count}: path=\"{initialPath ?? ExplorerLocation.ThisPc.CanonicalAddress}\"");
 		return window;
 	}
 
@@ -215,7 +215,7 @@ public sealed class ExplorerWindowManager {
 		OffsetSecondaryWindow(window);
 		window.Show();
 		_ = window.Activate();
-		AppLogger.Info(AppLogCategory.Lifecycle, $"已通过拖出标签创建新窗口 #{openWindows.Count}: 位置=\"{transferredTab.CurrentLocation.AddressText}\"");
+		AppLogger.Info(AppLogCategory.Lifecycle, $"Created window #{openWindows.Count} from detached tab: location=\"{transferredTab.CurrentLocation.CanonicalAddress}\"");
 		return window;
 	}
 
@@ -320,6 +320,11 @@ public sealed class ExplorerWindowManager {
 		}
 	}
 
+	internal void SaveActiveSessionForRestart() {
+		MainWindow? primary = LastActiveWindow ?? (openWindows.Count > 0 ? openWindows[^1] : null);
+		primary?.PersistFullWindowSessionNow();
+	}
+
 	private void Window_Closed(object? sender, EventArgs e) {
 		if (sender is not MainWindow window) {
 			return;
@@ -338,7 +343,7 @@ public sealed class ExplorerWindowManager {
 		}
 
 		WindowsChanged?.Invoke();
-		AppLogger.Info(AppLogCategory.Lifecycle, $"主窗口已关闭，剩余打开窗口数={openWindows.Count}");
+		AppLogger.Info(AppLogCategory.Lifecycle, $"Main window closed, remainingWindows={openWindows.Count}");
 
 		if (openWindows.Count == 0 && Application.Current is App app && !AppManagerEx.Instance.IsShuttingDown) {
 			app.TotalShutdown();
@@ -349,11 +354,16 @@ public sealed class ExplorerWindowManager {
 		if (args is null || args.Count == 0) {
 			return null;
 		}
-		foreach (string raw in args) {
+		for (int i = 0; i < args.Count; i++) {
+			string raw = args[i];
 			if (string.IsNullOrWhiteSpace(raw)) {
 				continue;
 			}
 			string trimmed = raw.Trim().Trim('"');
+			if (string.Equals(trimmed, "--lang", StringComparison.OrdinalIgnoreCase)) {
+				i++;
+				continue;
+			}
 			if (trimmed.StartsWith("--", StringComparison.Ordinal)) {
 				continue;
 			}

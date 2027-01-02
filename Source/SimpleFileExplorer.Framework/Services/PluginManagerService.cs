@@ -757,11 +757,11 @@ public sealed class PluginManagerService : IPluginManagerService {
 				rec.LastErrorMessage = null;
 				becameActive = true;
 				dockChanged = rec.DockPanels.Count > 0;
-				AppLogger.Info(AppLogCategory.Lifecycle, $"核心插件已按需激活: {rec.Id} v{rec.Manifest.Version}");
+				AppLogger.Info(AppLogCategory.Lifecycle, $"Activated core plugin on demand: {rec.Id} v{rec.Manifest.Version}");
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 				TripCircuitBreakerLocked(rec, $"Initialize: {ex.Message}");
-				AppLogger.Error(AppLogCategory.Lifecycle, "PluginInitialize", ex, $"核心插件初始化失败并已熔断: {rec.Id}");
+				AppLogger.Error(AppLogCategory.Lifecycle, "PluginInitialize", ex, $"Core plugin initialization failed and was faulted: {rec.Id}");
 				RaiseChangedEvents(includeDockPanels: false);
 				return false;
 			}
@@ -820,7 +820,7 @@ public sealed class PluginManagerService : IPluginManagerService {
 				tripped = true;
 			}
 		}
-		AppLogger.Error(AppLogCategory.Lifecycle, $"Plugin.{stage}", ex, $"插件执行异常 ({rec.Id}, 连续失败={rec.ConsecutiveFailures}/{MaxConsecutiveFailures})");
+		AppLogger.Error(AppLogCategory.Lifecycle, $"Plugin.{stage}", ex, $"Plugin execution failed ({rec.Id}, consecutiveFailures={rec.ConsecutiveFailures}/{MaxConsecutiveFailures})");
 		if (tripped) {
 			RaiseChangedEvents(includeDockPanels: hadDock);
 		}

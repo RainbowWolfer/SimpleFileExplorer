@@ -9,6 +9,7 @@ using SimpleFileExplorer.Framework.Logging;
 using SimpleFileExplorer.Framework.NtfsIndex;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -53,22 +54,36 @@ public partial class App : Application {
 		try {
 			base.OnStartup(e);
 
-			CultureInfo zhCn = new("zh-CN");
-			CultureInfo.CurrentUICulture = zhCn;
-			CultureInfo.CurrentCulture = zhCn;
-			FrameworkElement.LanguageProperty.OverrideMetadata(
-				typeof(FrameworkElement),
-				new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(zhCn.IetfLanguageTag))
-			);
-
 			ServicePool.Initialize();
 			AppSettingsModel settings = AppSettingsService.Instance.Model;
+
+			string? cliLangOverride = LocalizationManager.ExtractLanguageOverrideFromArgs(startupArgs);
+			LocalizationManager.Initialize(
+				appBaseDirectory: AppDomain.CurrentDomain.BaseDirectory,
+				userDataDirectory: FolderConfig.LocalAppFolder,
+				configuredLanguageCode: settings.Language,
+				cliOverrideCode: cliLangOverride
+			);
+			CultureInfo activeCulture = LocalizationManager.ActiveCulture;
+			CultureInfo.DefaultThreadCurrentUICulture = activeCulture;
+			CultureInfo.DefaultThreadCurrentCulture = activeCulture;
+			CultureInfo.CurrentUICulture = activeCulture;
+			CultureInfo.CurrentCulture = activeCulture;
+			FrameworkElement.LanguageProperty.OverrideMetadata(
+				typeof(FrameworkElement),
+				new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(activeCulture.IetfLanguageTag))
+			);
+
 			AppLogService.Instance.EnableDiskOutput(FolderConfig.LoggingFolder, FolderConfig.DebugFolder, prefix: "sfe");
 			AppLogService.Instance.ApplyConfiguration(settings.LogVerbosity, settings.EnabledLogCategories, settings.LogRetentionDays);
 
+			foreach (string langWarn in LocalizationManager.LoadWarnings) {
+				AppLogger.Warn(AppLogCategory.Lifecycle, langWarn);
+			}
+
 			AppLogger.Info(
 				AppLogCategory.Lifecycle,
-				$"应用启动: {AppConfig.AppDisplayName} v{AppManagerEx.Instance.AppVersion.FullVersion} ({AppConfig.BuildMode}) | PID={Environment.ProcessId}, Arch={RuntimeInformation.ProcessArchitecture}, OS=\"{RuntimeInformation.OSDescription}\", Runtime=\"{RuntimeInformation.FrameworkDescription}\", Theme={settings.Theme}, Verbosity={settings.LogVerbosity}, Categories=0x{(uint)settings.EnabledLogCategories:X2}, Args=[{string.Join(", ", startupArgs)}]"
+				$"App startup: {AppConfig.AppDisplayName} v{AppManagerEx.Instance.AppVersion.FullVersion} ({AppConfig.BuildMode}) | PID={Environment.ProcessId}, Arch={RuntimeInformation.ProcessArchitecture}, OS=\"{RuntimeInformation.OSDescription}\", Runtime=\"{RuntimeInformation.FrameworkDescription}\", Theme={settings.Theme}, Language={LocalizationManager.ActiveLanguageCode} (Configured={LocalizationManager.ConfiguredLanguageCode}, CliOverride={LocalizationManager.CliOverrideLanguageCode ?? "none"}), Verbosity={settings.LogVerbosity}, Categories=0x{(uint)settings.EnabledLogCategories:X2}, Args=[{string.Join(", ", startupArgs)}]"
 			);
 
 			ThemeManager.Instance.SetTheme(settings.Theme);
@@ -131,9 +146,46 @@ public partial class App : Application {
 			if (AppManagerEx.Instance.IsShuttingDown) {
 				return;
 			}
-			AppLogger.Info(AppLogCategory.Lifecycle, $"收到单实例命名管道外部命令行投递: [{string.Join(", ", args)}]");
+			AppLogger.Info(AppLogCategory.Lifecycle, $"Received external args via single-instance pipe: [{string.Join(", ", args)}]");
 			ExplorerWindowManager.Instance.HandleExternalArgs(args);
 		});
+	}
+
+	public void RestartPreservingSession() {
+		if (AppManagerEx.Instance.IsShuttingDown) {
+			return;
+		}
+
+		string? processPath = Environment.ProcessPath;
+		if (string.IsNullOrWhiteSpace(processPath)) {
+			AppLogger.Warn(AppLogCategory.Lifecycle, "Cannot restart application: Environment.ProcessPath is unavailable.");
+			return;
+		}
+
+		AppLogger.Info(AppLogCategory.Lifecycle, "Restarting application while preserving current tab session...");
+		ExplorerWindowManager.Instance.SaveActiveSessionForRestart();
+
+		// Release single-instance mutex before spawning the replacement process so it acquires primary ownership cleanly.
+		singleInstance?.Dispose();
+
+		try {
+			ProcessStartInfo psi = new() {
+				FileName = processPath,
+				UseShellExecute = false,
+				WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+			};
+#if DEBUG
+			if (AppManagerEx.Instance.IsIsolatedVerifySession) {
+				psi.ArgumentList.Add("--isolated-verify");
+			}
+#endif
+			_ = Process.Start(psi);
+		} catch (Exception ex) {
+			AppLogger.Error(AppLogCategory.Lifecycle, "Restart", ex, "Failed to launch replacement process during restart");
+			return;
+		}
+
+		TotalShutdown();
 	}
 
 	public void TotalShutdown() {
@@ -144,7 +196,7 @@ public partial class App : Application {
 
 		AppLogger.Info(
 			AppLogCategory.Lifecycle,
-			$"应用开始退出清理 (PID={Environment.ProcessId}, KeepNtfsIndexerResident={AppSettingsService.Instance.Model.KeepNtfsIndexerResident})"
+			$"App shutdown initiated (PID={Environment.ProcessId}, KeepNtfsIndexerResident={AppSettingsService.Instance.Model.KeepNtfsIndexerResident})"
 		);
 
 		bool isolatedVerify = AppManagerEx.Instance.IsIsolatedVerifySession;
@@ -162,7 +214,7 @@ public partial class App : Application {
 					_ = NtfsIndexClientService.Instance.StopDaemonAsync().GetAwaiter().GetResult();
 				}
 			} catch (Exception ex) {
-				AppLogger.Warn(AppLogCategory.NtfsAndMeta, "退出时通知 NTFS 索引守护停止失败", ex);
+				AppLogger.Warn(AppLogCategory.NtfsAndMeta, "Failed to stop NTFS indexer daemon during shutdown", ex);
 			}
 		}
 
@@ -179,7 +231,7 @@ public partial class App : Application {
 #if DEBUG
 		StopMcpProbes();
 #endif
-		AppLogger.Info(AppLogCategory.Lifecycle, "应用退出清理完成，准备刷盘关闭日志服务");
+		AppLogger.Info(AppLogCategory.Lifecycle, "App shutdown cleanup finished; flushing and closing log service");
 		AppLogService.Instance.Dispose();
 		singleInstance?.Dispose();
 
@@ -192,7 +244,7 @@ public partial class App : Application {
 	}
 
 	private void HandleFatalException(string flag, Exception ex) {
-		AppLogger.Fatal(AppLogCategory.Lifecycle, flag, ex, "发生致命性未处理错误");
+		AppLogger.Fatal(AppLogCategory.Lifecycle, flag, ex, "Unhandled fatal error occurred");
 		NativeMessageBoxService.Error(ex.ToString(), "发生致命性错误！");
 		TotalShutdown();
 	}
@@ -202,7 +254,7 @@ public partial class App : Application {
 			e.Handled = true;
 			HandleFatalException("DispatcherUnhandled", e.Exception);
 		} else {
-			AppLogger.Fatal(AppLogCategory.Lifecycle, "DispatcherUnhandled", e.Exception, "UI 线程未处理异常");
+			AppLogger.Fatal(AppLogCategory.Lifecycle, "DispatcherUnhandled", e.Exception, "Unhandled exception on UI dispatcher thread");
 		}
 	}
 
@@ -211,20 +263,20 @@ public partial class App : Application {
 			if (AppManagerEx.Instance.IsRelease) {
 				HandleFatalException("AppDomainUnhandled", ex);
 			} else {
-				AppLogger.Fatal(AppLogCategory.Lifecycle, "AppDomainUnhandled", ex, $"AppDomain 未处理异常 (IsTerminating={e.IsTerminating})");
+				AppLogger.Fatal(AppLogCategory.Lifecycle, "AppDomainUnhandled", ex, $"Unhandled AppDomain exception (IsTerminating={e.IsTerminating})");
 			}
 		}
 	}
 
 	private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e) {
-		AppLogger.Error(AppLogCategory.Lifecycle, "UnobservedTask", e.Exception, "后台 Task 未观察异常");
+		AppLogger.Error(AppLogCategory.Lifecycle, "UnobservedTask", e.Exception, "Unobserved background task exception");
 		if (AppManagerEx.Instance.IsRelease) {
 			e.SetObserved();
 		}
 	}
 
 	private static void FileActionHelperOnException(Exception exception) {
-		AppLogger.Error(AppLogCategory.FileOps, "ShowInExplorer", exception, "调用系统资源管理器失败");
+		AppLogger.Error(AppLogCategory.FileOps, "ShowInExplorer", exception, "Failed to invoke system Explorer");
 		NativeMessageBoxService.Error("发生错误，无法打开资源管理器", exception);
 	}
 }

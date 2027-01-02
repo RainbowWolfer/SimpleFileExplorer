@@ -9,7 +9,7 @@ using System.IO;
 namespace SimpleFileExplorer.Services;
 
 public sealed class TabSessionItemModel {
-	public string Path { get; set; } = "此电脑";
+	public string Path { get; set; } = ExplorerLocation.CanonicalThisPc;
 
 	public bool IsLocked { get; set; } = false;
 
@@ -80,7 +80,7 @@ public sealed class TabSessionItemModel {
 	public static TabSessionItemModel FromTab(ViewModels.ExplorerTabViewModel tab) {
 		ViewModels.TabViewStateSnapshot state = tab.ExportViewStateSnapshot();
 		TabSessionItemModel item = new() {
-			Path = tab.CurrentLocation.AddressText,
+			Path = tab.CurrentLocation.CanonicalAddress,
 			IsLocked = tab.IsLocked,
 			SortColumn = state.SortOptions.Column,
 			SortAscending = state.SortOptions.Ascending,

@@ -130,7 +130,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private bool ExecuteShortcutAction(string actionId) {
-		AppLogger.Trace(AppLogCategory.UiAndInput, $"触发快捷键动作: {actionId}");
+		AppLogger.Trace(AppLogCategory.UiAndInput, $"Triggered shortcut action: {actionId}");
 		switch (actionId) {
 			// 1. 导航与地址栏
 			case ShortcutActionIds.NavBack:

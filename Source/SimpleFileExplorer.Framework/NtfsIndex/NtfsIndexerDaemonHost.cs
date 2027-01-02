@@ -405,7 +405,7 @@ public static class NtfsIndexerDaemonHost {
 		AppLogService.Instance.ApplyConfiguration(AppLogVerbosity.Info, AppLogCategory.All, 14);
 		AppLogger.Info(
 			AppLogCategory.NtfsAndMeta,
-			$"NTFS Windows 系统服务启动: PID={Environment.ProcessId}, Pipe=\"{pipeName}\", SessionId={Process.GetCurrentProcess().SessionId}"
+			$"NTFS Windows service started: PID={Environment.ProcessId}, Pipe=\"{pipeName}\", SessionId={Process.GetCurrentProcess().SessionId}"
 		);
 
 		try {
@@ -417,7 +417,7 @@ public static class NtfsIndexerDaemonHost {
 				externalStopToken: externalStopToken
 			);
 		} finally {
-			AppLogger.Info(AppLogCategory.NtfsAndMeta, "NTFS Windows 系统服务正在停止并刷新日志");
+			AppLogger.Info(AppLogCategory.NtfsAndMeta, "NTFS Windows service stopping and flushing logs");
 			AppLogService.Instance.Dispose();
 		}
 	}
@@ -444,7 +444,7 @@ public static class NtfsIndexerDaemonHost {
 		AppLogService.Instance.ApplyConfiguration(daemonSettings.LogVerbosity, daemonSettings.EnabledLogCategories, daemonSettings.LogRetentionDays);
 		AppLogger.Info(
 			AppLogCategory.NtfsAndMeta,
-			$"NTFS MFT 提权索引守护启动: PID={Environment.ProcessId}, Pipe=\"{pipeName}\", KeepResident={keepResident}"
+			$"NTFS MFT elevated indexer daemon started: PID={Environment.ProcessId}, Pipe=\"{pipeName}\", KeepResident={keepResident}"
 		);
 
 		RunServerLoopCore(
@@ -481,11 +481,11 @@ public static class NtfsIndexerDaemonHost {
 				NtfsIndexerStatusSnapshot snap = coordinator.BuildStatusSnapshot();
 				AppLogger.Info(
 					AppLogCategory.NtfsAndMeta,
-					$"NTFS 索引引擎完成初次全盘 $MFT 构建 (Service={isWindowsServiceHost}): 就绪卷={snap.ReadyVolumeCount}/{snap.Volumes.Count}, 工作集={snap.MemoryWorkingSetBytes / (1024 * 1024)} MB, 耗时 {scanSw.Elapsed.TotalMilliseconds:F0} ms"
+					$"NTFS indexer completed initial $MFT build (Service={isWindowsServiceHost}): readyVolumes={snap.ReadyVolumeCount}/{snap.Volumes.Count}, workingSet={snap.MemoryWorkingSetBytes / (1024 * 1024)} MB, elapsed={scanSw.Elapsed.TotalMilliseconds:F0} ms"
 				);
 			} catch (OperationCanceledException) {
 			} catch (Exception ex) {
-				AppLogger.Error(AppLogCategory.NtfsAndMeta, "NtfsDaemonScan", ex, "初次扫描本地 NTFS 卷 $MFT 异常");
+				AppLogger.Error(AppLogCategory.NtfsAndMeta, "NtfsDaemonScan", ex, "Initial local NTFS $MFT scan failed");
 			}
 		});
 

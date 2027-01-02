@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -32,6 +33,9 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public const string SchemePlugin = "plugin";
 	public const string SchemeMtp = "mtp";
 	public const string ArchiveInnerSeparator = "!/";
+	public const string CanonicalThisPc = $"{SchemeThisPc}://";
+	public const string CanonicalQuickAccess = $"{SchemeQuickAccess}://";
+	public const string CanonicalRecycleBin = $"{SchemeRecycleBin}://";
 
 	private readonly string? scheme;
 	private readonly string? path;
@@ -597,31 +601,48 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		}
 	}
 
-	public string AddressText => Kind switch {
-		LocationKind.ThisPc => "此电脑",
-		LocationKind.QuickAccess => "快速访问",
-		LocationKind.RecycleBin => "回收站",
+	/// <summary>文化无关的规范持久化地址（用于会话、工作区、规则与日志，永不随界面语言变动）。</summary>
+	public string CanonicalAddress => Kind switch {
+		LocationKind.ThisPc => CanonicalThisPc,
+		LocationKind.QuickAccess => CanonicalQuickAccess,
+		LocationKind.RecycleBin => CanonicalRecycleBin,
 		LocationKind.LocalPath => Path,
-		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"search://{Query}" : $"{Path} [搜索: {Query}]",
+		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"{SchemeSearch}://{Query}" : $"{SchemeSearch}://{Path}?q={Query}",
 		LocationKind.Custom when IsArchiveLocation => FormatArchiveVirtualPath(Path, Query),
 		LocationKind.Custom when IsMtpLocation => FormatMtpVirtualPath(Path, Query),
 		LocationKind.Custom when IsGitLocation => string.IsNullOrEmpty(Query) ? $"{SchemeGit}://{Path}" : $"{SchemeGit}://{Path}?file={Query}",
 		LocationKind.Custom when IsPluginLocation => string.IsNullOrEmpty(Query) ? $"{SchemePlugin}://{Path}" : $"{SchemePlugin}://{Path}?{Query}",
 		LocationKind.Custom => string.IsNullOrEmpty(Query) ? $"{Scheme}://{Path}" : $"{Scheme}://{Path}?{Query}",
-		_ => "此电脑",
+		_ => CanonicalThisPc,
+	};
+
+	public string AddressText => Kind switch {
+		LocationKind.ThisPc => AppStrings.Location_ThisPc,
+		LocationKind.QuickAccess => AppStrings.Location_QuickAccess,
+		LocationKind.RecycleBin => AppStrings.Location_RecycleBin,
+		LocationKind.LocalPath => Path,
+		LocationKind.Search => string.IsNullOrEmpty(Path)
+			? $"{SchemeSearch}://{Query}"
+			: LocalizationManager.Format(nameof(AppStrings.Location_SearchPathFormat), "{0} [Search: {1}]", Path, Query),
+		LocationKind.Custom when IsArchiveLocation => FormatArchiveVirtualPath(Path, Query),
+		LocationKind.Custom when IsMtpLocation => FormatMtpVirtualPath(Path, Query),
+		LocationKind.Custom when IsGitLocation => string.IsNullOrEmpty(Query) ? $"{SchemeGit}://{Path}" : $"{SchemeGit}://{Path}?file={Query}",
+		LocationKind.Custom when IsPluginLocation => string.IsNullOrEmpty(Query) ? $"{SchemePlugin}://{Path}" : $"{SchemePlugin}://{Path}?{Query}",
+		LocationKind.Custom => string.IsNullOrEmpty(Query) ? $"{Scheme}://{Path}" : $"{Scheme}://{Path}?{Query}",
+		_ => AppStrings.Location_ThisPc,
 	};
 
 	public string DisplayName {
 		get {
 			switch (Kind) {
 				case LocationKind.ThisPc:
-					return "此电脑";
+					return AppStrings.Location_ThisPc;
 				case LocationKind.QuickAccess:
-					return "快速访问";
+					return AppStrings.Location_QuickAccess;
 				case LocationKind.RecycleBin:
-					return "回收站";
+					return AppStrings.Location_RecycleBin;
 				case LocationKind.Search:
-					return $"搜索: {Query}";
+					return LocalizationManager.Format(nameof(AppStrings.Location_SearchFormat), "Search: {0}", Query);
 				case LocationKind.LocalPath:
 					if (IsDriveRoot) {
 						return Path[..2];
@@ -771,14 +792,14 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	}
 
 	public IReadOnlyList<ExplorerBreadcrumbSegment> GetBreadcrumbs() {
-		List<ExplorerBreadcrumbSegment> segments = [new ExplorerBreadcrumbSegment("此电脑", ThisPc)];
+		List<ExplorerBreadcrumbSegment> segments = [new ExplorerBreadcrumbSegment(AppStrings.Location_ThisPc, ThisPc)];
 
 		if (Kind == LocationKind.QuickAccess) {
-			return [new ExplorerBreadcrumbSegment("快速访问", QuickAccess)];
+			return [new ExplorerBreadcrumbSegment(AppStrings.Location_QuickAccess, QuickAccess)];
 		}
 
 		if (Kind == LocationKind.RecycleBin) {
-			return [new ExplorerBreadcrumbSegment("回收站", RecycleBin)];
+			return [new ExplorerBreadcrumbSegment(AppStrings.Location_RecycleBin, RecycleBin)];
 		}
 
 		if (IsArchiveLocation) {
@@ -816,7 +837,12 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 				IReadOnlyList<ExplorerBreadcrumbSegment> repoCrumbs = FromLocalPath(Path).GetBreadcrumbs();
 				segments = [.. repoCrumbs];
 			}
-			segments.Add(new ExplorerBreadcrumbSegment(string.IsNullOrEmpty(Query) ? "Git 工作台" : $"Git 历史: {System.IO.Path.GetFileName(Query)}", this));
+			segments.Add(new ExplorerBreadcrumbSegment(
+				string.IsNullOrEmpty(Query)
+					? AppStrings.Location_GitWorkbench
+					: LocalizationManager.Format(nameof(AppStrings.Location_GitHistoryFormat), "Git History: {0}", System.IO.Path.GetFileName(Query)),
+				this
+			));
 			return segments;
 		}
 

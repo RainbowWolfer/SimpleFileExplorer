@@ -107,11 +107,11 @@ public static class SettingsBundleService {
 			SettingsExportBundle bundle = CreateCurrentBundle();
 			string json = SerializeBundle(bundle);
 			File.WriteAllText(filePath, json, Utf8NoBom);
-			AppLogger.Info(AppLogCategory.Lifecycle, $"已导出配置备份: \"{filePath}\" ({json.Length:N0} chars)");
+			AppLogger.Info(AppLogCategory.Lifecycle, $"Exported settings backup: \"{filePath}\" ({json.Length:N0} chars)");
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			AppLogger.Error(AppLogCategory.Lifecycle, "ExportSettingsBundle", ex, $"导出配置备份失败: {filePath}");
+			AppLogger.Error(AppLogCategory.Lifecycle, "ExportSettingsBundle", ex, $"Failed to export settings backup: {filePath}");
 			errorMessage = ex.Message;
 			return false;
 		}
@@ -150,11 +150,11 @@ public static class SettingsBundleService {
 				SavedWorkspaceCount: applied.SavedTabWorkspaces.Count
 			);
 
-			AppLogger.Info(AppLogCategory.Lifecycle, $"已导入配置备份: \"{filePath}\"");
+			AppLogger.Info(AppLogCategory.Lifecycle, $"Imported settings backup: \"{filePath}\"");
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			AppLogger.Error(AppLogCategory.Lifecycle, "ImportSettingsBundle", ex, $"导入配置备份失败: {filePath}");
+			AppLogger.Error(AppLogCategory.Lifecycle, "ImportSettingsBundle", ex, $"Failed to import settings backup: {filePath}");
 			errorMessage = ex.Message;
 			return false;
 		}

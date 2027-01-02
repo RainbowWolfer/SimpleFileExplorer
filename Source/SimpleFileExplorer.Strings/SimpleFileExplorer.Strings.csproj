@@ -1,22 +1,14 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>netstandard2.0</TargetFramework>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<Compile Update="AppStrings.Designer.cs">
-			<DesignTime>True</DesignTime>
-			<AutoGen>True</AutoGen>
-			<DependentUpon>AppStrings.resx</DependentUpon>
-		</Compile>
-	</ItemGroup>
-
-	<ItemGroup>
-		<EmbeddedResource Update="AppStrings.resx">
-			<Generator>PublicResXFileCodeGenerator</Generator>
-			<LastGenOutput>AppStrings.Designer.cs</LastGenOutput>
-		</EmbeddedResource>
+		<EmbeddedResource Include="Languages\*.json" LogicalName="SimpleFileExplorer.Strings.Languages.%(Filename)%(Extension)" />
+		<Content Include="Languages\*.json" CopyToOutputDirectory="PreserveNewest" Link="Languages\%(Filename)%(Extension)" />
 	</ItemGroup>
 
 </Project>

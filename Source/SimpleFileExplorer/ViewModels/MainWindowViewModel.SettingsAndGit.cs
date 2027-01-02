@@ -259,7 +259,7 @@ internal partial class MainWindowViewModel {
 
 		AppLogger.Info(
 			AppLogCategory.UiAndInput,
-			$"已更新应用设置: Theme={model.Theme}, FontSize={model.ListFontSize}, RememberSel={model.RememberFolderSelection}, LogVerbosity={model.LogVerbosity}, LogCategories=0x{(uint)model.EnabledLogCategories:X2}, Retention={model.LogRetentionDays}d"
+			$"Updated app settings: Theme={model.Theme}, Language={model.Language}, FontSize={model.ListFontSize}, RememberSel={model.RememberFolderSelection}, LogVerbosity={model.LogVerbosity}, LogCategories=0x{(uint)model.EnabledLogCategories:X2}, Retention={model.LogRetentionDays}d"
 		);
 
 		FileNameColorFilterService.Instance.InvalidateCompiledRules();

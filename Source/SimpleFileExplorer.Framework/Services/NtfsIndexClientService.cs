@@ -165,7 +165,7 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 		// 若已安装 Windows 系统服务但处于已停止态，优先直接拉起系统服务（而非重复启动便携守护）
 		NtfsWindowsServiceInfo svcInfo = NtfsWindowsServiceManager.QueryServiceInfo();
 		if (svcInfo.IsInstalled) {
-			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"检测到已安装 NTFS Windows 系统服务（当前状态={svcInfo.State}），尝试拉起服务");
+			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"Installed NTFS Windows service detected (State={svcInfo.State}); attempting to start service");
 			(bool started, _) = await NtfsWindowsServiceManager.RunElevatedServiceControlCommandAsync(
 				NtfsIndexIpcProtocol.ServiceStartArgFlag,
 				cancellationToken
@@ -186,7 +186,7 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 		string args = $"{NtfsIndexIpcProtocol.DaemonArgFlag} {NtfsIndexIpcProtocol.ClientSidArgFlag} \"{currentUserSid}\" {NtfsIndexIpcProtocol.KeepResidentArgFlag} {(keepResident ? "true" : "false")}";
 
 		try {
-			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"请求通过 UAC 启动 NTFS MFT 便携提权守护: Exe=\"{exePath}\", KeepResident={keepResident}");
+			AppLogger.Info(AppLogCategory.NtfsAndMeta, $"Requesting UAC launch for portable NTFS MFT indexer daemon: Exe=\"{exePath}\", KeepResident={keepResident}");
 			ProcessStartInfo psi = new(exePath) {
 				Arguments = args,
 				UseShellExecute = true,
@@ -196,10 +196,10 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 			using Process? proc = Process.Start(psi);
 		} catch (System.ComponentModel.Win32Exception ex) {
 			// 用户在 UAC 弹窗点击了“否”取消提权 (ERROR_CANCELLED = 1223)
-			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"启动 NTFS 提权守护被取消或失败 (NativeErrorCode={ex.NativeErrorCode})", ex);
+			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"Starting elevated NTFS daemon was cancelled or failed (NativeErrorCode={ex.NativeErrorCode})", ex);
 			return false;
 		} catch (Exception ex) {
-			AppLogger.Error(AppLogCategory.NtfsAndMeta, "StartNtfsDaemon", ex, "启动 NTFS 索引守护进程异常");
+			AppLogger.Error(AppLogCategory.NtfsAndMeta, "StartNtfsDaemon", ex, "Failed to launch NTFS indexer daemon");
 			return false;
 		}
 
@@ -215,13 +215,13 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 				UpdateLatestStatus(polled, forceNotify: true);
 				AppLogger.Info(
 					AppLogCategory.NtfsAndMeta,
-					$"已连接 NTFS 索引引擎: PID={polled.DaemonPid}, Service={polled.IsWindowsService}, ReadyVolumes={polled.ReadyVolumeCount}/{polled.Volumes.Count}, 握手耗时 {sw.Elapsed.TotalMilliseconds:F0} ms"
+					$"Connected to NTFS indexer engine: PID={polled.DaemonPid}, Service={polled.IsWindowsService}, ReadyVolumes={polled.ReadyVolumeCount}/{polled.Volumes.Count}, handshake={sw.Elapsed.TotalMilliseconds:F0} ms"
 				);
 				return true;
 			}
 		}
 
-		AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"等待 NTFS 索引引擎握手超时 ({sw.Elapsed.TotalMilliseconds:F0} ms)");
+		AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"Timed out waiting for NTFS indexer handshake ({sw.Elapsed.TotalMilliseconds:F0} ms)");
 		return LatestStatus.IsConnected;
 	}
 
@@ -274,13 +274,13 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 			_ = rpcGate.Release();
 		}
 
-		AppLogger.Info(AppLogCategory.NtfsAndMeta, "请求安装并启动 NTFS Windows 系统服务");
+		AppLogger.Info(AppLogCategory.NtfsAndMeta, "Requesting NTFS Windows service install and start");
 		(bool ok, int code) = await NtfsWindowsServiceManager.RunElevatedServiceControlCommandAsync(
 			NtfsIndexIpcProtocol.ServiceInstallArgFlag,
 			cancellationToken
 		).ConfigureAwait(false);
 		if (!ok) {
-			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"安装或启动 NTFS Windows 系统服务未完成 (ExitCode={code})");
+			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"NTFS Windows service install/start did not complete (ExitCode={code})");
 			IndexOrStatusChanged?.Invoke();
 			return false;
 		}
@@ -298,13 +298,13 @@ public sealed class NtfsIndexClientService : INtfsIndexClientService, IDisposabl
 			_ = rpcGate.Release();
 		}
 
-		AppLogger.Info(AppLogCategory.NtfsAndMeta, "请求卸载 NTFS Windows 系统服务");
+		AppLogger.Info(AppLogCategory.NtfsAndMeta, "Requesting NTFS Windows service uninstall");
 		(bool ok, int code) = await NtfsWindowsServiceManager.RunElevatedServiceControlCommandAsync(
 			NtfsIndexIpcProtocol.ServiceUninstallArgFlag,
 			cancellationToken
 		).ConfigureAwait(false);
 		if (!ok) {
-			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"卸载 NTFS Windows 系统服务未完成 (ExitCode={code})");
+			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"NTFS Windows service uninstall did not complete (ExitCode={code})");
 		}
 		_ = await RefreshStatusAsync(cancellationToken).ConfigureAwait(false);
 		IndexOrStatusChanged?.Invoke();

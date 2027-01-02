@@ -980,9 +980,9 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 			return location.AddressText;
 		}
 		return location.Kind switch {
-			LocationKind.ThisPc => "此电脑",
-			LocationKind.QuickAccess => "快速访问",
-			LocationKind.RecycleBin => "回收站",
+			LocationKind.ThisPc => ExplorerLocation.CanonicalThisPc,
+			LocationKind.QuickAccess => ExplorerLocation.CanonicalQuickAccess,
+			LocationKind.RecycleBin => ExplorerLocation.CanonicalRecycleBin,
 			_ => CanonicalizePathForComparison(location.Path),
 		};
 	}
@@ -1017,17 +1017,19 @@ public sealed class FolderViewProfileService : IFolderViewProfileService {
 
 		switch (location.Kind) {
 			case LocationKind.ThisPc:
-				list.Add("此电脑");
+				list.Add(ExplorerLocation.CanonicalThisPc);
 				list.Add("ThisPC");
+				list.Add("This PC");
 				break;
 
 			case LocationKind.QuickAccess:
-				list.Add("快速访问");
+				list.Add(ExplorerLocation.CanonicalQuickAccess);
 				list.Add("QuickAccess");
+				list.Add("Quick Access");
 				break;
 
 			case LocationKind.RecycleBin:
-				list.Add("回收站");
+				list.Add(ExplorerLocation.CanonicalRecycleBin);
 				list.Add("RecycleBin");
 				list.Add("Recycle Bin");
 				break;

@@ -2,6 +2,7 @@ using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -109,7 +110,7 @@ public sealed class FolderTreeController : IDisposable {
 	public FolderTreeController() {
 		QuickAccessRoot = new FolderTreeNode {
 			Kind = FolderTreeNodeKind.QuickAccessRoot,
-			Title = "快速访问",
+			Title = AppStrings.Location_QuickAccess,
 			Location = ExplorerLocation.QuickAccess,
 			Icon = IconNameEnum.StarEmphasis_Regular,
 			TintKind = FileIconTintKind.Drive,
@@ -121,7 +122,7 @@ public sealed class FolderTreeController : IDisposable {
 
 		ThisPcRoot = new FolderTreeNode {
 			Kind = FolderTreeNodeKind.ThisPcRoot,
-			Title = "此电脑",
+			Title = AppStrings.Location_ThisPc,
 			Location = ExplorerLocation.ThisPc,
 			Icon = IconNameEnum.Desktop_Regular,
 			TintKind = FileIconTintKind.Drive,
@@ -133,7 +134,7 @@ public sealed class FolderTreeController : IDisposable {
 
 		RecycleBinRoot = new FolderTreeNode {
 			Kind = FolderTreeNodeKind.RecycleBinRoot,
-			Title = "回收站",
+			Title = AppStrings.Location_RecycleBin,
 			Location = ExplorerLocation.RecycleBin,
 			Icon = IconNameEnum.BinRecycle_Regular,
 			TintKind = FileIconTintKind.Drive,

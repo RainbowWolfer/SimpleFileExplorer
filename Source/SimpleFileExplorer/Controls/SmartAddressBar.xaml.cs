@@ -979,7 +979,7 @@ public partial class SmartAddressBar : UserControl {
 			if (rbEffects != DragDropEffects.None && rbSources.Count > 0) {
 				FilesDropped?.Invoke(new FileDropRequest(
 					SourcePaths: rbSources,
-					TargetDirectory: "回收站",
+					TargetDirectory: ExplorerLocation.CanonicalRecycleBin,
 					IsMove: true,
 					TargetIsRecycleBin: true
 				));

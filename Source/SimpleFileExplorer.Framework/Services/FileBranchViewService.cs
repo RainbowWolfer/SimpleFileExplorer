@@ -161,7 +161,7 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 					}
 					AppLogger.Info(
 						AppLogCategory.FileSystem,
-						$"展开视图 (MFT 快速通道) 完成: \"{normalizedRoot}\" -> {mftEntries.Length:N0} 项, 扫描目录={mftRes.ScannedDirectoryCount:N0}, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+						$"Branch view (MFT fast path) completed: \"{normalizedRoot}\" -> {mftEntries.Length:N0} items, dirs={mftRes.ScannedDirectoryCount:N0}, elapsed={sw.Elapsed.TotalMilliseconds:F1} ms"
 					);
 					return new BranchViewSummary {
 						WasCancelled = cancellationToken.IsCancellationRequested,
@@ -347,7 +347,7 @@ public sealed class FileBranchViewService : IFileBranchViewService {
 		int finalDirs = Volatile.Read(ref scannedDirectories);
 		AppLogger.Info(
 			AppLogCategory.FileSystem,
-			$"展开视图 (Win32 流式扫描) 结束: \"{normalizedRoot}\" -> 共 {emittedTotal:N0} 项, 目录={finalDirs:N0}, 已取消={cancellationToken.IsCancellationRequested}, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+			$"Branch view (Win32 stream) finished: \"{normalizedRoot}\" -> total={emittedTotal:N0} items, dirs={finalDirs:N0}, cancelled={cancellationToken.IsCancellationRequested}, elapsed={sw.Elapsed.TotalMilliseconds:F1} ms"
 		);
 
 		return new BranchViewSummary {

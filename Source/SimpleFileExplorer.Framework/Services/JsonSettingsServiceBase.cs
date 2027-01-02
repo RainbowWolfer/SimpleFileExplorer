@@ -41,7 +41,7 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 			string json = File.ReadAllText(FilePath);
 			T? loaded = JsonSerializer.Deserialize<T>(json, DefaultJsonOptions);
 			Model = loaded ?? GetDefaultModel();
-			AppLogger.Trace(AppLogCategory.Lifecycle, $"加载配置文件成功: \"{Path.GetFileName(FilePath)}\" ({json.Length} chars)");
+			AppLogger.Trace(AppLogCategory.Lifecycle, $"Loaded config file: \"{Path.GetFileName(FilePath)}\" ({json.Length} chars)");
 		} catch (Exception ex) {
 			LoadSettingsException(ex);
 		}
@@ -59,7 +59,7 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 			}
 			string json = JsonSerializer.Serialize(Model, DefaultJsonOptions);
 			File.WriteAllText(FilePath, json);
-			AppLogger.Trace(AppLogCategory.Lifecycle, $"保存配置文件成功: \"{Path.GetFileName(FilePath)}\" ({json.Length} chars)");
+			AppLogger.Trace(AppLogCategory.Lifecycle, $"Saved config file: \"{Path.GetFileName(FilePath)}\" ({json.Length} chars)");
 		} catch (Exception ex) {
 			SaveSettingsException(ex);
 		}
@@ -68,7 +68,7 @@ public abstract class JsonSettingsServiceBase<T> : BindableBase, ISettingsServic
 	/// <inheritdoc/>
 	public virtual async Task SaveSettingsAsync() => await Task.Run(SaveSettings);
 
-	protected virtual void LoadSettingsException(Exception exception) => AppLogger.Error(AppLogCategory.Lifecycle, "LoadSettings", exception, $"读取配置文件失败: {FilePath}");
+	protected virtual void LoadSettingsException(Exception exception) => AppLogger.Error(AppLogCategory.Lifecycle, "LoadSettings", exception, $"Failed to load config file: {FilePath}");
 
-	protected virtual void SaveSettingsException(Exception exception) => AppLogger.Error(AppLogCategory.Lifecycle, "SaveSettings", exception, $"保存配置文件失败: {FilePath}");
+	protected virtual void SaveSettingsException(Exception exception) => AppLogger.Error(AppLogCategory.Lifecycle, "SaveSettings", exception, $"Failed to save config file: {FilePath}");
 }

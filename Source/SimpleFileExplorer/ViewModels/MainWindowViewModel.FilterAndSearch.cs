@@ -899,7 +899,7 @@ internal partial class MainWindowViewModel {
 
 		AppLogger.Debug(
 			AppLogCategory.FileSystem,
-			$"启动递归搜索 (Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\", ActiveConds={activeCondCount}, DedicatedTab={tab.IsDedicatedSearchTab}"
+			$"Started recursive search (Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\", ActiveConds={activeCondCount}, DedicatedTab={tab.IsDedicatedSearchTab}"
 		);
 
 		if (ReferenceEquals(tab, ActiveTab)) {
@@ -1066,7 +1066,7 @@ internal partial class MainWindowViewModel {
 
 				AppLogger.Info(
 					AppLogCategory.FileSystem,
-					$"递归搜索完成 (MFT 通道, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {mftEntries.Length:N0} 项, 耗时 {elapsedMftMs:F1} ms"
+					$"Recursive search completed (MFT, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {mftEntries.Length:N0} items, elapsed={elapsedMftMs:F1} ms"
 				);
 
 				if (ReferenceEquals(tab, ActiveTab)) {
@@ -1208,7 +1208,7 @@ internal partial class MainWindowViewModel {
 
 		AppLogger.Info(
 			AppLogCategory.FileSystem,
-			$"递归搜索结束 (Win32 流式, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {finalEntries.Length:N0} 项, 目录={summary.ScannedDirectoryCount:N0}, 已取消={effectiveCancelled}, 耗时 {summary.ElapsedMilliseconds:F1} ms"
+			$"Recursive search finished (Win32 stream, Ver={searchVer}): Root=\"{rootDir}\", Query=\"{trimmed}\" -> {finalEntries.Length:N0} items, dirs={summary.ScannedDirectoryCount:N0}, cancelled={effectiveCancelled}, elapsed={summary.ElapsedMilliseconds:F1} ms"
 		);
 
 		if (ReferenceEquals(tab, ActiveTab)) {

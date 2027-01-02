@@ -676,7 +676,7 @@ internal sealed class WaterfallMediaPreviewController : IDisposable {
 				return;
 			}
 			if (!isConfirmedStaticImage) {
-				AppLogger.Debug(AppLogCategory.Preview, $"瀑布流预览解码退出: \"{Path.GetFileName(fullPath)}\" ({reason})");
+				AppLogger.Debug(AppLogCategory.Preview, $"Waterfall preview decode exited: \"{Path.GetFileName(fullPath)}\" ({reason})");
 			}
 			onSlotEndedOrFailed(this, fullPath, isConfirmedStaticImage, expectedSizeBytes);
 		}

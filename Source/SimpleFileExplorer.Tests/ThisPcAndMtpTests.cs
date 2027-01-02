@@ -44,7 +44,7 @@ public sealed class ThisPcAndMtpTests {
 
 		IReadOnlyList<ExplorerBreadcrumbSegment> crumbs = dcim.GetBreadcrumbs();
 		Assert.Equal(4, crumbs.Count);
-		Assert.Equal("此电脑", crumbs[0].Label);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Location_ThisPc, crumbs[0].Label);
 		Assert.Equal("Pixel 9 Pro Fold", crumbs[1].Label);
 		Assert.Equal("内部共享存储空间", crumbs[2].Label);
 		Assert.Equal("DCIM", crumbs[3].Label);

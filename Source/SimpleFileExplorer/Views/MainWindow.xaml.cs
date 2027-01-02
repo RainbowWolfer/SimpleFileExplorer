@@ -713,6 +713,52 @@ public partial class MainWindow : WindowBase {
 		}
 	}
 
+	internal void PersistFullWindowSessionNow() {
+		if (AppManagerEx.Instance.IsIsolatedVerifySession) {
+			return;
+		}
+		bool isMax = WindowState == WindowState.Maximized;
+		Rect bounds = isMax && !RestoreBounds.IsEmpty ? RestoreBounds : new Rect(Left, Top, ActualWidth, ActualHeight);
+		double currentSideForCheck = viewModel.IsSidebarVisible ? rememberedSidebarWidth : 0.0;
+		bool isPreviewUnclampedByWindow = ActualWidth <= 0.0
+			|| ActualWidth >= currentSideForCheck + 220.0 + rememberedPreviewPaneWidth + 18.0;
+		double previewWidthToSave = viewModel.IsPreviewPaneOpen
+			&& appliedPreviewDockPosition == PreviewPaneDockPosition.Right
+			&& isPreviewUnclampedByWindow
+			&& PreviewPaneColumn.ActualWidth >= 220.0
+			? PreviewPaneColumn.ActualWidth
+			: rememberedPreviewPaneWidth;
+		bool isPreviewHeightUnclamped = ActualHeight <= 0.0
+			|| WorkspaceContentGrid.ActualHeight >= rememberedPreviewPaneHeight + 150.0;
+		double previewHeightToSave = viewModel.IsPreviewPaneOpen
+			&& appliedPreviewDockPosition == PreviewPaneDockPosition.Bottom
+			&& isPreviewHeightUnclamped
+			&& PreviewPaneRow.ActualHeight >= 140.0
+			? PreviewPaneRow.ActualHeight
+			: rememberedPreviewPaneHeight;
+		double filterBoxWidthToSave = FilterBoxColumn.ActualWidth >= 140.0
+			&& (ActualWidth <= 0 || ActualWidth >= 860.0)
+			? FilterBoxColumn.ActualWidth
+			: rememberedFilterBoxWidth;
+		bool isSidebarUnclampedByWindow = ActualWidth <= 0.0 || ActualWidth >= rememberedSidebarWidth + 244.0;
+		double sidebarWidthToSave = viewModel.IsSidebarVisible
+			&& isSidebarUnclampedByWindow
+			&& SidebarColumn.ActualWidth >= 136.0
+			? SidebarColumn.ActualWidth
+			: rememberedSidebarWidth;
+		viewModel.SaveFullWindowSession(
+			bounds.Left,
+			bounds.Top,
+			bounds.Width,
+			bounds.Height,
+			isMax,
+			sidebarWidthToSave,
+			previewWidthToSave,
+			previewHeightToSave,
+			filterBoxWidthToSave
+		);
+	}
+
 	private void MainWindow_Closing(object? sender, CancelEventArgs e) {
 		isWindowClosing = true;
 		CancelTabReorderDrag();
@@ -722,46 +768,7 @@ public partial class MainWindow : WindowBase {
 		FileWaterfallView.DisposeMediaResources();
 		// 关闭最后一个窗口前将完整几何尺寸、左树宽度、列宽及全部打开标签页落盘保存
 		if (!AppManagerEx.Instance.IsIsolatedVerifySession && ExplorerWindowManager.Instance.WindowCount <= 1) {
-			bool isMax = WindowState == WindowState.Maximized;
-			Rect bounds = isMax && !RestoreBounds.IsEmpty ? RestoreBounds : new Rect(Left, Top, ActualWidth, ActualHeight);
-			double currentSideForCheck = viewModel.IsSidebarVisible ? rememberedSidebarWidth : 0.0;
-			bool isPreviewUnclampedByWindow = ActualWidth <= 0.0
-				|| ActualWidth >= currentSideForCheck + 220.0 + rememberedPreviewPaneWidth + 18.0;
-			double previewWidthToSave = viewModel.IsPreviewPaneOpen
-				&& appliedPreviewDockPosition == PreviewPaneDockPosition.Right
-				&& isPreviewUnclampedByWindow
-				&& PreviewPaneColumn.ActualWidth >= 220.0
-				? PreviewPaneColumn.ActualWidth
-				: rememberedPreviewPaneWidth;
-			bool isPreviewHeightUnclamped = ActualHeight <= 0.0
-				|| WorkspaceContentGrid.ActualHeight >= rememberedPreviewPaneHeight + 150.0;
-			double previewHeightToSave = viewModel.IsPreviewPaneOpen
-				&& appliedPreviewDockPosition == PreviewPaneDockPosition.Bottom
-				&& isPreviewHeightUnclamped
-				&& PreviewPaneRow.ActualHeight >= 140.0
-				? PreviewPaneRow.ActualHeight
-				: rememberedPreviewPaneHeight;
-			double filterBoxWidthToSave = FilterBoxColumn.ActualWidth >= 140.0
-				&& (ActualWidth <= 0 || ActualWidth >= 860.0)
-				? FilterBoxColumn.ActualWidth
-				: rememberedFilterBoxWidth;
-			bool isSidebarUnclampedByWindow = ActualWidth <= 0.0 || ActualWidth >= rememberedSidebarWidth + 244.0;
-			double sidebarWidthToSave = viewModel.IsSidebarVisible
-				&& isSidebarUnclampedByWindow
-				&& SidebarColumn.ActualWidth >= 136.0
-				? SidebarColumn.ActualWidth
-				: rememberedSidebarWidth;
-			viewModel.SaveFullWindowSession(
-				bounds.Left,
-				bounds.Top,
-				bounds.Width,
-				bounds.Height,
-				isMax,
-				sidebarWidthToSave,
-				previewWidthToSave,
-				previewHeightToSave,
-				filterBoxWidthToSave
-			);
+			PersistFullWindowSessionNow();
 		} else if (!AppManagerEx.Instance.IsIsolatedVerifySession
 			&& !AppManagerEx.Instance.IsShuttingDown
 			&& ExplorerWindowManager.Instance.WindowCount > 1) {

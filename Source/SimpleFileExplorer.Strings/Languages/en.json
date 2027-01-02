@@ -1,0 +1,33 @@
+{
+	"$meta": {
+		"code": "en",
+		"nativeName": "English",
+		"englishName": "English",
+		"culture": "en-US",
+		"fallback": "en",
+		"author": "RainbowWolfer",
+		"version": "1.0"
+	},
+	"strings": {
+		"Cancel": "Cancel",
+		"Enum_AppTheme_Dark": "Dark",
+		"Enum_AppTheme_Light": "Light",
+		"Enum_AppTheme_System": "Follow System",
+		"Location_GitHistoryFormat": "Git History: {0}",
+		"Location_GitWorkbench": "Git Workbench",
+		"Location_QuickAccess": "Quick Access",
+		"Location_RecycleBin": "Recycle Bin",
+		"Location_SearchFormat": "Search: {0}",
+		"Location_SearchPathFormat": "{0} [Search: {1}]",
+		"Location_ThisPc": "This PC",
+		"No": "No",
+		"OK": "OK",
+		"Settings_Language_FollowSystem": "Follow System",
+		"Settings_Language_Label": "Interface language:",
+		"Settings_Language_OpenFolder": "Open Folder",
+		"Settings_Language_OpenFolderTooltip": "Open the custom Languages folder to add or edit JSON language packs",
+		"Settings_Language_RestartButton": "Restart Now",
+		"Settings_Language_RestartPrompt": "Language change takes effect after restart (open tabs will be preserved).",
+		"Yes": "Yes"
+	}
+}

@@ -13,6 +13,7 @@ using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -222,6 +223,69 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	);
 
 	public IReadOnlyList<SettingChoiceItem<AppTheme>> ThemeOptions => BuiltInThemeOptions;
+
+	public IReadOnlyList<SettingChoiceItem<string>> LanguageOptions { get; private set; } = BuildLanguageOptions();
+
+	public string SelectedLanguageCode {
+		get;
+		set {
+			string normalized = LocalizationManager.NormalizeCodeOrDefault(value);
+			if (SetProperty(ref field, normalized, nameof(SelectedLanguageCode))) {
+				RaisePropertyChanged(nameof(LanguageRestartPromptVisibility));
+			}
+		}
+	} = LocalizationManager.DefaultLanguageCode;
+
+	public Visibility LanguageRestartPromptVisibility =>
+		LocalizationManager.RequiresRestartForCode(SelectedLanguageCode)
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+	public IDelegateCommand OpenLanguagesFolderCommand => field ??= new DelegateCommand(OpenCustomLanguagesFolder);
+
+	public IDelegateCommand RestartForLanguageCommand => field ??= new DelegateCommand(SaveAndRestartForLanguage);
+
+	private static IReadOnlyList<SettingChoiceItem<string>> BuildLanguageOptions() {
+		IReadOnlyList<LanguagePackInfo> packs = LocalizationManager.DiscoverAvailableLanguages(
+			appBaseDirectory: AppDomain.CurrentDomain.BaseDirectory,
+			userDataDirectory: FolderConfig.LocalAppFolder
+		);
+		List<SettingChoiceItem<string>> list = new(packs.Count + 1) {
+			new SettingChoiceItem<string>(LocalizationManager.SystemLanguageCode, AppStrings.Settings_Language_FollowSystem),
+		};
+		foreach (LanguagePackInfo pack in packs) {
+			list.Add(new SettingChoiceItem<string>(pack.Code, pack.DisplayLabel));
+		}
+		return list;
+	}
+
+	private void OpenCustomLanguagesFolder() {
+		try {
+			string userLangDir = Path.Combine(FolderConfig.LocalAppFolder, LocalizationManager.LanguagesFolderName);
+			_ = Directory.CreateDirectory(userLangDir);
+			_ = ShellIntegrationService.Instance.RevealInSystemExplorer(userLangDir, selectTarget: false);
+		} catch (Exception ex) {
+			Debug.WriteLine(ex);
+		}
+	}
+
+	private void SaveAndRestartForLanguage() {
+		if (!EnsureValidInputsBeforeCommit()) {
+			return;
+		}
+		PersistDialogGeometryQuietly();
+		editingDefaultDirectoryView.ListFontSize = SelectedFontSize;
+		editingDefaultDirectoryView.ThumbnailCardSize = selectedDefaultThumbnailWidth;
+		editingDefaultDirectoryView.ThumbnailCardHeight = selectedDefaultThumbnailHeight;
+		editingDefaultDirectoryView.WaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize);
+		AppSettingsModel snapshot = BuildCurrentSnapshot();
+		Parameter?.ApplyCallback?.Invoke(snapshot);
+		AppSettingsService.Instance.SaveSettings();
+		if (hostWindow is not null) {
+			hostWindow.Close();
+		}
+		(Application.Current as App)?.RestartPreservingSession();
+	}
 
 	public IReadOnlyList<SettingChoiceItem<int>> FontSizeOptions => BuiltInFontSizeOptions;
 
@@ -1738,6 +1802,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			return true;
 		}
 		return propName is nameof(HasPendingChanges)
+			or nameof(LanguageOptions)
+			or nameof(LanguageRestartPromptVisibility)
 			or nameof(SelectedCategoryKey)
 			or nameof(SearchFilterText)
 			or nameof(SearchPlaceholderVisibility)

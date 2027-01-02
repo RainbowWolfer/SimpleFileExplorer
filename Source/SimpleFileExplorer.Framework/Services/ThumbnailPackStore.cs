@@ -1351,7 +1351,7 @@ internal sealed class ThumbnailPackStore : IDisposable {
 					}
 				}
 				if (totalMigrated > 0) {
-					AppLogger.Info(AppLogCategory.Preview, $"缩略图分卷归并完成：已将 {totalMigrated:N0} 个旧版 .sfet 零损迁入 .pak 分卷包。");
+					AppLogger.Info(AppLogCategory.Preview, $"Thumbnail pack compaction completed: migrated {totalMigrated:N0} legacy .sfet files into .pak volumes.");
 				}
 			}
 		} catch (Exception ex) {

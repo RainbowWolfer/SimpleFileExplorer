@@ -180,7 +180,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 
 		AppLogger.Debug(
 			AppLogCategory.FileSystem,
-			$"枚举「此电脑」完成: 共 {entries.Length} 项（驱动器 {driveEntries.Length}, 便携设备 {portableEntries.Count}）, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+			$"Enumerated This PC: total={entries.Length} (drives={driveEntries.Length}, portable={portableEntries.Count}), elapsed={sw.Elapsed.TotalMilliseconds:F1} ms"
 		);
 
 		return new DirectoryLoadResult {
@@ -276,7 +276,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			string fallbackTitle = BuildOfflineDriveFallbackTitle(letter, driveKind, preResolvedRemotePath, preResolvedCustomLabel);
 			AppLogger.Warn(
 				AppLogCategory.FileSystem,
-				$"驱动器 {rootPath} ({driveKind}) 探测超时 ({timeoutMs} ms)，已标记为离线: 显示名=\"{fallbackTitle}\", 远端=\"{preResolvedRemotePath ?? "-"}\""
+				$"Drive probe timed out for {rootPath} ({driveKind}) after {timeoutMs} ms; marked offline: label=\"{fallbackTitle}\", remote=\"{preResolvedRemotePath ?? "-"}\""
 			);
 			return new FileEntry(
 				Name: fallbackTitle,
@@ -294,7 +294,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			);
 		} catch (Exception ex) {
 			string fallbackTitle = BuildOfflineDriveFallbackTitle(letter, driveKind, preResolvedRemotePath, preResolvedCustomLabel);
-			AppLogger.Error(AppLogCategory.FileSystem, "ProbeDrive", ex, $"探测驱动器 {rootPath} 异常");
+			AppLogger.Error(AppLogCategory.FileSystem, "ProbeDrive", ex, $"Failed to probe drive {rootPath}");
 			return new FileEntry(
 				Name: fallbackTitle,
 				FullPath: rootPath,
@@ -367,7 +367,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		if (driveKind == DriveKind.Network) {
 			AppLogger.Debug(
 				AppLogCategory.FileSystem,
-				$"探测网络驱动器 {rootPath} -> 显示名=\"{displayLabel}\", UNC=\"{networkRemotePath ?? "(无MPR记录)"}\", FS={fsFormat}, Online={volOk}"
+				$"Probed network drive {rootPath} -> label=\"{displayLabel}\", UNC=\"{networkRemotePath ?? "(none)"}\", FS={fsFormat}, Online={volOk}"
 			);
 		}
 
@@ -580,7 +580,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			(DirectoryLoadStatus status, string message) = ClassifyWin32Error(err, basePath);
 			AppLogger.Warn(
 				AppLogCategory.FileSystem,
-				$"目录枚举失败: \"{basePath}\" -> Status={status}, Win32Err={err}, Msg=\"{message}\""
+				$"Directory enumeration failed: \"{basePath}\" -> Status={status}, Win32Err={err}, Msg=\"{message}\""
 			);
 			return new DirectoryLoadResult {
 				Location = location,
@@ -685,12 +685,12 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		if (elapsedMs >= 200.0) {
 			AppLogger.Debug(
 				AppLogCategory.FileSystem,
-				$"慢目录枚举完成: \"{basePath}\" -> {resultArray.Length} 项 ({dirCount} 目录, {fileCount} 文件), 耗时 {elapsedMs:F1} ms"
+				$"Slow directory enumeration completed: \"{basePath}\" -> {resultArray.Length} items ({dirCount} dirs, {fileCount} files), elapsed={elapsedMs:F1} ms"
 			);
 		} else {
 			AppLogger.Trace(
 				AppLogCategory.FileSystem,
-				$"目录枚举完成: \"{basePath}\" -> {resultArray.Length} 项 ({dirCount} 目录, {fileCount} 文件), 耗时 {elapsedMs:F2} ms"
+				$"Directory enumeration completed: \"{basePath}\" -> {resultArray.Length} items ({dirCount} dirs, {fileCount} files), elapsed={elapsedMs:F2} ms"
 			);
 		}
 

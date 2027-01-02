@@ -1,0 +1,33 @@
+{
+	"$meta": {
+		"code": "zh-Hans",
+		"nativeName": "简体中文",
+		"englishName": "Simplified Chinese",
+		"culture": "zh-CN",
+		"fallback": "en",
+		"author": "RainbowWolfer",
+		"version": "1.0"
+	},
+	"strings": {
+		"Cancel": "取消",
+		"Enum_AppTheme_Dark": "深色",
+		"Enum_AppTheme_Light": "浅色",
+		"Enum_AppTheme_System": "跟随系统",
+		"Location_GitHistoryFormat": "Git 历史: {0}",
+		"Location_GitWorkbench": "Git 工作台",
+		"Location_QuickAccess": "快速访问",
+		"Location_RecycleBin": "回收站",
+		"Location_SearchFormat": "搜索: {0}",
+		"Location_SearchPathFormat": "{0} [搜索: {1}]",
+		"Location_ThisPc": "此电脑",
+		"No": "否",
+		"OK": "确认",
+		"Settings_Language_FollowSystem": "跟随系统",
+		"Settings_Language_Label": "界面语言:",
+		"Settings_Language_OpenFolder": "语言包目录",
+		"Settings_Language_OpenFolderTooltip": "打开用户语言包目录，可放入自定义 JSON 语言文件扩展语种",
+		"Settings_Language_RestartButton": "立即重启",
+		"Settings_Language_RestartPrompt": "语言更改将在重启后生效（将自动保留当前打开的标签页）。",
+		"Yes": "是"
+	}
+}

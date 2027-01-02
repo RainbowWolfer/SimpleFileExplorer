@@ -830,7 +830,7 @@ internal sealed partial class SettingsDialogViewModel {
 				UseShellExecute = true,
 			});
 		} catch (Exception ex) {
-			AppLogger.Error(AppLogCategory.FileOps, "OpenLogDirectory", ex, "打开日志目录失败");
+			AppLogger.Error(AppLogCategory.FileOps, "OpenLogDirectory", ex, "Failed to open log directory");
 		}
 	}
 
@@ -842,7 +842,7 @@ internal sealed partial class SettingsDialogViewModel {
 				UseShellExecute = true,
 			});
 		} catch (Exception ex) {
-			AppLogger.Error(AppLogCategory.FileOps, "OpenConfigDirectory", ex, "打开配置目录失败");
+			AppLogger.Error(AppLogCategory.FileOps, "OpenConfigDirectory", ex, "Failed to open config directory");
 		}
 	}
 
@@ -895,7 +895,7 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 
 		AppLogService.Instance.ClearAllLogs();
-		AppLogger.Info(AppLogCategory.Lifecycle, "历史运行日志与异常快照已由用户手动清空");
+		AppLogger.Info(AppLogCategory.Lifecycle, "Historical logs and exception snapshots cleared by user");
 		RefreshLogPreviewAndStats();
 	}
 

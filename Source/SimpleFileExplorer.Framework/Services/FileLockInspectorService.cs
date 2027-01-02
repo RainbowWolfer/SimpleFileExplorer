@@ -195,7 +195,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 		if (byPid.Count == 0) {
 			AppLogger.Debug(
 				AppLogCategory.FileOps,
-				$"文件占用检测完成: 未检出占用进程 (目标数={targetPaths.Count}, 首项=\"{targetPaths[0]}\", 展开文件数={candidateFiles.Count})"
+				$"File lock inspection finished: no holding processes found (targets={targetPaths.Count}, first=\"{targetPaths[0]}\", expandedFiles={candidateFiles.Count})"
 			);
 			return [];
 		}
@@ -220,7 +220,7 @@ public sealed class FileLockInspectorService : IFileLockInspectorService {
 		}
 		AppLogger.Warn(
 			AppLogCategory.FileOps,
-			$"文件占用检测命中 {results.Count} 个进程 (首目标=\"{targetPaths[0]}\"): [{string.Join("; ", holderSummaries)}]"
+			$"File lock inspection matched {results.Count} process(es) (firstTarget=\"{targetPaths[0]}\"): [{string.Join("; ", holderSummaries)}]"
 		);
 
 		return results;

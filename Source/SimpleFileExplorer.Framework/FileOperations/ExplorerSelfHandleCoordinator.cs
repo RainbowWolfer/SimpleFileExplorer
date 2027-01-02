@@ -46,7 +46,7 @@ public static class ExplorerSelfHandleCoordinator {
 				string curDir = ExplorerLocation.NormalizeLocalPath(Environment.CurrentDirectory);
 				if (!string.Equals(curDir, normBase, StringComparison.OrdinalIgnoreCase) && Directory.Exists(normBase)) {
 					Environment.CurrentDirectory = normBase;
-					AppLogger.Debug(AppLogCategory.FileOps, $"已纠正被外部改动的进程当前工作目录: \"{curDir}\" -> \"{normBase}\"");
+					AppLogger.Debug(AppLogCategory.FileOps, $"Restored externally modified process CWD: \"{curDir}\" -> \"{normBase}\"");
 				}
 			}
 		} catch (Exception ex) {
@@ -197,7 +197,7 @@ public static class ExplorerSelfHandleCoordinator {
 		await QuiesceBackgroundServicesAsync(normalized, timeoutMilliseconds).ConfigureAwait(false);
 		AppLogger.Debug(
 			AppLogCategory.FileOps,
-			$"ReleaseAndQuiesce 完成: 目标数={normalized.Count} (首项=\"{normalized[0]}\"), 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+			$"ReleaseAndQuiesce completed: targets={normalized.Count} (first=\"{normalized[0]}\"), elapsed={sw.Elapsed.TotalMilliseconds:F1} ms"
 		);
 	}
 
@@ -225,7 +225,7 @@ public static class ExplorerSelfHandleCoordinator {
 			ResetProcessCurrentDirectoryToBase();
 			AppLogger.Debug(
 				AppLogCategory.FileOps,
-				$"已获取文件变更自解锁作用域: 目标数={normalized.Count} (首项=\"{normalized[0]}\"), 静默耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+				$"Acquired file mutation self-unlock scope: targets={normalized.Count} (first=\"{normalized[0]}\"), quiesce={sw.Elapsed.TotalMilliseconds:F1} ms"
 			);
 			return new MutationScope(blockedScope, uiResumeAction);
 		} catch {

@@ -136,7 +136,7 @@ public sealed class DiagnosticsGenerator {
 		Stopwatch stopwatch = Stopwatch.StartNew();
 
 		try {
-			AppLogger.Info(AppLogCategory.Lifecycle, $"开始导出诊断压缩包 -> \"{zipFilePath}\" (保留窗口={MaxLogDays} 天)");
+			AppLogger.Info(AppLogCategory.Lifecycle, $"Exporting diagnostics bundle -> \"{zipFilePath}\" (retention={MaxLogDays}d)");
 			_ = AppLogService.Instance.Flush(2000);
 
 			await Task.Run(() => {
@@ -153,9 +153,9 @@ public sealed class DiagnosticsGenerator {
 				}
 			});
 
-			AppLogger.Info(AppLogCategory.Lifecycle, $"诊断压缩包导出成功: \"{zipFilePath}\" ({stopwatch.Elapsed.TotalMilliseconds:F1} ms)");
+			AppLogger.Info(AppLogCategory.Lifecycle, $"Exported diagnostics bundle: \"{zipFilePath}\" ({stopwatch.Elapsed.TotalMilliseconds:F1} ms)");
 		} catch (Exception ex) {
-			AppLogger.Error(AppLogCategory.Lifecycle, "GenerateDiagnostics", ex, $"导出诊断包失败: {zipFilePath}");
+			AppLogger.Error(AppLogCategory.Lifecycle, "GenerateDiagnostics", ex, $"Failed to export diagnostics bundle: {zipFilePath}");
 			_ = DispatcherHelper.AppDispatcher.BeginInvoke(() => {
 				try {
 					_ = ThemedMessageBox.Show(
@@ -223,7 +223,7 @@ public sealed class DiagnosticsGenerator {
 
 					fileStream.CopyTo(entryStream);
 				} catch (Exception ex) {
-					AppLogger.Error(AppLogCategory.Lifecycle, "CreateDiagnosticsZip", ex, $"打包文件失败: {file}");
+					AppLogger.Error(AppLogCategory.Lifecycle, "CreateDiagnosticsZip", ex, $"Failed to pack file into diagnostics archive: {file}");
 				}
 			}
 		}

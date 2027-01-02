@@ -240,7 +240,7 @@ public sealed class FileOperationService : IFileOperationService {
 		Stopwatch opSw = Stopwatch.StartNew();
 		AppLogger.Info(
 			AppLogCategory.FileOps,
-			$"开始复制: 源项数={validSources.Count} (首项=\"{validSources[0]}\") -> 目标目录=\"{normDest}\""
+			$"Copy started: sources={validSources.Count} (first=\"{validSources[0]}\") -> dest=\"{normDest}\""
 		);
 		FileOperationResult result = await ShellFileOperationNative.RunOnStaAsync(() => {
 			List<object> comObjects = [];
@@ -420,7 +420,7 @@ public sealed class FileOperationService : IFileOperationService {
 		Stopwatch moveSw = Stopwatch.StartNew();
 		AppLogger.Info(
 			AppLogCategory.FileOps,
-			$"开始移动: 源项数={validSources.Count} (首项=\"{validSources[0]}\") -> 目标目录=\"{normDest}\""
+			$"Move started: sources={validSources.Count} (first=\"{validSources[0]}\") -> dest=\"{normDest}\""
 		);
 		using IDisposable selfUnlockScope = await ExplorerSelfHandleCoordinator.AcquireMutationScopeAsync(validSources).ConfigureAwait(false);
 
@@ -946,7 +946,7 @@ public sealed class FileOperationService : IFileOperationService {
 					StatusMessage = $"已批量重命名 {completedPairs.Count} 个项目",
 				}, $"BatchRename({completedPairs.Count})");
 			} catch (Exception ex) {
-				AppLogger.Error(AppLogCategory.FileOps, "BatchRename", ex, $"批量重命名失败，回滚 {rollbackSteps.Count} 步");
+				AppLogger.Error(AppLogCategory.FileOps, "BatchRename", ex, $"Batch rename failed; rolling back {rollbackSteps.Count} step(s)");
 				RollbackExecutedMoves(rollbackSteps);
 				return new FileOperationResult {
 					Kind = FileOperationKind.BatchRename,
@@ -1037,7 +1037,7 @@ public sealed class FileOperationService : IFileOperationService {
 					StatusMessage = $"已新建文件夹：{folderName}",
 				}, $"CreateFolder(\"{targetFullPath}\")");
 			} catch (Exception ex) {
-				AppLogger.Error(AppLogCategory.FileOps, "CreateFolder", ex, $"新建文件夹失败: {targetFullPath}");
+				AppLogger.Error(AppLogCategory.FileOps, "CreateFolder", ex, $"Failed to create folder: {targetFullPath}");
 				return new FileOperationResult {
 					Kind = FileOperationKind.CreateFolder,
 					Status = FileOperationStatus.Failed,
@@ -1096,7 +1096,7 @@ public sealed class FileOperationService : IFileOperationService {
 					StatusMessage = $"已新建文件：{fileName}",
 				}, $"CreateFile(\"{targetFullPath}\")");
 			} catch (Exception ex) {
-				AppLogger.Error(AppLogCategory.FileOps, "CreateFile", ex, $"新建文件失败: {targetFullPath}");
+				AppLogger.Error(AppLogCategory.FileOps, "CreateFile", ex, $"Failed to create file: {targetFullPath}");
 				return new FileOperationResult {
 					Kind = FileOperationKind.CreateFile,
 					Status = FileOperationStatus.Failed,
@@ -1432,7 +1432,7 @@ public sealed class FileOperationService : IFileOperationService {
 		string detail = hr != 0 ? Marshal.GetExceptionForHR(hr)?.Message ?? $"HRESULT 0x{hr:X8}" : fallbackMessage;
 		AppLogger.Warn(
 			AppLogCategory.FileOps,
-			$"文件操作失败: Kind={kind}, HRESULT=0x{hr:X8}, Msg=\"{fallbackMessage} ({detail})\""
+			$"File operation failed: Kind={kind}, HRESULT=0x{hr:X8}, Msg=\"{fallbackMessage} ({detail})\""
 		);
 		return new FileOperationResult {
 			Kind = kind,
@@ -1447,17 +1447,17 @@ public sealed class FileOperationService : IFileOperationService {
 		if (result.IsSuccess) {
 			AppLogger.Info(
 				AppLogCategory.FileOps,
-				$"文件操作完成 [{actionTag}]: {result.StatusMessage} (影响项={result.AffectedDestinationPaths.Count}, HRESULT=0x{result.HResult:X8}{timeSuffix})"
+				$"File operation completed [{actionTag}]: {result.StatusMessage} (affected={result.AffectedDestinationPaths.Count}, HRESULT=0x{result.HResult:X8}{timeSuffix})"
 			);
 		} else if (result.Status == FileOperationStatus.Cancelled) {
 			AppLogger.Info(
 				AppLogCategory.FileOps,
-				$"文件操作已取消 [{actionTag}]: HRESULT=0x{result.HResult:X8}{timeSuffix}"
+				$"File operation cancelled [{actionTag}]: HRESULT=0x{result.HResult:X8}{timeSuffix}"
 			);
 		} else {
 			AppLogger.Warn(
 				AppLogCategory.FileOps,
-				$"文件操作未成功 [{actionTag}]: Status={result.Status}, HRESULT=0x{result.HResult:X8}, Error=\"{result.ErrorMessage}\"{timeSuffix}"
+				$"File operation unsuccessful [{actionTag}]: Status={result.Status}, HRESULT=0x{result.HResult:X8}, Error=\"{result.ErrorMessage}\"{timeSuffix}"
 			);
 		}
 		return result;

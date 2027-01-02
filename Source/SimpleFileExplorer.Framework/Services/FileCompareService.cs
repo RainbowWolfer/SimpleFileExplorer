@@ -260,11 +260,11 @@ public sealed class FileCompareService : IFileCompareService {
 
 			_ = Process.Start(psi);
 			launchedToolName = tool.DisplayName;
-			AppLogger.Info(AppLogCategory.FileOps, $"已使用 {tool.DisplayName} 启动对比: {leftPath} <-> {rightPath}");
+			AppLogger.Info(AppLogCategory.FileOps, $"Launched compare with {tool.DisplayName}: {leftPath} <-> {rightPath}");
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			AppLogger.Error(AppLogCategory.FileOps, $"启动外部对比工具失败: {tool.ExecutablePath}", ex);
+			AppLogger.Error(AppLogCategory.FileOps, $"Failed to launch external compare tool: {tool.ExecutablePath}", ex);
 			errorMessage = $"启动 {tool.DisplayName} 失败：{ex.Message}";
 			return false;
 		}
@@ -305,7 +305,7 @@ public sealed class FileCompareService : IFileCompareService {
 			throw;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			AppLogger.Error(AppLogCategory.FileOps, $"对比失败: {leftPath} <-> {rightPath}", ex);
+			AppLogger.Error(AppLogCategory.FileOps, $"Compare failed: {leftPath} <-> {rightPath}", ex);
 			return CreateErrorSnapshot(leftPath, rightPath, $"读取对比内容失败：{ex.Message}");
 		}
 	}, cancellationToken);

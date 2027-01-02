@@ -61,7 +61,7 @@ public sealed class FileSystemCoreTests {
 
 		IReadOnlyList<ExplorerBreadcrumbSegment> crumbs = uriLoc.GetBreadcrumbs();
 		Assert.Equal(5, crumbs.Count);
-		Assert.Equal("此电脑", crumbs[0].Label);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Location_ThisPc, crumbs[0].Label);
 		Assert.Equal("D:", crumbs[1].Label);
 		Assert.Equal("Source", crumbs[2].Label);
 		Assert.Equal("repos", crumbs[3].Label);

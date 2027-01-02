@@ -1458,7 +1458,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 			if (recycleResolved != DragDropEffects.None && recycleSources.Count > 0) {
 				FilesDropped?.Invoke(new FileDropRequest(
 					SourcePaths: recycleSources,
-					TargetDirectory: "回收站",
+					TargetDirectory: ExplorerLocation.CanonicalRecycleBin,
 					IsMove: true,
 					TargetIsRecycleBin: true
 				));

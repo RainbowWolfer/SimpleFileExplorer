@@ -3,6 +3,7 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Interfaces;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 
@@ -47,6 +48,7 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 
 	private void EnsureInitializedDefaults() {
 		AppSettingsModel m = Model;
+		m.Language = LocalizationManager.NormalizeCodeOrDefault(m.Language);
 		if (!m.ColorFilterRulesInitialized && m.ColorFilterRules.Count == 0) {
 			m.ColorFilterRules = ColorFilterRuleModel.CreateDefaultRules();
 			m.ColorFilterRulesInitialized = true;
@@ -224,6 +226,9 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 
 public class AppSettingsModel {
 	public AppTheme Theme { get; set; } = AppTheme.Dark;
+
+	/// <summary>界面语言包代码（默认 <c>en</c>，支持 <c>system</c>、<c>zh-Hans</c> 或任意自定义 JSON 语言包 code）。</summary>
+	public string Language { get; set; } = LocalizationManager.DefaultLanguageCode;
 
 	public int ListFontSize { get; set; } = 14;
 

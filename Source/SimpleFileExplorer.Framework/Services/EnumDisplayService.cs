@@ -5,6 +5,7 @@ using RW.Common.WPF.Utilities;
 using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 
 namespace SimpleFileExplorer.Framework.Services;
 
@@ -25,6 +26,15 @@ public sealed class EnumDisplayService : IEnumDisplayService {
 		protected override Dictionary<Type, IEnumDisplayHandler> GetDefaultHandlers() {
 			Dictionary<Type, IEnumDisplayHandler> dict = base.GetDefaultHandlers();
 			return dict;
+		}
+
+		protected override string HandleFieldInfo(FieldInfo fieldInfo) {
+			string? typeName = fieldInfo.DeclaringType?.Name;
+			if (!string.IsNullOrEmpty(typeName)
+				&& LocalizationManager.TryGet($"Enum_{typeName}_{fieldInfo.Name}", out string localized)) {
+				return localized;
+			}
+			return base.HandleFieldInfo(fieldInfo);
 		}
 	}
 }

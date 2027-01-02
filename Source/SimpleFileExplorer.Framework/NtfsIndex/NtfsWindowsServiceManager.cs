@@ -381,10 +381,10 @@ public static class NtfsWindowsServiceManager {
 			await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 			return (proc.ExitCode == 0, proc.ExitCode);
 		} catch (Win32Exception ex) {
-			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"执行提权服务命令 {cliFlag} 被取消或失败 (NativeErrorCode={ex.NativeErrorCode})", ex);
+			AppLogger.Warn(AppLogCategory.NtfsAndMeta, $"Elevated service control command {cliFlag} cancelled or failed (NativeErrorCode={ex.NativeErrorCode})", ex);
 			return (false, ex.NativeErrorCode);
 		} catch (Exception ex) {
-			AppLogger.Error(AppLogCategory.NtfsAndMeta, "ElevatedServiceControl", ex, $"执行提权服务命令 {cliFlag} 异常");
+			AppLogger.Error(AppLogCategory.NtfsAndMeta, "ElevatedServiceControl", ex, $"Elevated service control command {cliFlag} threw an exception");
 			return (false, -1);
 		}
 	}

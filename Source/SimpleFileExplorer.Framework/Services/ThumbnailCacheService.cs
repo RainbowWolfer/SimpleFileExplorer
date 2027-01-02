@@ -1181,7 +1181,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 			if (TryReadBestDiskCache(in req, cacheRootDir, out BitmapSource? diskBmp, out int cachedNatW, out int cachedNatH, out int cachedEdgePx)
 				&& diskBmp is not null) {
 				StoreInCache(req.FullPath, req.ModifiedTicks, req.SizeBytes, cachedEdgePx, diskBmp, cachedNatW, cachedNatH, isHighPriority, hasDiskCacheBackup: true);
-				AppLogger.Trace(AppLogCategory.Preview, $"缩略图磁盘缓存命中: \"{req.FullPath}\" ({cachedNatW}x{cachedNatH}, edge={cachedEdgePx}px)");
+				AppLogger.Trace(AppLogCategory.Preview, $"Thumbnail disk cache hit: \"{req.FullPath}\" ({cachedNatW}x{cachedNatH}, edge={cachedEdgePx}px)");
 				EnqueueUiNotification(req.FullPath);
 				return;
 			}
@@ -1264,7 +1264,7 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 		EnqueueUiNotification(req.FullPath);
 
 		if (decoded is not null) {
-			AppLogger.Trace(AppLogCategory.Preview, $"缩略图解码完成: \"{req.FullPath}\" ({natW}x{natH}, bucket={req.DecodeBucketPx}px)");
+			AppLogger.Trace(AppLogCategory.Preview, $"Thumbnail decoded: \"{req.FullPath}\" ({natW}x{natH}, bucket={req.DecodeBucketPx}px)");
 			if (cacheRootDir is not null && !AppManagerEx.Instance.IsIsolatedVerifySession) {
 				EnqueueDiskCacheWrite(cacheRootDir, in req, decoded, natW, natH);
 			}
@@ -2001,11 +2001,11 @@ public sealed class ThumbnailCacheService : IThumbnailCacheService {
 				_ = SessionUnsupportedOptionalBrands.TryAdd(optionalBrand, 0);
 			}
 			failureKind = WicDecodeFailureKind.MissingOptionalCodec;
-			AppLogger.Trace(AppLogCategory.Preview, $"系统缺少可选图像编解码组件，跳过 WIC 解码: \"{fullPath}\" ({ex.Message})");
+			AppLogger.Trace(AppLogCategory.Preview, $"Missing optional OS image codec; skipping WIC decode: \"{fullPath}\" ({ex.Message})");
 			return null;
 		} catch (Exception ex) when (ex is FileFormatException or ArgumentException or OverflowException) {
 			failureKind = WicDecodeFailureKind.InvalidImageData;
-			AppLogger.Trace(AppLogCategory.Preview, $"图像内容损坏，已记入负缓存跳过后续重扫: \"{fullPath}\" ({ex.Message})");
+			AppLogger.Trace(AppLogCategory.Preview, $"Corrupt image data; cached negative result to skip retries: \"{fullPath}\" ({ex.Message})");
 			return null;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);

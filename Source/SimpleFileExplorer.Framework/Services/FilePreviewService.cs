@@ -407,18 +407,18 @@ public sealed class FilePreviewService : IFilePreviewService {
 				cancellationToken
 			).ConfigureAwait(false);
 			if (snap.Kind == FilePreviewKind.Error) {
-				AppLogger.Warn(AppLogCategory.Preview, $"文件预览返回错误态: \"{entry.FullPath}\" -> {snap.ErrorMessage}");
+				AppLogger.Warn(AppLogCategory.Preview, $"File preview returned error state: \"{entry.FullPath}\" -> {snap.ErrorMessage}");
 			} else if (entry.Kind == FileEntryKind.File) {
 				AppLogger.Trace(
 					AppLogCategory.Preview,
-					$"生成文件预览完成: \"{entry.FullPath}\" (Kind={snap.Kind}, Size={entry.SizeBytes:N0} B, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms)"
+					$"Built file preview: \"{entry.FullPath}\" (Kind={snap.Kind}, Size={entry.SizeBytes:N0} B, elapsed={sw.Elapsed.TotalMilliseconds:F1} ms)"
 				);
 			}
 			return snap;
 		} catch (OperationCanceledException) {
 			return CreateCancelledSnapshot(in entry);
 		} catch (Exception ex) {
-			AppLogger.Error(AppLogCategory.Preview, "BuildPreview", ex, $"文件预览解码未预期异常: {entry.FullPath}");
+			AppLogger.Error(AppLogCategory.Preview, "BuildPreview", ex, $"Unexpected exception decoding file preview: {entry.FullPath}");
 			return new FilePreviewSnapshot {
 				Kind = FilePreviewKind.Error,
 				FullPath = entry.FullPath,

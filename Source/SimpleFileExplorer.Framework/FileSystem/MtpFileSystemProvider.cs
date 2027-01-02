@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -103,7 +104,7 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 
 	public IReadOnlyList<ExplorerBreadcrumbSegment> GetBreadcrumbChain(string deviceId, string? objectId) {
 		List<ExplorerBreadcrumbSegment> segments = [
-			new ExplorerBreadcrumbSegment("此电脑", ExplorerLocation.ThisPc),
+			new ExplorerBreadcrumbSegment(AppStrings.Location_ThisPc, ExplorerLocation.ThisPc),
 			new ExplorerBreadcrumbSegment(GetDeviceDisplayName(deviceId), ExplorerLocation.CreateMtp(deviceId, string.Empty)),
 		];
 
@@ -162,11 +163,11 @@ public sealed class MtpFileSystemProvider : IFileSystemProvider {
 		} catch (OperationCanceledException) {
 			return [];
 		} catch (TimeoutException) {
-			AppLogger.Warn(AppLogCategory.FileSystem, $"枚举便携设备超时 ({effectiveTimeout} ms)");
+			AppLogger.Warn(AppLogCategory.FileSystem, $"Enumerating portable devices timed out ({effectiveTimeout} ms)");
 			return [];
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			AppLogger.Warn(AppLogCategory.FileSystem, $"枚举便携设备失败: {ex.Message}");
+			AppLogger.Warn(AppLogCategory.FileSystem, $"Failed to enumerate portable devices: {ex.Message}");
 			return [];
 		}
 	}

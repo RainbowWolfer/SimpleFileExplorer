@@ -20,7 +20,7 @@ public sealed class CustomQuickToolModel {
 }
 
 public sealed class WorkspaceTabEntryModel {
-	public string Path { get; set; } = "此电脑";
+	public string Path { get; set; } = ExplorerLocation.CanonicalThisPc;
 
 	public bool IsLocked { get; set; }
 

@@ -348,7 +348,7 @@ internal partial class MainWindowViewModel {
 		if (!result.IsSuccess) {
 			AppLogger.Warn(
 				AppLogCategory.Navigation,
-				$"导航加载失败: \"{targetLocation.AddressText}\" -> Status={result.Status}, Error=\"{result.ErrorMessage}\", 耗时 {result.ElapsedMilliseconds:F1} ms"
+				$"Navigation load failed: \"{targetLocation.CanonicalAddress}\" -> Status={result.Status}, Error=\"{result.ErrorMessage}\", elapsed={result.ElapsedMilliseconds:F1} ms"
 			);
 			tab.UnfilteredEntries = [];
 			tab.Entries = [];
@@ -522,12 +522,12 @@ internal partial class MainWindowViewModel {
 						: "DefaultFirst";
 			AppLogger.Debug(
 				AppLogCategory.Navigation,
-				$"导航完成: \"{targetLocation.AddressText}\" -> 显示 {finalEntries.Length} 项 (原始 {entries.Length} 项, 视图={tab.ViewMode}, 选中策略={selMode}, 聚焦=\"{tab.GetFocusedItemPath() ?? "-"}\", 偏移={tab.VerticalScrollOffset:F0}, 枚举 {result.ElapsedMilliseconds:F1} ms)"
+				$"Navigation completed: \"{targetLocation.CanonicalAddress}\" -> visible={finalEntries.Length} (raw={entries.Length}, view={tab.ViewMode}, selMode={selMode}, focus=\"{tab.GetFocusedItemPath() ?? "-"}\", scrollY={tab.VerticalScrollOffset:F0}, enum={result.ElapsedMilliseconds:F1} ms)"
 			);
 		} else {
 			AppLogger.Trace(
 				AppLogCategory.Navigation,
-				$"原地刷新完成: \"{targetLocation.AddressText}\" -> {finalEntries.Length} 项 ({result.ElapsedMilliseconds:F1} ms)"
+				$"In-place refresh completed: \"{targetLocation.CanonicalAddress}\" -> {finalEntries.Length} items ({result.ElapsedMilliseconds:F1} ms)"
 			);
 		}
 
@@ -1665,7 +1665,7 @@ internal partial class MainWindowViewModel {
 					item.ExpandedQuickAccessTreePaths = treeSnap.ExpandedQuickAccessPaths is not null
 						? [.. treeSnap.ExpandedQuickAccessPaths]
 						: [];
-					item.TreeSelectedPath = treeSnap.SelectedLocation?.AddressText;
+					item.TreeSelectedPath = treeSnap.SelectedLocation?.CanonicalAddress;
 					item.TreeSelectedInQuickAccess = treeSnap.IsSelectedInQuickAccess;
 					item.TreeQuickAccessExpanded = treeSnap.IsQuickAccessExpanded;
 					item.TreeThisPcExpanded = treeSnap.IsThisPcExpanded;
