@@ -2640,7 +2640,7 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 				? previous.Path
 				: (previous.IsArchiveLocation
 					? (string.IsNullOrEmpty(previous.Query) ? previous.Path : previous.AddressText)
-					: null);
+					: (previous.IsMtpLocation ? previous.AddressText : null));
 			_ = NavigateTabAsync(ActiveTab, parent.Value, recordHistory: true, selectChildFullPath: childPathToFocus, syncTree: true);
 		}
 	}

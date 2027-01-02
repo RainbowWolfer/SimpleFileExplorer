@@ -104,7 +104,7 @@ public sealed class FileSelectionModel {
 		}
 	}
 
-	public void Reset(int newItemCount, int initialSelectedIndex = -1) {
+	public void Reset(int newItemCount, int initialSelectedIndex = -1, bool clearFocusWhenUnselected = false) {
 		int prevCount = ItemCount;
 		ItemCount = Math.Max(0, newItemCount);
 		if (flags.Length < ItemCount) {
@@ -130,7 +130,7 @@ public sealed class FileSelectionModel {
 			FocusedIndex = initialSelectedIndex;
 			AnchorIndex = initialSelectedIndex;
 		} else {
-			FocusedIndex = ItemCount > 0 ? 0 : -1;
+			FocusedIndex = !clearFocusWhenUnselected && ItemCount > 0 ? 0 : -1;
 			AnchorIndex = FocusedIndex;
 		}
 

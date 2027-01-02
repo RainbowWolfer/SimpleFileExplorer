@@ -344,14 +344,54 @@ public sealed class TabAndNavigationTests {
 
 				using MainWindowViewModel vm = new(mem);
 				await vm.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: false, syncTree: false);
+				// 1. 新建页面的“此电脑”没有任何默认选择
+				Assert.Equal(0, vm.ActiveSelectionModel.SelectedCount);
+				Assert.Equal(-1, vm.ActiveSelectionModel.FocusedIndex);
+
 				if (vm.CurrentEntries.Length >= 2) {
-					// 从“此电脑”进入第 2 个驱动器后，再回到“此电脑”不得记住上次选择
-					vm.ActivateItem(vm.CurrentEntries[1]);
-					await WaitNavigationIdleAsync(vm, vm.CurrentEntries[1].ToLocation());
+					FileEntry secondDrive = vm.CurrentEntries[1];
+					// 选中第 2 个驱动器并双击进入
+					vm.ActiveSelectionModel.SelectSingle(1);
+					vm.ActivateItem(secondDrive);
+					await WaitNavigationIdleAsync(vm, secondDrive.ToLocation());
 					Assert.False(mem.TryGet(ExplorerLocation.ThisPc, out _));
 
-					await vm.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: false);
+					// 2. 新建标签页打开“此电脑”同样没有任何默认选择（跨标签不持久化）
+					ExplorerTabViewModel newTab = vm.OpenNewTab(ExplorerLocation.ThisPc, activate: true);
+					await WaitTabNavigationIdleAsync(newTab, ExplorerLocation.ThisPc);
+					Assert.Equal(0, newTab.SelectionModel.SelectedCount);
+					Assert.Equal(-1, newTab.SelectionModel.FocusedIndex);
+					vm.CloseTab(newTab);
+
+					// 3. 回到原标签页执行“后退”到“此电脑”，必须记住离开前选中的第 2 个驱动器
+					vm.GoBack();
+					await WaitNavigationIdleAsync(vm, ExplorerLocation.ThisPc);
+					Assert.Equal(1, vm.ActiveSelectionModel.SelectedCount);
+					Assert.Equal(1, vm.ActiveSelectionModel.FocusedIndex);
+					Assert.True(vm.ActiveSelectionModel.IsSelected(1));
+
+					// 4. 在“此电脑”改选第 1 个驱动器后前进再后退，前后导航均应记住各自的选择
+					vm.ActiveSelectionModel.SelectSingle(0);
+					vm.GoForward();
+					await WaitNavigationIdleAsync(vm, secondDrive.ToLocation());
+					vm.GoBack();
+					await WaitNavigationIdleAsync(vm, ExplorerLocation.ThisPc);
+					Assert.Equal(1, vm.ActiveSelectionModel.SelectedCount);
 					Assert.Equal(0, vm.ActiveSelectionModel.FocusedIndex);
+
+					// 5. 若用户先在“此电脑”清空选择（保留旧焦点）再导航离开，后退回来应保持无选中
+					vm.ActiveSelectionModel.ClearSelection(keepFocus: true);
+					await vm.NavigateActiveTabAsync(secondDrive.ToLocation(), recordHistory: true, syncTree: false);
+					vm.GoBack();
+					await WaitNavigationIdleAsync(vm, ExplorerLocation.ThisPc);
+					Assert.Equal(0, vm.ActiveSelectionModel.SelectedCount);
+					Assert.Equal(-1, vm.ActiveSelectionModel.FocusedIndex);
+
+					// 6. 全新直接导航进入“此电脑”（非前后导航）依然无默认选择
+					await vm.NavigateActiveTabAsync(secondDrive.ToLocation(), recordHistory: true, syncTree: false);
+					await vm.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: false);
+					Assert.Equal(0, vm.ActiveSelectionModel.SelectedCount);
+					Assert.Equal(-1, vm.ActiveSelectionModel.FocusedIndex);
 				}
 
 				mem.FlushToDisk();

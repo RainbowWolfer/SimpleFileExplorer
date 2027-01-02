@@ -445,7 +445,9 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	}
 
 	public NavigationHistoryEntry CaptureHistorySnapshot() {
-		string? focusedPath = GetFocusedItemPath();
+		string? focusedPath = CurrentLocation.Kind == LocationKind.ThisPc && SelectionModel.SelectedCount == 0
+			? null
+			: GetFocusedItemPath();
 		IReadOnlyList<string>? selectedPaths = SelectionModel.SelectedCount > 1
 			? CaptureSelectedItemPathsCapped()
 			: null;

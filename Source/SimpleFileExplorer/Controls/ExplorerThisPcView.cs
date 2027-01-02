@@ -1708,10 +1708,14 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 				target = sel.FocusedIndex < 0 ? FindFirstVisibleIndex() : StepVertical(in lm, cur, -1);
 				break;
 			case Key.Right:
-				target = lm.IsTilesMode ? StepHorizontal(cur, 1) : StepVertical(in lm, cur, 1);
+				target = sel.FocusedIndex < 0
+					? FindFirstVisibleIndex()
+					: (lm.IsTilesMode ? StepHorizontal(cur, 1) : StepVertical(in lm, cur, 1));
 				break;
 			case Key.Left:
-				target = lm.IsTilesMode ? StepHorizontal(cur, -1) : StepVertical(in lm, cur, -1);
+				target = sel.FocusedIndex < 0
+					? FindFirstVisibleIndex()
+					: (lm.IsTilesMode ? StepHorizontal(cur, -1) : StepVertical(in lm, cur, -1));
 				break;
 			case Key.Home:
 				target = FindFirstVisibleIndex();
@@ -1720,25 +1724,31 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 				target = FindLastVisibleIndex();
 				break;
 			case Key.PageDown:
-				target = StepVertical(in lm, cur, 5);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleIndex() : StepVertical(in lm, cur, 5);
 				break;
 			case Key.PageUp:
-				target = StepVertical(in lm, cur, -5);
+				target = sel.FocusedIndex < 0 ? FindFirstVisibleIndex() : StepVertical(in lm, cur, -5);
 				break;
-			case Key.Space:
-				if (ctrl) {
-					sel.ToggleAt(cur);
-				} else if (!sel.IsSelected(cur)) {
-					sel.SelectSingle(cur);
+			case Key.Space: {
+				int spaceIdx = sel.FocusedIndex >= 0 && sel.FocusedIndex < items.Length
+					? sel.FocusedIndex
+					: FindFirstVisibleIndex();
+				if (spaceIdx >= 0) {
+					if (ctrl) {
+						sel.ToggleAt(spaceIdx);
+					} else if (!sel.IsSelected(spaceIdx)) {
+						sel.SelectSingle(spaceIdx);
+					}
 				}
 				e.Handled = true;
 				return;
+			}
 			case Key.Enter:
-				if ((uint)cur < (uint)items.Length) {
+				if (sel.FocusedIndex >= 0 && (uint)sel.FocusedIndex < (uint)items.Length) {
 					if (ctrl) {
-						OpenInNewTabRequested?.Invoke(items[cur].ToLocation());
+						OpenInNewTabRequested?.Invoke(items[sel.FocusedIndex].ToLocation());
 					} else {
-						ItemActivated?.Invoke(items[cur]);
+						ItemActivated?.Invoke(items[sel.FocusedIndex]);
 					}
 					e.Handled = true;
 				}

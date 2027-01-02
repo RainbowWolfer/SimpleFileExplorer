@@ -411,8 +411,14 @@ internal partial class MainWindowViewModel {
 				if (targetSelectIndex >= 0) {
 					tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: targetSelectIndex);
 				} else {
-					int fallbackDefault = finalEntries.Length > 0 ? 0 : -1;
-					tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: fallbackDefault);
+					int fallbackDefault = targetLocation.Kind == LocationKind.ThisPc
+						? -1
+						: (finalEntries.Length > 0 ? 0 : -1);
+					tab.SelectionModel.Reset(
+						finalEntries.Length,
+						initialSelectedIndex: fallbackDefault,
+						clearFocusWhenUnselected: targetLocation.Kind == LocationKind.ThisPc
+					);
 					targetSelectIndex = fallbackDefault;
 					restoreVerticalOffset = null;
 				}
@@ -456,8 +462,14 @@ internal partial class MainWindowViewModel {
 				}
 			}
 		} else {
-			int defaultSelect = isInPlaceRefresh ? -1 : (finalEntries.Length > 0 ? 0 : -1);
-			tab.SelectionModel.Reset(finalEntries.Length, initialSelectedIndex: defaultSelect);
+			int defaultSelect = isInPlaceRefresh || targetLocation.Kind == LocationKind.ThisPc
+				? -1
+				: (finalEntries.Length > 0 ? 0 : -1);
+			tab.SelectionModel.Reset(
+				finalEntries.Length,
+				initialSelectedIndex: defaultSelect,
+				clearFocusWhenUnselected: targetLocation.Kind == LocationKind.ThisPc
+			);
 		}
 
 		tab.HorizontalScrollOffset = 0.0;
@@ -1279,8 +1291,8 @@ internal partial class MainWindowViewModel {
 	}
 
 	private void RestoreHistoryEntry(ExplorerTabViewModel tab, NavigationHistoryEntry target) {
-		bool rememberSelection = AppSettingsService.Instance.Model.RememberFolderSelection
-			&& target.Location.Kind != LocationKind.ThisPc;
+		bool rememberSelection = target.Location.Kind == LocationKind.ThisPc
+			|| AppSettingsService.Instance.Model.RememberFolderSelection;
 		if (target.SearchState is SearchHistorySnapshot searchSnap) {
 			RestoreSearchHistoryEntry(tab, target, searchSnap, rememberSelection);
 			return;

@@ -318,7 +318,7 @@ internal partial class MainWindowViewModel {
 							tab,
 							tab.CurrentLocation,
 							recordHistory: false,
-							selectChildFullPath: tab.GetFocusedItemPath(),
+							selectChildFullPath: tab.SelectionModel.SelectedCount > 0 ? tab.GetFocusedItemPath() : null,
 							restoreVerticalOffset: tab.VerticalScrollOffset,
 							syncTree: false
 						);
