@@ -925,7 +925,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 进入 打开 回车 Enter XYplorer hidden system tree independent per tab scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab init",
+				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 收起 折叠 整理 非当前路径 分支 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 进入 打开 回车 Enter XYplorer hidden system tree independent per tab collapse auto collapse scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab init",
 			}),
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -1085,6 +1085,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		ShowTreeActivePathLine = true;
 		IndependentTreePerTab = true;
 		AutoSyncTreeOnNavigation = true;
+		AutoCollapseUnrelatedTreeNodes = false;
+		AutoCollapseCurrentTreeNodeChildren = false;
 		IncludeSystemShellNewItems = true;
 		ShowTopmostButtonInTitleBar = true;
 		ShowSidebarTree = true;
@@ -1270,6 +1272,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		ShowTreeActivePathLine = src.ShowTreeActivePathLine;
 		IndependentTreePerTab = src.IndependentTreePerTab;
 		AutoSyncTreeOnNavigation = src.AutoSyncTreeOnNavigation;
+		AutoCollapseUnrelatedTreeNodes = src.AutoCollapseUnrelatedTreeNodes;
+		AutoCollapseCurrentTreeNodeChildren = src.AutoCollapseCurrentTreeNodeChildren;
 		SelectedPreviewPaneDockPosition = src.PreviewPaneDockPosition;
 		SelectedNonGitDockBehavior = src.NonGitDockBehavior;
 		enablePluginSystem = src.EnablePluginSystem;
@@ -1657,6 +1661,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		snap.CustomHideRules = exportedHideRules;
 		snap.CustomHideRulesInitialized = true;
 		snap.AutoSyncTreeOnNavigation = AutoSyncTreeOnNavigation;
+		snap.AutoCollapseUnrelatedTreeNodes = AutoCollapseUnrelatedTreeNodes;
+		snap.AutoCollapseCurrentTreeNodeChildren = AutoCollapseCurrentTreeNodeChildren;
 		snap.OpenFoldersInNewTabFromSearchTab = OpenFoldersInNewTabFromSearchTab;
 		snap.IconStyleMode = SelectedIconStyleMode;
 		snap.EnableCustomIconRules = EnableCustomIconRules;

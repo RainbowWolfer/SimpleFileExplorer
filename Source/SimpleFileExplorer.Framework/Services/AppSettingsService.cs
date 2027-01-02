@@ -346,6 +346,10 @@ public class AppSettingsModel {
 
 	public bool AutoSyncTreeOnNavigation { get; set; } = true;
 
+	public bool AutoCollapseUnrelatedTreeNodes { get; set; } = false;
+
+	public bool AutoCollapseCurrentTreeNodeChildren { get; set; } = false;
+
 	// ==================== M10 / M22 缩略图卡片尺寸、缩放裁剪模式、集中式磁盘缓存与预生成 ====================
 
 	public int ThumbnailCardSize { get; set; } = ThumbnailSizePresetModel.DefaultWidth;
@@ -537,6 +541,8 @@ public class AppSettingsModel {
 		RecentSelectionPatterns = source.RecentSelectionPatterns is not null ? [.. source.RecentSelectionPatterns] : [];
 		IndependentTreePerTab = source.IndependentTreePerTab;
 		AutoSyncTreeOnNavigation = source.AutoSyncTreeOnNavigation;
+		AutoCollapseUnrelatedTreeNodes = source.AutoCollapseUnrelatedTreeNodes;
+		AutoCollapseCurrentTreeNodeChildren = source.AutoCollapseCurrentTreeNodeChildren;
 		ThumbnailCardSize = source.ThumbnailCardSize;
 		ThumbnailCardHeight = source.ThumbnailCardHeight;
 		ThumbnailSizePresets = CloneList(source.ThumbnailSizePresets, static item => item.Clone());

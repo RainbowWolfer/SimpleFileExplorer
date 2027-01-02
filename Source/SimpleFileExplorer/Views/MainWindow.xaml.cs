@@ -162,6 +162,7 @@ public partial class MainWindow : WindowBase {
 				&& curTab.CurrentLocation == loc) {
 				return;
 			}
+			this.viewModel.TreeController.TryAutoCollapseAfterNavigation(this.viewModel.TreeController.SelectedNode);
 			_ = this.viewModel.NavigateActiveTabAsync(loc, recordHistory: true, selectChildFullPath: null, syncTree: false);
 		};
 		FolderTreeView.OpenInNewTabRequested += (loc, fromQa) => _ = this.viewModel.OpenNewTabFromTreeNode(loc, fromQa);

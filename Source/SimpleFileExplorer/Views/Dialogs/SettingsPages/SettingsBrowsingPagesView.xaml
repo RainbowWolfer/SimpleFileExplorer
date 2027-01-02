@@ -94,6 +94,18 @@
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树状态与引导线"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="每个标签页独立维护目录树展开与滚动状态" IsChecked="{Binding IndependentTreePerTab}"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="浏览目录时左侧目录树自动跟随展开当前路径" IsChecked="{Binding AutoSyncTreeOnNavigation}"/>
+					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						Margin="24,2,0,2"
+						Content="导航时自动收起非当前路径的分支"
+						IsChecked="{Binding AutoCollapseUnrelatedTreeNodes}"
+						IsEnabled="{Binding AutoSyncTreeOnNavigation}"/>
+					<CheckBox
+						Style="{StaticResource DesktopCheckBoxStyle}"
+						Margin="48,2,0,4"
+						Content="同时收起当前选中节点自身的子目录"
+						IsChecked="{Binding AutoCollapseCurrentTreeNodeChildren}"
+						IsEnabled="{Binding CanEditAutoCollapseCurrentTreeNodeChildren}"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在目录树中绘制当前激活路径 L 型追踪线" IsChecked="{Binding ShowTreeActivePathLine}"/>
 
 					<StackPanel Margin="24,6,0,0" IsEnabled="{Binding ShowTreeActivePathLine}" Orientation="Horizontal">

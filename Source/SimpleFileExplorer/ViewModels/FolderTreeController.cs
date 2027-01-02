@@ -804,6 +804,55 @@ public sealed class FolderTreeController : IDisposable {
 		}
 	}
 
+	/// <summary>
+	/// 收起「快速访问」与「此电脑」下方所有不在 <paramref name="keepTarget"/> 祖先链上的已展开分支。
+	/// 永不折叠「快速访问 / 此电脑」两个顶层根头；当 <paramref name="collapseTargetSelf"/> 为 false 时保留当前节点自身已展开态，仅收起更深子分支与旁支。
+	/// </summary>
+	public void CollapseUnrelatedBranches(FolderTreeNode? keepTarget, bool collapseTargetSelf = false) {
+		HashSet<FolderTreeNode> protectedNodes = [];
+		FolderTreeNode? walk = collapseTargetSelf ? keepTarget?.Parent : keepTarget;
+		while (walk is not null) {
+			_ = protectedNodes.Add(walk);
+			walk = walk.Parent;
+		}
+
+		bool changed = false;
+		lock (treeGate) {
+			foreach (FolderTreeNode qaChild in QuickAccessRoot.Children) {
+				CollapseNonProtectedSubtreeLocked(qaChild, protectedNodes, ref changed);
+			}
+			foreach (FolderTreeNode pcChild in ThisPcRoot.Children) {
+				CollapseNonProtectedSubtreeLocked(pcChild, protectedNodes, ref changed);
+			}
+		}
+
+		if (changed) {
+			RebuildVisibleNodes();
+		}
+	}
+
+	public void TryAutoCollapseAfterNavigation(FolderTreeNode? activeNode) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		if (!settings.AutoSyncTreeOnNavigation || !settings.AutoCollapseUnrelatedTreeNodes) {
+			return;
+		}
+		CollapseUnrelatedBranches(activeNode, collapseTargetSelf: settings.AutoCollapseCurrentTreeNodeChildren);
+	}
+
+	private static void CollapseNonProtectedSubtreeLocked(
+		FolderTreeNode node,
+		HashSet<FolderTreeNode> protectedNodes,
+		ref bool changed
+	) {
+		if (!protectedNodes.Contains(node) && node.IsExpanded) {
+			node.IsExpanded = false;
+			changed = true;
+		}
+		for (int i = 0; i < node.Children.Count; i++) {
+			CollapseNonProtectedSubtreeLocked(node.Children[i], protectedNodes, ref changed);
+		}
+	}
+
 	public async Task RefreshDrivesAndExpandedAsync(CancellationToken cancellationToken = default) {
 		ExplorerLocation? prevSelectedLoc = SelectedNode?.Location;
 		bool wasInQuickAccess = IsInQuickAccessSubtree(SelectedNode);
@@ -1000,16 +1049,19 @@ public sealed class FolderTreeController : IDisposable {
 
 		try {
 			if (targetLocation.Kind == LocationKind.ThisPc) {
+				TryAutoCollapseAfterNavigation(ThisPcRoot);
 				SelectNode(ThisPcRoot, scrollIntoView);
 				return;
 			}
 
 			if (targetLocation.Kind == LocationKind.QuickAccess) {
+				TryAutoCollapseAfterNavigation(QuickAccessRoot);
 				SelectNode(QuickAccessRoot, scrollIntoView);
 				return;
 			}
 
 			if (targetLocation.Kind == LocationKind.RecycleBin) {
+				TryAutoCollapseAfterNavigation(RecycleBinRoot);
 				SelectNode(RecycleBinRoot, scrollIntoView);
 				return;
 			}
@@ -1035,12 +1087,14 @@ public sealed class FolderTreeController : IDisposable {
 				if (matchedInQa is not null) {
 					SelectNode(matchedInQa, scrollIntoView: false);
 				}
+				TryAutoCollapseAfterNavigation(matchedInQa ?? SelectedNode);
 				return;
 			}
 
 			// 若当前选中的正好是匹配的节点，保留当前高亮即可，避免跳走用户视线
 			if (SelectedNode is not null
 				&& SelectedNode.Location == targetLocation) {
+				TryAutoCollapseAfterNavigation(SelectedNode);
 				return;
 			}
 
@@ -1072,6 +1126,7 @@ public sealed class FolderTreeController : IDisposable {
 			}
 
 			FolderTreeNode deepest = await ExpandAlongPathFromBranchAsync(chosenBranchRoot, targetLocation.Path, token);
+			TryAutoCollapseAfterNavigation(deepest);
 			RebuildVisibleNodes();
 			SelectNode(deepest, scrollIntoView);
 		} catch (OperationCanceledException) {
@@ -1141,6 +1196,7 @@ public sealed class FolderTreeController : IDisposable {
 			}
 
 			FolderTreeNode deepest = await ExpandAlongPathFromBranchAsync(driveRoot, normalizedPath, token);
+			TryAutoCollapseAfterNavigation(deepest);
 			RebuildVisibleNodes();
 			ForceSelectAndScrollNode(deepest);
 			return deepest;

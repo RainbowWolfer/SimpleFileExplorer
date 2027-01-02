@@ -944,6 +944,224 @@ public sealed class TabAndNavigationTests {
 		}
 	}
 
+	[Fact]
+	public void FolderTreeController_AutoCollapseUnrelatedBranches_PreservesRootsAndRespectsSelfCollapseOption() {
+		Exception? staFailure = null;
+		Thread sta = new(() => {
+			AppSettingsModel settings = AppSettingsService.Instance.Model;
+			bool savedAutoSync = settings.AutoSyncTreeOnNavigation;
+			bool savedAutoCollapse = settings.AutoCollapseUnrelatedTreeNodes;
+			bool savedCollapseSelf = settings.AutoCollapseCurrentTreeNodeChildren;
+			try {
+				using FolderTreeController ctrl = new();
+
+				// 快速访问下展开一个固定项及其子目录
+				FolderTreeNode qaPin = new() {
+					Kind = FolderTreeNodeKind.QuickAccessPin,
+					Title = "PinWork",
+					Location = ExplorerLocation.FromLocalPath(@"E:\Work"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = ctrl.QuickAccessRoot,
+					Depth = 1,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				FolderTreeNode qaPinChild = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "SubPin",
+					Location = ExplorerLocation.FromLocalPath(@"E:\Work\SubPin"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = qaPin,
+					Depth = 2,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				qaPin.Children.Add(qaPinChild);
+				ctrl.QuickAccessRoot.Children.Clear();
+				ctrl.QuickAccessRoot.Children.Add(qaPin);
+				ctrl.QuickAccessRoot.IsExpanded = true;
+
+				// 此电脑下构造两个盘符分支：C:\Projects\Photos\2026 与 D:\Games\Mods
+				FolderTreeNode driveC = new() {
+					Kind = FolderTreeNodeKind.Drive,
+					Title = "C:",
+					Location = ExplorerLocation.FromLocalPath(@"C:\"),
+					Icon = RW.Icons.IconNameEnum.HardDrive_Regular,
+					TintKind = FileIconTintKind.Drive,
+					Parent = ctrl.ThisPcRoot,
+					Depth = 1,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				FolderTreeNode proj = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "Projects",
+					Location = ExplorerLocation.FromLocalPath(@"C:\Projects"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = driveC,
+					Depth = 2,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				FolderTreeNode photos = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "Photos",
+					Location = ExplorerLocation.FromLocalPath(@"C:\Projects\Photos"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = proj,
+					Depth = 3,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				FolderTreeNode year2026 = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "2026",
+					Location = ExplorerLocation.FromLocalPath(@"C:\Projects\Photos\2026"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = photos,
+					Depth = 4,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				photos.Children.Add(year2026);
+				proj.Children.Add(photos);
+				driveC.Children.Add(proj);
+
+				FolderTreeNode driveD = new() {
+					Kind = FolderTreeNodeKind.Drive,
+					Title = "D:",
+					Location = ExplorerLocation.FromLocalPath(@"D:\"),
+					Icon = RW.Icons.IconNameEnum.HardDrive_Regular,
+					TintKind = FileIconTintKind.Drive,
+					Parent = ctrl.ThisPcRoot,
+					Depth = 1,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				FolderTreeNode games = new() {
+					Kind = FolderTreeNodeKind.Directory,
+					Title = "Games",
+					Location = ExplorerLocation.FromLocalPath(@"D:\Games"),
+					Icon = RW.Icons.IconNameEnum.Folder_Regular,
+					TintKind = FileIconTintKind.Folder,
+					Parent = driveD,
+					Depth = 2,
+					CanExpand = true,
+					IsExpanded = true,
+					ChildrenLoaded = true,
+				};
+				driveD.Children.Add(games);
+
+				ctrl.ThisPcRoot.Children.Clear();
+				ctrl.ThisPcRoot.Children.Add(driveC);
+				ctrl.ThisPcRoot.Children.Add(driveD);
+				ctrl.ThisPcRoot.ChildrenLoaded = true;
+				ctrl.ThisPcRoot.IsExpanded = true;
+				ctrl.RebuildVisibleNodes();
+
+				// 1. 关闭自动跟随时，即使开了自动收起也不生效
+				settings.AutoSyncTreeOnNavigation = false;
+				settings.AutoCollapseUnrelatedTreeNodes = true;
+				settings.AutoCollapseCurrentTreeNodeChildren = false;
+				ctrl.TryAutoCollapseAfterNavigation(photos);
+				Assert.True(driveD.IsExpanded);
+				Assert.True(qaPin.IsExpanded);
+
+				// 2. 开启自动跟随 + 自动收起（默认保留当前节点自身展开态）：
+				// 回到 Photos 时，顶层根头不折、C:\Projects\Photos 保持展开、2026/D:/快速访问分支全收起
+				settings.AutoSyncTreeOnNavigation = true;
+				settings.AutoCollapseUnrelatedTreeNodes = true;
+				settings.AutoCollapseCurrentTreeNodeChildren = false;
+				ctrl.TryAutoCollapseAfterNavigation(photos);
+
+				Assert.True(ctrl.QuickAccessRoot.IsExpanded);
+				Assert.True(ctrl.ThisPcRoot.IsExpanded);
+				Assert.True(driveC.IsExpanded);
+				Assert.True(proj.IsExpanded);
+				Assert.True(photos.IsExpanded);
+				Assert.False(year2026.IsExpanded);
+				Assert.False(driveD.IsExpanded);
+				Assert.False(games.IsExpanded);
+				Assert.False(qaPin.IsExpanded);
+				Assert.False(qaPinChild.IsExpanded);
+
+				// 3. 开启「同时收起当前选中节点自身的子目录」：Photos 本身也折叠，仅保留祖先链 C:\Projects
+				settings.AutoCollapseCurrentTreeNodeChildren = true;
+				ctrl.TryAutoCollapseAfterNavigation(photos);
+				Assert.True(driveC.IsExpanded);
+				Assert.True(proj.IsExpanded);
+				Assert.False(photos.IsExpanded);
+
+				// 4. 导航至「此电脑」根时：ThisPcRoot 保持展开，其下盘符全收起
+				ctrl.TryAutoCollapseAfterNavigation(ctrl.ThisPcRoot);
+				Assert.True(ctrl.ThisPcRoot.IsExpanded);
+				Assert.False(driveC.IsExpanded);
+				Assert.False(proj.IsExpanded);
+
+				// 5. 设置页 ViewModel 级联启用状态与快照持久化
+				SimpleFileExplorer.Views.Dialogs.SettingsDialogViewModel settingsVm = new();
+				settingsVm.InitializeDialogCommands();
+				SimpleFileExplorer.Views.Dialogs.SettingsDialogParameter param = new(
+					AppSettingsModel.CreateWithDefaults(),
+					InitialCategoryKey: SimpleFileExplorer.Views.Dialogs.SettingsCategoryKeys.TreeAndList
+				);
+				((DevExpress.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
+				((DevExpress.Mvvm.ISupportParameter)settingsVm).Parameter = param;
+
+				Assert.True(settingsVm.AutoSyncTreeOnNavigation);
+				Assert.False(settingsVm.AutoCollapseUnrelatedTreeNodes);
+				Assert.False(settingsVm.AutoCollapseCurrentTreeNodeChildren);
+				Assert.False(settingsVm.CanEditAutoCollapseCurrentTreeNodeChildren);
+
+				settingsVm.AutoCollapseUnrelatedTreeNodes = true;
+				Assert.True(settingsVm.CanEditAutoCollapseCurrentTreeNodeChildren);
+				settingsVm.AutoCollapseCurrentTreeNodeChildren = true;
+				settingsVm.AutoSyncTreeOnNavigation = false;
+				Assert.False(settingsVm.CanEditAutoCollapseCurrentTreeNodeChildren);
+
+				settingsVm.AutoSyncTreeOnNavigation = true;
+				AppSettingsModel snap = settingsVm.BuildCurrentSnapshot();
+				Assert.True(snap.AutoCollapseUnrelatedTreeNodes);
+				Assert.True(snap.AutoCollapseCurrentTreeNodeChildren);
+
+				// 6. 目录树节点右键菜单包含「收起其他分支」
+				using MainWindowViewModel mainVm = new();
+				ContextMenu treeMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildTreeNodeMenu(
+					new Border(),
+					System.Windows.Threading.Dispatcher.CurrentDispatcher,
+					mainVm,
+					photos,
+					new Point(0.0, 0.0)
+				);
+				Assert.Contains("收起其他分支", ExtractMenuTitles(treeMenu));
+			} catch (Exception ex) {
+				staFailure = ex;
+			} finally {
+				settings.AutoSyncTreeOnNavigation = savedAutoSync;
+				settings.AutoCollapseUnrelatedTreeNodes = savedAutoCollapse;
+				settings.AutoCollapseCurrentTreeNodeChildren = savedCollapseSelf;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		Assert.True(sta.Join(TimeSpan.FromSeconds(8)), "STA 目录树自动整理测试超时");
+		if (staFailure is not null) {
+			throw new InvalidOperationException("FolderTreeController 自动收起其他分支测试失败", staFailure);
+		}
+	}
+
 	private static async Task WaitNavigationIdleAsync(MainWindowViewModel vm, ExplorerLocation expectedLocation) {
 		for (int i = 0; i < 80; i++) {
 			ExplorerTabViewModel? tab = vm.ActiveTab;

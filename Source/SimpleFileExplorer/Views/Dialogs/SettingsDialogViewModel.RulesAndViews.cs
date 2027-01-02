@@ -896,8 +896,29 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public bool AutoSyncTreeOnNavigation {
 		get => GetProperty(() => AutoSyncTreeOnNavigation);
-		set => SetProperty(() => AutoSyncTreeOnNavigation, value);
+		set {
+			if (SetProperty(() => AutoSyncTreeOnNavigation, value)) {
+				RaisePropertyChanged(nameof(CanEditAutoCollapseCurrentTreeNodeChildren));
+			}
+		}
 	}
+
+	public bool AutoCollapseUnrelatedTreeNodes {
+		get => GetProperty(() => AutoCollapseUnrelatedTreeNodes);
+		set {
+			if (SetProperty(() => AutoCollapseUnrelatedTreeNodes, value)) {
+				RaisePropertyChanged(nameof(CanEditAutoCollapseCurrentTreeNodeChildren));
+			}
+		}
+	}
+
+	public bool AutoCollapseCurrentTreeNodeChildren {
+		get => GetProperty(() => AutoCollapseCurrentTreeNodeChildren);
+		set => SetProperty(() => AutoCollapseCurrentTreeNodeChildren, value);
+	}
+
+	public bool CanEditAutoCollapseCurrentTreeNodeChildren =>
+		AutoSyncTreeOnNavigation && AutoCollapseUnrelatedTreeNodes;
 
 	public bool IncludeSystemShellNewItems {
 		get => GetProperty(() => IncludeSystemShellNewItems);

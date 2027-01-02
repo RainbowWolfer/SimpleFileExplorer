@@ -34,6 +34,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				IconNameEnum.Star_Regular,
 				() => {
 					vm.TreeController.SelectNode(node, scrollIntoView: false);
+					vm.TreeController.TryAutoCollapseAfterNavigation(node);
 					_ = vm.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: false);
 				},
 				isPrimaryAction: true
@@ -57,6 +58,12 @@ internal static partial class ExplorerContextMenuBuilder {
 				node.IsExpanded ? IconNameEnum.ChevronUp_Regular : IconNameEnum.ChevronDown_Regular,
 				() => _ = vm.TreeController.ToggleExpandAsync(node)
 			));
+			_ = menu.Items.Add(CreateActionItem(
+				"收起其他分支",
+				null,
+				IconNameEnum.ArrowCollapseAll_Regular,
+				() => vm.TreeController.CollapseUnrelatedBranches(node, collapseTargetSelf: false)
+			));
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
 				"目录树设置...",
@@ -74,6 +81,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				IconNameEnum.BinRecycle_Regular,
 				() => {
 					vm.TreeController.SelectNode(node, scrollIntoView: false);
+					vm.TreeController.TryAutoCollapseAfterNavigation(node);
 					_ = vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: false);
 				},
 				isPrimaryAction: true
@@ -118,6 +126,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			IconNameEnum.FolderOpen_Regular,
 			() => {
 				vm.TreeController.SelectNode(node, scrollIntoView: false);
+				vm.TreeController.TryAutoCollapseAfterNavigation(node);
 				_ = vm.NavigateActiveTabAsync(node.Location, recordHistory: true, syncTree: false);
 			},
 			isPrimaryAction: true
@@ -158,6 +167,12 @@ internal static partial class ExplorerContextMenuBuilder {
 				() => _ = vm.TreeController.ToggleExpandAsync(node)
 			));
 		}
+		_ = menu.Items.Add(CreateActionItem(
+			"收起其他分支",
+			null,
+			IconNameEnum.ArrowCollapseAll_Regular,
+			() => vm.TreeController.CollapseUnrelatedBranches(node, collapseTargetSelf: false)
+		));
 
 		if (node.Location.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(node.Location.Path)) {
 			string nodePath = node.Location.Path;
