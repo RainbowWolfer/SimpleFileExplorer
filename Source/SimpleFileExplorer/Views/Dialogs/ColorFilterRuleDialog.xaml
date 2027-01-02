@@ -94,11 +94,11 @@
 		</Style>
 	</UserControl.Resources>
 
-	<StackPanel Width="468">
-		<!-- ==================== 第一层：规则名称与匹配条件（统一 76px 左对齐标签轴线） ==================== -->
+	<StackPanel Width="512">
+		<!-- ==================== 第一层：规则名称与匹配条件（统一 118px 左对齐标签轴线） ==================== -->
 		<Grid>
 			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="76"/>
+				<ColumnDefinition Width="118"/>
 				<ColumnDefinition Width="*"/>
 			</Grid.ColumnDefinitions>
 			<Grid.RowDefinitions>
@@ -518,7 +518,7 @@
 		<!-- ==================== 第二层：外观样式（色块直选按钮 + 轻量清除图标） ==================== -->
 		<Grid>
 			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="76"/>
+				<ColumnDefinition Width="118"/>
 				<ColumnDefinition Width="*"/>
 			</Grid.ColumnDefinitions>
 			<Grid.RowDefinitions>

@@ -10,7 +10,7 @@
 	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:FolderViewRuleDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
-	Width="560"
+	Width="620"
 	Padding="16,12,16,12"
 	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
@@ -45,7 +45,7 @@
 
 				<Grid Margin="0,0,0,8">
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="68"/>
+						<ColumnDefinition Width="96"/>
 						<ColumnDefinition Width="*"/>
 						<ColumnDefinition Width="Auto"/>
 					</Grid.ColumnDefinitions>
@@ -83,7 +83,7 @@
 
 				<Grid Margin="0,0,0,8">
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="68"/>
+						<ColumnDefinition Width="96"/>
 						<ColumnDefinition Width="*"/>
 					</Grid.ColumnDefinitions>
 					<TextBlock
@@ -101,7 +101,7 @@
 
 				<Grid Margin="0,0,0,8">
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="68"/>
+						<ColumnDefinition Width="96"/>
 						<ColumnDefinition Width="*"/>
 					</Grid.ColumnDefinitions>
 					<TextBlock
@@ -121,7 +121,7 @@
 						ToolTip="{x:Static strings:AppStrings.ViewRule_ScopeTooltip}"/>
 				</Grid>
 
-				<WrapPanel Margin="68,0,0,0" Orientation="Horizontal">
+				<WrapPanel Margin="96,0,0,0" Orientation="Horizontal">
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,2,16,0"
@@ -173,7 +173,7 @@
 
 				<Grid>
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="112"/>
+						<ColumnDefinition Width="148"/>
 						<ColumnDefinition Width="*"/>
 					</Grid.ColumnDefinitions>
 					<Grid.RowDefinitions>
@@ -265,7 +265,7 @@
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="*"/>
 							<ColumnDefinition Width="8"/>
-							<ColumnDefinition Width="74"/>
+							<ColumnDefinition Width="104"/>
 						</Grid.ColumnDefinitions>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
@@ -318,7 +318,7 @@
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="*"/>
 							<ColumnDefinition Width="8"/>
-							<ColumnDefinition Width="74"/>
+							<ColumnDefinition Width="104"/>
 						</Grid.ColumnDefinitions>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
@@ -455,7 +455,7 @@
 								IsEnabled="{Binding EnableBranchView}"/>
 							<ComboBox
 								Style="{StaticResource DesktopComboBoxStyle}"
-								Width="104"
+								Width="140"
 								DisplayMemberPath="Label"
 								IsEnabled="{Binding EnableBranchView}"
 								ItemsSource="{Binding BranchDepthOptions}"

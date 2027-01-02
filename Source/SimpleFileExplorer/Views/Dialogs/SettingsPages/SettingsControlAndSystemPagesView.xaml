@@ -1469,35 +1469,29 @@
 												Text="{Binding Label}"
 												TextWrapping="NoWrap"/>
 
-											<TextBox
+											<TextBlock
 												Grid.Column="1"
 												Margin="0,0,10,0"
-												Padding="0"
 												VerticalAlignment="Center"
-												BorderThickness="0"
-												Background="Transparent"
-												FocusVisualStyle="{x:Null}"
 												FontFamily="Consolas, Microsoft YaHei UI"
 												FontSize="12"
 												Foreground="{DynamicResource Brush.Text.Primary}"
-												IsReadOnly="True"
-												IsReadOnlyCaretVisible="False"
-												IsTabStop="False"
-												MaxLength="{x:Static shared:InputLimits.FullPath}"
-												SelectionBrush="{DynamicResource Brush.Accent}"
 												Text="{Binding TargetPath, Mode=OneWay}"
+												TextTrimming="CharacterEllipsis"
 												TextWrapping="NoWrap"
 												ToolTip="{Binding TargetPath}"/>
 
 											<StackPanel Grid.Column="2" Orientation="Horizontal">
 												<Button
 													Style="{StaticResource QuietRuleToolbarButtonStyle}"
+													MinWidth="54"
 													Margin="0,0,4,0"
 													Command="{Binding CopyPathCommand}"
 													Content="{Binding CopyButtonLabel}"
 													ToolTip="{x:Static strings:AppStrings.Settings_About_Tooltip_CopyPath}"/>
 												<Button
 													Style="{StaticResource QuietRuleToolbarButtonStyle}"
+													MinWidth="60"
 													Command="{Binding OpenPathCommand}"
 													Content="{Binding OpenActionLabel}"
 													ToolTip="{x:Static strings:AppStrings.Settings_About_Tooltip_OpenInExplorer}"/>

@@ -13,9 +13,9 @@
 	UseLayoutRounding="True"
 	mc:Ignorable="d">
 
-	<Grid Width="440">
+	<Grid Width="464">
 		<Grid.ColumnDefinitions>
-			<ColumnDefinition Width="72"/>
+			<ColumnDefinition Width="96"/>
 			<ColumnDefinition Width="*"/>
 		</Grid.ColumnDefinitions>
 		<Grid.RowDefinitions>

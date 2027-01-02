@@ -28,7 +28,7 @@
 
 	<Grid>
 		<Grid.ColumnDefinitions>
-			<ColumnDefinition Width="272"/>
+			<ColumnDefinition Width="296"/>
 			<ColumnDefinition Width="1"/>
 			<ColumnDefinition Width="*"/>
 		</Grid.ColumnDefinitions>
@@ -60,7 +60,7 @@
 				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="{x:Static strings:AppStrings.BatchRename_SectionFindReplace}"/>
 				<Grid>
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="48"/>
+						<ColumnDefinition Width="68"/>
 						<ColumnDefinition Width="*"/>
 					</Grid.ColumnDefinitions>
 					<Grid.RowDefinitions>
@@ -98,7 +98,7 @@
 						Text="{Binding ReplaceText, UpdateSourceTrigger=PropertyChanged}"/>
 				</Grid>
 
-				<StackPanel Margin="48,4,0,0" Orientation="Horizontal">
+				<StackPanel Margin="68,4,0,0" Orientation="Horizontal">
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,3,14,3"
@@ -141,7 +141,7 @@
 							Text="{Binding CustomBaseOrTemplate, UpdateSourceTrigger=PropertyChanged}"/>
 					</Grid>
 					<TextBlock
-						Margin="48,4,0,0"
+						Margin="68,4,0,0"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
 						Text="{x:Static strings:AppStrings.BatchRename_TemplateTokensHint}"
@@ -151,10 +151,10 @@
 				<!-- 起始序号与补零位数（仅在启用序号时展开） -->
 				<Grid Margin="0,6,0,0" Visibility="{Binding NumberingParamsVisibility}">
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="48"/>
+						<ColumnDefinition Width="68"/>
 						<ColumnDefinition Width="52"/>
 						<ColumnDefinition Width="10"/>
-						<ColumnDefinition Width="34"/>
+						<ColumnDefinition Width="48"/>
 						<ColumnDefinition Width="*"/>
 					</Grid.ColumnDefinitions>
 
@@ -190,7 +190,7 @@
 				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="{x:Static strings:AppStrings.BatchRename_SectionDateCase}"/>
 				<Grid>
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="48"/>
+						<ColumnDefinition Width="68"/>
 						<ColumnDefinition Width="*"/>
 					</Grid.ColumnDefinitions>
 					<Grid.RowDefinitions>

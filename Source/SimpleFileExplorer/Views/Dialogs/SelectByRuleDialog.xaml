@@ -103,7 +103,7 @@
 		<!-- 2. 语法与大小写 -->
 		<Grid Margin="0,0,0,8">
 			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="68"/>
+				<ColumnDefinition Width="104"/>
 				<ColumnDefinition Width="*"/>
 			</Grid.ColumnDefinitions>
 			<TextBlock
@@ -142,7 +142,7 @@
 		<!-- 3. 作用范围 -->
 		<Grid Margin="0,0,0,8">
 			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="68"/>
+				<ColumnDefinition Width="104"/>
 				<ColumnDefinition Width="*"/>
 			</Grid.ColumnDefinitions>
 			<TextBlock
@@ -181,7 +181,7 @@
 		<!-- 4. 选择方式 -->
 		<Grid Margin="0,0,0,12">
 			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="68"/>
+				<ColumnDefinition Width="104"/>
 				<ColumnDefinition Width="*"/>
 			</Grid.ColumnDefinitions>
 			<TextBlock

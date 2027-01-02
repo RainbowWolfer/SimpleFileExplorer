@@ -1338,7 +1338,7 @@
 												<ColumnDefinition Width="54"/>
 												<ColumnDefinition Width="Auto"/>
 												<ColumnDefinition Width="74"/>
-												<ColumnDefinition Width="42"/>
+												<ColumnDefinition Width="62"/>
 											</Grid.ColumnDefinitions>
 
 											<TextBox

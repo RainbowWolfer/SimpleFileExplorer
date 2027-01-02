@@ -784,7 +784,7 @@
 									<ColumnDefinition Width="26"/>
 									<ColumnDefinition Width="136"/>
 									<ColumnDefinition Width="*"/>
-									<ColumnDefinition Width="96"/>
+									<ColumnDefinition Width="118"/>
 									<ColumnDefinition Width="108"/>
 									<ColumnDefinition Width="28"/>
 								</Grid.ColumnDefinitions>
@@ -839,7 +839,7 @@
 													<ColumnDefinition Width="26"/>
 													<ColumnDefinition Width="136"/>
 													<ColumnDefinition Width="*"/>
-													<ColumnDefinition Width="96"/>
+													<ColumnDefinition Width="118"/>
 													<ColumnDefinition Width="108"/>
 													<ColumnDefinition Width="28"/>
 												</Grid.ColumnDefinitions>

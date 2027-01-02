@@ -1115,11 +1115,40 @@
 								<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.GitUi_DiffSideBySide}" TextWrapping="NoWrap"/>
 							</Button>
 						</StackPanel>
-						<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-							<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="{Binding ActiveDiff.RelativePath}" TextTrimming="CharacterEllipsis"/>
-							<TextBlock Margin="10,0,0,0" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Git.Added}" Text="{Binding DiffAddedText}" TextWrapping="NoWrap"/>
-							<TextBlock Margin="6,0,0,0" FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Git.Deleted}" Text="{Binding DiffDeletedText}" TextWrapping="NoWrap"/>
-						</StackPanel>
+						<Grid VerticalAlignment="Center">
+							<Grid.ColumnDefinitions>
+								<ColumnDefinition Width="*"/>
+								<ColumnDefinition Width="Auto"/>
+								<ColumnDefinition Width="Auto"/>
+							</Grid.ColumnDefinitions>
+							<TextBlock
+								Grid.Column="0"
+								Margin="0,0,8,0"
+								FontFamily="Consolas, Microsoft YaHei UI"
+								FontSize="12"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Text="{Binding ActiveDiff.RelativePath}"
+								TextTrimming="CharacterEllipsis"
+								ToolTip="{Binding ActiveDiff.RelativePath}"/>
+							<TextBlock
+								Grid.Column="1"
+								Margin="2,0,0,0"
+								FontFamily="Consolas"
+								FontSize="12"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Git.Added}"
+								Text="{Binding DiffAddedText}"
+								TextWrapping="NoWrap"/>
+							<TextBlock
+								Grid.Column="2"
+								Margin="6,0,8,0"
+								FontFamily="Consolas"
+								FontSize="12"
+								FontWeight="SemiBold"
+								Foreground="{DynamicResource Brush.Git.Deleted}"
+								Text="{Binding DiffDeletedText}"
+								TextWrapping="NoWrap"/>
+						</Grid>
 					</DockPanel>
 				</Border>
 
