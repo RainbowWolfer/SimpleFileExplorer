@@ -41,9 +41,13 @@ internal static partial class ExplorerContextMenuBuilder {
 				IconNameEnum.Image_Regular,
 				vm.GenerateAllThumbnailsInActiveTab
 			));
-		} else if (vm.CurrentViewMode == ExplorerViewMode.Thumbnails) {
+		} else {
+			if (vm.CurrentViewMode == ExplorerViewMode.Thumbnails) {
+				_ = menu.Items.Add(new Separator());
+				_ = menu.Items.Add(BuildThisPcThumbnailSizeSubmenu(vm));
+			}
 			_ = menu.Items.Add(new Separator());
-			_ = menu.Items.Add(BuildThisPcThumbnailSizeSubmenu(vm));
+			_ = menu.Items.Add(BuildThisPcDisplayOptionsSubmenu(vm));
 		}
 		return menu;
 	}

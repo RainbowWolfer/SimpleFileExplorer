@@ -903,6 +903,41 @@ internal sealed partial class SettingsDialogViewModel {
 		set => SetProperty(() => ShowRecycleBinInTree, value);
 	}
 
+	public bool ThisPcShowSystemFoldersInView {
+		get => GetProperty(() => ThisPcShowSystemFoldersInView);
+		set => SetProperty(() => ThisPcShowSystemFoldersInView, value);
+	}
+
+	public bool ThisPcSkipNetworkDriveSpaceProbe {
+		get => GetProperty(() => ThisPcSkipNetworkDriveSpaceProbe);
+		set => SetProperty(() => ThisPcSkipNetworkDriveSpaceProbe, value);
+	}
+
+	public bool ThisPcShowVolumeSerial {
+		get => GetProperty(() => ThisPcShowVolumeSerial);
+		set => SetProperty(() => ThisPcShowVolumeSerial, value);
+	}
+
+	public bool ThisPcShowUsedPercentage {
+		get => GetProperty(() => ThisPcShowUsedPercentage);
+		set => SetProperty(() => ThisPcShowUsedPercentage, value);
+	}
+
+	public bool ThisPcShowClusterSize {
+		get => GetProperty(() => ThisPcShowClusterSize);
+		set => SetProperty(() => ThisPcShowClusterSize, value);
+	}
+
+	public bool ThisPcLargeTilesMode {
+		get => GetProperty(() => ThisPcLargeTilesMode);
+		set => SetProperty(() => ThisPcLargeTilesMode, value);
+	}
+
+	public bool ThisPcShowTotalStorageInStatusBar {
+		get => GetProperty(() => ThisPcShowTotalStorageInStatusBar);
+		set => SetProperty(() => ThisPcShowTotalStorageInStatusBar, value);
+	}
+
 	public bool IndependentTreePerTab {
 		get => GetProperty(() => IndependentTreePerTab);
 		set => SetProperty(() => IndependentTreePerTab, value);

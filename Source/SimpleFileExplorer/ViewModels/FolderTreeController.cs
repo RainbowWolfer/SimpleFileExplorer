@@ -1076,6 +1076,23 @@ public sealed class FolderTreeController : IDisposable {
 				targetLocation = ExplorerLocation.FromLocalPath(hostDir);
 			}
 
+			if (targetLocation.IsMtpLocation) {
+				if (!ThisPcRoot.ChildrenLoaded) {
+					await LoadNodeChildrenAsync(ThisPcRoot, forceReload: false, token);
+				}
+				if (token.IsCancellationRequested) {
+					return;
+				}
+				FolderTreeNode? mtpMatch = FindLoadedMtpNodeRecursive(ThisPcRoot, targetLocation)
+					?? FindChildByLocation(ThisPcRoot, ExplorerLocation.CreateMtp(targetLocation.Path, string.Empty));
+				if (mtpMatch is not null) {
+					ThisPcRoot.IsExpanded = true;
+					RebuildVisibleNodes();
+					SelectNode(mtpMatch, scrollIntoView);
+				}
+				return;
+			}
+
 			if (targetLocation.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(targetLocation.Path)) {
 				return;
 			}
@@ -1173,6 +1190,23 @@ public sealed class FolderTreeController : IDisposable {
 					return null;
 				}
 				targetLocation = ExplorerLocation.FromLocalPath(hostDir);
+			}
+
+			if (targetLocation.IsMtpLocation) {
+				if (!ThisPcRoot.ChildrenLoaded) {
+					await LoadNodeChildrenAsync(ThisPcRoot, forceReload: false, token);
+				}
+				if (token.IsCancellationRequested) {
+					return null;
+				}
+				FolderTreeNode? mtpMatch = FindLoadedMtpNodeRecursive(ThisPcRoot, targetLocation)
+					?? FindChildByLocation(ThisPcRoot, ExplorerLocation.CreateMtp(targetLocation.Path, string.Empty));
+				if (mtpMatch is not null) {
+					ThisPcRoot.IsExpanded = true;
+					RebuildVisibleNodes();
+					ForceSelectAndScrollNode(mtpMatch);
+				}
+				return mtpMatch;
 			}
 
 			if (targetLocation.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(targetLocation.Path)) {
@@ -1460,11 +1494,15 @@ public sealed class FolderTreeController : IDisposable {
 				Dictionary<string, FolderTreeNode> previousExpandedSpecials = new(StringComparer.OrdinalIgnoreCase);
 				Dictionary<string, FolderTreeNode> previousExpandedDrives = new(StringComparer.OrdinalIgnoreCase);
 				foreach (FolderTreeNode oldChild in node.Children) {
-					if (oldChild.Location.Kind == LocationKind.LocalPath && oldChild.ChildrenLoaded) {
-						if (oldChild.Kind == FolderTreeNodeKind.SystemSpecialFolder) {
-							previousExpandedSpecials[oldChild.Location.Path] = oldChild;
-						} else if (oldChild.Kind == FolderTreeNodeKind.Drive) {
-							previousExpandedDrives[oldChild.Location.Path] = oldChild;
+					if (!oldChild.ChildrenLoaded) {
+						continue;
+					}
+					if (oldChild.Kind == FolderTreeNodeKind.SystemSpecialFolder && oldChild.Location.Kind == LocationKind.LocalPath) {
+						previousExpandedSpecials[oldChild.Location.Path] = oldChild;
+					} else if (oldChild.Kind == FolderTreeNodeKind.Drive) {
+						string reuseKey = oldChild.Location.IsMtpLocation ? oldChild.Location.AddressText : oldChild.Location.Path;
+						if (!string.IsNullOrEmpty(reuseKey)) {
+							previousExpandedDrives[reuseKey] = oldChild;
 						}
 					}
 				}
@@ -1472,8 +1510,12 @@ public sealed class FolderTreeController : IDisposable {
 				List<FolderTreeNode> nextChildren = BuildThisPcSystemFolderNodes(node, settings, previousExpandedSpecials);
 
 				foreach (FileEntry drive in drivesResult.Entries) {
+					if (drive.Kind != FileEntryKind.Drive) {
+						continue;
+					}
 					ExplorerLocation driveLoc = drive.ToLocation();
-					if (previousExpandedDrives.TryGetValue(driveLoc.Path, out FolderTreeNode? reusedDrive)) {
+					string driveKey = driveLoc.IsMtpLocation ? driveLoc.AddressText : driveLoc.Path;
+					if (previousExpandedDrives.TryGetValue(driveKey, out FolderTreeNode? reusedDrive)) {
 						reusedDrive.Title = drive.Name;
 						reusedDrive.CanExpand = drive.IsDriveOnline && (!reusedDrive.ChildrenLoaded || reusedDrive.Children.Count > 0);
 						nextChildren.Add(reusedDrive);
@@ -1640,6 +1682,23 @@ public sealed class FolderTreeController : IDisposable {
 		} catch {
 			return false;
 		}
+	}
+
+	private static FolderTreeNode? FindLoadedMtpNodeRecursive(FolderTreeNode parent, ExplorerLocation target) {
+		foreach (FolderTreeNode child in parent.Children) {
+			if (child.Location == target) {
+				return child;
+			}
+			if (child.Location.IsMtpLocation
+				&& string.Equals(child.Location.Path, target.Path, StringComparison.OrdinalIgnoreCase)
+				&& child.ChildrenLoaded) {
+				FolderTreeNode? nested = FindLoadedMtpNodeRecursive(child, target);
+				if (nested is not null) {
+					return nested;
+				}
+			}
+		}
+		return null;
 	}
 
 	private static FolderTreeNode? FindChildByLocation(FolderTreeNode parent, ExplorerLocation location) {

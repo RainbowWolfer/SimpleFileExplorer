@@ -40,6 +40,7 @@ public sealed class FileSystemService : IFileSystemService {
 	private FileSystemService() {
 		RegisterProvider(LocalFileSystemProvider.Instance);
 		RegisterProvider(ArchiveFileSystemProvider.Instance);
+		RegisterProvider(MtpFileSystemProvider.Instance);
 		RegisterProvider(RecycleBinService.Instance);
 	}
 

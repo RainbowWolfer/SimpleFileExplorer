@@ -1131,6 +1131,13 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		ShowThumbnailDimensionBadge = true;
 		ShowQuickAccessInTree = true;
 		ShowRecycleBinInTree = true;
+		ThisPcShowSystemFoldersInView = false;
+		ThisPcSkipNetworkDriveSpaceProbe = false;
+		ThisPcShowVolumeSerial = false;
+		ThisPcShowUsedPercentage = false;
+		ThisPcShowClusterSize = false;
+		ThisPcLargeTilesMode = false;
+		ThisPcShowTotalStorageInStatusBar = false;
 		SelectedPreviewPaneDockPosition = PreviewPaneDockPosition.Right;
 		SelectedNonGitDockBehavior = NonGitDockBehavior.AutoHideAndRestore;
 		enablePluginSystem = true;
@@ -1362,6 +1369,13 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 		ShowQuickAccessInTree = src.ShowQuickAccessInTree;
 		ShowRecycleBinInTree = src.ShowRecycleBinInTree;
+		ThisPcShowSystemFoldersInView = src.ThisPcShowSystemFoldersInView;
+		ThisPcSkipNetworkDriveSpaceProbe = src.ThisPcSkipNetworkDriveSpaceProbe;
+		ThisPcShowVolumeSerial = src.ThisPcShowVolumeSerial;
+		ThisPcShowUsedPercentage = src.ThisPcShowUsedPercentage;
+		ThisPcShowClusterSize = src.ThisPcShowClusterSize;
+		ThisPcLargeTilesMode = src.ThisPcLargeTilesMode;
+		ThisPcShowTotalStorageInStatusBar = src.ThisPcShowTotalStorageInStatusBar;
 		SystemTreeEntries.Clear();
 		List<SystemTreeEntryConfigModel> srcSysEntries = SystemTreeEntryConfigModel.NormalizeEntries(
 			src.ThisPcSystemFolders is not null
@@ -1671,6 +1685,13 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		snap.UiSpacing = exportedSpacing;
 		snap.ShowQuickAccessInTree = ShowQuickAccessInTree;
 		snap.ShowRecycleBinInTree = ShowRecycleBinInTree;
+		snap.ThisPcShowSystemFoldersInView = ThisPcShowSystemFoldersInView;
+		snap.ThisPcSkipNetworkDriveSpaceProbe = ThisPcSkipNetworkDriveSpaceProbe;
+		snap.ThisPcShowVolumeSerial = ThisPcShowVolumeSerial;
+		snap.ThisPcShowUsedPercentage = ThisPcShowUsedPercentage;
+		snap.ThisPcShowClusterSize = ThisPcShowClusterSize;
+		snap.ThisPcLargeTilesMode = ThisPcLargeTilesMode;
+		snap.ThisPcShowTotalStorageInStatusBar = ThisPcShowTotalStorageInStatusBar;
 		snap.ThisPcSystemFolders = exportedSysTree;
 		snap.PreviewPaneDockPosition = SelectedPreviewPaneDockPosition;
 		snap.NonGitDockBehavior = SelectedNonGitDockBehavior;

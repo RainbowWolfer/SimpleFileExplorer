@@ -472,6 +472,43 @@ public sealed class FilePreviewService : IFilePreviewService {
 			).ConfigureAwait(false);
 		}
 
+		if (ExplorerLocation.TryParseMtpVirtualPath(entry.FullPath, out _, out _)) {
+			const long maxMtpPreviewBytes = 64L * 1024 * 1024;
+			if (entry.SizeBytes > maxMtpPreviewBytes) {
+				return new FilePreviewSnapshot {
+					Kind = FilePreviewKind.Error,
+					FullPath = entry.FullPath,
+					FileName = entry.Name,
+					ErrorMessage = $"便携设备文件较大 ({FileFormatHelper.FormatSize(entry.SizeBytes)})，请双击打开或复制到本地后查看。",
+				};
+			}
+
+			string? stagedMtpPath = await MtpFileSystemProvider.Instance.StageEntryToTempFileAsync(
+				entry.FullPath,
+				entry.Name,
+				cancellationToken
+			).ConfigureAwait(false);
+			if (string.IsNullOrEmpty(stagedMtpPath)) {
+				return new FilePreviewSnapshot {
+					Kind = FilePreviewKind.Error,
+					FullPath = entry.FullPath,
+					FileName = entry.Name,
+					ErrorMessage = "无法从便携设备读取文件内容，请确认设备已解锁并允许文件传输。",
+				};
+			}
+
+			FileEntry stagedEntry = entry with { FullPath = stagedMtpPath };
+			FilePreviewSnapshot stagedSnapshot = await BuildPreviewCoreAsync(
+				stagedEntry,
+				pdfPageNumber,
+				requestedHexBytes,
+				requestedTextBytes,
+				requestedTextLines,
+				cancellationToken
+			).ConfigureAwait(false);
+			return stagedSnapshot;
+		}
+
 		string normPath = ExplorerLocation.NormalizeLocalPath(entry.FullPath);
 		string extPath = Win32FileSystemNative.ToExtendedLengthPath(normPath);
 		if (!File.Exists(extPath)) {

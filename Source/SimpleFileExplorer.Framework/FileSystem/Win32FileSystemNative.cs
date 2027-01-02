@@ -110,6 +110,16 @@ internal static unsafe class Win32FileSystemNative {
 		out ulong lpTotalNumberOfFreeBytes
 	);
 
+	[DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	public static extern bool GetDiskFreeSpaceW(
+		string lpRootPathName,
+		out uint lpSectorsPerCluster,
+		out uint lpBytesPerSector,
+		out uint lpNumberOfFreeClusters,
+		out uint lpTotalNumberOfClusters
+	);
+
 	[DllImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static extern bool GetVolumeInformationW(

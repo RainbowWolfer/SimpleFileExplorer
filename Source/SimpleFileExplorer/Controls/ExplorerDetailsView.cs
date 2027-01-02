@@ -1299,24 +1299,39 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			case DetailsColumnKind.DriveFreeSpace: {
-				if (entry.Kind == FileEntryKind.Drive && entry.IsDriveOnline && entry.DriveFreeBytes >= 0) {
-					string freeText = FileFormatHelper.FormatSize(entry.DriveFreeBytes);
-					DrawAlignedSingleLineText(
-						dc,
-						freeText,
-						cachedTypeface,
-						metaFontSize,
-						brushes.TextSecondary,
-						cellRect,
-						rightAligned: true,
-						pixelsPerDip
-					);
+				if (entry.Kind == FileEntryKind.Drive) {
+					string? freeText = entry.IsDriveSpaceUnchecked
+						? "未检查"
+						: (entry.IsDriveOnline && entry.DriveFreeBytes >= 0 ? FileFormatHelper.FormatSize(entry.DriveFreeBytes) : null);
+					if (!string.IsNullOrEmpty(freeText)) {
+						DrawAlignedSingleLineText(
+							dc,
+							freeText,
+							cachedTypeface,
+							metaFontSize,
+							entry.IsDriveSpaceUnchecked ? brushes.TextMuted : brushes.TextSecondary,
+							cellRect,
+							rightAligned: true,
+							pixelsPerDip
+						);
+					}
 				}
 				break;
 			}
 
 			case DetailsColumnKind.DriveUsageBar: {
-				if (entry.Kind == FileEntryKind.Drive && entry.IsDriveOnline && entry.SizeBytes > 0) {
+				if (entry.Kind == FileEntryKind.Drive && entry.IsDriveSpaceUnchecked) {
+					DrawAlignedSingleLineText(
+						dc,
+						"未检查",
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextMuted,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				} else if (entry.Kind == FileEntryKind.Drive && entry.IsDriveOnline && entry.SizeBytes > 0) {
 					DrawDriveCapacityBar(dc, brushes, entry.DriveUsedRatio, cellRect, metaFontSize, pixelsPerDip);
 				} else if (entry.Kind == FileEntryKind.Drive && !entry.IsDriveOnline) {
 					DrawAlignedSingleLineText(
@@ -1327,6 +1342,92 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						brushes.WarningIcon,
 						cellRect,
 						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.DriveUsedSpace: {
+				if (entry.Kind == FileEntryKind.Drive) {
+					string? usedText = entry.IsDriveSpaceUnchecked
+						? "未检查"
+						: (entry.DriveUsedBytes >= 0 ? FileFormatHelper.FormatSize(entry.DriveUsedBytes) : null);
+					if (!string.IsNullOrEmpty(usedText)) {
+						DrawAlignedSingleLineText(
+							dc,
+							usedText,
+							cachedTypeface,
+							metaFontSize,
+							entry.IsDriveSpaceUnchecked ? brushes.TextMuted : brushes.TextSecondary,
+							cellRect,
+							rightAligned: true,
+							pixelsPerDip
+						);
+					}
+				}
+				break;
+			}
+
+			case DetailsColumnKind.DriveUsedPercent: {
+				if (entry.Kind == FileEntryKind.Drive && entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0) {
+					string pctText = $"{entry.DriveUsedRatio * 100.0:0.#}%";
+					DrawAlignedSingleLineText(
+						dc,
+						pctText,
+						cachedTypeface,
+						metaFontSize,
+						entry.DriveUsedRatio >= 0.90 ? brushes.WarningIcon : brushes.TextSecondary,
+						cellRect,
+						rightAligned: true,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.DriveFileSystem: {
+				if (entry.Kind == FileEntryKind.Drive && !string.IsNullOrEmpty(entry.DriveFormat)) {
+					DrawAlignedSingleLineText(
+						dc,
+						entry.DriveFormat,
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.DriveVolumeSerial: {
+				if (entry.Kind == FileEntryKind.Drive && !string.IsNullOrEmpty(entry.DriveVolumeSerial)) {
+					DrawAlignedSingleLineText(
+						dc,
+						entry.DriveVolumeSerial,
+						CachedMonoTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: false,
+						pixelsPerDip
+					);
+				}
+				break;
+			}
+
+			case DetailsColumnKind.DriveClusterSize: {
+				if (entry.Kind == FileEntryKind.Drive && entry.DriveClusterSizeBytes > 0) {
+					DrawAlignedSingleLineText(
+						dc,
+						FormatDriveClusterSize(entry.DriveClusterSizeBytes),
+						cachedTypeface,
+						metaFontSize,
+						brushes.TextSecondary,
+						cellRect,
+						rightAligned: true,
 						pixelsPerDip
 					);
 				}
@@ -2372,6 +2473,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		List<string> filePaths = new(selectedEntries.Count);
 		string? archiveDragSource = null;
 		List<string>? archiveInnerSelections = null;
+		List<FileEntry>? mtpDragSelections = null;
 
 		foreach (FileEntry entry in selectedEntries) {
 			if (string.IsNullOrWhiteSpace(entry.FullPath) || entry.Kind == FileEntryKind.Drive) {
@@ -2383,6 +2485,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				if (archInner.Length > 0) {
 					archiveInnerSelections.Add(archInner);
 				}
+			} else if (ExplorerLocation.TryParseMtpVirtualPath(entry.FullPath, out _, out string mtpObjId) && mtpObjId.Length > 0) {
+				mtpDragSelections ??= [];
+				mtpDragSelections.Add(entry);
 			} else {
 				filePaths.Add(entry.FullPath);
 			}
@@ -2403,6 +2508,22 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			filePaths.Clear();
 			filePaths.AddRange(staged);
 			allowed = DragDropEffects.Copy;
+		} else if (mtpDragSelections is { Count: > 0 }) {
+			string stageDir = Path.Combine(
+				Path.GetTempPath(),
+				"SimpleFileExplorer",
+				"MtpStage",
+				$"drag_{Guid.NewGuid():N}"[..16]
+			);
+			MtpOperationResult stageRes = MtpFileSystemProvider.Instance
+				.DownloadEntriesToDirectoryAsync(mtpDragSelections, stageDir)
+				.GetAwaiter()
+				.GetResult();
+			filePaths.Clear();
+			if (stageRes.IsSuccess && Directory.Exists(stageDir)) {
+				filePaths.AddRange(Directory.EnumerateFileSystemEntries(stageDir));
+			}
+			allowed = DragDropEffects.Copy;
 		}
 
 		if (filePaths.Count == 0) {
@@ -2410,7 +2531,7 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		DataObject dataObj;
-		if (!string.IsNullOrEmpty(archiveDragSource)) {
+		if (!string.IsNullOrEmpty(archiveDragSource) || mtpDragSelections is { Count: > 0 }) {
 			System.Collections.Specialized.StringCollection dropList = [];
 			foreach (string p in filePaths) {
 				_ = dropList.Add(p);
@@ -3168,7 +3289,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 				DetailsColumnKind.Name => MeasureSingleLineWidth(entry.Name, cachedTypeface, RowFontSize, pixelsPerDip) + RowIconSize + GetBranchNameIndent(in entry) + 30.0,
 				DetailsColumnKind.Type => MeasureSingleLineWidth(FileIconService.Instance.GetTypeDescription(in entry), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.Size => MeasureSizeCellAutoFitWidth(in entry, pixelsPerDip),
-				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(entry.IsDriveSpaceUnchecked ? "未检查" : FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveUsedSpace => MeasureSingleLineWidth(entry.IsDriveSpaceUnchecked ? "未检查" : (entry.DriveUsedBytes >= 0 ? FileFormatHelper.FormatSize(entry.DriveUsedBytes) : string.Empty), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveUsedPercent => MeasureSingleLineWidth(entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0 ? $"{entry.DriveUsedRatio * 100.0:0.#}%" : string.Empty, cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveFileSystem => MeasureSingleLineWidth(entry.DriveFormat, cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveVolumeSerial => MeasureSingleLineWidth(entry.DriveVolumeSerial, CachedMonoTypeface, 12.0, pixelsPerDip) + 24.0,
+				DetailsColumnKind.DriveClusterSize => MeasureSingleLineWidth(entry.DriveClusterSizeBytes > 0 ? FormatDriveClusterSize(entry.DriveClusterSizeBytes) : string.Empty, cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ModifiedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.ModifiedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.CreatedTime => MeasureSingleLineWidth(FileFormatHelper.FormatDateTime(entry.CreatedTime), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.ParentPath => MeasureSingleLineWidth(FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
@@ -3212,9 +3338,15 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		ColumnLayout.SetColumnWidth(col.Kind, Math.Min(640.0, maxW));
 	}
 
+	private static string FormatDriveClusterSize(int clusterSizeBytes) =>
+		clusterSizeBytes >= 1024 && clusterSizeBytes % 1024 == 0
+			? $"{clusterSizeBytes / 1024} KB"
+			: $"{clusterSizeBytes} B";
+
 	private double MeasureSizeCellAutoFitWidth(in FileEntry entry, double pixelsPerDip) {
 		if (entry.Kind == FileEntryKind.Drive || ColumnLayout?.IsThisPcMode == true) {
-			return MeasureSingleLineWidth(FileFormatHelper.FormatSize(entry.SizeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0;
+			string sizeLabel = entry.IsDriveSpaceUnchecked ? "未检查" : FileFormatHelper.FormatSize(entry.SizeBytes);
+			return MeasureSingleLineWidth(sizeLabel, cachedTypeface, 12.0, pixelsPerDip) + 22.0;
 		}
 
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
@@ -3254,7 +3386,18 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 	) {
 		// “此电脑”驱动器总大小列始终使用自适应容量单位（GB / TB），不附加小方块
 		if (entry.Kind == FileEntryKind.Drive || ColumnLayout?.IsThisPcMode == true) {
-			if (entry.SizeBytes >= 0) {
+			if (entry.IsDriveSpaceUnchecked) {
+				DrawAlignedSingleLineText(
+					dc,
+					"未检查",
+					cachedTypeface,
+					fontSize,
+					brushes.TextMuted,
+					cellRect,
+					rightAligned: true,
+					pixelsPerDip
+				);
+			} else if (entry.SizeBytes >= 0) {
 				DrawAlignedSingleLineText(
 					dc,
 					FileFormatHelper.FormatSize(entry.SizeBytes),
@@ -4001,7 +4144,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 
 			case DetailsColumnKind.DriveFreeSpace:
-				if (entry.Kind != FileEntryKind.Drive || !entry.IsDriveOnline || entry.DriveFreeBytes < 0) {
+				if (entry.Kind != FileEntryKind.Drive) {
+					return false;
+				}
+				if (entry.IsDriveSpaceUnchecked) {
+					return TryMeasureAlignedTextBounds("未检查", cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: true, pixelsPerDip, out contentDocLeft, out contentDocRight);
+				}
+				if (!entry.IsDriveOnline || entry.DriveFreeBytes < 0) {
 					return false;
 				}
 				return TryMeasureAlignedTextBounds(
@@ -4019,6 +4168,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			case DetailsColumnKind.DriveUsageBar:
 				if (entry.Kind != FileEntryKind.Drive) {
 					return false;
+				}
+				if (entry.IsDriveSpaceUnchecked) {
+					return TryMeasureAlignedTextBounds("未检查", cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: false, pixelsPerDip, out contentDocLeft, out contentDocRight);
 				}
 				if (entry.IsDriveOnline && entry.SizeBytes > 0) {
 					contentDocLeft = innerLeft;
@@ -4039,6 +4191,87 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 					);
 				}
 				return false;
+
+			case DetailsColumnKind.DriveUsedSpace:
+				if (entry.Kind != FileEntryKind.Drive) {
+					return false;
+				}
+				if (entry.IsDriveSpaceUnchecked) {
+					return TryMeasureAlignedTextBounds("未检查", cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: true, pixelsPerDip, out contentDocLeft, out contentDocRight);
+				}
+				return entry.DriveUsedBytes >= 0 && TryMeasureAlignedTextBounds(
+					FileFormatHelper.FormatSize(entry.DriveUsedBytes),
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: true,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.DriveUsedPercent:
+				return entry.Kind == FileEntryKind.Drive
+					&& entry.IsDriveOnline
+					&& entry.SizeBytes > 0
+					&& entry.DriveFreeBytes >= 0
+					&& TryMeasureAlignedTextBounds(
+						$"{entry.DriveUsedRatio * 100.0:0.#}%",
+						cachedTypeface,
+						metaFontSize,
+						innerLeft,
+						innerRight,
+						rightAligned: true,
+						pixelsPerDip,
+						out contentDocLeft,
+						out contentDocRight
+					);
+
+			case DetailsColumnKind.DriveFileSystem:
+				return entry.Kind == FileEntryKind.Drive
+					&& !string.IsNullOrEmpty(entry.DriveFormat)
+					&& TryMeasureAlignedTextBounds(
+						entry.DriveFormat,
+						cachedTypeface,
+						metaFontSize,
+						innerLeft,
+						innerRight,
+						rightAligned: false,
+						pixelsPerDip,
+						out contentDocLeft,
+						out contentDocRight
+					);
+
+			case DetailsColumnKind.DriveVolumeSerial:
+				return entry.Kind == FileEntryKind.Drive
+					&& !string.IsNullOrEmpty(entry.DriveVolumeSerial)
+					&& TryMeasureAlignedTextBounds(
+						entry.DriveVolumeSerial,
+						CachedMonoTypeface,
+						metaFontSize,
+						innerLeft,
+						innerRight,
+						rightAligned: false,
+						pixelsPerDip,
+						out contentDocLeft,
+						out contentDocRight
+					);
+
+			case DetailsColumnKind.DriveClusterSize:
+				return entry.Kind == FileEntryKind.Drive
+					&& entry.DriveClusterSizeBytes > 0
+					&& TryMeasureAlignedTextBounds(
+						FormatDriveClusterSize(entry.DriveClusterSizeBytes),
+						cachedTypeface,
+						metaFontSize,
+						innerLeft,
+						innerRight,
+						rightAligned: true,
+						pixelsPerDip,
+						out contentDocLeft,
+						out contentDocRight
+					);
 
 			case DetailsColumnKind.ModifiedTime:
 				return TryMeasureAlignedTextBounds(

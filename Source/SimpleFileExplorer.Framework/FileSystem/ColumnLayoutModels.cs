@@ -15,6 +15,11 @@ public enum DetailsColumnKind : byte {
 	FileVersion = 11,
 	FileHash = 12,
 	PluginInfo = 13,
+	DriveUsedSpace = 14,
+	DriveUsedPercent = 15,
+	DriveFileSystem = 16,
+	DriveVolumeSerial = 17,
+	DriveClusterSize = 18,
 }
 
 public sealed record ColumnStateSnapshot(

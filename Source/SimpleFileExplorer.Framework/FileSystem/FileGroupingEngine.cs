@@ -531,10 +531,16 @@ public static class FileGroupingEngine {
 		return string.IsNullOrWhiteSpace(parent) ? null : ExplorerLocation.NormalizeLocalPath(parent);
 	}
 
-	private static BucketDescriptor ComputeDriveTypeBucket(in FileEntry entry) => entry.DriveKind switch {
-		DriveKind.Fixed or DriveKind.Ram => new BucketDescriptor(false, 100, "drv:fixed", "设备和驱动器"),
-		DriveKind.Removable or DriveKind.CdRom => new BucketDescriptor(false, 200, "drv:removable", "可移动存储"),
-		DriveKind.Network => new BucketDescriptor(false, 300, "drv:network", "网络位置"),
-		_ => new BucketDescriptor(false, 400, "drv:other", "其他位置"),
-	};
+	private static BucketDescriptor ComputeDriveTypeBucket(in FileEntry entry) {
+		if (entry.Kind == FileEntryKind.Directory) {
+			return new BucketDescriptor(false, 50, "drv:folders", "文件夹");
+		}
+		return entry.DriveKind switch {
+			DriveKind.Fixed or DriveKind.Ram => new BucketDescriptor(false, 100, "drv:fixed", "设备和驱动器"),
+			DriveKind.Removable or DriveKind.CdRom => new BucketDescriptor(false, 200, "drv:removable", "可移动存储"),
+			DriveKind.PortableDevice => new BucketDescriptor(false, 250, "drv:portable", "便携设备"),
+			DriveKind.Network => new BucketDescriptor(false, 300, "drv:network", "网络位置"),
+			_ => new BucketDescriptor(false, 400, "drv:other", "其他位置"),
+		};
+	}
 }

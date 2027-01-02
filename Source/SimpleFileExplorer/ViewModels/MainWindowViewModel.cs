@@ -1390,8 +1390,11 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			currentLocation = value;
 			RaisePropertyChanged(nameof(CurrentLocation));
 			RaisePropertyChanged(nameof(CurrentLocalDirectoryPath));
+			RaisePropertyChanged(nameof(CurrentDropTargetDirectoryPath));
+			RaisePropertyChanged(nameof(IsCurrentLocationWritableMtp));
 			if (logicalChanged) {
 				RaisePropertyChanged(nameof(CanModifyCurrentDirectory));
+				RaisePropertyChanged(nameof(CanCreateFolderInCurrentDirectory));
 				RaisePropertyChanged(nameof(IsNtfsIndexActiveOnCurrentVolume));
 				RaisePropertyChanged(nameof(NtfsIndexStatusTooltip));
 				NewFolderCommand.RaiseCanExecuteChanged();
@@ -1495,7 +1498,17 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string? CurrentLocalDirectoryPath => CurrentLocation.Kind == LocationKind.LocalPath ? CurrentLocation.Path : null;
 
+	public bool IsCurrentLocationWritableMtp =>
+		ActiveTab is not null && CurrentLocation.IsMtpLocation && !CurrentLocation.IsMtpDeviceRoot;
+
+	public string? CurrentDropTargetDirectoryPath =>
+		CurrentLocation.Kind == LocationKind.LocalPath
+			? CurrentLocation.Path
+			: (IsCurrentLocationWritableMtp ? CurrentLocation.AddressText : null);
+
 	public bool CanModifyCurrentDirectory => ActiveTab is not null && CurrentLocation.Kind == LocationKind.LocalPath;
+
+	public bool CanCreateFolderInCurrentDirectory => CanModifyCurrentDirectory || IsCurrentLocationWritableMtp;
 
 	public bool HasCurrentEntries => CurrentEntries is not null && CurrentEntries.Length > 0;
 
@@ -1503,7 +1516,7 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public bool CanMutateSelectedItems {
 		get {
-			if (ActiveTab is null || ActiveTab.CurrentLocation.Kind != LocationKind.LocalPath) {
+			if (ActiveTab is null || (!CanModifyCurrentDirectory && !IsCurrentLocationWritableMtp)) {
 				return false;
 			}
 			List<FileEntry> selected = ActiveTab.SelectionModel.GetSelectedEntries(ActiveTab.Entries);
@@ -1526,6 +1539,9 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 			if (ActiveTab.CurrentLocation.IsArchiveLocation) {
 				return ActiveTab.SelectionModel.SelectedCount > 0;
+			}
+			if (IsCurrentLocationWritableMtp) {
+				return GetSelectedOperableEntries().Count > 0;
 			}
 			return GetSelectedOperableEntries().Count > 0;
 		}
@@ -1693,7 +1709,7 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public IDelegateCommand PasteCommandBarCommand => field ??= new DelegateCommand(
 		() => _ = PasteOrSmartJumpFromClipboardAsync(),
-		() => CanModifyCurrentDirectory
+		() => CanModifyCurrentDirectory || IsCurrentLocationWritableMtp
 	);
 
 	public IDelegateCommand RenameOrBatchRenameCommand => field ??= new DelegateCommand(() => {
@@ -2856,7 +2872,7 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		field ??= new DelegateCommand(HandleStatusFilterBadgeAction);
 
 	public IDelegateCommand NewFolderCommand =>
-		field ??= new DelegateCommand(() => _ = CreateNewFolderInCurrentTabAsync(), () => CanModifyCurrentDirectory);
+		field ??= new DelegateCommand(() => _ = CreateNewFolderInCurrentTabAsync(), () => CanCreateFolderInCurrentDirectory);
 
 	public IDelegateCommand OpenCurrentDirectoryInSystemExplorerCommand =>
 		field ??= new DelegateCommand(OpenCurrentDirectoryInSystemExplorer);

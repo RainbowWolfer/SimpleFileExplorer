@@ -50,12 +50,12 @@ internal partial class MainWindowViewModel {
 	}
 
 	public void RequestRenameSelectedEntry() {
-		if (ActiveTab is null || !CanModifyCurrentDirectory || ActiveTab.Entries.Length == 0) {
+		if (ActiveTab is null || (!CanModifyCurrentDirectory && !IsCurrentLocationWritableMtp) || ActiveTab.Entries.Length == 0) {
 			return;
 		}
 
 		List<FileEntry> selected = GetSelectedOperableEntries();
-		if (selected.Count >= 2) {
+		if (selected.Count >= 2 && CanModifyCurrentDirectory) {
 			_ = ShowBatchRenameForSelectionAsync();
 			return;
 		}
@@ -280,6 +280,33 @@ internal partial class MainWindowViewModel {
 	}
 
 	public async Task CommitInlineRenameAsync(string sourcePath, string newName, string? nextRenameFullPath = null) {
+		if (ExplorerLocation.TryParseMtpVirtualPath(sourcePath, out _, out _)) {
+			StatusMetricsText = $"正在重命名为“{newName}”...";
+			MtpOperationResult mtpRes = await MtpFileSystemProvider.Instance.RenameObjectAsync(sourcePath, newName);
+			if (!mtpRes.IsSuccess) {
+				StatusMetricsText = mtpRes.ErrorMessage ?? "便携设备重命名失败";
+				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(mtpRes.ErrorMessage)) {
+					MessageBoxService.ShowError(mtpRes.ErrorMessage);
+				}
+				return;
+			}
+
+			if (ActiveTab is not null) {
+				CaptureOutgoingScrollOffsets();
+				await NavigateTabAsync(
+					ActiveTab,
+					ActiveTab.CurrentLocation,
+					recordHistory: false,
+					selectChildFullPath: sourcePath,
+					restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
+					syncTree: false,
+					isInPlaceRefresh: true,
+					statusMetricsOverride: $"已重命名为“{newName}”"
+				);
+			}
+			return;
+		}
+
 		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			[sourcePath],
 			$"重命名“{Path.GetFileName(sourcePath)}”",
@@ -329,6 +356,36 @@ internal partial class MainWindowViewModel {
 	}
 
 	public async Task CreateNewFolderInCurrentTabAsync() {
+		if (IsCurrentLocationWritableMtp && ActiveTab is not null) {
+			ExplorerLocation mtpParent = ActiveTab.CurrentLocation;
+			StatusMetricsText = "正在便携设备上新建文件夹...";
+			MtpOperationResult mtpRes = await MtpFileSystemProvider.Instance.CreateFolderAsync(mtpParent, "新建文件夹");
+			if (!mtpRes.IsSuccess) {
+				StatusMetricsText = mtpRes.ErrorMessage ?? "新建文件夹失败";
+				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(mtpRes.ErrorMessage)) {
+					MessageBoxService.ShowError(mtpRes.ErrorMessage);
+				}
+				return;
+			}
+
+			string? createdVirtualPath = !string.IsNullOrWhiteSpace(mtpRes.CreatedObjectId)
+				? ExplorerLocation.FormatMtpVirtualPath(mtpParent.Path, mtpRes.CreatedObjectId)
+				: null;
+			CaptureOutgoingScrollOffsets();
+			await NavigateTabAsync(
+				ActiveTab,
+				mtpParent,
+				recordHistory: false,
+				selectChildFullPath: createdVirtualPath,
+				restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
+				syncTree: false,
+				isInPlaceRefresh: true,
+				autoInlineRenamePath: createdVirtualPath,
+				statusMetricsOverride: "已新建文件夹"
+			);
+			return;
+		}
+
 		if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
 			return;
 		}
@@ -484,6 +541,10 @@ internal partial class MainWindowViewModel {
 			_ = CopyArchiveSelectionToClipboardAsync();
 			return;
 		}
+		if (IsCurrentLocationWritableMtp) {
+			_ = CopyMtpSelectionToClipboardAsync();
+			return;
+		}
 
 		List<FileEntry> selected = GetSelectedOperableEntries();
 		if (selected.Count == 0) {
@@ -506,6 +567,10 @@ internal partial class MainWindowViewModel {
 			_ = CopyArchiveSelectionToClipboardAsync();
 			return;
 		}
+		if (IsCurrentLocationWritableMtp) {
+			_ = CopyMtpSelectionToClipboardAsync();
+			return;
+		}
 
 		List<FileEntry> selected = GetSelectedOperableEntries();
 		if (selected.Count == 0) {
@@ -520,6 +585,83 @@ internal partial class MainWindowViewModel {
 		if (ExplorerClipboardService.Instance.SetFileClipboard(paths, isCut: true)) {
 			StatusMetricsText = $"已剪切 {paths.Count} 个项目";
 		}
+	}
+
+	public async Task CopyMtpSelectionToClipboardAsync() {
+		if (!IsCurrentLocationWritableMtp) {
+			return;
+		}
+
+		List<FileEntry> selected = GetSelectedOperableEntries();
+		if (selected.Count == 0) {
+			return;
+		}
+
+		string stageDir = Path.Combine(
+			Path.GetTempPath(),
+			"SimpleFileExplorer",
+			"MtpStage",
+			$"clip_{Guid.NewGuid():N}"[..16]
+		);
+		StatusMetricsText = $"正在从便携设备准备 {selected.Count} 个项目...";
+		MtpOperationResult res = await MtpFileSystemProvider.Instance.DownloadEntriesToDirectoryAsync(selected, stageDir);
+		if (!res.IsSuccess || !Directory.Exists(stageDir)) {
+			StatusMetricsText = res.ErrorMessage ?? "从便携设备复制失败";
+			return;
+		}
+
+		List<string> stagedTopPaths = [.. Directory.EnumerateFileSystemEntries(stageDir)];
+		if (stagedTopPaths.Count == 0) {
+			StatusMetricsText = "便携设备未返回可复制的文件";
+			return;
+		}
+
+		bool ok = false;
+		System.Windows.Threading.Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+		if (uiDispatcher is not null && !uiDispatcher.CheckAccess()) {
+			await uiDispatcher.InvokeAsync(() => {
+				ok = ExplorerClipboardService.Instance.SetFileClipboard(stagedTopPaths, isCut: false);
+			});
+		} else {
+			ok = ExplorerClipboardService.Instance.SetFileClipboard(stagedTopPaths, isCut: false);
+		}
+
+		if (ok) {
+			StatusMetricsText = $"已从便携设备复制 {stagedTopPaths.Count} 个项目到剪贴板";
+		}
+	}
+
+	public async Task CopySelectedMtpEntriesToChosenFolderAsync() {
+		if (!IsCurrentLocationWritableMtp) {
+			return;
+		}
+
+		List<FileEntry> selected = GetSelectedOperableEntries();
+		if (selected.Count == 0) {
+			return;
+		}
+
+		Microsoft.Win32.OpenFolderDialog dlg = new() {
+			Title = $"选择将 {selected.Count} 个便携设备项目复制到的目标文件夹",
+		};
+		bool? accepted = dlg.ShowDialog();
+		ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
+		if (accepted != true || string.IsNullOrWhiteSpace(dlg.FolderName)) {
+			return;
+		}
+
+		string targetDir = dlg.FolderName;
+		StatusMetricsText = $"正在从便携设备复制 {selected.Count} 个项目...";
+		MtpOperationResult res = await MtpFileSystemProvider.Instance.DownloadEntriesToDirectoryAsync(selected, targetDir);
+		if (!res.IsSuccess) {
+			StatusMetricsText = res.ErrorMessage ?? "从便携设备复制失败";
+			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
+				MessageBoxService.ShowError(res.ErrorMessage);
+			}
+			return;
+		}
+
+		await RefreshAffectedDirectoriesAsync([targetDir], statusMetricsOverride: $"已从便携设备复制 {res.ProcessedCount:N0} 项到“{Path.GetFileName(targetDir.TrimEnd('\\'))}”");
 	}
 
 	internal async Task<bool> CopyArchiveSelectionToClipboardAsync() {
@@ -693,6 +835,30 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
+		if (IsCurrentLocationWritableMtp && ActiveTab is not null) {
+			ExplorerLocation mtpDest = ActiveTab.CurrentLocation;
+			StatusMetricsText = $"正在向便携设备上传 {payload.FilePaths.Count} 个项目...";
+			MtpOperationResult uploadRes = await MtpFileSystemProvider.Instance.UploadLocalPathsToMtpAsync(payload.FilePaths, mtpDest);
+			if (!uploadRes.IsSuccess) {
+				StatusMetricsText = uploadRes.ErrorMessage ?? "上传到便携设备失败";
+				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(uploadRes.ErrorMessage)) {
+					MessageBoxService.ShowError(uploadRes.ErrorMessage);
+				}
+				return;
+			}
+			CaptureOutgoingScrollOffsets();
+			await NavigateTabAsync(
+				ActiveTab,
+				mtpDest,
+				recordHistory: false,
+				restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
+				syncTree: false,
+				isInPlaceRefresh: true,
+				statusMetricsOverride: $"已上传 {uploadRes.ProcessedCount:N0} 个项目到便携设备"
+			);
+			return;
+		}
+
 		if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
 			StatusMetricsText = "当前虚拟视图不支持粘贴文件";
 			return;
@@ -739,6 +905,45 @@ internal partial class MainWindowViewModel {
 
 		if (ActiveTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
 			await PermanentDeleteSelectedRecycleBinItemsAsync();
+			return;
+		}
+
+		if (IsCurrentLocationWritableMtp) {
+			List<FileEntry> mtpSelected = GetSelectedOperableEntries();
+			if (mtpSelected.Count == 0) {
+				return;
+			}
+			string targetLabel = mtpSelected.Count == 1
+				? $"“{mtpSelected[0].Name}”"
+				: $"所选的 {mtpSelected.Count:N0} 个项目";
+			if (!MessageBoxService.ShowYesNoWarning($"便携设备不支持回收站，确定要永久删除 {targetLabel} 吗？\n\n此操作不可撤销！")) {
+				return;
+			}
+
+			List<string> mtpPaths = new(mtpSelected.Count);
+			foreach (FileEntry item in mtpSelected) {
+				mtpPaths.Add(item.FullPath);
+			}
+			ExplorerLocation mtpDir = ActiveTab.CurrentLocation;
+			StatusMetricsText = $"正在从便携设备删除 {mtpPaths.Count} 个项目...";
+			MtpOperationResult delRes = await MtpFileSystemProvider.Instance.DeleteObjectsAsync(mtpPaths);
+			if (!delRes.IsSuccess) {
+				StatusMetricsText = delRes.ErrorMessage ?? "删除便携设备项目失败";
+				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(delRes.ErrorMessage)) {
+					MessageBoxService.ShowError(delRes.ErrorMessage);
+				}
+				return;
+			}
+			CaptureOutgoingScrollOffsets();
+			await NavigateTabAsync(
+				ActiveTab,
+				mtpDir,
+				recordHistory: false,
+				restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
+				syncTree: false,
+				isInPlaceRefresh: true,
+				statusMetricsOverride: $"已永久删除 {delRes.ProcessedCount:N0} 个便携设备项目"
+			);
 			return;
 		}
 
@@ -874,6 +1079,36 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 		if (!request.TargetIsRecycleBin && string.IsNullOrWhiteSpace(request.TargetDirectory)) {
+			return;
+		}
+
+		if (!request.TargetIsRecycleBin
+			&& ExplorerLocation.TryParseMtpVirtualPath(request.TargetDirectory, out string mtpDevId, out string mtpObjId)
+			&& !string.IsNullOrWhiteSpace(mtpObjId)) {
+			ExplorerLocation mtpTarget = ExplorerLocation.CreateMtp(mtpDevId, mtpObjId);
+			StatusMetricsText = $"正在向便携设备上传 {request.SourcePaths.Count} 个项目...";
+			MtpOperationResult uploadRes = await MtpFileSystemProvider.Instance.UploadLocalPathsToMtpAsync(request.SourcePaths, mtpTarget);
+			if (!uploadRes.IsSuccess) {
+				StatusMetricsText = uploadRes.ErrorMessage ?? "上传到便携设备失败";
+				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(uploadRes.ErrorMessage)) {
+					MessageBoxService.ShowError(uploadRes.ErrorMessage);
+				}
+				return;
+			}
+			if (ActiveTab is not null && ActiveTab.CurrentLocation == mtpTarget) {
+				CaptureOutgoingScrollOffsets();
+				await NavigateTabAsync(
+					ActiveTab,
+					mtpTarget,
+					recordHistory: false,
+					restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
+					syncTree: false,
+					isInPlaceRefresh: true,
+					statusMetricsOverride: $"已上传 {uploadRes.ProcessedCount:N0} 个项目到便携设备"
+				);
+			} else {
+				StatusMetricsText = $"已上传 {uploadRes.ProcessedCount:N0} 个项目到便携设备";
+			}
 			return;
 		}
 

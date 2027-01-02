@@ -94,6 +94,9 @@ internal partial class MainWindowViewModel {
 		AppSettingsModel model = AppSettingsService.Instance.Model;
 		bool visibilityFlagsChanged = model.ShowHiddenItems != updated.ShowHiddenItems
 			|| model.ShowProtectedSystemFiles != updated.ShowProtectedSystemFiles;
+		bool thisPcReloadNeeded = model.ThisPcShowSystemFoldersInView != updated.ThisPcShowSystemFoldersInView
+			|| model.ThisPcSkipNetworkDriveSpaceProbe != updated.ThisPcSkipNetworkDriveSpaceProbe;
+		bool thisPcStatusSummaryChanged = model.ThisPcShowTotalStorageInStatusBar != updated.ThisPcShowTotalStorageInStatusBar;
 		bool cachePolicyChanged = model.CacheFolderSizes != updated.CacheFolderSizes;
 		bool customHideChanged = model.EnableCustomHideRules != updated.EnableCustomHideRules
 			|| updated.CustomHideRules is not null;
@@ -324,9 +327,81 @@ internal partial class MainWindowViewModel {
 					tab.HasLoadedOnce = false;
 				}
 			}
+		} else if (thisPcReloadNeeded || thisPcStatusSummaryChanged) {
+			RefreshThisPcTabsAfterOptionChange(reloadEntries: thisPcReloadNeeded);
 		}
 
 		StatusMetricsText = "已保存并应用最新设置";
+	}
+
+	public static string BuildThisPcStatusSummaryText(FileEntry[] entries) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		bool hasSystemFolders = false;
+		long localTotalBytes = 0L;
+		long localFreeBytes = 0L;
+
+		for (int i = 0; i < entries.Length; i++) {
+			ref readonly FileEntry entry = ref entries[i];
+			if (entry.Kind == FileEntryKind.Directory) {
+				hasSystemFolders = true;
+			} else if (entry.Kind == FileEntryKind.Drive
+				&& entry.DriveKind == DriveKind.Fixed
+				&& entry.IsDriveOnline
+				&& !entry.IsDriveSpaceUnchecked
+				&& entry.SizeBytes > 0
+				&& entry.DriveFreeBytes >= 0) {
+				localTotalBytes += entry.SizeBytes;
+				localFreeBytes += entry.DriveFreeBytes;
+			}
+		}
+
+		string countText = hasSystemFolders
+			? $"{entries.Length:N0} 个项目"
+			: $"{entries.Length:N0} 个驱动器";
+
+		if (!settings.ThisPcShowTotalStorageInStatusBar || localTotalBytes <= 0L) {
+			return countText;
+		}
+
+		long localUsedBytes = Math.Max(0L, localTotalBytes - localFreeBytes);
+		double freePct = Math.Clamp((double)localFreeBytes / localTotalBytes * 100.0, 0.0, 100.0);
+		return $"{countText}  |  所有本地磁盘: {FileFormatHelper.FormatSize(localUsedBytes)} 已用，{FileFormatHelper.FormatSize(localFreeBytes)} 可用 ({freePct:0.#}%)";
+	}
+
+	public void ToggleThisPcDisplayOption(Action<AppSettingsModel> mutate, bool reloadEntries) {
+		AppSettingsModel model = AppSettingsService.Instance.Model;
+		mutate(model);
+		AppSettingsService.Instance.SaveAndNotify();
+		RefreshThisPcTabsAfterOptionChange(reloadEntries);
+	}
+
+	public void RefreshThisPcTabsAfterOptionChange(bool reloadEntries) {
+		foreach (ExplorerTabViewModel tab in Tabs) {
+			if (tab.CurrentLocation.Kind != LocationKind.ThisPc) {
+				continue;
+			}
+			if (reloadEntries) {
+				if (ReferenceEquals(tab, ActiveTab)) {
+					CaptureOutgoingScrollOffsets();
+					_ = NavigateTabAsync(
+						tab,
+						tab.CurrentLocation,
+						recordHistory: false,
+						selectChildFullPath: tab.GetFocusedItemPath(),
+						restoreVerticalOffset: tab.VerticalScrollOffset,
+						syncTree: false
+					);
+				} else {
+					tab.HasLoadedOnce = false;
+				}
+			} else {
+				tab.StatusSummaryText = BuildThisPcStatusSummaryText(tab.UnfilteredEntries);
+				tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
+				if (ReferenceEquals(tab, ActiveTab)) {
+					StatusSummaryText = tab.StatusSummaryText;
+				}
+			}
+		}
 	}
 
 	private sealed class WindowPluginHostUiBridge : IPluginHostUiBridge {

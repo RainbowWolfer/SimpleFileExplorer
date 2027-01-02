@@ -19,6 +19,7 @@ public enum DriveKind : byte {
 	CdRom = 4,
 	Ram = 5,
 	Unknown = 6,
+	PortableDevice = 7,
 }
 
 /// <summary>
@@ -37,7 +38,10 @@ public readonly record struct FileEntry(
 	long DriveFreeBytes = -1,
 	DriveKind DriveKind = DriveKind.None,
 	string DriveFormat = "",
-	bool IsDriveOnline = true
+	bool IsDriveOnline = true,
+	string DriveVolumeSerial = "",
+	int DriveClusterSizeBytes = 0,
+	bool IsDriveSpaceUnchecked = false
 ) {
 	private static readonly FrozenDictionary<string, string> CommonExtensionPool = CreateCommonExtensionPool();
 
@@ -93,6 +97,9 @@ public readonly record struct FileEntry(
 	public ExplorerLocation ToLocation() {
 		if (ExplorerLocation.TryParseArchiveVirtualPath(FullPath, out string archiveFile, out string archiveInner)) {
 			return ExplorerLocation.CreateArchive(archiveFile, archiveInner);
+		}
+		if (ExplorerLocation.TryParseMtpVirtualPath(FullPath, out string mtpDeviceId, out string mtpObjectId)) {
+			return ExplorerLocation.CreateMtp(mtpDeviceId, mtpObjectId);
 		}
 		return ExplorerLocation.FromLocalPath(FullPath);
 	}

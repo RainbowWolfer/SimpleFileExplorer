@@ -325,7 +325,8 @@ internal static partial class ExplorerContextMenuBuilder {
 		bool isSingle = selected.Count == 1;
 		bool isPrimaryDirLike = primary.IsDirectoryLike;
 		bool isInArchive = tab.CurrentLocation.IsArchiveLocation;
-		bool isPrimarySupportedArchive = !isInArchive && !isPrimaryDirLike && ArchiveFileSystemProvider.IsSupportedArchiveFile(primary.FullPath);
+		bool isInMtp = tab.CurrentLocation.IsMtpLocation && !tab.CurrentLocation.IsMtpDeviceRoot;
+		bool isPrimarySupportedArchive = !isInArchive && !isInMtp && !isPrimaryDirLike && ArchiveFileSystemProvider.IsSupportedArchiveFile(primary.FullPath);
 		bool isVirtualQuickAccess = tab.CurrentLocation.Kind == LocationKind.QuickAccess;
 		bool canMutateSelected = tab.CurrentLocation.Kind == LocationKind.LocalPath && primary.Kind != FileEntryKind.Drive;
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
@@ -457,6 +458,36 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 		}
 
+		if (isInMtp && primary.Kind != FileEntryKind.Drive) {
+			topOpenItems.Add(CreateActionItem(
+				isSingle ? "复制到本地文件夹..." : $"复制所选 {selected.Count:N0} 项到本地...",
+				null,
+				IconNameEnum.FolderArrowRight_Regular,
+				() => _ = vm.CopySelectedMtpEntriesToChosenFolderAsync()
+			));
+			topEditItems.Add(CreateActionItem(
+				"复制",
+				GetShortcutGesture(ShortcutActionIds.FileCopy),
+				IconNameEnum.Copy_Regular,
+				vm.CopySelectionToClipboard
+			));
+			if (isSingle) {
+				topEditItems.Add(CreateActionItem(
+					"重命名",
+					GetShortcutGesture(ShortcutActionIds.FileRename),
+					IconNameEnum.Rename_Regular,
+					vm.RequestRenameSelectedEntry
+				));
+			}
+			topDeleteItems.Add(CreateActionItem(
+				"永久删除...",
+				GetShortcutGesture(ShortcutActionIds.FileDelete),
+				IconNameEnum.Delete_Regular,
+				() => _ = vm.DeleteSelectionAsync(permanent: true),
+				isDestructiveAction: true
+			));
+		}
+
 		if (tab.IsShowingSearchResults && !string.IsNullOrWhiteSpace(primary.FullPath)) {
 			topOpenItems.Add(CreateActionItem(
 				"打开所在文件夹",
@@ -502,7 +533,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				topOpenItems,
 				moreOpenItems
 			);
-		} else if (isSingle && !isPrimaryDirLike && !isInArchive && !string.IsNullOrEmpty(primary.FullPath)) {
+		} else if (isSingle && !isPrimaryDirLike && !isInArchive && !isInMtp && !string.IsNullOrEmpty(primary.FullPath)) {
 			topOpenItems.Add(CreateActionItem(
 				"打开方式...",
 				GetShortcutGesture(ShortcutActionIds.FileOpenWith),
@@ -889,6 +920,23 @@ internal static partial class ExplorerContextMenuBuilder {
 			}
 
 			topActionItems.Add(BuildNewItemSubmenu(vm));
+		} else if (vm.IsCurrentLocationWritableMtp) {
+			ClipboardInspectionResult clip = ExplorerClipboardService.Instance.InspectClipboard();
+			bool canUploadFiles = clip.Kind == ClipboardPayloadKind.FileDrop && clip.FilePaths.Count > 0;
+			MenuItem pasteMtpItem = CreateActionItem(
+				"粘贴上传到此设备",
+				GetShortcutGesture(ShortcutActionIds.FilePaste),
+				IconNameEnum.ClipboardPaste_Regular,
+				() => _ = vm.PasteOrSmartJumpFromClipboardAsync()
+			);
+			pasteMtpItem.IsEnabled = canUploadFiles;
+			topActionItems.Add(pasteMtpItem);
+			topActionItems.Add(CreateActionItem(
+				"新建文件夹",
+				GetShortcutGesture(ShortcutActionIds.FileNewFolder),
+				IconNameEnum.FolderAdd_Regular,
+				() => _ = vm.CreateNewFolderInCurrentTabAsync()
+			));
 		}
 
 		// 压缩包内部背景动作
@@ -1059,6 +1107,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				}
 			));
 		} else if (vm.CurrentLocation.Kind == LocationKind.ThisPc) {
+			topViewItems.Add(BuildThisPcDisplayOptionsSubmenu(vm));
 			ContextMenu tempNetMenu = new();
 			AppendNetworkDriveManagementItems(tempNetMenu.Items, vm);
 			List<object> detachedNet = [.. tempNetMenu.Items];
@@ -1586,6 +1635,58 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 		}
 		return root;
+	}
+
+	internal static MenuItem BuildThisPcDisplayOptionsSubmenu(MainWindowViewModel vm) {
+		AppSettingsModel s = AppSettingsService.Instance.Model;
+		MenuItem sub = CreateSubmenuHeader("此电脑显示选项", IconNameEnum.Desktop_Regular);
+
+		_ = sub.Items.Add(CreateActionItem(
+			"显示系统目录",
+			null,
+			s.ThisPcShowSystemFoldersInView ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.ToggleThisPcDisplayOption(m => m.ThisPcShowSystemFoldersInView = !m.ThisPcShowSystemFoldersInView, reloadEntries: true)
+		));
+		_ = sub.Items.Add(CreateActionItem(
+			"跳过网络盘容量探测",
+			null,
+			s.ThisPcSkipNetworkDriveSpaceProbe ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.ToggleThisPcDisplayOption(m => m.ThisPcSkipNetworkDriveSpaceProbe = !m.ThisPcSkipNetworkDriveSpaceProbe, reloadEntries: true)
+		));
+		_ = sub.Items.Add(new Separator());
+		_ = sub.Items.Add(CreateActionItem(
+			"大磁贴卡片布局",
+			null,
+			s.ThisPcLargeTilesMode ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.ToggleThisPcDisplayOption(m => m.ThisPcLargeTilesMode = !m.ThisPcLargeTilesMode, reloadEntries: false)
+		));
+		_ = sub.Items.Add(CreateActionItem(
+			"卡片显示卷序列号",
+			null,
+			s.ThisPcShowVolumeSerial ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.ToggleThisPcDisplayOption(m => m.ThisPcShowVolumeSerial = !m.ThisPcShowVolumeSerial, reloadEntries: false)
+		));
+		_ = sub.Items.Add(CreateActionItem(
+			"卡片显示已用百分比",
+			null,
+			s.ThisPcShowUsedPercentage ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.ToggleThisPcDisplayOption(m => m.ThisPcShowUsedPercentage = !m.ThisPcShowUsedPercentage, reloadEntries: false)
+		));
+		_ = sub.Items.Add(CreateActionItem(
+			"卡片显示簇大小",
+			null,
+			s.ThisPcShowClusterSize ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.ToggleThisPcDisplayOption(m => m.ThisPcShowClusterSize = !m.ThisPcShowClusterSize, reloadEntries: false)
+		));
+		_ = sub.Items.Add(new Separator());
+		_ = sub.Items.Add(CreateActionItem(
+			"状态栏汇总本地磁盘容量",
+			null,
+			s.ThisPcShowTotalStorageInStatusBar ? IconNameEnum.Checkmark_Regular : null,
+			() => vm.ToggleThisPcDisplayOption(m => m.ThisPcShowTotalStorageInStatusBar = !m.ThisPcShowTotalStorageInStatusBar, reloadEntries: false)
+		));
+
+		return sub;
 	}
 
 	private static MenuItem BuildSelectionSubmenu(MainWindowViewModel vm) {

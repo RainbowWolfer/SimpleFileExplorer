@@ -27,6 +27,11 @@ public enum FileSortColumn : byte {
 	FileHash = 10,
 	DriveFreeSpace = 11,
 	PluginInfo = 12,
+	DriveUsedSpace = 13,
+	DriveUsedPercent = 14,
+	DriveFileSystem = 15,
+	DriveVolumeSerial = 16,
+	DriveClusterSize = 17,
 }
 
 public enum FileSizeUnitMode : byte {
@@ -92,7 +97,10 @@ public static class NaturalSortComparer {
 			or FileSortColumn.CreatedTime
 			or FileSortColumn.ImageDimensions
 			or FileSortColumn.MediaDuration
-			or FileSortColumn.DriveFreeSpace => false,
+			or FileSortColumn.DriveFreeSpace
+			or FileSortColumn.DriveUsedSpace
+			or FileSortColumn.DriveUsedPercent
+			or FileSortColumn.DriveClusterSize => false,
 			_ => true,
 		},
 	};
@@ -346,6 +354,11 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 			FileSortColumn.CreatedTime => x.CreatedTime.CompareTo(y.CreatedTime),
 			FileSortColumn.Size => ResolveSize(in x).CompareTo(ResolveSize(in y)),
 			FileSortColumn.DriveFreeSpace => x.DriveFreeBytes.CompareTo(y.DriveFreeBytes),
+			FileSortColumn.DriveUsedSpace => x.DriveUsedBytes.CompareTo(y.DriveUsedBytes),
+			FileSortColumn.DriveUsedPercent => x.DriveUsedRatio.CompareTo(y.DriveUsedRatio),
+			FileSortColumn.DriveFileSystem => NaturalSortComparer.CompareNatural(x.DriveFormat.AsSpan(), y.DriveFormat.AsSpan()),
+			FileSortColumn.DriveVolumeSerial => string.Compare(x.DriveVolumeSerial, y.DriveVolumeSerial, StringComparison.OrdinalIgnoreCase),
+			FileSortColumn.DriveClusterSize => x.DriveClusterSizeBytes.CompareTo(y.DriveClusterSizeBytes),
 			FileSortColumn.Extension => NaturalSortComparer.CompareNatural(x.Extension.AsSpan(), y.Extension.AsSpan()),
 			FileSortColumn.Type => CompareType(x, y),
 			FileSortColumn.ParentPath => CompareParentPath(in x, in y),
@@ -368,7 +381,8 @@ public sealed class FileEntryComparer : IComparer<FileEntry> {
 	/// 避免被卷标首字母（如 HDD1 排在 Windows 11 C: 前面）打乱盘符顺序；普通文件与文件夹按显示名称自然排序。
 	/// </summary>
 	private static int ComparePrimaryIdentity(in FileEntry x, in FileEntry y) {
-		if (x.Kind == FileEntryKind.Drive && y.Kind == FileEntryKind.Drive) {
+		if (x.Kind == FileEntryKind.Drive && y.Kind == FileEntryKind.Drive
+			&& x.DriveKind != DriveKind.PortableDevice && y.DriveKind != DriveKind.PortableDevice) {
 			int byRoot = NaturalSortComparer.CompareNatural(x.FullPath.AsSpan(), y.FullPath.AsSpan());
 			if (byRoot != 0) {
 				return byRoot;

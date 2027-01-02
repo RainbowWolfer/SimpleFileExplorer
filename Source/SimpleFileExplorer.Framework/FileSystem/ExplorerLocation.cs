@@ -30,6 +30,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 	public const string SchemeRecycleBin = "recycle-bin";
 	public const string SchemeGit = "git";
 	public const string SchemePlugin = "plugin";
+	public const string SchemeMtp = "mtp";
 	public const string ArchiveInnerSeparator = "!/";
 
 	private readonly string? scheme;
@@ -103,6 +104,15 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		return new ExplorerLocation(LocationKind.Custom, SchemePlugin, combined, (query ?? string.Empty).Trim());
 	}
 
+	public static ExplorerLocation CreateMtp(string deviceId, string? objectId = null) {
+		string normDevice = (deviceId ?? string.Empty).Trim();
+		string normObj = (objectId ?? string.Empty).Trim();
+		if (string.Equals(normObj, WpdComNative.DeviceObjectId, StringComparison.OrdinalIgnoreCase)) {
+			normObj = string.Empty;
+		}
+		return new ExplorerLocation(LocationKind.Custom, SchemeMtp, normDevice, normObj);
+	}
+
 	public bool IsArchiveLocation =>
 		Kind == LocationKind.Custom && string.Equals(Scheme, SchemeArchive, StringComparison.OrdinalIgnoreCase);
 
@@ -111,6 +121,11 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 
 	public bool IsPluginLocation =>
 		Kind == LocationKind.Custom && string.Equals(Scheme, SchemePlugin, StringComparison.OrdinalIgnoreCase);
+
+	public bool IsMtpLocation =>
+		Kind == LocationKind.Custom && string.Equals(Scheme, SchemeMtp, StringComparison.OrdinalIgnoreCase);
+
+	public bool IsMtpDeviceRoot => IsMtpLocation && string.IsNullOrEmpty(Query);
 
 	public string PluginTabTypeId {
 		get {
@@ -232,6 +247,61 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		return true;
 	}
 
+	public static string FormatMtpVirtualPath(string deviceId, string? objectId) {
+		string normDevice = (deviceId ?? string.Empty).Trim();
+		string normObj = (objectId ?? string.Empty).Trim();
+		if (string.Equals(normObj, WpdComNative.DeviceObjectId, StringComparison.OrdinalIgnoreCase)) {
+			normObj = string.Empty;
+		}
+		string escapedDev = Uri.EscapeDataString(normDevice);
+		return normObj.Length == 0
+			? $"{SchemeMtp}://{escapedDev}"
+			: $"{SchemeMtp}://{escapedDev}/{Uri.EscapeDataString(normObj)}";
+	}
+
+	public static bool TryParseMtpVirtualPath(
+		string? rawText,
+		out string deviceId,
+		out string objectId
+	) {
+		deviceId = string.Empty;
+		objectId = string.Empty;
+		if (string.IsNullOrWhiteSpace(rawText)) {
+			return false;
+		}
+
+		string trimmed = rawText.Trim().Trim('"').Trim();
+		const string prefix = "mtp://";
+		if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
+			return false;
+		}
+
+		string body = trimmed[prefix.Length..].Trim();
+		if (body.Length == 0) {
+			return false;
+		}
+
+		int slashIdx = body.IndexOf('/');
+		string rawDev = slashIdx >= 0 ? body[..slashIdx] : body;
+		string rawObj = slashIdx >= 0 && slashIdx < body.Length - 1 ? body[(slashIdx + 1)..] : string.Empty;
+
+		try {
+			string decodedDev = Uri.UnescapeDataString(rawDev).Trim();
+			if (decodedDev.Length == 0) {
+				return false;
+			}
+			string decodedObj = rawObj.Length > 0 ? Uri.UnescapeDataString(rawObj).Trim() : string.Empty;
+			if (string.Equals(decodedObj, WpdComNative.DeviceObjectId, StringComparison.OrdinalIgnoreCase)) {
+				decodedObj = string.Empty;
+			}
+			deviceId = decodedDev;
+			objectId = decodedObj;
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	public static bool TryParse(string? rawInput, out ExplorerLocation location) {
 		location = ThisPc;
 		if (string.IsNullOrWhiteSpace(rawInput)) {
@@ -270,6 +340,12 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		// 支持 git://<仓库根目录>[?file=<相对路径>]
 		if (TryParseGitVirtualPath(expanded, out string gitRepoRoot, out string gitFilterFile)) {
 			location = CreateGitWorkbench(gitRepoRoot, gitFilterFile);
+			return true;
+		}
+
+		// 支持 mtp://<escapedDeviceId>[/<escapedObjectId>]
+		if (TryParseMtpVirtualPath(expanded, out string mtpDeviceId, out string mtpObjectId)) {
+			location = CreateMtp(mtpDeviceId, mtpObjectId);
 			return true;
 		}
 
@@ -528,6 +604,7 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 		LocationKind.LocalPath => Path,
 		LocationKind.Search => string.IsNullOrEmpty(Path) ? $"search://{Query}" : $"{Path} [搜索: {Query}]",
 		LocationKind.Custom when IsArchiveLocation => FormatArchiveVirtualPath(Path, Query),
+		LocationKind.Custom when IsMtpLocation => FormatMtpVirtualPath(Path, Query),
 		LocationKind.Custom when IsGitLocation => string.IsNullOrEmpty(Query) ? $"{SchemeGit}://{Path}" : $"{SchemeGit}://{Path}?file={Query}",
 		LocationKind.Custom when IsPluginLocation => string.IsNullOrEmpty(Query) ? $"{SchemePlugin}://{Path}" : $"{SchemePlugin}://{Path}?{Query}",
 		LocationKind.Custom => string.IsNullOrEmpty(Query) ? $"{Scheme}://{Path}" : $"{Scheme}://{Path}?{Query}",
@@ -570,6 +647,8 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 						return $"Git: {qLeaf} ({repoLeaf})";
 					}
 					return $"Git: {repoLeaf}";
+				case LocationKind.Custom when IsMtpLocation:
+					return MtpFileSystemProvider.Instance.GetObjectDisplayName(Path, Query);
 				case LocationKind.Custom when IsPluginLocation:
 					return Services.PluginManagerService.Instance.GetTabViewTitle(PluginTabTypeId) ?? PluginTabTypeId;
 				default:
@@ -591,6 +670,15 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 			int innerSep = Query.LastIndexOf('/');
 			string innerLeaf = innerSep >= 0 && innerSep < Query.Length - 1 ? Query[(innerSep + 1)..] : Query;
 			return $"{archiveLeaf}: {innerLeaf}";
+		}
+
+		if (IsMtpLocation) {
+			string devName = MtpFileSystemProvider.Instance.GetDeviceDisplayName(Path);
+			if (string.IsNullOrEmpty(Query)) {
+				return devName;
+			}
+			string objName = MtpFileSystemProvider.Instance.GetObjectDisplayName(Path, Query);
+			return $"{devName}: {objName}";
 		}
 
 		if (IsGitLocation || IsPluginLocation) {
@@ -652,6 +740,15 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 			return hostParent.Length == 0 ? ThisPc : FromLocalPath(hostParent);
 		}
 
+		if (IsMtpLocation) {
+			if (string.IsNullOrEmpty(Query)) {
+				return ThisPc;
+			}
+			return MtpFileSystemProvider.Instance.TryGetParentObjectId(Path, Query, out string parentObjId)
+				? CreateMtp(Path, parentObjId)
+				: CreateMtp(Path, string.Empty);
+		}
+
 		if (Kind != LocationKind.LocalPath) {
 			return null;
 		}
@@ -708,6 +805,10 @@ public readonly struct ExplorerLocation : IEquatable<ExplorerLocation> {
 				}
 			}
 			return segments;
+		}
+
+		if (IsMtpLocation) {
+			return MtpFileSystemProvider.Instance.GetBreadcrumbChain(Path, Query);
 		}
 
 		if (IsGitLocation) {

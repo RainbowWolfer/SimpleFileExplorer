@@ -464,7 +464,7 @@ internal partial class MainWindowViewModel {
 		tab.VerticalScrollOffset = restoreVerticalOffset ?? 0.0;
 
 		if (targetLocation.Kind == LocationKind.ThisPc) {
-			tab.StatusSummaryText = $"{entries.Length:N0} 个驱动器";
+			tab.StatusSummaryText = BuildThisPcStatusSummaryText(entries);
 			tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		} else {
@@ -729,6 +729,11 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
+		if (ExplorerLocation.TryParseMtpVirtualPath(entry.FullPath, out _, out _)) {
+			_ = OpenMtpEntryExternallyAsync(entry.FullPath, entry.Name, pending);
+			return;
+		}
+
 		if (ArchiveFileSystemProvider.IsSupportedArchiveFile(entry.FullPath)) {
 			if (sourceTab is not null
 				&& sourceTab.IsDedicatedSearchTab
@@ -757,8 +762,30 @@ internal partial class MainWindowViewModel {
 
 	public void OpenEntryExternallyFromActiveTab(FileEntry entry) {
 		PendingEnteredItemMemory? pending = TryCreatePendingEnteredMemory(ActiveTab, entry.FullPath);
+		if (ExplorerLocation.TryParseMtpVirtualPath(entry.FullPath, out _, out _)) {
+			_ = OpenMtpEntryExternallyAsync(entry.FullPath, entry.Name, pending);
+			return;
+		}
 		if (OpenLocalFileExternally(entry.FullPath, entry.Name)) {
 			CommitEnteredItemMemory(pending);
+		}
+	}
+
+	private async Task OpenMtpEntryExternallyAsync(
+		string mtpVirtualPath,
+		string entryName,
+		PendingEnteredItemMemory? pendingEnteredMemory = null
+	) {
+		StatusMetricsText = $"正在从便携设备读取“{entryName}”...";
+		string? stagedPath = await MtpFileSystemProvider.Instance.StageEntryToTempFileAsync(mtpVirtualPath, entryName);
+		if (string.IsNullOrEmpty(stagedPath)) {
+			StatusMetricsText = $"无法从便携设备读取“{entryName}”";
+			return;
+		}
+
+		if (OpenLocalFileExternally(stagedPath, entryName, recordRecent: false)) {
+			StatusMetricsText = $"已打开“{entryName}”";
+			CommitEnteredItemMemory(pendingEnteredMemory);
 		}
 	}
 

@@ -1,6 +1,8 @@
 using Microsoft.Win32;
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.Logging;
+using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -38,7 +40,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		Stopwatch sw = Stopwatch.StartNew();
 
 		if (location.Kind == LocationKind.ThisPc) {
-			return await LoadDrivesResultAsync(location, options, sw, cancellationToken).ConfigureAwait(false);
+			return await LoadDrivesResultAsync(location, options, sw, includeOptionalSystemFolders: true, cancellationToken).ConfigureAwait(false);
 		}
 
 		if (location.Kind != LocationKind.LocalPath || string.IsNullOrWhiteSpace(location.Path)) {
@@ -94,6 +96,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 				location,
 				DirectoryLoadOptions.Default,
 				sw,
+				includeOptionalSystemFolders: false,
 				cancellationToken
 			).ConfigureAwait(false);
 			return drives.Entries;
@@ -123,35 +126,52 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		ExplorerLocation location,
 		DirectoryLoadOptions options,
 		Stopwatch sw,
+		bool includeOptionalSystemFolders,
 		CancellationToken cancellationToken
 	) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		bool skipNetworkProbe = settings.ThisPcSkipNetworkDriveSpaceProbe;
+		bool showSystemFolders = includeOptionalSystemFolders && settings.ThisPcShowSystemFoldersInView;
+
+		Task<IReadOnlyList<FileEntry>> portableDevicesTask = MtpFileSystemProvider.Instance.EnumerateConnectedDevicesAsync(
+			timeoutMilliseconds: 1500,
+			cancellationToken: cancellationToken
+		);
+
 		uint mask = Win32FileSystemNative.GetLogicalDrives();
-		if (mask == 0) {
-			return new DirectoryLoadResult {
-				Location = location,
-				Status = DirectoryLoadStatus.Success,
-				Entries = [],
-				ElapsedMilliseconds = sw.Elapsed.TotalMilliseconds,
-			};
-		}
-
 		List<Task<FileEntry>> probeTasks = new(16);
-		for (int i = 0; i < 26; i++) {
-			if ((mask & (1u << i)) == 0) {
-				continue;
-			}
-			char letter = (char)('A' + i);
-			string rootPath = $"{letter}:\\";
-			uint rawType = Win32FileSystemNative.GetDriveTypeW(rootPath);
-			if (rawType == Win32FileSystemNative.DriveNoRootDir) {
-				continue;
-			}
+		if (mask != 0) {
+			for (int i = 0; i < 26; i++) {
+				if ((mask & (1u << i)) == 0) {
+					continue;
+				}
+				char letter = (char)('A' + i);
+				string rootPath = $"{letter}:\\";
+				uint rawType = Win32FileSystemNative.GetDriveTypeW(rootPath);
+				if (rawType == Win32FileSystemNative.DriveNoRootDir) {
+					continue;
+				}
 
-			DriveKind kind = MapDriveKind(rawType);
-			probeTasks.Add(ProbeDriveWithTimeoutAsync(letter, rootPath, kind, cancellationToken));
+				DriveKind kind = MapDriveKind(rawType);
+				probeTasks.Add(ProbeDriveWithTimeoutAsync(letter, rootPath, kind, skipNetworkProbe, cancellationToken));
+			}
 		}
 
-		FileEntry[] entries = await Task.WhenAll(probeTasks).ConfigureAwait(false);
+		FileEntry[] driveEntries = probeTasks.Count > 0
+			? await Task.WhenAll(probeTasks).ConfigureAwait(false)
+			: [];
+		IReadOnlyList<FileEntry> portableEntries = await portableDevicesTask.ConfigureAwait(false);
+
+		List<FileEntry> combined = new(driveEntries.Length + portableEntries.Count + (showSystemFolders ? 8 : 0));
+		if (showSystemFolders) {
+			AppendConfiguredSystemFolders(combined, settings);
+		}
+		combined.AddRange(driveEntries);
+		if (portableEntries.Count > 0) {
+			combined.AddRange(portableEntries);
+		}
+
+		FileEntry[] entries = combined.ToArray();
 
 		FileSortOptions sort = options.Sort;
 		if (sort.Column != FileSortColumn.Name || !sort.Ascending) {
@@ -160,7 +180,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 
 		AppLogger.Debug(
 			AppLogCategory.FileSystem,
-			$"枚举「此电脑」驱动器完成: 共 {entries.Length} 个卷, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
+			$"枚举「此电脑」完成: 共 {entries.Length} 项（驱动器 {driveEntries.Length}, 便携设备 {portableEntries.Count}）, 耗时 {sw.Elapsed.TotalMilliseconds:F1} ms"
 		);
 
 		return new DirectoryLoadResult {
@@ -173,12 +193,71 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 		};
 	}
 
+	private static void AppendConfiguredSystemFolders(List<FileEntry> target, AppSettingsModel settings) {
+		List<SystemTreeEntryConfigModel> configured = SystemTreeEntryConfigModel.NormalizeEntries(settings.ThisPcSystemFolders);
+		HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
+		foreach (SystemTreeEntryConfigModel item in configured) {
+			if (!item.IsEnabled) {
+				continue;
+			}
+			string? physicalPath = SystemTreeEntryConfigModel.TryResolvePhysicalPath(item.Kind);
+			if (string.IsNullOrWhiteSpace(physicalPath) || !seenPaths.Add(physicalPath)) {
+				continue;
+			}
+			DateTime modTime = default;
+			DateTime createTime = default;
+			FileAttributes attrs = FileAttributes.Directory | FileAttributes.ReadOnly;
+			try {
+				DirectoryInfo di = new(physicalPath);
+				if (di.Exists) {
+					modTime = di.LastWriteTime;
+					createTime = di.CreationTime;
+					attrs = di.Attributes | FileAttributes.Directory | FileAttributes.ReadOnly;
+				}
+			} catch (Exception ex) {
+				Debug.WriteLine(ex);
+			}
+			target.Add(new FileEntry(
+				Name: SystemTreeEntryConfigModel.GetTreeDisplayTitle(item.Kind),
+				FullPath: physicalPath,
+				Extension: string.Empty,
+				Kind: FileEntryKind.Directory,
+				Attributes: attrs,
+				SizeBytes: -1,
+				ModifiedTime: modTime,
+				CreatedTime: createTime
+			));
+		}
+	}
+
 	private static async Task<FileEntry> ProbeDriveWithTimeoutAsync(
 		char letter,
 		string rootPath,
 		DriveKind driveKind,
+		bool skipNetworkProbe,
 		CancellationToken cancellationToken
 	) {
+		if (driveKind == DriveKind.Network && skipNetworkProbe) {
+			string? remotePath = TryGetNetworkDriveRemotePath(rootPath);
+			string? customLabel = !string.IsNullOrEmpty(remotePath) ? TryReadMountPoints2CustomLabel(remotePath) : null;
+			string displayName = FormatNetworkDriveDisplayName(letter, remotePath, customLabel, volumeLabelFallback: null);
+			return new FileEntry(
+				Name: displayName,
+				FullPath: rootPath,
+				Extension: string.Empty,
+				Kind: FileEntryKind.Drive,
+				Attributes: FileAttributes.Directory,
+				SizeBytes: -1,
+				ModifiedTime: default,
+				CreatedTime: default,
+				DriveFreeBytes: -1,
+				DriveKind: driveKind,
+				DriveFormat: string.Empty,
+				IsDriveOnline: true,
+				IsDriveSpaceUnchecked: true
+			);
+		}
+
 		int timeoutMs = driveKind == DriveKind.Network ? NetworkDriveProbeTimeoutMs : LocalDriveProbeTimeoutMs;
 		string? preResolvedRemotePath = null;
 		string? preResolvedCustomLabel = null;
@@ -249,7 +328,7 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			rootPath,
 			volNameBuf,
 			260,
-			out _,
+			out uint volumeSerialNumber,
 			out _,
 			out _,
 			fsNameBuf,
@@ -258,12 +337,23 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 
 		string volumeLabel = volOk ? MemoryMarshal.CreateReadOnlySpanFromNullTerminated(volNameBuf).ToString().Trim() : string.Empty;
 		string fsFormat = volOk ? InternCommonFileSystem(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(fsNameBuf)) : string.Empty;
+		string volumeSerial = volOk && volumeSerialNumber != 0
+			? $"{(volumeSerialNumber >> 16):X4}-{(volumeSerialNumber & 0xFFFF):X4}"
+			: string.Empty;
 
 		long totalBytes = -1;
 		long freeBytes = -1;
 		if (volOk && Win32FileSystemNative.GetDiskFreeSpaceExW(rootPath, out ulong availFree, out ulong total, out _)) {
 			totalBytes = total <= long.MaxValue ? (long)total : long.MaxValue;
 			freeBytes = availFree <= long.MaxValue ? (long)availFree : long.MaxValue;
+		}
+
+		int clusterSizeBytes = 0;
+		if (volOk && Win32FileSystemNative.GetDiskFreeSpaceW(rootPath, out uint sectorsPerCluster, out uint bytesPerSector, out _, out _)) {
+			ulong cluster = (ulong)sectorsPerCluster * bytesPerSector;
+			if (cluster > 0 && cluster <= int.MaxValue) {
+				clusterSizeBytes = (int)cluster;
+			}
 		}
 
 		// 网络映射驱动器的 GetVolumeInformationW 返回的是远端宿主物理磁盘卷标（如 Wolfer），
@@ -293,7 +383,10 @@ public sealed class LocalFileSystemProvider : IFileSystemProvider {
 			DriveFreeBytes: freeBytes,
 			DriveKind: driveKind,
 			DriveFormat: fsFormat,
-			IsDriveOnline: volOk
+			IsDriveOnline: volOk,
+			DriveVolumeSerial: volumeSerial,
+			DriveClusterSizeBytes: clusterSizeBytes,
+			IsDriveSpaceUnchecked: false
 		);
 	}
 

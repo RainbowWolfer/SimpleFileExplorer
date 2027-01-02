@@ -174,6 +174,7 @@ public partial class App : Application {
 			ThumbnailCacheService.Instance.FlushDiskCacheToDisk();
 		}
 		ArchiveFileSystemProvider.Instance.CleanupStagedTempDirectories();
+		MtpFileSystemProvider.Instance.CleanupStagedTempDirectories();
 		PluginManagerService.Instance.Dispose();
 #if DEBUG
 		StopMcpProbes();

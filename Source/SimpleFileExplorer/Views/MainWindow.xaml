@@ -3853,7 +3853,7 @@
 									Visibility="{Binding DetailsViewVisibility}">
 									<controls:ExplorerDetailsView x:Name="FileDetailsView"
 										ColumnLayout="{Binding ColumnLayout}"
-										CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
+										CurrentDirectoryPath="{Binding CurrentDropTargetDirectoryPath}"
 										EmptyMessage=""
 										Entries="{Binding CurrentEntries}"
 										GitSnapshot="{Binding CurrentGitSnapshot}"
@@ -3880,7 +3880,7 @@
 									<controls:ExplorerThumbnailsView x:Name="FileThumbnailsView"
 										CardHeight="{Binding ThumbnailCardHeight}"
 										CardSize="{Binding ThumbnailCardSize}"
-										CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
+										CurrentDirectoryPath="{Binding CurrentDropTargetDirectoryPath}"
 										EmptyMessage=""
 										Entries="{Binding CurrentEntries}"
 										GitSnapshot="{Binding CurrentGitSnapshot}"
@@ -3902,7 +3902,7 @@
 									Visibility="{Binding WaterfallViewVisibility}">
 									<controls:ExplorerWaterfallView x:Name="FileWaterfallView"
 										BaseSize="{Binding WaterfallBaseSize}"
-										CurrentDirectoryPath="{Binding CurrentLocalDirectoryPath}"
+										CurrentDirectoryPath="{Binding CurrentDropTargetDirectoryPath}"
 										EmptyMessage=""
 										Entries="{Binding CurrentEntries}"
 										GitSnapshot="{Binding CurrentGitSnapshot}"

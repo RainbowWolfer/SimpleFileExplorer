@@ -406,6 +406,22 @@ public class AppSettingsModel {
 
 	public bool ShowRecycleBinInTree { get; set; } = true;
 
+	// ==================== 「此电脑」主视图可选扩展（全部默认关闭，保持现状不变） ====================
+
+	public bool ThisPcShowSystemFoldersInView { get; set; } = false;
+
+	public bool ThisPcSkipNetworkDriveSpaceProbe { get; set; } = false;
+
+	public bool ThisPcShowVolumeSerial { get; set; } = false;
+
+	public bool ThisPcShowUsedPercentage { get; set; } = false;
+
+	public bool ThisPcShowClusterSize { get; set; } = false;
+
+	public bool ThisPcLargeTilesMode { get; set; } = false;
+
+	public bool ThisPcShowTotalStorageInStatusBar { get; set; } = false;
+
 	/// <summary>注意保持空集合属性初始化器，由 EnsureInitializedDefaults / CreateWithDefaults 规范化填充默认列表。</summary>
 	public List<SystemTreeEntryConfigModel> ThisPcSystemFolders { get; set; } = [];
 
@@ -570,6 +586,13 @@ public class AppSettingsModel {
 		UiSpacing = source.UiSpacing is not null ? source.UiSpacing.Clone() : UiSpacingSettingsModel.CreateForPreset(UiDensityPreset.Compact);
 		ShowQuickAccessInTree = source.ShowQuickAccessInTree;
 		ShowRecycleBinInTree = source.ShowRecycleBinInTree;
+		ThisPcShowSystemFoldersInView = source.ThisPcShowSystemFoldersInView;
+		ThisPcSkipNetworkDriveSpaceProbe = source.ThisPcSkipNetworkDriveSpaceProbe;
+		ThisPcShowVolumeSerial = source.ThisPcShowVolumeSerial;
+		ThisPcShowUsedPercentage = source.ThisPcShowUsedPercentage;
+		ThisPcShowClusterSize = source.ThisPcShowClusterSize;
+		ThisPcLargeTilesMode = source.ThisPcLargeTilesMode;
+		ThisPcShowTotalStorageInStatusBar = source.ThisPcShowTotalStorageInStatusBar;
 		ThisPcSystemFolders = CloneList(source.ThisPcSystemFolders, static item => item.Clone());
 		EnableCustomHideRules = source.EnableCustomHideRules;
 		CustomHideRulesInitialized = source.CustomHideRulesInitialized;

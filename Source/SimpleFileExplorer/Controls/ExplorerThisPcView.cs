@@ -29,6 +29,8 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 	private static double ContentBarRowHeight => AppSettingsService.Instance.Model.UiSpacing.EffectiveThisPcRowHeight;
 	private const double TileCardWidth = 276.0;
 	private const double TileCardHeight = 68.0;
+	private const double LargeTileCardWidth = 296.0;
+	private const double LargeTileCardHeight = 96.0;
 	private static double TileGap => AppSettingsService.Instance.Model.UiSpacing.ThisPcTileGap;
 	private const double MarqueeStartThreshold = 4.0;
 
@@ -350,14 +352,19 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			);
 		}
 
-		double colStride = Math.Max(48.0, TileCardWidth + TileGap);
-		double rowStride = Math.Max(32.0, TileCardHeight + TileGap);
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		bool largeTiles = settings.ThisPcLargeTilesMode;
+		bool hasExtraMeta = settings.ThisPcShowVolumeSerial || settings.ThisPcShowClusterSize;
+		double cardW = largeTiles ? LargeTileCardWidth : TileCardWidth;
+		double cardH = largeTiles ? LargeTileCardHeight : (hasExtraMeta ? 84.0 : TileCardHeight);
+		double colStride = Math.Max(48.0, cardW + TileGap);
+		double rowStride = Math.Max(32.0, cardH + TileGap);
 		int cols = Math.Max(1, (int)Math.Floor((innerW + TileGap) / colStride));
 		return new LayoutMetrics(
 			IsTilesMode: true,
 			Columns: cols,
-			ItemWidth: TileCardWidth,
-			ItemHeight: TileCardHeight,
+			ItemWidth: cardW,
+			ItemHeight: cardH,
 			RowStride: rowStride,
 			ColStride: colStride
 		);
@@ -707,21 +714,24 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		double sepY = Math.Floor(rowRect.Bottom) - 0.5;
 		dc.DrawLine(brushes.RowSeparatorPen, new Point(rowRect.X + 8.0, sepY), new Point(rowRect.Right - 8.0, sepY));
 
-		if (!entry.IsDriveOnline) {
+		bool isPortableOrFolder = entry.Kind == FileEntryKind.Directory
+			|| (entry.Kind == FileEntryKind.Drive && entry.DriveKind == DriveKind.PortableDevice);
+		bool isDimmed = entry.Kind == FileEntryKind.Drive && !entry.IsDriveOnline;
+
+		if (isDimmed) {
 			dc.PushOpacity(0.62);
 		}
 
-		// 1. 左侧 32x32 驱动器图标（优先原生系统图标以完整还原系统盘徽章与网络绿管，未加载完成前绘制语义矢量图标）
+		// 1. 左侧 32x32 驱动器/设备/系统文件夹图标
 		const double iconSize = 32.0;
 		Rect iconRect = new(rowRect.X + 18.0, rowRect.Y + ((rowRect.Height - iconSize) * 0.5), iconSize, iconSize);
 		DrawDriveIcon(dc, brushes, in entry, iconRect);
 
-		// 2. 中部驱动器名称 + 宽容量进度条
+		// 2. 中部名称 + 宽容量进度条（便携设备与系统文件夹不画空容量条）
 		double barLeft = iconRect.Right + 14.0;
 		double availAfterIcon = Math.Max(160.0, rowRect.Right - barLeft - 14.0);
-		// 为右侧双行元数据预留空间（即使同时展开左侧目录树与右侧预览栏，也优先保留右侧 NTFS + 可用容量说明）
 		const double metaGap = 18.0;
-		double rightMetaSlot = availAfterIcon >= 250.0 ? Math.Clamp(availAfterIcon * 0.40, 148.0, 240.0) : 0.0;
+		double rightMetaSlot = availAfterIcon >= 250.0 ? Math.Clamp(availAfterIcon * 0.42, 148.0, 280.0) : 0.0;
 		double barWidth = Math.Clamp(availAfterIcon - rightMetaSlot - (rightMetaSlot > 0.0 ? metaGap : 0.0), 92.0, 500.0);
 
 		FormattedText nameFt = new(
@@ -738,72 +748,114 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			Trimming = TextTrimming.CharacterEllipsis,
 		};
 		double rowCenterY = rowRect.Y + (rowRect.Height * 0.5);
-		double topLineY = Math.Max(rowRect.Y + 2.0, rowCenterY - 21.0);
+		double topLineY = isPortableOrFolder
+			? Math.Max(rowRect.Y + 2.0, rowCenterY - (nameFt.Height * 0.5))
+			: Math.Max(rowRect.Y + 2.0, rowCenterY - 21.0);
 		double barTopY = Math.Min(rowRect.Bottom - 16.0, topLineY + 22.0);
 
 		DrawEntryNameWithHighlight(dc, brushes, index, entry.Name, nameFt, new Point(barLeft, topLineY), isSelected);
 
 		const double barHeight = 14.0;
 		Rect trackRect = new(barLeft, barTopY, barWidth, barHeight);
-		dc.DrawRoundedRectangle(brushes.CapacityTrackFill, brushes.CapacityTrackBorderPen, trackRect, 2.0, 2.0);
+		if (!isPortableOrFolder) {
+			dc.DrawRoundedRectangle(brushes.CapacityTrackFill, brushes.CapacityTrackBorderPen, trackRect, 2.0, 2.0);
 
-		if (entry.IsDriveOnline && entry.SizeBytes > 0) {
-			double ratio = entry.DriveUsedRatio;
-			double fillW = Math.Max(0.0, (barWidth - 2.0) * ratio);
-			if (fillW >= 2.0) {
-				// 空间占用 >= 90% 时对齐图 5 (HDD_L H:) 自动切换警示红
-				Brush barFill = ratio >= 0.90 ? brushes.CapacityCriticalFill : brushes.CapacityNormalFill;
-				dc.DrawRoundedRectangle(barFill, null, new Rect(trackRect.X + 1.0, trackRect.Y + 1.0, fillW, barHeight - 2.0), 1.5, 1.5);
+			if (entry.IsDriveOnline && !entry.IsDriveSpaceUnchecked && entry.SizeBytes > 0) {
+				double ratio = entry.DriveUsedRatio;
+				double fillW = Math.Max(0.0, (barWidth - 2.0) * ratio);
+				if (fillW >= 2.0) {
+					// 空间占用 >= 90% 时自动切换警示红
+					Brush barFill = ratio >= 0.90 ? brushes.CapacityCriticalFill : brushes.CapacityNormalFill;
+					dc.DrawRoundedRectangle(barFill, null, new Rect(trackRect.X + 1.0, trackRect.Y + 1.0, fillW, barHeight - 2.0), 1.5, 1.5);
+				}
 			}
 		}
 
-		// 3. 右侧双行元数据：第 1 行文件系统（如 NTFS），第 2 行“262 GB 可用，共 1.86 TB”
+		// 3. 右侧元数据
 		if (rightMetaSlot >= 110.0) {
+			AppSettingsModel settings = AppSettingsService.Instance.Model;
 			double metaLeft = trackRect.Right + metaGap;
 			double metaMaxW = Math.Max(60.0, rowRect.Right - metaLeft - 10.0);
 
-			string fsText = !entry.IsDriveOnline
-				? "离线 / 未连接"
-				: string.IsNullOrWhiteSpace(entry.DriveFormat)
-					? GetFallbackDriveKindText(entry.DriveKind)
-					: entry.DriveFormat;
+			if (isPortableOrFolder) {
+				string kindLabel = entry.Kind == FileEntryKind.Directory
+					? "系统文件夹"
+					: (string.IsNullOrWhiteSpace(entry.DriveFormat) ? "便携设备" : entry.DriveFormat);
+				FormattedText kindFt = new(
+					kindLabel,
+					CultureInfo.CurrentUICulture,
+					FlowDirection.LeftToRight,
+					cachedTypeface,
+					12.0,
+					brushes.TextSecondary,
+					pixelsPerDip
+				) {
+					MaxTextWidth = metaMaxW,
+					MaxLineCount = 1,
+					Trimming = TextTrimming.CharacterEllipsis,
+				};
+				dc.DrawText(kindFt, new Point(metaLeft, rowCenterY - (kindFt.Height * 0.5)));
+			} else {
+				string fsText = !entry.IsDriveOnline
+					? "离线 / 未连接"
+					: string.IsNullOrWhiteSpace(entry.DriveFormat)
+						? GetFallbackDriveKindText(entry.DriveKind)
+						: entry.DriveFormat;
 
-			FormattedText fsFt = new(
-				fsText,
-				CultureInfo.CurrentUICulture,
-				FlowDirection.LeftToRight,
-				cachedTypeface,
-				12.0,
-				entry.IsDriveOnline ? brushes.TextSecondary : brushes.WarningIcon,
-				pixelsPerDip
-			) {
-				MaxTextWidth = metaMaxW,
-				MaxLineCount = 1,
-				Trimming = TextTrimming.CharacterEllipsis,
-			};
-			dc.DrawText(fsFt, new Point(metaLeft, topLineY + 2.0));
+				if (entry.IsDriveOnline && !entry.IsDriveSpaceUnchecked) {
+					if (settings.ThisPcShowClusterSize && entry.DriveClusterSizeBytes > 0) {
+						fsText = $"{fsText} ({FormatClusterSizeLabel(entry.DriveClusterSizeBytes)})";
+					}
+					if (settings.ThisPcShowVolumeSerial && !string.IsNullOrEmpty(entry.DriveVolumeSerial)) {
+						fsText = $"{fsText}  {entry.DriveVolumeSerial}";
+					}
+				}
 
-			string capLine = (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0)
-				? $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用，共 {FileFormatHelper.FormatSize(entry.SizeBytes)}"
-				: (entry.IsDriveOnline ? "容量未知" : "网络或设备当前不可达");
+				FormattedText fsFt = new(
+					fsText,
+					CultureInfo.CurrentUICulture,
+					FlowDirection.LeftToRight,
+					cachedTypeface,
+					12.0,
+					entry.IsDriveOnline ? brushes.TextSecondary : brushes.WarningIcon,
+					pixelsPerDip
+				) {
+					MaxTextWidth = metaMaxW,
+					MaxLineCount = 1,
+					Trimming = TextTrimming.CharacterEllipsis,
+				};
+				dc.DrawText(fsFt, new Point(metaLeft, topLineY + 2.0));
 
-			FormattedText capFt = new(
-				capLine,
-				CultureInfo.CurrentUICulture,
-				FlowDirection.LeftToRight,
-				cachedTypeface,
-				12.0,
-				brushes.TextSecondary,
-				pixelsPerDip
-			) {
-				MaxTextWidth = metaMaxW,
-				MaxLineCount = 1,
-				Trimming = TextTrimming.CharacterEllipsis,
-			};
-			dc.DrawText(capFt, new Point(metaLeft, barTopY - 2.0));
+				string capLine;
+				if (entry.IsDriveSpaceUnchecked) {
+					capLine = "未检查";
+				} else if (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0) {
+					capLine = $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用，共 {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+					if (settings.ThisPcShowUsedPercentage) {
+						capLine = $"{capLine} ({entry.DriveUsedRatio * 100.0:0.#}% 已用)";
+					}
+				} else {
+					capLine = entry.IsDriveOnline ? "容量未知" : "网络或设备当前不可达";
+				}
+
+				FormattedText capFt = new(
+					capLine,
+					CultureInfo.CurrentUICulture,
+					FlowDirection.LeftToRight,
+					cachedTypeface,
+					12.0,
+					entry.IsDriveSpaceUnchecked ? brushes.TextMuted : brushes.TextSecondary,
+					pixelsPerDip
+				) {
+					MaxTextWidth = metaMaxW,
+					MaxLineCount = 1,
+					Trimming = TextTrimming.CharacterEllipsis,
+				};
+				dc.DrawText(capFt, new Point(metaLeft, barTopY - 2.0));
+			}
 		}
 
-		if (!entry.IsDriveOnline) {
+		if (isDimmed) {
 			dc.Pop();
 		}
 	}
@@ -838,11 +890,19 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			}
 		}
 
-		if (!entry.IsDriveOnline) {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		bool largeTiles = settings.ThisPcLargeTilesMode;
+		bool isPortableOrFolder = entry.Kind == FileEntryKind.Directory
+			|| (entry.Kind == FileEntryKind.Drive && entry.DriveKind == DriveKind.PortableDevice);
+		bool isDimmed = entry.Kind == FileEntryKind.Drive && !entry.IsDriveOnline;
+
+		if (isDimmed) {
 			dc.PushOpacity(0.62);
 		}
 
-		Rect iconRect = new(cardRect.X + 12.0, cardRect.Y + ((cardRect.Height - 32.0) * 0.5), 32.0, 32.0);
+		double iconSize = largeTiles ? 36.0 : 32.0;
+		double iconY = largeTiles ? (cardRect.Y + 12.0) : (cardRect.Y + ((cardRect.Height - iconSize) * 0.5));
+		Rect iconRect = new(cardRect.X + 12.0, iconY, iconSize, iconSize);
 		DrawDriveIcon(dc, brushes, in entry, iconRect);
 
 		double contentLeft = iconRect.Right + 10.0;
@@ -863,38 +923,90 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 		};
 		DrawEntryNameWithHighlight(dc, brushes, index, entry.Name, nameFt, new Point(contentLeft, cardRect.Y + 8.0), isSelected);
 
-		Rect trackRect = new(contentLeft, cardRect.Y + 32.0, contentW, 10.0);
-		dc.DrawRoundedRectangle(brushes.CapacityTrackFill, brushes.CapacityTrackBorderPen, trackRect, 2.0, 2.0);
-		if (entry.IsDriveOnline && entry.SizeBytes > 0) {
-			double ratio = entry.DriveUsedRatio;
-			double fillW = Math.Max(0.0, (contentW - 2.0) * ratio);
-			if (fillW >= 2.0) {
-				Brush barFill = ratio >= 0.90 ? brushes.CapacityCriticalFill : brushes.CapacityNormalFill;
-				dc.DrawRoundedRectangle(barFill, null, new Rect(trackRect.X + 1.0, trackRect.Y + 1.0, fillW, 8.0), 1.5, 1.5);
+		if (isPortableOrFolder) {
+			string kindLabel = entry.Kind == FileEntryKind.Directory
+				? "系统文件夹"
+				: (string.IsNullOrWhiteSpace(entry.DriveFormat) ? "便携设备" : entry.DriveFormat);
+			FormattedText kindFt = new(
+				kindLabel,
+				CultureInfo.CurrentUICulture,
+				FlowDirection.LeftToRight,
+				cachedTypeface,
+				12.0,
+				brushes.TextMuted,
+				pixelsPerDip
+			) {
+				MaxTextWidth = contentW,
+				MaxLineCount = 1,
+				Trimming = TextTrimming.CharacterEllipsis,
+			};
+			dc.DrawText(kindFt, new Point(contentLeft, cardRect.Y + 30.0));
+		} else {
+			Rect trackRect = new(contentLeft, cardRect.Y + 30.0, contentW, 10.0);
+			dc.DrawRoundedRectangle(brushes.CapacityTrackFill, brushes.CapacityTrackBorderPen, trackRect, 2.0, 2.0);
+			if (entry.IsDriveOnline && !entry.IsDriveSpaceUnchecked && entry.SizeBytes > 0) {
+				double ratio = entry.DriveUsedRatio;
+				double fillW = Math.Max(0.0, (contentW - 2.0) * ratio);
+				if (fillW >= 2.0) {
+					Brush barFill = ratio >= 0.90 ? brushes.CapacityCriticalFill : brushes.CapacityNormalFill;
+					dc.DrawRoundedRectangle(barFill, null, new Rect(trackRect.X + 1.0, trackRect.Y + 1.0, fillW, 8.0), 1.5, 1.5);
+				}
+			}
+
+			if (largeTiles) {
+				string line1;
+				string line2;
+				if (entry.IsDriveSpaceUnchecked) {
+					line1 = "可用空间: 未检查";
+					line2 = "总大小: 未检查";
+				} else if (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0) {
+					line1 = $"可用空间: {FileFormatHelper.FormatSize(entry.DriveFreeBytes)}";
+					if (settings.ThisPcShowUsedPercentage) {
+						line1 = $"{line1} ({entry.DriveUsedRatio * 100.0:0.#}% 已用)";
+					}
+					line2 = $"总大小: {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+					if (!string.IsNullOrWhiteSpace(entry.DriveFormat)) {
+						line2 = $"{line2} ({entry.DriveFormat})";
+					}
+				} else {
+					line1 = entry.IsDriveOnline ? "容量未知" : "离线或不可用";
+					line2 = string.Empty;
+				}
+
+				string line3 = BuildOptionalTileExtraLine(in entry, settings);
+
+				DrawTileSubLine(dc, line1, brushes.TextSecondary, contentLeft, cardRect.Y + 44.0, contentW, pixelsPerDip);
+				if (!string.IsNullOrEmpty(line2)) {
+					DrawTileSubLine(dc, line2, brushes.TextMuted, contentLeft, cardRect.Y + 60.0, contentW, pixelsPerDip);
+				}
+				if (!string.IsNullOrEmpty(line3)) {
+					DrawTileSubLine(dc, line3, brushes.TextMuted, contentLeft, cardRect.Y + 76.0, contentW, pixelsPerDip);
+				}
+			} else {
+				string subText;
+				if (entry.IsDriveSpaceUnchecked) {
+					subText = "未检查";
+				} else if (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0) {
+					subText = $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用 / {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+					if (settings.ThisPcShowUsedPercentage) {
+						subText = $"{subText} ({entry.DriveUsedRatio * 100.0:0.#}%)";
+					} else if (!string.IsNullOrWhiteSpace(entry.DriveFormat)) {
+						subText = $"{subText} ({entry.DriveFormat})";
+					}
+				} else {
+					subText = "离线或不可用";
+				}
+
+				DrawTileSubLine(dc, subText, brushes.TextMuted, contentLeft, cardRect.Y + 46.0, contentW, pixelsPerDip);
+
+				string extraLine = BuildOptionalTileExtraLine(in entry, settings);
+				if (!string.IsNullOrEmpty(extraLine)) {
+					DrawTileSubLine(dc, extraLine, brushes.TextMuted, contentLeft, cardRect.Y + 62.0, contentW, pixelsPerDip);
+				}
 			}
 		}
 
-		string subText = (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0)
-			? $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用 / {FileFormatHelper.FormatSize(entry.SizeBytes)}"
-				+ (string.IsNullOrWhiteSpace(entry.DriveFormat) ? string.Empty : $" ({entry.DriveFormat})")
-			: "离线或不可用";
-
-		FormattedText subFt = new(
-			subText,
-			CultureInfo.CurrentUICulture,
-			FlowDirection.LeftToRight,
-			cachedTypeface,
-			12.0,
-			brushes.TextMuted,
-			pixelsPerDip
-		) {
-			MaxTextWidth = contentW,
-			MaxLineCount = 1,
-			Trimming = TextTrimming.CharacterEllipsis,
-		};
-		dc.DrawText(subFt, new Point(contentLeft, cardRect.Y + 46.0));
-
-		if (!entry.IsDriveOnline) {
+		if (isDimmed) {
 			dc.Pop();
 		}
 	}
@@ -915,33 +1027,88 @@ public sealed class ExplorerThisPcView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
-		bool isSystemDrive = string.Equals(entry.FullPath, SystemOsDriveRoot, StringComparison.OrdinalIgnoreCase);
-		IconNameEnum fallback = entry.DriveKind switch {
-			DriveKind.Network => IconNameEnum.Server_Regular,
-			DriveKind.Removable => IconNameEnum.Storage_Regular,
-			_ => IconNameEnum.HardDrive_Regular,
-		};
-		Brush tint = !entry.IsDriveOnline
-			? brushes.TextMuted
-			: entry.DriveKind == DriveKind.Network
-				? brushes.NetworkOnlineBadge
-				: (isSystemDrive ? brushes.Accent : brushes.TextSecondary);
+		bool isSystemDrive = entry.Kind == FileEntryKind.Drive
+			&& string.Equals(entry.FullPath, SystemOsDriveRoot, StringComparison.OrdinalIgnoreCase);
+		IconNameEnum fallback = entry.Kind == FileEntryKind.Directory
+			? IconNameEnum.Folder_Regular
+			: entry.DriveKind switch {
+				DriveKind.Network => IconNameEnum.Server_Regular,
+				DriveKind.Removable => IconNameEnum.Storage_Regular,
+				DriveKind.PortableDevice => IconNameEnum.Phone_Regular,
+				_ => IconNameEnum.HardDrive_Regular,
+			};
+		Brush tint = entry.Kind == FileEntryKind.Directory
+			? brushes.Accent
+			: !entry.IsDriveOnline
+				? brushes.TextMuted
+				: entry.DriveKind == DriveKind.PortableDevice
+					? brushes.Accent
+					: entry.DriveKind == DriveKind.Network
+						? brushes.NetworkOnlineBadge
+						: (isSystemDrive ? brushes.Accent : brushes.TextSecondary);
 		IconLibrary.Draw(dc, fallback, tint, iconRect);
 
 		if (isSystemDrive) {
 			Rect badgeBg = new(iconRect.X - 1.0, iconRect.Y - 1.0, 14.0, 14.0);
 			dc.DrawRoundedRectangle(brushes.Surface, null, badgeBg, 2.0, 2.0);
 			IconLibrary.Draw(dc, IconNameEnum.Grid_Filled, brushes.Accent, new Rect(iconRect.X, iconRect.Y, 12.0, 12.0));
-		} else if (entry.DriveKind == DriveKind.Network) {
+		} else if (entry.Kind == FileEntryKind.Drive && entry.DriveKind == DriveKind.Network) {
 			Brush pipeBrush = entry.IsDriveOnline ? brushes.NetworkOnlineBadge : brushes.WarningIcon;
 			dc.DrawRoundedRectangle(pipeBrush, null, new Rect(iconRect.X + 4.0, iconRect.Bottom - 3.0, iconRect.Width - 8.0, 3.0), 1.5, 1.5);
 		}
 	}
 
+	private void DrawTileSubLine(
+		DrawingContext dc,
+		string text,
+		Brush brush,
+		double left,
+		double top,
+		double maxWidth,
+		double pixelsPerDip
+	) {
+		FormattedText ft = new(
+			text,
+			CultureInfo.CurrentUICulture,
+			FlowDirection.LeftToRight,
+			cachedTypeface,
+			12.0,
+			brush,
+			pixelsPerDip
+		) {
+			MaxTextWidth = maxWidth,
+			MaxLineCount = 1,
+			Trimming = TextTrimming.CharacterEllipsis,
+		};
+		dc.DrawText(ft, new Point(left, top));
+	}
+
+	private static string BuildOptionalTileExtraLine(in FileEntry entry, AppSettingsModel settings) {
+		if (!entry.IsDriveOnline || entry.IsDriveSpaceUnchecked) {
+			return string.Empty;
+		}
+		string serialPart = settings.ThisPcShowVolumeSerial && !string.IsNullOrEmpty(entry.DriveVolumeSerial)
+			? $"卷序列号: {entry.DriveVolumeSerial}"
+			: string.Empty;
+		string clusterPart = settings.ThisPcShowClusterSize && entry.DriveClusterSizeBytes > 0
+			? $"簇: {FormatClusterSizeLabel(entry.DriveClusterSizeBytes)}"
+			: string.Empty;
+		if (serialPart.Length > 0 && clusterPart.Length > 0) {
+			return $"{serialPart}  {clusterPart}";
+		}
+		return serialPart.Length > 0 ? serialPart : clusterPart;
+	}
+
+	private static string FormatClusterSizeLabel(int clusterSizeBytes) =>
+		clusterSizeBytes >= 1024 && clusterSizeBytes % 1024 == 0
+			? $"{clusterSizeBytes / 1024} KB"
+			: $"{clusterSizeBytes} B";
+
 	private static string GetFallbackDriveKindText(DriveKind kind) => kind switch {
 		DriveKind.Network => "网络驱动器",
 		DriveKind.Removable => "可移动磁盘",
 		DriveKind.CdRom => "光盘驱动器",
+		DriveKind.PortableDevice => "便携设备",
 		_ => "本地磁盘",
 	};
 

@@ -180,10 +180,15 @@ public sealed class FileIconService : IIconCacheService {
 			IconNameEnum driveIcon = entry.DriveKind switch {
 				DriveKind.Network => IconNameEnum.FolderGlobe_Regular,
 				DriveKind.Removable => IconNameEnum.UsbStick_Regular,
+				DriveKind.PortableDevice => IconNameEnum.Phone_Regular,
 				_ => IconNameEnum.HardDrive_Regular,
 			};
 			FileIconTintKind driveTint = entry.IsDriveOnline ? FileIconTintKind.Drive : FileIconTintKind.Warning;
-			if (mode == FileIconStyleMode.SystemNative && entry.IsDriveOnline && !string.IsNullOrWhiteSpace(entry.FullPath)) {
+			if (entry.DriveKind != DriveKind.PortableDevice
+				&& mode == FileIconStyleMode.SystemNative
+				&& entry.IsDriveOnline
+				&& !string.IsNullOrWhiteSpace(entry.FullPath)
+				&& !ExplorerLocation.TryParseMtpVirtualPath(entry.FullPath, out _, out _)) {
 				return ResolveShellPathOrQueue(entry.FullPath, driveIcon, driveTint, autoQueueNativeIcon);
 			}
 			return new FileIconVisual(driveIcon, driveTint, null, NeedsAsyncNativeIcon: false);
@@ -216,7 +221,8 @@ public sealed class FileIconService : IIconCacheService {
 			return new FileIconVisual(fallbackIcon, fallbackTint, null, NeedsAsyncNativeIcon: false);
 		}
 
-		bool isArchiveVirtual = ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out _, out _);
+		bool isArchiveVirtual = ExplorerLocation.TryParseArchiveVirtualPath(entry.FullPath, out _, out _)
+			|| ExplorerLocation.TryParseMtpVirtualPath(entry.FullPath, out _, out _);
 
 		// 3. 文件夹图标策略
 		if (isDir) {
@@ -444,6 +450,9 @@ public sealed class FileIconService : IIconCacheService {
 
 	public string GetTypeDescription(in FileEntry entry) {
 		if (entry.Kind == FileEntryKind.Drive) {
+			if (entry.DriveKind == DriveKind.PortableDevice) {
+				return string.IsNullOrWhiteSpace(entry.DriveFormat) ? "便携设备" : entry.DriveFormat;
+			}
 			string baseLabel = entry.DriveKind switch {
 				DriveKind.Fixed => "本地磁盘",
 				DriveKind.Removable => "可移动磁盘",

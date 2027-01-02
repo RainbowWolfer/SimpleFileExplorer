@@ -116,6 +116,15 @@ public static class ExplorerDropHelper {
 			return DragDropEffects.None;
 		}
 
+		// 便携设备 (MTP) 存储卷或子文件夹仅支持复制上传，不允许落到设备根节点
+		if (ExplorerLocation.TryParseMtpVirtualPath(targetDirectory, out _, out string mtpTargetObj)) {
+			if (string.IsNullOrWhiteSpace(mtpTargetObj) || (allowedEffects & DragDropEffects.Copy) == 0) {
+				sourcePaths = [];
+				return DragDropEffects.None;
+			}
+			return DragDropEffects.Copy;
+		}
+
 		string normTarget = ExplorerLocation.NormalizeLocalPath(targetDirectory);
 
 		DragDropEffects preferred;

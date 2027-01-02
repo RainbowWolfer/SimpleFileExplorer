@@ -431,6 +431,15 @@
 							</ListBox>
 						</Grid>
 					</Border>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="“此电脑”视图选项"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在“此电脑”页面顶部显示已启用的系统目录" IsChecked="{Binding ThisPcShowSystemFoldersInView}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="跳过网络驱动器自动容量探测（显示“未检查”）" IsChecked="{Binding ThisPcSkipNetworkDriveSpaceProbe}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="磁贴视图使用大卡片布局" IsChecked="{Binding ThisPcLargeTilesMode}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在驱动器卡片显示卷序列号" IsChecked="{Binding ThisPcShowVolumeSerial}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在驱动器卡片显示已用百分比" IsChecked="{Binding ThisPcShowUsedPercentage}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在驱动器卡片显示簇大小" IsChecked="{Binding ThisPcShowClusterSize}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="状态栏显示所有本地磁盘总计容量" IsChecked="{Binding ThisPcShowTotalStorageInStatusBar}"/>
 				</StackPanel>
 			</ScrollViewer>
 

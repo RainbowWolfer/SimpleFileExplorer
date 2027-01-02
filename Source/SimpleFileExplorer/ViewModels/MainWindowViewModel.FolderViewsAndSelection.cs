@@ -780,6 +780,8 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
+		MtpFileSystemProvider.Instance.InvalidateDeviceCache();
+
 		HashSet<string> activeDriveRoots = await Task.Run(static () => {
 			HashSet<string> roots = new(StringComparer.OrdinalIgnoreCase);
 			try {
@@ -793,6 +795,16 @@ internal partial class MainWindowViewModel {
 			}
 			return roots;
 		});
+
+		IReadOnlyList<FileEntry> activePortableDevices = isRemoval
+			? await MtpFileSystemProvider.Instance.EnumerateConnectedDevicesAsync(timeoutMilliseconds: 1200)
+			: [];
+		HashSet<string> activeMtpDeviceIds = new(StringComparer.OrdinalIgnoreCase);
+		for (int i = 0; i < activePortableDevices.Count; i++) {
+			if (ExplorerLocation.TryParseMtpVirtualPath(activePortableDevices[i].FullPath, out string devId, out _)) {
+				_ = activeMtpDeviceIds.Add(devId);
+			}
+		}
 
 		if (isDisposed) {
 			return;
@@ -816,6 +828,18 @@ internal partial class MainWindowViewModel {
 			}
 			if (tab.CurrentLocation.Kind == LocationKind.ThisPc && !tab.IsShowingSearchResults) {
 				_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: false, isInPlaceRefresh: true);
+				continue;
+			}
+
+			if (isRemoval
+				&& tab.CurrentLocation.IsMtpLocation
+				&& !activeMtpDeviceIds.Contains(tab.CurrentLocation.Path)) {
+				bool isActive = ReferenceEquals(tab, ActiveTab);
+				string devLabel = MtpFileSystemProvider.Instance.GetDeviceDisplayName(tab.CurrentLocation.Path);
+				_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: isActive);
+				if (isActive) {
+					StatusSummaryText = $"便携设备 {devLabel} 已断开，已返回此电脑";
+				}
 				continue;
 			}
 
