@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -9,7 +10,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using Xunit;
 
 namespace SimpleFileExplorer.Tests;
@@ -284,6 +287,175 @@ public sealed class GitWorkbenchAndInspectorDockTests {
 		} finally {
 			DeleteDirectoryForce(plainDir);
 		}
+	}
+
+	[Fact]
+	public async Task GitWorkbenchAndSubPane_HideCleanWorktreeRowAndShowCompactCommitTree() {
+		string tempDir = Path.Combine(Path.GetTempPath(), $"SfeGitTreeUx_{Guid.NewGuid():N}");
+		_ = Directory.CreateDirectory(tempDir);
+		try {
+			IGitWorkbenchService svc = GitWorkbenchService.Instance;
+			Assert.True((await svc.InitRepositoryAsync(tempDir)).Success);
+			RunGit(tempDir, "config user.name SfeTest");
+			RunGit(tempDir, "config user.email test@example.com");
+			RunGit(tempDir, "config commit.gpgsign false");
+
+			string filePath = Path.Combine(tempDir, "Notes.txt");
+			await File.WriteAllTextAsync(filePath, "hello\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			Assert.True((await svc.StageAllAsync(tempDir)).Success);
+			Assert.True((await svc.CommitAsync(tempDir, "feat: initial notes")).Success);
+
+			// 1. 干净仓库：工作台与副面板均不显示冗余工作区首行，默认直接选中 HEAD 并载入其文件与 Diff
+			using GitWorkbenchViewModel workbenchVm = new();
+			await workbenchVm.LoadRepositoryAsync(tempDir);
+
+			Assert.Single(workbenchVm.CommitRows);
+			Assert.False(workbenchVm.CommitRows[0].IsWorktreeRow);
+			Assert.Equal("feat: initial notes", workbenchVm.CommitRows[0].Subject);
+			Assert.Same(workbenchVm.CommitRows[0], workbenchVm.SelectedCommitRow);
+			Assert.DoesNotContain(workbenchVm.CommitRows, r => r.Subject.Contains("干净", StringComparison.Ordinal));
+			Assert.Contains(workbenchVm.SelectedRowFiles, f => f.RelativePath == "Notes.txt");
+
+			using GitInspectorSubPaneViewModel subPaneVm = new();
+			GitRepositorySnapshot cleanSnap = new(true, tempDir, "main", false, 0, 0, 0, 0, 0, []);
+			subPaneVm.UpdateContext(tempDir, cleanSnap, shouldLoadDetails: false);
+			await subPaneVm.RefreshAsync();
+
+			Assert.Single(subPaneVm.CommitRows);
+			Assert.False(subPaneVm.CommitRows[0].IsWorktreeRow);
+			Assert.Same(subPaneVm.CommitRows[0], subPaneVm.SelectedCommitRow);
+			Assert.Equal(Visibility.Collapsed, subPaneVm.WorktreeCommitBarVisibility);
+			Assert.Contains(subPaneVm.SelectedRowFiles, f => f.RelativePath == "Notes.txt");
+
+			// 2. 产生未提交更改后：置顶出现“未提交更改”节点并自动选中，展开提交栏
+			await File.WriteAllTextAsync(filePath, "hello\r\nworld\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			await workbenchVm.RefreshAsync();
+			await subPaneVm.RefreshAsync();
+
+			Assert.Equal(2, workbenchVm.CommitRows.Count);
+			Assert.True(workbenchVm.CommitRows[0].IsWorktreeRow);
+			Assert.Equal("未提交更改", workbenchVm.CommitRows[0].Subject);
+			Assert.Equal("1 个文件", workbenchVm.CommitRows[0].ShortHash);
+			Assert.Equal("工作区", workbenchVm.CommitRows[0].TimeText);
+
+			Assert.Equal(2, subPaneVm.CommitRows.Count);
+			Assert.True(subPaneVm.CommitRows[0].IsWorktreeRow);
+			Assert.Same(subPaneVm.CommitRows[0], subPaneVm.SelectedCommitRow);
+			Assert.Equal(Visibility.Visible, subPaneVm.WorktreeCommitBarVisibility);
+			Assert.Contains(subPaneVm.SelectedRowFiles, f => f.RelativePath == "Notes.txt");
+		} finally {
+			DeleteDirectoryForce(tempDir);
+		}
+	}
+
+	[Fact]
+	public async Task GitNetworkMutation_ShowsProgressDisablesButtonsAndSupportsCancellation() {
+		string tempDir = Path.Combine(Path.GetTempPath(), $"SfeGitBusyUx_{Guid.NewGuid():N}");
+		_ = Directory.CreateDirectory(tempDir);
+		try {
+			IGitWorkbenchService svc = GitWorkbenchService.Instance;
+			Assert.True((await svc.InitRepositoryAsync(tempDir)).Success);
+			RunGit(tempDir, "config user.name SfeTest");
+			RunGit(tempDir, "config user.email test@example.com");
+			RunGit(tempDir, "config commit.gpgsign false");
+
+			using GitWorkbenchViewModel workbenchVm = new();
+			await workbenchVm.LoadRepositoryAsync(tempDir);
+
+			TaskCompletionSource<GitOperationResult> pullGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			bool tokenCanceled = false;
+			Task<bool> runningTask = workbenchVm.RunMutationAsync(GitActiveOperationKind.Pulling, async ct => {
+				using CancellationTokenRegistration reg = ct.Register(() => {
+					tokenCanceled = true;
+					_ = pullGate.TrySetCanceled(ct);
+				});
+				return await pullGate.Task;
+			});
+
+			Assert.True(workbenchVm.IsBusy);
+			Assert.True(workbenchVm.IsOperationInProgress);
+			Assert.Equal(Visibility.Visible, workbenchVm.ProgressBarVisibility);
+			Assert.True(workbenchVm.IsPulling);
+			Assert.Equal("拉取中…", workbenchVm.PullButtonLabel);
+			Assert.True(workbenchVm.CanCancelActiveOperation);
+			Assert.Equal(Visibility.Visible, workbenchVm.CancelOperationVisibility);
+			Assert.False(workbenchVm.CanOperateRepository);
+			Assert.False(workbenchVm.FetchCommand.CanExecute(null));
+			Assert.False(workbenchVm.PullCommand.CanExecute(null));
+			Assert.False(workbenchVm.PushCommand.CanExecute(null));
+			Assert.False(workbenchVm.RefreshCommand.CanExecute(null));
+
+			workbenchVm.CancelActiveOperationCommand.Execute(null);
+			bool result = await runningTask;
+
+			Assert.False(result);
+			Assert.True(tokenCanceled);
+			Assert.Equal("已取消操作", workbenchVm.StatusMessage);
+			Assert.True(string.IsNullOrEmpty(workbenchVm.ErrorMessage));
+			Assert.False(workbenchVm.IsBusy);
+			Assert.False(workbenchVm.IsOperationInProgress);
+			Assert.Equal("拉取", workbenchVm.PullButtonLabel);
+			Assert.Equal(Visibility.Collapsed, workbenchVm.CancelOperationVisibility);
+			Assert.True(workbenchVm.CanOperateRepository);
+			Assert.True(workbenchVm.FetchCommand.CanExecute(null));
+			Assert.True(workbenchVm.RefreshCommand.CanExecute(null));
+
+			using GitInspectorSubPaneViewModel subPaneVm = new();
+			GitRepositorySnapshot snap = new(true, tempDir, "main", false, 0, 0, 0, 0, 0, []);
+			subPaneVm.UpdateContext(tempDir, snap, shouldLoadDetails: false);
+			await subPaneVm.RefreshAsync();
+
+			TaskCompletionSource<GitOperationResult> fetchGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			bool subCanceled = false;
+			Task<bool> subTask = subPaneVm.ExecuteMutationAsync(GitActiveOperationKind.Fetching, async ct => {
+				using CancellationTokenRegistration reg = ct.Register(() => {
+					subCanceled = true;
+					_ = fetchGate.TrySetCanceled(ct);
+				});
+				return await fetchGate.Task;
+			});
+
+			Assert.True(subPaneVm.IsOperationInProgress);
+			Assert.True(subPaneVm.IsFetching);
+			Assert.Equal("获取中…", subPaneVm.FetchButtonLabel);
+			Assert.True(subPaneVm.CanCancelActiveOperation);
+			Assert.False(subPaneVm.PullCommand.CanExecute(null));
+			Assert.False(subPaneVm.PushCommand.CanExecute(null));
+			Assert.False(subPaneVm.RefreshCommand.CanExecute(null));
+
+			subPaneVm.CancelActiveOperationCommand.Execute(null);
+			Assert.False(await subTask);
+			Assert.True(subCanceled);
+			Assert.False(subPaneVm.IsOperationInProgress);
+			Assert.Equal("获取", subPaneVm.FetchButtonLabel);
+			Assert.True(subPaneVm.CanOperateRepository);
+		} finally {
+			DeleteDirectoryForce(tempDir);
+		}
+	}
+
+	[Fact]
+	public void ThinLinearProgressBar_DoesNotStartAnimationWhenUnloaded() {
+		Exception? threadEx = null;
+		bool slidingWhileUnloaded = true;
+		Thread sta = new(() => {
+			try {
+				ThinLinearProgressBar bar = new() {
+					Width = 240,
+					Height = 2,
+					IsIndeterminate = true,
+				};
+				slidingWhileUnloaded = bar.IsSlidingActive;
+			} catch (Exception ex) {
+				threadEx = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		sta.Join();
+
+		Assert.Null(threadEx);
+		Assert.False(slidingWhileUnloaded);
 	}
 
 	private static string RunGit(string workingDir, string arguments) {

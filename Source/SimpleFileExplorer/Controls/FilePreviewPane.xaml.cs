@@ -156,19 +156,19 @@ public partial class FilePreviewPane : UserControl {
 	}
 
 	private void InspectorGitStageButton_Click(object sender, RoutedEventArgs e) {
-		if (sender is FrameworkElement { Tag: GitInspectorChangeItemViewModel item } && attachedVm is not null) {
+		if (sender is FrameworkElement { Tag: GitWorkbenchFileItemViewModel item } && attachedVm is not null) {
 			_ = attachedVm.GitSubPane.StageItemAsync(item);
 		}
 	}
 
 	private void InspectorGitUnstageButton_Click(object sender, RoutedEventArgs e) {
-		if (sender is FrameworkElement { Tag: GitInspectorChangeItemViewModel item } && attachedVm is not null) {
+		if (sender is FrameworkElement { Tag: GitWorkbenchFileItemViewModel item } && attachedVm is not null) {
 			_ = attachedVm.GitSubPane.UnstageItemAsync(item);
 		}
 	}
 
 	private void InspectorGitDiscardButton_Click(object sender, RoutedEventArgs e) {
-		if (sender is FrameworkElement { Tag: GitInspectorChangeItemViewModel item } && attachedVm is not null) {
+		if (sender is FrameworkElement { Tag: GitWorkbenchFileItemViewModel item } && attachedVm is not null) {
 			_ = attachedVm.GitSubPane.DiscardItemAsync(item);
 		}
 	}

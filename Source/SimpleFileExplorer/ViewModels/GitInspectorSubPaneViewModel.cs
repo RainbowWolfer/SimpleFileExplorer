@@ -8,45 +8,30 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media;
 
 namespace SimpleFileExplorer.ViewModels;
 
-public sealed class GitInspectorChangeItemViewModel {
-	public GitWorkingFileChange Change { get; }
-
-	public string FileName => Change.FileName;
-	public string RelativePath => Change.RelativePath;
-	public string StatusCodeText => Change.StatusCodeText;
-	public GitEntryBadgeKind BadgeKind => Change.BadgeKind;
-	public bool IsStaged => Change.StageArea == GitChangeStageArea.Staged;
-	public string StageGroupHeaderText { get; }
-	public Visibility StageGroupHeaderVisibility => string.IsNullOrEmpty(StageGroupHeaderText) ? Visibility.Collapsed : Visibility.Visible;
-	public Visibility StageButtonVisibility => IsStaged ? Visibility.Collapsed : Visibility.Visible;
-	public Visibility UnstageButtonVisibility => IsStaged ? Visibility.Visible : Visibility.Collapsed;
-	public Visibility DiscardButtonVisibility => IsStaged ? Visibility.Collapsed : Visibility.Visible;
-
-	public GitInspectorChangeItemViewModel(GitWorkingFileChange change, string stageGroupHeaderText = "") {
-		Change = change;
-		StageGroupHeaderText = stageGroupHeaderText;
-	}
-}
-
 /// <summary>
-/// 副面板内置轻量 Git 子页 ViewModel：
-/// 支持与主文件列表焦点联动展示实时语法高亮 Diff、行内 Stage/Unstage/Discard、快捷 Commit/Pull/Push 以及非 Git 目录一键初始化。
+/// 副面板内置轻量 Git 紧凑提交树子页 ViewModel：
+/// 有未提交更改时置顶显示“未提交更改”节点并支持行内 Stage/Unstage/Discard 与快捷 Commit；
+/// 无更改时直接展示最近提交树与默认 HEAD 提交的改动文件及实时语法高亮 Diff，并支持获取/拉取/推送与取消。
 /// </summary>
 internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	private CancellationTokenSource? loadCts;
+	private CancellationTokenSource? detailCts;
 	private CancellationTokenSource? diffCts;
+	private CancellationTokenSource? mutationCts;
 	private string? currentLocalDir;
 	private string? currentFocusedFilePath;
+	private string? lastLoadedSignature;
 	private bool hasStatusLoadError;
+	private bool isLoadingSnapshot;
 	private Action<string>? openWorkbenchCallback;
 	private Action<string>? statusCallback;
 	private Func<string, bool>? confirmDiscardCallback;
 
-	public ObservableCollection<GitInspectorChangeItemViewModel> ChangeItems { get; } = [];
+	public ObservableCollection<GitCommitRowViewModel> CommitRows { get; } = [];
+	public ObservableCollection<GitWorkbenchFileItemViewModel> SelectedRowFiles { get; } = [];
 
 	public bool IsRepository {
 		get => GetProperty(() => IsRepository);
@@ -56,6 +41,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(NonRepoEmptyVisibility));
 				RaisePropertyChanged(nameof(InitButtonVisibility));
 				RaisePropertyChanged(nameof(OpenWorkbenchButtonVisibility));
+				RaisePropertyChanged(nameof(EmptyCommitListVisibility));
 				RaiseRepositoryOperationStates();
 			}
 		}
@@ -78,8 +64,6 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 				RaisePropertyChanged(nameof(ChangedBadgeText));
 				RaisePropertyChanged(nameof(HasChangesBadge));
 				RaisePropertyChanged(nameof(CommitButtonEnabled));
-				RaisePropertyChanged(nameof(EmptyChangesHintVisibility));
-				RaisePropertyChanged(nameof(ChangesListVisibility));
 			}
 		}
 	}
@@ -108,6 +92,9 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		private set {
 			if (SetProperty(() => AheadCount, value)) {
 				RaisePropertyChanged(nameof(PushButtonLabel));
+				RaisePropertyChanged(nameof(PushBadgeText));
+				RaisePropertyChanged(nameof(HasAheadCount));
+				RaisePropertyChanged(nameof(PushBadgeVisibility));
 			}
 		}
 	}
@@ -117,14 +104,25 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		private set {
 			if (SetProperty(() => BehindCount, value)) {
 				RaisePropertyChanged(nameof(PullButtonLabel));
+				RaisePropertyChanged(nameof(PullBadgeText));
+				RaisePropertyChanged(nameof(HasBehindCount));
+				RaisePropertyChanged(nameof(PullBadgeVisibility));
 			}
 		}
 	}
 
 	public string ChangedBadgeText => TotalChangedCount > 0 ? TotalChangedCount.ToString() : string.Empty;
 	public bool HasChangesBadge => TotalChangedCount > 0;
-	public string PushButtonLabel => AheadCount > 0 ? $"推送 {AheadCount}" : "推送";
-	public string PullButtonLabel => BehindCount > 0 ? $"拉取 {BehindCount}" : "拉取";
+	public string FetchButtonLabel => IsFetching ? "获取中…" : "获取";
+	public string PullButtonLabel => IsPulling ? "拉取中…" : "拉取";
+	public string PushButtonLabel => IsPushing ? "推送中…" : "推送";
+	public string CommitButtonLabel => IsCommitting ? "提交中…" : "提交";
+	public string PullBadgeText => BehindCount > 0 ? BehindCount.ToString() : string.Empty;
+	public string PushBadgeText => AheadCount > 0 ? AheadCount.ToString() : string.Empty;
+	public bool HasBehindCount => BehindCount > 0;
+	public bool HasAheadCount => AheadCount > 0;
+	public Visibility PullBadgeVisibility => BehindCount > 0 && !IsPulling ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PushBadgeVisibility => AheadCount > 0 && !IsPushing ? Visibility.Visible : Visibility.Collapsed;
 
 	public bool CanInitInCurrentLocation => !IsRepository && !string.IsNullOrWhiteSpace(currentLocalDir) && Directory.Exists(currentLocalDir);
 
@@ -136,10 +134,11 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 	public Visibility NonRepoEmptyVisibility => IsRepository ? Visibility.Collapsed : Visibility.Visible;
 	public Visibility InitButtonVisibility => CanInitInCurrentLocation ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility OpenWorkbenchButtonVisibility => IsRepository ? Visibility.Visible : Visibility.Collapsed;
-	public Visibility EmptyChangesHintVisibility => IsRepository && TotalChangedCount == 0 && string.IsNullOrEmpty(ErrorMessage) ? Visibility.Visible : Visibility.Collapsed;
-	public Visibility ChangesListVisibility => IsRepository && TotalChangedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-	public Visibility StageAllButtonVisibility => UnstagedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-	public Visibility UnstageAllButtonVisibility => StagedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility EmptyCommitListVisibility => IsRepository && !IsRefreshing && string.IsNullOrEmpty(ErrorMessage) && CommitRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility EmptyRowFilesVisibility => IsRepository && !IsRefreshing && string.IsNullOrEmpty(ErrorMessage) && SelectedCommitRow is not null && SelectedRowFiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility StageAllButtonVisibility => IsWorktreeSelected && UnstagedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility UnstageAllButtonVisibility => IsWorktreeSelected && StagedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility WorktreeCommitBarVisibility => IsWorktreeSelected ? Visibility.Visible : Visibility.Collapsed;
 
 	public bool IsBusy {
 		get => GetProperty(() => IsBusy);
@@ -150,7 +149,51 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public bool CanOperateRepository => !IsBusy && IsRepository && !hasStatusLoadError;
+	public bool IsRefreshing {
+		get => GetProperty(() => IsRefreshing);
+		private set {
+			if (SetProperty(() => IsRefreshing, value)) {
+				RaiseRepositoryOperationStates();
+				RaisePropertyChanged(nameof(EmptyCommitListVisibility));
+				RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
+			}
+		}
+	}
+
+	public GitActiveOperationKind ActiveOperation {
+		get => GetProperty(() => ActiveOperation);
+		private set {
+			if (SetProperty(() => ActiveOperation, value)) {
+				RaisePropertyChanged(nameof(IsFetching));
+				RaisePropertyChanged(nameof(IsPulling));
+				RaisePropertyChanged(nameof(IsPushing));
+				RaisePropertyChanged(nameof(IsCommitting));
+				RaisePropertyChanged(nameof(IsRefreshingActive));
+				RaisePropertyChanged(nameof(FetchButtonLabel));
+				RaisePropertyChanged(nameof(PullButtonLabel));
+				RaisePropertyChanged(nameof(PushButtonLabel));
+				RaisePropertyChanged(nameof(CommitButtonLabel));
+				RaisePropertyChanged(nameof(PullBadgeVisibility));
+				RaisePropertyChanged(nameof(PushBadgeVisibility));
+				RaisePropertyChanged(nameof(CanCancelActiveOperation));
+				RaisePropertyChanged(nameof(CancelOperationVisibility));
+				CancelActiveOperationCommand.RaiseCanExecuteChanged();
+			}
+		}
+	}
+
+	public bool IsOperationInProgress => IsBusy || IsRefreshing;
+	public Visibility ProgressBarVisibility => IsOperationInProgress ? Visibility.Visible : Visibility.Collapsed;
+	public bool IsFetching => ActiveOperation == GitActiveOperationKind.Fetching;
+	public bool IsPulling => ActiveOperation == GitActiveOperationKind.Pulling;
+	public bool IsPushing => ActiveOperation == GitActiveOperationKind.Pushing;
+	public bool IsCommitting => ActiveOperation == GitActiveOperationKind.Committing;
+	public bool IsRefreshingActive => ActiveOperation == GitActiveOperationKind.Refreshing;
+	public bool CanCancelActiveOperation => ActiveOperation is GitActiveOperationKind.Fetching or GitActiveOperationKind.Pulling or GitActiveOperationKind.Pushing;
+	public Visibility CancelOperationVisibility => CanCancelActiveOperation ? Visibility.Visible : Visibility.Collapsed;
+
+	public bool CanOperateRepository => !IsBusy && !IsRefreshing && IsRepository && !hasStatusLoadError;
+	public bool CanRefreshRepository => !IsBusy && !IsRefreshing && IsRepository && !string.IsNullOrWhiteSpace(RepositoryRoot);
 
 	public string CommitMessage {
 		get => GetProperty(() => CommitMessage) ?? string.Empty;
@@ -162,13 +205,38 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public bool CommitButtonEnabled => CanOperateRepository && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
+	public bool CommitButtonEnabled => CanOperateRepository && IsWorktreeSelected && StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
 
-	public GitInspectorChangeItemViewModel? SelectedChange {
-		get => GetProperty(() => SelectedChange);
+	public GitCommitRowViewModel? SelectedCommitRow {
+		get => GetProperty(() => SelectedCommitRow);
 		set {
-			if (SetProperty(() => SelectedChange, value)) {
-				_ = LoadSelectedChangeDiffAsync(value);
+			if (SetProperty(() => SelectedCommitRow, value)) {
+				RaisePropertyChanged(nameof(IsWorktreeSelected));
+				RaisePropertyChanged(nameof(WorktreeCommitBarVisibility));
+				RaisePropertyChanged(nameof(StageAllButtonVisibility));
+				RaisePropertyChanged(nameof(UnstageAllButtonVisibility));
+				RaisePropertyChanged(nameof(CommitButtonEnabled));
+				RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
+				CommitCommand.RaiseCanExecuteChanged();
+				if (!isLoadingSnapshot) {
+					_ = LoadSelectedRowDetailAsync(value);
+				}
+			}
+		}
+	}
+
+	public bool IsWorktreeSelected => SelectedCommitRow?.IsWorktreeRow == true;
+
+	public string SelectedRowHeaderText {
+		get => GetProperty(() => SelectedRowHeaderText) ?? string.Empty;
+		private set => SetProperty(() => SelectedRowHeaderText, value);
+	}
+
+	public GitWorkbenchFileItemViewModel? SelectedFile {
+		get => GetProperty(() => SelectedFile);
+		set {
+			if (SetProperty(() => SelectedFile, value)) {
+				_ = LoadSelectedFileDiffAsync(value);
 			}
 		}
 	}
@@ -178,6 +246,8 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		private set {
 			if (SetProperty(() => ActiveDiff, value)) {
 				RaisePropertyChanged(nameof(DiffStatsText));
+				RaisePropertyChanged(nameof(DiffAddedText));
+				RaisePropertyChanged(nameof(DiffDeletedText));
 			}
 		}
 	}
@@ -186,40 +256,62 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		? $"+{ActiveDiff.AddedLineCount} -{ActiveDiff.DeletedLineCount}"
 		: string.Empty;
 
+	public string DiffAddedText => ActiveDiff.AddedLineCount > 0 ? $"+{ActiveDiff.AddedLineCount}" : string.Empty;
+	public string DiffDeletedText => ActiveDiff.DeletedLineCount > 0 ? $"-{ActiveDiff.DeletedLineCount}" : string.Empty;
+
 	public string ErrorMessage {
 		get => GetProperty(() => ErrorMessage) ?? string.Empty;
 		private set {
 			if (SetProperty(() => ErrorMessage, value)) {
 				RaisePropertyChanged(nameof(ErrorMessageVisibility));
-				RaisePropertyChanged(nameof(EmptyChangesHintVisibility));
+				RaisePropertyChanged(nameof(EmptyCommitListVisibility));
+				RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
 			}
 		}
 	}
 
 	public Visibility ErrorMessageVisibility => string.IsNullOrEmpty(ErrorMessage) ? Visibility.Collapsed : Visibility.Visible;
 
-	public IDelegateCommand RefreshCommand => field ??= new DelegateCommand(() => _ = RefreshAsync());
-	public IDelegateCommand InitRepositoryCommand => field ??= new DelegateCommand(() => _ = InitRepositoryInCurrentDirAsync(), () => CanInitInCurrentLocation && !IsBusy);
+	public IDelegateCommand RefreshCommand => field ??= new DelegateCommand(() => _ = RefreshAsync(), () => CanRefreshRepository);
+	public IDelegateCommand InitRepositoryCommand => field ??= new DelegateCommand(() => _ = InitRepositoryInCurrentDirAsync(), () => CanInitInCurrentLocation && !IsBusy && !IsRefreshing);
 	public IDelegateCommand OpenWorkbenchCommand => field ??= new DelegateCommand(() => {
 		if (!string.IsNullOrEmpty(RepositoryRoot)) {
 			openWorkbenchCallback?.Invoke(RepositoryRoot);
 		}
 	});
-	public IDelegateCommand StageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.StageAllAsync(RepositoryRoot)), () => CanOperateRepository);
-	public IDelegateCommand UnstageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.UnstageAllAsync(RepositoryRoot)), () => CanOperateRepository);
+	public IDelegateCommand FetchCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(GitActiveOperationKind.Fetching, ct => GitWorkbenchService.Instance.FetchAsync(RepositoryRoot, ct)), () => CanOperateRepository);
+	public IDelegateCommand PullCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(GitActiveOperationKind.Pulling, ct => GitWorkbenchService.Instance.PullAsync(RepositoryRoot, ct)), () => CanOperateRepository);
+	public IDelegateCommand PushCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(GitActiveOperationKind.Pushing, ct => GitWorkbenchService.Instance.PushAsync(RepositoryRoot, ct)), () => CanOperateRepository);
+	public IDelegateCommand CancelActiveOperationCommand => field ??= new DelegateCommand(CancelActiveOperation, () => CanCancelActiveOperation);
+	public IDelegateCommand StageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(GitActiveOperationKind.Staging, ct => GitWorkbenchService.Instance.StageAllAsync(RepositoryRoot, ct)), () => CanOperateRepository);
+	public IDelegateCommand UnstageAllCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(GitActiveOperationKind.Staging, ct => GitWorkbenchService.Instance.UnstageAllAsync(RepositoryRoot, ct)), () => CanOperateRepository);
 	public IDelegateCommand CommitCommand => field ??= new DelegateCommand(() => _ = CommitAsync(), () => CommitButtonEnabled);
-	public IDelegateCommand PullCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.PullAsync(RepositoryRoot)), () => CanOperateRepository);
-	public IDelegateCommand PushCommand => field ??= new DelegateCommand(() => _ = ExecuteMutationAsync(() => GitWorkbenchService.Instance.PushAsync(RepositoryRoot)), () => CanOperateRepository);
+
+	public void CancelActiveOperation() {
+		CancellationTokenSource? cts = Volatile.Read(ref mutationCts);
+		if (cts is not null) {
+			try {
+				cts.Cancel();
+			} catch (ObjectDisposedException) {
+			}
+		}
+	}
 
 	private void RaiseRepositoryOperationStates() {
+		RaisePropertyChanged(nameof(IsOperationInProgress));
+		RaisePropertyChanged(nameof(ProgressBarVisibility));
 		RaisePropertyChanged(nameof(CanOperateRepository));
+		RaisePropertyChanged(nameof(CanRefreshRepository));
 		RaisePropertyChanged(nameof(CommitButtonEnabled));
+		RefreshCommand.RaiseCanExecuteChanged();
 		InitRepositoryCommand.RaiseCanExecuteChanged();
+		FetchCommand.RaiseCanExecuteChanged();
+		PullCommand.RaiseCanExecuteChanged();
+		PushCommand.RaiseCanExecuteChanged();
+		CancelActiveOperationCommand.RaiseCanExecuteChanged();
 		StageAllCommand.RaiseCanExecuteChanged();
 		UnstageAllCommand.RaiseCanExecuteChanged();
 		CommitCommand.RaiseCanExecuteChanged();
-		PullCommand.RaiseCanExecuteChanged();
-		PushCommand.RaiseCanExecuteChanged();
 	}
 
 	public void AttachHandlers(
@@ -234,6 +326,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 
 	public void UpdateContext(string? localDirectoryPath, GitRepositorySnapshot snapshot, bool shouldLoadDetails) {
 		currentLocalDir = localDirectoryPath;
+		bool rootChanged = !string.Equals(RepositoryRoot, snapshot.RepositoryRoot, StringComparison.OrdinalIgnoreCase);
 		IsRepository = snapshot.IsRepository;
 		RepositoryRoot = snapshot.RepositoryRoot;
 		BranchName = snapshot.BranchName;
@@ -246,32 +339,53 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		if (!snapshot.IsRepository) {
 			CancelLoads();
 			hasStatusLoadError = false;
-			ChangeItems.Clear();
+			lastLoadedSignature = null;
+			CommitRows.Clear();
+			SelectedRowFiles.Clear();
+			SelectedCommitRow = null;
+			SelectedFile = null;
+			SelectedRowHeaderText = string.Empty;
 			StagedCount = 0;
 			UnstagedCount = 0;
 			AheadCount = 0;
 			BehindCount = 0;
-			SelectedChange = null;
 			ActiveDiff = GitDiffDocument.Empty;
 			ErrorMessage = string.Empty;
+			RaisePropertyChanged(nameof(EmptyCommitListVisibility));
+			RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
 			RaiseRepositoryOperationStates();
 			return;
 		}
 
+		if (rootChanged) {
+			lastLoadedSignature = null;
+			CommitRows.Clear();
+			SelectedRowFiles.Clear();
+			SelectedCommitRow = null;
+			SelectedFile = null;
+			SelectedRowHeaderText = string.Empty;
+			ActiveDiff = GitDiffDocument.Empty;
+		}
+
 		if (shouldLoadDetails) {
-			_ = RefreshAsync();
+			string sig = $"{snapshot.RepositoryRoot}|{snapshot.BranchName}|{snapshot.ModifiedCount}|{snapshot.AddedCount}|{snapshot.DeletedCount}|{snapshot.UntrackedCount}|{snapshot.ConflictedCount}";
+			if (rootChanged || !string.Equals(lastLoadedSignature, sig, StringComparison.OrdinalIgnoreCase)) {
+				lastLoadedSignature = sig;
+				_ = RefreshAsync();
+			}
 		}
 	}
 
 	public void OnWorkspaceFocusedEntryChanged(FileEntry? entry) {
 		currentFocusedFilePath = entry?.Kind == FileEntryKind.File ? entry.Value.FullPath : null;
-		if (!IsRepository || string.IsNullOrEmpty(currentFocusedFilePath) || ChangeItems.Count == 0) {
+		if (!IsRepository || string.IsNullOrEmpty(currentFocusedFilePath) || !IsWorktreeSelected || SelectedRowFiles.Count == 0) {
 			return;
 		}
-		foreach (GitInspectorChangeItemViewModel item in ChangeItems) {
-			if (string.Equals(item.Change.FullPath, currentFocusedFilePath, StringComparison.OrdinalIgnoreCase)) {
-				if (!ReferenceEquals(SelectedChange, item)) {
-					SelectedChange = item;
+		foreach (GitWorkbenchFileItemViewModel item in SelectedRowFiles) {
+			if (item.WorkingChange is GitWorkingFileChange wc
+				&& string.Equals(wc.FullPath, currentFocusedFilePath, StringComparison.OrdinalIgnoreCase)) {
+				if (!ReferenceEquals(SelectedFile, item)) {
+					SelectedFile = item;
 				}
 				return;
 			}
@@ -284,15 +398,25 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		}
 		CancellationTokenSource cts = new();
 		CancellationToken token = cts.Token;
-		CancellationTokenSource? prev = Interlocked.Exchange(ref loadCts, cts);
-		prev?.Cancel();
+		Interlocked.Exchange(ref loadCts, cts)?.Cancel();
 
 		string targetRoot = RepositoryRoot;
+		isLoadingSnapshot = true;
+		IsRefreshing = true;
+		if (!IsBusy) {
+			ActiveOperation = GitActiveOperationKind.Refreshing;
+		}
 		try {
-			GitWorkingTreeStatus status = await GitWorkbenchService.Instance.QueryWorkingTreeStatusAsync(targetRoot, token);
+			Task<GitWorkingTreeStatus> statusTask = GitWorkbenchService.Instance.QueryWorkingTreeStatusAsync(targetRoot, token);
+			Task<IReadOnlyList<GitCommitInfo>> logTask = GitWorkbenchService.Instance.QueryCommitLogAsync(targetRoot, maxCount: 100, filterRelativePath: null, searchKeyword: null, cancellationToken: token);
+
+			await Task.WhenAll(statusTask, logTask);
 			if (token.IsCancellationRequested || !string.Equals(targetRoot, RepositoryRoot, StringComparison.OrdinalIgnoreCase)) {
 				return;
 			}
+
+			GitWorkingTreeStatus status = statusTask.Result;
+			IReadOnlyList<GitCommitInfo> commits = logTask.Result;
 
 			if (string.IsNullOrEmpty(status.ErrorMessage) || string.IsNullOrEmpty(BranchName)) {
 				BranchName = status.BranchName;
@@ -306,62 +430,161 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			ErrorMessage = status.ErrorMessage ?? string.Empty;
 			RaiseRepositoryOperationStates();
 
-			string? previousSelectedRel = SelectedChange?.RelativePath;
-			GitChangeStageArea? previousArea = SelectedChange?.Change.StageArea;
+			string? prevHash = SelectedCommitRow?.Commit?.Hash;
+			bool prevWasWorktree = SelectedCommitRow?.IsWorktreeRow == true;
+			bool hadWorktreeBefore = CommitRows.Count > 0 && CommitRows[0].IsWorktreeRow;
+			bool prevWasDefaultHead = !hadWorktreeBefore && CommitRows.Count > 0 && ReferenceEquals(SelectedCommitRow, CommitRows[0]);
 
-			ChangeItems.Clear();
-			for (int i = 0; i < status.StagedChanges.Count; i++) {
-				string header = i == 0 ? $"已暂存 ({status.StagedChanges.Count})" : string.Empty;
-				ChangeItems.Add(new GitInspectorChangeItemViewModel(status.StagedChanges[i], header));
+			CommitRows.Clear();
+			if (!hasStatusLoadError && status.TotalChangedCount > 0) {
+				CommitRows.Add(new GitCommitRowViewModel("未提交更改", status.TotalChangedCount));
 			}
-			for (int i = 0; i < status.UnstagedChanges.Count; i++) {
-				string header = i == 0 ? $"未暂存 ({status.UnstagedChanges.Count})" : string.Empty;
-				ChangeItems.Add(new GitInspectorChangeItemViewModel(status.UnstagedChanges[i], header));
+			if (!hasStatusLoadError) {
+				foreach (GitCommitInfo c in commits) {
+					CommitRows.Add(new GitCommitRowViewModel(c));
+				}
+			}
+			RaisePropertyChanged(nameof(EmptyCommitListVisibility));
+
+			GitCommitRowViewModel? target = null;
+			if ((prevWasWorktree || prevWasDefaultHead) && CommitRows.Count > 0 && CommitRows[0].IsWorktreeRow) {
+				target = CommitRows[0];
+			} else if (!string.IsNullOrEmpty(prevHash)) {
+				foreach (GitCommitRowViewModel row in CommitRows) {
+					if (string.Equals(row.Commit?.Hash, prevHash, StringComparison.OrdinalIgnoreCase)) {
+						target = row;
+						break;
+					}
+				}
+			}
+			if (target is null && CommitRows.Count > 0) {
+				target = CommitRows[0];
 			}
 
-			GitInspectorChangeItemViewModel? toSelect = null;
-			if (!string.IsNullOrEmpty(currentFocusedFilePath)) {
-				foreach (GitInspectorChangeItemViewModel vm in ChangeItems) {
-					if (string.Equals(vm.Change.FullPath, currentFocusedFilePath, StringComparison.OrdinalIgnoreCase)) {
+			SelectedCommitRow = target;
+			await LoadSelectedRowDetailAsync(target, cachedWorkingStatus: status);
+		} catch (OperationCanceledException) {
+		} finally {
+			if (ReferenceEquals(Volatile.Read(ref loadCts), cts)) {
+				isLoadingSnapshot = false;
+				IsRefreshing = false;
+				if (!IsBusy && ActiveOperation == GitActiveOperationKind.Refreshing) {
+					ActiveOperation = GitActiveOperationKind.None;
+				}
+				RaisePropertyChanged(nameof(EmptyCommitListVisibility));
+				RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
+			}
+		}
+	}
+
+	private async Task LoadSelectedRowDetailAsync(GitCommitRowViewModel? row, GitWorkingTreeStatus? cachedWorkingStatus = null) {
+		CancellationTokenSource cts = new();
+		CancellationToken token = cts.Token;
+		Interlocked.Exchange(ref detailCts, cts)?.Cancel();
+
+		string? prevRel = SelectedFile?.RelativePath;
+		GitChangeStageArea? prevArea = SelectedFile?.WorkingChange?.StageArea;
+		SelectedRowFiles.Clear();
+
+		if (row is null || string.IsNullOrWhiteSpace(RepositoryRoot)) {
+			SelectedFile = null;
+			SelectedRowHeaderText = string.Empty;
+			ActiveDiff = GitDiffDocument.Empty;
+			RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
+			return;
+		}
+
+		try {
+			if (row.IsWorktreeRow) {
+				GitWorkingTreeStatus st = cachedWorkingStatus ?? await GitWorkbenchService.Instance.QueryWorkingTreeStatusAsync(RepositoryRoot, token);
+				if (token.IsCancellationRequested) {
+					return;
+				}
+				StagedCount = st.StagedChanges.Count;
+				UnstagedCount = st.UnstagedChanges.Count;
+				TotalChangedCount = st.TotalChangedCount;
+				for (int i = 0; i < st.StagedChanges.Count; i++) {
+					string header = i == 0 ? $"已暂存 ({st.StagedChanges.Count})" : string.Empty;
+					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(st.StagedChanges[i], header));
+				}
+				for (int i = 0; i < st.UnstagedChanges.Count; i++) {
+					string header = i == 0 ? $"未暂存 ({st.UnstagedChanges.Count})" : string.Empty;
+					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(st.UnstagedChanges[i], header));
+				}
+				SelectedRowHeaderText = $"未提交更改 · 已暂存 {StagedCount} / 未暂存 {UnstagedCount}";
+			} else if (row.Commit is GitCommitInfo commit) {
+				SelectedRowHeaderText = $"{commit.ShortHash} · 加载中…";
+				GitCommitDetail detail = await GitWorkbenchService.Instance.QueryCommitDetailAsync(RepositoryRoot, commit.Hash, token);
+				if (token.IsCancellationRequested) {
+					return;
+				}
+				foreach (GitCommitFileChange fc in detail.ChangedFiles) {
+					SelectedRowFiles.Add(new GitWorkbenchFileItemViewModel(fc));
+				}
+				SelectedRowHeaderText = $"{commit.ShortHash} · {SelectedRowFiles.Count} 个文件";
+			}
+
+			RaisePropertyChanged(nameof(EmptyRowFilesVisibility));
+
+			GitWorkbenchFileItemViewModel? toSelect = null;
+			if (row.IsWorktreeRow && !string.IsNullOrEmpty(currentFocusedFilePath)) {
+				foreach (GitWorkbenchFileItemViewModel vm in SelectedRowFiles) {
+					if (vm.WorkingChange is GitWorkingFileChange wc
+						&& string.Equals(wc.FullPath, currentFocusedFilePath, StringComparison.OrdinalIgnoreCase)) {
 						toSelect = vm;
 						break;
 					}
 				}
 			}
-			if (toSelect is null && !string.IsNullOrEmpty(previousSelectedRel)) {
-				foreach (GitInspectorChangeItemViewModel vm in ChangeItems) {
-					if (string.Equals(vm.RelativePath, previousSelectedRel, StringComparison.OrdinalIgnoreCase) && vm.Change.StageArea == previousArea) {
+			if (toSelect is null && !string.IsNullOrEmpty(prevRel)) {
+				foreach (GitWorkbenchFileItemViewModel vm in SelectedRowFiles) {
+					if (string.Equals(vm.RelativePath, prevRel, StringComparison.OrdinalIgnoreCase)
+						&& (!row.IsWorktreeRow || vm.WorkingChange?.StageArea == prevArea)) {
 						toSelect = vm;
 						break;
 					}
 				}
 			}
-			if (toSelect is null && ChangeItems.Count > 0) {
-				toSelect = ChangeItems[0];
+			if (toSelect is null && SelectedRowFiles.Count > 0) {
+				toSelect = SelectedRowFiles[0];
 			}
 
-			SelectedChange = toSelect;
+			SelectedFile = toSelect;
 			if (toSelect is null) {
 				ActiveDiff = string.IsNullOrEmpty(ErrorMessage)
-					? new GitDiffDocument("工作区干净", string.Empty, "plaintext", true, "当前工作区无未提交变更", 0, 0, [], [], [], [])
+					? new GitDiffDocument(
+						string.Empty,
+						string.Empty,
+						"plaintext",
+						true,
+						row.IsWorktreeRow ? "当前工作区暂无未提交更改" : "此提交无文件改动",
+						0, 0, [], [], [], []
+					)
 					: GitDiffDocument.Empty;
 			}
 		} catch (OperationCanceledException) {
 		}
 	}
 
-	private async Task LoadSelectedChangeDiffAsync(GitInspectorChangeItemViewModel? item) {
+	private async Task LoadSelectedFileDiffAsync(GitWorkbenchFileItemViewModel? item) {
 		CancellationTokenSource cts = new();
 		CancellationToken token = cts.Token;
-		CancellationTokenSource? prev = Interlocked.Exchange(ref diffCts, cts);
-		prev?.Cancel();
+		Interlocked.Exchange(ref diffCts, cts)?.Cancel();
 
 		if (item is null || string.IsNullOrWhiteSpace(RepositoryRoot)) {
 			ActiveDiff = GitDiffDocument.Empty;
 			return;
 		}
 		try {
-			GitDiffDocument doc = await GitWorkbenchService.Instance.BuildWorkingFileDiffAsync(RepositoryRoot, item.Change, ignoreWhitespace: false, token);
+			GitDiffDocument doc;
+			if (item.WorkingChange is GitWorkingFileChange wc) {
+				doc = await GitWorkbenchService.Instance.BuildWorkingFileDiffAsync(RepositoryRoot, wc, ignoreWhitespace: false, token);
+			} else if (item.CommitChange is GitCommitFileChange cc && SelectedCommitRow?.Commit is GitCommitInfo commit) {
+				string? parentHash = commit.ParentHashes.Count > 0 ? commit.ParentHashes[0] : null;
+				doc = await GitWorkbenchService.Instance.BuildCommitFileDiffAsync(RepositoryRoot, commit.Hash, parentHash, cc, ignoreWhitespace: false, token);
+			} else {
+				doc = GitDiffDocument.Empty;
+			}
 			if (!token.IsCancellationRequested) {
 				ActiveDiff = doc;
 			}
@@ -369,32 +592,32 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 		}
 	}
 
-	public async Task StageItemAsync(GitInspectorChangeItemViewModel item) {
-		if (!IsRepository || string.IsNullOrWhiteSpace(RepositoryRoot)) {
+	public async Task StageItemAsync(GitWorkbenchFileItemViewModel item) {
+		if (!IsRepository || string.IsNullOrWhiteSpace(RepositoryRoot) || item.WorkingChange is null) {
 			return;
 		}
-		await ExecuteMutationAsync(() => GitWorkbenchService.Instance.StageFilesAsync(RepositoryRoot, [item.RelativePath]));
+		_ = await ExecuteMutationAsync(GitActiveOperationKind.Staging, ct => GitWorkbenchService.Instance.StageFilesAsync(RepositoryRoot, [item.RelativePath], ct));
 	}
 
-	public async Task UnstageItemAsync(GitInspectorChangeItemViewModel item) {
-		if (!IsRepository || string.IsNullOrWhiteSpace(RepositoryRoot)) {
+	public async Task UnstageItemAsync(GitWorkbenchFileItemViewModel item) {
+		if (!IsRepository || string.IsNullOrWhiteSpace(RepositoryRoot) || item.WorkingChange is null) {
 			return;
 		}
-		await ExecuteMutationAsync(() => GitWorkbenchService.Instance.UnstageFilesAsync(RepositoryRoot, [item.RelativePath]));
+		_ = await ExecuteMutationAsync(GitActiveOperationKind.Staging, ct => GitWorkbenchService.Instance.UnstageFilesAsync(RepositoryRoot, [item.RelativePath], ct));
 	}
 
-	public async Task DiscardItemAsync(GitInspectorChangeItemViewModel item) {
-		if (!IsRepository || string.IsNullOrWhiteSpace(RepositoryRoot)) {
+	public async Task DiscardItemAsync(GitWorkbenchFileItemViewModel item) {
+		if (!IsRepository || string.IsNullOrWhiteSpace(RepositoryRoot) || item.WorkingChange is not GitWorkingFileChange wc) {
 			return;
 		}
-		string msg = item.Change.BadgeKind == GitEntryBadgeKind.Untracked
-			? $"确定永久删除未跟踪文件“{item.RelativePath}”吗？此操作无法撤销。"
-			: $"确定放弃“{item.RelativePath}”的未暂存修改吗？文件将恢复到暂存区/HEAD 状态。";
+		string msg = wc.BadgeKind == GitEntryBadgeKind.Untracked
+			? $"确定永久删除未跟踪文件“{wc.RelativePath}”吗？此操作无法撤销。"
+			: $"确定放弃“{wc.RelativePath}”的未暂存修改吗？文件将恢复到暂存区/HEAD 状态。";
 		bool confirmed = confirmDiscardCallback?.Invoke(msg) ?? false;
 		if (!confirmed) {
 			return;
 		}
-		await ExecuteMutationAsync(() => GitWorkbenchService.Instance.DiscardUnstagedAsync(RepositoryRoot, [item.Change]));
+		_ = await ExecuteMutationAsync(GitActiveOperationKind.Staging, ct => GitWorkbenchService.Instance.DiscardUnstagedAsync(RepositoryRoot, [wc], ct));
 	}
 
 	private async Task CommitAsync() {
@@ -402,7 +625,7 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			return;
 		}
 		string msg = CommitMessage;
-		bool ok = await ExecuteMutationAsync(() => GitWorkbenchService.Instance.CommitAsync(RepositoryRoot, msg));
+		bool ok = await ExecuteMutationAsync(GitActiveOperationKind.Committing, ct => GitWorkbenchService.Instance.CommitAsync(RepositoryRoot, msg, ct));
 		if (ok) {
 			CommitMessage = string.Empty;
 		}
@@ -413,30 +636,56 @@ internal sealed class GitInspectorSubPaneViewModel : BindableBase, IDisposable {
 			return;
 		}
 		string dir = currentLocalDir;
-		await ExecuteMutationAsync(() => GitWorkbenchService.Instance.InitRepositoryAsync(dir));
+		_ = await ExecuteMutationAsync(GitActiveOperationKind.Initializing, ct => GitWorkbenchService.Instance.InitRepositoryAsync(dir, ct));
 	}
 
-	private async Task<bool> ExecuteMutationAsync(Func<Task<GitOperationResult>> action) {
+	internal async Task<bool> ExecuteMutationAsync(GitActiveOperationKind opKind, Func<CancellationToken, Task<GitOperationResult>> action) {
+		if (IsBusy) {
+			return false;
+		}
+		CancellationTokenSource cts = new();
+		CancellationToken token = cts.Token;
+		Interlocked.Exchange(ref mutationCts, cts)?.Cancel();
+
 		IsBusy = true;
+		ActiveOperation = opKind;
 		ErrorMessage = string.Empty;
+		bool succeeded = false;
 		try {
-			GitOperationResult res = await action();
+			GitOperationResult res = await action(token);
+			if (token.IsCancellationRequested) {
+				statusCallback?.Invoke("已取消操作");
+				return false;
+			}
 			if (res.Success) {
 				if (!string.IsNullOrEmpty(res.Message)) {
 					statusCallback?.Invoke(res.Message);
 				}
-				return true;
+				succeeded = true;
+			} else {
+				ErrorMessage = res.Message;
 			}
-			ErrorMessage = res.Message;
+		} catch (OperationCanceledException) {
+			statusCallback?.Invoke("已取消操作");
 			return false;
 		} finally {
+			_ = Interlocked.CompareExchange(ref mutationCts, null, cts);
+			cts.Dispose();
 			IsBusy = false;
+			ActiveOperation = GitActiveOperationKind.None;
 		}
+
+		if (succeeded && IsRepository) {
+			await RefreshAsync();
+		}
+		return succeeded;
 	}
 
 	private void CancelLoads() {
 		Interlocked.Exchange(ref loadCts, null)?.Cancel();
+		Interlocked.Exchange(ref detailCts, null)?.Cancel();
 		Interlocked.Exchange(ref diffCts, null)?.Cancel();
+		Interlocked.Exchange(ref mutationCts, null)?.Cancel();
 	}
 
 	public void Dispose() => CancelLoads();

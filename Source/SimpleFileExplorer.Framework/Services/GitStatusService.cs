@@ -355,6 +355,7 @@ public sealed class GitStatusService : IGitStatusService {
 				RedirectStandardError = true,
 				StandardOutputEncoding = Encoding.UTF8,
 			};
+			psi.ArgumentList.Add("--no-optional-locks");
 			psi.ArgumentList.Add("-C");
 			psi.ArgumentList.Add(repoRoot);
 			psi.ArgumentList.Add("-c");

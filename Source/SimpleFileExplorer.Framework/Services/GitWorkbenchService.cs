@@ -211,7 +211,7 @@ public sealed class GitWorkbenchService : IGitWorkbenchService {
 		string normRoot = ExplorerLocation.NormalizeLocalPath(repoRoot);
 		GitProcessResult res = await RunGitAsync(
 			normRoot,
-			["status", "--branch", "--porcelain=v1", "-z", "-uall"],
+			["--no-optional-locks", "status", "--branch", "--porcelain=v1", "-z", "-uall"],
 			LocalTimeoutMs,
 			stdinText: null,
 			cancellationToken
