@@ -324,6 +324,63 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 	}
 
 	[Fact]
+	public async Task CommandBarQuickAccessPin_PrioritizesFocusedTreeDriveOverPreselectedListChild() {
+		string systemDriveRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+		string sandboxRoot = Path.Combine(Path.GetTempPath(), $"SfePinTreeFocus_{Guid.NewGuid():N}");
+		string childDir = Path.Combine(sandboxRoot, "Uplay");
+		_ = Directory.CreateDirectory(childDir);
+
+		try {
+			Assert.Equal(RW.Icons.IconNameEnum.HardDrive_Regular, QuickAccessService.ResolveSemanticPinIcon(systemDriveRoot));
+
+			using MainWindowViewModel vm = new();
+			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandboxRoot), recordHistory: false, syncTree: false);
+			for (int i = 0; i < 80 && (vm.ActiveTab is null || !vm.ActiveTab.HasLoadedOnce || vm.ActiveTab.Entries.Length == 0); i++) {
+				await Task.Delay(15);
+			}
+			Assert.NotNull(vm.ActiveTab);
+			Assert.Single(vm.ActiveTab!.Entries);
+			vm.ActiveTab.SelectionModel.SelectSingle(0); // 模拟右侧列表自动记住选中子目录 Uplay
+
+			FolderTreeNode driveNode = new() {
+				Kind = FolderTreeNodeKind.Drive,
+				Title = "SSD2 (C:)",
+				Location = ExplorerLocation.FromLocalPath(systemDriveRoot),
+				Depth = 1,
+				Icon = RW.Icons.IconNameEnum.HardDrive_Regular,
+				TintKind = FileIconTintKind.Drive,
+				Parent = vm.TreeController.ThisPcRoot,
+			};
+			vm.TreeController.SelectNode(driveNode);
+
+			// 1. 焦点在左侧目录树时：Pin 目标应为树中选中的磁盘节点（而非右侧预选的 Uplay）
+			vm.QueryIsTreeFocused = () => true;
+			string? treeTarget = vm.ResolveCommandBarQuickAccessPinTarget(out string? treeAlias);
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(systemDriveRoot), ExplorerLocation.NormalizeLocalPath(treeTarget ?? string.Empty));
+			Assert.Equal("SSD2 (C:)", treeAlias);
+			Assert.Contains("SSD2 (C:)", vm.CommandBarPinTooltip);
+
+			// 2. 焦点在左树且选中「此电脑」根节点时：不可固定，绝不偷偷回退去固定右侧列表项
+			vm.TreeController.SelectNode(vm.TreeController.ThisPcRoot);
+			Assert.Null(vm.ResolveCommandBarQuickAccessPinTarget(out _));
+			Assert.False(vm.CanToggleCommandBarQuickAccessPin);
+
+			// 3. 焦点切回右侧列表时：Pin 目标恢复为右侧选中的子目录 Uplay
+			vm.QueryIsTreeFocused = () => false;
+			string? listTarget = vm.ResolveCommandBarQuickAccessPinTarget(out _);
+			Assert.Equal(ExplorerLocation.NormalizeLocalPath(childDir), ExplorerLocation.NormalizeLocalPath(listTarget ?? string.Empty));
+			Assert.Contains("Uplay", vm.CommandBarPinTooltip);
+		} finally {
+			if (Directory.Exists(sandboxRoot)) {
+				try {
+					Directory.Delete(sandboxRoot, recursive: true);
+				} catch {
+				}
+			}
+		}
+	}
+
+	[Fact]
 	public async Task BlankAreaContextMenu_CapsUndoHeaderMaxWidthWithEllipsisAndTooltip() {
 		string sandbox = Path.Combine(Path.GetTempPath(), $"SfeUndoWidthTest_{Guid.NewGuid():N}");
 		_ = Directory.CreateDirectory(sandbox);

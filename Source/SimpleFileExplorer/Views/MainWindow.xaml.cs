@@ -151,8 +151,12 @@ public partial class MainWindow : WindowBase {
 			}
 		};
 
+		this.viewModel.QueryIsTreeFocused = () => FolderTreeView.IsKeyboardFocusWithin;
 		this.viewModel.TreeFocusRequested += OnTreeFocusRequested;
+		FolderTreeView.GotKeyboardFocus += (_, _) => this.viewModel.NotifyCommandBarFocusContextChanged();
+		FolderTreeView.LostKeyboardFocus += (_, _) => this.viewModel.NotifyCommandBarFocusContextChanged();
 		FolderTreeView.NavigateRequested += loc => {
+			this.viewModel.NotifyCommandBarFocusContextChanged();
 			ExplorerTabViewModel? curTab = this.viewModel.ActiveTab;
 			if (curTab is not null
 				&& curTab.HasLoadedOnce

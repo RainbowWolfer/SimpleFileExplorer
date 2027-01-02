@@ -357,6 +357,10 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 			return IconNameEnum.Folder_Regular;
 		}
 
+		if (ExplorerLocation.FromLocalPath(normalizedLocalPath).IsDriveRoot) {
+			return IconNameEnum.HardDrive_Regular;
+		}
+
 		SystemTreeFolderKind[] knownKinds = [
 			SystemTreeFolderKind.Desktop,
 			SystemTreeFolderKind.Downloads,

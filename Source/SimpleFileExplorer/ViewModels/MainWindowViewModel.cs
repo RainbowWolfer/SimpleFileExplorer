@@ -1556,8 +1556,33 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 	}
 
+	public Func<bool>? QueryIsTreeFocused { get; set; }
+
+	public void NotifyCommandBarFocusContextChanged() => RaiseCommandBarContextualStateChanged();
+
 	public string? ResolveCommandBarQuickAccessPinTarget(out string? customAlias) {
 		customAlias = null;
+		if (QueryIsTreeFocused?.Invoke() == true) {
+			FolderTreeNode? treeNode = TreeController.SelectedNode;
+			if (treeNode is not null
+				&& treeNode.Kind is FolderTreeNodeKind.Directory
+					or FolderTreeNodeKind.Drive
+					or FolderTreeNodeKind.SystemSpecialFolder
+					or FolderTreeNodeKind.QuickAccessPin
+				&& treeNode.Location.Kind == LocationKind.LocalPath
+				&& !string.IsNullOrWhiteSpace(treeNode.Location.Path)
+				&& !QuickAccessService.IsProtectedRecycleBinPath(treeNode.Location.Path)
+				&& Directory.Exists(treeNode.Location.Path)) {
+				if (treeNode.Kind is FolderTreeNodeKind.Drive
+					or FolderTreeNodeKind.QuickAccessPin
+					or FolderTreeNodeKind.SystemSpecialFolder) {
+					customAlias = treeNode.Title;
+				}
+				return treeNode.Location.Path;
+			}
+			return null;
+		}
+
 		if (ActiveTab is null
 			|| ActiveTab.CurrentLocation.IsArchiveLocation
 			|| ActiveTab.CurrentLocation.IsGitLocation
@@ -1569,11 +1594,11 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (selected.Count == 1) {
 			FileEntry single = selected[0];
 			if (single.IsDirectoryLike
-				&& single.Kind != FileEntryKind.Drive
 				&& !string.IsNullOrWhiteSpace(single.FullPath)
 				&& !QuickAccessService.IsProtectedRecycleBinPath(single.FullPath)
 				&& Directory.Exists(single.FullPath)) {
-				if (ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
+				if (single.Kind == FileEntryKind.Drive
+					|| ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
 					customAlias = single.Name;
 				}
 				return single.FullPath;
@@ -1581,10 +1606,15 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		}
 
 		if (CurrentLocation.Kind == LocationKind.LocalPath
-			&& !CurrentLocation.IsDriveRoot
 			&& !string.IsNullOrWhiteSpace(CurrentLocation.Path)
 			&& !QuickAccessService.IsProtectedRecycleBinPath(CurrentLocation.Path)
 			&& Directory.Exists(CurrentLocation.Path)) {
+			if (CurrentLocation.IsDriveRoot
+				&& TreeController.SelectedNode is FolderTreeNode curNode
+				&& curNode.Kind == FolderTreeNodeKind.Drive
+				&& curNode.Location == CurrentLocation) {
+				customAlias = curNode.Title;
+			}
 			return CurrentLocation.Path;
 		}
 		return null;
@@ -1602,8 +1632,20 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public IconNameEnum CommandBarPinIcon =>
 		IsCommandBarQuickAccessPinned ? IconNameEnum.Pin_Filled : IconNameEnum.Pin_Regular;
 
-	public string CommandBarPinTooltip =>
-		IsCommandBarQuickAccessPinned ? "从快速访问取消固定" : "固定到快速访问";
+	public string CommandBarPinTooltip {
+		get {
+			string? target = ResolveCommandBarQuickAccessPinTarget(out string? customAlias);
+			if (string.IsNullOrEmpty(target)) {
+				return "固定到快速访问";
+			}
+			string label = !string.IsNullOrWhiteSpace(customAlias)
+				? customAlias
+				: ExplorerLocation.FromLocalPath(target).DisplayName;
+			return QuickAccessService.Instance.IsPinned(target)
+				? $"从快速访问取消固定“{label}”"
+				: $"固定“{label}”到快速访问";
+		}
+	}
 
 	public bool CanShowCommandBarProperties {
 		get {

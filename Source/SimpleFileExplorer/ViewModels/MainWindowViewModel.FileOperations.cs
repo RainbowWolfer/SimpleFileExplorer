@@ -1301,7 +1301,10 @@ internal partial class MainWindowViewModel {
 			}
 		} else {
 			if (QuickAccessService.Instance.Pin(directoryPath, customTitle)) {
-				StatusMetricsText = $"已固定到快速访问: {customTitle ?? Path.GetFileName(directoryPath)}";
+				string pinDisplay = !string.IsNullOrWhiteSpace(customTitle)
+					? customTitle
+					: ExplorerLocation.FromLocalPath(directoryPath).DisplayName;
+				StatusMetricsText = $"已固定到快速访问: {pinDisplay}";
 			}
 		}
 

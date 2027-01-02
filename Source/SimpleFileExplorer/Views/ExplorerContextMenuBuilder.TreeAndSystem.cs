@@ -233,7 +233,9 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(BuildQuickAccessPinItem(
 				vm,
 				nodePath,
-				node.Kind == FolderTreeNodeKind.QuickAccessPin ? node.Title : null
+				node.Kind is FolderTreeNodeKind.QuickAccessPin or FolderTreeNodeKind.Drive or FolderTreeNodeKind.SystemSpecialFolder
+					? node.Title
+					: null
 			));
 			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, nodePath, isDirectoryLike: true));
 			_ = menu.Items.Add(BuildDirectoryAnalysisSubmenu(vm, nodePath, includeAllTabFolderSizes: false, includeLockCheck: isMutableDirectory));

@@ -609,7 +609,7 @@ internal static partial class ExplorerContextMenuBuilder {
 					() => BuildQuickAccessPinItem(
 						vm,
 						primary.FullPath,
-						isVirtualQuickAccess ? primary.Name : null
+						(isVirtualQuickAccess || primary.Kind == FileEntryKind.Drive) ? primary.Name : null
 					),
 					topToolItems,
 					moreToolItems
@@ -980,7 +980,7 @@ internal static partial class ExplorerContextMenuBuilder {
 					moreToolItems
 				);
 			}
-			if (!vm.CurrentLocation.IsDriveRoot && !QuickAccessService.IsProtectedRecycleBinPath(localDir)) {
+			if (!QuickAccessService.IsProtectedRecycleBinPath(localDir)) {
 				RouteItem(
 					ContextMenuItemKeys.PinToQuickAccess,
 					() => BuildQuickAccessPinItem(vm, localDir),
@@ -1289,9 +1289,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		if (localExists) {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(BuildTerminalSubmenu(vm, location.Path));
-			if (!location.IsDriveRoot) {
-				_ = menu.Items.Add(BuildQuickAccessPinItem(vm, location.Path));
-			}
+			_ = menu.Items.Add(BuildQuickAccessPinItem(vm, location.Path));
 			_ = menu.Items.Add(BuildSinglePathCopySubmenu(vm, location.Path, isDirectoryLike: true));
 
 			_ = menu.Items.Add(new Separator());
