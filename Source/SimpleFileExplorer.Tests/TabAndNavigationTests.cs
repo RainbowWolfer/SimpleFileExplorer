@@ -839,9 +839,10 @@ public sealed class TabAndNavigationTests {
 				Assert.NotNull(transferred);
 				Assert.Equal(downloadsLoc, transferred!.CurrentLocation);
 
-				// 5. 未注册 UserControlService / WindowService 时访问 ViewModelBaseEx 属性不得抛 NullReferenceException
-				Assert.Null(vm.UserControlService);
-				Assert.Null(vm.WindowService);
+				// 5. WindowViewModelBase 仅提供按需查询 GetWindowService()，未注册时安全返回 null，且不再暴露互斥的 UserControlService 属性
+				Assert.Null(vm.GetWindowService());
+				Assert.Null(typeof(MainWindowViewModel).GetProperty("UserControlService"));
+				Assert.Null(typeof(MainWindowViewModel).GetProperty("WindowService"));
 			}
 		} finally {
 			try {

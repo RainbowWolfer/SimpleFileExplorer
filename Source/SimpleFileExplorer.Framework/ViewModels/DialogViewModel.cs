@@ -1,6 +1,7 @@
 ﻿using DevExpress.Mvvm;
 using SimpleFileExplorer.Framework.ViewModelServices;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -116,10 +117,17 @@ public record class DialogWindowParameter(
 }
 
 public abstract class DialogViewModel<T> : ViewModelBase, IDialogViewModel {
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
 	protected IMessageBoxServiceEx MessageBoxService => GetService<IMessageBoxServiceEx>();
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
 	protected IDispatcherServiceEx DispatcherService => GetService<IDispatcherServiceEx>();
-	protected IUIObjectService<UserControl> DialogUserControlService => GetService<ITypedUIObjectService>().As<UserControl>();
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
 	protected ICurrentDialogService CurrentDialogService => GetService<ICurrentDialogService>();
+
+	protected IUIObjectService<UserControl>? GetDialogUserControlService() =>
+		GetService<ITypedUIObjectService>("DialogUserControlService")?.As<UserControl>();
 
 
 

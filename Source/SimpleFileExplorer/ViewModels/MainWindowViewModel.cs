@@ -50,7 +50,7 @@ public sealed record BannerMetaChip(
 	bool IsMonospace = false
 );
 
-internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
+internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	private static readonly int[] EvenFontSizeLadder = [12, 14, 16, 18, 20, 24];
 
 	private const int MaxClosedTabSnapshots = 32;
@@ -2461,7 +2461,9 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	protected override void LoadedOnce() {
 		base.LoadedOnce();
 		UpdateWindowCount();
-		WindowService.Object.Closed += (_, _) => Dispose();
+		if (GetWindowService()?.Object is Window hostWindow) {
+			hostWindow.Closed += (_, _) => Dispose();
+		}
 
 		_ = InitializeWorkspaceAsync();
 	}
