@@ -291,6 +291,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public ObservableCollection<ContextMenuItemPlacementViewModel> ContextMenuItems { get; } = [];
 
+	public ObservableCollection<ContextMenuGroupViewModel> ContextMenuGroups { get; } = [];
+
 	public IDelegateCommand ApplyContextMenuCompactPresetCommand => field ??= new DelegateCommand(() => {
 		foreach (ContextMenuItemPlacementViewModel item in ContextMenuItems) {
 			item.Placement = item.DefaultPlacement;
@@ -1374,13 +1376,44 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	private void LoadContextMenuItemPlacements(IReadOnlyDictionary<string, ContextMenuItemPlacement>? overrides) {
 		ContextMenuItems.Clear();
-		string? lastGroup = null;
-		foreach (ContextMenuItemDescriptor descriptor in ContextMenuItemKeys.AllDescriptors) {
-			bool showHeader = !string.Equals(lastGroup, descriptor.GroupTitle, StringComparison.Ordinal);
-			lastGroup = descriptor.GroupTitle;
-			ContextMenuItemPlacement current = ContextMenuItemKeys.ResolvePlacement(overrides, descriptor.Key);
-			ContextMenuItems.Add(new ContextMenuItemPlacementViewModel(descriptor, current, showHeader));
+		ContextMenuGroups.Clear();
+
+		string? currentGroupTitle = null;
+		List<ContextMenuItemPlacementViewModel>? currentGroupItems = null;
+
+		void FlushCurrentGroup() {
+			if (currentGroupTitle is null || currentGroupItems is null || currentGroupItems.Count == 0) {
+				return;
+			}
+			for (int i = 0; i < currentGroupItems.Count; i++) {
+				currentGroupItems[i].RowBorderThickness = i < currentGroupItems.Count - 1
+					? new Thickness(0, 0, 0, 1)
+					: new Thickness(0);
+			}
+			string scopeBadge = string.Equals(currentGroupTitle, "目录空白处", StringComparison.Ordinal)
+				? "背景菜单"
+				: string.Empty;
+			ContextMenuGroups.Add(new ContextMenuGroupViewModel(
+				currentGroupTitle,
+				scopeBadge,
+				isFirstGroup: ContextMenuGroups.Count == 0,
+				currentGroupItems
+			));
 		}
+
+		foreach (ContextMenuItemDescriptor descriptor in ContextMenuItemKeys.AllDescriptors) {
+			bool isNewGroup = !string.Equals(currentGroupTitle, descriptor.GroupTitle, StringComparison.Ordinal);
+			if (isNewGroup) {
+				FlushCurrentGroup();
+				currentGroupTitle = descriptor.GroupTitle;
+				currentGroupItems = [];
+			}
+			ContextMenuItemPlacement current = ContextMenuItemKeys.ResolvePlacement(overrides, descriptor.Key);
+			ContextMenuItemPlacementViewModel rowVm = new(descriptor, current, isNewGroup);
+			ContextMenuItems.Add(rowVm);
+			currentGroupItems!.Add(rowVm);
+		}
+		FlushCurrentGroup();
 	}
 
 	private void EnsureCategoryGroupExpanded(string categoryKey) {

@@ -1419,6 +1419,32 @@ public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
 	}
 }
 
+internal sealed class ContextMenuGroupViewModel {
+	public string GroupTitle { get; }
+
+	public string ScopeBadgeText { get; }
+
+	public Visibility ScopeBadgeVisibility => string.IsNullOrEmpty(ScopeBadgeText) ? Visibility.Collapsed : Visibility.Visible;
+
+	public Thickness HeaderMargin { get; }
+
+	public IReadOnlyList<ContextMenuItemPlacementViewModel> Items { get; }
+
+	public int ItemCount => Items.Count;
+
+	public ContextMenuGroupViewModel(
+		string groupTitle,
+		string scopeBadgeText,
+		bool isFirstGroup,
+		IReadOnlyList<ContextMenuItemPlacementViewModel> items
+	) {
+		GroupTitle = groupTitle;
+		ScopeBadgeText = scopeBadgeText;
+		HeaderMargin = isFirstGroup ? new Thickness(0, 0, 0, 6) : new Thickness(0, 14, 0, 6);
+		Items = items;
+	}
+}
+
 internal sealed class ContextMenuItemPlacementViewModel : BindableBase {
 	public static IReadOnlyList<SettingChoiceItem<ContextMenuItemPlacement>> PlacementChoices { get; } = [
 		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.TopLevel, "一级显示"),
@@ -1435,6 +1461,8 @@ internal sealed class ContextMenuItemPlacementViewModel : BindableBase {
 	public ContextMenuItemPlacement DefaultPlacement { get; }
 
 	public Visibility GroupHeaderVisibility { get; }
+
+	public Thickness RowBorderThickness { get; internal set; } = new Thickness(0, 0, 0, 1);
 
 	public ContextMenuItemPlacement Placement {
 		get => GetProperty(() => Placement);
