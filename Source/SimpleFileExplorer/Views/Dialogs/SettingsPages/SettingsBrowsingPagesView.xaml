@@ -70,7 +70,7 @@
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionDetailsAppearance}"/>
 					<Grid Margin="0,4,0,6">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="136"/>
+							<ColumnDefinition Width="190"/>
 							<ColumnDefinition Width="*"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -123,7 +123,8 @@
 							Background="{Binding TreePathLinePreviewBrush}"
 							CornerRadius="2"/>
 						<TextBlock
-							Width="68"
+							MinWidth="84"
+							Margin="0,0,4,0"
 							VerticalAlignment="Center"
 							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
@@ -233,7 +234,7 @@
 							<RowDefinition Height="Auto"/>
 						</Grid.RowDefinitions>
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="136"/>
+							<ColumnDefinition Width="190"/>
 							<ColumnDefinition Width="*"/>
 						</Grid.ColumnDefinitions>
 
@@ -479,7 +480,7 @@
 							<RowDefinition Height="Auto"/>
 						</Grid.RowDefinitions>
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="184"/>
 							<ColumnDefinition Width="240"/>
 						</Grid.ColumnDefinitions>
 
@@ -548,7 +549,7 @@
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Size_SectionColumnSort}"/>
 					<Grid HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="184"/>
 							<ColumnDefinition Width="320"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -596,7 +597,7 @@
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Tabs_SectionCloseBehavior}"/>
 					<Grid Margin="0,4,0,4">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="156"/>
+							<ColumnDefinition Width="190"/>
 							<ColumnDefinition Width="260"/>
 						</Grid.ColumnDefinitions>
 						<Grid.RowDefinitions>
@@ -622,7 +623,7 @@
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Tabs_SectionAppearance}"/>
 					<Grid Margin="0,4,0,4">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="156"/>
+							<ColumnDefinition Width="190"/>
 							<ColumnDefinition Width="260"/>
 						</Grid.ColumnDefinitions>
 						<Grid.RowDefinitions>
@@ -700,7 +701,7 @@
 				<StackPanel Grid.Row="1" Margin="0,10,0,10">
 					<Grid Margin="0,0,0,6">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="126"/>
+							<ColumnDefinition Width="180"/>
 							<ColumnDefinition Width="*"/>
 							<ColumnDefinition Width="Auto"/>
 						</Grid.ColumnDefinitions>
@@ -734,7 +735,7 @@
 
 					<Grid Margin="0,0,0,10">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="126"/>
+							<ColumnDefinition Width="180"/>
 							<ColumnDefinition Width="*"/>
 							<ColumnDefinition Width="Auto"/>
 						</Grid.ColumnDefinitions>
@@ -1036,7 +1037,7 @@
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Thumb_SectionSizeAndBadges}"/>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="172"/>
 							<ColumnDefinition Width="336"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -1055,7 +1056,7 @@
 					</Grid>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="172"/>
 							<ColumnDefinition Width="336"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -1079,7 +1080,7 @@
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Thumb_SectionWaterfall}"/>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="172"/>
 							<ColumnDefinition Width="336"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -1098,7 +1099,7 @@
 					</Grid>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="172"/>
 							<ColumnDefinition Width="336"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -1117,7 +1118,7 @@
 					</Grid>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="172"/>
 							<ColumnDefinition Width="336"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -1136,7 +1137,7 @@
 					</Grid>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="172"/>
 							<ColumnDefinition Width="336"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -1155,7 +1156,7 @@
 					</Grid>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="132"/>
+							<ColumnDefinition Width="172"/>
 							<ColumnDefinition Width="336"/>
 						</Grid.ColumnDefinitions>
 						<TextBlock
@@ -1434,7 +1435,7 @@
 
 						<Grid Margin="0,8,0,4">
 							<Grid.ColumnDefinitions>
-								<ColumnDefinition Width="108"/>
+								<ColumnDefinition Width="148"/>
 								<ColumnDefinition Width="*"/>
 								<ColumnDefinition Width="Auto"/>
 								<ColumnDefinition Width="Auto"/>

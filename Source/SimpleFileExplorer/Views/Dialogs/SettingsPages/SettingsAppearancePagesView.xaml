@@ -55,7 +55,7 @@
 							<RowDefinition Height="Auto"/>
 						</Grid.RowDefinitions>
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="180"/>
 							<ColumnDefinition Width="220"/>
 							<ColumnDefinition Width="Auto"/>
 						</Grid.ColumnDefinitions>
@@ -159,7 +159,7 @@
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,6,0,0" Content="{x:Static strings:AppStrings.Settings_App_ShowSidebarTree}" IsChecked="{Binding ShowSidebarTree}"/>
 					<Grid Margin="0,8,0,0">
 						<Grid.ColumnDefinitions>
-							<ColumnDefinition Width="140"/>
+							<ColumnDefinition Width="180"/>
 							<ColumnDefinition Width="220"/>
 						</Grid.ColumnDefinitions>
 						<Grid.RowDefinitions>

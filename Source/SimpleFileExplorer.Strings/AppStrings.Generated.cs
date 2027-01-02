@@ -6670,8 +6670,8 @@ public static class AppStrings {
 	/// <summary>Settings - Simple File Explorer</summary>
 	public static string Settings_DialogTitle => LocalizationManager.Get(nameof(Settings_DialogTitle), "Settings - Simple File Explorer");
 
-	/// <summary>Export Config</summary>
-	public static string Settings_ExportConfig => LocalizationManager.Get(nameof(Settings_ExportConfig), "Export Config");
+	/// <summary>Export</summary>
+	public static string Settings_ExportConfig => LocalizationManager.Get(nameof(Settings_ExportConfig), "Export");
 
 	/// <summary>Arguments:</summary>
 	public static string Settings_FileOps_ArgumentsTemplate => LocalizationManager.Get(nameof(Settings_FileOps_ArgumentsTemplate), "Arguments:");
@@ -6739,8 +6739,8 @@ public static class AppStrings {
 	/// <summary>Semicolon-separated wildcards, e.g. ~$*;*.tmp</summary>
 	public static string Settings_Hide_PatternTooltip => LocalizationManager.Get(nameof(Settings_Hide_PatternTooltip), "Semicolon-separated wildcards, e.g. ~$*;*.tmp");
 
-	/// <summary>Import Config</summary>
-	public static string Settings_ImportConfig => LocalizationManager.Get(nameof(Settings_ImportConfig), "Import Config");
+	/// <summary>Import</summary>
+	public static string Settings_ImportConfig => LocalizationManager.Get(nameof(Settings_ImportConfig), "Import");
 
 	/// <summary>Auto filter: {0}</summary>
 	public static string Settings_Item_AutoFilterFormat => LocalizationManager.Get(nameof(Settings_Item_AutoFilterFormat), "Auto filter: {0}");

@@ -1,3 +1,4 @@
+using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -169,6 +170,33 @@ public sealed class LocalizationTests : IDisposable {
 		LocalizationManager.Initialize(AppDomain.CurrentDomain.BaseDirectory, tempDir, "test-badfmt");
 		string formatted = LocalizationManager.Format(nameof(AppStrings.Location_SearchFormat), "Search: {0}", "hello");
 		Assert.Equal("Search: hello", formatted);
+
+		Assert.Equal("Bad {0} {5}", LocalizationManager.FormatText("Bad {0} {5}", "only-one"));
+		Assert.Equal("Broken {unclosed", LocalizationManager.FormatText("Broken {unclosed", "arg"));
+		Assert.Equal("Hello World", LocalizationManager.FormatText("Hello {0}", "World"));
+	}
+
+	[Fact]
+	public void DynamicDescriptorsAndDialogChoices_FollowRuntimeLanguageSwitch() {
+		LocalizationManager.Initialize(AppDomain.CurrentDomain.BaseDirectory, tempDir, "en");
+		ShortcutActionDefinition? enShortcut = KeyboardShortcutService.GetDefinition(ShortcutActionIds.ToolsOpenSettings);
+		Assert.NotNull(enShortcut);
+		string enShortcutTitle = enShortcut!.Title;
+		string enCtxTitle = ContextMenuItemKeys.AllDescriptors[0].DisplayTitle;
+		string enPlacement = SimpleFileExplorer.Views.Dialogs.ContextMenuItemPlacementViewModel.PlacementChoices[0].Label;
+
+		LocalizationManager.Initialize(AppDomain.CurrentDomain.BaseDirectory, tempDir, "zh-Hans");
+		ShortcutActionDefinition? zhShortcut = KeyboardShortcutService.GetDefinition(ShortcutActionIds.ToolsOpenSettings);
+		Assert.NotNull(zhShortcut);
+		string zhShortcutTitle = zhShortcut!.Title;
+		string zhCtxTitle = ContextMenuItemKeys.AllDescriptors[0].DisplayTitle;
+		string zhPlacement = SimpleFileExplorer.Views.Dialogs.ContextMenuItemPlacementViewModel.PlacementChoices[0].Label;
+
+		Assert.NotEqual(enShortcutTitle, zhShortcutTitle);
+		Assert.NotEqual(enCtxTitle, zhCtxTitle);
+		Assert.NotEqual(enPlacement, zhPlacement);
+		Assert.Equal("Top Level", enPlacement);
+		Assert.Equal("一级显示", zhPlacement);
 	}
 
 	private static Dictionary<string, string> ReadStringTable(string filePath) {
