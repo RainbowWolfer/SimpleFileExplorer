@@ -1,4 +1,5 @@
 ﻿using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Configs;
@@ -294,7 +295,7 @@ public partial class MainWindow : WindowBase {
 				_ = viewModel.CreateNewFolderInCurrentTabAsync();
 				return true;
 			case ShortcutActionIds.FileNewTextFile:
-				_ = viewModel.CreateNewFileInCurrentTabAsync("新建文本文档.txt");
+				_ = viewModel.CreateNewFileInCurrentTabAsync(AppStrings.FileOp_CreateFileDefaultName);
 				return true;
 			case ShortcutActionIds.FileDelete:
 				_ = viewModel.DeleteSelectionAsync(permanent: false);
@@ -1210,8 +1211,8 @@ public partial class MainWindow : WindowBase {
 
 		if (viewModel.CanRestoreClosedTab) {
 			TabQuickRestoreLabel.Text = viewModel.NextClosedTabTitle is { Length: > 0 } closedTitle
-				? $"恢复关闭的标签页: {closedTitle}"
-				: "恢复关闭的标签页";
+				? LocalizationManager.FormatText(AppStrings.Tab_RestoreClosedNamedFormat, closedTitle)
+				: AppStrings.Shortcut_Title_TabRestoreClosed;
 			TabQuickRestorePanel.Visibility = Visibility.Visible;
 		} else {
 			TabQuickRestorePanel.Visibility = Visibility.Collapsed;

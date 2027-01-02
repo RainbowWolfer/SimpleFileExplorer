@@ -238,7 +238,7 @@ public sealed class DeveloperWorkflowAndGitTests {
 			Assert.DoesNotContain(vm.CurrentEntries, e => string.Equals(e.Name, "bin", StringComparison.OrdinalIgnoreCase));
 			Assert.DoesNotContain(vm.CurrentEntries, e => string.Equals(e.Name, "Alpha.csproj.user", StringComparison.OrdinalIgnoreCase));
 			Assert.DoesNotContain(vm.CurrentEntries, e => string.Equals(e.Name, "~$Draft.docx", StringComparison.OrdinalIgnoreCase));
-			Assert.Contains("已按规则隐藏 5 项", vm.StatusSummaryText);
+			Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Status_HiddenByRulesSuffixFormat, 5), vm.StatusSummaryText);
 
 			// 逆流程：混合非法正则表达式规则、仅目录正则规则与禁用规则，验证非法正则安全跳过且有效规则正常生效
 			CompiledCustomHideFilter customCompiled = CompiledCustomHideFilter.Compile([

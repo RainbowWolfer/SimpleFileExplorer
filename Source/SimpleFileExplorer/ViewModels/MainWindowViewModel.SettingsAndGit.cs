@@ -1,4 +1,5 @@
 ﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -331,7 +332,7 @@ internal partial class MainWindowViewModel {
 			RefreshThisPcTabsAfterOptionChange(reloadEntries: thisPcReloadNeeded);
 		}
 
-		StatusMetricsText = "已保存并应用最新设置";
+		StatusMetricsText = AppStrings.SettingsVm_SavedApplied;
 	}
 
 	public static string BuildThisPcStatusSummaryText(FileEntry[] entries) {
@@ -356,8 +357,8 @@ internal partial class MainWindowViewModel {
 		}
 
 		string countText = hasSystemFolders
-			? $"{entries.Length:N0} 个项目"
-			: $"{entries.Length:N0} 个驱动器";
+			? LocalizationManager.FormatText(AppStrings.ThisPcStatus_ItemsCountFormat, entries.Length.ToString("N0"))
+			: LocalizationManager.FormatText(AppStrings.ThisPcStatus_DrivesCountFormat, entries.Length.ToString("N0"));
 
 		if (!settings.ThisPcShowTotalStorageInStatusBar || localTotalBytes <= 0L) {
 			return countText;
@@ -365,7 +366,7 @@ internal partial class MainWindowViewModel {
 
 		long localUsedBytes = Math.Max(0L, localTotalBytes - localFreeBytes);
 		double freePct = Math.Clamp((double)localFreeBytes / localTotalBytes * 100.0, 0.0, 100.0);
-		return $"{countText}  |  所有本地磁盘: {FileFormatHelper.FormatSize(localUsedBytes)} 已用，{FileFormatHelper.FormatSize(localFreeBytes)} 可用 ({freePct:0.#}%)";
+		return LocalizationManager.FormatText(AppStrings.ThisPcStatus_AllLocalDisksFormat, countText, FileFormatHelper.FormatSize(localUsedBytes), FileFormatHelper.FormatSize(localFreeBytes), freePct.ToString("0.#"));
 	}
 
 	public void ToggleThisPcDisplayOption(Action<AppSettingsModel> mutate, bool reloadEntries) {
@@ -520,20 +521,20 @@ internal partial class MainWindowViewModel {
 			? targetDirectoryOrFilePath
 			: (CurrentLocalDirectoryPath ?? (ActiveTab?.CurrentLocation.IsGitLocation == true ? ActiveTab.CurrentLocation.Path : null));
 		if (string.IsNullOrWhiteSpace(candidatePath)) {
-			ReportStatusMessage("当前位置不支持打开 Git 工作台");
+			ReportStatusMessage(AppStrings.GitVm_UnsupportedLocation);
 			return;
 		}
 
 		bool isFile = File.Exists(candidatePath);
 		string? dirPath = isFile ? Path.GetDirectoryName(candidatePath) : candidatePath;
 		if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath)) {
-			ReportStatusMessage("目标目录不存在，无法打开 Git 工作台");
+			ReportStatusMessage(AppStrings.GitVm_TargetDirMissing);
 			return;
 		}
 
 		if (!GitStatusService.Instance.TryDiscoverRepositoryFast(dirPath, out string repoRoot, out _, out _)) {
 			bool confirmInit = MessageBoxService.ShowYesNoQuestion(
-				$"目录“{dirPath}”尚未初始化 Git 仓库。\n\n是否立即执行 git init 并打开 Git 工作台？"
+				LocalizationManager.FormatText(AppStrings.GitVm_ConfirmInitFormat, dirPath)
 			);
 			if (confirmInit) {
 				_ = InitAndOpenGitWorkbenchAsync(dirPath);
@@ -561,10 +562,10 @@ internal partial class MainWindowViewModel {
 	private async Task InitAndOpenGitWorkbenchAsync(string directoryPath) {
 		GitOperationResult result = await GitWorkbenchService.Instance.InitRepositoryAsync(directoryPath);
 		if (!result.Success) {
-			ReportStatusMessage(string.IsNullOrWhiteSpace(result.Message) ? "初始化 Git 仓库失败" : result.Message);
+			ReportStatusMessage(string.IsNullOrWhiteSpace(result.Message) ? AppStrings.Git_Err_InitRepo : result.Message);
 			return;
 		}
-		ReportStatusMessage("已初始化 Git 仓库");
+		ReportStatusMessage(AppStrings.Git_InitRepoSuccess);
 		RefreshGitStatusAsync();
 		_ = OpenNewTab(ExplorerLocation.CreateGitWorkbench(directoryPath), activate: true);
 	}

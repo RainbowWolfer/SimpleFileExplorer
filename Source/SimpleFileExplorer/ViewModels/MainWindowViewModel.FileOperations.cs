@@ -1,4 +1,5 @@
 ﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -105,7 +106,7 @@ internal partial class MainWindowViewModel {
 
 		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			sourcePaths,
-			$"批量重命名 {param.ResultOperations.Count} 个项目",
+			LocalizationManager.FormatText(AppStrings.FileOp_Desc_BatchRenameFormat, param.ResultOperations.Count),
 			() => FileOperationService.Instance.BatchRenameAsync(param.ResultOperations, BuildFileOperationContext())
 		);
 
@@ -114,7 +115,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: anyDirectory);
-		PublishFileOperationUndoToast($"已批量重命名 {param.ResultOperations.Count} 项", IconNameEnum.Rename_Regular);
+		PublishFileOperationUndoToast(LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_BatchRenamedFormat, param.ResultOperations.Count), IconNameEnum.Rename_Regular);
 	}
 
 	private bool IsLocalDirectoryOpenInOtherTabs(string localDirPath, ExplorerTabViewModel excludingTab) {
@@ -236,7 +237,7 @@ internal partial class MainWindowViewModel {
 				);
 				_ = FileLockDialog.ShowDialog(this, preParam);
 				if (!preParam.ShouldRetryOperation) {
-					StatusMetricsText = $"已取消：{operationDescription}";
+					StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CancelledOpFormat, operationDescription);
 					return null;
 				}
 			}
@@ -259,7 +260,7 @@ internal partial class MainWindowViewModel {
 					if (postParam.ShouldRetryOperation) {
 						result = await operationFactory();
 					} else {
-						StatusMetricsText = $"已取消：{operationDescription}";
+						StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CancelledOpFormat, operationDescription);
 						return null;
 					}
 				}
@@ -281,10 +282,10 @@ internal partial class MainWindowViewModel {
 
 	public async Task CommitInlineRenameAsync(string sourcePath, string newName, string? nextRenameFullPath = null) {
 		if (ExplorerLocation.TryParseMtpVirtualPath(sourcePath, out _, out _)) {
-			StatusMetricsText = $"正在重命名为“{newName}”...";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_RenamingToFormat, newName);
 			MtpOperationResult mtpRes = await MtpFileSystemProvider.Instance.RenameObjectAsync(sourcePath, newName);
 			if (!mtpRes.IsSuccess) {
-				StatusMetricsText = mtpRes.ErrorMessage ?? "便携设备重命名失败";
+				StatusMetricsText = mtpRes.ErrorMessage ?? AppStrings.FileOpVm_Status_MtpRenameFailed;
 				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(mtpRes.ErrorMessage)) {
 					MessageBoxService.ShowError(mtpRes.ErrorMessage);
 				}
@@ -301,7 +302,7 @@ internal partial class MainWindowViewModel {
 					restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
 					syncTree: false,
 					isInPlaceRefresh: true,
-					statusMetricsOverride: $"已重命名为“{newName}”"
+					statusMetricsOverride: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_RenamedToFormat, newName)
 				);
 			}
 			return;
@@ -309,7 +310,7 @@ internal partial class MainWindowViewModel {
 
 		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			[sourcePath],
-			$"重命名“{Path.GetFileName(sourcePath)}”",
+			LocalizationManager.FormatText(AppStrings.FileOpVm_Op_RenameNamedFormat, Path.GetFileName(sourcePath)),
 			() => FileOperationService.Instance.RenameAsync(sourcePath, newName, BuildFileOperationContext())
 		);
 
@@ -322,7 +323,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		await RefreshAfterFileOperationAsync(result, refreshTree: true, autoBeginInlineRenamePath: nextRenameFullPath);
-		PublishFileOperationUndoToast($"已重命名为“{newName}”", IconNameEnum.Rename_Regular);
+		PublishFileOperationUndoToast(LocalizationManager.FormatText(AppStrings.FileOpVm_Status_RenamedToFormat, newName), IconNameEnum.Rename_Regular);
 	}
 
 	internal static string? ResolveAdjacentRenameTargetPath(FileEntry[]? entries, string currentFullPath, int stepDelta) {
@@ -358,10 +359,10 @@ internal partial class MainWindowViewModel {
 	public async Task CreateNewFolderInCurrentTabAsync() {
 		if (IsCurrentLocationWritableMtp && ActiveTab is not null) {
 			ExplorerLocation mtpParent = ActiveTab.CurrentLocation;
-			StatusMetricsText = "正在便携设备上新建文件夹...";
-			MtpOperationResult mtpRes = await MtpFileSystemProvider.Instance.CreateFolderAsync(mtpParent, "新建文件夹");
+			StatusMetricsText = AppStrings.FileOpVm_Status_MtpCreatingFolder;
+			MtpOperationResult mtpRes = await MtpFileSystemProvider.Instance.CreateFolderAsync(mtpParent, AppStrings.FileOp_CreateFolderDefaultName);
 			if (!mtpRes.IsSuccess) {
-				StatusMetricsText = mtpRes.ErrorMessage ?? "新建文件夹失败";
+				StatusMetricsText = mtpRes.ErrorMessage ?? AppStrings.FileOpVm_Status_CreateFolderFailed;
 				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(mtpRes.ErrorMessage)) {
 					MessageBoxService.ShowError(mtpRes.ErrorMessage);
 				}
@@ -381,7 +382,7 @@ internal partial class MainWindowViewModel {
 				syncTree: false,
 				isInPlaceRefresh: true,
 				autoInlineRenamePath: createdVirtualPath,
-				statusMetricsOverride: "已新建文件夹"
+				statusMetricsOverride: AppStrings.FileOpVm_Status_CreatedFolder
 			);
 			return;
 		}
@@ -392,7 +393,7 @@ internal partial class MainWindowViewModel {
 
 		FileOperationResult result = await FileOperationService.Instance.CreateFolderAsync(
 			CurrentLocalDirectoryPath,
-			preferredName: "新建文件夹",
+			preferredName: AppStrings.FileOp_CreateFolderDefaultName,
 			context: BuildFileOperationContext()
 		);
 
@@ -410,14 +411,14 @@ internal partial class MainWindowViewModel {
 		await RefreshAfterFileOperationAsync(result, refreshTree: true, autoBeginInlineRenamePath: createdPath);
 	}
 
-	public async Task CreateNewFileInCurrentTabAsync(string templateFileName = "新建文本文档.txt") {
+	public async Task CreateNewFileInCurrentTabAsync(string? templateFileName = null) {
 		if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
 			return;
 		}
 
 		FileOperationResult result = await FileOperationService.Instance.CreateFileAsync(
 			CurrentLocalDirectoryPath,
-			preferredName: templateFileName,
+			preferredName: templateFileName ?? AppStrings.FileOp_CreateFileDefaultName,
 			initialContent: null,
 			context: BuildFileOperationContext()
 		);
@@ -557,7 +558,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (ExplorerClipboardService.Instance.SetFileClipboard(paths, isCut: false)) {
-			StatusMetricsText = $"已复制 {paths.Count} 个项目到剪贴板";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedItemsFormat, paths.Count);
 		}
 	}
 
@@ -583,7 +584,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (ExplorerClipboardService.Instance.SetFileClipboard(paths, isCut: true)) {
-			StatusMetricsText = $"已剪切 {paths.Count} 个项目";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CutItemsFormat, paths.Count);
 		}
 	}
 
@@ -603,16 +604,16 @@ internal partial class MainWindowViewModel {
 			"MtpStage",
 			$"clip_{Guid.NewGuid():N}"[..16]
 		);
-		StatusMetricsText = $"正在从便携设备准备 {selected.Count} 个项目...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpPreparingCopyFormat, selected.Count);
 		MtpOperationResult res = await MtpFileSystemProvider.Instance.DownloadEntriesToDirectoryAsync(selected, stageDir);
 		if (!res.IsSuccess || !Directory.Exists(stageDir)) {
-			StatusMetricsText = res.ErrorMessage ?? "从便携设备复制失败";
+			StatusMetricsText = res.ErrorMessage ?? AppStrings.FileOpVm_Status_MtpCopyFailed;
 			return;
 		}
 
 		List<string> stagedTopPaths = [.. Directory.EnumerateFileSystemEntries(stageDir)];
 		if (stagedTopPaths.Count == 0) {
-			StatusMetricsText = "便携设备未返回可复制的文件";
+			StatusMetricsText = AppStrings.FileOpVm_Status_MtpNoCopyableFiles;
 			return;
 		}
 
@@ -627,7 +628,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (ok) {
-			StatusMetricsText = $"已从便携设备复制 {stagedTopPaths.Count} 个项目到剪贴板";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpCopiedToClipboardFormat, stagedTopPaths.Count);
 		}
 	}
 
@@ -642,7 +643,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		Microsoft.Win32.OpenFolderDialog dlg = new() {
-			Title = $"选择将 {selected.Count} 个便携设备项目复制到的目标文件夹",
+			Title = LocalizationManager.FormatText(AppStrings.FileOpVm_Dialog_PickMtpCopyDestFormat, selected.Count),
 		};
 		bool? accepted = dlg.ShowDialog();
 		ExplorerSelfHandleCoordinator.ResetProcessCurrentDirectoryToBase();
@@ -651,17 +652,17 @@ internal partial class MainWindowViewModel {
 		}
 
 		string targetDir = dlg.FolderName;
-		StatusMetricsText = $"正在从便携设备复制 {selected.Count} 个项目...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpCopyingFormat, selected.Count);
 		MtpOperationResult res = await MtpFileSystemProvider.Instance.DownloadEntriesToDirectoryAsync(selected, targetDir);
 		if (!res.IsSuccess) {
-			StatusMetricsText = res.ErrorMessage ?? "从便携设备复制失败";
+			StatusMetricsText = res.ErrorMessage ?? AppStrings.FileOpVm_Status_MtpCopyFailed;
 			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
 				MessageBoxService.ShowError(res.ErrorMessage);
 			}
 			return;
 		}
 
-		await RefreshAffectedDirectoriesAsync([targetDir], statusMetricsOverride: $"已从便携设备复制 {res.ProcessedCount:N0} 项到“{Path.GetFileName(targetDir.TrimEnd('\\'))}”");
+		await RefreshAffectedDirectoriesAsync([targetDir], statusMetricsOverride: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpCopiedToDirFormat, res.ProcessedCount.ToString("N0"), Path.GetFileName(targetDir.TrimEnd('\\'))));
 	}
 
 	internal async Task<bool> CopyArchiveSelectionToClipboardAsync() {
@@ -683,7 +684,7 @@ internal partial class MainWindowViewModel {
 			return false;
 		}
 
-		StatusMetricsText = $"正在准备压缩包内 {inners.Count} 个项目...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ArchivePreparingFormat, inners.Count);
 		IReadOnlyList<string> stagedPaths = await Task.Run(() => {
 			_ = ArchiveFileSystemProvider.Instance.StageEntriesToTempForDragDrop(
 				archivePath,
@@ -715,9 +716,9 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (ok) {
-			StatusMetricsText = $"已复制压缩包内 {inners.Count} 个项目";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ArchiveCopiedFormat, inners.Count);
 		} else {
-			StatusMetricsText = "复制压缩包内容到剪贴板失败";
+			StatusMetricsText = AppStrings.FileOpVm_Status_ArchiveCopyFailed;
 		}
 		return ok;
 	}
@@ -745,8 +746,8 @@ internal partial class MainWindowViewModel {
 
 		if (ExplorerClipboardService.Instance.SetPlainText(sb.ToString())) {
 			StatusMetricsText = selected.Count == 1
-				? $"已复制路径: {selected[0].FullPath}"
-				: $"已复制 {selected.Count} 个项目的完整路径";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedPathFormat, selected[0].FullPath)
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedMultiPathsFormat, selected.Count);
 		}
 	}
 
@@ -755,12 +756,12 @@ internal partial class MainWindowViewModel {
 
 		if (payload.Kind == ClipboardPayloadKind.ArchiveEntries && payload.ArchivePayload is not null) {
 			if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
-				StatusMetricsText = "当前虚拟视图不支持解压粘贴";
+				StatusMetricsText = AppStrings.FileOpVm_Status_VirtualNoExtractPaste;
 				return;
 			}
 
 			ArchiveClipboardPayload arch = payload.ArchivePayload;
-			StatusMetricsText = $"正在从“{Path.GetFileName(arch.ArchiveLocalPath)}”解压 {arch.SelectedInnerPaths.Count} 个所选项目...";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ArchiveExtractingSelectedFormat, Path.GetFileName(arch.ArchiveLocalPath), arch.SelectedInnerPaths.Count);
 			ArchiveExtractResult extractRes = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 				arch.ArchiveLocalPath,
 				arch.SelectedInnerPaths,
@@ -768,7 +769,7 @@ internal partial class MainWindowViewModel {
 				baseInnerFolderToStrip: arch.BaseInnerFolder
 			);
 			if (!extractRes.IsSuccess) {
-				StatusMetricsText = extractRes.ErrorMessage ?? "解压粘贴失败";
+				StatusMetricsText = extractRes.ErrorMessage ?? AppStrings.FileOpVm_Status_ExtractPasteFailed;
 				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(extractRes.ErrorMessage)) {
 					MessageBoxService.ShowError(extractRes.ErrorMessage);
 				}
@@ -778,25 +779,25 @@ internal partial class MainWindowViewModel {
 			await RefreshAffectedDirectoriesAsync(
 				[CurrentLocalDirectoryPath],
 				preferredSelectionPaths: extractRes.CreatedTopLevelPaths,
-				statusMetricsOverride: $"已从压缩包解压 {extractRes.ExtractedFileCount:N0} 个文件"
+				statusMetricsOverride: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ExtractedFromArchiveFormat, extractRes.ExtractedFileCount.ToString("N0"))
 			);
 			return;
 		}
 
 		if (payload.Kind == ClipboardPayloadKind.NavigableTextPath && !string.IsNullOrEmpty(payload.NavigableTextPath)) {
 			SubmitAddressInput(payload.NavigableTextPath);
-			StatusMetricsText = $"智能跳转: {payload.NavigableTextPath}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_SmartNavFormat, payload.NavigableTextPath);
 			return;
 		}
 
 		if (payload.Kind is ClipboardPayloadKind.ImageBitmap or ClipboardPayloadKind.PlainTextContent) {
 			if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
-				StatusMetricsText = "当前虚拟视图不支持保存剪贴板文件";
+				StatusMetricsText = AppStrings.FileOpVm_Status_VirtualNoSaveClipboard;
 				return;
 			}
 
 			if (!ExplorerClipboardService.Instance.TryExtractDirectPasteFilePayload(out string suggestedName, out byte[] fileBytes)) {
-				StatusMetricsText = "无法读取剪贴板图像或文本内容";
+				StatusMetricsText = AppStrings.FileOpVm_Status_CannotReadClipboardMedia;
 				return;
 			}
 
@@ -819,13 +820,12 @@ internal partial class MainWindowViewModel {
 			string savedLeaf = createResult.AffectedDestinationPaths.Count > 0
 				? Path.GetFileName(createResult.AffectedDestinationPaths[0])
 				: suggestedName;
-			string kindLabel = payload.Kind == ClipboardPayloadKind.ImageBitmap ? "截图图像" : "文本内容";
 			FileOperationResult displayResult = new() {
 				Kind = createResult.Kind,
 				Status = createResult.Status,
 				AffectedDestinationPaths = createResult.AffectedDestinationPaths,
 				AffectedDirectories = createResult.AffectedDirectories,
-				StatusMessage = $"已将剪贴板{kindLabel}保存为: {savedLeaf}",
+				StatusMessage = LocalizationManager.FormatText(payload.Kind == ClipboardPayloadKind.ImageBitmap ? AppStrings.FileOpVm_Status_SavedClipboardImageFormat : AppStrings.FileOpVm_Status_SavedClipboardTextFormat, savedLeaf),
 			};
 			await RefreshAfterFileOperationAsync(displayResult, refreshTree: false);
 			return;
@@ -837,10 +837,10 @@ internal partial class MainWindowViewModel {
 
 		if (IsCurrentLocationWritableMtp && ActiveTab is not null) {
 			ExplorerLocation mtpDest = ActiveTab.CurrentLocation;
-			StatusMetricsText = $"正在向便携设备上传 {payload.FilePaths.Count} 个项目...";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpUploadingFormat, payload.FilePaths.Count);
 			MtpOperationResult uploadRes = await MtpFileSystemProvider.Instance.UploadLocalPathsToMtpAsync(payload.FilePaths, mtpDest);
 			if (!uploadRes.IsSuccess) {
-				StatusMetricsText = uploadRes.ErrorMessage ?? "上传到便携设备失败";
+				StatusMetricsText = uploadRes.ErrorMessage ?? AppStrings.FileOpVm_Status_MtpUploadFailed;
 				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(uploadRes.ErrorMessage)) {
 					MessageBoxService.ShowError(uploadRes.ErrorMessage);
 				}
@@ -854,13 +854,13 @@ internal partial class MainWindowViewModel {
 				restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
 				syncTree: false,
 				isInPlaceRefresh: true,
-				statusMetricsOverride: $"已上传 {uploadRes.ProcessedCount:N0} 个项目到便携设备"
+				statusMetricsOverride: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpUploadedFormat, uploadRes.ProcessedCount.ToString("N0"))
 			);
 			return;
 		}
 
 		if (!CanModifyCurrentDirectory || string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
-			StatusMetricsText = "当前虚拟视图不支持粘贴文件";
+			StatusMetricsText = AppStrings.FileOpVm_Status_VirtualNoPaste;
 			return;
 		}
 
@@ -869,7 +869,7 @@ internal partial class MainWindowViewModel {
 		if (payload.IsMoveEffect) {
 			FileOperationResult? moveResult = await ExecuteOperationWithLockRecoveryAsync(
 				payload.FilePaths,
-				$"移动 {payload.FilePaths.Count} 个项目",
+				LocalizationManager.FormatText(AppStrings.FileOp_Desc_MoveItemsFormat, payload.FilePaths.Count),
 				() => FileOperationService.Instance.MoveAsync(payload.FilePaths, destDir, ctx)
 			);
 			if (moveResult is null) {
@@ -878,8 +878,8 @@ internal partial class MainWindowViewModel {
 			ExplorerClipboardService.Instance.CompletePendingCutOperation();
 			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
 			string moveMsg = payload.FilePaths.Count == 1
-				? $"已移动“{Path.GetFileName(payload.FilePaths[0])}”"
-				: $"已移动 {payload.FilePaths.Count} 项";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedSingleFormat, Path.GetFileName(payload.FilePaths[0]))
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedMultiFormat, payload.FilePaths.Count);
 			PublishFileOperationUndoToast(moveMsg, IconNameEnum.FolderArrowRight_Regular);
 			return;
 		}
@@ -915,8 +915,8 @@ internal partial class MainWindowViewModel {
 			}
 			string targetLabel = mtpSelected.Count == 1
 				? $"“{mtpSelected[0].Name}”"
-				: $"所选的 {mtpSelected.Count:N0} 个项目";
-			if (!MessageBoxService.ShowYesNoWarning($"便携设备不支持回收站，确定要永久删除 {targetLabel} 吗？\n\n此操作不可撤销！")) {
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Confirm_SelectedItemsLabelFormat, mtpSelected.Count.ToString("N0"));
+			if (!MessageBoxService.ShowYesNoWarning(LocalizationManager.FormatText(AppStrings.FileOpVm_Confirm_MtpPermanentDeleteFormat, targetLabel))) {
 				return;
 			}
 
@@ -925,10 +925,10 @@ internal partial class MainWindowViewModel {
 				mtpPaths.Add(item.FullPath);
 			}
 			ExplorerLocation mtpDir = ActiveTab.CurrentLocation;
-			StatusMetricsText = $"正在从便携设备删除 {mtpPaths.Count} 个项目...";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpDeletingFormat, mtpPaths.Count);
 			MtpOperationResult delRes = await MtpFileSystemProvider.Instance.DeleteObjectsAsync(mtpPaths);
 			if (!delRes.IsSuccess) {
-				StatusMetricsText = delRes.ErrorMessage ?? "删除便携设备项目失败";
+				StatusMetricsText = delRes.ErrorMessage ?? AppStrings.FileOpVm_Status_MtpDeleteFailed;
 				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(delRes.ErrorMessage)) {
 					MessageBoxService.ShowError(delRes.ErrorMessage);
 				}
@@ -942,7 +942,7 @@ internal partial class MainWindowViewModel {
 				restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
 				syncTree: false,
 				isInPlaceRefresh: true,
-				statusMetricsOverride: $"已永久删除 {delRes.ProcessedCount:N0} 个便携设备项目"
+				statusMetricsOverride: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpDeletedFormat, delRes.ProcessedCount.ToString("N0"))
 			);
 			return;
 		}
@@ -968,7 +968,7 @@ internal partial class MainWindowViewModel {
 
 		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			paths,
-			permanent ? "永久删除所选项目" : "将所选项目移入回收站",
+			permanent ? AppStrings.FileOpVm_Op_DeletePermanentSelected : AppStrings.FileOpVm_Op_DeleteRecycleSelected,
 			() => FileOperationService.Instance.DeleteAsync(
 				paths,
 				permanent: permanent,
@@ -983,8 +983,8 @@ internal partial class MainWindowViewModel {
 		await RefreshAfterFileOperationAsync(result, refreshTree: hasDirectory, fallbackSelectIndex: anchorRowAfterDelete);
 		if (!permanent) {
 			string delMsg = paths.Count == 1
-				? $"已将“{Path.GetFileName(paths[0])}”移至回收站"
-				: $"已将 {paths.Count} 项移至回收站";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_RecycledSingleFormat, Path.GetFileName(paths[0]))
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_RecycledMultiFormat, paths.Count);
 			PublishFileOperationUndoToast(delMsg, IconNameEnum.Delete_Regular);
 		}
 	}
@@ -993,7 +993,7 @@ internal partial class MainWindowViewModel {
 
 	public async Task UndoFileOperationStepsAsync(int stepCount) {
 		if (stepCount <= 0 || !FileOperationService.Instance.CanUndo) {
-			StatusMetricsText = "没有可撤销的文件操作";
+			StatusMetricsText = AppStrings.FileOp_UndoNoOp;
 			return;
 		}
 
@@ -1015,7 +1015,7 @@ internal partial class MainWindowViewModel {
 
 	public async Task RedoFileOperationStepsAsync(int stepCount) {
 		if (stepCount <= 0 || !FileOperationService.Instance.CanRedo) {
-			StatusMetricsText = "没有可重做的文件操作";
+			StatusMetricsText = AppStrings.FileOp_RedoNoOp;
 			return;
 		}
 
@@ -1038,7 +1038,7 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 		MessageBoxResult choice = SimpleFileExplorer.Framework.Controls.ThemedMessageBox.Show(
-			"确定要清空全部已记录的撤销与重做操作历史吗？",
+			AppStrings.FileOpVm_Confirm_ClearUndoHistory,
 			AppConfig.AppDisplayName,
 			MessageBoxButton.YesNo,
 			MessageBoxImage.Warning,
@@ -1046,17 +1046,17 @@ internal partial class MainWindowViewModel {
 		);
 		if (choice == MessageBoxResult.Yes) {
 			FileOperationService.Instance.ClearHistory();
-			StatusMetricsText = "已清空撤销与重做历史记录";
+			StatusMetricsText = AppStrings.FileOpVm_Status_ClearedUndoHistory;
 		}
 	}
 
 	public void PromptCustomBreadcrumbSeparator() {
 		UiSpacingSettingsModel spacing = AppSettingsService.Instance.Model.UiSpacing;
 		TextPromptDialogParameter param = new(
-			DialogTitle: "自定义面包屑分隔符",
-			PromptLabel: "分隔符文本（最多 8 个字符）：",
+			DialogTitle: AppStrings.FileOpVm_Dialog_CustomSepTitle,
+			PromptLabel: AppStrings.FileOpVm_Dialog_CustomSepPrompt,
 			InitialText: string.IsNullOrWhiteSpace(spacing.BreadcrumbCustomSeparator) ? ">" : spacing.BreadcrumbCustomSeparator,
-			ConfirmButtonText: "应用"
+			ConfirmButtonText: AppStrings.Common_Apply
 		);
 		if (!TextPromptDialog.ShowOKCancel(this, param)) {
 			return;
@@ -1071,7 +1071,7 @@ internal partial class MainWindowViewModel {
 		spacing.NormalizeInPlace();
 		AppSettingsService.Instance.SaveAndNotify();
 		RaiseUiSpacingPropertiesChanged();
-		StatusMetricsText = $"已应用面包屑分隔符：{spacing.BreadcrumbCustomSeparator}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_AppliedBreadcrumbSepFormat, spacing.BreadcrumbCustomSeparator);
 	}
 
 	public async Task ExecuteFileDropAsync(FileDropRequest request, bool bypassConfirmation = false) {
@@ -1086,10 +1086,10 @@ internal partial class MainWindowViewModel {
 			&& ExplorerLocation.TryParseMtpVirtualPath(request.TargetDirectory, out string mtpDevId, out string mtpObjId)
 			&& !string.IsNullOrWhiteSpace(mtpObjId)) {
 			ExplorerLocation mtpTarget = ExplorerLocation.CreateMtp(mtpDevId, mtpObjId);
-			StatusMetricsText = $"正在向便携设备上传 {request.SourcePaths.Count} 个项目...";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpUploadingFormat, request.SourcePaths.Count);
 			MtpOperationResult uploadRes = await MtpFileSystemProvider.Instance.UploadLocalPathsToMtpAsync(request.SourcePaths, mtpTarget);
 			if (!uploadRes.IsSuccess) {
-				StatusMetricsText = uploadRes.ErrorMessage ?? "上传到便携设备失败";
+				StatusMetricsText = uploadRes.ErrorMessage ?? AppStrings.FileOpVm_Status_MtpUploadFailed;
 				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(uploadRes.ErrorMessage)) {
 					MessageBoxService.ShowError(uploadRes.ErrorMessage);
 				}
@@ -1104,10 +1104,10 @@ internal partial class MainWindowViewModel {
 					restoreVerticalOffset: ActiveTab.VerticalScrollOffset,
 					syncTree: false,
 					isInPlaceRefresh: true,
-					statusMetricsOverride: $"已上传 {uploadRes.ProcessedCount:N0} 个项目到便携设备"
+					statusMetricsOverride: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpUploadedFormat, uploadRes.ProcessedCount.ToString("N0"))
 				);
 			} else {
-				StatusMetricsText = $"已上传 {uploadRes.ProcessedCount:N0} 个项目到便携设备";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_MtpUploadedFormat, uploadRes.ProcessedCount.ToString("N0"));
 			}
 			return;
 		}
@@ -1124,7 +1124,7 @@ internal partial class MainWindowViewModel {
 			}
 
 			if (effectiveChoice == DragDropConfirmChoice.Cancel) {
-				StatusMetricsText = "已取消拖拽放置";
+				StatusMetricsText = AppStrings.FileOpVm_Status_DragDropCancelled;
 				return;
 			}
 		}
@@ -1134,7 +1134,7 @@ internal partial class MainWindowViewModel {
 		if (request.TargetIsRecycleBin || effectiveChoice == DragDropConfirmChoice.MoveToRecycleBin) {
 			result = await ExecuteOperationWithLockRecoveryAsync(
 				request.SourcePaths,
-				$"将 {request.SourcePaths.Count} 个项目移入回收站",
+				LocalizationManager.FormatText(AppStrings.FileOpVm_Op_DeleteRecycleCountFormat, request.SourcePaths.Count),
 				() => FileOperationService.Instance.DeleteAsync(request.SourcePaths, permanent: false, ctx)
 			);
 			if (result is null) {
@@ -1143,7 +1143,7 @@ internal partial class MainWindowViewModel {
 		} else if (effectiveChoice == DragDropConfirmChoice.Move) {
 			result = await ExecuteOperationWithLockRecoveryAsync(
 				request.SourcePaths,
-				$"移动 {request.SourcePaths.Count} 个项目",
+				LocalizationManager.FormatText(AppStrings.FileOp_Desc_MoveItemsFormat, request.SourcePaths.Count),
 				() => FileOperationService.Instance.MoveAsync(request.SourcePaths, request.TargetDirectory, ctx)
 			);
 			if (result is null) {
@@ -1165,13 +1165,13 @@ internal partial class MainWindowViewModel {
 		await RefreshAfterFileOperationAsync(result, refreshTree: true);
 		if (request.TargetIsRecycleBin || effectiveChoice == DragDropConfirmChoice.MoveToRecycleBin) {
 			string trashMsg = request.SourcePaths.Count == 1
-				? $"已将“{Path.GetFileName(request.SourcePaths[0])}”移至回收站"
-				: $"已将 {request.SourcePaths.Count} 项移至回收站";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_RecycledSingleFormat, Path.GetFileName(request.SourcePaths[0]))
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_RecycledMultiFormat, request.SourcePaths.Count);
 			PublishFileOperationUndoToast(trashMsg, IconNameEnum.Delete_Regular);
 		} else if (effectiveChoice == DragDropConfirmChoice.Move) {
 			string dropMoveMsg = request.SourcePaths.Count == 1
-				? $"已移动“{Path.GetFileName(request.SourcePaths[0])}”"
-				: $"已移动 {request.SourcePaths.Count} 项";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedSingleFormat, Path.GetFileName(request.SourcePaths[0]))
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedMultiFormat, request.SourcePaths.Count);
 			PublishFileOperationUndoToast(dropMoveMsg, IconNameEnum.FolderArrowRight_Regular);
 		}
 	}
@@ -1245,8 +1245,8 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
-		string label = selected.Count == 1 ? $"“{selected[0].Name}”" : $"选中的 {selected.Count} 个项目";
-		if (!MessageBoxService.ShowYesNoWarning($"确定要从回收站彻底永久删除 {label} 吗？\n\n此操作不可撤销！")) {
+		string label = selected.Count == 1 ? $"\"{selected[0].Name}\"" : LocalizationManager.FormatText(AppStrings.FileOpVm_Confirm_SelectedItemsLabelFormat, selected.Count);
+		if (!MessageBoxService.ShowYesNoWarning(LocalizationManager.FormatText(AppStrings.FileOpVm_Confirm_RecycleBinDeleteFormat, label))) {
 			return;
 		}
 
@@ -1268,12 +1268,12 @@ internal partial class MainWindowViewModel {
 	public async Task EmptyRecycleBinWithConfirmAsync() {
 		RecycleBinSummary summary = RecycleBinService.Instance.QuerySummary();
 		if (!summary.HasItems) {
-			StatusMetricsText = "回收站当前已为空";
+			StatusMetricsText = AppStrings.FileOpVm_Status_RecycleBinAlreadyEmpty;
 			return;
 		}
 
-		string countHint = summary.ItemCount > 0 ? $"（共 {summary.ItemCount:N0} 个项目，{FileFormatHelper.FormatSize(summary.TotalBytes)}）" : string.Empty;
-		if (!MessageBoxService.ShowYesNoWarning($"确定要永久清空回收站中的所有内容{countHint}吗？\n\n清空后将无法还原！")) {
+		string countHint = summary.ItemCount > 0 ? LocalizationManager.FormatText(AppStrings.FileOpVm_Confirm_RecycleBinCountHintFormat, summary.ItemCount.ToString("N0"), FileFormatHelper.FormatSize(summary.TotalBytes)) : string.Empty;
+		if (!MessageBoxService.ShowYesNoWarning(LocalizationManager.FormatText(AppStrings.FileOpVm_Confirm_EmptyRecycleBinFormat, countHint))) {
 			return;
 		}
 
@@ -1399,15 +1399,15 @@ internal partial class MainWindowViewModel {
 		string undoSuffix = string.IsNullOrEmpty(undoKeys) ? string.Empty : $" ({undoKeys})";
 		string? undoDesc = FileOperationService.Instance.NextUndoDescription;
 		UndoOperationTooltip = canUndo && !string.IsNullOrEmpty(undoDesc)
-			? $"撤销：{undoDesc}{undoSuffix}"
-			: $"撤销{undoSuffix}";
+			? LocalizationManager.FormatText(AppStrings.FileOpVm_Tooltip_UndoWithDescFormat, undoDesc, undoSuffix)
+			: LocalizationManager.FormatText(AppStrings.FileOpVm_Tooltip_UndoPlainFormat, undoSuffix);
 
 		string redoKeys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.FileRedo);
 		string redoSuffix = string.IsNullOrEmpty(redoKeys) ? string.Empty : $" ({redoKeys})";
 		string? redoDesc = FileOperationService.Instance.NextRedoDescription;
 		RedoOperationTooltip = canRedo && !string.IsNullOrEmpty(redoDesc)
-			? $"重做：{redoDesc}{redoSuffix}"
-			: $"重做{redoSuffix}";
+			? LocalizationManager.FormatText(AppStrings.FileOpVm_Tooltip_RedoWithDescFormat, redoDesc, redoSuffix)
+			: LocalizationManager.FormatText(AppStrings.FileOpVm_Tooltip_RedoPlainFormat, redoSuffix);
 
 		UndoFileOperationCommand.RaiseCanExecuteChanged();
 		RedoFileOperationCommand.RaiseCanExecuteChanged();
@@ -1419,9 +1419,9 @@ internal partial class MainWindowViewModel {
 
 	public void OpenTerminalAt(string directoryPath, TerminalKind kind = TerminalKind.AutoPreferred) {
 		if (ShellIntegrationService.Instance.OpenTerminal(directoryPath, kind)) {
-			StatusMetricsText = $"已启动终端: {directoryPath}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_TerminalLaunchedFormat, directoryPath);
 		} else {
-			StatusMetricsText = $"无法启动终端: {directoryPath}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_TerminalFailedFormat, directoryPath);
 		}
 	}
 
@@ -1452,7 +1452,7 @@ internal partial class MainWindowViewModel {
 	public void ShowPropertiesForPath(string targetPath) {
 		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
 		if (!ShellIntegrationService.Instance.ShowPropertiesDialog(hwnd, targetPath)) {
-			StatusMetricsText = $"无法打开属性窗口: {targetPath}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_PropsFailedFormat, targetPath);
 		}
 	}
 
@@ -1466,7 +1466,7 @@ internal partial class MainWindowViewModel {
 		}
 		nint hwnd = QueryOwnerHwnd?.Invoke() ?? 0;
 		if (!ShellIntegrationService.Instance.ShowPropertiesDialog(hwnd, targetPaths)) {
-			StatusMetricsText = $"无法打开所选 {targetPaths.Count:N0} 项的属性窗口";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_PropsMultiFailedFormat, targetPaths.Count.ToString("N0"));
 		}
 	}
 
@@ -1476,7 +1476,7 @@ internal partial class MainWindowViewModel {
 			? TryCreatePendingEnteredMemory(ActiveTab, filePath)
 			: null;
 		if (!ShellIntegrationService.Instance.ShowOpenWithDialog(hwnd, filePath)) {
-			StatusMetricsText = $"无法打开“打开方式”: {Path.GetFileName(filePath)}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_OpenWithFailedFormat, Path.GetFileName(filePath));
 			return;
 		}
 		CommitEnteredItemMemory(pending);
@@ -1518,13 +1518,13 @@ internal partial class MainWindowViewModel {
 			int capturedIndex = existingIndex;
 
 			if (QuickAccessService.Instance.Unpin(directoryPath)) {
-				StatusMetricsText = $"已取消固定“{capturedTitle}”";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_UnpinnedFormat, capturedTitle);
 				PublishUndoToast(
-					$"已取消固定“{capturedTitle}”",
+					LocalizationManager.FormatText(AppStrings.FileOpVm_Status_UnpinnedFormat, capturedTitle),
 					IconNameEnum.PinOff_Regular,
 					() => {
 						if (QuickAccessService.Instance.PinAt(capturedPath, capturedIndex, capturedTitle, capturedIcon)) {
-							StatusMetricsText = $"已恢复快速访问“{capturedTitle}”";
+							StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_RestoredPinFormat, capturedTitle);
 							if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
 								_ = NavigateTabAsync(ActiveTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 							}
@@ -1539,7 +1539,7 @@ internal partial class MainWindowViewModel {
 				string pinDisplay = !string.IsNullOrWhiteSpace(customTitle)
 					? customTitle
 					: ExplorerLocation.FromLocalPath(directoryPath).DisplayName;
-				StatusMetricsText = $"已固定到快速访问: {pinDisplay}";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_PinnedFormat, pinDisplay);
 			}
 		}
 
@@ -1563,11 +1563,11 @@ internal partial class MainWindowViewModel {
 		if (changed) {
 			if (addedCount == 1 && movedCount == 0) {
 				ExplorerLocation loc = ExplorerLocation.FromLocalPath(directoryPaths[0]);
-				StatusMetricsText = $"已固定到快速访问: {loc.DisplayName}";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_PinnedFormat, loc.DisplayName);
 			} else if (addedCount > 1) {
-				StatusMetricsText = $"已固定 {addedCount} 个文件夹到快速访问";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_PinnedMultiFormat, addedCount);
 			} else if (movedCount > 0) {
-				StatusMetricsText = "已调整快速访问排序";
+				StatusMetricsText = AppStrings.FileOpVm_Status_ReorderedQuickAccess;
 			}
 
 			if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
@@ -1575,7 +1575,7 @@ internal partial class MainWindowViewModel {
 			}
 			RaiseCommandBarContextualStateChanged();
 		} else {
-			StatusMetricsText = "该文件夹已在快速访问中";
+			StatusMetricsText = AppStrings.FileOpVm_Status_AlreadyInQuickAccess;
 		}
 	}
 
@@ -1585,10 +1585,10 @@ internal partial class MainWindowViewModel {
 		}
 
 		TextPromptDialogParameter param = new(
-			DialogTitle: "重命名快速访问项",
-			PromptLabel: $"设置“{directoryPath}”在左侧快速访问栏中的显示别名：",
+			DialogTitle: AppStrings.FileOpVm_Dialog_RenamePinTitle,
+			PromptLabel: LocalizationManager.FormatText(AppStrings.FileOpVm_Dialog_RenamePinPromptFormat, directoryPath),
 			InitialText: string.IsNullOrWhiteSpace(currentTitle) ? Path.GetFileName(directoryPath) : currentTitle,
-			ConfirmButtonText: "确定"
+			ConfirmButtonText: AppStrings.Common_Ok
 		);
 
 		if (!TextPromptDialog.ShowOKCancel(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
@@ -1596,7 +1596,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (QuickAccessService.Instance.Rename(directoryPath, param.ResultText)) {
-			StatusMetricsText = $"已更新快速访问别名: {param.ResultText.Trim()}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_UpdatedPinAliasFormat, param.ResultText.Trim());
 			if (ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
 				_ = NavigateTabAsync(ActiveTab, ExplorerLocation.QuickAccess, recordHistory: false, syncTree: false);
 			}
@@ -1620,7 +1620,7 @@ internal partial class MainWindowViewModel {
 		}
 		string norm = ExplorerLocation.NormalizeLocalPath(targetPath);
 		if (ExplorerClipboardService.Instance.SetFileClipboard([norm], isCut: false)) {
-			StatusMetricsText = $"已复制“{Path.GetFileName(norm)}”到剪贴板";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedSingleFormat, Path.GetFileName(norm));
 		}
 	}
 
@@ -1630,7 +1630,7 @@ internal partial class MainWindowViewModel {
 		}
 		string norm = ExplorerLocation.NormalizeLocalPath(targetPath);
 		if (ExplorerClipboardService.Instance.SetFileClipboard([norm], isCut: true)) {
-			StatusMetricsText = $"已剪切“{Path.GetFileName(norm)}”";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CutSingleFormat, Path.GetFileName(norm));
 		}
 	}
 
@@ -1645,10 +1645,10 @@ internal partial class MainWindowViewModel {
 		}
 
 		TextPromptDialogParameter param = new(
-			DialogTitle: "重命名文件夹",
-			PromptLabel: "新文件夹名称：",
+			DialogTitle: AppStrings.FileOpVm_Dialog_RenameFolderTitle,
+			PromptLabel: AppStrings.FileOpVm_Dialog_RenameFolderPrompt,
 			InitialText: currentName,
-			ConfirmButtonText: "重命名"
+			ConfirmButtonText: AppStrings.Shortcut_Title_FileRename
 		);
 		if (!TextPromptDialog.ShowOKCancel(this, param)) {
 			return;
@@ -1680,7 +1680,7 @@ internal partial class MainWindowViewModel {
 		ClipboardInspectionResult payload = ExplorerClipboardService.Instance.InspectClipboard();
 		if (payload.Kind == ClipboardPayloadKind.ArchiveEntries && payload.ArchivePayload is not null) {
 			ArchiveClipboardPayload arch = payload.ArchivePayload;
-			StatusMetricsText = $"正在从压缩包解压到 {targetDirectory} ...";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ExtractingToDirFormat, targetDirectory);
 			ArchiveExtractResult extractRes = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 				arch.ArchiveLocalPath,
 				arch.SelectedInnerPaths,
@@ -1688,7 +1688,7 @@ internal partial class MainWindowViewModel {
 				baseInnerFolderToStrip: arch.BaseInnerFolder
 			);
 			if (!extractRes.IsSuccess) {
-				StatusMetricsText = extractRes.ErrorMessage ?? "解压粘贴失败";
+				StatusMetricsText = extractRes.ErrorMessage ?? AppStrings.FileOpVm_Status_ExtractPasteFailed;
 				if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(extractRes.ErrorMessage)) {
 					MessageBoxService.ShowError(extractRes.ErrorMessage);
 				}
@@ -1697,7 +1697,7 @@ internal partial class MainWindowViewModel {
 			await RefreshAffectedDirectoriesAsync(
 				[targetDirectory],
 				preferredSelectionPaths: extractRes.CreatedTopLevelPaths,
-				statusMetricsOverride: $"已从压缩包解压 {extractRes.ExtractedFileCount:N0} 个文件"
+				statusMetricsOverride: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ExtractedFromArchiveFormat, extractRes.ExtractedFileCount.ToString("N0"))
 			);
 			return;
 		}
@@ -1710,7 +1710,7 @@ internal partial class MainWindowViewModel {
 		if (payload.IsMoveEffect) {
 			FileOperationResult? moveResult = await ExecuteOperationWithLockRecoveryAsync(
 				payload.FilePaths,
-				$"移动 {payload.FilePaths.Count} 个项目",
+				LocalizationManager.FormatText(AppStrings.FileOp_Desc_MoveItemsFormat, payload.FilePaths.Count),
 				() => FileOperationService.Instance.MoveAsync(payload.FilePaths, targetDirectory, ctx)
 			);
 			if (moveResult is null) {
@@ -1719,8 +1719,8 @@ internal partial class MainWindowViewModel {
 			ExplorerClipboardService.Instance.CompletePendingCutOperation();
 			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
 			string folderMoveMsg = payload.FilePaths.Count == 1
-				? $"已移动“{Path.GetFileName(payload.FilePaths[0])}”"
-				: $"已移动 {payload.FilePaths.Count} 项";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedSingleFormat, Path.GetFileName(payload.FilePaths[0]))
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedMultiFormat, payload.FilePaths.Count);
 			PublishFileOperationUndoToast(folderMoveMsg, IconNameEnum.FolderArrowRight_Regular);
 			return;
 		}
@@ -1769,8 +1769,8 @@ internal partial class MainWindowViewModel {
 		string initialDir = CurrentLocalDirectoryPath ?? Path.GetDirectoryName(sources[0]) ?? string.Empty;
 		Microsoft.Win32.OpenFolderDialog dlg = new() {
 			Title = isMove
-				? $"选择移动 {sources.Count} 个项目的目标文件夹"
-				: $"选择复制 {sources.Count} 个项目的目标文件夹",
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Dialog_PickMoveDestFormat, sources.Count)
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Dialog_PickCopyDestFormat, sources.Count),
 			InitialDirectory = !string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir) ? initialDir : string.Empty,
 			Multiselect = false,
 		};
@@ -1795,13 +1795,13 @@ internal partial class MainWindowViewModel {
 
 		string targetDir = ExplorerLocation.NormalizeLocalPath(destinationDirectory);
 		if (!Directory.Exists(targetDir)) {
-			MessageBoxService.ShowWarning($"目标文件夹不存在：\n{targetDir}");
+			MessageBoxService.ShowWarning(LocalizationManager.FormatText(AppStrings.FileOpVm_Warn_DestFolderMissingFormat, targetDir));
 			FileTransferTargetsService.Instance.RemoveTarget(targetDir);
 			return;
 		}
 
 		if (FileTransferTargetsService.IsTargetInsideAnySourceDirectory(sources, targetDir, out string? conflict)) {
-			MessageBoxService.ShowWarning($"无法将文件夹{(isMove ? "移动" : "复制")}到其自身或子目录中：\n{conflict}");
+			MessageBoxService.ShowWarning(LocalizationManager.FormatText(isMove ? AppStrings.FileOpVm_Warn_MoveIntoSelfFormat : AppStrings.FileOpVm_Warn_CopyIntoSelfFormat, conflict));
 			return;
 		}
 
@@ -1815,7 +1815,7 @@ internal partial class MainWindowViewModel {
 				}
 			}
 			if (allSameParent) {
-				StatusMetricsText = "所选项目已在目标文件夹中";
+				StatusMetricsText = AppStrings.FileOpVm_Status_ItemsAlreadyInDest;
 				return;
 			}
 		}
@@ -1824,7 +1824,7 @@ internal partial class MainWindowViewModel {
 		if (isMove) {
 			FileOperationResult? moveResult = await ExecuteOperationWithLockRecoveryAsync(
 				sources,
-				$"移动 {sources.Count} 个项目",
+				LocalizationManager.FormatText(AppStrings.FileOp_Desc_MoveItemsFormat, sources.Count),
 				() => FileOperationService.Instance.MoveAsync(sources, targetDir, ctx)
 			);
 			if (moveResult is null) {
@@ -1834,8 +1834,8 @@ internal partial class MainWindowViewModel {
 			await RefreshAfterFileOperationAsync(moveResult, refreshTree: true);
 			string targetName = RecentVisitedLocationsService.ResolveDisplayName(targetDir);
 			string msg = sources.Count == 1
-				? $"已移动“{Path.GetFileName(sources[0])}”到 {targetName}"
-				: $"已移动 {sources.Count} 项到 {targetName}";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedSingleToFormat, Path.GetFileName(sources[0]), targetName)
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_MovedMultiToFormat, sources.Count, targetName);
 			PublishFileOperationUndoToast(msg, IconNameEnum.FolderArrowRight_Regular);
 			return;
 		}
@@ -1855,8 +1855,8 @@ internal partial class MainWindowViewModel {
 		await RefreshAfterFileOperationAsync(copyResult, refreshTree: true);
 		string copyTargetName = RecentVisitedLocationsService.ResolveDisplayName(targetDir);
 		string copyMsg = sources.Count == 1
-			? $"已复制“{Path.GetFileName(sources[0])}”到 {copyTargetName}"
-			: $"已复制 {sources.Count} 项到 {copyTargetName}";
+			? LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_CopiedSingleToFormat, Path.GetFileName(sources[0]), copyTargetName)
+			: LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_CopiedMultiToFormat, sources.Count, copyTargetName);
 		PublishFileOperationUndoToast(copyMsg, IconNameEnum.Copy_Regular);
 	}
 
@@ -1867,7 +1867,7 @@ internal partial class MainWindowViewModel {
 
 		FileOperationResult result = await FileOperationService.Instance.CreateFolderAsync(
 			node.Location.Path,
-			preferredName: "新建文件夹",
+			preferredName: AppStrings.FileOp_CreateFolderDefaultName,
 			context: BuildFileOperationContext()
 		);
 
@@ -1901,7 +1901,7 @@ internal partial class MainWindowViewModel {
 
 		FileOperationResult? result = await ExecuteOperationWithLockRecoveryAsync(
 			[targetPath],
-			$"删除“{Path.GetFileName(targetPath)}”",
+			LocalizationManager.FormatText(AppStrings.FileOpVm_Op_DeleteNamedFormat, Path.GetFileName(targetPath)),
 			() => FileOperationService.Instance.DeleteAsync(
 				[targetPath],
 				permanent: permanent,
@@ -1927,7 +1927,7 @@ internal partial class MainWindowViewModel {
 		if (!permanent) {
 			string leaf = Path.GetFileName(targetPath);
 			PublishFileOperationUndoToast(
-				$"已将“{(string.IsNullOrEmpty(leaf) ? targetPath : leaf)}”移至回收站",
+				LocalizationManager.FormatText(AppStrings.FileOpVm_Toast_RecycledSingleFormat, string.IsNullOrEmpty(leaf) ? targetPath : leaf),
 				IconNameEnum.Delete_Regular
 			);
 		}
@@ -1952,7 +1952,7 @@ internal partial class MainWindowViewModel {
 		};
 
 		if (ExplorerClipboardService.Instance.SetPlainText(piece)) {
-			StatusMetricsText = $"已复制: {piece}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedValueFormat, piece);
 		}
 	}
 
@@ -1987,8 +1987,8 @@ internal partial class MainWindowViewModel {
 
 		if (copied > 0 && ExplorerClipboardService.Instance.SetPlainText(sb.ToString())) {
 			StatusMetricsText = copied == 1
-				? $"已复制: {sb}"
-				: $"已复制此组全部 {copied:N0} 项路径";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedValueFormat, sb)
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedGroupPathsFormat, copied.ToString("N0"));
 		}
 	}
 
@@ -2025,8 +2025,8 @@ internal partial class MainWindowViewModel {
 		string finalText = sb.ToString();
 		if (ExplorerClipboardService.Instance.SetPlainText(finalText)) {
 			StatusMetricsText = selected.Count == 1
-				? $"已复制: {finalText}"
-				: $"已复制 {selected.Count} 项 ({format})";
+				? LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedValueFormat, finalText)
+				: LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedFormattedMultiFormat, selected.Count, format);
 		}
 	}
 
@@ -2142,16 +2142,16 @@ internal partial class MainWindowViewModel {
 		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
 			FileQueryMatcher matcher = new(tab.FilterOrSearchQuery);
 			if (!matcher.IsEmpty) {
-				tab.FilterOrSearchStatusBadge = $"过滤: {visibleEntries.Length} / {latestEntries.Length - hiddenNoiseCount} 项";
+				tab.FilterOrSearchStatusBadge = LocalizationManager.FormatText(AppStrings.Filter_StatusBadgeFormat, visibleEntries.Length, latestEntries.Length - hiddenNoiseCount);
 			}
 		}
 
 		ApplyGroupingToTabEntries(tab, visibleEntries);
 		string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
-			? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
+			? LocalizationManager.FormatText(AppStrings.Status_FreeSpaceSuffixFormat, FileFormatHelper.FormatSize(freeBytes))
 			: string.Empty;
-		string cleanPart = hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty;
-		tab.StatusSummaryText = $"{visibleEntries.Length} 个项目{cleanPart}{freePart}";
+		string cleanPart = hiddenNoiseCount > 0 ? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesSuffixFormat, hiddenNoiseCount) : string.Empty;
+		tab.StatusSummaryText = LocalizationManager.FormatText(AppStrings.Status_ItemsSummaryFormat, visibleEntries.Length, cleanPart, freePart);
 		tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 		tab.SelectionModel.RestoreByPaths(tab.Entries, selectedPaths, focusedPath);
 

@@ -52,11 +52,11 @@ public sealed class QolAndCompareTests {
 		Assert.Equal([2, 3], pngs);
 
 		List<int> folders = MainWindowViewModel.FindSameExtensionIndices(entries, 0, out string dirLabel);
-		Assert.Equal("文件夹", dirLabel);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Group_Folder, dirLabel);
 		Assert.Equal([0, 1], folders);
 
 		List<int> noExt = MainWindowViewModel.FindSameExtensionIndices(entries, 5, out string noExtLabel);
-		Assert.Equal("无扩展名文件", noExtLabel);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.MainVm_Select_NoExtFiles, noExtLabel);
 		Assert.Equal([5, 6], noExt);
 
 		List<int> multiPattern = MainWindowViewModel.FindPatternMatchingIndices(entries, "*.png;*.md");

@@ -1,4 +1,5 @@
 using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Controls;
@@ -386,7 +387,7 @@ public partial class SmartAddressBar : UserControl {
 		};
 
 		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-			"粘贴并转到",
+			AppStrings.TextBoxMenu_PasteAndGo,
 			null,
 			IconNameEnum.FolderArrowRight_Regular,
 			isEnabled: !string.IsNullOrWhiteSpace(clipboardSingleLine),
@@ -399,7 +400,7 @@ public partial class SmartAddressBar : UserControl {
 		));
 
 		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-			"复制完整路径",
+			AppStrings.AddressBar_Menu_CopyFullPath,
 			null,
 			IconNameEnum.Copy_Regular,
 			isEnabled: !string.IsNullOrEmpty(currentAddress),
@@ -417,7 +418,7 @@ public partial class SmartAddressBar : UserControl {
 
 		string editAddressGesture = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavFocusAddress);
 		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-			"编辑地址",
+			AppStrings.AddressBar_Menu_EditAddress,
 			string.IsNullOrEmpty(editAddressGesture) ? null : editAddressGesture,
 			IconNameEnum.Edit_Regular,
 			isEnabled: true,
@@ -427,7 +428,7 @@ public partial class SmartAddressBar : UserControl {
 		if (ConfigureBreadcrumbStyleRequested is not null) {
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-				"面包屑样式设置...",
+				AppStrings.AddressBar_Menu_BreadcrumbStyle,
 				null,
 				IconNameEnum.Options_Regular,
 				isEnabled: true,
@@ -502,11 +503,11 @@ public partial class SmartAddressBar : UserControl {
 
 		// 1. 分隔符号选择
 		string currentStylePreview = spacing.BreadcrumbSeparatorStyle == BreadcrumbSeparatorStyle.ChevronIcon
-			? "矢量"
+			? AppStrings.AddressBar_Menu_Vector
 			: spacing.ResolveBreadcrumbSeparatorText();
-		MenuItem symbolSub = CreateSubmenuItem("分隔符号", currentStylePreview, IconNameEnum.ChevronRight_Regular);
+		MenuItem symbolSub = CreateSubmenuItem(AppStrings.AddressBar_Menu_SeparatorSymbol, currentStylePreview, IconNameEnum.ChevronRight_Regular);
 		(BreadcrumbSeparatorStyle Style, string Label)[] styleChoices = [
-			(BreadcrumbSeparatorStyle.ChevronIcon, "矢量箭头"),
+			(BreadcrumbSeparatorStyle.ChevronIcon, AppStrings.AddressBar_Menu_VectorChevron),
 			(BreadcrumbSeparatorStyle.Slash, "/"),
 			(BreadcrumbSeparatorStyle.Backslash, "\\"),
 			(BreadcrumbSeparatorStyle.SingleAngle, "›"),
@@ -530,7 +531,7 @@ public partial class SmartAddressBar : UserControl {
 		bool isCustomActive = spacing.BreadcrumbSeparatorStyle == BreadcrumbSeparatorStyle.CustomText;
 		string? customBadge = isCustomActive ? spacing.ResolveBreadcrumbSeparatorText() : null;
 		_ = symbolSub.Items.Add(CreateOptionMenuItem(
-			"自定义符号...",
+			AppStrings.AddressBar_Menu_CustomSymbol,
 			customBadge,
 			isCustomActive,
 			() => {
@@ -545,7 +546,7 @@ public partial class SmartAddressBar : UserControl {
 
 		// 2. 符号字号（严格偶数字号 10..20）
 		int curSize = spacing.EffectiveBreadcrumbSeparatorSize;
-		MenuItem sizeSub = CreateSubmenuItem("符号字号", $"{curSize} px", IconNameEnum.TextFontSize_Regular);
+		MenuItem sizeSub = CreateSubmenuItem(AppStrings.AddressBar_Menu_SymbolFontSize, $"{curSize} px", IconNameEnum.TextFontSize_Regular);
 		int[] evenSizes = [10, 12, 14, 16, 18, 20];
 		foreach (int sz in evenSizes) {
 			int capturedSize = sz;
@@ -560,7 +561,7 @@ public partial class SmartAddressBar : UserControl {
 
 		// 3. 符号左右外边距（支持负值紧凑排布）
 		int curMargin = spacing.BreadcrumbSeparatorMargin;
-		MenuItem marginSub = CreateSubmenuItem("符号外边距", $"{curMargin} px", IconNameEnum.ArrowBidirectionalLeftRight_Regular);
+		MenuItem marginSub = CreateSubmenuItem(AppStrings.AddressBar_Menu_SymbolMargin, $"{curMargin} px", IconNameEnum.ArrowBidirectionalLeftRight_Regular);
 		int[] marginPresets = [-4, -2, -1, 0, 2, 4, 6, 8];
 		foreach (int mg in marginPresets) {
 			int capturedMargin = mg;
@@ -575,7 +576,7 @@ public partial class SmartAddressBar : UserControl {
 
 		// 4. 符号热区内边距
 		int curPad = spacing.BreadcrumbSeparatorPadding;
-		MenuItem padSub = CreateSubmenuItem("符号内边距", $"{curPad} px", IconNameEnum.PaddingLeft_Regular);
+		MenuItem padSub = CreateSubmenuItem(AppStrings.AddressBar_Menu_SymbolPadding, $"{curPad} px", IconNameEnum.PaddingLeft_Regular);
 		int[] padPresets = [0, 1, 2, 3, 4, 6, 8];
 		foreach (int pd in padPresets) {
 			int capturedPad = pd;
@@ -590,7 +591,7 @@ public partial class SmartAddressBar : UserControl {
 
 		// 5. 分段文字左右内边距
 		int curSegPad = spacing.BreadcrumbSegmentHorizontalPadding;
-		MenuItem segPadSub = CreateSubmenuItem("分段内边距", $"{curSegPad} px", IconNameEnum.AutoFitWidth_Regular);
+		MenuItem segPadSub = CreateSubmenuItem(AppStrings.AddressBar_Menu_SegmentPadding, $"{curSegPad} px", IconNameEnum.AutoFitWidth_Regular);
 		int[] segPadPresets = [2, 4, 6, 8, 10, 12];
 		foreach (int spd in segPadPresets) {
 			int capturedSegPad = spd;
@@ -605,7 +606,7 @@ public partial class SmartAddressBar : UserControl {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-			"恢复默认",
+			AppStrings.Common_RestoreDefaults,
 			null,
 			IconNameEnum.ArrowCounterclockwise_Regular,
 			isEnabled: true,
@@ -620,7 +621,7 @@ public partial class SmartAddressBar : UserControl {
 
 		if (ConfigureBreadcrumbStyleRequested is not null) {
 			_ = menu.Items.Add(TextBoxContextMenuManager.CreateMenuItem(
-				"边距设置...",
+				AppStrings.AddressBar_Menu_PaddingSettings,
 				null,
 				IconNameEnum.Options_Regular,
 				isEnabled: true,
@@ -689,7 +690,7 @@ public partial class SmartAddressBar : UserControl {
 
 			if (subDirs.Count == 0) {
 				MenuItem emptyItem = new() {
-					Header = new TextBlock { Text = "无子文件夹", FontSize = 12.0 },
+					Header = new TextBlock { Text = AppStrings.AddressBar_Menu_NoSubfolders, FontSize = 12.0 },
 					IsEnabled = false,
 				};
 				_ = menu.Items.Add(emptyItem);
@@ -854,7 +855,7 @@ public partial class SmartAddressBar : UserControl {
 			AddressSubmitOutcome outcome = AddressSubmitHandler(rawAddress);
 			if (!outcome.Accepted) {
 				string hint = string.IsNullOrWhiteSpace(outcome.ErrorMessage)
-					? $"无法打开路径：{rawAddress.Trim()}"
+					? LocalizationManager.FormatText(AppStrings.AddressBar_Error_CannotOpenPathFormat, rawAddress.Trim())
 					: outcome.ErrorMessage;
 				ShowValidationError(hint);
 				return;

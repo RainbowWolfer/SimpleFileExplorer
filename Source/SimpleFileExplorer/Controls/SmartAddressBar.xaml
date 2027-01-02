@@ -9,6 +9,7 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:services="clr-namespace:SimpleFileExplorer.Framework.Services;assembly=SimpleFileExplorer.Framework"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DesignWidth="520"
 	Focusable="False"
 	SnapsToDevicePixels="True"
@@ -76,7 +77,7 @@
 				PreviewMouseLeftButtonDown="LeadingIconButton_PreviewMouseLeftButtonDown"
 				PreviewMouseLeftButtonUp="BreadcrumbDragSource_PreviewMouseLeftButtonUp"
 				PreviewMouseMove="BreadcrumbDragSource_PreviewMouseMove"
-				ToolTip="编辑路径 (Ctrl+L)">
+				ToolTip="{x:Static strings:AppStrings.AddressBar_Tooltip_EditPath}">
 				<icons:IconView x:Name="LeadingIcon"
 					FontSize="16"
 					Foreground="{DynamicResource Brush.Drive}"
@@ -93,7 +94,7 @@
 				Click="GoPathButton_Click"
 				DockPanel.Dock="Right"
 				Focusable="False"
-				ToolTip="转到该路径 (Enter)"
+				ToolTip="{x:Static strings:AppStrings.AddressBar_Tooltip_Go}"
 				Visibility="Collapsed">
 				<icons:IconView
 					FontSize="14"
@@ -111,7 +112,7 @@
 				Click="CopyPathButton_Click"
 				DockPanel.Dock="Right"
 				Focusable="False"
-				ToolTip="复制当前完整路径">
+				ToolTip="{x:Static strings:AppStrings.AddressBar_Tooltip_CopyFullPath}">
 				<icons:IconView FontSize="14" Icon="Copy_Regular"/>
 			</Button>
 
@@ -167,7 +168,7 @@
 											Click="SegmentDropdownButton_Click"
 											MouseRightButtonUp="SegmentDropdownButton_MouseRightButtonUp"
 											Tag="{Binding}"
-											ToolTip="展开子文件夹快速跳转"
+											ToolTip="{x:Static strings:AppStrings.AddressBar_Tooltip_Subfolders}"
 											Visibility="{Binding ShowDropdownArrow, Converter={StaticResource BooleanToVisibilityConverter}}">
 											<Grid VerticalAlignment="Center">
 												<icons:IconView
@@ -359,7 +360,7 @@
 								VerticalAlignment="Center"
 								Click="DismissErrorHintButton_Click"
 								Focusable="False"
-								ToolTip="关闭提示">
+								ToolTip="{x:Static strings:AppStrings.AddressBar_Tooltip_DismissHint}">
 								<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 							</Button>
 						</Grid>

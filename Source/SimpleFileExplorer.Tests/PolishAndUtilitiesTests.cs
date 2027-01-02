@@ -307,7 +307,7 @@ public sealed class PolishAndUtilitiesTests {
 				Assert.Contains("宽屏", vm.StatusMetricsText);
 
 				vm.ApplyThumbnailPresetByShortcutSlot(2);
-				Assert.Contains("槽位 2", vm.StatusMetricsText);
+				Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.MainVm_Status_ThumbSlotUnboundFormat, 2), vm.StatusMetricsText);
 			} finally {
 				model.ThumbnailSizePresets = origPresets;
 			}
@@ -798,8 +798,8 @@ public sealed class PolishAndUtilitiesTests {
 					}
 				}
 				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.SysTools_Folder_WindowsTools, labels);
-				Assert.Contains("Windows 工具（系统窗口）", labels);
-				Assert.Contains("控制面板", labels);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.QuickJump_Cmd_WindowsToolsWindow, labels);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.QuickJump_Cmd_ControlPanel, labels);
 			} catch (Exception ex) {
 				staError = ex;
 			}
@@ -968,7 +968,7 @@ public sealed class PolishAndUtilitiesTests {
 
 				string missingDir = @"C:\SFE_Definitely_Missing_Path_" + Guid.NewGuid().ToString("N");
 				Assert.False(vm.TrySubmitAddressInput(missingDir, out string? missingErr));
-				Assert.Contains("找不到路径", missingErr ?? string.Empty);
+				Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Nav_Err_PathNotFoundFormat, missingDir), missingErr ?? string.Empty);
 
 				Assert.True(vm.TrySubmitAddressInput("此电脑", out string? thisPcErr));
 				Assert.Null(thisPcErr);

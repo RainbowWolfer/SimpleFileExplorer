@@ -1,4 +1,5 @@
 using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -296,7 +297,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public string FilterOrSearchStatusBadge { get; internal set; } = string.Empty;
 
-	public string UnfilteredEmptyMessage { get; internal set; } = "此文件夹为空";
+	public string UnfilteredEmptyMessage { get; internal set; } = AppStrings.Details_EmptyFolder;
 
 	public FileSortOptions SortOptions { get; internal set; } = FileSortOptions.Default;
 
@@ -316,11 +317,11 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public double HorizontalScrollOffset { get; internal set; }
 
-	public string EmptyMessage { get; internal set; } = "正在加载...";
+	public string EmptyMessage { get; internal set; } = AppStrings.Tab_Loading;
 
 	public bool IsErrorState { get; internal set; }
 
-	public string StatusSummaryText { get; internal set; } = "正在加载...";
+	public string StatusSummaryText { get; internal set; } = AppStrings.Tab_Loading;
 
 	public string UnfilteredStatusSummaryText { get; internal set; } = string.Empty;
 
@@ -390,13 +391,13 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 				? FilterOrSearchQuery.Trim()
 				: (SearchFilterProfile.HasActiveFilters ? SearchFilterProfile.DescribeCriteriaForDisplay() : string.Empty);
 			Title = string.IsNullOrEmpty(queryPart)
-				? $"搜索: {rootShort}"
-				: $"搜索: {queryPart} ({rootShort})";
+				? LocalizationManager.FormatText(AppStrings.Tab_SearchRootTitleFormat, rootShort)
+				: LocalizationManager.FormatText(AppStrings.Tab_SearchQueryTitleFormat, queryPart, rootShort);
 			return;
 		}
 
 		string baseTitle = CurrentLocation.GetSmartTabTitle();
-		Title = IsBranchViewActive ? $"展开: {baseTitle}" : baseTitle;
+		Title = IsBranchViewActive ? LocalizationManager.FormatText(AppStrings.Tab_BranchTitleFormat, baseTitle) : baseTitle;
 	}
 
 	private string ResolveSearchRootShortTitle() {

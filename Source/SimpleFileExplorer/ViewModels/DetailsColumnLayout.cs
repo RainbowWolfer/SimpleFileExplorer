@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
@@ -79,7 +80,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Name,
-				Header = "名称",
+				Header = AppStrings.DetailsCol_Header_Name,
 				DefaultWidth = 210.0,
 				Width = 210.0,
 				MinWidth = 120.0,
@@ -89,7 +90,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Type,
-				Header = "类型",
+				Header = AppStrings.DetailsCol_Header_Type,
 				DefaultWidth = 120.0,
 				Width = 120.0,
 				MinWidth = 72.0,
@@ -99,7 +100,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Size,
-				Header = "大小",
+				Header = AppStrings.DetailsCol_Header_Size,
 				DefaultWidth = 164.0,
 				Width = 164.0,
 				MinWidth = 76.0,
@@ -109,7 +110,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ModifiedTime,
-				Header = "修改日期",
+				Header = AppStrings.DetailsCol_Header_ModifiedDate,
 				DefaultWidth = 142.0,
 				Width = 142.0,
 				MinWidth = 96.0,
@@ -119,7 +120,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.CreatedTime,
-				Header = "创建日期",
+				Header = AppStrings.DetailsCol_Header_CreatedDate,
 				DefaultWidth = 142.0,
 				Width = 142.0,
 				MinWidth = 96.0,
@@ -129,7 +130,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ImageDimensions,
-				Header = "尺寸 / 比例",
+				Header = AppStrings.DetailsCol_Header_DimensionsRatio,
 				DefaultWidth = 136.0,
 				Width = 136.0,
 				MinWidth = 84.0,
@@ -141,7 +142,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.MediaInfo,
-				Header = "时长 / 码率",
+				Header = AppStrings.DetailsCol_Header_DurationBitrate,
 				DefaultWidth = 136.0,
 				Width = 136.0,
 				MinWidth = 84.0,
@@ -153,7 +154,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.FileVersion,
-				Header = "文件版本",
+				Header = AppStrings.DetailsCol_Header_FileVersion,
 				DefaultWidth = 116.0,
 				Width = 116.0,
 				MinWidth = 76.0,
@@ -202,7 +203,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Name,
-				Header = "名称",
+				Header = AppStrings.DetailsCol_Header_Name,
 				DefaultWidth = 196.0,
 				Width = 196.0,
 				MinWidth = 120.0,
@@ -212,7 +213,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Type,
-				Header = "类型",
+				Header = AppStrings.DetailsCol_Header_Type,
 				DefaultWidth = 136.0,
 				Width = 136.0,
 				MinWidth = 80.0,
@@ -222,7 +223,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Size,
-				Header = "总大小",
+				Header = AppStrings.DetailsCol_Header_TotalSize,
 				DefaultWidth = 96.0,
 				Width = 96.0,
 				MinWidth = 72.0,
@@ -232,7 +233,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveFreeSpace,
-				Header = "可用空间",
+				Header = AppStrings.Column_DriveFreeSpace,
 				DefaultWidth = 96.0,
 				Width = 96.0,
 				MinWidth = 72.0,
@@ -242,7 +243,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveUsageBar,
-				Header = "空间占用",
+				Header = AppStrings.Column_DriveUsageBar,
 				DefaultWidth = 190.0,
 				Width = 190.0,
 				MinWidth = 110.0,
@@ -252,7 +253,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveUsedSpace,
-				Header = "已用空间",
+				Header = AppStrings.DetailsCol_Header_UsedSpace,
 				DefaultWidth = 96.0,
 				Width = 96.0,
 				MinWidth = 72.0,
@@ -264,7 +265,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveUsedPercent,
-				Header = "已用百分比",
+				Header = AppStrings.DetailsCol_Header_UsedPercent,
 				DefaultWidth = 88.0,
 				Width = 88.0,
 				MinWidth = 68.0,
@@ -276,7 +277,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveFileSystem,
-				Header = "文件系统",
+				Header = AppStrings.DetailsCol_Header_FileSystem,
 				DefaultWidth = 88.0,
 				Width = 88.0,
 				MinWidth = 68.0,
@@ -288,7 +289,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveVolumeSerial,
-				Header = "卷序列号",
+				Header = AppStrings.DetailsCol_Header_VolumeSerial,
 				DefaultWidth = 104.0,
 				Width = 104.0,
 				MinWidth = 84.0,
@@ -300,7 +301,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.DriveClusterSize,
-				Header = "簇大小",
+				Header = AppStrings.DetailsCol_Header_ClusterSize,
 				DefaultWidth = 84.0,
 				Width = 84.0,
 				MinWidth = 64.0,
@@ -325,7 +326,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Name,
-				Header = "名称",
+				Header = AppStrings.DetailsCol_Header_Name,
 				DefaultWidth = 224.0,
 				Width = 224.0,
 				MinWidth = 120.0,
@@ -335,7 +336,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ParentPath,
-				Header = "所在路径",
+				Header = AppStrings.Column_ParentPath,
 				DefaultWidth = 248.0,
 				Width = 248.0,
 				MinWidth = 100.0,
@@ -345,7 +346,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Type,
-				Header = "类型",
+				Header = AppStrings.DetailsCol_Header_Type,
 				DefaultWidth = 112.0,
 				Width = 112.0,
 				MinWidth = 72.0,
@@ -355,7 +356,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Size,
-				Header = "大小",
+				Header = AppStrings.DetailsCol_Header_Size,
 				DefaultWidth = 164.0,
 				Width = 164.0,
 				MinWidth = 76.0,
@@ -365,7 +366,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ModifiedTime,
-				Header = "修改日期",
+				Header = AppStrings.DetailsCol_Header_ModifiedDate,
 				DefaultWidth = 142.0,
 				Width = 142.0,
 				MinWidth = 96.0,
@@ -375,7 +376,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ImageDimensions,
-				Header = "尺寸 / 比例",
+				Header = AppStrings.DetailsCol_Header_DimensionsRatio,
 				DefaultWidth = 136.0,
 				Width = 136.0,
 				MinWidth = 84.0,
@@ -387,7 +388,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.MediaInfo,
-				Header = "时长 / 码率",
+				Header = AppStrings.DetailsCol_Header_DurationBitrate,
 				DefaultWidth = 136.0,
 				Width = 136.0,
 				MinWidth = 84.0,
@@ -399,7 +400,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.FileVersion,
-				Header = "文件版本",
+				Header = AppStrings.DetailsCol_Header_FileVersion,
 				DefaultWidth = 116.0,
 				Width = 116.0,
 				MinWidth = 76.0,
@@ -436,7 +437,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Name,
-				Header = "名称",
+				Header = AppStrings.DetailsCol_Header_Name,
 				DefaultWidth = 228.0,
 				Width = 228.0,
 				MinWidth = 120.0,
@@ -446,7 +447,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ParentPath,
-				Header = "原位置",
+				Header = AppStrings.DetailsCol_Header_OriginalLocation,
 				DefaultWidth = 256.0,
 				Width = 256.0,
 				MinWidth = 100.0,
@@ -456,7 +457,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ModifiedTime,
-				Header = "删除日期",
+				Header = AppStrings.DetailsCol_Header_DeletedDate,
 				DefaultWidth = 148.0,
 				Width = 148.0,
 				MinWidth = 96.0,
@@ -466,7 +467,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Size,
-				Header = "大小",
+				Header = AppStrings.DetailsCol_Header_Size,
 				DefaultWidth = 140.0,
 				Width = 140.0,
 				MinWidth = 76.0,
@@ -476,7 +477,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Type,
-				Header = "类型",
+				Header = AppStrings.DetailsCol_Header_Type,
 				DefaultWidth = 120.0,
 				Width = 120.0,
 				MinWidth = 72.0,
@@ -486,7 +487,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.CreatedTime,
-				Header = "创建日期",
+				Header = AppStrings.DetailsCol_Header_CreatedDate,
 				DefaultWidth = 142.0,
 				Width = 142.0,
 				MinWidth = 96.0,
@@ -511,7 +512,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ParentPath,
-				Header = "路径",
+				Header = AppStrings.DetailsCol_Header_Path,
 				DefaultWidth = 180.0,
 				Width = 180.0,
 				MinWidth = 88.0,
@@ -521,7 +522,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Name,
-				Header = "名称",
+				Header = AppStrings.DetailsCol_Header_Name,
 				DefaultWidth = 260.0,
 				Width = 260.0,
 				MinWidth = 140.0,
@@ -531,7 +532,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Type,
-				Header = "类型",
+				Header = AppStrings.DetailsCol_Header_Type,
 				DefaultWidth = 112.0,
 				Width = 112.0,
 				MinWidth = 72.0,
@@ -541,7 +542,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.Size,
-				Header = "大小",
+				Header = AppStrings.DetailsCol_Header_Size,
 				DefaultWidth = 152.0,
 				Width = 152.0,
 				MinWidth = 76.0,
@@ -551,7 +552,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ModifiedTime,
-				Header = "修改日期",
+				Header = AppStrings.DetailsCol_Header_ModifiedDate,
 				DefaultWidth = 142.0,
 				Width = 142.0,
 				MinWidth = 96.0,
@@ -561,7 +562,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.CreatedTime,
-				Header = "创建日期",
+				Header = AppStrings.DetailsCol_Header_CreatedDate,
 				DefaultWidth = 142.0,
 				Width = 142.0,
 				MinWidth = 96.0,
@@ -573,7 +574,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.ImageDimensions,
-				Header = "尺寸 / 比例",
+				Header = AppStrings.DetailsCol_Header_DimensionsRatio,
 				DefaultWidth = 136.0,
 				Width = 136.0,
 				MinWidth = 84.0,
@@ -585,7 +586,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.MediaInfo,
-				Header = "时长 / 码率",
+				Header = AppStrings.DetailsCol_Header_DurationBitrate,
 				DefaultWidth = 136.0,
 				Width = 136.0,
 				MinWidth = 84.0,
@@ -597,7 +598,7 @@ public sealed class DetailsColumnLayout {
 			},
 			new DetailsColumnDefinition {
 				Kind = DetailsColumnKind.FileVersion,
-				Header = "文件版本",
+				Header = AppStrings.DetailsCol_Header_FileVersion,
 				DefaultWidth = 116.0,
 				Width = 116.0,
 				MinWidth = 76.0,
@@ -730,7 +731,7 @@ public sealed class DetailsColumnLayout {
 	}
 
 	public void SyncPluginColumnHeader(string headerTitle) {
-		string nextHeader = string.IsNullOrWhiteSpace(headerTitle) ? "扩展列" : headerTitle.Trim();
+		string nextHeader = string.IsNullOrWhiteSpace(headerTitle) ? AppStrings.Plugin_Cap_ExtColumn : headerTitle.Trim();
 		bool changed = false;
 		foreach (DetailsColumnDefinition col in directoryColumns) {
 			if (col.Kind == DetailsColumnKind.PluginInfo && !string.Equals(col.Header, nextHeader, StringComparison.Ordinal)) {
@@ -743,7 +744,7 @@ public sealed class DetailsColumnLayout {
 		}
 	}
 
-	public static string FormatHashColumnHeader(FileHashAlgorithm algorithm) => algorithm == FileHashAlgorithm.Sha256 ? "SHA-256 哈希" : "XXH3 哈希";
+	public static string FormatHashColumnHeader(FileHashAlgorithm algorithm) => algorithm == FileHashAlgorithm.Sha256 ? AppStrings.DetailsCol_Header_Sha256Hash : AppStrings.DetailsCol_Header_Xxh3Hash;
 
 	public void ResetCurrentColumnWidths() {
 		ResetColumnsToFactory(Mode);

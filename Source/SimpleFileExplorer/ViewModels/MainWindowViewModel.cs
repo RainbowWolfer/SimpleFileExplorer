@@ -1,4 +1,5 @@
 using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -228,14 +229,14 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public string LocateInTreeTooltip {
 		get {
 			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.NavLocateInTree);
-			return string.IsNullOrEmpty(keys) ? "在目录树中定位" : $"在目录树中定位 ({keys})";
+			return string.IsNullOrEmpty(keys) ? AppStrings.Shortcut_Title_NavLocateInTree : LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_WithShortcutFormat, AppStrings.Shortcut_Title_NavLocateInTree, keys);
 		}
 	}
 
 	public string RecentLocationsTooltip {
 		get {
 			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.NavRecentLocations);
-			return string.IsNullOrEmpty(keys) ? "最近访问目录" : $"最近访问目录 ({keys})";
+			return string.IsNullOrEmpty(keys) ? AppStrings.Shortcut_Title_NavRecentLocations : LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_WithShortcutFormat, AppStrings.Shortcut_Title_NavRecentLocations, keys);
 		}
 	}
 
@@ -247,7 +248,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		string message,
 		IconNameEnum icon,
 		Func<Task>? undoAsync,
-		string undoButtonText = "撤销",
+		string? undoButtonText = null,
 		int durationMs = 7000
 	) {
 		if (string.IsNullOrWhiteSpace(message)) {
@@ -288,7 +289,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 
 		await Task.Yield();
-		if (!MessageBoxService.ShowYesNoWarning($"确定要清除全部 {count:N0} 条最近访问记录吗？\n\n将同时清空目录树中的最近访问标记。")) {
+		if (!MessageBoxService.ShowYesNoWarning(LocalizationManager.FormatText(AppStrings.MainVm_Confirm_ClearRecentDirsFormat, count.ToString("N0")))) {
 			return;
 		}
 
@@ -302,13 +303,13 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 
 		RecentVisitedLocationsService.Instance.ClearAll();
-		StatusMetricsText = $"已清除 {snapshot.Count} 条最近访问标记";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_ClearedRecentDirsFormat, snapshot.Count);
 		PublishUndoToast(
-			$"已清除 {snapshot.Count} 条最近访问标记",
+			LocalizationManager.FormatText(AppStrings.MainVm_Status_ClearedRecentDirsFormat, snapshot.Count),
 			IconNameEnum.History_Regular,
 			() => {
 				RecentVisitedLocationsService.Instance.RestoreSnapshot(snapshot);
-				StatusMetricsText = $"已恢复 {snapshot.Count} 条最近访问标记";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_RestoredRecentDirsFormat, snapshot.Count);
 				return Task.CompletedTask;
 			}
 		);
@@ -317,17 +318,17 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public void PruneMissingRecentVisitedLocationsWithUndo() {
 		int removed = RecentVisitedLocationsService.Instance.PruneMissingDirectories(out List<RecentVisitedLocationEntry> removedItems);
 		if (removed <= 0) {
-			StatusMetricsText = "所有最近访问目录均有效，无需清理";
+			StatusMetricsText = AppStrings.MainVm_Status_AllRecentDirsValid;
 			return;
 		}
 
-		StatusMetricsText = $"已清理 {removed} 条失效目录记录";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_CleanedInvalidDirsFormat, removed);
 		PublishUndoToast(
-			$"已清理 {removed} 条失效目录记录",
+			LocalizationManager.FormatText(AppStrings.MainVm_Status_CleanedInvalidDirsFormat, removed),
 			IconNameEnum.History_Regular,
 			() => {
 				RecentVisitedLocationsService.Instance.RestoreSnapshot(removedItems);
-				StatusMetricsText = $"已恢复 {removed} 条目录记录";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_RestoredInvalidDirsFormat, removed);
 				return Task.CompletedTask;
 			}
 		);
@@ -336,17 +337,17 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public void PruneMissingRecentOpenedFilesWithUndo() {
 		int removed = RecentOpenedFilesService.Instance.PruneMissingFiles(out List<RecentOpenedFileEntry> removedItems);
 		if (removed <= 0) {
-			StatusMetricsText = "所有最近打开文件均有效，无需清理";
+			StatusMetricsText = AppStrings.MainVm_Status_AllRecentFilesValid;
 			return;
 		}
 
-		StatusMetricsText = $"已清理 {removed} 条失效文件记录";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_CleanedInvalidFilesFormat, removed);
 		PublishUndoToast(
-			$"已清理 {removed} 条失效文件记录",
+			LocalizationManager.FormatText(AppStrings.MainVm_Status_CleanedInvalidFilesFormat, removed),
 			IconNameEnum.History_Regular,
 			() => {
 				RecentOpenedFilesService.Instance.RestoreSnapshot(removedItems);
-				StatusMetricsText = $"已恢复 {removed} 条文件记录";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_RestoredInvalidFilesFormat, removed);
 				return Task.CompletedTask;
 			}
 		);
@@ -359,7 +360,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 
 		await Task.Yield();
-		if (!MessageBoxService.ShowYesNoWarning($"确定要清除全部 {count:N0} 条最近打开文件记录吗？")) {
+		if (!MessageBoxService.ShowYesNoWarning(LocalizationManager.FormatText(AppStrings.MainVm_Confirm_ClearRecentFilesFormat, count.ToString("N0")))) {
 			return;
 		}
 
@@ -369,13 +370,13 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 
 		RecentOpenedFilesService.Instance.ClearAll();
-		StatusMetricsText = $"已清除 {snapshot.Count} 条最近打开文件记录";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_ClearedRecentFilesFormat, snapshot.Count);
 		PublishUndoToast(
-			$"已清除 {snapshot.Count} 条最近打开文件记录",
+			LocalizationManager.FormatText(AppStrings.MainVm_Status_ClearedRecentFilesFormat, snapshot.Count),
 			IconNameEnum.History_Regular,
 			() => {
 				RecentOpenedFilesService.Instance.RestoreSnapshot(snapshot);
-				StatusMetricsText = $"已恢复 {snapshot.Count} 条最近打开文件记录";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_RestoredRecentFilesFormat, snapshot.Count);
 				return Task.CompletedTask;
 			}
 		);
@@ -498,12 +499,12 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public string FolderViewRulesButtonTooltip {
 		get {
 			if (CurrentLocation.Kind == LocationKind.ThisPc) {
-				return "此电脑视图规则";
+				return AppStrings.MainVm_Rule_ThisPc;
 			}
 			string? title = ActiveTab?.MatchedFolderViewRuleTitle;
 			return HasMatchedFolderViewRule && !string.IsNullOrWhiteSpace(title)
-				? $"视图规则：{title}"
-				: "文件夹视图规则";
+				? LocalizationManager.FormatText(AppStrings.MainVm_Rule_NamedFormat, title)
+				: AppStrings.FolderRuleMenu_Title;
 		}
 	}
 
@@ -535,30 +536,30 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public string ActiveFolderViewRuleStatusText {
 		get {
 			if (ActiveTab is null) {
-				return "默认视图";
+				return AppStrings.MainVm_Rule_DefaultView;
 			}
 			if (!string.IsNullOrEmpty(ActiveTab.MatchedFolderViewRuleTitle)) {
-				return $"当前命中规则: {ActiveTab.MatchedFolderViewRuleTitle}";
+				return LocalizationManager.FormatText(AppStrings.MainVm_Rule_ActiveMatchedFormat, ActiveTab.MatchedFolderViewRuleTitle);
 			}
 			return ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc
-				? "当前使用: 此电脑默认视图"
-				: "当前使用: 全局默认文件夹视图";
+				? AppStrings.MainVm_Rule_UsingThisPcDefault
+				: AppStrings.MainVm_Rule_UsingGlobalDefault;
 		}
 	}
 
 	public string ViewModeToggleTooltip {
 		get {
 			string modeName = CurrentViewMode switch {
-				ExplorerViewMode.Thumbnails => $"缩略图 ({ThumbnailSizePresetModel.FormatDimensions(ThumbnailCardSize, ThumbnailCardHeight)})",
+				ExplorerViewMode.Thumbnails => LocalizationManager.FormatText(AppStrings.MainVm_View_ThumbnailsFormat, ThumbnailSizePresetModel.FormatDimensions(ThumbnailCardSize, ThumbnailCardHeight)),
 				ExplorerViewMode.Waterfall => CurrentWaterfallOrientation == WaterfallOrientation.Vertical
-					? $"纵向瀑布流 ({WaterfallBaseSize} px)"
-					: $"横向瀑布流 ({WaterfallBaseSize} px)",
-				ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
-				ExplorerViewMode.ThisPcTiles => "多列磁贴",
-				_ => "详细信息",
+					? LocalizationManager.FormatText(AppStrings.MainVm_View_WaterfallVerticalFormat, WaterfallBaseSize)
+					: LocalizationManager.FormatText(AppStrings.MainVm_View_WaterfallHorizontalFormat, WaterfallBaseSize),
+				ExplorerViewMode.ThisPcContentBars => AppStrings.ViewMenu_ThisPcWideBars,
+				ExplorerViewMode.ThisPcTiles => AppStrings.MainVm_View_ThisPcTiles,
+				_ => AppStrings.MainVm_View_Details,
 			};
 			string grpPart = GroupOptions.IsGrouped
-				? $"，按{FileGroupOptions.GetDisplayLabel(GroupOptions.GroupBy, CurrentLocation.Kind == LocationKind.ThisPc)}分组"
+				? LocalizationManager.FormatText(AppStrings.MainVm_View_GroupedSuffixFormat, FileGroupOptions.GetDisplayLabel(GroupOptions.GroupBy, CurrentLocation.Kind == LocationKind.ThisPc))
 				: string.Empty;
 			string rulePart = HasMatchedFolderViewRule
 				? $"（{ActiveTab?.MatchedFolderViewRuleTitle}）"
@@ -604,13 +605,13 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public string ViewSizeStatusText => CurrentViewMode switch {
-		ExplorerViewMode.Thumbnails => $"缩略图: {ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)}px",
+		ExplorerViewMode.Thumbnails => LocalizationManager.FormatText(AppStrings.MainVm_StatusChip_ThumbFormat, ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight)),
 		ExplorerViewMode.Waterfall => CurrentWaterfallOrientation == WaterfallOrientation.Vertical
-			? $"纵向瀑布: {WaterfallBaseSize}px"
-			: $"横向瀑布: {WaterfallBaseSize}px",
-		ExplorerViewMode.ThisPcContentBars => "视图: 宽容量条",
-		ExplorerViewMode.ThisPcTiles => "视图: 磁贴",
-		_ => $"字号: {ListFontSize}px",
+			? LocalizationManager.FormatText(AppStrings.MainVm_StatusChip_WaterfallVerticalFormat, WaterfallBaseSize)
+			: LocalizationManager.FormatText(AppStrings.MainVm_StatusChip_WaterfallHorizontalFormat, WaterfallBaseSize),
+		ExplorerViewMode.ThisPcContentBars => AppStrings.MainVm_StatusChip_WideBars,
+		ExplorerViewMode.ThisPcTiles => AppStrings.MainVm_StatusChip_Tiles,
+		_ => LocalizationManager.FormatText(AppStrings.MainVm_StatusChip_FontSizeFormat, ListFontSize),
 	};
 
 	public IconNameEnum ViewSizeStatusIcon => CurrentViewMode switch {
@@ -624,8 +625,8 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public string ViewSizeStatusShortText => CurrentViewMode switch {
 		ExplorerViewMode.Thumbnails => ThumbnailSizePresetModel.FormatDimensionsCompact(ThumbnailCardSize, ThumbnailCardHeight),
 		ExplorerViewMode.Waterfall => $"{WaterfallBaseSize}px",
-		ExplorerViewMode.ThisPcContentBars => "宽条",
-		ExplorerViewMode.ThisPcTiles => "磁贴",
+		ExplorerViewMode.ThisPcContentBars => AppStrings.MainVm_StatusShort_WideBars,
+		ExplorerViewMode.ThisPcTiles => AppStrings.MainVm_StatusShort_Tiles,
 		_ => $"{ListFontSize}px",
 	};
 
@@ -685,7 +686,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			ThumbnailCardSize = clampedW;
 			ThumbnailCardHeight = clampedH;
 		}
-		StatusMetricsText = $"已将“此电脑”卡片尺寸设为 {clampedW}×{clampedH} px";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_ThisPcCardSizeSetFormat, clampedW, clampedH);
 	}
 
 	public void SetDefaultThumbnailCardSize(int widthPx) =>
@@ -707,7 +708,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			ActiveTab.HasExplicitThumbnailSizeOverride = false;
 		}
 		PropagateDefaultThumbnailCardSizeToOpenTabs(clampedW, clampedH);
-		StatusMetricsText = $"已将默认缩略图尺寸设为 {clampedW}×{clampedH} px";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_DefaultThumbSizeSetFormat, clampedW, clampedH);
 	}
 
 	private void PropagateDefaultThumbnailCardSizeToOpenTabs(int defaultWidthPx, int defaultHeightPx) {
@@ -861,18 +862,18 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			return;
 		}
 		string label = nextMode switch {
-			ThumbnailStretchMode.UniformToFill => "等比裁剪铺满",
-			ThumbnailStretchMode.Uniform => "等比完整适应",
-			ThumbnailStretchMode.Fill => "非等比拉伸铺满",
-			ThumbnailStretchMode.ScaleDown => "仅缩小不放大",
+			ThumbnailStretchMode.UniformToFill => AppStrings.ViewMenu_StretchUniformToFill,
+			ThumbnailStretchMode.Uniform => AppStrings.ViewMenu_StretchUniform,
+			ThumbnailStretchMode.Fill => AppStrings.ViewMenu_StretchFill,
+			ThumbnailStretchMode.ScaleDown => AppStrings.ViewMenu_StretchScaleDown,
 			_ => nextMode.ToString(),
 		};
-		StatusMetricsText = $"已切换缩略图填充模式：{label}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_StretchModeSwitchedFormat, label);
 	}
 
 	public void GenerateAllThumbnailsInActiveTab() {
 		if (ActiveTab is null || ActiveTab.Entries.Length == 0) {
-			StatusMetricsText = "当前目录没有可预生成缩略图的项目";
+			StatusMetricsText = AppStrings.MainVm_Status_NoItemsForThumbPreGen;
 			return;
 		}
 		if (CurrentViewMode is not (ExplorerViewMode.Thumbnails or ExplorerViewMode.Waterfall)) {
@@ -940,8 +941,8 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			return;
 		}
 		StatusMetricsText = orientation == WaterfallOrientation.Vertical
-			? "瀑布流方向已切换为纵向等宽错落"
-			: "瀑布流方向已切换为横向等高齐边";
+			? AppStrings.MainVm_Status_WaterfallVerticalSet
+			: AppStrings.MainVm_Status_WaterfallHorizontalSet;
 	}
 
 	public void ToggleWaterfallOrientation() {
@@ -984,8 +985,8 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			return;
 		}
 		StatusMetricsText = labelMode == WaterfallLabelMode.AlwaysBottom
-			? "瀑布流文件名已切换为底部常驻"
-			: "瀑布流文件名已切换为纯图悬浮";
+			? AppStrings.MainVm_Status_WaterfallCaptionBottom
+			: AppStrings.MainVm_Status_WaterfallCaptionHover;
 	}
 
 	public void SetWaterfallGifPlaybackMode(WaterfallMediaPlaybackMode playbackMode) {
@@ -996,7 +997,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		model.WaterfallGifPlaybackMode = playbackMode;
 		AppSettingsService.Instance.SaveAndNotify();
 		string label = FormatWaterfallPlaybackModeLabel(playbackMode);
-		StatusMetricsText = $"瀑布流动图播放策略：{label}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_WaterfallGifModeFormat, label);
 	}
 
 	public void SetWaterfallVideoPlaybackMode(WaterfallMediaPlaybackMode playbackMode) {
@@ -1007,13 +1008,13 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		model.WaterfallVideoPlaybackMode = playbackMode;
 		AppSettingsService.Instance.SaveAndNotify();
 		string label = FormatWaterfallPlaybackModeLabel(playbackMode);
-		StatusMetricsText = $"瀑布流视频播放策略：{label}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_WaterfallVideoModeFormat, label);
 	}
 
 	private static string FormatWaterfallPlaybackModeLabel(WaterfallMediaPlaybackMode mode) => mode switch {
-		WaterfallMediaPlaybackMode.AutoPlayVisible => "视口内自动播放",
-		WaterfallMediaPlaybackMode.Hover => "鼠标悬停时播放",
-		_ => "关闭",
+		WaterfallMediaPlaybackMode.AutoPlayVisible => AppStrings.ViewMenu_PlaybackAutoVisible,
+		WaterfallMediaPlaybackMode.Hover => AppStrings.ViewMenu_PlaybackHover,
+		_ => AppStrings.ViewMenu_PlaybackOff,
 	};
 
 	public void SetWaterfallBaseSize(int baseSizePx) {
@@ -1082,11 +1083,11 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			slot
 		);
 		if (preset is null) {
-			StatusMetricsText = $"缩略图快捷槽位 {slot} 尚未绑定预设，请在配置 → 缩略图中指定";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_ThumbSlotUnboundFormat, slot);
 			return;
 		}
 		SetThumbnailPresetSize(preset.Width, preset.Height);
-		StatusMetricsText = $"已切换至「{preset.Name}」 {preset.Width}×{preset.Height} px";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_ThumbSlotAppliedFormat, preset.Name, preset.Width, preset.Height);
 	}
 
 	public void AdjustThumbnailCardSizeDelta(int pixelDelta) {
@@ -1146,7 +1147,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		get {
 			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.PreviewToggle);
 			string suffix = string.IsNullOrEmpty(keys) ? string.Empty : $" ({keys})";
-			return IsPreviewPaneOpen ? $"关闭预览{suffix}" : $"预览面板{suffix}";
+			return IsPreviewPaneOpen ? LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_ClosePreviewFormat, suffix) : LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_OpenPreviewFormat, suffix);
 		}
 	}
 
@@ -1194,7 +1195,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		get {
 			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.ViewToggleSidebar);
 			string suffix = string.IsNullOrEmpty(keys) ? string.Empty : $" ({keys})";
-			return IsSidebarVisible ? $"隐藏左侧目录树{suffix}" : $"显示左侧目录树{suffix}";
+			return IsSidebarVisible ? LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_HideSidebarFormat, suffix) : LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_ShowSidebarFormat, suffix);
 		}
 	}
 
@@ -1248,12 +1249,12 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		model.TabAnimationStyle = normalized;
 		AppSettingsService.Instance.SaveAndNotify();
 		string label = normalized switch {
-			TabAnimationStyle.FluentRise => "微幅上浮",
-			TabAnimationStyle.SubtleSpring => "轻快微弹",
-			TabAnimationStyle.None => "关闭",
-			_ => "平滑伸缩",
+			TabAnimationStyle.FluentRise => AppStrings.TabBarMenu_AnimFluentRise,
+			TabAnimationStyle.SubtleSpring => AppStrings.TabBarMenu_AnimSubtleSpring,
+			TabAnimationStyle.None => AppStrings.ViewMenu_PlaybackOff,
+			_ => AppStrings.TabBarMenu_AnimSmoothSlide,
 		};
-		StatusMetricsText = $"标签开关动效：{label}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_TabAnimFormat, label);
 	}
 
 	public void SetLastTabCloseBehavior(LastTabCloseBehavior behavior) {
@@ -1268,11 +1269,11 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		AppSettingsService.Instance.SaveAndNotify();
 		RefreshTabCloseButtonsVisibility();
 		string label = normalized switch {
-			LastTabCloseBehavior.CloseWindow => "关闭当前窗口",
-			LastTabCloseBehavior.ShowWelcomePage => "显示欢迎页",
-			_ => "保留并重置为“此电脑”",
+			LastTabCloseBehavior.CloseWindow => AppStrings.TabBarMenu_LastTabCloseWindow,
+			LastTabCloseBehavior.ShowWelcomePage => AppStrings.MainVm_LastTab_ShowWelcomeShort,
+			_ => AppStrings.TabBarMenu_LastTabResetThisPc,
 		};
-		StatusMetricsText = $"关闭最后一个标签页：{label}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_LastTabCloseFormat, label);
 	}
 
 	public void SetCommandBarPlacement(CommandBarPlacement placement) {
@@ -1427,8 +1428,8 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		get {
 			NtfsIndexerStatusSnapshot st = NtfsIndexClientService.Instance.LatestStatus;
 			return st.IsConnected
-				? $"NTFS 索引运行中 (PID {st.DaemonPid}，{st.TotalIndexedFiles:N0} 文件)"
-				: "NTFS 秒级索引";
+				? LocalizationManager.FormatText(AppStrings.MainVm_Ntfs_RunningTooltipFormat, st.DaemonPid, st.TotalIndexedFiles.ToString("N0"))
+				: AppStrings.MainVm_Ntfs_Tooltip;
 		}
 	}
 
@@ -1463,8 +1464,8 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public bool CanOpenNearestSolution => !string.IsNullOrEmpty(DetectedSolutionPath);
 
 	public string OpenSolutionTooltip => !string.IsNullOrEmpty(DetectedSolutionPath)
-		? $"用 Visual Studio 打开 {Path.GetFileName(DetectedSolutionPath)}"
-		: "当前目录及上两级目录未检测到 .slnx / .sln 解决方案";
+		? LocalizationManager.FormatText(AppStrings.MainVm_Vs_OpenSlnTooltipFormat, Path.GetFileName(DetectedSolutionPath))
+		: AppStrings.MainVm_Vs_NoSlnTooltip;
 
 	public IDelegateCommand ToggleCustomHideRulesCommand => field ??= new DelegateCommand(() => {
 		IsCustomHideRulesEnabled = !IsCustomHideRulesEnabled;
@@ -1473,9 +1474,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public IDelegateCommand OpenNearestSolutionCommand => field ??= new DelegateCommand(() => {
 		if (!string.IsNullOrEmpty(DetectedSolutionPath)) {
 			if (DeveloperQuickToolsService.Instance.OpenSolutionInVisualStudio(DetectedSolutionPath)) {
-				StatusMetricsText = $"正在打开解决方案: {Path.GetFileName(DetectedSolutionPath)}";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Vs_OpeningSlnFormat, Path.GetFileName(DetectedSolutionPath));
 			} else {
-				StatusMetricsText = $"无法打开解决方案: {DetectedSolutionPath}";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Vs_OpenSlnFailedFormat, DetectedSolutionPath);
 			}
 		}
 	}, () => CanOpenNearestSolution);
@@ -1483,9 +1484,9 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public IDelegateCommand OpenInVsCodeCommand => field ??= new DelegateCommand(() => {
 		if (!string.IsNullOrEmpty(CurrentLocalDirectoryPath)) {
 			if (DeveloperQuickToolsService.Instance.OpenDirectoryInVsCode(CurrentLocalDirectoryPath)) {
-				StatusMetricsText = $"已在 VS Code 中打开: {CurrentLocalDirectoryPath}";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_VsCode_OpenedFormat, CurrentLocalDirectoryPath);
 			} else {
-				StatusMetricsText = "无法启动 VS Code (未检测到 Code.exe 或 PATH 中的 code)";
+				StatusMetricsText = AppStrings.MainVm_VsCode_LaunchFailed;
 			}
 		}
 	}, () => CanModifyCurrentDirectory);
@@ -1542,7 +1543,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	}
 
 	public string RenameCommandBarTooltip =>
-		ActiveSelectedCount > 1 ? "批量重命名... (Ctrl+M)" : "重命名 (F2)";
+		ActiveSelectedCount > 1 ? AppStrings.MainVm_Tooltip_BatchRename : AppStrings.MainVm_Tooltip_RenameF2;
 
 	public string? ResolveCommandBarTerminalDirectory() {
 		if (ActiveTab is null || ActiveTab.CurrentLocation.IsArchiveLocation) {
@@ -1665,14 +1666,14 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		get {
 			string? target = ResolveCommandBarQuickAccessPinTarget(out string? customAlias);
 			if (string.IsNullOrEmpty(target)) {
-				return "固定到快速访问";
+				return AppStrings.Tree_PinToQuickAccess;
 			}
 			string label = !string.IsNullOrWhiteSpace(customAlias)
 				? customAlias
 				: ExplorerLocation.FromLocalPath(target).DisplayName;
 			return QuickAccessService.Instance.IsPinned(target)
-				? $"从快速访问取消固定“{label}”"
-				: $"固定“{label}”到快速访问";
+				? LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_UnpinNamedFormat, label)
+				: LocalizationManager.FormatText(AppStrings.MainVm_Tooltip_PinNamedFormat, label);
 		}
 	}
 
@@ -1865,7 +1866,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		&& ActiveTab.IsGitWorkbenchTab != true
 		&& ActiveTab.IsPluginWorkbenchTab != true
 		&& (CurrentEntries is null || CurrentEntries.Length == 0)
-		&& (IsEmptyOverlayLoading || (!string.IsNullOrEmpty(EmptyMessage) && !string.Equals(EmptyMessage, "正在加载...", StringComparison.Ordinal)))
+		&& (IsEmptyOverlayLoading || (!string.IsNullOrEmpty(EmptyMessage) && !string.Equals(EmptyMessage, AppStrings.Tab_Loading, StringComparison.Ordinal)))
 			? Visibility.Visible
 			: Visibility.Collapsed;
 
@@ -1887,24 +1888,24 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public string EmptyPrimaryActionLabel {
 		get {
 			if (IsEmptyOverlayLoading) {
-				return IsSearchRunning ? "停止搜索" : (IsBranchScanning ? "停止扫描" : string.Empty);
+				return IsSearchRunning ? AppStrings.MainVm_EmptyBtn_StopSearch : (IsBranchScanning ? AppStrings.Banner_StopScanTooltip : string.Empty);
 			}
 			if (IsErrorState) {
-				return CanGoUp ? "返回上级" : "转到此电脑";
+				return CanGoUp ? AppStrings.MainVm_EmptyBtn_GoUp : AppStrings.MainVm_EmptyBtn_GoThisPc;
 			}
 			if (IsDedicatedSearchTab) {
 				if (IsSearchRunning) {
-					return "停止搜索";
+					return AppStrings.MainVm_EmptyBtn_StopSearch;
 				}
-				return HasDedicatedSearchInputOrFilters ? "清空搜索条件" : string.Empty;
+				return HasDedicatedSearchInputOrFilters ? AppStrings.MainVm_EmptyBtn_ClearSearchCriteria : string.Empty;
 			}
 			if (HasActiveFilterOrSearch) {
-				return IsSearchRunning ? "停止搜索" : "清除过滤条件";
+				return IsSearchRunning ? AppStrings.MainVm_EmptyBtn_StopSearch : AppStrings.MainVm_EmptyBtn_ClearFilter;
 			}
 			if (IsEmptyBecauseCustomHide) {
-				return "暂停自定义隐藏规则";
+				return AppStrings.MainVm_EmptyBtn_PauseCustomHide;
 			}
-			return CanModifyCurrentDirectory ? "新建文件夹" : string.Empty;
+			return CanModifyCurrentDirectory ? AppStrings.Shortcut_Title_FileNewFolder : string.Empty;
 		}
 	}
 
@@ -1950,7 +1951,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 	});
 
-	public string EmptySecondaryActionLabel => IsErrorState && CanGoUp ? "转到此电脑" : string.Empty;
+	public string EmptySecondaryActionLabel => IsErrorState && CanGoUp ? AppStrings.MainVm_EmptyBtn_GoThisPc : string.Empty;
 
 	public Visibility EmptySecondaryActionVisibility =>
 		IsErrorState && CanGoUp ? Visibility.Visible : Visibility.Collapsed;
@@ -1995,8 +1996,8 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public IconNameEnum HiddenToggleIcon => ShowHiddenItems ? IconNameEnum.Eye_Regular : IconNameEnum.EyeOff_Regular;
 
 	public string HiddenToggleTooltip => ShowHiddenItems
-		? "已显示隐藏项目"
-		: "已隐藏隐藏项目";
+		? AppStrings.MainVm_Status_HiddenShown
+		: AppStrings.MainVm_Status_HiddenHidden;
 
 	public string StatusSummaryText { get; private set => SetProperty(ref field, value, nameof(StatusSummaryText)); }
 
@@ -2080,7 +2081,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			return;
 		}
 		IsTypeAheadNoMatch = !hasMatch;
-		TypeAheadStatusText = hasMatch ? $"跳转: {query}" : $"跳转: {query}（无匹配）";
+		TypeAheadStatusText = hasMatch ? LocalizationManager.FormatText(AppStrings.MainVm_TypeAhead_MatchFormat, query) : LocalizationManager.FormatText(AppStrings.MainVm_TypeAhead_NoMatchFormat, query);
 	}
 
 	public bool IsRecursiveSearchMode {
@@ -2149,10 +2150,10 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public bool HasActiveFilterOrSearch => IsShowingSearchResults || IsSearchRunning || HasFilterOrSearchBadge;
 
 	public string StatusFilterActionLabel => IsSearchRunning
-		? "停止搜索"
+		? AppStrings.MainVm_EmptyBtn_StopSearch
 		: (IsDedicatedSearchTab
-			? "清空搜索"
-			: (IsShowingSearchResults ? "退出搜索" : "清空过滤"));
+			? AppStrings.MainVm_Tooltip_ClearSearch
+			: (IsShowingSearchResults ? AppStrings.MainVm_Tooltip_ExitSearch : AppStrings.MainVm_Tooltip_ClearFilterShort));
 
 	public string StatusMetricsText {
 		get;
@@ -2254,7 +2255,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		ActiveSelectionModel = fallbackSelectionModel;
 		SortOptions = FileSortOptions.Default;
 		GroupOptions = FileGroupOptions.None;
-		EmptyMessage = "正在加载...";
+		EmptyMessage = AppStrings.Tab_Loading;
 		IsErrorState = false;
 		ListFontSize = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
 		ThumbnailCardSize = ThumbnailSizePresetModel.ClampDimension(settings.DefaultDirectoryView.ThumbnailCardSize);
@@ -2278,7 +2279,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		SetProperty(() => IsCustomHideRulesEnabled, settings.EnableCustomHideRules);
 		SetProperty(() => ShowTopmostButtonInTitleBar, settings.ShowTopmostButtonInTitleBar);
 		CurrentGitSnapshot = GitRepositorySnapshot.NotARepository;
-		StatusSummaryText = "正在加载...";
+		StatusSummaryText = AppStrings.Tab_Loading;
 		SelectionSummaryText = string.Empty;
 		StatusMetricsText = string.Empty;
 
@@ -2351,11 +2352,11 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				restoredTab.IsSearchWorkbenchExpanded = saved.IsSearchWorkbenchExpanded
 					|| (restoredQuery.Length == 0 && !restoredProfile.CanRunWithoutNameQuery);
 				restoredTab.EmptyMessage = (restoredQuery.Length > 0 || restoredProfile.CanRunWithoutNameQuery)
-					? "按回车或点击「重新搜索」执行上次保存的搜索"
-					: "输入关键词或选择筛选条件后按回车开始搜索";
+					? AppStrings.MainVm_Search_PromptRerun
+					: AppStrings.MainVm_Search_PromptInput;
 				restoredTab.StatusSummaryText = (restoredQuery.Length > 0 || restoredProfile.CanRunWithoutNameQuery)
-					? "待重新搜索"
-					: "待输入搜索条件";
+					? AppStrings.MainVm_Search_StatusAwaitingRerun
+					: AppStrings.MainVm_Search_StatusAwaitingInput;
 				restoredTab.RefreshTabVisualIdentity();
 			}
 			if (saved.ExpandedTreePaths is not null
@@ -2480,7 +2481,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 		if (progress.IsRunning && progress.TotalCount > 0) {
 			HasThumbnailPreGenProgress = true;
-			ThumbnailPreGenStatusText = $"缩略图 {progress.CompletedCount:N0}/{progress.TotalCount:N0}";
+			ThumbnailPreGenStatusText = LocalizationManager.FormatText(AppStrings.MainVm_ThumbPreGen_StatusFormat, progress.CompletedCount.ToString("N0"), progress.TotalCount.ToString("N0"));
 		} else {
 			HasThumbnailPreGenProgress = false;
 			ThumbnailPreGenStatusText = string.Empty;
@@ -2790,7 +2791,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 
 		if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir)) {
-			StatusMetricsText = "请先进入或选择一个本地磁盘/文件夹后再打开空间分析器";
+			StatusMetricsText = AppStrings.MainVm_Status_NeedLocalDirForStorage;
 			return;
 		}
 
@@ -2838,7 +2839,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		field ??= new DelegateCommand(OpenCurrentDirectoryInSystemExplorer);
 
 	public IDelegateCommand NewTextFileCommand =>
-		field ??= new DelegateCommand(() => _ = CreateNewFileInCurrentTabAsync("新建文本文档.txt"), () => CanModifyCurrentDirectory);
+		field ??= new DelegateCommand(() => _ = CreateNewFileInCurrentTabAsync(AppStrings.FileOp_CreateFileDefaultName), () => CanModifyCurrentDirectory);
 
 	public IDelegateCommand UndoFileOperationCommand =>
 		field ??= new DelegateCommand(() => _ = UndoLastFileOperationAsync(), () => CanUndoFileOperation);
@@ -2877,7 +2878,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 	public string TitleBarTopmostTooltip {
 		get {
 			string gesture = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.WindowToggleTopmost);
-			string baseText = IsWindowTopmost ? "取消窗口置顶" : "窗口置顶";
+			string baseText = IsWindowTopmost ? AppStrings.Window_UnpinTopmostTooltip : AppStrings.Shortcut_Title_WindowToggleTopmost;
 			return string.IsNullOrEmpty(gesture) ? baseText : $"{baseText} ({gesture})";
 		}
 	}
@@ -2893,7 +2894,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 
 	public void ToggleWindowTopmost() {
 		IsWindowTopmost = !IsWindowTopmost;
-		StatusMetricsText = IsWindowTopmost ? "窗口已置顶" : "已取消窗口置顶";
+		StatusMetricsText = IsWindowTopmost ? AppStrings.MainVm_Status_TopmostOn : AppStrings.MainVm_Status_TopmostOff;
 	}
 
 	public void HandleStatusBarSelectionClick() {
@@ -2922,7 +2923,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		if (!string.IsNullOrWhiteSpace(SelectionSummaryText)) {
 			try {
 				Clipboard.SetDataObject(SelectionSummaryText, copy: true);
-				StatusMetricsText = "已复制选中统计";
+				StatusMetricsText = AppStrings.MainVm_Status_CopiedSelectionStats;
 			} catch (Exception ex) {
 				Debug.WriteLine(ex);
 			}
@@ -2935,7 +2936,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 		try {
 			Clipboard.SetDataObject(CurrentGitSnapshot.BranchName, copy: true);
-			StatusMetricsText = $"已复制分支名：{CurrentGitSnapshot.BranchName}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_CopiedBranchFormat, CurrentGitSnapshot.BranchName);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
@@ -2953,7 +2954,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				ActiveTab.ThumbnailCardHeight = defaultH;
 				ActiveTab.HasExplicitThumbnailSizeOverride = false;
 			}
-			StatusMetricsText = $"缩略图尺寸已复位为 {defaultW}×{defaultH} px";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_ThumbSizeResetFormat, defaultW, defaultH);
 		} else if (IsWaterfallView) {
 			int defaultWf = WaterfallViewLimits.ClampBaseSize(settings.WaterfallBaseSize);
 			WaterfallBaseSize = defaultWf;
@@ -2961,14 +2962,14 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				ActiveTab.WaterfallBaseSize = defaultWf;
 				ActiveTab.HasExplicitWaterfallSizeOverride = false;
 			}
-			StatusMetricsText = $"瀑布流基准尺寸已复位为 {defaultWf} px";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_WaterfallSizeResetFormat, defaultWf);
 		} else {
 			int defaultFont = NormalizeEvenFontSize(settings.DefaultDirectoryView.ListFontSize);
 			if (ListFontSize != defaultFont) {
 				ListFontSize = defaultFont;
 				ActiveTab?.ListFontSize = defaultFont;
 			}
-			StatusMetricsText = $"字号已复位为 {defaultFont} px";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_FontSizeResetFormat, defaultFont);
 		}
 	}
 
@@ -3006,7 +3007,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 
 	public void CompareSelectedTwoItems(bool forceExternalTool = false) {
 		if (!CanCompareSelectedTwoItems(out string leftPath, out string rightPath)) {
-			StatusMetricsText = "请先选中 2 个文件或 2 个文件夹再执行对比";
+			StatusMetricsText = AppStrings.MainVm_Status_SelectTwoToCompare;
 			return;
 		}
 		CompareTwoPaths(leftPath, rightPath, forceExternalTool);
@@ -3023,7 +3024,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				settings.CustomExternalCompareToolArgs,
 				out string toolName,
 				out string err)) {
-				StatusMetricsText = $"已使用 {toolName} 打开对比";
+				StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Status_OpenedCompareToolFormat, toolName);
 				return;
 			}
 			if (forceExternalTool) {
@@ -3032,7 +3033,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 				return;
 			}
 			// 外部工具不可用时平滑回退到内置 DiffPlex 窗口
-			StatusMetricsText = "未检测到外部对比工具，已切换为内置对比";
+			StatusMetricsText = AppStrings.MainVm_Status_ExternalCompareMissingFallback;
 		}
 
 		FileCompareDialogParameter param = new(leftPath, rightPath);
@@ -3050,7 +3051,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 
 		FileEntry anchor = entries[anchorIndex];
 		if (anchor.IsDirectoryLike) {
-			matchedLabel = anchor.Kind == FileEntryKind.Drive ? "驱动器" : "文件夹";
+			matchedLabel = anchor.Kind == FileEntryKind.Drive ? AppStrings.MainVm_Select_DriveLabel : AppStrings.Group_Folder;
 			for (int i = 0; i < entries.Length; i++) {
 				if (entries[i].Kind == anchor.Kind) {
 					result.Add(i);
@@ -3060,7 +3061,7 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 		}
 
 		string targetExt = Path.GetExtension(anchor.Name);
-		matchedLabel = string.IsNullOrEmpty(targetExt) ? "无扩展名文件" : targetExt.ToLowerInvariant();
+		matchedLabel = string.IsNullOrEmpty(targetExt) ? AppStrings.MainVm_Select_NoExtFiles : targetExt.ToLowerInvariant();
 		for (int i = 0; i < entries.Length; i++) {
 			if (entries[i].IsDirectoryLike) {
 				continue;
@@ -3108,13 +3109,13 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 			}
 		}
 		if (anchorIdx < 0) {
-			StatusMetricsText = "请先选中一个参考文件或文件夹";
+			StatusMetricsText = AppStrings.MainVm_Select_NeedReferenceItem;
 			return 0;
 		}
 
 		List<int> matched = FindSameExtensionIndices(ActiveTab.Entries, anchorIdx, out string label);
 		int count = ActiveTab.SelectionModel.SelectIndices(matched);
-		StatusMetricsText = $"已选中 {count:N0} 个 {label}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Select_SameExtResultFormat, count.ToString("N0"), label);
 		return count;
 	}
 
@@ -3125,12 +3126,12 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 
 		List<int> matched = FindPatternMatchingIndices(ActiveTab.Entries, pattern);
 		if (matched.Count == 0) {
-			StatusMetricsText = $"未找到匹配“{pattern.Trim()}”的项目";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Select_NoPatternMatchFormat, pattern.Trim());
 			return 0;
 		}
 
 		int count = ActiveTab.SelectionModel.SelectIndices(matched);
-		StatusMetricsText = $"已按“{pattern.Trim()}”选中 {count:N0} 项";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Select_PatternMatchedFormat, count.ToString("N0"), pattern.Trim());
 		return count;
 	}
 
@@ -3141,12 +3142,12 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 
 		SelectionRuleMatchResult eval = SelectionRuleMatcher.Evaluate(ActiveTab.Entries.AsSpan(), options);
 		if (!eval.IsValid) {
-			StatusMetricsText = eval.ErrorMessage ?? "匹配规则无效";
+			StatusMetricsText = eval.ErrorMessage ?? AppStrings.MainVm_Select_InvalidRule;
 			return 0;
 		}
 
 		if (eval.MatchedIndices.Count == 0 && options.ApplyMode != SelectionRuleApplyMode.Replace) {
-			StatusMetricsText = $"未找到匹配“{options.Pattern.Trim()}”的项目";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.MainVm_Select_NoPatternMatchFormat, options.Pattern.Trim());
 			return 0;
 		}
 
@@ -3162,11 +3163,11 @@ internal partial class MainWindowViewModel : WindowViewModelBase, IDisposable {
 
 		RecordSelectionPatternHistory(options.Pattern.Trim());
 		StatusMetricsText = options.ApplyMode switch {
-			SelectionRuleApplyMode.Add => $"已追加匹配项，当前共选中 {count:N0} 项",
-			SelectionRuleApplyMode.Subtract => $"已从选中排除 {eval.MatchedIndices.Count:N0} 项，剩余 {count:N0} 项",
+			SelectionRuleApplyMode.Add => LocalizationManager.FormatText(AppStrings.MainVm_Select_AddedResultFormat, count.ToString("N0")),
+			SelectionRuleApplyMode.Subtract => LocalizationManager.FormatText(AppStrings.MainVm_Select_SubtractedResultFormat, eval.MatchedIndices.Count.ToString("N0"), count.ToString("N0")),
 			_ => count > 0
-				? $"已按“{options.Pattern.Trim()}”选中 {count:N0} 项"
-				: $"未找到匹配“{options.Pattern.Trim()}”的项目",
+				? LocalizationManager.FormatText(AppStrings.MainVm_Select_PatternMatchedFormat, count.ToString("N0"), options.Pattern.Trim())
+				: LocalizationManager.FormatText(AppStrings.MainVm_Select_NoPatternMatchFormat, options.Pattern.Trim()),
 		};
 		return count;
 	}

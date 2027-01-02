@@ -485,7 +485,7 @@ public sealed class DailyDriverPolishTests {
 			Assert.Equal(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Archive_RatioFormat, "100"), vm.ArchiveCompressionRatioText);
 			Assert.Equal("1", vm.ArchiveFileCountText);
 			Assert.Equal("Sample.zip", vm.ContextBannerTitleText);
-			Assert.Contains("1 个文件", vm.ContextBannerMetaText, StringComparison.Ordinal);
+			Assert.Contains("1 files", vm.ContextBannerMetaText, StringComparison.Ordinal);
 
 			// 校验解压确认弹窗预览模型：多项/非同名根默认勾选同名子文件夹，且存在同名冲突时亮起告警
 			Assert.True(ArchiveFileSystemProvider.Instance.TryGetOrBuildExtractPreview(zipPath, maxPreviewRows: 8, out ArchiveExtractPreviewInfo? extractPreview));
@@ -508,14 +508,14 @@ public sealed class DailyDriverPolishTests {
 			await vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, selectChildFullPath: null, syncTree: false);
 			Assert.Equal(ExplorerContextBannerKind.RecycleBin, vm.ContextBannerKind);
 			Assert.Equal(Visibility.Visible, vm.RecycleBinBannerActionsVisibility);
-			Assert.Equal("回收站", vm.ContextBannerBadgeText);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Location_RecycleBin, vm.ContextBannerBadgeText);
 			Assert.Equal(Visibility.Collapsed, vm.ContextBannerTitleVisibility);
 
 			string missingZip = Path.Combine(sandbox, "DoesNotExist.zip");
 			await vm.NavigateActiveTabAsync(ExplorerLocation.CreateArchive(missingZip, string.Empty), recordHistory: true, selectChildFullPath: null, syncTree: false);
 			Assert.Equal(ExplorerContextBannerKind.Archive, vm.ContextBannerKind);
 			Assert.False(vm.CanExtractCurrentArchive);
-			Assert.Equal("无法读取归档信息", vm.ContextBannerMetaText);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Banner_Archive_InfoReadFailed, vm.ContextBannerMetaText);
 			Assert.True(vm.ExitCurrentArchiveCommand.CanExecute(null));
 
 			await vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: true, selectChildFullPath: null, syncTree: false);
@@ -1029,11 +1029,11 @@ public sealed class DailyDriverPolishTests {
 				AssertMenuTreeHasNoParentheses(tabMenu.Items);
 				List<string> tabTopTitles = ExtractTopMenuTitles(tabMenu.Items);
 				Assert.True(tabTopTitles.Count <= 14, $"标签页一级菜单过长: {tabTopTitles.Count} 项");
-				Assert.Contains("移动与窗口", tabTopTitles);
-				Assert.Contains("批量关闭", tabTopTitles);
-				Assert.Contains("打开终端", tabTopTitles);
-				Assert.Contains("复制路径", tabTopTitles);
-				Assert.Contains("锁定标签页", tabTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Tab_MoveAndWindow, tabTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Tab_BatchClose, tabTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, tabTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, tabTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Tab_Lock, tabTopTitles);
 				AssertPinIconConsistent(tabMenu.Items);
 
 				// 2. 目录树文件夹菜单：补齐剪切/复制/粘贴/重命名/永久删除/资源管理器打开，且诊断工具收进二级
@@ -1050,18 +1050,18 @@ public sealed class DailyDriverPolishTests {
 				);
 				AssertMenuTreeHasNoParentheses(treeMenu.Items);
 				List<string> treeTopTitles = ExtractTopMenuTitles(treeMenu.Items);
-				Assert.Contains("剪切", treeTopTitles);
-				Assert.Contains("复制", treeTopTitles);
-				Assert.Contains("粘贴到此文件夹", treeTopTitles);
-				Assert.Contains("重命名...", treeTopTitles);
-				Assert.Contains("打开终端", treeTopTitles);
-				Assert.Contains("复制路径", treeTopTitles);
-				Assert.Contains("分析与诊断", treeTopTitles);
-				Assert.DoesNotContain("计算文件夹大小", treeTopTitles);
-				Assert.Contains("移至回收站", treeTopTitles);
-				Assert.DoesNotContain("永久删除...", treeTopTitles);
-				Assert.Contains("属性(_R)", treeTopTitles);
-				Assert.Contains("在资源管理器中打开", treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Common_Cut, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Common_Copy, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PasteIntoFolder, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_RenameEllipsis, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_AnalysisDiagnostics, treeTopTitles);
+				Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_CalcFolderSizes, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_FileDelete, treeTopTitles);
+				Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_DeletePermanentEllipsis, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey, treeTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, treeTopTitles);
 				AssertPinIconConsistent(treeMenu.Items);
 
 				// 3. 列表空白处菜单：默认精简（方案 A）保留视图/排序/分组/终端/复制路径/更多操作，属性带 R 助记键
@@ -1070,15 +1070,15 @@ public sealed class DailyDriverPolishTests {
 				);
 				AssertMenuTreeHasNoParentheses(blankMenu.Items);
 				List<string> blankTopTitles = ExtractTopMenuTitles(blankMenu.Items);
-				Assert.Contains("刷新", blankTopTitles);
-				Assert.Contains("视图布局", blankTopTitles);
-				Assert.Contains("排序方式", blankTopTitles);
-				Assert.Contains("分组依据", blankTopTitles);
-				Assert.Contains("打开终端", blankTopTitles);
-				Assert.Contains("复制路径", blankTopTitles);
-				Assert.Contains("更多操作", blankTopTitles);
-				Assert.DoesNotContain("计算文件夹大小", blankTopTitles);
-				Assert.Contains("属性(_R)", blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Common_Refresh, blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.ViewMenu_Layout, blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_SortBy, blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_GroupBy, blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions, blankTopTitles);
+				Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_CalcFolderSizes, blankTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey, blankTopTitles);
 				AssertPinIconConsistent(blankMenu.Items);
 
 				// 4. 列表项菜单（压缩包 & 多选）：走“解压 >”、移至回收站、无永久删除、无一级批量重命名、属性带 R 助记键
@@ -1090,13 +1090,13 @@ public sealed class DailyDriverPolishTests {
 				);
 				AssertMenuTreeHasNoParentheses(itemMenu.Items);
 				List<string> itemTopTitles = ExtractTopMenuTitles(itemMenu.Items);
-				Assert.Contains("解压", itemTopTitles);
-				Assert.Contains("打开终端", itemTopTitles);
-				Assert.Contains("复制路径", itemTopTitles);
-				Assert.Contains("移至回收站", itemTopTitles);
-				Assert.DoesNotContain("永久删除...", itemTopTitles);
-				Assert.DoesNotContain("批量重命名...", itemTopTitles);
-				Assert.Contains("属性(_R)", itemTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Extract, itemTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, itemTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, itemTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_FileDelete, itemTopTitles);
+				Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_DeletePermanentEllipsis, itemTopTitles);
+				Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Menu_BatchRenameEllipsis, itemTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey, itemTopTitles);
 
 				// 多选场景：验证无一级批量重命名 & 原生 SHCreateDataObject 多项属性构建成功
 				tab.SelectionModel.SelectAll();
@@ -1105,10 +1105,10 @@ public sealed class DailyDriverPolishTests {
 				);
 				AssertMenuTreeHasNoParentheses(multiItemMenu.Items);
 				List<string> multiTopTitles = ExtractTopMenuTitles(multiItemMenu.Items);
-				Assert.DoesNotContain(multiTopTitles, t => t.Contains("批量重命名", StringComparison.Ordinal));
-				Assert.DoesNotContain("永久删除...", multiTopTitles);
-				Assert.Contains("移至回收站", multiTopTitles);
-				Assert.Contains("属性(_R)", multiTopTitles);
+				Assert.DoesNotContain(multiTopTitles, t => t.Contains(SimpleFileExplorer.Strings.AppStrings.QuickJump_Cmd_BatchRename, StringComparison.Ordinal));
+				Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_DeletePermanentEllipsis, multiTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_FileDelete, multiTopTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey, multiTopTitles);
 				Assert.True(ShellIntegrationService.TryProbeMultiItemPropertiesDataObject([subDir, zipPath]));
 
 				// 5. 顶栏视图菜单与视图规则菜单同步零括号
@@ -1123,42 +1123,42 @@ public sealed class DailyDriverPolishTests {
 				);
 				AssertMenuTreeHasNoParentheses(dirCrumbMenu.Items);
 				List<string> dirCrumbTitles = ExtractTopMenuTitles(dirCrumbMenu.Items);
-				Assert.Contains("打开", dirCrumbTitles);
-				Assert.Contains("打开终端", dirCrumbTitles);
-				Assert.Contains("复制路径", dirCrumbTitles);
-				Assert.Contains("在资源管理器中打开", dirCrumbTitles);
-				Assert.Contains("属性(_R)", dirCrumbTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Open, dirCrumbTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, dirCrumbTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, dirCrumbTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, dirCrumbTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey, dirCrumbTitles);
 
 				System.Windows.Controls.ContextMenu archiveRootCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
 					dummyTarget, vm, ExplorerLocation.CreateArchive(zipPath, string.Empty)
 				);
 				AssertMenuTreeHasNoParentheses(archiveRootCrumbMenu.Items);
 				List<string> archiveRootTitles = ExtractTopMenuTitles(archiveRootCrumbMenu.Items);
-				Assert.Contains("打开", archiveRootTitles);
-				Assert.Contains("解压", archiveRootTitles);
-				Assert.Contains("打开终端", archiveRootTitles);
-				Assert.Contains("复制路径", archiveRootTitles);
-				Assert.Contains("在资源管理器中打开", archiveRootTitles);
-				Assert.Contains("属性(_R)", archiveRootTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Open, archiveRootTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Extract, archiveRootTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, archiveRootTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, archiveRootTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, archiveRootTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey, archiveRootTitles);
 
 				System.Windows.Controls.ContextMenu archiveInnerCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
 					dummyTarget, vm, ExplorerLocation.CreateArchive(zipPath, "nested")
 				);
 				AssertMenuTreeHasNoParentheses(archiveInnerCrumbMenu.Items);
 				List<string> archiveInnerTitles = ExtractTopMenuTitles(archiveInnerCrumbMenu.Items);
-				Assert.Contains("打开", archiveInnerTitles);
-				Assert.Contains("解压", archiveInnerTitles);
-				Assert.Contains("打开终端", archiveInnerTitles);
-				Assert.Contains("复制路径", archiveInnerTitles);
-				Assert.Contains("在资源管理器中打开", archiveInnerTitles);
-				Assert.Contains("属性(_R)", archiveInnerTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Open, archiveInnerTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Extract, archiveInnerTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, archiveInnerTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, archiveInnerTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, archiveInnerTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey, archiveInnerTitles);
 
 				System.Windows.Controls.ContextMenu thisPcCrumbMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildBreadcrumbSegmentMenu(
 					dummyTarget, vm, ExplorerLocation.ThisPc
 				);
 				AssertMenuTreeHasNoParentheses(thisPcCrumbMenu.Items);
 				List<string> thisPcCrumbTitles = ExtractTopMenuTitles(thisPcCrumbMenu.Items);
-				Assert.Contains("在资源管理器中打开", thisPcCrumbTitles);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, thisPcCrumbTitles);
 			} catch (Exception ex) {
 				captured = ex;
 			} finally {
@@ -1195,7 +1195,7 @@ public sealed class DailyDriverPolishTests {
 		foreach (object obj in items) {
 			if (obj is System.Windows.Controls.MenuItem mi) {
 				string title = ExtractMenuHeaderText(mi) ?? string.Empty;
-				if (mi.Header is System.Windows.Controls.AccessText && title == "属性(_R)") {
+				if (mi.Header is System.Windows.Controls.AccessText && title == SimpleFileExplorer.Strings.AppStrings.Ctx_PropertiesAccessKey) {
 					continue;
 				}
 				Assert.False(
@@ -1481,18 +1481,18 @@ public sealed class DailyDriverPolishTests {
 		string expectedBatchRename = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileBatchRename);
 
 		(string singleHeader, string singleGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(1);
-		Assert.Equal("重命名", singleHeader);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_FileRename, singleHeader);
 		Assert.Equal(expectedRename, singleGesture);
 		if (!string.IsNullOrEmpty(expectedRename)) {
 			Assert.DoesNotContain(expectedRename, singleHeader, StringComparison.OrdinalIgnoreCase);
 		}
 
 		(string zeroHeader, string zeroGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(0);
-		Assert.Equal("重命名", zeroHeader);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_FileRename, zeroHeader);
 		Assert.Equal(expectedRename, zeroGesture);
 
 		(string multiHeader, string multiGesture) = SimpleFileExplorer.Views.MainWindow.ResolveRenameOverflowMenuLabel(3);
-		Assert.Equal("批量重命名...", multiHeader);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Menu_BatchRenameEllipsis, multiHeader);
 		Assert.Equal(expectedBatchRename, multiGesture);
 		if (!string.IsNullOrEmpty(expectedBatchRename)) {
 			Assert.DoesNotContain(expectedBatchRename, multiHeader, StringComparison.OrdinalIgnoreCase);
@@ -1537,34 +1537,34 @@ public sealed class DailyDriverPolishTests {
 						dummyTarget, dispatcher, vm, new Point(100, 100)
 					);
 					List<string> dirTop = ExtractTopMenuTitles(dirMenu.Items);
-					Assert.Contains("打开", dirTop);
-					Assert.Contains("在新标签页中打开", dirTop);
-					Assert.Contains("打开终端", dirTop);
-					Assert.Contains("复制路径", dirTop);
-					Assert.Contains("更多操作", dirTop);
-					Assert.Contains("移至回收站", dirTop);
-					Assert.Contains("在资源管理器中打开", dirTop);
-					Assert.DoesNotContain("快速预览", dirTop);
-					Assert.DoesNotContain("复制到", dirTop);
-					Assert.DoesNotContain("移动到", dirTop);
-					Assert.DoesNotContain("压缩为 .zip...", dirTop);
-					Assert.DoesNotContain("固定到快速访问", dirTop);
-					Assert.DoesNotContain("分析与诊断", dirTop);
-					Assert.DoesNotContain("在目录树中定位", dirTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Open, dirTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_OpenInNewTab, dirTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, dirTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, dirTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions, dirTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_FileDelete, dirTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, dirTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_QuickLook, dirTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.TreeMenu_CopyTo, dirTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.TreeMenu_MoveTo, dirTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_CompressZipEllipsis, dirTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Tree_PinToQuickAccess, dirTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_AnalysisDiagnostics, dirTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_NavLocateInTree, dirTop);
 
 					System.Windows.Controls.MenuItem moreSub = dirMenu.Items
 						.OfType<System.Windows.Controls.MenuItem>()
-						.Single(m => ExtractMenuTitle(m) == "更多操作");
+						.Single(m => ExtractMenuTitle(m) == SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions);
 					List<string> moreTitles = ExtractTopMenuTitles(moreSub.Items);
-					Assert.Contains("快速预览", moreTitles);
-					Assert.Contains("在此新建搜索标签页", moreTitles);
-					Assert.Contains("在新窗口中打开", moreTitles);
-					Assert.Contains("复制到", moreTitles);
-					Assert.Contains("移动到", moreTitles);
-					Assert.Contains("压缩为 .zip...", moreTitles);
-					Assert.Contains("固定到快速访问", moreTitles);
-					Assert.Contains("分析与诊断", moreTitles);
-					Assert.Contains("在目录树中定位", moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_QuickLook, moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_NewSearchTab.Replace(" (Ctrl+Alt+F)", string.Empty), moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_OpenInNewWindow, moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_CopyTo, moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_MoveTo, moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_CompressZipEllipsis, moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Tree_PinToQuickAccess, moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_AnalysisDiagnostics, moreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_NavLocateInTree, moreTitles);
 
 					// 2. 单选 .zip 压缩包：保留「解压」，不显示冗余「压缩为 .zip...」
 					int zipIdx = Array.FindIndex(tab.Entries, e => string.Equals(e.Name, "pack.zip", StringComparison.OrdinalIgnoreCase));
@@ -1574,14 +1574,14 @@ public sealed class DailyDriverPolishTests {
 						dummyTarget, dispatcher, vm, new Point(100, 100)
 					);
 					List<string> zipTop = ExtractTopMenuTitles(zipMenu.Items);
-					Assert.Contains("解压", zipTop);
-					Assert.DoesNotContain("压缩为 .zip...", zipTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Extract, zipTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_CompressZipEllipsis, zipTop);
 					System.Windows.Controls.MenuItem zipMore = zipMenu.Items
 						.OfType<System.Windows.Controls.MenuItem>()
-						.Single(m => ExtractMenuTitle(m) == "更多操作");
+						.Single(m => ExtractMenuTitle(m) == SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions);
 					List<string> zipMoreTitles = ExtractTopMenuTitles(zipMore.Items);
-					Assert.Contains("外部程序打开", zipMoreTitles);
-					Assert.DoesNotContain("压缩为 .zip...", zipMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_OpenExternalApp, zipMoreTitles);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_CompressZipEllipsis, zipMoreTitles);
 
 					// 3. 自定义三态覆盖：提升到一级 + 隐藏项
 					tab.SelectionModel.SelectSingle(dirIdx);
@@ -1595,17 +1595,17 @@ public sealed class DailyDriverPolishTests {
 						dummyTarget, dispatcher, vm, new Point(100, 100)
 					);
 					List<string> customTop = ExtractTopMenuTitles(customMenu.Items);
-					Assert.Contains("复制到", customTop);
-					Assert.Contains("在目录树中定位", customTop);
-					Assert.DoesNotContain("打开终端", customTop);
-					Assert.DoesNotContain("快速预览", customTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_CopyTo, customTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_NavLocateInTree, customTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, customTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_QuickLook, customTop);
 					System.Windows.Controls.MenuItem customMore = customMenu.Items
 						.OfType<System.Windows.Controls.MenuItem>()
-						.Single(m => ExtractMenuTitle(m) == "更多操作");
+						.Single(m => ExtractMenuTitle(m) == SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions);
 					List<string> customMoreTitles = ExtractTopMenuTitles(customMore.Items);
-					Assert.DoesNotContain("打开终端", customMoreTitles);
-					Assert.DoesNotContain("快速预览", customMoreTitles);
-					Assert.DoesNotContain("复制到", customMoreTitles);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, customMoreTitles);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_QuickLook, customMoreTitles);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.TreeMenu_CopyTo, customMoreTitles);
 
 					// 4. 全部展开时「更多操作」子菜单自动隐藏，不留空菜单
 					Dictionary<string, ContextMenuItemPlacement> allTop = new(StringComparer.Ordinal);
@@ -1617,10 +1617,10 @@ public sealed class DailyDriverPolishTests {
 						dummyTarget, dispatcher, vm, new Point(100, 100)
 					);
 					List<string> expandedTop = ExtractTopMenuTitles(expandedMenu.Items);
-					Assert.DoesNotContain("更多操作", expandedTop);
-					Assert.Contains("快速预览", expandedTop);
-					Assert.Contains("复制到", expandedTop);
-					Assert.Contains("固定到快速访问", expandedTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions, expandedTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_QuickLook, expandedTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_CopyTo, expandedTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Tree_PinToQuickAccess, expandedTop);
 
 					// 5. 目录空白处右键菜单：默认 12 项精简，且支持三态自定义与全展开自动隐藏「更多操作」
 					AppSettingsService.Instance.Model.ItemContextMenuPlacements = new Dictionary<string, ContextMenuItemPlacement>(StringComparer.Ordinal);
@@ -1628,32 +1628,32 @@ public sealed class DailyDriverPolishTests {
 						dummyTarget, dispatcher, vm, new Point(100, 100)
 					);
 					List<string> blankDefaultTop = ExtractTopMenuTitles(blankDefaultMenu.Items);
-					Assert.Contains("刷新", blankDefaultTop);
-					Assert.Contains("视图布局", blankDefaultTop);
-					Assert.Contains("排序方式", blankDefaultTop);
-					Assert.Contains("分组依据", blankDefaultTop);
-					Assert.Contains("打开终端", blankDefaultTop);
-					Assert.Contains("复制路径", blankDefaultTop);
-					Assert.Contains("更多操作", blankDefaultTop);
-					Assert.Contains("在资源管理器中打开", blankDefaultTop);
-					Assert.DoesNotContain("在此新建搜索标签页", blankDefaultTop);
-					Assert.DoesNotContain("选择", blankDefaultTop);
-					Assert.DoesNotContain("文件夹视图规则", blankDefaultTop);
-					Assert.DoesNotContain("显示隐藏项目", blankDefaultTop);
-					Assert.DoesNotContain("分析与诊断", blankDefaultTop);
-					Assert.DoesNotContain("在目录树中定位", blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Common_Refresh, blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.ViewMenu_Layout, blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_SortBy, blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_GroupBy, blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_OpenTerminal, blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions, blankDefaultTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, blankDefaultTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_NewSearchTab.Replace(" (Ctrl+Alt+F)", string.Empty), blankDefaultTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_Selection, blankDefaultTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_Title, blankDefaultTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Menu_ShowHiddenItems, blankDefaultTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_AnalysisDiagnostics, blankDefaultTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_NavLocateInTree, blankDefaultTop);
 
 					System.Windows.Controls.MenuItem blankMore = blankDefaultMenu.Items
 						.OfType<System.Windows.Controls.MenuItem>()
-						.Single(m => ExtractMenuTitle(m) == "更多操作");
+						.Single(m => ExtractMenuTitle(m) == SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions);
 					List<string> blankMoreTitles = ExtractTopMenuTitles(blankMore.Items);
-					Assert.Contains("在此新建搜索标签页", blankMoreTitles);
-					Assert.Contains("选择", blankMoreTitles);
-					Assert.Contains("文件夹视图规则", blankMoreTitles);
-					Assert.Contains("显示隐藏项目", blankMoreTitles);
-					Assert.Contains("固定到快速访问", blankMoreTitles);
-					Assert.Contains("分析与诊断", blankMoreTitles);
-					Assert.Contains("在目录树中定位", blankMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_NewSearchTab.Replace(" (Ctrl+Alt+F)", string.Empty), blankMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_Selection, blankMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_Title, blankMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Menu_ShowHiddenItems, blankMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Tree_PinToQuickAccess, blankMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_AnalysisDiagnostics, blankMoreTitles);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_NavLocateInTree, blankMoreTitles);
 
 					AppSettingsService.Instance.Model.ItemContextMenuPlacements = new Dictionary<string, ContextMenuItemPlacement>(StringComparer.Ordinal) {
 						[ContextMenuItemKeys.BlankToggleHidden] = ContextMenuItemPlacement.TopLevel,
@@ -1663,22 +1663,22 @@ public sealed class DailyDriverPolishTests {
 						dummyTarget, dispatcher, vm, new Point(100, 100)
 					);
 					List<string> blankCustomTop = ExtractTopMenuTitles(blankCustomMenu.Items);
-					Assert.Contains("显示隐藏项目", blankCustomTop);
-					Assert.DoesNotContain("选择", blankCustomTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Menu_ShowHiddenItems, blankCustomTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_Selection, blankCustomTop);
 					System.Windows.Controls.MenuItem blankCustomMore = blankCustomMenu.Items
 						.OfType<System.Windows.Controls.MenuItem>()
-						.Single(m => ExtractMenuTitle(m) == "更多操作");
-					Assert.DoesNotContain("选择", ExtractTopMenuTitles(blankCustomMore.Items));
+						.Single(m => ExtractMenuTitle(m) == SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_Selection, ExtractTopMenuTitles(blankCustomMore.Items));
 
 					AppSettingsService.Instance.Model.ItemContextMenuPlacements = allTop;
 					System.Windows.Controls.ContextMenu blankExpandedMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(
 						dummyTarget, dispatcher, vm, new Point(100, 100)
 					);
 					List<string> blankExpandedTop = ExtractTopMenuTitles(blankExpandedMenu.Items);
-					Assert.DoesNotContain("更多操作", blankExpandedTop);
-					Assert.Contains("选择", blankExpandedTop);
-					Assert.Contains("文件夹视图规则", blankExpandedTop);
-					Assert.Contains("显示隐藏项目", blankExpandedTop);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_MoreActions, blankExpandedTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_Selection, blankExpandedTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_Title, blankExpandedTop);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Menu_ShowHiddenItems, blankExpandedTop);
 
 					// 6. 设置页 ViewModel 预设切换与快照持久化往返
 					SimpleFileExplorer.Views.Dialogs.SettingsDialogViewModel settingsVm = new();

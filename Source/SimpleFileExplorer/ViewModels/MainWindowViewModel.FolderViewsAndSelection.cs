@@ -1,4 +1,5 @@
 ﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -310,7 +311,7 @@ internal partial class MainWindowViewModel {
 		ActiveTab.MatchedFolderViewRuleTitle = saved.GetDisplayTitle();
 		ActiveTab.HasAdHocViewTweaks = false;
 		RaiseFolderViewRuleStatusChanged();
-		StatusMetricsText = $"已保存当前文件夹视图规则：{saved.Pattern} ({saved.GetAppliedSummary()})";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FolderRuleVm_SavedFormat, saved.Pattern, saved.GetAppliedSummary());
 	}
 
 	public void PromptEditCurrentFolderViewRule() {
@@ -396,7 +397,7 @@ internal partial class MainWindowViewModel {
 		RaiseUiSpacingPropertiesChanged();
 		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 		SyncFolderThumbnailPreGeneration(forceAll: false);
-		StatusMetricsText = $"已更新文件夹视图规则：{updated.Pattern}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FolderRuleVm_UpdatedFormat, updated.Pattern);
 	}
 
 	private FolderViewRuleModel? FindMatchedFolderViewRule() {
@@ -423,7 +424,7 @@ internal partial class MainWindowViewModel {
 		AppSettingsService.Instance.SaveAndNotify();
 		ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
 		RaiseFolderViewRuleStatusChanged();
-		StatusMetricsText = $"规则“{rule.GetDisplayTitle()}”匹配范围已设为：{FolderViewProfileService.GetMatchScopeDisplayLabel(scope)}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FolderRuleVm_ScopeChangedFormat, rule.GetDisplayTitle(), FolderViewProfileService.GetMatchScopeDisplayLabel(scope));
 	}
 
 	public void ToggleMatchedRuleAutoSaveChanges() {
@@ -435,8 +436,8 @@ internal partial class MainWindowViewModel {
 		AppSettingsService.Instance.SaveAndNotify();
 		RaiseFolderViewRuleStatusChanged();
 		StatusMetricsText = rule.AutoSaveChanges
-			? $"规则“{rule.GetDisplayTitle()}”已启用自动记住本目录调整"
-			: $"规则“{rule.GetDisplayTitle()}”已暂停自动记住本目录调整";
+			? LocalizationManager.FormatText(AppStrings.FolderRuleVm_AutoSaveEnabledFormat, rule.GetDisplayTitle())
+			: LocalizationManager.FormatText(AppStrings.FolderRuleVm_AutoSavePausedFormat, rule.GetDisplayTitle());
 	}
 
 	private static bool AreDefaultViewsEqual(DefaultFolderViewModel a, DefaultFolderViewModel b) =>
@@ -539,8 +540,8 @@ internal partial class MainWindowViewModel {
 		// 将当前视图同步应用至未命中专属规则的其他同类型标签页
 		ReapplyFolderViewProfilesAcrossOpenTabs(preserveActiveIfMatchedRule: true);
 		StatusMetricsText = isThisPc
-			? "已将当前布局与分组保存为“此电脑”默认视图"
-			: "已将当前布局、列宽与分组保存为全局默认文件夹视图";
+			? AppStrings.FolderRuleVm_SavedThisPcDefault
+			: AppStrings.FolderRuleVm_SavedGlobalDefault;
 	}
 
 	public void RevertCurrentFolderViewToProfile() {
@@ -571,20 +572,20 @@ internal partial class MainWindowViewModel {
 			SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
 			SaveTabsAndColumnsToSession();
 			_ = RunBranchScanAsync(ActiveTab);
-			StatusMetricsText = "已还原为当前目录关联的视图配置";
+			StatusMetricsText = AppStrings.FolderRuleVm_Reverted;
 			return;
 		}
 		if (wasBranch) {
 			SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
 			SaveTabsAndColumnsToSession();
 			_ = RefreshActiveTabAsync();
-			StatusMetricsText = "已还原为当前目录关联的视图配置";
+			StatusMetricsText = AppStrings.FolderRuleVm_Reverted;
 			return;
 		}
 
 		FileEntry[] visible = ComputeLocalVisibleEntries(ActiveTab, out int hiddenNoiseCount);
 		if (!string.IsNullOrWhiteSpace(ActiveTab.FilterOrSearchQuery)) {
-			ActiveTab.FilterOrSearchStatusBadge = $"过滤: {visible.Length:N0} / {Math.Max(0, ActiveTab.UnfilteredEntries.Length - hiddenNoiseCount):N0} 项";
+			ActiveTab.FilterOrSearchStatusBadge = LocalizationManager.FormatText(AppStrings.Filter_StatusBadgeFormat, visible.Length.ToString("N0"), Math.Max(0, ActiveTab.UnfilteredEntries.Length - hiddenNoiseCount).ToString("N0"));
 		} else {
 			ActiveTab.FilterOrSearchStatusBadge = string.Empty;
 		}
@@ -595,7 +596,7 @@ internal partial class MainWindowViewModel {
 		ActiveTab.SelectionModel.RestoreByPaths(ActiveTab.Entries, keepSel, keepFocus);
 		SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
 		SaveTabsAndColumnsToSession();
-		StatusMetricsText = "已还原为当前目录关联的视图配置";
+		StatusMetricsText = AppStrings.FolderRuleVm_Reverted;
 	}
 
 	public void RemoveCurrentMatchedFolderRule() {
@@ -610,17 +611,17 @@ internal partial class MainWindowViewModel {
 			out int removedIndex
 		)) {
 			ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
-			StatusMetricsText = $"已移除视图规则“{removedTitle}”";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FolderRuleVm_RemovedFormat, removedTitle);
 			if (removedRule is not null) {
 				FolderViewRuleModel capturedRule = removedRule;
 				int capturedIndex = removedIndex;
 				PublishUndoToast(
-					$"已移除视图规则“{removedTitle}”",
+					LocalizationManager.FormatText(AppStrings.FolderRuleVm_RemovedFormat, removedTitle),
 					IconNameEnum.Bookmark_Regular,
 					() => {
 						FolderViewProfileService.Instance.InsertRuleAt(capturedRule, capturedIndex);
 						ReapplyFolderViewProfilesAcrossOpenTabs(preserveAdHocTweaks: true);
-						StatusMetricsText = $"已恢复视图规则“{removedTitle}”";
+						StatusMetricsText = LocalizationManager.FormatText(AppStrings.FolderRuleVm_RestoredFormat, removedTitle);
 						return Task.CompletedTask;
 					}
 				);
@@ -746,7 +747,7 @@ internal partial class MainWindowViewModel {
 		_ = ZipCompressDialog.ShowDialog(this, param);
 		if (param.Result is not { IsSuccess: true } res) {
 			if (param.Result is { IsCancelled: true }) {
-				StatusSummaryText = "已取消压缩";
+				StatusSummaryText = AppStrings.ZipVm_Status_Cancelled;
 			}
 			return;
 		}
@@ -766,9 +767,9 @@ internal partial class MainWindowViewModel {
 
 		string zipName = Path.GetFileName(res.OutputZipPath);
 		string ratioPart = res.SourceTotalBytes > 0
-			? $"，压缩率 {Math.Clamp((double)res.OutputZipBytes / res.SourceTotalBytes * 100.0, 0.0, 999.9):F0}%"
+			? LocalizationManager.FormatText(AppStrings.ZipVm_Status_RatioSuffixFormat, Math.Clamp((double)res.OutputZipBytes / res.SourceTotalBytes * 100.0, 0.0, 999.9).ToString("F0"))
 			: string.Empty;
-		StatusSummaryText = $"已创建 {zipName} ({FileFormatHelper.FormatSize(res.OutputZipBytes)}{ratioPart})";
+		StatusSummaryText = LocalizationManager.FormatText(AppStrings.ZipVm_Status_CreatedFormat, zipName, FileFormatHelper.FormatSize(res.OutputZipBytes), ratioPart);
 	}
 
 	/// <summary>
@@ -838,7 +839,7 @@ internal partial class MainWindowViewModel {
 				string devLabel = MtpFileSystemProvider.Instance.GetDeviceDisplayName(tab.CurrentLocation.Path);
 				_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: isActive);
 				if (isActive) {
-					StatusSummaryText = $"便携设备 {devLabel} 已断开，已返回此电脑";
+					StatusSummaryText = LocalizationManager.FormatText(AppStrings.DriveVm_Status_MtpDisconnectedFormat, devLabel);
 				}
 				continue;
 			}
@@ -849,7 +850,7 @@ internal partial class MainWindowViewModel {
 				bool isActive = ReferenceEquals(tab, ActiveTab);
 				_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: isActive);
 				if (isActive && !string.IsNullOrEmpty(ejectedRoot)) {
-					StatusSummaryText = $"驱动器 {ejectedRoot} 已移除，已返回此电脑";
+					StatusSummaryText = LocalizationManager.FormatText(AppStrings.DriveVm_Status_EjectedFormat, ejectedRoot);
 				}
 			}
 		}
@@ -924,13 +925,13 @@ internal partial class MainWindowViewModel {
 		}
 
 		await Task.Yield();
-		if (!MessageBoxService.ShowYesNoWarning($"确定要断开网络驱动器 {driveName} 吗？")) {
+		if (!MessageBoxService.ShowYesNoWarning(LocalizationManager.FormatText(AppStrings.DriveVm_Confirm_DisconnectFormat, driveName))) {
 			return;
 		}
 
 		SystemToolActionResult res = await SystemToolsService.Instance.DisconnectNetworkDriveAsync(driveName, force: false);
 		if (!res.IsSuccess && res.Win32ErrorCode is SystemToolsService.ErrorOpenFiles or SystemToolsService.ErrorDeviceInUse) {
-			if (MessageBoxService.ShowYesNoWarning($"网络驱动器 {driveName} 中仍有打开的文件或占用句柄。\n\n是否强制断开连接？")) {
+			if (MessageBoxService.ShowYesNoWarning(LocalizationManager.FormatText(AppStrings.DriveVm_Confirm_ForceDisconnectFormat, driveName))) {
 				res = await SystemToolsService.Instance.DisconnectNetworkDriveAsync(driveName, force: true);
 			} else {
 				return;
@@ -951,7 +952,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		isReconnectingNetworkDrives = true;
-		StatusSummaryText = "正在重新连接网络驱动器...";
+		StatusSummaryText = AppStrings.DriveVm_Status_Reconnecting;
 		try {
 			NetworkDriveReconnectSummary summary = await SystemToolsService.Instance.ReconnectAllNetworkDrivesAsync();
 			if (summary.TotalPersistent > 0) {

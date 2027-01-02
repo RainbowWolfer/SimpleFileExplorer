@@ -1,4 +1,5 @@
 using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -144,7 +145,7 @@ internal partial class MainWindowViewModel {
 		}
 	}
 
-	public string BranchIncludeFoldersLabel => BranchIncludeFolders ? "含文件夹" : "仅文件";
+	public string BranchIncludeFoldersLabel => BranchIncludeFolders ? AppStrings.Branch_Label_IncludeFolders : AppStrings.FilterBox_Type_FilesOnly;
 
 	public IconNameEnum BranchIncludeFoldersIcon => BranchIncludeFolders ? IconNameEnum.Folder_Regular : IconNameEnum.Document_Regular;
 
@@ -159,10 +160,10 @@ internal partial class MainWindowViewModel {
 	}
 
 	public string BranchMaxDepthLabel => BranchMaxDepth switch {
-		0 => "深度: 全部",
-		1 => "深度: 1层",
-		2 => "深度: 2层",
-		_ => $"深度: {BranchMaxDepth}层",
+		0 => AppStrings.SearchChoice_DepthAll,
+		1 => AppStrings.Branch_Depth_1,
+		2 => AppStrings.Branch_Depth_2,
+		_ => LocalizationManager.FormatText(AppStrings.Branch_Depth_NFormat, BranchMaxDepth),
 	};
 
 	public bool BranchIncludeArchives {
@@ -179,15 +180,15 @@ internal partial class MainWindowViewModel {
 			List<string> tags = [];
 			bool defaultIncludeFolders = CurrentViewMode != ExplorerViewMode.Thumbnails;
 			if (BranchIncludeFolders != defaultIncludeFolders) {
-				tags.Add(BranchIncludeFolders ? "含文件夹" : "仅文件");
+				tags.Add(BranchIncludeFolders ? AppStrings.Branch_Label_IncludeFolders : AppStrings.FilterBox_Type_FilesOnly);
 			}
 			if (BranchMaxDepth > 0) {
-				tags.Add($"{BranchMaxDepth}层");
+				tags.Add(LocalizationManager.FormatText(AppStrings.Branch_Tag_DepthFormat, BranchMaxDepth));
 			}
 			if (BranchIncludeArchives && CurrentLocation.Kind == LocationKind.LocalPath) {
-				tags.Add("含包");
+				tags.Add(AppStrings.Branch_Tag_Archives);
 			}
-			return tags.Count == 0 ? "选项" : $"选项 ({string.Join("，", tags)})";
+			return tags.Count == 0 ? AppStrings.Branch_OptionsPlain : LocalizationManager.FormatText(AppStrings.Branch_OptionsWithTagsFormat, string.Join(", ", tags));
 		}
 	}
 
@@ -203,7 +204,7 @@ internal partial class MainWindowViewModel {
 		get {
 			string keys = KeyboardShortcutService.Instance.GetCombinedDisplayText(ShortcutActionIds.ViewBranchToggle);
 			string suffix = string.IsNullOrEmpty(keys) ? string.Empty : $" ({keys})";
-			return IsBranchViewActive ? $"退出展开视图{suffix}" : $"展开视图{suffix}";
+			return IsBranchViewActive ? LocalizationManager.FormatText(AppStrings.Branch_Tooltip_ExitFormat, suffix) : LocalizationManager.FormatText(AppStrings.Branch_Tooltip_EnterFormat, suffix);
 		}
 	}
 
@@ -475,7 +476,7 @@ internal partial class MainWindowViewModel {
 		tab.Entries = [];
 		tab.GroupSections = [];
 		tab.IsErrorState = false;
-		tab.EmptyMessage = "正在扫描子目录...";
+		tab.EmptyMessage = AppStrings.Branch_ScanningSubfolders;
 
 		if (ReferenceEquals(tab, ActiveTab)) {
 			IsBranchScanning = true;
@@ -713,14 +714,14 @@ internal partial class MainWindowViewModel {
 		tab.EmptyMessage = cached.Entries.Length > 0
 			? string.Empty
 			: (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)
-				? $"展开视图中没有匹配“{tab.FilterOrSearchQuery}”的项目"
-				: (cached.HiddenNoiseCount > 0 ? $"已按自定义规则隐藏 {cached.HiddenNoiseCount} 项" : "当前范围内没有可显示的项目"));
+				? LocalizationManager.FormatText(AppStrings.Branch_Empty_NoFilterMatchFormat, tab.FilterOrSearchQuery)
+				: (cached.HiddenNoiseCount > 0 ? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, cached.HiddenNoiseCount) : AppStrings.Branch_Empty_NothingInScope));
 
 		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
 			FileQueryMatcher badgeMatcher = new(tab.FilterOrSearchQuery);
 			tab.FilterOrSearchStatusBadge = badgeMatcher.IsEmpty
 				? string.Empty
-				: $"过滤: {cached.Entries.Length:N0} / {Math.Max(0, cached.RawSnapshot.Length - cached.HiddenNoiseCount):N0} 项";
+				: LocalizationManager.FormatText(AppStrings.Filter_StatusBadgeFormat, cached.Entries.Length.ToString("N0"), Math.Max(0, cached.RawSnapshot.Length - cached.HiddenNoiseCount).ToString("N0"));
 		} else {
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		}
@@ -739,8 +740,8 @@ internal partial class MainWindowViewModel {
 		}
 
 		tab.StatusSummaryText = tab.BranchIncludeFolders
-			? $"{cached.Entries.Length:N0} 个项目（{cached.DirectoryCount:N0} 个文件夹，{cached.FileCount:N0} 个文件，{FileFormatHelper.FormatSize(cached.FileBytes)}）"
-			: $"{cached.FileCount:N0} 个文件（共 {FileFormatHelper.FormatSize(cached.FileBytes)}）";
+			? LocalizationManager.FormatText(AppStrings.Branch_Status_MixedFormat, cached.Entries.Length.ToString("N0"), cached.DirectoryCount.ToString("N0"), cached.FileCount.ToString("N0"), FileFormatHelper.FormatSize(cached.FileBytes))
+			: LocalizationManager.FormatText(AppStrings.Branch_Status_FilesOnlyFormat, cached.FileCount.ToString("N0"), FileFormatHelper.FormatSize(cached.FileBytes));
 		tab.StatusMetricsText = FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds);
 
 		if (ReferenceEquals(tab, ActiveTab)) {
@@ -987,13 +988,13 @@ internal partial class MainWindowViewModel {
 
 		if (result.Entries.Length == 0) {
 			if (tab.IsBranchScanning) {
-				tab.EmptyMessage = "正在扫描子目录...";
+				tab.EmptyMessage = AppStrings.Branch_ScanningSubfolders;
 			} else if (!string.IsNullOrWhiteSpace(filterQuery)) {
-				tab.EmptyMessage = $"展开视图中没有匹配“{filterQuery}”的项目";
+				tab.EmptyMessage = LocalizationManager.FormatText(AppStrings.Branch_Empty_NoFilterMatchFormat, filterQuery);
 			} else if (result.HiddenNoiseCount > 0) {
-				tab.EmptyMessage = $"已按自定义规则隐藏 {result.HiddenNoiseCount} 项";
+				tab.EmptyMessage = LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, result.HiddenNoiseCount);
 			} else {
-				tab.EmptyMessage = "当前范围内没有可显示的项目";
+				tab.EmptyMessage = AppStrings.Branch_Empty_NothingInScope;
 			}
 		} else {
 			tab.EmptyMessage = string.Empty;
@@ -1003,15 +1004,15 @@ internal partial class MainWindowViewModel {
 			FileQueryMatcher badgeMatcher = new(filterQuery);
 			tab.FilterOrSearchStatusBadge = badgeMatcher.IsEmpty
 				? string.Empty
-				: $"过滤: {result.Entries.Length:N0} / {Math.Max(0, result.RawSnapshot.Length - result.HiddenNoiseCount):N0} 项";
+				: LocalizationManager.FormatText(AppStrings.Filter_StatusBadgeFormat, result.Entries.Length.ToString("N0"), Math.Max(0, result.RawSnapshot.Length - result.HiddenNoiseCount).ToString("N0"));
 		} else {
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		}
 
 		tab.SelectionModel.RestoreByIndices(result.Entries.Length, result.SelectedIndices, result.FocusedIndex);
 		tab.StatusSummaryText = includeFolders
-			? $"{result.Entries.Length:N0} 个项目（{result.DirectoryCount:N0} 个文件夹，{result.FileCount:N0} 个文件，{FileFormatHelper.FormatSize(result.FileBytes)}）"
-			: $"{result.FileCount:N0} 个文件（共 {FileFormatHelper.FormatSize(result.FileBytes)}）";
+			? LocalizationManager.FormatText(AppStrings.Branch_Status_MixedFormat, result.Entries.Length.ToString("N0"), result.DirectoryCount.ToString("N0"), result.FileCount.ToString("N0"), FileFormatHelper.FormatSize(result.FileBytes))
+			: LocalizationManager.FormatText(AppStrings.Branch_Status_FilesOnlyFormat, result.FileCount.ToString("N0"), FileFormatHelper.FormatSize(result.FileBytes));
 		tab.StatusMetricsText = FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds);
 
 		if (resetScroll) {
@@ -1213,7 +1214,7 @@ internal partial class MainWindowViewModel {
 			chips.Add(new BannerMetaChip(
 				IconNameEnum.Folder_Regular,
 				rootText,
-				$"搜索范围：{rootText}",
+				LocalizationManager.FormatText(AppStrings.Banner_Chip_ScopeTooltipFormat, rootText),
 				IsMonospace: true
 			));
 		}
@@ -1223,46 +1224,49 @@ internal partial class MainWindowViewModel {
 			chips.Add(new BannerMetaChip(
 				IconNameEnum.Filter_Regular,
 				desc,
-				$"附加条件：{desc}",
+				LocalizationManager.FormatText(AppStrings.Banner_Chip_CriteriaTooltipFormat, desc),
 				IsAccent: true
 			));
 		}
 
 		string rawBadge = tab.FilterOrSearchStatusBadge ?? string.Empty;
 		if (!string.IsNullOrWhiteSpace(rawBadge)) {
-			bool isMft = rawBadge.StartsWith("MFT 秒搜", StringComparison.Ordinal);
-			bool isStopped = rawBadge.StartsWith("搜索已停止", StringComparison.Ordinal);
+			bool isMft = rawBadge.StartsWith(AppStrings.Search_Badge_PrefixMft, StringComparison.Ordinal);
+			bool isStopped = rawBadge.StartsWith(AppStrings.Search_Badge_PrefixStopped, StringComparison.Ordinal);
 			string cleanBadge = StripRedundantSearchBadgePrefix(rawBadge);
 
 			if (isStopped) {
-				chips.Add(new BannerMetaChip(IconNameEnum.Dismiss_Regular, "已停止", "搜索已手动停止"));
+				chips.Add(new BannerMetaChip(IconNameEnum.Dismiss_Regular, AppStrings.Banner_Chip_Stopped, AppStrings.Banner_Chip_SearchStoppedTooltip));
 			}
 
+			string condUnit = AppStrings.Search_Badge_UnitConds;
+			string itemUnit = AppStrings.Search_Badge_UnitItems;
+			string dirUnit = AppStrings.Search_Badge_UnitDirs;
 			string[] segs = cleanBadge.Split(" · ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 			foreach (string seg in segs) {
-				if (seg.EndsWith("项条件", StringComparison.Ordinal)) {
+				if (seg.EndsWith(condUnit, StringComparison.Ordinal)) {
 					continue;
 				}
-				if (seg.EndsWith(" 项", StringComparison.Ordinal)) {
-					string num = seg[..^2].Trim();
-					chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, num, $"命中 {seg}", IsMonospace: true));
-				} else if (seg.EndsWith(" 目录", StringComparison.Ordinal)) {
-					string num = seg[..^3].Trim();
-					chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, num, $"已扫描 {seg}", IsMonospace: true));
+				if (seg.EndsWith(itemUnit, StringComparison.Ordinal)) {
+					string num = seg[..^itemUnit.Length].Trim();
+					chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, num, LocalizationManager.FormatText(AppStrings.Banner_Chip_MatchedTooltipFormat, seg), IsMonospace: true));
+				} else if (seg.EndsWith(dirUnit, StringComparison.Ordinal)) {
+					string num = seg[..^dirUnit.Length].Trim();
+					chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, num, LocalizationManager.FormatText(AppStrings.Banner_Chip_ScannedTooltipFormat, seg), IsMonospace: true));
 				} else if (seg.EndsWith(" ms", StringComparison.Ordinal) || seg.EndsWith(" s", StringComparison.Ordinal)) {
-					chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, seg, $"搜索耗时 {seg}", IsMonospace: true));
-				} else if (seg == "已达上限") {
-					chips.Add(new BannerMetaChip(IconNameEnum.Warning_Regular, seg, "已达单次结果展示上限", IsAccent: true));
+					chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, seg, LocalizationManager.FormatText(AppStrings.Banner_Chip_ElapsedTooltipFormat, seg), IsMonospace: true));
+				} else if (seg == AppStrings.Search_Badge_LimitReached) {
+					chips.Add(new BannerMetaChip(IconNameEnum.Warning_Regular, seg, AppStrings.Banner_Chip_LimitReachedTooltip, IsAccent: true));
 				} else {
 					chips.Add(new BannerMetaChip(IconNameEnum.Info_Regular, seg, seg));
 				}
 			}
 
 			if (isMft) {
-				chips.Add(new BannerMetaChip(IconNameEnum.Flash_Regular, "MFT", "NTFS MFT 秒级索引加速", IsAccent: true, IsMonospace: true));
+				chips.Add(new BannerMetaChip(IconNameEnum.Flash_Regular, "MFT", AppStrings.Banner_Chip_MftTooltip, IsAccent: true, IsMonospace: true));
 			}
 		} else if (!tab.IsSearchRunning && tab.Entries.Length == 0 && string.IsNullOrEmpty(queryDisplay)) {
-			chips.Add(new BannerMetaChip(IconNameEnum.Search_Regular, "待输入条件", "请输入关键词或配置筛选条件后搜索"));
+			chips.Add(new BannerMetaChip(IconNameEnum.Search_Regular, AppStrings.Banner_Chip_AwaitingFilters, AppStrings.Banner_Chip_AwaitingFiltersTooltip));
 		}
 
 		return chips;
@@ -1272,9 +1276,9 @@ internal partial class MainWindowViewModel {
 		List<BannerMetaChip> chips = new(6);
 
 		if (tab.IsBranchScanning) {
-			chips.Add(new BannerMetaChip(IconNameEnum.Search_Regular, "扫描中", "正在扫描子目录（按 Esc 停止）", IsAccent: true));
-			chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), $"已发现 {tab.BranchDiscoveredCount:N0} 项", IsMonospace: true));
-			chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, tab.BranchScannedDirectoryCount.ToString("N0"), $"已扫描 {tab.BranchScannedDirectoryCount:N0} 个目录", IsMonospace: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.Search_Regular, AppStrings.Banner_Chip_Scanning, AppStrings.Banner_Chip_ScanningTooltip, IsAccent: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), LocalizationManager.FormatText(AppStrings.Banner_Chip_DiscoveredFormat, tab.BranchDiscoveredCount.ToString("N0")), IsMonospace: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, tab.BranchScannedDirectoryCount.ToString("N0"), LocalizationManager.FormatText(AppStrings.Banner_Chip_ScannedDirsFormat, tab.BranchScannedDirectoryCount.ToString("N0")), IsMonospace: true));
 			if (!string.IsNullOrEmpty(tab.BranchCurrentDirectoryText)) {
 				chips.Add(new BannerMetaChip(IconNameEnum.Folder_Regular, tab.BranchCurrentDirectoryText, tab.BranchCurrentDirectoryText, IsMonospace: true));
 			}
@@ -1282,23 +1286,23 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (tab.IsBranchProcessing) {
-			chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, "整理排序中", "正在对扫描结果排序与分组", IsAccent: true));
-			chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), $"共 {tab.BranchDiscoveredCount:N0} 项", IsMonospace: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, AppStrings.Banner_Chip_Sorting, AppStrings.Banner_Chip_SortingTooltip, IsAccent: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), LocalizationManager.FormatText(AppStrings.Banner_Chip_TotalItemsFormat, tab.BranchDiscoveredCount.ToString("N0")), IsMonospace: true));
 			return chips;
 		}
 
 		if (tab.BranchScanWasCancelled) {
-			chips.Add(new BannerMetaChip(IconNameEnum.Dismiss_Regular, "已停止", "展开扫描已手动停止"));
+			chips.Add(new BannerMetaChip(IconNameEnum.Dismiss_Regular, AppStrings.Banner_Chip_Stopped, AppStrings.Banner_Chip_BranchStoppedTooltip));
 		}
 
-		chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), $"共 {tab.BranchDiscoveredCount:N0} 项", IsMonospace: true));
-		chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, tab.BranchScannedDirectoryCount.ToString("N0"), $"已展开 {tab.BranchScannedDirectoryCount:N0} 个目录", IsMonospace: true));
+		chips.Add(new BannerMetaChip(IconNameEnum.TextBulletList_Regular, tab.BranchDiscoveredCount.ToString("N0"), LocalizationManager.FormatText(AppStrings.Banner_Chip_TotalItemsFormat, tab.BranchDiscoveredCount.ToString("N0")), IsMonospace: true));
+		chips.Add(new BannerMetaChip(IconNameEnum.FolderOpen_Regular, tab.BranchScannedDirectoryCount.ToString("N0"), LocalizationManager.FormatText(AppStrings.Banner_Chip_ExpandedDirsFormat, tab.BranchScannedDirectoryCount.ToString("N0")), IsMonospace: true));
 
 		if (!tab.BranchScanWasCancelled) {
 			string dur = FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds);
-			chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, dur, $"展开耗时 {dur}", IsMonospace: true));
+			chips.Add(new BannerMetaChip(IconNameEnum.Clock_Regular, dur, LocalizationManager.FormatText(AppStrings.Banner_Chip_BranchElapsedFormat, dur), IsMonospace: true));
 			if (tab.BranchUsedMftFastPath) {
-				chips.Add(new BannerMetaChip(IconNameEnum.Flash_Regular, "MFT", "NTFS MFT 秒级索引加速", IsAccent: true, IsMonospace: true));
+				chips.Add(new BannerMetaChip(IconNameEnum.Flash_Regular, "MFT", AppStrings.Banner_Chip_MftTooltip, IsAccent: true, IsMonospace: true));
 			}
 		}
 
@@ -1316,7 +1320,7 @@ internal partial class MainWindowViewModel {
 			HasContextBannerEncryptedHint = false;
 			HasArchiveDiskReadOnlyHint = false;
 			HasStructuredArchiveBannerMeta = false;
-			ContextBannerBadgeText = tab.IsDedicatedSearchTab ? "搜索标签页" : "递归搜索";
+			ContextBannerBadgeText = tab.IsDedicatedSearchTab ? AppStrings.Banner_Badge_SearchTab : AppStrings.Banner_Badge_RecursiveSearch;
 
 			string queryDisplay = !string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)
 				? $"「{tab.FilterOrSearchQuery}」"
@@ -1326,7 +1330,7 @@ internal partial class MainWindowViewModel {
 			string rootText = !string.IsNullOrWhiteSpace(tab.SearchRootPath)
 				? tab.SearchRootPath
 				: tab.CurrentLocation.AddressText;
-			List<string> metaSegments = [$"范围: {rootText}"];
+			List<string> metaSegments = [LocalizationManager.FormatText(AppStrings.Banner_Search_ScopeMetaFormat, rootText)];
 			if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery) && tab.SearchFilterProfile.HasActiveFilters) {
 				metaSegments.Add(tab.SearchFilterProfile.DescribeCriteriaForDisplay());
 			}
@@ -1336,14 +1340,14 @@ internal partial class MainWindowViewModel {
 					metaSegments.Add(cleanBadge);
 				}
 			} else if (!tab.IsSearchRunning && tab.Entries.Length == 0 && string.IsNullOrEmpty(queryDisplay)) {
-				metaSegments.Add("待输入搜索条件");
+				metaSegments.Add(AppStrings.MainVm_Search_StatusAwaitingInput);
 			}
 
 			ContextBannerMetaText = string.Join("，", metaSegments);
 			ContextBannerMetaChips = BuildSearchBannerMetaChips(tab, rootText, queryDisplay);
 			ContextBannerTooltip = string.IsNullOrEmpty(queryDisplay)
-				? $"搜索范围：{rootText}"
-				: $"搜索 {queryDisplay}（范围：{rootText}）";
+				? LocalizationManager.FormatText(AppStrings.Banner_Chip_ScopeTooltipFormat, rootText)
+				: LocalizationManager.FormatText(AppStrings.Banner_Search_QueryScopeTooltipFormat, queryDisplay, rootText);
 			RaiseSearchWorkbenchProperties();
 			return;
 		}
@@ -1355,27 +1359,27 @@ internal partial class MainWindowViewModel {
 			HasContextBannerEncryptedHint = false;
 			HasArchiveDiskReadOnlyHint = false;
 			HasStructuredArchiveBannerMeta = false;
-			ContextBannerBadgeText = "展开视图";
+			ContextBannerBadgeText = AppStrings.Shortcut_Title_ViewBranchToggle;
 			ContextBannerTitleText = tab.CurrentLocation.DisplayName;
 			if (tab.IsBranchScanning) {
 				string dirHint = string.IsNullOrEmpty(tab.BranchCurrentDirectoryText)
 					? string.Empty
 					: $"，{tab.BranchCurrentDirectoryText}";
-				ContextBannerMetaText = $"正在扫描，已发现 {tab.BranchDiscoveredCount:N0} 项 / {tab.BranchScannedDirectoryCount:N0} 个目录{dirHint}（Esc 停止）";
+				ContextBannerMetaText = LocalizationManager.FormatText(AppStrings.Banner_Branch_ScanningMetaFormat, tab.BranchDiscoveredCount.ToString("N0"), tab.BranchScannedDirectoryCount.ToString("N0"), dirHint);
 			} else if (tab.IsBranchProcessing) {
 				if (tab.Entries.Length > 0 && tab.Entries.Length < tab.BranchDiscoveredCount) {
-					ContextBannerMetaText = $"正在整理 {tab.BranchDiscoveredCount:N0} 项排序与分组（当前预览前 {tab.Entries.Length:N0} 项）...";
+					ContextBannerMetaText = LocalizationManager.FormatText(AppStrings.Banner_Branch_SortingPreviewFormat, tab.BranchDiscoveredCount.ToString("N0"), tab.Entries.Length.ToString("N0"));
 				} else {
-					ContextBannerMetaText = $"正在整理 {tab.BranchDiscoveredCount:N0} 项排序与分组...";
+					ContextBannerMetaText = LocalizationManager.FormatText(AppStrings.Banner_Branch_SortingMetaFormat, tab.BranchDiscoveredCount.ToString("N0"));
 				}
 			} else if (tab.BranchScanWasCancelled) {
-				ContextBannerMetaText = $"已停止，共 {tab.BranchDiscoveredCount:N0} 项 / {tab.BranchScannedDirectoryCount:N0} 个目录";
+				ContextBannerMetaText = LocalizationManager.FormatText(AppStrings.Banner_Branch_StoppedMetaFormat, tab.BranchDiscoveredCount.ToString("N0"), tab.BranchScannedDirectoryCount.ToString("N0"));
 			} else {
 				string mftTag = tab.BranchUsedMftFastPath ? " (MFT)" : string.Empty;
-				ContextBannerMetaText = $"共 {tab.BranchDiscoveredCount:N0} 项 / {tab.BranchScannedDirectoryCount:N0} 个目录，耗时 {FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds)}{mftTag}";
+				ContextBannerMetaText = LocalizationManager.FormatText(AppStrings.Banner_Branch_DoneMetaFormat, tab.BranchDiscoveredCount.ToString("N0"), tab.BranchScannedDirectoryCount.ToString("N0"), FileFormatHelper.FormatDurationMs(tab.BranchElapsedMilliseconds), mftTag);
 			}
 			ContextBannerMetaChips = BuildBranchBannerMetaChips(tab);
-			ContextBannerTooltip = $"展开视图：{tab.CurrentLocation.AddressText}";
+			ContextBannerTooltip = LocalizationManager.FormatText(AppStrings.Banner_Branch_TooltipFormat, tab.CurrentLocation.AddressText);
 			return;
 		}
 
@@ -1402,11 +1406,11 @@ internal partial class MainWindowViewModel {
 				string ratioInline = string.IsNullOrEmpty(ArchiveCompressionRatioText)
 					? string.Empty
 					: $" ({ArchiveCompressionRatioText})";
-				string encSuffix = info.HasEncryptedEntries ? "（含加密项）" : string.Empty;
-				ContextBannerMetaText = $"{ArchiveUncompressedSizeText} → {ArchiveCompressedSizeText}{ratioInline}，{info.FileCount:N0} 个文件 / {info.DirectoryCount:N0} 个文件夹{encSuffix}";
+				string encSuffix = info.HasEncryptedEntries ? AppStrings.Banner_Archive_EncryptedInline : string.Empty;
+				ContextBannerMetaText = LocalizationManager.FormatText(AppStrings.Banner_Archive_MetaFormat, ArchiveUncompressedSizeText, ArchiveCompressedSizeText, ratioInline, info.FileCount.ToString("N0"), info.DirectoryCount.ToString("N0"), encSuffix);
 				ContextBannerTooltip = string.IsNullOrEmpty(loc.Query)
-					? $"正在浏览压缩归档：{info.ArchiveLocalPath}"
-					: $"正在浏览压缩归档：{info.ArchiveLocalPath}（内部目录：{loc.Query}）";
+					? LocalizationManager.FormatText(AppStrings.Banner_Archive_TooltipRootFormat, info.ArchiveLocalPath)
+					: LocalizationManager.FormatText(AppStrings.Banner_Archive_TooltipInnerFormat, info.ArchiveLocalPath, loc.Query);
 			} else {
 				CanExtractCurrentArchive = false;
 				string fileName = Path.GetFileName(loc.Path);
@@ -1418,8 +1422,8 @@ internal partial class MainWindowViewModel {
 				HasStructuredArchiveBannerMeta = false;
 				ArchiveCompressionRatioText = string.Empty;
 				bool loadFailed = ActiveTab is not null && ActiveTab.HasLoadedOnce && ActiveTab.IsErrorState;
-				ContextBannerMetaText = loadFailed ? "无法读取归档信息" : "正在读取归档信息...";
-				ContextBannerTooltip = $"正在浏览压缩归档：{loc.Path}";
+				ContextBannerMetaText = loadFailed ? AppStrings.Banner_Archive_InfoReadFailed : AppStrings.Banner_Archive_InfoReading;
+				ContextBannerTooltip = LocalizationManager.FormatText(AppStrings.Banner_Archive_TooltipRootFormat, loc.Path);
 			}
 			return;
 		}
@@ -1427,16 +1431,16 @@ internal partial class MainWindowViewModel {
 		if (loc.Kind == LocationKind.RecycleBin) {
 			ContextBannerKind = ExplorerContextBannerKind.RecycleBin;
 			CanExtractCurrentArchive = false;
-			ContextBannerBadgeText = "回收站";
+			ContextBannerBadgeText = AppStrings.Location_RecycleBin;
 			ContextBannerTitleText = string.Empty;
 			HasContextBannerEncryptedHint = false;
 			HasArchiveDiskReadOnlyHint = false;
 			HasStructuredArchiveBannerMeta = false;
-			ContextBannerTooltip = "回收站";
+			ContextBannerTooltip = AppStrings.Location_RecycleBin;
 
 			if (ActiveTab is null || !ActiveTab.HasLoadedOnce) {
 				CanActOnRecycleBinBanner = false;
-				ContextBannerMetaText = "正在读取回收站...";
+				ContextBannerMetaText = AppStrings.Banner_RecycleBin_Reading;
 				return;
 			}
 
@@ -1450,8 +1454,8 @@ internal partial class MainWindowViewModel {
 
 			CanActOnRecycleBinBanner = itemCount > 0;
 			ContextBannerMetaText = itemCount == 0
-				? "回收站当前为空"
-				: $"共 {itemCount:N0} 项，占用 {FileFormatHelper.FormatSize(listedBytes)}";
+				? AppStrings.Banner_RecycleBin_Empty
+				: LocalizationManager.FormatText(AppStrings.Banner_RecycleBin_StatsFormat, itemCount.ToString("N0"), FileFormatHelper.FormatSize(listedBytes));
 
 			if (itemCount > 0) {
 				int seq = Interlocked.Increment(ref recycleBannerQuerySequence);
@@ -1467,7 +1471,7 @@ internal partial class MainWindowViewModel {
 									&& seq == Volatile.Read(ref recycleBannerQuerySequence)
 									&& CurrentLocation.Kind == LocationKind.RecycleBin
 									&& ActiveTab?.HasLoadedOnce == true) {
-									ContextBannerMetaText = $"共 {bestCount:N0} 项，占用 {FileFormatHelper.FormatSize(bestBytes)}";
+									ContextBannerMetaText = LocalizationManager.FormatText(AppStrings.Banner_RecycleBin_StatsFormat, bestCount.ToString("N0"), FileFormatHelper.FormatSize(bestBytes));
 								}
 							});
 						}
@@ -1524,7 +1528,7 @@ internal partial class MainWindowViewModel {
 				? AppConfig.AppDisplayName
 				: $"{CurrentTabTitle} - {AppConfig.AppDisplayName}";
 			return PluginManagerService.Instance.IsSafeMode
-				? $"{prefix} - {CachedFullVersionLabel} [安全模式]"
+				? LocalizationManager.FormatText(AppStrings.WindowTitle_SafeModeFormat, prefix, CachedFullVersionLabel)
 				: $"{prefix} - {CachedFullVersionLabel}";
 		}
 	}

@@ -245,7 +245,7 @@ public partial class App : Application {
 
 	private void HandleFatalException(string flag, Exception ex) {
 		AppLogger.Fatal(AppLogCategory.Lifecycle, flag, ex, "Unhandled fatal error occurred");
-		NativeMessageBoxService.Error(ex.ToString(), "发生致命性错误！");
+		NativeMessageBoxService.Error(ex.ToString(), AppStrings.App_FatalErrorTitle);
 		TotalShutdown();
 	}
 
@@ -277,6 +277,6 @@ public partial class App : Application {
 
 	private static void FileActionHelperOnException(Exception exception) {
 		AppLogger.Error(AppLogCategory.FileOps, "ShowInExplorer", exception, "Failed to invoke system Explorer");
-		NativeMessageBoxService.Error("发生错误，无法打开资源管理器", exception);
+		NativeMessageBoxService.Error(AppStrings.App_OpenExplorerFailed, exception);
 	}
 }

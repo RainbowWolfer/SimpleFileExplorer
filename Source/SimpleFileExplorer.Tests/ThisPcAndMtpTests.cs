@@ -253,13 +253,13 @@ public sealed class ThisPcAndMtpTests {
 
 			model.ThisPcShowTotalStorageInStatusBar = false;
 			string offText = MainWindowViewModel.BuildThisPcStatusSummaryText(drives);
-			Assert.Equal("2 个驱动器", offText);
+			Assert.Equal(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.ThisPcStatus_DrivesCountFormat, 2), offText);
 
 			model.ThisPcShowTotalStorageInStatusBar = true;
 			string onText = MainWindowViewModel.BuildThisPcStatusSummaryText(drives);
-			Assert.Contains("所有本地磁盘:", onText);
-			Assert.Contains("已用", onText);
-			Assert.Contains("可用 (25%)", onText);
+			Assert.Contains("All local disks:", onText);
+			Assert.Contains("used", onText);
+			Assert.Contains("free (25%)", onText);
 		} finally {
 			model.ThisPcShowTotalStorageInStatusBar = prevFlag;
 		}

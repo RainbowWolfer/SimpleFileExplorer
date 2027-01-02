@@ -1,4 +1,5 @@
 using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.Controls;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -263,7 +264,7 @@ public partial class InlineRenameOverlay : UserControl {
 			HintIcon.Foreground = warningBrush;
 			HintIcon.Visibility = Visibility.Visible;
 			HintTextBlock.Foreground = warningBrush;
-			HintTextBlock.Text = $"超长路径预警：{validation.FullPathLength} 字符 (>= 260)，名称 {candidate.Length}/{InputLimits.FileName}";
+			HintTextBlock.Text = LocalizationManager.FormatText(AppStrings.InlineRename_LongPathWarningFormat, validation.FullPathLength, candidate.Length, InputLimits.FileName);
 			return;
 		}
 
@@ -271,6 +272,6 @@ public partial class InlineRenameOverlay : UserControl {
 		HintBadgeBorder.BorderBrush = defaultBorderBrush;
 		HintIcon.Visibility = Visibility.Collapsed;
 		HintTextBlock.Foreground = secondaryTextBrush;
-		HintTextBlock.Text = $"名称 {candidate.Length}/{InputLimits.FileName}，路径 {validation.FullPathLength} 字符";
+		HintTextBlock.Text = LocalizationManager.FormatText(AppStrings.InlineRename_CharCountFormat, candidate.Length, InputLimits.FileName, validation.FullPathLength);
 	}
 }

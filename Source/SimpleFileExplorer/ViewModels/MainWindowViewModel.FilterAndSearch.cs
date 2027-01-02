@@ -1,4 +1,5 @@
 using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -70,12 +71,12 @@ internal partial class MainWindowViewModel {
 		ApplyGroupingToTabEntries(tab, filtered);
 		if (matcher.IsEmpty) {
 			tab.EmptyMessage = (filtered.Length == 0 && hiddenNoiseCount > 0)
-				? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
+				? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, hiddenNoiseCount)
 				: tab.UnfilteredEmptyMessage;
 			tab.FilterOrSearchStatusBadge = string.Empty;
 		} else {
-			tab.EmptyMessage = $"当前目录下没有匹配“{matcher.RawQuery}”的项目";
-			tab.FilterOrSearchStatusBadge = $"过滤: {filtered.Length:N0} / {Math.Max(0, tab.UnfilteredEntries.Length - hiddenNoiseCount):N0} 项";
+			tab.EmptyMessage = LocalizationManager.FormatText(AppStrings.Status_NoFilterMatchFormat, matcher.RawQuery);
+			tab.FilterOrSearchStatusBadge = LocalizationManager.FormatText(AppStrings.Filter_StatusBadgeFormat, filtered.Length.ToString("N0"), Math.Max(0, tab.UnfilteredEntries.Length - hiddenNoiseCount).ToString("N0"));
 		}
 
 		if (prevSelected.Count > 0) {
@@ -94,47 +95,47 @@ internal partial class MainWindowViewModel {
 
 	public event Action? FocusSearchWorkbenchInputRequested;
 
-	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<SearchTargetKind>> BuiltInWorkbenchTargetChoices = [
-		new(SearchTargetKind.All, "全部"),
-		new(SearchTargetKind.FilesOnly, "仅文件"),
-		new(SearchTargetKind.DirectoriesOnly, "仅文件夹"),
+	private static IReadOnlyList<SearchWorkbenchChoiceItem<SearchTargetKind>> CreateWorkbenchTargetChoices() => [
+		new(SearchTargetKind.All, AppStrings.FilterBox_Type_All),
+		new(SearchTargetKind.FilesOnly, AppStrings.FilterBox_Type_FilesOnly),
+		new(SearchTargetKind.DirectoriesOnly, AppStrings.FilterBox_Type_FoldersOnly),
 	];
 
-	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<SearchSizePreset>> BuiltInWorkbenchSizeChoices = [
-		new(SearchSizePreset.Any, "大小: 不限"),
-		new(SearchSizePreset.EmptyZero, "空文件 (0 B)"),
-		new(SearchSizePreset.TinyUnder16KB, "微小 (< 16 KB)"),
-		new(SearchSizePreset.Small16KBTo1MB, "小 (16 KB ~ 1 MB)"),
-		new(SearchSizePreset.Medium1MBTo100MB, "中 (1 ~ 100 MB)"),
-		new(SearchSizePreset.LargeOver100MB, "大 (> 100 MB)"),
-		new(SearchSizePreset.HugeOver1GB, "超大 (> 1 GB)"),
-		new(SearchSizePreset.CustomRange, "自定义区间..."),
+	private static IReadOnlyList<SearchWorkbenchChoiceItem<SearchSizePreset>> CreateWorkbenchSizeChoices() => [
+		new(SearchSizePreset.Any, AppStrings.SearchChoice_SizeAny),
+		new(SearchSizePreset.EmptyZero, AppStrings.SearchChoice_SizeEmpty),
+		new(SearchSizePreset.TinyUnder16KB, AppStrings.SearchChoice_SizeTiny),
+		new(SearchSizePreset.Small16KBTo1MB, AppStrings.SearchChoice_SizeSmall),
+		new(SearchSizePreset.Medium1MBTo100MB, AppStrings.SearchChoice_SizeMedium),
+		new(SearchSizePreset.LargeOver100MB, AppStrings.SearchChoice_SizeLarge),
+		new(SearchSizePreset.HugeOver1GB, AppStrings.SearchChoice_SizeHuge),
+		new(SearchSizePreset.CustomRange, AppStrings.SearchChoice_SizeCustom),
 	];
 
-	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<SearchDatePreset>> BuiltInWorkbenchDateChoices = [
-		new(SearchDatePreset.Any, "时间: 不限"),
-		new(SearchDatePreset.Today, "今天"),
-		new(SearchDatePreset.Last24Hours, "近 24 小时"),
-		new(SearchDatePreset.Last7Days, "近 7 天"),
-		new(SearchDatePreset.Last30Days, "近 30 天"),
-		new(SearchDatePreset.Last1Year, "近 1 年"),
+	private static IReadOnlyList<SearchWorkbenchChoiceItem<SearchDatePreset>> CreateWorkbenchDateChoices() => [
+		new(SearchDatePreset.Any, AppStrings.SearchChoice_DateAny),
+		new(SearchDatePreset.Today, AppStrings.Group_Date_Today),
+		new(SearchDatePreset.Last24Hours, AppStrings.SearchChoice_Date24h),
+		new(SearchDatePreset.Last7Days, AppStrings.SearchChoice_Date7d),
+		new(SearchDatePreset.Last30Days, AppStrings.SearchChoice_Date30d),
+		new(SearchDatePreset.Last1Year, AppStrings.SearchChoice_Date1y),
 	];
 
-	private static readonly IReadOnlyList<SearchWorkbenchChoiceItem<int>> BuiltInWorkbenchDepthChoices = [
-		new(0, "深度: 全部"),
-		new(1, "仅第 1 层"),
-		new(2, "最多 2 层"),
-		new(3, "最多 3 层"),
-		new(5, "最多 5 层"),
+	private static IReadOnlyList<SearchWorkbenchChoiceItem<int>> CreateWorkbenchDepthChoices() => [
+		new(0, AppStrings.SearchChoice_DepthAll),
+		new(1, AppStrings.SearchChoice_Depth1),
+		new(2, AppStrings.SearchChoice_Depth2),
+		new(3, AppStrings.SearchChoice_Depth3),
+		new(5, AppStrings.SearchChoice_Depth5),
 	];
 
-	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchTargetKind>> WorkbenchTargetKindChoices => BuiltInWorkbenchTargetChoices;
+	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchTargetKind>> WorkbenchTargetKindChoices => field ??= CreateWorkbenchTargetChoices();
 
-	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchSizePreset>> WorkbenchSizePresetChoices => BuiltInWorkbenchSizeChoices;
+	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchSizePreset>> WorkbenchSizePresetChoices => field ??= CreateWorkbenchSizeChoices();
 
-	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchDatePreset>> WorkbenchDatePresetChoices => BuiltInWorkbenchDateChoices;
+	public IReadOnlyList<SearchWorkbenchChoiceItem<SearchDatePreset>> WorkbenchDatePresetChoices => field ??= CreateWorkbenchDateChoices();
 
-	public IReadOnlyList<SearchWorkbenchChoiceItem<int>> WorkbenchMaxDepthChoices => BuiltInWorkbenchDepthChoices;
+	public IReadOnlyList<SearchWorkbenchChoiceItem<int>> WorkbenchMaxDepthChoices => field ??= CreateWorkbenchDepthChoices();
 
 	public bool IsDedicatedSearchTab {
 		get;
@@ -168,7 +169,7 @@ internal partial class MainWindowViewModel {
 	public string SearchWorkbenchToggleLabel {
 		get {
 			int count = ActiveSearchFilterProfile.ActiveFilterCount;
-			return count > 0 ? $"条件 ({count})" : "条件";
+			return count > 0 ? LocalizationManager.FormatText(AppStrings.Search_FiltersButtonCountFormat, count) : AppStrings.Search_FiltersButtonPlain;
 		}
 	}
 
@@ -299,12 +300,12 @@ internal partial class MainWindowViewModel {
 			if (p.UseRegex && q.Length > 0) {
 				FileQueryMatcher m = new(q, useRegex: true, caseSensitive: p.CaseSensitive);
 				if (m.IsInvalidRegex) {
-					return $"正则表达式无效：{m.RegexError}";
+					return LocalizationManager.FormatText(AppStrings.FilterBox_Error_InvalidRegexFormat, m.RegexError);
 				}
 			}
 			if (p.TargetKind != SearchTargetKind.DirectoriesOnly
 				&& !p.TryResolveSizeBounds(out _, out _, out string? sizeErr)) {
-				return sizeErr ?? "文件大小范围无效";
+				return sizeErr ?? AppStrings.Search_Err_InvalidSizeRange;
 			}
 			return string.Empty;
 		}
@@ -417,7 +418,13 @@ internal partial class MainWindowViewModel {
 	}
 
 	private static string StripRedundantSearchBadgePrefix(string badge) {
-		string[] prefixes = ["搜索结果: ", "MFT 秒搜: ", "包内搜索: ", "正在搜索: "];
+		string[] prefixes = [
+			AppStrings.Search_Badge_PrefixResult,
+			AppStrings.Search_Badge_PrefixMft,
+			AppStrings.Search_Badge_PrefixArchive,
+			AppStrings.Search_Badge_PrefixRunning,
+			AppStrings.Search_Badge_PrefixStopped,
+		];
 		for (int i = 0; i < prefixes.Length; i++) {
 			if (badge.StartsWith(prefixes[i], StringComparison.Ordinal)) {
 				return badge[prefixes[i].Length..];
@@ -486,11 +493,11 @@ internal partial class MainWindowViewModel {
 			SearchFilterProfile = resolvedProfile,
 			LastExecutedSearchFilterProfile = resolvedProfile,
 			EmptyMessage = canRunNow
-				? "正在准备搜索..."
-				: "输入关键词或选择筛选条件后按回车开始搜索",
+				? AppStrings.Search_Preparing
+				: AppStrings.MainVm_Search_PromptInput,
 			StatusSummaryText = canRunNow
-				? "正在搜索..."
-				: "待输入搜索条件",
+				? AppStrings.Search_SearchingEllipsis
+				: AppStrings.MainVm_Search_StatusAwaitingInput,
 		};
 
 		if (GetDriveDonorController() is FolderTreeController donor) {
@@ -568,8 +575,8 @@ internal partial class MainWindowViewModel {
 		bool capturedExpanded = sourceTab.IsSearchWorkbenchExpanded;
 		string capturedBadge = sourceTab.FilterOrSearchStatusBadge;
 		string capturedStatusSummary = wasRunning
-			? $"正在搜索 ({entriesSnapshot.Length:N0} 项)"
-			: $"{entriesSnapshot.Length:N0} 个匹配项目";
+			? LocalizationManager.FormatText(AppStrings.Search_SearchingCountFormat, entriesSnapshot.Length.ToString("N0"))
+			: LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, entriesSnapshot.Length.ToString("N0"));
 		FileQueryMatcher? capturedMatcher = sourceTab.ActiveSearchMatcher;
 		TabViewStateSnapshot capturedViewState = sourceTab.ExportViewStateSnapshot();
 		bool cloneTree = IsIndependentTreePerTab && sourceTab.HasTreeSyncedOnce;
@@ -623,7 +630,7 @@ internal partial class MainWindowViewModel {
 		if (wasRunning) {
 			_ = StartRecursiveSearchInTabAsync(detached, query, profile, scopeLoc, recordHistory: false);
 		} else {
-			StatusMetricsText = $"已将 {detached.Entries.Length:N0} 项搜索结果剥离至独立标签页";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.Search_Status_DetachedFormat, detached.Entries.Length.ToString("N0"));
 		}
 
 		return detached;
@@ -651,11 +658,11 @@ internal partial class MainWindowViewModel {
 		FileEntry[] visibleAfterClear = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
 		ApplyGroupingToTabEntries(tab, visibleAfterClear);
 		tab.EmptyMessage = (visibleAfterClear.Length == 0 && hiddenNoiseCount > 0)
-			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
+			? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, hiddenNoiseCount)
 			: tab.UnfilteredEmptyMessage;
 		tab.StatusSummaryText = !string.IsNullOrEmpty(tab.UnfilteredStatusSummaryText)
 			? tab.UnfilteredStatusSummaryText
-			: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
+			: LocalizationManager.FormatText(AppStrings.Status_ItemsSummaryFormat, visibleAfterClear.Length.ToString("N0"), hiddenNoiseCount > 0 ? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesSuffixFormat, hiddenNoiseCount) : string.Empty, string.Empty);
 		if (tab.Entries.Length > 0) {
 			tab.SelectionModel.SelectSingle(0);
 		} else {
@@ -672,7 +679,7 @@ internal partial class MainWindowViewModel {
 
 		string rawRoot = (WorkbenchRootPathText ?? string.Empty).Trim().Trim('"');
 		if (!TryResolveSearchWorkbenchScope(rawRoot, out ExplorerLocation resolvedScope, out string? rootError)) {
-			StatusMetricsText = rootError ?? "搜索范围路径无效";
+			StatusMetricsText = rootError ?? AppStrings.Search_Err_InvalidScope;
 			return;
 		}
 
@@ -696,7 +703,7 @@ internal partial class MainWindowViewModel {
 		scope = ExplorerLocation.ThisPc;
 		error = null;
 		if (string.IsNullOrWhiteSpace(rawRoot)) {
-			error = "请输入或选择要递归搜索的目录或压缩包路径";
+			error = AppStrings.Search_Err_EmptyScope;
 			return false;
 		}
 
@@ -704,7 +711,7 @@ internal partial class MainWindowViewModel {
 		if (ExplorerLocation.TryParse(expanded, out ExplorerLocation parsed)) {
 			if (parsed.IsArchiveLocation) {
 				if (!File.Exists(parsed.Path)) {
-					error = $"找不到压缩包：{parsed.Path}";
+					error = LocalizationManager.FormatText(AppStrings.Search_Err_ArchiveNotFoundFormat, parsed.Path);
 					return false;
 				}
 				scope = parsed;
@@ -719,12 +726,12 @@ internal partial class MainWindowViewModel {
 					scope = ExplorerLocation.CreateArchive(parsed.Path);
 					return true;
 				}
-				error = $"找不到目录：{parsed.Path}";
+				error = LocalizationManager.FormatText(AppStrings.Search_Err_FolderNotFoundFormat, parsed.Path);
 				return false;
 			}
 		}
 
-		error = $"无效的搜索范围路径：{rawRoot}";
+		error = LocalizationManager.FormatText(AppStrings.Search_Err_InvalidScopePathFormat, rawRoot);
 		return false;
 	}
 
@@ -735,7 +742,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		Microsoft.Win32.OpenFolderDialog dlg = new() {
-			Title = "选择递归搜索根目录",
+			Title = AppStrings.Search_Dialog_PickRootTitle,
 			Multiselect = false,
 		};
 		if (!string.IsNullOrWhiteSpace(initialDir) && Directory.Exists(initialDir)) {
@@ -800,7 +807,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (!effectiveProfile.TryResolveSizeBounds(out long? minSizeBytes, out long? maxSizeBytes, out string? sizeValidationError)) {
-			StatusMetricsText = sizeValidationError ?? "文件大小范围无效";
+			StatusMetricsText = sizeValidationError ?? AppStrings.Search_Err_InvalidSizeRange;
 			return;
 		}
 
@@ -811,7 +818,7 @@ internal partial class MainWindowViewModel {
 			matchAllWhenEmpty: trimmed.Length == 0 && effectiveProfile.CanRunWithoutNameQuery
 		);
 		if (matcher.IsInvalidRegex) {
-			StatusMetricsText = $"正则表达式无效：{matcher.RegexError}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.FilterBox_Error_InvalidRegexFormat, matcher.RegexError);
 			return;
 		}
 
@@ -824,7 +831,7 @@ internal partial class MainWindowViewModel {
 					: tab.CurrentLocation);
 
 		if (!IsLocationRecursivelySearchable(searchScope)) {
-			StatusMetricsText = "请先进入或指定具体磁盘、文件夹或压缩包后再执行递归搜索";
+			StatusMetricsText = AppStrings.Search_Err_NeedConcreteScope;
 			return;
 		}
 
@@ -877,7 +884,7 @@ internal partial class MainWindowViewModel {
 		(long searchVer, CancellationToken searchToken) = tab.BeginNewSearchScope();
 		string subjectLabel = trimmed.Length > 0 ? $"「{trimmed}」" : effectiveProfile.DescribeCriteriaForDisplay();
 		int activeCondCount = effectiveProfile.ActiveFilterCount;
-		string condSuffix = activeCondCount > 0 ? $" · {activeCondCount} 项条件" : string.Empty;
+		string condSuffix = activeCondCount > 0 ? $" · {activeCondCount}{AppStrings.Search_Badge_UnitConds}" : string.Empty;
 
 		tab.IsRecursiveSearchMode = true;
 		tab.IsShowingSearchResults = true;
@@ -892,9 +899,9 @@ internal partial class MainWindowViewModel {
 		tab.SelectionModel.Reset(0);
 		tab.HorizontalScrollOffset = 0.0;
 		tab.VerticalScrollOffset = 0.0;
-		tab.EmptyMessage = $"正在递归搜索 {subjectLabel}...";
-		tab.FilterOrSearchStatusBadge = $"正在搜索 {subjectLabel}{condSuffix}...";
-		tab.StatusSummaryText = "正在搜索...";
+		tab.EmptyMessage = LocalizationManager.FormatText(AppStrings.Search_Empty_SearchingFormat, subjectLabel);
+		tab.FilterOrSearchStatusBadge = LocalizationManager.FormatText(AppStrings.Search_Badge_StartingFormat, subjectLabel, condSuffix);
+		tab.StatusSummaryText = AppStrings.Search_SearchingEllipsis;
 		tab.RefreshTabVisualIdentity();
 
 		AppLogger.Debug(
@@ -951,12 +958,12 @@ internal partial class MainWindowViewModel {
 			tab.SearchBuffer.AddRange(archHits);
 			ApplyGroupingToTabEntries(tab, archHits);
 			tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
-			tab.EmptyMessage = $"在压缩包「{archScope.DisplayName}」中未找到匹配 {subjectLabel} 的项目";
+			tab.EmptyMessage = LocalizationManager.FormatText(AppStrings.Search_Empty_ArchiveNoMatchFormat, archScope.DisplayName, subjectLabel);
 			string archDur = FileFormatHelper.FormatDurationMs(archSw.Elapsed.TotalMilliseconds, preserveSmallDecimals: true);
 			tab.FilterOrSearchStatusBadge = archCap
-				? $"包内搜索: 前 {archHits.Length:N0} 项 · 已达上限{condSuffix} · {archDur}"
-				: $"包内搜索: {archHits.Length:N0} 项{condSuffix} · {archDur}";
-			tab.StatusSummaryText = $"{archHits.Length:N0} 个匹配项目";
+				? $"{AppStrings.Search_Badge_PrefixArchive}{LocalizationManager.FormatText(AppStrings.Search_Badge_TopPrefixFormat, archHits.Length.ToString("N0"))}{AppStrings.Search_Badge_UnitItems} · {AppStrings.Search_Badge_LimitReached}{condSuffix} · {archDur}"
+				: $"{AppStrings.Search_Badge_PrefixArchive}{archHits.Length:N0}{AppStrings.Search_Badge_UnitItems}{condSuffix} · {archDur}";
+			tab.StatusSummaryText = LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, archHits.Length.ToString("N0"));
 
 			if (ReferenceEquals(tab, ActiveTab)) {
 				IsSearchRunning = false;
@@ -1053,16 +1060,16 @@ internal partial class MainWindowViewModel {
 				ApplyGroupingToTabEntries(tab, mftEntries);
 				tab.SelectionModel.Reset(tab.Entries.Length, initialSelectedIndex: tab.Entries.Length > 0 ? 0 : -1);
 				string rootLabel = Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir };
-				tab.EmptyMessage = $"在「{rootLabel}」及其子目录中未找到匹配 {subjectLabel} 的项目";
+				tab.EmptyMessage = LocalizationManager.FormatText(AppStrings.Search_Empty_DirNoMatchFormat, rootLabel, subjectLabel);
 				double elapsedMftMs = mftSearch.ElapsedMilliseconds + (needRefine ? postFilterSw.Elapsed.TotalMilliseconds : 0.0);
 				string totalDur = FileFormatHelper.FormatDurationMs(
 					elapsedMftMs,
 					preserveSmallDecimals: true
 				);
 				tab.FilterOrSearchStatusBadge = mftSearch.ReachedResultCap
-					? $"MFT 秒搜: 前 {mftEntries.Length:N0} 项 · 已达上限{condSuffix} · {totalDur}"
-					: $"MFT 秒搜: {mftEntries.Length:N0} 项{condSuffix} · {totalDur}";
-				tab.StatusSummaryText = $"{mftEntries.Length:N0} 个匹配项目";
+					? $"{AppStrings.Search_Badge_PrefixMft}{LocalizationManager.FormatText(AppStrings.Search_Badge_TopPrefixFormat, mftEntries.Length.ToString("N0"))}{AppStrings.Search_Badge_UnitItems} · {AppStrings.Search_Badge_LimitReached}{condSuffix} · {totalDur}"
+					: $"{AppStrings.Search_Badge_PrefixMft}{mftEntries.Length:N0}{AppStrings.Search_Badge_UnitItems}{condSuffix} · {totalDur}";
+				tab.StatusSummaryText = LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, mftEntries.Length.ToString("N0"));
 
 				AppLogger.Info(
 					AppLogCategory.FileSystem,
@@ -1128,8 +1135,8 @@ internal partial class MainWindowViewModel {
 				}
 			}
 
-			tab.FilterOrSearchStatusBadge = $"正在搜索: {progress.TotalMatchedSoFar:N0} 项 · {progress.ScannedDirectoryCount:N0} 目录{condSuffix}";
-			tab.StatusSummaryText = $"正在搜索 ({progress.TotalMatchedSoFar:N0} 项)";
+			tab.FilterOrSearchStatusBadge = $"{AppStrings.Search_Badge_PrefixRunning}{progress.TotalMatchedSoFar:N0}{AppStrings.Search_Badge_UnitItems} · {progress.ScannedDirectoryCount:N0}{AppStrings.Search_Badge_UnitDirs}{condSuffix}";
+			tab.StatusSummaryText = LocalizationManager.FormatText(AppStrings.Search_SearchingCountFormat, progress.TotalMatchedSoFar.ToString("N0"));
 			if (ReferenceEquals(tab, ActiveTab)) {
 				FilterOrSearchBadgeText = tab.FilterOrSearchStatusBadge;
 				StatusSummaryText = tab.StatusSummaryText;
@@ -1193,18 +1200,18 @@ internal partial class MainWindowViewModel {
 		bool effectiveCancelled = summary.WasCancelled || searchToken.IsCancellationRequested;
 		string finalRootLabel = Path.GetFileName(rootDir) switch { { Length: > 0 } n => n, _ => rootDir };
 		tab.EmptyMessage = effectiveCancelled
-			? $"搜索已停止，未找到匹配 {subjectLabel} 的项目"
-			: $"在「{finalRootLabel}」及其子目录中未找到匹配 {subjectLabel} 的项目";
+			? LocalizationManager.FormatText(AppStrings.Search_Empty_StoppedNoMatchFormat, subjectLabel)
+			: LocalizationManager.FormatText(AppStrings.Search_Empty_DirNoMatchFormat, finalRootLabel, subjectLabel);
 
 		string durText = FileFormatHelper.FormatDurationMs(summary.ElapsedMilliseconds);
 		tab.FilterOrSearchStatusBadge = effectiveCancelled
-			? $"搜索已停止: {finalEntries.Length:N0} 项 · {summary.ScannedDirectoryCount:N0} 目录{condSuffix} · {durText}"
+			? $"{AppStrings.Search_Badge_PrefixStopped}{finalEntries.Length:N0}{AppStrings.Search_Badge_UnitItems} · {summary.ScannedDirectoryCount:N0}{AppStrings.Search_Badge_UnitDirs}{condSuffix} · {durText}"
 			: summary.ReachedResultCap
-				? $"搜索结果: 前 {finalEntries.Length:N0} 项 · 已达上限{condSuffix} · {durText}"
-				: $"搜索结果: {finalEntries.Length:N0} 项 · {summary.ScannedDirectoryCount:N0} 目录{condSuffix} · {durText}";
+				? $"{AppStrings.Search_Badge_PrefixResult}{LocalizationManager.FormatText(AppStrings.Search_Badge_TopPrefixFormat, finalEntries.Length.ToString("N0"))}{AppStrings.Search_Badge_UnitItems} · {AppStrings.Search_Badge_LimitReached}{condSuffix} · {durText}"
+				: $"{AppStrings.Search_Badge_PrefixResult}{finalEntries.Length:N0}{AppStrings.Search_Badge_UnitItems} · {summary.ScannedDirectoryCount:N0}{AppStrings.Search_Badge_UnitDirs}{condSuffix} · {durText}";
 		tab.StatusSummaryText = effectiveCancelled
-			? $"已停止 ({finalEntries.Length:N0} 个匹配项目)"
-			: $"{finalEntries.Length:N0} 个匹配项目";
+			? LocalizationManager.FormatText(AppStrings.Search_StoppedCountFormat, finalEntries.Length.ToString("N0"))
+			: LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, finalEntries.Length.ToString("N0"));
 
 		AppLogger.Info(
 			AppLogCategory.FileSystem,
@@ -1229,8 +1236,8 @@ internal partial class MainWindowViewModel {
 		}
 		ActiveTab.StopActiveSearchOnly();
 		IsSearchRunning = false;
-		ActiveTab.FilterOrSearchStatusBadge = $"搜索已停止: {ActiveTab.Entries.Length:N0} 项";
-		ActiveTab.StatusSummaryText = $"已停止 ({ActiveTab.Entries.Length:N0} 个匹配项目)";
+		ActiveTab.FilterOrSearchStatusBadge = $"{AppStrings.Search_Badge_PrefixStopped}{ActiveTab.Entries.Length:N0}{AppStrings.Search_Badge_UnitItems}";
+		ActiveTab.StatusSummaryText = LocalizationManager.FormatText(AppStrings.Search_StoppedCountFormat, ActiveTab.Entries.Length.ToString("N0"));
 		FilterOrSearchBadgeText = ActiveTab.FilterOrSearchStatusBadge;
 		StatusSummaryText = ActiveTab.StatusSummaryText;
 		RefreshContextBanner();
@@ -1261,8 +1268,8 @@ internal partial class MainWindowViewModel {
 			tab.GroupSections = [];
 			tab.SelectionModel.Reset(0);
 			tab.FilterOrSearchStatusBadge = string.Empty;
-			tab.StatusSummaryText = "待输入搜索条件";
-			tab.EmptyMessage = "输入关键词或选择筛选条件后按回车开始搜索";
+			tab.StatusSummaryText = AppStrings.MainVm_Search_StatusAwaitingInput;
+			tab.EmptyMessage = AppStrings.MainVm_Search_PromptInput;
 			tab.IsSearchWorkbenchExpanded = true;
 			tab.RefreshTabVisualIdentity();
 			SyncActiveTabStateToWorkspace(tab, syncTree: false);
@@ -1298,12 +1305,12 @@ internal partial class MainWindowViewModel {
 		FileEntry[] visibleAfterClear = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
 		ApplyGroupingToTabEntries(tab, visibleAfterClear);
 		tab.EmptyMessage = (visibleAfterClear.Length == 0 && hiddenNoiseCount > 0)
-			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
+			? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, hiddenNoiseCount)
 			: tab.UnfilteredEmptyMessage;
 		if (wasInSearch) {
 			tab.StatusSummaryText = !string.IsNullOrEmpty(tab.UnfilteredStatusSummaryText)
 				? tab.UnfilteredStatusSummaryText
-				: $"{visibleAfterClear.Length:N0} 个项目{(hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount} 项" : string.Empty)}";
+				: LocalizationManager.FormatText(AppStrings.Status_ItemsSummaryFormat, visibleAfterClear.Length.ToString("N0"), hiddenNoiseCount > 0 ? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesSuffixFormat, hiddenNoiseCount) : string.Empty, string.Empty);
 		}
 		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
 		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
@@ -1329,7 +1336,7 @@ internal partial class MainWindowViewModel {
 		FileEntry[] restored = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
 		ApplyGroupingToTabEntries(tab, restored);
 		tab.EmptyMessage = (restored.Length == 0 && hiddenNoiseCount > 0)
-			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
+			? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, hiddenNoiseCount)
 			: tab.UnfilteredEmptyMessage;
 		tab.SelectionModel.RestoreByPaths(tab.Entries, prevSelected, prevFocus);
 		if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
@@ -1403,11 +1410,11 @@ internal partial class MainWindowViewModel {
 			FileEntry[] visible = ComputeLocalVisibleEntries(tab, out int hiddenCount);
 			ApplyGroupingToTabEntries(tab, visible);
 			tab.EmptyMessage = (visible.Length == 0 && hiddenCount > 0)
-				? $"已按自定义规则隐藏 {hiddenCount} 项"
+				? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, hiddenCount)
 				: tab.UnfilteredEmptyMessage;
 
-			string cleanPart = hiddenCount > 0 ? $"，已按规则隐藏 {hiddenCount} 项" : string.Empty;
-			tab.StatusSummaryText = $"{visible.Length} 个项目{cleanPart}";
+			string cleanPart = hiddenCount > 0 ? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesSuffixFormat, hiddenCount) : string.Empty;
+			tab.StatusSummaryText = LocalizationManager.FormatText(AppStrings.Status_ItemsSummaryFormat, visible.Length, cleanPart, string.Empty);
 			tab.SelectionModel.RestoreByPaths(tab.Entries, keepSel, keepFocus);
 			if (tab.SelectionModel.SelectedCount == 0 && tab.Entries.Length > 0) {
 				tab.SelectionModel.SelectSingle(0);
@@ -1418,7 +1425,7 @@ internal partial class MainWindowViewModel {
 			SyncActiveTabStateToWorkspace(ActiveTab, syncTree: false);
 		}
 		if (announceStatus) {
-			StatusMetricsText = IsCustomHideRulesEnabled ? "已启用自定义隐藏规则" : "已暂停自定义隐藏规则";
+			StatusMetricsText = IsCustomHideRulesEnabled ? AppStrings.Search_Status_CustomHideEnabled : AppStrings.Search_Status_CustomHidePaused;
 		}
 	}
 

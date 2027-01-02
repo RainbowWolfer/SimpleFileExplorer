@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.FileSystem;
 using System;
 using System.Windows;
@@ -210,12 +211,12 @@ public partial class SmartFilterSearchBox : UserControl {
 		);
 
 		ModeToggleButton.ToolTip = isRecursive
-			? "递归搜索子目录 (Ctrl+F)"
-			: "实时过滤本目录 (Ctrl+Shift+F)";
+			? AppStrings.FilterBox_Tooltip_ModeRecursive
+			: AppStrings.FilterBox_Tooltip_ModeLiveFilter;
 
 		WatermarkText.Text = isRecursive
-			? (profile.CanRunWithoutNameQuery ? "按已设条件搜索..." : "递归搜索子目录...")
-			: "实时过滤本目录...";
+			? (profile.CanRunWithoutNameQuery ? AppStrings.FilterBox_Placeholder_RunByFilters : AppStrings.FilterBox_Placeholder_RecursiveSearch)
+			: AppStrings.FilterBox_Placeholder_LiveFilter;
 		WatermarkText.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
 
 		StopSearchButton.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
@@ -239,8 +240,8 @@ public partial class SmartFilterSearchBox : UserControl {
 			highlightOptionsBtn ? "Brush.Accent.Text" : "Brush.Text.Muted"
 		);
 		SearchOptionsButton.ToolTip = hasAdvFilters
-			? $"递归搜索条件 (已启用 {profile.ActiveFilterCount} 项)"
-			: "递归搜索条件";
+			? LocalizationManager.FormatText(AppStrings.FilterBox_Tooltip_RecursiveFiltersCountFormat, profile.ActiveFilterCount)
+			: AppStrings.FilterBox_Tooltip_RecursiveFilters;
 
 		bool hasFocus = QueryTextBox.IsKeyboardFocusWithin || SearchOptionsPopup.IsOpen;
 		OuterBorder.SetResourceReference(
@@ -333,7 +334,7 @@ public partial class SmartFilterSearchBox : UserControl {
 		if (p.UseRegex && trimmedQuery.Length > 0) {
 			FileQueryMatcher testMatcher = new(trimmedQuery, useRegex: true, caseSensitive: p.CaseSensitive);
 			if (testMatcher.IsInvalidRegex) {
-				regexError = $"正则表达式无效：{testMatcher.RegexError}";
+				regexError = LocalizationManager.FormatText(AppStrings.FilterBox_Error_InvalidRegexFormat, testMatcher.RegexError);
 			}
 		}
 
@@ -357,7 +358,7 @@ public partial class SmartFilterSearchBox : UserControl {
 		RecursiveSearchFilterProfile p = FilterProfile;
 		int activeCount = p.ActiveFilterCount;
 		PopupActiveCountBadge.Visibility = activeCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-		PopupActiveCountText.Text = activeCount > 0 ? $"已启用 {activeCount} 项" : string.Empty;
+		PopupActiveCountText.Text = activeCount > 0 ? LocalizationManager.FormatText(AppStrings.FilterBox_Popup_ActiveCountFormat, activeCount) : string.Empty;
 
 		ResetFiltersButton.IsEnabled = activeCount > 0;
 		string trimmedQuery = (QueryTextBox.Text ?? string.Empty).Trim();

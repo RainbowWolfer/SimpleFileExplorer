@@ -1,4 +1,5 @@
 ﻿using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -29,14 +30,14 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(BuildDefaultThumbnailSizeSubmenu(vm));
 			_ = menu.Items.Add(BuildThumbnailStretchSubmenu(vm));
 			_ = menu.Items.Add(CreateActionItem(
-				"缩略图与瀑布流设置...",
+				AppStrings.ViewMenu_ThumbWaterfallSettings,
 				null,
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.Thumbnails)
 			));
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"生成全部缩略图",
+				AppStrings.Ctx_GenerateAllThumbnails,
 				null,
 				IconNameEnum.Image_Regular,
 				vm.GenerateAllThumbnailsInActiveTab
@@ -162,7 +163,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (tab.CurrentLocation.Kind != LocationKind.ThisPc) {
 			_ = menu.Items.Add(CreateActionItem(
-				"计算文件夹大小",
+				AppStrings.Ctx_CalcFolderSizes,
 				GetShortcutGesture(ShortcutActionIds.ToolsCalcFolderSizes),
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateAllFolderSizesInActiveTabAsync()
@@ -192,7 +193,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildViewModeSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("视图布局", vm.ViewModeButtonIcon);
+		MenuItem root = CreateSubmenuHeader(AppStrings.ViewMenu_Layout, vm.ViewModeButtonIcon);
 		PopulateViewModeChoiceItems(root.Items, vm);
 		return root;
 	}
@@ -203,25 +204,25 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (isThisPc) {
 			_ = items.Add(CreateActionItem(
-				"横向宽容量条",
+				AppStrings.ViewMenu_ThisPcWideBars,
 				null,
 				curMode == ExplorerViewMode.ThisPcContentBars ? IconNameEnum.Checkmark_Regular : IconNameEnum.HardDrive_Regular,
 				() => vm.SetViewMode(ExplorerViewMode.ThisPcContentBars)
 			));
 			_ = items.Add(CreateActionItem(
-				"多列紧凑磁贴",
+				AppStrings.ViewMenu_ThisPcCompactTiles,
 				null,
 				curMode == ExplorerViewMode.ThisPcTiles ? IconNameEnum.Checkmark_Regular : IconNameEnum.Apps_Regular,
 				() => vm.SetViewMode(ExplorerViewMode.ThisPcTiles)
 			));
 			_ = items.Add(CreateActionItem(
-				"详细信息表格",
+				AppStrings.ViewMenu_DetailsTable,
 				GetShortcutGesture(ShortcutActionIds.ViewDetails),
 				curMode == ExplorerViewMode.Details ? IconNameEnum.Checkmark_Regular : IconNameEnum.AppsListDetail_Regular,
 				() => vm.SetViewMode(ExplorerViewMode.Details)
 			));
 			_ = items.Add(CreateActionItem(
-				"缩略图卡片",
+				AppStrings.ViewMenu_ThumbnailCards,
 				GetShortcutGesture(ShortcutActionIds.ViewThumbnails),
 				curMode == ExplorerViewMode.Thumbnails ? IconNameEnum.Checkmark_Regular : IconNameEnum.Grid_Regular,
 				() => vm.SetViewMode(ExplorerViewMode.Thumbnails)
@@ -230,7 +231,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		_ = items.Add(CreateActionItem(
-			"详细信息表格",
+			AppStrings.ViewMenu_DetailsTable,
 			GetShortcutGesture(ShortcutActionIds.ViewDetails),
 			curMode == ExplorerViewMode.Details ? IconNameEnum.Checkmark_Regular : IconNameEnum.AppsListDetail_Regular,
 			() => vm.SetViewMode(ExplorerViewMode.Details)
@@ -266,7 +267,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		_ = items.Add(CreateActionItem(
-			"瀑布流画廊",
+			AppStrings.ViewMenu_WaterfallGallery,
 			GetShortcutGesture(ShortcutActionIds.ViewWaterfall),
 			curMode == ExplorerViewMode.Waterfall ? IconNameEnum.Checkmark_Regular : IconNameEnum.Board_Regular,
 			() => vm.SetViewMode(ExplorerViewMode.Waterfall)
@@ -274,11 +275,11 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildWaterfallOptionsSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("瀑布流选项", IconNameEnum.Board_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.ViewMenu_WaterfallOptions, IconNameEnum.Board_Regular);
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
 
 		_ = root.Items.Add(CreateActionItem(
-			"横向瀑布",
+			AppStrings.ViewMenu_WaterfallHorizontal,
 			vm.CurrentWaterfallOrientation == WaterfallOrientation.Vertical ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
 			vm.CurrentWaterfallOrientation == WaterfallOrientation.Horizontal ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutRowThree_Regular,
 			() => {
@@ -289,7 +290,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			}
 		));
 		_ = root.Items.Add(CreateActionItem(
-			"纵向瀑布",
+			AppStrings.ViewMenu_WaterfallVertical,
 			vm.CurrentWaterfallOrientation == WaterfallOrientation.Horizontal ? GetShortcutGesture(ShortcutActionIds.ViewWaterfallToggleOrientation) : null,
 			vm.CurrentWaterfallOrientation == WaterfallOrientation.Vertical ? IconNameEnum.Checkmark_Regular : IconNameEnum.LayoutColumnThree_Regular,
 			() => {
@@ -302,49 +303,49 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		_ = root.Items.Add(new Separator());
 		_ = root.Items.Add(CreateActionItem(
-			"纯图悬浮文件名",
+			AppStrings.ViewMenu_WaterfallHoverCaption,
 			null,
 			vm.CurrentWaterfallLabelMode == WaterfallLabelMode.HoverOverlay ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetWaterfallLabelMode(WaterfallLabelMode.HoverOverlay)
 		));
 		_ = root.Items.Add(CreateActionItem(
-			"底部常驻文件名",
+			AppStrings.ViewMenu_WaterfallBottomCaption,
 			null,
 			vm.CurrentWaterfallLabelMode == WaterfallLabelMode.AlwaysBottom ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetWaterfallLabelMode(WaterfallLabelMode.AlwaysBottom)
 		));
 
 		_ = root.Items.Add(new Separator());
-		MenuItem gifSub = CreateSubmenuHeader("动图播放", IconNameEnum.Gif_Regular);
+		MenuItem gifSub = CreateSubmenuHeader(AppStrings.ViewMenu_GifPlayback, IconNameEnum.Gif_Regular);
 		void AddGifOpt(string label, WaterfallMediaPlaybackMode mode) => _ = gifSub.Items.Add(CreateActionItem(
 			label,
 			null,
 			settings.WaterfallGifPlaybackMode == mode ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetWaterfallGifPlaybackMode(mode)
 		));
-		AddGifOpt("视口内自动播放", WaterfallMediaPlaybackMode.AutoPlayVisible);
-		AddGifOpt("鼠标悬停时播放", WaterfallMediaPlaybackMode.Hover);
-		AddGifOpt("关闭", WaterfallMediaPlaybackMode.Off);
+		AddGifOpt(AppStrings.ViewMenu_PlaybackAutoVisible, WaterfallMediaPlaybackMode.AutoPlayVisible);
+		AddGifOpt(AppStrings.ViewMenu_PlaybackHover, WaterfallMediaPlaybackMode.Hover);
+		AddGifOpt(AppStrings.ViewMenu_PlaybackOff, WaterfallMediaPlaybackMode.Off);
 		_ = root.Items.Add(gifSub);
 
-		MenuItem vidSub = CreateSubmenuHeader("视频预览", IconNameEnum.Play_Regular);
+		MenuItem vidSub = CreateSubmenuHeader(AppStrings.ViewMenu_VideoPreview, IconNameEnum.Play_Regular);
 		void AddVidOpt(string label, WaterfallMediaPlaybackMode mode) => _ = vidSub.Items.Add(CreateActionItem(
 			label,
 			null,
 			settings.WaterfallVideoPlaybackMode == mode ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetWaterfallVideoPlaybackMode(mode)
 		));
-		AddVidOpt("鼠标悬停时播放", WaterfallMediaPlaybackMode.Hover);
-		AddVidOpt("视口内自动播放", WaterfallMediaPlaybackMode.AutoPlayVisible);
-		AddVidOpt("关闭", WaterfallMediaPlaybackMode.Off);
+		AddVidOpt(AppStrings.ViewMenu_PlaybackHover, WaterfallMediaPlaybackMode.Hover);
+		AddVidOpt(AppStrings.ViewMenu_PlaybackAutoVisible, WaterfallMediaPlaybackMode.AutoPlayVisible);
+		AddVidOpt(AppStrings.ViewMenu_PlaybackOff, WaterfallMediaPlaybackMode.Off);
 		_ = root.Items.Add(vidSub);
 
 		_ = root.Items.Add(new Separator());
 		(int Size, string Label)[] sizePresets = [
-			(140, "紧凑 140 px"),
-			(200, "标准 200 px"),
-			(260, "舒适 260 px"),
-			(340, "宽大 340 px"),
+			(140, AppStrings.ViewMenu_SizeCompact140),
+			(200, AppStrings.ViewMenu_SizeStandard200),
+			(260, AppStrings.ViewMenu_SizeComfort260),
+			(340, AppStrings.ViewMenu_SizeLarge340),
 		];
 		int curSize = vm.WaterfallBaseSize;
 		foreach ((int sz, string lbl) in sizePresets) {
@@ -361,7 +362,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildThisPcThumbnailSizeSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("卡片尺寸", IconNameEnum.Grid_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.ViewMenu_CardSize, IconNameEnum.Grid_Regular);
 		int curW = vm.DefaultThisPcThumbnailCardSize;
 		int curH = vm.DefaultThisPcThumbnailCardHeight;
 		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
@@ -385,7 +386,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (!matchedPreset) {
 			_ = root.Items.Add(CreateActionItem(
-				$"自定义 {curW}×{curH} px",
+				LocalizationManager.FormatText(AppStrings.ViewMenu_CustomSizeFormat, curW, curH),
 				null,
 				IconNameEnum.Checkmark_Regular,
 				() => vm.SetThisPcThumbnailCardSize(curW, curH)
@@ -395,7 +396,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildDefaultThumbnailSizeSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("默认缩略图尺寸", IconNameEnum.Grid_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.ViewMenu_DefaultThumbSize, IconNameEnum.Grid_Regular);
 		int curDefW = vm.DefaultThumbnailCardSize;
 		int curDefH = vm.DefaultThumbnailCardHeight;
 		List<ThumbnailSizePresetModel> presets = AppSettingsService.Instance.Model.ThumbnailSizePresets;
@@ -419,7 +420,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (!matchedPreset) {
 			_ = root.Items.Add(CreateActionItem(
-				$"自定义 {curDefW}×{curDefH} px",
+				LocalizationManager.FormatText(AppStrings.ViewMenu_CustomSizeFormat, curDefW, curDefH),
 				null,
 				IconNameEnum.Checkmark_Regular,
 				() => vm.SetDefaultThumbnailCardSize(curDefW, curDefH)
@@ -431,7 +432,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			int curH = vm.ThumbnailCardHeight;
 			_ = root.Items.Add(new Separator());
 			_ = root.Items.Add(CreateActionItem(
-				$"将当前尺寸 {curW}×{curH} px 设为默认",
+				LocalizationManager.FormatText(AppStrings.ViewMenu_SetCurrentSizeAsDefaultFormat, curW, curH),
 				null,
 				IconNameEnum.Pin_Regular,
 				() => vm.SetDefaultThumbnailCardSize(curW, curH)
@@ -442,7 +443,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildThumbnailStretchSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("缩略图填充模式", IconNameEnum.Crop_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.ViewMenu_ThumbStretchMode, IconNameEnum.Crop_Regular);
 		ThumbnailStretchMode cur = vm.CurrentThumbnailStretchMode;
 
 		void AddStretchOption(string label, ThumbnailStretchMode mode) => _ = root.Items.Add(CreateActionItem(
@@ -452,10 +453,10 @@ internal static partial class ExplorerContextMenuBuilder {
 				() => vm.SetThumbnailStretchMode(mode)
 			));
 
-		AddStretchOption("等比裁剪铺满", ThumbnailStretchMode.UniformToFill);
-		AddStretchOption("等比完整适应", ThumbnailStretchMode.Uniform);
-		AddStretchOption("拉伸铺满", ThumbnailStretchMode.Fill);
-		AddStretchOption("仅缩小不放大", ThumbnailStretchMode.ScaleDown);
+		AddStretchOption(AppStrings.ViewMenu_StretchUniformToFill, ThumbnailStretchMode.UniformToFill);
+		AddStretchOption(AppStrings.ViewMenu_StretchUniform, ThumbnailStretchMode.Uniform);
+		AddStretchOption(AppStrings.ViewMenu_StretchFill, ThumbnailStretchMode.Fill);
+		AddStretchOption(AppStrings.ViewMenu_StretchScaleDown, ThumbnailStretchMode.ScaleDown);
 		return root;
 	}
 
@@ -469,7 +470,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		FileEntry primary = selected[0];
 
 		_ = menu.Items.Add(CreateActionItem(
-			isSingle ? "还原此项目" : $"还原所选 {selected.Count:N0} 项",
+			isSingle ? AppStrings.Ctx_Recycle_RestoreItem : LocalizationManager.FormatText(AppStrings.Ctx_Recycle_RestoreSelectedFormat, selected.Count.ToString("N0")),
 			"Enter",
 			IconNameEnum.DeleteArrowBack_Regular,
 			() => _ = vm.RestoreSelectedRecycleBinItemsAsync(),
@@ -479,14 +480,14 @@ internal static partial class ExplorerContextMenuBuilder {
 		if (isSingle && RecycleBinService.Instance.TryGetMetadata(primary.FullPath, out RecycleBinEntryMetadata meta)) {
 			if (!string.IsNullOrEmpty(meta.OriginalDirectory) && Directory.Exists(meta.OriginalDirectory)) {
 				_ = menu.Items.Add(CreateActionItem(
-					"打开原位置",
+					AppStrings.Ctx_Recycle_OpenOriginalLocation,
 					null,
 					IconNameEnum.FolderOpen_Regular,
 					() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(meta.OriginalDirectory), recordHistory: true, syncTree: true)
 				));
 			}
 			_ = menu.Items.Add(CreateActionItem(
-				"复制原路径",
+				AppStrings.Ctx_Recycle_CopyOriginalPath,
 				null,
 				IconNameEnum.Copy_Regular,
 				() => {
@@ -499,14 +500,14 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(
-			isSingle ? "永久删除" : $"永久删除所选 {selected.Count:N0} 项",
+			isSingle ? AppStrings.Shortcut_Title_FileDeletePermanent : LocalizationManager.FormatText(AppStrings.Ctx_Recycle_DeleteSelectedPermFormat, selected.Count.ToString("N0")),
 			GetShortcutGesture(ShortcutActionIds.FileDelete),
 			IconNameEnum.Delete_Regular,
 			() => _ = vm.PermanentDeleteSelectedRecycleBinItemsAsync(),
 			isDestructiveAction: true
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"清空回收站...",
+			AppStrings.Banner_RecycleBin_EmptyEllipsis,
 			null,
 			IconNameEnum.BinRecycle_Regular,
 			() => _ = vm.EmptyRecycleBinWithConfirmAsync(),
@@ -517,7 +518,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildGroupBySubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("分组依据", IconNameEnum.GroupList_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_GroupBy, IconNameEnum.GroupList_Regular);
 		FileGroupOptions curGroup = vm.GroupOptions;
 		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
 
@@ -527,49 +528,49 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = root.Items.Add(CreateActionItem(label, gesture, check, () => vm.SetGrouping(groupBy)));
 		}
 
-		AddGroupItem("不分组", FileGroupBy.None, ShortcutActionIds.ViewGroupNone);
+		AddGroupItem(AppStrings.GroupMenu_None, FileGroupBy.None, ShortcutActionIds.ViewGroupNone);
 		_ = root.Items.Add(new Separator());
 
 		if (isThisPc) {
-			AddGroupItem("驱动器类型", FileGroupBy.DriveType);
-			AddGroupItem("文件系统", FileGroupBy.Type, ShortcutActionIds.ViewGroupType);
-			AddGroupItem("总容量", FileGroupBy.Size, ShortcutActionIds.ViewGroupSize);
-			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
+			AddGroupItem(AppStrings.Group_By_DriveType, FileGroupBy.DriveType);
+			AddGroupItem(AppStrings.DetailsCol_Header_FileSystem, FileGroupBy.Type, ShortcutActionIds.ViewGroupType);
+			AddGroupItem(AppStrings.Group_By_TotalCapacity, FileGroupBy.Size, ShortcutActionIds.ViewGroupSize);
+			AddGroupItem(AppStrings.Group_By_NameInitial, FileGroupBy.NameInitial);
 		} else if (vm.CurrentLocation.Kind == LocationKind.RecycleBin) {
-			AddGroupItem("删除日期", FileGroupBy.ModifiedTime, ShortcutActionIds.ViewGroupModified);
-			AddGroupItem("原所在文件夹", FileGroupBy.ParentDirectory, ShortcutActionIds.ViewGroupParentDir);
-			AddGroupItem("类型", FileGroupBy.Type, ShortcutActionIds.ViewGroupType);
-			AddGroupItem("大小分级", FileGroupBy.Size, ShortcutActionIds.ViewGroupSize);
-			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
+			AddGroupItem(AppStrings.DetailsCol_Header_DeletedDate, FileGroupBy.ModifiedTime, ShortcutActionIds.ViewGroupModified);
+			AddGroupItem(AppStrings.GroupMenu_OriginalFolder, FileGroupBy.ParentDirectory, ShortcutActionIds.ViewGroupParentDir);
+			AddGroupItem(AppStrings.DetailsCol_Header_Type, FileGroupBy.Type, ShortcutActionIds.ViewGroupType);
+			AddGroupItem(AppStrings.GroupMenu_SizeTier, FileGroupBy.Size, ShortcutActionIds.ViewGroupSize);
+			AddGroupItem(AppStrings.Group_By_NameInitial, FileGroupBy.NameInitial);
 		} else {
-			AddGroupItem("修改日期", FileGroupBy.ModifiedTime, ShortcutActionIds.ViewGroupModified);
-			AddGroupItem("创建日期", FileGroupBy.CreatedTime);
-			AddGroupItem("类型", FileGroupBy.Type, ShortcutActionIds.ViewGroupType);
-			AddGroupItem("大小分级", FileGroupBy.Size, ShortcutActionIds.ViewGroupSize);
-			AddGroupItem("名称首字母", FileGroupBy.NameInitial);
+			AddGroupItem(AppStrings.DetailsCol_Header_ModifiedDate, FileGroupBy.ModifiedTime, ShortcutActionIds.ViewGroupModified);
+			AddGroupItem(AppStrings.DetailsCol_Header_CreatedDate, FileGroupBy.CreatedTime);
+			AddGroupItem(AppStrings.DetailsCol_Header_Type, FileGroupBy.Type, ShortcutActionIds.ViewGroupType);
+			AddGroupItem(AppStrings.GroupMenu_SizeTier, FileGroupBy.Size, ShortcutActionIds.ViewGroupSize);
+			AddGroupItem(AppStrings.Group_By_NameInitial, FileGroupBy.NameInitial);
 			if (vm.IsShowingSearchResults || vm.IsBranchViewActive) {
-				AddGroupItem("所在文件夹", FileGroupBy.ParentDirectory, ShortcutActionIds.ViewGroupParentDir);
+				AddGroupItem(AppStrings.GroupMenu_ContainingFolder, FileGroupBy.ParentDirectory, ShortcutActionIds.ViewGroupParentDir);
 			}
 		}
 
 		if (curGroup.IsGrouped) {
 			_ = root.Items.Add(new Separator());
 			_ = root.Items.Add(CreateActionItem(
-				"分组升序",
+				AppStrings.GroupMenu_Ascending,
 				null,
 				curGroup.Ascending ? IconNameEnum.Checkmark_Regular : IconNameEnum.ArrowSortUp_Regular,
 				() => vm.SetGrouping(curGroup.GroupBy, ascendingOverride: true)
 			));
 			_ = root.Items.Add(CreateActionItem(
-				"分组降序",
+				AppStrings.GroupMenu_Descending,
 				null,
 				!curGroup.Ascending ? IconNameEnum.Checkmark_Regular : IconNameEnum.ArrowSortDown_Regular,
 				() => vm.SetGrouping(curGroup.GroupBy, ascendingOverride: false)
 			));
 
 			_ = root.Items.Add(new Separator());
-			_ = root.Items.Add(CreateActionItem("展开所有分组", GetShortcutGesture(ShortcutActionIds.ViewGroupsExpandAll), null, () => vm.SetAllGroupsCollapsed(false)));
-			_ = root.Items.Add(CreateActionItem("折叠所有分组", GetShortcutGesture(ShortcutActionIds.ViewGroupsCollapseAll), null, () => vm.SetAllGroupsCollapsed(true)));
+			_ = root.Items.Add(CreateActionItem(AppStrings.GroupHeader_ExpandAllGroups, GetShortcutGesture(ShortcutActionIds.ViewGroupsExpandAll), null, () => vm.SetAllGroupsCollapsed(false)));
+			_ = root.Items.Add(CreateActionItem(AppStrings.GroupHeader_CollapseAllGroups, GetShortcutGesture(ShortcutActionIds.ViewGroupsCollapseAll), null, () => vm.SetAllGroupsCollapsed(true)));
 		}
 
 		return root;
@@ -577,7 +578,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 	private static MenuItem BuildFolderViewRulesSubmenu(MainWindowViewModel vm) {
 		IconNameEnum icon = vm.HasMatchedFolderViewRule ? IconNameEnum.Bookmark_Filled : IconNameEnum.Bookmark_Regular;
-		MenuItem root = CreateSubmenuHeader("文件夹视图规则", icon);
+		MenuItem root = CreateSubmenuHeader(AppStrings.FolderRuleMenu_Title, icon);
 		PopulateFolderViewRuleItems(root.Items, vm);
 		return root;
 	}
@@ -587,14 +588,14 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (isThisPc) {
 			_ = items.Add(CreateActionItem(
-				"设为“此电脑”默认",
+				AppStrings.FolderRuleMenu_SetThisPcDefault,
 				GetShortcutGesture(ShortcutActionIds.ViewSaveFolderRule),
 				IconNameEnum.CheckmarkCircle_Regular,
 				vm.SaveCurrentViewAsGlobalDefault,
 				isPrimaryAction: true
 			));
 			MenuItem thisPcRevertItem = CreateActionItem(
-				"还原默认视图",
+				AppStrings.FolderRuleMenu_RevertDefault,
 				GetShortcutGesture(ShortcutActionIds.ViewRevertFolderRule),
 				IconNameEnum.ArrowCounterclockwise_Regular,
 				vm.RevertCurrentFolderViewToProfile
@@ -603,7 +604,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = items.Add(thisPcRevertItem);
 			_ = items.Add(new Separator());
 			_ = items.Add(CreateActionItem(
-				"管理视图规则...",
+				AppStrings.FolderRuleMenu_ManageRules,
 				null,
 				IconNameEnum.Options_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.FolderViews)
@@ -612,21 +613,21 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		_ = items.Add(CreateActionItem(
-			vm.HasMatchedFolderViewRule ? "更新视图规则" : "保存视图规则",
+			vm.HasMatchedFolderViewRule ? AppStrings.FolderRuleMenu_UpdateRule : AppStrings.FolderRuleMenu_SaveRule,
 			GetShortcutGesture(ShortcutActionIds.ViewSaveFolderRule),
 			IconNameEnum.Save_Regular,
 			vm.SaveCurrentViewAsFolderRule,
 			isPrimaryAction: true
 		));
 		_ = items.Add(CreateActionItem(
-			"编辑视图规则...",
+			AppStrings.FolderRuleMenu_EditRule,
 			null,
 			IconNameEnum.Edit_Regular,
 			vm.PromptEditCurrentFolderViewRule
 		));
 
 		MenuItem revertItem = CreateActionItem(
-			"还原默认视图",
+			AppStrings.FolderRuleMenu_RevertDefault,
 			GetShortcutGesture(ShortcutActionIds.ViewRevertFolderRule),
 			IconNameEnum.ArrowCounterclockwise_Regular,
 			vm.RevertCurrentFolderViewToProfile
@@ -636,7 +637,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (vm.HasMatchedFolderViewRule) {
 			if (vm.IsMatchedRuleScopeEditable) {
-				MenuItem scopeSub = CreateSubmenuHeader("匹配范围", IconNameEnum.Folder_Regular);
+				MenuItem scopeSub = CreateSubmenuHeader(AppStrings.FolderRuleMenu_MatchScope, IconNameEnum.Folder_Regular);
 				FolderRuleMatchScope curScope = vm.MatchedRuleMatchScope;
 				void AddScopeItem(string label, FolderRuleMatchScope scope) => _ = scopeSub.Items.Add(CreateActionItem(
 					label,
@@ -644,19 +645,19 @@ internal static partial class ExplorerContextMenuBuilder {
 					curScope == scope ? IconNameEnum.Checkmark_Regular : null,
 					() => vm.SetMatchedRuleMatchScope(scope)
 				));
-				AddScopeItem("仅当前目录", FolderRuleMatchScope.ThisFolderOnly);
-				AddScopeItem("当前及子文件夹", FolderRuleMatchScope.ThisFolderAndSubfolders);
-				AddScopeItem("仅子文件夹", FolderRuleMatchScope.SubfoldersOnly);
+				AddScopeItem(AppStrings.ViewProfile_ScopeThisOnly, FolderRuleMatchScope.ThisFolderOnly);
+				AddScopeItem(AppStrings.ViewProfile_ScopeThisAndSubfolders, FolderRuleMatchScope.ThisFolderAndSubfolders);
+				AddScopeItem(AppStrings.FolderRuleMenu_ScopeSubfoldersOnly, FolderRuleMatchScope.SubfoldersOnly);
 				_ = items.Add(scopeSub);
 			}
 			_ = items.Add(CreateActionItem(
-				"自动记住本目录调整",
+				AppStrings.FolderRuleMenu_AutoRemember,
 				null,
 				vm.MatchedRuleAutoSaveChanges ? IconNameEnum.Checkmark_Regular : null,
 				vm.ToggleMatchedRuleAutoSaveChanges
 			));
 			_ = items.Add(CreateActionItem(
-				$"移除规则“{vm.ActiveTab?.MatchedFolderViewRuleTitle}”",
+				LocalizationManager.FormatText(AppStrings.FolderRuleMenu_RemoveRuleFormat, vm.ActiveTab?.MatchedFolderViewRuleTitle),
 				null,
 				IconNameEnum.Delete_Regular,
 				vm.RemoveCurrentMatchedFolderRule
@@ -665,13 +666,13 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		_ = items.Add(new Separator());
 		_ = items.Add(CreateActionItem(
-			isThisPc ? "设为“此电脑”默认" : "设为全局默认",
+			isThisPc ? AppStrings.FolderRuleMenu_SetThisPcDefault : AppStrings.FolderRuleMenu_SetGlobalDefault,
 			null,
 			IconNameEnum.CheckmarkCircle_Regular,
 			vm.SaveCurrentViewAsGlobalDefault
 		));
 		_ = items.Add(CreateActionItem(
-			"管理视图规则...",
+			AppStrings.FolderRuleMenu_ManageRules,
 			null,
 			IconNameEnum.Options_Regular,
 			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.FolderViews)
@@ -679,7 +680,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildSortBySubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("排序方式", IconNameEnum.ArrowSort_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_SortBy, IconNameEnum.ArrowSort_Regular);
 		FileSortOptions currentSort = vm.SortOptions;
 		bool isThisPc = vm.CurrentLocation.Kind == LocationKind.ThisPc;
 
@@ -690,33 +691,33 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		if (isThisPc) {
-			AddSortColItem("盘符", FileSortColumn.Name, ShortcutActionIds.ViewSortName);
-			AddSortColItem("文件系统", FileSortColumn.Type, ShortcutActionIds.ViewSortType);
-			AddSortColItem("总大小", FileSortColumn.Size, ShortcutActionIds.ViewSortSize);
-			AddSortColItem("可用空间", FileSortColumn.DriveFreeSpace);
+			AddSortColItem(AppStrings.SortMenu_DriveLetter, FileSortColumn.Name, ShortcutActionIds.ViewSortName);
+			AddSortColItem(AppStrings.DetailsCol_Header_FileSystem, FileSortColumn.Type, ShortcutActionIds.ViewSortType);
+			AddSortColItem(AppStrings.DetailsCol_Header_TotalSize, FileSortColumn.Size, ShortcutActionIds.ViewSortSize);
+			AddSortColItem(AppStrings.Column_DriveFreeSpace, FileSortColumn.DriveFreeSpace);
 		} else if (vm.CurrentLocation.Kind == LocationKind.RecycleBin) {
-			AddSortColItem("名称", FileSortColumn.Name, ShortcutActionIds.ViewSortName);
-			AddSortColItem("原位置", FileSortColumn.ParentPath);
-			AddSortColItem("删除日期", FileSortColumn.ModifiedTime, ShortcutActionIds.ViewSortModified);
-			AddSortColItem("大小", FileSortColumn.Size, ShortcutActionIds.ViewSortSize);
-			AddSortColItem("类型", FileSortColumn.Type, ShortcutActionIds.ViewSortType);
+			AddSortColItem(AppStrings.DetailsCol_Header_Name, FileSortColumn.Name, ShortcutActionIds.ViewSortName);
+			AddSortColItem(AppStrings.DetailsCol_Header_OriginalLocation, FileSortColumn.ParentPath);
+			AddSortColItem(AppStrings.DetailsCol_Header_DeletedDate, FileSortColumn.ModifiedTime, ShortcutActionIds.ViewSortModified);
+			AddSortColItem(AppStrings.DetailsCol_Header_Size, FileSortColumn.Size, ShortcutActionIds.ViewSortSize);
+			AddSortColItem(AppStrings.DetailsCol_Header_Type, FileSortColumn.Type, ShortcutActionIds.ViewSortType);
 		} else {
-			AddSortColItem("名称", FileSortColumn.Name, ShortcutActionIds.ViewSortName);
+			AddSortColItem(AppStrings.DetailsCol_Header_Name, FileSortColumn.Name, ShortcutActionIds.ViewSortName);
 			if (vm.IsShowingSearchResults || vm.IsBranchViewActive) {
-				AddSortColItem("路径", FileSortColumn.ParentPath);
+				AddSortColItem(AppStrings.DetailsCol_Header_Path, FileSortColumn.ParentPath);
 			}
-			AddSortColItem("类型", FileSortColumn.Type, ShortcutActionIds.ViewSortType);
-			AddSortColItem("大小", FileSortColumn.Size, ShortcutActionIds.ViewSortSize);
-			AddSortColItem("修改日期", FileSortColumn.ModifiedTime, ShortcutActionIds.ViewSortModified);
-			AddSortColItem("创建日期", FileSortColumn.CreatedTime);
+			AddSortColItem(AppStrings.DetailsCol_Header_Type, FileSortColumn.Type, ShortcutActionIds.ViewSortType);
+			AddSortColItem(AppStrings.DetailsCol_Header_Size, FileSortColumn.Size, ShortcutActionIds.ViewSortSize);
+			AddSortColItem(AppStrings.DetailsCol_Header_ModifiedDate, FileSortColumn.ModifiedTime, ShortcutActionIds.ViewSortModified);
+			AddSortColItem(AppStrings.DetailsCol_Header_CreatedDate, FileSortColumn.CreatedTime);
 			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.ImageDimensions)) {
-				AddSortColItem("尺寸 / 比例", FileSortColumn.ImageDimensions);
+				AddSortColItem(AppStrings.DetailsCol_Header_DimensionsRatio, FileSortColumn.ImageDimensions);
 			}
 			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.MediaInfo)) {
-				AddSortColItem("时长 / 码率", FileSortColumn.MediaDuration);
+				AddSortColItem(AppStrings.DetailsCol_Header_DurationBitrate, FileSortColumn.MediaDuration);
 			}
 			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileVersion)) {
-				AddSortColItem("文件版本", FileSortColumn.FileVersion);
+				AddSortColItem(AppStrings.DetailsCol_Header_FileVersion, FileSortColumn.FileVersion);
 			}
 			if (vm.ColumnLayout.IsColumnVisible(DetailsColumnKind.FileHash)) {
 				AddSortColItem(DetailsColumnLayout.FormatHashColumnHeader(AppSettingsService.Instance.Model.PreferredHashAlgorithm), FileSortColumn.FileHash);
@@ -725,10 +726,10 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		(string ascLabel, string descLabel) = currentSort.Column switch {
 			FileSortColumn.Size or FileSortColumn.DriveFreeSpace or FileSortColumn.ImageDimensions or FileSortColumn.MediaDuration
-				=> ("升序 从小到大", "降序 从大到小"),
+				=> (AppStrings.SortMenu_AscSmallToLarge, AppStrings.SortMenu_DescLargeToSmall),
 			FileSortColumn.ModifiedTime or FileSortColumn.CreatedTime
-				=> ("升序 从旧到新", "降序 从新到旧"),
-			_ => isThisPc ? ("升序 C 到 Z", "降序 Z 到 C") : ("升序 A 到 Z", "降序 Z 到 A"),
+				=> (AppStrings.SortMenu_AscOldToNew, AppStrings.SortMenu_DescNewToOld),
+			_ => isThisPc ? (AppStrings.SortMenu_AscCtoZ, AppStrings.SortMenu_DescZtoC) : (AppStrings.SortMenu_AscAtoZ, AppStrings.SortMenu_DescZtoA),
 		};
 
 		_ = root.Items.Add(new Separator());

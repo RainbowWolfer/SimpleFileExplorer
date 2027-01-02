@@ -1,4 +1,5 @@
 ﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -263,8 +264,8 @@ internal partial class MainWindowViewModel {
 			tab.HasLoadedOnce = true;
 			string repoFolderName = Path.GetFileName(targetLocation.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 			tab.StatusSummaryText = string.IsNullOrEmpty(repoFolderName)
-				? "Git 工作台"
-				: $"Git 工作台：{repoFolderName}";
+				? AppStrings.Nav_GitWorkbenchTitle
+				: LocalizationManager.FormatText(AppStrings.Nav_GitWorkbenchNamedFormat, repoFolderName);
 			tab.StatusMetricsText = string.IsNullOrEmpty(targetLocation.Query) ? string.Empty : targetLocation.Query;
 			if (isCurrentlyActive) {
 				directoryWatcher.StopWatching();
@@ -306,7 +307,7 @@ internal partial class MainWindowViewModel {
 				out string? pluginErr
 			);
 			tab.PluginTabContent = view ?? new System.Windows.Controls.TextBlock {
-				Text = pluginErr ?? "无法打开插件标签页",
+				Text = pluginErr ?? AppStrings.Nav_PluginTabOpenFailed,
 				Margin = new Thickness(24),
 				FontSize = 14,
 				TextWrapping = TextWrapping.Wrap,
@@ -355,10 +356,10 @@ internal partial class MainWindowViewModel {
 			tab.GroupSections = [];
 			tab.SelectionModel.Reset(0);
 			tab.IsErrorState = true;
-			tab.UnfilteredEmptyMessage = result.ErrorMessage ?? $"加载失败 ({result.Status})";
+			tab.UnfilteredEmptyMessage = result.ErrorMessage ?? LocalizationManager.FormatText(AppStrings.Nav_LoadFailedFormat, result.Status);
 			tab.EmptyMessage = tab.UnfilteredEmptyMessage;
 			tab.StatusSummaryText = tab.EmptyMessage;
-			tab.StatusMetricsText = $"耗时 {FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true)}";
+			tab.StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_ElapsedFormat, FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true));
 			tab.VerticalScrollOffset = 0.0;
 			tab.HorizontalScrollOffset = 0.0;
 			tab.HasLoadedOnce = true;
@@ -383,20 +384,20 @@ internal partial class MainWindowViewModel {
 		}
 
 		tab.IsErrorState = false;
-		tab.UnfilteredEmptyMessage = targetLocation.Kind == LocationKind.ThisPc ? "未检测到可用驱动器" : "此文件夹为空";
+		tab.UnfilteredEmptyMessage = targetLocation.Kind == LocationKind.ThisPc ? AppStrings.ThisPc_NoDrivesDetected : AppStrings.Details_EmptyFolder;
 		tab.UnfilteredEntries = entries;
 		FileEntry[] visibleEntries = ComputeLocalVisibleEntries(tab, out int hiddenNoiseCount);
 		ApplyGroupingToTabEntries(tab, visibleEntries);
 		if (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery)) {
 			FileQueryMatcher initMatcher = new(tab.FilterOrSearchQuery);
 			if (!initMatcher.IsEmpty) {
-				tab.FilterOrSearchStatusBadge = $"过滤: {visibleEntries.Length:N0} / {Math.Max(0, entries.Length - hiddenNoiseCount):N0} 项";
+				tab.FilterOrSearchStatusBadge = LocalizationManager.FormatText(AppStrings.Filter_StatusBadgeFormat, visibleEntries.Length.ToString("N0"), Math.Max(0, entries.Length - hiddenNoiseCount).ToString("N0"));
 			}
 		}
 		tab.EmptyMessage = (visibleEntries.Length == 0 && hiddenNoiseCount > 0)
-			? $"已按自定义规则隐藏 {hiddenNoiseCount} 项"
+			? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesEmptyFormat, hiddenNoiseCount)
 			: (!string.IsNullOrWhiteSpace(tab.FilterOrSearchQuery) && visibleEntries.Length == 0
-				? $"当前目录下没有匹配“{tab.FilterOrSearchQuery}”的项目"
+				? LocalizationManager.FormatText(AppStrings.Status_NoFilterMatchFormat, tab.FilterOrSearchQuery)
 				: tab.UnfilteredEmptyMessage);
 
 		FileEntry[] finalEntries = tab.Entries;
@@ -481,10 +482,10 @@ internal partial class MainWindowViewModel {
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		} else {
 			string freePart = result.VolumeFreeBytes is long freeBytes && freeBytes >= 0
-				? $" ({FileFormatHelper.FormatSize(freeBytes)} 可用)"
+				? LocalizationManager.FormatText(AppStrings.Status_FreeSpaceSuffixFormat, FileFormatHelper.FormatSize(freeBytes))
 				: string.Empty;
-			string cleanPart = hiddenNoiseCount > 0 ? $"，已按规则隐藏 {hiddenNoiseCount:N0} 项" : string.Empty;
-			tab.StatusSummaryText = $"{visibleEntries.Length:N0} 个项目{cleanPart}{freePart}";
+			string cleanPart = hiddenNoiseCount > 0 ? LocalizationManager.FormatText(AppStrings.Status_HiddenByRulesSuffixFormat, hiddenNoiseCount.ToString("N0")) : string.Empty;
+			tab.StatusSummaryText = LocalizationManager.FormatText(AppStrings.Status_ItemsSummaryFormat, visibleEntries.Length.ToString("N0"), cleanPart, freePart);
 			tab.UnfilteredStatusSummaryText = tab.StatusSummaryText;
 			tab.StatusMetricsText = statusMetricsOverride ?? FileFormatHelper.FormatDurationMs(result.ElapsedMilliseconds, preserveSmallDecimals: true);
 		}
@@ -649,7 +650,7 @@ internal partial class MainWindowViewModel {
 
 		string expanded = Environment.ExpandEnvironmentVariables(trimmedInput);
 		if (!ExplorerLocation.TryParse(expanded, out ExplorerLocation parsed)) {
-			errorMessage = $"无法识别路径：{trimmedInput}";
+			errorMessage = LocalizationManager.FormatText(AppStrings.Nav_Err_UnrecognizedPathFormat, trimmedInput);
 			StatusMetricsText = errorMessage;
 			return false;
 		}
@@ -657,7 +658,7 @@ internal partial class MainWindowViewModel {
 		if (parsed.IsArchiveLocation) {
 			string extArchivePath = @"\\?\" + parsed.Path;
 			if (!File.Exists(extArchivePath)) {
-				errorMessage = $"找不到压缩包文件：{parsed.Path}";
+				errorMessage = LocalizationManager.FormatText(AppStrings.Nav_Err_ArchiveFileMissingFormat, parsed.Path);
 				StatusMetricsText = errorMessage;
 				return false;
 			}
@@ -665,7 +666,7 @@ internal partial class MainWindowViewModel {
 			string extPath = @"\\?\" + parsed.Path;
 			bool isUncPath = parsed.Path.StartsWith(@"\\", StringComparison.Ordinal);
 			if (!isUncPath && !Directory.Exists(extPath) && !File.Exists(extPath)) {
-				errorMessage = $"找不到路径：{parsed.Path}";
+				errorMessage = LocalizationManager.FormatText(AppStrings.Nav_Err_PathNotFoundFormat, parsed.Path);
 				StatusMetricsText = errorMessage;
 				return false;
 			}
@@ -699,12 +700,12 @@ internal partial class MainWindowViewModel {
 		return true;
 	}
 
-	public void NotifyPathCopied(string copiedPath) => StatusMetricsText = $"已复制路径: {copiedPath}";
+	public void NotifyPathCopied(string copiedPath) => StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_CopiedPathFormat, copiedPath);
 
 	public void ActivateItem(FileEntry entry) {
 		if (CurrentLocation.Kind == LocationKind.RecycleBin) {
 			bool shouldRestore = MessageBoxService.ShowYesNoQuestion(
-				$"“{entry.Name}”位于回收站中，无法直接打开。\n\n是否将其还原到原位置？\n原路径：{RecycleBinService.Instance.GetOriginalParentDirectory(entry.FullPath)}"
+				LocalizationManager.FormatText(AppStrings.Nav_Confirm_RestoreRecycleItemFormat, entry.Name, RecycleBinService.Instance.GetOriginalParentDirectory(entry.FullPath))
 			);
 			if (shouldRestore) {
 				_ = RestoreRecycleBinPathsAsync([entry.FullPath]);
@@ -788,15 +789,15 @@ internal partial class MainWindowViewModel {
 		string entryName,
 		PendingEnteredItemMemory? pendingEnteredMemory = null
 	) {
-		StatusMetricsText = $"正在从便携设备读取“{entryName}”...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_MtpReadingFormat, entryName);
 		string? stagedPath = await MtpFileSystemProvider.Instance.StageEntryToTempFileAsync(mtpVirtualPath, entryName);
 		if (string.IsNullOrEmpty(stagedPath)) {
-			StatusMetricsText = $"无法从便携设备读取“{entryName}”";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_MtpReadFailedFormat, entryName);
 			return;
 		}
 
 		if (OpenLocalFileExternally(stagedPath, entryName, recordRecent: false)) {
-			StatusMetricsText = $"已打开“{entryName}”";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_OpenedNamedFormat, entryName);
 			CommitEnteredItemMemory(pendingEnteredMemory);
 		}
 	}
@@ -826,7 +827,7 @@ internal partial class MainWindowViewModel {
 			return true;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			MessageBoxService.ShowError($"无法打开文件：{displayName ?? Path.GetFileName(fullPath)}\n{ex.Message}");
+			MessageBoxService.ShowError(LocalizationManager.FormatText(AppStrings.Nav_Err_OpenFileFailedFormat, displayName ?? Path.GetFileName(fullPath), ex.Message));
 			return false;
 		}
 	}
@@ -837,10 +838,10 @@ internal partial class MainWindowViewModel {
 		string entryName,
 		PendingEnteredItemMemory? pendingEnteredMemory = null
 	) {
-		StatusMetricsText = $"正在从压缩包提取“{entryName}”...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_ArchiveExtractingItemFormat, entryName);
 		string? stagedPath = await ArchiveFileSystemProvider.Instance.ExtractSingleFileForExternalOpenAsync(archivePath, innerPath);
 		if (string.IsNullOrEmpty(stagedPath)) {
-			StatusMetricsText = $"无法从压缩包提取“{entryName}”";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_ArchiveExtractItemFailedFormat, entryName);
 			return;
 		}
 
@@ -857,7 +858,7 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 
-		StatusMetricsText = $"已在外部关联程序中打开临时副本：{entryName}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_ArchiveOpenedTempFormat, entryName);
 		if (OpenLocalFileExternally(stagedPath, entryName, recordRecent: false)) {
 			CommitEnteredItemMemory(pendingEnteredMemory);
 		}
@@ -877,7 +878,7 @@ internal partial class MainWindowViewModel {
 
 		if (preview is null) {
 			if (QueryOwnerHwnd is not null) {
-				MessageBoxService.ShowError("无法读取压缩归档目录结构，请检查文件是否存在或已损坏。");
+				MessageBoxService.ShowError(AppStrings.Nav_Err_ArchiveReadStructure);
 			}
 			return;
 		}
@@ -925,7 +926,7 @@ internal partial class MainWindowViewModel {
 
 		string? defaultDir = Path.GetDirectoryName(normArchive);
 		Microsoft.Win32.OpenFolderDialog dlg = new() {
-			Title = "选择解压全部内容的目标文件夹",
+			Title = AppStrings.Nav_Dialog_PickExtractAllDest,
 			InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
 		};
 		bool? accepted = dlg.ShowDialog();
@@ -969,7 +970,7 @@ internal partial class MainWindowViewModel {
 			}
 		}
 
-		StatusMetricsText = $"正在从压缩包解压全部内容到 {targetDir} ...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractingAllToFormat, targetDir);
 		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 			normArchive,
 			selectedInnerPaths: null,
@@ -988,8 +989,8 @@ internal partial class MainWindowViewModel {
 	) {
 		if (res.IsCancelled) {
 			string cancelSummary = res.ExtractedFileCount > 0
-				? $"已取消解压（已完成 {res.ExtractedFileCount:N0} 个文件）"
-				: "已取消解压";
+				? LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractCancelledWithCountFormat, res.ExtractedFileCount.ToString("N0"))
+				: AppStrings.Nav_Status_ExtractCancelled;
 			if (res.CreatedTopLevelPaths.Count > 0) {
 				await RefreshAffectedDirectoriesAsync(
 					[baseDir, targetDir],
@@ -1003,7 +1004,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (!res.IsSuccess) {
-			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			StatusMetricsText = res.ErrorMessage ?? AppStrings.Nav_Status_ExtractFailed;
 			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
 				MessageBoxService.ShowError(res.ErrorMessage);
 			}
@@ -1012,10 +1013,10 @@ internal partial class MainWindowViewModel {
 
 		List<string> extras = [];
 		if (res.SkippedFileCount > 0) {
-			extras.Add($"跳过 {res.SkippedFileCount:N0}");
+			extras.Add(LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractSkippedCountFormat, res.SkippedFileCount.ToString("N0")));
 		}
 		if (res.RenamedFileCount > 0) {
-			extras.Add($"重命名 {res.RenamedFileCount:N0}");
+			extras.Add(LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractRenamedCountFormat, res.RenamedFileCount.ToString("N0")));
 		}
 		string extraText = extras.Count > 0 ? $"（{string.Join("，", extras)}）" : string.Empty;
 		string refreshDir = intoNamedSubfolder ? baseDir : targetDir;
@@ -1023,7 +1024,7 @@ internal partial class MainWindowViewModel {
 		await RefreshAffectedDirectoriesAsync(
 			[refreshDir, targetDir],
 			preferredSelectionPaths: toSelect,
-			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件{extraText}至: {targetDir}"
+			statusMetricsOverride: LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractedToFormat, res.ExtractedFileCount.ToString("N0"), extraText, targetDir)
 		);
 	}
 
@@ -1048,7 +1049,7 @@ internal partial class MainWindowViewModel {
 			? Path.Combine(hostDir, ArchiveFileSystemProvider.StripArchiveExtension(Path.GetFileName(normArchive)))
 			: hostDir;
 
-		StatusMetricsText = $"正在解压“{Path.GetFileName(normArchive)}”到 {targetDir} ...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractingNamedToFormat, Path.GetFileName(normArchive), targetDir);
 		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 			normArchive,
 			selectedInnerPaths: null,
@@ -1057,7 +1058,7 @@ internal partial class MainWindowViewModel {
 		);
 
 		if (!res.IsSuccess) {
-			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			StatusMetricsText = res.ErrorMessage ?? AppStrings.Nav_Status_ExtractFailed;
 			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
 				MessageBoxService.ShowError(res.ErrorMessage);
 			}
@@ -1069,7 +1070,7 @@ internal partial class MainWindowViewModel {
 		await RefreshAffectedDirectoriesAsync(
 			[refreshDir, targetDir],
 			preferredSelectionPaths: toSelect,
-			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+			statusMetricsOverride: LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractedToFormat, res.ExtractedFileCount.ToString("N0"), string.Empty, targetDir)
 		);
 	}
 
@@ -1092,7 +1093,7 @@ internal partial class MainWindowViewModel {
 
 		if (string.IsNullOrWhiteSpace(targetDir)) {
 			Microsoft.Win32.OpenFolderDialog dlg = new() {
-				Title = inners.Count > 0 ? $"选择解压 {inners.Count} 个所选项目的目标文件夹" : "选择解压全部内容的目标文件夹",
+				Title = inners.Count > 0 ? LocalizationManager.FormatText(AppStrings.Nav_Dialog_PickExtractSelectedDestFormat, inners.Count) : AppStrings.Nav_Dialog_PickExtractAllDest,
 				InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
 			};
 			bool? accepted = dlg.ShowDialog();
@@ -1104,7 +1105,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		string baseStrip = inners.Count > 0 ? ActiveTab.CurrentLocation.Query : string.Empty;
-		StatusMetricsText = $"正在从压缩包解压到 {targetDir} ...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ExtractingToDirFormat, targetDir);
 		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 			archivePath,
 			selectedInnerPaths: inners.Count > 0 ? inners : null,
@@ -1113,7 +1114,7 @@ internal partial class MainWindowViewModel {
 		);
 
 		if (!res.IsSuccess) {
-			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			StatusMetricsText = res.ErrorMessage ?? AppStrings.Nav_Status_ExtractFailed;
 			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
 				MessageBoxService.ShowError(res.ErrorMessage);
 			}
@@ -1123,7 +1124,7 @@ internal partial class MainWindowViewModel {
 		await RefreshAffectedDirectoriesAsync(
 			[targetDir],
 			preferredSelectionPaths: res.CreatedTopLevelPaths,
-			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+			statusMetricsOverride: LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractedToFormat, res.ExtractedFileCount.ToString("N0"), string.Empty, targetDir)
 		);
 	}
 
@@ -1144,7 +1145,7 @@ internal partial class MainWindowViewModel {
 		if (string.IsNullOrWhiteSpace(targetDir)) {
 			string leafName = Path.GetFileName(normInner.Replace('/', '\\'));
 			Microsoft.Win32.OpenFolderDialog dlg = new() {
-				Title = $"选择解压「{leafName}」的目标文件夹",
+				Title = LocalizationManager.FormatText(AppStrings.Nav_Dialog_PickExtractNamedDestFormat, leafName),
 				InitialDirectory = !string.IsNullOrEmpty(defaultDir) && Directory.Exists(defaultDir) ? defaultDir : string.Empty,
 			};
 			bool? accepted = dlg.ShowDialog();
@@ -1157,7 +1158,7 @@ internal partial class MainWindowViewModel {
 
 		int lastSlash = normInner.LastIndexOf('/');
 		string baseStrip = lastSlash > 0 ? normInner[..lastSlash] : string.Empty;
-		StatusMetricsText = $"正在从压缩包解压到 {targetDir} ...";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.FileOpVm_Status_ExtractingToDirFormat, targetDir);
 		ArchiveExtractResult res = await ArchiveFileSystemProvider.Instance.ExtractItemsToDirectoryAsync(
 			normArchive,
 			selectedInnerPaths: [normInner],
@@ -1166,7 +1167,7 @@ internal partial class MainWindowViewModel {
 		);
 
 		if (!res.IsSuccess) {
-			StatusMetricsText = res.ErrorMessage ?? "解压失败";
+			StatusMetricsText = res.ErrorMessage ?? AppStrings.Nav_Status_ExtractFailed;
 			if (QueryOwnerHwnd is not null && !string.IsNullOrEmpty(res.ErrorMessage)) {
 				MessageBoxService.ShowError(res.ErrorMessage);
 			}
@@ -1176,7 +1177,7 @@ internal partial class MainWindowViewModel {
 		await RefreshAffectedDirectoriesAsync(
 			[targetDir],
 			preferredSelectionPaths: res.CreatedTopLevelPaths,
-			statusMetricsOverride: $"已解压 {res.ExtractedFileCount:N0} 个文件至: {targetDir}"
+			statusMetricsOverride: LocalizationManager.FormatText(AppStrings.Nav_Status_ExtractedToFormat, res.ExtractedFileCount.ToString("N0"), string.Empty, targetDir)
 		);
 	}
 
@@ -1358,7 +1359,7 @@ internal partial class MainWindowViewModel {
 		tab.EmptyMessage = searchSnap.EmptyMessage;
 		tab.StatusSummaryText = !string.IsNullOrEmpty(searchSnap.StatusSummaryText)
 			? searchSnap.StatusSummaryText
-			: $"{tab.Entries.Length:N0} 个匹配项目";
+			: LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, tab.Entries.Length.ToString("N0"));
 		tab.HorizontalScrollOffset = 0.0;
 		tab.VerticalScrollOffset = rememberSelection ? Math.Max(0.0, target.VerticalOffset) : 0.0;
 
@@ -1758,7 +1759,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (ActiveTab.SelectionModel.IsMarqueeSelecting && ActiveTab.SelectionModel.SelectedCount > 4096) {
-			SelectionSummaryText = $"已选择 {ActiveTab.SelectionModel.SelectedCount:N0} 项";
+			SelectionSummaryText = LocalizationManager.FormatText(AppStrings.SelStatus_CountFormat, ActiveTab.SelectionModel.SelectedCount.ToString("N0"));
 			return;
 		}
 
@@ -1767,24 +1768,24 @@ internal partial class MainWindowViewModel {
 			static dirPath => FolderSizeService.Instance.TryGetCachedMetrics(dirPath, out FolderSizeMetrics m) ? m.TotalBytes : -1L
 		);
 		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
-			SelectionSummaryText = $"已选择 {stats.SelectedCount:N0} 个驱动器";
+			SelectionSummaryText = LocalizationManager.FormatText(AppStrings.SelStatus_DrivesFormat, stats.SelectedCount.ToString("N0"));
 			return;
 		}
 
 		FileSizeUnitMode unitMode = AppSettingsService.Instance.Model.StatusBarSizeUnitMode;
 		if (stats.SelectedFileCount > 0 && stats.SelectedDirectoryCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
-			SelectionSummaryText = $"已选择 {stats.SelectedCount:N0} 项（{stats.SelectedDirectoryCount:N0} 文件夹，{stats.SelectedFileCount:N0} 文件，{sizePart}）";
+			SelectionSummaryText = LocalizationManager.FormatText(AppStrings.SelStatus_MixedFormat, stats.SelectedCount.ToString("N0"), stats.SelectedDirectoryCount.ToString("N0"), stats.SelectedFileCount.ToString("N0"), sizePart);
 		} else if (stats.SelectedFileCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalSelectedFileBytes, unitMode);
-			SelectionSummaryText = $"已选择 {stats.SelectedFileCount:N0} 个文件（{sizePart}）";
+			SelectionSummaryText = LocalizationManager.FormatText(AppStrings.SelStatus_FilesFormat, stats.SelectedFileCount.ToString("N0"), sizePart);
 		} else if (stats.CalculatedDirectoryCount > 0) {
 			string sizePart = FileFormatHelper.FormatSizeByMode(stats.TotalKnownBytes, unitMode);
 			SelectionSummaryText = stats.CalculatedDirectoryCount == stats.SelectedDirectoryCount
-				? $"已选择 {stats.SelectedDirectoryCount:N0} 个文件夹（{sizePart}）"
-				: $"已选择 {stats.SelectedDirectoryCount:N0} 个文件夹（已计 {stats.CalculatedDirectoryCount:N0} 项，{sizePart}）";
+				? LocalizationManager.FormatText(AppStrings.SelStatus_DirsSizedFormat, stats.SelectedDirectoryCount.ToString("N0"), sizePart)
+				: LocalizationManager.FormatText(AppStrings.SelStatus_DirsPartialSizedFormat, stats.SelectedDirectoryCount.ToString("N0"), stats.CalculatedDirectoryCount.ToString("N0"), sizePart);
 		} else {
-			SelectionSummaryText = $"已选择 {stats.SelectedDirectoryCount:N0} 个文件夹";
+			SelectionSummaryText = LocalizationManager.FormatText(AppStrings.SelStatus_DirsFormat, stats.SelectedDirectoryCount.ToString("N0"));
 		}
 	}
 
@@ -1978,7 +1979,7 @@ internal partial class MainWindowViewModel {
 			return Task.CompletedTask;
 		}
 		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
-			StatusMetricsText = "请先进入具体目录后再计算文件哈希";
+			StatusMetricsText = AppStrings.HashVm_NeedConcreteDir;
 			return Task.CompletedTask;
 		}
 
@@ -2003,7 +2004,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (fileOnly.Count == 0) {
-			StatusMetricsText = "请先选择至少一个文件以计算哈希";
+			StatusMetricsText = AppStrings.HashVm_NeedFileSelected;
 			return Task.CompletedTask;
 		}
 
@@ -2019,7 +2020,7 @@ internal partial class MainWindowViewModel {
 			return false;
 		}
 		ActiveTab.CancelHashCalculation();
-		ActiveTab.StatusMetricsText = "已中止文件哈希计算";
+		ActiveTab.StatusMetricsText = AppStrings.HashVm_Aborted;
 		StatusMetricsText = ActiveTab.StatusMetricsText;
 		return true;
 	}
@@ -2042,7 +2043,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (pairs.Count == 0) {
-			StatusMetricsText = "所选文件尚未计算哈希值";
+			StatusMetricsText = AppStrings.HashVm_NotComputedYet;
 			return;
 		}
 
@@ -2063,8 +2064,8 @@ internal partial class MainWindowViewModel {
 		if (ExplorerClipboardService.Instance.SetPlainText(payload)) {
 			string algoLabel = algo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
 			StatusMetricsText = pairs.Count == 1
-				? $"已复制 {algoLabel}: {pairs[0].Hash}"
-				: $"已复制 {pairs.Count} 个文件的 {algoLabel} 校验清单";
+				? LocalizationManager.FormatText(AppStrings.HashVm_CopiedSingleFormat, algoLabel, pairs[0].Hash)
+				: LocalizationManager.FormatText(AppStrings.HashVm_CopiedMultiFormat, pairs.Count, algoLabel);
 		}
 	}
 
@@ -2073,7 +2074,7 @@ internal partial class MainWindowViewModel {
 		if (ActiveTab is not null && ActiveTab.SortOptions.Column == FileSortColumn.FileHash) {
 			ResortTabEntriesInPlace(ActiveTab);
 		}
-		StatusMetricsText = "已清除所有文件哈希缓存";
+		StatusMetricsText = AppStrings.HashVm_ClearedCache;
 	}
 
 	private async Task CalculateFileHashesForTabCoreAsync(ExplorerTabViewModel tab, IReadOnlyList<FileEntry> targets) {
@@ -2085,7 +2086,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (files.Count == 0) {
-			StatusMetricsText = "当前视图没有需要计算哈希的文件";
+			StatusMetricsText = AppStrings.HashVm_NoFilesInView;
 			return;
 		}
 
@@ -2096,7 +2097,7 @@ internal partial class MainWindowViewModel {
 		(long calcVer, CancellationToken token) = tab.BeginNewHashCalcScope();
 		Stopwatch sw = Stopwatch.StartNew();
 
-		tab.StatusMetricsText = $"正在计算 {files.Count} 个文件 {algoLabel} 哈希... (Esc 中止)";
+		tab.StatusMetricsText = LocalizationManager.FormatText(AppStrings.HashVm_ComputingCountFormat, files.Count, algoLabel);
 		if (ReferenceEquals(tab, ActiveTab)) {
 			StatusMetricsText = tab.StatusMetricsText;
 		}
@@ -2112,7 +2113,7 @@ internal partial class MainWindowViewModel {
 						if (uiDisp is not null) {
 							_ = uiDisp.BeginInvoke(() => {
 								if (!isDisposed && tab.IsCalculatingHashes && calcVer == tab.CurrentHashCalcVersion) {
-									tab.StatusMetricsText = $"正在计算 {algoLabel} ({currentIdx}/{totalCount}): {fileName} (Esc 中止)";
+									tab.StatusMetricsText = LocalizationManager.FormatText(AppStrings.HashVm_ComputingProgressFormat, algoLabel, currentIdx, totalCount, fileName);
 									if (ReferenceEquals(tab, ActiveTab)) {
 										StatusMetricsText = tab.StatusMetricsText;
 									}
@@ -2141,9 +2142,9 @@ internal partial class MainWindowViewModel {
 			string? singleHex = FileExtendedMetadataService.Instance.GetCachedHash(in single, algo, out _);
 			tab.StatusMetricsText = !string.IsNullOrEmpty(singleHex)
 				? $"{algoLabel}: {singleHex} ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})"
-				: $"无法读取“{single.Name}”计算哈希";
+				: LocalizationManager.FormatText(AppStrings.HashVm_ReadFailedFormat, single.Name);
 		} else {
-			tab.StatusMetricsText = $"已计算 {completedCount} 个文件 {algoLabel} 哈希 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})";
+			tab.StatusMetricsText = LocalizationManager.FormatText(AppStrings.HashVm_CompletedFormat, completedCount, algoLabel, FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds));
 		}
 
 		if (ReferenceEquals(tab, ActiveTab)) {
@@ -2156,13 +2157,13 @@ internal partial class MainWindowViewModel {
 			return Task.CompletedTask;
 		}
 		if (ActiveTab.CurrentLocation.Kind == LocationKind.ThisPc) {
-			StatusMetricsText = "“此电脑”视图已直接展示各驱动器容量";
+			StatusMetricsText = AppStrings.FolderSizeVm_ThisPcDirect;
 			return Task.CompletedTask;
 		}
 
 		List<string> dirs = CollectDirectoryPaths(ActiveTab.Entries, onlyUncached: false);
 		if (dirs.Count == 0) {
-			StatusMetricsText = "当前视图没有需要计算大小的文件夹";
+			StatusMetricsText = AppStrings.FolderSizeVm_NoFoldersInView;
 			return Task.CompletedTask;
 		}
 
@@ -2187,7 +2188,7 @@ internal partial class MainWindowViewModel {
 			return false;
 		}
 		ActiveTab.CancelFolderSizeCalculation();
-		ActiveTab.StatusMetricsText = "已中止文件夹大小计算";
+		ActiveTab.StatusMetricsText = AppStrings.FolderSizeVm_Aborted;
 		StatusMetricsText = ActiveTab.StatusMetricsText;
 		return true;
 	}
@@ -2200,7 +2201,7 @@ internal partial class MainWindowViewModel {
 		if (ActiveTab is not null && ActiveTab.SortOptions.Column == FileSortColumn.Size) {
 			ResortTabEntriesInPlace(ActiveTab);
 		}
-		StatusMetricsText = "已清除当前目录文件夹大小缓存";
+		StatusMetricsText = AppStrings.FolderSizeVm_ClearedCurrentCache;
 	}
 
 	public void ClearAllFolderSizeCache() {
@@ -2208,7 +2209,7 @@ internal partial class MainWindowViewModel {
 		if (ActiveTab is not null && ActiveTab.SortOptions.Column == FileSortColumn.Size) {
 			ResortTabEntriesInPlace(ActiveTab);
 		}
-		StatusMetricsText = "已清除所有文件夹大小缓存";
+		StatusMetricsText = AppStrings.FolderSizeVm_ClearedAllCache;
 	}
 
 	private async Task CalculateFolderSizesForTabCoreAsync(
@@ -2236,7 +2237,7 @@ internal partial class MainWindowViewModel {
 		int completedFolders = 0;
 
 		if (!isSilentAutoRun) {
-			tab.StatusMetricsText = $"正在计算 {targets.Count} 个文件夹大小... (Esc 中止)";
+			tab.StatusMetricsText = LocalizationManager.FormatText(AppStrings.FolderSizeVm_ComputingCountFormat, targets.Count);
 			if (ReferenceEquals(tab, ActiveTab)) {
 				StatusMetricsText = tab.StatusMetricsText;
 			}
@@ -2252,7 +2253,7 @@ internal partial class MainWindowViewModel {
 						if (uiDisp is not null) {
 							_ = uiDisp.BeginInvoke(() => {
 								if (!isDisposed && tab.IsCalculatingFolderSizes && calcVer == tab.CurrentFolderSizeVersion) {
-									tab.StatusMetricsText = $"正在计算文件夹大小 ({done}/{targets.Count})... (Esc 中止)";
+									tab.StatusMetricsText = LocalizationManager.FormatText(AppStrings.FolderSizeVm_ComputingProgressFormat, done, targets.Count);
 									if (ReferenceEquals(tab, ActiveTab)) {
 										StatusMetricsText = tab.StatusMetricsText;
 									}
@@ -2277,8 +2278,8 @@ internal partial class MainWindowViewModel {
 
 		if (!isSilentAutoRun) {
 			tab.StatusMetricsText = targets.Count == 1
-				? $"已计算“{Path.GetFileName(targets[0]) switch { { Length: > 0 } n => n, _ => targets[0] }}”大小 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})"
-				: $"已计算 {targets.Count} 个文件夹大小 ({FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds)})";
+				? LocalizationManager.FormatText(AppStrings.FolderSizeVm_CompletedSingleFormat, Path.GetFileName(targets[0]) switch { { Length: > 0 } n => n, _ => targets[0] }, FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds))
+				: LocalizationManager.FormatText(AppStrings.FolderSizeVm_CompletedMultiFormat, targets.Count, FileFormatHelper.FormatDurationMs(sw.Elapsed.TotalMilliseconds));
 			if (ReferenceEquals(tab, ActiveTab)) {
 				StatusMetricsText = tab.StatusMetricsText;
 			}
@@ -2379,9 +2380,9 @@ internal partial class MainWindowViewModel {
 	private void OnWindowsChanged() => UpdateWindowCount();
 
 	private void UpdateThemeLabel() => CurrentThemeLabel = ThemeManager.Instance.Theme switch {
-		AppTheme.Dark => "深色主题",
-		AppTheme.Light => "浅色主题",
-		_ => "跟随系统",
+		AppTheme.Dark => AppStrings.Menu_ThemeDark,
+		AppTheme.Light => AppStrings.Menu_ThemeLight,
+		_ => AppStrings.Menu_ThemeSystem,
 	};
 
 	private void UpdateWindowCount() {

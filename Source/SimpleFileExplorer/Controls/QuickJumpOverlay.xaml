@@ -4,6 +4,7 @@
 	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	SnapsToDevicePixels="True"
 	UseLayoutRounding="True"
 	Visibility="Collapsed">
@@ -75,7 +76,7 @@
 								FontSize="14"
 								Foreground="{DynamicResource Brush.Text.Muted}"
 								IsHitTestVisible="False"
-								Text="搜索标签页、快速访问、最近目录或命令..."
+								Text="{x:Static strings:AppStrings.QuickJump_Placeholder}"
 								TextTrimming="CharacterEllipsis"/>
 						</Grid>
 					</DockPanel>

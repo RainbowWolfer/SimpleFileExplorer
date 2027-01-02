@@ -1,4 +1,5 @@
 using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -66,7 +67,7 @@ internal partial class MainWindowViewModel {
 		CanRestoreClosedTab ? Visibility.Visible : Visibility.Collapsed;
 
 	public string WelcomeRestoreTabLabel =>
-		NextClosedTabTitle is { Length: > 0 } title ? $"恢复“{title}”" : "恢复已关闭标签页";
+		NextClosedTabTitle is { Length: > 0 } title ? LocalizationManager.FormatText(AppStrings.Welcome_RestoreNamedTabFormat, title) : AppStrings.Welcome_RestoreClosedTab;
 
 	public IDelegateCommand WelcomeOpenThisPcCommand =>
 		field ??= new DelegateCommand(() => _ = OpenNewTab(ExplorerLocation.ThisPc, activate: true));
@@ -193,7 +194,7 @@ internal partial class MainWindowViewModel {
 		IsErrorState = false;
 		EmptyMessage = string.Empty;
 		CurrentGitSnapshot = GitRepositorySnapshot.NotARepository;
-		StatusSummaryText = "无打开标签页";
+		StatusSummaryText = AppStrings.Welcome_NoOpenTabs;
 		SelectionSummaryText = string.Empty;
 		StatusMetricsText = string.Empty;
 		IsSearchWorkbenchExpanded = false;

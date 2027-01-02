@@ -460,7 +460,7 @@ public sealed class FolderViewsAndGroupingTests {
 			// 1. 验证目录分组 ToolTip 包含完整未截断路径、文件计数与总大小
 			string deepTooltip = ExplorerGroupHeaderRenderer.BuildGroupHeaderTooltipText(in sections[1], entries);
 			Assert.Contains(ExplorerLocation.NormalizeLocalPath(deepSub), deepTooltip, StringComparison.OrdinalIgnoreCase);
-			Assert.Contains("2 个文件", deepTooltip, StringComparison.Ordinal);
+			Assert.Contains("2 files", deepTooltip, StringComparison.Ordinal);
 
 			// 2. 验证非目录分组（按类型）ToolTip 显示组标题与统计，且不误判为可打开目录
 			FileEntryGroupSection[] typeSections = FileGroupingEngine.SortAndGroupInPlace(
@@ -474,7 +474,7 @@ public sealed class FolderViewsAndGroupingTests {
 			Assert.Null(typeSections[0].DirectoryPath);
 			string typeTooltip = ExplorerGroupHeaderRenderer.BuildGroupHeaderTooltipText(in typeSections[0], entries);
 			Assert.StartsWith(typeSections[0].Title, typeTooltip, StringComparison.Ordinal);
-			Assert.Contains("3 个文件", typeTooltip, StringComparison.Ordinal);
+			Assert.Contains("3 files", typeTooltip, StringComparison.Ordinal);
 
 			// 3. 在 STA 线程验证目录分组头 vs 非目录分组头右键菜单项（零弹窗、零抢焦点）
 			Exception? staError = null;
@@ -499,19 +499,19 @@ public sealed class FolderViewsAndGroupingTests {
 					);
 
 					List<string> dirHeaders = ExtractMenuItemHeaders(dirMenu.Items);
-					Assert.Contains("打开所在文件夹", dirHeaders);
-					Assert.Contains("在新标签页中打开", dirHeaders);
-					Assert.Contains("选中此组全部项目 (2)", dirHeaders);
-					Assert.Contains("复制路径", dirHeaders);
-					Assert.Contains("在目录树中定位", dirHeaders);
-					Assert.Contains("在资源管理器中打开", dirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_OpenContainingFolder, dirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_OpenInNewTab, dirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.GroupHeader_SelectAllInGroupFormat, "2"), dirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath, dirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_NavLocateInTree, dirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_OpenInExplorer, dirHeaders);
 
-					MenuItem? copySub = FindMenuItemByHeader(dirMenu.Items, "复制路径");
+					MenuItem? copySub = FindMenuItemByHeader(dirMenu.Items, SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_CopyPath);
 					Assert.NotNull(copySub);
 					List<string> copyHeaders = ExtractMenuItemHeaders(copySub!.Items);
-					Assert.Contains("复制完整路径", copyHeaders);
-					Assert.Contains("复制正斜杠路径", copyHeaders);
-					Assert.Contains("复制组内全部路径 (2)", copyHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.AddressBar_Menu_CopyFullPath, copyHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_PathCopyForwardSlash, copyHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Ctx_CopyAllGroupPathsFormat, "2"), copyHeaders);
 
 					ContextMenu nonDirMenu = ExplorerContextMenuBuilder.BuildGroupHeaderMenu(
 						dummyTarget,
@@ -528,11 +528,11 @@ public sealed class FolderViewsAndGroupingTests {
 					);
 
 					List<string> nonDirHeaders = ExtractMenuItemHeaders(nonDirMenu.Items);
-					Assert.DoesNotContain("打开所在文件夹", nonDirHeaders);
-					Assert.DoesNotContain("在目录树中定位", nonDirHeaders);
-					Assert.Contains("选中此组全部项目 (3)", nonDirHeaders);
-					Assert.Contains("复制分组标题", nonDirHeaders);
-					Assert.Contains("复制组内全部路径 (3)", nonDirHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Ctx_OpenContainingFolder, nonDirHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_NavLocateInTree, nonDirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.GroupHeader_SelectAllInGroupFormat, "3"), nonDirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_CopyGroupTitle, nonDirHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Ctx_CopyAllGroupPathsFormat, "3"), nonDirHeaders);
 				} catch (Exception ex) {
 					staError = ex;
 				}
@@ -599,19 +599,19 @@ public sealed class FolderViewsAndGroupingTests {
 					Button anchor = new();
 					ContextMenu viewMenu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
 					List<string> viewHeaders = ExtractMenuItemHeaders(viewMenu.Items);
-					Assert.Contains("卡片尺寸", viewHeaders);
-					Assert.DoesNotContain("分组依据", viewHeaders);
-					Assert.DoesNotContain("排序方式", viewHeaders);
-					Assert.DoesNotContain("保存视图规则", viewHeaders);
-					Assert.DoesNotContain("设为“此电脑”默认", viewHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.ViewMenu_CardSize, viewHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_GroupBy, viewHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_SortBy, viewHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_SaveRule, viewHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_SetThisPcDefault, viewHeaders);
 
 					ContextMenu rulesMenu = ExplorerContextMenuBuilder.BuildTopToolbarFolderViewRulesMenu(anchor, vm);
 					List<string> ruleHeaders = ExtractMenuItemHeaders(rulesMenu.Items);
-					Assert.Contains("设为“此电脑”默认", ruleHeaders);
-					Assert.Contains("管理视图规则...", ruleHeaders);
-					Assert.DoesNotContain("保存视图规则", ruleHeaders);
-					Assert.DoesNotContain("更新视图规则", ruleHeaders);
-					Assert.DoesNotContain("编辑视图规则...", ruleHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_SetThisPcDefault, ruleHeaders);
+					Assert.Contains(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_ManageRules, ruleHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_SaveRule, ruleHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_UpdateRule, ruleHeaders);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_EditRule, ruleHeaders);
 					Assert.DoesNotContain("自动匹配视图规则", ruleHeaders);
 				} finally {
 					AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize = savedDirW;
@@ -1146,16 +1146,16 @@ public sealed class FolderViewsAndGroupingTests {
 					Button anchor = new();
 					ContextMenu viewMenu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
 					List<string> headers = ExtractMenuItemHeaders(viewMenu.Items);
-					Assert.DoesNotContain("分组依据", headers);
-					Assert.DoesNotContain("排序方式", headers);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_GroupBy, headers);
+					Assert.DoesNotContain(SimpleFileExplorer.Strings.AppStrings.Toolbar_Tooltip_SortBy, headers);
 
 					int count = viewMenu.Items.Count;
 					Assert.True(count >= 3);
 					MenuItem lastItem = Assert.IsType<MenuItem>(viewMenu.Items[count - 1]);
-					Assert.Equal("生成全部缩略图", ExtractSingleHeader(lastItem));
+					Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Ctx_GenerateAllThumbnails, ExtractSingleHeader(lastItem));
 					_ = Assert.IsType<Separator>(viewMenu.Items[count - 2]);
 					MenuItem beforeSepItem = Assert.IsType<MenuItem>(viewMenu.Items[count - 3]);
-					Assert.Equal("缩略图与瀑布流设置...", ExtractSingleHeader(beforeSepItem));
+					Assert.Equal(SimpleFileExplorer.Strings.AppStrings.ViewMenu_ThumbWaterfallSettings, ExtractSingleHeader(beforeSepItem));
 				} catch (Exception ex) {
 					staError = ex;
 				}
@@ -1194,25 +1194,25 @@ public sealed class FolderViewsAndGroupingTests {
 				Button anchor = new();
 
 				ContextMenu viewMenu = ExplorerContextMenuBuilder.BuildTopToolbarViewMenu(anchor, vm);
-				MenuItem? detailsItem = FindMenuItemByHeader(viewMenu.Items, "详细信息表格");
+				MenuItem? detailsItem = FindMenuItemByHeader(viewMenu.Items, SimpleFileExplorer.Strings.AppStrings.ViewMenu_DetailsTable);
 				Assert.NotNull(detailsItem);
 				Assert.Equal("Alt+1", detailsItem!.InputGestureText);
 
 				ContextMenu rulesMenu = ExplorerContextMenuBuilder.BuildTopToolbarFolderViewRulesMenu(anchor, vm);
-				MenuItem? saveRuleItem = FindMenuItemByHeader(rulesMenu.Items, "设为“此电脑”默认");
+				MenuItem? saveRuleItem = FindMenuItemByHeader(rulesMenu.Items, SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_SetThisPcDefault);
 				Assert.NotNull(saveRuleItem);
 				Assert.Equal("Shift+Alt+V", saveRuleItem!.InputGestureText);
 
-				MenuItem? revertRuleItem = FindMenuItemByHeader(rulesMenu.Items, "还原默认视图");
+				MenuItem? revertRuleItem = FindMenuItemByHeader(rulesMenu.Items, SimpleFileExplorer.Strings.AppStrings.FolderRuleMenu_RevertDefault);
 				Assert.NotNull(revertRuleItem);
 				Assert.Equal("Shift+Alt+R", revertRuleItem!.InputGestureText);
 
 				(string singleHeader, string singleGesture) = MainWindow.ResolveRenameOverflowMenuLabel(1);
-				Assert.Equal("重命名", singleHeader);
+				Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_FileRename, singleHeader);
 				Assert.Equal("Ctrl+F2", singleGesture);
 
 				(string multiHeader, string multiGesture) = MainWindow.ResolveRenameOverflowMenuLabel(3);
-				Assert.Equal("批量重命名...", multiHeader);
+				Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Menu_BatchRenameEllipsis, multiHeader);
 				Assert.Equal("Ctrl+Shift+M", multiGesture);
 			} catch (Exception ex) {
 				staError = ex;

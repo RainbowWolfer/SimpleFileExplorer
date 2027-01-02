@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -14,7 +15,7 @@ public sealed record UndoToastNotification(
 	string Message,
 	IconNameEnum Icon,
 	Func<Task>? UndoAsync,
-	string UndoButtonText = "撤销",
+	string? UndoButtonText = null,
 	int DurationMs = 7000
 );
 
@@ -63,7 +64,7 @@ public partial class UndoToastBar : UserControl {
 		UndoDivider.Visibility = hasUndo ? Visibility.Visible : Visibility.Collapsed;
 		UndoActionButton.Visibility = hasUndo ? Visibility.Visible : Visibility.Collapsed;
 		UndoActionButton.IsEnabled = hasUndo;
-		UndoActionLabel.Text = string.IsNullOrWhiteSpace(notification.UndoButtonText) ? "撤销" : notification.UndoButtonText;
+		UndoActionLabel.Text = string.IsNullOrWhiteSpace(notification.UndoButtonText) ? AppStrings.Common_Undo : notification.UndoButtonText;
 
 		CountdownScaleTransform.ScaleX = 1.0;
 

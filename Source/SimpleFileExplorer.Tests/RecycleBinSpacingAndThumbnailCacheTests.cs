@@ -255,8 +255,8 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 			Assert.True(ExplorerLocation.TryParse("回收站", out ExplorerLocation rbLoc));
 			Assert.Equal(LocationKind.RecycleBin, rbLoc.Kind);
 			vm.ColumnLayout.SetColumnMode(DetailsColumnMode.RecycleBin);
-			Assert.Contains(vm.ColumnLayout.VisibleColumns, static c => c.Header == "原位置");
-			Assert.Contains(vm.ColumnLayout.VisibleColumns, static c => c.Header == "删除日期");
+			Assert.Contains(vm.ColumnLayout.VisibleColumns, static c => c.Header == SimpleFileExplorer.Strings.AppStrings.DetailsCol_Header_OriginalLocation);
+			Assert.Contains(vm.ColumnLayout.VisibleColumns, static c => c.Header == SimpleFileExplorer.Strings.AppStrings.DetailsCol_Header_DeletedDate);
 
 			// 模拟同盘默认判定为 Move，但用户在拖拽确认弹窗中临场改点“复制 (Copy)”
 			vm.ConfirmFileDropCallback = static _ => DragDropConfirmChoice.Copy;
@@ -405,7 +405,7 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 					ContextMenu menu = ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(anchor, anchor.Dispatcher, vm, new Point(0, 0));
 					MenuItem? undoItem = menu.Items
 						.OfType<MenuItem>()
-						.FirstOrDefault(m => m.Header is TextBlock tb && tb.Text.StartsWith("撤销 ", StringComparison.Ordinal));
+						.FirstOrDefault(m => m.Header is TextBlock tb && tb.Text.StartsWith($"{SimpleFileExplorer.Strings.AppStrings.Common_Undo} ", StringComparison.Ordinal));
 					Assert.NotNull(undoItem);
 					TextBlock tb = Assert.IsType<TextBlock>(undoItem.Header);
 					undoHeaderMaxWidth = tb.MaxWidth;

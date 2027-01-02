@@ -1,4 +1,5 @@
 ﻿using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -29,7 +30,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (node.Kind == FolderTreeNodeKind.QuickAccessRoot) {
 			_ = menu.Items.Add(CreateActionItem(
-				"打开快速访问",
+				AppStrings.TreeMenu_OpenQuickAccess,
 				null,
 				IconNameEnum.Star_Regular,
 				() => {
@@ -40,33 +41,33 @@ internal static partial class ExplorerContextMenuBuilder {
 				isPrimaryAction: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在新标签页中打开",
-				"中键",
+				AppStrings.Ctx_OpenInNewTab,
+				AppStrings.Ctx_MiddleClick,
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenNewTabFromTreeNode(ExplorerLocation.QuickAccess, fromQuickAccessBranch: true)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在新窗口中打开",
+				AppStrings.Ctx_OpenInNewWindow,
 				null,
 				IconNameEnum.WindowNew_Regular,
 				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(ExplorerLocation.QuickAccess.AddressText)
 			));
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				node.IsExpanded ? "折叠快速访问" : "展开快速访问",
+				node.IsExpanded ? AppStrings.TreeMenu_CollapseQuickAccess : AppStrings.TreeMenu_ExpandQuickAccess,
 				null,
 				node.IsExpanded ? IconNameEnum.ChevronUp_Regular : IconNameEnum.ChevronDown_Regular,
 				() => _ = vm.TreeController.ToggleExpandAsync(node)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"收起其他分支",
+				AppStrings.TreeMenu_CollapseOtherBranches,
 				null,
 				IconNameEnum.ArrowCollapseAll_Regular,
 				() => vm.TreeController.CollapseUnrelatedBranches(node, collapseTargetSelf: false)
 			));
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"目录树设置...",
+				AppStrings.TreeMenu_TreeSettings,
 				null,
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.TreeAndList)
@@ -76,7 +77,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (node.Kind == FolderTreeNodeKind.RecycleBinRoot) {
 			_ = menu.Items.Add(CreateActionItem(
-				"打开回收站",
+				AppStrings.TreeMenu_OpenRecycleBin,
 				null,
 				IconNameEnum.BinRecycle_Regular,
 				() => {
@@ -87,20 +88,20 @@ internal static partial class ExplorerContextMenuBuilder {
 				isPrimaryAction: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在新标签页中打开",
-				"中键",
+				AppStrings.Ctx_OpenInNewTab,
+				AppStrings.Ctx_MiddleClick,
 				IconNameEnum.TabDesktopNewPage_Regular,
 				() => _ = vm.OpenNewTab(ExplorerLocation.RecycleBin, activate: true)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"在新窗口中打开",
+				AppStrings.Ctx_OpenInNewWindow,
 				null,
 				IconNameEnum.WindowNew_Regular,
 				() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(ExplorerLocation.RecycleBin.AddressText)
 			));
 			_ = menu.Items.Add(new Separator());
 			MenuItem emptyBinItem = CreateActionItem(
-				"清空回收站...",
+				AppStrings.Banner_RecycleBin_EmptyEllipsis,
 				null,
 				IconNameEnum.Delete_Regular,
 				() => _ = vm.EmptyRecycleBinWithConfirmAsync(),
@@ -110,7 +111,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(emptyBinItem);
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"目录树设置...",
+				AppStrings.TreeMenu_TreeSettings,
 				null,
 				IconNameEnum.Settings_Regular,
 				() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.TreeAndList)
@@ -121,7 +122,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		// ① 导航与展开
 		bool isQuickAccessSubtreeNode = FolderTreeController.IsInQuickAccessSubtree(node);
 		_ = menu.Items.Add(CreateActionItem(
-			"打开",
+			AppStrings.Ctx_Open,
 			null,
 			IconNameEnum.FolderOpen_Regular,
 			() => {
@@ -132,28 +133,28 @@ internal static partial class ExplorerContextMenuBuilder {
 			isPrimaryAction: true
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"在新标签页中打开",
-			"中键",
+			AppStrings.Ctx_OpenInNewTab,
+			AppStrings.Ctx_MiddleClick,
 			IconNameEnum.TabDesktopNewPage_Regular,
 			() => _ = vm.OpenNewTabFromTreeNode(node.Location, isQuickAccessSubtreeNode)
 		));
 		if (node.Location.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(node.Location.Path)) {
 			_ = menu.Items.Add(CreateActionItem(
-				"在此新建搜索标签页",
+				AppStrings.Toolbar_Tooltip_NewSearchTab.Replace(" (Ctrl+Alt+F)", string.Empty),
 				null,
 				IconNameEnum.Search_Regular,
 				() => _ = vm.OpenNewDedicatedSearchTabAsync(node.Location)
 			));
 		}
 		_ = menu.Items.Add(CreateActionItem(
-			"在新窗口中打开",
+			AppStrings.Ctx_OpenInNewWindow,
 			null,
 			IconNameEnum.WindowNew_Regular,
 			() => _ = Services.ExplorerWindowManager.Instance.CreateAndShowWindow(node.Location.AddressText)
 		));
 		if (isQuickAccessSubtreeNode && node.Location.Kind == LocationKind.LocalPath && !string.IsNullOrEmpty(node.Location.Path)) {
 			_ = menu.Items.Add(CreateActionItem(
-				"在目录树中定位",
+				AppStrings.Shortcut_Title_NavLocateInTree,
 				GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
 				IconNameEnum.MyLocation_Regular,
 				() => _ = vm.LocateSpecificLocationInTreeAsync(node.Location)
@@ -161,14 +162,14 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 		if (node.CanExpand) {
 			_ = menu.Items.Add(CreateActionItem(
-				node.IsExpanded ? "折叠" : "展开",
+				node.IsExpanded ? AppStrings.TreeMenu_Collapse : AppStrings.TreeMenu_Expand,
 				null,
 				node.IsExpanded ? IconNameEnum.ChevronUp_Regular : IconNameEnum.ChevronDown_Regular,
 				() => _ = vm.TreeController.ToggleExpandAsync(node)
 			));
 		}
 		_ = menu.Items.Add(CreateActionItem(
-			"收起其他分支",
+			AppStrings.TreeMenu_CollapseOtherBranches,
 			null,
 			IconNameEnum.ArrowCollapseAll_Regular,
 			() => vm.TreeController.CollapseUnrelatedBranches(node, collapseTargetSelf: false)
@@ -182,13 +183,13 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(new Separator());
 			if (isMutableDirectory) {
 				_ = menu.Items.Add(CreateActionItem(
-					"剪切",
+					AppStrings.Common_Cut,
 					null,
 					IconNameEnum.Cut_Regular,
 					() => vm.CutSpecificPathToClipboard(nodePath)
 				));
 				_ = menu.Items.Add(CreateActionItem(
-					"复制",
+					AppStrings.Common_Copy,
 					null,
 					IconNameEnum.Copy_Regular,
 					() => vm.CopySpecificPathToClipboard(nodePath)
@@ -199,7 +200,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			bool canPasteIntoNode = (clip.Kind == ClipboardPayloadKind.FileDrop && clip.FilePaths.Count > 0)
 				|| (clip.Kind == ClipboardPayloadKind.ArchiveEntries && clip.ArchivePayload is not null);
 			MenuItem pasteIntoItem = CreateActionItem(
-				"粘贴到此文件夹",
+				AppStrings.Ctx_PasteIntoFolder,
 				null,
 				IconNameEnum.ClipboardPaste_Regular,
 				() => _ = vm.PasteFilesIntoTargetDirectoryAsync(nodePath)
@@ -208,7 +209,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			_ = menu.Items.Add(pasteIntoItem);
 
 			_ = menu.Items.Add(CreateActionItem(
-				"新建子文件夹",
+				AppStrings.TreeMenu_NewSubfolder,
 				null,
 				IconNameEnum.FolderAdd_Regular,
 				() => _ = vm.CreateSubfolderUnderTreeNodeAsync(node)
@@ -216,7 +217,7 @@ internal static partial class ExplorerContextMenuBuilder {
 
 			if (isMutableDirectory) {
 				_ = menu.Items.Add(CreateActionItem(
-					"重命名...",
+					AppStrings.TreeMenu_RenameEllipsis,
 					null,
 					IconNameEnum.Rename_Regular,
 					() => _ = vm.PromptRenameSpecificDirectoryAsync(node)
@@ -244,7 +245,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			if (isMutableDirectory) {
 				_ = menu.Items.Add(new Separator());
 				_ = menu.Items.Add(CreateActionItem(
-					"移至回收站",
+					AppStrings.Shortcut_Title_FileDelete,
 					null,
 					IconNameEnum.Delete_Regular,
 					() => _ = vm.DeleteSpecificPathAsync(nodePath, permanent: false)
@@ -255,7 +256,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				&& !string.IsNullOrWhiteSpace(LocalFileSystemProvider.TryGetNetworkDriveRemotePath(nodePath))) {
 				_ = menu.Items.Add(new Separator());
 				_ = menu.Items.Add(CreateActionItem(
-					"断开此网络驱动器",
+					AppStrings.Ctx_DisconnectThisDrive,
 					null,
 					IconNameEnum.PlugDisconnected_Regular,
 					() => _ = vm.DisconnectSpecificNetworkDriveAsync(nodePath),
@@ -266,21 +267,21 @@ internal static partial class ExplorerContextMenuBuilder {
 			// ⑤ 系统定位、属性(R) 与 Win32 系统菜单
 			_ = menu.Items.Add(new Separator());
 			_ = menu.Items.Add(CreateActionItem(
-				"在资源管理器中打开",
+				AppStrings.Toolbar_Tooltip_OpenInExplorer,
 				null,
 				IconNameEnum.FileExplorer,
 				() => vm.RevealPathInSystemExplorer(nodePath, selectTarget: false)
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"属性(_R)",
+				AppStrings.Ctx_PropertiesAccessKey,
 				null,
 				IconNameEnum.Info_Regular,
 				() => vm.ShowPropertiesForPath(nodePath),
 				recognizeAccessKey: true
 			));
 			_ = menu.Items.Add(CreateActionItem(
-				"系统菜单...",
-				"Shift+右键",
+				AppStrings.Ctx_SystemMenuEllipsis,
+				AppStrings.Ctx_ShiftRightClick,
 				IconNameEnum.MoreHorizontal_Regular,
 				() => {
 					_ = uiDispatcher.BeginInvoke(DispatcherPriority.Input, () => {
@@ -312,7 +313,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		string? excludeDirectory
 	) {
 		MenuItem root = CreateSubmenuHeader(
-			isMove ? "移动到" : "复制到",
+			isMove ? AppStrings.TreeMenu_MoveTo : AppStrings.TreeMenu_CopyTo,
 			isMove ? IconNameEnum.FolderArrowRight_Regular : IconNameEnum.FolderAdd_Regular
 		);
 
@@ -368,7 +369,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				string captured = tabDir;
 				MenuItem item = CreateActionItem(
 					RecentVisitedLocationsService.ResolveDisplayName(captured),
-					"标签页",
+					AppStrings.TreeMenu_TabsGroup,
 					IconNameEnum.TabDesktop_Regular,
 					() => _ = vm.TransferSelectedEntriesToDirectoryAsync(captured, isMove)
 				);
@@ -415,7 +416,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		_ = root.Items.Add(CreateActionItem(
-			"选择其他文件夹...",
+			AppStrings.TreeMenu_ChooseOtherFolder,
 			null,
 			IconNameEnum.FolderOpen_Regular,
 			() => _ = vm.PromptAndTransferSelectedToFolderAsync(isMove)
@@ -443,7 +444,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	public static MenuItem BuildSystemToolsSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("系统工具", IconNameEnum.Wrench_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_SystemTools, IconNameEnum.Wrench_Regular);
 		PopulateSystemToolsItems(root.Items, vm);
 		return root;
 	}
@@ -451,7 +452,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	private static void PopulateSystemToolsItems(ItemCollection items, MainWindowViewModel vm) {
 		AppendNetworkDriveManagementItems(items, vm);
 		_ = items.Add(CreateActionItem(
-			"打开系统网络邻居",
+			AppStrings.QuickJump_Cmd_NetworkNeighborhood,
 			null,
 			IconNameEnum.Globe_Regular,
 			vm.OpenNetworkNeighborhood
@@ -459,13 +460,13 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		_ = items.Add(new Separator());
 		_ = items.Add(CreateActionItem(
-			"打开回收站",
+			AppStrings.TreeMenu_OpenRecycleBin,
 			null,
 			IconNameEnum.BinRecycle_Regular,
 			() => _ = vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true)
 		));
 		MenuItem emptyBinItem = CreateActionItem(
-			"清空回收站...",
+			AppStrings.Banner_RecycleBin_EmptyEllipsis,
 			null,
 			IconNameEnum.Delete_Regular,
 			() => _ = vm.EmptyRecycleBinWithConfirmAsync(),
@@ -476,31 +477,31 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		_ = items.Add(new Separator());
 		_ = items.Add(CreateActionItem(
-			"Windows 设置",
+			AppStrings.QuickJump_Cmd_WindowsSettings,
 			null,
 			IconNameEnum.Settings_Regular,
 			vm.OpenWindowsSettings
 		));
 		_ = items.Add(CreateActionItem(
-			"控制面板",
+			AppStrings.QuickJump_Cmd_ControlPanel,
 			null,
 			IconNameEnum.Options_Regular,
 			vm.OpenControlPanel
 		));
 		_ = items.Add(CreateActionItem(
-			"Windows 工具",
+			AppStrings.SysTools_Folder_WindowsTools,
 			null,
 			IconNameEnum.Wrench_Regular,
 			vm.OpenWindowsToolsNative
 		));
 		_ = items.Add(CreateActionItem(
-			"所有控制面板任务",
+			AppStrings.QuickJump_Cmd_AllControlPanelTasks,
 			null,
 			IconNameEnum.Grid_Regular,
 			vm.OpenAllControlPanelTasks
 		));
 		_ = items.Add(CreateActionItem(
-			"磁盘管理",
+			AppStrings.QuickJump_Cmd_DiskManagement,
 			null,
 			IconNameEnum.HardDrive_Regular,
 			vm.OpenDiskManagement
@@ -508,7 +509,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	public static MenuItem BuildSpecialSystemFoldersSubmenu(MainWindowViewModel vm, bool openInNewTab = false) {
-		MenuItem root = CreateSubmenuHeader("系统文件夹", IconNameEnum.Folder_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_SystemFolders, IconNameEnum.Folder_Regular);
 		PopulateSpecialSystemFoldersItems(root.Items, vm, openInNewTab);
 		return root;
 	}
@@ -555,13 +556,13 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		_ = items.Add(CreateActionItem(
-			"Windows 工具（系统窗口）",
+			AppStrings.QuickJump_Cmd_WindowsToolsWindow,
 			null,
 			IconNameEnum.Wrench_Regular,
 			vm.OpenWindowsToolsNative
 		));
 		_ = items.Add(CreateActionItem(
-			"控制面板",
+			AppStrings.QuickJump_Cmd_ControlPanel,
 			null,
 			IconNameEnum.Options_Regular,
 			vm.OpenControlPanel
@@ -570,19 +571,19 @@ internal static partial class ExplorerContextMenuBuilder {
 
 	private static void AppendNetworkDriveManagementItems(ItemCollection items, MainWindowViewModel vm) {
 		_ = items.Add(CreateActionItem(
-			"映射网络驱动器...",
+			AppStrings.TreeMenu_MapNetworkDriveEllipsis,
 			null,
 			IconNameEnum.Link_Regular,
 			() => _ = vm.ShowMapNetworkDriveDialogAsync()
 		));
 		_ = items.Add(CreateActionItem(
-			"断开网络驱动器...",
+			AppStrings.TreeMenu_DisconnectNetworkDriveEllipsis,
 			null,
 			IconNameEnum.PlugDisconnected_Regular,
 			() => _ = vm.ShowDisconnectNetworkDriveDialogAsync()
 		));
 		_ = items.Add(CreateActionItem(
-			"重新连接全部网络驱动器",
+			AppStrings.QuickJump_Cmd_ReconnectDrives,
 			null,
 			IconNameEnum.ArrowSync_Regular,
 			() => _ = vm.ReconnectAllNetworkDrivesAsync()
@@ -591,10 +592,10 @@ internal static partial class ExplorerContextMenuBuilder {
 
 	private static MenuItem BuildTreeRecentLocationsSubmenu(MainWindowViewModel vm) {
 		AppSettingsModel settings = AppSettingsService.Instance.Model;
-		MenuItem root = CreateSubmenuHeader("最近访问位置", IconNameEnum.History_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.TreeMenu_RecentLocations, IconNameEnum.History_Regular);
 
 		MenuItem toggleItem = CreateActionItem(
-			"指示最近访问位置",
+			AppStrings.TreeMenu_IndicateRecentLocations,
 			null,
 			settings.ShowTreeRecentLocations ? IconNameEnum.Checkmark_Regular : IconNameEnum.Empty,
 			() => {
@@ -605,7 +606,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = root.Items.Add(toggleItem);
 
 		MenuItem dotsStyleItem = CreateActionItem(
-			"样式：左侧热度圆点",
+			AppStrings.TreeMenu_StyleHeatDot,
 			null,
 			settings.TreeRecentIndicatorStyle == TreeRecentIndicatorStyle.EdgeDots ? IconNameEnum.Checkmark_Regular : IconNameEnum.Empty,
 			() => {
@@ -617,7 +618,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = root.Items.Add(dotsStyleItem);
 
 		MenuItem leaderStyleItem = CreateActionItem(
-			"样式：经典圆点引线",
+			AppStrings.TreeMenu_StyleClassicLeader,
 			null,
 			settings.TreeRecentIndicatorStyle == TreeRecentIndicatorStyle.DotsWithLeaderLine ? IconNameEnum.Checkmark_Regular : IconNameEnum.Empty,
 			() => {
@@ -631,7 +632,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = root.Items.Add(new Separator());
 		string openKeys = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavRecentLocations);
 		_ = root.Items.Add(CreateActionItem(
-			"打开最近访问目录...",
+			AppStrings.TreeMenu_OpenRecentLocationsEllipsis,
 			string.IsNullOrEmpty(openKeys) ? null : openKeys,
 			IconNameEnum.History_Regular,
 			vm.RequestOpenRecentLocationsPopup
@@ -639,8 +640,8 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		int recentCount = RecentVisitedLocationsService.Instance.Count;
 		MenuItem clearItem = CreateActionItem(
-			"清除最近访问标记...",
-			recentCount > 0 ? $"{recentCount} 条" : null,
+			AppStrings.TreeMenu_ClearRecentMarkersEllipsis,
+			recentCount > 0 ? LocalizationManager.FormatText(AppStrings.TreeMenu_CountItemsFormat, recentCount) : null,
 			IconNameEnum.Delete_Regular,
 			() => _ = vm.PromptAndClearRecentVisitedLocationsWithUndoAsync(),
 			isDestructiveAction: true
@@ -654,7 +655,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	// ==================== 跨场景共享菜单块（全软件唯一权威定义） ====================
 
 	public static void PopulateNewItemMenuItems(ItemCollection items, MainWindowViewModel vm) {
-		_ = items.Add(CreateActionItem("文件夹", GetShortcutGesture(ShortcutActionIds.FileNewFolder), IconNameEnum.FolderAdd_Regular, () => _ = vm.CreateNewFolderInCurrentTabAsync()));
+		_ = items.Add(CreateActionItem(AppStrings.Group_Folder, GetShortcutGesture(ShortcutActionIds.FileNewFolder), IconNameEnum.FolderAdd_Regular, () => _ = vm.CreateNewFolderInCurrentTabAsync()));
 
 		IReadOnlyList<NewItemTemplateEntry> customTemplates = NewItemTemplateService.Instance.GetCustomTemplates();
 		HashSet<string> customExtensions = new(StringComparer.OrdinalIgnoreCase);
@@ -692,19 +693,19 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		_ = items.Add(new Separator());
-		_ = items.Add(CreateActionItem("打开模板目录", null, IconNameEnum.FolderOpen_Regular, vm.OpenNewItemTemplatesDirectory));
+		_ = items.Add(CreateActionItem(AppStrings.TreeMenu_OpenTemplatesDir, null, IconNameEnum.FolderOpen_Regular, vm.OpenNewItemTemplatesDirectory));
 	}
 
 	private static MenuItem BuildNewItemSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("新建", IconNameEnum.Add_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.TreeMenu_New, IconNameEnum.Add_Regular);
 		PopulateNewItemMenuItems(root.Items, vm);
 		return root;
 	}
 
 	private static MenuItem BuildTerminalSubmenu(MainWindowViewModel vm, string directoryPath, string? defaultGesture = null) {
-		MenuItem root = CreateSubmenuHeader("打开终端", IconNameEnum.WindowConsole_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.TreeMenu_OpenTerminal, IconNameEnum.WindowConsole_Regular);
 		_ = root.Items.Add(CreateActionItem(
-			"默认终端",
+			AppStrings.TreeMenu_DefaultTerminal,
 			defaultGesture,
 			IconNameEnum.WindowConsole_Regular,
 			() => vm.OpenTerminalAt(directoryPath, TerminalKind.AutoPreferred),
@@ -713,9 +714,9 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = root.Items.Add(new Separator());
 		_ = root.Items.Add(CreateActionItem("Windows Terminal", null, IconNameEnum.WindowConsole_Regular, () => vm.OpenTerminalAt(directoryPath, TerminalKind.WindowsTerminal)));
 		_ = root.Items.Add(CreateActionItem("PowerShell", null, IconNameEnum.WindowConsole_Regular, () => vm.OpenTerminalAt(directoryPath, TerminalKind.PowerShell)));
-		_ = root.Items.Add(CreateActionItem("命令提示符", null, IconNameEnum.WindowConsole_Regular, () => vm.OpenTerminalAt(directoryPath, TerminalKind.CommandPrompt)));
+		_ = root.Items.Add(CreateActionItem(AppStrings.TreeMenu_CommandPrompt, null, IconNameEnum.WindowConsole_Regular, () => vm.OpenTerminalAt(directoryPath, TerminalKind.CommandPrompt)));
 		_ = root.Items.Add(new Separator());
-		_ = root.Items.Add(CreateActionItem("以管理员身份打开", null, IconNameEnum.Shield_Regular, () => vm.OpenTerminalAt(directoryPath, TerminalKind.ElevatedTerminal)));
+		_ = root.Items.Add(CreateActionItem(AppStrings.TreeMenu_OpenAsAdmin, null, IconNameEnum.Shield_Regular, () => vm.OpenTerminalAt(directoryPath, TerminalKind.ElevatedTerminal)));
 		return root;
 	}
 
@@ -727,7 +728,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	) {
 		bool pinned = QuickAccessService.Instance.IsPinned(directoryPath);
 		return CreateActionItem(
-			pinned ? "取消固定" : "固定到快速访问",
+			pinned ? AppStrings.TreeMenu_Unpin : AppStrings.Tree_PinToQuickAccess,
 			gesture,
 			pinned ? IconNameEnum.PinOff_Regular : IconNameEnum.Pin_Regular,
 			() => vm.ToggleQuickAccessPin(directoryPath, customAlias)
@@ -735,12 +736,12 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildQuickAccessPinManageSubmenu(MainWindowViewModel vm, string nodePath, string currentTitle) {
-		MenuItem sub = CreateSubmenuHeader("调整固定项", IconNameEnum.Pin_Regular);
+		MenuItem sub = CreateSubmenuHeader(AppStrings.TreeMenu_ManagePinned, IconNameEnum.Pin_Regular);
 		int pinIdx = QuickAccessService.Instance.IndexOf(nodePath);
 		int pinTotal = QuickAccessService.Instance.GetItems().Count;
 
 		_ = sub.Items.Add(CreateActionItem(
-			"重命名别名...",
+			AppStrings.TreeMenu_RenameAliasEllipsis,
 			null,
 			IconNameEnum.Rename_Regular,
 			() => vm.PromptRenameQuickAccessPin(nodePath, currentTitle)
@@ -748,7 +749,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = sub.Items.Add(new Separator());
 
 		MenuItem moveUpItem = CreateActionItem(
-			"上移",
+			AppStrings.TreeMenu_MoveUp,
 			null,
 			IconNameEnum.ArrowUp_Regular,
 			() => vm.MoveQuickAccessPinRelative(nodePath, -1)
@@ -757,7 +758,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		_ = sub.Items.Add(moveUpItem);
 
 		MenuItem moveDownItem = CreateActionItem(
-			"下移",
+			AppStrings.TreeMenu_MoveDown,
 			null,
 			IconNameEnum.ArrowDown_Regular,
 			() => vm.MoveQuickAccessPinRelative(nodePath, 1)
@@ -769,16 +770,16 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildCopyPathSubmenu(MainWindowViewModel vm, IReadOnlyList<FileEntry> selected) {
-		MenuItem root = CreateSubmenuHeader("复制路径", IconNameEnum.Copy_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_CopyPath, IconNameEnum.Copy_Regular);
 		_ = root.Items.Add(CreateActionItem(
-			"复制完整路径",
+			AppStrings.AddressBar_Menu_CopyFullPath,
 			GetShortcutGesture(ShortcutActionIds.PathCopySelected),
 			IconNameEnum.Copy_Regular,
 			() => vm.CopyFormattedPathsToClipboard(PathCopyFormat.FullPath),
 			isPrimaryAction: true
 		));
-		_ = root.Items.Add(CreateActionItem("复制正斜杠路径", GetShortcutGesture(ShortcutActionIds.PathCopyForwardSlash), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ForwardSlashFullPath)));
-		_ = root.Items.Add(CreateActionItem("复制名称", GetShortcutGesture(ShortcutActionIds.PathCopyNameOnly), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.NameOnly)));
+		_ = root.Items.Add(CreateActionItem(AppStrings.Shortcut_Title_PathCopyForwardSlash, GetShortcutGesture(ShortcutActionIds.PathCopyForwardSlash), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ForwardSlashFullPath)));
+		_ = root.Items.Add(CreateActionItem(AppStrings.Ctx_CopyName, GetShortcutGesture(ShortcutActionIds.PathCopyNameOnly), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.NameOnly)));
 
 		bool hasAnyFile = false;
 		foreach (FileEntry item in selected) {
@@ -788,30 +789,30 @@ internal static partial class ExplorerContextMenuBuilder {
 			}
 		}
 		if (hasAnyFile) {
-			_ = root.Items.Add(CreateActionItem("复制主文件名", GetShortcutGesture(ShortcutActionIds.PathCopyStemOnly), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.StemWithoutExtension)));
+			_ = root.Items.Add(CreateActionItem(AppStrings.Ctx_CopyStem, GetShortcutGesture(ShortcutActionIds.PathCopyStemOnly), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.StemWithoutExtension)));
 		}
 
-		_ = root.Items.Add(CreateActionItem("复制所在目录", GetShortcutGesture(ShortcutActionIds.PathCopyParentDir), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ParentDirectory)));
+		_ = root.Items.Add(CreateActionItem(AppStrings.Ctx_CopyContainingDir, GetShortcutGesture(ShortcutActionIds.PathCopyParentDir), null, () => vm.CopyFormattedPathsToClipboard(PathCopyFormat.ParentDirectory)));
 		return root;
 	}
 
 	private static MenuItem BuildSinglePathCopySubmenu(MainWindowViewModel vm, string fullPath, bool isDirectoryLike) {
-		MenuItem root = CreateSubmenuHeader("复制路径", IconNameEnum.Copy_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_CopyPath, IconNameEnum.Copy_Regular);
 		_ = root.Items.Add(CreateActionItem(
-			"复制完整路径",
+			AppStrings.AddressBar_Menu_CopyFullPath,
 			null,
 			IconNameEnum.Copy_Regular,
 			() => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.FullPath),
 			isPrimaryAction: true
 		));
-		_ = root.Items.Add(CreateActionItem("复制正斜杠路径", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.ForwardSlashFullPath)));
-		_ = root.Items.Add(CreateActionItem("复制名称", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.NameOnly)));
+		_ = root.Items.Add(CreateActionItem(AppStrings.Shortcut_Title_PathCopyForwardSlash, null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.ForwardSlashFullPath)));
+		_ = root.Items.Add(CreateActionItem(AppStrings.Ctx_CopyName, null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.NameOnly)));
 		if (!isDirectoryLike) {
-			_ = root.Items.Add(CreateActionItem("复制主文件名", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.StemWithoutExtension)));
+			_ = root.Items.Add(CreateActionItem(AppStrings.Ctx_CopyStem, null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.StemWithoutExtension)));
 		}
 		string? parentDir = Path.GetDirectoryName(fullPath);
 		if (!string.IsNullOrEmpty(parentDir)) {
-			_ = root.Items.Add(CreateActionItem("复制所在目录", null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.ParentDirectory)));
+			_ = root.Items.Add(CreateActionItem(AppStrings.Ctx_CopyContainingDir, null, null, () => vm.CopyFormattedSinglePathToClipboard(fullPath, isDirectoryLike, PathCopyFormat.ParentDirectory)));
 		}
 		return root;
 	}
@@ -822,17 +823,17 @@ internal static partial class ExplorerContextMenuBuilder {
 		bool includeAllTabFolderSizes,
 		bool includeLockCheck
 	) {
-		MenuItem root = CreateSubmenuHeader("分析与诊断", IconNameEnum.DataPie_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_AnalysisDiagnostics, IconNameEnum.DataPie_Regular);
 		if (includeAllTabFolderSizes) {
 			_ = root.Items.Add(CreateActionItem(
-				"计算文件夹大小",
+				AppStrings.Ctx_CalcFolderSizes,
 				GetShortcutGesture(ShortcutActionIds.ToolsCalcFolderSizes),
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateAllFolderSizesInActiveTabAsync()
 			));
 		} else {
 			_ = root.Items.Add(CreateActionItem(
-				"计算文件夹大小",
+				AppStrings.Ctx_CalcFolderSizes,
 				null,
 				IconNameEnum.Calculator_Regular,
 				() => _ = vm.CalculateSelectedOrSpecificFoldersAsync([directoryPath])
@@ -840,13 +841,13 @@ internal static partial class ExplorerContextMenuBuilder {
 		}
 
 		_ = root.Items.Add(CreateActionItem(
-			"空间占用分析...",
+			AppStrings.TreeMenu_SpaceUsageEllipsis,
 			GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis),
 			IconNameEnum.DataPie_Regular,
 			() => vm.ShowStorageAnalysis(directoryPath, Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
 		));
 		_ = root.Items.Add(CreateActionItem(
-			"查找重复文件...",
+			AppStrings.TreeMenu_FindDuplicatesEllipsis,
 			null,
 			IconNameEnum.CopySelect_Regular,
 			() => vm.ShowStorageAnalysis(directoryPath, Dialogs.StorageAnalysisInitialTab.DuplicateFinder)
@@ -855,7 +856,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		if (includeLockCheck) {
 			_ = root.Items.Add(new Separator());
 			_ = root.Items.Add(CreateActionItem(
-				"查看文件占用...",
+				AppStrings.TreeMenu_InspectFileLocksEllipsis,
 				null,
 				IconNameEnum.LockClosed_Regular,
 				() => _ = vm.InspectFileLocksAsync([directoryPath])
@@ -874,7 +875,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		bool canMutateSelected,
 		string? realDirPath
 	) {
-		MenuItem analysisSub = CreateSubmenuHeader("分析与诊断", IconNameEnum.DataPie_Regular);
+		MenuItem analysisSub = CreateSubmenuHeader(AppStrings.Toolbar_Tooltip_AnalysisDiagnostics, IconNameEnum.DataPie_Regular);
 
 		List<string> selectedFolderPaths = [];
 		foreach (FileEntry item in selected) {
@@ -891,7 +892,7 @@ internal static partial class ExplorerContextMenuBuilder {
 				string left = first.FullPath;
 				string right = second.FullPath;
 				_ = analysisSub.Items.Add(CreateActionItem(
-					"对比选中项...",
+					AppStrings.Menu_CompareSelectedEllipsis,
 					GetShortcutGesture(ShortcutActionIds.ToolsCompareSelected),
 					IconNameEnum.BranchCompare_Regular,
 					() => vm.CompareTwoPaths(left, right)
@@ -902,8 +903,8 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (selectedFolderPaths.Count > 0) {
 			string calcLabel = selectedFolderPaths.Count == 1
-				? "计算文件夹大小"
-				: $"计算 {selectedFolderPaths.Count:N0} 个文件夹大小";
+				? AppStrings.Ctx_CalcFolderSizes
+				: LocalizationManager.FormatText(AppStrings.Ctx_CalcFoldersCountSizesFormat, selectedFolderPaths.Count.ToString("N0"));
 			_ = analysisSub.Items.Add(CreateActionItem(
 				calcLabel,
 				null,
@@ -914,13 +915,13 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		if (!string.IsNullOrEmpty(realDirPath) && isSingle && isPrimaryDirLike) {
 			_ = analysisSub.Items.Add(CreateActionItem(
-				"空间占用分析...",
+				AppStrings.TreeMenu_SpaceUsageEllipsis,
 				GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis),
 				IconNameEnum.DataPie_Regular,
 				() => vm.ShowStorageAnalysis(primary.FullPath, Dialogs.StorageAnalysisInitialTab.SpaceBreakdown)
 			));
 			_ = analysisSub.Items.Add(CreateActionItem(
-				"查找重复文件...",
+				AppStrings.TreeMenu_FindDuplicatesEllipsis,
 				null,
 				IconNameEnum.CopySelect_Regular,
 				() => vm.ShowStorageAnalysis(primary.FullPath, Dialogs.StorageAnalysisInitialTab.DuplicateFinder)
@@ -941,8 +942,8 @@ internal static partial class ExplorerContextMenuBuilder {
 		if (selectedFileCount > 0) {
 			string algoShort = activeAlgo == FileHashAlgorithm.Sha256 ? "SHA-256" : "XXH3";
 			string hashLabel = selectedFileCount == 1
-				? $"计算 {algoShort} 哈希"
-				: $"计算所选 {selectedFileCount:N0} 项 {algoShort} 哈希";
+				? LocalizationManager.FormatText(AppStrings.TreeMenu_CalcHashSingleFormat, algoShort)
+				: LocalizationManager.FormatText(AppStrings.TreeMenu_CalcHashMultiFormat, algoShort, selectedFileCount.ToString("N0"));
 			_ = analysisSub.Items.Add(CreateActionItem(
 				hashLabel,
 				null,
@@ -951,7 +952,7 @@ internal static partial class ExplorerContextMenuBuilder {
 			));
 			if (anyCachedHash) {
 				_ = analysisSub.Items.Add(CreateActionItem(
-					$"复制 {algoShort} 哈希值",
+					LocalizationManager.FormatText(AppStrings.TreeMenu_CopyHashFormat, algoShort),
 					null,
 					IconNameEnum.Copy_Regular,
 					vm.CopySelectedFileHashesToClipboard
@@ -971,7 +972,7 @@ internal static partial class ExplorerContextMenuBuilder {
 					_ = analysisSub.Items.Add(new Separator());
 				}
 				_ = analysisSub.Items.Add(CreateActionItem(
-					"查看文件占用...",
+					AppStrings.TreeMenu_InspectFileLocksEllipsis,
 					null,
 					IconNameEnum.LockClosed_Regular,
 					() => _ = vm.InspectFileLocksAsync(lockCheckTargets)
@@ -989,30 +990,30 @@ internal static partial class ExplorerContextMenuBuilder {
 		menu.Placement = PlacementMode.Bottom;
 
 		_ = menu.Items.Add(CreateActionItem(
-			"新建标签页",
+			AppStrings.Shortcut_Title_TabNew,
 			GetShortcutGesture(ShortcutActionIds.TabNew),
 			IconNameEnum.Add_Regular,
 			() => vm.NewTabCommand.Execute(null),
 			isPrimaryAction: true
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"新建搜索标签页",
+			AppStrings.Shortcut_Title_SearchNewTab,
 			GetShortcutGesture(ShortcutActionIds.SearchNewTab),
 			IconNameEnum.Search_Regular,
 			() => _ = vm.OpenNewDedicatedSearchTabAsync()
 		));
 		_ = menu.Items.Add(ExplorerContextMenuBuilder.BuildSpecialSystemFoldersSubmenu(vm, openInNewTab: true));
 		_ = menu.Items.Add(new Separator());
-		MenuItem positionSubmenu = CreateSubmenuHeader("按钮位置", IconNameEnum.LayoutCellFour_Regular);
+		MenuItem positionSubmenu = CreateSubmenuHeader(AppStrings.TabBarMenu_ButtonPosition, IconNameEnum.LayoutCellFour_Regular);
 		TabStripButtonsPosition currentPos = AppSettingsService.Instance.Model.TabStripButtonsPosition;
 		_ = positionSubmenu.Items.Add(CreateActionItem(
-			"固定右侧",
+			AppStrings.TabBarMenu_PinnedRight,
 			null,
 			currentPos == TabStripButtonsPosition.FixedRight ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.FixedRight)
 		));
 		_ = positionSubmenu.Items.Add(CreateActionItem(
-			"标签末尾",
+			AppStrings.TabBarMenu_AfterTabs,
 			null,
 			currentPos == TabStripButtonsPosition.AfterLastTab ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.AfterLastTab)
@@ -1023,7 +1024,7 @@ internal static partial class ExplorerContextMenuBuilder {
 	}
 
 	private static MenuItem BuildTabAnimationStyleSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("标签开关动效", IconNameEnum.Sparkle_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.TabBarMenu_AnimationStyle, IconNameEnum.Sparkle_Regular);
 		TabAnimationStyle current = AppSettingsService.Instance.Model.TabAnimationStyle;
 
 		void AddOpt(string label, TabAnimationStyle style) => _ = root.Items.Add(CreateActionItem(
@@ -1033,15 +1034,15 @@ internal static partial class ExplorerContextMenuBuilder {
 			() => vm.SetTabAnimationStyle(style)
 		));
 
-		AddOpt("平滑伸缩", TabAnimationStyle.SmoothSlide);
-		AddOpt("微幅上浮", TabAnimationStyle.FluentRise);
-		AddOpt("轻快微弹", TabAnimationStyle.SubtleSpring);
-		AddOpt("关闭", TabAnimationStyle.None);
+		AddOpt(AppStrings.TabBarMenu_AnimSmoothSlide, TabAnimationStyle.SmoothSlide);
+		AddOpt(AppStrings.TabBarMenu_AnimFluentRise, TabAnimationStyle.FluentRise);
+		AddOpt(AppStrings.TabBarMenu_AnimSubtleSpring, TabAnimationStyle.SubtleSpring);
+		AddOpt(AppStrings.ViewMenu_PlaybackOff, TabAnimationStyle.None);
 		return root;
 	}
 
 	private static MenuItem BuildLastTabCloseBehaviorSubmenu(MainWindowViewModel vm) {
-		MenuItem root = CreateSubmenuHeader("关闭最后一个标签页时", IconNameEnum.TabDesktop_Regular);
+		MenuItem root = CreateSubmenuHeader(AppStrings.TabBarMenu_LastTabCloseBehavior, IconNameEnum.TabDesktop_Regular);
 		LastTabCloseBehavior current = AppSettingsService.Instance.Model.LastTabCloseBehavior;
 
 		void AddOpt(string label, LastTabCloseBehavior mode) => _ = root.Items.Add(CreateActionItem(
@@ -1051,9 +1052,9 @@ internal static partial class ExplorerContextMenuBuilder {
 			() => vm.SetLastTabCloseBehavior(mode)
 		));
 
-		AddOpt("保留并重置为“此电脑”", LastTabCloseBehavior.ResetToThisPc);
-		AddOpt("关闭当前窗口", LastTabCloseBehavior.CloseWindow);
-		AddOpt("关闭全部标签页并显示欢迎页", LastTabCloseBehavior.ShowWelcomePage);
+		AddOpt(AppStrings.TabBarMenu_LastTabResetThisPc, LastTabCloseBehavior.ResetToThisPc);
+		AddOpt(AppStrings.TabBarMenu_LastTabCloseWindow, LastTabCloseBehavior.CloseWindow);
+		AddOpt(AppStrings.TabBarMenu_LastTabShowWelcome, LastTabCloseBehavior.ShowWelcomePage);
 		return root;
 	}
 
@@ -1065,21 +1066,21 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		// ① 新建与恢复
 		_ = menu.Items.Add(CreateActionItem(
-			"新建标签页",
+			AppStrings.Shortcut_Title_TabNew,
 			GetShortcutGesture(ShortcutActionIds.TabNew),
 			IconNameEnum.Add_Regular,
 			() => vm.NewTabCommand.Execute(null),
 			isPrimaryAction: true
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"新建搜索标签页",
+			AppStrings.Shortcut_Title_SearchNewTab,
 			GetShortcutGesture(ShortcutActionIds.SearchNewTab),
 			IconNameEnum.Search_Regular,
 			() => _ = vm.OpenNewDedicatedSearchTabAsync()
 		));
 		string restoreHeader = vm.CanRestoreClosedTab && !string.IsNullOrWhiteSpace(vm.NextClosedTabTitle)
-			? $"恢复“{vm.NextClosedTabTitle}”"
-			: "恢复关闭的标签页";
+			? LocalizationManager.FormatText(AppStrings.Welcome_RestoreNamedTabFormat, vm.NextClosedTabTitle)
+			: AppStrings.Shortcut_Title_TabRestoreClosed;
 		MenuItem restoreItem = CreateActionItem(
 			restoreHeader,
 			GetShortcutGesture(ShortcutActionIds.TabRestoreClosed),
@@ -1093,7 +1094,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		// ② 标签管理（高危批量关闭收进二级子菜单）
 		_ = menu.Items.Add(new Separator());
 		MenuItem saveWsItem = CreateActionItem(
-			"保存为工作区快照...",
+			AppStrings.TabBarMenu_SaveWorkspaceEllipsis,
 			null,
 			IconNameEnum.BookmarkAdd_Regular,
 			vm.PromptSaveCurrentWorkspace
@@ -1101,10 +1102,10 @@ internal static partial class ExplorerContextMenuBuilder {
 		saveWsItem.IsEnabled = vm.Tabs.Count > 0;
 		_ = menu.Items.Add(saveWsItem);
 
-		MenuItem batchCloseSub = CreateSubmenuHeader("批量关闭", IconNameEnum.DismissCircle_Regular);
+		MenuItem batchCloseSub = CreateSubmenuHeader(AppStrings.Ctx_Tab_BatchClose, IconNameEnum.DismissCircle_Regular);
 		batchCloseSub.IsEnabled = vm.Tabs.Count > 0;
 		MenuItem closeDupItem = CreateActionItem(
-			"关闭重复路径标签页",
+			AppStrings.Shortcut_Title_TabCloseDuplicates,
 			null,
 			IconNameEnum.TabDesktop_Regular,
 			() => _ = vm.CloseDuplicatePathTabs()
@@ -1112,7 +1113,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		closeDupItem.IsEnabled = vm.Tabs.Count > 1;
 		_ = batchCloseSub.Items.Add(closeDupItem);
 		_ = batchCloseSub.Items.Add(CreateActionItem(
-			"关闭全部未锁定",
+			AppStrings.Ctx_Tab_CloseAllUnlocked,
 			null,
 			IconNameEnum.DismissCircle_Regular,
 			vm.CloseAllUnlockedTabs
@@ -1122,16 +1123,16 @@ internal static partial class ExplorerContextMenuBuilder {
 		// ③ 标签栏外观与行为
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(BuildLastTabCloseBehaviorSubmenu(vm));
-		MenuItem positionSubmenu = CreateSubmenuHeader("按钮位置", IconNameEnum.LayoutCellFour_Regular);
+		MenuItem positionSubmenu = CreateSubmenuHeader(AppStrings.TabBarMenu_ButtonPosition, IconNameEnum.LayoutCellFour_Regular);
 		TabStripButtonsPosition currentPos = AppSettingsService.Instance.Model.TabStripButtonsPosition;
 		_ = positionSubmenu.Items.Add(CreateActionItem(
-			"固定右侧",
+			AppStrings.TabBarMenu_PinnedRight,
 			null,
 			currentPos == TabStripButtonsPosition.FixedRight ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.FixedRight)
 		));
 		_ = positionSubmenu.Items.Add(CreateActionItem(
-			"标签末尾",
+			AppStrings.TabBarMenu_AfterTabs,
 			null,
 			currentPos == TabStripButtonsPosition.AfterLastTab ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetTabStripButtonsPosition(TabStripButtonsPosition.AfterLastTab)
@@ -1142,7 +1143,7 @@ internal static partial class ExplorerContextMenuBuilder {
 		// ④ 标签页设置直达
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(
-			"标签页设置...",
+			AppStrings.TabBarMenu_TabSettingsEllipsis,
 			null,
 			IconNameEnum.Settings_Regular,
 			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.Tabs)
@@ -1158,33 +1159,33 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		CommandBarPlacement current = vm.CommandBarPlacement;
 		_ = menu.Items.Add(CreateActionItem(
-			"全宽",
+			AppStrings.ChromeMenu_FullWidth,
 			null,
 			current == CommandBarPlacement.FullWidth ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetCommandBarPlacement(CommandBarPlacement.FullWidth)
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"工作区顶部",
+			AppStrings.ChromeMenu_WorkspaceTop,
 			null,
 			current == CommandBarPlacement.WorkspaceTop ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetCommandBarPlacement(CommandBarPlacement.WorkspaceTop)
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"标签栏下方",
+			AppStrings.ChromeMenu_BelowTabBar,
 			null,
 			current == CommandBarPlacement.BelowTabStrip ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetCommandBarPlacement(CommandBarPlacement.BelowTabStrip)
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(
-			"显示左侧目录树",
+			AppStrings.ChromeMenu_ShowSidebarTree,
 			GetShortcutGesture(ShortcutActionIds.ViewToggleSidebar),
 			vm.IsSidebarVisible ? IconNameEnum.Checkmark_Regular : IconNameEnum.PanelLeft_Regular,
 			vm.ToggleSidebar
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(
-			"外观与布局设置...",
+			AppStrings.ChromeMenu_AppearanceLayoutSettings,
 			null,
 			IconNameEnum.Settings_Regular,
 			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.ThemeAndFont)
@@ -1200,27 +1201,27 @@ internal static partial class ExplorerContextMenuBuilder {
 
 		StatusBarSpanMode current = vm.StatusBarSpanMode;
 		_ = menu.Items.Add(CreateActionItem(
-			"状态栏全宽",
+			AppStrings.ChromeMenu_StatusBarFullWidth,
 			null,
 			current == StatusBarSpanMode.FullWidth ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetStatusBarSpanMode(StatusBarSpanMode.FullWidth)
 		));
 		_ = menu.Items.Add(CreateActionItem(
-			"状态栏仅右侧工作区",
+			AppStrings.ChromeMenu_StatusBarWorkspaceOnly,
 			null,
 			current == StatusBarSpanMode.WorkspaceOnly ? IconNameEnum.Checkmark_Regular : null,
 			() => vm.SetStatusBarSpanMode(StatusBarSpanMode.WorkspaceOnly)
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(
-			"显示左侧目录树",
+			AppStrings.ChromeMenu_ShowSidebarTree,
 			GetShortcutGesture(ShortcutActionIds.ViewToggleSidebar),
 			vm.IsSidebarVisible ? IconNameEnum.Checkmark_Regular : IconNameEnum.PanelLeft_Regular,
 			vm.ToggleSidebar
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateActionItem(
-			"外观与布局设置...",
+			AppStrings.ChromeMenu_AppearanceLayoutSettings,
 			null,
 			IconNameEnum.Settings_Regular,
 			() => vm.ShowSettingsAtCategory(Dialogs.SettingsCategoryKeys.ThemeAndFont)

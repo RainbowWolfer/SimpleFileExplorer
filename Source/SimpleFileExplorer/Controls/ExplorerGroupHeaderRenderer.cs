@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.ViewModels;
 using System;
@@ -141,18 +142,18 @@ internal static class ExplorerGroupHeaderRenderer {
 		string summaryLine;
 		if (m.DriveCount > 0) {
 			summaryLine = m.TotalBytes > 0
-				? $"共 {m.DriveCount:N0} 个驱动器，总容量 {FileFormatHelper.FormatSize(m.TotalBytes)}"
-				: $"共 {m.DriveCount:N0} 个驱动器";
+				? LocalizationManager.FormatText(AppStrings.GroupHeader_DrivesWithTotalFormat, m.DriveCount.ToString("N0"), FileFormatHelper.FormatSize(m.TotalBytes))
+				: LocalizationManager.FormatText(AppStrings.GroupHeader_DrivesFormat, m.DriveCount.ToString("N0"));
 		} else if (m.DirectoryCount > 0 && m.FileCount > 0) {
-			string sizePart = m.TotalBytes > 0 ? $"，共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
-			summaryLine = $"{section.Count:N0} 项（{m.DirectoryCount:N0} 个文件夹，{m.FileCount:N0} 个文件）{sizePart}";
+			string sizePart = m.TotalBytes > 0 ? LocalizationManager.FormatText(AppStrings.GroupHeader_SizeSuffixFormat, FileFormatHelper.FormatSize(m.TotalBytes)) : string.Empty;
+			summaryLine = LocalizationManager.FormatText(AppStrings.GroupHeader_MixedSummaryFormat, section.Count.ToString("N0"), m.DirectoryCount.ToString("N0"), m.FileCount.ToString("N0"), sizePart);
 		} else if (m.DirectoryCount > 0) {
-			summaryLine = $"{m.DirectoryCount:N0} 个文件夹";
+			summaryLine = LocalizationManager.FormatText(AppStrings.GroupHeader_FoldersOnlyFormat, m.DirectoryCount.ToString("N0"));
 		} else if (m.FileCount > 0) {
-			string sizePart = m.TotalBytes > 0 ? $"，共 {FileFormatHelper.FormatSize(m.TotalBytes)}" : string.Empty;
-			summaryLine = $"{m.FileCount:N0} 个文件{sizePart}";
+			string sizePart = m.TotalBytes > 0 ? LocalizationManager.FormatText(AppStrings.GroupHeader_SizeSuffixFormat, FileFormatHelper.FormatSize(m.TotalBytes)) : string.Empty;
+			summaryLine = LocalizationManager.FormatText(AppStrings.GroupHeader_FilesOnlyFormat, m.FileCount.ToString("N0"), sizePart);
 		} else {
-			summaryLine = $"{section.Count:N0} 项";
+			summaryLine = LocalizationManager.FormatText(AppStrings.GroupHeader_ItemsOnlyFormat, section.Count.ToString("N0"));
 		}
 
 		return $"{headline}\n{summaryLine}";
@@ -268,7 +269,7 @@ internal static class ExplorerGroupHeaderRenderer {
 
 		MenuItem selectGroupItem = new() {
 			Header = new TextBlock {
-				Text = $"选中此组全部项目 ({captured.Count:N0})",
+				Text = LocalizationManager.FormatText(AppStrings.GroupHeader_SelectAllInGroupFormat, captured.Count.ToString("N0")),
 				FontSize = 12.0,
 			},
 			Icon = new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 },
@@ -279,7 +280,7 @@ internal static class ExplorerGroupHeaderRenderer {
 
 		MenuItem toggleSelfItem = new() {
 			Header = new TextBlock {
-				Text = captured.IsCollapsed ? "展开此分组" : "折叠此分组",
+				Text = captured.IsCollapsed ? AppStrings.GroupHeader_ExpandGroup : AppStrings.GroupHeader_CollapseGroup,
 				FontSize = 12.0,
 			},
 			Icon = new IconView {
@@ -293,13 +294,13 @@ internal static class ExplorerGroupHeaderRenderer {
 		_ = menu.Items.Add(new Separator());
 
 		MenuItem expandAllItem = new() {
-			Header = new TextBlock { Text = "展开所有分组", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.GroupHeader_ExpandAllGroups, FontSize = 12.0 },
 		};
 		expandAllItem.Click += (_, _) => setAllCollapsedCallback?.Invoke(false);
 		_ = menu.Items.Add(expandAllItem);
 
 		MenuItem collapseAllItem = new() {
-			Header = new TextBlock { Text = "折叠所有分组", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.GroupHeader_CollapseAllGroups, FontSize = 12.0 },
 		};
 		collapseAllItem.Click += (_, _) => setAllCollapsedCallback?.Invoke(true);
 		_ = menu.Items.Add(collapseAllItem);

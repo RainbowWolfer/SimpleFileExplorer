@@ -1,4 +1,5 @@
 ﻿using DevExpress.Mvvm;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
@@ -200,7 +201,7 @@ internal partial class MainWindowViewModel {
 		ActiveTab?.HasTreeSyncedOnce = true;
 		if (located is not null) {
 			TreeFocusRequested?.Invoke();
-			StatusMetricsText = $"已在目录树定位：{located.Title}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.TabVm_LocatedInTreeFormat, located.Title);
 		}
 	}
 
@@ -254,7 +255,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (tab.IsLocked) {
-			StatusMetricsText = "标签页已锁定";
+			StatusMetricsText = AppStrings.Tab_Tooltip_TabIsLocked;
 			return;
 		}
 
@@ -303,7 +304,7 @@ internal partial class MainWindowViewModel {
 
 				if (recordedWelcomeClose) {
 					PublishUndoToast(
-						$"已关闭标签页“{closedTitle}”",
+						LocalizationManager.FormatText(AppStrings.TabVm_ClosedSingleFormat, closedTitle),
 						IconNameEnum.TabDesktop_Regular,
 						() => {
 							RestoreClosedTabsBatch(1);
@@ -329,7 +330,7 @@ internal partial class MainWindowViewModel {
 			SaveTabsAndColumnsToSession();
 			if (recordedClosed) {
 				PublishUndoToast(
-					$"已关闭标签页“{closedTitle}”",
+					LocalizationManager.FormatText(AppStrings.TabVm_ClosedSingleFormat, closedTitle),
 					IconNameEnum.TabDesktop_Regular,
 					() => {
 						RestoreClosedTabsBatch(1);
@@ -369,7 +370,7 @@ internal partial class MainWindowViewModel {
 
 		if (recordedTab) {
 			PublishUndoToast(
-				$"已关闭标签页“{closedTabTitle}”",
+				LocalizationManager.FormatText(AppStrings.TabVm_ClosedSingleFormat, closedTabTitle),
 				IconNameEnum.TabDesktop_Regular,
 				() => {
 					RestoreClosedTabsBatch(1);
@@ -441,7 +442,7 @@ internal partial class MainWindowViewModel {
 				ActiveSearchMatcher = sourceTab.ActiveSearchMatcher,
 				EmptyMessage = sourceTab.EmptyMessage,
 				FilterOrSearchStatusBadge = sourceTab.FilterOrSearchStatusBadge,
-				StatusSummaryText = $"{sourceTab.Entries.Length:N0} 个匹配项目",
+				StatusSummaryText = LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, sourceTab.Entries.Length.ToString("N0")),
 			};
 			dupSearch.ApplyViewStateSnapshot(sourceTab.ExportViewStateSnapshot(), activateBranchMetadata: false);
 			if (GetDriveDonorController() is FolderTreeController donor) {
@@ -531,8 +532,8 @@ internal partial class MainWindowViewModel {
 		if (recordedOtherCount > 0) {
 			int closedOtherCount = toClose.Count;
 			string closedOtherMsg = closedOtherCount == 1
-				? $"已关闭标签页“{toClose[0].Title}”"
-				: $"已关闭其他 {closedOtherCount} 个标签页";
+				? LocalizationManager.FormatText(AppStrings.TabVm_ClosedSingleFormat, toClose[0].Title)
+				: LocalizationManager.FormatText(AppStrings.TabVm_ClosedOthersFormat, closedOtherCount);
 			PublishUndoToast(
 				closedOtherMsg,
 				IconNameEnum.TabDesktop_Regular,
@@ -596,7 +597,7 @@ internal partial class MainWindowViewModel {
 		int closedRightCount = toClose.Count;
 		if (recordedRightCount > 0) {
 			PublishUndoToast(
-				$"已关闭右侧 {closedRightCount} 个标签页",
+				LocalizationManager.FormatText(AppStrings.TabVm_ClosedRightFormat, closedRightCount),
 				IconNameEnum.TabDesktop_Regular,
 				() => {
 					RestoreClosedTabsBatch(recordedRightCount);
@@ -656,10 +657,10 @@ internal partial class MainWindowViewModel {
 		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		int closedLeftCount = toClose.Count;
-		StatusMetricsText = $"已关闭左侧 {closedLeftCount} 个标签页";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.TabVm_ClosedLeftFormat, closedLeftCount);
 		if (recordedLeftCount > 0) {
 			PublishUndoToast(
-				$"已关闭左侧 {closedLeftCount} 个标签页",
+				LocalizationManager.FormatText(AppStrings.TabVm_ClosedLeftFormat, closedLeftCount),
 				IconNameEnum.TabDesktop_Regular,
 				() => {
 					RestoreClosedTabsBatch(recordedLeftCount);
@@ -704,7 +705,7 @@ internal partial class MainWindowViewModel {
 			int totalRecorded = recordedExtra + (survivorRecorded ? 1 : 0);
 			if (totalRecorded > 1 && lastBehavior != LastTabCloseBehavior.CloseWindow) {
 				PublishUndoToast(
-					$"已关闭 {totalRecorded} 个未锁定标签页",
+					LocalizationManager.FormatText(AppStrings.TabVm_ClosedUnlockedFormat, totalRecorded),
 					IconNameEnum.TabDesktop_Regular,
 					() => {
 						RestoreClosedTabsBatch(totalRecorded);
@@ -745,10 +746,10 @@ internal partial class MainWindowViewModel {
 		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		int closedAllCount = toClose.Count;
-		StatusMetricsText = $"已关闭 {closedAllCount} 个未锁定标签页";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.TabVm_ClosedUnlockedFormat, closedAllCount);
 		if (recordedAllCount > 0) {
 			PublishUndoToast(
-				$"已关闭 {closedAllCount} 个未锁定标签页",
+				LocalizationManager.FormatText(AppStrings.TabVm_ClosedUnlockedFormat, closedAllCount),
 				IconNameEnum.TabDesktop_Regular,
 				() => {
 					RestoreClosedTabsBatch(recordedAllCount);
@@ -785,7 +786,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (toClose.Count == 0) {
-			StatusMetricsText = "没有可关闭的重复路径标签页";
+			StatusMetricsText = AppStrings.TabVm_NoDuplicatesToClose;
 			return 0;
 		}
 
@@ -802,10 +803,10 @@ internal partial class MainWindowViewModel {
 		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		int closedDupCount = toClose.Count;
-		StatusMetricsText = $"已关闭 {closedDupCount} 个重复路径标签页";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.TabVm_ClosedDuplicatesFormat, closedDupCount);
 		if (recordedDupCount > 0) {
 			PublishUndoToast(
-				$"已关闭 {closedDupCount} 个重复标签页",
+				LocalizationManager.FormatText(AppStrings.TabVm_ClosedDuplicatesFormat, closedDupCount),
 				IconNameEnum.TabDesktop_Regular,
 				() => {
 					RestoreClosedTabsBatch(recordedDupCount);
@@ -862,10 +863,10 @@ internal partial class MainWindowViewModel {
 		}
 
 		TextPromptDialogParameter param = new(
-			DialogTitle: "重命名标签页别名",
-			PromptLabel: $"为“{target.CurrentLocation.GetSmartTabTitle()}”设置自定义标签名称：",
+			DialogTitle: AppStrings.Shortcut_Title_TabRenameAlias,
+			PromptLabel: LocalizationManager.FormatText(AppStrings.TabVm_Dialog_RenameAliasPromptFormat, target.CurrentLocation.GetSmartTabTitle()),
 			InitialText: target.HasCustomTitle ? target.CustomTitle! : target.CurrentLocation.GetSmartTabTitle(),
-			ConfirmButtonText: "确定"
+			ConfirmButtonText: AppStrings.Common_Ok
 		);
 
 		if (!TextPromptDialog.ShowOKCancel(this, param)) {
@@ -953,7 +954,7 @@ internal partial class MainWindowViewModel {
 
 	public string? NextClosedTabTitle => closedTabsStack.Count > 0
 		? (closedTabsStack[^1].IsDedicatedSearchTab && !string.IsNullOrWhiteSpace(closedTabsStack[^1].SearchQuery)
-			? $"搜索: {closedTabsStack[^1].SearchQuery}"
+			? LocalizationManager.FormatText(AppStrings.Tab_SearchRootTitleFormat, closedTabsStack[^1].SearchQuery)
 			: closedTabsStack[^1].Location.DisplayName)
 		: null;
 
@@ -1084,7 +1085,7 @@ internal partial class MainWindowViewModel {
 
 		if (closedTabsStack.Count == 0) {
 			RaiseClosedTabStateChanged();
-			StatusMetricsText = "没有可恢复的已关闭标签页";
+			StatusMetricsText = AppStrings.TabVm_NoClosedTabToRestore;
 			return null;
 		}
 
@@ -1149,11 +1150,11 @@ internal partial class MainWindowViewModel {
 			ApplyGroupingToTabEntries(restored, restoredEntries);
 			restored.EmptyMessage = !string.IsNullOrEmpty(snap.SearchEmptyMessage)
 				? snap.SearchEmptyMessage
-				: "按回车或点击「重新搜索」执行搜索";
+				: AppStrings.TabVm_Search_PromptRunAgain;
 			restored.FilterOrSearchStatusBadge = snap.SearchStatusBadge ?? string.Empty;
 			restored.StatusSummaryText = restoredEntries.Length > 0
-				? $"{restoredEntries.Length:N0} 个匹配项目"
-				: ((q.Length > 0 || prof.CanRunWithoutNameQuery) ? "0 个匹配项目" : "待输入搜索条件");
+				? LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, restoredEntries.Length.ToString("N0"))
+				: ((q.Length > 0 || prof.CanRunWithoutNameQuery) ? LocalizationManager.FormatText(AppStrings.Search_MatchedCountFormat, 0) : AppStrings.MainVm_Search_StatusAwaitingInput);
 			if (restored.Entries.Length > 0) {
 				HashSet<string> selSet = snap.SelectedItemPaths is not null
 					? new HashSet<string>(snap.SelectedItemPaths, StringComparer.OrdinalIgnoreCase)
@@ -1169,7 +1170,7 @@ internal partial class MainWindowViewModel {
 				singleBlankPlaceholder.Dispose();
 			}
 			SaveTabsAndColumnsToSession();
-			StatusMetricsText = $"已恢复搜索标签页: {restored.Title}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.TabVm_RestoredSearchTabFormat, restored.Title);
 			return restored;
 		}
 
@@ -1191,7 +1192,7 @@ internal partial class MainWindowViewModel {
 		);
 
 		SaveTabsAndColumnsToSession();
-		StatusMetricsText = $"已恢复标签页: {snap.Location.AddressText}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.TabVm_RestoredTabFormat, snap.Location.AddressText);
 		return restored;
 	}
 
@@ -1312,14 +1313,14 @@ internal partial class MainWindowViewModel {
 
 	public void PromptSaveCurrentWorkspace() {
 		string suggestedName = ActiveTab is not null && ActiveTab.CurrentLocation.Kind == LocationKind.LocalPath
-			? $"{Path.GetFileName(ActiveTab.CurrentLocation.Path) switch { { Length: > 0 } n => n, _ => ActiveTab.Title }} 工作区"
-			: $"工作区 ({Tabs.Count} 个标签)";
+			? LocalizationManager.FormatText(AppStrings.Workspace_DefaultNamedFormat, Path.GetFileName(ActiveTab.CurrentLocation.Path) switch { { Length: > 0 } n => n, _ => ActiveTab.Title })
+			: LocalizationManager.FormatText(AppStrings.Workspace_DefaultCountFormat, Tabs.Count);
 
 		TextPromptDialogParameter param = new(
-			DialogTitle: "保存标签组工作区快照",
-			PromptLabel: $"将当前打开的 {Tabs.Count} 个标签页保存为工作区：",
+			DialogTitle: AppStrings.Workspace_Dialog_SaveTitle,
+			PromptLabel: LocalizationManager.FormatText(AppStrings.Workspace_Dialog_SavePromptFormat, Tabs.Count),
 			InitialText: suggestedName,
-			ConfirmButtonText: "保存快照"
+			ConfirmButtonText: AppStrings.Workspace_Dialog_SaveConfirm
 		);
 
 		if (!TextPromptDialog.ShowOKCancel(this, param) || string.IsNullOrWhiteSpace(param.ResultText)) {
@@ -1348,7 +1349,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		AppSettingsService.Instance.SaveAndNotify();
-		StatusMetricsText = $"已保存工作区快照: {snap.Name} ({snap.Tabs.Count} 个标签)";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Workspace_Status_SavedFormat, snap.Name, snap.Tabs.Count);
 	}
 
 	public void DeleteWorkspaceSnapshot(TabWorkspaceSnapshotModel workspace) {
@@ -1362,7 +1363,7 @@ internal partial class MainWindowViewModel {
 			}
 		}
 		AppSettingsService.Instance.SaveAndNotify();
-		StatusMetricsText = $"已删除工作区快照: {workspace.Name}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Workspace_Status_DeletedFormat, workspace.Name);
 	}
 
 	public async Task RestoreTabWorkspaceAsync(TabWorkspaceSnapshotModel workspace) {
@@ -1426,7 +1427,7 @@ internal partial class MainWindowViewModel {
 		ActivateTabCore(targetTab, triggerLoadIfNeeded: false, syncTree: false);
 		SaveTabsAndColumnsToSession();
 		await NavigateTabAsync(targetTab, targetTab.CurrentLocation, recordHistory: false, syncTree: true);
-		StatusMetricsText = $"已切换至工作区: {workspace.Name} ({Tabs.Count} 个标签)";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.Workspace_Status_SwitchedFormat, workspace.Name, Tabs.Count);
 	}
 
 	public void LaunchCustomQuickTool(CustomQuickToolModel tool) {
@@ -1437,7 +1438,7 @@ internal partial class MainWindowViewModel {
 			selectedPath,
 			DetectedSolutionPath,
 			out string? err)) {
-			StatusMetricsText = $"已启动外部工具: {tool.Name}";
+			StatusMetricsText = LocalizationManager.FormatText(AppStrings.QuickTool_Status_LaunchedFormat, tool.Name);
 		} else if (!string.IsNullOrEmpty(err)) {
 			StatusMetricsText = err;
 			if (QueryOwnerHwnd is not null) {
@@ -1465,7 +1466,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		AppSettingsService.Instance.SaveAndNotify();
-		StatusMetricsText = $"已保存外部快捷工具: {param.ResultTool.Name}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.QuickTool_Status_SavedFormat, param.ResultTool.Name);
 	}
 
 	public void DeleteCustomQuickTool(CustomQuickToolModel tool) {
@@ -1474,7 +1475,7 @@ internal partial class MainWindowViewModel {
 		}
 		_ = AppSettingsService.Instance.Model.CustomQuickTools.Remove(tool);
 		AppSettingsService.Instance.SaveAndNotify();
-		StatusMetricsText = $"已移除快捷工具: {tool.Name}";
+		StatusMetricsText = LocalizationManager.FormatText(AppStrings.QuickTool_Status_RemovedFormat, tool.Name);
 	}
 
 }

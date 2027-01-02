@@ -5,6 +5,7 @@
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	d:DataContext="{d:DesignInstance Type=vms:MainWindowViewModel}"
 	AllowDrop="True"
@@ -166,7 +167,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								FontWeight="SemiBold"
-								Text="打开此电脑"
+								Text="{x:Static strings:AppStrings.Welcome_OpenThisPc}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>
@@ -175,7 +176,7 @@
 						Style="{StaticResource WelcomeActionButtonStyle}"
 						Margin="0,0,8,6"
 						Command="{Binding RestoreLastClosedTabCommand}"
-						ToolTip="恢复刚关闭的标签页 (Ctrl+Shift+T)"
+						ToolTip="{x:Static strings:AppStrings.Welcome_Tooltip_RestoreClosedTab}"
 						Visibility="{Binding WelcomeRestoreTabVisibility}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
@@ -198,7 +199,7 @@
 						Style="{StaticResource WelcomeActionButtonStyle}"
 						Margin="0,0,8,6"
 						Command="{Binding WelcomeQuickJumpCommand}"
-						ToolTip="快速跳转 (Ctrl+P)">
+						ToolTip="{x:Static strings:AppStrings.Welcome_Tooltip_QuickJump}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
 								Margin="0,0,6,0"
@@ -209,7 +210,7 @@
 							<TextBlock
 								VerticalAlignment="Center"
 								FontSize="12"
-								Text="快速跳转"
+								Text="{x:Static strings:AppStrings.Welcome_QuickJump}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>
@@ -218,7 +219,7 @@
 						Style="{StaticResource WelcomeActionButtonStyle}"
 						Margin="0,0,8,6"
 						Command="{Binding WelcomeOpenTabSettingsCommand}"
-						ToolTip="打开标签页设置">
+						ToolTip="{x:Static strings:AppStrings.Welcome_Tooltip_TabSettings}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView
 								Margin="0,0,6,0"
@@ -229,7 +230,7 @@
 							<TextBlock
 								VerticalAlignment="Center"
 								FontSize="12"
-								Text="标签页设置"
+								Text="{x:Static strings:AppStrings.Welcome_TabSettings}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>
@@ -242,7 +243,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="快速访问"/>
+						Text="{x:Static strings:AppStrings.Location_QuickAccess}"/>
 					<ItemsControl Focusable="False" ItemsSource="{Binding WelcomeQuickAccessItems}">
 						<ItemsControl.ItemsPanel>
 							<ItemsPanelTemplate>
@@ -285,7 +286,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="最近访问"/>
+						Text="{x:Static strings:AppStrings.Welcome_Section_Recent}"/>
 					<ItemsControl Focusable="False" ItemsSource="{Binding WelcomeRecentLocations}">
 						<ItemsControl.ItemTemplate>
 							<DataTemplate DataType="{x:Type vms:WelcomeRecentItemViewModel}">
@@ -348,7 +349,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="工作区快照"/>
+						Text="{x:Static strings:AppStrings.Welcome_Section_Workspaces}"/>
 					<ItemsControl Focusable="False" ItemsSource="{Binding WelcomeWorkspaces}">
 						<ItemsControl.ItemsPanel>
 							<ItemsPanelTemplate>
@@ -393,21 +394,21 @@
 							<Border Style="{StaticResource WelcomeKeycapBorderStyle}">
 								<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Ctrl+T" TextWrapping="NoWrap"/>
 							</Border>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="新建标签页" TextWrapping="NoWrap"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="{x:Static strings:AppStrings.Welcome_Hint_NewTab}" TextWrapping="NoWrap"/>
 						</StackPanel>
 						<StackPanel Margin="0,0,18,4" Orientation="Horizontal">
 							<Border Style="{StaticResource WelcomeKeycapBorderStyle}">
 								<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Ctrl+Shift+T" TextWrapping="NoWrap"/>
 							</Border>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="恢复标签页" TextWrapping="NoWrap"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="{x:Static strings:AppStrings.Welcome_Hint_RestoreTab}" TextWrapping="NoWrap"/>
 						</StackPanel>
 						<StackPanel Margin="0,0,18,4" Orientation="Horizontal">
 							<Border Style="{StaticResource WelcomeKeycapBorderStyle}">
 								<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Ctrl+P" TextWrapping="NoWrap"/>
 							</Border>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="快速跳转" TextWrapping="NoWrap"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="{x:Static strings:AppStrings.Welcome_QuickJump}" TextWrapping="NoWrap"/>
 						</StackPanel>
-						<TextBlock VerticalAlignment="Center" Margin="0,0,0,4" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="点击左侧目录树或拖入文件夹打开" TextWrapping="NoWrap"/>
+						<TextBlock VerticalAlignment="Center" Margin="0,0,0,4" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="{x:Static strings:AppStrings.Welcome_Hint_TreeOrDrop}" TextWrapping="NoWrap"/>
 					</WrapPanel>
 				</Border>
 			</StackPanel>

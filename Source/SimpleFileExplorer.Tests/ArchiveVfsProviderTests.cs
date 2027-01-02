@@ -114,7 +114,7 @@ public sealed class ArchiveVfsProviderTests {
 			await vm.StartRecursiveSearchInActiveTabAsync("Engine*");
 			Assert.Single(vm.CurrentEntries);
 			Assert.Equal("Engine.cs", vm.CurrentEntries[0].Name);
-			Assert.Contains("包内搜索:", vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
+			Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Search_Badge_PrefixArchive, vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
 
 			// 验证 .tar.gz 与 .tar.bz2 均可正常分层枚举
 			DirectoryLoadResult tgzRoot = await FileSystemService.Instance.LoadDirectoryAsync(ExplorerLocation.CreateArchive(tgzPath, "logs/2026"));

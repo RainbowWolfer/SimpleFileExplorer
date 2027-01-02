@@ -1,4 +1,5 @@
 ﻿using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Configs;
@@ -380,7 +381,7 @@ public partial class MainWindow : WindowBase {
 		if (TitleBarMaxRestoreButton is not null) {
 			System.Windows.Automation.AutomationProperties.SetName(
 				TitleBarMaxRestoreButton,
-				isMax ? "向下还原" : "最大化"
+				isMax ? AppStrings.Window_RestoreDown : AppStrings.Window_Maximize
 			);
 		}
 
@@ -1317,14 +1318,14 @@ public partial class MainWindow : WindowBase {
 		QuickJumpToolbarButton.HorizontalContentAlignment = HorizontalAlignment.Center;
 		string qjShortcut = KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.NavQuickJumpPalette);
 		QuickJumpToolbarButton.ToolTip = string.IsNullOrEmpty(qjShortcut)
-			? "快速跳转面板"
-			: $"快速跳转面板 ({qjShortcut})";
+			? AppStrings.Shortcut_Title_NavQuickJumpPalette
+			: LocalizationManager.FormatText(AppStrings.Toolbar_Tooltip_QuickJumpWithShortcutFormat, qjShortcut);
 	}
 
 	internal static (string Header, string InputGestureText) ResolveRenameOverflowMenuLabel(int selectedCount) =>
 		selectedCount > 1
-			? ("批量重命名...", KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileBatchRename))
-			: ("重命名", KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileRename));
+			? (AppStrings.Menu_BatchRenameEllipsis, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileBatchRename))
+			: (AppStrings.Shortcut_Title_FileRename, KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.FileRename));
 
 	private void CommandBarOverflowButton_Click(object sender, RoutedEventArgs e) {
 		if (currentOverflowedCommandBarIds.Count == 0) {
@@ -1366,27 +1367,27 @@ public partial class MainWindow : WindowBase {
 		if (Has("Cut") || Has("Copy") || Has("Paste") || Has("Rename") || Has("Delete")) {
 			AppendGroupSeparatorIfNeeded();
 			if (Has("Cut")) {
-				MenuItem item = CreateMenuItem("剪切", GetShortcutGesture(ShortcutActionIds.FileCut), IconNameEnum.Cut_Regular, () => viewModel.CutSelectionCommand.Execute(null));
+				MenuItem item = CreateMenuItem(AppStrings.Common_Cut, GetShortcutGesture(ShortcutActionIds.FileCut), IconNameEnum.Cut_Regular, () => viewModel.CutSelectionCommand.Execute(null));
 				item.IsEnabled = viewModel.CutSelectionCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
 			}
 			if (Has("Copy")) {
-				MenuItem item = CreateMenuItem("复制", GetShortcutGesture(ShortcutActionIds.FileCopy), IconNameEnum.Copy_Regular, () => viewModel.CopySelectionCommand.Execute(null));
+				MenuItem item = CreateMenuItem(AppStrings.Common_Copy, GetShortcutGesture(ShortcutActionIds.FileCopy), IconNameEnum.Copy_Regular, () => viewModel.CopySelectionCommand.Execute(null));
 				item.IsEnabled = viewModel.CopySelectionCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
-					"复制路径",
+					AppStrings.Toolbar_Tooltip_CopyPath,
 					IconNameEnum.Copy_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarCopyPathMenu(CommandBarOverflowButton, viewModel),
 					viewModel.CanCopyCommandBarPath
 				));
 			}
 			if (Has("Paste")) {
-				MenuItem pasteItem = CreateMenuItem("粘贴", GetShortcutGesture(ShortcutActionIds.FilePaste), IconNameEnum.ClipboardPaste_Regular, () => viewModel.PasteCommandBarCommand.Execute(null));
+				MenuItem pasteItem = CreateMenuItem(AppStrings.Common_Paste, GetShortcutGesture(ShortcutActionIds.FilePaste), IconNameEnum.ClipboardPaste_Regular, () => viewModel.PasteCommandBarCommand.Execute(null));
 				pasteItem.IsEnabled = viewModel.PasteCommandBarCommand.CanExecute(null);
 				_ = menu.Items.Add(pasteItem);
 				_ = menu.Items.Add(CreateMenuItem(
-					"查看剪贴板",
+					AppStrings.Toolbar_Menu_ViewClipboard,
 					null,
 					IconNameEnum.ClipboardTextLtr_Regular,
 					() => OpenClipboardInspectorPopup(CommandBarOverflowButton)
@@ -1399,7 +1400,7 @@ public partial class MainWindow : WindowBase {
 				_ = menu.Items.Add(item);
 			}
 			if (Has("Delete")) {
-				MenuItem item = CreateMenuItem("移至回收站", GetShortcutGesture(ShortcutActionIds.FileDelete), IconNameEnum.Delete_Regular, () => viewModel.DeleteSelectionCommand.Execute(null));
+				MenuItem item = CreateMenuItem(AppStrings.Shortcut_Title_FileDelete, GetShortcutGesture(ShortcutActionIds.FileDelete), IconNameEnum.Delete_Regular, () => viewModel.DeleteSelectionCommand.Execute(null));
 				item.IsEnabled = viewModel.DeleteSelectionCommand.CanExecute(null);
 				_ = menu.Items.Add(item);
 			}
@@ -1411,7 +1412,7 @@ public partial class MainWindow : WindowBase {
 			AppendGroupSeparatorIfNeeded();
 			if (Has("Terminal")) {
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
-					"终端",
+					AppStrings.Toolbar_Menu_Terminal,
 					IconNameEnum.WindowConsole_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarTerminalMenu(CommandBarOverflowButton, viewModel),
 					viewModel.CanOpenCommandBarTerminal
@@ -1429,7 +1430,7 @@ public partial class MainWindow : WindowBase {
 			}
 			if (Has("Properties")) {
 				MenuItem item = CreateMenuItem(
-					"属性",
+					AppStrings.Toolbar_Menu_Properties,
 					GetShortcutGesture(ShortcutActionIds.FileProperties),
 					IconNameEnum.Info_Regular,
 					() => viewModel.ShowCommandBarPropertiesCommand.Execute(null)
@@ -1445,7 +1446,7 @@ public partial class MainWindow : WindowBase {
 			AppendGroupSeparatorIfNeeded();
 			if (Has("Selection")) {
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
-					"选择",
+					AppStrings.Toolbar_Tooltip_Selection,
 					IconNameEnum.SelectAllOn_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarSelectionMenu(CommandBarOverflowButton, viewModel),
 					viewModel.HasCurrentEntries
@@ -1453,14 +1454,14 @@ public partial class MainWindow : WindowBase {
 			}
 			if (Has("Analysis")) {
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
-					"分析与诊断",
+					AppStrings.Toolbar_Tooltip_AnalysisDiagnostics,
 					IconNameEnum.DataPie_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarAnalysisMenu(CommandBarOverflowButton, viewModel)
 				));
 			}
 			if (Has("DevAndEditTools")) {
 				MenuItem toolsSub = new() {
-					Header = new TextBlock { Text = "工具", FontSize = 12.0 },
+					Header = new TextBlock { Text = AppStrings.Toolbar_Tooltip_Tools, FontSize = 12.0 },
 					Icon = new IconView { Icon = IconNameEnum.Apps_Regular, FontSize = 16.0 },
 				};
 				PopulateDevAndEditToolsMenuItems(toolsSub.Items);
@@ -1468,7 +1469,7 @@ public partial class MainWindow : WindowBase {
 			}
 			if (Has("LocateInTree")) {
 				MenuItem item = CreateMenuItem(
-					"在目录树中定位",
+					AppStrings.Shortcut_Title_NavLocateInTree,
 					GetShortcutGesture(ShortcutActionIds.NavLocateInTree),
 					IconNameEnum.MyLocation_Regular,
 					() => viewModel.LocateInTreeCommand.Execute(null)
@@ -1478,7 +1479,7 @@ public partial class MainWindow : WindowBase {
 			}
 			if (Has("OpenInExplorer")) {
 				MenuItem item = CreateMenuItem(
-					"在资源管理器中打开",
+					AppStrings.Toolbar_Tooltip_OpenInExplorer,
 					GetShortcutGesture(ShortcutActionIds.FileRevealInExplorer),
 					IconNameEnum.FileExplorer,
 					() => viewModel.OpenCurrentDirectoryInSystemExplorerCommand.Execute(null)
@@ -1506,14 +1507,14 @@ public partial class MainWindow : WindowBase {
 			AppendGroupSeparatorIfNeeded();
 			if (Has("SortBy")) {
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
-					"排序方式",
+					AppStrings.Toolbar_Tooltip_SortBy,
 					IconNameEnum.ArrowSort_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarSortMenu(CommandBarOverflowButton, viewModel)
 				));
 			}
 			if (Has("GroupBy")) {
 				_ = menu.Items.Add(BuildSubmenuFromContextMenu(
-					"分组依据",
+					AppStrings.Toolbar_Tooltip_GroupBy,
 					IconNameEnum.GroupList_Regular,
 					ExplorerContextMenuBuilder.BuildTopToolbarGroupMenu(CommandBarOverflowButton, viewModel)
 				));
@@ -1713,7 +1714,7 @@ public partial class MainWindow : WindowBase {
 		}
 		MenuItem rightItem = new() {
 			Header = new TextBlock {
-				Text = "停靠在右侧",
+				Text = AppStrings.Toolbar_Menu_DockRight,
 				FontSize = 12.0,
 				FontWeight = isRight ? FontWeights.SemiBold : FontWeights.Normal,
 			},
@@ -1731,7 +1732,7 @@ public partial class MainWindow : WindowBase {
 		}
 		MenuItem bottomItem = new() {
 			Header = new TextBlock {
-				Text = "停靠在底部",
+				Text = AppStrings.Toolbar_Menu_DockBottom,
 				FontSize = 12.0,
 				FontWeight = isBottom ? FontWeights.SemiBold : FontWeights.Normal,
 			},

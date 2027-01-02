@@ -1195,7 +1195,7 @@ public sealed class TabAndNavigationTests {
 					photos,
 					new Point(0.0, 0.0)
 				);
-				Assert.Contains("收起其他分支", ExtractMenuTitles(treeMenu));
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TreeMenu_CollapseOtherBranches, ExtractMenuTitles(treeMenu));
 			} catch (Exception ex) {
 				staFailure = ex;
 			} finally {
@@ -1360,13 +1360,13 @@ public sealed class TabAndNavigationTests {
 							liveVm
 						);
 						List<string> titles = ExtractMenuTitles(blankTabMenu);
-						Assert.Contains("新建标签页", titles);
-						Assert.Contains("新建搜索标签页", titles);
-						Assert.Contains("批量关闭", titles);
-						Assert.Contains("关闭最后一个标签页时", titles);
-						Assert.Contains("按钮位置", titles);
-						Assert.Contains("标签开关动效", titles);
-						Assert.Contains("标签页设置...", titles);
+						Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_TabNew, titles);
+						Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Shortcut_Title_SearchNewTab, titles);
+						Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Ctx_Tab_BatchClose, titles);
+						Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TabBarMenu_LastTabCloseBehavior, titles);
+						Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TabBarMenu_ButtonPosition, titles);
+						Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TabBarMenu_AnimationStyle, titles);
+						Assert.Contains(SimpleFileExplorer.Strings.AppStrings.TabBarMenu_TabSettingsEllipsis, titles);
 					} catch (Exception ex) {
 						staEx = ex;
 					}

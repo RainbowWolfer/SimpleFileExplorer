@@ -1,4 +1,5 @@
 ﻿using RW.Common.WPF.Helpers;
+using SimpleFileExplorer.Strings;
 using RW.Icons;
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Configs;
@@ -155,13 +156,13 @@ public partial class MainWindow : WindowBase {
 					if (!exists) {
 						icon = IconNameEnum.Warning_Regular;
 						iconBrush = warningBrush;
-						rightMeta = "不存在";
-						subtitle = string.IsNullOrEmpty(parentDir) ? "路径已失效" : parentDir;
+						rightMeta = AppStrings.ClipboardPopup_Missing;
+						subtitle = string.IsNullOrEmpty(parentDir) ? AppStrings.ClipboardPopup_PathInvalid : parentDir;
 					} else if (isDir) {
 						icon = IconNameEnum.Folder_Regular;
 						iconBrush = folderBrush;
 						rightMeta = string.Empty;
-						subtitle = string.IsNullOrEmpty(parentDir) ? "文件夹" : parentDir;
+						subtitle = string.IsNullOrEmpty(parentDir) ? AppStrings.Group_Folder : parentDir;
 					} else {
 						string ext = Path.GetExtension(path);
 						long sizeBytes = 0;
@@ -182,7 +183,7 @@ public partial class MainWindow : WindowBase {
 						subtitle = parentDir;
 					}
 
-					string tip = exists ? path : $"{path}\n此路径当前已不存在";
+					string tip = exists ? path : LocalizationManager.FormatText(AppStrings.ClipboardPopup_PathMissingTooltipFormat, path);
 					rows.Add(new ClipboardInspectorRowItem(
 						FullPath: path,
 						DisplayName: displayName,
@@ -199,13 +200,13 @@ public partial class MainWindow : WindowBase {
 				}
 
 				allClipboardRowItems = rows;
-				string modeLabel = snap.IsMoveEffect ? "剪切" : "复制";
+				string modeLabel = snap.IsMoveEffect ? AppStrings.Common_Cut : AppStrings.Common_Copy;
 				string sizeSuffix = totalKnownBytes > 0 ? $"（{FileFormatHelper.FormatSize(totalKnownBytes)}）" : string.Empty;
-				ClipboardSummaryBadgeText.Text = $"{modeLabel} {rows.Count:N0} 项{sizeSuffix}";
+				ClipboardSummaryBadgeText.Text = LocalizationManager.FormatText(AppStrings.ClipboardPopup_SummaryFilesFormat, modeLabel, rows.Count.ToString("N0"), sizeSuffix);
 				ClipboardSummaryBadgeText.Foreground = snap.IsMoveEffect ? warningBrush : textTertiaryBrush;
 
 				ClipboardToggleModeButton.Visibility = Visibility.Visible;
-				ClipboardToggleModeText.Text = snap.IsMoveEffect ? "改为复制" : "改为剪切";
+				ClipboardToggleModeText.Text = snap.IsMoveEffect ? AppStrings.ClipboardPopup_SwitchToCopy : AppStrings.ClipboardPopup_SwitchToCut;
 
 				if (rows.Count > 6) {
 					ClipboardFilterContainer.Visibility = Visibility.Visible;
@@ -215,7 +216,7 @@ public partial class MainWindow : WindowBase {
 
 				ClipboardClearButton.IsEnabled = true;
 				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
-				ClipboardPrimaryActionText.Text = "粘贴到此目录";
+				ClipboardPrimaryActionText.Text = AppStrings.ClipboardPopup_PasteHere;
 				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
 				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
 				break;
@@ -247,7 +248,7 @@ public partial class MainWindow : WindowBase {
 				}
 
 				allClipboardRowItems = rows;
-				ClipboardSummaryBadgeText.Text = $"压缩包内 {rows.Count:N0} 项";
+				ClipboardSummaryBadgeText.Text = LocalizationManager.FormatText(AppStrings.ClipboardPopup_SummaryArchiveFormat, rows.Count.ToString("N0"));
 				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
 				if (rows.Count > 6) {
 					ClipboardFilterContainer.Visibility = Visibility.Visible;
@@ -257,7 +258,7 @@ public partial class MainWindow : WindowBase {
 
 				ClipboardClearButton.IsEnabled = true;
 				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
-				ClipboardPrimaryActionText.Text = "解压到此目录";
+				ClipboardPrimaryActionText.Text = AppStrings.ClipboardPopup_ExtractHere;
 				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
 				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
 				break;
@@ -268,35 +269,35 @@ public partial class MainWindow : WindowBase {
 					&& imgInfo.PreviewBitmap is not null) {
 					ClipboardImagePreview.Source = imgInfo.PreviewBitmap;
 					ClipboardImageMetaText.Text = $"{imgInfo.PixelWidth:N0} × {imgInfo.PixelHeight:N0}，{imgInfo.BitsPerPixel}-bit";
-					ClipboardSummaryBadgeText.Text = $"图像 {imgInfo.PixelWidth:N0}×{imgInfo.PixelHeight:N0}";
+					ClipboardSummaryBadgeText.Text = LocalizationManager.FormatText(AppStrings.ClipboardPopup_SummaryImageDimsFormat, imgInfo.PixelWidth.ToString("N0"), imgInfo.PixelHeight.ToString("N0"));
 				} else {
-					ClipboardImageMetaText.Text = "剪贴板位图图像";
-					ClipboardSummaryBadgeText.Text = "图像";
+					ClipboardImageMetaText.Text = AppStrings.ClipboardPopup_BitmapMeta;
+					ClipboardSummaryBadgeText.Text = AppStrings.ClipboardPopup_ImageLabel;
 				}
 				ClipboardSummaryBadgeText.Foreground = accentTextBrush;
 				ClipboardImagePanel.Visibility = Visibility.Visible;
 
 				ClipboardClearButton.IsEnabled = true;
 				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
-				ClipboardPrimaryActionText.Text = "粘贴为 PNG";
+				ClipboardPrimaryActionText.Text = AppStrings.ClipboardPopup_PasteAsPng;
 				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
 				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
 				break;
 			}
 
 			case ClipboardPayloadKind.NavigableTextPath when !string.IsNullOrEmpty(snap.NavigableTextPath): {
-				ClipboardSummaryBadgeText.Text = "路径文本";
+				ClipboardSummaryBadgeText.Text = AppStrings.ClipboardPopup_PathTextLabel;
 				ClipboardSummaryBadgeText.Foreground = accentTextBrush;
 				ClipboardTextPreview.Text = snap.NavigableTextPath;
 				ClipboardTextPanel.Visibility = Visibility.Visible;
 
 				ClipboardClearButton.IsEnabled = true;
-				ClipboardSecondaryActionText.Text = "粘贴为 .txt";
+				ClipboardSecondaryActionText.Text = AppStrings.ClipboardPopup_PasteAsTxt;
 				ClipboardSecondaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
 				ClipboardSecondaryActionButton.Visibility = Visibility.Visible;
 
 				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ArrowRight_Regular;
-				ClipboardPrimaryActionText.Text = "跳转到此路径";
+				ClipboardPrimaryActionText.Text = AppStrings.ClipboardPopup_NavigateToPath;
 				ClipboardPrimaryActionButton.IsEnabled = true;
 				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
 				break;
@@ -305,7 +306,7 @@ public partial class MainWindow : WindowBase {
 			case ClipboardPayloadKind.PlainTextContent when !string.IsNullOrEmpty(snap.RawTextContent): {
 				string raw = snap.RawTextContent;
 				const int maxPreviewChars = 1200;
-				ClipboardSummaryBadgeText.Text = $"文本（{raw.Length:N0} 字符）";
+				ClipboardSummaryBadgeText.Text = LocalizationManager.FormatText(AppStrings.ClipboardPopup_SummaryTextCharsFormat, raw.Length.ToString("N0"));
 				ClipboardSummaryBadgeText.Foreground = textTertiaryBrush;
 				ClipboardTextPreview.Text = raw.Length > maxPreviewChars
 					? raw[..maxPreviewChars] + "\n..."
@@ -314,7 +315,7 @@ public partial class MainWindow : WindowBase {
 
 				ClipboardClearButton.IsEnabled = true;
 				ClipboardPrimaryActionIcon.Icon = IconNameEnum.ClipboardPaste_Regular;
-				ClipboardPrimaryActionText.Text = "粘贴为 .txt";
+				ClipboardPrimaryActionText.Text = AppStrings.ClipboardPopup_PasteAsTxt;
 				ClipboardPrimaryActionButton.IsEnabled = viewModel.CanModifyCurrentDirectory;
 				ClipboardPrimaryActionButton.Visibility = Visibility.Visible;
 				break;
@@ -458,7 +459,7 @@ public partial class MainWindow : WindowBase {
 		};
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"复制选中统计",
+			AppStrings.Toolbar_Tooltip_CopySelectionStats,
 			null,
 			IconNameEnum.Copy_Regular,
 			viewModel.HandleStatusBarSelectionClick
@@ -480,18 +481,18 @@ public partial class MainWindow : WindowBase {
 			_ = targetItems.Add(unitItem);
 		}
 
-		AddUnitChoice(menu.Items, "动态自适应", FileSizeUnitMode.Dynamic);
-		AddUnitChoice(menu.Items, "动态取整", FileSizeUnitMode.DynamicRounded);
-		AddUnitChoice(menu.Items, "KB 向上取整", FileSizeUnitMode.KbCeiling);
-		AddUnitChoice(menu.Items, "字节", FileSizeUnitMode.BytesFormatted);
-		AddUnitChoice(menu.Items, "原始字节数", FileSizeUnitMode.RawBytes);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_Dynamic, FileSizeUnitMode.Dynamic);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_DynamicRounded, FileSizeUnitMode.DynamicRounded);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_KbCeiling, FileSizeUnitMode.KbCeiling);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_Bytes, FileSizeUnitMode.BytesFormatted);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_RawBytes, FileSizeUnitMode.RawBytes);
 
 		bool isFixedSubActive = settings.StatusBarSizeUnitMode is FileSizeUnitMode.FixedKb
 			or FileSizeUnitMode.FixedMb
 			or FileSizeUnitMode.FixedGb
 			or FileSizeUnitMode.FixedTb;
 		MenuItem fixedUnitSubmenu = new() {
-			Header = new TextBlock { Text = "固定单位", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Details_Menu_FixedUnit, FontSize = 12.0 },
 			Icon = isFixedSubActive ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
 		};
 		AddUnitChoice(fixedUnitSubmenu.Items, "KB", FileSizeUnitMode.FixedKb);
@@ -515,20 +516,20 @@ public partial class MainWindow : WindowBase {
 			Placement = PlacementMode.Top,
 		};
 		_ = menu.Items.Add(CreateMenuItem(
-			"打开 Git 工作台",
+			AppStrings.Shortcut_Title_ToolsOpenGitWorkbench,
 			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench),
 			IconNameEnum.Branch_Regular,
 			() => viewModel.OpenGitWorkbench()
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"在副面板查看 Git 变更",
+			AppStrings.Menu_Git_ViewChangesSubPane,
 			null,
 			IconNameEnum.PanelRight_Regular,
 			viewModel.ShowGitInspectorSubPane
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			$"复制分支名：{viewModel.CurrentGitSnapshot.BranchName}",
+			LocalizationManager.FormatText(AppStrings.Menu_Git_CopyBranchFormat, viewModel.CurrentGitSnapshot.BranchName),
 			null,
 			IconNameEnum.Copy_Regular,
 			viewModel.CopyCurrentGitBranchName
@@ -536,7 +537,7 @@ public partial class MainWindow : WindowBase {
 		if (!string.IsNullOrEmpty(viewModel.CurrentGitSnapshot.RepositoryRoot)) {
 			string repoRoot = viewModel.CurrentGitSnapshot.RepositoryRoot;
 			_ = menu.Items.Add(CreateMenuItem(
-				"打开终端",
+				AppStrings.TreeMenu_OpenTerminal,
 				null,
 				IconNameEnum.WindowConsole_Regular,
 				() => viewModel.OpenTerminalAt(repoRoot, AppSettingsService.Instance.Model.DefaultTerminal)
@@ -554,20 +555,20 @@ public partial class MainWindow : WindowBase {
 			Placement = PlacementMode.Top,
 		};
 		_ = menu.Items.Add(CreateMenuItem(
-			"放大",
+			AppStrings.Menu_ZoomIn,
 			null,
 			IconNameEnum.ZoomIn_Regular,
 			() => viewModel.AdjustActiveViewZoom(1)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"缩小",
+			AppStrings.Menu_ZoomOut,
 			null,
 			IconNameEnum.ZoomOut_Regular,
 			() => viewModel.AdjustActiveViewZoom(-1)
 		));
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"恢复默认",
+			AppStrings.Common_RestoreDefaults,
 			null,
 			IconNameEnum.ArrowReset_Regular,
 			viewModel.ResetCurrentViewSizeToDefault
@@ -584,14 +585,14 @@ public partial class MainWindow : WindowBase {
 		};
 
 		MenuItem workspacesSub = new() {
-			Header = new TextBlock { Text = "工作区", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Menu_Workspaces, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.BookmarkMultiple_Regular, FontSize = 16.0 },
 		};
 		PopulateWorkspacesMenuItems(workspacesSub.Items);
 		_ = menu.Items.Add(workspacesSub);
 
 		MenuItem hiddenItem = CreateMenuItem(
-			"显示隐藏项目",
+			AppStrings.Menu_ShowHiddenItems,
 			GetShortcutGesture(ShortcutActionIds.ToolsToggleHidden),
 			viewModel.ShowHiddenItems ? IconNameEnum.Checkmark_Regular : viewModel.HiddenToggleIcon,
 			() => viewModel.ToggleHiddenItemsCommand.Execute(null)
@@ -599,7 +600,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(hiddenItem);
 
 		MenuItem customHideItem = CreateMenuItem(
-			"自定义隐藏规则",
+			AppStrings.Menu_CustomHideRules,
 			GetShortcutGesture(ShortcutActionIds.ToolsToggleCustomHide),
 			viewModel.IsCustomHideRulesEnabled ? IconNameEnum.Checkmark_Regular : IconNameEnum.EyeOff_Regular,
 			() => viewModel.ToggleCustomHideRulesCommand.Execute(null)
@@ -608,31 +609,31 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"查看剪贴板",
+			AppStrings.Toolbar_Menu_ViewClipboard,
 			null,
 			IconNameEnum.ClipboardPaste_Regular,
 			() => OpenClipboardInspectorPopup(MoreToolbarButton)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"空间分析...",
+			AppStrings.Menu_StorageAnalysisEllipsis,
 			GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis),
 			IconNameEnum.DataPie_Regular,
 			() => viewModel.OpenStorageAnalysisCommand.Execute(null)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"打开配置目录",
+			AppStrings.Menu_OpenConfigDir,
 			null,
 			IconNameEnum.FolderOpen_Regular,
 			() => viewModel.OpenConfigDirectory(openInNewTab: true)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"新建窗口",
+			AppStrings.Menu_NewWindow,
 			GetShortcutGesture(ShortcutActionIds.WindowNew),
 			IconNameEnum.WindowNew_Regular,
 			() => viewModel.NewWindowCommand.Execute(null)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"窗口置顶",
+			AppStrings.Shortcut_Title_WindowToggleTopmost,
 			GetShortcutGesture(ShortcutActionIds.WindowToggleTopmost),
 			viewModel.IsWindowTopmost ? IconNameEnum.Checkmark_Regular : IconNameEnum.Pin_Regular,
 			viewModel.ToggleWindowTopmost
@@ -640,24 +641,24 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		MenuItem themeSub = new() {
-			Header = new TextBlock { Text = "外观主题", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Menu_AppearanceTheme, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.DarkTheme_Regular, FontSize = 16.0 },
 		};
 		AppTheme activeTheme = ThemeManager.Instance.Theme;
 		_ = themeSub.Items.Add(CreateMenuItem(
-			"深色主题",
+			AppStrings.Menu_ThemeDark,
 			null,
 			activeTheme == AppTheme.Dark ? IconNameEnum.Checkmark_Regular : IconNameEnum.WeatherMoon_Regular,
 			() => viewModel.SetAppTheme(AppTheme.Dark)
 		));
 		_ = themeSub.Items.Add(CreateMenuItem(
-			"浅色主题",
+			AppStrings.Menu_ThemeLight,
 			null,
 			activeTheme == AppTheme.Light ? IconNameEnum.Checkmark_Regular : IconNameEnum.WeatherSunny_Regular,
 			() => viewModel.SetAppTheme(AppTheme.Light)
 		));
 		_ = themeSub.Items.Add(CreateMenuItem(
-			"跟随系统",
+			AppStrings.Menu_ThemeSystem,
 			null,
 			activeTheme == AppTheme.System ? IconNameEnum.Checkmark_Regular : IconNameEnum.DarkTheme_Regular,
 			() => viewModel.SetAppTheme(AppTheme.System)
@@ -665,7 +666,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(themeSub);
 
 		_ = menu.Items.Add(CreateMenuItem(
-			"关于",
+			AppStrings.Menu_About,
 			null,
 			IconNameEnum.Info_Regular,
 			() => viewModel.ShowAboutCommand.Execute(null)
@@ -676,7 +677,7 @@ public partial class MainWindow : WindowBase {
 
 	private void PopulateWorkspacesMenuItems(ItemCollection items) {
 		_ = items.Add(CreateMenuItem(
-			"保存工作区...",
+			AppStrings.Menu_SaveWorkspaceEllipsis,
 			GetShortcutGesture(ShortcutActionIds.TabSaveWorkspace),
 			IconNameEnum.BookmarkAdd_Regular,
 			viewModel.PromptSaveCurrentWorkspace
@@ -689,7 +690,7 @@ public partial class MainWindow : WindowBase {
 				TabWorkspaceSnapshotModel captured = ws;
 				MenuItem wsItem = CreateMenuItem(
 					captured.Name,
-					$"{captured.Tabs.Count} 标签",
+					LocalizationManager.FormatText(AppStrings.Menu_WorkspaceTabCountFormat, captured.Tabs.Count),
 					IconNameEnum.Bookmark_Regular,
 					() => _ = viewModel.RestoreTabWorkspaceAsync(captured)
 				);
@@ -698,18 +699,18 @@ public partial class MainWindow : WindowBase {
 
 			_ = items.Add(new Separator());
 			MenuItem manageMenu = new() {
-				Header = new TextBlock { Text = "管理工作区", FontSize = 12.0 },
+				Header = new TextBlock { Text = AppStrings.Menu_ManageWorkspaces, FontSize = 12.0 },
 			};
 			foreach (TabWorkspaceSnapshotModel ws in savedList) {
 				TabWorkspaceSnapshotModel captured = ws;
 				_ = manageMenu.Items.Add(CreateMenuItem(
-					$"覆盖“{captured.Name}”",
+					LocalizationManager.FormatText(AppStrings.Menu_OverwriteNamedFormat, captured.Name),
 					null,
 					IconNameEnum.ArrowClockwise_Regular,
 					() => viewModel.SaveOrUpdateWorkspaceSnapshot(captured.Name)
 				));
 				_ = manageMenu.Items.Add(CreateMenuItem(
-					$"删除“{captured.Name}”",
+					LocalizationManager.FormatText(AppStrings.Menu_DeleteNamedFormat, captured.Name),
 					null,
 					IconNameEnum.Delete_Regular,
 					() => viewModel.DeleteWorkspaceSnapshot(captured)
@@ -789,13 +790,13 @@ public partial class MainWindow : WindowBase {
 
 		bool includeFolders = viewModel.BranchIncludeFolders;
 		_ = menu.Items.Add(CreateMenuItem(
-			"包含文件夹",
+			AppStrings.Menu_Branch_IncludeFolders,
 			includeFolders ? null : GestureOrNull(ShortcutActionIds.ViewBranchToggleFolders),
 			includeFolders ? IconNameEnum.Checkmark_Regular : IconNameEnum.Folder_Regular,
 			() => viewModel.SetBranchIncludeFolders(true)
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"仅显示文件",
+			AppStrings.Menu_Branch_FilesOnly,
 			includeFolders ? GestureOrNull(ShortcutActionIds.ViewBranchToggleFolders) : null,
 			!includeFolders ? IconNameEnum.Checkmark_Regular : IconNameEnum.Document_Regular,
 			() => viewModel.SetBranchIncludeFolders(false)
@@ -805,7 +806,7 @@ public partial class MainWindow : WindowBase {
 			_ = menu.Items.Add(new Separator());
 			bool includeArchives = viewModel.BranchIncludeArchives;
 			_ = menu.Items.Add(CreateMenuItem(
-				"包含压缩包内容",
+				AppStrings.Menu_Branch_IncludeArchives,
 				GestureOrNull(ShortcutActionIds.ViewBranchToggleArchives),
 				includeArchives ? IconNameEnum.Checkmark_Regular : IconNameEnum.FolderZip_Regular,
 				() => viewModel.SetBranchIncludeArchives(!includeArchives)
@@ -814,11 +815,11 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		(int Depth, string Label)[] depthChoices = [
-			(0, "全部层级"),
-			(1, "1 层"),
-			(2, "2 层"),
-			(3, "3 层"),
-			(5, "5 层"),
+			(0, AppStrings.FilterBox_Depth_All),
+			(1, AppStrings.Menu_Branch_Depth1),
+			(2, AppStrings.FilterBox_Depth_2Levels),
+			(3, AppStrings.FilterBox_Depth_3Levels),
+			(5, AppStrings.FilterBox_Depth_5Levels),
 		];
 		int curDepth = viewModel.BranchMaxDepth;
 		foreach ((int depth, string label) in depthChoices) {
@@ -833,7 +834,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"刷新",
+			AppStrings.Common_Refresh,
 			GestureOrNull(ShortcutActionIds.NavRefresh),
 			IconNameEnum.ArrowClockwise_Regular,
 			() => viewModel.RefreshCommand.Execute(null)
@@ -853,7 +854,7 @@ public partial class MainWindow : WindowBase {
 		};
 
 		MenuItem siblingItem = CreateMenuItem(
-			"解压到同级...",
+			AppStrings.Banner_Archive_ExtractSiblingEllipsis,
 			null,
 			IconNameEnum.FolderArrowRight_Regular,
 			() => viewModel.ExtractCurrentArchiveToSiblingCommand.Execute(null)
@@ -862,7 +863,7 @@ public partial class MainWindow : WindowBase {
 		_ = menu.Items.Add(siblingItem);
 
 		MenuItem extractAllToItem = CreateMenuItem(
-			"解压到...",
+			AppStrings.Menu_Archive_ExtractToEllipsis,
 			null,
 			IconNameEnum.ArchiveArrowBack_Regular,
 			() => _ = viewModel.ExtractAllArchiveEntriesToChosenFolderAsync()
@@ -873,7 +874,7 @@ public partial class MainWindow : WindowBase {
 		int selectedCount = viewModel.ActiveSelectedCount;
 		if (selectedCount > 0) {
 			MenuItem extractSelItem = CreateMenuItem(
-				$"解压所选 {selectedCount:N0} 项...",
+				LocalizationManager.FormatText(AppStrings.Menu_Archive_ExtractSelectedFormat, selectedCount.ToString("N0")),
 				null,
 				IconNameEnum.FolderOpen_Regular,
 				() => _ = viewModel.ExtractSelectedArchiveEntriesAsync(explicitDestinationDirectory: null)
@@ -884,13 +885,13 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"在资源管理器中打开",
+			AppStrings.Toolbar_Tooltip_OpenInExplorer,
 			null,
 			IconNameEnum.FileExplorer,
 			viewModel.RevealCurrentArchiveInSystemExplorer
 		));
 		_ = menu.Items.Add(CreateMenuItem(
-			"退出",
+			AppStrings.Banner_Exit,
 			null,
 			IconNameEnum.ArrowExit_Regular,
 			viewModel.ExitCurrentArchiveToHostDirectory
@@ -914,8 +915,8 @@ public partial class MainWindow : WindowBase {
 		for (int i = 0; i < history.Count; i++) {
 			int stepCount = i + 1;
 			string badge = stepCount == 1
-				? (!string.IsNullOrEmpty(undoKey) ? undoKey : "1 步")
-				: $"{stepCount} 步";
+				? (!string.IsNullOrEmpty(undoKey) ? undoKey : AppStrings.Menu_UndoStepSingle)
+				: LocalizationManager.FormatText(AppStrings.Menu_UndoStepCountFormat, stepCount);
 			_ = menu.Items.Add(CreateMenuItem(
 				history[i],
 				badge,
@@ -927,7 +928,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"清空记录...",
+			AppStrings.Menu_ClearHistoryEllipsis,
 			null,
 			IconNameEnum.Delete_Regular,
 			viewModel.PromptClearUndoRedoHistory
@@ -951,8 +952,8 @@ public partial class MainWindow : WindowBase {
 		for (int i = 0; i < history.Count; i++) {
 			int stepCount = i + 1;
 			string badge = stepCount == 1
-				? (!string.IsNullOrEmpty(redoKey) ? redoKey : "1 步")
-				: $"{stepCount} 步";
+				? (!string.IsNullOrEmpty(redoKey) ? redoKey : AppStrings.Menu_UndoStepSingle)
+				: LocalizationManager.FormatText(AppStrings.Menu_UndoStepCountFormat, stepCount);
 			_ = menu.Items.Add(CreateMenuItem(
 				history[i],
 				badge,
@@ -964,7 +965,7 @@ public partial class MainWindow : WindowBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateMenuItem(
-			"清空记录...",
+			AppStrings.Menu_ClearHistoryEllipsis,
 			null,
 			IconNameEnum.Delete_Regular,
 			viewModel.PromptClearUndoRedoHistory
@@ -985,7 +986,7 @@ public partial class MainWindow : WindowBase {
 
 	private void PopulateDevAndEditToolsMenuItems(ItemCollection targetItems) {
 		MenuItem batchRenameItem = CreateMenuItem(
-			"批量重命名...",
+			AppStrings.Menu_BatchRenameEllipsis,
 			GetShortcutGesture(ShortcutActionIds.FileBatchRename),
 			IconNameEnum.Rename_Regular,
 			() => _ = viewModel.ShowBatchRenameForSelectionAsync()
@@ -994,7 +995,7 @@ public partial class MainWindow : WindowBase {
 		_ = targetItems.Add(batchRenameItem);
 
 		MenuItem compareItem = CreateMenuItem(
-			"对比选中项...",
+			AppStrings.Menu_CompareSelectedEllipsis,
 			GetShortcutGesture(ShortcutActionIds.ToolsCompareSelected),
 			IconNameEnum.BranchCompare_Regular,
 			() => viewModel.CompareSelectedTwoItems()
@@ -1003,25 +1004,25 @@ public partial class MainWindow : WindowBase {
 		_ = targetItems.Add(compareItem);
 
 		MenuItem selectSub = new() {
-			Header = new TextBlock { Text = "选择", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Toolbar_Tooltip_Selection, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.SelectAllOn_Regular, FontSize = 16.0 },
 			IsEnabled = viewModel.CurrentEntries.Length > 0,
 		};
 		_ = selectSub.Items.Add(CreateMenuItem(
-			"全选",
+			AppStrings.Common_SelectAll,
 			GetShortcutGesture(ShortcutActionIds.FileSelectAll),
 			IconNameEnum.SelectAllOn_Regular,
 			viewModel.ActiveSelectionModel.SelectAll
 		));
 		_ = selectSub.Items.Add(CreateMenuItem(
-			"反选",
+			AppStrings.Shortcut_Title_FileInvertSelection,
 			GetShortcutGesture(ShortcutActionIds.FileInvertSelection),
 			IconNameEnum.SelectAllOff_Regular,
 			viewModel.InvertSelectionInActiveTab
 		));
 		_ = selectSub.Items.Add(new Separator());
 		MenuItem sameExtItem = CreateMenuItem(
-			"选中相同扩展名",
+			AppStrings.Shortcut_Title_FileSelectSameExtension,
 			GetShortcutGesture(ShortcutActionIds.FileSelectSameExtension),
 			IconNameEnum.DocumentMultiple_Regular,
 			() => _ = viewModel.SelectSameExtensionInActiveTab()
@@ -1029,7 +1030,7 @@ public partial class MainWindow : WindowBase {
 		sameExtItem.IsEnabled = viewModel.ActiveSelectionModel.FocusedIndex >= 0;
 		_ = selectSub.Items.Add(sameExtItem);
 		_ = selectSub.Items.Add(CreateMenuItem(
-			"按规则选中...",
+			AppStrings.Shortcut_Title_FileSelectByPattern,
 			GetShortcutGesture(ShortcutActionIds.FileSelectByPattern),
 			IconNameEnum.Filter_Regular,
 			viewModel.PromptSelectByPatternInActiveTab
@@ -1039,7 +1040,7 @@ public partial class MainWindow : WindowBase {
 		_ = targetItems.Add(new Separator());
 
 		MenuItem slnItem = CreateMenuItem(
-			"用 Visual Studio 打开",
+			AppStrings.Menu_OpenWithVs,
 			null,
 			IconNameEnum.CodeBlock_Regular,
 			() => viewModel.OpenNearestSolutionCommand.Execute(null)
@@ -1049,7 +1050,7 @@ public partial class MainWindow : WindowBase {
 		_ = targetItems.Add(slnItem);
 
 		MenuItem gitWorkbenchItem = CreateMenuItem(
-			"打开 Git 工作台",
+			AppStrings.Shortcut_Title_ToolsOpenGitWorkbench,
 			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsOpenGitWorkbench),
 			IconNameEnum.Branch_Regular,
 			() => viewModel.OpenGitWorkbench()
@@ -1088,14 +1089,14 @@ public partial class MainWindow : WindowBase {
 			}
 		}
 		_ = targetItems.Add(CreateMenuItem(
-			"管理插件...",
+			AppStrings.Menu_ManagePluginsEllipsis,
 			null,
 			IconNameEnum.AppsAddIn_Regular,
 			() => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins)
 		));
 
 		MenuItem vsCodeItem = CreateMenuItem(
-			"用 VS Code 打开",
+			AppStrings.Menu_OpenWithVsCode,
 			null,
 			IconNameEnum.Code_Regular,
 			() => viewModel.OpenInVsCodeCommand.Execute(null)
@@ -1122,7 +1123,7 @@ public partial class MainWindow : WindowBase {
 		}
 
 		_ = targetItems.Add(CreateMenuItem(
-			"添加外部工具...",
+			AppStrings.Menu_AddExternalToolEllipsis,
 			null,
 			IconNameEnum.Add_Regular,
 			() => viewModel.PromptAddOrEditCustomQuickTool(existing: null)
@@ -1130,18 +1131,18 @@ public partial class MainWindow : WindowBase {
 
 		if (tools.Count > 0) {
 			MenuItem manageSub = new() {
-				Header = new TextBlock { Text = "管理工具", FontSize = 12.0 },
+				Header = new TextBlock { Text = AppStrings.Menu_ManageTools, FontSize = 12.0 },
 			};
 			foreach (CustomQuickToolModel tool in tools) {
 				CustomQuickToolModel captured = tool;
 				_ = manageSub.Items.Add(CreateMenuItem(
-					$"编辑“{captured.Name}”...",
+					LocalizationManager.FormatText(AppStrings.Menu_EditNamedEllipsisFormat, captured.Name),
 					null,
 					IconNameEnum.Edit_Regular,
 					() => viewModel.PromptAddOrEditCustomQuickTool(captured)
 				));
 				_ = manageSub.Items.Add(CreateMenuItem(
-					$"移除“{captured.Name}”",
+					LocalizationManager.FormatText(AppStrings.Menu_RemoveNamedFormat, captured.Name),
 					null,
 					IconNameEnum.Delete_Regular,
 					() => viewModel.DeleteCustomQuickTool(captured)
@@ -1232,8 +1233,8 @@ public partial class MainWindow : WindowBase {
 		IReadOnlyList<RecentVisitedLocationEntry> dirs = RecentVisitedLocationsService.Instance.GetSnapshot();
 		IReadOnlyList<RecentOpenedFileEntry> files = RecentOpenedFilesService.Instance.GetSnapshot();
 
-		RecentTabDirsText.Text = dirs.Count > 0 ? $"最近目录 ({dirs.Count})" : "最近目录";
-		RecentTabFilesText.Text = files.Count > 0 ? $"最近文件 ({files.Count})" : "最近文件";
+		RecentTabDirsText.Text = dirs.Count > 0 ? LocalizationManager.FormatText(AppStrings.RecentPopup_TabDirsCountFormat, dirs.Count) : AppStrings.RecentPopup_TabDirs;
+		RecentTabFilesText.Text = files.Count > 0 ? LocalizationManager.FormatText(AppStrings.RecentPopup_TabFilesCountFormat, files.Count) : AppStrings.RecentPopup_TabFiles;
 
 		Brush selectedBg = ResolveThemeBrush("Brush.Surface.Selected");
 		Brush accentBorder = ResolveThemeBrush("Brush.Accent");
@@ -1267,7 +1268,7 @@ public partial class MainWindow : WindowBase {
 					Icon: IconNameEnum.Folder_Regular,
 					IconBrush: folderBrush,
 					SecondaryActionIcon: IconNameEnum.TabDesktopNewPage_Regular,
-					SecondaryActionTooltip: "在新标签页打开"
+					SecondaryActionTooltip: AppStrings.RecentPopup_OpenInNewTab
 				));
 			}
 		} else {
@@ -1286,7 +1287,7 @@ public partial class MainWindow : WindowBase {
 					Icon: IconNameEnum.Document_Regular,
 					IconBrush: fileBrush,
 					SecondaryActionIcon: IconNameEnum.MyLocation_Regular,
-					SecondaryActionTooltip: "打开所在目录并选中"
+					SecondaryActionTooltip: AppStrings.RecentPopup_RevealFolder
 				));
 			}
 		}
@@ -1296,15 +1297,15 @@ public partial class MainWindow : WindowBase {
 		RecentHistoryEmptyPanel.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
 		RecentHistoryListBox.Visibility = isEmpty ? Visibility.Collapsed : Visibility.Visible;
 		RecentHistoryEmptyText.Text = filter.Length > 0
-			? "没有匹配的记录"
-			: (recentHistoryShowingFiles ? "暂无最近打开的文件" : "暂无最近访问目录");
+			? AppStrings.RecentPopup_NoMatches
+			: (recentHistoryShowingFiles ? AppStrings.RecentPopup_EmptyFiles : AppStrings.RecentPopup_EmptyDirs);
 
 		int totalInTab = recentHistoryShowingFiles ? files.Count : dirs.Count;
 		RecentHistoryPruneButton.IsEnabled = totalInTab > 0;
 		RecentHistoryClearButton.IsEnabled = totalInTab > 0;
 		RecentHistoryFooterCountText.Text = filter.Length > 0
-			? $"{rows.Count} / {totalInTab} 项"
-			: $"{totalInTab} 项";
+			? LocalizationManager.FormatText(AppStrings.RecentPopup_CountFilteredFormat, rows.Count, totalInTab)
+			: LocalizationManager.FormatText(AppStrings.RecentPopup_CountTotalFormat, totalInTab);
 	}
 
 	private Brush ResolveThemeBrush(string key) => TryFindResource(key) is Brush b ? b : Brushes.Gray;
@@ -1436,7 +1437,7 @@ public partial class MainWindow : WindowBase {
 				Kind: QuickJumpItemKind.OpenTab,
 				Title: tab.Title,
 				Subtitle: subtitle,
-				CategoryLabel: tab.IsActive ? "当前标签" : "标签",
+				CategoryLabel: tab.IsActive ? AppStrings.QuickJump_Cat_ActiveTab : AppStrings.QuickJump_Cat_Tab,
 				Icon: tab.TabIcon,
 				ShortcutText: null,
 				Execute: _ => viewModel.ActivateTab(capturedTab),
@@ -1459,7 +1460,7 @@ public partial class MainWindow : WindowBase {
 				Kind: QuickJumpItemKind.QuickAccess,
 				Title: displayTitle,
 				Subtitle: pinPath,
-				CategoryLabel: "快速访问",
+				CategoryLabel: AppStrings.Location_QuickAccess,
 				Icon: pin.Icon,
 				ShortcutText: null,
 				Execute: newTab => {
@@ -1486,7 +1487,7 @@ public partial class MainWindow : WindowBase {
 				Kind: QuickJumpItemKind.QuickAccess,
 				Title: alias.Alias,
 				Subtitle: capturedTarget,
-				CategoryLabel: "路径别名",
+				CategoryLabel: AppStrings.QuickJump_Cat_PathAlias,
 				Icon: IconNameEnum.Bookmark_Regular,
 				ShortcutText: null,
 				Execute: newTab => {
@@ -1512,7 +1513,7 @@ public partial class MainWindow : WindowBase {
 				Kind: QuickJumpItemKind.RecentLocation,
 				Title: recent.DisplayName,
 				Subtitle: targetPath,
-				CategoryLabel: "最近",
+				CategoryLabel: AppStrings.QuickJump_Cat_Recent,
 				Icon: IconNameEnum.History_Regular,
 				ShortcutText: null,
 				Execute: newTab => {
@@ -1536,7 +1537,7 @@ public partial class MainWindow : WindowBase {
 				Kind: QuickJumpItemKind.RecentLocation,
 				Title: recentFile.FileName,
 				Subtitle: recentFile.DirectoryPath,
-				CategoryLabel: "最近文件",
+				CategoryLabel: AppStrings.QuickJump_Cat_RecentFile,
 				Icon: IconNameEnum.Document_Regular,
 				ShortcutText: null,
 				Execute: locateInFolder => {
@@ -1557,8 +1558,8 @@ public partial class MainWindow : WindowBase {
 			items.Add(new QuickJumpItem(
 				Kind: QuickJumpItemKind.Workspace,
 				Title: ws.Name,
-				Subtitle: $"{ws.Tabs.Count} 个标签页",
-				CategoryLabel: "工作区",
+				Subtitle: LocalizationManager.FormatText(AppStrings.QuickJump_WorkspaceSubtitleFormat, ws.Tabs.Count),
+				CategoryLabel: AppStrings.QuickJump_Cat_Workspace,
 				Icon: IconNameEnum.BookmarkMultiple_Regular,
 				ShortcutText: null,
 				Execute: _unused => { _ = viewModel.RestoreTabWorkspaceAsync(capturedWs); },
@@ -1573,7 +1574,7 @@ public partial class MainWindow : WindowBase {
 				Kind: QuickJumpItemKind.Command,
 				Title: title,
 				Subtitle: subtitle,
-				CategoryLabel: "命令",
+				CategoryLabel: AppStrings.QuickJump_Cat_Command,
 				Icon: icon,
 				ShortcutText: shortcut,
 				Execute: _ => action(),
@@ -1582,43 +1583,43 @@ public partial class MainWindow : WindowBase {
 			));
 		}
 
-		AddCmd("选项设置", "打开配置中心", IconNameEnum.Settings_Regular, GetShortcutGesture(ShortcutActionIds.ToolsOpenSettings), () => viewModel.ShowSettingsCommand.Execute(null), "settings config 设置 配置");
-		AddCmd("插件扩展管理", "查看、启停或新建轻量插件", IconNameEnum.AppsAddIn_Regular, null, () => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins), "plugin extension addon safe mode 插件 扩展 安全模式");
+		AddCmd(AppStrings.QuickJump_Cmd_Settings, AppStrings.Shortcut_Title_ToolsOpenSettings, IconNameEnum.Settings_Regular, GetShortcutGesture(ShortcutActionIds.ToolsOpenSettings), () => viewModel.ShowSettingsCommand.Execute(null), "settings config 设置 配置");
+		AddCmd(AppStrings.QuickJump_Cmd_Plugins, AppStrings.QuickJump_Cmd_PluginsDesc, IconNameEnum.AppsAddIn_Regular, null, () => viewModel.ShowSettingsAtCategory(Views.Dialogs.SettingsCategoryKeys.Plugins), "plugin extension addon safe mode 插件 扩展 安全模式");
 		SimpleFileExplorer.PluginSdk.PluginCommandContext qjPluginCtx = viewModel.BuildPluginCommandContextForSelection();
 		foreach (PluginTabViewDescriptor qjTab in PluginManagerService.Instance.GetTabViews()) {
 			PluginTabViewDescriptor capturedTab = qjTab;
-			AddCmd(capturedTab.Title, "打开插件工作台标签页", IconNameEnum.AppsAddIn_Regular, null, () => _ = viewModel.OpenNewTab(ExplorerLocation.CreatePluginTab(capturedTab.TabTypeId), activate: true), $"plugin tab {capturedTab.TabTypeId} 插件");
+			AddCmd(capturedTab.Title, AppStrings.QuickJump_Cmd_PluginTabDesc, IconNameEnum.AppsAddIn_Regular, null, () => _ = viewModel.OpenNewTab(ExplorerLocation.CreatePluginTab(capturedTab.TabTypeId), activate: true), $"plugin tab {capturedTab.TabTypeId} 插件");
 		}
 		foreach (PluginMenuCommandDescriptor qjCmd in PluginManagerService.Instance.GetCommandsForPlacement(SimpleFileExplorer.PluginSdk.PluginCommandPlacement.QuickJump, qjPluginCtx)) {
 			PluginMenuCommandDescriptor capturedCmd = qjCmd;
-			AddCmd(capturedCmd.Title, "执行插件命令", IconNameEnum.AppsAddIn_Regular, null, () => _ = capturedCmd.ExecuteAsync(qjPluginCtx), $"plugin command {capturedCmd.CommandId} 插件");
+			AddCmd(capturedCmd.Title, AppStrings.QuickJump_Cmd_PluginCmdDesc, IconNameEnum.AppsAddIn_Regular, null, () => _ = capturedCmd.ExecuteAsync(qjPluginCtx), $"plugin command {capturedCmd.CommandId} 插件");
 		}
-		AddCmd("打开配置目录", "在新标签页打开应用配置与数据目录", IconNameEnum.FolderOpen_Regular, null, () => viewModel.OpenConfigDirectory(openInNewTab: true), "config folder settings data appdata 配置目录 设置目录");
-		AddCmd("按规则选中...", "按通配符或正则表达式批量选中匹配项", IconNameEnum.Filter_Regular, GetShortcutGesture(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
-		AddCmd("新建标签页", "打开新的此电脑标签", IconNameEnum.Add_Regular, GetShortcutGesture(ShortcutActionIds.TabNew), () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
-		AddCmd("存储分析与重复文件清理", "扫描当前目录空间占用与重复文件", IconNameEnum.DataPie_Regular, GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis), () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
+		AddCmd(AppStrings.Menu_OpenConfigDir, AppStrings.QuickJump_Cmd_OpenConfigDirDesc, IconNameEnum.FolderOpen_Regular, null, () => viewModel.OpenConfigDirectory(openInNewTab: true), "config folder settings data appdata 配置目录 设置目录");
+		AddCmd(AppStrings.Shortcut_Title_FileSelectByPattern, AppStrings.QuickJump_Cmd_SelectByRuleDesc, IconNameEnum.Filter_Regular, GetShortcutGesture(ShortcutActionIds.FileSelectByPattern), viewModel.PromptSelectByPatternInActiveTab, "select pattern wildcard regex 按规则选中 选择过滤器 通配符 正则");
+		AddCmd(AppStrings.Shortcut_Title_TabNew, AppStrings.QuickJump_Cmd_NewTabDesc, IconNameEnum.Add_Regular, GetShortcutGesture(ShortcutActionIds.TabNew), () => _ = viewModel.OpenNewTab(ExplorerLocation.ThisPc, activate: true), "new tab 新建 标签");
+		AddCmd(AppStrings.QuickJump_Cmd_StorageAnalysis, AppStrings.QuickJump_Cmd_StorageAnalysisDesc, IconNameEnum.DataPie_Regular, GetShortcutGesture(ShortcutActionIds.ToolsStorageAnalysis), () => viewModel.ShowStorageAnalysis(null, Views.Dialogs.StorageAnalysisInitialTab.SpaceBreakdown), "storage duplicate 存储 空间 重复");
 		if (viewModel.HasGitRepository || !string.IsNullOrEmpty(viewModel.CurrentLocalDirectoryPath)) {
-			AddCmd("打开 Git 工作台", "在新标签页查看提交树、分支与代码差异", IconNameEnum.Branch_Regular, GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench), () => viewModel.OpenGitWorkbench(), "git commit branch diff graph workbench 提交 历史 分支 差异 工作台");
+			AddCmd(AppStrings.Shortcut_Title_ToolsOpenGitWorkbench, AppStrings.QuickJump_Cmd_GitWorkbenchDesc, IconNameEnum.Branch_Regular, GetShortcutGesture(ShortcutActionIds.ToolsOpenGitWorkbench), () => viewModel.OpenGitWorkbench(), "git commit branch diff graph workbench 提交 历史 分支 差异 工作台");
 		}
-		AddCmd("切换预览面板", "展开或隐藏右侧/底部预览栏", IconNameEnum.PanelRight_Regular, GetShortcutGesture(ShortcutActionIds.PreviewToggle), () => viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen, "preview 预览");
-		AddCmd("在目录树中定位", "展开左侧树并选中当前位置", IconNameEnum.MyLocation_Regular, GetShortcutGesture(ShortcutActionIds.NavLocateInTree), () => _ = viewModel.LocateSelectedOrCurrentInTreeAsync(), "locate tree 定位 目录树");
-		AddCmd("批量重命名", "打开多选可视化批量重命名器", IconNameEnum.Rename_Regular, GetShortcutGesture(ShortcutActionIds.FileBatchRename), () => _ = viewModel.ShowBatchRenameForSelectionAsync(), "batch rename 批量 重命名");
-		AddCmd("压缩所选项为 .zip", "将当前选中文件或文件夹打包为 ZIP", IconNameEnum.FolderZip_Regular, null, () => _ = viewModel.PromptAndCompressSelectionToZipAsync(), "zip compress archive 压缩 打包");
-		AddCmd("保存当前工作区快照", "保存当前全部标签页组合", IconNameEnum.BookmarkMultiple_Regular, GetShortcutGesture(ShortcutActionIds.TabSaveWorkspace), viewModel.PromptSaveCurrentWorkspace, "save workspace 保存 工作区");
-		AddCmd("切换深浅色主题", "在深色与浅色主题间即时切换", IconNameEnum.DarkTheme_Regular, GetShortcutGesture(ShortcutActionIds.ToolsCycleTheme), () => viewModel.CycleThemeCommand.Execute(null), "theme dark light 主题 深色 浅色");
-		AddCmd("切换显示隐藏项目", "显示或隐藏带有隐藏属性的文件与文件夹", IconNameEnum.Eye_Regular, GetShortcutGesture(ShortcutActionIds.ToolsToggleHidden), () => viewModel.ToggleHiddenItemsCommand.Execute(null), "hidden 隐藏");
-		AddCmd("跳转此电脑", "打开磁盘与系统目录总览", IconNameEnum.Desktop_Regular, GetShortcutGesture(ShortcutActionIds.NavGoThisPc), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true), "this pc computer 此电脑");
-		AddCmd("跳转快速访问", "打开快速访问视图", IconNameEnum.Star_Regular, GetShortcutGesture(ShortcutActionIds.NavGoQuickAccess), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: true), "quick access 快速访问");
-		AddCmd("跳转回收站", "打开系统回收站视图", IconNameEnum.Delete_Regular, GetShortcutGesture(ShortcutActionIds.NavGoRecycleBin), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true), "recycle bin trash 回收站");
-		AddCmd("映射网络驱动器", "打开 Windows 映射网络驱动器向导", IconNameEnum.Link_Regular, null, () => _ = viewModel.ShowMapNetworkDriveDialogAsync(), "map network drive smb nas 映射 网络 驱动器 磁盘");
-		AddCmd("断开网络驱动器", "选择并断开已映射的网络驱动器", IconNameEnum.PlugDisconnected_Regular, null, () => _ = viewModel.ShowDisconnectNetworkDriveDialogAsync(), "disconnect network drive 断开 网络 驱动器 磁盘");
-		AddCmd("重新连接全部网络驱动器", "后台尝试重连所有持久映射的网络盘", IconNameEnum.ArrowSync_Regular, null, () => _ = viewModel.ReconnectAllNetworkDrivesAsync(), "reconnect network drives 重连 网络 驱动器 磁盘");
-		AddCmd("打开系统网络邻居", "在系统资源管理器中浏览局域网共享", IconNameEnum.Globe_Regular, null, viewModel.OpenNetworkNeighborhood, "network neighborhood smb lan 网络 邻居 服务器");
-		AddCmd("Windows 设置", "打开 Windows 系统设置", IconNameEnum.Settings_Regular, null, viewModel.OpenWindowsSettings, "windows settings 系统 设置");
-		AddCmd("控制面板", "打开经典 Windows 控制面板", IconNameEnum.Options_Regular, null, viewModel.OpenControlPanel, "control panel 控制面板");
-		AddCmd("Windows 工具（系统窗口）", "打开 Windows 系统管理工具合集", IconNameEnum.Wrench_Regular, null, viewModel.OpenWindowsToolsNative, "windows tools admin 系统工具 管理工具 控制面板");
-		AddCmd("所有控制面板任务", "打开 Windows 所有控制面板项合集（上帝模式）", IconNameEnum.Grid_Regular, null, viewModel.OpenAllControlPanelTasks, "god mode control panel tasks 上帝模式 控制面板 任务");
-		AddCmd("磁盘管理", "打开 Windows 磁盘管理", IconNameEnum.HardDrive_Regular, null, viewModel.OpenDiskManagement, "disk management diskmgmt 磁盘管理 分区");
+		AddCmd(AppStrings.QuickJump_Cmd_TogglePreview, AppStrings.QuickJump_Cmd_TogglePreviewDesc, IconNameEnum.PanelRight_Regular, GetShortcutGesture(ShortcutActionIds.PreviewToggle), () => viewModel.IsPreviewPaneOpen = !viewModel.IsPreviewPaneOpen, "preview 预览");
+		AddCmd(AppStrings.Shortcut_Title_NavLocateInTree, AppStrings.QuickJump_Cmd_LocateInTreeDesc, IconNameEnum.MyLocation_Regular, GetShortcutGesture(ShortcutActionIds.NavLocateInTree), () => _ = viewModel.LocateSelectedOrCurrentInTreeAsync(), "locate tree 定位 目录树");
+		AddCmd(AppStrings.QuickJump_Cmd_BatchRename, AppStrings.QuickJump_Cmd_BatchRenameDesc, IconNameEnum.Rename_Regular, GetShortcutGesture(ShortcutActionIds.FileBatchRename), () => _ = viewModel.ShowBatchRenameForSelectionAsync(), "batch rename 批量 重命名");
+		AddCmd(AppStrings.QuickJump_Cmd_CompressZip, AppStrings.QuickJump_Cmd_CompressZipDesc, IconNameEnum.FolderZip_Regular, null, () => _ = viewModel.PromptAndCompressSelectionToZipAsync(), "zip compress archive 压缩 打包");
+		AddCmd(AppStrings.QuickJump_Cmd_SaveWorkspace, AppStrings.QuickJump_Cmd_SaveWorkspaceDesc, IconNameEnum.BookmarkMultiple_Regular, GetShortcutGesture(ShortcutActionIds.TabSaveWorkspace), viewModel.PromptSaveCurrentWorkspace, "save workspace 保存 工作区");
+		AddCmd(AppStrings.QuickJump_Cmd_ToggleTheme, AppStrings.QuickJump_Cmd_ToggleThemeDesc, IconNameEnum.DarkTheme_Regular, GetShortcutGesture(ShortcutActionIds.ToolsCycleTheme), () => viewModel.CycleThemeCommand.Execute(null), "theme dark light 主题 深色 浅色");
+		AddCmd(AppStrings.QuickJump_Cmd_ToggleHidden, AppStrings.QuickJump_Cmd_ToggleHiddenDesc, IconNameEnum.Eye_Regular, GetShortcutGesture(ShortcutActionIds.ToolsToggleHidden), () => viewModel.ToggleHiddenItemsCommand.Execute(null), "hidden 隐藏");
+		AddCmd(AppStrings.QuickJump_Cmd_GoThisPc, AppStrings.QuickJump_Cmd_GoThisPcDesc, IconNameEnum.Desktop_Regular, GetShortcutGesture(ShortcutActionIds.NavGoThisPc), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.ThisPc, recordHistory: true, syncTree: true), "this pc computer 此电脑");
+		AddCmd(AppStrings.QuickJump_Cmd_GoQuickAccess, AppStrings.Shortcut_Desc_NavGoQuickAccess, IconNameEnum.Star_Regular, GetShortcutGesture(ShortcutActionIds.NavGoQuickAccess), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.QuickAccess, recordHistory: true, syncTree: true), "quick access 快速访问");
+		AddCmd(AppStrings.QuickJump_Cmd_GoRecycleBin, AppStrings.Shortcut_Desc_NavGoRecycleBin, IconNameEnum.Delete_Regular, GetShortcutGesture(ShortcutActionIds.NavGoRecycleBin), () => _ = viewModel.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, syncTree: true), "recycle bin trash 回收站");
+		AddCmd(AppStrings.QuickJump_Cmd_MapNetworkDrive, AppStrings.QuickJump_Cmd_MapNetworkDriveDesc, IconNameEnum.Link_Regular, null, () => _ = viewModel.ShowMapNetworkDriveDialogAsync(), "map network drive smb nas 映射 网络 驱动器 磁盘");
+		AddCmd(AppStrings.QuickJump_Cmd_DisconnectNetworkDrive, AppStrings.QuickJump_Cmd_DisconnectNetworkDriveDesc, IconNameEnum.PlugDisconnected_Regular, null, () => _ = viewModel.ShowDisconnectNetworkDriveDialogAsync(), "disconnect network drive 断开 网络 驱动器 磁盘");
+		AddCmd(AppStrings.QuickJump_Cmd_ReconnectDrives, AppStrings.QuickJump_Cmd_ReconnectDrivesDesc, IconNameEnum.ArrowSync_Regular, null, () => _ = viewModel.ReconnectAllNetworkDrivesAsync(), "reconnect network drives 重连 网络 驱动器 磁盘");
+		AddCmd(AppStrings.QuickJump_Cmd_NetworkNeighborhood, AppStrings.QuickJump_Cmd_NetworkNeighborhoodDesc, IconNameEnum.Globe_Regular, null, viewModel.OpenNetworkNeighborhood, "network neighborhood smb lan 网络 邻居 服务器");
+		AddCmd(AppStrings.QuickJump_Cmd_WindowsSettings, AppStrings.QuickJump_Cmd_WindowsSettingsDesc, IconNameEnum.Settings_Regular, null, viewModel.OpenWindowsSettings, "windows settings 系统 设置");
+		AddCmd(AppStrings.QuickJump_Cmd_ControlPanel, AppStrings.QuickJump_Cmd_ControlPanelDesc, IconNameEnum.Options_Regular, null, viewModel.OpenControlPanel, "control panel 控制面板");
+		AddCmd(AppStrings.QuickJump_Cmd_WindowsToolsWindow, AppStrings.QuickJump_Cmd_WindowsToolsWindowDesc, IconNameEnum.Wrench_Regular, null, viewModel.OpenWindowsToolsNative, "windows tools admin 系统工具 管理工具 控制面板");
+		AddCmd(AppStrings.QuickJump_Cmd_AllControlPanelTasks, AppStrings.QuickJump_Cmd_AllControlPanelTasksDesc, IconNameEnum.Grid_Regular, null, viewModel.OpenAllControlPanelTasks, "god mode control panel tasks 上帝模式 控制面板 任务");
+		AddCmd(AppStrings.QuickJump_Cmd_DiskManagement, AppStrings.QuickJump_Cmd_DiskManagementDesc, IconNameEnum.HardDrive_Regular, null, viewModel.OpenDiskManagement, "disk management diskmgmt 磁盘管理 分区");
 
 		// 6. 系统特殊文件夹（输入 temp / appdata / startup / hosts / system32 / public 等直接跳转）
 		foreach (SpecialSystemFolderEntry sysFolder in SystemToolsService.Instance.GetSpecialSystemFolders()) {
@@ -1630,7 +1631,7 @@ public partial class MainWindow : WindowBase {
 				Kind: QuickJumpItemKind.QuickAccess,
 				Title: sysFolder.DisplayName,
 				Subtitle: sysFolder.FullPath,
-				CategoryLabel: "系统文件夹",
+				CategoryLabel: AppStrings.Toolbar_Tooltip_SystemFolders,
 				Icon: sysFolder.Id == "windows_tools" ? IconNameEnum.Wrench_Regular : IconNameEnum.Folder_Regular,
 				ShortcutText: null,
 				Execute: openInNewTab => {

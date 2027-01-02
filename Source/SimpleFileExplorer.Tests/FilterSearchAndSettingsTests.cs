@@ -422,11 +422,11 @@ public sealed class FilterSearchAndSettingsTests {
 			using MainWindowViewModel mainVm = MainWindowViewModel.CreateSingleTab(null);
 			mainVm.SetAppTheme(AppTheme.Light);
 			Assert.Equal(AppTheme.Light, SimpleFileExplorer.Framework.Services.ThemeManager.Instance.Theme);
-			Assert.Equal("浅色主题", mainVm.CurrentThemeLabel);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Menu_ThemeLight, mainVm.CurrentThemeLabel);
 
 			mainVm.SetAppTheme(AppTheme.System);
 			Assert.Equal(AppTheme.System, SimpleFileExplorer.Framework.Services.ThemeManager.Instance.Theme);
-			Assert.Equal("跟随系统", mainVm.CurrentThemeLabel);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Menu_ThemeSystem, mainVm.CurrentThemeLabel);
 		} finally {
 			SimpleFileExplorer.Framework.Services.ThemeManager.Instance.SetTheme(origTheme);
 			SimpleFileExplorer.Framework.Services.AppSettingsService.Instance.Model.Theme = origTheme;
@@ -952,7 +952,7 @@ public sealed class FilterSearchAndSettingsTests {
 				Assert.False(vm.IsSearchBannerBusy);
 				Assert.False(latestObservedBannerBusy);
 				Assert.Equal(System.Windows.Visibility.Collapsed, vm.SearchBannerSpinnerVisibility);
-				Assert.Contains("搜索已停止", vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
+				Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Search_Badge_PrefixStopped.TrimEnd(':', ' '), vm.FilterOrSearchBadgeText, StringComparison.Ordinal);
 			} finally {
 				vm.TestSearchGateAsync = null;
 			}
@@ -1082,11 +1082,11 @@ public sealed class FilterSearchAndSettingsTests {
 			Assert.True(searchTab1!.IsDedicatedSearchTab);
 			Assert.False(searchTab1.IsSearchWorkbenchExpanded);
 			Assert.Equal(RW.Icons.IconNameEnum.Search_Regular, searchTab1.TabIcon);
-			Assert.Contains("搜索: .webm", searchTab1.Title, StringComparison.Ordinal);
+			Assert.Contains(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Tab_SearchRootTitleFormat, ".webm"), searchTab1.Title, StringComparison.Ordinal);
 			Assert.Equal(ExplorerContextBannerKind.SearchResults, vm.ContextBannerKind);
 			Assert.Equal(System.Windows.Visibility.Collapsed, vm.SearchBannerDetachVisibility);
-			Assert.Equal("清空搜索", vm.StatusFilterActionLabel);
-			Assert.Equal("1 个匹配项目", vm.StatusSummaryText);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.MainVm_Tooltip_ClearSearch, vm.StatusFilterActionLabel);
+			Assert.Equal(SimpleFileExplorer.Strings.LocalizationManager.FormatText(SimpleFileExplorer.Strings.AppStrings.Search_MatchedCountFormat, 1), vm.StatusSummaryText);
 			Assert.Single(vm.CurrentEntries);
 			Assert.Equal(webmFile, vm.CurrentEntries[0].FullPath, ignoreCase: true);
 
@@ -1116,7 +1116,7 @@ public sealed class FilterSearchAndSettingsTests {
 			Assert.True(blankSearchTab.IsDedicatedSearchTab);
 			Assert.True(vm.IsSearchWorkbenchExpanded);
 			Assert.Equal(System.Windows.Visibility.Visible, vm.SearchWorkbenchVisibility);
-			Assert.Equal("待输入搜索条件", vm.StatusSummaryText);
+			Assert.Equal(SimpleFileExplorer.Strings.AppStrings.MainVm_Search_StatusAwaitingInput, vm.StatusSummaryText);
 			Assert.Equal(string.Empty, vm.EmptyPrimaryActionLabel);
 
 			// 逆流程：输入不存在的搜索范围路径不会崩溃或卡入运行态

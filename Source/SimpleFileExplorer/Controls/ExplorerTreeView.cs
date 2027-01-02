@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -629,7 +630,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 					dc.DrawRoundedRectangle(brushes.DropTargetFill, brushes.DropTargetPen, qaRect, 4.0, 4.0);
 				}
 
-				string cueLabel = highlightQuickAccessRootForPin ? "固定到快速访问" : "固定到此处";
+				string cueLabel = highlightQuickAccessRootForPin ? AppStrings.Tree_PinToQuickAccess : AppStrings.Tree_PinHere;
 				FormattedText cueFt = new(
 					cueLabel,
 					CultureInfo.CurrentUICulture,
@@ -860,7 +861,7 @@ public sealed class ExplorerTreeView : FrameworkElement, IScrollInfo {
 					&& RecentVisitedLocationsService.Instance.TryGetRecency(hovered.Location.Path, out _, out _, out long visitedTicks)) {
 					string rel = RecentVisitedLocationsService.FormatRelativeVisitedTime(visitedTicks);
 					if (!string.IsNullOrEmpty(rel)) {
-						tipText = $"{tipText}\n最近访问: {rel}";
+						tipText = LocalizationManager.FormatText(AppStrings.Tree_Tooltip_RecentVisitFormat, tipText, rel);
 					}
 				}
 				toolTipController.UpdateHover((idx, hovered.Location.AddressText), tipText, pos);

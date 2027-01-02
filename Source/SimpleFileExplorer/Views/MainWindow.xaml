@@ -10,6 +10,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	xmlns:views="clr-namespace:SimpleFileExplorer.Views"
 	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
 	xmlns:wpf="RW.Common.WPF"
@@ -326,13 +327,13 @@
 						<Button x:Name="TitleBarMinimizeButton"
 							Style="{StaticResource TitleBarCaptionButtonStyle}"
 							Click="TitleBarMinimizeButton_Click"
-							ToolTip="最小化">
+							ToolTip="{x:Static strings:AppStrings.Window_Minimize}">
 							<icons:IconView FontSize="12" Icon="Subtract_Regular"/>
 						</Button>
 
 						<Button x:Name="TitleBarMaxRestoreButton"
 							Style="{StaticResource TitleBarCaptionButtonStyle}"
-							AutomationProperties.Name="最大化"
+							AutomationProperties.Name="{x:Static strings:AppStrings.Window_Maximize}"
 							Click="TitleBarMaxRestoreButton_Click"
 							WindowChrome.IsHitTestVisibleInChrome="False">
 							<icons:IconView x:Name="TitleBarMaxRestoreIcon" FontSize="12" Icon="Maximize_Regular"/>
@@ -341,7 +342,7 @@
 						<Button x:Name="TitleBarCloseButton"
 							Style="{StaticResource TitleBarCloseButtonStyle}"
 							Click="TitleBarCloseButton_Click"
-							ToolTip="关闭">
+							ToolTip="{x:Static strings:AppStrings.Common_Close}">
 							<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 						</Button>
 					</StackPanel>
@@ -408,14 +409,14 @@
 								Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
 								Command="{Binding NewFolderCommand}"
 								IsEnabled="{Binding CanModifyCurrentDirectory}"
-								ToolTip="新建文件夹 (Ctrl+Shift+N)">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_NewFolder}">
 								<icons:IconView FontSize="16" Icon="FolderAdd_Regular"/>
 							</Button>
 							<Button x:Name="NewItemDropdownButton"
 								Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
 								Click="NewItemDropdownButton_Click"
 								IsEnabled="{Binding CanModifyCurrentDirectory}"
-								ToolTip="新建项目">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_NewItem}">
 								<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 							</Button>
 						</StackPanel>
@@ -435,7 +436,7 @@
 								Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
 								Click="UndoDropdownButton_Click"
 								IsEnabled="{Binding CanUndoFileOperation}"
-								ToolTip="撤销记录">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_UndoHistory}">
 								<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 							</Button>
 						</StackPanel>
@@ -451,7 +452,7 @@
 								Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
 								Click="RedoDropdownButton_Click"
 								IsEnabled="{Binding CanRedoFileOperation}"
-								ToolTip="重做记录">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_RedoHistory}">
 								<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 							</Button>
 						</StackPanel>
@@ -462,7 +463,7 @@
 							<Button x:Name="CutSelectionButton"
 								Style="{StaticResource ToolbarIconButtonStyle}"
 								Command="{Binding CutSelectionCommand}"
-								ToolTip="剪切 (Ctrl+X)">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Cut}">
 								<icons:IconView FontSize="16" Icon="Cut_Regular"/>
 							</Button>
 							<StackPanel x:Name="CopySplitContainer"
@@ -472,14 +473,14 @@
 								<Button x:Name="CopySelectionButton"
 									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
 									Command="{Binding CopySelectionCommand}"
-									ToolTip="复制 (Ctrl+C)">
+									ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Copy}">
 									<icons:IconView FontSize="16" Icon="Copy_Regular"/>
 								</Button>
 								<Button x:Name="CopyPathDropdownButton"
 									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
 									Click="CopyPathDropdownButton_Click"
 									IsEnabled="{Binding CanCopyCommandBarPath}"
-									ToolTip="复制路径">
+									ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_CopyPath}">
 									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>
@@ -494,13 +495,13 @@
 										Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
 										Command="{Binding PasteCommandBarCommand}"
 										ToolTipOpening="PasteToolbarButton_ToolTipOpening"
-										ToolTip="粘贴 (Ctrl+V)">
+										ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Paste}">
 										<icons:IconView FontSize="16" Icon="ClipboardPaste_Regular"/>
 									</Button>
 									<Button x:Name="PasteDropdownButton"
 										Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
 										Click="PasteDropdownButton_Click"
-										ToolTip="查看剪贴板内容">
+										ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_ViewClipboard}">
 										<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 									</Button>
 								</StackPanel>
@@ -550,7 +551,7 @@
 														FontSize="14"
 														FontWeight="SemiBold"
 														Foreground="{DynamicResource Brush.Text.Primary}"
-														Text="剪贴板"
+														Text="{x:Static strings:AppStrings.ClipboardPopup_Title}"
 														TextWrapping="NoWrap"/>
 												</StackPanel>
 												<TextBlock x:Name="ClipboardSummaryBadgeText"
@@ -574,7 +575,7 @@
 															VerticalAlignment="Center"
 															FontSize="12"
 															Foreground="{DynamicResource Brush.Text.Primary}"
-															Text="改为复制"
+															Text="{x:Static strings:AppStrings.ClipboardPopup_SwitchToCopy}"
 															TextWrapping="NoWrap"/>
 													</Button>
 													<Button x:Name="ClipboardRefreshButton"
@@ -583,7 +584,7 @@
 														Height="24"
 														Click="ClipboardRefreshButton_Click"
 														Focusable="False"
-														ToolTip="刷新">
+														ToolTip="{x:Static strings:AppStrings.Common_Refresh}">
 														<icons:IconView FontSize="14" Icon="ArrowClockwise_Regular"/>
 													</Button>
 													<Button x:Name="ClipboardCloseButton"
@@ -592,7 +593,7 @@
 														Height="24"
 														Click="ClipboardCloseButton_Click"
 														Focusable="False"
-														ToolTip="关闭 (Esc)">
+														ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_CloseEsc}">
 														<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
 													</Button>
 												</StackPanel>
@@ -636,7 +637,7 @@
 														FontSize="12"
 														Foreground="{DynamicResource Brush.Text.Muted}"
 														IsHitTestVisible="False"
-														Text="过滤剪贴板项目..."/>
+														Text="{x:Static strings:AppStrings.ClipboardPopup_FilterPlaceholder}"/>
 												</Grid>
 											</Border>
 
@@ -658,7 +659,7 @@
 														HorizontalAlignment="Center"
 														FontSize="12"
 														Foreground="{DynamicResource Brush.Text.Muted}"
-														Text="剪贴板为空"/>
+														Text="{x:Static strings:AppStrings.ClipboardPopup_Empty}"/>
 												</StackPanel>
 
 												<!-- 文件 / 压缩包列表 -->
@@ -752,7 +753,7 @@
 																		Click="ClipboardLocateItemButton_Click"
 																		Focusable="False"
 																		Tag="{Binding}"
-																		ToolTip="定位源文件"
+																		ToolTip="{x:Static strings:AppStrings.ClipboardPopup_Tooltip_LocateSource}"
 																		Visibility="{Binding LocateVisibility}">
 																		<icons:IconView FontSize="14" Icon="MyLocation_Regular"/>
 																	</Button>
@@ -763,7 +764,7 @@
 																		Click="ClipboardRemoveItemButton_Click"
 																		Focusable="False"
 																		Tag="{Binding}"
-																		ToolTip="从剪贴板移除"
+																		ToolTip="{x:Static strings:AppStrings.ClipboardPopup_Tooltip_RemoveItem}"
 																		Visibility="{Binding RemoveVisibility}">
 																		<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
 																	</Button>
@@ -848,7 +849,7 @@
 																VerticalAlignment="Center"
 																FontSize="12"
 																Foreground="{DynamicResource Brush.Text.Primary}"
-																Text="清空"
+																Text="{x:Static strings:AppStrings.ClipboardPopup_Clear}"
 																TextWrapping="NoWrap"/>
 														</StackPanel>
 													</Button>
@@ -865,7 +866,7 @@
 																VerticalAlignment="Center"
 																FontSize="12"
 																Foreground="{DynamicResource Brush.Text.Primary}"
-																Text="粘贴为 .txt"
+																Text="{x:Static strings:AppStrings.ClipboardPopup_PasteAsTxt}"
 																TextWrapping="NoWrap"/>
 														</Button>
 														<Button x:Name="ClipboardPrimaryActionButton"
@@ -886,7 +887,7 @@
 																	FontSize="12"
 																	FontWeight="SemiBold"
 																	Foreground="{DynamicResource Brush.Text.Primary}"
-																	Text="粘贴到此目录"
+																	Text="{x:Static strings:AppStrings.ClipboardPopup_PasteHere}"
 																	TextWrapping="NoWrap"/>
 															</StackPanel>
 														</Button>
@@ -906,7 +907,7 @@
 							<Button x:Name="DeleteSelectionButton"
 								Style="{StaticResource ToolbarIconButtonStyle}"
 								Command="{Binding DeleteSelectionCommand}"
-								ToolTip="移至回收站 (Delete)">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_DeleteToRecycleBin}">
 								<icons:IconView FontSize="16" Icon="Delete_Regular"/>
 							</Button>
 						</StackPanel>
@@ -922,14 +923,14 @@
 									Style="{StaticResource ToolbarSplitPrimaryButtonStyle}"
 									Command="{Binding OpenCommandBarTerminalCommand}"
 									IsEnabled="{Binding CanOpenCommandBarTerminal}"
-									ToolTip="打开默认终端">
+									ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_OpenDefaultTerminal}">
 									<icons:IconView FontSize="16" Icon="WindowConsole_Regular"/>
 								</Button>
 								<Button x:Name="TerminalDropdownButton"
 									Style="{StaticResource ToolbarSplitDropdownButtonStyle}"
 									Click="TerminalDropdownButton_Click"
 									IsEnabled="{Binding CanOpenCommandBarTerminal}"
-									ToolTip="选择终端">
+									ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_SelectTerminal}">
 									<icons:IconView FontSize="10" Icon="ChevronDown_Regular"/>
 								</Button>
 							</StackPanel>
@@ -953,7 +954,7 @@
 							<Button x:Name="PropertiesToolbarButton"
 								Style="{StaticResource ToolbarIconButtonStyle}"
 								Command="{Binding ShowCommandBarPropertiesCommand}"
-								ToolTip="属性 (Alt+Enter)">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Properties}">
 								<icons:IconView FontSize="16" Icon="Info_Regular"/>
 							</Button>
 						</StackPanel>
@@ -964,19 +965,19 @@
 							Style="{StaticResource ToolbarPopupIconButtonStyle}"
 							Click="SelectionPopupToolbarButton_Click"
 							IsEnabled="{Binding HasCurrentEntries}"
-							ToolTip="选择">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Selection}">
 							<icons:IconView FontSize="16" Icon="SelectAllOn_Regular"/>
 						</Button>
 						<Button x:Name="AnalysisPopupToolbarButton"
 							Style="{StaticResource ToolbarPopupIconButtonStyle}"
 							Click="AnalysisPopupToolbarButton_Click"
-							ToolTip="分析与诊断">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_AnalysisDiagnostics}">
 							<icons:IconView FontSize="16" Icon="DataPie_Regular"/>
 						</Button>
 						<Button x:Name="DevAndEditToolsButton"
 							Style="{StaticResource ToolbarPopupIconButtonStyle}"
 							Click="DevAndEditToolsButton_Click"
-							ToolTip="工具">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Tools}">
 							<icons:IconView FontSize="16" Icon="Apps_Regular"/>
 						</Button>
 						<Button x:Name="LocateInTreeToolbarButton"
@@ -988,7 +989,7 @@
 						<Button x:Name="OpenInSystemExplorerToolbarButton"
 							Style="{StaticResource ToolbarIconButtonStyle}"
 							Command="{Binding OpenCurrentDirectoryInSystemExplorerCommand}"
-							ToolTip="在资源管理器中打开">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_OpenInExplorer}">
 							<icons:IconView FontSize="16" Icon="FileExplorer"/>
 						</Button>
 
@@ -998,14 +999,14 @@
 							<Button x:Name="SystemFoldersToolbarButton"
 								Style="{StaticResource ToolbarPopupIconButtonStyle}"
 								Click="SystemFoldersToolbarButton_Click"
-								ToolTip="系统文件夹">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_SystemFolders}">
 								<icons:IconView FontSize="16" Icon="Folder_Regular"/>
 							</Button>
 							<Button x:Name="SystemToolsToolbarButton"
 								Style="{StaticResource ToolbarPopupIconButtonStyle}"
 								Margin="2,0,0,0"
 								Click="SystemToolsToolbarButton_Click"
-								ToolTip="系统工具">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_SystemTools}">
 								<icons:IconView FontSize="16" Icon="Wrench_Regular"/>
 							</Button>
 						</StackPanel>
@@ -1015,7 +1016,7 @@
 							Style="{StaticResource ToolbarIconButtonStyle}"
 							Margin="4,0,0,0"
 							Click="CommandBarOverflowButton_Click"
-							ToolTip="更多命令"
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_MoreCommands}"
 							Visibility="Collapsed">
 							<icons:IconView FontSize="14" Icon="ChevronDoubleRight_Regular"/>
 						</Button>
@@ -1029,14 +1030,14 @@
 						<Button x:Name="SortByPopupToolbarButton"
 							Style="{StaticResource ToolbarPopupIconButtonStyle}"
 							Click="SortByPopupToolbarButton_Click"
-							ToolTip="排序方式">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_SortBy}">
 							<icons:IconView FontSize="16" Icon="ArrowSort_Regular"/>
 						</Button>
 						<Button x:Name="GroupByPopupToolbarButton"
 							Margin="2,0,0,0"
 							Click="GroupByPopupToolbarButton_Click"
 							Focusable="False"
-							ToolTip="分组依据">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_GroupBy}">
 							<Button.Style>
 								<Style TargetType="Button" BasedOn="{StaticResource ToolbarPopupIconButtonStyle}">
 									<Style.Triggers>
@@ -1054,7 +1055,7 @@
 							Style="{StaticResource ToolbarPopupIconButtonStyle}"
 							Margin="2,0,0,0"
 							Click="ViewOptionsToolbarButton_Click"
-							ToolTip="视图选项">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_ViewOptions}">
 							<icons:IconView FontSize="16" Icon="{Binding ViewModeButtonIcon}"/>
 						</Button>
 						<Button x:Name="FolderViewRulesDropdownButton"
@@ -1134,14 +1135,14 @@
 						<Button x:Name="SettingsToolbarButton"
 							Style="{StaticResource ToolbarIconButtonStyle}"
 							Command="{Binding ShowSettingsCommand}"
-							ToolTip="选项设置 (Ctrl+,)">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Settings}">
 							<icons:IconView FontSize="16" Icon="Settings_Regular"/>
 						</Button>
 						<Button x:Name="MoreToolbarButton"
 							Style="{StaticResource ToolbarIconButtonStyle}"
 							Margin="2,0,0,0"
 							Click="MoreToolbarButton_Click"
-							ToolTip="更多">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_More}">
 							<icons:IconView FontSize="16" Icon="Navigation_Regular"/>
 						</Button>
 					</StackPanel>
@@ -1161,7 +1162,7 @@
 							Cursor="Hand"
 							Focusable="False"
 							FocusVisualStyle="{x:Null}"
-							ToolTip="快速跳转面板 (Ctrl+P)">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_QuickJump}">
 							<Button.Template>
 								<ControlTemplate TargetType="Button">
 									<Border x:Name="TriggerBd"
@@ -1196,7 +1197,7 @@
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="快速跳转"
+									Text="{x:Static strings:AppStrings.Welcome_QuickJump}"
 									TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
@@ -1255,7 +1256,7 @@
 								Focusable="False"
 								IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 								MouseRightButtonUp="StatusSelectionSummary_MouseRightButtonUp"
-								ToolTip="复制选中统计">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_CopySelectionStats}">
 								<TextBlock
 									VerticalAlignment="Center"
 									FontSize="12"
@@ -1285,7 +1286,7 @@
 								Padding="6,0"
 								Command="{Binding StatusFilterActionCommand}"
 								Focusable="False"
-								ToolTip="清除 (Esc)">
+								ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_Clear}">
 								<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Text="{Binding StatusFilterActionLabel}"/>
 							</Button>
 						</StackPanel>
@@ -1353,7 +1354,7 @@
 								Focusable="False"
 								IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
 								MouseRightButtonUp="StatusGitBranch_MouseRightButtonUp"
-								ToolTip="打开 Git 工作台 (Ctrl+Shift+G)">
+								ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_OpenGitWorkbench}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView
 										Margin="0,0,5,0"
@@ -1444,7 +1445,7 @@
 							Click="StatusTabsCount_Click"
 							Focusable="False"
 							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
-							ToolTip="切换标签页 (Ctrl+Shift+A)">
+							ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_SwitchTab}">
 							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,4,0"
@@ -1491,7 +1492,7 @@
 						<StackPanel
 							VerticalAlignment="Center"
 							Orientation="Horizontal"
-							ToolTip="当前已打开窗口数"
+							ToolTip="{x:Static strings:AppStrings.Window_OpenWindowsCountTooltip}"
 							Visibility="{Binding MultiWindowCountVisibility}">
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<icons:IconView
@@ -1519,7 +1520,7 @@
 								Padding="6,0"
 								Click="StatusTopmostPin_Click"
 								Focusable="False"
-								ToolTip="取消窗口置顶">
+								ToolTip="{x:Static strings:AppStrings.Window_UnpinTopmostTooltip}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView
 										Margin="0,0,4,0"
@@ -1532,7 +1533,7 @@
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Accent.Text}"
-										Text="置顶"
+										Text="{x:Static strings:AppStrings.Window_TopmostBadge}"
 										TextWrapping="NoWrap"/>
 								</StackPanel>
 							</Button>
@@ -1542,7 +1543,7 @@
 						<StackPanel
 							VerticalAlignment="Center"
 							Orientation="Horizontal"
-							ToolTip="当前以管理员权限运行"
+							ToolTip="{x:Static strings:AppStrings.Window_AdminTooltip}"
 							Visibility="{Binding IsRunningAsAdministrator, Converter={StaticResource BooleanToVisibilityConverter}}">
 							<Border Style="{StaticResource Separator.Horizontal}"/>
 							<icons:IconView
@@ -1556,7 +1557,7 @@
 								FontSize="12"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Warning}"
-								Text="管理员"/>
+								Text="{x:Static strings:AppStrings.Window_AdminBadge}"/>
 						</StackPanel>
 					</StackPanel>
 				</Grid>
@@ -1640,7 +1641,7 @@
 										Command="{Binding NewTabCommand}"
 										Focusable="False"
 										MouseRightButtonUp="NewTabStripButton_MouseRightButtonUp"
-										ToolTip="新建标签页 (Ctrl+T)">
+										ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_NewTab}">
 										<icons:IconView FontSize="14" Icon="Add_Regular"/>
 									</Button>
 									<Button x:Name="AllTabsDropdownButton"
@@ -1651,7 +1652,7 @@
 										Click="AllTabsDropdownButton_Click"
 										Focusable="False"
 										MouseRightButtonUp="NewTabStripButton_MouseRightButtonUp"
-										ToolTip="切换标签页 (Ctrl+Shift+A)">
+										ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_SwitchTab}">
 										<icons:IconView FontSize="14" Icon="ChevronDown_Regular"/>
 									</Button>
 									<Popup x:Name="TabQuickSwitcherPopup"
@@ -1700,7 +1701,7 @@
 																VerticalAlignment="Center"
 																FontSize="12"
 																Foreground="{DynamicResource Brush.Text.Primary}"
-																Text="新建标签页"
+																Text="{x:Static strings:AppStrings.Shortcut_Title_TabNew}"
 																TextWrapping="NoWrap"/>
 														</StackPanel>
 													</Button>
@@ -1711,7 +1712,7 @@
 														Padding="8,0"
 														Click="TabQuickNewSearchTab_Click"
 														Focusable="False"
-														ToolTip="在此新建搜索标签页 (Ctrl+Alt+F)">
+														ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_NewSearchTab}">
 														<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 															<icons:IconView
 																Margin="0,0,5,0"
@@ -1724,7 +1725,7 @@
 																FontSize="12"
 																FontWeight="SemiBold"
 																Foreground="{DynamicResource Brush.Text.Primary}"
-																Text="新建搜索标签页"
+																Text="{x:Static strings:AppStrings.Shortcut_Title_SearchNewTab}"
 																TextWrapping="NoWrap"/>
 														</StackPanel>
 													</Button>
@@ -1768,7 +1769,7 @@
 															FontSize="12"
 															Foreground="{DynamicResource Brush.Text.Muted}"
 															IsHitTestVisible="False"
-															Text="搜索标签页标题、别名或路径..."/>
+															Text="{x:Static strings:AppStrings.TabPopup_SearchPlaceholder}"/>
 														<TextBlock x:Name="TabQuickCountLabel"
 															Grid.Column="2"
 															Margin="6,0,8,0"
@@ -1881,7 +1882,7 @@
 																	FontSize="12"
 																	Foreground="{DynamicResource Brush.Text.Muted}"
 																	Icon="LockClosed_Regular"
-																	ToolTip="已锁定标签页"
+																	ToolTip="{x:Static strings:AppStrings.Tab_Tooltip_Locked}"
 																	Visibility="{Binding LockVisibility}"/>
 
 																<Button
@@ -1891,7 +1892,7 @@
 																	Click="TabQuickSwitchCloseRow_Click"
 																	Focusable="False"
 																	Tag="{Binding Tab}"
-																	ToolTip="关闭此标签页 (中键)"
+																	ToolTip="{x:Static strings:AppStrings.Tab_Tooltip_CloseMiddleClick}"
 																	Visibility="{Binding CloseButtonVisibility}">
 																	<icons:IconView FontSize="10" Icon="Dismiss_Regular"/>
 																</Button>
@@ -2006,13 +2007,13 @@
 																	FontSize="12"
 																	Foreground="{DynamicResource Brush.Accent.Text}"
 																	Icon="LockClosed_Regular"
-																	ToolTip="标签页已锁定"
+																	ToolTip="{x:Static strings:AppStrings.Tab_Tooltip_TabIsLocked}"
 																	Visibility="Collapsed"/>
 																<Button x:Name="CloseTabBtn"
 																	Style="{StaticResource TabCloseButtonStyle}"
 																	Command="{Binding Data.CloseTabCommand, Source={StaticResource ViewModelProxy}}"
 																	CommandParameter="{Binding}"
-																	ToolTip="关闭标签页 (Ctrl+W / 中键)"
+																	ToolTip="{x:Static strings:AppStrings.Tab_Tooltip_CloseShortcut}"
 																	Visibility="{Binding CloseButtonVisibility}">
 																	<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 																</Button>
@@ -2107,7 +2108,7 @@
 									Command="{Binding GoBackCommand}"
 									MouseRightButtonUp="BackButton_MouseRightButtonUp"
 									PreviewMouseUp="BackButton_PreviewMouseUp"
-									ToolTip="后退 (Alt+Left)">
+									ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Back}">
 									<icons:IconView FontSize="16" Icon="ArrowLeft_Regular"/>
 								</Button>
 								<Button x:Name="ForwardButton"
@@ -2115,17 +2116,17 @@
 									Command="{Binding GoForwardCommand}"
 									MouseRightButtonUp="ForwardButton_MouseRightButtonUp"
 									PreviewMouseUp="ForwardButton_PreviewMouseUp"
-									ToolTip="前进 (Alt+Right)">
+									ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Forward}">
 									<icons:IconView FontSize="16" Icon="ArrowRight_Regular"/>
 								</Button>
 								<Button x:Name="UpButton"
 									Style="{StaticResource ToolbarIconButtonStyle}"
 									Command="{Binding GoUpCommand}"
 									PreviewMouseUp="UpButton_PreviewMouseUp"
-									ToolTip="返回上级 (Alt+Up / Backspace)">
+									ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Up}">
 									<icons:IconView FontSize="16" Icon="ArrowUp_Regular"/>
 								</Button>
-								<Button Style="{StaticResource ToolbarIconButtonStyle}" Command="{Binding RefreshCommand}" ToolTip="刷新 (F5)">
+								<Button Style="{StaticResource ToolbarIconButtonStyle}" Command="{Binding RefreshCommand}" ToolTip="{x:Static strings:AppStrings.Toolbar_Tooltip_Refresh}">
 									<icons:IconView FontSize="16" Icon="ArrowClockwise_Regular"/>
 								</Button>
 								<Button x:Name="RecentLocationsButton"
@@ -2185,7 +2186,7 @@
 															<TextBlock x:Name="RecentTabDirsText"
 																VerticalAlignment="Center"
 																FontSize="12"
-																Text="最近目录"
+																Text="{x:Static strings:AppStrings.RecentPopup_TabDirs}"
 																TextWrapping="NoWrap"/>
 														</StackPanel>
 													</Button>
@@ -2204,7 +2205,7 @@
 															<TextBlock x:Name="RecentTabFilesText"
 																VerticalAlignment="Center"
 																FontSize="12"
-																Text="最近文件"
+																Text="{x:Static strings:AppStrings.RecentPopup_TabFiles}"
 																TextWrapping="NoWrap"/>
 														</StackPanel>
 													</Button>
@@ -2216,7 +2217,7 @@
 													Height="24"
 													Click="RecentHistoryCloseButton_Click"
 													Focusable="False"
-													ToolTip="关闭 (Esc)">
+													ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_CloseEsc}">
 													<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
 												</Button>
 											</Grid>
@@ -2258,7 +2259,7 @@
 														FontSize="12"
 														Foreground="{DynamicResource Brush.Text.Muted}"
 														IsHitTestVisible="False"
-														Text="筛选路径或名称..."/>
+														Text="{x:Static strings:AppStrings.RecentPopup_FilterPlaceholder}"/>
 												</Grid>
 											</Border>
 
@@ -2279,7 +2280,7 @@
 														HorizontalAlignment="Center"
 														FontSize="12"
 														Foreground="{DynamicResource Brush.Text.Muted}"
-														Text="暂无记录"/>
+														Text="{x:Static strings:AppStrings.RecentPopup_Empty}"/>
 												</StackPanel>
 
 												<ListBox x:Name="RecentHistoryListBox"
@@ -2380,7 +2381,7 @@
 																		Click="RecentHistoryRemoveItemButton_Click"
 																		Focusable="False"
 																		Tag="{Binding}"
-																		ToolTip="从此列表移除">
+																		ToolTip="{x:Static strings:AppStrings.RecentPopup_Tooltip_RemoveFromList}">
 																		<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
 																	</Button>
 																</StackPanel>
@@ -2412,7 +2413,7 @@
 														Padding="8,0"
 														Click="RecentHistoryPruneButton_Click"
 														Focusable="False"
-														ToolTip="移除磁盘上已不存在的记录">
+														ToolTip="{x:Static strings:AppStrings.RecentPopup_Tooltip_CleanInvalid}">
 														<StackPanel Orientation="Horizontal">
 															<icons:IconView
 																Margin="0,0,5,0"
@@ -2422,7 +2423,7 @@
 															<TextBlock
 																VerticalAlignment="Center"
 																FontSize="12"
-																Text="清理失效项"
+																Text="{x:Static strings:AppStrings.RecentPopup_CleanInvalid}"
 																TextWrapping="NoWrap"/>
 														</StackPanel>
 													</Button>
@@ -2443,7 +2444,7 @@
 															<TextBlock
 																VerticalAlignment="Center"
 																FontSize="12"
-																Text="清空..."
+																Text="{x:Static strings:AppStrings.RecentPopup_ClearEllipsis}"
 																TextWrapping="NoWrap"/>
 														</StackPanel>
 													</Button>
@@ -2741,7 +2742,7 @@
 												Focusable="False"
 												FontSize="12"
 												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-												ToolTip="解压到同级">
+												ToolTip="{x:Static strings:AppStrings.Banner_Archive_ExtractSibling}">
 												<Button.Template>
 													<ControlTemplate TargetType="Button">
 														<Border x:Name="PART_LeftBorder"
@@ -2775,7 +2776,7 @@
 													<TextBlock
 														VerticalAlignment="Center"
 														FontSize="12"
-														Text="解压到同级..."
+														Text="{x:Static strings:AppStrings.Banner_Archive_ExtractSiblingEllipsis}"
 														TextWrapping="NoWrap"/>
 												</StackPanel>
 											</Button>
@@ -2793,7 +2794,7 @@
 												Focusable="False"
 												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
 												IsEnabled="{Binding CanExtractCurrentArchive}"
-												ToolTip="更多解压选项">
+												ToolTip="{x:Static strings:AppStrings.Banner_Archive_MoreExtractTooltip}">
 												<Button.Template>
 													<ControlTemplate TargetType="Button">
 														<Border x:Name="PART_RightBorder"
@@ -2826,7 +2827,7 @@
 											Style="{StaticResource ContextBannerActionButtonStyle}"
 											Margin="6,0,0,0"
 											Command="{Binding ExitCurrentArchiveCommand}"
-											ToolTip="退出">
+											ToolTip="{x:Static strings:AppStrings.Banner_Exit}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
@@ -2836,7 +2837,7 @@
 												<TextBlock
 													VerticalAlignment="Center"
 													FontSize="12"
-													Text="退出"
+													Text="{x:Static strings:AppStrings.Banner_Exit}"
 													TextWrapping="NoWrap"/>
 											</StackPanel>
 										</Button>
@@ -2851,27 +2852,27 @@
 										<Button x:Name="BannerRestoreAllButton"
 											Style="{StaticResource RecycleBinBannerActionButtonStyle}"
 											Command="{Binding RestoreAllRecycleBinCommand}"
-											ToolTip="还原全部">
+											ToolTip="{x:Static strings:AppStrings.Banner_RecycleBin_RestoreAll}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
 													VerticalAlignment="Center"
 													FontSize="14"
 													Icon="ArrowUndo_Regular"/>
-												<TextBlock VerticalAlignment="Center" FontSize="12" Text="还原全部"/>
+												<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Banner_RecycleBin_RestoreAll}"/>
 											</StackPanel>
 										</Button>
 										<Button x:Name="BannerEmptyRecycleBinButton"
 											Style="{StaticResource RecycleBinBannerActionButtonStyle}"
 											Command="{Binding EmptyRecycleBinBannerCommand}"
-											ToolTip="清空回收站">
+											ToolTip="{x:Static strings:AppStrings.Banner_RecycleBin_Empty}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
 													VerticalAlignment="Center"
 													FontSize="14"
 													Icon="DeleteDismiss_Regular"/>
-												<TextBlock VerticalAlignment="Center" FontSize="12" Text="清空回收站..."/>
+												<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Banner_RecycleBin_EmptyEllipsis}"/>
 											</StackPanel>
 										</Button>
 									</StackPanel>
@@ -2904,7 +2905,7 @@
 										<Button x:Name="BannerBranchStopButton"
 											Style="{StaticResource BranchBannerActionButtonStyle}"
 											Command="{Binding StopBranchScanCommand}"
-											ToolTip="停止扫描"
+											ToolTip="{x:Static strings:AppStrings.Banner_StopScanTooltip}"
 											Visibility="{Binding BranchStopButtonVisibility}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
@@ -2912,7 +2913,7 @@
 													VerticalAlignment="Center"
 													FontSize="14"
 													Icon="Stop_Regular"/>
-												<TextBlock VerticalAlignment="Center" FontSize="12" Text="停止"/>
+												<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Banner_Stop}"/>
 											</StackPanel>
 										</Button>
 										<Button x:Name="BannerExitBranchButton"
@@ -2925,7 +2926,7 @@
 													VerticalAlignment="Center"
 													FontSize="14"
 													Icon="ArrowExit_Regular"/>
-												<TextBlock VerticalAlignment="Center" FontSize="12" Text="退出"/>
+												<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Banner_Exit}"/>
 											</StackPanel>
 										</Button>
 									</StackPanel>
@@ -2939,7 +2940,7 @@
 										<Button x:Name="BannerSearchToggleWorkbenchButton"
 											Style="{StaticResource SearchBannerActionButtonStyle}"
 											Command="{Binding ToggleSearchWorkbenchCommand}"
-											ToolTip="展开或收起内嵌递归搜索条件栏">
+											ToolTip="{x:Static strings:AppStrings.Banner_Search_ToggleFiltersTooltip}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
@@ -2961,7 +2962,7 @@
 										<Button x:Name="BannerDetachSearchTabButton"
 											Style="{StaticResource SearchBannerActionButtonStyle}"
 											Command="{Binding DetachSearchToNewTabCommand}"
-											ToolTip="将当前搜索结果与筛选条件零重扫剥离至独立搜索标签页"
+											ToolTip="{x:Static strings:AppStrings.Banner_Search_DetachTooltip}"
 											Visibility="{Binding SearchBannerDetachVisibility}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
@@ -2972,14 +2973,14 @@
 												<TextBlock
 													VerticalAlignment="Center"
 													FontSize="12"
-													Text="独立标签"
+													Text="{x:Static strings:AppStrings.Banner_Search_DetachButton}"
 													TextWrapping="NoWrap"/>
 											</StackPanel>
 										</Button>
 										<Button x:Name="BannerSearchStopButton"
 											Style="{StaticResource SearchBannerActionButtonStyle}"
 											Command="{Binding StopActiveSearchCommand}"
-											ToolTip="停止搜索 (Esc)"
+											ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_StopSearch}"
 											Visibility="{Binding SearchBannerStopVisibility}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
@@ -2990,7 +2991,7 @@
 												<TextBlock
 													VerticalAlignment="Center"
 													FontSize="12"
-													Text="停止"
+													Text="{x:Static strings:AppStrings.Banner_Stop}"
 													TextWrapping="NoWrap"/>
 											</StackPanel>
 										</Button>
@@ -2999,7 +3000,7 @@
 											Width="26"
 											Padding="0"
 											Command="{Binding ExecuteWorkbenchSearchCommand}"
-											ToolTip="按当前范围与条件重新搜索"
+											ToolTip="{x:Static strings:AppStrings.Banner_Search_RerunTooltip}"
 											Visibility="{Binding SearchBannerRerunVisibility}">
 											<icons:IconView
 												HorizontalAlignment="Center"
@@ -3012,7 +3013,7 @@
 											Width="26"
 											Padding="0"
 											Command="{Binding OpenSearchRootFolderInNewTabCommand}"
-											ToolTip="在新标签页打开此搜索的根目录"
+											ToolTip="{x:Static strings:AppStrings.Banner_Search_OpenRootNewTabTooltip}"
 											Visibility="{Binding SearchBannerOpenRootVisibility}">
 											<icons:IconView
 												HorizontalAlignment="Center"
@@ -3023,7 +3024,7 @@
 										<Button x:Name="BannerSearchExitInPlaceButton"
 											Style="{StaticResource SearchBannerActionButtonStyle}"
 											Command="{Binding ExitInPlaceSearchCommand}"
-											ToolTip="退出搜索并恢复当前目录列表"
+											ToolTip="{x:Static strings:AppStrings.Banner_Search_ExitTooltip}"
 											Visibility="{Binding SearchBannerExitInPlaceVisibility}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
@@ -3034,7 +3035,7 @@
 												<TextBlock
 													VerticalAlignment="Center"
 													FontSize="12"
-													Text="退出"
+													Text="{x:Static strings:AppStrings.Banner_Exit}"
 													TextWrapping="NoWrap"/>
 											</StackPanel>
 										</Button>
@@ -3171,7 +3172,7 @@
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Banner.Archive.Text}"
 											Icon="LockClosed_Regular"
-											ToolTip="此归档包含加密条目"
+											ToolTip="{x:Static strings:AppStrings.Banner_Archive_EncryptedTooltip}"
 											Visibility="{Binding ContextBannerEncryptedVisibility}"/>
 
 										<Border
@@ -3183,12 +3184,12 @@
 											Background="{DynamicResource Brush.Banner.Archive.BadgeBackground}"
 											CornerRadius="3"
 											DockPanel.Dock="Left"
-											ToolTip="此归档文件在磁盘上带有只读属性"
+											ToolTip="{x:Static strings:AppStrings.Banner_Archive_ReadOnlyTooltip}"
 											Visibility="{Binding ArchiveDiskReadOnlyVisibility}">
 											<TextBlock
 												FontSize="12"
 												Foreground="{DynamicResource Brush.Banner.Archive.Text}"
-												Text="文件只读"
+												Text="{x:Static strings:AppStrings.Banner_Archive_ReadOnlyBadge}"
 												TextWrapping="NoWrap"/>
 										</Border>
 
@@ -3267,7 +3268,7 @@
 													VerticalAlignment="Center"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
-													Text="个文件"
+													Text="{x:Static strings:AppStrings.Banner_Archive_FilesUnit}"
 													TextWrapping="NoWrap"/>
 
 												<TextBlock
@@ -3283,7 +3284,7 @@
 													VerticalAlignment="Center"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Banner.Archive.SubtleText}"
-													Text="个文件夹"
+													Text="{x:Static strings:AppStrings.Banner_Archive_FoldersUnit}"
 													TextWrapping="NoWrap"/>
 											</StackPanel>
 										</StackPanel>
@@ -3457,7 +3458,7 @@
 													DockPanel.Dock="Left"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Muted}"
-													Text="范围"
+													Text="{x:Static strings:AppStrings.SearchBar_Scope}"
 													TextWrapping="NoWrap"/>
 												<Button
 													Style="{StaticResource ExplorerIconButtonStyle}"
@@ -3467,7 +3468,7 @@
 													Command="{Binding BrowseWorkbenchRootFolderCommand}"
 													DockPanel.Dock="Right"
 													Focusable="False"
-													ToolTip="浏览选择搜索根目录">
+													ToolTip="{x:Static strings:AppStrings.SearchBar_BrowseScopeTooltip}">
 													<icons:IconView FontSize="14" Icon="FolderOpen_Regular"/>
 												</Button>
 												<TextBox x:Name="WorkbenchRootPathTextBox"
@@ -3500,7 +3501,7 @@
 													DockPanel.Dock="Left"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Muted}"
-													Text="名称"
+													Text="{x:Static strings:AppStrings.DetailsCol_Header_Name}"
 													TextWrapping="NoWrap"/>
 												<StackPanel
 													Margin="0,0,3,0"
@@ -3511,12 +3512,12 @@
 														Style="{StaticResource WorkbenchInlineTogglePillStyle}"
 														Content=".*"
 														IsChecked="{Binding WorkbenchUseRegex}"
-														ToolTip="正则表达式"/>
+														ToolTip="{x:Static strings:AppStrings.FilterBox_Match_Regex}"/>
 													<ToggleButton
 														Style="{StaticResource WorkbenchInlineTogglePillStyle}"
 														Content="Aa"
 														IsChecked="{Binding WorkbenchCaseSensitive}"
-														ToolTip="区分大小写"/>
+														ToolTip="{x:Static strings:AppStrings.FilterBox_Match_CaseSensitive}"/>
 												</StackPanel>
 												<Grid>
 													<TextBlock
@@ -3525,7 +3526,7 @@
 														FontSize="12"
 														Foreground="{DynamicResource Brush.Text.Muted}"
 														IsHitTestVisible="False"
-														Text="文件名或通配符 (*.webm;*.mp4)..."
+														Text="{x:Static strings:AppStrings.SearchBar_NamePlaceholder}"
 														TextTrimming="CharacterEllipsis">
 														<TextBlock.Style>
 															<Style TargetType="TextBlock">
@@ -3569,7 +3570,7 @@
 													DockPanel.Dock="Left"
 													FontSize="12"
 													Foreground="{DynamicResource Brush.Text.Muted}"
-													Text="内容"
+													Text="{x:Static strings:AppStrings.SearchBar_Content}"
 													TextWrapping="NoWrap"/>
 												<Grid>
 													<TextBlock
@@ -3578,7 +3579,7 @@
 														FontSize="12"
 														Foreground="{DynamicResource Brush.Text.Muted}"
 														IsHitTestVisible="False"
-														Text="文本内容包含..."
+														Text="{x:Static strings:AppStrings.SearchBar_ContentPlaceholder}"
 														TextTrimming="CharacterEllipsis">
 														<TextBlock.Style>
 															<Style TargetType="TextBlock">
@@ -3614,7 +3615,7 @@
 												Command="{Binding ExecuteWorkbenchSearchCommand}"
 												Cursor="Hand"
 												Focusable="False"
-												ToolTip="搜索 (Enter)">
+												ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_SearchEnter}">
 												<Button.Style>
 													<Style TargetType="Button">
 														<Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
@@ -3655,7 +3656,7 @@
 														VerticalAlignment="Center"
 														FontSize="12"
 														FontWeight="SemiBold"
-														Text="搜索"
+														Text="{x:Static strings:AppStrings.SearchBar_Search}"
 														TextWrapping="NoWrap"/>
 												</StackPanel>
 											</Button>
@@ -3668,7 +3669,7 @@
 												Padding="0"
 												Command="{Binding ExecuteWorkbenchSearchInNewTabCommand}"
 												Focusable="False"
-												ToolTip="在新标签页搜索 (Alt+Enter)">
+												ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_SearchNewTab}">
 												<icons:IconView
 													HorizontalAlignment="Center"
 													VerticalAlignment="Center"
@@ -3684,11 +3685,11 @@
 												Padding="7,0"
 												Command="{Binding ResetWorkbenchFiltersCommand}"
 												Focusable="False"
-												ToolTip="重置全部附加筛选条件">
+												ToolTip="{x:Static strings:AppStrings.SearchBar_ResetFiltersTooltip}">
 												<TextBlock
 													VerticalAlignment="Center"
 													FontSize="12"
-													Text="重置"
+													Text="{x:Static strings:AppStrings.Common_Reset}"
 													TextWrapping="NoWrap"/>
 											</Button>
 										</StackPanel>
@@ -3705,7 +3706,7 @@
 											FontSize="12"
 											SelectedValue="{Binding WorkbenchTargetKind}"
 											SelectedValuePath="Value"
-											ToolTip="搜索目标类型"
+											ToolTip="{x:Static strings:AppStrings.SearchBar_TargetTypeTooltip}"
 											ItemsSource="{Binding WorkbenchTargetKindChoices}"/>
 
 										<ComboBox
@@ -3718,7 +3719,7 @@
 											IsEnabled="{Binding WorkbenchFileFiltersEnabled}"
 											SelectedValue="{Binding WorkbenchSizePreset}"
 											SelectedValuePath="Value"
-											ToolTip="文件大小区间"
+											ToolTip="{x:Static strings:AppStrings.SearchBar_SizeRangeTooltip}"
 											ItemsSource="{Binding WorkbenchSizePresetChoices}"/>
 
 										<StackPanel
@@ -3745,7 +3746,7 @@
 													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
 													PreviewKeyDown="WorkbenchInput_PreviewKeyDown"
 													Text="{Binding WorkbenchCustomMinSizeText, UpdateSourceTrigger=PropertyChanged}"
-													ToolTip="最小文件大小（如 100KB、5MB）"/>
+													ToolTip="{x:Static strings:AppStrings.SearchBar_MinSizeTooltip}"/>
 											</Border>
 											<TextBlock
 												Margin="4,0"
@@ -3771,7 +3772,7 @@
 													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
 													PreviewKeyDown="WorkbenchInput_PreviewKeyDown"
 													Text="{Binding WorkbenchCustomMaxSizeText, UpdateSourceTrigger=PropertyChanged}"
-													ToolTip="最大文件大小（如 500MB、2GB）"/>
+													ToolTip="{x:Static strings:AppStrings.SearchBar_MaxSizeTooltip}"/>
 											</Border>
 										</StackPanel>
 
@@ -3784,7 +3785,7 @@
 											FontSize="12"
 											SelectedValue="{Binding WorkbenchDatePreset}"
 											SelectedValuePath="Value"
-											ToolTip="最近修改时间范围"
+											ToolTip="{x:Static strings:AppStrings.SearchBar_ModifiedRangeTooltip}"
 											ItemsSource="{Binding WorkbenchDatePresetChoices}"/>
 
 										<ComboBox
@@ -3796,29 +3797,29 @@
 											FontSize="12"
 											SelectedValue="{Binding WorkbenchMaxDepth}"
 											SelectedValuePath="Value"
-											ToolTip="最大递归目录层级"
+											ToolTip="{x:Static strings:AppStrings.SearchBar_MaxDepthTooltip}"
 											ItemsSource="{Binding WorkbenchMaxDepthChoices}"/>
 
 										<CheckBox x:Name="WorkbenchApplyHideRulesCheckBox"
 											Style="{StaticResource DesktopCheckBoxStyle}"
 											Margin="0,0,10,2"
 											VerticalAlignment="Center"
-											Content="应用隐藏规则"
+											Content="{x:Static strings:AppStrings.SearchBar_ApplyHideRules}"
 											FontSize="12"
 											IsChecked="{Binding WorkbenchApplyCustomHideRules}"
-											ToolTip="按「设置 → 隐藏规则」跳过匹配目录与文件"/>
+											ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_ApplyCustomHide}"/>
 										<CheckBox
 											Style="{StaticResource DesktopCheckBoxStyle}"
 											Margin="0,0,10,2"
 											VerticalAlignment="Center"
-											Content="包含隐藏项"
+											Content="{x:Static strings:AppStrings.SearchBar_IncludeHidden}"
 											FontSize="12"
 											IsChecked="{Binding WorkbenchIncludeHidden}"/>
 										<CheckBox
 											Style="{StaticResource DesktopCheckBoxStyle}"
 											Margin="0,0,4,2"
 											VerticalAlignment="Center"
-											Content="搜索压缩包内部"
+											Content="{x:Static strings:AppStrings.FilterBox_Check_SearchArchives}"
 											FontSize="12"
 											IsChecked="{Binding WorkbenchSearchArchives}"/>
 									</WrapPanel>

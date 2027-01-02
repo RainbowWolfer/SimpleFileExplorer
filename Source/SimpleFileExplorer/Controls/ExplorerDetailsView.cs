@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -87,7 +88,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		nameof(EmptyMessage),
 		typeof(string),
 		typeof(ExplorerDetailsView),
-		new FrameworkPropertyMetadata("此文件夹为空", FrameworkPropertyMetadataOptions.AffectsRender)
+		new FrameworkPropertyMetadata(AppStrings.Details_EmptyFolder, FrameworkPropertyMetadataOptions.AffectsRender)
 	);
 
 	public static readonly DependencyProperty IsErrorStateProperty = DependencyProperty.Register(
@@ -1286,7 +1287,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 			case DetailsColumnKind.DriveFreeSpace: {
 				if (entry.Kind == FileEntryKind.Drive) {
 					string? freeText = entry.IsDriveSpaceUnchecked
-						? "未检查"
+						? AppStrings.Details_Unchecked
 						: (entry.IsDriveOnline && entry.DriveFreeBytes >= 0 ? FileFormatHelper.FormatSize(entry.DriveFreeBytes) : null);
 					if (!string.IsNullOrEmpty(freeText)) {
 						DrawAlignedSingleLineText(
@@ -1308,7 +1309,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 				if (entry.Kind == FileEntryKind.Drive && entry.IsDriveSpaceUnchecked) {
 					DrawAlignedSingleLineText(
 						dc,
-						"未检查",
+						AppStrings.Details_Unchecked,
 						cachedTypeface,
 						metaFontSize,
 						brushes.TextMuted,
@@ -1321,7 +1322,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 				} else if (entry.Kind == FileEntryKind.Drive && !entry.IsDriveOnline) {
 					DrawAlignedSingleLineText(
 						dc,
-						"未连接",
+						AppStrings.Details_Disconnected,
 						cachedTypeface,
 						metaFontSize,
 						brushes.WarningIcon,
@@ -1336,7 +1337,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 			case DetailsColumnKind.DriveUsedSpace: {
 				if (entry.Kind == FileEntryKind.Drive) {
 					string? usedText = entry.IsDriveSpaceUnchecked
-						? "未检查"
+						? AppStrings.Details_Unchecked
 						: (entry.DriveUsedBytes >= 0 ? FileFormatHelper.FormatSize(entry.DriveUsedBytes) : null);
 					if (!string.IsNullOrEmpty(usedText)) {
 						DrawAlignedSingleLineText(
@@ -1552,7 +1553,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 					if (isHashing) {
 						DrawAlignedSingleLineText(
 							dc,
-							"计算中...",
+							AppStrings.Details_Calculating,
 							cachedTypeface,
 							metaFontSize,
 							brushes.Accent,
@@ -2057,14 +2058,14 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		itemKey = (rowIdx, entry.FullPath);
 		if (entry.Kind == FileEntryKind.Directory) {
 			if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out FolderSizeMetrics m)) {
-				string prefix = m.IsPartialInProgress ? "正在计算: ~" : "大小: ";
-				return $"{entry.Name}\n{prefix}{FileFormatHelper.FormatSize(m.TotalBytes)} ({m.TotalBytes:N0} 字节)\n包含: {m.FileCount:N0} 个文件，{m.SubdirectoryCount:N0} 个子文件夹";
+				string prefix = m.IsPartialInProgress ? AppStrings.Details_Tooltip_CalculatingPrefix : AppStrings.Details_Tooltip_SizePrefix;
+				return LocalizationManager.FormatText(AppStrings.Details_Tooltip_FolderFormat, entry.Name, prefix, FileFormatHelper.FormatSize(m.TotalBytes), m.TotalBytes.ToString("N0"), m.FileCount.ToString("N0"), m.SubdirectoryCount.ToString("N0"));
 			}
 			return entry.Name;
 		}
 
 		if (entry.Kind == FileEntryKind.File && entry.SizeBytes >= 0) {
-			string tip = $"{entry.Name}\n大小: {FileFormatHelper.FormatSize(entry.SizeBytes)} ({entry.SizeBytes:N0} 字节)";
+			string tip = LocalizationManager.FormatText(AppStrings.Details_Tooltip_FileSizeFormat, entry.Name, FileFormatHelper.FormatSize(entry.SizeBytes), entry.SizeBytes.ToString("N0"));
 			FileHashAlgorithm algo = AppSettingsService.Instance.Model.PreferredHashAlgorithm;
 			string? cachedHash = FileExtendedMetadataService.Instance.GetCachedHash(in entry, algo, out _);
 			if (!string.IsNullOrEmpty(cachedHash)) {
@@ -2834,14 +2835,14 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		_ = items.Add(new Separator());
 		AppSettingsModel curSettings = AppSettingsService.Instance.Model;
 		MenuItem gridSub = new() {
-			Header = new TextBlock { Text = "表格网格线", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Details_Menu_GridLines, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.Grid_Regular, FontSize = 16.0 },
 		};
 		(DetailsGridLinesMode Mode, string Label)[] gridChoices = [
-			(DetailsGridLinesMode.None, "无网格线"),
-			(DetailsGridLinesMode.Vertical, "仅纵向列线"),
-			(DetailsGridLinesMode.Horizontal, "仅横向行线"),
-			(DetailsGridLinesMode.Both, "纵横完整网格线"),
+			(DetailsGridLinesMode.None, AppStrings.Details_Menu_GridLinesNone),
+			(DetailsGridLinesMode.Vertical, AppStrings.Details_Menu_GridLinesVertical),
+			(DetailsGridLinesMode.Horizontal, AppStrings.Details_Menu_GridLinesHorizontal),
+			(DetailsGridLinesMode.Both, AppStrings.Details_Menu_GridLinesBoth),
 		];
 		foreach ((DetailsGridLinesMode mode, string label) in gridChoices) {
 			DetailsGridLinesMode capturedMode = mode;
@@ -2860,7 +2861,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		_ = items.Add(gridSub);
 
 		MenuItem altRowItem = new() {
-			Header = new TextBlock { Text = "行交替背景色", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Details_Menu_AlternatingRowBg, FontSize = 12.0 },
 			Icon = curSettings.ShowAlternatingRowColors
 				? new IconView { Icon = IconNameEnum.Checkmark_Regular, FontSize = 16.0 }
 				: null,
@@ -2873,7 +2874,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 
 		_ = items.Add(new Separator());
 		MenuItem resetItem = new() {
-			Header = new TextBlock { Text = "还原默认列宽与显隐", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Details_Menu_ResetColumns, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.ArrowClockwise_Regular, FontSize = 16.0 },
 		};
 		resetItem.Click += (_, _) => layout.ResetCurrentColumnWidths();
@@ -2888,7 +2889,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 
 		// 1. 文件夹大小计算与缓存开关
 		MenuItem calcNowItem = CreateSizeMenuActionItem(
-			"计算当前视图文件夹大小",
+			AppStrings.Details_Menu_CalcFolderSizes,
 			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCalcFolderSizes),
 			IconNameEnum.Calculator_Regular,
 			() => CalculateFolderSizesRequested?.Invoke()
@@ -2897,8 +2898,8 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		_ = menu.Items.Add(calcNowItem);
 
 		string mftMenuTitle = NtfsIndexClientService.Instance.IsLocalVolumeReady(CurrentDirectoryPath)
-			? "管理 NTFS 秒级索引..."
-			: "启用 NTFS 秒级索引...";
+			? AppStrings.Details_Menu_ManageNtfsIndex
+			: AppStrings.Details_Menu_EnableNtfsIndex;
 		_ = menu.Items.Add(CreateSizeMenuActionItem(
 			mftMenuTitle,
 			null,
@@ -2907,7 +2908,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		));
 
 		_ = menu.Items.Add(CreateSizeMenuToggleItem(
-			"自动计算文件夹大小",
+			AppStrings.Details_Menu_AutoCalcFolderSize,
 			settings.AutoCalculateFolderSizes,
 			() => {
 				settings.AutoCalculateFolderSizes = !settings.AutoCalculateFolderSizes;
@@ -2919,7 +2920,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		));
 
 		_ = menu.Items.Add(CreateSizeMenuToggleItem(
-			"缓存文件夹大小",
+			AppStrings.Details_Menu_CacheFolderSize,
 			settings.CacheFolderSizes,
 			() => {
 				settings.CacheFolderSizes = !settings.CacheFolderSizes;
@@ -2929,7 +2930,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		));
 
 		_ = menu.Items.Add(CreateSizeMenuToggleItem(
-			"显示文件夹内文件数量 [N]",
+			AppStrings.Details_Menu_ShowFolderFileCount,
 			settings.ShowFolderFileCount,
 			() => {
 				settings.ShowFolderFileCount = !settings.ShowFolderFileCount;
@@ -2940,7 +2941,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		// 2. 缓存清理操作
 		_ = menu.Items.Add(new Separator());
 		MenuItem clearCurItem = CreateSizeMenuActionItem(
-			"清除当前目录大小缓存",
+			AppStrings.Details_Menu_ClearCurrentFolderCache,
 			null,
 			null,
 			() => ClearCurrentFolderSizeCacheRequested?.Invoke()
@@ -2950,8 +2951,8 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 
 		int totalCached = FolderSizeService.Instance.CachedCount;
 		string clearAllTitle = totalCached > 0
-			? $"清除所有文件夹大小缓存 ({totalCached:N0})"
-			: "清除所有文件夹大小缓存";
+			? LocalizationManager.FormatText(AppStrings.Details_Menu_ClearAllFolderCacheCountFormat, totalCached.ToString("N0"))
+			: AppStrings.Details_Menu_ClearAllFolderCache;
 		MenuItem clearAllItem = CreateSizeMenuActionItem(
 			clearAllTitle,
 			null,
@@ -2978,18 +2979,18 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 			_ = targetItems.Add(unitItem);
 		}
 
-		AddUnitChoice(menu.Items, "KB 向上取整", FileSizeUnitMode.KbCeiling);
-		AddUnitChoice(menu.Items, "动态自适应", FileSizeUnitMode.Dynamic);
-		AddUnitChoice(menu.Items, "动态取整", FileSizeUnitMode.DynamicRounded);
-		AddUnitChoice(menu.Items, "字节", FileSizeUnitMode.BytesFormatted);
-		AddUnitChoice(menu.Items, "原始字节数", FileSizeUnitMode.RawBytes);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_KbCeiling, FileSizeUnitMode.KbCeiling);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_Dynamic, FileSizeUnitMode.Dynamic);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_DynamicRounded, FileSizeUnitMode.DynamicRounded);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_Bytes, FileSizeUnitMode.BytesFormatted);
+		AddUnitChoice(menu.Items, AppStrings.Details_Menu_SizeUnit_RawBytes, FileSizeUnitMode.RawBytes);
 
 		bool isFixedSubActive = settings.SizeUnitMode is FileSizeUnitMode.FixedKb
 			or FileSizeUnitMode.FixedMb
 			or FileSizeUnitMode.FixedGb
 			or FileSizeUnitMode.FixedTb;
 		MenuItem fixedUnitSubmenu = new() {
-			Header = new TextBlock { Text = "固定单位", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Details_Menu_FixedUnit, FontSize = 12.0 },
 			Icon = isFixedSubActive ? new IconView { Icon = IconNameEnum.CircleSmall_Filled, FontSize = 16.0 } : null,
 		};
 		AddUnitChoice(fixedUnitSubmenu.Items, "KB", FileSizeUnitMode.FixedKb);
@@ -3015,14 +3016,14 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 			_ = menu.Items.Add(gItem);
 		}
 
-		AddGraphicChoice("无图形", SizeGraphicStyle.None);
-		AddGraphicChoice("数量级小方块", SizeGraphicStyle.MagnitudeBlocks);
-		AddGraphicChoice("当前目录占比条", SizeGraphicStyle.RelativeBar);
+		AddGraphicChoice(AppStrings.Details_Menu_Graphic_None, SizeGraphicStyle.None);
+		AddGraphicChoice(AppStrings.Details_Menu_Graphic_MagnitudeBlocks, SizeGraphicStyle.MagnitudeBlocks);
+		AddGraphicChoice(AppStrings.Details_Menu_Graphic_RelativeBar, SizeGraphicStyle.RelativeBar);
 
 		// 5. 表格列显隐与还原
 		_ = menu.Items.Add(new Separator());
 		MenuItem columnsSubmenu = new() {
-			Header = new TextBlock { Text = "表格列显示与还原", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Details_Menu_ColumnsVisibility, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.DocumentTable_Regular, FontSize = 16.0 },
 		};
 		PopulateColumnVisibilityItems(columnsSubmenu.Items, layout);
@@ -3038,7 +3039,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		};
 
 		MenuItem calcAllItem = CreateSizeMenuActionItem(
-			"计算当前视图全部文件哈希",
+			AppStrings.Details_Menu_CalcAllHashes,
 			KeyboardShortcutService.Instance.GetPrimaryDisplayText(ShortcutActionIds.ToolsCalcHashes),
 			IconNameEnum.Fingerprint_Regular,
 			() => CalculateAllHashesRequested?.Invoke()
@@ -3047,7 +3048,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		_ = menu.Items.Add(calcAllItem);
 
 		MenuItem calcSelItem = CreateSizeMenuActionItem(
-			"仅计算已选文件哈希",
+			AppStrings.Details_Menu_CalcSelectedHashes,
 			null,
 			null,
 			() => CalculateSelectedHashesRequested?.Invoke()
@@ -3056,7 +3057,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 		_ = menu.Items.Add(calcSelItem);
 
 		MenuItem copyHashItem = CreateSizeMenuActionItem(
-			"复制已选文件哈希值",
+			AppStrings.Details_Menu_CopySelectedHashes,
 			null,
 			IconNameEnum.Copy_Regular,
 			() => CopySelectedHashesRequested?.Invoke()
@@ -3086,7 +3087,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 
 		_ = menu.Items.Add(new Separator());
 		_ = menu.Items.Add(CreateSizeMenuActionItem(
-			"清除所有文件哈希缓存",
+			AppStrings.Details_Menu_ClearAllHashCache,
 			null,
 			IconNameEnum.Delete_Regular,
 			() => ClearHashCacheRequested?.Invoke()
@@ -3094,7 +3095,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 
 		_ = menu.Items.Add(new Separator());
 		MenuItem columnsSubmenu = new() {
-			Header = new TextBlock { Text = "表格列显示与还原", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Details_Menu_ColumnsVisibility, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.DocumentTable_Regular, FontSize = 16.0 },
 		};
 		PopulateColumnVisibilityItems(columnsSubmenu.Items, layout);
@@ -3143,8 +3144,8 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 				DetailsColumnKind.Name => MeasureSingleLineWidth(entry.Name, cachedTypeface, RowFontSize, pixelsPerDip) + RowIconSize + GetBranchNameIndent(in entry) + 30.0,
 				DetailsColumnKind.Type => MeasureSingleLineWidth(FileIconService.Instance.GetTypeDescription(in entry), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.Size => MeasureSizeCellAutoFitWidth(in entry, pixelsPerDip),
-				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(entry.IsDriveSpaceUnchecked ? "未检查" : FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
-				DetailsColumnKind.DriveUsedSpace => MeasureSingleLineWidth(entry.IsDriveSpaceUnchecked ? "未检查" : (entry.DriveUsedBytes >= 0 ? FileFormatHelper.FormatSize(entry.DriveUsedBytes) : string.Empty), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveFreeSpace => MeasureSingleLineWidth(entry.IsDriveSpaceUnchecked ? AppStrings.Details_Unchecked : FileFormatHelper.FormatSize(entry.DriveFreeBytes), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
+				DetailsColumnKind.DriveUsedSpace => MeasureSingleLineWidth(entry.IsDriveSpaceUnchecked ? AppStrings.Details_Unchecked : (entry.DriveUsedBytes >= 0 ? FileFormatHelper.FormatSize(entry.DriveUsedBytes) : string.Empty), cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.DriveUsedPercent => MeasureSingleLineWidth(entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0 ? $"{entry.DriveUsedRatio * 100.0:0.#}%" : string.Empty, cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.DriveFileSystem => MeasureSingleLineWidth(entry.DriveFormat, cachedTypeface, 12.0, pixelsPerDip) + 22.0,
 				DetailsColumnKind.DriveVolumeSerial => MeasureSingleLineWidth(entry.DriveVolumeSerial, CachedMonoTypeface, 12.0, pixelsPerDip) + 24.0,
@@ -3199,7 +3200,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 
 	private double MeasureSizeCellAutoFitWidth(in FileEntry entry, double pixelsPerDip) {
 		if (entry.Kind == FileEntryKind.Drive || ColumnLayout?.IsThisPcMode == true) {
-			string sizeLabel = entry.IsDriveSpaceUnchecked ? "未检查" : FileFormatHelper.FormatSize(entry.SizeBytes);
+			string sizeLabel = entry.IsDriveSpaceUnchecked ? AppStrings.Details_Unchecked : FileFormatHelper.FormatSize(entry.SizeBytes);
 			return MeasureSingleLineWidth(sizeLabel, cachedTypeface, 12.0, pixelsPerDip) + 22.0;
 		}
 
@@ -3243,7 +3244,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 			if (entry.IsDriveSpaceUnchecked) {
 				DrawAlignedSingleLineText(
 					dc,
-					"未检查",
+					AppStrings.Details_Unchecked,
 					cachedTypeface,
 					fontSize,
 					brushes.TextMuted,
@@ -4002,7 +4003,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 					return false;
 				}
 				if (entry.IsDriveSpaceUnchecked) {
-					return TryMeasureAlignedTextBounds("未检查", cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: true, pixelsPerDip, out contentDocLeft, out contentDocRight);
+					return TryMeasureAlignedTextBounds(AppStrings.Details_Unchecked, cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: true, pixelsPerDip, out contentDocLeft, out contentDocRight);
 				}
 				if (!entry.IsDriveOnline || entry.DriveFreeBytes < 0) {
 					return false;
@@ -4024,7 +4025,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 					return false;
 				}
 				if (entry.IsDriveSpaceUnchecked) {
-					return TryMeasureAlignedTextBounds("未检查", cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: false, pixelsPerDip, out contentDocLeft, out contentDocRight);
+					return TryMeasureAlignedTextBounds(AppStrings.Details_Unchecked, cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: false, pixelsPerDip, out contentDocLeft, out contentDocRight);
 				}
 				if (entry.IsDriveOnline && entry.SizeBytes > 0) {
 					contentDocLeft = innerLeft;
@@ -4033,7 +4034,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 				}
 				if (!entry.IsDriveOnline) {
 					return TryMeasureAlignedTextBounds(
-						"未连接",
+						AppStrings.Details_Disconnected,
 						cachedTypeface,
 						metaFontSize,
 						innerLeft,
@@ -4051,7 +4052,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 					return false;
 				}
 				if (entry.IsDriveSpaceUnchecked) {
-					return TryMeasureAlignedTextBounds("未检查", cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: true, pixelsPerDip, out contentDocLeft, out contentDocRight);
+					return TryMeasureAlignedTextBounds(AppStrings.Details_Unchecked, cachedTypeface, metaFontSize, innerLeft, innerRight, rightAligned: true, pixelsPerDip, out contentDocLeft, out contentDocRight);
 				}
 				return entry.DriveUsedBytes >= 0 && TryMeasureAlignedTextBounds(
 					FileFormatHelper.FormatSize(entry.DriveUsedBytes),
@@ -4224,7 +4225,7 @@ public sealed class ExplorerDetailsView : ExplorerVirtualCanvasBase {
 					out bool isHashing
 				);
 				if (isHashing) {
-					return TryMeasureAlignedTextBounds("计算中...", cachedTypeface, metaFontSize, innerLeft, innerRight, false, pixelsPerDip, out contentDocLeft, out contentDocRight);
+					return TryMeasureAlignedTextBounds(AppStrings.Details_Calculating, cachedTypeface, metaFontSize, innerLeft, innerRight, false, pixelsPerDip, out contentDocLeft, out contentDocRight);
 				}
 				if (string.IsNullOrEmpty(hashHex)) {
 					return false;

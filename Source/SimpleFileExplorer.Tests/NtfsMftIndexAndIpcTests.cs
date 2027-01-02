@@ -315,7 +315,7 @@ public sealed class NtfsMftIndexAndIpcTests {
 
 			Assert.Single(vm.CurrentEntries);
 			Assert.Equal("FallbackTarget.txt", vm.CurrentEntries[0].Name);
-			Assert.Contains("搜索结果:", vm.FilterOrSearchBadgeText);
+			Assert.Contains(SimpleFileExplorer.Strings.AppStrings.Search_Badge_PrefixResult, vm.FilterOrSearchBadgeText);
 
 			// 4. 发送 ShutdownDaemon 指令优雅关闭守护管道
 			Assert.True(await NtfsIndexClientService.Instance.StopDaemonAsync());

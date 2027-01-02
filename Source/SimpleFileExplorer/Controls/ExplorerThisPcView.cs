@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
@@ -81,7 +82,7 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 		nameof(EmptyMessage),
 		typeof(string),
 		typeof(ExplorerThisPcView),
-		new FrameworkPropertyMetadata("未检测到可用驱动器", FrameworkPropertyMetadataOptions.AffectsRender)
+		new FrameworkPropertyMetadata(AppStrings.ThisPc_NoDrivesDetected, FrameworkPropertyMetadataOptions.AffectsRender)
 	);
 
 	public static readonly DependencyProperty IsErrorStateProperty = DependencyProperty.Register(
@@ -765,8 +766,8 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 
 			if (isPortableOrFolder) {
 				string kindLabel = entry.Kind == FileEntryKind.Directory
-					? "系统文件夹"
-					: (string.IsNullOrWhiteSpace(entry.DriveFormat) ? "便携设备" : entry.DriveFormat);
+					? AppStrings.ThisPc_SystemFolder
+					: (string.IsNullOrWhiteSpace(entry.DriveFormat) ? AppStrings.Mtp_PortableDevice : entry.DriveFormat);
 				FormattedText kindFt = new(
 					kindLabel,
 					CultureInfo.CurrentUICulture,
@@ -783,7 +784,7 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 				dc.DrawText(kindFt, new Point(metaLeft, rowCenterY - (kindFt.Height * 0.5)));
 			} else {
 				string fsText = !entry.IsDriveOnline
-					? "离线 / 未连接"
+					? AppStrings.ThisPc_OfflineDisconnected
 					: string.IsNullOrWhiteSpace(entry.DriveFormat)
 						? GetFallbackDriveKindText(entry.DriveKind)
 						: entry.DriveFormat;
@@ -814,14 +815,14 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 
 				string capLine;
 				if (entry.IsDriveSpaceUnchecked) {
-					capLine = "未检查";
+					capLine = AppStrings.Details_Unchecked;
 				} else if (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0) {
-					capLine = $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用，共 {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+					capLine = LocalizationManager.FormatText(AppStrings.ThisPc_FreeOfTotalFormat, FileFormatHelper.FormatSize(entry.DriveFreeBytes), FileFormatHelper.FormatSize(entry.SizeBytes));
 					if (settings.ThisPcShowUsedPercentage) {
-						capLine = $"{capLine} ({entry.DriveUsedRatio * 100.0:0.#}% 已用)";
+						capLine = LocalizationManager.FormatText(AppStrings.ThisPc_UsedPercentSuffixFormat, capLine, (entry.DriveUsedRatio * 100.0).ToString("0.#"));
 					}
 				} else {
-					capLine = entry.IsDriveOnline ? "容量未知" : "网络或设备当前不可达";
+					capLine = entry.IsDriveOnline ? AppStrings.ThisPc_CapacityUnknown : AppStrings.ThisPc_NetworkOrDeviceUnreachable;
 				}
 
 				FormattedText capFt = new(
@@ -911,8 +912,8 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 
 		if (isPortableOrFolder) {
 			string kindLabel = entry.Kind == FileEntryKind.Directory
-				? "系统文件夹"
-				: (string.IsNullOrWhiteSpace(entry.DriveFormat) ? "便携设备" : entry.DriveFormat);
+				? AppStrings.ThisPc_SystemFolder
+				: (string.IsNullOrWhiteSpace(entry.DriveFormat) ? AppStrings.Mtp_PortableDevice : entry.DriveFormat);
 			FormattedText kindFt = new(
 				kindLabel,
 				CultureInfo.CurrentUICulture,
@@ -943,19 +944,19 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 				string line1;
 				string line2;
 				if (entry.IsDriveSpaceUnchecked) {
-					line1 = "可用空间: 未检查";
-					line2 = "总大小: 未检查";
+					line1 = AppStrings.ThisPc_FreeSpaceUnchecked;
+					line2 = AppStrings.ThisPc_TotalSizeUnchecked;
 				} else if (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0) {
-					line1 = $"可用空间: {FileFormatHelper.FormatSize(entry.DriveFreeBytes)}";
+					line1 = LocalizationManager.FormatText(AppStrings.ThisPc_FreeSpaceValueFormat, FileFormatHelper.FormatSize(entry.DriveFreeBytes));
 					if (settings.ThisPcShowUsedPercentage) {
-						line1 = $"{line1} ({entry.DriveUsedRatio * 100.0:0.#}% 已用)";
+						line1 = LocalizationManager.FormatText(AppStrings.ThisPc_UsedPercentSuffixFormat, line1, (entry.DriveUsedRatio * 100.0).ToString("0.#"));
 					}
-					line2 = $"总大小: {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+					line2 = LocalizationManager.FormatText(AppStrings.ThisPc_TotalSizeValueFormat, FileFormatHelper.FormatSize(entry.SizeBytes));
 					if (!string.IsNullOrWhiteSpace(entry.DriveFormat)) {
 						line2 = $"{line2} ({entry.DriveFormat})";
 					}
 				} else {
-					line1 = entry.IsDriveOnline ? "容量未知" : "离线或不可用";
+					line1 = entry.IsDriveOnline ? AppStrings.ThisPc_CapacityUnknown : AppStrings.ThisPc_OfflineOrUnavailable;
 					line2 = string.Empty;
 				}
 
@@ -971,16 +972,16 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 			} else {
 				string subText;
 				if (entry.IsDriveSpaceUnchecked) {
-					subText = "未检查";
+					subText = AppStrings.Details_Unchecked;
 				} else if (entry.IsDriveOnline && entry.SizeBytes > 0 && entry.DriveFreeBytes >= 0) {
-					subText = $"{FileFormatHelper.FormatSize(entry.DriveFreeBytes)} 可用 / {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+					subText = LocalizationManager.FormatText(AppStrings.ThisPc_CompactFreeTotalFormat, FileFormatHelper.FormatSize(entry.DriveFreeBytes), FileFormatHelper.FormatSize(entry.SizeBytes));
 					if (settings.ThisPcShowUsedPercentage) {
 						subText = $"{subText} ({entry.DriveUsedRatio * 100.0:0.#}%)";
 					} else if (!string.IsNullOrWhiteSpace(entry.DriveFormat)) {
 						subText = $"{subText} ({entry.DriveFormat})";
 					}
 				} else {
-					subText = "离线或不可用";
+					subText = AppStrings.ThisPc_OfflineOrUnavailable;
 				}
 
 				DrawTileSubLine(dc, subText, brushes.TextMuted, contentLeft, cardRect.Y + 46.0, contentW, pixelsPerDip);
@@ -1074,10 +1075,10 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 			return string.Empty;
 		}
 		string serialPart = settings.ThisPcShowVolumeSerial && !string.IsNullOrEmpty(entry.DriveVolumeSerial)
-			? $"卷序列号: {entry.DriveVolumeSerial}"
+			? LocalizationManager.FormatText(AppStrings.ThisPc_VolumeSerialFormat, entry.DriveVolumeSerial)
 			: string.Empty;
 		string clusterPart = settings.ThisPcShowClusterSize && entry.DriveClusterSizeBytes > 0
-			? $"簇: {FormatClusterSizeLabel(entry.DriveClusterSizeBytes)}"
+			? LocalizationManager.FormatText(AppStrings.ThisPc_ClusterSizeFormat, FormatClusterSizeLabel(entry.DriveClusterSizeBytes))
 			: string.Empty;
 		if (serialPart.Length > 0 && clusterPart.Length > 0) {
 			return $"{serialPart}  {clusterPart}";
@@ -1091,11 +1092,11 @@ public sealed class ExplorerThisPcView : ExplorerVirtualCanvasBase {
 			: $"{clusterSizeBytes} B";
 
 	private static string GetFallbackDriveKindText(DriveKind kind) => kind switch {
-		DriveKind.Network => "网络驱动器",
-		DriveKind.Removable => "可移动磁盘",
-		DriveKind.CdRom => "光盘驱动器",
-		DriveKind.PortableDevice => "便携设备",
-		_ => "本地磁盘",
+		DriveKind.Network => AppStrings.Drive_NetworkDrive,
+		DriveKind.Removable => AppStrings.Drive_RemovableDisk,
+		DriveKind.CdRom => AppStrings.ThisPc_OpticalDrive,
+		DriveKind.PortableDevice => AppStrings.Mtp_PortableDevice,
+		_ => AppStrings.Drive_LocalDisk,
 	};
 
 	private void DrawEmptyOrErrorOverlay(DrawingContext dc, ThisPcPaletteBrushes brushes, Size size, double pixelsPerDip) {

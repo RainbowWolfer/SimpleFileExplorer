@@ -1,4 +1,5 @@
 using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileOperations;
@@ -66,7 +67,7 @@ public sealed class ExplorerThumbnailsView : ExplorerVirtualCanvasBase {
 		nameof(EmptyMessage),
 		typeof(string),
 		typeof(ExplorerThumbnailsView),
-		new FrameworkPropertyMetadata("此文件夹为空", FrameworkPropertyMetadataOptions.AffectsRender)
+		new FrameworkPropertyMetadata(AppStrings.Details_EmptyFolder, FrameworkPropertyMetadataOptions.AffectsRender)
 	);
 
 	public static readonly DependencyProperty IsErrorStateProperty = DependencyProperty.Register(
@@ -1588,8 +1589,8 @@ public sealed class ExplorerThumbnailsView : ExplorerVirtualCanvasBase {
 		string tipText;
 		if (entry.Kind == FileEntryKind.File && entry.SizeBytes >= 0) {
 			ThumbnailVisualSnapshot snap = ThumbnailCacheService.Instance.ResolveThumbnail(in entry, 256, autoQueue: false);
-			string dimLine = snap.HasDimensions ? $"\n分辨率: {snap.NaturalWidth} × {snap.NaturalHeight}" : string.Empty;
-			tipText = $"{entry.Name}{dimLine}\n大小: {FileFormatHelper.FormatSize(entry.SizeBytes)}";
+			string dimLine = snap.HasDimensions ? LocalizationManager.FormatText(AppStrings.Details_Tooltip_ResolutionLineFormat, snap.NaturalWidth, snap.NaturalHeight) : string.Empty;
+			tipText = LocalizationManager.FormatText(AppStrings.Details_Tooltip_ItemWithSizeFormat, entry.Name, dimLine, FileFormatHelper.FormatSize(entry.SizeBytes));
 		} else {
 			tipText = entry.Name;
 		}

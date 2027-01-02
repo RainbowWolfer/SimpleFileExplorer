@@ -6,6 +6,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DesignWidth="248"
 	Focusable="False"
 	SnapsToDevicePixels="True"
@@ -99,7 +100,7 @@
 						Height="24"
 						Click="StopSearchButton_Click"
 						Focusable="False"
-						ToolTip="停止搜索 (Esc)"
+						ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_StopSearch}"
 						Visibility="Collapsed">
 						<icons:IconView FontSize="14" Foreground="{DynamicResource Brush.Danger}" Icon="Stop_Regular"/>
 					</Button>
@@ -109,7 +110,7 @@
 						Height="24"
 						Click="ClearQueryButton_Click"
 						Focusable="False"
-						ToolTip="清空 (Esc)"
+						ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_Clear}"
 						Visibility="Collapsed">
 						<icons:IconView FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Dismiss_Regular"/>
 					</Button>
@@ -120,7 +121,7 @@
 						Click="RunSearchButton_Click"
 						Focusable="False"
 						MouseUp="RunSearchButton_MouseUp"
-						ToolTip="搜索 (Enter)"
+						ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_SearchEnter}"
 						Visibility="Collapsed">
 						<icons:IconView FontSize="14" Foreground="{DynamicResource Brush.Accent.Text}" Icon="ArrowRight_Regular"/>
 					</Button>
@@ -138,7 +139,7 @@
 						Padding="5,0"
 						Click="SearchOptionsButton_Click"
 						Focusable="False"
-						ToolTip="递归搜索条件"
+						ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_RecursiveFilters}"
 						Visibility="Collapsed">
 						<Button.Style>
 							<Style TargetType="Button">
@@ -202,7 +203,7 @@
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
 						IsHitTestVisible="False"
-						Text="实时过滤本目录..."
+						Text="{x:Static strings:AppStrings.FilterBox_Placeholder_LiveFilter}"
 						TextTrimming="CharacterEllipsis"/>
 
 					<TextBox x:Name="QueryTextBox"
@@ -281,7 +282,7 @@
 									Click="CloseOptionsPopupButton_Click"
 									Cursor="Hand"
 									Focusable="False"
-									ToolTip="关闭 (Esc)">
+									ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_CloseEsc}">
 									<icons:IconView FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Dismiss_Regular"/>
 								</Button>
 							</StackPanel>
@@ -298,7 +299,7 @@
 									FontSize="12"
 									FontWeight="SemiBold"
 									Foreground="{DynamicResource Brush.Text.Primary}"
-									Text="递归搜索条件"/>
+									Text="{x:Static strings:AppStrings.FilterBox_Popup_Title}"/>
 							</StackPanel>
 						</DockPanel>
 					</Border>
@@ -306,31 +307,31 @@
 					<!-- 主体条件区 -->
 					<StackPanel Margin="12,10,12,8">
 						<!-- 1. 目标类型 -->
-						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="目标类型"/>
+						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="{x:Static strings:AppStrings.FilterBox_Section_TargetType}"/>
 						<UniformGrid Margin="0,0,0,6" Columns="3">
 							<ToggleButton x:Name="TargetAllPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="TargetKindPill_Click"
 								Click="TargetKindPill_Click"
-								Content="全部"
+								Content="{x:Static strings:AppStrings.FilterBox_Type_All}"
 								Tag="All"/>
 							<ToggleButton x:Name="TargetFilesPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="TargetKindPill_Click"
 								Click="TargetKindPill_Click"
-								Content="仅文件"
+								Content="{x:Static strings:AppStrings.FilterBox_Type_FilesOnly}"
 								Tag="FilesOnly"/>
 							<ToggleButton x:Name="TargetDirsPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Margin="0,0,0,4"
 								Checked="TargetKindPill_Click"
 								Click="TargetKindPill_Click"
-								Content="仅文件夹"
+								Content="{x:Static strings:AppStrings.FilterBox_Type_FoldersOnly}"
 								Tag="DirectoriesOnly"/>
 						</UniformGrid>
 
 						<!-- 2. 匹配语法 -->
-						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="名称匹配"/>
+						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="{x:Static strings:AppStrings.FilterBox_Section_NameMatch}"/>
 						<Grid Margin="0,0,0,4">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="*"/>
@@ -342,21 +343,21 @@
 								Grid.Column="0"
 								Checked="SyntaxModePill_Click"
 								Click="SyntaxModePill_Click"
-								Content="通配符"
+								Content="{x:Static strings:AppStrings.FilterBox_Match_Wildcard}"
 								Tag="Wildcard"/>
 							<ToggleButton x:Name="SyntaxRegexPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Grid.Column="1"
 								Checked="SyntaxModePill_Click"
 								Click="SyntaxModePill_Click"
-								Content="正则表达式"
+								Content="{x:Static strings:AppStrings.FilterBox_Match_Regex}"
 								Tag="Regex"/>
 							<ToggleButton x:Name="CaseSensitivePill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Grid.Column="2"
 								Margin="2,0,0,4"
 								Checked="CaseSensitivePill_Click"
-								Content="区分大小写"
+								Content="{x:Static strings:AppStrings.FilterBox_Match_CaseSensitive}"
 								Unchecked="CaseSensitivePill_Click"/>
 						</Grid>
 
@@ -369,13 +370,13 @@
 
 						<!-- 3. 文件大小 -->
 						<StackPanel x:Name="SizeSectionPanel" Margin="0,2,0,4">
-							<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="文件大小"/>
+							<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="{x:Static strings:AppStrings.FilterBox_Section_FileSize}"/>
 							<WrapPanel>
 								<ToggleButton x:Name="SizeAnyPill"
 									Style="{StaticResource SearchOptionPillButtonStyle}"
 									Checked="SizePresetPill_Click"
 									Click="SizePresetPill_Click"
-									Content="不限"
+									Content="{x:Static strings:AppStrings.FilterBox_Option_Any}"
 									Tag="Any"/>
 								<ToggleButton x:Name="SizeEmptyPill"
 									Style="{StaticResource SearchOptionPillButtonStyle}"
@@ -417,7 +418,7 @@
 									Style="{StaticResource SearchOptionPillButtonStyle}"
 									Checked="SizePresetPill_Click"
 									Click="SizePresetPill_Click"
-									Content="自定义"
+									Content="{x:Static strings:AppStrings.FilterBox_Option_Custom}"
 									Tag="CustomRange"/>
 							</WrapPanel>
 
@@ -442,7 +443,7 @@
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Muted}"
 											IsHitTestVisible="False"
-											Text="最小 如 1 MB"/>
+											Text="{x:Static strings:AppStrings.FilterBox_Placeholder_MinSize}"/>
 										<TextBox x:Name="CustomMinSizeTextBox"
 											Padding="6,0"
 											VerticalContentAlignment="Center"
@@ -479,7 +480,7 @@
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Muted}"
 											IsHitTestVisible="False"
-											Text="最大 如 500 MB"/>
+											Text="{x:Static strings:AppStrings.FilterBox_Placeholder_MaxSize}"/>
 										<TextBox x:Name="CustomMaxSizeTextBox"
 											Padding="6,0"
 											VerticalContentAlignment="Center"
@@ -504,84 +505,84 @@
 						</StackPanel>
 
 						<!-- 4. 修改时间 -->
-						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Margin="0,2,0,4" Text="修改时间"/>
+						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Margin="0,2,0,4" Text="{x:Static strings:AppStrings.FilterBox_Section_ModifiedTime}"/>
 						<WrapPanel Margin="0,0,0,4">
 							<ToggleButton x:Name="DateAnyPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="DatePresetPill_Click"
 								Click="DatePresetPill_Click"
-								Content="不限"
+								Content="{x:Static strings:AppStrings.FilterBox_Option_Any}"
 								Tag="Any"/>
 							<ToggleButton x:Name="DateTodayPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="DatePresetPill_Click"
 								Click="DatePresetPill_Click"
-								Content="今天"
+								Content="{x:Static strings:AppStrings.Group_Date_Today}"
 								Tag="Today"/>
 							<ToggleButton x:Name="Date24hPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="DatePresetPill_Click"
 								Click="DatePresetPill_Click"
-								Content="24 小时"
+								Content="{x:Static strings:AppStrings.FilterBox_Time_24Hours}"
 								Tag="Last24Hours"/>
 							<ToggleButton x:Name="Date7dPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="DatePresetPill_Click"
 								Click="DatePresetPill_Click"
-								Content="7 天"
+								Content="{x:Static strings:AppStrings.FilterBox_Time_7Days}"
 								Tag="Last7Days"/>
 							<ToggleButton x:Name="Date30dPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="DatePresetPill_Click"
 								Click="DatePresetPill_Click"
-								Content="30 天"
+								Content="{x:Static strings:AppStrings.FilterBox_Time_30Days}"
 								Tag="Last30Days"/>
 							<ToggleButton x:Name="Date1yPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="DatePresetPill_Click"
 								Click="DatePresetPill_Click"
-								Content="1 年"
+								Content="{x:Static strings:AppStrings.FilterBox_Time_1Year}"
 								Tag="Last1Year"/>
 						</WrapPanel>
 
 						<!-- 5. 递归深度 -->
-						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Margin="0,2,0,4" Text="递归深度"/>
+						<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Margin="0,2,0,4" Text="{x:Static strings:AppStrings.FilterBox_Section_Depth}"/>
 						<WrapPanel Margin="0,0,0,4">
 							<ToggleButton x:Name="DepthAllPill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="MaxDepthPill_Click"
 								Click="MaxDepthPill_Click"
-								Content="全部层级"
+								Content="{x:Static strings:AppStrings.FilterBox_Depth_All}"
 								Tag="0"/>
 							<ToggleButton x:Name="Depth1Pill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="MaxDepthPill_Click"
 								Click="MaxDepthPill_Click"
-								Content="仅当前层"
+								Content="{x:Static strings:AppStrings.FilterBox_Depth_CurrentOnly}"
 								Tag="1"/>
 							<ToggleButton x:Name="Depth2Pill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="MaxDepthPill_Click"
 								Click="MaxDepthPill_Click"
-								Content="2 层"
+								Content="{x:Static strings:AppStrings.FilterBox_Depth_2Levels}"
 								Tag="2"/>
 							<ToggleButton x:Name="Depth3Pill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="MaxDepthPill_Click"
 								Click="MaxDepthPill_Click"
-								Content="3 层"
+								Content="{x:Static strings:AppStrings.FilterBox_Depth_3Levels}"
 								Tag="3"/>
 							<ToggleButton x:Name="Depth5Pill"
 								Style="{StaticResource SearchOptionPillButtonStyle}"
 								Checked="MaxDepthPill_Click"
 								Click="MaxDepthPill_Click"
-								Content="5 层"
+								Content="{x:Static strings:AppStrings.FilterBox_Depth_5Levels}"
 								Tag="5"/>
 						</WrapPanel>
 
 						<!-- 6. 文件内容包含文本 -->
 						<StackPanel x:Name="ContentSectionPanel" Margin="0,2,0,6">
-							<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="文件内容"/>
+							<TextBlock Style="{StaticResource SearchPopupSectionLabelStyle}" Text="{x:Static strings:AppStrings.FilterBox_Section_Content}"/>
 							<Border
 								Height="28"
 								BorderThickness="1"
@@ -597,7 +598,7 @@
 										Click="ClearContentQueryButton_Click"
 										DockPanel.Dock="Right"
 										Focusable="False"
-										ToolTip="清空内容关键词"
+										ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_ClearContent}"
 										Visibility="Collapsed">
 										<icons:IconView FontSize="10" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Dismiss_Regular"/>
 									</Button>
@@ -608,7 +609,7 @@
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Muted}"
 											IsHitTestVisible="False"
-											Text="包含文本内容..."/>
+											Text="{x:Static strings:AppStrings.FilterBox_Placeholder_Content}"/>
 										<TextBox x:Name="ContentQueryTextBox"
 											Padding="8,0"
 											VerticalContentAlignment="Center"
@@ -638,27 +639,27 @@
 										Cursor="Hand"
 										DockPanel.Dock="Right"
 										Focusable="False"
-										ToolTip="编辑自定义隐藏规则">
-										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Text="配置..."/>
+										ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_EditCustomHideRules}">
+										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Accent.Text}" Text="{x:Static strings:AppStrings.FilterBox_Button_Configure}"/>
 									</Button>
 									<CheckBox x:Name="ApplyCustomHideRulesCheckBox"
 										Style="{DynamicResource DesktopCheckBoxStyle}"
 										Checked="ScopeCheckBox_Click"
-										Content="应用自定义隐藏规则"
+										Content="{x:Static strings:AppStrings.FilterBox_Check_ApplyCustomHide}"
 										Cursor="Hand"
-										ToolTip="按「设置 → 隐藏规则」跳过匹配目录与文件"
+										ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_ApplyCustomHide}"
 										Unchecked="ScopeCheckBox_Click"/>
 								</DockPanel>
 								<CheckBox x:Name="IncludeHiddenCheckBox"
 									Style="{DynamicResource DesktopCheckBoxStyle}"
 									Checked="ScopeCheckBox_Click"
-									Content="包含隐藏与系统项"
+									Content="{x:Static strings:AppStrings.FilterBox_Check_IncludeHiddenSystem}"
 									Cursor="Hand"
 									Unchecked="ScopeCheckBox_Click"/>
 								<CheckBox x:Name="SearchArchivesCheckBox"
 									Style="{DynamicResource DesktopCheckBoxStyle}"
 									Checked="ScopeCheckBox_Click"
-									Content="搜索压缩包内部"
+									Content="{x:Static strings:AppStrings.FilterBox_Check_SearchArchives}"
 									Cursor="Hand"
 									Unchecked="ScopeCheckBox_Click"/>
 							</StackPanel>
@@ -681,7 +682,7 @@
 									Click="RunSearchNewTabFromPopupButton_Click"
 									Cursor="Hand"
 									Focusable="False"
-									ToolTip="在新标签页搜索 (Alt+Enter)">
+									ToolTip="{x:Static strings:AppStrings.FilterBox_Tooltip_SearchNewTab}">
 									<Button.Style>
 										<Style TargetType="Button">
 											<Setter Property="Background" Value="Transparent"/>
@@ -725,7 +726,7 @@
 										<TextBlock
 											VerticalAlignment="Center"
 											FontSize="12"
-											Text="在新标签搜"
+											Text="{x:Static strings:AppStrings.FilterBox_Button_SearchNewTab}"
 											TextWrapping="NoWrap"/>
 									</StackPanel>
 								</Button>
@@ -776,7 +777,7 @@
 											VerticalAlignment="Center"
 											FontSize="12"
 											FontWeight="SemiBold"
-											Text="立即搜索"
+											Text="{x:Static strings:AppStrings.FilterBox_Button_SearchNow}"
 											TextWrapping="NoWrap"/>
 									</StackPanel>
 								</Button>
@@ -828,7 +829,7 @@
 										VerticalAlignment="Center"
 										FontSize="12"
 										Icon="ArrowCounterclockwise_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="重置"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.FilterBox_Button_Reset}"/>
 								</StackPanel>
 							</Button>
 						</DockPanel>
