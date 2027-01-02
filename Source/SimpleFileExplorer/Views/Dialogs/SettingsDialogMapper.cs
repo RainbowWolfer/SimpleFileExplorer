@@ -1,11 +1,13 @@
 using Riok.Mapperly.Abstractions;
+using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 
 namespace SimpleFileExplorer.Views.Dialogs;
 
 /// <summary>
-/// 基于 <c>Riok.Mapperly</c> 的编译期设置对话框直通属性双向映射器（零运行时反射）：
-/// 自动同步 <see cref="AppSettingsModel"/> 与 <see cref="SettingsDialogViewModel"/> 间所有同名标量开关与显式映射下拉枚举。
+/// 基于 <c>Riok.Mapperly</c> 的编译期设置与规则对话框双向映射器（零运行时反射）：
+/// 统一托管 <see cref="AppSettingsModel"/> ↔ <see cref="SettingsDialogViewModel"/>、
+/// 规则编辑项 ViewModel ↔ Model 以及 <see cref="FolderViewRuleDialogViewModel"/> ↔ 视图配置模型映射。
 /// </summary>
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None)]
 internal static partial class SettingsDialogMapper {
@@ -69,4 +71,48 @@ internal static partial class SettingsDialogMapper {
 	[MapProperty(nameof(SettingsDialogViewModel.SelectedRecentVisitedMaxCount), nameof(AppSettingsModel.RecentVisitedLocationsMaxCount))]
 	[MapProperty(nameof(SettingsDialogViewModel.SelectedCategoryKey), nameof(AppSettingsModel.LastSettingsCategoryKey))]
 	public static partial void CopyScalarSettingsToModel(SettingsDialogViewModel source, AppSettingsModel target);
+
+	// 列表编辑项 ViewModel ↔ Model 双向映射
+
+	[MapProperty(nameof(PathAliasModel.Enabled), nameof(PathAliasItemViewModel.IsEnabled))]
+	public static partial void CopyFromModel(PathAliasModel source, PathAliasItemViewModel target);
+
+	[MapProperty(nameof(PathAliasItemViewModel.IsEnabled), nameof(PathAliasModel.Enabled))]
+	public static partial PathAliasModel ToModel(PathAliasItemViewModel source);
+
+	public static partial void CopyFromModel(CustomHideRuleModel source, CustomHideRuleItemViewModel target);
+
+	public static partial CustomHideRuleModel ToModel(CustomHideRuleItemViewModel source);
+
+	public static partial void CopyFromModel(CustomIconRuleModel source, CustomIconRuleItemViewModel target);
+
+	public static partial CustomIconRuleModel ToModel(CustomIconRuleItemViewModel source);
+
+	public static partial void CopyFromModel(ColorFilterRuleModel source, ColorFilterRuleItemViewModel target);
+
+	public static partial ColorFilterRuleModel ToModel(ColorFilterRuleItemViewModel source);
+
+	// 文件夹视图规则 / 默认配置弹窗 ViewModel ↔ Model 双向映射
+
+	[MapProperty(nameof(FolderViewRuleModel.Name), nameof(FolderViewRuleDialogViewModel.RuleName))]
+	[MapProperty(nameof(FolderViewRuleModel.MatchScope), nameof(FolderViewRuleDialogViewModel.SelectedMatchScope))]
+	[MapProperty(nameof(FolderViewRuleModel.SortColumn), nameof(FolderViewRuleDialogViewModel.SelectedSortColumn))]
+	[MapProperty(nameof(FolderViewRuleModel.BranchMaxDepth), nameof(FolderViewRuleDialogViewModel.SelectedBranchMaxDepth))]
+	public static partial void CopyRuleScalarFieldsFromModel(FolderViewRuleModel source, FolderViewRuleDialogViewModel target);
+
+	[MapperIgnoreTarget(nameof(FolderViewRuleModel.Columns))]
+	[MapperIgnoreTarget(nameof(FolderViewRuleModel.BranchColumns))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.RuleName), nameof(FolderViewRuleModel.Name))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedMatchScope), nameof(FolderViewRuleModel.MatchScope))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedViewMode), nameof(FolderViewRuleModel.ViewMode))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedSortColumn), nameof(FolderViewRuleModel.SortColumn))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedGroupBy), nameof(FolderViewRuleModel.GroupBy))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedBranchMaxDepth), nameof(FolderViewRuleModel.BranchMaxDepth))]
+	public static partial void CopyRuleScalarFieldsToModel(FolderViewRuleDialogViewModel source, FolderViewRuleModel target);
+
+	[MapperIgnoreTarget(nameof(DefaultFolderViewModel.Columns))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedViewMode), nameof(DefaultFolderViewModel.ViewMode))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedSortColumn), nameof(DefaultFolderViewModel.SortColumn))]
+	[MapProperty(nameof(FolderViewRuleDialogViewModel.SelectedGroupBy), nameof(DefaultFolderViewModel.GroupBy))]
+	public static partial void CopyDefaultProfileFieldsToModel(FolderViewRuleDialogViewModel source, DefaultFolderViewModel target);
 }

@@ -1,3 +1,4 @@
+using Riok.Mapperly.Abstractions;
 using SimpleFileExplorer.Framework.Configs;
 using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
@@ -78,35 +79,21 @@ public sealed class TabSessionItemModel {
 
 	public static TabSessionItemModel FromTab(ViewModels.ExplorerTabViewModel tab) {
 		ViewModels.TabViewStateSnapshot state = tab.ExportViewStateSnapshot();
-		return new TabSessionItemModel {
+		TabSessionItemModel item = new() {
 			Path = tab.CurrentLocation.AddressText,
 			IsLocked = tab.IsLocked,
 			SortColumn = state.SortOptions.Column,
 			SortAscending = state.SortOptions.Ascending,
-			ViewMode = state.ViewMode,
 			GroupBy = state.GroupOptions.GroupBy,
 			GroupAscending = state.GroupOptions.Ascending,
-			ThumbnailCardSize = state.ThumbnailCardSize,
-			ThumbnailCardHeight = state.ThumbnailCardHeight,
-			WaterfallBaseSize = state.WaterfallBaseSize,
-			WaterfallOrientation = state.WaterfallOrientation,
-			WaterfallLabelMode = state.WaterfallLabelMode,
-			ThumbnailStretchMode = state.ThumbnailStretchMode,
-			HasExplicitWaterfallOptionsOverride = state.HasExplicitWaterfallOptionsOverride,
-			HasExplicitThumbnailStretchOverride = state.HasExplicitThumbnailStretchOverride,
-			IsBranchViewActive = state.IsBranchViewActive,
-			BranchIncludeFolders = state.BranchIncludeFolders,
-			BranchMaxDepth = state.BranchMaxDepth,
-			BranchIncludeArchives = state.BranchIncludeArchives,
-			HasAdHocViewTweaks = state.HasAdHocViewTweaks,
-			ListFontSize = state.ListFontSize,
-			CustomTitle = state.CustomTitle,
 			IsDedicatedSearchTab = tab.IsDedicatedSearchTab,
 			IsSearchWorkbenchExpanded = tab.IsSearchWorkbenchExpanded,
 			SearchRootPath = tab.IsDedicatedSearchTab ? tab.SearchRootPath : null,
 			SearchQuery = tab.IsDedicatedSearchTab ? tab.FilterOrSearchQuery : null,
 			SearchFilterProfile = tab.IsDedicatedSearchTab ? tab.SearchFilterProfile : null,
 		};
+		TabSessionMapper.CopyViewStateToSession(state, item);
+		return item;
 	}
 
 	public ViewModels.TabViewStateSnapshot ToViewStateSnapshot(IReadOnlyList<ColumnStateSnapshot>? sessionBranchCols = null) => new(
@@ -138,6 +125,11 @@ public sealed class TabSessionItemModel {
 			? FolderViewProfileService.CloneColumnSnapshots(sessionBranchCols)
 			: []
 	);
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None)]
+internal static partial class TabSessionMapper {
+	public static partial void CopyViewStateToSession(ViewModels.TabViewStateSnapshot source, TabSessionItemModel target);
 }
 
 public sealed class ExplorerSessionModel {

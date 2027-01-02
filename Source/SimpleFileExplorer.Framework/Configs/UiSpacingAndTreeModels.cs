@@ -366,10 +366,7 @@ public sealed class SystemTreeEntryConfigModel {
 
 	public bool IsEnabled { get; set; } = true;
 
-	public SystemTreeEntryConfigModel Clone() => new() {
-		Kind = Kind,
-		IsEnabled = IsEnabled,
-	};
+	public SystemTreeEntryConfigModel Clone() => Services.SettingsModelMapper.Clone(this);
 
 	public static List<SystemTreeEntryConfigModel> CreateDefaultEntries() => [
 			new SystemTreeEntryConfigModel { Kind = SystemTreeFolderKind.OneDrive, IsEnabled = false },

@@ -127,6 +127,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	];
 
 	private FolderViewEditKind editKind = FolderViewEditKind.CustomRule;
+	private bool isLoadingModel;
 	private string editingRuleId = Guid.NewGuid().ToString("N");
 	private bool editingRuleIsEnabled = true;
 	private int storedThumbnailSize = 208;
@@ -136,6 +137,16 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	private WaterfallLabelMode storedWaterfallLabelMode = WaterfallLabelMode.HoverOverlay;
 	private ThumbnailStretchMode storedThumbnailStretchMode = ThumbnailStretchMode.UniformToFill;
 	private int storedListFontSize = 14;
+
+	internal string Id => editingRuleId;
+	internal bool IsEnabled => editingRuleIsEnabled;
+	internal int ListFontSize => storedListFontSize;
+	internal int ThumbnailCardSize => storedThumbnailSize;
+	internal int ThumbnailCardHeight => storedThumbnailHeight;
+	internal int WaterfallBaseSize => storedWaterfallBaseSize;
+	internal WaterfallOrientation WaterfallOrientation => storedWaterfallOrientation;
+	internal WaterfallLabelMode WaterfallLabelMode => storedWaterfallLabelMode;
+	internal ThumbnailStretchMode ThumbnailStretchMode => storedThumbnailStretchMode;
 	private IReadOnlyList<SettingChoiceItem<int>> fontSizeOptions = BuiltInFontSizeChoices;
 	private IReadOnlyList<SettingChoiceItem<string>> thumbnailSizeOptions = [];
 	private IReadOnlyList<SettingChoiceItem<int>> waterfallSizeOptions = BuiltInWaterfallSizeChoices;
@@ -363,15 +374,17 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	public IDelegateCommand ToggleSortDirectionCommand => field ??= new DelegateCommand(() => SortAscending = !SortAscending);
 
 	public FileGroupBy SelectedGroupBy {
-		get => GetProperty(() => SelectedGroupBy);
+		get;
 		set {
-			if (SetProperty(() => SelectedGroupBy, value)) {
+			if (SetProperty(ref field, value, nameof(SelectedGroupBy))) {
 				RaisePropertyChanged(nameof(HasGroupingSelected));
-				// 新切换到日期或大小分组时自动提供最自然的递减顺序（今天 -> 昨天 -> 更早）
-				if (value is FileGroupBy.ModifiedTime or FileGroupBy.CreatedTime or FileGroupBy.Size) {
-					GroupAscending = false;
-				} else if (value != FileGroupBy.None) {
-					GroupAscending = true;
+				if (!isLoadingModel) {
+					// 新切换到日期或大小分组时自动提供最自然的递减顺序（今天 -> 昨天 -> 更早）
+					if (value is FileGroupBy.ModifiedTime or FileGroupBy.CreatedTime or FileGroupBy.Size) {
+						GroupAscending = false;
+					} else if (value != FileGroupBy.None) {
+						GroupAscending = true;
+					}
 				}
 			}
 		}
@@ -491,119 +504,104 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		RaisePropertyChanged(nameof(OverridesSectionHeader));
 		RaisePropertyChanged(nameof(CanCaptureLiveColumnsVisibility));
 
-		if (editKind is FolderViewEditKind.DefaultDirectoryProfile or FolderViewEditKind.DefaultThisPcProfile) {
-			bool isThisPc = editKind == FolderViewEditKind.DefaultThisPcProfile;
-			DialogTitle = isThisPc ? "编辑“此电脑”默认视图" : "编辑全局默认文件夹视图";
-			DefaultFolderViewModel src = Parameter.ExistingDefaultProfile?.Clone()
-				?? (isThisPc ? DefaultFolderViewModel.CreateThisPcDefault() : DefaultFolderViewModel.CreateDirectoryDefault());
+		isLoadingModel = true;
+		try {
+			if (editKind is FolderViewEditKind.DefaultDirectoryProfile or FolderViewEditKind.DefaultThisPcProfile) {
+				bool isThisPc = editKind == FolderViewEditKind.DefaultThisPcProfile;
+				DialogTitle = isThisPc ? "编辑“此电脑”默认视图" : "编辑全局默认文件夹视图";
+				DefaultFolderViewModel src = Parameter.ExistingDefaultProfile?.Clone()
+					?? (isThisPc ? DefaultFolderViewModel.CreateThisPcDefault() : DefaultFolderViewModel.CreateDirectoryDefault());
 
-			ApplyViewModeAndSize = true;
-			ApplySortAndGroup = true;
-			ApplyColumnLayout = true;
-			storedListFontSize = src.ListFontSize;
-			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(src.ThumbnailCardSize);
-			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, src.ThumbnailCardHeight);
-			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(src.WaterfallBaseSize);
-			storedWaterfallOrientation = Enum.IsDefined(src.WaterfallOrientation) ? src.WaterfallOrientation : WaterfallOrientation.Horizontal;
-			storedWaterfallLabelMode = Enum.IsDefined(src.WaterfallLabelMode) ? src.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
-			storedThumbnailStretchMode = Enum.IsDefined(src.ThumbnailStretchMode) ? src.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
-			SelectedViewMode = src.ViewMode;
-			SelectedSortColumn = src.SortColumn;
-			SortAscending = src.SortAscending;
-			SetProperty(() => SelectedGroupBy, src.GroupBy);
-			RaisePropertyChanged(nameof(HasGroupingSelected));
-			GroupAscending = src.GroupAscending;
-			capturedColumns = src.Columns.Count > 0
-				? FolderViewProfileService.CloneColumnSnapshots(src.Columns)
-				: (isThisPc ? DetailsColumnLayout.CreateFactoryThisPcSnapshots() : DetailsColumnLayout.CreateFactoryDirectorySnapshots());
-			RebuildDedicatedSizeOptions();
-			RaisePropertyChanged(nameof(ColumnLayoutSummaryText));
-			return;
-		}
+				ApplyViewModeAndSize = true;
+				ApplySortAndGroup = true;
+				ApplyColumnLayout = true;
+				storedListFontSize = src.ListFontSize;
+				storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(src.ThumbnailCardSize);
+				storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, src.ThumbnailCardHeight);
+				storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(src.WaterfallBaseSize);
+				storedWaterfallOrientation = Enum.IsDefined(src.WaterfallOrientation) ? src.WaterfallOrientation : WaterfallOrientation.Horizontal;
+				storedWaterfallLabelMode = Enum.IsDefined(src.WaterfallLabelMode) ? src.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+				storedThumbnailStretchMode = Enum.IsDefined(src.ThumbnailStretchMode) ? src.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
+				SelectedViewMode = src.ViewMode;
+				SelectedSortColumn = src.SortColumn;
+				SortAscending = src.SortAscending;
+				SelectedGroupBy = src.GroupBy;
+				GroupAscending = src.GroupAscending;
+				capturedColumns = src.Columns.Count > 0
+					? FolderViewProfileService.CloneColumnSnapshots(src.Columns)
+					: (isThisPc ? DetailsColumnLayout.CreateFactoryThisPcSnapshots() : DetailsColumnLayout.CreateFactoryDirectorySnapshots());
+				RebuildDedicatedSizeOptions();
+				RaisePropertyChanged(nameof(ColumnLayoutSummaryText));
+				return;
+			}
 
-		if (Parameter.ExistingRule is FolderViewRuleModel existing) {
-			DialogTitle = "编辑文件夹视图规则";
-			editingRuleId = existing.Id;
-			editingRuleIsEnabled = existing.IsEnabled;
-			RuleName = existing.Name;
-			Pattern = existing.Pattern;
-			SelectedMatchScope = existing.MatchScope;
-			MatchCase = existing.MatchCase;
-			AutoSaveChanges = existing.AutoSaveChanges;
-			ApplyViewModeAndSize = existing.ApplyViewModeAndSize;
-			storedListFontSize = existing.ListFontSize;
-			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(existing.ThumbnailCardSize);
-			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, existing.ThumbnailCardHeight);
-			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(existing.WaterfallBaseSize);
-			storedWaterfallOrientation = Enum.IsDefined(existing.WaterfallOrientation) ? existing.WaterfallOrientation : WaterfallOrientation.Horizontal;
-			storedWaterfallLabelMode = Enum.IsDefined(existing.WaterfallLabelMode) ? existing.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
-			storedThumbnailStretchMode = Enum.IsDefined(existing.ThumbnailStretchMode) ? existing.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
-			SelectedViewMode = existing.ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles
-				? ExplorerViewMode.Details
-				: existing.ViewMode;
-			ApplySortAndGroup = existing.ApplySortAndGroup;
-			SelectedSortColumn = existing.SortColumn;
-			SortAscending = existing.SortAscending;
-			SetProperty(() => SelectedGroupBy, existing.GroupBy == FileGroupBy.DriveType ? FileGroupBy.None : existing.GroupBy);
-			RaisePropertyChanged(nameof(HasGroupingSelected));
-			GroupAscending = existing.GroupAscending;
-			ApplyColumnLayout = existing.ApplyColumnLayout;
-			capturedColumns = existing.Columns.Count > 0
-				? FolderViewProfileService.CloneColumnSnapshots(existing.Columns)
-				: (Parameter.LiveWindowColumns is { Count: > 0 } live
-					? FolderViewProfileService.CloneColumnSnapshots(live)
-					: DetailsColumnLayout.CreateFactoryDirectorySnapshots());
-			capturedBranchColumns = existing.BranchColumns.Count > 0
-				? FolderViewProfileService.CloneColumnSnapshots(existing.BranchColumns)
-				: [];
-			ApplyVisualFilter = existing.ApplyVisualFilter;
-			VisualFilter = existing.VisualFilter;
-			ApplyBranchView = existing.ApplyBranchView;
-			EnableBranchView = existing.EnableBranchView;
-			BranchIncludeFolders = existing.BranchIncludeFolders;
-			BranchIncludeArchives = existing.BranchIncludeArchives;
-			SelectedBranchMaxDepth = Math.Max(0, existing.BranchMaxDepth);
-		} else {
-			DialogTitle = "新建文件夹视图规则";
-			editingRuleId = Guid.NewGuid().ToString("N");
-			editingRuleIsEnabled = true;
-			Pattern = Parameter.SuggestedPattern ?? string.Empty;
-			SelectedMatchScope = FolderRuleMatchScope.ThisFolderAndSubfolders;
-			MatchCase = false;
-			AutoSaveChanges = true;
-			ApplyViewModeAndSize = true;
-			storedListFontSize = 14;
-			storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize);
-			storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight);
-			storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(AppSettingsService.Instance.Model.WaterfallBaseSize);
-			storedWaterfallOrientation = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation)
-				? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation
-				: AppSettingsService.Instance.Model.WaterfallOrientation;
-			storedWaterfallLabelMode = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode)
-				? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode
-				: AppSettingsService.Instance.Model.WaterfallLabelMode;
-			storedThumbnailStretchMode = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode)
-				? AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode
-				: AppSettingsService.Instance.Model.ThumbnailStretchMode;
-			SelectedViewMode = ExplorerViewMode.Thumbnails;
-			ApplySortAndGroup = true;
-			SelectedSortColumn = FileSortColumn.ModifiedTime;
-			SortAscending = false;
-			SetProperty(() => SelectedGroupBy, FileGroupBy.None);
-			RaisePropertyChanged(nameof(HasGroupingSelected));
-			GroupAscending = false;
-			ApplyColumnLayout = false;
-			capturedColumns = Parameter.LiveWindowColumns is { Count: > 0 } liveCols
-				? FolderViewProfileService.CloneColumnSnapshots(liveCols)
-				: DetailsColumnLayout.CreateFactoryDirectorySnapshots();
-			capturedBranchColumns = [];
-			ApplyVisualFilter = false;
-			VisualFilter = string.Empty;
-			ApplyBranchView = false;
-			EnableBranchView = false;
-			BranchIncludeFolders = true;
-			BranchIncludeArchives = false;
-			SelectedBranchMaxDepth = 0;
+			if (Parameter.ExistingRule is FolderViewRuleModel existing) {
+				DialogTitle = "编辑文件夹视图规则";
+				editingRuleId = existing.Id;
+				editingRuleIsEnabled = existing.IsEnabled;
+				SettingsDialogMapper.CopyRuleScalarFieldsFromModel(existing, this);
+				storedListFontSize = existing.ListFontSize;
+				storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(existing.ThumbnailCardSize);
+				storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, existing.ThumbnailCardHeight);
+				storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(existing.WaterfallBaseSize);
+				storedWaterfallOrientation = Enum.IsDefined(existing.WaterfallOrientation) ? existing.WaterfallOrientation : WaterfallOrientation.Horizontal;
+				storedWaterfallLabelMode = Enum.IsDefined(existing.WaterfallLabelMode) ? existing.WaterfallLabelMode : WaterfallLabelMode.HoverOverlay;
+				storedThumbnailStretchMode = Enum.IsDefined(existing.ThumbnailStretchMode) ? existing.ThumbnailStretchMode : ThumbnailStretchMode.UniformToFill;
+				SelectedViewMode = existing.ViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles
+					? ExplorerViewMode.Details
+					: existing.ViewMode;
+				SelectedGroupBy = existing.GroupBy == FileGroupBy.DriveType ? FileGroupBy.None : existing.GroupBy;
+				capturedColumns = existing.Columns.Count > 0
+					? FolderViewProfileService.CloneColumnSnapshots(existing.Columns)
+					: (Parameter.LiveWindowColumns is { Count: > 0 } live
+						? FolderViewProfileService.CloneColumnSnapshots(live)
+						: DetailsColumnLayout.CreateFactoryDirectorySnapshots());
+				capturedBranchColumns = existing.BranchColumns.Count > 0
+					? FolderViewProfileService.CloneColumnSnapshots(existing.BranchColumns)
+					: [];
+			} else {
+				DialogTitle = "新建文件夹视图规则";
+				editingRuleId = Guid.NewGuid().ToString("N");
+				editingRuleIsEnabled = true;
+				Pattern = Parameter.SuggestedPattern ?? string.Empty;
+				SelectedMatchScope = FolderRuleMatchScope.ThisFolderAndSubfolders;
+				MatchCase = false;
+				AutoSaveChanges = true;
+				ApplyViewModeAndSize = true;
+				storedListFontSize = 14;
+				storedThumbnailSize = ThumbnailSizePresetModel.ClampDimension(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardSize);
+				storedThumbnailHeight = ThumbnailSizePresetModel.ResolveHeight(storedThumbnailSize, AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailCardHeight);
+				storedWaterfallBaseSize = WaterfallViewLimits.ClampBaseSize(AppSettingsService.Instance.Model.WaterfallBaseSize);
+				storedWaterfallOrientation = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation)
+					? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallOrientation
+					: AppSettingsService.Instance.Model.WaterfallOrientation;
+				storedWaterfallLabelMode = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode)
+					? AppSettingsService.Instance.Model.DefaultDirectoryView.WaterfallLabelMode
+					: AppSettingsService.Instance.Model.WaterfallLabelMode;
+				storedThumbnailStretchMode = Enum.IsDefined(AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode)
+					? AppSettingsService.Instance.Model.DefaultDirectoryView.ThumbnailStretchMode
+					: AppSettingsService.Instance.Model.ThumbnailStretchMode;
+				SelectedViewMode = ExplorerViewMode.Thumbnails;
+				ApplySortAndGroup = true;
+				SelectedSortColumn = FileSortColumn.ModifiedTime;
+				SortAscending = false;
+				SelectedGroupBy = FileGroupBy.None;
+				GroupAscending = false;
+				ApplyColumnLayout = false;
+				capturedColumns = Parameter.LiveWindowColumns is { Count: > 0 } liveCols
+					? FolderViewProfileService.CloneColumnSnapshots(liveCols)
+					: DetailsColumnLayout.CreateFactoryDirectorySnapshots();
+				capturedBranchColumns = [];
+				ApplyVisualFilter = false;
+				VisualFilter = string.Empty;
+				ApplyBranchView = false;
+				EnableBranchView = false;
+				BranchIncludeFolders = true;
+				BranchIncludeArchives = false;
+				SelectedBranchMaxDepth = 0;
+			}
+		} finally {
+			isLoadingModel = false;
 		}
 
 		RebuildDedicatedSizeOptions();
@@ -649,58 +647,22 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		if (editKind is FolderViewEditKind.DefaultDirectoryProfile or FolderViewEditKind.DefaultThisPcProfile) {
 			bool isThisPc = editKind == FolderViewEditKind.DefaultThisPcProfile;
 			DefaultFolderViewModel def = new() {
-				ViewMode = SelectedViewMode,
-				ListFontSize = storedListFontSize,
-				ThumbnailCardSize = storedThumbnailSize,
-				ThumbnailCardHeight = storedThumbnailHeight,
-				WaterfallBaseSize = storedWaterfallBaseSize,
-				WaterfallOrientation = storedWaterfallOrientation,
-				WaterfallLabelMode = storedWaterfallLabelMode,
-				ThumbnailStretchMode = storedThumbnailStretchMode,
-				SortColumn = SelectedSortColumn,
-				SortAscending = SortAscending,
-				GroupBy = SelectedGroupBy,
-				GroupAscending = GroupAscending,
 				Columns = FolderViewProfileService.CloneColumnSnapshots(capturedColumns),
 			};
+			SettingsDialogMapper.CopyDefaultProfileFieldsToModel(this, def);
 			def.NormalizeInPlace(isThisPc);
 			Parameter.ResultDefaultProfile = def;
 			return true;
 		}
 
 		FolderViewRuleModel rule = new() {
-			Id = editingRuleId,
-			IsEnabled = editingRuleIsEnabled,
-			Name = RuleName.Trim(),
-			Pattern = Pattern.Trim(),
-			MatchScope = SelectedMatchScope,
-			MatchCase = MatchCase,
-			AutoSaveChanges = AutoSaveChanges,
-			ApplyViewModeAndSize = ApplyViewModeAndSize,
-			ViewMode = SelectedViewMode,
-			ListFontSize = storedListFontSize,
-			ThumbnailCardSize = storedThumbnailSize,
-			ThumbnailCardHeight = storedThumbnailHeight,
-			WaterfallBaseSize = storedWaterfallBaseSize,
-			WaterfallOrientation = storedWaterfallOrientation,
-			WaterfallLabelMode = storedWaterfallLabelMode,
-			ThumbnailStretchMode = storedThumbnailStretchMode,
-			ApplySortAndGroup = ApplySortAndGroup,
-			SortColumn = SelectedSortColumn,
-			SortAscending = SortAscending,
-			GroupBy = SelectedGroupBy,
-			GroupAscending = GroupAscending,
-			ApplyColumnLayout = ApplyColumnLayout,
 			Columns = ApplyColumnLayout ? FolderViewProfileService.CloneColumnSnapshots(capturedColumns) : [],
 			BranchColumns = ApplyColumnLayout ? FolderViewProfileService.CloneColumnSnapshots(capturedBranchColumns) : [],
-			ApplyVisualFilter = ApplyVisualFilter,
-			VisualFilter = VisualFilter.Trim(),
-			ApplyBranchView = ApplyBranchView,
-			EnableBranchView = EnableBranchView,
-			BranchIncludeFolders = BranchIncludeFolders,
-			BranchMaxDepth = SelectedBranchMaxDepth,
-			BranchIncludeArchives = BranchIncludeArchives,
 		};
+		SettingsDialogMapper.CopyRuleScalarFieldsToModel(this, rule);
+		rule.Name = RuleName.Trim();
+		rule.Pattern = Pattern.Trim();
+		rule.VisualFilter = VisualFilter.Trim();
 		rule.NormalizeInPlace();
 		Parameter.ResultRule = rule;
 		return true;

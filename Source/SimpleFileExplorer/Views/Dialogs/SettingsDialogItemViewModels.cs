@@ -185,10 +185,7 @@ internal sealed class PathAliasItemViewModel : BindableBase {
 	private readonly Action<PathAliasItemViewModel> onDeleteRequested;
 	private readonly Action<PathAliasItemViewModel> onBrowseRequested;
 
-	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
-		set => SetProperty(() => IsEnabled, value);
-	}
+	public bool IsEnabled { get; set => SetProperty(ref field, value, nameof(IsEnabled)); }
 
 	public string Alias {
 		get;
@@ -214,17 +211,11 @@ internal sealed class PathAliasItemViewModel : BindableBase {
 	) {
 		this.onBrowseRequested = onBrowseRequested;
 		this.onDeleteRequested = onDeleteRequested;
-		IsEnabled = model.Enabled;
-		Alias = model.Alias;
-		TargetPath = model.TargetPath;
+		SettingsDialogMapper.CopyFromModel(model, this);
 	}
 
 	public PathAliasModel ToModel() {
-		PathAliasModel m = new() {
-			Enabled = IsEnabled,
-			Alias = Alias,
-			TargetPath = TargetPath,
-		};
+		PathAliasModel m = SettingsDialogMapper.ToModel(this);
 		m.NormalizeInPlace();
 		return m;
 	}
@@ -233,24 +224,18 @@ internal sealed class PathAliasItemViewModel : BindableBase {
 internal sealed class CustomHideRuleItemViewModel : BindableBase {
 	private readonly Action<CustomHideRuleItemViewModel> onDeleteRequested;
 
-	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
-		set => SetProperty(() => IsEnabled, value);
-	}
+	public bool IsEnabled { get; set => SetProperty(ref field, value, nameof(IsEnabled)); }
 
-	public string Name {
-		get => GetProperty(() => Name) ?? string.Empty;
-		set => SetProperty(() => Name, value);
-	}
+	public string Name { get; set => SetProperty(ref field, value ?? string.Empty, nameof(Name)); } = string.Empty;
 
 	public string Expression {
-		get => GetProperty(() => Expression) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => Expression, value)) {
+			if (SetProperty(ref field, value ?? string.Empty, nameof(Expression))) {
 				RefreshRegexValidation();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public SearchTargetKind TargetKind { get; set => SetProperty(ref field, value, nameof(TargetKind)); }
 
@@ -273,12 +258,7 @@ internal sealed class CustomHideRuleItemViewModel : BindableBase {
 
 	public CustomHideRuleItemViewModel(CustomHideRuleModel model, Action<CustomHideRuleItemViewModel> onDeleteRequested) {
 		this.onDeleteRequested = onDeleteRequested;
-		IsEnabled = model.IsEnabled;
-		Name = model.Name;
-		Expression = model.Expression;
-		TargetKind = model.TargetKind;
-		UseRegex = model.UseRegex;
-		CaseSensitive = model.CaseSensitive;
+		SettingsDialogMapper.CopyFromModel(model, this);
 		RefreshRegexValidation();
 	}
 
@@ -294,14 +274,7 @@ internal sealed class CustomHideRuleItemViewModel : BindableBase {
 	}
 
 	public CustomHideRuleModel ToModel() {
-		CustomHideRuleModel m = new() {
-			IsEnabled = IsEnabled,
-			Name = Name,
-			Expression = Expression,
-			TargetKind = TargetKind,
-			UseRegex = UseRegex,
-			CaseSensitive = CaseSensitive,
-		};
+		CustomHideRuleModel m = SettingsDialogMapper.ToModel(this);
 		m.NormalizeInPlace();
 		return m;
 	}
@@ -312,24 +285,18 @@ internal sealed class CustomIconRuleItemViewModel : BindableBase {
 	private readonly Action<CustomIconRuleItemViewModel, int> onMoveRequested;
 	private readonly Action<CustomIconRuleItemViewModel> onDeleteRequested;
 
-	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
-		set => SetProperty(() => IsEnabled, value);
-	}
+	public bool IsEnabled { get; set => SetProperty(ref field, value, nameof(IsEnabled)); }
 
-	public string Name {
-		get => GetProperty(() => Name) ?? string.Empty;
-		set => SetProperty(() => Name, value);
-	}
+	public string Name { get; set => SetProperty(ref field, value ?? string.Empty, nameof(Name)); } = string.Empty;
 
 	public string Expression {
-		get => GetProperty(() => Expression) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => Expression, value)) {
+			if (SetProperty(ref field, value ?? string.Empty, nameof(Expression))) {
 				RefreshRegexValidation();
 			}
 		}
-	}
+	} = string.Empty;
 
 	public SearchTargetKind TargetKind { get; set => SetProperty(ref field, value, nameof(TargetKind)); }
 
@@ -445,17 +412,7 @@ internal sealed class CustomIconRuleItemViewModel : BindableBase {
 
 		CustomIconRuleModel normalized = model.Clone();
 		normalized.NormalizeInPlace();
-		IsEnabled = normalized.IsEnabled;
-		Name = normalized.Name;
-		Expression = normalized.Expression;
-		TargetKind = normalized.TargetKind;
-		UseRegex = normalized.UseRegex;
-		CaseSensitive = normalized.CaseSensitive;
-		SourceKind = normalized.SourceKind;
-		BuiltInIcon = normalized.BuiltInIcon;
-		IconColorHex = normalized.IconColorHex;
-		ExternalIconPath = normalized.ExternalIconPath;
-		ExternalIconIndex = normalized.ExternalIconIndex;
+		SettingsDialogMapper.CopyFromModel(normalized, this);
 		RefreshRegexValidation();
 		RefreshIconPreview();
 	}
@@ -493,19 +450,7 @@ internal sealed class CustomIconRuleItemViewModel : BindableBase {
 	}
 
 	public CustomIconRuleModel ToModel() {
-		CustomIconRuleModel m = new() {
-			IsEnabled = IsEnabled,
-			Name = Name,
-			Expression = Expression,
-			TargetKind = TargetKind,
-			UseRegex = UseRegex,
-			CaseSensitive = CaseSensitive,
-			SourceKind = SourceKind,
-			BuiltInIcon = BuiltInIcon,
-			IconColorHex = IconColorHex,
-			ExternalIconPath = ExternalIconPath,
-			ExternalIconIndex = ExternalIconIndex,
-		};
+		CustomIconRuleModel m = SettingsDialogMapper.ToModel(this);
 		m.NormalizeInPlace();
 		return m;
 	}
@@ -516,10 +461,7 @@ internal sealed class LogCategoryToggleItemViewModel(AppLogCategory category, st
 
 	public string Label { get; } = label;
 
-	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
-		set => SetProperty(() => IsEnabled, value);
-	}
+	public bool IsEnabled { get; set => SetProperty(ref field, value, nameof(IsEnabled)); }
 }
 
 internal sealed class SystemTreeEntryItemViewModel : BindableBase {
@@ -531,10 +473,7 @@ internal sealed class SystemTreeEntryItemViewModel : BindableBase {
 
 	public string PhysicalPathText { get; }
 
-	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
-		set => SetProperty(() => IsEnabled, value);
-	}
+	public bool IsEnabled { get; set => SetProperty(ref field, value, nameof(IsEnabled)); }
 
 	public SystemTreeEntryItemViewModel(SystemTreeEntryConfigModel model) {
 		Kind = model.Kind;
@@ -877,31 +816,31 @@ internal sealed class SettingsNavNode : BindableBase {
 
 internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
+		get;
 		set {
-			if (SetProperty(() => IsEnabled, value)) {
+			if (SetProperty(ref field, value, nameof(IsEnabled))) {
 				RaisePropertyChanged(nameof(RowContentOpacity));
 			}
 		}
 	}
 
 	public string Name {
-		get => GetProperty(() => Name) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => Name, value)) {
+			if (SetProperty(ref field, value ?? string.Empty, nameof(Name))) {
 				RaisePropertyChanged(nameof(DisplayTitle));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string Expression {
-		get => GetProperty(() => Expression) ?? string.Empty;
+		get;
 		set {
-			if (SetProperty(() => Expression, value)) {
+			if (SetProperty(ref field, value ?? string.Empty, nameof(Expression))) {
 				RaisePropertyChanged(nameof(DisplayTitle));
 			}
 		}
-	}
+	} = string.Empty;
 
 	public string DisplayTitle {
 		get {
@@ -916,27 +855,27 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 	public double RowContentOpacity => IsEnabled ? 1.0 : 0.62;
 
 	public string? TextColorHex {
-		get => GetProperty(() => TextColorHex);
+		get;
 		set {
-			if (SetProperty(() => TextColorHex, value)) {
+			if (SetProperty(ref field, value, nameof(TextColorHex))) {
 				RefreshPreviewProperties();
 			}
 		}
 	}
 
 	public string? BackColorHex {
-		get => GetProperty(() => BackColorHex);
+		get;
 		set {
-			if (SetProperty(() => BackColorHex, value)) {
+			if (SetProperty(ref field, value, nameof(BackColorHex))) {
 				RefreshPreviewProperties();
 			}
 		}
 	}
 
 	public bool IsBold {
-		get => GetProperty(() => IsBold);
+		get;
 		set {
-			if (SetProperty(() => IsBold, value)) {
+			if (SetProperty(ref field, value, nameof(IsBold))) {
 				RefreshPreviewProperties();
 			}
 		}
@@ -954,12 +893,7 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 
 	public ColorFilterRuleItemViewModel(ColorFilterRuleModel source) {
 		ColorFilterRuleModel normalized = source.Clone();
-		IsEnabled = normalized.IsEnabled;
-		SetProperty(() => Name, normalized.Name);
-		SetProperty(() => Expression, normalized.Expression);
-		SetProperty(() => TextColorHex, normalized.TextColorHex);
-		SetProperty(() => BackColorHex, normalized.BackColorHex);
-		SetProperty(() => IsBold, normalized.IsBold);
+		SettingsDialogMapper.CopyFromModel(normalized, this);
 		RefreshPreviewProperties();
 	}
 
@@ -992,14 +926,11 @@ internal sealed class ColorFilterRuleItemViewModel : BindableBase {
 	}
 
 	public ColorFilterRuleModel ToModel() {
-		ColorFilterRuleModel model = new() {
-			IsEnabled = IsEnabled,
-			Name = Name.Trim(),
-			Expression = Expression.Trim(),
-			TextColorHex = ColorHexHelper.TryParseHexColor(TextColorHex, out _) ? TextColorHex : null,
-			BackColorHex = ColorHexHelper.TryParseHexColor(BackColorHex, out _) ? BackColorHex : null,
-			IsBold = IsBold,
-		};
+		ColorFilterRuleModel model = SettingsDialogMapper.ToModel(this);
+		model.Name = Name.Trim();
+		model.Expression = Expression.Trim();
+		model.TextColorHex = ColorHexHelper.TryParseHexColor(TextColorHex, out _) ? TextColorHex : null;
+		model.BackColorHex = ColorHexHelper.TryParseHexColor(BackColorHex, out _) ? BackColorHex : null;
 		model.NormalizeInPlace();
 		return model;
 	}
@@ -1024,9 +955,9 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 	private FolderViewRuleModel model;
 
 	public bool IsEnabled {
-		get => GetProperty(() => IsEnabled);
+		get;
 		set {
-			if (SetProperty(() => IsEnabled, value)) {
+			if (SetProperty(ref field, value, nameof(IsEnabled))) {
 				model.IsEnabled = value;
 				RaisePropertyChanged(nameof(RowContentOpacity));
 			}
@@ -1074,14 +1005,14 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 	public FolderViewRuleItemViewModel(FolderViewRuleModel source) {
 		model = source.Clone();
 		model.NormalizeInPlace();
-		SetProperty(() => IsEnabled, model.IsEnabled);
+		IsEnabled = model.IsEnabled;
 		SummaryChips = BuildRuleSummaryChips(model);
 	}
 
 	public void UpdateFromModel(FolderViewRuleModel updated) {
 		model = updated.Clone();
 		model.NormalizeInPlace();
-		SetProperty(() => IsEnabled, model.IsEnabled);
+		IsEnabled = model.IsEnabled;
 		SummaryChips = BuildRuleSummaryChips(model);
 		RaisePropertyChanged(nameof(RowContentOpacity));
 		RaisePropertyChanged(nameof(Pattern));
@@ -1276,10 +1207,7 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 public sealed class ThumbnailSizePresetItemViewModel : BindableBase {
 	public string Id { get; }
 
-	public string Name {
-		get => GetProperty(() => Name) ?? string.Empty;
-		set => SetProperty(() => Name, value ?? string.Empty);
-	}
+	public string Name { get; set => SetProperty(ref field, value ?? string.Empty, nameof(Name)); } = string.Empty;
 
 	public string WidthText {
 		get;
