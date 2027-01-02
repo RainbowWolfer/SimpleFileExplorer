@@ -503,7 +503,7 @@ public sealed class DailyDriverPolishTests {
 			confirmVm.ExtractIntoNamedSubfolder = false;
 			confirmVm.ExtractIntoNamedSubfolder = true;
 			Assert.Equal(Visibility.Visible, confirmVm.WarningVisibility);
-			Assert.Contains("已存在", confirmVm.WarningText, StringComparison.Ordinal);
+			Assert.Contains("Sample\\", confirmVm.WarningText, StringComparison.Ordinal);
 
 			await vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: true, selectChildFullPath: null, syncTree: false);
 			Assert.Equal(ExplorerContextBannerKind.RecycleBin, vm.ContextBannerKind);

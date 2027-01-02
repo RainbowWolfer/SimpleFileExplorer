@@ -10,6 +10,7 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:pages="clr-namespace:SimpleFileExplorer.Views.Dialogs.SettingsPages"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:SettingsDialogViewModel}"
 	d:DesignHeight="560"
 	d:DesignWidth="860"
@@ -66,7 +67,7 @@
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Muted}"
 					IsHitTestVisible="False"
-					Text="跳转到设定..."
+					Text="{x:Static strings:AppStrings.Settings_SearchPlaceholder}"
 					Visibility="{Binding SearchPlaceholderVisibility}"/>
 			</Grid>
 
@@ -83,7 +84,7 @@
 							Margin="0,0,4,0"
 							Padding="6,5"
 							Command="{Binding ExportSettingsBundleCommand}"
-							ToolTip="导出全部配置、规则与快速访问">
+							ToolTip="{x:Static strings:AppStrings.Settings_Tooltip_ExportConfig}">
 							<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,5,0"
@@ -93,7 +94,7 @@
 								<TextBlock
 									VerticalAlignment="Center"
 									FontSize="12"
-									Text="导出配置"
+									Text="{x:Static strings:AppStrings.Settings_ExportConfig}"
 									TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
@@ -102,7 +103,7 @@
 							Margin="4,0,0,0"
 							Padding="6,5"
 							Command="{Binding ImportSettingsBundleCommand}"
-							ToolTip="从配置备份文件恢复全部配置与规则">
+							ToolTip="{x:Static strings:AppStrings.Settings_Tooltip_ImportConfig}">
 							<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,5,0"
@@ -112,7 +113,7 @@
 								<TextBlock
 									VerticalAlignment="Center"
 									FontSize="12"
-									Text="导入配置"
+									Text="{x:Static strings:AppStrings.Settings_ImportConfig}"
 									TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
@@ -122,7 +123,7 @@
 						Margin="0,6,0,0"
 						Padding="6,5"
 						Command="{Binding OpenConfigDirectoryCommand}"
-						ToolTip="打开应用配置与数据目录">
+						ToolTip="{x:Static strings:AppStrings.Settings_Tooltip_OpenConfigFolder}">
 						<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
 							<icons:IconView
 								Margin="0,0,5,0"
@@ -132,7 +133,7 @@
 							<TextBlock
 								VerticalAlignment="Center"
 								FontSize="12"
-								Text="打开配置目录"
+								Text="{x:Static strings:AppStrings.Settings_OpenConfigFolder}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>

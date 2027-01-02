@@ -37,150 +37,150 @@ using System.Windows.Threading;
 namespace SimpleFileExplorer.Views.Dialogs;
 
 internal sealed partial class SettingsDialogViewModel : DialogViewModel<SettingsDialogParameter> {
-	private static readonly IReadOnlyList<SettingChoiceItem<AppTheme>> BuiltInThemeOptions = [
-		new SettingChoiceItem<AppTheme>(AppTheme.Dark, "深色主题"),
-		new SettingChoiceItem<AppTheme>(AppTheme.Light, "浅色主题"),
-		new SettingChoiceItem<AppTheme>(AppTheme.System, "跟随 Windows 系统"),
+	private static IReadOnlyList<SettingChoiceItem<AppTheme>> BuiltInThemeOptions => [
+		new SettingChoiceItem<AppTheme>(AppTheme.Dark, AppStrings.Settings_Choice_ThemeDark),
+		new SettingChoiceItem<AppTheme>(AppTheme.Light, AppStrings.Settings_Choice_ThemeLight),
+		new SettingChoiceItem<AppTheme>(AppTheme.System, AppStrings.Settings_Choice_ThemeSystem),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<FileIconStyleMode>> BuiltInIconStyleModeOptions = [
-		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.SystemNative, "系统原生优先（默认）"),
-		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.Hybrid, "智能混合"),
-		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.MinimalVector, "RW 极简线性"),
+	private static IReadOnlyList<SettingChoiceItem<FileIconStyleMode>> BuiltInIconStyleModeOptions => [
+		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.SystemNative, AppStrings.Settings_Choice_IconNative),
+		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.Hybrid, AppStrings.Settings_Choice_IconHybrid),
+		new SettingChoiceItem<FileIconStyleMode>(FileIconStyleMode.MinimalVector, AppStrings.Settings_Choice_IconMinimal),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<TreeRecentIndicatorStyle>> BuiltInTreeRecentIndicatorStyleOptions = [
-		new SettingChoiceItem<TreeRecentIndicatorStyle>(TreeRecentIndicatorStyle.EdgeDots, "左侧热度圆点"),
-		new SettingChoiceItem<TreeRecentIndicatorStyle>(TreeRecentIndicatorStyle.DotsWithLeaderLine, "经典圆点引线"),
+	private static IReadOnlyList<SettingChoiceItem<TreeRecentIndicatorStyle>> BuiltInTreeRecentIndicatorStyleOptions => [
+		new SettingChoiceItem<TreeRecentIndicatorStyle>(TreeRecentIndicatorStyle.EdgeDots, AppStrings.Settings_Choice_RecentDots),
+		new SettingChoiceItem<TreeRecentIndicatorStyle>(TreeRecentIndicatorStyle.DotsWithLeaderLine, AppStrings.Settings_Choice_RecentDotsLine),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInRecentVisitedMaxCountOptions = [
-		new SettingChoiceItem<int>(10, "10 条"),
-		new SettingChoiceItem<int>(20, "20 条"),
-		new SettingChoiceItem<int>(30, "30 条"),
-		new SettingChoiceItem<int>(50, "50 条"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInRecentVisitedMaxCountOptions => [
+		new SettingChoiceItem<int>(10, LocalizationManager.FormatText(AppStrings.Settings_Choice_ItemsCountFormat, 10)),
+		new SettingChoiceItem<int>(20, LocalizationManager.FormatText(AppStrings.Settings_Choice_ItemsCountFormat, 20)),
+		new SettingChoiceItem<int>(30, LocalizationManager.FormatText(AppStrings.Settings_Choice_ItemsCountFormat, 30)),
+		new SettingChoiceItem<int>(50, LocalizationManager.FormatText(AppStrings.Settings_Choice_ItemsCountFormat, 50)),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeOptions = [
-		new SettingChoiceItem<int>(12, "12 px 紧凑"),
-		new SettingChoiceItem<int>(14, "14 px 标准"),
-		new SettingChoiceItem<int>(16, "16 px 舒适"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeOptions => [
+		new SettingChoiceItem<int>(12, AppStrings.Settings_Choice_Font12),
+		new SettingChoiceItem<int>(14, AppStrings.Settings_Choice_Font14),
+		new SettingChoiceItem<int>(16, AppStrings.Settings_Choice_Font16),
 		new SettingChoiceItem<int>(18, "18 px"),
 		new SettingChoiceItem<int>(20, "20 px"),
 		new SettingChoiceItem<int>(24, "24 px"),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<AppLogVerbosity>> BuiltInLogVerbosityOptions = [
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Off, "关闭日志"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.WarnAndError, "仅警告与错误"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Info, "标准信息"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Debug, "详细调试"),
-		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Trace, "全量追踪"),
+	private static IReadOnlyList<SettingChoiceItem<AppLogVerbosity>> BuiltInLogVerbosityOptions => [
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Off, AppStrings.Settings_Choice_LogOff),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.WarnAndError, AppStrings.Settings_Choice_LogWarnError),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Info, AppStrings.Settings_Choice_LogInfo),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Debug, AppStrings.Settings_Choice_LogDebug),
+		new SettingChoiceItem<AppLogVerbosity>(AppLogVerbosity.Trace, AppStrings.Settings_Choice_LogTrace),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInLogRetentionOptions = [
-		new SettingChoiceItem<int>(7, "7 天"),
-		new SettingChoiceItem<int>(14, "14 天"),
-		new SettingChoiceItem<int>(30, "30 天"),
-		new SettingChoiceItem<int>(90, "90 天"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInLogRetentionOptions => [
+		new SettingChoiceItem<int>(7, LocalizationManager.FormatText(AppStrings.Settings_Choice_DaysFormat, 7)),
+		new SettingChoiceItem<int>(14, LocalizationManager.FormatText(AppStrings.Settings_Choice_DaysFormat, 14)),
+		new SettingChoiceItem<int>(30, LocalizationManager.FormatText(AppStrings.Settings_Choice_DaysFormat, 30)),
+		new SettingChoiceItem<int>(90, LocalizationManager.FormatText(AppStrings.Settings_Choice_DaysFormat, 90)),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<TerminalKind>> BuiltInTerminalOptions = [
+	private static IReadOnlyList<SettingChoiceItem<TerminalKind>> BuiltInTerminalOptions => [
 		new SettingChoiceItem<TerminalKind>(TerminalKind.WindowsTerminal, "Windows Terminal"),
 		new SettingChoiceItem<TerminalKind>(TerminalKind.PowerShell, "Windows PowerShell"),
-		new SettingChoiceItem<TerminalKind>(TerminalKind.CommandPrompt, "命令提示符"),
+		new SettingChoiceItem<TerminalKind>(TerminalKind.CommandPrompt, AppStrings.Settings_Choice_CmdPrompt),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> BuiltInPreviewPaneDockOptions = [
-		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Right, "停靠在右侧"),
-		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Bottom, "停靠在底部"),
+	private static IReadOnlyList<SettingChoiceItem<PreviewPaneDockPosition>> BuiltInPreviewPaneDockOptions => [
+		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Right, AppStrings.Settings_Choice_DockRight),
+		new SettingChoiceItem<PreviewPaneDockPosition>(PreviewPaneDockPosition.Bottom, AppStrings.Settings_Choice_DockBottom),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<NonGitDockBehavior>> BuiltInNonGitDockBehaviorOptions = [
-		new SettingChoiceItem<NonGitDockBehavior>(NonGitDockBehavior.AutoHideAndRestore, "自动隐藏"),
-		new SettingChoiceItem<NonGitDockBehavior>(NonGitDockBehavior.AlwaysShowWithInit, "常驻并提供初始化入口"),
+	private static IReadOnlyList<SettingChoiceItem<NonGitDockBehavior>> BuiltInNonGitDockBehaviorOptions => [
+		new SettingChoiceItem<NonGitDockBehavior>(NonGitDockBehavior.AutoHideAndRestore, AppStrings.Settings_Choice_NonGitAutoHide),
+		new SettingChoiceItem<NonGitDockBehavior>(NonGitDockBehavior.AlwaysShowWithInit, AppStrings.Settings_Choice_NonGitAlwaysShow),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<FileCompareMode>> BuiltInCompareModeOptions = [
-		new SettingChoiceItem<FileCompareMode>(FileCompareMode.BuiltIn, "内置对比窗口"),
-		new SettingChoiceItem<FileCompareMode>(FileCompareMode.ExternalTool, "外部对比工具"),
+	private static IReadOnlyList<SettingChoiceItem<FileCompareMode>> BuiltInCompareModeOptions => [
+		new SettingChoiceItem<FileCompareMode>(FileCompareMode.BuiltIn, AppStrings.Settings_Choice_CompareBuiltIn),
+		new SettingChoiceItem<FileCompareMode>(FileCompareMode.ExternalTool, AppStrings.Settings_Choice_CompareExternal),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<ColumnClickSortOrderMode>> BuiltInColumnClickSortOrderOptions = [
-		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.SmartByColumn, "按列智能决定"),
-		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.DescendingFirst, "全部列先降序"),
-		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.AscendingFirst, "全部列先升序"),
+	private static IReadOnlyList<SettingChoiceItem<ColumnClickSortOrderMode>> BuiltInColumnClickSortOrderOptions => [
+		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.SmartByColumn, AppStrings.Settings_Choice_SortSmart),
+		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.DescendingFirst, AppStrings.Settings_Choice_SortDescFirst),
+		new SettingChoiceItem<ColumnClickSortOrderMode>(ColumnClickSortOrderMode.AscendingFirst, AppStrings.Settings_Choice_SortAscFirst),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<DetailsGridLinesMode>> BuiltInDetailsGridLinesOptions = [
-		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.None, "无网格线"),
-		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Vertical, "仅纵向列线"),
-		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Horizontal, "仅横向行线"),
-		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Both, "纵横完整网格线"),
+	private static IReadOnlyList<SettingChoiceItem<DetailsGridLinesMode>> BuiltInDetailsGridLinesOptions => [
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.None, AppStrings.Settings_Choice_GridNone),
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Vertical, AppStrings.Settings_Choice_GridVertical),
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Horizontal, AppStrings.Settings_Choice_GridHorizontal),
+		new SettingChoiceItem<DetailsGridLinesMode>(DetailsGridLinesMode.Both, AppStrings.Settings_Choice_GridBoth),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> BuiltInExternalCompareToolOptions = [
-		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.AutoDetect, "自动探测"),
+	private static IReadOnlyList<SettingChoiceItem<ExternalCompareToolPreset>> BuiltInExternalCompareToolOptions => [
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.AutoDetect, AppStrings.Settings_Choice_AutoDetect),
 		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.VsCode, "Visual Studio Code"),
 		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.WinMerge, "WinMerge"),
 		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.BeyondCompare, "Beyond Compare"),
-		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.Custom, "自定义程序..."),
+		new SettingChoiceItem<ExternalCompareToolPreset>(ExternalCompareToolPreset.Custom, AppStrings.Settings_Choice_CustomProgram),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> BuiltInSizeUnitOptions = [
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.KbCeiling, "KB 向上取整"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.Dynamic, "动态自适应"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.DynamicRounded, "动态取整"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.BytesFormatted, "字节"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.RawBytes, "原始字节数"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedKb, "固定单位：KB"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedMb, "固定单位：MB"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedGb, "固定单位：GB"),
-		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedTb, "固定单位：TB"),
+	private static IReadOnlyList<SettingChoiceItem<FileSizeUnitMode>> BuiltInSizeUnitOptions => [
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.KbCeiling, AppStrings.Settings_Choice_SizeKbCeiling),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.Dynamic, AppStrings.Settings_Choice_SizeDynamic),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.DynamicRounded, AppStrings.Settings_Choice_SizeDynamicRounded),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.BytesFormatted, AppStrings.Settings_Choice_SizeBytes),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.RawBytes, AppStrings.Settings_Choice_SizeRawBytes),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedKb, AppStrings.Settings_Choice_SizeFixedKb),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedMb, AppStrings.Settings_Choice_SizeFixedMb),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedGb, AppStrings.Settings_Choice_SizeFixedGb),
+		new SettingChoiceItem<FileSizeUnitMode>(FileSizeUnitMode.FixedTb, AppStrings.Settings_Choice_SizeFixedTb),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<SizeGraphicStyle>> BuiltInSizeGraphicOptions = [
-		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.MagnitudeBlocks, "数量级小方块"),
-		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.RelativeBar, "当前目录占比条"),
-		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.None, "无图形"),
+	private static IReadOnlyList<SettingChoiceItem<SizeGraphicStyle>> BuiltInSizeGraphicOptions => [
+		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.MagnitudeBlocks, AppStrings.Settings_Choice_GraphicBlocks),
+		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.RelativeBar, AppStrings.Settings_Choice_GraphicBar),
+		new SettingChoiceItem<SizeGraphicStyle>(SizeGraphicStyle.None, AppStrings.Settings_Choice_GraphicNone),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> BuiltInThumbnailStretchOptions = [
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.UniformToFill, "等比裁剪铺满"),
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Uniform, "等比完整适应"),
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Fill, "非等比拉伸铺满"),
-		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.ScaleDown, "仅缩小不放大"),
+	private static IReadOnlyList<SettingChoiceItem<ThumbnailStretchMode>> BuiltInThumbnailStretchOptions => [
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.UniformToFill, AppStrings.Settings_Choice_StretchFillCrop),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Uniform, AppStrings.Settings_Choice_StretchUniform),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.Fill, AppStrings.Settings_Choice_StretchFill),
+		new SettingChoiceItem<ThumbnailStretchMode>(ThumbnailStretchMode.ScaleDown, AppStrings.Settings_Choice_StretchScaleDown),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<WaterfallOrientation>> BuiltInWaterfallOrientationOptions = [
-		new SettingChoiceItem<WaterfallOrientation>(WaterfallOrientation.Horizontal, "横向等高齐边"),
-		new SettingChoiceItem<WaterfallOrientation>(WaterfallOrientation.Vertical, "纵向等宽错落"),
+	private static IReadOnlyList<SettingChoiceItem<WaterfallOrientation>> BuiltInWaterfallOrientationOptions => [
+		new SettingChoiceItem<WaterfallOrientation>(WaterfallOrientation.Horizontal, AppStrings.Settings_Choice_WaterfallHorizontal),
+		new SettingChoiceItem<WaterfallOrientation>(WaterfallOrientation.Vertical, AppStrings.Settings_Choice_WaterfallVertical),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<WaterfallLabelMode>> BuiltInWaterfallLabelModeOptions = [
-		new SettingChoiceItem<WaterfallLabelMode>(WaterfallLabelMode.HoverOverlay, "纯图悬浮名"),
-		new SettingChoiceItem<WaterfallLabelMode>(WaterfallLabelMode.AlwaysBottom, "底部常驻单行名"),
+	private static IReadOnlyList<SettingChoiceItem<WaterfallLabelMode>> BuiltInWaterfallLabelModeOptions => [
+		new SettingChoiceItem<WaterfallLabelMode>(WaterfallLabelMode.HoverOverlay, AppStrings.Settings_Choice_WaterfallHover),
+		new SettingChoiceItem<WaterfallLabelMode>(WaterfallLabelMode.AlwaysBottom, AppStrings.Settings_Choice_WaterfallAlwaysBottom),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInWaterfallBaseSizeOptions = [
-		new SettingChoiceItem<int>(120, "120 px 极紧凑"),
-		new SettingChoiceItem<int>(160, "160 px 紧凑"),
-		new SettingChoiceItem<int>(200, "200 px 标准"),
-		new SettingChoiceItem<int>(260, "260 px 舒适"),
-		new SettingChoiceItem<int>(320, "320 px 宽大"),
-		new SettingChoiceItem<int>(380, "380 px 特大"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInWaterfallBaseSizeOptions => [
+		new SettingChoiceItem<int>(120, AppStrings.Settings_Choice_Wf120),
+		new SettingChoiceItem<int>(160, AppStrings.Settings_Choice_Wf160),
+		new SettingChoiceItem<int>(200, AppStrings.Settings_Choice_Wf200),
+		new SettingChoiceItem<int>(260, AppStrings.Settings_Choice_Wf260),
+		new SettingChoiceItem<int>(320, AppStrings.Settings_Choice_Wf320),
+		new SettingChoiceItem<int>(380, AppStrings.Settings_Choice_Wf380),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<WaterfallMediaPlaybackMode>> BuiltInWaterfallPlaybackModeOptions = [
-		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.AutoPlayVisible, "视口内自动播放"),
-		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.Hover, "鼠标悬停时播放"),
-		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.Off, "关闭"),
+	private static IReadOnlyList<SettingChoiceItem<WaterfallMediaPlaybackMode>> BuiltInWaterfallPlaybackModeOptions => [
+		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.AutoPlayVisible, AppStrings.Settings_Choice_MediaAutoPlay),
+		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.Hover, AppStrings.Settings_Choice_MediaHover),
+		new SettingChoiceItem<WaterfallMediaPlaybackMode>(WaterfallMediaPlaybackMode.Off, AppStrings.Settings_Choice_Off),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<SearchTargetKind>> BuiltInHideTargetKindOptions = [
-		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.All, "全部"),
-		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.FilesOnly, "仅文件"),
-		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.DirectoriesOnly, "仅文件夹"),
+	private static IReadOnlyList<SettingChoiceItem<SearchTargetKind>> BuiltInHideTargetKindOptions => [
+		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.All, AppStrings.Settings_Keys_FilterAll),
+		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.FilesOnly, AppStrings.Settings_Item_FilesOnly),
+		new SettingChoiceItem<SearchTargetKind>(SearchTargetKind.DirectoriesOnly, AppStrings.Settings_Choice_DirsOnly),
 	];
 
 	private readonly List<(string GroupKey, string GroupTitle, IconNameEnum GroupIcon, SettingsNavNode Leaf)> allNavLeaves;
@@ -312,7 +312,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	public string BinaryHexBytesValidationError =>
 		TryParseBinaryHexPreviewBytes(BinaryHexPreviewBytesText, out _)
 			? string.Empty
-			: $"请输入 {FilePreviewService.MinBinaryHexPreviewBytes} ~ {FilePreviewService.MaxBinaryHexPreviewStepBytes:N0} 的整数";
+			: LocalizationManager.FormatText(AppStrings.Settings_Vm_HexRangeErrorFormat, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes.ToString("N0"));
 
 	public Visibility BinaryHexBytesValidationVisibility =>
 		string.IsNullOrEmpty(BinaryHexBytesValidationError) ? Visibility.Collapsed : Visibility.Visible;
@@ -383,13 +383,14 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public IReadOnlyList<SettingChoiceItem<int>> WaterfallBaseSizeOptions {
 		get {
+			IReadOnlyList<SettingChoiceItem<int>> builtIn = BuiltInWaterfallBaseSizeOptions;
 			int cur = WaterfallViewLimits.ClampBaseSize(SelectedWaterfallBaseSize);
-			for (int i = 0; i < BuiltInWaterfallBaseSizeOptions.Count; i++) {
-				if (BuiltInWaterfallBaseSizeOptions[i].Value == cur) {
-					return BuiltInWaterfallBaseSizeOptions;
+			for (int i = 0; i < builtIn.Count; i++) {
+				if (builtIn[i].Value == cur) {
+					return builtIn;
 				}
 			}
-			List<SettingChoiceItem<int>> list = [.. BuiltInWaterfallBaseSizeOptions, new SettingChoiceItem<int>(cur, $"自定义 {cur} px")];
+			List<SettingChoiceItem<int>> list = [.. builtIn, new SettingChoiceItem<int>(cur, LocalizationManager.FormatText(AppStrings.Settings_Choice_CustomPxFormat, cur))];
 			return list;
 		}
 	}
@@ -485,8 +486,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	public bool HasFolderSelectionMemoryEntries => RememberedFolderSelectionCount > 0;
 
 	public string ClearFolderSelectionMemoryButtonText => RememberedFolderSelectionCount > 0
-		? $"清空已记目录 ({RememberedFolderSelectionCount:N0})"
-		: "清空已记目录";
+		? LocalizationManager.FormatText(AppStrings.Settings_Vm_ClearRememberedCountFormat, RememberedFolderSelectionCount.ToString("N0"))
+		: AppStrings.Settings_Vm_ClearRemembered;
 
 	public IDelegateCommand ClearFolderSelectionMemoryCommand =>
 		field ??= new DelegateCommand(ClearFolderSelectionMemory, () => HasFolderSelectionMemoryEntries);
@@ -497,7 +498,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			RememberedFolderSelectionCount = 0;
 			return;
 		}
-		if (!ConfirmHighCostActionIfInteractive($"确定清空已记录的 {count:N0} 个列表默认选中记录吗？此操作不可撤销。")) {
+		if (!ConfirmHighCostActionIfInteractive(LocalizationManager.FormatText(AppStrings.Settings_Vm_ConfirmClearRememberedFormat, count.ToString("N0")))) {
 			return;
 		}
 		FolderSelectionMemoryService.Instance.ClearAll();
@@ -510,8 +511,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	private void ExportSettingsBundleInteractive() {
 		SaveFileDialog dialog = new() {
-			Title = "导出配置与规则备份",
-			Filter = "JSON 配置文件 (*.json)|*.json",
+			Title = AppStrings.Settings_Vm_ExportDialogTitle,
+			Filter = AppStrings.Settings_Vm_JsonFilter,
 			DefaultExt = ".json",
 			AddExtension = true,
 			FileName = $"SimpleFileExplorer-Config-{DateTime.Now:yyyyMMdd}.json",
@@ -536,8 +537,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			if (hostWindow is not null) {
 				_ = ThemedMessageBox.Show(
 					hostWindow,
-					$"配置与规则已导出至：\n{selectedPath}",
-					"导出配置成功",
+					LocalizationManager.FormatText(AppStrings.Settings_Vm_ExportSuccessMsgFormat, selectedPath),
+					AppStrings.Settings_Vm_ExportSuccessTitle,
 					MessageBoxButton.OK,
 					MessageBoxImage.Information
 				);
@@ -545,8 +546,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		} else if (hostWindow is not null) {
 			_ = ThemedMessageBox.Show(
 				hostWindow,
-				$"导出配置失败：\n{err ?? "未知错误"}",
-				"导出配置失败",
+				LocalizationManager.FormatText(AppStrings.Settings_Vm_ExportFailedMsgFormat, err ?? AppStrings.Extract_Unknown),
+				AppStrings.Settings_Vm_ExportFailedTitle,
 				MessageBoxButton.OK,
 				MessageBoxImage.Error
 			);
@@ -555,8 +556,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	private void ImportSettingsBundleInteractive() {
 		OpenFileDialog dialog = new() {
-			Title = "导入配置与规则备份",
-			Filter = "JSON 配置文件 (*.json)|*.json|所有文件 (*.*)|*.*",
+			Title = AppStrings.Settings_Vm_ImportDialogTitle,
+			Filter = AppStrings.Settings_Vm_JsonAllFilter,
 			DefaultExt = ".json",
 			CheckFileExists = true,
 			InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
@@ -576,17 +577,25 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			return;
 		}
 
-		if (!ConfirmHighCostActionIfInteractive("导入配置备份将覆盖当前全部软件设置、自定义规则与快速访问列表，并立即生效。确定继续吗？")) {
+		if (!ConfirmHighCostActionIfInteractive(AppStrings.Settings_Vm_ConfirmImport)) {
 			return;
 		}
 
 		if (SettingsBundleService.ImportFromFile(selectedPath, out SettingsImportSummary? summary, out string? err) && summary is not null) {
 			if (hostWindow is not null) {
-				string msg = $"配置导入成功并已立即生效。\n\n颜色规则: {summary.ColorFilterRuleCount} 条\n图标规则: {summary.CustomIconRuleCount} 条\n隐藏规则: {summary.CustomHideRuleCount} 条\n视图规则: {summary.FolderViewRuleCount} 条\n快速访问: {summary.QuickAccessItemCount} 项\n工作区快照: {summary.SavedWorkspaceCount} 组";
+				string msg = LocalizationManager.FormatText(
+					AppStrings.Settings_Vm_ImportSuccessMsgFormat,
+					summary.ColorFilterRuleCount,
+					summary.CustomIconRuleCount,
+					summary.CustomHideRuleCount,
+					summary.FolderViewRuleCount,
+					summary.QuickAccessItemCount,
+					summary.SavedWorkspaceCount
+				);
 				_ = ThemedMessageBox.Show(
 					hostWindow,
 					msg,
-					"导入配置成功",
+					AppStrings.Settings_Vm_ImportSuccessTitle,
 					MessageBoxButton.OK,
 					MessageBoxImage.Information
 				);
@@ -597,8 +606,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		} else if (hostWindow is not null) {
 			_ = ThemedMessageBox.Show(
 				hostWindow,
-				$"导入配置失败：\n{err ?? "未知错误"}",
-				"导入配置失败",
+				LocalizationManager.FormatText(AppStrings.Settings_Vm_ImportFailedMsgFormat, err ?? AppStrings.Extract_Unknown),
+				AppStrings.Settings_Vm_ImportFailedTitle,
 				MessageBoxButton.OK,
 				MessageBoxImage.Error
 			);
@@ -651,15 +660,15 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				CustomExternalCompareToolArgs
 			);
 			return tool is not null
-				? $"已检测到：{tool.DisplayName}"
-				: (SelectedExternalCompareTool == ExternalCompareToolPreset.Custom ? "请指定有效的可执行文件路径" : "未检测到该工具");
+				? LocalizationManager.FormatText(AppStrings.Settings_Vm_CompareDetectedFormat, tool.DisplayName)
+				: (SelectedExternalCompareTool == ExternalCompareToolPreset.Custom ? AppStrings.Settings_Vm_CompareSpecifyExe : AppStrings.Settings_Vm_CompareNotDetected);
 		}
 	}
 
 	public IDelegateCommand BrowseCustomCompareToolCommand => field ??= new DelegateCommand(() => {
 		OpenFileDialog dlg = new() {
-			Title = "选择外部对比工具可执行文件",
-			Filter = "可执行文件 (*.exe;*.cmd;*.bat)|*.exe;*.cmd;*.bat|所有文件 (*.*)|*.*",
+			Title = AppStrings.Settings_Vm_BrowseCompareTitle,
+			Filter = AppStrings.Settings_Vm_ExeFilter,
 			CheckFileExists = true,
 		};
 		if (!string.IsNullOrWhiteSpace(CustomExternalCompareToolPath)) {
@@ -685,7 +694,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		}
 	}
 
-	public string FolderContextMenuStatusText { get; private set => SetProperty(ref field, value ?? "未注册系统文件夹右键菜单", nameof(FolderContextMenuStatusText)); } = "未注册系统文件夹右键菜单";
+	public string FolderContextMenuStatusText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_Vm_ContextMenuNotRegistered, nameof(FolderContextMenuStatusText)); } = AppStrings.Settings_Vm_ContextMenuNotRegistered;
 
 	public IDelegateCommand RegisterFolderContextMenuCommand => field ??= new DelegateCommand(
 		() => {
@@ -713,8 +722,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		bool registered = ShellIntegrationService.Instance.IsFolderContextMenuRegistered();
 		IsFolderContextMenuRegistered = registered;
 		FolderContextMenuStatusText = registered
-			? "已注册到当前用户文件夹右键菜单"
-			: "未注册系统文件夹右键菜单";
+			? AppStrings.Settings_Vm_ContextMenuRegistered
+			: AppStrings.Settings_Vm_ContextMenuNotRegistered;
 	}
 
 	public FileSizeUnitMode SelectedSizeUnitMode { get; set => SetProperty(ref field, value, nameof(SelectedSizeUnitMode)); }
@@ -734,7 +743,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	public string ClearFolderSizeCacheButtonLabel {
 		get {
 			int count = FolderSizeService.Instance.CachedCount;
-			return count > 0 ? $"清除大小缓存 ({count:N0} 条)..." : "文件夹大小缓存已为空";
+			return count > 0 ? LocalizationManager.FormatText(AppStrings.Settings_Vm_ClearSizeCacheCountFormat, count.ToString("N0")) : AppStrings.Settings_Vm_SizeCacheEmpty;
 		}
 	}
 
@@ -752,7 +761,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	} = string.Empty;
 
 	public string TreeActivePathLineColorDisplayText =>
-		string.IsNullOrWhiteSpace(TreeActivePathLineColorHex) ? "跟随主题" : TreeActivePathLineColorHex;
+		string.IsNullOrWhiteSpace(TreeActivePathLineColorHex) ? AppStrings.Settings_Vm_FollowThemeShort : TreeActivePathLineColorHex;
 
 	public SolidColorBrush TreePathLinePreviewBrush {
 		get {
@@ -806,7 +815,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	public bool HasRecentVisitedLocations => RecentVisitedLocationCount > 0;
 
 	public string ClearRecentVisitedButtonLabel =>
-		RecentVisitedLocationCount > 0 ? $"清除记录 ({RecentVisitedLocationCount})" : "清除记录";
+		RecentVisitedLocationCount > 0 ? LocalizationManager.FormatText(AppStrings.Settings_Vm_ClearRecentCountFormat, RecentVisitedLocationCount) : AppStrings.Settings_Vm_ClearRecent;
 
 	// ==================== 命令 ====================
 
@@ -834,7 +843,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		string seedHex = ColorHexHelper.TryParseHexColor(TreeActivePathLineColorHex, out _)
 			? TreeActivePathLineColorHex
 			: $"#{accent.R:X2}{accent.G:X2}{accent.B:X2}";
-		ColorPickerDialogParameter param = new("选择目录树追踪线颜色", seedHex);
+		ColorPickerDialogParameter param = new(AppStrings.Settings_Vm_PickTreeLineColor, seedHex);
 		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			TreeActivePathLineColorHex = param.ResultHexColor;
 		}
@@ -845,7 +854,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	});
 
 	public IDelegateCommand PickTreeRecentIndicatorColorCommand => field ??= new DelegateCommand(() => {
-		ColorPickerDialogParameter param = new("选择最近访问指示颜色", TreeRecentIndicatorColorHex);
+		ColorPickerDialogParameter param = new(AppStrings.Settings_Vm_PickRecentColor, TreeRecentIndicatorColorHex);
 		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			TreeRecentIndicatorColorHex = param.ResultHexColor;
 		}
@@ -860,7 +869,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		if (count <= 0) {
 			return;
 		}
-		if (!ConfirmHighCostActionIfInteractive($"确定要清除全部 {count:N0} 条最近访问记录吗？\n\n将同时清空目录树中的最近访问标记。")) {
+		if (!ConfirmHighCostActionIfInteractive(LocalizationManager.FormatText(AppStrings.Settings_Vm_ConfirmClearRecentFormat, count.ToString("N0")))) {
 			return;
 		}
 		RecentVisitedLocationsService.Instance.ClearAll();
@@ -869,7 +878,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public IDelegateCommand ClearAllFolderSizeCacheCommand => field ??= new DelegateCommand(() => {
 		int count = FolderSizeService.Instance.CachedCount;
-		if (count > 0 && !ConfirmHighCostActionIfInteractive($"确定要清除已缓存的 {count:N0} 条文件夹大小记录吗？")) {
+		if (count > 0 && !ConfirmHighCostActionIfInteractive(LocalizationManager.FormatText(AppStrings.Settings_Vm_ConfirmClearSizeCacheFormat, count.ToString("N0")))) {
 			return;
 		}
 		FolderSizeService.Instance.ClearAllCache();
@@ -879,174 +888,174 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	public SettingsDialogViewModel() {
 		suppressDirtyTracking = true;
-		DialogTitle = "配置 - Simple File Explorer";
+		DialogTitle = AppStrings.Settings_DialogTitle;
 
 		ApplyCommand = new DelegateCommand<DialogCommandResult>(OnApplyClicked, _ => HasPendingChanges);
 		ConfirmCommand = new DelegateCommand<DialogCommandResult>(OnConfirmClicked);
 		CancelCommand = new DelegateCommand<DialogCommandResult>(OnCancelClicked);
 
-		applyDialogCommand = new DialogCommand("Apply", "应用", icon: null, ApplyCommand, isEnabled: false);
-		confirmDialogCommand = new DialogCommand(MessageBoxResult.OK, "确定", ConfirmCommand) {
+		applyDialogCommand = new DialogCommand("Apply", AppStrings.Common_Apply, icon: null, ApplyCommand, isEnabled: false);
+		confirmDialogCommand = new DialogCommand(MessageBoxResult.OK, AppStrings.Common_Ok, ConfirmCommand) {
 			IsPrimary = true,
 		};
-		cancelDialogCommand = new DialogCommand(MessageBoxResult.Cancel, "取消", CancelCommand);
+		cancelDialogCommand = new DialogCommand(MessageBoxResult.Cancel, AppStrings.Common_Cancel, CancelCommand);
 
 		allNavLeaves = [
 			// 1. 浏览与视图 (5 项)
-			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
+			("Browsing", AppStrings.Settings_Group_Browsing, IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.TreeAndList,
 				GroupKey = "Browsing",
-				Title = "目录树和列表",
+				Title = AppStrings.Settings_Nav_TreeAndList,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
 				SearchKeywords = "隐藏文件 系统文件 目录树 展开 收起 折叠 整理 非当前路径 分支 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 XYplorer hidden system tree collapse auto collapse scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection init",
 			}),
-			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
+			("Browsing", AppStrings.Settings_Group_Browsing, IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Tabs,
 				GroupKey = "Browsing",
-				Title = "标签页",
+				Title = AppStrings.Settings_Nav_Tabs,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.TabDesktop_Regular,
 				SearchKeywords = "标签页 多标签 标签栏 关闭 最后一个 末标签 关闭窗口 退出 保留 此电脑 欢迎页 空页面 空白 加号 新建 切换 按钮位置 右侧 末尾 动效 动画 独立目录树 搜索标签 独立搜索 新标签 tab tabs last tab close window welcome empty strip button position animation independent tree search tab",
 			}),
-			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
+			("Browsing", AppStrings.Settings_Group_Browsing, IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
 				GroupKey = "Browsing",
-				Title = "文件夹视图",
+				Title = AppStrings.Settings_Nav_FolderViews,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.AppsListDetail_Regular,
 				SearchKeywords = "文件夹视图 默认视图 列宽 列顺序 缩略图 分组 此电脑 路径规则 通配符 XYplorer folder view default group",
 			}),
-			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
+			("Browsing", AppStrings.Settings_Group_Browsing, IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.SizeAndSort,
 				GroupKey = "Browsing",
-				Title = "大小与排序",
+				Title = AppStrings.Settings_Nav_SizeAndSort,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DataBarVertical_Regular,
 				SearchKeywords = "文件夹大小 Shift+F5 数量级小方块 占比条 单位 状态栏 动态单位 KB MB GB 缓存 文件数 size unit status bar dynamic cache",
 			}),
-			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
+			("Browsing", AppStrings.Settings_Group_Browsing, IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Thumbnails,
 				GroupKey = "Browsing",
-				Title = "缩略图与瀑布流",
+				Title = AppStrings.Settings_Nav_ThumbnailsAndWaterfall,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Image_Regular,
 				SearchKeywords = "缩略图 瀑布流 横向瀑布 纵向瀑布 动图 GIF WebP 视频 悬停 自动播放 默认尺寸 卡片尺寸 大小 磁盘缓存 预生成 裁剪 thumbnail waterfall masonry justified gif video",
 			}),
 
 			// 2. 外观与布局 (3 项)
-			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
+			("Appearance", AppStrings.Settings_Group_Appearance, IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ThemeAndFont,
 				GroupKey = "Appearance",
-				Title = "主题与字体",
+				Title = AppStrings.Settings_Nav_ThemeAndFont,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DarkTheme_Regular,
-				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 标题栏 窗口置顶 置顶按钮 窗口布局 命令栏 状态栏 侧栏 目录树 theme dark light font topmost pin titlebar layout command bar status bar",
+				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 标题栏 窗口置顶 置顶按钮 窗口布局 命令栏 状态栏 侧栏 目录树 语言 多语言 language locale theme dark light font topmost pin titlebar layout command bar status bar",
 			}),
-			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
+			("Appearance", AppStrings.Settings_Group_Appearance, IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.UiSpacing,
 				GroupKey = "Appearance",
-				Title = "界面边距与紧凑度",
+				Title = AppStrings.Settings_Nav_DensityAndSpacing,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.LayoutCellFour_Regular,
 				SearchKeywords = "紧凑度 内边距 外边距 行高 间距 极简 宽松 负数 面包屑 分隔符 箭头 符号 斜杠 大小 padding margin spacing density compact row height breadcrumb separator",
 			}),
-			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
+			("Appearance", AppStrings.Settings_Group_Appearance, IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ColorFilters,
 				GroupKey = "Appearance",
-				Title = "颜色过滤器",
+				Title = AppStrings.Settings_Nav_ColorFilters,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.PaintBrush_Regular,
 				SearchKeywords = "颜色过滤器 文件名着色 空文件夹 叶目录 扩展名 圆角矩形 背景色 color filter rule",
 			}),
-			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
+			("Appearance", AppStrings.Settings_Group_Appearance, IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.IconRules,
 				GroupKey = "Appearance",
-				Title = "图标与规则",
+				Title = AppStrings.Settings_Nav_IconsAndRules,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Shapes_Regular,
 				SearchKeywords = "图标 系统图标 desktop.ini 文件夹图标 外部图标 ico png exe dll shell32 imageres 自定义图标 图标规则 极简 矢量 icon system native custom rule picker",
 			}),
 
 			// 3. 文件与检索 (3 项)
-			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+			("FilesAndSearch", AppStrings.Settings_Group_FilesAndSearch, IconNameEnum.Search_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FileOperations,
 				GroupKey = "FilesAndSearch",
-				Title = "文件操作与安全",
+				Title = AppStrings.Settings_Nav_FileOpsAndSafety,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.ShieldCheckmark_Regular,
 				SearchKeywords = "拖拽 复制 移动 二次确认 撤销 IFileOperation 重命名 Tab 连续 对比 Diff DiffPlex WinMerge Beyond Compare VS Code 新建 模板 目录模板 ShellNew 注册表 Word Excel drag drop confirm rename compare new template",
 			}),
-			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+			("FilesAndSearch", AppStrings.Settings_Group_FilesAndSearch, IconNameEnum.Search_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.PathAliases,
 				GroupKey = "FilesAndSearch",
-				Title = "路径别名",
+				Title = AppStrings.Settings_Nav_PathAliases,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Bookmark_Regular,
 				SearchKeywords = "路径别名 别名 快捷跳转 地址栏 Ctrl+P alias shortcut path jump",
 			}),
-			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+			("FilesAndSearch", AppStrings.Settings_Group_FilesAndSearch, IconNameEnum.Search_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.CustomHideRules,
 				GroupKey = "FilesAndSearch",
-				Title = "自定义隐藏规则",
+				Title = AppStrings.Settings_Nav_CustomHideRules,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.EyeOff_Regular,
 				SearchKeywords = "自定义隐藏 隐藏规则 忽略 过滤 表达式 通配符 正则 临时文件 构建目录 Ctrl+Shift+B bin obj node_modules tmp desktop.ini custom hide ignore filter pattern",
 			}),
-			("FilesAndSearch", "文件与检索", IconNameEnum.Search_Regular, new SettingsNavNode {
+			("FilesAndSearch", AppStrings.Settings_Group_FilesAndSearch, IconNameEnum.Search_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.NtfsIndex,
 				GroupKey = "FilesAndSearch",
-				Title = "NTFS 秒级索引",
+				Title = AppStrings.Settings_Nav_NtfsIndex,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DatabaseLightning_Regular,
 				SearchKeywords = "NTFS MFT USN Journal 秒级索引 全盘搜索 0ms 文件夹大小 提权 UIPI Windows 服务 Service LocalSystem 免 UAC Everything WizTree index",
 			}),
 
 			// 4. 操控与系统
-			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+			("ControlAndSystem", AppStrings.Settings_Group_ControlAndSystem, IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.KeyboardShortcuts,
 				GroupKey = "ControlAndSystem",
-				Title = "快捷键配置",
+				Title = AppStrings.Settings_Nav_Shortcuts,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Keyboard_Regular,
 				SearchKeywords = "快捷键 热键 键位 键盘 双键位 第一 第二 冲突 录制 重置 恢复关闭标签 keyboard shortcut hotkey Ctrl+Shift+T F2 F3 F4",
 			}),
-			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+			("ControlAndSystem", AppStrings.Settings_Group_ControlAndSystem, IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.ContextMenu,
 				GroupKey = "ControlAndSystem",
-				Title = "右键菜单",
+				Title = AppStrings.Settings_Nav_ContextMenu,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Navigation_Regular,
 				SearchKeywords = "右键 菜单 上下文 更多操作 折叠 隐藏 精简 展开 快速预览 复制到 移动到 压缩 终端 路径 诊断 固定 插件 定位 context menu right click more",
 			}),
-			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+			("ControlAndSystem", AppStrings.Settings_Group_ControlAndSystem, IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Terminal,
 				GroupKey = "ControlAndSystem",
-				Title = "终端与系统集成",
+				Title = AppStrings.Settings_Nav_TerminalAndSystem,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.WindowConsole_Regular,
 				SearchKeywords = "终端 命令行 Windows Terminal PowerShell CMD wt 系统右键菜单 注册 HKCU",
 			}),
-			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+			("ControlAndSystem", AppStrings.Settings_Group_ControlAndSystem, IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.LoggingAndDiagnostics,
 				GroupKey = "ControlAndSystem",
-				Title = "日志与诊断",
+				Title = AppStrings.Settings_Nav_LogsAndDiagnostics,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DocumentText_Regular,
 				SearchKeywords = "日志 诊断 调试 追踪 错误 崩溃 压缩包 导出 清空 级别 分类 Debug Trace Info Warn Error Fatal Logs Diagnostics zip",
 			}),
-			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+			("ControlAndSystem", AppStrings.Settings_Group_ControlAndSystem, IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.Plugins,
 				GroupKey = "ControlAndSystem",
-				Title = "插件扩展",
+				Title = AppStrings.Settings_Nav_Plugins,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.AppsAddIn_Regular,
 				SearchKeywords = "插件 扩展 脚本 语法 主题 SDK DLL 安全模式 熔断 隔离 plugin extension addon script grammar theme safe mode",
 			}),
-			("ControlAndSystem", "操控与系统", IconNameEnum.Wrench_Regular, new SettingsNavNode {
+			("ControlAndSystem", AppStrings.Settings_Group_ControlAndSystem, IconNameEnum.Wrench_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.About,
 				GroupKey = "ControlAndSystem",
-				Title = "关于",
+				Title = AppStrings.Settings_Nav_About,
 				IsGroupHeader = false,
 				Icon = IconNameEnum.Info_Regular,
 				SearchKeywords = "关于 版本 版本号 构建 环境 系统 架构 .NET 运行时 路径 配置目录 日志目录 缓存 源码 仓库 GitHub 官网 更新 反馈 许可证 RainbowWolfer about version build runtime os path github repo release license",
@@ -1330,8 +1339,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 					? new Thickness(0, 0, 0, 1)
 					: new Thickness(0);
 			}
-			string scopeBadge = string.Equals(currentGroupTitle, "目录空白处", StringComparison.Ordinal)
-				? "背景菜单"
+			string scopeBadge = string.Equals(currentGroupTitle, AppStrings.ContextMenu_Group_BlankArea, StringComparison.Ordinal)
+				? AppStrings.Settings_Vm_CtxBackgroundBadge
 				: string.Empty;
 			ContextMenuGroups.Add(new ContextMenuGroupViewModel(
 				currentGroupTitle,
@@ -1596,8 +1605,8 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 			if (hostWindow is not null) {
 				_ = ThemedMessageBox.Show(
 					hostWindow,
-					$"十六进制单次加载字节数需为 {FilePreviewService.MinBinaryHexPreviewBytes} ~ {FilePreviewService.MaxBinaryHexPreviewStepBytes:N0} 之间的整数。",
-					"配置输入无效",
+					LocalizationManager.FormatText(AppStrings.Settings_Vm_InvalidHexChunkMsgFormat, FilePreviewService.MinBinaryHexPreviewBytes, FilePreviewService.MaxBinaryHexPreviewStepBytes.ToString("N0")),
+					AppStrings.Settings_Vm_InvalidInputTitle,
 					MessageBoxButton.OK,
 					MessageBoxImage.Warning
 				);
@@ -1610,11 +1619,13 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				SelectedCategoryKey = SettingsCategoryKeys.Thumbnails;
 				SelectedThumbnailSizePreset = presetVm;
 				if (hostWindow is not null) {
-					string label = string.IsNullOrWhiteSpace(presetVm.Name) ? $"第 {i + 1} 项" : $"“{presetVm.Name.Trim()}”";
+					string label = string.IsNullOrWhiteSpace(presetVm.Name)
+						? LocalizationManager.FormatText(AppStrings.Settings_Vm_PresetIndexFormat, i + 1)
+						: $"\"{presetVm.Name.Trim()}\"";
 					_ = ThemedMessageBox.Show(
 						hostWindow,
-						$"缩略图尺寸预设 {label} 的宽和高需为 {ThumbnailSizePresetModel.MinDimension} ~ {ThumbnailSizePresetModel.MaxDimension} 之间的整数。",
-						"配置输入无效",
+						LocalizationManager.FormatText(AppStrings.Settings_Vm_InvalidThumbPresetMsgFormat, label, ThumbnailSizePresetModel.MinDimension, ThumbnailSizePresetModel.MaxDimension),
+						AppStrings.Settings_Vm_InvalidInputTitle,
 						MessageBoxButton.OK,
 						MessageBoxImage.Warning
 					);

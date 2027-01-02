@@ -6,6 +6,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:QuickToolEditDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	SnapsToDevicePixels="True"
@@ -32,7 +33,7 @@
 			VerticalAlignment="Center"
 			FontSize="12"
 			Foreground="{DynamicResource Brush.Text.Secondary}"
-			Text="工具名称"/>
+			Text="{x:Static strings:AppStrings.QuickTool_Name}"/>
 		<TextBox
 			Style="{StaticResource DesktopTextBoxStyle}"
 			Grid.Row="0"
@@ -47,7 +48,7 @@
 			VerticalAlignment="Center"
 			FontSize="12"
 			Foreground="{DynamicResource Brush.Text.Secondary}"
-			Text="程序路径"/>
+			Text="{x:Static strings:AppStrings.QuickTool_ExePath}"/>
 		<Grid Grid.Row="2" Grid.Column="1">
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="*"/>
@@ -66,7 +67,7 @@
 				Grid.Column="2"
 				Height="28"
 				Command="{Binding BrowseExecutableCommand}"
-				Content="浏览(_B)..."/>
+				Content="{x:Static strings:AppStrings.IconPicker_BrowseAccessKey}"/>
 		</Grid>
 
 		<TextBlock
@@ -75,7 +76,7 @@
 			VerticalAlignment="Center"
 			FontSize="12"
 			Foreground="{DynamicResource Brush.Text.Secondary}"
-			Text="启动参数"/>
+			Text="{x:Static strings:AppStrings.QuickTool_Arguments}"/>
 		<TextBox
 			Style="{StaticResource DesktopTextBoxStyle}"
 			Grid.Row="4"
@@ -91,7 +92,7 @@
 			Margin="0,6,0,0"
 			FontSize="12"
 			Foreground="{DynamicResource Brush.Text.Muted}"
-			Text="{}{dir} 当前目录   {file} 选中文件   {sln} 最近解决方案"/>
+			Text="{x:Static strings:AppStrings.QuickTool_TokensHint}"/>
 	</Grid>
 
 </UserControl>

@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System.Windows.Controls;
 
 namespace SimpleFileExplorer.Views.Dialogs;
@@ -18,7 +19,7 @@ internal sealed record TextPromptDialogParameter(
 	string DialogTitle,
 	string PromptLabel,
 	string InitialText = "",
-	string ConfirmButtonText = "确定"
+	string? ConfirmButtonText = null
 ) {
 	public string? ResultText { get; set; }
 }
@@ -29,9 +30,9 @@ internal sealed class TextPromptDialogViewModel : DialogViewModelOkCancel<TextPr
 	public string InputValue { get; set => SetProperty(ref field, value ?? string.Empty, nameof(InputValue)); } = string.Empty;
 
 	public TextPromptDialogViewModel() {
-		DialogTitle = "输入名称";
-		ConfirmDialogCommand.Content = "确定";
-		CancelDialogCommand.Content = "取消";
+		DialogTitle = AppStrings.TextPrompt_DefaultTitle;
+		ConfirmDialogCommand.Content = AppStrings.Common_Ok;
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 	}
 
 	protected override void OnInitialized() {
@@ -41,12 +42,14 @@ internal sealed class TextPromptDialogViewModel : DialogViewModelOkCancel<TextPr
 		DialogTitle = Parameter.DialogTitle;
 		PromptLabel = Parameter.PromptLabel;
 		InputValue = Parameter.InitialText;
-		ConfirmDialogCommand.Content = Parameter.ConfirmButtonText;
+		ConfirmDialogCommand.Content = string.IsNullOrEmpty(Parameter.ConfirmButtonText)
+			? AppStrings.Common_Ok
+			: Parameter.ConfirmButtonText;
 	}
 
 	protected override bool Validate(out string message) {
 		if (string.IsNullOrWhiteSpace(InputValue)) {
-			message = "输入内容不能为空。";
+			message = AppStrings.TextPrompt_ErrEmpty;
 			return false;
 		}
 		message = string.Empty;

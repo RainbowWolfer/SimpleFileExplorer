@@ -5,6 +5,7 @@ using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -131,14 +132,14 @@ internal sealed class DuplicateFlatRowViewModel : BindableBase {
 		}
 	}
 
-	public string ActionBadgeText => IsMarkedForRecycle ? "待清理" : "保留";
+	public string ActionBadgeText => IsMarkedForRecycle ? AppStrings.Storage_BadgeToClean : AppStrings.Storage_BadgeKeep;
 
 	public DuplicateFlatRowViewModel(Action? onCheckedChanged = null) => this.onCheckedChanged = onCheckedChanged;
 }
 
 internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAnalysisDialogParameter> {
-	private static readonly IReadOnlyList<MinSizeChoiceOption> BuiltInMinSizeOptions = [
-		new MinSizeChoiceOption(1L, "全部"),
+	private static IReadOnlyList<MinSizeChoiceOption> BuiltInMinSizeOptions => [
+		new MinSizeChoiceOption(1L, AppStrings.Settings_Keys_FilterAll),
 		new MinSizeChoiceOption(10L * 1024L, ">= 10 KB"),
 		new MinSizeChoiceOption(100L * 1024L, ">= 100 KB"),
 		new MinSizeChoiceOption(1024L * 1024L, ">= 1 MB"),
@@ -232,15 +233,15 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		? IconNameEnum.Dismiss_Regular
 		: IconNameEnum.ArrowClockwise_Regular;
 
-	public string ScanActionText => IsSpaceScanning ? "停止" : "重新扫描";
+	public string ScanActionText => IsSpaceScanning ? AppStrings.Storage_Stop : AppStrings.Storage_Rescan;
 
-	public string DuplicateScanButtonText => IsDuplicateScanning ? "停止扫描" : "扫描重复文件";
+	public string DuplicateScanButtonText => IsDuplicateScanning ? AppStrings.Storage_StopScan : AppStrings.Storage_ScanDuplicates;
 
-	public string SpaceSummaryText { get; private set => SetProperty(ref field, value ?? "准备就绪", nameof(SpaceSummaryText)); } = "准备就绪";
+	public string SpaceSummaryText { get; private set => SetProperty(ref field, value ?? AppStrings.Storage_Ready, nameof(SpaceSummaryText)); } = AppStrings.Storage_Ready;
 
 	public string DuplicateSummaryText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(DuplicateSummaryText)); } = string.Empty;
 
-	public string DuplicateEmptyHintText { get; private set => SetProperty(ref field, value ?? "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本", nameof(DuplicateEmptyHintText)); } = "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本";
+	public string DuplicateEmptyHintText { get; private set => SetProperty(ref field, value ?? AppStrings.Storage_DupIdleHint, nameof(DuplicateEmptyHintText)); } = AppStrings.Storage_DupIdleHint;
 
 	public Visibility DuplicateEmptyHintVisibility =>
 		DuplicateRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -269,8 +270,8 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	}
 
 	public string RecycleDuplicatesButtonLabel => CheckedDuplicateCount > 0
-		? $"移入回收站 (已选 {CheckedDuplicateCount:N0} 项，释放 {FileFormatHelper.FormatSize(CheckedReclaimableBytes)})"
-		: "将勾选副本移入回收站";
+		? LocalizationManager.FormatText(AppStrings.Storage_RecycleCheckedFormat, CheckedDuplicateCount.ToString("N0"), FileFormatHelper.FormatSize(CheckedReclaimableBytes))
+		: AppStrings.Storage_RecycleChecked;
 
 	public IDelegateCommand SwitchToSpaceTabCommand => field ??= new DelegateCommand(() => {
 		ActiveTab = StorageAnalysisInitialTab.SpaceBreakdown;
@@ -320,7 +321,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	public IDelegateCommand BrowseTargetDirectoryCommand => field ??= new DelegateCommand(() => {
 		Microsoft.Win32.OpenFolderDialog dlg = new() {
-			Title = "选择要进行空间分析或重复文件清理的目录",
+			Title = AppStrings.Storage_BrowseTitle,
 			InitialDirectory = Directory.Exists(TargetDirectory) ? TargetDirectory : string.Empty,
 		};
 		bool? accepted = dlg.ShowDialog();
@@ -334,7 +335,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			CheckedDuplicateCount = 0;
 			CheckedReclaimableBytes = 0;
 			DuplicateSummaryText = string.Empty;
-			DuplicateEmptyHintText = "选择最小体积与排除规则后开始扫描，支持按保留策略一键勾选冗余副本";
+			DuplicateEmptyHintText = AppStrings.Storage_DupIdleHint;
 			RaisePropertyChanged(nameof(DuplicateEmptyHintVisibility));
 			if (IsSpaceMode) {
 				_ = RunSpaceAnalysisAsync(TargetDirectory);
@@ -399,7 +400,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 	});
 
 	public StorageAnalysisDialogViewModel() {
-		DialogTitle = "空间占用与重复文件分析 - Simple File Explorer";
+		DialogTitle = AppStrings.Storage_DialogTitle;
 		ApplyCustomHideRules = true;
 		SelectedMinSizeBytes = 1L;
 
@@ -407,7 +408,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			r.CloseWindow = true;
 			r.DialogResultFlag = true;
 		});
-		closeDialogCommand = new DialogCommand(MessageBoxResult.OK, "关闭", closeCmd) {
+		closeDialogCommand = new DialogCommand(MessageBoxResult.OK, AppStrings.Common_Close, closeCmd) {
 			IsPrimary = true,
 		};
 	}
@@ -451,7 +452,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	public async Task RunSpaceAnalysisAsync(string directory) {
 		if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) {
-			SpaceSummaryText = "目标目录不存在或无法访问";
+			SpaceSummaryText = AppStrings.Storage_TargetInaccessible;
 			return;
 		}
 
@@ -460,7 +461,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		CancellationTokenSource cts = new();
 		spaceScanCts = cts;
 		IsSpaceScanning = true;
-		SpaceSummaryText = "正在统计空间占用...";
+		SpaceSummaryText = AppStrings.Storage_ScanningSpace;
 
 		try {
 			AppSettingsModel settings = AppSettingsService.Instance.Model;
@@ -489,13 +490,13 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 			latestSpaceReport = report;
 			RebuildSpaceRowsFromReport();
-			string engineTag = report.UsedMftFastPath ? "MFT 秒级直取" : "实时扫描";
-			SpaceSummaryText = $"总计 {FileFormatHelper.FormatSize(report.TotalBytes)}，{report.TotalFileCount:N0} 文件 / {report.TotalDirectoryCount:N0} 目录 ({engineTag}，{report.ElapsedMilliseconds:F0} ms)";
+			string engineTag = report.UsedMftFastPath ? AppStrings.Storage_EngineMft : AppStrings.Storage_EngineLive;
+			SpaceSummaryText = LocalizationManager.FormatText(AppStrings.Storage_SpaceSummaryFormat, FileFormatHelper.FormatSize(report.TotalBytes), report.TotalFileCount.ToString("N0"), report.TotalDirectoryCount.ToString("N0"), engineTag, report.ElapsedMilliseconds.ToString("F0"));
 		} catch (OperationCanceledException) {
-			SpaceSummaryText = "已中止空间分析";
+			SpaceSummaryText = AppStrings.Storage_SpaceAborted;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			SpaceSummaryText = $"分析失败：{ex.Message}";
+			SpaceSummaryText = LocalizationManager.FormatText(AppStrings.Storage_SpaceFailedFormat, ex.Message);
 		} finally {
 			if (ReferenceEquals(spaceScanCts, cts)) {
 				IsSpaceScanning = false;
@@ -505,7 +506,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 
 	public async Task RunDuplicateScanAsync(string directory) {
 		if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) {
-			DuplicateSummaryText = "目标目录不存在或无法访问";
+			DuplicateSummaryText = AppStrings.Storage_TargetInaccessible;
 			return;
 		}
 
@@ -518,7 +519,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		CheckedDuplicateCount = 0;
 		CheckedReclaimableBytes = 0;
 		RaisePropertyChanged(nameof(DuplicateEmptyHintVisibility));
-		DuplicateEmptyHintText = "正在扫描重复文件...";
+		DuplicateEmptyHintText = AppStrings.Storage_ScanningDuplicates;
 
 		try {
 			AppSettingsModel settings = AppSettingsService.Instance.Model;
@@ -555,19 +556,19 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			RebuildDuplicateFlatRows(report);
 
 			if (report.Groups.Count == 0) {
-				DuplicateEmptyHintText = $"已扫描 {report.TotalCandidateFilesScanned:N0} 个候选文件，未发现任何重复内容 ({report.ElapsedMilliseconds:F0} ms)";
-				DuplicateSummaryText = $"零重复 ({report.TotalCandidateFilesScanned:N0} 文件，{report.ElapsedMilliseconds:F0} ms)";
+				DuplicateEmptyHintText = LocalizationManager.FormatText(AppStrings.Storage_NoDupHintFormat, report.TotalCandidateFilesScanned.ToString("N0"), report.ElapsedMilliseconds.ToString("F0"));
+				DuplicateSummaryText = LocalizationManager.FormatText(AppStrings.Storage_ZeroDupSummaryFormat, report.TotalCandidateFilesScanned.ToString("N0"), report.ElapsedMilliseconds.ToString("F0"));
 			} else {
-				DuplicateSummaryText = $"发现 {report.Groups.Count:N0} 组重复 ({report.TotalRedundantFileCount:N0} 项冗余，可释放 {FileFormatHelper.FormatSize(report.TotalReclaimableBytes)}，{report.ElapsedMilliseconds:F0} ms)";
+				DuplicateSummaryText = LocalizationManager.FormatText(AppStrings.Storage_DupFoundSummaryFormat, report.Groups.Count.ToString("N0"), report.TotalRedundantFileCount.ToString("N0"), FileFormatHelper.FormatSize(report.TotalReclaimableBytes), report.ElapsedMilliseconds.ToString("F0"));
 				// 默认自动套用“保留最早修改的一份”智能预选，开箱即可确认清理
 				ApplySmartDuplicateStrategy(DuplicateRetentionStrategy.KeepOldestModified);
 			}
 		} catch (OperationCanceledException) {
-			DuplicateSummaryText = "已中止重复文件扫描";
-			DuplicateEmptyHintText = "扫描已中止";
+			DuplicateSummaryText = AppStrings.Storage_DupAbortedSummary;
+			DuplicateEmptyHintText = AppStrings.Storage_DupAbortedHint;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			DuplicateSummaryText = $"查重失败：{ex.Message}";
+			DuplicateSummaryText = LocalizationManager.FormatText(AppStrings.Storage_DupFailedFormat, ex.Message);
 		} finally {
 			if (ReferenceEquals(dupScanCts, cts)) {
 				IsDuplicateScanning = false;
@@ -599,7 +600,7 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 			DuplicateRows.Add(new DuplicateFlatRowViewModel {
 				IsGroupHeader = true,
 				GroupNumber = group.GroupNumber,
-				GroupTitleText = $"组 #{group.GroupNumber}   单文件 {FileFormatHelper.FormatSize(group.FileSizeBytes)} × {group.Copies.Count} 份   可释放 {FileFormatHelper.FormatSize(group.ReclaimableBytes)}",
+				GroupTitleText = LocalizationManager.FormatText(AppStrings.Storage_GroupTitleFormat, group.GroupNumber, FileFormatHelper.FormatSize(group.FileSizeBytes), group.Copies.Count, FileFormatHelper.FormatSize(group.ReclaimableBytes)),
 				HashSummaryText = $"XXH3: {group.XxHash3Hex}",
 			});
 
@@ -683,8 +684,8 @@ internal sealed class StorageAnalysisDialogViewModel : DialogViewModel<StorageAn
 		if (allCopiesCheckedGroups > 0 && hostWindow is not null) {
 			MessageBoxResult confirmAll = SimpleFileExplorer.Framework.Controls.ThemedMessageBox.Show(
 				hostWindow,
-				$"注意：有 {allCopiesCheckedGroups} 个重复文件组的“全部副本”均已勾选，删除后将不再保留任何副本。\n\n仍要将所选 {toRecycle.Count:N0} 个文件移入系统回收站吗？",
-				"防全删安全确认",
+				LocalizationManager.FormatText(AppStrings.Storage_WarnAllCopiesCheckedFormat, allCopiesCheckedGroups, toRecycle.Count.ToString("N0")),
+				AppStrings.Storage_WarnAllCopiesTitle,
 				MessageBoxButton.OKCancel,
 				MessageBoxImage.Warning,
 				MessageBoxResult.Cancel

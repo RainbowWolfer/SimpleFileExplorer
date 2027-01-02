@@ -13,6 +13,7 @@ using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -110,7 +111,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IDelegateCommand ClearShortcutSearchCommand => field ??= new DelegateCommand(() => ShortcutSearchText = string.Empty);
 	public IDelegateCommand ResetAllShortcutsCommand => field ??= new DelegateCommand(() => {
 		if (ModifiedShortcutCount > 0
-			&& !ConfirmHighCostActionIfInteractive($"确定要将已自定义的 {ModifiedShortcutCount} 项快捷键全部恢复为默认键位吗？")) {
+			&& !ConfirmHighCostActionIfInteractive(LocalizationManager.FormatText(AppStrings.Settings_SysVm_ConfirmResetShortcutsFormat, ModifiedShortcutCount))) {
 			return;
 		}
 		ResetAllShortcutsToDefault();
@@ -294,8 +295,8 @@ internal sealed partial class SettingsDialogViewModel {
 					AppendPeerTitles(peerLabels, infoS, item.ActionId, item.SecondaryKey);
 				}
 				item.ConflictMessage = peerLabels.Count > 0
-					? "冲突：" + string.Join("；", peerLabels)
-					: "存在键位冲突";
+					? AppStrings.Settings_SysVm_ConflictPrefix + string.Join("; ", peerLabels)
+					: AppStrings.Settings_SysVm_ConflictFallback;
 			} else {
 				item.ConflictMessage = string.Empty;
 			}
@@ -303,20 +304,23 @@ internal sealed partial class SettingsDialogViewModel {
 
 		ModifiedShortcutCount = modifiedActions;
 		ShortcutConflictCount = conflicts.Count;
+		string conflictSuffix = conflictActions > 0
+			? LocalizationManager.FormatText(AppStrings.Settings_SysVm_ShortcutsConflictSuffixFormat, conflictActions)
+			: string.Empty;
 		ShortcutSummaryStatusText = modifiedActions > 0
-			? $"共 {allShortcutEntries.Count} 项，已修改 {modifiedActions}" + (conflictActions > 0 ? $"，冲突 {conflictActions}" : string.Empty)
-			: $"共 {allShortcutEntries.Count} 项" + (conflictActions > 0 ? $"，冲突 {conflictActions}" : string.Empty);
+			? LocalizationManager.FormatText(AppStrings.Settings_SysVm_ShortcutsSummaryModFormat, allShortcutEntries.Count, modifiedActions, conflictSuffix)
+			: LocalizationManager.FormatText(AppStrings.Settings_SysVm_ShortcutsSummaryFormat, allShortcutEntries.Count, conflictSuffix);
 	}
 
 	private static void AppendPeerTitles(List<string> target, ShortcutConflictInfo info, string selfId, string chordText) {
 		List<string> names = [];
 		for (int i = 0; i < info.ConflictingActionIds.Count; i++) {
 			if (!string.Equals(info.ConflictingActionIds[i], selfId, StringComparison.Ordinal)) {
-				names.Add($"「{info.ConflictingActionTitles[i]}」");
+				names.Add($"\"{info.ConflictingActionTitles[i]}\"");
 			}
 		}
 		if (names.Count > 0) {
-			target.Add($"{chordText} 与 {string.Join("、", names)}");
+			target.Add(LocalizationManager.FormatText(AppStrings.Settings_SysVm_ConflictWithFormat, chordText, string.Join(", ", names)));
 		}
 	}
 
@@ -448,7 +452,7 @@ internal sealed partial class SettingsDialogViewModel {
 		isRefreshingPluginsView = true;
 		try {
 			PluginThemeChoices.Clear();
-			SettingChoiceItem<string> defaultChoice = new(string.Empty, "默认内置色板");
+			SettingChoiceItem<string> defaultChoice = new(string.Empty, AppStrings.Settings_SysVm_DefaultThemePalette);
 			SettingChoiceItem<string> matchedChoice = defaultChoice;
 			PluginThemeChoices.Add(defaultChoice);
 			foreach (PluginThemeContribution theme in PluginManagerService.Instance.GetContributedThemes()) {
@@ -497,7 +501,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public string AboutDiscussionsUrl => AppConfig.DiscussionsUrl;
 
-	public string CopyAboutSummaryButtonText { get; private set => SetProperty(ref field, value ?? "复制环境信息", nameof(CopyAboutSummaryButtonText)); } = "复制环境信息";
+	public string CopyAboutSummaryButtonText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_SysVm_CopyEnvInfo, nameof(CopyAboutSummaryButtonText)); } = AppStrings.Settings_SysVm_CopyEnvInfo;
 
 	public ObservableCollection<AboutEnvironmentItem> AboutEnvironmentItems { get; } = [];
 
@@ -591,32 +595,32 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public void RefreshAboutEnvironmentSnapshot() {
 		string themeText = SelectedTheme switch {
-			AppTheme.Dark => "深色主题",
-			AppTheme.Light => "浅色主题",
-			_ => "跟随 Windows 系统",
+			AppTheme.Dark => AppStrings.Settings_Choice_ThemeDark,
+			AppTheme.Light => AppStrings.Settings_Choice_ThemeLight,
+			_ => AppStrings.Settings_Choice_ThemeSystem,
 		};
 		string densityText = editingUiSpacing.Preset switch {
-			UiDensityPreset.UltraCompact => "极简高密",
-			UiDensityPreset.Standard => "标准舒适",
-			UiDensityPreset.TouchSpacious => "触屏宽松",
-			UiDensityPreset.Custom => "自定义间距",
-			_ => "紧凑",
+			UiDensityPreset.UltraCompact => AppStrings.Settings_SysVm_DensityUltraShort,
+			UiDensityPreset.Standard => AppStrings.Settings_Density_Standard,
+			UiDensityPreset.TouchSpacious => AppStrings.Settings_Density_TouchSpacious,
+			UiDensityPreset.Custom => AppStrings.Settings_SysVm_DensityCustomShort,
+			_ => AppStrings.Settings_Density_Compact,
 		};
 		string ntfsState = IsNtfsDaemonConnected
-			? (IsConnectedToNtfsWindowsService ? "NTFS Windows 服务已连接" : "NTFS 便携守护已连接")
-			: (EnableNtfsMftIndex ? "NTFS MFT 已开启" : "NTFS MFT 未开启");
-		string privilegeText = IsCurrentProcessElevated() ? "管理员权限" : "标准用户权限";
+			? (IsConnectedToNtfsWindowsService ? AppStrings.Settings_SysVm_NtfsWinSvcConnected : AppStrings.Settings_SysVm_NtfsPortableConnected)
+			: (EnableNtfsMftIndex ? AppStrings.Settings_SysVm_NtfsEnabled : AppStrings.Settings_SysVm_NtfsDisabled);
+		string privilegeText = IsCurrentProcessElevated() ? AppStrings.Settings_SysVm_PrivilegeAdmin : AppStrings.Settings_SysVm_PrivilegeStandard;
 		int dpiPercent = ResolveCurrentDpiPercent();
 
 		AboutEnvironmentItems.Clear();
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem("完整版本号", AboutInformationalVersion));
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem("程序集与构建", $"{AboutFileVersion} ({AppConfig.BuildMode})"));
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem(".NET 运行时", RuntimeInformation.FrameworkDescription.Trim()));
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem("架构平台", $"进程 {RuntimeInformation.ProcessArchitecture} / 系统 {RuntimeInformation.OSArchitecture}"));
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem("操作系统", FormatWindowsOsSummary()));
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem("权限与显示缩放", $"{privilegeText}，{dpiPercent}% DPI"));
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem("主题与界面密度", $"{themeText}，{SelectedFontSize} px，{densityText}"));
-		AboutEnvironmentItems.Add(new AboutEnvironmentItem("索引与日志级别", $"{ntfsState}，日志 {SelectedLogVerbosity}"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyFullVersion, AboutInformationalVersion));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyAssemblyBuild, $"{AboutFileVersion} ({AppConfig.BuildMode})"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyDotNet, RuntimeInformation.FrameworkDescription.Trim()));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyArch, LocalizationManager.FormatText(AppStrings.Settings_About_ValArchFormat, RuntimeInformation.ProcessArchitecture, RuntimeInformation.OSArchitecture)));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyOs, FormatWindowsOsSummary()));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyPrivilegeDpi, $"{privilegeText}, {dpiPercent}% DPI"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyThemeDensity, $"{themeText}, {SelectedFontSize} px, {densityText}"));
+		AboutEnvironmentItems.Add(new AboutEnvironmentItem(AppStrings.Settings_About_KeyIndexLog, LocalizationManager.FormatText(AppStrings.Settings_About_ValIndexLogFormat, ntfsState, SelectedLogVerbosity)));
 
 		string exePath = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
 			? Environment.ProcessPath
@@ -634,12 +638,12 @@ internal sealed partial class SettingsDialogViewModel {
 			AboutPathItems[5].TargetPath = FolderConfig.TemplatesFolder;
 		} else {
 			AboutPathItems.Clear();
-			AboutPathItems.Add(new AboutPathItemViewModel("主程序文件", exePath, isFileTarget: true));
-			AboutPathItems.Add(new AboutPathItemViewModel("全局配置文件", FolderConfig.AppSettingsFilePath, isFileTarget: true));
-			AboutPathItems.Add(new AboutPathItemViewModel("配置与会话目录", FolderConfig.DataFolder, isFileTarget: false));
-			AboutPathItems.Add(new AboutPathItemViewModel("运行日志目录", FolderConfig.LoggingFolder, isFileTarget: false));
-			AboutPathItems.Add(new AboutPathItemViewModel("缩略图缓存目录", thumbDir, isFileTarget: false));
-			AboutPathItems.Add(new AboutPathItemViewModel("新建模板目录", FolderConfig.TemplatesFolder, isFileTarget: false));
+			AboutPathItems.Add(new AboutPathItemViewModel(AppStrings.Settings_About_PathExe, exePath, isFileTarget: true));
+			AboutPathItems.Add(new AboutPathItemViewModel(AppStrings.Settings_About_PathConfigFile, FolderConfig.AppSettingsFilePath, isFileTarget: true));
+			AboutPathItems.Add(new AboutPathItemViewModel(AppStrings.Settings_About_PathDataDir, FolderConfig.DataFolder, isFileTarget: false));
+			AboutPathItems.Add(new AboutPathItemViewModel(AppStrings.Settings_About_PathLogDir, FolderConfig.LoggingFolder, isFileTarget: false));
+			AboutPathItems.Add(new AboutPathItemViewModel(AppStrings.Settings_About_PathThumbCache, thumbDir, isFileTarget: false));
+			AboutPathItems.Add(new AboutPathItemViewModel(AppStrings.Settings_About_PathTemplates, FolderConfig.TemplatesFolder, isFileTarget: false));
 		}
 	}
 
@@ -665,14 +669,14 @@ internal sealed partial class SettingsDialogViewModel {
 		try {
 			string payload = BuildAboutDiagnosticSummaryText();
 			Clipboard.SetText(payload);
-			CopyAboutSummaryButtonText = "已复制";
+			CopyAboutSummaryButtonText = AppStrings.Settings_Item_Copied;
 			aboutCopyFeedbackTimer?.Stop();
 			aboutCopyFeedbackTimer = new DispatcherTimer {
 				Interval = TimeSpan.FromMilliseconds(1400),
 			};
 			aboutCopyFeedbackTimer.Tick += (_, _) => {
 				aboutCopyFeedbackTimer?.Stop();
-				CopyAboutSummaryButtonText = "复制环境信息";
+				CopyAboutSummaryButtonText = AppStrings.Settings_SysVm_CopyEnvInfo;
 			};
 			aboutCopyFeedbackTimer.Start();
 		} catch (Exception ex) {
@@ -687,14 +691,14 @@ internal sealed partial class SettingsDialogViewModel {
 	public IReadOnlyList<SettingChoiceItem<int>> LogRetentionChoices => BuiltInLogRetentionOptions;
 
 	public ObservableCollection<LogCategoryToggleItemViewModel> LogCategoryItems { get; } = [
-		new LogCategoryToggleItemViewModel(AppLogCategory.Lifecycle, "启动与会话"),
-		new LogCategoryToggleItemViewModel(AppLogCategory.Navigation, "导航与选中记忆"),
-		new LogCategoryToggleItemViewModel(AppLogCategory.FileSystem, "文件系统与监控"),
-		new LogCategoryToggleItemViewModel(AppLogCategory.FileOps, "文件操作与句柄占用"),
-		new LogCategoryToggleItemViewModel(AppLogCategory.Archive, "压缩包虚拟目录"),
-		new LogCategoryToggleItemViewModel(AppLogCategory.Preview, "预览与缩略图缓存"),
-		new LogCategoryToggleItemViewModel(AppLogCategory.NtfsAndMeta, "NTFS 索引与扩展列"),
-		new LogCategoryToggleItemViewModel(AppLogCategory.UiAndInput, "界面规则与快捷键"),
+		new LogCategoryToggleItemViewModel(AppLogCategory.Lifecycle, AppStrings.Settings_LogCat_Lifecycle),
+		new LogCategoryToggleItemViewModel(AppLogCategory.Navigation, AppStrings.Settings_LogCat_Navigation),
+		new LogCategoryToggleItemViewModel(AppLogCategory.FileSystem, AppStrings.Settings_LogCat_FileSystem),
+		new LogCategoryToggleItemViewModel(AppLogCategory.FileOps, AppStrings.Settings_LogCat_FileOps),
+		new LogCategoryToggleItemViewModel(AppLogCategory.Archive, AppStrings.Settings_LogCat_Archive),
+		new LogCategoryToggleItemViewModel(AppLogCategory.Preview, AppStrings.Settings_LogCat_Preview),
+		new LogCategoryToggleItemViewModel(AppLogCategory.NtfsAndMeta, AppStrings.Settings_LogCat_NtfsAndMeta),
+		new LogCategoryToggleItemViewModel(AppLogCategory.UiAndInput, AppStrings.Settings_LogCat_UiAndInput),
 	];
 
 	public AppLogVerbosity SelectedLogVerbosity {
@@ -710,7 +714,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public int SelectedLogRetentionDays { get; set => SetProperty(ref field, value, nameof(SelectedLogRetentionDays)); }
 
-	public string LogDiskStatsText { get; private set => SetProperty(ref field, value ?? "0 个文件，0 KB", nameof(LogDiskStatsText)); } = "0 个文件，0 KB";
+	public string LogDiskStatsText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_Log_StatsZero, nameof(LogDiskStatsText)); } = AppStrings.Settings_Log_StatsZero;
 
 	public bool HasAnyLogsToClear {
 		get;
@@ -730,11 +734,11 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 	}
 
-	public string RecentLogHeaderText { get; private set => SetProperty(ref field, value ?? "最近运行日志", nameof(RecentLogHeaderText)); } = "最近运行日志";
+	public string RecentLogHeaderText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_Log_RecentHeader, nameof(RecentLogHeaderText)); } = AppStrings.Settings_Log_RecentHeader;
 
 	public string RecentLogPreviewText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(RecentLogPreviewText)); } = string.Empty;
 
-	public string CopyLogButtonText { get; private set => SetProperty(ref field, value ?? "复制日志", nameof(CopyLogButtonText)); } = "复制日志";
+	public string CopyLogButtonText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_Log_CopyLog, nameof(CopyLogButtonText)); } = AppStrings.Settings_Log_CopyLog;
 
 	public bool IsExportingDiagnostics {
 		get;
@@ -749,7 +753,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public bool CanExportDiagnosticsZip => !IsExportingDiagnostics;
 
-	public string ExportDiagnosticsButtonText => IsExportingDiagnostics ? "正在打包..." : "导出诊断包";
+	public string ExportDiagnosticsButtonText => IsExportingDiagnostics ? AppStrings.Settings_Log_Exporting : AppStrings.Settings_Log_ExportDiagnostics;
 
 	public IDelegateCommand SelectAllLogCategoriesCommand =>
 		field ??= new DelegateCommand(() => ApplyLogCategoriesMask(AppLogCategory.All));
@@ -795,17 +799,17 @@ internal sealed partial class SettingsDialogViewModel {
 		_ = AppLogService.Instance.Flush(600);
 		IReadOnlyList<AppLogEntry> recent = AppLogService.Instance.GetRecentEntriesSnapshot(AppLogService.RingBufferCapacity);
 		HasRecentLogEntries = recent.Count > 0;
-		RecentLogHeaderText = recent.Count > 0 ? $"最近运行日志 ({recent.Count} 条)" : "最近运行日志";
+		RecentLogHeaderText = recent.Count > 0 ? LocalizationManager.FormatText(AppStrings.Settings_Log_RecentHeaderCountFormat, recent.Count) : AppStrings.Settings_Log_RecentHeader;
 		RecentLogPreviewText = recent.Count > 0
 			? AppLogService.Instance.FormatRecentEntriesText(AppLogService.RingBufferCapacity)
-			: "暂无运行日志记录";
-		CopyLogButtonText = "复制日志";
+			: AppStrings.Settings_Log_NoEntries;
+		CopyLogButtonText = AppStrings.Settings_Log_CopyLog;
 
 		AppLogDiskStats stats = AppLogService.Instance.QueryDiskStats();
 		int totalFiles = stats.LogFileCount + stats.DebugDumpCount;
 		LogDiskStatsText = totalFiles > 0
-			? $"{stats.LogFileCount} 个日志，{stats.DebugDumpCount} 个异常快照，{FileFormatHelper.FormatSize(stats.TotalBytes)}"
-			: "磁盘暂无日志文件";
+			? LocalizationManager.FormatText(AppStrings.Settings_Log_DiskStatsFormat, stats.LogFileCount, stats.DebugDumpCount, FileFormatHelper.FormatSize(stats.TotalBytes))
+			: AppStrings.Settings_Log_NoDiskFiles;
 		HasAnyLogsToClear = totalFiles > 0 || recent.Count > 0;
 	}
 
@@ -816,7 +820,7 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 		try {
 			Clipboard.SetDataObject(raw, true);
-			CopyLogButtonText = "已复制";
+			CopyLogButtonText = AppStrings.Settings_Item_Copied;
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
 		}
@@ -852,8 +856,8 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 
 		SaveFileDialog dialog = new() {
-			Title = "导出诊断信息压缩包",
-			Filter = "ZIP 压缩包 (*.zip)|*.zip",
+			Title = AppStrings.Settings_Log_ExportDialogTitle,
+			Filter = AppStrings.Settings_Log_ZipFilter,
 			DefaultExt = ".zip",
 			AddExtension = true,
 			FileName = $"SimpleFileExplorer-Diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
@@ -887,10 +891,10 @@ internal sealed partial class SettingsDialogViewModel {
 	private void ClearAllLogsInteractive() {
 		AppLogDiskStats stats = AppLogService.Instance.QueryDiskStats();
 		string detail = (stats.LogFileCount + stats.DebugDumpCount) > 0
-			? $"（共 {stats.LogFileCount} 个日志文件、{stats.DebugDumpCount} 个异常快照，合计 {FileFormatHelper.FormatSize(stats.TotalBytes)}）"
-			: "（当前内存日志缓冲）";
+			? LocalizationManager.FormatText(AppStrings.Settings_Log_ClearDetailDiskFormat, stats.LogFileCount, stats.DebugDumpCount, FileFormatHelper.FormatSize(stats.TotalBytes))
+			: AppStrings.Settings_Log_ClearDetailMem;
 
-		if (!ConfirmHighCostActionIfInteractive($"确定清空全部运行日志与异常快照{detail}吗？此操作不可撤销。")) {
+		if (!ConfirmHighCostActionIfInteractive(LocalizationManager.FormatText(AppStrings.Settings_Log_ConfirmClearFormat, detail))) {
 			return;
 		}
 
@@ -943,7 +947,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public bool IsNtfsWindowsServiceRunning { get; private set => SetProperty(ref field, value, nameof(IsNtfsWindowsServiceRunning)); }
 
-	public string NtfsWindowsServiceStatusText { get; private set => SetProperty(ref field, value ?? "未安装", nameof(NtfsWindowsServiceStatusText)); } = "未安装";
+	public string NtfsWindowsServiceStatusText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_Ntfs_NotInstalled, nameof(NtfsWindowsServiceStatusText)); } = AppStrings.Settings_Ntfs_NotInstalled;
 
 	public string NtfsWindowsServicePidText {
 		get;
@@ -969,10 +973,10 @@ internal sealed partial class SettingsDialogViewModel {
 		IsNtfsDaemonConnected ? Visibility.Visible : Visibility.Collapsed;
 
 	public string InstallNtfsServiceButtonLabel =>
-		IsNtfsWindowsServiceInstalled ? "更新并启动系统服务" : "安装为 Windows 服务";
+		IsNtfsWindowsServiceInstalled ? AppStrings.Settings_Ntfs_UpdateStartService : AppStrings.Settings_Ntfs_InstallWinService;
 
 	public string StopNtfsDaemonButtonLabel =>
-		IsConnectedToNtfsWindowsService ? "停止系统服务" : "停止后台索引进程";
+		IsConnectedToNtfsWindowsService ? AppStrings.Settings_Ntfs_StopWinService : AppStrings.Settings_Ntfs_StopDaemon;
 
 	public bool IsNtfsOperationBusy {
 		get;
@@ -1000,7 +1004,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public bool CanUninstallNtfsWindowsService => IsNtfsWindowsServiceInstalled && !IsNtfsOperationBusy;
 
-	public string NtfsDaemonStatusText { get; private set => SetProperty(ref field, value ?? "未运行", nameof(NtfsDaemonStatusText)); } = "未运行";
+	public string NtfsDaemonStatusText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_Ntfs_NotRunning, nameof(NtfsDaemonStatusText)); } = AppStrings.Settings_Ntfs_NotRunning;
 
 	public Visibility NtfsEmptyVolumesVisibility => NtfsVolumes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1039,14 +1043,14 @@ internal sealed partial class SettingsDialogViewModel {
 			return;
 		}
 		IsNtfsOperationBusy = true;
-		NtfsWindowsServiceStatusText = "正在安装并启动 Windows 系统服务...";
+		NtfsWindowsServiceStatusText = AppStrings.Settings_Ntfs_InstallingService;
 		try {
 			EnableNtfsMftIndex = true;
 			AppSettingsService.Instance.Model.EnableNtfsMftIndex = true;
 			bool ok = await NtfsIndexClientService.Instance.InstallAndStartWindowsServiceAsync();
 			await QueryAndPopulateNtfsStatusAsync();
 			if (!ok && !IsNtfsWindowsServiceInstalled) {
-				NtfsWindowsServiceStatusText = "安装未完成";
+				NtfsWindowsServiceStatusText = AppStrings.Settings_Ntfs_InstallIncomplete;
 			}
 		} finally {
 			IsNtfsOperationBusy = false;
@@ -1057,11 +1061,11 @@ internal sealed partial class SettingsDialogViewModel {
 		if (IsNtfsOperationBusy || !IsNtfsWindowsServiceInstalled) {
 			return;
 		}
-		if (!ConfirmHighCostActionIfInteractive("确定卸载 Simple File Explorer 的 Windows NTFS 索引服务吗？卸载后日常使用将回退至便携提权守护模式。")) {
+		if (!ConfirmHighCostActionIfInteractive(AppStrings.Settings_Ntfs_ConfirmUninstall)) {
 			return;
 		}
 		IsNtfsOperationBusy = true;
-		NtfsWindowsServiceStatusText = "正在停止并卸载 Windows 系统服务...";
+		NtfsWindowsServiceStatusText = AppStrings.Settings_Ntfs_UninstallingService;
 		try {
 			_ = await NtfsIndexClientService.Instance.UninstallWindowsServiceAsync();
 			await QueryAndPopulateNtfsStatusAsync();
@@ -1076,8 +1080,8 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 		IsNtfsOperationBusy = true;
 		NtfsDaemonStatusText = IsNtfsWindowsServiceInstalled
-			? "正在启动并连接 Windows 系统服务..."
-			: "正在启动便携索引守护进程...";
+			? AppStrings.Settings_Ntfs_StartingWinService
+			: AppStrings.Settings_Ntfs_StartingPortable;
 		try {
 			EnableNtfsMftIndex = true;
 			AppSettingsService.Instance.Model.EnableNtfsMftIndex = true;
@@ -1085,7 +1089,7 @@ internal sealed partial class SettingsDialogViewModel {
 			bool ok = await NtfsIndexClientService.Instance.StartOrConnectDaemonAsync(allowUacPrompt: true);
 			await QueryAndPopulateNtfsStatusAsync();
 			if (!ok && !IsNtfsDaemonConnected) {
-				NtfsDaemonStatusText = "索引守护进程未启动";
+				NtfsDaemonStatusText = AppStrings.Settings_Ntfs_DaemonNotStarted;
 			}
 		} finally {
 			IsNtfsOperationBusy = false;
@@ -1097,7 +1101,7 @@ internal sealed partial class SettingsDialogViewModel {
 			return;
 		}
 		if (IsConnectedToNtfsWindowsService
-			&& !ConfirmHighCostActionIfInteractive("确定停止正在运行的 NTFS 索引 Windows 系统服务吗？停止后重新搜索将回退至常规磁盘扫描，直到再次启动服务。")) {
+			&& !ConfirmHighCostActionIfInteractive(AppStrings.Settings_Ntfs_ConfirmStopService)) {
 			return;
 		}
 		IsNtfsOperationBusy = true;
@@ -1114,7 +1118,7 @@ internal sealed partial class SettingsDialogViewModel {
 			return;
 		}
 		IsNtfsOperationBusy = true;
-		NtfsDaemonStatusText = "正在后台重新扫描本地 NTFS 卷 $MFT...";
+		NtfsDaemonStatusText = AppStrings.Settings_Ntfs_RescanningMft;
 		try {
 			_ = await NtfsIndexClientService.Instance.RebuildAllVolumesAsync();
 			await Task.Delay(350);
@@ -1143,18 +1147,18 @@ internal sealed partial class SettingsDialogViewModel {
 		IsNtfsWindowsServiceInstalled = info.IsInstalled;
 		IsNtfsWindowsServiceRunning = info.IsInstalled && info.State == NtfsWindowsServiceState.Running;
 		if (!info.IsInstalled) {
-			NtfsWindowsServiceStatusText = "未安装";
+			NtfsWindowsServiceStatusText = AppStrings.Settings_Ntfs_NotInstalled;
 			NtfsWindowsServicePidText = string.Empty;
 			NtfsWindowsServiceTooltip = null;
 			return;
 		}
 
 		NtfsWindowsServiceStatusText = info.State switch {
-			NtfsWindowsServiceState.Running => "运行中",
-			NtfsWindowsServiceState.StartPending => "正在启动",
-			NtfsWindowsServiceState.StopPending => "正在停止",
-			NtfsWindowsServiceState.Stopped => "已停止",
-			_ => "状态未知",
+			NtfsWindowsServiceState.Running => AppStrings.Settings_Ntfs_StateRunning,
+			NtfsWindowsServiceState.StartPending => AppStrings.Settings_Ntfs_StateStarting,
+			NtfsWindowsServiceState.StopPending => AppStrings.Settings_Ntfs_StateStopping,
+			NtfsWindowsServiceState.Stopped => AppStrings.Settings_Ntfs_StateStopped,
+			_ => AppStrings.Settings_Ntfs_StateUnknown,
 		};
 		NtfsWindowsServicePidText = info.State == NtfsWindowsServiceState.Running && info.ProcessId > 0
 			? $"PID {info.ProcessId}"
@@ -1170,7 +1174,7 @@ internal sealed partial class SettingsDialogViewModel {
 		if (!snap.IsConnected) {
 			IsNtfsDaemonConnected = false;
 			IsConnectedToNtfsWindowsService = false;
-			NtfsDaemonStatusText = "未连接";
+			NtfsDaemonStatusText = AppStrings.Settings_Ntfs_Disconnected;
 			NtfsDaemonPidText = string.Empty;
 			NtfsDaemonVolumesText = string.Empty;
 			NtfsDaemonMemoryText = string.Empty;
@@ -1181,20 +1185,20 @@ internal sealed partial class SettingsDialogViewModel {
 
 		IsNtfsDaemonConnected = true;
 		IsConnectedToNtfsWindowsService = snap.IsWindowsService;
-		NtfsDaemonStatusText = snap.IsWindowsService ? "Windows 系统服务" : "便携提权守护";
+		NtfsDaemonStatusText = snap.IsWindowsService ? AppStrings.Settings_Ntfs_ModeWinService : AppStrings.Settings_Ntfs_ModePortable;
 		NtfsDaemonPidText = $"PID {snap.DaemonPid}";
-		NtfsDaemonVolumesText = $"{snap.ReadyVolumeCount}/{snap.Volumes.Count} 卷就绪";
-		NtfsDaemonMemoryText = $"内存 {FileFormatHelper.FormatSize(snap.MemoryWorkingSetBytes)}";
+		NtfsDaemonVolumesText = LocalizationManager.FormatText(AppStrings.Settings_Ntfs_VolumesReadyFormat, snap.ReadyVolumeCount, snap.Volumes.Count);
+		NtfsDaemonMemoryText = LocalizationManager.FormatText(AppStrings.Settings_Ntfs_MemoryFormat, FileFormatHelper.FormatSize(snap.MemoryWorkingSetBytes));
 		RaisePropertyChanged(nameof(NtfsDaemonMetricsVisibility));
 
 		foreach (NtfsVolumeStatusItem v in snap.Volumes) {
 			NtfsVolumes.Add(new NtfsVolumeRowViewModel {
 				DriveRoot = v.DriveRoot,
-				StatusText = v.IsReady ? "已就绪" : v.StatusDetail,
+				StatusText = v.IsReady ? AppStrings.Settings_Ntfs_VolumeReady : v.StatusDetail,
 				FileCountText = $"{v.FileCount:N0}",
 				DirectoryCountText = $"{v.DirectoryCount:N0}",
 				ScanDurationText = $"{v.InitialScanMilliseconds:F0} ms",
-				UsnStateText = v.IsUsnJournalActive ? "USN 实时增量" : "仅静态快照",
+				UsnStateText = v.IsUsnJournalActive ? AppStrings.Settings_Ntfs_UsnLive : AppStrings.Settings_Ntfs_StaticSnapshot,
 				IsReady = v.IsReady,
 			});
 		}

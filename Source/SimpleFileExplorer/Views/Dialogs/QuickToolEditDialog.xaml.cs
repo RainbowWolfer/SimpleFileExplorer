@@ -2,6 +2,7 @@ using DevExpress.Mvvm;
 using Microsoft.Win32;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System.IO;
 using System.Windows.Controls;
 
@@ -29,8 +30,8 @@ internal sealed class QuickToolEditDialogViewModel : DialogViewModelOkCancel<Qui
 
 	public IDelegateCommand BrowseExecutableCommand => field ??= new DelegateCommand(() => {
 		OpenFileDialog dlg = new() {
-			Title = "选择外部工具程序",
-			Filter = "可执行程序 (*.exe;*.cmd;*.bat)|*.exe;*.cmd;*.bat|所有文件 (*.*)|*.*",
+			Title = AppStrings.QuickTool_BrowseTitle,
+			Filter = AppStrings.Settings_Vm_ExeFilter,
 			CheckFileExists = true,
 			RestoreDirectory = true,
 		};
@@ -45,31 +46,31 @@ internal sealed class QuickToolEditDialogViewModel : DialogViewModelOkCancel<Qui
 	});
 
 	public QuickToolEditDialogViewModel() {
-		DialogTitle = "添加快捷外部工具";
-		ConfirmDialogCommand.Content = "确定";
-		CancelDialogCommand.Content = "取消";
+		DialogTitle = AppStrings.QuickTool_AddTitle;
+		ConfirmDialogCommand.Content = AppStrings.Common_Ok;
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 		ArgumentsTemplate = "\"{dir}\"";
 	}
 
 	protected override void OnInitialized() {
 		if (Parameter?.ExistingTool is CustomQuickToolModel existing) {
-			DialogTitle = "编辑快捷外部工具";
+			DialogTitle = AppStrings.QuickTool_EditTitle;
 			ToolName = existing.Name;
 			ExecutablePath = existing.ExecutablePath;
 			ArgumentsTemplate = existing.ArgumentsTemplate;
 		} else {
-			DialogTitle = "添加快捷外部工具";
+			DialogTitle = AppStrings.QuickTool_AddTitle;
 			ArgumentsTemplate = "\"{dir}\"";
 		}
 	}
 
 	protected override bool Validate(out string message) {
 		if (string.IsNullOrWhiteSpace(ToolName)) {
-			message = "请填写工具显示名称。";
+			message = AppStrings.QuickTool_ErrEmptyName;
 			return false;
 		}
 		if (string.IsNullOrWhiteSpace(ExecutablePath)) {
-			message = "请选择或填写可执行程序路径。";
+			message = AppStrings.QuickTool_ErrEmptyPath;
 			return false;
 		}
 		message = string.Empty;

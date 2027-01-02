@@ -5,6 +5,7 @@ using RW.Icons;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -183,14 +184,14 @@ internal sealed class FolderDiffRowViewModel {
 		StatusBadgeForeground = badgeFg;
 		ItemIconBrush = iconBrush;
 		StatusLabel = item.Status switch {
-			FolderDiffItemStatus.Modified => "已修改",
-			FolderDiffItemStatus.LeftOnly => "仅左侧",
-			FolderDiffItemStatus.RightOnly => "仅右侧",
-			FolderDiffItemStatus.KindMismatch => "类型不同",
-			_ => "相同",
+			FolderDiffItemStatus.Modified => AppStrings.Compare_StatusModified,
+			FolderDiffItemStatus.LeftOnly => AppStrings.Compare_StatusLeftOnly,
+			FolderDiffItemStatus.RightOnly => AppStrings.Compare_StatusRightOnly,
+			FolderDiffItemStatus.KindMismatch => AppStrings.Compare_StatusKindMismatch,
+			_ => AppStrings.Compare_StatusIdentical,
 		};
-		LeftSizeText = item.LeftSize is long ls ? FileFormatHelper.FormatSize(ls) : (item.IsDirectory && item.LeftFullPath is not null ? "<文件夹>" : "—");
-		RightSizeText = item.RightSize is long rs ? FileFormatHelper.FormatSize(rs) : (item.IsDirectory && item.RightFullPath is not null ? "<文件夹>" : "—");
+		LeftSizeText = item.LeftSize is long ls ? FileFormatHelper.FormatSize(ls) : (item.IsDirectory && item.LeftFullPath is not null ? AppStrings.Compare_FolderPlaceholder : "—");
+		RightSizeText = item.RightSize is long rs ? FileFormatHelper.FormatSize(rs) : (item.IsDirectory && item.RightFullPath is not null ? AppStrings.Compare_FolderPlaceholder : "—");
 	}
 }
 
@@ -324,11 +325,11 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 
 	public bool CanOpenExternalTool => ResolveConfiguredExternalTool() is not null;
 
-	public string ExternalToolButtonLabel => ResolveConfiguredExternalTool() is { } t ? $"用 {t.DisplayName} 打开" : "外部工具";
+	public string ExternalToolButtonLabel => ResolveConfiguredExternalTool() is { } t ? LocalizationManager.FormatText(AppStrings.Compare_OpenWithToolFormat, t.DisplayName) : AppStrings.Compare_ExternalTool;
 
 	public string ExternalToolButtonTooltip => ResolveConfiguredExternalTool() is { } t
-		? $"在外部对比工具 ({t.DisplayName}) 中打开当前两项"
-		: "未检测到外部对比工具，可在设置中配置自定义工具路径";
+		? LocalizationManager.FormatText(AppStrings.Compare_Tooltip_OpenExternalFormat, t.DisplayName)
+		: AppStrings.Compare_Tooltip_NoExternal;
 
 	public IDelegateCommand CloseCommand { get; }
 
@@ -374,14 +375,14 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 	});
 
 	public FileCompareDialogViewModel() {
-		DialogTitle = "差异对比";
+		DialogTitle = AppStrings.Compare_DialogTitle;
 		IsSideBySideMode = true;
 		ShowOnlyDirectoryDifferences = true;
 		CloseCommand = new DelegateCommand<DialogCommandResult>(r => {
 			r.CloseWindow = true;
 			r.DialogResultFlag = true;
 		});
-		closeDialogCommand = new DialogCommand(MessageBoxResult.Cancel, "关闭", CloseCommand) {
+		closeDialogCommand = new DialogCommand(MessageBoxResult.Cancel, AppStrings.Common_Close, CloseCommand) {
 			IsPrimary = true,
 		};
 	}
@@ -460,15 +461,15 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 		RightDisplayName = string.IsNullOrEmpty(snap.RightName) ? snap.RightPath : snap.RightName;
 		LeftEncodingLabel = snap.LeftEncodingLabel;
 		RightEncodingLabel = snap.RightEncodingLabel;
-		DialogTitle = $"差异对比 - {LeftDisplayName} ↔ {RightDisplayName}";
+		DialogTitle = LocalizationManager.FormatText(AppStrings.Compare_DialogTitleNamedFormat, LeftDisplayName, RightDisplayName);
 		ErrorMessage = snap.ErrorMessage ?? string.Empty;
 		ActiveResultKind = snap.Kind;
 
 		switch (snap.Kind) {
 			case FileCompareResultKind.TextFiles:
 				SummaryStatsText = snap.IsIdentical
-					? "文件内容完全一致"
-					: $"+{snap.AddedLineCount:N0} 新增  -{snap.DeletedLineCount:N0} 删除  ~{snap.ModifiedLineCount:N0} 修改";
+					? AppStrings.Compare_FilesIdentical
+					: LocalizationManager.FormatText(AppStrings.Compare_LineStatsFormat, snap.AddedLineCount.ToString("N0"), snap.DeletedLineCount.ToString("N0"), snap.ModifiedLineCount.ToString("N0"));
 				RebuildVisibleTextRows();
 				break;
 			case FileCompareResultKind.BinaryFiles:
@@ -476,10 +477,10 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 				break;
 			case FileCompareResultKind.Directories:
 				DirectoryCompareData dir = snap.DirectoryData!;
-				string truncNote = dir.IsTruncated ? "（已达 100,000 项上限）" : string.Empty;
+				string truncNote = dir.IsTruncated ? AppStrings.Compare_FolderLimitNote : string.Empty;
 				SummaryStatsText = snap.IsIdentical
-					? $"目录内容一致（共 {dir.IdenticalCount:N0} 项）{truncNote}"
-					: $"已修改 {dir.ModifiedCount:N0}，仅左侧 {dir.LeftOnlyCount:N0}，仅右侧 {dir.RightOnlyCount:N0}，相同 {dir.IdenticalCount:N0}{truncNote}";
+					? LocalizationManager.FormatText(AppStrings.Compare_FoldersIdenticalFormat, dir.IdenticalCount.ToString("N0"), truncNote)
+					: LocalizationManager.FormatText(AppStrings.Compare_FolderStatsFormat, dir.ModifiedCount.ToString("N0"), dir.LeftOnlyCount.ToString("N0"), dir.RightOnlyCount.ToString("N0"), dir.IdenticalCount.ToString("N0"), truncNote);
 				RebuildVisibleDirectoryRows();
 				break;
 		}
@@ -558,19 +559,19 @@ internal sealed class FileCompareDialogViewModel : DialogViewModel<FileCompareDi
 
 		BinaryVerdictIcon = data.IsIdentical ? IconNameEnum.CheckmarkCircle_Regular : IconNameEnum.Warning_Regular;
 		BinaryVerdictBrush = data.IsIdentical ? success : warning;
-		string modeNote = data.IsOversizedTextFallback ? "（超过 4 MB，已使用哈希精确对比）" : string.Empty;
+		string modeNote = data.IsOversizedTextFallback ? AppStrings.Compare_OversizedHashNote : string.Empty;
 		BinaryVerdictText = data.IsIdentical
-			? $"两个文件字节完全一致{modeNote}"
-			: $"两个文件内容不同{modeNote}";
-		SummaryStatsText = data.IsIdentical ? "二进制一致" : "二进制存在差异";
+			? LocalizationManager.FormatText(AppStrings.Compare_BinaryIdenticalFormat, modeNote)
+			: LocalizationManager.FormatText(AppStrings.Compare_BinaryDifferentFormat, modeNote);
+		SummaryStatsText = data.IsIdentical ? AppStrings.Compare_BinaryIdenticalBadge : AppStrings.Compare_BinaryDifferentBadge;
 
 		bool sameSize = data.LeftSize == data.RightSize;
 		bool sameXxh = string.Equals(data.LeftXxHash3, data.RightXxHash3, StringComparison.OrdinalIgnoreCase);
 		bool sameSha = string.Equals(data.LeftSha256, data.RightSha256, StringComparison.OrdinalIgnoreCase);
 
 		BinaryMetricRows = [
-			new BinaryCompareMetricRow("文件大小", $"{FileFormatHelper.FormatSize(data.LeftSize)} ({data.LeftSize:N0} B)", $"{FileFormatHelper.FormatSize(data.RightSize)} ({data.RightSize:N0} B)", sameSize ? primary : warning),
-			new BinaryCompareMetricRow("修改日期", data.LeftModified.ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture), data.RightModified.ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture), primary),
+			new BinaryCompareMetricRow(AppStrings.Preview_Prop_FileSize, $"{FileFormatHelper.FormatSize(data.LeftSize)} ({data.LeftSize:N0} B)", $"{FileFormatHelper.FormatSize(data.RightSize)} ({data.RightSize:N0} B)", sameSize ? primary : warning),
+			new BinaryCompareMetricRow(AppStrings.DetailsCol_Header_ModifiedDate, data.LeftModified.ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture), data.RightModified.ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture), primary),
 			new BinaryCompareMetricRow("XXH3-64", data.LeftXxHash3, data.RightXxHash3, sameXxh ? success : warning),
 			new BinaryCompareMetricRow("SHA-256", data.LeftSha256, data.RightSha256, sameSha ? success : warning),
 		];

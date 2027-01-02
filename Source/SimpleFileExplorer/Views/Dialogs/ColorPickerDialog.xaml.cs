@@ -2,6 +2,7 @@ using DevExpress.Mvvm;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -168,9 +169,9 @@ internal sealed class ColorPickerDialogViewModel : DialogViewModelOkCancel<Color
 	});
 
 	public ColorPickerDialogViewModel() {
-		DialogTitle = "选择颜色";
-		ConfirmDialogCommand.Content = "确定";
-		CancelDialogCommand.Content = "取消";
+		DialogTitle = AppStrings.ColorPicker_DialogTitle;
+		ConfirmDialogCommand.Content = AppStrings.Common_Ok;
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 
 		Color defaultCol = Color.FromRgb(91, 141, 239);
 		InitialColorBrush = FileNameColorFilterService.Instance.GetFrozenBrush(defaultCol);
@@ -258,7 +259,7 @@ internal sealed class ColorPickerDialogViewModel : DialogViewModelOkCancel<Color
 			return true;
 		}
 
-		message = "请输入有效的十六进制颜色值（例如 #5B8DEF）。";
+		message = AppStrings.ColorPicker_InvalidHex;
 		return false;
 	}
 

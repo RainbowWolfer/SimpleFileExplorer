@@ -2,6 +2,7 @@ using DevExpress.Mvvm;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -56,11 +57,11 @@ internal sealed record ZipCompressDialogParameter(
 }
 
 internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDialogParameter> {
-	private static readonly IReadOnlyList<ZipCompressionLevelChoice> LevelChoices = [
-		new ZipCompressionLevelChoice(CompressionLevel.Optimal, "标准压缩"),
-		new ZipCompressionLevelChoice(CompressionLevel.Fastest, "快速压缩"),
-		new ZipCompressionLevelChoice(CompressionLevel.SmallestSize, "极限压缩"),
-		new ZipCompressionLevelChoice(CompressionLevel.NoCompression, "仅存储（不压缩）"),
+	private static IReadOnlyList<ZipCompressionLevelChoice> LevelChoices => [
+		new ZipCompressionLevelChoice(CompressionLevel.Optimal, AppStrings.Zip_LevelOptimal),
+		new ZipCompressionLevelChoice(CompressionLevel.Fastest, AppStrings.Zip_LevelFastest),
+		new ZipCompressionLevelChoice(CompressionLevel.SmallestSize, AppStrings.Zip_LevelSmallest),
+		new ZipCompressionLevelChoice(CompressionLevel.NoCompression, AppStrings.Zip_LevelStore),
 	];
 
 	private Window? hostWindow;
@@ -80,7 +81,7 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 				RaisePropertyChanged(nameof(StageBadgeText));
 				RaisePropertyChanged(nameof(CanStartCompress));
 				startDialogCommand.IsEnabled = CanStartCompress;
-				cancelDialogCommand.Content = value ? "取消压缩" : "取消";
+				cancelDialogCommand.Content = value ? AppStrings.Zip_CancelCompression : AppStrings.Common_Cancel;
 			}
 		}
 	}
@@ -89,7 +90,7 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 
 	public Visibility ProgressStageVisibility => IsCompressing ? Visibility.Visible : Visibility.Collapsed;
 
-	public string HeaderSummaryText { get; private set => SetProperty(ref field, value ?? "压缩为 ZIP", nameof(HeaderSummaryText)); } = "压缩为 ZIP";
+	public string HeaderSummaryText { get; private set => SetProperty(ref field, value ?? AppStrings.Zip_DialogTitle, nameof(HeaderSummaryText)); } = AppStrings.Zip_DialogTitle;
 
 	public string StageBadgeText => IsCompressing ? $"{ProgressPercent:F0}%" : "ZIP";
 
@@ -139,12 +140,12 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 	public string CurrentEntryText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(CurrentEntryText)); } = string.Empty;
 
 	public ZipCompressDialogViewModel() {
-		DialogTitle = "压缩为 ZIP";
+		DialogTitle = AppStrings.Zip_DialogTitle;
 		SelectedCompressionLevel = CompressionLevel.Optimal;
 
 		startDialogCommand = new DialogCommand(
 			MessageBoxResult.OK,
-			"开始压缩",
+			AppStrings.Zip_StartButton,
 			new DelegateCommand<DialogCommandResult>(OnStartClicked, _ => CanStartCompress)
 		) {
 			IsPrimary = true,
@@ -152,7 +153,7 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 
 		cancelDialogCommand = new DialogCommand(
 			MessageBoxResult.Cancel,
-			"取消",
+			AppStrings.Common_Cancel,
 			new DelegateCommand<DialogCommandResult>(OnCancelClicked)
 		);
 	}
@@ -174,8 +175,8 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 		DestinationDirectory = Parameter.DestinationDirectory;
 		OutputFileName = Parameter.SuggestedFileName;
 		HeaderSummaryText = Parameter.SourcePaths.Count == 1
-			? $"压缩「{Path.GetFileName(Parameter.SourcePaths[0].TrimEnd('\\', '/'))}」"
-			: $"压缩所选 {Parameter.SourcePaths.Count:N0} 项";
+			? LocalizationManager.FormatText(AppStrings.Zip_HeaderSingleFormat, Path.GetFileName(Parameter.SourcePaths[0].TrimEnd('\\', '/')))
+			: LocalizationManager.FormatText(AppStrings.Zip_HeaderMultiFormat, Parameter.SourcePaths.Count.ToString("N0"));
 		ValidateFileName();
 	}
 
@@ -214,7 +215,7 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 	}
 
 	private void CancelActiveCompression() {
-		CurrentEntryText = "正在取消并清理临时文件...";
+		CurrentEntryText = AppStrings.Zip_CancellingCleanup;
 		try {
 			compressCts?.Cancel();
 		} catch {
@@ -224,11 +225,11 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 	private void ValidateFileName() {
 		string trimmed = (OutputFileName ?? string.Empty).Trim();
 		if (string.IsNullOrEmpty(trimmed)) {
-			ValidationErrorText = "请输入压缩包文件名。";
+			ValidationErrorText = AppStrings.Zip_ErrEmptyName;
 			return;
 		}
 		if (trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) {
-			ValidationErrorText = "文件名包含非法字符。";
+			ValidationErrorText = AppStrings.Zip_ErrInvalidChars;
 			return;
 		}
 		string normalizedName = trimmed.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
@@ -236,7 +237,7 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 			: trimmed + ".zip";
 		if (!string.IsNullOrEmpty(DestinationDirectory)
 			&& File.Exists(Path.Combine(DestinationDirectory, normalizedName))) {
-			ValidationErrorText = $"目标目录已存在同名文件「{normalizedName}」，请修改文件名。";
+			ValidationErrorText = LocalizationManager.FormatText(AppStrings.Zip_ErrAlreadyExistsFormat, normalizedName);
 			return;
 		}
 		ValidationErrorText = string.Empty;
@@ -255,7 +256,7 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 
 		IsCompressing = true;
 		ProgressPercent = 0.0;
-		ProgressCountText = "正在扫描待压缩文件...";
+		ProgressCountText = AppStrings.Zip_ScanningFiles;
 		ProgressBytesText = string.Empty;
 		CurrentEntryText = finalName;
 
@@ -265,8 +266,8 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 		Progress<ZipCompressionProgress> progress = new(p => {
 			ProgressPercent = p.Fraction * 100.0;
 			ProgressCountText = p.TotalEntries > 0
-				? $"已处理 {p.ProcessedEntries:N0} / {p.TotalEntries:N0} 项"
-				: "正在准备...";
+				? LocalizationManager.FormatText(AppStrings.Zip_ProgressCountFormat, p.ProcessedEntries.ToString("N0"), p.TotalEntries.ToString("N0"))
+				: AppStrings.Zip_Preparing;
 			ProgressBytesText = p.TotalBytes > 0
 				? $"{FileFormatHelper.FormatSize(p.ProcessedBytes)} / {FileFormatHelper.FormatSize(p.TotalBytes)}"
 				: string.Empty;
@@ -289,7 +290,7 @@ internal sealed class ZipCompressDialogViewModel : DialogViewModel<ZipCompressDi
 
 		if (!compResult.IsSuccess && !compResult.IsCancelled) {
 			IsCompressing = false;
-			ValidationErrorText = compResult.ErrorMessage ?? "压缩失败。";
+			ValidationErrorText = compResult.ErrorMessage ?? AppStrings.Zip_FailedFallback;
 			return;
 		}
 

@@ -5,6 +5,7 @@ using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -201,16 +202,16 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	public ObservableCollection<ExternalIconFrameRow> ExternalFrameRows { get; } = [];
 
 	public IReadOnlyList<IconColorSwatchOption> ColorSwatches { get; } = [
-		new("天青", "#38BDF8", Color.FromRgb(56, 189, 248)),
-		new("琥珀", "#F59E0B", Color.FromRgb(245, 158, 11)),
-		new("翠绿", "#34D399", Color.FromRgb(52, 211, 153)),
-		new("薰衣草", "#A78BFA", Color.FromRgb(167, 139, 250)),
-		new("玫粉", "#F472B6", Color.FromRgb(244, 114, 182)),
-		new("珊瑚红", "#FB7185", Color.FromRgb(251, 113, 133)),
-		new("暖橙", "#FB923C", Color.FromRgb(251, 146, 60)),
-		new("钴蓝", "#60A5FA", Color.FromRgb(96, 165, 250)),
-		new("岩灰", "#94A3B8", Color.FromRgb(148, 163, 184)),
-		new("柠黄", "#EAB308", Color.FromRgb(234, 179, 8)),
+		new(AppStrings.IconPicker_ColorSky, "#38BDF8", Color.FromRgb(56, 189, 248)),
+		new(AppStrings.IconPicker_ColorAmber, "#F59E0B", Color.FromRgb(245, 158, 11)),
+		new(AppStrings.IconPicker_ColorEmerald, "#34D399", Color.FromRgb(52, 211, 153)),
+		new(AppStrings.IconPicker_ColorLavender, "#A78BFA", Color.FromRgb(167, 139, 250)),
+		new(AppStrings.IconPicker_ColorPink, "#F472B6", Color.FromRgb(244, 114, 182)),
+		new(AppStrings.IconPicker_ColorCoral, "#FB7185", Color.FromRgb(251, 113, 133)),
+		new(AppStrings.IconPicker_ColorOrange, "#FB923C", Color.FromRgb(251, 146, 60)),
+		new(AppStrings.IconPicker_ColorCobalt, "#60A5FA", Color.FromRgb(96, 165, 250)),
+		new(AppStrings.IconPicker_ColorSlate, "#94A3B8", Color.FromRgb(148, 163, 184)),
+		new(AppStrings.IconPicker_ColorYellow, "#EAB308", Color.FromRgb(234, 179, 8)),
 	];
 
 	public bool IsBuiltInTabSelected {
@@ -364,7 +365,7 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 				return string.IsNullOrWhiteSpace(iconColorHex) ? name : $"{name} ({iconColorHex})";
 			}
 			if (string.IsNullOrWhiteSpace(externalFilePath)) {
-				return "未选择外部图标";
+				return AppStrings.IconPicker_NoExternalSelected;
 			}
 			string fileName = Path.GetFileName(externalFilePath);
 			return $"{fileName} #{selectedExternalIndex}";
@@ -384,7 +385,7 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	public string ExternalEmptyMessage {
 		get;
 		private set => SetProperty(ref field, value, nameof(ExternalEmptyMessage));
-	} = "请选择 .ico / .png / .exe / .dll 图标文件";
+	} = AppStrings.IconPicker_SelectExternalPrompt;
 
 	public Visibility ExternalEmptyVisibility => hasExternalFrames ? Visibility.Collapsed : Visibility.Visible;
 
@@ -394,8 +395,8 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 
 	public IDelegateCommand BrowseExternalFileCommand => field ??= new DelegateCommand(() => {
 		OpenFileDialog dlg = new() {
-			Title = "选择图标或图像文件",
-			Filter = "图标与图像 (*.ico;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.exe;*.dll)|*.ico;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.exe;*.dll|所有文件 (*.*)|*.*",
+			Title = AppStrings.IconPicker_BrowseTitle,
+			Filter = AppStrings.IconPicker_BrowseFilter,
 			CheckFileExists = true,
 			RestoreDirectory = true,
 		};
@@ -418,9 +419,9 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 	});
 
 	public IconPickerDialogViewModel() {
-		DialogTitle = "选择图标";
-		ConfirmDialogCommand.Content = "确定";
-		CancelDialogCommand.Content = "取消";
+		DialogTitle = AppStrings.IconPicker_DialogTitle;
+		ConfirmDialogCommand.Content = AppStrings.Common_Ok;
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 	}
 
 	public override void OnWindowInitialized(Window window) {
@@ -535,7 +536,7 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 			BuiltInRows.Add(new BuiltInIconRow(rowCells));
 		}
 
-		BuiltInMatchCountText = $"共 {matched.Count:N0} 项";
+		BuiltInMatchCountText = LocalizationManager.FormatText(AppStrings.IconPicker_TotalCountFormat, matched.Count.ToString("N0"));
 	}
 
 	private void ScheduleLoadExternalFrames(string path, bool preserveIndex) {
@@ -556,7 +557,7 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 		if (string.IsNullOrWhiteSpace(path)) {
 			PreviewExternalImage = null;
 			ExternalFrameStatusText = string.Empty;
-			ExternalEmptyMessage = "请选择 .ico / .png / .exe / .dll 图标文件";
+			ExternalEmptyMessage = AppStrings.IconPicker_SelectExternalPrompt;
 			return;
 		}
 
@@ -564,12 +565,12 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 		if (!File.Exists(expanded)) {
 			PreviewExternalImage = null;
 			ExternalFrameStatusText = string.Empty;
-			ExternalEmptyMessage = "文件不存在";
+			ExternalEmptyMessage = AppStrings.IconPicker_FileNotFound;
 			return;
 		}
 
-		ExternalFrameStatusText = "正在读取...";
-		ExternalEmptyMessage = "正在提取图标...";
+		ExternalFrameStatusText = AppStrings.IconPicker_Reading;
+		ExternalEmptyMessage = AppStrings.IconPicker_Extracting;
 		int targetIndex = preserveIndex ? selectedExternalIndex : 0;
 		CancellationToken token = nextCts.Token;
 
@@ -601,8 +602,8 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 		if (frames.Count == 0) {
 			hasExternalFrames = false;
 			PreviewExternalImage = null;
-			ExternalFrameStatusText = "0 项";
-			ExternalEmptyMessage = "未能从该文件提取到可用图标";
+			ExternalFrameStatusText = AppStrings.IconPicker_ZeroItems;
+			ExternalEmptyMessage = AppStrings.IconPicker_ExtractFailed;
 			RaisePropertyChanged(nameof(ExternalEmptyVisibility));
 			return;
 		}
@@ -644,7 +645,7 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 		hasExternalFrames = true;
 		SelectedExternalIndex = clampedTarget;
 		PreviewExternalImage = pickedImage;
-		ExternalFrameStatusText = $"共 {frames.Count:N0} 个图标";
+		ExternalFrameStatusText = LocalizationManager.FormatText(AppStrings.IconPicker_IconCountFormat, frames.Count.ToString("N0"));
 		RaisePropertyChanged(nameof(ExternalEmptyVisibility));
 	}
 
@@ -658,11 +659,11 @@ internal sealed class IconPickerDialogViewModel : DialogViewModelOkCancel<IconPi
 		if (!isBuiltInTabSelected) {
 			string expanded = Environment.ExpandEnvironmentVariables(externalFilePath.Trim().Trim('"'));
 			if (string.IsNullOrWhiteSpace(expanded) || !File.Exists(expanded)) {
-				message = "请选择有效的外部图标或图像文件。";
+				message = AppStrings.IconPicker_ErrInvalidFile;
 				return false;
 			}
 		} else if (!string.IsNullOrWhiteSpace(iconColorHex) && !ColorHexHelper.TryParseHexColor(iconColorHex, out _)) {
-			message = "颜色格式无效，请输入如 #38BDF8 的十六进制色值或留空。";
+			message = AppStrings.IconPicker_ErrInvalidColor;
 			return false;
 		}
 		message = string.Empty;

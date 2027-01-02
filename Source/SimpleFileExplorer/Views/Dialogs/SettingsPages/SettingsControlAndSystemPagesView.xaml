@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:SettingsDialogViewModel}"
 	mc:Ignorable="d">
 
@@ -39,19 +40,19 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="终端与系统集成"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_TerminalAndSystem}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="默认终端程序"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Sys_SectionTerminal}"/>
 					<StackPanel Orientation="Horizontal">
 						<TextBlock
 							Width="140"
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="首选终端宿主:"/>
+							Text="{x:Static strings:AppStrings.Settings_Sys_PreferredTerminal}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Width="240"
@@ -61,7 +62,7 @@
 							ItemsSource="{Binding TerminalOptions}"/>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 资源管理器右键菜单"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Sys_SectionExplorerMenu}"/>
 					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,6,0"
@@ -103,8 +104,8 @@
 							Style="{StaticResource DesktopToolButtonStyle}"
 							Margin="0,0,8,0"
 							Command="{Binding RegisterFolderContextMenuCommand}"
-							Content="注册“使用 Simple File Explorer 打开”到系统右键菜单"/>
-						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding UnregisterFolderContextMenuCommand}" Content="移除系统右键菜单项"/>
+							Content="{x:Static strings:AppStrings.Settings_Sys_RegisterContextMenu}"/>
+						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding UnregisterFolderContextMenuCommand}" Content="{x:Static strings:AppStrings.Settings_Sys_UnregisterContextMenu}"/>
 					</StackPanel>
 				</StackPanel>
 			</ScrollViewer>
@@ -129,7 +130,7 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="快捷键配置"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_Shortcuts}"/>
 					</StackPanel>
 
 					<Border Height="1" Margin="0,0,0,10" Background="{DynamicResource Brush.Border.Subtle}"/>
@@ -148,7 +149,7 @@
 								<TextBlock
 									VerticalAlignment="Center"
 									FontSize="12"
-									Text="管理"
+									Text="{x:Static strings:AppStrings.Settings_Keys_Manage}"
 									TextWrapping="NoWrap"/>
 								<icons:IconView
 									Margin="4,0,0,0"
@@ -194,7 +195,7 @@
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Muted}"
 									IsHitTestVisible="False"
-									Text="搜索动作或按键..."
+									Text="{x:Static strings:AppStrings.Settings_Keys_SearchPlaceholder}"
 									TextTrimming="CharacterEllipsis"
 									Visibility="{Binding ShortcutSearchPlaceholderVisibility}"/>
 								<Button
@@ -204,7 +205,7 @@
 									Height="24"
 									Margin="2"
 									Command="{Binding ClearShortcutSearchCommand}"
-									ToolTip="清空搜索">
+									ToolTip="{x:Static strings:AppStrings.Settings_Keys_ClearSearch}">
 									<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 								</Button>
 							</Grid>
@@ -227,7 +228,7 @@
 								Margin="0,0,4,0"
 								Padding="10,3"
 								Command="{Binding SetShortcutFilterAllCommand}"
-								Content="全部"
+								Content="{x:Static strings:AppStrings.Settings_Keys_FilterAll}"
 								FontSize="12">
 								<Button.Style>
 									<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
@@ -245,7 +246,7 @@
 								Margin="0,0,4,0"
 								Padding="10,3"
 								Command="{Binding SetShortcutFilterModifiedCommand}"
-								Content="已修改"
+								Content="{x:Static strings:AppStrings.Settings_Keys_FilterModified}"
 								FontSize="12">
 								<Button.Style>
 									<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
@@ -276,7 +277,7 @@
 									</Style>
 								</Button.Style>
 								<StackPanel Orientation="Horizontal">
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="冲突"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_Keys_FilterConflicts}"/>
 									<Border
 										Margin="4,0,0,0"
 										Padding="5,0"
@@ -294,7 +295,7 @@
 							<Button
 								Padding="10,3"
 								Command="{Binding SetShortcutFilterUnboundCommand}"
-								Content="未绑定"
+								Content="{x:Static strings:AppStrings.Settings_Keys_FilterUnbound}"
 								FontSize="12">
 								<Button.Style>
 									<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
@@ -351,26 +352,26 @@
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="动作"/>
+							Text="{x:Static strings:AppStrings.Settings_Keys_ColAction}"/>
 						<TextBlock
 							Grid.Column="1"
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="第一快捷键"/>
+							Text="{x:Static strings:AppStrings.Settings_Keys_ColPrimary}"/>
 						<TextBlock
 							Grid.Column="2"
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="第二快捷键"/>
+							Text="{x:Static strings:AppStrings.Settings_Keys_ColSecondary}"/>
 						<TextBlock
 							Grid.Column="3"
 							HorizontalAlignment="Center"
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="还原"/>
+							Text="{x:Static strings:AppStrings.Settings_Keys_ColReset}"/>
 					</Grid>
 
 					<ItemsControl ItemsSource="{Binding ShortcutGroups}">
@@ -410,7 +411,7 @@
 																		Margin="0,0,6,0"
 																		VerticalAlignment="Center"
 																		Fill="{DynamicResource Brush.Accent}"
-																		ToolTip="已自定义修改"
+																		ToolTip="{x:Static strings:AppStrings.Settings_Keys_Tooltip_Modified}"
 																		Visibility="{Binding ModifiedDotVisibility}"/>
 																	<TextBlock
 																		VerticalAlignment="Center"
@@ -444,9 +445,9 @@
 																		Padding="8,1"
 																		VerticalAlignment="Center"
 																		Command="{Binding ResolveConflictCommand}"
-																		Content="顶替原绑定"
+																		Content="{x:Static strings:AppStrings.Settings_Keys_ClaimBinding}"
 																		FontSize="12"
-																		ToolTip="清除其他动作上相同的按键，仅保留当前动作"/>
+																		ToolTip="{x:Static strings:AppStrings.Settings_Keys_Tooltip_ClaimBinding}"/>
 																</WrapPanel>
 															</StackPanel>
 
@@ -463,7 +464,7 @@
 																	HorizontalContentAlignment="Center"
 																	Command="{Binding StartRecordPrimaryCommand}"
 																	Tag="ShortcutSlotButton"
-																	ToolTip="点击录制第一快捷键">
+																	ToolTip="{x:Static strings:AppStrings.Settings_Keys_Tooltip_RecordPrimary}">
 																	<Button.Style>
 																		<Style TargetType="Button">
 																			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
@@ -522,7 +523,7 @@
 																	Margin="2,0,0,0"
 																	Command="{Binding ClearPrimaryCommand}"
 																	Tag="ShortcutSlotButton"
-																	ToolTip="清空第一快捷键"
+																	ToolTip="{x:Static strings:AppStrings.Settings_Keys_Tooltip_ClearPrimary}"
 																	Visibility="{Binding PrimaryClearVisibility}">
 																	<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 																</Button>
@@ -541,7 +542,7 @@
 																	HorizontalContentAlignment="Center"
 																	Command="{Binding StartRecordSecondaryCommand}"
 																	Tag="ShortcutSlotButton"
-																	ToolTip="点击录制第二快捷键">
+																	ToolTip="{x:Static strings:AppStrings.Settings_Keys_Tooltip_RecordSecondary}">
 																	<Button.Style>
 																		<Style TargetType="Button">
 																			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Toolbar}"/>
@@ -600,7 +601,7 @@
 																	Margin="2,0,0,0"
 																	Command="{Binding ClearSecondaryCommand}"
 																	Tag="ShortcutSlotButton"
-																	ToolTip="清空第二快捷键"
+																	ToolTip="{x:Static strings:AppStrings.Settings_Keys_Tooltip_ClearSecondary}"
 																	Visibility="{Binding SecondaryClearVisibility}">
 																	<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 																</Button>
@@ -615,7 +616,7 @@
 																HorizontalAlignment="Center"
 																VerticalAlignment="Center"
 																Command="{Binding ResetDefaultCommand}"
-																ToolTip="恢复此动作默认快捷键"
+																ToolTip="{x:Static strings:AppStrings.Settings_Keys_Tooltip_ResetAction}"
 																Visibility="{Binding ResetVisibility}">
 																<icons:IconView FontSize="14" Icon="ArrowReset_Regular"/>
 															</Button>
@@ -655,7 +656,7 @@
 									<TextBlock
 										VerticalAlignment="Center"
 										FontSize="12"
-										Text="打开日志目录"
+										Text="{x:Static strings:AppStrings.Settings_Log_OpenLogsFolder}"
 										TextWrapping="NoWrap"/>
 								</StackPanel>
 							</Button>
@@ -687,7 +688,7 @@
 								FontSize="20"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="日志与诊断"
+								Text="{x:Static strings:AppStrings.Settings_Nav_LogsAndDiagnostics}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</DockPanel>
@@ -697,7 +698,7 @@
 
 				<!-- 2. 输出详细度、保留窗口与历史清理 -->
 				<StackPanel Grid.Row="1">
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="输出详细度与滚动策略"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Log_SectionPolicy}"/>
 					<WrapPanel Orientation="Horizontal">
 						<StackPanel Margin="0,2,16,2" Orientation="Horizontal">
 							<TextBlock
@@ -705,7 +706,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="记录级别:"
+								Text="{x:Static strings:AppStrings.Settings_Log_Level}"
 								TextWrapping="NoWrap"/>
 							<ComboBox
 								Style="{StaticResource DesktopComboBoxStyle}"
@@ -722,7 +723,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="保留天数:"
+								Text="{x:Static strings:AppStrings.Settings_Log_RetentionDays}"
 								TextWrapping="NoWrap"/>
 							<ComboBox
 								Style="{StaticResource DesktopComboBoxStyle}"
@@ -745,7 +746,7 @@
 								Style="{StaticResource DesktopToolButtonStyle}"
 								VerticalAlignment="Center"
 								Command="{Binding ClearAllLogsCommand}"
-								Content="清空日志..."
+								Content="{x:Static strings:AppStrings.Settings_Log_ClearLogsEllipsis}"
 								IsEnabled="{Binding HasAnyLogsToClear}"/>
 						</StackPanel>
 					</WrapPanel>
@@ -755,19 +756,19 @@
 				<StackPanel Grid.Row="2" IsEnabled="{Binding IsLogOutputEnabled}">
 					<DockPanel Margin="0,14,0,6" LastChildFill="True">
 						<StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-							<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding SelectAllLogCategoriesCommand}" Content="全选"/>
+							<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding SelectAllLogCategoriesCommand}" Content="{x:Static strings:AppStrings.Common_SelectAll}"/>
 							<Button
 								Style="{StaticResource QuietRuleToolbarButtonStyle}"
 								Margin="2,0,0,0"
 								Command="{Binding SelectCoreLogCategoriesCommand}"
-								Content="仅核心模块"/>
+								Content="{x:Static strings:AppStrings.Settings_Log_CoreModulesOnly}"/>
 						</StackPanel>
 						<TextBlock
 							VerticalAlignment="Center"
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="记录模块分类"
+							Text="{x:Static strings:AppStrings.Settings_Log_ModuleCategories}"
 							TextWrapping="NoWrap"/>
 					</DockPanel>
 
@@ -808,7 +809,7 @@
 									<TextBlock
 										VerticalAlignment="Center"
 										FontSize="12"
-										Text="刷新"
+										Text="{x:Static strings:AppStrings.Common_Refresh}"
 										TextWrapping="NoWrap"/>
 								</StackPanel>
 							</Button>
@@ -884,7 +885,7 @@
 								Visibility="{Binding PluginsListVisibility}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="Add_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="生成示例插件" TextWrapping="NoWrap"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_Plugins_GenerateSample}" TextWrapping="NoWrap"/>
 								</StackPanel>
 							</Button>
 							<Button x:Name="RefreshPluginsButton"
@@ -892,7 +893,7 @@
 								Command="{Binding RefreshPluginsCommand}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="ArrowSync_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="刷新列表" TextWrapping="NoWrap"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_Plugins_RefreshList}" TextWrapping="NoWrap"/>
 								</StackPanel>
 							</Button>
 							<Button x:Name="OpenPluginsFolderButton"
@@ -902,7 +903,7 @@
 								Visibility="{Binding PluginsListVisibility}">
 								<StackPanel Orientation="Horizontal">
 									<icons:IconView Margin="0,0,5,0" VerticalAlignment="Center" FontSize="14" Icon="FolderOpen_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="打开插件目录" TextWrapping="NoWrap"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_Plugins_OpenFolder}" TextWrapping="NoWrap"/>
 								</StackPanel>
 							</Button>
 						</StackPanel>
@@ -918,7 +919,7 @@
 								FontSize="20"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="插件扩展"/>
+								Text="{x:Static strings:AppStrings.Settings_Nav_Plugins}"/>
 						</StackPanel>
 					</DockPanel>
 
@@ -935,7 +936,7 @@
 						Visibility="{Binding SafeModeBannerVisibility}">
 						<StackPanel Orientation="Horizontal">
 							<icons:IconView Margin="0,0,8,0" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource Brush.Warning}" Icon="Warning_Regular"/>
-							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="当前以 --safe-mode 安全模式运行，所有插件已暂停加载"/>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{x:Static strings:AppStrings.Settings_Plugins_SafeModeBanner}"/>
 						</StackPanel>
 					</Border>
 
@@ -945,7 +946,7 @@
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							DockPanel.Dock="Left"
 							VerticalAlignment="Center"
-							Content="启用插件系统"
+							Content="{x:Static strings:AppStrings.Settings_Plugins_EnableSystem}"
 							IsChecked="{Binding EnablePluginSystem}"/>
 						<StackPanel
 							DockPanel.Dock="Right"
@@ -957,7 +958,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="插件主题覆盖:"
+								Text="{x:Static strings:AppStrings.Settings_Plugins_ThemeOverride}"
 								TextWrapping="NoWrap"/>
 							<ComboBox x:Name="PluginThemeOverrideComboBox"
 								Style="{StaticResource DesktopComboBoxStyle}"
@@ -983,17 +984,17 @@
 							HorizontalAlignment="Center"
 							FontSize="14"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="暂无已安装插件"/>
+							Text="{x:Static strings:AppStrings.Settings_Plugins_Empty}"/>
 						<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Margin="0,0,8,0"
 								Command="{Binding CreateSamplePluginCommand}"
-								Content="生成示例插件"/>
+								Content="{x:Static strings:AppStrings.Settings_Plugins_GenerateSample}"/>
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Command="{Binding OpenPluginsFolderCommand}"
-								Content="打开插件目录"/>
+								Content="{x:Static strings:AppStrings.Settings_Plugins_OpenFolder}"/>
 						</StackPanel>
 					</StackPanel>
 
@@ -1026,7 +1027,7 @@
 												Height="26"
 												DockPanel.Dock="Right"
 												Command="{Binding OpenFolderCommand}"
-												ToolTip="打开插件目录">
+												ToolTip="{x:Static strings:AppStrings.Settings_Plugins_OpenFolder}">
 												<icons:IconView FontSize="16" Icon="FolderOpen_Regular"/>
 											</Button>
 											<CheckBox
@@ -1152,7 +1153,7 @@
 												Padding="10,0"
 												DockPanel.Dock="Right"
 												Command="{Binding RetryCommand}"
-												Content="重试加载"/>
+												Content="{x:Static strings:AppStrings.Settings_Plugins_RetryLoad}"/>
 											<TextBlock
 												VerticalAlignment="Center"
 												FontSize="12"
@@ -1205,7 +1206,7 @@
 								FontSize="20"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="关于"
+								Text="{x:Static strings:AppStrings.Settings_Nav_About}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</DockPanel>
@@ -1305,7 +1306,7 @@
 											<TextBlock
 												VerticalAlignment="Center"
 												FontSize="12"
-												Text="GitHub 源码仓库"
+												Text="{x:Static strings:AppStrings.Settings_About_GitHubRepo}"
 												TextWrapping="NoWrap"/>
 										</StackPanel>
 									</Button>
@@ -1325,7 +1326,7 @@
 											<TextBlock
 												VerticalAlignment="Center"
 												FontSize="12"
-												Text="项目主页"
+												Text="{x:Static strings:AppStrings.Settings_About_Homepage}"
 												TextWrapping="NoWrap"/>
 										</StackPanel>
 									</Button>
@@ -1345,7 +1346,7 @@
 											<TextBlock
 												VerticalAlignment="Center"
 												FontSize="12"
-												Text="版本发布"
+												Text="{x:Static strings:AppStrings.Settings_About_Releases}"
 												TextWrapping="NoWrap"/>
 										</StackPanel>
 									</Button>
@@ -1365,7 +1366,7 @@
 											<TextBlock
 												VerticalAlignment="Center"
 												FontSize="12"
-												Text="问题反馈"
+												Text="{x:Static strings:AppStrings.Settings_About_Issues}"
 												TextWrapping="NoWrap"/>
 										</StackPanel>
 									</Button>
@@ -1385,7 +1386,7 @@
 											<TextBlock
 												VerticalAlignment="Center"
 												FontSize="12"
-												Text="社区讨论"
+												Text="{x:Static strings:AppStrings.Settings_About_Discussions}"
 												TextWrapping="NoWrap"/>
 										</StackPanel>
 									</Button>
@@ -1395,7 +1396,7 @@
 					</Border>
 
 					<!-- 3. 运行环境与引擎配置矩阵（双列紧凑键值表） -->
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="运行环境与当前配置"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_About_SectionEnv}"/>
 					<Border
 						BorderThickness="1"
 						BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -1441,7 +1442,7 @@
 					</Border>
 
 					<!-- 4. 程序与本地配置路径（一键复制与打开/定位） -->
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="程序与本地数据路径"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_About_SectionPaths}"/>
 					<Border
 						Margin="0,0,0,4"
 						BorderThickness="1"
@@ -1494,12 +1495,12 @@
 													Margin="0,0,4,0"
 													Command="{Binding CopyPathCommand}"
 													Content="{Binding CopyButtonLabel}"
-													ToolTip="复制路径"/>
+													ToolTip="{x:Static strings:AppStrings.Settings_About_Tooltip_CopyPath}"/>
 												<Button
 													Style="{StaticResource QuietRuleToolbarButtonStyle}"
 													Command="{Binding OpenPathCommand}"
 													Content="{Binding OpenActionLabel}"
-													ToolTip="在资源管理器中打开"/>
+													ToolTip="{x:Static strings:AppStrings.Settings_About_Tooltip_OpenInExplorer}"/>
 											</StackPanel>
 										</Grid>
 									</Border>
@@ -1535,18 +1536,18 @@
 								FontSize="20"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="右键菜单"/>
+								Text="{x:Static strings:AppStrings.Settings_Nav_ContextMenu}"/>
 						</StackPanel>
 						<StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Margin="0,0,6,0"
 								Command="{Binding ApplyContextMenuCompactPresetCommand}"
-								Content="精简默认"/>
+								Content="{x:Static strings:AppStrings.Settings_CtxMenu_CompactDefault}"/>
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Command="{Binding ApplyContextMenuExpandedPresetCommand}"
-								Content="全部展开"/>
+								Content="{x:Static strings:AppStrings.Settings_CtxMenu_ExpandAll}"/>
 						</StackPanel>
 					</Grid>
 

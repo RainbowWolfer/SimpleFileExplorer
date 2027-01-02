@@ -13,6 +13,7 @@ using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -73,9 +74,9 @@ internal sealed class PluginCardItemViewModel : BindableBase {
 		: Visibility.Collapsed;
 
 	public string StatusBadgeText => State switch {
-		PluginRuntimeState.StandbyLazy => "按需待命",
-		PluginRuntimeState.Faulted => "已熔断",
-		PluginRuntimeState.SafeModeSkipped => "安全模式跳过",
+		PluginRuntimeState.StandbyLazy => AppStrings.Settings_Item_PluginStandby,
+		PluginRuntimeState.Faulted => AppStrings.Settings_Item_PluginFaulted,
+		PluginRuntimeState.SafeModeSkipped => AppStrings.Settings_Item_PluginSafeMode,
 		_ => string.Empty,
 	};
 
@@ -105,7 +106,7 @@ internal sealed class PluginCardItemViewModel : BindableBase {
 		VersionText = $"v{desc.Version}";
 		Author = desc.Author;
 		Description = desc.Description;
-		TrackLabel = desc.TrackKind == PluginTrackKind.CoreSdk ? "核心 SDK" : "轻量插件";
+		TrackLabel = desc.TrackKind == PluginTrackKind.CoreSdk ? AppStrings.Settings_Item_TrackCoreSdk : AppStrings.Settings_Item_TrackLite;
 		CapabilityLabels = desc.CapabilityLabels;
 		State = desc.State;
 		LastErrorMessage = desc.LastErrorMessage ?? string.Empty;
@@ -125,9 +126,9 @@ internal sealed class AboutPathItemViewModel : BindableBase {
 
 	public string TargetPath { get; set => SetProperty(ref field, value ?? string.Empty, nameof(TargetPath)); } = string.Empty;
 
-	public string OpenActionLabel => IsFileTarget ? "定位" : "打开";
+	public string OpenActionLabel => IsFileTarget ? AppStrings.Settings_Item_Locate : AppStrings.Ctx_Open;
 
-	public string CopyButtonLabel { get; private set => SetProperty(ref field, value ?? "复制", nameof(CopyButtonLabel)); } = "复制";
+	public string CopyButtonLabel { get; private set => SetProperty(ref field, value ?? AppStrings.Common_Copy, nameof(CopyButtonLabel)); } = AppStrings.Common_Copy;
 
 	public IDelegateCommand CopyPathCommand => field ??= new DelegateCommand(CopyPathToClipboard);
 
@@ -137,7 +138,7 @@ internal sealed class AboutPathItemViewModel : BindableBase {
 		Label = label;
 		IsFileTarget = isFileTarget;
 		TargetPath = targetPath;
-		CopyButtonLabel = "复制";
+		CopyButtonLabel = AppStrings.Common_Copy;
 	}
 
 	private void CopyPathToClipboard() {
@@ -146,14 +147,14 @@ internal sealed class AboutPathItemViewModel : BindableBase {
 		}
 		try {
 			Clipboard.SetText(TargetPath);
-			CopyButtonLabel = "已复制";
+			CopyButtonLabel = AppStrings.Settings_Item_Copied;
 			copyFeedbackTimer?.Stop();
 			copyFeedbackTimer = new DispatcherTimer {
 				Interval = TimeSpan.FromMilliseconds(1200),
 			};
 			copyFeedbackTimer.Tick += (_, _) => {
 				copyFeedbackTimer?.Stop();
-				CopyButtonLabel = "复制";
+				CopyButtonLabel = AppStrings.Common_Copy;
 			};
 			copyFeedbackTimer.Start();
 		} catch (Exception ex) {
@@ -479,7 +480,7 @@ internal sealed class SystemTreeEntryItemViewModel : BindableBase {
 		Kind = model.Kind;
 		Label = SystemTreeEntryConfigModel.GetSettingLabel(model.Kind);
 		Icon = SystemTreeEntryConfigModel.GetIcon(model.Kind);
-		PhysicalPathText = SystemTreeEntryConfigModel.TryResolvePhysicalPath(model.Kind) ?? "当前系统未检测到该目录";
+		PhysicalPathText = SystemTreeEntryConfigModel.TryResolvePhysicalPath(model.Kind) ?? AppStrings.Settings_Item_SysFolderMissing;
 		IsEnabled = model.IsEnabled;
 	}
 
@@ -589,7 +590,7 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 		RaisePropertyChanged(nameof(Description));
 	}
 
-	public string ScopeBadgeText => Definition.Scope == ShortcutScope.Global ? "全局" : "列表";
+	public string ScopeBadgeText => Definition.Scope == ShortcutScope.Global ? AppStrings.Settings_Item_ScopeGlobal : AppStrings.Settings_Item_ScopeList;
 
 	public string DefaultPrimary => KeyboardShortcutService.NormalizeStoredChordText(Definition.DefaultPrimary);
 
@@ -655,9 +656,9 @@ internal sealed class ShortcutEntryViewModel : BindableBase {
 		!string.Equals(PrimaryKey, DefaultPrimary, StringComparison.OrdinalIgnoreCase)
 		|| !string.Equals(SecondaryKey, DefaultSecondary, StringComparison.OrdinalIgnoreCase);
 
-	public string PrimaryDisplayText => IsRecordingPrimary ? "按下按键..." : (HasPrimaryValue ? PrimaryKey : "未设置");
+	public string PrimaryDisplayText => IsRecordingPrimary ? AppStrings.Settings_Item_PressKey : (HasPrimaryValue ? PrimaryKey : AppStrings.Settings_Item_Unset);
 
-	public string SecondaryDisplayText => IsRecordingSecondary ? "按下按键..." : (HasSecondaryValue ? SecondaryKey : "未设置");
+	public string SecondaryDisplayText => IsRecordingSecondary ? AppStrings.Settings_Item_PressKey : (HasSecondaryValue ? SecondaryKey : AppStrings.Settings_Item_Unset);
 
 	public Visibility PrimaryClearVisibility => HasPrimaryValue && !IsRecordingPrimary ? Visibility.Visible : Visibility.Collapsed;
 
@@ -983,8 +984,8 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			string suffix = FolderViewProfileService.IsWildcardOrRegexPattern(model.Pattern)
 				? string.Empty
 				: model.MatchScope switch {
-					FolderRuleMatchScope.ThisFolderAndSubfolders => "  [含子文件夹]",
-					FolderRuleMatchScope.SubfoldersOnly => "  [仅子文件夹]",
+					FolderRuleMatchScope.ThisFolderAndSubfolders => AppStrings.Settings_Item_ScopeSubfoldersTag,
+					FolderRuleMatchScope.SubfoldersOnly => AppStrings.Settings_Item_ScopeSubfoldersOnlyTag,
 					_ => string.Empty,
 				};
 			return (!string.IsNullOrWhiteSpace(model.Name) ? model.Name : model.Pattern) + suffix;
@@ -1032,33 +1033,33 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 				ExplorerViewMode.Thumbnails => new(
 					IconNameEnum.Grid_Regular,
 					ThumbnailSizePresetModel.FormatDimensionsCompact(rule.ThumbnailCardSize, rule.ThumbnailCardHeight),
-					$"缩略图视图 {ThumbnailSizePresetModel.FormatDimensions(rule.ThumbnailCardSize, rule.ThumbnailCardHeight)}",
+					LocalizationManager.FormatText(AppStrings.Settings_Item_ThumbViewFormat, ThumbnailSizePresetModel.FormatDimensions(rule.ThumbnailCardSize, rule.ThumbnailCardHeight)),
 					FolderViewSummaryChipTone.Accent,
 					IsMonospace: true
 				),
 				ExplorerViewMode.Waterfall => new(
 					IconNameEnum.Board_Regular,
 					$"{WaterfallViewLimits.ClampBaseSize(rule.WaterfallBaseSize)}px",
-					$"瀑布流画廊 {WaterfallViewLimits.ClampBaseSize(rule.WaterfallBaseSize)} px",
+					LocalizationManager.FormatText(AppStrings.Settings_Item_WaterfallFormat, WaterfallViewLimits.ClampBaseSize(rule.WaterfallBaseSize)),
 					FolderViewSummaryChipTone.Accent,
 					IsMonospace: true
 				),
 				ExplorerViewMode.ThisPcContentBars => new(
 					IconNameEnum.HardDrive_Regular,
-					"宽条",
-					"此电脑横向宽容量条视图",
+					AppStrings.MainVm_StatusShort_WideBars,
+					AppStrings.Settings_Item_ThisPcBarsTip,
 					FolderViewSummaryChipTone.Accent
 				),
 				ExplorerViewMode.ThisPcTiles => new(
 					IconNameEnum.Apps_Regular,
-					"磁贴",
-					"此电脑多列紧凑磁贴视图",
+					AppStrings.MainVm_StatusShort_Tiles,
+					AppStrings.Settings_Item_ThisPcTilesTip,
 					FolderViewSummaryChipTone.Accent
 				),
 				_ => new(
 					IconNameEnum.Table_Regular,
 					rule.ListFontSize.ToString(CultureInfo.InvariantCulture),
-					$"详细信息表格 {rule.ListFontSize} px",
+					LocalizationManager.FormatText(AppStrings.Settings_Item_DetailsTableFormat, rule.ListFontSize),
 					FolderViewSummaryChipTone.Accent,
 					IsMonospace: true
 				),
@@ -1073,7 +1074,7 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 				chips.Add(new FolderViewSummaryChip(
 					IconNameEnum.GroupList_Regular,
 					grpName,
-					$"按{grpName}分组",
+					LocalizationManager.FormatText(AppStrings.Settings_Item_GroupByFormat, grpName),
 					FolderViewSummaryChipTone.Folder
 				));
 			}
@@ -1082,7 +1083,7 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			chips.Add(new FolderViewSummaryChip(
 				rule.SortAscending ? IconNameEnum.ArrowSortUp_Regular : IconNameEnum.ArrowSortDown_Regular,
 				sortCol,
-				rule.SortAscending ? $"按{sortCol}升序" : $"按{sortCol}降序",
+				LocalizationManager.FormatText(rule.SortAscending ? AppStrings.Settings_Item_SortAscFormat : AppStrings.Settings_Item_SortDescFormat, sortCol),
 				FolderViewSummaryChipTone.Success
 			));
 		}
@@ -1096,8 +1097,8 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			}
 			chips.Add(new FolderViewSummaryChip(
 				IconNameEnum.ColumnTriple_Regular,
-				visCount > 0 ? $"{visCount}列" : "列",
-				visCount > 0 ? $"自定义列布局 ({visCount} 列)" : "自定义列布局",
+				visCount > 0 ? LocalizationManager.FormatText(AppStrings.Settings_Item_ColumnsShortFormat, visCount) : AppStrings.Settings_Item_ColumnShort,
+				visCount > 0 ? LocalizationManager.FormatText(AppStrings.Settings_Item_CustomColumnsFormat, visCount) : AppStrings.Settings_Item_CustomColumns,
 				FolderViewSummaryChipTone.Muted,
 				IsMonospace: visCount > 0
 			));
@@ -1107,18 +1108,18 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			chips.Add(new FolderViewSummaryChip(
 				IconNameEnum.Filter_Regular,
 				rule.VisualFilter.Trim(),
-				$"自动过滤: {rule.VisualFilter.Trim()}",
+				LocalizationManager.FormatText(AppStrings.Settings_Item_AutoFilterFormat, rule.VisualFilter.Trim()),
 				FolderViewSummaryChipTone.Folder,
 				IsMonospace: true
 			));
 		}
 
 		if (rule.ApplyBranchView && rule.EnableBranchView) {
-			string depthText = rule.BranchMaxDepth > 0 ? $"{rule.BranchMaxDepth}层" : "不限";
+			string depthText = rule.BranchMaxDepth > 0 ? LocalizationManager.FormatText(AppStrings.Settings_Item_DepthLevelsFormat, rule.BranchMaxDepth) : AppStrings.Settings_Item_DepthUnlimited;
 			chips.Add(new FolderViewSummaryChip(
 				IconNameEnum.BranchFork_Regular,
-				"展开视图",
-				$"自动开启展开视图 ({(rule.BranchIncludeFolders ? "含目录" : "仅文件")} · {depthText})",
+				AppStrings.Settings_Item_BranchView,
+				LocalizationManager.FormatText(AppStrings.Settings_Item_BranchViewTipFormat, rule.BranchIncludeFolders ? AppStrings.Settings_Item_IncludeFolders : AppStrings.Settings_Item_FilesOnly, depthText),
 				FolderViewSummaryChipTone.Accent
 			));
 		}
@@ -1126,8 +1127,8 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 		if (chips.Count == 0) {
 			chips.Add(new FolderViewSummaryChip(
 				IconNameEnum.Info_Regular,
-				"无覆盖",
-				"未启用任何视图覆盖项",
+				AppStrings.Settings_Item_NoOverrides,
+				AppStrings.Settings_Item_NoOverridesTip,
 				FolderViewSummaryChipTone.Muted
 			));
 		}
@@ -1142,33 +1143,33 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			ExplorerViewMode.Thumbnails => new(
 				IconNameEnum.Grid_Regular,
 				ThumbnailSizePresetModel.FormatDimensionsCompact(profile.ThumbnailCardSize, profile.ThumbnailCardHeight),
-				$"缩略图网格 {ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)}",
+				LocalizationManager.FormatText(AppStrings.Settings_Item_ThumbGridFormat, ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)),
 				FolderViewSummaryChipTone.Accent,
 				IsMonospace: true
 			),
 			ExplorerViewMode.Waterfall => new(
 				IconNameEnum.Board_Regular,
 				$"{WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)}px",
-				$"瀑布流画廊 {WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)} px",
+				LocalizationManager.FormatText(AppStrings.Settings_Item_WaterfallFormat, WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)),
 				FolderViewSummaryChipTone.Accent,
 				IsMonospace: true
 			),
 			ExplorerViewMode.ThisPcContentBars => new(
 				IconNameEnum.HardDrive_Regular,
-				"宽条",
-				"横向宽容量条",
+				AppStrings.MainVm_StatusShort_WideBars,
+				AppStrings.ViewMenu_ThisPcWideBars,
 				FolderViewSummaryChipTone.Accent
 			),
 			ExplorerViewMode.ThisPcTiles => new(
 				IconNameEnum.Apps_Regular,
-				"磁贴",
-				"多列紧凑磁贴",
+				AppStrings.MainVm_StatusShort_Tiles,
+				AppStrings.ViewMenu_ThisPcCompactTiles,
 				FolderViewSummaryChipTone.Accent
 			),
 			_ => new(
 				IconNameEnum.Table_Regular,
 				profile.ListFontSize.ToString(CultureInfo.InvariantCulture),
-				$"详细信息表格 {profile.ListFontSize} px",
+				LocalizationManager.FormatText(AppStrings.Settings_Item_DetailsTableFormat, profile.ListFontSize),
 				FolderViewSummaryChipTone.Accent,
 				IsMonospace: true
 			),
@@ -1180,7 +1181,7 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 			chips.Add(new FolderViewSummaryChip(
 				IconNameEnum.GroupList_Regular,
 				grpName,
-				$"按{grpName}分组",
+				LocalizationManager.FormatText(AppStrings.Settings_Item_GroupByFormat, grpName),
 				FolderViewSummaryChipTone.Folder
 			));
 		}
@@ -1189,7 +1190,7 @@ internal sealed class FolderViewRuleItemViewModel : BindableBase {
 		chips.Add(new FolderViewSummaryChip(
 			profile.SortAscending ? IconNameEnum.ArrowSortUp_Regular : IconNameEnum.ArrowSortDown_Regular,
 			sortCol,
-			profile.SortAscending ? $"按{sortCol}升序" : $"按{sortCol}降序",
+			LocalizationManager.FormatText(profile.SortAscending ? AppStrings.Settings_Item_SortAscFormat : AppStrings.Settings_Item_SortDescFormat, sortCol),
 			FolderViewSummaryChipTone.Success
 		));
 
@@ -1302,10 +1303,10 @@ internal sealed class ContextMenuGroupViewModel {
 }
 
 internal sealed class ContextMenuItemPlacementViewModel : BindableBase {
-	public static IReadOnlyList<SettingChoiceItem<ContextMenuItemPlacement>> PlacementChoices { get; } = [
-		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.TopLevel, "一级显示"),
-		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.MoreSubmenu, "收进更多操作"),
-		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.Hidden, "隐藏"),
+	public static IReadOnlyList<SettingChoiceItem<ContextMenuItemPlacement>> PlacementChoices => [
+		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.TopLevel, AppStrings.Settings_Item_CtxTopLevel),
+		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.MoreSubmenu, AppStrings.Settings_Item_CtxMoreSubmenu),
+		new SettingChoiceItem<ContextMenuItemPlacement>(ContextMenuItemPlacement.Hidden, AppStrings.Settings_Item_CtxHidden),
 	];
 
 	public string Key { get; }

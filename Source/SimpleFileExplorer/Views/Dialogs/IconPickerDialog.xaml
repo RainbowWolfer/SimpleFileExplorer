@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:IconPickerDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	SnapsToDevicePixels="True"
@@ -139,13 +140,13 @@
 				<StackPanel Orientation="Horizontal">
 					<RadioButton
 						Style="{StaticResource PickerTabRadioStyle}"
-						Content="内置图标"
+						Content="{x:Static strings:AppStrings.IconPicker_BuiltIn}"
 						GroupName="IconSourceMode"
 						IsChecked="{Binding IsBuiltInTabSelected}"/>
 					<RadioButton
 						Style="{StaticResource PickerTabRadioStyle}"
 						Margin="2,0,0,0"
-						Content="外部图标文件"
+						Content="{x:Static strings:AppStrings.IconPicker_ExternalFile}"
 						GroupName="IconSourceMode"
 						IsChecked="{Binding IsExternalTabSelected}"/>
 				</StackPanel>
@@ -238,21 +239,21 @@
 							Style="{StaticResource PickerTabRadioStyle}"
 							Height="24"
 							Padding="8,0"
-							Content="全部"
+							Content="{x:Static strings:AppStrings.Settings_Keys_FilterAll}"
 							GroupName="BuiltInVariant"
 							IsChecked="{Binding IsVariantAll}"/>
 						<RadioButton
 							Style="{StaticResource PickerTabRadioStyle}"
 							Height="24"
 							Padding="8,0"
-							Content="线框"
+							Content="{x:Static strings:AppStrings.IconPicker_Regular}"
 							GroupName="BuiltInVariant"
 							IsChecked="{Binding IsVariantRegular}"/>
 						<RadioButton
 							Style="{StaticResource PickerTabRadioStyle}"
 							Height="24"
 							Padding="8,0"
-							Content="实心"
+							Content="{x:Static strings:AppStrings.IconPicker_Filled}"
 							GroupName="BuiltInVariant"
 							IsChecked="{Binding IsVariantFilled}"/>
 					</StackPanel>
@@ -270,7 +271,7 @@
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
 						IsHitTestVisible="False"
-						Text="搜索图标名称，如 folder / code / lock"
+						Text="{x:Static strings:AppStrings.IconPicker_SearchPlaceholder}"
 						Visibility="{Binding BuiltInSearchPlaceholderVisibility}"/>
 				</Grid>
 			</DockPanel>
@@ -360,7 +361,7 @@
 					DockPanel.Dock="Left"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="颜色"/>
+					Text="{x:Static strings:AppStrings.IconPicker_Color}"/>
 
 				<Button
 					Style="{StaticResource DesktopToolButtonStyle}"
@@ -368,7 +369,7 @@
 					Margin="0,0,8,0"
 					Padding="8,0"
 					Command="{Binding ClearColorCommand}"
-					Content="跟随主题"
+					Content="{x:Static strings:AppStrings.Settings_Vm_FollowThemeShort}"
 					DockPanel.Dock="Left"/>
 
 				<ItemsControl VerticalAlignment="Center" DockPanel.Dock="Left" ItemsSource="{Binding ColorSwatches}">
@@ -433,7 +434,7 @@
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
 						IsHitTestVisible="False"
-						Text="选择 .ico / .png / .exe / .dll 文件路径"
+						Text="{x:Static strings:AppStrings.IconPicker_ExternalPlaceholder}"
 						Visibility="{Binding ExternalPathPlaceholderVisibility}"/>
 				</Grid>
 				<Button
@@ -441,7 +442,7 @@
 					Grid.Column="2"
 					Height="28"
 					Command="{Binding BrowseExternalFileCommand}"
-					Content="浏览(_B)..."/>
+					Content="{x:Static strings:AppStrings.IconPicker_BrowseAccessKey}"/>
 			</Grid>
 
 			<!-- 系统常用图标库快捷入口 + 计数 -->
@@ -459,7 +460,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="系统图标库"/>
+						Text="{x:Static strings:AppStrings.IconPicker_SystemLibraries}"/>
 					<Button
 						Style="{StaticResource DesktopToolButtonStyle}"
 						Height="24"

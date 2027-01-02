@@ -1098,7 +1098,7 @@ public sealed class FolderViewsAndGroupingTests {
 				Assert.Equal(Visibility.Collapsed, thumbBox.Visibility);
 				Assert.Equal(200, wfBox.SelectedValue);
 				Assert.NotNull(wfBox.SelectedItem);
-				Assert.Equal("200 px 标准", ((SettingChoiceItem<int>)wfBox.SelectedItem!).Label);
+				Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Settings_Choice_Wf200, ((SettingChoiceItem<int>)wfBox.SelectedItem!).Label);
 				Assert.True(wfBox.SelectedIndex >= 0);
 
 				// 修改瀑布流为 320 px 后切回详细信息、再切回瀑布流与缩略图，均保持有效选中且不互相覆盖

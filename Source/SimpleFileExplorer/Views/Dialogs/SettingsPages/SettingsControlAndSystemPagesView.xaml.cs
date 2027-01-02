@@ -1,4 +1,5 @@
 ﻿using RW.Icons;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.Views.Dialogs;
 using System;
 using System.Windows;
@@ -28,7 +29,7 @@ public partial class SettingsControlAndSystemPagesView : UserControl {
 		};
 
 		MenuItem copyModifiedItem = new() {
-			Header = new TextBlock { Text = "复制已修改快捷键清单", FontSize = 12.0 },
+			Header = new TextBlock { Text = AppStrings.Settings_Keys_CopyModifiedList, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.Copy_Regular, FontSize = 16.0 },
 			IsEnabled = vm.ModifiedShortcutCount > 0,
 		};
@@ -38,8 +39,8 @@ public partial class SettingsControlAndSystemPagesView : UserControl {
 		_ = menu.Items.Add(new Separator());
 
 		string resetLabel = vm.ModifiedShortcutCount > 0
-			? $"恢复全部默认快捷键 ({vm.ModifiedShortcutCount} 项)..."
-			: "恢复全部默认快捷键...";
+			? LocalizationManager.FormatText(AppStrings.Settings_Keys_ResetAllCountFormat, vm.ModifiedShortcutCount)
+			: AppStrings.Settings_Keys_ResetAllEllipsis;
 		MenuItem resetAllItem = new() {
 			Header = new TextBlock { Text = resetLabel, FontSize = 12.0 },
 			Icon = new IconView { Icon = IconNameEnum.ArrowReset_Regular, FontSize = 16.0 },

@@ -4,6 +4,7 @@ using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -54,50 +55,50 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	private static readonly FontFamily MonospaceLabelFont = new("Consolas, Microsoft YaHei UI");
 	private static readonly FontFamily StandardUiFont = new("Microsoft YaHei UI");
 
-	private static readonly IReadOnlyList<SettingChoiceItem<RuleConditionMode>> BuiltInConditionModes = [
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.Extension, "文件扩展名"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.FolderStructure, "文件夹结构"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.Attribute, "文件或目录属性"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.FileSize, "文件大小"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.ModifiedTime, "修改时间"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.PathLength, "完整路径长度预警"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.NamePattern, "文件名通配或正则"),
-		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.CustomExpression, "自定义组合表达式"),
+	private static IReadOnlyList<SettingChoiceItem<RuleConditionMode>> BuiltInConditionModes => [
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.Extension, AppStrings.ColorRule_ModeExtension),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.FolderStructure, AppStrings.ColorRule_ModeFolderStructure),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.Attribute, AppStrings.ColorRule_ModeAttribute),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.FileSize, AppStrings.ColorRule_ModeFileSize),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.ModifiedTime, AppStrings.ColorRule_ModeModifiedTime),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.PathLength, AppStrings.ColorRule_ModePathLength),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.NamePattern, AppStrings.ColorRule_ModeNamePattern),
+		new SettingChoiceItem<RuleConditionMode>(RuleConditionMode.CustomExpression, AppStrings.ColorRule_ModeCustomExpr),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<string>> BuiltInFolderStructureOptions = [
-		new SettingChoiceItem<string>("folder:empty", "空文件夹"),
-		new SettingChoiceItem<string>("folder:leaf", "叶子文件夹"),
-		new SettingChoiceItem<string>("folder:branch", "含子目录的分支文件夹"),
-		new SettingChoiceItem<string>("type:dir", "所有文件夹"),
+	private static IReadOnlyList<SettingChoiceItem<string>> BuiltInFolderStructureOptions => [
+		new SettingChoiceItem<string>("folder:empty", AppStrings.ColorRule_FolderEmpty),
+		new SettingChoiceItem<string>("folder:leaf", AppStrings.ColorRule_FolderLeaf),
+		new SettingChoiceItem<string>("folder:branch", AppStrings.ColorRule_FolderBranch),
+		new SettingChoiceItem<string>("type:dir", AppStrings.ColorRule_FolderAll),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<string>> BuiltInAttributeOptions = [
-		new SettingChoiceItem<string>("attr:reparse", "符号链接 / 目录联接"),
-		new SettingChoiceItem<string>("attr:system", "系统"),
-		new SettingChoiceItem<string>("attr:hidden", "隐藏"),
-		new SettingChoiceItem<string>("attr:readonly", "只读"),
-		new SettingChoiceItem<string>("attr:encrypted", "EFS 加密"),
-		new SettingChoiceItem<string>("attr:compressed", "NTFS 压缩"),
-		new SettingChoiceItem<string>("attr:archive", "归档"),
+	private static IReadOnlyList<SettingChoiceItem<string>> BuiltInAttributeOptions => [
+		new SettingChoiceItem<string>("attr:reparse", AppStrings.ColorRule_AttrReparse),
+		new SettingChoiceItem<string>("attr:system", AppStrings.ColorRule_AttrSystem),
+		new SettingChoiceItem<string>("attr:hidden", AppStrings.ColorRule_AttrHidden),
+		new SettingChoiceItem<string>("attr:readonly", AppStrings.ColorRule_AttrReadOnly),
+		new SettingChoiceItem<string>("attr:encrypted", AppStrings.ColorRule_AttrEncrypted),
+		new SettingChoiceItem<string>("attr:compressed", AppStrings.ColorRule_AttrCompressed),
+		new SettingChoiceItem<string>("attr:archive", AppStrings.ColorRule_AttrArchive),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<RuleSizeOperatorKind>> BuiltInSizeOperators = [
-		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.ZeroEmpty, "0 字节空文件"),
-		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.GreaterOrEqual, "大于等于"),
-		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.LessOrEqual, "小于等于"),
-		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.Range, "大小区间"),
+	private static IReadOnlyList<SettingChoiceItem<RuleSizeOperatorKind>> BuiltInSizeOperators => [
+		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.ZeroEmpty, AppStrings.ColorRule_SizeZero),
+		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.GreaterOrEqual, AppStrings.ColorRule_SizeGte),
+		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.LessOrEqual, AppStrings.ColorRule_SizeLte),
+		new SettingChoiceItem<RuleSizeOperatorKind>(RuleSizeOperatorKind.Range, AppStrings.ColorRule_SizeRange),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<RuleTimePresetKind>> BuiltInTimePresets = [
-		new SettingChoiceItem<RuleTimePresetKind>(RuleTimePresetKind.Today, "今日修改"),
-		new SettingChoiceItem<RuleTimePresetKind>(RuleTimePresetKind.Yesterday, "昨日修改"),
-		new SettingChoiceItem<RuleTimePresetKind>(RuleTimePresetKind.WithinDuration, "最近指定时长内"),
+	private static IReadOnlyList<SettingChoiceItem<RuleTimePresetKind>> BuiltInTimePresets => [
+		new SettingChoiceItem<RuleTimePresetKind>(RuleTimePresetKind.Today, AppStrings.ColorRule_TimeToday),
+		new SettingChoiceItem<RuleTimePresetKind>(RuleTimePresetKind.Yesterday, AppStrings.ColorRule_TimeYesterday),
+		new SettingChoiceItem<RuleTimePresetKind>(RuleTimePresetKind.WithinDuration, AppStrings.ColorRule_TimeWithin),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<bool>> BuiltInNamePatternKinds = [
-		new SettingChoiceItem<bool>(false, "通配符"),
-		new SettingChoiceItem<bool>(true, "正则表达式"),
+	private static IReadOnlyList<SettingChoiceItem<bool>> BuiltInNamePatternKinds => [
+		new SettingChoiceItem<bool>(false, AppStrings.ColorRule_Wildcard),
+		new SettingChoiceItem<bool>(true, AppStrings.ColorRule_Regex),
 	];
 
 	private bool ruleEnabled = true;
@@ -146,15 +147,15 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	}
 
 	public string ActiveParameterLabel => SelectedConditionMode switch {
-		RuleConditionMode.Extension => "扩展名",
-		RuleConditionMode.FolderStructure => "目录状态",
-		RuleConditionMode.Attribute => "目标属性",
-		RuleConditionMode.FileSize => "大小条件",
-		RuleConditionMode.ModifiedTime => "时间范围",
-		RuleConditionMode.PathLength => "路径阈值",
-		RuleConditionMode.NamePattern => "匹配模式",
-		RuleConditionMode.CustomExpression => "表达式",
-		_ => "匹配参数",
+		RuleConditionMode.Extension => AppStrings.ColorRule_ParamExt,
+		RuleConditionMode.FolderStructure => AppStrings.ColorRule_ParamFolder,
+		RuleConditionMode.Attribute => AppStrings.ColorRule_ParamAttr,
+		RuleConditionMode.FileSize => AppStrings.ColorRule_ParamSize,
+		RuleConditionMode.ModifiedTime => AppStrings.ColorRule_ParamTime,
+		RuleConditionMode.PathLength => AppStrings.ColorRule_ParamPath,
+		RuleConditionMode.NamePattern => AppStrings.ColorRule_ParamPattern,
+		RuleConditionMode.CustomExpression => AppStrings.ColorRule_ParamExpr,
+		_ => AppStrings.ColorRule_ParamDefault,
 	};
 
 	public Visibility ModeExtensionVisibility => SelectedConditionMode == RuleConditionMode.Extension ? Visibility.Visible : Visibility.Collapsed;
@@ -231,7 +232,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	} = string.Empty;
 
 	public string SizeValuePlaceholder =>
-		SelectedSizeOperator == RuleSizeOperatorKind.Range ? "如 1MB..50MB" : "如 100MB 或 512KB";
+		SelectedSizeOperator == RuleSizeOperatorKind.Range ? AppStrings.ColorRule_SizeRangePlaceholder : AppStrings.ColorRule_SizeSinglePlaceholder;
 
 	public Visibility SizeValuePlaceholderVisibility =>
 		string.IsNullOrEmpty(SizeValueInput) ? Visibility.Visible : Visibility.Collapsed;
@@ -350,9 +351,9 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 
 	public bool HasBackColor => ColorHexHelper.TryParseHexColor(BackColorHex, out _);
 
-	public string TextColorDisplayLabel => HasTextColor ? TextColorHex!.ToUpperInvariant() : "默认字色";
+	public string TextColorDisplayLabel => HasTextColor ? TextColorHex!.ToUpperInvariant() : AppStrings.ColorRule_DefaultTextColor;
 
-	public string BackColorDisplayLabel => HasBackColor ? BackColorHex!.ToUpperInvariant() : "无背景";
+	public string BackColorDisplayLabel => HasBackColor ? BackColorHex!.ToUpperInvariant() : AppStrings.ColorRule_NoBackground;
 
 	public FontFamily TextColorLabelFontFamily => HasTextColor ? MonospaceLabelFont : StandardUiFont;
 
@@ -395,7 +396,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 		IsPreviewDarkSurface ? IconNameEnum.WeatherSunny_Regular : IconNameEnum.WeatherMoon_Regular;
 
 	public string PreviewThemeToggleLabel =>
-		IsPreviewDarkSurface ? "试看浅色底板" : "试看深色底板";
+		IsPreviewDarkSurface ? AppStrings.ColorRule_PreviewLightBg : AppStrings.ColorRule_PreviewDarkBg;
 
 	public SolidColorBrush PreviewRowSurfaceBrush { get; private set => SetProperty(ref field, value, nameof(PreviewRowSurfaceBrush)); }
 
@@ -432,7 +433,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	});
 
 	public IDelegateCommand PickTextColorCommand => field ??= new DelegateCommand(() => {
-		ColorPickerDialogParameter param = new("选择文本颜色", TextColorHex ?? "#5B8DEF");
+		ColorPickerDialogParameter param = new(AppStrings.ColorRule_PickTextColorTitle, TextColorHex ?? "#5B8DEF");
 		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			TextColorHex = param.ResultHexColor;
 		}
@@ -441,7 +442,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	public IDelegateCommand ClearTextColorCommand => field ??= new DelegateCommand(() => TextColorHex = null);
 
 	public IDelegateCommand PickBackColorCommand => field ??= new DelegateCommand(() => {
-		ColorPickerDialogParameter param = new("选择背景胶囊颜色", BackColorHex ?? "#D94235");
+		ColorPickerDialogParameter param = new(AppStrings.ColorRule_PickBackColorTitle, BackColorHex ?? "#D94235");
 		if (ColorPickerDialog.ShowOKCancel(this, param) && !string.IsNullOrEmpty(param.ResultHexColor)) {
 			BackColorHex = param.ResultHexColor;
 		}
@@ -450,9 +451,9 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	public IDelegateCommand ClearBackColorCommand => field ??= new DelegateCommand(() => BackColorHex = null);
 
 	public ColorFilterRuleDialogViewModel() {
-		DialogTitle = "新建颜色过滤规则";
-		ConfirmDialogCommand.Content = "确定";
-		CancelDialogCommand.Content = "取消";
+		DialogTitle = AppStrings.ColorRule_NewDialogTitle;
+		ConfirmDialogCommand.Content = AppStrings.Common_Ok;
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 
 		isLoadingModel = true;
 		IsPreviewDarkSurface = ThemeManager.Instance.IsDark;
@@ -483,7 +484,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 
 		if (Parameter?.ExistingRule is ColorFilterRuleModel rawExisting) {
 			ColorFilterRuleModel existing = rawExisting.Clone();
-			DialogTitle = "编辑颜色过滤规则";
+			DialogTitle = AppStrings.ColorRule_EditDialogTitle;
 			ruleEnabled = existing.IsEnabled;
 			RuleNameInput = existing.Name;
 			TextColorHex = existing.TextColorHex;
@@ -491,7 +492,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 			IsBold = existing.IsBold;
 			ApplyExpressionToStructuredFields(existing.Expression);
 		} else {
-			DialogTitle = "新建颜色过滤规则";
+			DialogTitle = AppStrings.ColorRule_NewDialogTitle;
 			ruleEnabled = true;
 			RuleNameInput = string.Empty;
 			SelectedConditionMode = RuleConditionMode.Extension;
@@ -792,7 +793,7 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 	private void RefreshCustomDiagnostic() {
 		string trimmed = CustomExpressionInput.Trim();
 		if (trimmed.Length == 0) {
-			CustomDiagnosticMessage = "提示：多个条件以空格分隔表示“且”，以 | 分隔表示“或”，条件前加 ! 取反。";
+			CustomDiagnosticMessage = AppStrings.ColorRule_CustomDiagHint;
 			CustomDiagnosticBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 				ThemeManager.Instance.IsDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(102, 112, 133)
 			);
@@ -801,12 +802,12 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 
 		CompiledColorFilterExpression compiled = ColorFilterExpressionCompiler.Compile(trimmed);
 		if (compiled.IsValid) {
-			CustomDiagnosticMessage = $"匹配语义：{compiled.HumanSummary}";
+			CustomDiagnosticMessage = LocalizationManager.FormatText(AppStrings.ColorRule_DiagSummaryFormat, compiled.HumanSummary);
 			CustomDiagnosticBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 				ThemeManager.Instance.IsDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61)
 			);
 		} else {
-			CustomDiagnosticMessage = $"语法提示：{compiled.ErrorMessage}";
+			CustomDiagnosticMessage = LocalizationManager.FormatText(AppStrings.ColorRule_DiagErrorFormat, compiled.ErrorMessage);
 			CustomDiagnosticBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 				ThemeManager.Instance.IsDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38)
 			);
@@ -948,12 +949,12 @@ internal sealed class ColorFilterRuleDialogViewModel : DialogViewModelOkCancel<C
 		string effectiveExpr = BuildEffectiveExpression();
 		CompiledColorFilterExpression compiled = ColorFilterExpressionCompiler.Compile(effectiveExpr);
 		if (!compiled.IsValid) {
-			message = compiled.ErrorMessage ?? "请填写有效的匹配条件参数。";
+			message = compiled.ErrorMessage ?? AppStrings.ColorRule_ErrInvalidParam;
 			SimpleModeValidationError = message;
 			return false;
 		}
 		if (!HasTextColor && !HasBackColor && !IsBold) {
-			message = "请至少为该规则设置文本颜色、背景胶囊颜色或勾选粗体文本。";
+			message = AppStrings.ColorRule_ErrNoStyle;
 			SimpleModeValidationError = message;
 			return false;
 		}

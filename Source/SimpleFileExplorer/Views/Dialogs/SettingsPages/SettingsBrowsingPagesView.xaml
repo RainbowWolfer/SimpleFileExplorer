@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:SettingsDialogViewModel}"
 	mc:Ignorable="d">
 
@@ -39,22 +40,22 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="目录树和列表"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_TreeAndList}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件与目录可见性"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="显示隐藏的文件和文件夹" IsChecked="{Binding ShowHiddenItems}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="显示受保护的操作系统文件" IsChecked="{Binding ShowProtectedSystemFiles}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionVisibility}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ShowHidden}" IsChecked="{Binding ShowHiddenItems}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ShowSystem}" IsChecked="{Binding ShowProtectedSystemFiles}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="目录导航与选中记忆"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionNavMemory}"/>
 					<WrapPanel Orientation="Horizontal">
 						<CheckBox
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							Margin="0,3,12,3"
 							VerticalAlignment="Center"
-							Content="记住每个列表上次进入或打开的项目"
+							Content="{x:Static strings:AppStrings.Settings_Browse_RememberLastSelected}"
 							IsChecked="{Binding RememberFolderSelection}"/>
 						<Button
 							Style="{StaticResource DesktopToolButtonStyle}"
@@ -64,9 +65,9 @@
 							Content="{Binding ClearFolderSelectionMemoryButtonText}"
 							IsEnabled="{Binding HasFolderSelectionMemoryEntries}"/>
 					</WrapPanel>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="状态栏支持点击执行快捷操作" IsChecked="{Binding EnableStatusBarQuickActions}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_StatusBarQuickActions}" IsChecked="{Binding EnableStatusBarQuickActions}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="详细信息表格外观"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionDetailsAppearance}"/>
 					<Grid Margin="0,4,0,6">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="136"/>
@@ -77,7 +78,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="表格网格线:"/>
+							Text="{x:Static strings:AppStrings.Settings_Browse_GridLines}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -88,23 +89,23 @@
 							SelectedValuePath="Value"
 							ItemsSource="{Binding DetailsGridLinesChoices}"/>
 					</Grid>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="启用行交替背景色" IsChecked="{Binding ShowAlternatingRowColors}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_AlternatingRows}" IsChecked="{Binding ShowAlternatingRowColors}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树状态与引导线"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="浏览目录时左侧目录树自动跟随展开当前路径" IsChecked="{Binding AutoSyncTreeOnNavigation}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionTreeGuides}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_AutoSyncTree}" IsChecked="{Binding AutoSyncTreeOnNavigation}"/>
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="24,2,0,2"
-						Content="导航时自动收起非当前路径的分支"
+						Content="{x:Static strings:AppStrings.Settings_Browse_AutoCollapseInactive}"
 						IsChecked="{Binding AutoCollapseUnrelatedTreeNodes}"
 						IsEnabled="{Binding AutoSyncTreeOnNavigation}"/>
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="48,2,0,4"
-						Content="同时收起当前选中节点自身的子目录"
+						Content="{x:Static strings:AppStrings.Settings_Browse_CollapseSelectedChildren}"
 						IsChecked="{Binding AutoCollapseCurrentTreeNodeChildren}"
 						IsEnabled="{Binding CanEditAutoCollapseCurrentTreeNodeChildren}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在目录树中绘制当前激活路径 L 型追踪线" IsChecked="{Binding ShowTreeActivePathLine}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ShowActivePathLine}" IsChecked="{Binding ShowTreeActivePathLine}"/>
 
 					<StackPanel Margin="24,6,0,0" IsEnabled="{Binding ShowTreeActivePathLine}" Orientation="Horizontal">
 						<TextBlock
@@ -112,7 +113,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="追踪线颜色:"/>
+							Text="{x:Static strings:AppStrings.Settings_Browse_PathLineColor}"/>
 						<Border
 							Width="22"
 							Height="22"
@@ -132,14 +133,14 @@
 							Style="{StaticResource DesktopToolButtonStyle}"
 							Margin="4,0,6,0"
 							Command="{Binding PickTreePathLineColorCommand}"
-							Content="选择颜色..."/>
-						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding ResetTreePathLineColorCommand}" Content="跟随主题色"/>
+							Content="{x:Static strings:AppStrings.Settings_Browse_PickColorEllipsis}"/>
+						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding ResetTreePathLineColorCommand}" Content="{x:Static strings:AppStrings.Settings_Browse_FollowThemeColor}"/>
 					</StackPanel>
 
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,8,0,0"
-						Content="在目录树左侧指示最近访问位置"
+						Content="{x:Static strings:AppStrings.Settings_Browse_ShowRecentIndicators}"
 						IsChecked="{Binding ShowTreeRecentLocations}"/>
 
 					<StackPanel Margin="24,6,0,0" IsEnabled="{Binding ShowTreeRecentLocations}">
@@ -159,7 +160,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="指示样式:"/>
+								Text="{x:Static strings:AppStrings.Settings_Browse_IndicatorStyle}"/>
 							<ComboBox
 								Style="{StaticResource DesktopComboBoxStyle}"
 								Grid.Column="2"
@@ -172,7 +173,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="保留数量:"/>
+								Text="{x:Static strings:AppStrings.Settings_Browse_KeepCount}"/>
 							<ComboBox
 								Style="{StaticResource DesktopComboBoxStyle}"
 								Grid.Column="6"
@@ -188,7 +189,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="指示颜色:"/>
+								Text="{x:Static strings:AppStrings.Settings_Browse_IndicatorColor}"/>
 							<Border
 								Width="22"
 								Height="22"
@@ -208,12 +209,12 @@
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Margin="4,0,6,0"
 								Command="{Binding PickTreeRecentIndicatorColorCommand}"
-								Content="选择颜色..."/>
+								Content="{x:Static strings:AppStrings.Settings_Browse_PickColorEllipsis}"/>
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Margin="0,0,6,0"
 								Command="{Binding ResetTreeRecentIndicatorColorCommand}"
-								Content="默认颜色"/>
+								Content="{x:Static strings:AppStrings.Settings_Browse_DefaultColor}"/>
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Command="{Binding ClearRecentVisitedLocationsCommand}"
@@ -222,7 +223,7 @@
 						</StackPanel>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联预览与上下文副面板"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionPreviewAndDock}"/>
 					<Grid Margin="0,4,0,6">
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto"/>
@@ -242,7 +243,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="预览面板停靠位置:"/>
+							Text="{x:Static strings:AppStrings.Settings_Browse_PreviewDockPos}"/>
 						<ComboBox x:Name="PreviewDockPositionComboBox"
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="0"
@@ -260,7 +261,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="非 Git 目录 Git 页:"/>
+							Text="{x:Static strings:AppStrings.Settings_Browse_NonGitBehavior}"/>
 						<ComboBox x:Name="NonGitDockBehaviorComboBox"
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="2"
@@ -278,7 +279,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="十六进制单次加载:"/>
+							Text="{x:Static strings:AppStrings.Settings_Browse_HexChunkSize}"/>
 						<StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
 							<TextBox x:Name="BinaryHexPreviewBytesTextBox"
 								Style="{StaticResource DesktopTextBoxStyle}"
@@ -291,7 +292,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="字节"
+								Text="{x:Static strings:AppStrings.Settings_Browse_BytesUnit}"
 								TextWrapping="NoWrap"/>
 							<TextBlock
 								Margin="10,0,0,0"
@@ -303,18 +304,18 @@
 								Visibility="{Binding BinaryHexBytesValidationVisibility}"/>
 						</StackPanel>
 					</Grid>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="文本与代码预览默认自动换行" IsChecked="{Binding PreviewTextWordWrap}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_PreviewWordWrap}" IsChecked="{Binding PreviewTextWordWrap}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树根节点与“此电脑”入口"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在目录树顶部显示“快速访问”节点" IsChecked="{Binding ShowQuickAccessInTree}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在目录树底部显示“回收站”节点" IsChecked="{Binding ShowRecycleBinInTree}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionTreeRoots}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ShowQuickAccess}" IsChecked="{Binding ShowQuickAccessInTree}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ShowRecycleBin}" IsChecked="{Binding ShowRecycleBinInTree}"/>
 
 					<TextBlock
 						Margin="0,10,0,6"
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="“此电脑”上方显示的系统目录"/>
+						Text="{x:Static strings:AppStrings.Settings_Browse_SystemFoldersAboveThisPc}"/>
 
 					<Border
 						Height="314"
@@ -335,7 +336,7 @@
 								Background="{DynamicResource Brush.Surface.Toolbar}"
 								CornerRadius="3,3,0,0">
 								<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding MoveSystemTreeEntryUpCommand}" ToolTip="上移选中的系统目录">
+									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding MoveSystemTreeEntryUpCommand}" ToolTip="{x:Static strings:AppStrings.Settings_Browse_Tooltip_MoveSysFolderUp}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,4,0"
@@ -343,10 +344,10 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowUp_Regular"/>
-											<TextBlock VerticalAlignment="Center" Text="上移"/>
+											<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveUp}"/>
 										</StackPanel>
 									</Button>
-									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding MoveSystemTreeEntryDownCommand}" ToolTip="下移选中的系统目录">
+									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding MoveSystemTreeEntryDownCommand}" ToolTip="{x:Static strings:AppStrings.Settings_Browse_Tooltip_MoveSysFolderDown}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,4,0"
@@ -354,7 +355,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowDown_Regular"/>
-											<TextBlock VerticalAlignment="Center" Text="下移"/>
+											<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveDown}"/>
 										</StackPanel>
 									</Button>
 									<Border
@@ -363,7 +364,7 @@
 										Margin="6,0"
 										VerticalAlignment="Center"
 										Background="{DynamicResource Brush.Border.Default}"/>
-									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding ResetSystemTreeEntriesCommand}" ToolTip="恢复默认勾选与排列顺序">
+									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding ResetSystemTreeEntriesCommand}" ToolTip="{x:Static strings:AppStrings.Settings_Browse_Tooltip_ResetSysFolders}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,4,0"
@@ -371,7 +372,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowCounterclockwise_Regular"/>
-											<AccessText VerticalAlignment="Center" Text="恢复默认..."/>
+											<AccessText VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_ResetDefaultsEllipsis}"/>
 										</StackPanel>
 									</Button>
 								</StackPanel>
@@ -432,14 +433,14 @@
 						</Grid>
 					</Border>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="“此电脑”视图选项"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在“此电脑”页面顶部显示已启用的系统目录" IsChecked="{Binding ThisPcShowSystemFoldersInView}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="跳过网络驱动器自动容量探测（显示“未检查”）" IsChecked="{Binding ThisPcSkipNetworkDriveSpaceProbe}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="磁贴视图使用大卡片布局" IsChecked="{Binding ThisPcLargeTilesMode}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在驱动器卡片显示卷序列号" IsChecked="{Binding ThisPcShowVolumeSerial}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在驱动器卡片显示已用百分比" IsChecked="{Binding ThisPcShowUsedPercentage}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在驱动器卡片显示簇大小" IsChecked="{Binding ThisPcShowClusterSize}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="状态栏显示所有本地磁盘总计容量" IsChecked="{Binding ThisPcShowTotalStorageInStatusBar}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Browse_SectionThisPcOptions}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ThisPcShowSystemFolders}" IsChecked="{Binding ThisPcShowSystemFoldersInView}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ThisPcSkipNetworkProbe}" IsChecked="{Binding ThisPcSkipNetworkDriveSpaceProbe}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ThisPcLargeTiles}" IsChecked="{Binding ThisPcLargeTilesMode}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ThisPcShowSerial}" IsChecked="{Binding ThisPcShowVolumeSerial}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ThisPcShowUsedPct}" IsChecked="{Binding ThisPcShowUsedPercentage}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ThisPcShowClusterSize}" IsChecked="{Binding ThisPcShowClusterSize}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Browse_ThisPcShowTotalInStatusBar}" IsChecked="{Binding ThisPcShowTotalStorageInStatusBar}"/>
 				</StackPanel>
 			</ScrollViewer>
 
@@ -463,12 +464,12 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="大小与排序"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_SizeAndSort}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="大小列格式与图形"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Size_SectionFormat}"/>
 					<Grid HorizontalAlignment="Left">
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto"/>
@@ -488,7 +489,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="列表大小显示单位:"/>
+							Text="{x:Static strings:AppStrings.Settings_Size_ListUnit}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="0"
@@ -504,7 +505,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="状态栏大小单位:"/>
+							Text="{x:Static strings:AppStrings.Settings_Size_StatusBarUnit}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="2"
@@ -520,7 +521,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="右侧大小图形可视化:"/>
+							Text="{x:Static strings:AppStrings.Settings_Size_GraphicStyle}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="4"
@@ -531,10 +532,10 @@
 							ItemsSource="{Binding SizeGraphicOptions}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件夹大小计算与缓存"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="已计算的文件夹在大小左侧显示递归文件总数 [N]" IsChecked="{Binding ShowFolderFileCount}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="缓存已计算的文件夹大小" IsChecked="{Binding CacheFolderSizes}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="进入本地目录时自动计算文件夹大小" IsChecked="{Binding AutoCalculateFolderSizes}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Size_SectionFolderCalc}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Size_ShowFileCount}" IsChecked="{Binding ShowFolderFileCount}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Size_CacheFolderSizes}" IsChecked="{Binding CacheFolderSizes}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Size_AutoCalcFolderSizes}" IsChecked="{Binding AutoCalculateFolderSizes}"/>
 
 					<StackPanel Margin="0,10,0,0" Orientation="Horizontal">
 						<Button
@@ -544,7 +545,7 @@
 							IsEnabled="{Binding HasCachedFolderSizes}"/>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="列头排序"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Size_SectionColumnSort}"/>
 					<Grid HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="140"/>
@@ -555,7 +556,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="首次点击列头方向:"/>
+							Text="{x:Static strings:AppStrings.Settings_Size_FirstClickDirection}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -587,12 +588,12 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="标签页"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_Tabs}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="关闭行为"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Tabs_SectionCloseBehavior}"/>
 					<Grid Margin="0,4,0,4">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="156"/>
@@ -607,7 +608,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="关闭最后一个标签页时:"/>
+							Text="{x:Static strings:AppStrings.Settings_Tabs_WhenClosingLastTab}"/>
 						<ComboBox x:Name="LastTabCloseBehaviorComboBox"
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="0"
@@ -618,7 +619,7 @@
 							ItemsSource="{Binding LastTabCloseBehaviorOptions}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="标签栏外观与动效"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Tabs_SectionAppearance}"/>
 					<Grid Margin="0,4,0,4">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="156"/>
@@ -634,7 +635,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="标签栏按钮位置:"/>
+							Text="{x:Static strings:AppStrings.Settings_Tabs_ButtonsPosition}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="0"
@@ -650,7 +651,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="标签开关动效:"/>
+							Text="{x:Static strings:AppStrings.Settings_Tabs_AnimationStyle}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="1"
@@ -661,9 +662,9 @@
 							ItemsSource="{Binding TabAnimationStyleOptions}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="导航与目录树联动"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="每个标签页独立维护目录树展开与滚动状态" IsChecked="{Binding IndependentTreePerTab}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,4,0,0" Content="在独立搜索标签页中打开文件夹时新建标签页" IsChecked="{Binding OpenFoldersInNewTabFromSearchTab}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Tabs_SectionNavTree}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Tabs_IndependentTree}" IsChecked="{Binding IndependentTreePerTab}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,4,0,0" Content="{x:Static strings:AppStrings.Settings_Tabs_OpenSearchFoldersInNewTab}" IsChecked="{Binding OpenFoldersInNewTabFromSearchTab}"/>
 				</StackPanel>
 			</ScrollViewer>
 
@@ -689,7 +690,7 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="文件夹视图规则"/>
+							Text="{x:Static strings:AppStrings.Settings_Views_PageTitle}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
@@ -709,7 +710,7 @@
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="全局默认文件夹视图:"/>
+							Text="{x:Static strings:AppStrings.Settings_Views_GlobalDefault}"/>
 						<ItemsControl
 							Grid.Column="1"
 							Margin="0,0,10,0"
@@ -728,7 +729,7 @@
 							Grid.Column="2"
 							MinWidth="136"
 							Command="{Binding EditDefaultDirectoryViewCommand}"
-							Content="编辑默认..."/>
+							Content="{x:Static strings:AppStrings.Settings_Views_EditDefaultEllipsis}"/>
 					</Grid>
 
 					<Grid Margin="0,0,0,10">
@@ -743,7 +744,7 @@
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="“此电脑”默认视图:"/>
+							Text="{x:Static strings:AppStrings.Settings_Views_ThisPcDefault}"/>
 						<ItemsControl
 							Grid.Column="1"
 							Margin="0,0,10,0"
@@ -762,7 +763,7 @@
 							Grid.Column="2"
 							MinWidth="136"
 							Command="{Binding EditDefaultThisPcViewCommand}"
-							Content="编辑此电脑默认..."/>
+							Content="{x:Static strings:AppStrings.Settings_Views_EditThisPcDefaultEllipsis}"/>
 					</Grid>
 				</StackPanel>
 
@@ -787,7 +788,7 @@
 							Background="{DynamicResource Brush.Surface.Toolbar}"
 							CornerRadius="3,3,0,0">
 							<StackPanel Orientation="Horizontal">
-								<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding AddFolderViewRuleCommand}" ToolTip="新建一条文件夹视图规则">
+								<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding AddFolderViewRuleCommand}" ToolTip="{x:Static strings:AppStrings.Settings_Views_Tooltip_NewRule}">
 									<StackPanel Orientation="Horizontal">
 										<icons:IconView
 											Margin="0,0,5,0"
@@ -795,7 +796,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Accent.Text}"
 											Icon="Add_Regular"/>
-										<TextBlock VerticalAlignment="Center" Text="新建"/>
+										<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Common_Add}"/>
 									</StackPanel>
 								</Button>
 
@@ -803,7 +804,7 @@
 									Style="{StaticResource QuietRuleToolbarButtonStyle}"
 									Command="{Binding EditFolderViewRuleCommand}"
 									IsEnabled="{Binding HasSelectedFolderViewRule}"
-									ToolTip="编辑选中的视图规则 (双击行)">
+									ToolTip="{x:Static strings:AppStrings.Settings_Views_Tooltip_EditRule}">
 									<StackPanel Orientation="Horizontal">
 										<icons:IconView
 											Margin="0,0,5,0"
@@ -811,7 +812,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="Edit_Regular"/>
-										<TextBlock VerticalAlignment="Center" Text="编辑"/>
+										<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Common_Edit}"/>
 									</StackPanel>
 								</Button>
 
@@ -819,7 +820,7 @@
 									Style="{StaticResource QuietRuleToolbarButtonStyle}"
 									Command="{Binding DeleteFolderViewRuleCommand}"
 									IsEnabled="{Binding HasSelectedFolderViewRule}"
-									ToolTip="删除选中的视图规则 (Delete)">
+									ToolTip="{x:Static strings:AppStrings.Settings_Views_Tooltip_DeleteRule}">
 									<StackPanel Orientation="Horizontal">
 										<icons:IconView
 											Margin="0,0,5,0"
@@ -827,7 +828,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="Delete_Regular"/>
-										<TextBlock VerticalAlignment="Center" Text="删除"/>
+										<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Common_Delete}"/>
 									</StackPanel>
 								</Button>
 
@@ -842,7 +843,7 @@
 									Style="{StaticResource QuietRuleToolbarButtonStyle}"
 									Command="{Binding MoveFolderViewRuleUpCommand}"
 									IsEnabled="{Binding CanMoveFolderViewRuleUp}"
-									ToolTip="上移同级规则顺序 (Ctrl+↑)">
+									ToolTip="{x:Static strings:AppStrings.Settings_Views_Tooltip_MoveUp}">
 									<StackPanel Orientation="Horizontal">
 										<icons:IconView
 											Margin="0,0,4,0"
@@ -850,7 +851,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="ArrowUp_Regular"/>
-										<TextBlock VerticalAlignment="Center" Text="上移"/>
+										<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveUp}"/>
 									</StackPanel>
 								</Button>
 
@@ -858,7 +859,7 @@
 									Style="{StaticResource QuietRuleToolbarButtonStyle}"
 									Command="{Binding MoveFolderViewRuleDownCommand}"
 									IsEnabled="{Binding CanMoveFolderViewRuleDown}"
-									ToolTip="下移同级规则顺序 (Ctrl+↓)">
+									ToolTip="{x:Static strings:AppStrings.Settings_Views_Tooltip_MoveDown}">
 									<StackPanel Orientation="Horizontal">
 										<icons:IconView
 											Margin="0,0,4,0"
@@ -866,7 +867,7 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="ArrowDown_Regular"/>
-										<TextBlock VerticalAlignment="Center" Text="下移"/>
+										<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveDown}"/>
 									</StackPanel>
 								</Button>
 							</StackPanel>
@@ -886,27 +887,27 @@
 							ItemsSource="{Binding FolderViewRules}">
 							<ListBox.ContextMenu>
 								<ContextMenu>
-									<MenuItem Command="{Binding AddFolderViewRuleCommand}" Header="新建视图规则" Icon="{icons:Icon Add_Regular}"/>
+									<MenuItem Command="{Binding AddFolderViewRuleCommand}" Header="{x:Static strings:AppStrings.Settings_Views_MenuNewRule}" Icon="{icons:Icon Add_Regular}"/>
 									<MenuItem
 										Command="{Binding EditFolderViewRuleCommand}"
-										Header="编辑视图规则"
+										Header="{x:Static strings:AppStrings.Settings_Views_MenuEditRule}"
 										Icon="{icons:Icon Edit_Regular}"
-										InputGestureText="双击"/>
+										InputGestureText="{x:Static strings:AppStrings.PreviewPane_DoubleClick}"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding MoveFolderViewRuleUpCommand}"
-										Header="上移"
+										Header="{x:Static strings:AppStrings.Settings_App_MoveUp}"
 										Icon="{icons:Icon ArrowUp_Regular}"
 										InputGestureText="Ctrl+↑"/>
 									<MenuItem
 										Command="{Binding MoveFolderViewRuleDownCommand}"
-										Header="下移"
+										Header="{x:Static strings:AppStrings.Settings_App_MoveDown}"
 										Icon="{icons:Icon ArrowDown_Regular}"
 										InputGestureText="Ctrl+↓"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding DeleteFolderViewRuleCommand}"
-										Header="删除规则"
+										Header="{x:Static strings:AppStrings.Settings_App_DeleteRule}"
 										Icon="{icons:Icon Delete_Regular}"
 										InputGestureText="Del"/>
 								</ContextMenu>
@@ -990,18 +991,18 @@
 								HorizontalAlignment="Center"
 								FontSize="14"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="当前尚未添加特定目录的专属视图规则"/>
+								Text="{x:Static strings:AppStrings.Settings_Views_EmptyTitle}"/>
 							<TextBlock
 								Margin="0,0,0,12"
 								HorizontalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="你也可以在任意文件夹调好缩略图或列宽后按 Ctrl+Shift+V 一键保存"/>
+								Text="{x:Static strings:AppStrings.Settings_Views_EmptyHint}"/>
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								HorizontalAlignment="Center"
 								Command="{Binding AddFolderViewRuleCommand}"
-								Content="新建文件夹视图规则..."/>
+								Content="{x:Static strings:AppStrings.Settings_Views_NewRuleEllipsis}"/>
 						</StackPanel>
 					</Grid>
 				</Border>
@@ -1027,12 +1028,12 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="缩略图与瀑布流"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_ThumbnailsAndWaterfall}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="尺寸、缩放与叠加角标"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Thumb_SectionSizeAndBadges}"/>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="132"/>
@@ -1043,7 +1044,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="默认缩略图尺寸:"/>
+							Text="{x:Static strings:AppStrings.Settings_Thumb_DefaultSize}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -1062,7 +1063,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="默认缩放填充模式:"/>
+							Text="{x:Static strings:AppStrings.Settings_Thumb_DefaultStretch}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -1072,10 +1073,10 @@
 							ItemsSource="{Binding ThumbnailStretchOptions}"/>
 					</Grid>
 
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在缩略图右下角显示图像尺寸角标" IsChecked="{Binding ShowThumbnailDimensionBadge}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在缩略图左下角叠加小文件类型图标" IsChecked="{Binding ShowThumbnailTypeIconOverlay}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Thumb_ShowDimensionBadge}" IsChecked="{Binding ShowThumbnailDimensionBadge}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Thumb_ShowTypeIconOverlay}" IsChecked="{Binding ShowThumbnailTypeIconOverlay}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="瀑布流视图"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Thumb_SectionWaterfall}"/>
 					<Grid Margin="0,0,0,8" HorizontalAlignment="Left">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="132"/>
@@ -1086,7 +1087,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="排版方向:"/>
+							Text="{x:Static strings:AppStrings.Settings_Thumb_Orientation}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -1105,7 +1106,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="文件名显示:"/>
+							Text="{x:Static strings:AppStrings.Settings_Thumb_FilenameDisplay}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -1124,7 +1125,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="默认基准尺寸:"/>
+							Text="{x:Static strings:AppStrings.Settings_Thumb_DefaultBaseSize}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -1143,7 +1144,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="动图播放:"/>
+							Text="{x:Static strings:AppStrings.Settings_Thumb_GifPlayback}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -1162,7 +1163,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="视频动态预览:"/>
+							Text="{x:Static strings:AppStrings.Settings_Thumb_VideoPreview}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="1"
@@ -1172,7 +1173,7 @@
 							ItemsSource="{Binding WaterfallPlaybackModeOptions}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="缩略图尺寸预设"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Thumb_SectionPresets}"/>
 					<Border
 						Margin="0,0,0,4"
 						BorderBrush="{DynamicResource Brush.Border.Subtle}"
@@ -1196,7 +1197,7 @@
 										<Button
 											Style="{StaticResource QuietRuleToolbarButtonStyle}"
 											Command="{Binding AddThumbnailSizePresetCommand}"
-											ToolTip="新增自定义缩略图尺寸预设">
+											ToolTip="{x:Static strings:AppStrings.Settings_Thumb_Tooltip_AddPreset}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,5,0"
@@ -1204,14 +1205,14 @@
 													FontSize="14"
 													Foreground="{DynamicResource Brush.Accent.Text}"
 													Icon="Add_Regular"/>
-												<TextBlock VerticalAlignment="Center" Text="新增"/>
+												<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_Thumb_AddShort}"/>
 											</StackPanel>
 										</Button>
 										<Button
 											Style="{StaticResource QuietRuleToolbarButtonStyle}"
 											Command="{Binding DeleteThumbnailSizePresetCommand}"
 											IsEnabled="{Binding CanDeleteThumbnailSizePreset}"
-											ToolTip="删除所选预设">
+											ToolTip="{x:Static strings:AppStrings.Settings_Thumb_Tooltip_DeletePreset}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,5,0"
@@ -1219,7 +1220,7 @@
 													FontSize="14"
 													Foreground="{DynamicResource Brush.Text.Secondary}"
 													Icon="Delete_Regular"/>
-												<TextBlock VerticalAlignment="Center" Text="删除"/>
+												<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Common_Delete}"/>
 											</StackPanel>
 										</Button>
 										<Border
@@ -1232,7 +1233,7 @@
 											Style="{StaticResource QuietRuleToolbarButtonStyle}"
 											Command="{Binding MoveThumbnailPresetUpCommand}"
 											IsEnabled="{Binding CanMoveThumbnailPresetUp}"
-											ToolTip="上移">
+											ToolTip="{x:Static strings:AppStrings.Settings_App_MoveUp}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
@@ -1240,14 +1241,14 @@
 													FontSize="14"
 													Foreground="{DynamicResource Brush.Text.Secondary}"
 													Icon="ArrowUp_Regular"/>
-												<TextBlock VerticalAlignment="Center" Text="上移"/>
+												<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveUp}"/>
 											</StackPanel>
 										</Button>
 										<Button
 											Style="{StaticResource QuietRuleToolbarButtonStyle}"
 											Command="{Binding MoveThumbnailPresetDownCommand}"
 											IsEnabled="{Binding CanMoveThumbnailPresetDown}"
-											ToolTip="下移">
+											ToolTip="{x:Static strings:AppStrings.Settings_App_MoveDown}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
@@ -1255,7 +1256,7 @@
 													FontSize="14"
 													Foreground="{DynamicResource Brush.Text.Secondary}"
 													Icon="ArrowDown_Regular"/>
-												<TextBlock VerticalAlignment="Center" Text="下移"/>
+												<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveDown}"/>
 											</StackPanel>
 										</Button>
 										<Border
@@ -1268,7 +1269,7 @@
 											Style="{StaticResource QuietRuleToolbarButtonStyle}"
 											Command="{Binding SetSelectedThumbnailPresetAsDefaultCommand}"
 											IsEnabled="{Binding CanSetSelectedThumbnailPresetAsDefault}"
-											ToolTip="将所选预设设为切换缩略图时的默认尺寸">
+											ToolTip="{x:Static strings:AppStrings.Settings_Thumb_Tooltip_SetDefault}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
@@ -1276,7 +1277,7 @@
 													FontSize="14"
 													Foreground="{DynamicResource Brush.Accent.Text}"
 													Icon="Checkmark_Regular"/>
-												<TextBlock VerticalAlignment="Center" Text="设为默认"/>
+												<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_Thumb_SetDefault}"/>
 											</StackPanel>
 										</Button>
 									</StackPanel>
@@ -1284,7 +1285,7 @@
 										<Button
 											Style="{StaticResource QuietRuleToolbarButtonStyle}"
 											Command="{Binding OpenThumbnailShortcutsCommand}"
-											ToolTip="前往快捷键配置，为槽位 1~3 与详细信息视图录制快捷键">
+											ToolTip="{x:Static strings:AppStrings.Settings_Thumb_Tooltip_Shortcuts}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
@@ -1292,13 +1293,13 @@
 													FontSize="14"
 													Foreground="{DynamicResource Brush.Text.Secondary}"
 													Icon="Keyboard_Regular"/>
-												<TextBlock VerticalAlignment="Center" Text="快捷键..."/>
+												<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_Thumb_ShortcutsEllipsis}"/>
 											</StackPanel>
 										</Button>
 										<Button
 											Style="{StaticResource QuietRuleToolbarButtonStyle}"
 											Command="{Binding RestoreDefaultThumbnailPresetsCommand}"
-											ToolTip="恢复内置 4 档缩略图尺寸预设">
+											ToolTip="{x:Static strings:AppStrings.Settings_Thumb_Tooltip_ResetPresets}">
 											<StackPanel Orientation="Horizontal">
 												<icons:IconView
 													Margin="0,0,4,0"
@@ -1306,7 +1307,7 @@
 													FontSize="14"
 													Foreground="{DynamicResource Brush.Text.Secondary}"
 													Icon="ArrowReset_Regular"/>
-												<TextBlock VerticalAlignment="Center" Text="恢复默认"/>
+												<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_ResetDefaults}"/>
 											</StackPanel>
 										</Button>
 									</StackPanel>
@@ -1353,7 +1354,7 @@
 												VerticalAlignment="Center"
 												FontSize="12"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
-												Text="宽"/>
+												Text="{x:Static strings:AppStrings.Settings_Thumb_WidthShort}"/>
 											<TextBox
 												Style="{StaticResource DesktopTextBoxStyle}"
 												Grid.Column="2"
@@ -1369,7 +1370,7 @@
 												VerticalAlignment="Center"
 												FontSize="12"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
-												Text="× 高"/>
+												Text="{x:Static strings:AppStrings.Settings_Thumb_HeightShort}"/>
 											<TextBox
 												Style="{StaticResource DesktopTextBoxStyle}"
 												Grid.Column="4"
@@ -1396,7 +1397,7 @@
 												FontSize="12"
 												SelectedValue="{Binding ShortcutSlot}"
 												SelectedValuePath="Value"
-												ToolTip="绑定至快捷键「缩略图快捷槽位 1~3」"
+												ToolTip="{x:Static strings:AppStrings.Settings_Thumb_Tooltip_SlotBinding}"
 												ItemsSource="{Binding DataContext.ThumbnailShortcutSlotOptions, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
 
 											<Border
@@ -1413,7 +1414,7 @@
 													FontSize="10"
 													FontWeight="SemiBold"
 													Foreground="{DynamicResource Brush.Accent.Text}"
-													Text="默认"/>
+													Text="{x:Static strings:AppStrings.Settings_Thumb_DefaultBadge}"/>
 											</Border>
 										</Grid>
 									</DataTemplate>
@@ -1422,14 +1423,14 @@
 						</Grid>
 					</Border>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="后台预生成与磁盘缓存"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="进入目录时后台预生成全部缩略图" IsChecked="{Binding PreGenerateAllThumbnailsInFolder}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="使用集中式磁盘缓存保存缩略图" IsChecked="{Binding EnableThumbnailDiskCache}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Thumb_SectionCache}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Thumb_PreGenerate}" IsChecked="{Binding PreGenerateAllThumbnailsInFolder}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Thumb_EnableDiskCache}" IsChecked="{Binding EnableThumbnailDiskCache}"/>
 
 					<StackPanel Margin="24,4,0,0" IsEnabled="{Binding EnableThumbnailDiskCache}">
-						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="包括本地固定磁盘" IsChecked="{Binding CacheThumbnailsLocalDisk}"/>
-						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="包括可移动媒体与网络位置" IsChecked="{Binding CacheThumbnailsRemovableAndNetwork}"/>
-						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="包括递归搜索结果" IsChecked="{Binding CacheThumbnailsSearchResults}"/>
+						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Thumb_CacheLocalDisk}" IsChecked="{Binding CacheThumbnailsLocalDisk}"/>
+						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Thumb_CacheRemovable}" IsChecked="{Binding CacheThumbnailsRemovableAndNetwork}"/>
+						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Thumb_CacheSearchResults}" IsChecked="{Binding CacheThumbnailsSearchResults}"/>
 
 						<Grid Margin="0,8,0,4">
 							<Grid.ColumnDefinitions>
@@ -1443,25 +1444,25 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Primary}"
-								Text="自定义缓存目录:"/>
+								Text="{x:Static strings:AppStrings.Settings_Thumb_CustomCacheDir}"/>
 							<TextBox
 								Style="{StaticResource DesktopTextBoxStyle}"
 								Grid.Column="1"
 								MaxLength="{x:Static shared:InputLimits.Path}"
 								Text="{Binding CustomThumbnailCacheDirectory, UpdateSourceTrigger=PropertyChanged}"
-								ToolTip="留空即使用 LocalAppData 下的默认 ThumbnailCache 目录"/>
+								ToolTip="{x:Static strings:AppStrings.Settings_Thumb_CustomCacheTooltip}"/>
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Grid.Column="2"
 								Margin="6,0,0,0"
 								Command="{Binding BrowseThumbnailCacheDirCommand}"
-								Content="浏览..."/>
+								Content="{x:Static strings:AppStrings.Settings_Thumb_BrowseEllipsis}"/>
 							<Button
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Grid.Column="3"
 								Margin="6,0,0,0"
 								Command="{Binding ResetThumbnailCacheDirCommand}"
-								Content="默认路径"/>
+								Content="{x:Static strings:AppStrings.Settings_Thumb_DefaultPath}"/>
 						</Grid>
 
 						<TextBlock
@@ -1478,8 +1479,8 @@
 									Style="{StaticResource DesktopToolButtonStyle}"
 									Margin="0,0,6,0"
 									Command="{Binding OpenThumbnailCacheDirCommand}"
-									Content="打开缓存目录"/>
-								<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding ClearThumbnailDiskCacheCommand}" Content="清除磁盘缓存..."/>
+									Content="{x:Static strings:AppStrings.Settings_Thumb_OpenCacheFolder}"/>
+								<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding ClearThumbnailDiskCacheCommand}" Content="{x:Static strings:AppStrings.Settings_Thumb_ClearDiskCacheEllipsis}"/>
 							</StackPanel>
 							<TextBlock
 								VerticalAlignment="Center"

@@ -6,6 +6,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:DragDropConfirmDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	Width="496"
@@ -108,7 +109,7 @@
 			FontSize="12"
 			FontWeight="SemiBold"
 			Foreground="{DynamicResource Brush.Text.Secondary}"
-			Text="目标位置"/>
+			Text="{x:Static strings:AppStrings.DragDrop_TargetLocation}"/>
 
 		<Border
 			Margin="0,0,0,12"
@@ -136,6 +137,6 @@
 		</Border>
 
 		<!-- 底部免打扰开关 -->
-		<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="不再弹出拖拽确认(_N)" IsChecked="{Binding DoNotAskAgain}"/>
+		<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.DragDrop_DoNotAskAccessKey}" IsChecked="{Binding DoNotAskAgain}"/>
 	</StackPanel>
 </UserControl>

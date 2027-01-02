@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:SelectByRuleDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	SnapsToDevicePixels="True"
@@ -66,7 +67,7 @@
 				FontSize="12"
 				FontWeight="SemiBold"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="匹配规则"
+				Text="{x:Static strings:AppStrings.SelectRule_Pattern}"
 				TextWrapping="NoWrap"/>
 			<ComboBox
 				Grid.Column="1"
@@ -77,7 +78,7 @@
 				ItemsSource="{Binding RecentPatterns}"
 				SelectedItem="{Binding SelectedHistoryPattern, Mode=TwoWay}"
 				Visibility="{Binding HasRecentPatternsVisibility}"
-				ToolTip="从最近使用过的规则中快速填入"/>
+				ToolTip="{x:Static strings:AppStrings.SelectRule_RecentTooltip}"/>
 		</Grid>
 
 		<Grid Margin="0,0,0,10">
@@ -110,7 +111,7 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="匹配语法"
+				Text="{x:Static strings:AppStrings.SelectRule_Syntax}"
 				TextWrapping="NoWrap"/>
 			<WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
 				<RadioButton
@@ -118,7 +119,7 @@
 					VerticalAlignment="Center"
 					GroupName="SelectSyntaxGroup"
 					IsChecked="{Binding IsWildcardMode, Mode=TwoWay}">
-					<TextBlock Text="通配符" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.ColorRule_Wildcard}" TextWrapping="NoWrap"/>
 				</RadioButton>
 				<RadioButton
 					Style="{StaticResource RuleOptionRadioStyle}"
@@ -126,14 +127,14 @@
 					VerticalAlignment="Center"
 					GroupName="SelectSyntaxGroup"
 					IsChecked="{Binding IsRegexMode, Mode=TwoWay}">
-					<TextBlock Text="正则表达式" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.ColorRule_Regex}" TextWrapping="NoWrap"/>
 				</RadioButton>
 				<CheckBox
 					Style="{StaticResource DesktopCheckBoxStyle}"
 					VerticalAlignment="Center"
 					FontSize="12"
 					IsChecked="{Binding CaseSensitive, Mode=TwoWay}">
-					<TextBlock Text="区分大小写" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.ViewRule_CaseSensitive}" TextWrapping="NoWrap"/>
 				</CheckBox>
 			</WrapPanel>
 		</Grid>
@@ -149,7 +150,7 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="作用范围"
+				Text="{x:Static strings:AppStrings.BatchRename_Scope}"
 				TextWrapping="NoWrap"/>
 			<WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
 				<RadioButton
@@ -157,14 +158,14 @@
 					VerticalAlignment="Center"
 					GroupName="SelectScopeGroup"
 					IsChecked="{Binding IsScopeAll, Mode=TwoWay}">
-					<TextBlock Text="全部项目" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.SelectRule_AllItems}" TextWrapping="NoWrap"/>
 				</RadioButton>
 				<RadioButton
 					Style="{StaticResource RuleOptionRadioStyle}"
 					VerticalAlignment="Center"
 					GroupName="SelectScopeGroup"
 					IsChecked="{Binding IsScopeFilesOnly, Mode=TwoWay}">
-					<TextBlock Text="仅文件" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.Settings_Item_FilesOnly}" TextWrapping="NoWrap"/>
 				</RadioButton>
 				<RadioButton
 					Style="{StaticResource RuleOptionRadioStyle}"
@@ -172,7 +173,7 @@
 					VerticalAlignment="Center"
 					GroupName="SelectScopeGroup"
 					IsChecked="{Binding IsScopeFoldersOnly, Mode=TwoWay}">
-					<TextBlock Text="仅文件夹" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.Settings_Choice_DirsOnly}" TextWrapping="NoWrap"/>
 				</RadioButton>
 			</WrapPanel>
 		</Grid>
@@ -188,7 +189,7 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="选择方式"
+				Text="{x:Static strings:AppStrings.SelectRule_ApplyMode}"
 				TextWrapping="NoWrap"/>
 			<WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
 				<RadioButton
@@ -196,14 +197,14 @@
 					VerticalAlignment="Center"
 					GroupName="SelectApplyModeGroup"
 					IsChecked="{Binding IsApplyReplace, Mode=TwoWay}">
-					<TextBlock Text="替换选中" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.SelectRule_Replace}" TextWrapping="NoWrap"/>
 				</RadioButton>
 				<RadioButton
 					Style="{StaticResource RuleOptionRadioStyle}"
 					VerticalAlignment="Center"
 					GroupName="SelectApplyModeGroup"
 					IsChecked="{Binding IsApplyAdd, Mode=TwoWay}">
-					<TextBlock Text="追加选中" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.SelectRule_Add}" TextWrapping="NoWrap"/>
 				</RadioButton>
 				<RadioButton
 					Style="{StaticResource RuleOptionRadioStyle}"
@@ -211,7 +212,7 @@
 					VerticalAlignment="Center"
 					GroupName="SelectApplyModeGroup"
 					IsChecked="{Binding IsApplySubtract, Mode=TwoWay}">
-					<TextBlock Text="取消匹配项" TextWrapping="NoWrap"/>
+					<TextBlock Text="{x:Static strings:AppStrings.SelectRule_Subtract}" TextWrapping="NoWrap"/>
 				</RadioButton>
 			</WrapPanel>
 		</Grid>

@@ -13,6 +13,7 @@ using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Framework.ViewModels;
 using SimpleFileExplorer.Framework.ViewModelServices;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -45,7 +46,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IDelegateCommand AddCustomIconRuleCommand => field ??= new DelegateCommand(() => {
 		CustomIconRuleModel fresh = new() {
 			IsEnabled = true,
-			Name = "新建图标规则",
+			Name = AppStrings.Settings_Rules_NewIconRuleName,
 			Expression = "*.log",
 			TargetKind = SearchTargetKind.FilesOnly,
 			SourceKind = CustomIconSourceKind.BuiltInVector,
@@ -56,7 +57,7 @@ internal sealed partial class SettingsDialogViewModel {
 	});
 
 	public IDelegateCommand RestoreDefaultCustomIconRulesCommand => field ??= new DelegateCommand(() => {
-		if (!ConfirmHighCostActionIfInteractive("确定要将自定义图标规则恢复为默认内置规则列表吗？当前的自定义修改将被覆盖。")) {
+		if (!ConfirmHighCostActionIfInteractive(AppStrings.Settings_Rules_ConfirmResetIcons)) {
 			return;
 		}
 		LoadCustomIconRuleModels(CustomIconRuleModel.CreateDefaultRules());
@@ -110,10 +111,10 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public IReadOnlyList<SettingChoiceItem<SearchTargetKind>> HideTargetKindOptions => BuiltInHideTargetKindOptions;
 
-	private static readonly IReadOnlyList<SettingChoiceItem<LastTabCloseBehavior>> BuiltInLastTabCloseBehaviorOptions = [
-		new(LastTabCloseBehavior.ResetToThisPc, "保留并重置为“此电脑”"),
-		new(LastTabCloseBehavior.CloseWindow, "关闭当前窗口"),
-		new(LastTabCloseBehavior.ShowWelcomePage, "关闭全部标签页并显示欢迎页"),
+	private static IReadOnlyList<SettingChoiceItem<LastTabCloseBehavior>> BuiltInLastTabCloseBehaviorOptions => [
+		new(LastTabCloseBehavior.ResetToThisPc, AppStrings.Settings_Choice_LastTabResetThisPc),
+		new(LastTabCloseBehavior.CloseWindow, AppStrings.Settings_Choice_LastTabCloseWindow),
+		new(LastTabCloseBehavior.ShowWelcomePage, AppStrings.Settings_Choice_LastTabShowWelcome),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<LastTabCloseBehavior>> LastTabCloseBehaviorOptions =>
@@ -121,9 +122,9 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public LastTabCloseBehavior SelectedLastTabCloseBehavior { get; set => SetProperty(ref field, value, nameof(SelectedLastTabCloseBehavior)); }
 
-	private static readonly IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> BuiltInTabStripButtonsPositionOptions = [
-		new(TabStripButtonsPosition.FixedRight, "固定右侧"),
-		new(TabStripButtonsPosition.AfterLastTab, "标签末尾"),
+	private static IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> BuiltInTabStripButtonsPositionOptions => [
+		new(TabStripButtonsPosition.FixedRight, AppStrings.Settings_Choice_TabBtnsRight),
+		new(TabStripButtonsPosition.AfterLastTab, AppStrings.Settings_Choice_TabBtnsAfterLast),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> TabStripButtonsPositionOptions =>
@@ -131,11 +132,11 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public TabStripButtonsPosition SelectedTabStripButtonsPosition { get; set => SetProperty(ref field, value, nameof(SelectedTabStripButtonsPosition)); }
 
-	private static readonly IReadOnlyList<SettingChoiceItem<TabAnimationStyle>> BuiltInTabAnimationStyleOptions = [
-		new(TabAnimationStyle.SmoothSlide, "平滑伸缩"),
-		new(TabAnimationStyle.FluentRise, "微幅上浮"),
-		new(TabAnimationStyle.SubtleSpring, "轻快微弹"),
-		new(TabAnimationStyle.None, "关闭"),
+	private static IReadOnlyList<SettingChoiceItem<TabAnimationStyle>> BuiltInTabAnimationStyleOptions => [
+		new(TabAnimationStyle.SmoothSlide, AppStrings.Settings_Choice_TabAnimSlide),
+		new(TabAnimationStyle.FluentRise, AppStrings.Settings_Choice_TabAnimRise),
+		new(TabAnimationStyle.SubtleSpring, AppStrings.Settings_Choice_TabAnimSpring),
+		new(TabAnimationStyle.None, AppStrings.Settings_Choice_Off),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<TabAnimationStyle>> TabAnimationStyleOptions =>
@@ -143,10 +144,10 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public TabAnimationStyle SelectedTabAnimationStyle { get; set => SetProperty(ref field, value, nameof(SelectedTabAnimationStyle)); }
 
-	private static readonly IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> BuiltInCommandBarPlacementOptions = [
-		new(CommandBarPlacement.FullWidth, "全宽"),
-		new(CommandBarPlacement.WorkspaceTop, "工作区顶部"),
-		new(CommandBarPlacement.BelowTabStrip, "标签栏下方"),
+	private static IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> BuiltInCommandBarPlacementOptions => [
+		new(CommandBarPlacement.FullWidth, AppStrings.Settings_Choice_CmdBarFullWidth),
+		new(CommandBarPlacement.WorkspaceTop, AppStrings.Settings_Choice_CmdBarWorkspaceTop),
+		new(CommandBarPlacement.BelowTabStrip, AppStrings.Settings_Choice_CmdBarBelowTabs),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<CommandBarPlacement>> CommandBarPlacementOptions =>
@@ -154,9 +155,9 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public CommandBarPlacement SelectedCommandBarPlacement { get; set => SetProperty(ref field, value, nameof(SelectedCommandBarPlacement)); }
 
-	private static readonly IReadOnlyList<SettingChoiceItem<StatusBarSpanMode>> BuiltInStatusBarSpanModeOptions = [
-		new(StatusBarSpanMode.FullWidth, "全宽"),
-		new(StatusBarSpanMode.WorkspaceOnly, "仅右侧工作区"),
+	private static IReadOnlyList<SettingChoiceItem<StatusBarSpanMode>> BuiltInStatusBarSpanModeOptions => [
+		new(StatusBarSpanMode.FullWidth, AppStrings.Settings_Choice_CmdBarFullWidth),
+		new(StatusBarSpanMode.WorkspaceOnly, AppStrings.Settings_Choice_StatusBarWorkspaceOnly),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<StatusBarSpanMode>> StatusBarSpanModeOptions =>
@@ -176,7 +177,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IDelegateCommand AddCustomHideRuleCommand => field ??= new DelegateCommand(() => {
 		CustomHideRuleModel fresh = new() {
 			IsEnabled = true,
-			Name = "新建隐藏规则",
+			Name = AppStrings.Settings_Rules_NewHideRuleName,
 			Expression = "*.tmp",
 			TargetKind = SearchTargetKind.FilesOnly,
 		};
@@ -184,7 +185,7 @@ internal sealed partial class SettingsDialogViewModel {
 	});
 
 	public IDelegateCommand RestoreDefaultCustomHideRulesCommand => field ??= new DelegateCommand(() => {
-		if (!ConfirmHighCostActionIfInteractive("确定要将自定义隐藏规则恢复为默认内置规则列表吗？当前的自定义修改将被覆盖。")) {
+		if (!ConfirmHighCostActionIfInteractive(AppStrings.Settings_Rules_ConfirmResetHide)) {
 			return;
 		}
 		LoadCustomHideRuleModels(CustomHideRuleModel.CreateDefaultRules());
@@ -218,7 +219,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	private void BrowsePathAliasTarget(PathAliasItemViewModel item) {
 		OpenFolderDialog dlg = new() {
-			Title = "选择别名指向的目标目录",
+			Title = AppStrings.Settings_Rules_BrowseAliasTarget,
 		};
 		string expanded = PathAliasService.ExpandTargetPath(item.TargetPath);
 		if (!string.IsNullOrEmpty(expanded) && Directory.Exists(expanded)) {
@@ -330,11 +331,11 @@ internal sealed partial class SettingsDialogViewModel {
 	private int selectedDefaultThumbnailWidth = ThumbnailSizePresetModel.DefaultWidth;
 	private int selectedDefaultThumbnailHeight = ThumbnailSizePresetModel.DefaultHeight;
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInThumbnailShortcutSlotOptions = [
-		new SettingChoiceItem<int>(0, "无"),
-		new SettingChoiceItem<int>(1, "槽位 1"),
-		new SettingChoiceItem<int>(2, "槽位 2"),
-		new SettingChoiceItem<int>(3, "槽位 3"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInThumbnailShortcutSlotOptions => [
+		new SettingChoiceItem<int>(0, AppStrings.Settings_Rules_SlotNone),
+		new SettingChoiceItem<int>(1, LocalizationManager.FormatText(AppStrings.Settings_Rules_SlotNumberFormat, 1)),
+		new SettingChoiceItem<int>(2, LocalizationManager.FormatText(AppStrings.Settings_Rules_SlotNumberFormat, 2)),
+		new SettingChoiceItem<int>(3, LocalizationManager.FormatText(AppStrings.Settings_Rules_SlotNumberFormat, 3)),
 	];
 
 	public IReadOnlyList<SettingChoiceItem<int>> ThumbnailShortcutSlotOptions => BuiltInThumbnailShortcutSlotOptions;
@@ -408,7 +409,7 @@ internal sealed partial class SettingsDialogViewModel {
 				list.Add(new SettingChoiceItem<string>(key, label));
 			}
 			if (!hasExact) {
-				list.Add(new SettingChoiceItem<string>(curKey, $"自定义 {selectedDefaultThumbnailWidth}×{selectedDefaultThumbnailHeight} px"));
+				list.Add(new SettingChoiceItem<string>(curKey, LocalizationManager.FormatText(AppStrings.Settings_Choice_CustomThumbPxFormat, selectedDefaultThumbnailWidth, selectedDefaultThumbnailHeight)));
 			}
 			return list;
 		}
@@ -471,14 +472,14 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
 			if (item.ShortcutSlot == slot) {
-				string name = string.IsNullOrWhiteSpace(item.Name) ? "未命名预设" : item.Name.Trim();
+				string name = string.IsNullOrWhiteSpace(item.Name) ? AppStrings.Settings_Rules_UnnamedPreset : item.Name.Trim();
 				string dim = item.TryParseDimensions(out int w, out int h)
 					? $"{w}×{h}"
 					: $"{item.WidthText}×{item.HeightText}";
-				return $"缩略图槽位 {slot}：{name} {dim}";
+				return LocalizationManager.FormatText(AppStrings.Settings_Rules_ThumbSlotTitleFormat, slot, name, dim);
 			}
 		}
-		return $"缩略图槽位 {slot}：未绑定";
+		return LocalizationManager.FormatText(AppStrings.Settings_Rules_ThumbSlotUnboundFormat, slot);
 	}
 
 	internal string ResolveDynamicShortcutDescription(ShortcutActionDefinition def) {
@@ -493,14 +494,14 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 		foreach (ThumbnailSizePresetItemViewModel item in ThumbnailSizePresets) {
 			if (item.ShortcutSlot == slot) {
-				string name = string.IsNullOrWhiteSpace(item.Name) ? "未命名预设" : item.Name.Trim();
+				string name = string.IsNullOrWhiteSpace(item.Name) ? AppStrings.Settings_Rules_UnnamedPreset : item.Name.Trim();
 				string dim = item.TryParseDimensions(out int w, out int h)
 					? $"{w}×{h} px"
 					: $"{item.WidthText}×{item.HeightText}";
-				return $"切至「{name}」 {dim}";
+				return LocalizationManager.FormatText(AppStrings.Settings_Rules_ThumbSlotDescFormat, name, dim);
 			}
 		}
-		return $"未绑定预设，可在缩略图设置中指定槽位 {slot}";
+		return LocalizationManager.FormatText(AppStrings.Settings_Rules_ThumbSlotUnboundDescFormat, slot);
 	}
 
 	private void RefreshThumbnailSlotShortcutDescriptions() {
@@ -516,7 +517,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IDelegateCommand OpenThumbnailShortcutsCommand => field ??= new DelegateCommand(() => {
 		RefreshThumbnailSlotShortcutDescriptions();
 		SelectedCategoryKey = SettingsCategoryKeys.KeyboardShortcuts;
-		ShortcutSearchText = "缩略图";
+		ShortcutSearchText = AppStrings.Settings_Rules_ThumbSearchToken;
 	});
 
 	private void RaiseThumbnailPresetSelectionChanged() {
@@ -533,7 +534,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IDelegateCommand AddThumbnailSizePresetCommand => field ??= new DelegateCommand(() => {
 		ThumbnailSizePresetItemViewModel added = new(new ThumbnailSizePresetModel {
 			Id = Guid.NewGuid().ToString("N"),
-			Name = $"自定义预设 {ThumbnailSizePresets.Count + 1}",
+			Name = LocalizationManager.FormatText(AppStrings.Settings_Rules_CustomPresetNameFormat, ThumbnailSizePresets.Count + 1),
 			Width = 160,
 			Height = 160,
 		});
@@ -594,7 +595,7 @@ internal sealed partial class SettingsDialogViewModel {
 	}, () => CanSetSelectedThumbnailPresetAsDefault);
 
 	public IDelegateCommand RestoreDefaultThumbnailPresetsCommand => field ??= new DelegateCommand(() => {
-		if (!ConfirmHighCostActionIfInteractive("确定要将缩略图尺寸预设恢复为内置 4 档默认列表吗？")) {
+		if (!ConfirmHighCostActionIfInteractive(AppStrings.Settings_Rules_ConfirmResetThumbPresets)) {
 			return;
 		}
 		LoadThumbnailSizePresetModels(ThumbnailSizePresetModel.CreateDefaultPresets());
@@ -640,10 +641,10 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public string EffectiveThumbnailCacheDirHint =>
 		string.IsNullOrWhiteSpace(CustomThumbnailCacheDirectory)
-			? $"默认集中目录：{FolderConfig.DefaultThumbnailCacheFolder}"
-			: $"当前自定义目录：{CustomThumbnailCacheDirectory}";
+			? LocalizationManager.FormatText(AppStrings.Settings_Rules_DefaultCacheDirFormat, FolderConfig.DefaultThumbnailCacheFolder)
+			: LocalizationManager.FormatText(AppStrings.Settings_Rules_CustomCacheDirFormat, CustomThumbnailCacheDirectory);
 
-	public string ThumbnailCacheStatsText { get; private set => SetProperty(ref field, value ?? "正在统计磁盘缓存...", nameof(ThumbnailCacheStatsText)); } = "正在统计磁盘缓存...";
+	public string ThumbnailCacheStatsText { get; private set => SetProperty(ref field, value ?? AppStrings.Settings_Rules_CalculatingCache, nameof(ThumbnailCacheStatsText)); } = AppStrings.Settings_Rules_CalculatingCache;
 
 	public bool PreGenerateAllThumbnailsInFolder { get; set => SetProperty(ref field, value, nameof(PreGenerateAllThumbnailsInFolder)); }
 
@@ -653,7 +654,7 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public IDelegateCommand BrowseThumbnailCacheDirCommand => field ??= new DelegateCommand(() => {
 		OpenFolderDialog dlg = new() {
-			Title = "选择集中式缩略图磁盘缓存目录",
+			Title = AppStrings.Settings_Rules_BrowseCacheDir,
 		};
 		string curDir = string.IsNullOrWhiteSpace(CustomThumbnailCacheDirectory)
 			? FolderConfig.DefaultThumbnailCacheFolder
@@ -685,7 +686,7 @@ internal sealed partial class SettingsDialogViewModel {
 	});
 
 	public IDelegateCommand ClearThumbnailDiskCacheCommand => field ??= new DelegateCommand(() => {
-		if (!ConfirmHighCostActionIfInteractive("确定要清除全部已缓存的缩略图磁盘文件吗？")) {
+		if (!ConfirmHighCostActionIfInteractive(AppStrings.Settings_Rules_ConfirmClearThumbCache)) {
 			return;
 		}
 		_ = ClearThumbnailDiskCacheCoreAsync();
@@ -694,7 +695,7 @@ internal sealed partial class SettingsDialogViewModel {
 	private async Task RefreshThumbnailCacheStatsAsync() {
 		AppSettingsModel temp = new() { CustomThumbnailCacheDirectory = CustomThumbnailCacheDirectory };
 		ThumbnailDiskCacheStats stats = await ThumbnailCacheService.Instance.QueryDiskCacheStatsAsync(temp);
-		ThumbnailCacheStatsText = $"已缓存 {stats.FileCount:N0} 项，占用 {FileFormatHelper.FormatSize(stats.TotalBytes)}";
+		ThumbnailCacheStatsText = LocalizationManager.FormatText(AppStrings.Settings_Rules_CacheStatsFormat, stats.FileCount.ToString("N0"), FileFormatHelper.FormatSize(stats.TotalBytes));
 	}
 
 	private async Task ClearThumbnailDiskCacheCoreAsync() {
@@ -702,17 +703,17 @@ internal sealed partial class SettingsDialogViewModel {
 		int removed = await ThumbnailCacheService.Instance.ClearDiskCacheAsync(temp);
 		ThumbnailCacheService.Instance.ClearCache();
 		await RefreshThumbnailCacheStatsAsync();
-		ThumbnailCacheStatsText = $"已清理 {removed:N0} 项，当前占用 0 B";
+		ThumbnailCacheStatsText = LocalizationManager.FormatText(AppStrings.Settings_Rules_CacheClearedFormat, removed.ToString("N0"));
 	}
 
 	// ==================== M23 界面边距与全局紧凑度预设绑定字段 ====================
 
 	public string CurrentUiDensityPresetLabel => editingUiSpacing.Preset switch {
-		UiDensityPreset.UltraCompact => "当前预设：极简超紧凑",
-		UiDensityPreset.Compact => "当前预设：紧凑",
-		UiDensityPreset.Standard => "当前预设：标准舒适",
-		UiDensityPreset.TouchSpacious => "当前预设：触屏宽松",
-		_ => "当前状态：自定义数值",
+		UiDensityPreset.UltraCompact => AppStrings.Settings_Rules_DensityCurrentUltra,
+		UiDensityPreset.Compact => AppStrings.Settings_Rules_DensityCurrentCompact,
+		UiDensityPreset.Standard => AppStrings.Settings_Rules_DensityCurrentStandard,
+		UiDensityPreset.TouchSpacious => AppStrings.Settings_Rules_DensityCurrentTouch,
+		_ => AppStrings.Settings_Rules_DensityCurrentCustom,
 	};
 
 	public Visibility CustomDensityBadgeVisibility =>
@@ -757,7 +758,7 @@ internal sealed partial class SettingsDialogViewModel {
 		allSpacingFields.Clear();
 
 		BreadcrumbSeparatorOptions = [
-			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.ChevronIcon, "矢量", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.ChevronIcon, AppStrings.Settings_Rules_SepVector, SelectBreadcrumbSeparatorStyle),
 			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Slash, "/", SelectBreadcrumbSeparatorStyle),
 			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Backslash, "\\", SelectBreadcrumbSeparatorStyle),
 			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.SingleAngle, "›", SelectBreadcrumbSeparatorStyle),
@@ -766,7 +767,7 @@ internal sealed partial class SettingsDialogViewModel {
 			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Triangle, "▸", SelectBreadcrumbSeparatorStyle),
 			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Arrow, "→", SelectBreadcrumbSeparatorStyle),
 			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.Dot, "•", SelectBreadcrumbSeparatorStyle),
-			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.CustomText, "自定义", SelectBreadcrumbSeparatorStyle),
+			new BreadcrumbSeparatorOptionViewModel(BreadcrumbSeparatorStyle.CustomText, AppStrings.Settings_Rules_SepCustom, SelectBreadcrumbSeparatorStyle),
 		];
 		SyncBreadcrumbSeparatorOptionFlags();
 
@@ -786,44 +787,44 @@ internal sealed partial class SettingsDialogViewModel {
 		}
 
 		SpacingFieldGroups = [
-			new SpacingFieldGroupViewModel("地址栏面包屑分隔符尺寸与间距", IconNameEnum.Navigation_Regular, [
-				Field("分隔符大小", "偶数字号 10–20 px", m => m.BreadcrumbSeparatorSize, (m, v) => m.BreadcrumbSeparatorSize = v, step: 2),
-				Field("分隔符左右外边距", "支持负值紧凑排布", m => m.BreadcrumbSeparatorMargin, (m, v) => m.BreadcrumbSeparatorMargin = v),
-				Field("分隔符热区内边距", "px", m => m.BreadcrumbSeparatorPadding, (m, v) => m.BreadcrumbSeparatorPadding = v),
-				Field("分段文字左右边距", "px", m => m.BreadcrumbSegmentHorizontalPadding, (m, v) => m.BreadcrumbSegmentHorizontalPadding = v),
+			new SpacingFieldGroupViewModel(AppStrings.Settings_Spacing_GroupBreadcrumb, IconNameEnum.Navigation_Regular, [
+				Field(AppStrings.Settings_Spacing_SepSize, AppStrings.Settings_Spacing_SepSizeUnit, m => m.BreadcrumbSeparatorSize, (m, v) => m.BreadcrumbSeparatorSize = v, step: 2),
+				Field(AppStrings.Settings_Spacing_SepMargin, AppStrings.Settings_Spacing_SepMarginUnit, m => m.BreadcrumbSeparatorMargin, (m, v) => m.BreadcrumbSeparatorMargin = v),
+				Field(AppStrings.Settings_Spacing_SepPadding, "px", m => m.BreadcrumbSeparatorPadding, (m, v) => m.BreadcrumbSeparatorPadding = v),
+				Field(AppStrings.Settings_Spacing_SegPadding, "px", m => m.BreadcrumbSegmentHorizontalPadding, (m, v) => m.BreadcrumbSegmentHorizontalPadding = v),
 			]),
-			new SpacingFieldGroupViewModel("顶栏标签栏、地址工具栏与状态栏", IconNameEnum.WindowHeaderHorizontal_Regular, [
-				Field("标签栏总高度", "px", m => m.TabStripHeight, (m, v) => m.TabStripHeight = v),
-				Field("标签水平内边距", "px", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
-				Field("标签页横向间距", "px", m => m.TabItemGap, (m, v) => m.TabItemGap = v),
-				Field("地址工具栏高度", "px", m => m.ToolbarHeight, (m, v) => m.ToolbarHeight = v),
-				Field("工具栏左右边距", "px", m => m.ToolbarHorizontalPadding, (m, v) => m.ToolbarHorizontalPadding = v),
-				Field("工具按钮尺寸", "px", m => m.ToolbarButtonSize, (m, v) => m.ToolbarButtonSize = v),
-				Field("地址与过滤框高", "px", m => m.AddressBarHeight, (m, v) => m.AddressBarHeight = v),
-				Field("底部状态栏高度", "px", m => m.StatusBarHeight, (m, v) => m.StatusBarHeight = v),
-				Field("状态栏左右边距", "px", m => m.StatusBarHorizontalPadding, (m, v) => m.StatusBarHorizontalPadding = v),
+			new SpacingFieldGroupViewModel(AppStrings.Settings_Spacing_GroupBars, IconNameEnum.WindowHeaderHorizontal_Regular, [
+				Field(AppStrings.Settings_Spacing_TabStripHeight, "px", m => m.TabStripHeight, (m, v) => m.TabStripHeight = v),
+				Field(AppStrings.Settings_Spacing_TabItemPad, "px", m => m.TabItemHorizontalPadding, (m, v) => m.TabItemHorizontalPadding = v),
+				Field(AppStrings.Settings_Spacing_TabItemGap, "px", m => m.TabItemGap, (m, v) => m.TabItemGap = v),
+				Field(AppStrings.Settings_Spacing_ToolbarHeight, "px", m => m.ToolbarHeight, (m, v) => m.ToolbarHeight = v),
+				Field(AppStrings.Settings_Spacing_ToolbarPad, "px", m => m.ToolbarHorizontalPadding, (m, v) => m.ToolbarHorizontalPadding = v),
+				Field(AppStrings.Settings_Spacing_ToolbarBtnSize, "px", m => m.ToolbarButtonSize, (m, v) => m.ToolbarButtonSize = v),
+				Field(AppStrings.Settings_Spacing_AddressBarHeight, "px", m => m.AddressBarHeight, (m, v) => m.AddressBarHeight = v),
+				Field(AppStrings.Settings_Spacing_StatusBarHeight, "px", m => m.StatusBarHeight, (m, v) => m.StatusBarHeight = v),
+				Field(AppStrings.Settings_Spacing_StatusBarPad, "px", m => m.StatusBarHorizontalPadding, (m, v) => m.StatusBarHorizontalPadding = v),
 			]),
-			new SpacingFieldGroupViewModel("左侧目录树", IconNameEnum.FolderList_Regular, [
-				Field("目录树节点行高", "px", m => m.TreeRowHeight, (m, v) => m.TreeRowHeight = v),
-				Field("子级缩进步长", "px", m => m.TreeIndentStep, (m, v) => m.TreeIndentStep = v),
-				Field("树上下外边距", "px", m => m.TreeOuterVerticalPadding, (m, v) => m.TreeOuterVerticalPadding = v),
-				Field("选中条左右内缩", "px", m => m.TreeRowHorizontalInset, (m, v) => m.TreeRowHorizontalInset = v),
+			new SpacingFieldGroupViewModel(AppStrings.Settings_Spacing_GroupTree, IconNameEnum.FolderList_Regular, [
+				Field(AppStrings.Settings_Spacing_TreeRowHeight, "px", m => m.TreeRowHeight, (m, v) => m.TreeRowHeight = v),
+				Field(AppStrings.Settings_Spacing_TreeIndent, "px", m => m.TreeIndentStep, (m, v) => m.TreeIndentStep = v),
+				Field(AppStrings.Settings_Spacing_TreeOuterPad, "px", m => m.TreeOuterVerticalPadding, (m, v) => m.TreeOuterVerticalPadding = v),
+				Field(AppStrings.Settings_Spacing_TreeRowInset, "px", m => m.TreeRowHorizontalInset, (m, v) => m.TreeRowHorizontalInset = v),
 			]),
-			new SpacingFieldGroupViewModel("详细信息表格", IconNameEnum.AppsListDetail_Regular, [
-				Field("表格列头高度", "px", m => m.DetailsHeaderHeight, (m, v) => m.DetailsHeaderHeight = v),
-				Field("行垂直附加间距", "px", m => m.DetailsRowVerticalPadding, (m, v) => m.DetailsRowVerticalPadding = v),
-				Field("单元格水平边距", "px", m => m.DetailsCellHorizontalPadding, (m, v) => m.DetailsCellHorizontalPadding = v),
+			new SpacingFieldGroupViewModel(AppStrings.Settings_Spacing_GroupDetails, IconNameEnum.AppsListDetail_Regular, [
+				Field(AppStrings.Settings_Spacing_DetailsHeaderHeight, "px", m => m.DetailsHeaderHeight, (m, v) => m.DetailsHeaderHeight = v),
+				Field(AppStrings.Settings_Spacing_DetailsRowPad, "px", m => m.DetailsRowVerticalPadding, (m, v) => m.DetailsRowVerticalPadding = v),
+				Field(AppStrings.Settings_Spacing_DetailsCellPad, "px", m => m.DetailsCellHorizontalPadding, (m, v) => m.DetailsCellHorizontalPadding = v),
 			]),
-			new SpacingFieldGroupViewModel("缩略图网格", IconNameEnum.Grid_Regular, [
-				Field("网格四周外边距", "px", m => m.ThumbnailOuterPadding, (m, v) => m.ThumbnailOuterPadding = v),
-				Field("卡片行列间距", "px", m => m.ThumbnailCardGap, (m, v) => m.ThumbnailCardGap = v),
-				Field("缩略图框内边距", "px", m => m.ThumbnailCardInnerPadding, (m, v) => m.ThumbnailCardInnerPadding = v),
-				Field("文件名顶部间距", "px", m => m.ThumbnailTitleTopSpacing, (m, v) => m.ThumbnailTitleTopSpacing = v),
+			new SpacingFieldGroupViewModel(AppStrings.Settings_Spacing_GroupThumb, IconNameEnum.Grid_Regular, [
+				Field(AppStrings.Settings_Spacing_ThumbOuterPad, "px", m => m.ThumbnailOuterPadding, (m, v) => m.ThumbnailOuterPadding = v),
+				Field(AppStrings.Settings_Spacing_ThumbCardGap, "px", m => m.ThumbnailCardGap, (m, v) => m.ThumbnailCardGap = v),
+				Field(AppStrings.Settings_Spacing_ThumbInnerPad, "px", m => m.ThumbnailCardInnerPadding, (m, v) => m.ThumbnailCardInnerPadding = v),
+				Field(AppStrings.Settings_Spacing_ThumbTitleGap, "px", m => m.ThumbnailTitleTopSpacing, (m, v) => m.ThumbnailTitleTopSpacing = v),
 			]),
-			new SpacingFieldGroupViewModel("“此电脑”视图", IconNameEnum.HardDrive_Regular, [
-				Field("宽容量条行高", "px", m => m.ThisPcRowHeight, (m, v) => m.ThisPcRowHeight = v),
-				Field("视图四周外边距", "px", m => m.ThisPcOuterPadding, (m, v) => m.ThisPcOuterPadding = v),
-				Field("磁贴卡片间距", "px", m => m.ThisPcTileGap, (m, v) => m.ThisPcTileGap = v),
+			new SpacingFieldGroupViewModel(AppStrings.Settings_Spacing_GroupThisPc, IconNameEnum.HardDrive_Regular, [
+				Field(AppStrings.Settings_Spacing_ThisPcRowHeight, "px", m => m.ThisPcRowHeight, (m, v) => m.ThisPcRowHeight = v),
+				Field(AppStrings.Settings_Spacing_ThisPcOuterPad, "px", m => m.ThisPcOuterPadding, (m, v) => m.ThisPcOuterPadding = v),
+				Field(AppStrings.Settings_Spacing_ThisPcTileGap, "px", m => m.ThisPcTileGap, (m, v) => m.ThisPcTileGap = v),
 			]),
 		];
 	}
@@ -921,7 +922,7 @@ internal sealed partial class SettingsDialogViewModel {
 	});
 
 	public IDelegateCommand ResetSystemTreeEntriesCommand => field ??= new DelegateCommand(() => {
-		if (!ConfirmHighCostActionIfInteractive("确定要将“此电脑”系统目录列表恢复为默认勾选与顺序吗？")) {
+		if (!ConfirmHighCostActionIfInteractive(AppStrings.Settings_Rules_ConfirmResetSysFolders)) {
 			return;
 		}
 		SystemTreeEntries.Clear();
@@ -977,7 +978,7 @@ internal sealed partial class SettingsDialogViewModel {
 	public IDelegateCommand MoveRuleDownCommand => field ??= new DelegateCommand(MoveSelectedRuleDown, () => CanMoveRuleDown);
 
 	public IDelegateCommand ResetDefaultRulesCommand => field ??= new DelegateCommand(() => {
-		if (!ConfirmHighCostActionIfInteractive($"确定要将当前 {ColorRules.Count} 条颜色过滤规则恢复为默认预设吗？自定义规则将被替换。")) {
+		if (!ConfirmHighCostActionIfInteractive(LocalizationManager.FormatText(AppStrings.Settings_Rules_ConfirmResetColorRulesFormat, ColorRules.Count))) {
 			return;
 		}
 		LoadRuleModels(ColorFilterRuleModel.CreateDefaultRules());
@@ -1123,18 +1124,18 @@ internal sealed partial class SettingsDialogViewModel {
 
 	private static string FormatDefaultProfileSummary(DefaultFolderViewModel profile, bool isThisPc) {
 		string mode = profile.ViewMode switch {
-			ExplorerViewMode.Thumbnails => $"缩略图网格 ({ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)})",
-			ExplorerViewMode.Waterfall => $"瀑布流画廊 ({WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)} px)",
-			ExplorerViewMode.ThisPcContentBars => "横向宽容量条",
-			ExplorerViewMode.ThisPcTiles => "多列紧凑磁贴",
-			_ => $"详细信息表格 ({profile.ListFontSize} px)",
+			ExplorerViewMode.Thumbnails => LocalizationManager.FormatText(AppStrings.Settings_Item_ThumbGridFormat, $"({ThumbnailSizePresetModel.FormatDimensions(profile.ThumbnailCardSize, profile.ThumbnailCardHeight)})"),
+			ExplorerViewMode.Waterfall => LocalizationManager.FormatText(AppStrings.Settings_Item_WaterfallFormat, WaterfallViewLimits.ClampBaseSize(profile.WaterfallBaseSize)),
+			ExplorerViewMode.ThisPcContentBars => AppStrings.ViewMenu_ThisPcWideBars,
+			ExplorerViewMode.ThisPcTiles => AppStrings.ViewMenu_ThisPcCompactTiles,
+			_ => LocalizationManager.FormatText(AppStrings.Settings_Item_DetailsTableFormat, profile.ListFontSize),
 		};
 		string grp = profile.GroupBy != FileGroupBy.None
-			? $"按{FileGroupOptions.GetDisplayLabel(profile.GroupBy, isThisPc)}分组"
-			: "不分组";
+			? LocalizationManager.FormatText(AppStrings.Settings_Item_GroupByFormat, FileGroupOptions.GetDisplayLabel(profile.GroupBy, isThisPc))
+			: AppStrings.Group_By_None;
 		string dirArrow = profile.SortAscending ? "↑" : "↓";
 		string sortName = FolderViewRuleModel.GetSortColumnShortName(profile.SortColumn);
-		return $"{mode} / {grp} / 排序:{sortName}{dirArrow}";
+		return LocalizationManager.FormatText(AppStrings.Settings_Rules_ViewSummaryFormat, mode, grp, sortName, dirArrow);
 	}
 
 	private void RaiseFolderViewRuleSelectionStateChanged() {

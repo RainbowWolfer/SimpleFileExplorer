@@ -2,6 +2,7 @@ using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -45,27 +46,27 @@ internal sealed class LockingProcessRowViewModel : BindableBase {
 	public string RoleSubtitle {
 		get {
 			if (Model.IsCurrentProcess) {
-				return "当前资源管理器自身";
+				return AppStrings.FileLock_CurrentExplorerSelf;
 			}
 			if (Model.IsCriticalSystem) {
-				return "系统关键进程";
+				return AppStrings.FileLock_CriticalSystem;
 			}
 			if (!string.IsNullOrEmpty(Model.ServiceShortName)) {
-				return $"服务 ({Model.ServiceShortName})";
+				return LocalizationManager.FormatText(AppStrings.FileLock_ServiceNamedFormat, Model.ServiceShortName);
 			}
 			return Model.Kind switch {
-				LockingAppKind.Console => "命令行进程",
-				LockingAppKind.ExplorerShell => "Windows 资源管理器",
-				LockingAppKind.Service => "后台服务",
+				LockingAppKind.Console => AppStrings.FileLock_KindConsole,
+				LockingAppKind.ExplorerShell => AppStrings.FileLock_KindExplorer,
+				LockingAppKind.Service => AppStrings.FileLock_KindService,
 				_ => !string.Equals(Model.DisplayTitle, Model.ProcessName, StringComparison.OrdinalIgnoreCase)
 					? Model.DisplayTitle
-					: "应用程序",
+					: AppStrings.FileLock_KindApp,
 			};
 		}
 	}
 
 	public string ExecutablePathDisplay =>
-		!string.IsNullOrEmpty(Model.ExecutablePath) ? Model.ExecutablePath : "系统受保护路径或无法读取映像路径";
+		!string.IsNullOrEmpty(Model.ExecutablePath) ? Model.ExecutablePath : AppStrings.FileLock_ProtectedPath;
 
 	public IconNameEnum FallbackIcon => Model.Kind switch {
 		LockingAppKind.Console => IconNameEnum.WindowConsole_Regular,
@@ -223,7 +224,7 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 			: (ThemeManager.Instance.IsDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61))
 	);
 
-	public string SummaryHeaderText { get; private set => SetProperty(ref field, value ?? "正在检查文件占用状态...", nameof(SummaryHeaderText)); } = "正在检查文件占用状态...";
+	public string SummaryHeaderText { get; private set => SetProperty(ref field, value ?? AppStrings.FileLock_Checking, nameof(SummaryHeaderText)); } = AppStrings.FileLock_Checking;
 
 	public string TargetPathsTooltip { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(TargetPathsTooltip)); } = string.Empty;
 
@@ -277,7 +278,7 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 			_ = sb.Append($"{row.ProcessName}\tPID {row.ProcessId}\t{row.ExecutablePathDisplay}");
 		}
 		if (ExplorerClipboardService.Instance.SetPlainText(sb.ToString())) {
-			SetFeedback($"已复制 {Processes.Count} 条占用进程信息到剪贴板", isError: false);
+			SetFeedback(LocalizationManager.FormatText(AppStrings.FileLock_CopiedCountFormat, Processes.Count), isError: false);
 		}
 	});
 
@@ -286,17 +287,17 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 	public IDelegateCommand CloseOrCancelCommand { get; }
 
 	public FileLockDialogViewModel() {
-		DialogTitle = "文件占用检查与解锁";
+		DialogTitle = AppStrings.FileLock_DialogTitle;
 		FeedbackBrush = FileNameColorFilterService.Instance.GetFrozenBrush(Color.FromRgb(156, 163, 175));
 
 		PrimaryCommand = new DelegateCommand<DialogCommandResult>(OnPrimaryActionExecuted);
 		CloseOrCancelCommand = new DelegateCommand<DialogCommandResult>(OnCloseExecuted);
 
-		primaryActionCommand = new DialogCommand(MessageBoxResult.OK, "结束选中进程", PrimaryCommand) {
+		primaryActionCommand = new DialogCommand(MessageBoxResult.OK, AppStrings.FileLock_EndSelected, PrimaryCommand) {
 			IsPrimary = true,
 			IsEnabled = false,
 		};
-		cancelOrCloseCommand = new DialogCommand(MessageBoxResult.Cancel, "关闭", CloseOrCancelCommand);
+		cancelOrCloseCommand = new DialogCommand(MessageBoxResult.Cancel, AppStrings.Common_Close, CloseOrCancelCommand);
 
 		FileIconService.Instance.NativeIconsLoaded += OnNativeIconsLoaded;
 	}
@@ -327,13 +328,13 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 
 		TargetPathsTooltip = string.Join(Environment.NewLine, Parameter.TargetPaths);
 		if (HasPendingRetryOperation) {
-			DialogTitle = "操作受阻 — 文件被进程占用";
-			PendingContextText = $"无法完成「{Parameter.PendingOperationDescription}」。结束下方占用进程后将自动重试该操作。";
-			cancelOrCloseCommand.Content = "取消";
+			DialogTitle = AppStrings.FileLock_BlockedTitle;
+			PendingContextText = LocalizationManager.FormatText(AppStrings.FileLock_BlockedContextFormat, Parameter.PendingOperationDescription);
+			cancelOrCloseCommand.Content = AppStrings.Common_Cancel;
 		} else {
-			DialogTitle = "查看文件占用";
+			DialogTitle = AppStrings.FileLock_InspectTitle;
 			PendingContextText = string.Empty;
-			cancelOrCloseCommand.Content = "关闭";
+			cancelOrCloseCommand.Content = AppStrings.Common_Close;
 		}
 
 		if (Parameter.PreloadedProcesses is not null) {
@@ -350,7 +351,7 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 
 		IsBusy = true;
 		FeedbackMessage = string.Empty;
-		SummaryHeaderText = "正在扫描占用句柄...";
+		SummaryHeaderText = AppStrings.FileLock_Scanning;
 
 		try {
 			IReadOnlyList<LockingProcessInfo> locks = await FileLockInspectorService.Instance.InspectLocksAsync(Parameter.TargetPaths);
@@ -369,8 +370,8 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 
 		string targetSubject = BuildTargetSubjectLabel();
 		SummaryHeaderText = Processes.Count > 0
-			? $"检测到 {Processes.Count} 个进程正在占用 {targetSubject}"
-			: $"{targetSubject} 当前未被任何进程占用";
+			? LocalizationManager.FormatText(AppStrings.FileLock_FoundCountFormat, Processes.Count, targetSubject)
+			: LocalizationManager.FormatText(AppStrings.FileLock_UnlockedSummaryFormat, targetSubject);
 
 		RaisePropertyChanged(nameof(HasProcesses));
 		RaisePropertyChanged(nameof(HasKillableProcesses));
@@ -382,7 +383,7 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 
 	private string BuildTargetSubjectLabel() {
 		if (Parameter is null || Parameter.TargetPaths.Count == 0) {
-			return "目标项目";
+			return AppStrings.FileLock_TargetItem;
 		}
 		string firstLeaf = Path.GetFileName(Parameter.TargetPaths[0]);
 		if (string.IsNullOrEmpty(firstLeaf)) {
@@ -390,7 +391,7 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 		}
 		return Parameter.TargetPaths.Count == 1
 			? $"“{firstLeaf}”"
-			: $"“{firstLeaf}”等 {Parameter.TargetPaths.Count} 个项目";
+			: LocalizationManager.FormatText(AppStrings.FileLock_MultiTargetFormat, firstLeaf, Parameter.TargetPaths.Count);
 	}
 
 	private void OnRowSelectionChanged() {
@@ -402,14 +403,14 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 	private void SyncActionButtonsState() {
 		if (HasPendingRetryOperation) {
 			if (Processes.Count == 0) {
-				primaryActionCommand.Content = "立即重试";
+				primaryActionCommand.Content = AppStrings.FileLock_RetryNow;
 				primaryActionCommand.IsEnabled = !IsBusy;
 			} else {
-				primaryActionCommand.Content = "结束进程并重试";
+				primaryActionCommand.Content = AppStrings.FileLock_EndAndRetry;
 				primaryActionCommand.IsEnabled = !IsBusy && HasSelectedKillableProcesses;
 			}
 		} else {
-			primaryActionCommand.Content = "结束选中进程";
+			primaryActionCommand.Content = AppStrings.FileLock_EndSelected;
 			primaryActionCommand.IsEnabled = !IsBusy && HasSelectedKillableProcesses;
 		}
 	}
@@ -452,7 +453,7 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 			PopulateProcessRows(remaining);
 
 			if (!summary.AllSucceeded) {
-				SetFeedback($"部分进程未能结束：{string.Join("；", summary.FailedMessages)}", isError: true);
+				SetFeedback(LocalizationManager.FormatText(AppStrings.FileLock_PartialFailedFormat, string.Join("; ", summary.FailedMessages)), isError: true);
 				return;
 			}
 
@@ -464,10 +465,10 @@ internal sealed class FileLockDialogViewModel : DialogViewModel<FileLockDialogPa
 						hostWindow.Close();
 					}
 				} else {
-					SetFeedback($"已结束 {summary.TerminatedCount} 个进程，但仍有 {remaining.Count} 个进程占用目标项目。", isError: true);
+					SetFeedback(LocalizationManager.FormatText(AppStrings.FileLock_StillLockedFormat, summary.TerminatedCount, remaining.Count), isError: true);
 				}
 			} else {
-				SetFeedback($"已成功结束 {summary.TerminatedCount} 个占用进程。", isError: false);
+				SetFeedback(LocalizationManager.FormatText(AppStrings.FileLock_EndedSuccessFormat, summary.TerminatedCount), isError: false);
 			}
 		} finally {
 			IsBusy = false;

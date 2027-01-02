@@ -363,9 +363,9 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.False(string.IsNullOrWhiteSpace(vm.AboutFileVersion));
 		Assert.Equal(8, vm.AboutEnvironmentItems.Count);
 		Assert.Equal(6, vm.AboutPathItems.Count);
-		Assert.Equal("定位", vm.AboutPathItems[0].OpenActionLabel);
-		Assert.Equal("定位", vm.AboutPathItems[1].OpenActionLabel);
-		Assert.Equal("打开", vm.AboutPathItems[2].OpenActionLabel);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Settings_Item_Locate, vm.AboutPathItems[0].OpenActionLabel);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Settings_Item_Locate, vm.AboutPathItems[1].OpenActionLabel);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Ctx_Open, vm.AboutPathItems[2].OpenActionLabel);
 
 		vm.CustomThumbnailCacheDirectory = @"D:\CustomThumbCache";
 		vm.RefreshAboutEnvironmentSnapshot();

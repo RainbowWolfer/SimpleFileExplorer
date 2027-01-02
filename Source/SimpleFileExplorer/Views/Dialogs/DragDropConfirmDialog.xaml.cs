@@ -2,6 +2,7 @@ using DevExpress.Mvvm;
 using RW.Icons;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -65,16 +66,16 @@ internal sealed class DragDropConfirmDialogViewModel : DialogViewModel<DragDropC
 	public bool DoNotAskAgain { get; set => SetProperty(ref field, value, nameof(DoNotAskAgain)); }
 
 	public DragDropConfirmDialogViewModel() {
-		DialogTitle = "拖拽操作确认";
+		DialogTitle = AppStrings.DragDrop_DialogTitle;
 		HeaderIcon = IconNameEnum.FolderArrowRight_Regular;
 		TargetIcon = IconNameEnum.Folder_Regular;
 
-		moveCommand = new DialogCommand("Move", "移动(M)", new DelegateCommand<DialogCommandResult>(r => CompleteWith(r, DragDropConfirmChoice.Move)));
-		copyCommand = new DialogCommand("Copy", "复制(C)", new DelegateCommand<DialogCommandResult>(r => CompleteWith(r, DragDropConfirmChoice.Copy)));
-		recycleCommand = new DialogCommand("Recycle", "移入回收站(D)", new DelegateCommand<DialogCommandResult>(r => CompleteWith(r, DragDropConfirmChoice.MoveToRecycleBin))) {
+		moveCommand = new DialogCommand("Move", AppStrings.DragDrop_MoveAccessKey, new DelegateCommand<DialogCommandResult>(r => CompleteWith(r, DragDropConfirmChoice.Move)));
+		copyCommand = new DialogCommand("Copy", AppStrings.DragDrop_CopyAccessKey, new DelegateCommand<DialogCommandResult>(r => CompleteWith(r, DragDropConfirmChoice.Copy)));
+		recycleCommand = new DialogCommand("Recycle", AppStrings.DragDrop_RecycleAccessKey, new DelegateCommand<DialogCommandResult>(r => CompleteWith(r, DragDropConfirmChoice.MoveToRecycleBin))) {
 			IsPrimary = true,
 		};
-		cancelCommand = new DialogCommand(MessageBoxResult.Cancel, "取消", new DelegateCommand<DialogCommandResult>(r => {
+		cancelCommand = new DialogCommand(MessageBoxResult.Cancel, AppStrings.Common_Cancel, new DelegateCommand<DialogCommandResult>(r => {
 			Parameter?.Choice = DragDropConfirmChoice.Cancel;
 			r.CloseWindow = true;
 			r.DialogResultFlag = false;
@@ -101,8 +102,8 @@ internal sealed class DragDropConfirmDialogViewModel : DialogViewModel<DragDropC
 		FileDropRequest req = Parameter.Request;
 		int count = req.SourcePaths?.Count ?? 0;
 		string countText = count == 1
-			? $"“{ExtractLeafLabel(req.SourcePaths![0])}”"
-			: $"{count} 个项目";
+			? $"\"{ExtractLeafLabel(req.SourcePaths![0])}\""
+			: LocalizationManager.FormatText(AppStrings.TreeMenu_CountItemsFormat, count);
 
 		List<DragDropPreviewRowItem> rows = new(Math.Min(count, MaxPreviewRows));
 		if (req.SourcePaths is not null) {
@@ -121,24 +122,27 @@ internal sealed class DragDropConfirmDialogViewModel : DialogViewModel<DragDropC
 		PreviewItems = rows;
 		int overflow = Math.Max(0, count - rows.Count);
 		HasOverflowItems = overflow > 0;
-		OverflowCountText = overflow > 0 ? $"… 以及其余 {overflow} 个项目" : string.Empty;
-		SourceSectionTitle = $"待处理项目（共 {count} 项）";
+		OverflowCountText = overflow > 0 ? LocalizationManager.FormatText(AppStrings.DragDrop_OverflowFormat, overflow) : string.Empty;
+		SourceSectionTitle = LocalizationManager.FormatText(AppStrings.DragDrop_SourceSectionFormat, count);
 
 		if (req.TargetIsRecycleBin) {
-			DialogTitle = "拖拽移入回收站确认";
+			DialogTitle = AppStrings.DragDrop_RecycleTitle;
 			HeaderIcon = IconNameEnum.BinRecycle_Regular;
 			TargetIcon = IconNameEnum.BinRecycleFull_Regular;
-			HeadlineText = $"确定要将 {countText} 移入回收站吗？";
-			SubHeadlineText = "移入回收站后，仍可按 Ctrl+Z 撤销或前往左侧“回收站”随时还原。";
-			TargetDisplayPath = "回收站";
+			HeadlineText = LocalizationManager.FormatText(AppStrings.DragDrop_RecycleHeadlineFormat, countText);
+			SubHeadlineText = AppStrings.DragDrop_RecycleSubHeadline;
+			TargetDisplayPath = AppStrings.Location_RecycleBin;
 		} else {
-			string defaultVerb = req.IsMove ? "移动" : "复制";
 			string targetLeaf = ExtractLeafLabel(req.TargetDirectory);
-			DialogTitle = $"拖拽{defaultVerb}确认";
+			DialogTitle = req.IsMove ? AppStrings.DragDrop_ConfirmMoveTitle : AppStrings.DragDrop_ConfirmCopyTitle;
 			HeaderIcon = IconNameEnum.FolderArrowRight_Regular;
 			TargetIcon = req.TargetDirectory.Length <= 3 ? IconNameEnum.HardDrive_Regular : IconNameEnum.Folder_Regular;
-			HeadlineText = $"即将将 {countText} {defaultVerb}到“{targetLeaf}”";
-			SubHeadlineText = "当前高亮按钮为系统按盘符/修饰键判定的默认动作，你也可以直接改点另一动作：";
+			HeadlineText = LocalizationManager.FormatText(
+				req.IsMove ? AppStrings.DragDrop_MoveHeadlineFormat : AppStrings.DragDrop_CopyHeadlineFormat,
+				countText,
+				targetLeaf
+			);
+			SubHeadlineText = AppStrings.DragDrop_DefaultActionHint;
 			TargetDisplayPath = req.TargetDirectory;
 
 			moveCommand.IsPrimary = req.IsMove;

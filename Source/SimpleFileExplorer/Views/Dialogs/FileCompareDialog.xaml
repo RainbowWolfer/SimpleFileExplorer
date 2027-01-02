@@ -7,6 +7,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:FileCompareDialogViewModel}"
 	d:DesignHeight="640"
 	d:DesignWidth="1000"
@@ -43,7 +44,7 @@
 					Style="{StaticResource CompareToggleButtonStyle}"
 					Margin="0,0,6,0"
 					Command="{Binding SwapSidesCommand}"
-					ToolTip="交换左右对比目标">
+					ToolTip="{x:Static strings:AppStrings.Compare_Tooltip_Swap}">
 					<StackPanel Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,4,0"
@@ -53,7 +54,7 @@
 						<TextBlock
 							VerticalAlignment="Center"
 							FontSize="12"
-							Text="交换"
+							Text="{x:Static strings:AppStrings.Compare_Swap}"
 							TextWrapping="NoWrap"/>
 					</StackPanel>
 				</Button>
@@ -61,7 +62,7 @@
 					Style="{StaticResource CompareToggleButtonStyle}"
 					Margin="0,0,6,0"
 					Command="{Binding RefreshCompareCommand}"
-					ToolTip="重新读取并计算差异">
+					ToolTip="{x:Static strings:AppStrings.Compare_Tooltip_Refresh}">
 					<StackPanel Orientation="Horizontal">
 						<icons:IconView
 							Margin="0,0,4,0"
@@ -71,7 +72,7 @@
 						<TextBlock
 							VerticalAlignment="Center"
 							FontSize="12"
-							Text="刷新"
+							Text="{x:Static strings:AppStrings.Common_Refresh}"
 							TextWrapping="NoWrap"/>
 					</StackPanel>
 				</Button>
@@ -112,14 +113,14 @@
 						<TextBlock
 							VerticalAlignment="Center"
 							FontSize="12"
-							Text="返回目录对比"
+							Text="{x:Static strings:AppStrings.Compare_BackToFolderDiff}"
 							TextWrapping="NoWrap"/>
 					</StackPanel>
 				</Button>
 
 				<!-- 文本对比工具组 -->
 				<StackPanel Orientation="Horizontal" Visibility="{Binding TextDiffToolbarVisibility}">
-					<Button Margin="0,0,4,0" Command="{Binding SetSideBySideModeCommand}" ToolTip="左右并排对比">
+					<Button Margin="0,0,4,0" Command="{Binding SetSideBySideModeCommand}" ToolTip="{x:Static strings:AppStrings.Compare_Tooltip_SideBySide}">
 						<Button.Style>
 							<Style TargetType="Button" BasedOn="{StaticResource CompareToggleButtonStyle}">
 								<Style.Triggers>
@@ -140,12 +141,12 @@
 							<TextBlock
 								VerticalAlignment="Center"
 								FontSize="12"
-								Text="并排"
+								Text="{x:Static strings:AppStrings.GitUi_DiffSideBySide}"
 								TextWrapping="NoWrap"/>
 						</StackPanel>
 					</Button>
 
-					<Button Margin="0,0,8,0" Command="{Binding SetUnifiedModeCommand}" ToolTip="单栏统一视图">
+					<Button Margin="0,0,8,0" Command="{Binding SetUnifiedModeCommand}" ToolTip="{x:Static strings:AppStrings.Compare_Tooltip_Unified}">
 						<Button.Style>
 							<Style TargetType="Button" BasedOn="{StaticResource CompareToggleButtonStyle}">
 								<Style.Triggers>
@@ -160,7 +161,7 @@
 						<TextBlock
 							VerticalAlignment="Center"
 							FontSize="12"
-							Text="统一"
+							Text="{x:Static strings:AppStrings.Compare_Unified}"
 							TextWrapping="NoWrap"/>
 					</Button>
 
@@ -168,13 +169,13 @@
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,0,10,0"
 						VerticalAlignment="Center"
-						Content="仅看差异"
+						Content="{x:Static strings:AppStrings.Compare_DiffsOnly}"
 						IsChecked="{Binding ShowOnlyDifferences}"/>
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,0,10,0"
 						VerticalAlignment="Center"
-						Content="忽略空白"
+						Content="{x:Static strings:AppStrings.GitUi_IgnoreWhitespace}"
 						IsChecked="{Binding IgnoreWhitespace}"/>
 
 					<Button
@@ -184,7 +185,7 @@
 						Padding="0"
 						Command="{Binding PreviousDiffBlockCommand}"
 						IsEnabled="{Binding HasDiffBlocks}"
-						ToolTip="上一处差异">
+						ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_PrevDiff}">
 						<icons:IconView FontSize="12" Icon="ChevronUp_Regular"/>
 					</Button>
 					<Button
@@ -194,7 +195,7 @@
 						Padding="0"
 						Command="{Binding NextDiffBlockCommand}"
 						IsEnabled="{Binding HasDiffBlocks}"
-						ToolTip="下一处差异">
+						ToolTip="{x:Static strings:AppStrings.GitUi_Tooltip_NextDiff}">
 						<icons:IconView FontSize="12" Icon="ChevronDown_Regular"/>
 					</Button>
 				</StackPanel>
@@ -205,7 +206,7 @@
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,0,10,0"
 						VerticalAlignment="Center"
-						Content="仅显示差异项"
+						Content="{x:Static strings:AppStrings.Compare_DiffItemsOnly}"
 						IsChecked="{Binding ShowOnlyDirectoryDifferences}"/>
 				</StackPanel>
 
@@ -321,7 +322,7 @@
 						HorizontalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="正在分析内容差异..."/>
+						Text="{x:Static strings:AppStrings.Compare_Analyzing}"/>
 				</StackPanel>
 
 				<!-- B. 错误提示 -->

@@ -3,6 +3,7 @@ using Microsoft.Win32;
 using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -55,11 +56,11 @@ internal sealed record ArchiveExtractConfirmDialogParameter(
 }
 
 internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<ArchiveExtractConfirmDialogParameter> {
-	private static readonly IReadOnlyList<ArchiveConflictPolicyChoice> BuiltInConflictPolicyChoices = [
-		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.Ask, "遇到重名时询问"),
-		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.OverwriteAll, "全部覆盖"),
-		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.SkipAll, "全部跳过"),
-		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.AutoRenameAll, "全部自动重命名"),
+	private static IReadOnlyList<ArchiveConflictPolicyChoice> BuiltInConflictPolicyChoices => [
+		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.Ask, AppStrings.Extract_Policy_Ask),
+		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.OverwriteAll, AppStrings.Extract_Policy_OverwriteAll),
+		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.SkipAll, AppStrings.Extract_Policy_SkipAll),
+		new ArchiveConflictPolicyChoice(ArchiveExtractConflictPolicy.AutoRenameAll, AppStrings.Extract_Policy_AutoRenameAll),
 	];
 
 	private Window? hostWindow;
@@ -90,8 +91,8 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	public string StageBadgeText => CurrentStage switch {
 		ArchiveExtractDialogStage.Extracting => ProgressPercentText,
-		ArchiveExtractDialogStage.Conflict => "等待抉择",
-		_ => "确认解压",
+		ArchiveExtractDialogStage.Conflict => AppStrings.Extract_Stage_Conflict,
+		_ => AppStrings.Extract_Stage_Confirm,
 	};
 
 	public Brush StageBadgeBrush => CurrentStage switch {
@@ -110,7 +111,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	public string SizeAndRatioLineText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(SizeAndRatioLineText)); } = string.Empty;
 
-	public string DiskFreeLineText { get; private set => SetProperty(ref field, value ?? "未知", nameof(DiskFreeLineText)); } = "未知";
+	public string DiskFreeLineText { get; private set => SetProperty(ref field, value ?? AppStrings.Extract_Unknown, nameof(DiskFreeLineText)); } = AppStrings.Extract_Unknown;
 
 	public Brush DiskFreeLineBrush { get; private set => SetProperty(ref field, value, nameof(DiskFreeLineBrush)); } = Brushes.Gray;
 
@@ -174,9 +175,9 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	public string ProgressFileCountText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ProgressFileCountText)); } = string.Empty;
 
-	public string CurrentExtractingEntryText { get; private set => SetProperty(ref field, value ?? "正在准备解压...", nameof(CurrentExtractingEntryText)); } = "正在准备解压...";
+	public string CurrentExtractingEntryText { get; private set => SetProperty(ref field, value ?? AppStrings.Extract_Preparing, nameof(CurrentExtractingEntryText)); } = AppStrings.Extract_Preparing;
 
-	public string ProgressEtaText { get; private set => SetProperty(ref field, value ?? "正在计算剩余时间...", nameof(ProgressEtaText)); } = "正在计算剩余时间...";
+	public string ProgressEtaText { get; private set => SetProperty(ref field, value ?? AppStrings.Extract_EstimatingTime, nameof(ProgressEtaText)); } = AppStrings.Extract_EstimatingTime;
 
 	public bool IsCancelRequested {
 		get;
@@ -191,11 +192,11 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	public bool CanRequestCancelExtracting => CurrentStage == ArchiveExtractDialogStage.Extracting && !IsCancelRequested;
 
-	public string CancelExtractingButtonText => IsCancelRequested ? "正在取消..." : "取消解压";
+	public string CancelExtractingButtonText => IsCancelRequested ? AppStrings.Extract_Cancelling : AppStrings.Extract_CancelExtracting;
 
 	// ==================== 原位冲突态属性 ====================
 
-	public string ConflictPausedProgressText => $"已暂停 ({ProgressPercentText})";
+	public string ConflictPausedProgressText => LocalizationManager.FormatText(AppStrings.Extract_PausedProgressFormat, ProgressPercentText);
 
 	public string ConflictRelativePathText { get; private set => SetProperty(ref field, value ?? string.Empty, nameof(ConflictRelativePathText)); } = string.Empty;
 
@@ -230,7 +231,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 	public IDelegateCommand ResolveConflictCancelCommand => field ??= new DelegateCommand(() => CompleteConflictDecision(ArchiveExtractConflictResolution.Cancel));
 
 	public ArchiveExtractConfirmDialogViewModel() {
-		DialogTitle = "解压归档";
+		DialogTitle = AppStrings.Extract_DialogTitle;
 		CurrentStage = ArchiveExtractDialogStage.Confirm;
 		SelectedConflictPolicy = ArchiveExtractConflictPolicy.Ask;
 		DiskFreeLineBrush = GetThemeBrush("Brush.Text.Primary", Brushes.Gray);
@@ -271,14 +272,14 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		FormatBadgeText = info.FormatLabel;
 		activeBaseDirectory = Parameter.HostDirectory;
 
-		ContentCountLineText = $"{info.TotalFileCount:N0} 个文件，{info.TotalDirectoryCount:N0} 个文件夹";
+		ContentCountLineText = LocalizationManager.FormatText(AppStrings.Extract_ContentCountFormat, info.TotalFileCount.ToString("N0"), info.TotalDirectoryCount.ToString("N0"));
 		string ratioPart = ArchiveFileSystemProvider.FormatCompressionRatioText(info.CompressedBytes, info.UncompressedBytes);
 		SizeAndRatioLineText = string.IsNullOrEmpty(ratioPart)
 			? $"{FileFormatHelper.FormatSize(info.CompressedBytes)} → {FileFormatHelper.FormatSize(info.UncompressedBytes)}"
 			: $"{FileFormatHelper.FormatSize(info.CompressedBytes)} → {FileFormatHelper.FormatSize(info.UncompressedBytes)}（{ratioPart}）";
 
 		string stem = ArchiveFileSystemProvider.StripArchiveExtension(info.ArchiveFileName);
-		SubfolderCheckBoxLabel = $"解压到同名子文件夹 “{stem}\\”";
+		SubfolderCheckBoxLabel = LocalizationManager.FormatText(AppStrings.Extract_SubfolderCheckFormat, stem);
 
 		bool defaultSubfolder = Parameter.InitialSubfolderOverride ?? (!info.HasSingleMatchingRootFolder && Parameter.AllowSubfolderToggle);
 		Parameter.ExtractIntoNamedSubfolder = defaultSubfolder;
@@ -294,7 +295,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 			return;
 		}
 		OpenFolderDialog dlg = new() {
-			Title = "选择解压目标文件夹",
+			Title = AppStrings.Extract_BrowseTitle,
 			InitialDirectory = Directory.Exists(activeBaseDirectory) ? activeBaseDirectory : string.Empty,
 		};
 		bool? accepted = dlg.ShowDialog(hostWindow);
@@ -314,7 +315,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 				? GetThemeBrush("Brush.Danger", Brushes.IndianRed)
 				: GetThemeBrush("Brush.Success", Brushes.MediumSeaGreen);
 		} else {
-			DiskFreeLineText = "未知";
+			DiskFreeLineText = AppStrings.Extract_Unknown;
 			DiskFreeLineBrush = GetThemeBrush("Brush.Text.Muted", Brushes.Gray);
 		}
 		UpdateDestinationAndConflictState();
@@ -344,22 +345,22 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 		List<string> warnings = [];
 		if (cachedFreeDiskBytes is long freeBytes && info.UncompressedBytes > freeBytes) {
-			warnings.Add($"目标磁盘剩余空间 ({FileFormatHelper.FormatSize(freeBytes)}) 小于解压所需大小 ({FileFormatHelper.FormatSize(info.UncompressedBytes)})");
+			warnings.Add(LocalizationManager.FormatText(AppStrings.Extract_WarnLowSpaceFormat, FileFormatHelper.FormatSize(freeBytes), FileFormatHelper.FormatSize(info.UncompressedBytes)));
 		}
 
 		string conflictActionSuffix = SelectedConflictPolicy switch {
-			ArchiveExtractConflictPolicy.OverwriteAll => "重名文件将被覆盖",
-			ArchiveExtractConflictPolicy.SkipAll => "重名文件将被跳过",
-			ArchiveExtractConflictPolicy.AutoRenameAll => "重名文件将自动重命名",
-			_ => "遇到重名文件时将逐个询问",
+			ArchiveExtractConflictPolicy.OverwriteAll => AppStrings.Extract_SuffixOverwrite,
+			ArchiveExtractConflictPolicy.SkipAll => AppStrings.Extract_SuffixSkip,
+			ArchiveExtractConflictPolicy.AutoRenameAll => AppStrings.Extract_SuffixAutoRename,
+			_ => AppStrings.Extract_SuffixAsk,
 		};
 
 		try {
 			if (Parameter.AllowSubfolderToggle && ExtractIntoNamedSubfolder) {
 				if (File.Exists(targetDir)) {
-					warnings.Add($"同级目录已存在同名文件 “{stem}”，无法创建同名文件夹");
+					warnings.Add(LocalizationManager.FormatText(AppStrings.Extract_WarnSameNameFileFormat, stem));
 				} else if (Directory.Exists(targetDir)) {
-					warnings.Add($"同名文件夹 “{stem}\\” 已存在，{conflictActionSuffix}");
+					warnings.Add(LocalizationManager.FormatText(AppStrings.Extract_WarnSubfolderExistsFormat, stem, conflictActionSuffix));
 				}
 			} else if (info.AllTopLevelNames.Count > 0) {
 				int conflictCount = 0;
@@ -370,7 +371,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 					}
 				}
 				if (conflictCount > 0) {
-					warnings.Add($"目标目录已存在 {conflictCount:N0} 个同名项，{conflictActionSuffix}");
+					warnings.Add(LocalizationManager.FormatText(AppStrings.Extract_WarnDestConflictsFormat, conflictCount.ToString("N0"), conflictActionSuffix));
 				}
 			}
 		} catch (Exception ex) {
@@ -378,7 +379,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		}
 
 		if (info.HasEncryptedEntries) {
-			warnings.Add("归档包含密码加密条目，加密文件无法直接解压");
+			warnings.Add(AppStrings.Extract_WarnEncrypted);
 		}
 
 		WarningText = warnings.Count > 0 ? string.Join("；", warnings) : string.Empty;
@@ -416,14 +417,14 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		ArchiveExtractPreviewInfo preview = Parameter.Preview;
 		string leafDestName = Path.GetFileName(finalDest.TrimEnd('\\', '/'));
 		ExtractingDestinationHeadline = string.IsNullOrEmpty(leafDestName)
-			? $"正在解压至 {finalDest}"
-			: $"正在解压至 {leafDestName}\\";
+			? LocalizationManager.FormatText(AppStrings.Extract_ExtractingToFormat, finalDest)
+			: LocalizationManager.FormatText(AppStrings.Extract_ExtractingToLeafFormat, leafDestName);
 
 		ProgressPercent = 0.0;
 		ProgressBytesAndSpeedText = $"0 B / {FileFormatHelper.FormatSize(preview.UncompressedBytes)}";
-		ProgressFileCountText = $"0 / {preview.TotalFileCount:N0} 个文件";
-		CurrentExtractingEntryText = "正在初始化解压流...";
-		ProgressEtaText = "正在计算剩余时间...";
+		ProgressFileCountText = LocalizationManager.FormatText(AppStrings.Extract_FileCountProgressFormat, 0, preview.TotalFileCount.ToString("N0"));
+		CurrentExtractingEntryText = AppStrings.Extract_InitStream;
+		ProgressEtaText = AppStrings.Extract_EstimatingTime;
 		IsCancelRequested = false;
 
 		extractStartTimestamp = Stopwatch.GetTimestamp();
@@ -436,7 +437,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 		extractCts = cts;
 
 		CurrentStage = ArchiveExtractDialogStage.Extracting;
-		DialogTitle = $"正在解压 - {preview.ArchiveFileName}";
+		DialogTitle = LocalizationManager.FormatText(AppStrings.Extract_ExtractingTitleFormat, preview.ArchiveFileName);
 
 		Progress<ArchiveExtractProgress> progressReporter = new(UpdateProgressOnUi);
 		ArchiveExtractOptions options = new(
@@ -463,12 +464,12 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 				ExtractedFileCount: 0,
 				DestinationDirectory: finalDest,
 				CreatedTopLevelPaths: [],
-				ErrorMessage: "已取消解压操作",
+				ErrorMessage: AppStrings.Extract_Cancelled,
 				IsCancelled: true
 			);
 		} catch (Exception ex) {
 			Debug.WriteLine(ex);
-			result = ArchiveExtractResult.Fail($"解压失败：{ex.Message}");
+			result = ArchiveExtractResult.Fail(LocalizationManager.FormatText(AppStrings.Extract_FailedFormat, ex.Message));
 		}
 
 		Parameter.ExtractResult = result;
@@ -512,20 +513,20 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 			? $"，{FileFormatHelper.FormatSize((long)smoothedBytesPerSecond)}/s"
 			: string.Empty;
 		ProgressBytesAndSpeedText = $"{FileFormatHelper.FormatSize(p.ExtractedBytes)} / {FileFormatHelper.FormatSize(p.TotalBytes)}{speedSuffix}";
-		ProgressFileCountText = $"{p.CompletedFileCount:N0} / {p.TotalFileCount:N0} 个文件";
+		ProgressFileCountText = LocalizationManager.FormatText(AppStrings.Extract_FileCountProgressFormat, p.CompletedFileCount.ToString("N0"), p.TotalFileCount.ToString("N0"));
 		if (!string.IsNullOrEmpty(p.CurrentEntryRelativePath)) {
 			CurrentExtractingEntryText = p.CurrentEntryRelativePath;
 		}
 
 		if (IsCancelRequested) {
-			ProgressEtaText = "正在安全中止并清理未完成文件...";
+			ProgressEtaText = AppStrings.Extract_AbortingAndCleaning;
 		} else if (smoothedBytesPerSecond >= 1024.0 && p.TotalBytes > p.ExtractedBytes) {
 			double remainSec = (p.TotalBytes - p.ExtractedBytes) / smoothedBytesPerSecond;
 			ProgressEtaText = FormatEtaText(remainSec);
 		} else if (pct >= 99.5) {
-			ProgressEtaText = "即将完成...";
+			ProgressEtaText = AppStrings.Extract_AlmostDone;
 		} else {
-			ProgressEtaText = "正在解压...";
+			ProgressEtaText = AppStrings.Extract_InProgress;
 		}
 	}
 
@@ -550,11 +551,11 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 			ConflictExistingSizeText = FormatConflictFileSize(prompt.ExistingSizeBytes);
 			ConflictExistingDateText = prompt.ExistingModifiedLocal > DateTime.MinValue
 				? prompt.ExistingModifiedLocal.ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture)
-				: "未知时间";
+				: AppStrings.Extract_UnknownTime;
 			ConflictIncomingSizeText = FormatConflictFileSize(prompt.IncomingSizeBytes);
 			ConflictIncomingDateText = prompt.IncomingModifiedLocal is DateTime incDt
 				? incDt.ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture)
-				: "未知时间";
+				: AppStrings.Extract_UnknownTime;
 			ApplyConflictToAll = false;
 			CurrentStage = ArchiveExtractDialogStage.Conflict;
 		});
@@ -583,7 +584,7 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 			return;
 		}
 		IsCancelRequested = true;
-		ProgressEtaText = "正在安全中止并清理未完成文件...";
+		ProgressEtaText = AppStrings.Extract_AbortingAndCleaning;
 		try {
 			extractCts?.Cancel();
 		} catch (Exception ex) {
@@ -623,14 +624,14 @@ internal sealed class ArchiveExtractConfirmDialogViewModel : DialogViewModel<Arc
 
 	private static string FormatEtaText(double seconds) {
 		if (!double.IsFinite(seconds) || seconds < 1.0) {
-			return "预计剩余不到 1 秒";
+			return AppStrings.Extract_EtaUnder1s;
 		}
 		if (seconds < 60.0) {
-			return $"预计剩余约 {(int)Math.Ceiling(seconds)} 秒";
+			return LocalizationManager.FormatText(AppStrings.Extract_EtaSecondsFormat, (int)Math.Ceiling(seconds));
 		}
 		int mins = (int)(seconds / 60.0);
 		int remSec = (int)Math.Ceiling(seconds % 60.0);
-		return $"预计剩余约 {mins} 分 {remSec} 秒";
+		return LocalizationManager.FormatText(AppStrings.Extract_EtaMinutesSecondsFormat, mins, remSec);
 	}
 
 	private static Brush GetThemeBrush(string key, Brush fallback) => Application.Current?.TryFindResource(key) as Brush ?? fallback;

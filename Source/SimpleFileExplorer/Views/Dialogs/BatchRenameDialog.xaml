@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:BatchRenameDialogViewModel}"
 	d:DesignHeight="520"
 	d:DesignWidth="840"
@@ -47,7 +48,7 @@
 					FontSize="12"
 					FontWeight="SemiBold"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="作用范围"/>
+					Text="{x:Static strings:AppStrings.BatchRename_Scope}"/>
 				<ComboBox
 					Style="{StaticResource DesktopComboBoxStyle}"
 					DisplayMemberPath="Label"
@@ -56,7 +57,7 @@
 					ItemsSource="{Binding ScopeOptions}"/>
 
 				<!-- 2. 查找与替换 -->
-				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="查找与替换"/>
+				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="{x:Static strings:AppStrings.BatchRename_SectionFindReplace}"/>
 				<Grid>
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="48"/>
@@ -74,7 +75,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="查找"/>
+						Text="{x:Static strings:AppStrings.BatchRename_Find}"/>
 					<TextBox
 						Style="{StaticResource DesktopTextBoxStyle}"
 						Grid.Row="0"
@@ -88,7 +89,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="替换"/>
+						Text="{x:Static strings:AppStrings.BatchRename_Replace}"/>
 					<TextBox
 						Style="{StaticResource DesktopTextBoxStyle}"
 						Grid.Row="2"
@@ -101,17 +102,17 @@
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,3,14,3"
-						Content="正则(_R)"
+						Content="{x:Static strings:AppStrings.BatchRename_RegexAccessKey}"
 						IsChecked="{Binding UseRegex}"/>
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,3,0,3"
-						Content="区分大小写(_C)"
+						Content="{x:Static strings:AppStrings.BatchRename_CaseAccessKey}"
 						IsChecked="{Binding MatchCase}"/>
 				</StackPanel>
 
 				<!-- 3. 递增序号与模板（按需渐进展开） -->
-				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="序号与命名模板"/>
+				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="{x:Static strings:AppStrings.BatchRename_SectionNumbering}"/>
 				<ComboBox
 					Style="{StaticResource DesktopComboBoxStyle}"
 					DisplayMemberPath="Label"
@@ -143,7 +144,7 @@
 						Margin="48,4,0,0"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="{}{name} 名称   {n} 序号   {date} 日期"
+						Text="{x:Static strings:AppStrings.BatchRename_TemplateTokensHint}"
 						Visibility="{Binding TemplateTokensHintVisibility}"/>
 				</StackPanel>
 
@@ -162,7 +163,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="起始"/>
+						Text="{x:Static strings:AppStrings.BatchRename_StartAt}"/>
 					<TextBox
 						Style="{StaticResource DesktopTextBoxStyle}"
 						Grid.Column="1"
@@ -175,7 +176,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="位数"/>
+						Text="{x:Static strings:AppStrings.BatchRename_Digits}"/>
 					<ComboBox
 						Style="{StaticResource DesktopComboBoxStyle}"
 						Grid.Column="4"
@@ -186,7 +187,7 @@
 				</Grid>
 
 				<!-- 4. 日期与大小写 -->
-				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="日期与大小写"/>
+				<TextBlock Style="{StaticResource RuleSectionHeaderStyle}" Text="{x:Static strings:AppStrings.BatchRename_SectionDateCase}"/>
 				<Grid>
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="48"/>
@@ -204,7 +205,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="日期"/>
+						Text="{x:Static strings:AppStrings.BatchRename_Date}"/>
 					<ComboBox
 						Style="{StaticResource DesktopComboBoxStyle}"
 						Grid.Row="0"
@@ -220,7 +221,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="大小写"/>
+						Text="{x:Static strings:AppStrings.BatchRename_Case}"/>
 					<ComboBox
 						Style="{StaticResource DesktopComboBoxStyle}"
 						Grid.Row="2"
@@ -256,7 +257,7 @@
 								VerticalAlignment="Center"
 								FontSize="14"
 								Icon="ArrowReset_Regular"/>
-							<AccessText VerticalAlignment="Center" Text="重置参数(_E)"/>
+							<AccessText VerticalAlignment="Center" Text="{x:Static strings:AppStrings.BatchRename_ResetAccessKey}"/>
 						</StackPanel>
 					</Button>
 
@@ -265,7 +266,7 @@
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							Margin="0,0,10,0"
 							VerticalAlignment="Center"
-							Content="全选"
+							Content="{x:Static strings:AppStrings.Common_SelectAll}"
 							IsChecked="{Binding AllItemsIncluded, Mode=TwoWay}"/>
 						<Border Style="{StaticResource Separator.Horizontal}"/>
 						<TextBlock
@@ -297,14 +298,14 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="原名称"/>
+						Text="{x:Static strings:AppStrings.BatchRename_ColOriginalName}"/>
 					<TextBlock
 						Grid.Column="3"
 						VerticalAlignment="Center"
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="新名称预览"/>
+						Text="{x:Static strings:AppStrings.BatchRename_ColNewNamePreview}"/>
 				</Grid>
 			</Border>
 

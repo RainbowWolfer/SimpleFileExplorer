@@ -135,7 +135,7 @@ public sealed class StorageAnalysisAndDuplicateTests {
 	[Fact]
 	public void StorageAnalysisDialog_UsesRestrainedDesktopCopyWithoutSloganNoise() {
 		Views.Dialogs.StorageAnalysisDialogViewModel vm = new();
-		Assert.Equal("扫描重复文件", vm.DuplicateScanButtonText);
+		Assert.Equal(SimpleFileExplorer.Strings.AppStrings.Storage_ScanDuplicates, vm.DuplicateScanButtonText);
 		Assert.Equal(string.Empty, vm.DuplicateSummaryText);
 		Assert.DoesNotContain("极速", vm.DuplicateScanButtonText, StringComparison.Ordinal);
 		Assert.DoesNotContain("查杀", vm.DuplicateEmptyHintText, StringComparison.Ordinal);

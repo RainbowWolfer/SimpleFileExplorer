@@ -6,6 +6,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:StorageAnalysisDialogViewModel}"
 	d:DesignHeight="580"
 	d:DesignWidth="900"
@@ -57,7 +58,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								FontWeight="SemiBold"
-								Text="空间占用下钻"/>
+								Text="{x:Static strings:AppStrings.Storage_TabSpace}"/>
 						</StackPanel>
 					</Button>
 
@@ -86,7 +87,7 @@
 								VerticalAlignment="Center"
 								FontSize="12"
 								FontWeight="SemiBold"
-								Text="重复文件清理"/>
+								Text="{x:Static strings:AppStrings.Storage_TabDuplicates}"/>
 						</StackPanel>
 					</Button>
 				</StackPanel>
@@ -101,7 +102,7 @@
 					Margin="0,0,6,0"
 					Command="{Binding DrillUpDirectoryCommand}"
 					DockPanel.Dock="Left"
-					ToolTip="返回上一级分析目录">
+					ToolTip="{x:Static strings:AppStrings.Storage_Tooltip_Up}">
 					<icons:IconView FontSize="16" Icon="ArrowUp_Regular"/>
 				</Button>
 
@@ -112,8 +113,8 @@
 					Padding="10,0"
 					Command="{Binding BrowseTargetDirectoryCommand}"
 					DockPanel.Dock="Right"
-					ToolTip="选择其他要分析的本地目录">
-					<TextBlock VerticalAlignment="Center" FontSize="12" Text="切换目录..."/>
+					ToolTip="{x:Static strings:AppStrings.Storage_Tooltip_SwitchDir}">
+					<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Storage_SwitchDir}"/>
 				</Button>
 
 				<Border
@@ -177,7 +178,7 @@
 								</Style.Triggers>
 							</Style>
 						</Button.Style>
-						<TextBlock FontSize="12" Text="当前目录子项占比"/>
+						<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_SubtreeBreakdown}"/>
 					</Button>
 
 					<Button
@@ -195,7 +196,7 @@
 								</Style.Triggers>
 							</Style>
 						</Button.Style>
-						<TextBlock FontSize="12" Text="子树前 100 大文件"/>
+						<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_Top100Files}"/>
 					</Button>
 
 					<TextBlock
@@ -237,8 +238,8 @@
 							Margin="0,0,14,0"
 							VerticalAlignment="Center"
 							IsChecked="{Binding ApplyCustomHideRules}"
-							ToolTip="按「设置 → 隐藏规则」跳过匹配目录与文件">
-							<TextBlock FontSize="12" Text="应用自定义隐藏规则"/>
+							ToolTip="{x:Static strings:AppStrings.Storage_Tooltip_ApplyHideRules}">
+							<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_ApplyHideRules}"/>
 						</CheckBox>
 
 						<TextBlock
@@ -246,7 +247,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="最小体积:"/>
+							Text="{x:Static strings:AppStrings.Storage_MinSize}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Width="124"
@@ -294,15 +295,15 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="智能勾选:"/>
+							Text="{x:Static strings:AppStrings.Storage_SmartSelect}"/>
 						<Button
 							Style="{StaticResource ExplorerPillButtonStyle}"
 							Height="24"
 							Margin="0,0,4,0"
 							Padding="8,0"
 							Command="{Binding SelectKeepOldestCommand}"
-							ToolTip="每组保留修改时间最早的 1 份，自动勾选其余较新副本">
-							<TextBlock FontSize="12" Text="保留最早"/>
+							ToolTip="{x:Static strings:AppStrings.Storage_Tooltip_KeepOldest}">
+							<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_KeepOldest}"/>
 						</Button>
 						<Button
 							Style="{StaticResource ExplorerPillButtonStyle}"
@@ -310,8 +311,8 @@
 							Margin="0,0,4,0"
 							Padding="8,0"
 							Command="{Binding SelectKeepNewestCommand}"
-							ToolTip="每组保留最新修改的 1 份，自动勾选其余旧副本">
-							<TextBlock FontSize="12" Text="保留最新"/>
+							ToolTip="{x:Static strings:AppStrings.Storage_Tooltip_KeepNewest}">
+							<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_KeepNewest}"/>
 						</Button>
 						<Button
 							Style="{StaticResource ExplorerPillButtonStyle}"
@@ -319,15 +320,15 @@
 							Margin="0,0,4,0"
 							Padding="8,0"
 							Command="{Binding SelectKeepShortestPathCommand}"
-							ToolTip="每组保留路径层级最短的 1 份，自动勾选深层备份副本">
-							<TextBlock FontSize="12" Text="保留最短路径"/>
+							ToolTip="{x:Static strings:AppStrings.Storage_Tooltip_KeepShortestPath}">
+							<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_KeepShortestPath}"/>
 						</Button>
 						<Button
 							Style="{StaticResource ExplorerPillButtonStyle}"
 							Height="24"
 							Padding="8,0"
 							Command="{Binding ClearDuplicateChecksCommand}">
-							<TextBlock FontSize="12" Text="清空勾选"/>
+							<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_ClearChecks}"/>
 						</Button>
 					</StackPanel>
 				</DockPanel>
@@ -371,14 +372,14 @@
 								FontSize="12"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="项目名称 / 相对位置"/>
+								Text="{x:Static strings:AppStrings.Storage_ColNamePath}"/>
 							<TextBlock
 								Grid.Column="1"
 								VerticalAlignment="Center"
 								FontSize="12"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="空间占比"/>
+								Text="{x:Static strings:AppStrings.Storage_ColShare}"/>
 							<TextBlock
 								Grid.Column="2"
 								HorizontalAlignment="Right"
@@ -386,7 +387,7 @@
 								FontSize="12"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="文件数"/>
+								Text="{x:Static strings:AppStrings.Storage_ColFileCount}"/>
 							<TextBlock
 								Grid.Column="3"
 								HorizontalAlignment="Right"
@@ -394,7 +395,7 @@
 								FontSize="12"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="占用大小"/>
+								Text="{x:Static strings:AppStrings.Storage_ColSize}"/>
 							<TextBlock
 								Grid.Column="4"
 								HorizontalAlignment="Center"
@@ -402,7 +403,7 @@
 								FontSize="12"
 								FontWeight="SemiBold"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="快捷操作"/>
+								Text="{x:Static strings:AppStrings.Storage_ColActions}"/>
 						</Grid>
 					</Border>
 
@@ -510,7 +511,7 @@
 											Command="{Binding DataContext.DrillIntoFolderRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
 											CommandParameter="{Binding}"
 											Visibility="{Binding DrillDownVisibility}">
-											<TextBlock FontSize="12" Text="下钻"/>
+											<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Storage_DrillDown}"/>
 										</Button>
 										<Button
 											Style="{StaticResource ExplorerPillButtonStyle}"
@@ -518,7 +519,7 @@
 											Padding="6,0"
 											Command="{Binding DataContext.RevealRowInExplorerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
 											CommandParameter="{Binding FullPath}">
-											<TextBlock FontSize="12" Text="定位"/>
+											<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Settings_Item_Locate}"/>
 										</Button>
 									</StackPanel>
 								</Grid>
@@ -651,7 +652,7 @@
 												HorizontalAlignment="Right"
 												Command="{Binding DataContext.RevealRowInExplorerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
 												CommandParameter="{Binding FullPath}">
-												<TextBlock FontSize="12" Text="定位"/>
+												<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Settings_Item_Locate}"/>
 											</Button>
 										</Grid>
 									</Border>

@@ -6,6 +6,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:FileLockDialogViewModel}"
 	d:DesignHeight="380"
 	d:DesignWidth="580"
@@ -84,7 +85,7 @@
 									VerticalAlignment="Center"
 									FontSize="14"
 									Icon="Copy_Regular"/>
-								<AccessText VerticalAlignment="Center" Text="复制详情(_C)"/>
+								<AccessText VerticalAlignment="Center" Text="{x:Static strings:AppStrings.FileLock_CopyDetailsAccessKey}"/>
 							</StackPanel>
 						</Button>
 
@@ -93,7 +94,7 @@
 								Style="{StaticResource DesktopCheckBoxStyle}"
 								Margin="6,0,10,0"
 								VerticalAlignment="Center"
-								Content="全选"
+								Content="{x:Static strings:AppStrings.Common_SelectAll}"
 								IsChecked="{Binding SelectAllKillable, Mode=TwoWay}"
 								IsEnabled="{Binding HasKillableProcesses}"/>
 
@@ -106,7 +107,7 @@
 										VerticalAlignment="Center"
 										FontSize="14"
 										Icon="ArrowClockwise_Regular"/>
-									<AccessText VerticalAlignment="Center" Text="重新检测(_R)"/>
+									<AccessText VerticalAlignment="Center" Text="{x:Static strings:AppStrings.FileLock_RescanAccessKey}"/>
 								</StackPanel>
 							</Button>
 
@@ -121,7 +122,7 @@
 										VerticalAlignment="Center"
 										FontSize="14"
 										Icon="FolderOpen_Regular"/>
-									<AccessText VerticalAlignment="Center" Text="定位程序(_O)"/>
+									<AccessText VerticalAlignment="Center" Text="{x:Static strings:AppStrings.FileLock_LocateExeAccessKey}"/>
 								</StackPanel>
 							</Button>
 						</StackPanel>
@@ -227,12 +228,12 @@
 						HorizontalAlignment="Center"
 						FontSize="14"
 						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="当前未检测到任何占用进程"/>
+						Text="{x:Static strings:AppStrings.FileLock_NoLocksTitle}"/>
 					<TextBlock
 						HorizontalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="目标文件或文件夹已可正常重命名、移动或删除"/>
+						Text="{x:Static strings:AppStrings.FileLock_NoLocksSubtitle}"/>
 				</StackPanel>
 			</Grid>
 		</Border>

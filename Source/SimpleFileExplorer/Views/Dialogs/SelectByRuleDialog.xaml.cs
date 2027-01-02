@@ -3,6 +3,7 @@ using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.Utilities;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -62,8 +63,8 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 	public Visibility WatermarkVisibility => string.IsNullOrEmpty(PatternText) ? Visibility.Visible : Visibility.Collapsed;
 
 	public string PatternWatermark => IsRegexMode
-		? @"示例：^IMG_\d+\.(png|jpg)$"
-		: "示例：*.png;*.jpg 或 *.log;!*debug*";
+		? AppStrings.SelectRule_RegexExample
+		: AppStrings.SelectRule_WildcardExample;
 
 	public bool IsWildcardMode {
 		get => !IsRegexMode;
@@ -141,9 +142,9 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 				RaisePropertyChanged(nameof(IsApplyAdd));
 				RaisePropertyChanged(nameof(IsApplySubtract));
 				ConfirmDialogCommand.Content = value switch {
-					SelectionRuleApplyMode.Add => "追加选中",
-					SelectionRuleApplyMode.Subtract => "取消匹配项",
-					_ => "选中",
+					SelectionRuleApplyMode.Add => AppStrings.SelectRule_Add,
+					SelectionRuleApplyMode.Subtract => AppStrings.SelectRule_Subtract,
+					_ => AppStrings.SelectRule_SelectVerb,
 				};
 			}
 		}
@@ -183,9 +184,9 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 	public Brush PreviewStatusBrush { get; private set => SetProperty(ref field, value, nameof(PreviewStatusBrush)); } = Brushes.Gray;
 
 	public SelectByRuleDialogViewModel() {
-		DialogTitle = "按规则选中";
-		ConfirmDialogCommand.Content = "选中";
-		CancelDialogCommand.Content = "取消";
+		DialogTitle = AppStrings.SelectRule_DialogTitle;
+		ConfirmDialogCommand.Content = AppStrings.SelectRule_SelectVerb;
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 		PreviewStatusIcon = IconNameEnum.Filter_Regular;
 	}
 
@@ -219,7 +220,7 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 			lastValidationError = null;
 			PreviewStatusIcon = IconNameEnum.Filter_Regular;
 			PreviewStatusBrush = ResolveBrush("Brush.Text.Secondary");
-			PreviewStatusText = $"当前列表共 {entries.Length:N0} 项，请输入匹配规则";
+			PreviewStatusText = LocalizationManager.FormatText(AppStrings.SelectRule_IdlePromptFormat, entries.Length.ToString("N0"));
 			return;
 		}
 
@@ -229,7 +230,7 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 			lastValidationError = res.ErrorMessage;
 			PreviewStatusIcon = IconNameEnum.ErrorCircle_Regular;
 			PreviewStatusBrush = ResolveBrush("Brush.Danger");
-			PreviewStatusText = res.ErrorMessage ?? "规则无效";
+			PreviewStatusText = res.ErrorMessage ?? AppStrings.SelectRule_InvalidRule;
 			return;
 		}
 
@@ -237,18 +238,18 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 		if (res.MatchedIndices.Count == 0) {
 			PreviewStatusIcon = IconNameEnum.Info_Regular;
 			PreviewStatusBrush = ResolveBrush("Brush.Text.Secondary");
-			PreviewStatusText = "当前列表无匹配项目";
+			PreviewStatusText = AppStrings.SelectRule_NoMatches;
 			return;
 		}
 
 		PreviewStatusIcon = IconNameEnum.CheckmarkCircle_Regular;
 		PreviewStatusBrush = ResolveBrush("Brush.Accent.Text");
 		if (res.MatchedFileCount > 0 && res.MatchedFolderCount > 0) {
-			PreviewStatusText = $"匹配 {res.MatchedIndices.Count:N0} 项（文件 {res.MatchedFileCount:N0}，文件夹 {res.MatchedFolderCount:N0}）";
+			PreviewStatusText = LocalizationManager.FormatText(AppStrings.SelectRule_MatchedMixedFormat, res.MatchedIndices.Count.ToString("N0"), res.MatchedFileCount.ToString("N0"), res.MatchedFolderCount.ToString("N0"));
 		} else if (res.MatchedFolderCount > 0) {
-			PreviewStatusText = $"匹配 {res.MatchedFolderCount:N0} 个文件夹";
+			PreviewStatusText = LocalizationManager.FormatText(AppStrings.SelectRule_MatchedFoldersFormat, res.MatchedFolderCount.ToString("N0"));
 		} else {
-			PreviewStatusText = $"匹配 {res.MatchedFileCount:N0} 个文件";
+			PreviewStatusText = LocalizationManager.FormatText(AppStrings.SelectRule_MatchedFilesFormat, res.MatchedFileCount.ToString("N0"));
 		}
 	}
 
@@ -269,7 +270,7 @@ internal sealed class SelectByRuleDialogViewModel : DialogViewModelOkCancel<Sele
 
 	protected override bool Validate(out string message) {
 		if (string.IsNullOrWhiteSpace(PatternText)) {
-			message = "请输入匹配规则。";
+			message = AppStrings.SelectRule_ErrEmpty;
 			return false;
 		}
 		if (!string.IsNullOrEmpty(lastValidationError)) {

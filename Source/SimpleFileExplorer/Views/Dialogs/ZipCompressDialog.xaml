@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:ZipCompressDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	Width="500"
@@ -95,7 +96,7 @@
 					VerticalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="文件名:"/>
+					Text="{x:Static strings:AppStrings.Zip_FilenameLabel}"/>
 				<TextBox x:Name="ZipNameTextBox"
 					Style="{StaticResource DesktopTextBoxStyle}"
 					Grid.Row="0"
@@ -114,7 +115,7 @@
 					VerticalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="压缩级别:"/>
+					Text="{x:Static strings:AppStrings.Zip_CompressionLevelLabel}"/>
 				<ComboBox
 					Style="{StaticResource DesktopComboBoxStyle}"
 					Grid.Row="2"
@@ -131,7 +132,7 @@
 					VerticalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="保存位置:"/>
+					Text="{x:Static strings:AppStrings.Zip_SaveLocationLabel}"/>
 				<TextBlock
 					Grid.Row="4"
 					Grid.Column="1"

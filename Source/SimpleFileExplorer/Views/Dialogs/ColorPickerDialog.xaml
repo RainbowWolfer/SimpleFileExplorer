@@ -6,6 +6,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:ColorPickerDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	SnapsToDevicePixels="True"
@@ -135,8 +136,8 @@
 							<ColumnDefinition Width="*"/>
 							<ColumnDefinition Width="*"/>
 						</Grid.ColumnDefinitions>
-						<Border Grid.Column="0" Background="{Binding SelectedColorBrush}" ToolTip="当前选择颜色"/>
-						<Border Grid.Column="1" Background="{Binding InitialColorBrush}" ToolTip="初始颜色"/>
+						<Border Grid.Column="0" Background="{Binding SelectedColorBrush}" ToolTip="{x:Static strings:AppStrings.ColorPicker_Tooltip_Selected}"/>
+						<Border Grid.Column="1" Background="{Binding InitialColorBrush}" ToolTip="{x:Static strings:AppStrings.ColorPicker_Tooltip_Initial}"/>
 					</Grid>
 				</Border>
 
@@ -204,7 +205,7 @@
 				Margin="0,0,0,6"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="常用预设色板"/>
+				Text="{x:Static strings:AppStrings.ColorPicker_PresetSwatches}"/>
 			<ItemsControl ItemsSource="{Binding PresetSwatches}">
 				<ItemsControl.ItemsPanel>
 					<ItemsPanelTemplate>

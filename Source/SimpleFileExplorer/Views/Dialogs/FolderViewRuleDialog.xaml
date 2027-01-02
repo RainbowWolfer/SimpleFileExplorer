@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:FolderViewRuleDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	Width="560"
@@ -39,7 +40,7 @@
 						FontSize="12"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Text.Primary}"
-						Text="目录匹配"/>
+						Text="{x:Static strings:AppStrings.ViewRule_SectionMatch}"/>
 				</StackPanel>
 
 				<Grid Margin="0,0,0,8">
@@ -53,7 +54,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="目标路径"/>
+						Text="{x:Static strings:AppStrings.ViewRule_TargetPath}"/>
 					<Grid Grid.Column="1">
 						<TextBox
 							Style="{StaticResource DesktopTextBoxStyle}"
@@ -68,7 +69,7 @@
 							FontSize="14"
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							Icon="QuestionCircle_Regular"
-							ToolTip="支持精确路径、分号多路径通配（如 F:\Collection\* 仅匹配子文件夹、*\Screenshots*）或 regex: 正则表达式"/>
+							ToolTip="{x:Static strings:AppStrings.ViewRule_PathTooltip}"/>
 					</Grid>
 					<Button
 						Style="{StaticResource DesktopToolButtonStyle}"
@@ -76,7 +77,7 @@
 						Margin="6,0,0,0"
 						Padding="10,0"
 						Command="{Binding BrowseFolderCommand}">
-						<TextBlock FontSize="12" Text="浏览..." TextWrapping="NoWrap"/>
+						<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.Common_Browse}" TextWrapping="NoWrap"/>
 					</Button>
 				</Grid>
 
@@ -90,7 +91,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="备注名称"/>
+						Text="{x:Static strings:AppStrings.ViewRule_NoteName}"/>
 					<TextBox
 						Style="{StaticResource DesktopTextBoxStyle}"
 						Grid.Column="1"
@@ -108,7 +109,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="匹配范围"/>
+						Text="{x:Static strings:AppStrings.ViewRule_MatchScope}"/>
 					<ComboBox
 						Style="{StaticResource DesktopComboBoxStyle}"
 						Grid.Column="1"
@@ -117,20 +118,20 @@
 						ItemsSource="{Binding MatchScopeOptions}"
 						SelectedValue="{Binding SelectedMatchScope}"
 						SelectedValuePath="Value"
-						ToolTip="精确路径可选：仅当前目录、当前及子文件夹、或仅子文件夹（不含本目录）；含通配符或 regex: 时由表达式决定"/>
+						ToolTip="{x:Static strings:AppStrings.ViewRule_ScopeTooltip}"/>
 				</Grid>
 
 				<WrapPanel Margin="68,0,0,0" Orientation="Horizontal">
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,2,16,0"
-						Content="自动记住本目录调整"
+						Content="{x:Static strings:AppStrings.ViewRule_AutoRemember}"
 						IsChecked="{Binding AutoSaveChanges}"
-						ToolTip="在此目录内调整视图、排序或列宽时自动保存回本规则"/>
+						ToolTip="{x:Static strings:AppStrings.ViewRule_AutoRememberTooltip}"/>
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						Margin="0,2,0,0"
-						Content="区分大小写"
+						Content="{x:Static strings:AppStrings.ViewRule_CaseSensitive}"
 						IsChecked="{Binding MatchCase}"
 						Visibility="{Binding MatchCaseOptionVisibility}"/>
 				</WrapPanel>
@@ -193,7 +194,7 @@
 						Grid.Column="0"
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						VerticalAlignment="Center"
-						Content="视图与尺寸"
+						Content="{x:Static strings:AppStrings.ViewRule_ViewAndSize}"
 						IsChecked="{Binding ApplyViewModeAndSize}"
 						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
 					<TextBlock
@@ -202,7 +203,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="视图与尺寸"
+						Text="{x:Static strings:AppStrings.ViewRule_ViewAndSize}"
 						Visibility="{Binding OverrideStaticLabelVisibility}"/>
 					<Grid Grid.Row="0" Grid.Column="1" IsEnabled="{Binding ApplyViewModeAndSize}">
 						<Grid.ColumnDefinitions>
@@ -249,7 +250,7 @@
 						Grid.Column="0"
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						VerticalAlignment="Center"
-						Content="排序与分组"
+						Content="{x:Static strings:AppStrings.ViewRule_SortAndGroup}"
 						IsChecked="{Binding ApplySortAndGroup}"
 						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
 					<TextBlock
@@ -258,7 +259,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="排序方式"
+						Text="{x:Static strings:AppStrings.ViewRule_SortBy}"
 						Visibility="{Binding OverrideStaticLabelVisibility}"/>
 					<Grid Grid.Row="2" Grid.Column="1" IsEnabled="{Binding ApplySortAndGroup}">
 						<Grid.ColumnDefinitions>
@@ -278,7 +279,7 @@
 							Grid.Column="2"
 							Padding="8,0"
 							Command="{Binding ToggleSortDirectionCommand}"
-							ToolTip="点击切换升序或降序">
+							ToolTip="{x:Static strings:AppStrings.ViewRule_Tooltip_ToggleSortDir}">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,4,0"
@@ -303,7 +304,7 @@
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
 						IsEnabled="{Binding ApplySortAndGroup}"
-						Text="分组依据"
+						Text="{x:Static strings:AppStrings.ViewRule_GroupBy}"
 						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
 					<TextBlock
 						Grid.Row="4"
@@ -311,7 +312,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="分组依据"
+						Text="{x:Static strings:AppStrings.ViewRule_GroupBy}"
 						Visibility="{Binding OverrideStaticLabelVisibility}"/>
 					<Grid Grid.Row="4" Grid.Column="1" IsEnabled="{Binding ApplySortAndGroup}">
 						<Grid.ColumnDefinitions>
@@ -332,7 +333,7 @@
 							Padding="8,0"
 							Command="{Binding ToggleGroupDirectionCommand}"
 							IsEnabled="{Binding HasGroupingSelected}"
-							ToolTip="点击切换分组升序或降序">
+							ToolTip="{x:Static strings:AppStrings.ViewRule_Tooltip_ToggleGroupDir}">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,4,0"
@@ -354,7 +355,7 @@
 						Grid.Column="0"
 						Style="{StaticResource DesktopCheckBoxStyle}"
 						VerticalAlignment="Center"
-						Content="列宽与顺序"
+						Content="{x:Static strings:AppStrings.ViewRule_ColumnsLayout}"
 						IsChecked="{Binding ApplyColumnLayout}"
 						Visibility="{Binding OverrideSwitchCheckBoxVisibility}"/>
 					<TextBlock
@@ -363,7 +364,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="列宽与顺序"
+						Text="{x:Static strings:AppStrings.ViewRule_ColumnsLayout}"
 						Visibility="{Binding OverrideStaticLabelVisibility}"/>
 					<DockPanel Grid.Row="6" Grid.Column="1" IsEnabled="{Binding ApplyColumnLayout}">
 						<Button
@@ -372,7 +373,7 @@
 							Command="{Binding CaptureLiveColumnsCommand}"
 							DockPanel.Dock="Right"
 							Visibility="{Binding CanCaptureLiveColumnsVisibility}">
-							<TextBlock FontSize="12" Text="捕获当前列" TextWrapping="NoWrap"/>
+							<TextBlock FontSize="12" Text="{x:Static strings:AppStrings.ViewRule_CaptureCurrentCols}" TextWrapping="NoWrap"/>
 						</Button>
 						<TextBlock
 							Margin="2,0,8,0"
@@ -399,7 +400,7 @@
 							Grid.Column="0"
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							VerticalAlignment="Center"
-							Content="默认过滤"
+							Content="{x:Static strings:AppStrings.ViewRule_DefaultFilter}"
 							IsChecked="{Binding ApplyVisualFilter}"/>
 						<TextBox
 							Style="{StaticResource DesktopTextBoxStyle}"
@@ -407,7 +408,7 @@
 							IsEnabled="{Binding ApplyVisualFilter}"
 							MaxLength="{x:Static shared:InputLimits.Text}"
 							Text="{Binding VisualFilter, UpdateSourceTrigger=PropertyChanged}"
-							ToolTip="进入该目录时自动填入顶部实时过滤框的关键词"/>
+							ToolTip="{x:Static strings:AppStrings.ViewRule_FilterTooltip}"/>
 					</Grid>
 
 					<!-- 行 6：展开视图（仅自定义规则显示） -->
@@ -425,7 +426,7 @@
 							Grid.Column="0"
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							VerticalAlignment="Center"
-							Content="展开视图"
+							Content="{x:Static strings:AppStrings.Settings_Item_BranchView}"
 							IsChecked="{Binding ApplyBranchView}"/>
 						<WrapPanel
 							Grid.Column="1"
@@ -436,20 +437,20 @@
 								Style="{StaticResource DesktopCheckBoxStyle}"
 								Margin="0,0,12,0"
 								VerticalAlignment="Center"
-								Content="进入时启用"
+								Content="{x:Static strings:AppStrings.ViewRule_EnableOnEnter}"
 								IsChecked="{Binding EnableBranchView}"/>
 							<CheckBox
 								Style="{StaticResource DesktopCheckBoxStyle}"
 								Margin="0,0,12,0"
 								VerticalAlignment="Center"
-								Content="含文件夹"
+								Content="{x:Static strings:AppStrings.Settings_Item_IncludeFolders}"
 								IsChecked="{Binding BranchIncludeFolders}"
 								IsEnabled="{Binding EnableBranchView}"/>
 							<CheckBox
 								Style="{StaticResource DesktopCheckBoxStyle}"
 								Margin="0,0,12,0"
 								VerticalAlignment="Center"
-								Content="含压缩包"
+								Content="{x:Static strings:AppStrings.ViewRule_IncludeArchives}"
 								IsChecked="{Binding BranchIncludeArchives}"
 								IsEnabled="{Binding EnableBranchView}"/>
 							<ComboBox

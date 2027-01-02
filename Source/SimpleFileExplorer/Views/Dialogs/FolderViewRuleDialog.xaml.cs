@@ -6,6 +6,7 @@ using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
@@ -41,89 +42,89 @@ internal sealed record FolderViewRuleDialogParameter(
 }
 
 internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<FolderViewRuleDialogParameter> {
-	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> DirectoryViewModes = [
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Waterfall, "瀑布流"),
+	private static IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> DirectoryViewModes => [
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, AppStrings.MainVm_View_Details),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, AppStrings.Plugin_Cap_Thumbnail),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Waterfall, AppStrings.ViewRule_ModeWaterfall),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ThisPcViewModes = [
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, "详细信息"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, "缩略图"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcContentBars, "此电脑宽容量条"),
-		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcTiles, "此电脑多列磁贴"),
+	private static IReadOnlyList<SettingChoiceItem<ExplorerViewMode>> ThisPcViewModes => [
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Details, AppStrings.MainVm_View_Details),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.Thumbnails, AppStrings.Plugin_Cap_Thumbnail),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcContentBars, AppStrings.ViewRule_ModeThisPcBars),
+		new SettingChoiceItem<ExplorerViewMode>(ExplorerViewMode.ThisPcTiles, AppStrings.ViewRule_ModeThisPcTiles),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeChoices = [
-		new SettingChoiceItem<int>(12, "12 px 紧凑"),
-		new SettingChoiceItem<int>(14, "14 px 标准"),
-		new SettingChoiceItem<int>(16, "16 px 舒适"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInFontSizeChoices => [
+		new SettingChoiceItem<int>(12, AppStrings.Settings_Choice_Font12),
+		new SettingChoiceItem<int>(14, AppStrings.Settings_Choice_Font14),
+		new SettingChoiceItem<int>(16, AppStrings.Settings_Choice_Font16),
 		new SettingChoiceItem<int>(18, "18 px"),
 		new SettingChoiceItem<int>(20, "20 px"),
 		new SettingChoiceItem<int>(24, "24 px"),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInWaterfallSizeChoices = [
-		new SettingChoiceItem<int>(120, "120 px 极紧凑"),
-		new SettingChoiceItem<int>(160, "160 px 紧凑"),
-		new SettingChoiceItem<int>(200, "200 px 标准"),
-		new SettingChoiceItem<int>(260, "260 px 舒适"),
-		new SettingChoiceItem<int>(320, "320 px 宽大"),
-		new SettingChoiceItem<int>(380, "380 px 特大"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInWaterfallSizeChoices => [
+		new SettingChoiceItem<int>(120, AppStrings.Settings_Choice_Wf120),
+		new SettingChoiceItem<int>(160, AppStrings.Settings_Choice_Wf160),
+		new SettingChoiceItem<int>(200, AppStrings.Settings_Choice_Wf200),
+		new SettingChoiceItem<int>(260, AppStrings.Settings_Choice_Wf260),
+		new SettingChoiceItem<int>(320, AppStrings.Settings_Choice_Wf320),
+		new SettingChoiceItem<int>(380, AppStrings.Settings_Choice_Wf380),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<FileSortColumn>> BuiltInSortColumns = [
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Name, "名称"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ParentPath, "所在路径"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ModifiedTime, "修改日期"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.CreatedTime, "创建日期"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Type, "类型 / 文件系统"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Extension, "扩展名"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Size, "大小 / 总容量"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.DriveFreeSpace, "可用空间"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ImageDimensions, "尺寸 / 比例"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.MediaDuration, "时长 / 码率"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.FileVersion, "文件版本"),
-		new SettingChoiceItem<FileSortColumn>(FileSortColumn.FileHash, "文件校验"),
+	private static IReadOnlyList<SettingChoiceItem<FileSortColumn>> BuiltInSortColumns => [
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Name, AppStrings.DetailsCol_Header_Name),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ParentPath, AppStrings.DetailsCol_Header_Path),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ModifiedTime, AppStrings.DetailsCol_Header_ModifiedDate),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.CreatedTime, AppStrings.DetailsCol_Header_CreatedDate),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Type, AppStrings.ViewRule_ColTypeOrFs),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Extension, AppStrings.Column_Extension),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.Size, AppStrings.ViewRule_ColSizeOrTotal),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.DriveFreeSpace, AppStrings.Column_DriveFreeSpace),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.ImageDimensions, AppStrings.DetailsCol_Header_DimensionsRatio),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.MediaDuration, AppStrings.DetailsCol_Header_DurationBitrate),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.FileVersion, AppStrings.DetailsCol_Header_FileVersion),
+		new SettingChoiceItem<FileSortColumn>(FileSortColumn.FileHash, AppStrings.SortCol_FileHash),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> DirectoryGroupOptions = [
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "不分组"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ParentDirectory, "所在文件夹"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, "修改日期"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, "创建日期"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, "类型"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Size, "大小分级"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, "名称首字母"),
+	private static IReadOnlyList<SettingChoiceItem<FileGroupBy>> DirectoryGroupOptions => [
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, AppStrings.Group_By_None),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ParentDirectory, AppStrings.Group_By_ParentDirectory),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, AppStrings.DetailsCol_Header_ModifiedDate),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, AppStrings.DetailsCol_Header_CreatedDate),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, AppStrings.DetailsCol_Header_Type),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Size, AppStrings.GroupMenu_SizeTier),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, AppStrings.Group_By_NameInitial),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInBranchDepthOptions = [
-		new SettingChoiceItem<int>(0, "深度: 不限"),
-		new SettingChoiceItem<int>(1, "最多 1 层"),
-		new SettingChoiceItem<int>(2, "最多 2 层"),
-		new SettingChoiceItem<int>(3, "最多 3 层"),
-		new SettingChoiceItem<int>(5, "最多 5 层"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInBranchDepthOptions => [
+		new SettingChoiceItem<int>(0, AppStrings.ViewRule_DepthUnlimitedChoice),
+		new SettingChoiceItem<int>(1, LocalizationManager.FormatText(AppStrings.ViewRule_DepthMaxFormat, 1)),
+		new SettingChoiceItem<int>(2, LocalizationManager.FormatText(AppStrings.ViewRule_DepthMaxFormat, 2)),
+		new SettingChoiceItem<int>(3, LocalizationManager.FormatText(AppStrings.ViewRule_DepthMaxFormat, 3)),
+		new SettingChoiceItem<int>(5, LocalizationManager.FormatText(AppStrings.ViewRule_DepthMaxFormat, 5)),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<FileGroupBy>> ThisPcAndAllGroupOptions = [
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, "不分组"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.DriveType, "驱动器类型"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, "修改日期"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, "创建日期"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, "类型 / 文件系统"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Size, "大小 / 总容量"),
-		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, "名称首字母"),
+	private static IReadOnlyList<SettingChoiceItem<FileGroupBy>> ThisPcAndAllGroupOptions => [
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.None, AppStrings.Group_By_None),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.DriveType, AppStrings.Group_By_DriveType),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.ModifiedTime, AppStrings.DetailsCol_Header_ModifiedDate),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.CreatedTime, AppStrings.DetailsCol_Header_CreatedDate),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Type, AppStrings.ViewRule_ColTypeOrFs),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.Size, AppStrings.ViewRule_ColSizeOrTotal),
+		new SettingChoiceItem<FileGroupBy>(FileGroupBy.NameInitial, AppStrings.Group_By_NameInitial),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<FolderRuleMatchScope>> BuiltInMatchScopeOptions = [
-		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.ThisFolderOnly, "仅当前目录"),
-		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.ThisFolderAndSubfolders, "当前及子文件夹"),
-		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.SubfoldersOnly, "仅子文件夹（不含本目录）"),
+	private static IReadOnlyList<SettingChoiceItem<FolderRuleMatchScope>> BuiltInMatchScopeOptions => [
+		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.ThisFolderOnly, AppStrings.ViewRule_ScopeThisOnly),
+		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.ThisFolderAndSubfolders, AppStrings.ViewRule_ScopeThisAndSub),
+		new SettingChoiceItem<FolderRuleMatchScope>(FolderRuleMatchScope.SubfoldersOnly, AppStrings.ViewRule_ScopeSubOnly),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<bool>> BuiltInDirectionOptions = [
-		new SettingChoiceItem<bool>(true, "升序 ↑"),
-		new SettingChoiceItem<bool>(false, "降序 ↓"),
+	private static IReadOnlyList<SettingChoiceItem<bool>> BuiltInDirectionOptions => [
+		new SettingChoiceItem<bool>(true, AppStrings.ViewRule_AscArrow),
+		new SettingChoiceItem<bool>(false, AppStrings.ViewRule_DescArrow),
 	];
 
 	private FolderViewEditKind editKind = FolderViewEditKind.CustomRule;
@@ -188,12 +189,12 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			: Visibility.Collapsed;
 
 	public string DefaultProfileDescription => editKind == FolderViewEditKind.DefaultThisPcProfile
-		? "设置进入“此电脑”时的默认视图样式、驱动器分组与排序基准。"
-		: "设置未命中特定规则的普通文件夹的默认视图、列宽顺序与排序分组基准。";
+		? AppStrings.ViewRule_SubtitleThisPc
+		: AppStrings.ViewRule_SubtitleGlobal;
 
 	public string OverridesSectionHeader => editKind == FolderViewEditKind.CustomRule
-		? "视图覆盖项"
-		: "默认视图参数";
+		? AppStrings.ViewRule_SectionOverrides
+		: AppStrings.ViewRule_SectionDefaultParams;
 
 	public string Pattern {
 		get;
@@ -239,9 +240,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	}
 
 	public string SecondarySizeLabel => SelectedViewMode switch {
-		ExplorerViewMode.Thumbnails => "卡片尺寸:",
-		ExplorerViewMode.Waterfall => "基准尺寸:",
-		_ => "表格字号:",
+		ExplorerViewMode.Thumbnails => AppStrings.ViewRule_CardSizeLabel,
+		ExplorerViewMode.Waterfall => AppStrings.ViewRule_BaseSizeLabel,
+		_ => AppStrings.ViewRule_TableFontLabel,
 	};
 
 	public Visibility DetailsSizeVisibility =>
@@ -328,7 +329,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			thumbs.Add(new SettingChoiceItem<string>(key, preset.DisplayLabel));
 		}
 		if (!hasThumb) {
-			thumbs.Add(new SettingChoiceItem<string>(curThumbKey, $"自定义 {storedThumbnailSize}×{storedThumbnailHeight} px"));
+			thumbs.Add(new SettingChoiceItem<string>(curThumbKey, LocalizationManager.FormatText(AppStrings.Settings_Choice_CustomThumbPxFormat, storedThumbnailSize, storedThumbnailHeight)));
 		}
 		thumbnailSizeOptions = thumbs;
 
@@ -341,7 +342,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			}
 		}
 		if (!hasWf) {
-			wfList.Add(new SettingChoiceItem<int>(storedWaterfallBaseSize, $"自定义 {storedWaterfallBaseSize} px"));
+			wfList.Add(new SettingChoiceItem<int>(storedWaterfallBaseSize, LocalizationManager.FormatText(AppStrings.Settings_Choice_CustomPxFormat, storedWaterfallBaseSize)));
 		}
 		waterfallSizeOptions = wfList;
 
@@ -367,7 +368,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		}
 	}
 
-	public string SortDirectionLabel => SortAscending ? "升序" : "降序";
+	public string SortDirectionLabel => SortAscending ? AppStrings.ViewRule_AscShort : AppStrings.ViewRule_DescShort;
 
 	public IconNameEnum SortDirectionIcon => SortAscending ? IconNameEnum.ArrowUp_Regular : IconNameEnum.ArrowDown_Regular;
 
@@ -402,7 +403,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		}
 	}
 
-	public string GroupDirectionLabel => GroupAscending ? "升序" : "降序";
+	public string GroupDirectionLabel => GroupAscending ? AppStrings.ViewRule_AscShort : AppStrings.ViewRule_DescShort;
 
 	public IconNameEnum GroupDirectionIcon => GroupAscending ? IconNameEnum.ArrowUp_Regular : IconNameEnum.ArrowDown_Regular;
 
@@ -433,7 +434,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	public string ColumnLayoutSummaryText {
 		get {
 			if (capturedColumns.Count == 0) {
-				return "当前使用默认列宽与顺序";
+				return AppStrings.ViewRule_DefaultColsSummary;
 			}
 			int vis = 0;
 			List<string> firstFew = new(4);
@@ -445,13 +446,13 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 					}
 				}
 			}
-			return $"已记录 {vis} 列 ({string.Join(" / ", firstFew)}{(vis > 4 ? " ..." : string.Empty)})";
+			return LocalizationManager.FormatText(AppStrings.ViewRule_RecordedColsFormat, vis, string.Join(" / ", firstFew), vis > 4 ? " ..." : string.Empty);
 		}
 	}
 
 	public IDelegateCommand BrowseFolderCommand => field ??= new DelegateCommand(() => {
 		OpenFolderDialog dlg = new() {
-			Title = "选择应用此视图规则的目标文件夹",
+			Title = AppStrings.ViewRule_BrowseTitle,
 		};
 		string trimmed = Pattern.Trim();
 		if (!string.IsNullOrEmpty(trimmed) && !trimmed.Contains('*') && Directory.Exists(trimmed)) {
@@ -477,9 +478,9 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	});
 
 	public FolderViewRuleDialogViewModel() {
-		DialogTitle = "编辑文件夹视图规则";
-		ConfirmDialogCommand.Content = "保存";
-		CancelDialogCommand.Content = "取消";
+		DialogTitle = AppStrings.ViewRule_EditTitle;
+		ConfirmDialogCommand.Content = AppStrings.Common_Save;
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 		ApplyViewModeAndSize = true;
 		ApplySortAndGroup = true;
 		SortAscending = true;
@@ -508,7 +509,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 		try {
 			if (editKind is FolderViewEditKind.DefaultDirectoryProfile or FolderViewEditKind.DefaultThisPcProfile) {
 				bool isThisPc = editKind == FolderViewEditKind.DefaultThisPcProfile;
-				DialogTitle = isThisPc ? "编辑“此电脑”默认视图" : "编辑全局默认文件夹视图";
+				DialogTitle = isThisPc ? AppStrings.ViewRule_EditThisPcDefaultTitle : AppStrings.ViewRule_EditGlobalDefaultTitle;
 				DefaultFolderViewModel src = Parameter.ExistingDefaultProfile?.Clone()
 					?? (isThisPc ? DefaultFolderViewModel.CreateThisPcDefault() : DefaultFolderViewModel.CreateDirectoryDefault());
 
@@ -536,7 +537,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 			}
 
 			if (Parameter.ExistingRule is FolderViewRuleModel existing) {
-				DialogTitle = "编辑文件夹视图规则";
+				DialogTitle = AppStrings.ViewRule_EditTitle;
 				editingRuleId = existing.Id;
 				editingRuleIsEnabled = existing.IsEnabled;
 				SettingsDialogMapper.CopyRuleScalarFieldsFromModel(existing, this);
@@ -560,7 +561,7 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 					? FolderViewProfileService.CloneColumnSnapshots(existing.BranchColumns)
 					: [];
 			} else {
-				DialogTitle = "新建文件夹视图规则";
+				DialogTitle = AppStrings.ViewRule_NewTitle;
 				editingRuleId = Guid.NewGuid().ToString("N");
 				editingRuleIsEnabled = true;
 				Pattern = Parameter.SuggestedPattern ?? string.Empty;
@@ -611,26 +612,26 @@ internal sealed class FolderViewRuleDialogViewModel : DialogViewModelOkCancel<Fo
 	protected override bool Validate(out string message) {
 		if (editKind == FolderViewEditKind.CustomRule) {
 			if (string.IsNullOrWhiteSpace(Pattern)) {
-				message = "请填写要匹配的文件夹路径、通配符或正则表达式。";
+				message = AppStrings.ViewRule_ErrEmptyPattern;
 				return false;
 			}
 			string trimmed = Pattern.Trim();
 			if (trimmed.StartsWith("regex:", StringComparison.OrdinalIgnoreCase)) {
 				string rxBody = trimmed[6..].Trim();
 				if (rxBody.Length == 0) {
-					message = "regex: 后方的正则表达式不能为空。";
+					message = AppStrings.ViewRule_ErrEmptyRegex;
 					return false;
 				}
 				try {
 					_ = new System.Text.RegularExpressions.Regex(rxBody);
 				} catch (Exception ex) {
 					System.Diagnostics.Debug.WriteLine(ex);
-					message = $"正则表达式语法无效：{ex.Message}";
+					message = LocalizationManager.FormatText(AppStrings.ViewRule_ErrInvalidRegexFormat, ex.Message);
 					return false;
 				}
 			}
 			if (!ApplyViewModeAndSize && !ApplySortAndGroup && !ApplyColumnLayout && !ApplyVisualFilter && !ApplyBranchView) {
-				message = "请至少勾选一项要覆盖的视图设置。";
+				message = AppStrings.ViewRule_ErrNoOverride;
 				return false;
 			}
 		}

@@ -4,6 +4,7 @@ using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.Framework.ViewModels;
+using SimpleFileExplorer.Strings;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -109,7 +110,7 @@ internal sealed class BatchRenameRowItemViewModel : BindableBase {
 
 		switch (row.Status) {
 			case BatchRenameRowStatus.Ready:
-				ProposedDisplayText = row.IsOverlongPath ? $"{row.ProposedName} [路径>=260]" : row.ProposedName;
+				ProposedDisplayText = row.IsOverlongPath ? LocalizationManager.FormatText(AppStrings.BatchRename_PathTooLongFormat, row.ProposedName) : row.ProposedName;
 				ProposedTooltip = row.ProposedName;
 				ProposedFontWeight = FontWeights.SemiBold;
 				ProposedBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
@@ -122,7 +123,7 @@ internal sealed class BatchRenameRowItemViewModel : BindableBase {
 
 			case BatchRenameRowStatus.ConflictOrInvalid:
 				ProposedDisplayText = string.IsNullOrEmpty(row.ProposedName)
-					? $"[无效: {row.ErrorMessage}]"
+					? LocalizationManager.FormatText(AppStrings.BatchRename_InvalidFormat, row.ErrorMessage)
 					: $"{row.ProposedName}  [{row.ErrorMessage}]";
 				ProposedTooltip = row.ErrorMessage ?? row.ProposedName;
 				ProposedFontWeight = FontWeights.SemiBold;
@@ -146,40 +147,40 @@ internal sealed class BatchRenameRowItemViewModel : BindableBase {
 }
 
 internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<BatchRenameDialogParameter> {
-	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameScope>> BuiltInScopes = [
-		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.StemOnly, "仅主文件名"),
-		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.FullName, "完整名称"),
-		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.ExtensionOnly, "仅扩展名"),
+	private static IReadOnlyList<SettingChoiceItem<BatchRenameScope>> BuiltInScopes => [
+		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.StemOnly, AppStrings.BatchRename_ScopeStemOnly),
+		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.FullName, AppStrings.BatchRename_ScopeFullName),
+		new SettingChoiceItem<BatchRenameScope>(BatchRenameScope.ExtensionOnly, AppStrings.BatchRename_ScopeExtOnly),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameNumberingMode>> BuiltInNumberingModes = [
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.None, "不添加序号"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.SuffixIndex, "末尾追加序号"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.PrefixIndex, "开头添加序号"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.ReplaceWithBaseAndIndex, "全新基名 + 序号"),
-		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.CustomTemplate, "自定义模板"),
+	private static IReadOnlyList<SettingChoiceItem<BatchRenameNumberingMode>> BuiltInNumberingModes => [
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.None, AppStrings.BatchRename_NumNone),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.SuffixIndex, AppStrings.BatchRename_NumSuffix),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.PrefixIndex, AppStrings.BatchRename_NumPrefix),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.ReplaceWithBaseAndIndex, AppStrings.BatchRename_NumReplaceBase),
+		new SettingChoiceItem<BatchRenameNumberingMode>(BatchRenameNumberingMode.CustomTemplate, AppStrings.BatchRename_NumCustomTemplate),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<int>> BuiltInPaddingDigits = [
-		new SettingChoiceItem<int>(1, "1 位"),
-		new SettingChoiceItem<int>(2, "2 位"),
-		new SettingChoiceItem<int>(3, "3 位"),
-		new SettingChoiceItem<int>(4, "4 位"),
+	private static IReadOnlyList<SettingChoiceItem<int>> BuiltInPaddingDigits => [
+		new SettingChoiceItem<int>(1, LocalizationManager.FormatText(AppStrings.BatchRename_DigitsFormat, 1)),
+		new SettingChoiceItem<int>(2, LocalizationManager.FormatText(AppStrings.BatchRename_DigitsFormat, 2)),
+		new SettingChoiceItem<int>(3, LocalizationManager.FormatText(AppStrings.BatchRename_DigitsFormat, 3)),
+		new SettingChoiceItem<int>(4, LocalizationManager.FormatText(AppStrings.BatchRename_DigitsFormat, 4)),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameDateMode>> BuiltInDateModes = [
-		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.None, "不添加修改日期"),
-		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.PrefixIsoDate, "前缀 yyyy-MM-dd_"),
-		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.SuffixIsoDate, "后缀 _yyyy-MM-dd"),
-		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.PrefixCompactDate, "前缀 yyyyMMdd_"),
+	private static IReadOnlyList<SettingChoiceItem<BatchRenameDateMode>> BuiltInDateModes => [
+		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.None, AppStrings.BatchRename_DateNone),
+		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.PrefixIsoDate, AppStrings.BatchRename_DatePrefixIso),
+		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.SuffixIsoDate, AppStrings.BatchRename_DateSuffixIso),
+		new SettingChoiceItem<BatchRenameDateMode>(BatchRenameDateMode.PrefixCompactDate, AppStrings.BatchRename_DatePrefixCompact),
 	];
 
-	private static readonly IReadOnlyList<SettingChoiceItem<BatchRenameCaseMode>> BuiltInCaseModes = [
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.None, "保持大小写不变"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Lowercase, "全部小写"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Uppercase, "全部大写"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.LowercaseExtensionOnly, "仅扩展名小写"),
-		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.TitleCase, "单词首字母大写"),
+	private static IReadOnlyList<SettingChoiceItem<BatchRenameCaseMode>> BuiltInCaseModes => [
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.None, AppStrings.BatchRename_CaseNone),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Lowercase, AppStrings.BatchRename_CaseLower),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.Uppercase, AppStrings.BatchRename_CaseUpper),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.LowercaseExtensionOnly, AppStrings.BatchRename_CaseLowerExt),
+		new SettingChoiceItem<BatchRenameCaseMode>(BatchRenameCaseMode.TitleCase, AppStrings.BatchRename_CaseTitle),
 	];
 
 	private bool suppressRecompute;
@@ -280,7 +281,7 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 		SelectedNumberingMode == BatchRenameNumberingMode.CustomTemplate ? Visibility.Visible : Visibility.Collapsed;
 
 	public string CustomBaseOrTemplateLabel =>
-		SelectedNumberingMode == BatchRenameNumberingMode.CustomTemplate ? "模板" : "新基名";
+		SelectedNumberingMode == BatchRenameNumberingMode.CustomTemplate ? AppStrings.BatchRename_LabelTemplate : AppStrings.BatchRename_LabelNewBase;
 
 	public string CustomBaseOrTemplate {
 		get => GetProperty(() => CustomBaseOrTemplate) ?? string.Empty;
@@ -367,10 +368,10 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 	public IDelegateCommand ResetOptionsCommand => field ??= new DelegateCommand(ResetRuleFieldsToDefault);
 
 	public BatchRenameDialogViewModel() {
-		DialogTitle = "批量重命名";
-		ConfirmDialogCommand.Content = "开始重命名";
+		DialogTitle = AppStrings.BatchRename_DialogTitle;
+		ConfirmDialogCommand.Content = AppStrings.BatchRename_StartButton;
 		ConfirmDialogCommand.IsEnabled = false;
-		CancelDialogCommand.Content = "取消";
+		CancelDialogCommand.Content = AppStrings.Common_Cancel;
 
 		ResetRuleFieldsToDefault();
 	}
@@ -386,7 +387,7 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 	protected override void OnInitialized() {
 		PreviewRows.Clear();
 		if (Parameter?.SelectedEntries is IReadOnlyList<FileEntry> entries) {
-			DialogTitle = $"批量重命名（共 {entries.Count} 个项目）";
+			DialogTitle = LocalizationManager.FormatText(AppStrings.BatchRename_DialogTitleCountFormat, entries.Count);
 			foreach (FileEntry entry in entries) {
 				if (entry.Kind != FileEntryKind.Drive && !string.IsNullOrWhiteSpace(entry.FullPath)) {
 					PreviewRows.Add(new BatchRenameRowItemViewModel(entry, OnRowInclusionToggled));
@@ -477,17 +478,17 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 				isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38)
 			);
 		} else if (plan.ErrorCount > 0) {
-			PlanSummaryText = $"检测到 {plan.ErrorCount} 项名称冲突或非法字符，请调整规则后再执行";
+			PlanSummaryText = LocalizationManager.FormatText(AppStrings.BatchRename_SummaryErrorsFormat, plan.ErrorCount);
 			SummaryBadgeBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 				isDark ? Color.FromRgb(248, 113, 113) : Color.FromRgb(220, 38, 38)
 			);
 		} else if (plan.ChangedReadyCount == 0) {
-			PlanSummaryText = $"在左侧设置重命名规则以预览变更（共 {PreviewRows.Count} 项）";
+			PlanSummaryText = LocalizationManager.FormatText(AppStrings.BatchRename_SummaryIdleFormat, PreviewRows.Count);
 			SummaryBadgeBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 				isDark ? Color.FromRgb(156, 163, 175) : Color.FromRgb(102, 112, 133)
 			);
 		} else {
-			PlanSummaryText = $"准备就绪：将重命名 {plan.ChangedReadyCount} / {PreviewRows.Count} 个项目";
+			PlanSummaryText = LocalizationManager.FormatText(AppStrings.BatchRename_SummaryReadyFormat, plan.ChangedReadyCount, PreviewRows.Count);
 			SummaryBadgeBrush = FileNameColorFilterService.Instance.GetFrozenBrush(
 				isDark ? Color.FromRgb(52, 211, 153) : Color.FromRgb(21, 128, 61)
 			);
@@ -499,7 +500,7 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 	protected override bool Validate(out string message) {
 		RecomputePlan();
 		if (latestPlan is null) {
-			message = "没有可重命名的项目";
+			message = AppStrings.BatchRename_ErrorNoItems;
 			return false;
 		}
 		if (latestPlan.GlobalRegexError is not null) {
@@ -507,11 +508,11 @@ internal sealed class BatchRenameDialogViewModel : DialogViewModelOkCancel<Batch
 			return false;
 		}
 		if (latestPlan.ErrorCount > 0) {
-			message = $"仍有 {latestPlan.ErrorCount} 个项目存在重名冲突或非法字符。";
+			message = LocalizationManager.FormatText(AppStrings.BatchRename_ErrorUnresolvedFormat, latestPlan.ErrorCount);
 			return false;
 		}
 		if (latestPlan.ChangedReadyCount == 0) {
-			message = "没有任何项目名称发生变化。";
+			message = AppStrings.BatchRename_ErrorNoChanges;
 			return false;
 		}
 

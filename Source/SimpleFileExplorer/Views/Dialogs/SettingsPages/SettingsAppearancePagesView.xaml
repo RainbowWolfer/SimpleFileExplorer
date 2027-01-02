@@ -40,12 +40,12 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="主题与字体"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_ThemeAndFont}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="界面主题与表格字号"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_App_SectionThemeAndFont}"/>
 					<Grid HorizontalAlignment="Left">
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto"/>
@@ -98,7 +98,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="色彩主题模式:"/>
+							Text="{x:Static strings:AppStrings.Settings_App_ColorThemeMode}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="2"
@@ -114,7 +114,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="文件列表默认字号:"/>
+							Text="{x:Static strings:AppStrings.Settings_App_DefaultListFontSize}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="4"
@@ -154,9 +154,9 @@
 						</StackPanel>
 					</Border>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="窗口布局"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在标题栏右侧控制按钮旁显示窗口置顶按钮" IsChecked="{Binding ShowTopmostButtonInTitleBar}"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,6,0,0" Content="显示左侧目录树" IsChecked="{Binding ShowSidebarTree}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_App_SectionWindowLayout}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_App_ShowTopmostButton}" IsChecked="{Binding ShowTopmostButtonInTitleBar}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,6,0,0" Content="{x:Static strings:AppStrings.Settings_App_ShowSidebarTree}" IsChecked="{Binding ShowSidebarTree}"/>
 					<Grid Margin="0,8,0,0">
 						<Grid.ColumnDefinitions>
 							<ColumnDefinition Width="140"/>
@@ -172,7 +172,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="顶部命令栏位置:"/>
+							Text="{x:Static strings:AppStrings.Settings_App_CommandBarPlacement}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="0"
@@ -188,7 +188,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="底部状态栏跨度:"/>
+							Text="{x:Static strings:AppStrings.Settings_App_StatusBarSpan}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="1"
@@ -223,7 +223,7 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="图标与规则"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_IconsAndRules}"/>
 					</StackPanel>
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 				</StackPanel>
@@ -249,7 +249,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="全局图标风格"/>
+							Text="{x:Static strings:AppStrings.Settings_App_GlobalIconStyle}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Column="2"
@@ -279,7 +279,7 @@
 										VerticalAlignment="Center"
 										FontSize="14"
 										Icon="Add_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="新增规则"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_App_AddRule}"/>
 								</StackPanel>
 							</Button>
 							<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding RestoreDefaultCustomIconRulesCommand}">
@@ -289,7 +289,7 @@
 										VerticalAlignment="Center"
 										FontSize="14"
 										Icon="ArrowCounterclockwise_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="恢复默认"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_App_ResetDefaults}"/>
 								</StackPanel>
 							</Button>
 						</StackPanel>
@@ -297,7 +297,7 @@
 						<CheckBox
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							VerticalAlignment="Center"
-							Content="启用自定义图标规则"
+							Content="{x:Static strings:AppStrings.Settings_App_EnableCustomIconRules}"
 							IsChecked="{Binding EnableCustomIconRules}"/>
 					</DockPanel>
 				</Border>
@@ -339,35 +339,35 @@
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="图标"/>
+									Text="{x:Static strings:AppStrings.Settings_App_ColIcon}"/>
 								<TextBlock
 									Grid.Column="2"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="规则名称"/>
+									Text="{x:Static strings:AppStrings.Settings_App_ColRuleName}"/>
 								<TextBlock
 									Grid.Column="3"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="匹配表达式"/>
+									Text="{x:Static strings:AppStrings.Settings_App_ColPattern}"/>
 								<TextBlock
 									Grid.Column="4"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="范围"/>
+									Text="{x:Static strings:AppStrings.Settings_App_ColScope}"/>
 								<TextBlock
 									Grid.Column="5"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="匹配选项"/>
+									Text="{x:Static strings:AppStrings.Settings_App_ColMatchOptions}"/>
 							</Grid>
 						</Border>
 
@@ -448,7 +448,7 @@
 													FontFamily="Consolas, Microsoft YaHei UI"
 													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
 													Text="{Binding Expression, UpdateSourceTrigger=PropertyChanged}"
-													ToolTip="分号分隔通配符，含 \ 或 / 时按完整路径匹配">
+													ToolTip="{x:Static strings:AppStrings.Settings_App_IconPatternTooltip}">
 													<TextBox.Style>
 														<Style TargetType="TextBox" BasedOn="{StaticResource DesktopTextBoxStyle}">
 															<Style.Triggers>
@@ -475,7 +475,7 @@
 													<ToggleButton
 														Height="26"
 														Margin="0,0,3,0"
-														Content="正则"
+														Content="{x:Static strings:AppStrings.Settings_App_RegexShort}"
 														Cursor="Hand"
 														Focusable="False"
 														FontSize="12"
@@ -518,7 +518,7 @@
 
 													<ToggleButton
 														Height="26"
-														Content="大小写"
+														Content="{x:Static strings:AppStrings.Settings_App_CaseShort}"
 														Cursor="Hand"
 														Focusable="False"
 														FontSize="12"
@@ -567,7 +567,7 @@
 														Height="24"
 														Command="{Binding MoveUpCommand}"
 														Focusable="False"
-														ToolTip="上移优先级">
+														ToolTip="{x:Static strings:AppStrings.Settings_App_MovePriorityUp}">
 														<icons:IconView FontSize="14" Foreground="{DynamicResource Brush.Text.Muted}" Icon="ChevronUp_Regular"/>
 													</Button>
 													<Button
@@ -576,7 +576,7 @@
 														Height="24"
 														Command="{Binding MoveDownCommand}"
 														Focusable="False"
-														ToolTip="下移优先级">
+														ToolTip="{x:Static strings:AppStrings.Settings_App_MovePriorityDown}">
 														<icons:IconView FontSize="14" Foreground="{DynamicResource Brush.Text.Muted}" Icon="ChevronDown_Regular"/>
 													</Button>
 													<Button
@@ -585,7 +585,7 @@
 														Height="24"
 														Command="{Binding DeleteSelfCommand}"
 														Focusable="False"
-														ToolTip="删除此规则">
+														ToolTip="{x:Static strings:AppStrings.Settings_App_DeleteThisRule}">
 														<icons:IconView FontSize="14" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Delete_Regular"/>
 													</Button>
 												</StackPanel>
@@ -603,7 +603,7 @@
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							IsHitTestVisible="False"
-							Text="暂无自定义图标规则"
+							Text="{x:Static strings:AppStrings.Settings_App_NoCustomIconRules}"
 							Visibility="{Binding EmptyCustomIconRulesVisibility}"/>
 					</Grid>
 				</Border>
@@ -631,7 +631,7 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="颜色过滤器"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_ColorFilters}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
@@ -639,18 +639,18 @@
 
 				<!-- 2. 极简 3 项核心作用域开关 -->
 				<StackPanel Grid.Row="1" Margin="0,12,0,10">
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="启用颜色过滤器" IsChecked="{Binding EnableColorFilters}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_App_EnableColorFilters}" IsChecked="{Binding EnableColorFilters}"/>
 
 					<StackPanel Margin="24,2,0,0" IsEnabled="{Binding EnableColorFilters}" Orientation="Horizontal">
 						<CheckBox
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							Margin="0,3,24,3"
-							Content="应用于文件列表"
+							Content="{x:Static strings:AppStrings.Settings_App_ApplyToFileList}"
 							IsChecked="{Binding ApplyColorFilterToFileList}"/>
 						<CheckBox
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							Margin="0,3,0,3"
-							Content="应用于目录树"
+							Content="{x:Static strings:AppStrings.Settings_App_ApplyToFolderTree}"
 							IsChecked="{Binding ApplyColorFilterToFolderTree}"/>
 					</StackPanel>
 				</StackPanel>
@@ -683,7 +683,7 @@
 									Margin="0"
 									Command="{Binding ResetDefaultRulesCommand}"
 									DockPanel.Dock="Right"
-									ToolTip="将全部规则还原为出厂预设">
+									ToolTip="{x:Static strings:AppStrings.Settings_App_Tooltip_ResetColorRules}">
 									<StackPanel Orientation="Horizontal">
 										<icons:IconView
 											Margin="0,0,5,0"
@@ -691,12 +691,12 @@
 											FontSize="14"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
 											Icon="ArrowReset_Regular"/>
-										<TextBlock VerticalAlignment="Center" Text="恢复默认..."/>
+										<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_ResetDefaultsEllipsis}"/>
 									</StackPanel>
 								</Button>
 
 								<StackPanel Orientation="Horizontal">
-									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding AddRuleCommand}" ToolTip="在当前选中项下方新建一条规则">
+									<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding AddRuleCommand}" ToolTip="{x:Static strings:AppStrings.Settings_App_Tooltip_AddColorRule}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,5,0"
@@ -704,7 +704,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Accent.Text}"
 												Icon="Add_Regular"/>
-											<TextBlock VerticalAlignment="Center" Text="新建"/>
+											<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Common_Add}"/>
 										</StackPanel>
 									</Button>
 
@@ -712,7 +712,7 @@
 										Style="{StaticResource QuietRuleToolbarButtonStyle}"
 										Command="{Binding EditRuleCommand}"
 										IsEnabled="{Binding HasSelectedRule}"
-										ToolTip="编辑选中的规则 (双击行)">
+										ToolTip="{x:Static strings:AppStrings.Settings_App_Tooltip_EditColorRule}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,5,0"
@@ -720,7 +720,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="Edit_Regular"/>
-											<TextBlock VerticalAlignment="Center" Text="编辑"/>
+											<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Common_Edit}"/>
 										</StackPanel>
 									</Button>
 
@@ -728,7 +728,7 @@
 										Style="{StaticResource QuietRuleToolbarButtonStyle}"
 										Command="{Binding DeleteRuleCommand}"
 										IsEnabled="{Binding HasSelectedRule}"
-										ToolTip="删除选中的规则 (Delete)">
+										ToolTip="{x:Static strings:AppStrings.Settings_App_Tooltip_DeleteColorRule}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,5,0"
@@ -736,7 +736,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="Delete_Regular"/>
-											<TextBlock VerticalAlignment="Center" Text="删除"/>
+											<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Common_Delete}"/>
 										</StackPanel>
 									</Button>
 
@@ -751,7 +751,7 @@
 										Style="{StaticResource QuietRuleToolbarButtonStyle}"
 										Command="{Binding MoveRuleUpCommand}"
 										IsEnabled="{Binding CanMoveRuleUp}"
-										ToolTip="提高规则匹配优先级 (Ctrl+↑)">
+										ToolTip="{x:Static strings:AppStrings.Settings_App_Tooltip_MoveUpColorRule}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,4,0"
@@ -759,7 +759,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowUp_Regular"/>
-											<TextBlock VerticalAlignment="Center" Text="上移"/>
+											<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveUp}"/>
 										</StackPanel>
 									</Button>
 
@@ -767,7 +767,7 @@
 										Style="{StaticResource QuietRuleToolbarButtonStyle}"
 										Command="{Binding MoveRuleDownCommand}"
 										IsEnabled="{Binding CanMoveRuleDown}"
-										ToolTip="降低规则匹配优先级 (Ctrl+↓)">
+										ToolTip="{x:Static strings:AppStrings.Settings_App_Tooltip_MoveDownColorRule}">
 										<StackPanel Orientation="Horizontal">
 											<icons:IconView
 												Margin="0,0,4,0"
@@ -775,7 +775,7 @@
 												FontSize="14"
 												Foreground="{DynamicResource Brush.Text.Secondary}"
 												Icon="ArrowDown_Regular"/>
-											<TextBlock VerticalAlignment="Center" Text="下移"/>
+											<TextBlock VerticalAlignment="Center" Text="{x:Static strings:AppStrings.Settings_App_MoveDown}"/>
 										</StackPanel>
 									</Button>
 								</StackPanel>
@@ -797,27 +797,27 @@
 							ItemsSource="{Binding ColorRules}">
 							<ListBox.ContextMenu>
 								<ContextMenu>
-									<MenuItem Command="{Binding AddRuleCommand}" Header="新建规则" Icon="{icons:Icon Add_Regular}"/>
+									<MenuItem Command="{Binding AddRuleCommand}" Header="{x:Static strings:AppStrings.Settings_App_NewRule}" Icon="{icons:Icon Add_Regular}"/>
 									<MenuItem
 										Command="{Binding EditRuleCommand}"
-										Header="编辑规则"
+										Header="{x:Static strings:AppStrings.Settings_App_EditRule}"
 										Icon="{icons:Icon Edit_Regular}"
-										InputGestureText="双击"/>
+										InputGestureText="{x:Static strings:AppStrings.PreviewPane_DoubleClick}"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding MoveRuleUpCommand}"
-										Header="上移优先级"
+										Header="{x:Static strings:AppStrings.Settings_App_MovePriorityUp}"
 										Icon="{icons:Icon ArrowUp_Regular}"
 										InputGestureText="Ctrl+↑"/>
 									<MenuItem
 										Command="{Binding MoveRuleDownCommand}"
-										Header="下移优先级"
+										Header="{x:Static strings:AppStrings.Settings_App_MovePriorityDown}"
 										Icon="{icons:Icon ArrowDown_Regular}"
 										InputGestureText="Ctrl+↓"/>
 									<Separator/>
 									<MenuItem
 										Command="{Binding DeleteRuleCommand}"
-										Header="删除规则"
+										Header="{x:Static strings:AppStrings.Settings_App_DeleteRule}"
 										Icon="{icons:Icon Delete_Regular}"
 										InputGestureText="Del"/>
 								</ContextMenu>
@@ -886,14 +886,14 @@
 								HorizontalAlignment="Center"
 								FontSize="14"
 								Foreground="{DynamicResource Brush.Text.Secondary}"
-								Text="当前没有配置任何颜色过滤规则"/>
+								Text="{x:Static strings:AppStrings.Settings_App_NoColorRules}"/>
 							<StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
 								<Button
 									Style="{StaticResource DesktopToolButtonStyle}"
 									Margin="0,0,8,0"
 									Command="{Binding AddRuleCommand}"
-									Content="新建规则"/>
-								<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding ResetDefaultRulesCommand}" Content="恢复默认规则..."/>
+									Content="{x:Static strings:AppStrings.Settings_App_NewRule}"/>
+								<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding ResetDefaultRulesCommand}" Content="{x:Static strings:AppStrings.Settings_App_ResetDefaultRulesEllipsis}"/>
 							</StackPanel>
 						</StackPanel>
 					</Grid>
@@ -920,13 +920,13 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="界面边距与紧凑度"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_DensityAndSpacing}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
 					<WrapPanel Margin="0,12,0,10" VerticalAlignment="Center">
-						<Button Margin="0,0,6,6" Command="{Binding ApplyUltraCompactPresetCommand}" Content="极简超紧凑">
+						<Button Margin="0,0,6,6" Command="{Binding ApplyUltraCompactPresetCommand}" Content="{x:Static strings:AppStrings.Settings_Density_UltraCompact}">
 							<Button.Style>
 								<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
 									<Style.Triggers>
@@ -940,7 +940,7 @@
 								</Style>
 							</Button.Style>
 						</Button>
-						<Button Margin="0,0,6,6" Command="{Binding ApplyCompactPresetCommand}" Content="紧凑">
+						<Button Margin="0,0,6,6" Command="{Binding ApplyCompactPresetCommand}" Content="{x:Static strings:AppStrings.Settings_Density_Compact}">
 							<Button.Style>
 								<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
 									<Style.Triggers>
@@ -954,7 +954,7 @@
 								</Style>
 							</Button.Style>
 						</Button>
-						<Button Margin="0,0,6,6" Command="{Binding ApplyStandardPresetCommand}" Content="标准舒适">
+						<Button Margin="0,0,6,6" Command="{Binding ApplyStandardPresetCommand}" Content="{x:Static strings:AppStrings.Settings_Density_Standard}">
 							<Button.Style>
 								<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
 									<Style.Triggers>
@@ -968,7 +968,7 @@
 								</Style>
 							</Button.Style>
 						</Button>
-						<Button Margin="0,0,10,6" Command="{Binding ApplyTouchSpaciousPresetCommand}" Content="触屏宽松">
+						<Button Margin="0,0,10,6" Command="{Binding ApplyTouchSpaciousPresetCommand}" Content="{x:Static strings:AppStrings.Settings_Density_TouchSpacious}">
 							<Button.Style>
 								<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
 									<Style.Triggers>
@@ -988,7 +988,7 @@
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Accent.Text}"
-							Text="自定义数值"
+							Text="{x:Static strings:AppStrings.Settings_Density_CustomValues}"
 							Visibility="{Binding CustomDensityBadgeVisibility}"/>
 					</WrapPanel>
 
@@ -1013,7 +1013,7 @@
 									FontSize="12"
 									FontWeight="SemiBold"
 									Foreground="{DynamicResource Brush.Text.Primary}"
-									Text="地址栏面包屑分隔符符号"/>
+									Text="{x:Static strings:AppStrings.Settings_Density_BreadcrumbSeparator}"/>
 							</StackPanel>
 
 							<WrapPanel VerticalAlignment="Center">
@@ -1068,7 +1068,7 @@
 									FontSize="12"
 									MaxLength="{x:Static shared:InputLimits.Path}"
 									Text="{Binding CustomBreadcrumbSeparatorText, UpdateSourceTrigger=PropertyChanged}"
-									ToolTip="输入自定义面包屑分隔符"
+									ToolTip="{x:Static strings:AppStrings.Settings_Density_CustomSeparatorTooltip}"
 									Visibility="{Binding CustomBreadcrumbSeparatorVisibility}"/>
 							</WrapPanel>
 
@@ -1089,7 +1089,7 @@
 										Foreground="{DynamicResource Brush.Folder}"
 										Icon="Folder_Regular"/>
 									<Border Padding="{Binding PreviewBreadcrumbSegmentPadding}" VerticalAlignment="Center">
-										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="此电脑"/>
+										<TextBlock FontSize="12" Foreground="{DynamicResource Brush.Text.Primary}" Text="{x:Static strings:AppStrings.Location_ThisPc}"/>
 									</Border>
 									<Border Margin="{Binding PreviewBreadcrumbSeparatorMargin}" Padding="{Binding PreviewBreadcrumbSeparatorPadding}" VerticalAlignment="Center">
 										<Grid>
@@ -1205,7 +1205,7 @@
 														Text="{Binding Label}"
 														TextTrimming="CharacterEllipsis"/>
 
-													<Button Grid.Column="1" Command="{Binding DecrementCommand}" ToolTip="减小 1 px">
+													<Button Grid.Column="1" Command="{Binding DecrementCommand}" ToolTip="{x:Static strings:AppStrings.Settings_Density_DecrementTooltip}">
 														<Button.Style>
 															<Style TargetType="Button">
 																<Setter Property="Width" Value="24"/>
@@ -1283,7 +1283,7 @@
 														</TextBox.Template>
 													</TextBox>
 
-													<Button Grid.Column="3" Command="{Binding IncrementCommand}" ToolTip="增大 1 px">
+													<Button Grid.Column="3" Command="{Binding IncrementCommand}" ToolTip="{x:Static strings:AppStrings.Settings_Density_IncrementTooltip}">
 														<Button.Style>
 															<Style TargetType="Button">
 																<Setter Property="Width" Value="24"/>

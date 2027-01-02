@@ -7,6 +7,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:SettingsDialogViewModel}"
 	mc:Ignorable="d">
 
@@ -39,19 +40,19 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="NTFS 秒级索引"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_NtfsIndex}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="索引开关与运行策略"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="启用本地 NTFS 卷秒级索引" IsChecked="{Binding EnableNtfsMftIndex}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Ntfs_SectionPolicy}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Ntfs_EnableIndex}" IsChecked="{Binding EnableNtfsMftIndex}"/>
 					<StackPanel Margin="24,2,0,0" IsEnabled="{Binding EnableNtfsMftIndex}">
-						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="启动时自动连接后台索引服务" IsChecked="{Binding AutoLaunchNtfsIndexerOnStartup}"/>
-						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="便携模式下退出软件后保持后台守护常驻" IsChecked="{Binding KeepNtfsIndexerResident}"/>
+						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Ntfs_AutoConnect}" IsChecked="{Binding AutoLaunchNtfsIndexerOnStartup}"/>
+						<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_Ntfs_KeepResident}" IsChecked="{Binding KeepNtfsIndexerResident}"/>
 					</StackPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="Windows 系统服务"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Ntfs_SectionWinService}"/>
 					<WrapPanel Margin="0,0,0,10" VerticalAlignment="Center" ToolTip="{Binding NtfsWindowsServiceTooltip}">
 						<Ellipse
 							Width="8"
@@ -116,10 +117,10 @@
 							Style="{StaticResource DesktopToolButtonStyle}"
 							Margin="0,0,0,6"
 							Command="{Binding UninstallNtfsWindowsServiceCommand}"
-							Content="卸载系统服务"/>
+							Content="{x:Static strings:AppStrings.Settings_Ntfs_UninstallService}"/>
 					</WrapPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="引擎连接状态与控制"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Ntfs_SectionEngineControl}"/>
 					<WrapPanel Margin="0,0,0,10" VerticalAlignment="Center">
 						<icons:IconView
 							Margin="0,0,6,0"
@@ -184,7 +185,7 @@
 					</WrapPanel>
 
 					<WrapPanel>
-						<Button Margin="0,0,8,6" Command="{Binding StartOrConnectNtfsDaemonCommand}" Content="启动并连接索引引擎">
+						<Button Margin="0,0,8,6" Command="{Binding StartOrConnectNtfsDaemonCommand}" Content="{x:Static strings:AppStrings.Settings_Ntfs_StartOrConnect}">
 							<Button.Style>
 								<Style TargetType="Button" BasedOn="{StaticResource DesktopToolButtonStyle}">
 									<Style.Triggers>
@@ -206,7 +207,7 @@
 							Style="{StaticResource DesktopToolButtonStyle}"
 							Margin="0,0,8,6"
 							Command="{Binding RebuildNtfsIndexCommand}"
-							Content="立即重建全部卷索引"/>
+							Content="{x:Static strings:AppStrings.Settings_Ntfs_RebuildAll}"/>
 						<Button
 							Style="{StaticResource DesktopToolButtonStyle}"
 							Margin="0,0,8,6"
@@ -216,10 +217,10 @@
 							Style="{StaticResource DesktopToolButtonStyle}"
 							Margin="0,0,0,6"
 							Command="{Binding RefreshNtfsStatusCommand}"
-							Content="刷新状态"/>
+							Content="{x:Static strings:AppStrings.Settings_Ntfs_RefreshStatus}"/>
 					</WrapPanel>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="已索引本地 NTFS 卷明细"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_Ntfs_SectionVolumes}"/>
 					<Border
 						BorderThickness="1"
 						BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -247,41 +248,41 @@
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Secondary}"
-										Text="卷盘符"/>
+										Text="{x:Static strings:AppStrings.Settings_Ntfs_ColVolume}"/>
 									<TextBlock
 										Grid.Column="1"
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Secondary}"
-										Text="索引状态"/>
+										Text="{x:Static strings:AppStrings.Settings_Ntfs_ColStatus}"/>
 									<TextBlock
 										Grid.Column="2"
 										HorizontalAlignment="Right"
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Secondary}"
-										Text="文件总数"/>
+										Text="{x:Static strings:AppStrings.Settings_Ntfs_ColFiles}"/>
 									<TextBlock
 										Grid.Column="3"
 										HorizontalAlignment="Right"
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Secondary}"
-										Text="目录总数"/>
+										Text="{x:Static strings:AppStrings.Settings_Ntfs_ColDirs}"/>
 									<TextBlock
 										Grid.Column="4"
 										HorizontalAlignment="Right"
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Secondary}"
-										Text="MFT 耗时"/>
+										Text="{x:Static strings:AppStrings.Settings_Ntfs_ColMftTime}"/>
 									<TextBlock
 										Grid.Column="5"
 										Margin="16,0,0,0"
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Secondary}"
-										Text="增量同步机制"/>
+										Text="{x:Static strings:AppStrings.Settings_Ntfs_ColSyncMode}"/>
 								</Grid>
 							</Border>
 
@@ -350,7 +351,7 @@
 								HorizontalAlignment="Center"
 								FontSize="12"
 								Foreground="{DynamicResource Brush.Text.Muted}"
-								Text="未连接后台索引服务"
+								Text="{x:Static strings:AppStrings.Settings_Ntfs_NotConnected}"
 								Visibility="{Binding NtfsEmptyVolumesVisibility}"/>
 						</StackPanel>
 					</Border>
@@ -377,18 +378,18 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="文件操作与安全"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_FileOpsAndSafety}"/>
 					</StackPanel>
 
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="鼠标与触屏拖拽防护"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="通过鼠标或触屏拖拽移动/复制文件前弹出二次确认框" IsChecked="{Binding ConfirmDragDrop}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_FileOps_SectionDragDrop}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_FileOps_ConfirmDragDrop}" IsChecked="{Binding ConfirmDragDrop}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="内联重命名"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="重命名时按 Tab / Shift+Tab 连续切换至相邻项" IsChecked="{Binding RenameTabCyclesAdjacentItem}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_FileOps_SectionRename}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_FileOps_RenameTabCycle}" IsChecked="{Binding RenameTabCyclesAdjacentItem}"/>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="文件与文件夹对比"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_FileOps_SectionCompare}"/>
 					<Grid Margin="0,4,0,6">
 						<Grid.RowDefinitions>
 							<RowDefinition Height="Auto"/>
@@ -410,7 +411,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="首选对比方式:"/>
+							Text="{x:Static strings:AppStrings.Settings_FileOps_PreferredCompare}"/>
 						<ComboBox
 							Style="{StaticResource DesktopComboBoxStyle}"
 							Grid.Row="0"
@@ -428,7 +429,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="外部对比工具:"/>
+							Text="{x:Static strings:AppStrings.Settings_FileOps_ExternalTool}"/>
 						<StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
 							<ComboBox
 								Style="{StaticResource DesktopComboBoxStyle}"
@@ -452,7 +453,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="程序路径:"
+							Text="{x:Static strings:AppStrings.Settings_FileOps_ExecutablePath}"
 							Visibility="{Binding CustomCompareToolVisibility}"/>
 						<Grid Grid.Row="4" Grid.Column="1" Visibility="{Binding CustomCompareToolVisibility}">
 							<Grid.ColumnDefinitions>
@@ -469,7 +470,7 @@
 								Style="{StaticResource DesktopToolButtonStyle}"
 								Grid.Column="2"
 								Command="{Binding BrowseCustomCompareToolCommand}"
-								Content="浏览..."/>
+								Content="{x:Static strings:AppStrings.Settings_Thumb_BrowseEllipsis}"/>
 						</Grid>
 
 						<TextBlock
@@ -478,7 +479,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="参数模板:"
+							Text="{x:Static strings:AppStrings.Settings_FileOps_ArgumentsTemplate}"
 							Visibility="{Binding CustomCompareToolVisibility}"/>
 						<TextBox
 							Style="{StaticResource DesktopTextBoxStyle}"
@@ -487,14 +488,14 @@
 							FontFamily="Consolas, Microsoft YaHei UI"
 							MaxLength="{x:Static shared:InputLimits.Text}"
 							Text="{Binding CustomExternalCompareToolArgs, UpdateSourceTrigger=PropertyChanged}"
-							ToolTip="使用 {left} 与 {right} 代表左右两个对比路径"
+							ToolTip="{x:Static strings:AppStrings.Settings_FileOps_ArgumentsTooltip}"
 							Visibility="{Binding CustomCompareToolVisibility}"/>
 					</Grid>
 
-					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="新建菜单与模板"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在新建菜单中合并系统注册表新建项" IsChecked="{Binding IncludeSystemShellNewItems}"/>
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="{x:Static strings:AppStrings.Settings_FileOps_SectionNewMenu}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="{x:Static strings:AppStrings.Settings_FileOps_MergeShellNew}" IsChecked="{Binding IncludeSystemShellNewItems}"/>
 					<StackPanel Margin="0,8,0,0" Orientation="Horizontal">
-						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding OpenTemplatesFolderCommand}" Content="打开自定义模板目录"/>
+						<Button Style="{StaticResource DesktopToolButtonStyle}" Command="{Binding OpenTemplatesFolderCommand}" Content="{x:Static strings:AppStrings.Settings_FileOps_OpenTemplatesFolder}"/>
 					</StackPanel>
 				</StackPanel>
 			</ScrollViewer>
@@ -520,7 +521,7 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="路径别名"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_PathAliases}"/>
 					</StackPanel>
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 				</StackPanel>
@@ -542,7 +543,7 @@
 										VerticalAlignment="Center"
 										FontSize="14"
 										Icon="Add_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="新增别名" TextWrapping="NoWrap"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_Alias_Add}" TextWrapping="NoWrap"/>
 								</StackPanel>
 							</Button>
 						</StackPanel>
@@ -551,7 +552,7 @@
 							VerticalAlignment="Center"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="在地址栏或 Ctrl+P 输入别名（可拼接子路径，如 proj\src）直达目标目录"
+							Text="{x:Static strings:AppStrings.Settings_Alias_Hint}"
 							TextTrimming="CharacterEllipsis"/>
 					</DockPanel>
 				</Border>
@@ -588,14 +589,14 @@
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="短别名"/>
+									Text="{x:Static strings:AppStrings.Settings_Alias_ColAlias}"/>
 								<TextBlock
 									Grid.Column="2"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="目标路径"/>
+									Text="{x:Static strings:AppStrings.Settings_Alias_ColTarget}"/>
 							</Grid>
 						</Border>
 
@@ -637,7 +638,7 @@
 													FontFamily="Consolas, Microsoft YaHei UI"
 													MaxLength="48"
 													Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
-													ToolTip="短别名（不含空格、冒号或斜杠，如 proj、dl）">
+													ToolTip="{x:Static strings:AppStrings.Settings_Alias_Tooltip_Name}">
 													<TextBox.Style>
 														<Style TargetType="TextBox" BasedOn="{StaticResource DesktopTextBoxStyle}">
 															<Style.Triggers>
@@ -656,7 +657,7 @@
 													Margin="6,0,0,0"
 													MaxLength="{x:Static shared:InputLimits.Path}"
 													Text="{Binding TargetPath, UpdateSourceTrigger=PropertyChanged}"
-													ToolTip="目标目录路径，支持环境变量（如 %USERPROFILE%\Downloads）"/>
+													ToolTip="{x:Static strings:AppStrings.Settings_Alias_Tooltip_Target}"/>
 
 												<Button
 													Style="{StaticResource QuietIconActionButtonStyle}"
@@ -667,7 +668,7 @@
 													HorizontalAlignment="Center"
 													VerticalAlignment="Center"
 													Command="{Binding BrowseCommand}"
-													ToolTip="选择目录">
+													ToolTip="{x:Static strings:AppStrings.Settings_Alias_Tooltip_Browse}">
 													<icons:IconView FontSize="14" Icon="FolderOpen_Regular"/>
 												</Button>
 
@@ -679,7 +680,7 @@
 													HorizontalAlignment="Center"
 													VerticalAlignment="Center"
 													Command="{Binding DeleteCommand}"
-													ToolTip="删除别名">
+													ToolTip="{x:Static strings:AppStrings.Settings_Alias_Tooltip_Delete}">
 													<icons:IconView FontSize="14" Icon="Dismiss_Regular"/>
 												</Button>
 											</Grid>
@@ -713,7 +714,7 @@
 							FontSize="20"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Primary}"
-							Text="自定义隐藏规则"/>
+							Text="{x:Static strings:AppStrings.Settings_Nav_CustomHideRules}"/>
 					</StackPanel>
 					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
 				</StackPanel>
@@ -735,7 +736,7 @@
 										VerticalAlignment="Center"
 										FontSize="14"
 										Icon="Add_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="新增规则"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_App_AddRule}"/>
 								</StackPanel>
 							</Button>
 							<Button Style="{StaticResource QuietRuleToolbarButtonStyle}" Command="{Binding RestoreDefaultCustomHideRulesCommand}">
@@ -745,7 +746,7 @@
 										VerticalAlignment="Center"
 										FontSize="14"
 										Icon="ArrowCounterclockwise_Regular"/>
-									<TextBlock VerticalAlignment="Center" FontSize="12" Text="恢复默认"/>
+									<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.Settings_App_ResetDefaults}"/>
 								</StackPanel>
 							</Button>
 						</StackPanel>
@@ -753,7 +754,7 @@
 						<CheckBox
 							Style="{StaticResource DesktopCheckBoxStyle}"
 							VerticalAlignment="Center"
-							Content="启用自定义隐藏规则"
+							Content="{x:Static strings:AppStrings.Settings_Hide_EnableRules}"
 							IsChecked="{Binding EnableCustomHideRules}"/>
 					</DockPanel>
 				</Border>
@@ -792,28 +793,28 @@
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="规则名称"/>
+									Text="{x:Static strings:AppStrings.Settings_App_ColRuleName}"/>
 								<TextBlock
 									Grid.Column="2"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="匹配表达式"/>
+									Text="{x:Static strings:AppStrings.Settings_App_ColPattern}"/>
 								<TextBlock
 									Grid.Column="3"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="作用范围"/>
+									Text="{x:Static strings:AppStrings.Settings_Hide_ColScope}"/>
 								<TextBlock
 									Grid.Column="4"
 									Margin="6,0,0,0"
 									VerticalAlignment="Center"
 									FontSize="12"
 									Foreground="{DynamicResource Brush.Text.Secondary}"
-									Text="语法与大小写"/>
+									Text="{x:Static strings:AppStrings.Settings_Hide_ColSyntaxCase}"/>
 							</Grid>
 						</Border>
 
@@ -864,7 +865,7 @@
 													FontFamily="Consolas, Microsoft YaHei UI"
 													MaxLength="{x:Static shared:InputLimits.SearchQuery}"
 													Text="{Binding Expression, UpdateSourceTrigger=PropertyChanged}"
-													ToolTip="支持分号分隔多组通配符，如 ~$*;*.tmp">
+													ToolTip="{x:Static strings:AppStrings.Settings_Hide_PatternTooltip}">
 													<TextBox.Style>
 														<Style TargetType="TextBox" BasedOn="{StaticResource DesktopTextBoxStyle}">
 															<Style.Triggers>
@@ -891,7 +892,7 @@
 													<ToggleButton
 														Height="26"
 														Margin="0,0,3,0"
-														Content="正则"
+														Content="{x:Static strings:AppStrings.Settings_App_RegexShort}"
 														Cursor="Hand"
 														Focusable="False"
 														FontSize="12"
@@ -934,7 +935,7 @@
 
 													<ToggleButton
 														Height="26"
-														Content="大小写"
+														Content="{x:Static strings:AppStrings.Settings_App_CaseShort}"
 														Cursor="Hand"
 														Focusable="False"
 														FontSize="12"
@@ -984,7 +985,7 @@
 													HorizontalAlignment="Right"
 													Command="{Binding DeleteSelfCommand}"
 													Focusable="False"
-													ToolTip="删除此规则">
+													ToolTip="{x:Static strings:AppStrings.Settings_App_DeleteThisRule}">
 													<icons:IconView FontSize="14" Foreground="{DynamicResource Brush.Text.Muted}" Icon="Delete_Regular"/>
 												</Button>
 											</Grid>
@@ -1001,7 +1002,7 @@
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							IsHitTestVisible="False"
-							Text="暂无自定义隐藏规则"
+							Text="{x:Static strings:AppStrings.Settings_Hide_Empty}"
 							Visibility="{Binding EmptyCustomHideRulesVisibility}"/>
 					</Grid>
 				</Border>

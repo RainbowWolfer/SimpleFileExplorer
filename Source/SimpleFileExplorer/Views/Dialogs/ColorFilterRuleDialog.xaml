@@ -9,6 +9,7 @@
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:shared="clr-namespace:SimpleFileExplorer.Shared;assembly=SimpleFileExplorer.Shared"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:ColorFilterRuleDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	SnapsToDevicePixels="True"
@@ -115,7 +116,7 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="规则名称"/>
+				Text="{x:Static strings:AppStrings.Settings_App_ColRuleName}"/>
 			<Grid Grid.Row="0" Grid.Column="1">
 				<TextBox
 					Style="{StaticResource DesktopTextBoxStyle}"
@@ -128,7 +129,7 @@
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Muted}"
 					IsHitTestVisible="False"
-					Text="留空自动生成"
+					Text="{x:Static strings:AppStrings.ColorRule_LeaveBlankAuto}"
 					Visibility="{Binding RuleNamePlaceholderVisibility}"/>
 			</Grid>
 
@@ -139,7 +140,7 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="匹配方式"/>
+				Text="{x:Static strings:AppStrings.ColorRule_MatchMode}"/>
 			<ComboBox
 				Style="{StaticResource DesktopComboBoxStyle}"
 				Grid.Row="2"
@@ -176,7 +177,7 @@
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
 							IsHitTestVisible="False"
-							Text="多个扩展名用分号分隔，如 exe; bat; ps1"
+							Text="{x:Static strings:AppStrings.ColorRule_ExtHint}"
 							Visibility="{Binding ExtensionPlaceholderVisibility}"/>
 					</Grid>
 				</StackPanel>
@@ -256,7 +257,7 @@
 							DockPanel.Dock="Right"
 							FontSize="12"
 							Foreground="{DynamicResource Brush.Text.Muted}"
-							Text="m 分 / h 时 / d 天"/>
+							Text="{x:Static strings:AppStrings.ColorRule_DurationUnitHint}"/>
 						<TextBox
 							Style="{StaticResource DesktopTextBoxStyle}"
 							Height="28"
@@ -273,7 +274,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="大于等于"/>
+						Text="{x:Static strings:AppStrings.ColorRule_AtLeast}"/>
 					<TextBox
 						Style="{StaticResource DesktopTextBoxStyle}"
 						Width="88"
@@ -286,7 +287,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Secondary}"
-						Text="个字符"/>
+						Text="{x:Static strings:AppStrings.ColorRule_CharsUnit}"/>
 				</StackPanel>
 
 				<!-- 模式 G：文件名通配或正则 -->
@@ -334,7 +335,7 @@
 							Grid.Column="2"
 							Height="28"
 							Command="{Binding ToggleSyntaxHelpPopupCommand}"
-							ToolTip="查看组合表达式语法速查">
+							ToolTip="{x:Static strings:AppStrings.ColorRule_Tooltip_SyntaxHelp}">
 							<StackPanel Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,4,0"
@@ -342,7 +343,7 @@
 									FontSize="14"
 									Foreground="{DynamicResource Brush.Accent.Text}"
 									Icon="QuestionCircle_Regular"/>
-								<TextBlock VerticalAlignment="Center" FontSize="12" Text="语法"/>
+								<TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Static strings:AppStrings.ColorRule_Syntax}"/>
 							</StackPanel>
 						</Button>
 
@@ -377,7 +378,7 @@
 										FontSize="12"
 										FontWeight="SemiBold"
 										Foreground="{DynamicResource Brush.Text.Primary}"
-										Text="组合表达式语法：空格=且，|=或，!=取反"/>
+										Text="{x:Static strings:AppStrings.ColorRule_SyntaxHeader}"/>
 									<Grid>
 										<Grid.ColumnDefinitions>
 											<ColumnDefinition Width="156"/>
@@ -406,7 +407,7 @@
 											VerticalAlignment="Center"
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
-											Text="扩展名或文件名通配列表"/>
+											Text="{x:Static strings:AppStrings.ColorRule_HelpExt}"/>
 
 										<TextBlock
 											Grid.Row="1"
@@ -422,7 +423,7 @@
 											VerticalAlignment="Center"
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
-											Text="空文件夹 / 叶子目录 / branch"/>
+											Text="{x:Static strings:AppStrings.ColorRule_HelpFolder}"/>
 
 										<TextBlock
 											Grid.Row="2"
@@ -438,7 +439,7 @@
 											VerticalAlignment="Center"
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
-											Text="符号链接 / 隐藏 / system / encrypted"/>
+											Text="{x:Static strings:AppStrings.ColorRule_HelpAttr}"/>
 
 										<TextBlock
 											Grid.Row="3"
@@ -454,7 +455,7 @@
 											VerticalAlignment="Center"
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
-											Text="容量区间或 size:0 / size:&gt;=100MB"/>
+											Text="{x:Static strings:AppStrings.ColorRule_HelpSize}"/>
 
 										<TextBlock
 											Grid.Row="4"
@@ -470,7 +471,7 @@
 											VerticalAlignment="Center"
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
-											Text="修改时间距今，支持 s/m/h/d 或 today"/>
+											Text="{x:Static strings:AppStrings.ColorRule_HelpTime}"/>
 
 										<TextBlock
 											Grid.Row="5"
@@ -486,7 +487,7 @@
 											VerticalAlignment="Center"
 											FontSize="12"
 											Foreground="{DynamicResource Brush.Text.Secondary}"
-											Text="完整路径长度或 regex:^v\d+"/>
+											Text="{x:Static strings:AppStrings.ColorRule_HelpPathRegex}"/>
 									</Grid>
 								</StackPanel>
 							</Border>
@@ -533,14 +534,14 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="文本颜色"/>
+				Text="{x:Static strings:AppStrings.ColorRule_TextColor}"/>
 			<StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
 				<Button
 					Style="{StaticResource SwatchPickerButtonStyle}"
 					Width="148"
 					Height="28"
 					Command="{Binding PickTextColorCommand}"
-					ToolTip="点击选择文本颜色">
+					ToolTip="{x:Static strings:AppStrings.ColorRule_Tooltip_PickTextColor}">
 					<DockPanel>
 						<Border
 							Width="14"
@@ -567,7 +568,7 @@
 					Margin="4,0,0,0"
 					Padding="0"
 					Command="{Binding ClearTextColorCommand}"
-					ToolTip="清除自定义文本颜色"
+					ToolTip="{x:Static strings:AppStrings.ColorRule_Tooltip_ClearTextColor}"
 					Visibility="{Binding ClearTextColorVisibility}">
 					<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 				</Button>
@@ -576,7 +577,7 @@
 					Style="{StaticResource DesktopCheckBoxStyle}"
 					Margin="18,0,0,0"
 					VerticalAlignment="Center"
-					Content="粗体文本(_B)"
+					Content="{x:Static strings:AppStrings.ColorRule_BoldAccessKey}"
 					IsChecked="{Binding IsBold}"/>
 			</StackPanel>
 
@@ -587,14 +588,14 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="背景胶囊"/>
+				Text="{x:Static strings:AppStrings.ColorRule_BackCapsule}"/>
 			<StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
 				<Button
 					Style="{StaticResource SwatchPickerButtonStyle}"
 					Width="148"
 					Height="28"
 					Command="{Binding PickBackColorCommand}"
-					ToolTip="点击选择背景胶囊颜色">
+					ToolTip="{x:Static strings:AppStrings.ColorRule_Tooltip_PickBackColor}">
 					<DockPanel>
 						<Border
 							Width="14"
@@ -621,7 +622,7 @@
 					Margin="4,0,0,0"
 					Padding="0"
 					Command="{Binding ClearBackColorCommand}"
-					ToolTip="清除背景胶囊颜色"
+					ToolTip="{x:Static strings:AppStrings.ColorRule_Tooltip_ClearBackColor}"
 					Visibility="{Binding ClearBackColorVisibility}">
 					<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 				</Button>
@@ -636,7 +637,7 @@
 				Padding="6,0"
 				Command="{Binding TogglePreviewThemeCommand}"
 				DockPanel.Dock="Right"
-				ToolTip="切换深色 / 浅色底板对比预览效果">
+				ToolTip="{x:Static strings:AppStrings.ColorRule_Tooltip_TogglePreviewBg}">
 				<StackPanel Orientation="Horizontal">
 					<icons:IconView
 						Margin="0,0,4,0"
@@ -651,7 +652,7 @@
 				VerticalAlignment="Center"
 				FontSize="12"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="效果预览"/>
+				Text="{x:Static strings:AppStrings.ColorRule_PreviewLabel}"/>
 		</DockPanel>
 
 		<Border

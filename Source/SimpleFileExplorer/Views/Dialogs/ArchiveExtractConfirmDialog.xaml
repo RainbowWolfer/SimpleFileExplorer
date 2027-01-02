@@ -6,6 +6,7 @@
 	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
 	xmlns:local="clr-namespace:SimpleFileExplorer.Views.Dialogs"
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:strings="clr-namespace:SimpleFileExplorer.Strings;assembly=SimpleFileExplorer.Strings"
 	d:DataContext="{d:DesignInstance Type=local:ArchiveExtractConfirmDialogViewModel}"
 	Style="{StaticResource DialogStyle.Base}"
 	Width="560"
@@ -125,7 +126,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="归档内容"/>
+						Text="{x:Static strings:AppStrings.Extract_ContentLabel}"/>
 					<TextBlock
 						Grid.Row="0"
 						Grid.Column="1"
@@ -143,7 +144,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="体积与压缩率"/>
+						Text="{x:Static strings:AppStrings.Extract_SizeRatioLabel}"/>
 					<TextBlock
 						Grid.Row="2"
 						Grid.Column="1"
@@ -161,7 +162,7 @@
 						VerticalAlignment="Center"
 						FontSize="12"
 						Foreground="{DynamicResource Brush.Text.Muted}"
-						Text="目标磁盘可用"/>
+						Text="{x:Static strings:AppStrings.Extract_DiskFreeLabel}"/>
 					<TextBlock
 						Grid.Row="4"
 						Grid.Column="1"
@@ -181,7 +182,7 @@
 				FontSize="12"
 				FontWeight="SemiBold"
 				Foreground="{DynamicResource Brush.Text.Secondary}"
-				Text="目标解压路径"/>
+				Text="{x:Static strings:AppStrings.Extract_DestinationLabel}"/>
 
 			<Grid Margin="0,0,0,10">
 				<Grid.ColumnDefinitions>
@@ -222,7 +223,7 @@
 					Height="28"
 					Padding="10,0"
 					Command="{Binding BrowseTargetDirectoryCommand}"
-					Content="更改..."/>
+					Content="{x:Static strings:AppStrings.Extract_ChangeEllipsis}"/>
 			</Grid>
 
 			<!-- 同名子文件夹选项 + 冲突处理策略 -->
@@ -248,7 +249,7 @@
 					VerticalAlignment="Center"
 					FontSize="12"
 					Foreground="{DynamicResource Brush.Text.Secondary}"
-					Text="重名冲突处理:"/>
+					Text="{x:Static strings:AppStrings.Extract_ConflictPolicyLabel}"/>
 				<ComboBox x:Name="ConflictPolicyComboBox"
 					Style="{StaticResource DesktopComboBoxStyle}"
 					Grid.Column="1"
@@ -300,13 +301,13 @@
 						Margin="0,0,8,0"
 						Command="{Binding StartExtractCommand}"
 						IsDefault="True">
-						<AccessText Text="开始解压(_E)"/>
+						<AccessText Text="{x:Static strings:AppStrings.Extract_StartAccessKey}"/>
 					</Button>
 					<Button
 						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="76"
 						Command="{Binding CancelBeforeStartCommand}"
-						Content="取消"
+						Content="{x:Static strings:AppStrings.Common_Cancel}"
 						IsCancel="True"/>
 				</StackPanel>
 			</Border>
@@ -423,7 +424,7 @@
 						FontSize="14"
 						FontWeight="SemiBold"
 						Foreground="{DynamicResource Brush.Warning}"
-						Text="目标位置已存在同名文件"/>
+						Text="{x:Static strings:AppStrings.Extract_ConflictTitle}"/>
 				</StackPanel>
 			</DockPanel>
 
@@ -463,7 +464,7 @@
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Text.Secondary}"
-							Text="已存在文件"/>
+							Text="{x:Static strings:AppStrings.Extract_ExistingFile}"/>
 						<TextBlock
 							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
@@ -491,7 +492,7 @@
 							FontSize="12"
 							FontWeight="SemiBold"
 							Foreground="{DynamicResource Brush.Accent.Text}"
-							Text="压缩包内文件"/>
+							Text="{x:Static strings:AppStrings.Extract_ArchiveFile}"/>
 						<TextBlock
 							FontFamily="Consolas, Microsoft YaHei UI"
 							FontSize="12"
@@ -510,7 +511,7 @@
 			<CheckBox
 				Style="{StaticResource DesktopCheckBoxStyle}"
 				Margin="0,0,0,10"
-				Content="应用于后续全部重名冲突"
+				Content="{x:Static strings:AppStrings.Extract_ApplyToAllConflicts}"
 				IsChecked="{Binding ApplyConflictToAll}"/>
 
 			<Border
@@ -525,24 +526,24 @@
 						MinWidth="76"
 						Margin="0,0,6,0"
 						Command="{Binding ResolveConflictOverwriteCommand}"
-						Content="覆盖"/>
+						Content="{x:Static strings:AppStrings.Extract_Overwrite}"/>
 					<Button x:Name="ConflictSkipButton"
 						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="76"
 						Margin="0,0,6,0"
 						Command="{Binding ResolveConflictSkipCommand}"
-						Content="跳过"/>
+						Content="{x:Static strings:AppStrings.Extract_Skip}"/>
 					<Button x:Name="ConflictRenameButton"
 						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="88"
 						Margin="0,0,6,0"
 						Command="{Binding ResolveConflictRenameCommand}"
-						Content="自动重命名"/>
+						Content="{x:Static strings:AppStrings.Extract_AutoRename}"/>
 					<Button x:Name="ConflictCancelButton"
 						Style="{StaticResource DialogActionButtonStyle}"
 						MinWidth="72"
 						Command="{Binding ResolveConflictCancelCommand}"
-						Content="取消"/>
+						Content="{x:Static strings:AppStrings.Common_Cancel}"/>
 				</StackPanel>
 			</Border>
 		</StackPanel>
