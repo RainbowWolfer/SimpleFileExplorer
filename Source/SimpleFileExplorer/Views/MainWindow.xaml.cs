@@ -119,6 +119,8 @@ public partial class MainWindow : WindowBase {
 			ApplyFilterBoxResponsiveWidth();
 		};
 		this.viewModel.ChromeLayoutChanged += ApplyChromeBarLayout;
+		this.viewModel.RequestWindowClose += OnViewModelRequestWindowClose;
+		this.viewModel.WelcomeQuickJumpRequested += ToggleQuickJumpPalette;
 		this.viewModel.QuickLookToggleRequested += ToggleQuickLookWindow;
 		this.viewModel.QuickLookSelectionSynced += OnQuickLookSelectionSynced;
 		this.viewModel.PreviewHandlesReleaseRequested += paths => activeQuickLookWindow?.ReleaseHandlesUnderPaths(paths);
@@ -325,6 +327,15 @@ public partial class MainWindow : WindowBase {
 	private DispatcherTimer? maxButtonHoverPollTimer;
 	private DispatcherTimer? deviceChangeDebounceTimer;
 	private bool pendingDeviceChangeWasRemoval;
+	private bool isWindowClosing;
+
+	private void OnViewModelRequestWindowClose() {
+		if (isWindowClosing) {
+			return;
+		}
+		TabQuickSwitcherPopup.IsOpen = false;
+		Close();
+	}
 	private bool isMaxButtonHovered;
 	private bool isMaxButtonPressed;
 
@@ -677,6 +688,7 @@ public partial class MainWindow : WindowBase {
 	}
 
 	private void MainWindow_Closing(object? sender, CancelEventArgs e) {
+		isWindowClosing = true;
 		CancelTabReorderDrag();
 		viewModel.FinalizeAllClosingTabsImmediately();
 		CloseQuickLookWindowIfOpen();
@@ -1502,7 +1514,7 @@ public partial class MainWindow : WindowBase {
 		PreviewPaneDockPosition dock = viewModel.PreviewPaneDockPosition;
 		appliedPreviewDockPosition = dock;
 
-		bool effectiveOpen = isOpen && !viewModel.IsFullCanvasWorkbenchTab;
+		bool effectiveOpen = isOpen && viewModel.HasActiveTab && !viewModel.IsFullCanvasWorkbenchTab;
 		if (!effectiveOpen) {
 			PreviewPaneColumn.MinWidth = 0.0;
 			PreviewPaneColumn.MaxWidth = double.PositiveInfinity;

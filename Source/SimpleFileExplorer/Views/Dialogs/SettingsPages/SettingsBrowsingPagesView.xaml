@@ -64,7 +64,6 @@
 							Content="{Binding ClearFolderSelectionMemoryButtonText}"
 							IsEnabled="{Binding HasFolderSelectionMemoryEntries}"/>
 					</WrapPanel>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="在独立搜索标签页中打开文件夹时新建标签页" IsChecked="{Binding OpenFoldersInNewTabFromSearchTab}"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="状态栏支持点击执行快捷操作" IsChecked="{Binding EnableStatusBarQuickActions}"/>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="详细信息表格外观"/>
@@ -92,7 +91,6 @@
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="启用行交替背景色" IsChecked="{Binding ShowAlternatingRowColors}"/>
 
 					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="左侧目录树状态与引导线"/>
-					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="每个标签页独立维护目录树展开与滚动状态" IsChecked="{Binding IndependentTreePerTab}"/>
 					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="浏览目录时左侧目录树自动跟随展开当前路径" IsChecked="{Binding AutoSyncTreeOnNavigation}"/>
 					<CheckBox
 						Style="{StaticResource DesktopCheckBoxStyle}"
@@ -557,6 +555,106 @@
 							SelectedValuePath="Value"
 							ItemsSource="{Binding ColumnClickSortOrderChoices}"/>
 					</Grid>
+				</StackPanel>
+			</ScrollViewer>
+
+			<!-- 页面 1.2：浏览与视图 -> 标签页 -->
+			<ScrollViewer
+				HorizontalScrollBarVisibility="Disabled"
+				PanningMode="VerticalOnly"
+				Stylus.IsFlicksEnabled="False"
+				VerticalScrollBarVisibility="Auto"
+				Visibility="{Binding PageTabsVisibility}">
+				<StackPanel>
+					<StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+						<icons:IconView
+							Margin="0,0,10,0"
+							VerticalAlignment="Center"
+							FontSize="24"
+							Foreground="{DynamicResource Brush.Accent.Text}"
+							Icon="TabDesktop_Regular"/>
+						<TextBlock
+							VerticalAlignment="Center"
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="标签页"/>
+					</StackPanel>
+
+					<Border Height="1" Background="{DynamicResource Brush.Border.Subtle}"/>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="关闭行为"/>
+					<Grid Margin="0,4,0,4">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="156"/>
+							<ColumnDefinition Width="260"/>
+						</Grid.ColumnDefinitions>
+						<Grid.RowDefinitions>
+							<RowDefinition Height="34"/>
+						</Grid.RowDefinitions>
+						<TextBlock
+							Grid.Row="0"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="关闭最后一个标签页时:"/>
+						<ComboBox x:Name="LastTabCloseBehaviorComboBox"
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="0"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedLastTabCloseBehavior}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding LastTabCloseBehaviorOptions}"/>
+					</Grid>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="标签栏外观与动效"/>
+					<Grid Margin="0,4,0,4">
+						<Grid.ColumnDefinitions>
+							<ColumnDefinition Width="156"/>
+							<ColumnDefinition Width="260"/>
+						</Grid.ColumnDefinitions>
+						<Grid.RowDefinitions>
+							<RowDefinition Height="34"/>
+							<RowDefinition Height="34"/>
+						</Grid.RowDefinitions>
+						<TextBlock
+							Grid.Row="0"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="标签栏按钮位置:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="0"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedTabStripButtonsPosition}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding TabStripButtonsPositionOptions}"/>
+
+						<TextBlock
+							Grid.Row="1"
+							Grid.Column="0"
+							VerticalAlignment="Center"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="标签开关动效:"/>
+						<ComboBox
+							Style="{StaticResource DesktopComboBoxStyle}"
+							Grid.Row="1"
+							Grid.Column="1"
+							DisplayMemberPath="Label"
+							SelectedValue="{Binding SelectedTabAnimationStyle}"
+							SelectedValuePath="Value"
+							ItemsSource="{Binding TabAnimationStyleOptions}"/>
+					</Grid>
+
+					<TextBlock Style="{StaticResource SectionGroupHeaderTextStyle}" Text="导航与目录树联动"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Content="每个标签页独立维护目录树展开与滚动状态" IsChecked="{Binding IndependentTreePerTab}"/>
+					<CheckBox Style="{StaticResource DesktopCheckBoxStyle}" Margin="0,4,0,0" Content="在独立搜索标签页中打开文件夹时新建标签页" IsChecked="{Binding OpenFoldersInNewTabFromSearchTab}"/>
 				</StackPanel>
 			</ScrollViewer>
 

@@ -110,6 +110,20 @@ internal sealed partial class SettingsDialogViewModel {
 
 	public IReadOnlyList<SettingChoiceItem<SearchTargetKind>> HideTargetKindOptions => BuiltInHideTargetKindOptions;
 
+	private static readonly IReadOnlyList<SettingChoiceItem<LastTabCloseBehavior>> BuiltInLastTabCloseBehaviorOptions = [
+		new(LastTabCloseBehavior.ResetToThisPc, "保留并重置为“此电脑”"),
+		new(LastTabCloseBehavior.CloseWindow, "关闭当前窗口"),
+		new(LastTabCloseBehavior.ShowWelcomePage, "关闭全部标签页并显示欢迎页"),
+	];
+
+	public IReadOnlyList<SettingChoiceItem<LastTabCloseBehavior>> LastTabCloseBehaviorOptions =>
+		BuiltInLastTabCloseBehaviorOptions;
+
+	public LastTabCloseBehavior SelectedLastTabCloseBehavior {
+		get => GetProperty(() => SelectedLastTabCloseBehavior);
+		set => SetProperty(() => SelectedLastTabCloseBehavior, value);
+	}
+
 	private static readonly IReadOnlyList<SettingChoiceItem<TabStripButtonsPosition>> BuiltInTabStripButtonsPositionOptions = [
 		new(TabStripButtonsPosition.FixedRight, "固定右侧"),
 		new(TabStripButtonsPosition.AfterLastTab, "标签末尾"),

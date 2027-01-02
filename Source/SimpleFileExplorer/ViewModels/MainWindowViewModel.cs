@@ -450,13 +450,13 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 	public bool IsThisPcSpecialView =>
 		CurrentViewMode is ExplorerViewMode.ThisPcContentBars or ExplorerViewMode.ThisPcTiles;
 
-	public Visibility DetailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility DetailsViewVisibility => ActiveTab is not null && ActiveTab.IsGitWorkbenchTab != true && ActiveTab.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Details ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility ThumbnailsViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ThumbnailsViewVisibility => ActiveTab is not null && ActiveTab.IsGitWorkbenchTab != true && ActiveTab.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility WaterfallViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Waterfall ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility WaterfallViewVisibility => ActiveTab is not null && ActiveTab.IsGitWorkbenchTab != true && ActiveTab.IsPluginWorkbenchTab != true && CurrentViewMode == ExplorerViewMode.Waterfall ? Visibility.Visible : Visibility.Collapsed;
 
-	public Visibility ThisPcViewVisibility => ActiveTab?.IsGitWorkbenchTab != true && ActiveTab?.IsPluginWorkbenchTab != true && IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility ThisPcViewVisibility => ActiveTab is not null && ActiveTab.IsGitWorkbenchTab != true && ActiveTab.IsPluginWorkbenchTab != true && IsThisPcSpecialView ? Visibility.Visible : Visibility.Collapsed;
 
 	public GitWorkbenchViewModel? ActiveGitWorkbench => ActiveTab?.IsGitWorkbenchTab == true ? ActiveTab.GitWorkbench : null;
 
@@ -1476,7 +1476,7 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string? CurrentLocalDirectoryPath => CurrentLocation.Kind == LocationKind.LocalPath ? CurrentLocation.Path : null;
 
-	public bool CanModifyCurrentDirectory => CurrentLocation.Kind == LocationKind.LocalPath;
+	public bool CanModifyCurrentDirectory => ActiveTab is not null && CurrentLocation.Kind == LocationKind.LocalPath;
 
 	public bool HasCurrentEntries => CurrentEntries is not null && CurrentEntries.Length > 0;
 
@@ -1814,8 +1814,9 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		IsEmptyOverlayLoading ? Visibility.Collapsed : Visibility.Visible;
 
 	public Visibility EmptyOverlayVisibility =>
-		ActiveTab?.IsGitWorkbenchTab != true
-		&& ActiveTab?.IsPluginWorkbenchTab != true
+		ActiveTab is not null
+		&& ActiveTab.IsGitWorkbenchTab != true
+		&& ActiveTab.IsPluginWorkbenchTab != true
 		&& (CurrentEntries is null || CurrentEntries.Length == 0)
 		&& (IsEmptyOverlayLoading || (!string.IsNullOrEmpty(EmptyMessage) && !string.Equals(EmptyMessage, "正在加载...", StringComparison.Ordinal)))
 			? Visibility.Visible
@@ -2173,7 +2174,8 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		IReadOnlyList<ExplorerTabViewModel> initialTabs,
 		int activeIndex,
 		bool autoPersistSession,
-		IFolderSelectionMemoryService? selectionMemory = null
+		IFolderSelectionMemoryService? selectionMemory = null,
+		bool allowEmptyTabs = false
 	) {
 		this.autoPersistSession = autoPersistSession;
 		this.selectionMemory = selectionMemory ?? (autoPersistSession ? FolderSelectionMemoryService.Instance : new FolderSelectionMemoryService(backingFilePath: null));
@@ -2253,12 +2255,16 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		foreach (ExplorerTabViewModel tab in initialTabs) {
 			Tabs.Add(tab);
 		}
-		if (Tabs.Count == 0) {
+		if (Tabs.Count == 0 && !allowEmptyTabs) {
 			Tabs.Add(new ExplorerTabViewModel(ExplorerLocation.ThisPc));
 		}
 
-		int clampedActive = Math.Clamp(activeIndex, 0, Tabs.Count - 1);
-		ActivateTabCore(Tabs[clampedActive], triggerLoadIfNeeded: false, syncTree: false);
+		if (Tabs.Count > 0) {
+			int clampedActive = Math.Clamp(activeIndex, 0, Tabs.Count - 1);
+			ActivateTabCore(Tabs[clampedActive], triggerLoadIfNeeded: false, syncTree: false);
+		} else {
+			EnterNoOpenTabsState();
+		}
 		suppressSessionAutoSave = false;
 
 		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
@@ -2354,12 +2360,16 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			}
 		}
 
-		if (restoredTabs.Count == 0) {
+		bool restoreWelcomeSession = restoredTabs.Count == 0
+			&& session.IsWelcomePageSession
+			&& AppSettingsService.Instance.Model.LastTabCloseBehavior == LastTabCloseBehavior.ShowWelcomePage;
+
+		if (restoredTabs.Count == 0 && !restoreWelcomeSession) {
 			restoredTabs.Add(new ExplorerTabViewModel(ExplorerLocation.ThisPc));
 			activeIdx = 0;
 		}
 
-		return new MainWindowViewModel(restoredTabs, activeIdx, autoPersistSession: true);
+		return new MainWindowViewModel(restoredTabs, activeIdx, autoPersistSession: true, allowEmptyTabs: restoreWelcomeSession);
 	}
 
 	public static MainWindowViewModel CreateSingleTab(string? initialPath) {

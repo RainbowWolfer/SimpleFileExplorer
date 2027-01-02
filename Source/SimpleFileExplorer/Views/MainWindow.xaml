@@ -1461,7 +1461,7 @@
 									TextWrapping="NoWrap"/>
 							</StackPanel>
 						</Button>
-						<Border Style="{StaticResource Separator.Horizontal}"/>
+						<Border Style="{StaticResource Separator.Horizontal}" Visibility="{Binding ActiveTabChromeVisibility}"/>
 						<Button x:Name="StatusViewSizeButton"
 							Style="{StaticResource ExplorerPillButtonStyle}"
 							Height="{Binding UiStatusBarButtonHeight}"
@@ -1470,7 +1470,8 @@
 							Click="StatusViewSize_Click"
 							Focusable="False"
 							IsHitTestVisible="{Binding IsStatusBarQuickActionsEnabled}"
-							ToolTip="{Binding ViewSizeStatusText}">
+							ToolTip="{Binding ViewSizeStatusText}"
+							Visibility="{Binding ActiveTabChromeVisibility}">
 							<StackPanel VerticalAlignment="Center" Orientation="Horizontal">
 								<icons:IconView
 									Margin="0,0,4,0"
@@ -2005,7 +2006,8 @@
 																	Style="{StaticResource TabCloseButtonStyle}"
 																	Command="{Binding Data.CloseTabCommand, Source={StaticResource ViewModelProxy}}"
 																	CommandParameter="{Binding}"
-																	ToolTip="关闭标签页 (Ctrl+W / 中键)">
+																	ToolTip="关闭标签页 (Ctrl+W / 中键)"
+																	Visibility="{Binding CloseButtonVisibility}">
 																	<icons:IconView FontSize="12" Icon="Dismiss_Regular"/>
 																</Button>
 															</Grid>
@@ -2057,7 +2059,6 @@
 													</DataTrigger>
 													<DataTrigger Binding="{Binding IsLocked}" Value="True">
 														<Setter TargetName="LockedBadge" Property="Visibility" Value="Visible"/>
-														<Setter TargetName="CloseTabBtn" Property="Visibility" Value="Collapsed"/>
 													</DataTrigger>
 												</DataTemplate.Triggers>
 											</DataTemplate>
@@ -2074,13 +2075,14 @@
 					Grid.Column="2"
 					Background="{DynamicResource Brush.Surface}">
 					<!-- 精简导航（后退/前进/上级/刷新/历史）+ 二合一智能面包屑地址栏 + 过滤搜索栏 -->
-					<Border
+					<Border x:Name="NavigationAddressBarBorder"
 						Height="{Binding UiToolbarHeight}"
 						Padding="{Binding UiToolbarPadding}"
 						BorderThickness="0,0,0,1"
 						BorderBrush="{DynamicResource Brush.Border.Subtle}"
 						Background="{DynamicResource Brush.Surface.Toolbar}"
-						DockPanel.Dock="Top">
+						DockPanel.Dock="Top"
+						Visibility="{Binding ActiveTabChromeVisibility}">
 						<Grid x:Name="ToolbarLayoutGrid" SizeChanged="ToolbarLayoutGrid_SizeChanged">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="Auto"/>
@@ -3935,6 +3937,9 @@
 									<ContentControl x:Name="ActivePluginTabHost"
 										Content="{Binding ActivePluginTabContent}"/>
 								</Border>
+
+								<views:WelcomePageView x:Name="WelcomePageHost"
+									Visibility="{Binding WelcomePageVisibility}"/>
 
 								<!-- 三段式可执行空状态 / 加载 / 错误恢复浮层 -->
 								<StackPanel x:Name="EmptyOrErrorOverlay"

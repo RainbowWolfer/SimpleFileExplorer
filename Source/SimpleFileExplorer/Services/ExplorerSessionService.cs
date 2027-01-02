@@ -163,6 +163,8 @@ public sealed class ExplorerSessionModel {
 
 	public int ActiveTabIndex { get; set; } = 0;
 
+	public bool IsWelcomePageSession { get; set; } = false;
+
 	public List<TabSessionItemModel> Tabs { get; set; } = [];
 
 	public List<ColumnStateSnapshot> DirectoryColumns { get; set; } = [];

@@ -265,24 +265,26 @@ public sealed class FilterSearchAndSettingsTests {
 	[Fact]
 	public void SettingsDialogViewModel_NavigationTreeExpanderAndActiveTreeLinesWorkCorrectly() {
 		SettingsDialogViewModel vm = new();
-		// 默认全部展开：4 个分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem: 4-4-4-6) + 18 个子页 = 22 个节点
-		Assert.Equal(22, vm.VisibleNavigationNodes.Count);
+		// 默认全部展开：4 个分组头 (Browsing / Appearance / FilesAndSearch / ControlAndSystem: 5-4-4-6) + 19 个子页 = 23 个节点
+		Assert.Equal(23, vm.VisibleNavigationNodes.Count);
 
-		// 切换到“大小与排序”（Browsing 组第 3 个子项，可见索引 3；该组末尾第 4 个子项为“缩略图”，可见索引 4）
+		// 切换到“大小与排序”（Browsing 组第 4 个子项，可见索引 4；该组末尾第 5 个子项为“缩略图”，可见索引 5）
 		vm.SelectedCategoryKey = SettingsCategoryKeys.SizeAndSort;
 		SettingsNavNode browsingGroup = vm.VisibleNavigationNodes[0];
 		SettingsNavNode leaf0 = vm.VisibleNavigationNodes[1];
-		SettingsNavNode leafSelected = vm.VisibleNavigationNodes[3];
-		SettingsNavNode leafLastInBrowsing = vm.VisibleNavigationNodes[4];
-		SettingsNavNode appearanceGroup = vm.VisibleNavigationNodes[5];
-		SettingsNavNode filesGroup = vm.VisibleNavigationNodes[10];
-		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[15];
-		SettingsNavNode aboutLeafLastInControl = vm.VisibleNavigationNodes[21];
+		SettingsNavNode leafTabs = vm.VisibleNavigationNodes[2];
+		SettingsNavNode leafSelected = vm.VisibleNavigationNodes[4];
+		SettingsNavNode leafLastInBrowsing = vm.VisibleNavigationNodes[5];
+		SettingsNavNode appearanceGroup = vm.VisibleNavigationNodes[6];
+		SettingsNavNode filesGroup = vm.VisibleNavigationNodes[11];
+		SettingsNavNode controlGroup = vm.VisibleNavigationNodes[16];
+		SettingsNavNode aboutLeafLastInControl = vm.VisibleNavigationNodes[22];
 
 		Assert.True(browsingGroup.IsGroupHeader);
 		Assert.Equal("Browsing", browsingGroup.GroupKey);
 		Assert.True(browsingGroup.IsExpanded);
 		Assert.True(browsingGroup.ContainsSelectedChild);
+		Assert.Equal(SettingsCategoryKeys.Tabs, leafTabs.Key);
 		Assert.True(appearanceGroup.IsGroupHeader);
 		Assert.Equal("Appearance", appearanceGroup.GroupKey);
 		Assert.True(filesGroup.IsGroupHeader);
@@ -306,7 +308,7 @@ public sealed class FilterSearchAndSettingsTests {
 		Assert.False(leafLastInBrowsing.IsTreeTopLineActive);
 		Assert.True(leafLastInBrowsing.IsLastInGroup);
 
-		// 折叠 Browsing 组（隐藏 4 个子项）后剩余 22 - 4 = 18 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
+		// 折叠 Browsing 组（隐藏 5 个子项）后剩余 23 - 5 = 18 节点，且 Browsing 头仍保留 ContainsSelectedChild 提示
 		vm.ToggleGroupExpandCommand.Execute("Browsing");
 		Assert.Equal(18, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
@@ -340,6 +342,14 @@ public sealed class FilterSearchAndSettingsTests {
 		vm.SearchFilterText = string.Empty;
 		Assert.Equal(18, vm.VisibleNavigationNodes.Count);
 		Assert.False(vm.VisibleNavigationNodes[0].IsExpanded);
+
+		// 检索「欢迎页」命中 Browsing 组内的独立「标签页」页面并自动展开该组
+		vm.SearchFilterText = "欢迎页";
+		Assert.Equal(2, vm.VisibleNavigationNodes.Count);
+		Assert.Equal(SettingsCategoryKeys.Tabs, vm.VisibleNavigationNodes[1].Key);
+		vm.SearchFilterText = string.Empty;
+		Assert.Equal(23, vm.VisibleNavigationNodes.Count);
+		Assert.True(vm.VisibleNavigationNodes[0].IsExpanded);
 	}
 
 	[Fact]

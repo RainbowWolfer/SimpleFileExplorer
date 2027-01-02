@@ -135,6 +135,7 @@ public partial class SettingsDialog : UserControl {
 
 internal static class SettingsCategoryKeys {
 	public const string TreeAndList = "TreeAndList";
+	public const string Tabs = "Tabs";
 	public const string FolderViews = "FolderViews";
 	public const string Thumbnails = "Thumbnails";
 	public const string SizeAndSort = "SizeAndSort";

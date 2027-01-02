@@ -40,6 +40,9 @@ public partial class MainWindow : WindowBase {
 			: (viewModel.IsWaterfallView ? FileWaterfallView : FileDetailsView));
 
 	private void FocusActiveItemsViewIfAppropriate(bool forceEvenIfTreeFocused) {
+		if (!viewModel.HasActiveTab) {
+			return;
+		}
 		if (AddressBar.IsEditing || RenameOverlay.IsEditing || FilterSearchBox.IsKeyboardFocusWithin) {
 			return;
 		}

@@ -1539,9 +1539,16 @@ internal partial class MainWindowViewModel {
 		return asm.GetName().Version?.ToString() ?? "0.0.1";
 	}
 
-	public string TitleName => PluginManagerService.Instance.IsSafeMode
-		? $"{CurrentTabTitle} - {AppConfig.AppDisplayName} - {CachedFullVersionLabel} [安全模式]"
-		: $"{CurrentTabTitle} - {AppConfig.AppDisplayName} - {CachedFullVersionLabel}";
+	public string TitleName {
+		get {
+			string prefix = string.IsNullOrWhiteSpace(CurrentTabTitle)
+				? AppConfig.AppDisplayName
+				: $"{CurrentTabTitle} - {AppConfig.AppDisplayName}";
+			return PluginManagerService.Instance.IsSafeMode
+				? $"{prefix} - {CachedFullVersionLabel} [安全模式]"
+				: $"{prefix} - {CachedFullVersionLabel}";
+		}
+	}
 
 	public bool IsRunningAsAdministrator { get; } = RW.Common.WPF.Helpers.SystemHelper.TryGetIsAdministrator == true;
 

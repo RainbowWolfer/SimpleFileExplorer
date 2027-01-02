@@ -59,6 +59,7 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 	private long folderSizeVersion;
 	private long hashCalcVersion;
 	private bool isLocked;
+	private bool isCloseButtonVisible = true;
 	private bool shouldAnimateEnter;
 
 	public Guid Id { get; } = Guid.NewGuid();
@@ -154,8 +155,26 @@ public sealed class ExplorerTabViewModel : BindableBase, IDisposable {
 
 	public bool IsLocked {
 		get => isLocked;
-		set => SetProperty(ref isLocked, value, nameof(IsLocked));
+		set {
+			if (SetProperty(ref isLocked, value, nameof(IsLocked))) {
+				RaisePropertyChanged(nameof(CloseButtonVisibility));
+			}
+		}
 	}
+
+	public bool IsCloseButtonVisible {
+		get => isCloseButtonVisible;
+		internal set {
+			if (SetProperty(ref isCloseButtonVisible, value, nameof(IsCloseButtonVisible))) {
+				RaisePropertyChanged(nameof(CloseButtonVisibility));
+			}
+		}
+	}
+
+	public System.Windows.Visibility CloseButtonVisibility =>
+		!isLocked && isCloseButtonVisible
+			? System.Windows.Visibility.Visible
+			: System.Windows.Visibility.Collapsed;
 
 	public bool IsLoading {
 		get;

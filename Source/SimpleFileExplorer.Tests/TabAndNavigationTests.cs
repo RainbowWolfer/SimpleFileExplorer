@@ -1,5 +1,6 @@
 using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.Controls;
+using SimpleFileExplorer.Framework.Enums;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
@@ -1159,6 +1160,153 @@ public sealed class TabAndNavigationTests {
 		Assert.True(sta.Join(TimeSpan.FromSeconds(8)), "STA 目录树自动整理测试超时");
 		if (staFailure is not null) {
 			throw new InvalidOperationException("FolderTreeController 自动收起其他分支测试失败", staFailure);
+		}
+	}
+
+	[Fact]
+	public async Task LastTabCloseBehavior_SupportsResetThisPc_CloseWindow_AndWelcomePage() {
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		LastTabCloseBehavior savedBehavior = settings.LastTabCloseBehavior;
+		string tempDir = Path.Combine(Path.GetTempPath(), $"SfeLastTab_{Guid.NewGuid():N}");
+		Directory.CreateDirectory(tempDir);
+
+		try {
+			// 1. ResetToThisPc：仅剩唯一空白“此电脑”标签时隐藏关闭按钮；导航到目录后重新显示，关闭时重置回此电脑并可撤销
+			settings.LastTabCloseBehavior = LastTabCloseBehavior.ResetToThisPc;
+			using (MainWindowViewModel vm = new()) {
+				Assert.Single(vm.Tabs);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.Tabs[0].CloseButtonVisibility);
+
+				ExplorerLocation dirLoc = ExplorerLocation.FromLocalPath(tempDir);
+				await vm.NavigateActiveTabAsync(dirLoc);
+				await WaitNavigationIdleAsync(vm, dirLoc);
+				Assert.Equal(System.Windows.Visibility.Visible, vm.Tabs[0].CloseButtonVisibility);
+
+				bool windowCloseRequested = false;
+				vm.RequestWindowClose += () => windowCloseRequested = true;
+				vm.CloseTab(vm.Tabs[0]);
+
+				Assert.False(windowCloseRequested);
+				Assert.Single(vm.Tabs);
+				Assert.NotNull(vm.ActiveTab);
+				Assert.Equal(LocationKind.ThisPc, vm.Tabs[0].CurrentLocation.Kind);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.Tabs[0].CloseButtonVisibility);
+				Assert.True(vm.CanRestoreClosedTab);
+			}
+
+			// 2. CloseWindow：关闭最后一个未锁定标签时请求关闭窗口并保留快照；锁定标签仍不可关闭
+			settings.LastTabCloseBehavior = LastTabCloseBehavior.CloseWindow;
+			using (MainWindowViewModel vm = new()) {
+				Assert.Single(vm.Tabs);
+				Assert.Equal(System.Windows.Visibility.Visible, vm.Tabs[0].CloseButtonVisibility);
+
+				ExplorerLocation dirLoc = ExplorerLocation.FromLocalPath(tempDir);
+				await vm.NavigateActiveTabAsync(dirLoc);
+				await WaitNavigationIdleAsync(vm, dirLoc);
+
+				vm.ToggleTabLock(vm.Tabs[0]);
+				bool closeRequested = false;
+				vm.RequestWindowClose += () => closeRequested = true;
+				vm.CloseTab(vm.Tabs[0]);
+				Assert.False(closeRequested);
+				Assert.Single(vm.Tabs);
+
+				vm.ToggleTabLock(vm.Tabs[0]);
+				vm.CloseTab(vm.Tabs[0]);
+				Assert.True(closeRequested);
+				Assert.Empty(vm.Tabs);
+				Assert.Null(vm.ActiveTab);
+				Assert.True(vm.CanRestoreClosedTab);
+			}
+
+			// 3. ShowWelcomePage：关闭最后一个标签后进入 0 标签欢迎页，支持恢复、侧栏导航与拖放退出欢迎页
+			settings.LastTabCloseBehavior = LastTabCloseBehavior.ShowWelcomePage;
+			using (MainWindowViewModel vm = new()) {
+				Assert.Equal(System.Windows.Visibility.Visible, vm.Tabs[0].CloseButtonVisibility);
+				ExplorerLocation dirLoc = ExplorerLocation.FromLocalPath(tempDir);
+				await vm.NavigateActiveTabAsync(dirLoc);
+				await WaitNavigationIdleAsync(vm, dirLoc);
+
+				bool closeRequested = false;
+				vm.RequestWindowClose += () => closeRequested = true;
+				vm.CloseTab(vm.Tabs[0]);
+
+				Assert.False(closeRequested);
+				Assert.Empty(vm.Tabs);
+				Assert.Null(vm.ActiveTab);
+				Assert.False(vm.HasActiveTab);
+				Assert.Equal(System.Windows.Visibility.Visible, vm.WelcomePageVisibility);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.ActiveTabChromeVisibility);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.DetailsViewVisibility);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.ThisPcViewVisibility);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.EmptyOverlayVisibility);
+				Assert.False(vm.TitleName.StartsWith(" - ", StringComparison.Ordinal));
+				Assert.True(vm.CanRestoreClosedTab);
+				Assert.Equal(System.Windows.Visibility.Visible, vm.WelcomeRestoreTabVisibility);
+
+				// 在 0 标签欢迎页通过侧栏导航（NavigateActiveTabAsync）自动新建标签退出欢迎页
+				await vm.NavigateActiveTabAsync(dirLoc);
+				await WaitNavigationIdleAsync(vm, dirLoc);
+				Assert.Single(vm.Tabs);
+				Assert.NotNull(vm.ActiveTab);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.WelcomePageVisibility);
+				Assert.Equal(System.Windows.Visibility.Visible, vm.ActiveTabChromeVisibility);
+
+				// 再用 CloseAllUnlockedTabs 回到欢迎页，然后拖入路径打开新标签
+				vm.CloseAllUnlockedTabs();
+				Assert.Empty(vm.Tabs);
+				Assert.Equal(System.Windows.Visibility.Visible, vm.WelcomePageVisibility);
+
+				vm.OpenDroppedPathsFromWelcome([tempDir]);
+				await WaitNavigationIdleAsync(vm, dirLoc);
+				Assert.Single(vm.Tabs);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.WelcomePageVisibility);
+
+				// 回到欢迎页后通过恢复已关闭标签退出欢迎页
+				vm.CloseTab(vm.Tabs[0]);
+				Assert.Empty(vm.Tabs);
+				ExplorerTabViewModel? restored = vm.RestoreLastClosedTab();
+				Assert.NotNull(restored);
+				Assert.Single(vm.Tabs);
+				Assert.Equal(System.Windows.Visibility.Collapsed, vm.WelcomePageVisibility);
+			}
+
+			// 4. 配置中心独立「标签页」页面加载、快照与实时切换 CloseButtonVisibility
+			SimpleFileExplorer.Views.Dialogs.SettingsDialogViewModel settingsVm = new();
+			settingsVm.InitializeDialogCommands();
+			AppSettingsModel seed = AppSettingsModel.CreateWithDefaults();
+			seed.LastTabCloseBehavior = LastTabCloseBehavior.ShowWelcomePage;
+			SimpleFileExplorer.Views.Dialogs.SettingsDialogParameter param = new(
+				seed,
+				InitialCategoryKey: SimpleFileExplorer.Views.Dialogs.SettingsCategoryKeys.Tabs
+			);
+			((DevExpress.Mvvm.ISupportParentViewModel)settingsVm).ParentViewModel = new object();
+			((DevExpress.Mvvm.ISupportParameter)settingsVm).Parameter = param;
+
+			Assert.Equal(System.Windows.Visibility.Visible, settingsVm.PageTabsVisibility);
+			Assert.Equal(LastTabCloseBehavior.ShowWelcomePage, settingsVm.SelectedLastTabCloseBehavior);
+			Assert.False(settingsVm.HasPendingChanges);
+
+			settingsVm.SelectedLastTabCloseBehavior = LastTabCloseBehavior.CloseWindow;
+			Assert.True(settingsVm.HasPendingChanges);
+			AppSettingsModel exported = settingsVm.BuildCurrentSnapshot();
+			Assert.Equal(LastTabCloseBehavior.CloseWindow, exported.LastTabCloseBehavior);
+
+			// 实时应用到 MainWindowViewModel 时立即刷新单一空白此电脑标签页的关闭按钮可见性
+			settings.LastTabCloseBehavior = LastTabCloseBehavior.ResetToThisPc;
+			using (MainWindowViewModel liveVm = new()) {
+				Assert.Equal(System.Windows.Visibility.Collapsed, liveVm.Tabs[0].CloseButtonVisibility);
+				liveVm.ApplyUpdatedSettings(exported);
+				Assert.Equal(System.Windows.Visibility.Visible, liveVm.Tabs[0].CloseButtonVisibility);
+			}
+		} finally {
+			settings.LastTabCloseBehavior = savedBehavior;
+			if (Directory.Exists(tempDir)) {
+				try {
+					Directory.Delete(tempDir, recursive: true);
+				} catch {
+				}
+			}
 		}
 	}
 

@@ -165,6 +165,9 @@ public class AppSettingsService : JsonSettingsServiceBase<AppSettingsModel>, IAp
 		if (!Enum.IsDefined(m.TabAnimationStyle)) {
 			m.TabAnimationStyle = TabAnimationStyle.SmoothSlide;
 		}
+		if (!Enum.IsDefined(m.LastTabCloseBehavior)) {
+			m.LastTabCloseBehavior = LastTabCloseBehavior.ResetToThisPc;
+		}
 		if (!Enum.IsDefined(m.CommandBarPlacement)) {
 			m.CommandBarPlacement = CommandBarPlacement.FullWidth;
 		}
@@ -243,6 +246,8 @@ public class AppSettingsModel {
 	public TabStripButtonsPosition TabStripButtonsPosition { get; set; } = TabStripButtonsPosition.FixedRight;
 
 	public TabAnimationStyle TabAnimationStyle { get; set; } = TabAnimationStyle.SmoothSlide;
+
+	public LastTabCloseBehavior LastTabCloseBehavior { get; set; } = LastTabCloseBehavior.ResetToThisPc;
 
 	public CommandBarPlacement CommandBarPlacement { get; set; } = CommandBarPlacement.FullWidth;
 
@@ -493,6 +498,7 @@ public class AppSettingsModel {
 		ShowSidebarTree = source.ShowSidebarTree;
 		TabStripButtonsPosition = source.TabStripButtonsPosition;
 		TabAnimationStyle = source.TabAnimationStyle;
+		LastTabCloseBehavior = source.LastTabCloseBehavior;
 		CommandBarPlacement = source.CommandBarPlacement;
 		StatusBarSpanMode = source.StatusBarSpanMode;
 		DetailsGridLines = source.DetailsGridLines;

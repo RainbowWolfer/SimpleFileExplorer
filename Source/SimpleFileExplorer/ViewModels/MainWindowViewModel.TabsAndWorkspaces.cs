@@ -85,6 +85,7 @@ internal partial class MainWindowViewModel {
 			);
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		return created;
 	}
@@ -212,6 +213,7 @@ internal partial class MainWindowViewModel {
 	}
 
 	private void ActivateTabCore(ExplorerTabViewModel tab, bool triggerLoadIfNeeded, bool syncTree) {
+		bool wasNoActiveTab = ActiveTab is null;
 		if (ActiveTab is not null && !ReferenceEquals(ActiveTab, tab)) {
 			previousActiveTabId = ActiveTab.Id;
 		}
@@ -226,6 +228,10 @@ internal partial class MainWindowViewModel {
 		ActiveTab = tab;
 		AttachActiveTabSubscriptions(tab);
 		RaisePropertyChanged(nameof(TreeController));
+		if (wasNoActiveTab) {
+			RaiseActiveTabPresenceChanged();
+			PreviewPaneLayoutChanged?.Invoke();
+		}
 
 		bool effectiveSyncTree = syncTree && (!IsIndependentTreePerTab || !tab.HasTreeSyncedOnce);
 		if (triggerLoadIfNeeded && !tab.HasLoadedOnce) {
@@ -235,6 +241,7 @@ internal partial class MainWindowViewModel {
 			SyncActiveTabStateToWorkspace(tab, effectiveSyncTree);
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		int activeIdx = Tabs.IndexOf(tab);
 		if (activeIdx >= 0) {
 			ActiveTabIndexChanged?.Invoke(activeIdx);
@@ -258,21 +265,67 @@ internal partial class MainWindowViewModel {
 			}
 		}
 
-		// 关闭最后一个标签页时绝不退出窗口，自动重置回“此电脑”（原生替代 XYplorer Close last tab 脚本）
 		if (liveTabCount <= 1) {
+			LastTabCloseBehavior behavior = AppSettingsService.Instance.Model.LastTabCloseBehavior;
+			if (!Enum.IsDefined(behavior)) {
+				behavior = LastTabCloseBehavior.ResetToThisPc;
+			}
+
 			string closedTitle = tab.Title;
 			if (!IsBlankThisPcTab(tab)) {
 				CaptureOutgoingScrollOffsets();
 			}
+
+			if (behavior == LastTabCloseBehavior.CloseWindow) {
+				_ = PushClosedTabSnapshot(tab, 0);
+				tab.IsClosing = true;
+				EnterNoOpenTabsState(tab);
+				if (Tabs.Remove(tab)) {
+					tab.Dispose();
+				}
+				SaveTabsAndColumnsToSession();
+				RequestWindowClose?.Invoke();
+				return;
+			}
+
+			if (behavior == LastTabCloseBehavior.ShowWelcomePage) {
+				bool recordedWelcomeClose = PushClosedTabSnapshot(tab, 0);
+				tab.IsClosing = true;
+				EnterNoOpenTabsState(tab);
+
+				Action<ExplorerTabViewModel, Action>? welcomeAnimator = AnimateTabCloseRequested;
+				if (welcomeAnimator is not null && AppSettingsService.Instance.Model.TabAnimationStyle != TabAnimationStyle.None) {
+					SaveTabsAndColumnsToSession();
+					welcomeAnimator(tab, () => FinalizeClosingTabRemoval(tab));
+				} else {
+					FinalizeClosingTabRemoval(tab);
+				}
+
+				if (recordedWelcomeClose) {
+					PublishUndoToast(
+						$"已关闭标签页“{closedTitle}”",
+						IconNameEnum.TabDesktop_Regular,
+						() => {
+							RestoreClosedTabsBatch(1);
+							return Task.CompletedTask;
+						}
+					);
+				}
+				return;
+			}
+
+			// 默认策略：关闭最后一个标签页时不退出窗口，自动重置回“此电脑”
 			bool recordedClosed = PushClosedTabSnapshot(tab, 0);
 			tab.History.Clear();
 			tab.PendingTreeSnapshot = null;
+			tab.CustomTitle = null;
 			if (IsIndependentTreePerTab) {
 				tab.TreeController.ResetToThisPcClean(GetDriveDonorController());
 				tab.HasTreeSyncedOnce = true;
 			}
 			UpdateNavigationCommandStates();
 			_ = NavigateTabAsync(tab, ExplorerLocation.ThisPc, recordHistory: false, syncTree: !IsIndependentTreePerTab);
+			RefreshTabCloseButtonsVisibility();
 			SaveTabsAndColumnsToSession();
 			if (recordedClosed) {
 				PublishUndoToast(
@@ -305,6 +358,7 @@ internal partial class MainWindowViewModel {
 			}
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		Action<ExplorerTabViewModel, Action>? animator = AnimateTabCloseRequested;
 		if (animator is not null && AppSettingsService.Instance.Model.TabAnimationStyle != TabAnimationStyle.None) {
 			SaveTabsAndColumnsToSession();
@@ -342,6 +396,7 @@ internal partial class MainWindowViewModel {
 	private void FinalizeClosingTabRemoval(ExplorerTabViewModel tab) {
 		if (Tabs.Remove(tab)) {
 			tab.Dispose();
+			RefreshTabCloseButtonsVisibility();
 			SaveTabsAndColumnsToSession();
 		}
 	}
@@ -437,6 +492,7 @@ internal partial class MainWindowViewModel {
 			return;
 		}
 		tab.IsLocked = !tab.IsLocked;
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 	}
 
@@ -470,6 +526,7 @@ internal partial class MainWindowViewModel {
 			victim.Dispose();
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		if (recordedOtherCount > 0) {
 			int closedOtherCount = toClose.Count;
@@ -534,6 +591,7 @@ internal partial class MainWindowViewModel {
 			previouslyActiveRight.Dispose();
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		int closedRightCount = toClose.Count;
 		if (recordedRightCount > 0) {
@@ -595,6 +653,7 @@ internal partial class MainWindowViewModel {
 			previouslyActiveLeft.Dispose();
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		int closedLeftCount = toClose.Count;
 		StatusMetricsText = $"已关闭左侧 {closedLeftCount} 个标签页";
@@ -626,7 +685,7 @@ internal partial class MainWindowViewModel {
 		}
 
 		if (keepFallback is null) {
-			// 全部未锁定时，保留当前最后一个重置为「此电脑」，绝不关闭窗口
+			// 全部未锁定时，按「关闭最后一个标签页」策略统一处理
 			ExplorerTabViewModel survivor = ActiveTab ?? Tabs[0];
 			int recordedExtra = 0;
 			for (int i = Tabs.Count - 1; i >= 0; i--) {
@@ -640,9 +699,10 @@ internal partial class MainWindowViewModel {
 				}
 			}
 			bool survivorRecorded = !IsBlankThisPcTab(survivor);
+			LastTabCloseBehavior lastBehavior = AppSettingsService.Instance.Model.LastTabCloseBehavior;
 			CloseTab(survivor);
 			int totalRecorded = recordedExtra + (survivorRecorded ? 1 : 0);
-			if (totalRecorded > 1) {
+			if (totalRecorded > 1 && lastBehavior != LastTabCloseBehavior.CloseWindow) {
 				PublishUndoToast(
 					$"已关闭 {totalRecorded} 个未锁定标签页",
 					IconNameEnum.TabDesktop_Regular,
@@ -682,6 +742,7 @@ internal partial class MainWindowViewModel {
 			previouslyActiveAll.Dispose();
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		int closedAllCount = toClose.Count;
 		StatusMetricsText = $"已关闭 {closedAllCount} 个未锁定标签页";
@@ -738,6 +799,7 @@ internal partial class MainWindowViewModel {
 			victim.Dispose();
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		int closedDupCount = toClose.Count;
 		StatusMetricsText = $"已关闭 {closedDupCount} 个重复路径标签页";
@@ -815,6 +877,7 @@ internal partial class MainWindowViewModel {
 		if (ReferenceEquals(target, ActiveTab)) {
 			CurrentTabTitle = target.Title;
 		}
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 	}
 
@@ -827,6 +890,7 @@ internal partial class MainWindowViewModel {
 		if (ReferenceEquals(target, ActiveTab)) {
 			CurrentTabTitle = target.Title;
 		}
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 	}
 
@@ -947,6 +1011,8 @@ internal partial class MainWindowViewModel {
 	private void RaiseClosedTabStateChanged() {
 		RaisePropertyChanged(nameof(CanRestoreClosedTab));
 		RaisePropertyChanged(nameof(NextClosedTabTitle));
+		RaisePropertyChanged(nameof(WelcomeRestoreTabVisibility));
+		RaisePropertyChanged(nameof(WelcomeRestoreTabLabel));
 		RestoreLastClosedTabCommand.RaiseCanExecuteChanged();
 	}
 
@@ -1159,6 +1225,7 @@ internal partial class MainWindowViewModel {
 			ActivateTabCore(Tabs[nextIdx], triggerLoadIfNeeded: true, syncTree: true);
 		}
 
+		RefreshTabCloseButtonsVisibility();
 		SaveTabsAndColumnsToSession();
 		_ = ExplorerWindowManager.Instance.CreateWindowFromTransferredTab(tab);
 	}

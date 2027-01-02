@@ -152,12 +152,19 @@ internal partial class MainWindowViewModel {
 		model.TabAnimationStyle = Enum.IsDefined(model.TabAnimationStyle)
 			? model.TabAnimationStyle
 			: TabAnimationStyle.SmoothSlide;
+		model.LastTabCloseBehavior = Enum.IsDefined(model.LastTabCloseBehavior)
+			? model.LastTabCloseBehavior
+			: LastTabCloseBehavior.ResetToThisPc;
 		model.CommandBarPlacement = Enum.IsDefined(model.CommandBarPlacement)
 			? model.CommandBarPlacement
 			: CommandBarPlacement.FullWidth;
 		model.StatusBarSpanMode = Enum.IsDefined(model.StatusBarSpanMode)
 			? model.StatusBarSpanMode
 			: StatusBarSpanMode.FullWidth;
+		RefreshTabCloseButtonsVisibility();
+		if (ActiveTab is null) {
+			RefreshWelcomePageData();
+		}
 		RaisePropertyChanged(nameof(DockTabStripButtonsToRight));
 		RaisePropertyChanged(nameof(IsSidebarVisible));
 		RaisePropertyChanged(nameof(SidebarToggleTooltip));

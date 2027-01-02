@@ -985,7 +985,7 @@ public partial class MainWindow : WindowBase {
 		public IconNameEnum Icon => Tab.IsActive ? IconNameEnum.Checkmark_Regular : Tab.TabIcon;
 		public bool IsActive => Tab.IsActive;
 		public Visibility LockVisibility => Tab.IsLocked ? Visibility.Visible : Visibility.Collapsed;
-		public Visibility CloseButtonVisibility => Tab.IsLocked ? Visibility.Collapsed : Visibility.Visible;
+		public Visibility CloseButtonVisibility => Tab.CloseButtonVisibility;
 	}
 
 	private void AllTabsDropdownButton_Click(object sender, RoutedEventArgs e) {
@@ -1179,7 +1179,9 @@ public partial class MainWindow : WindowBase {
 		if (actualKey == Key.W && Keyboard.Modifiers == ModifierKeys.Control) {
 			if (TabQuickSwitchListBox.SelectedItem is TabQuickSwitchRowItem chosen && !chosen.Tab.IsLocked) {
 				viewModel.CloseTab(chosen.Tab);
-				RefreshTabQuickSwitcherList();
+				if (!isWindowClosing) {
+					RefreshTabQuickSwitcherList();
+				}
 			}
 			e.Handled = true;
 		}
@@ -1200,7 +1202,9 @@ public partial class MainWindow : WindowBase {
 		if (e.ChangedButton == MouseButton.Middle && sender is FrameworkElement { DataContext: TabQuickSwitchRowItem chosen }) {
 			if (!chosen.Tab.IsLocked) {
 				viewModel.CloseTab(chosen.Tab);
-				RefreshTabQuickSwitcherList();
+				if (!isWindowClosing) {
+					RefreshTabQuickSwitcherList();
+				}
 			}
 			e.Handled = true;
 		}
@@ -1209,7 +1213,9 @@ public partial class MainWindow : WindowBase {
 	private void TabQuickSwitchCloseRow_Click(object sender, RoutedEventArgs e) {
 		if (sender is Button { Tag: ExplorerTabViewModel tab } && !tab.IsLocked) {
 			viewModel.CloseTab(tab);
-			RefreshTabQuickSwitcherList();
+			if (!isWindowClosing) {
+				RefreshTabQuickSwitcherList();
+			}
 		}
 		e.Handled = true;
 	}

@@ -1,0 +1,416 @@
+<UserControl
+	x:Class="SimpleFileExplorer.Views.WelcomePageView"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+	xmlns:icons="http://schemas.rainbowwolfer.com/icons"
+	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+	xmlns:vms="clr-namespace:SimpleFileExplorer.ViewModels"
+	d:DataContext="{d:DesignInstance Type=vms:MainWindowViewModel}"
+	AllowDrop="True"
+	Background="{DynamicResource Brush.Surface}"
+	DragOver="WelcomeRoot_DragOver"
+	Drop="WelcomeRoot_Drop"
+	SnapsToDevicePixels="True"
+	UseLayoutRounding="True"
+	mc:Ignorable="d">
+
+	<UserControl.Resources>
+		<Style x:Key="WelcomeActionButtonStyle" TargetType="Button">
+			<Setter Property="Height" Value="30"/>
+			<Setter Property="Padding" Value="12,0"/>
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Sidebar}"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="Focusable" Value="False"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="PART_Border"
+							Padding="{TemplateBinding Padding}"
+							BorderThickness="{TemplateBinding BorderThickness}"
+							BorderBrush="{TemplateBinding BorderBrush}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+								<Setter TargetName="PART_Border" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+							<Trigger Property="IsEnabled" Value="False">
+								<Setter Property="Opacity" Value="0.45"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<Style x:Key="WelcomePrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource WelcomeActionButtonStyle}">
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Selected}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+		</Style>
+
+		<Style x:Key="WelcomeChipButtonStyle" TargetType="Button" BasedOn="{StaticResource WelcomeActionButtonStyle}">
+			<Setter Property="Height" Value="28"/>
+			<Setter Property="Padding" Value="10,0"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}"/>
+		</Style>
+
+		<Style x:Key="WelcomeListRowButtonStyle" TargetType="Button">
+			<Setter Property="Height" Value="30"/>
+			<Setter Property="Padding" Value="8,0"/>
+			<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+			<Setter Property="VerticalContentAlignment" Value="Center"/>
+			<Setter Property="Background" Value="Transparent"/>
+			<Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="Focusable" Value="False"/>
+			<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+			<Setter Property="Cursor" Value="Hand"/>
+			<Setter Property="Template">
+				<Setter.Value>
+					<ControlTemplate TargetType="Button">
+						<Border x:Name="PART_Border"
+							Padding="{TemplateBinding Padding}"
+							Background="{TemplateBinding Background}"
+							CornerRadius="4"
+							SnapsToDevicePixels="True">
+							<ContentPresenter
+								HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+								VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+						</Border>
+						<ControlTemplate.Triggers>
+							<Trigger Property="IsMouseOver" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Hover}"/>
+							</Trigger>
+							<Trigger Property="IsPressed" Value="True">
+								<Setter TargetName="PART_Border" Property="Background" Value="{DynamicResource Brush.Surface.Pressed}"/>
+							</Trigger>
+						</ControlTemplate.Triggers>
+					</ControlTemplate>
+				</Setter.Value>
+			</Setter>
+		</Style>
+
+		<Style x:Key="WelcomeKeycapBorderStyle" TargetType="Border">
+			<Setter Property="Padding" Value="6,1"/>
+			<Setter Property="Margin" Value="0,0,6,0"/>
+			<Setter Property="Background" Value="{DynamicResource Brush.Surface.Sidebar}"/>
+			<Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+			<Setter Property="BorderThickness" Value="1"/>
+			<Setter Property="CornerRadius" Value="3"/>
+		</Style>
+	</UserControl.Resources>
+
+	<ScrollViewer
+		HorizontalScrollBarVisibility="Disabled"
+		PanningMode="VerticalOnly"
+		Stylus.IsFlicksEnabled="False"
+		VerticalScrollBarVisibility="Auto">
+		<Grid Margin="28,24,28,24" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+			<StackPanel MaxWidth="660" HorizontalAlignment="Stretch">
+				<!-- 品牌标识与版本号 -->
+				<Grid Margin="0,0,0,18">
+					<Grid.ColumnDefinitions>
+						<ColumnDefinition Width="Auto"/>
+						<ColumnDefinition Width="*"/>
+					</Grid.ColumnDefinitions>
+					<Image
+						Grid.Column="0"
+						Width="36"
+						Height="36"
+						Margin="0,0,12,0"
+						VerticalAlignment="Center"
+						RenderOptions.BitmapScalingMode="HighQuality"
+						Source="{StaticResource AppIcon_PNG}"/>
+					<StackPanel Grid.Column="1" VerticalAlignment="Center">
+						<TextBlock
+							FontSize="20"
+							FontWeight="SemiBold"
+							Foreground="{DynamicResource Brush.Text.Primary}"
+							Text="Simple File Explorer"
+							TextTrimming="CharacterEllipsis"/>
+						<TextBlock
+							Margin="0,2,0,0"
+							FontSize="12"
+							Foreground="{DynamicResource Brush.Text.Muted}"
+							Text="{Binding WelcomeVersionLabel}"
+							TextTrimming="CharacterEllipsis"/>
+					</StackPanel>
+				</Grid>
+
+				<!-- 快捷操作行 -->
+				<WrapPanel Margin="0,0,0,20" Orientation="Horizontal">
+					<Button x:Name="WelcomeOpenThisPcButton"
+						Style="{StaticResource WelcomePrimaryButtonStyle}"
+						Margin="0,0,8,6"
+						Command="{Binding WelcomeOpenThisPcCommand}">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,6,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="Desktop_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								FontWeight="SemiBold"
+								Text="打开此电脑"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Button>
+
+					<Button x:Name="WelcomeRestoreTabButton"
+						Style="{StaticResource WelcomeActionButtonStyle}"
+						Margin="0,0,8,6"
+						Command="{Binding RestoreLastClosedTabCommand}"
+						ToolTip="恢复刚关闭的标签页 (Ctrl+Shift+T)"
+						Visibility="{Binding WelcomeRestoreTabVisibility}">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,6,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Accent.Text}"
+								Icon="ArrowCounterclockwise_Regular"/>
+							<TextBlock
+								MaxWidth="210"
+								VerticalAlignment="Center"
+								FontSize="12"
+								Text="{Binding WelcomeRestoreTabLabel}"
+								TextTrimming="CharacterEllipsis"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Button>
+
+					<Button x:Name="WelcomeQuickJumpButton"
+						Style="{StaticResource WelcomeActionButtonStyle}"
+						Margin="0,0,8,6"
+						Command="{Binding WelcomeQuickJumpCommand}"
+						ToolTip="快速跳转 (Ctrl+P)">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,6,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Icon="Search_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Text="快速跳转"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Button>
+
+					<Button x:Name="WelcomeTabSettingsButton"
+						Style="{StaticResource WelcomeActionButtonStyle}"
+						Margin="0,0,8,6"
+						Command="{Binding WelcomeOpenTabSettingsCommand}"
+						ToolTip="打开标签页设置">
+						<StackPanel Orientation="Horizontal">
+							<icons:IconView
+								Margin="0,0,6,0"
+								VerticalAlignment="Center"
+								FontSize="14"
+								Foreground="{DynamicResource Brush.Text.Secondary}"
+								Icon="Settings_Regular"/>
+							<TextBlock
+								VerticalAlignment="Center"
+								FontSize="12"
+								Text="标签页设置"
+								TextWrapping="NoWrap"/>
+						</StackPanel>
+					</Button>
+				</WrapPanel>
+
+				<!-- 快速访问 -->
+				<StackPanel Margin="0,0,0,18" Visibility="{Binding WelcomeQuickAccessSectionVisibility}">
+					<TextBlock
+						Margin="0,0,0,8"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="快速访问"/>
+					<ItemsControl Focusable="False" ItemsSource="{Binding WelcomeQuickAccessItems}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<WrapPanel Orientation="Horizontal"/>
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type vms:WelcomeQuickAccessItemViewModel}">
+								<Button
+									Style="{StaticResource WelcomeChipButtonStyle}"
+									Margin="0,0,6,6"
+									Command="{Binding DataContext.WelcomeOpenQuickAccessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+									CommandParameter="{Binding}"
+									ToolTip="{Binding Path}">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,6,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Folder}"
+											Icon="{Binding Icon}"/>
+										<TextBlock
+											MaxWidth="180"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Text="{Binding Title}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap"/>
+									</StackPanel>
+								</Button>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+
+				<!-- 最近访问 -->
+				<StackPanel Margin="0,0,0,18" Visibility="{Binding WelcomeRecentSectionVisibility}">
+					<TextBlock
+						Margin="0,0,0,6"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="最近访问"/>
+					<ItemsControl Focusable="False" ItemsSource="{Binding WelcomeRecentLocations}">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type vms:WelcomeRecentItemViewModel}">
+								<Button
+									Style="{StaticResource WelcomeListRowButtonStyle}"
+									Command="{Binding DataContext.WelcomeOpenRecentLocationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+									CommandParameter="{Binding}"
+									ToolTip="{Binding NormalizedPath}">
+									<Grid>
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="Auto"/>
+											<ColumnDefinition Width="Auto"/>
+											<ColumnDefinition Width="*"/>
+											<ColumnDefinition Width="Auto"/>
+										</Grid.ColumnDefinitions>
+										<icons:IconView
+											Grid.Column="0"
+											Margin="0,0,8,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Folder}"
+											Icon="Folder_Regular"/>
+										<TextBlock
+											Grid.Column="1"
+											MaxWidth="200"
+											Margin="0,0,10,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Text.Primary}"
+											Text="{Binding DisplayName}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap"/>
+										<TextBlock
+											Grid.Column="2"
+											Margin="0,0,12,0"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											Text="{Binding ParentPathText}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap"/>
+										<TextBlock
+											Grid.Column="3"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Foreground="{DynamicResource Brush.Text.Muted}"
+											Text="{Binding RelativeTimeText}"
+											TextWrapping="NoWrap"/>
+									</Grid>
+								</Button>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+
+				<!-- 已保存工作区 -->
+				<StackPanel Margin="0,0,0,18" Visibility="{Binding WelcomeWorkspacesSectionVisibility}">
+					<TextBlock
+						Margin="0,0,0,8"
+						FontSize="12"
+						FontWeight="SemiBold"
+						Foreground="{DynamicResource Brush.Text.Secondary}"
+						Text="工作区快照"/>
+					<ItemsControl Focusable="False" ItemsSource="{Binding WelcomeWorkspaces}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<WrapPanel Orientation="Horizontal"/>
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="{x:Type vms:WelcomeWorkspaceItemViewModel}">
+								<Button
+									Style="{StaticResource WelcomeChipButtonStyle}"
+									Margin="0,0,6,6"
+									Command="{Binding DataContext.WelcomeRestoreWorkspaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+									CommandParameter="{Binding}">
+									<StackPanel Orientation="Horizontal">
+										<icons:IconView
+											Margin="0,0,6,0"
+											VerticalAlignment="Center"
+											FontSize="14"
+											Foreground="{DynamicResource Brush.Accent.Text}"
+											Icon="TabDesktop_Regular"/>
+										<TextBlock
+											MaxWidth="200"
+											VerticalAlignment="Center"
+											FontSize="12"
+											Text="{Binding DisplayLabel}"
+											TextTrimming="CharacterEllipsis"
+											TextWrapping="NoWrap"/>
+									</StackPanel>
+								</Button>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+
+				<!-- 底部快捷键提示 -->
+				<Border
+					Padding="0,12,0,0"
+					BorderThickness="0,1,0,0"
+					BorderBrush="{DynamicResource Brush.Border.Subtle}">
+					<WrapPanel Orientation="Horizontal">
+						<StackPanel Margin="0,0,18,4" Orientation="Horizontal">
+							<Border Style="{StaticResource WelcomeKeycapBorderStyle}">
+								<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Ctrl+T" TextWrapping="NoWrap"/>
+							</Border>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="新建标签页" TextWrapping="NoWrap"/>
+						</StackPanel>
+						<StackPanel Margin="0,0,18,4" Orientation="Horizontal">
+							<Border Style="{StaticResource WelcomeKeycapBorderStyle}">
+								<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Ctrl+Shift+T" TextWrapping="NoWrap"/>
+							</Border>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="恢复标签页" TextWrapping="NoWrap"/>
+						</StackPanel>
+						<StackPanel Margin="0,0,18,4" Orientation="Horizontal">
+							<Border Style="{StaticResource WelcomeKeycapBorderStyle}">
+								<TextBlock FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" Text="Ctrl+P" TextWrapping="NoWrap"/>
+							</Border>
+							<TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="快速跳转" TextWrapping="NoWrap"/>
+						</StackPanel>
+						<TextBlock VerticalAlignment="Center" Margin="0,0,0,4" FontSize="12" Foreground="{DynamicResource Brush.Text.Muted}" Text="点击左侧目录树或拖入文件夹打开" TextWrapping="NoWrap"/>
+					</WrapPanel>
+				</Border>
+			</StackPanel>
+		</Grid>
+	</ScrollViewer>
+</UserControl>

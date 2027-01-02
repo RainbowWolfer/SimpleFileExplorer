@@ -35,6 +35,12 @@ internal partial class MainWindowViewModel {
 		bool syncTree = true
 	) {
 		if (ActiveTab is null) {
+			_ = OpenNewTab(
+				targetLocation,
+				activate: true,
+				selectChildFullPath: selectChildFullPath,
+				syncTreeOnLoad: syncTree
+			);
 			return Task.CompletedTask;
 		}
 
@@ -1399,6 +1405,7 @@ internal partial class MainWindowViewModel {
 	private void SyncActiveTabStateToWorkspace(ExplorerTabViewModel tab, bool syncTree) {
 		CurrentLocation = tab.CurrentLocation;
 		CurrentTabTitle = tab.Title;
+		RefreshTabCloseButtonsVisibility();
 
 		DetailsColumnMode colMode = tab.IsShowingSearchResults
 			? DetailsColumnMode.SearchResults
@@ -1630,6 +1637,8 @@ internal partial class MainWindowViewModel {
 		}
 
 		session.ActiveTabIndex = activeIdx;
+		session.IsWelcomePageSession = session.Tabs.Count == 0
+			&& AppSettingsService.Instance.Model.LastTabCloseBehavior == LastTabCloseBehavior.ShowWelcomePage;
 		session.IsPreviewPaneOpen = PreviewPane.IsOpen;
 		(List<ColumnStateSnapshot> dirCols, List<ColumnStateSnapshot> pcCols) = ColumnLayout.ExportSnapshots();
 		session.DirectoryColumns = dirCols;
@@ -1821,14 +1830,25 @@ internal partial class MainWindowViewModel {
 		System.Windows.Threading.Dispatcher? uiDisp = Application.Current?.Dispatcher;
 		if (uiDisp is not null && !uiDisp.CheckAccess()) {
 			_ = uiDisp.BeginInvoke(() => {
+				if (isDisposed) {
+					return;
+				}
 				RaiseUiSpacingPropertiesChanged();
 				RefreshAllTabIcons();
+				RefreshTabCloseButtonsVisibility();
+				if (ActiveTab is null) {
+					RefreshWelcomePageData();
+				}
 				UpdateSelectionSummary();
 			});
 			return;
 		}
 		RaiseUiSpacingPropertiesChanged();
 		RefreshAllTabIcons();
+		RefreshTabCloseButtonsVisibility();
+		if (ActiveTab is null) {
+			RefreshWelcomePageData();
+		}
 		UpdateSelectionSummary();
 	}
 

@@ -376,6 +376,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 	}
 
 	public Visibility PageTreeAndListVisibility => SelectedCategoryKey == SettingsCategoryKeys.TreeAndList ? Visibility.Visible : Visibility.Collapsed;
+	public Visibility PageTabsVisibility => SelectedCategoryKey == SettingsCategoryKeys.Tabs ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageFolderViewsVisibility => SelectedCategoryKey == SettingsCategoryKeys.FolderViews ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageThumbnailsVisibility => SelectedCategoryKey == SettingsCategoryKeys.Thumbnails ? Visibility.Visible : Visibility.Collapsed;
 	public Visibility PageSizeAndSortVisibility => SelectedCategoryKey == SettingsCategoryKeys.SizeAndSort ? Visibility.Visible : Visibility.Collapsed;
@@ -920,14 +921,22 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		cancelDialogCommand = new DialogCommand(MessageBoxResult.Cancel, "取消", CancelCommand);
 
 		allNavLeaves = [
-			// 1. 浏览与视图 (4 项)
+			// 1. 浏览与视图 (5 项)
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.TreeAndList,
 				GroupKey = "Browsing",
 				Title = "目录树和列表",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.FolderList_Regular,
-				SearchKeywords = "隐藏文件 系统文件 目录树 独立 标签页 展开 收起 折叠 整理 非当前路径 分支 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 搜索标签 独立搜索 新标签 进入 打开 回车 Enter XYplorer hidden system tree independent per tab collapse auto collapse scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection search tab init",
+				SearchKeywords = "隐藏文件 系统文件 目录树 展开 收起 折叠 整理 非当前路径 分支 滚动 引导线 追踪线 洋红 回收站 用户目录 OneDrive 快速访问 预览 预览面板 副面板 上下文 停靠 右侧 底部 非 Git 非Git Git 页 git 初始化 十六进制 字节 加载更多 二进制 自动换行 状态栏 点击 网格线 表格 列线 行线 交替颜色 斑马纹 记住 选中项 目录记忆 导航 XYplorer hidden system tree collapse auto collapse scroll line recycle bin preview dock hex binary bytes word wrap status bar grid lines alternating zebra remember selection init",
+			}),
+			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
+				Key = SettingsCategoryKeys.Tabs,
+				GroupKey = "Browsing",
+				Title = "标签页",
+				IsGroupHeader = false,
+				Icon = IconNameEnum.TabDesktop_Regular,
+				SearchKeywords = "标签页 多标签 标签栏 关闭 最后一个 末标签 关闭窗口 退出 保留 此电脑 欢迎页 空页面 空白 加号 新建 切换 按钮位置 右侧 末尾 动效 动画 独立目录树 搜索标签 独立搜索 新标签 tab tabs last tab close window welcome empty strip button position animation independent tree search tab",
 			}),
 			("Browsing", "浏览与视图", IconNameEnum.FolderOpen_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.FolderViews,
@@ -961,7 +970,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 				Title = "主题与字体",
 				IsGroupHeader = false,
 				Icon = IconNameEnum.DarkTheme_Regular,
-				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 标题栏 窗口置顶 置顶按钮 标签栏 加号 新建 切换 按钮位置 右侧 最后一个标签 theme dark light font topmost pin titlebar tab strip button position",
+				SearchKeywords = "深色主题 浅色主题 跟随系统 字号 字体 缩放 标题栏 窗口置顶 置顶按钮 窗口布局 命令栏 状态栏 侧栏 目录树 theme dark light font topmost pin titlebar layout command bar status bar",
 			}),
 			("Appearance", "外观与布局", IconNameEnum.Color_Regular, new SettingsNavNode {
 				Key = SettingsCategoryKeys.UiSpacing,
@@ -1094,6 +1103,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		ShowSidebarTree = true;
 		SelectedTabStripButtonsPosition = TabStripButtonsPosition.FixedRight;
 		SelectedTabAnimationStyle = TabAnimationStyle.SmoothSlide;
+		SelectedLastTabCloseBehavior = LastTabCloseBehavior.ResetToThisPc;
 		SelectedCommandBarPlacement = CommandBarPlacement.FullWidth;
 		SelectedStatusBarSpanMode = StatusBarSpanMode.FullWidth;
 		EnableCustomHideRules = false;
@@ -1235,6 +1245,9 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		SelectedTabAnimationStyle = Enum.IsDefined(src.TabAnimationStyle)
 			? src.TabAnimationStyle
 			: TabAnimationStyle.SmoothSlide;
+		SelectedLastTabCloseBehavior = Enum.IsDefined(src.LastTabCloseBehavior)
+			? src.LastTabCloseBehavior
+			: LastTabCloseBehavior.ResetToThisPc;
 		SelectedCommandBarPlacement = Enum.IsDefined(src.CommandBarPlacement)
 			? src.CommandBarPlacement
 			: CommandBarPlacement.FullWidth;
@@ -1534,6 +1547,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 
 	private void RaisePageVisibilityNotifications() {
 		RaisePropertyChanged(nameof(PageTreeAndListVisibility));
+		RaisePropertyChanged(nameof(PageTabsVisibility));
 		RaisePropertyChanged(nameof(PageFolderViewsVisibility));
 		RaisePropertyChanged(nameof(PageThumbnailsVisibility));
 		RaisePropertyChanged(nameof(PageSizeAndSortVisibility));
@@ -1688,6 +1702,7 @@ internal sealed partial class SettingsDialogViewModel : DialogViewModel<Settings
 		snap.ShowSidebarTree = ShowSidebarTree;
 		snap.TabStripButtonsPosition = SelectedTabStripButtonsPosition;
 		snap.TabAnimationStyle = SelectedTabAnimationStyle;
+		snap.LastTabCloseBehavior = SelectedLastTabCloseBehavior;
 		snap.CommandBarPlacement = SelectedCommandBarPlacement;
 		snap.StatusBarSpanMode = SelectedStatusBarSpanMode;
 		snap.EnableCustomHideRules = EnableCustomHideRules;
