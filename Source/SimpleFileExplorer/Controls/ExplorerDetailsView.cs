@@ -929,7 +929,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			} else {
 				double rh = RowHeight;
 				double totalVisibleColsWidth = layout?.TotalVisibleWidth ?? 0.0;
-				double rowSpanWidth = Math.Max(fullRect.Width, totalVisibleColsWidth > 0.0 ? totalVisibleColsWidth : fullRect.Width);
+				double rowDocRight = cols.Count > 0 && totalVisibleColsWidth > 0.0 ? totalVisibleColsWidth : fullRect.Width;
+				double highlightDocLeft = GetRowHighlightDocumentLeft(cols, rowDocRight);
+				double highlightWidth = Math.Max(0.0, rowDocRight - highlightDocLeft);
 				double horizontalGridLineEndX = cols.Count > 0
 					? Math.Min(fullRect.Width, Math.Max(0.0, Math.Floor(totalVisibleColsWidth - HorizontalOffset)))
 					: 0.0;
@@ -965,7 +967,9 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 				void DrawSingleRowAt(int rowIndex, double rowY) {
 					ref readonly FileEntry entry = ref items[rowIndex];
-					Rect rowBgRect = new(-HorizontalOffset, rowY, rowSpanWidth, rh);
+					Rect zebraRect = new(-HorizontalOffset, rowY, rowDocRight, rh);
+					double highlightScreenLeft = highlightDocLeft - HorizontalOffset;
+					Rect highlightRect = new(highlightScreenLeft, rowY, highlightWidth, rh);
 
 					bool isSelected = sel is not null && sel.IsSelected(rowIndex);
 					bool isFocused = sel is not null && sel.FocusedIndex == rowIndex;
@@ -977,14 +981,18 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						? FileNameColorFilterService.Instance.ResolveEntryStyle(in entry, settings, isDarkSurface, nowLocal)
 						: ResolvedColorFilterStyle.None;
 
-					if (isDropRow) {
-						dc.DrawRectangle(brushes.DropTargetFill, null, rowBgRect);
-					} else if (isSelected) {
-						dc.DrawRectangle(hasFocus ? brushes.RowSelected : brushes.RowSelectedInactive, null, rowBgRect);
-					} else if (isHovered) {
-						dc.DrawRectangle(brushes.RowHover, null, rowBgRect);
-					} else if (showAlternatingRows && (rowIndex & 1) == 1) {
-						dc.DrawRectangle(brushes.RowAlternate, null, rowBgRect);
+					if (showAlternatingRows && (rowIndex & 1) == 1) {
+						dc.DrawRectangle(brushes.RowAlternate, null, zebraRect);
+					}
+
+					if (highlightWidth > 0.0) {
+						if (isDropRow) {
+							dc.DrawRectangle(brushes.DropTargetFill, null, highlightRect);
+						} else if (isSelected) {
+							dc.DrawRectangle(hasFocus ? brushes.RowSelected : brushes.RowSelectedInactive, null, highlightRect);
+						} else if (isHovered) {
+							dc.DrawRectangle(brushes.RowHover, null, highlightRect);
+						}
 					}
 
 					if (drawHorizontalGridLines && horizontalGridLineEndX > 0.0) {
@@ -992,12 +1000,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 						dc.DrawLine(brushes.GridLinePen, new Point(0.0, lineY), new Point(horizontalGridLineEndX, lineY));
 					}
 
-					if (isDropRow) {
-						Rect dropOutline = new(1.0, rowY + 1.0, Math.Max(1.0, fullRect.Width - 2.0), Math.Max(1.0, rh - 2.0));
-						dc.DrawRoundedRectangle(null, brushes.DropTargetPen, dropOutline, 3.0, 3.0);
-					} else if (hasFocus && isFocused) {
-						Rect focusRect = new(0.5, rowY + 0.5, Math.Max(1.0, fullRect.Width - 1.0), Math.Max(1.0, rh - 1.0));
-						dc.DrawRectangle(null, brushes.FocusOutlinePen, focusRect);
+					if (highlightWidth > 1.0) {
+						double snappedLeft = Math.Floor(highlightScreenLeft);
+						double snappedRight = Math.Floor(highlightScreenLeft + highlightWidth);
+						if (isDropRow && snappedRight - snappedLeft > 2.0) {
+							Rect dropOutline = new(snappedLeft + 1.0, rowY + 1.0, snappedRight - snappedLeft - 2.0, Math.Max(1.0, rh - 2.0));
+							dc.DrawRoundedRectangle(null, brushes.DropTargetPen, dropOutline, 3.0, 3.0);
+						} else if (hasFocus && isFocused && snappedRight - snappedLeft > 1.0) {
+							Rect focusRect = new(snappedLeft + 0.5, rowY + 0.5, snappedRight - snappedLeft - 1.0, Math.Max(1.0, rh - 1.0));
+							dc.DrawRectangle(null, brushes.FocusOutlinePen, focusRect);
+						}
 					}
 
 					if (isPendingCut) {
@@ -1932,7 +1944,12 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			InvalidateVisual();
 		}
 
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+		bool isPastRightEdge = totalColsWidth > 0.0 && (pos.X + HorizontalOffset) > totalColsWidth;
 		HitTestBodyDocumentY(pos.Y - HeaderHeight + VerticalOffset, out int rowIdx, out int grpIdx);
+		if (isPastRightEdge) {
+			rowIdx = -1;
+		}
 		if (rowIdx != hoverRowIndex || grpIdx != hoverGroupIndex) {
 			hoverRowIndex = rowIdx;
 			hoverGroupIndex = grpIdx;
@@ -2120,6 +2137,31 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		bool hitRowContent = IsPointOnRowContent(hitRow, pos.X);
+		if (!hitRowContent) {
+			// 在行内非文字/图标的空白区域：单击仍选中本行，按住拖动则启动框选而非拖拽项
+			if (shift) {
+				sel.SelectRangeTo(hitRow, keepExisting: ctrl);
+			} else if (ctrl) {
+				if (e.StylusDevice is null) {
+					pendingGutterCtrlToggleRow = hitRow;
+				} else {
+					sel.ToggleAt(hitRow);
+				}
+			} else if (sel.IsSelected(hitRow) && sel.SelectedCount > 1) {
+				pendingDeferredSingleSelectIndex = hitRow;
+				sel.MoveFocusOnly(hitRow);
+			} else {
+				sel.SelectSingle(hitRow);
+			}
+
+			if (e.StylusDevice is null) {
+				BeginMarqueeCandidate(pos, invertBaseline: ctrl);
+				e.Handled = true;
+			}
+			return;
+		}
+
 		if (shift) {
 			sel.SelectRangeTo(hitRow, keepExisting: ctrl);
 		} else if (ctrl) {
@@ -2282,11 +2324,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		if (isMarqueeCandidate || isMarqueeDragging) {
-			int gutterCtrlRow = !isMarqueeDragging ? pendingGutterCtrlToggleRow : -1;
+			bool wasDragging = isMarqueeDragging;
+			int gutterCtrlRow = !wasDragging ? pendingGutterCtrlToggleRow : -1;
+			int deferredSingleRow = !wasDragging ? pendingDeferredSingleSelectIndex : -1;
 			pendingGutterCtrlToggleRow = -1;
+			pendingDeferredSingleSelectIndex = -1;
 			FinishMarqueeDrag();
 			if (gutterCtrlRow >= 0) {
 				SelectionModel?.ToggleAt(gutterCtrlRow);
+			} else if (deferredSingleRow >= 0) {
+				SelectionModel?.SelectSingle(deferredSingleRow);
 			}
 			e.Handled = true;
 			return;
@@ -2449,9 +2496,13 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 
 	private (string? TargetDirectory, int HighlightRowIndex) ResolveDropTargetDirectoryAtPoint(Point pos) {
 		FileEntry[] items = Entries;
-		int hitRow = HitTestRowIndex(pos.Y);
-		if (items is not null && (uint)hitRow < (uint)items.Length && items[hitRow].Kind == FileEntryKind.Directory) {
-			return (items[hitRow].FullPath, hitRow);
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+		bool isPastRightEdge = totalColsWidth > 0.0 && (pos.X + HorizontalOffset) > totalColsWidth;
+		if (!isPastRightEdge) {
+			int hitRow = HitTestRowIndex(pos.Y);
+			if (items is not null && (uint)hitRow < (uint)items.Length && items[hitRow].Kind == FileEntryKind.Directory) {
+				return (items[hitRow].FullPath, hitRow);
+			}
 		}
 		return (CurrentDirectoryPath, -1);
 	}
@@ -2581,6 +2632,11 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			return;
 		}
 
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+		if (totalColsWidth > 0.0 && (pos.X + HorizontalOffset) > totalColsWidth) {
+			return;
+		}
+
 		FileEntry[] items = Entries;
 		if (items is not null && (uint)hitRow < (uint)items.Length && items[hitRow].IsDirectoryLike) {
 			OpenInNewTabRequested?.Invoke(items[hitRow].ToLocation());
@@ -2611,8 +2667,16 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 		}
 
 		Point curDoc = ScreenToDocumentPoint(currentScreenPos);
+		double docLeft = Math.Min(marqueeStartDoc.X, curDoc.X);
+		double docRight = Math.Max(marqueeStartDoc.X, curDoc.X);
 		double docTop = Math.Min(marqueeStartDoc.Y, curDoc.Y);
 		double docBottom = Math.Max(marqueeStartDoc.Y, curDoc.Y);
+
+		double totalColsWidth = ColumnLayout?.TotalVisibleWidth ?? 0.0;
+		if (totalColsWidth > 0.0 && (docLeft >= totalColsWidth || docRight <= 0.0)) {
+			sel.ApplyMarqueeRange(-1, -1, marqueeInvertBaseline, marqueeBaseline);
+			return;
+		}
 
 		double rh = RowHeight;
 		if (!HasActiveGroups || groupMetrics.Length == 0) {
@@ -3724,6 +3788,403 @@ public sealed class ExplorerDetailsView : FrameworkElement, IScrollInfo {
 			}
 		}
 		return best;
+	}
+
+	internal static double GetRowHighlightDocumentLeft(IReadOnlyList<DetailsColumnDefinition> cols, double rowDocRight) {
+		if (cols.Count > 0 && cols[0].Kind == DetailsColumnKind.RowNumber && cols[0].Width < rowDocRight) {
+			return cols[0].Width;
+		}
+		return 0.0;
+	}
+
+	internal bool IsPointOnRowContent(int rowIndex, double screenX) {
+		FileEntry[] items = Entries;
+		IReadOnlyList<DetailsColumnDefinition> cols = ColumnLayout?.VisibleColumns ?? [];
+		if (items is null || (uint)rowIndex >= (uint)items.Length || cols.Count == 0) {
+			return false;
+		}
+
+		double docX = screenX + HorizontalOffset;
+		if (docX < 0.0) {
+			return false;
+		}
+
+		double colDocLeft = 0.0;
+		DetailsColumnDefinition? hitCol = null;
+		for (int i = 0; i < cols.Count; i++) {
+			double colDocRight = colDocLeft + cols[i].Width;
+			if (docX >= colDocLeft && docX < colDocRight) {
+				hitCol = cols[i];
+				break;
+			}
+			colDocLeft = colDocRight;
+		}
+
+		if (hitCol is null || hitCol.Kind == DetailsColumnKind.RowNumber) {
+			return false;
+		}
+
+		double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+		if (pixelsPerDip <= 0.0) {
+			pixelsPerDip = 1.0;
+		}
+		if (!TryGetCellContentHorizontalBounds(rowIndex, hitCol, colDocLeft, pixelsPerDip, out double contentLeft, out double contentRight)) {
+			return false;
+		}
+
+		const double HitTolerance = 2.0;
+		double cellMin = colDocLeft;
+		double cellMax = colDocLeft + hitCol.Width;
+		double hitLeft = Math.Max(cellMin, contentLeft - HitTolerance);
+		double hitRight = Math.Min(cellMax, contentRight + HitTolerance);
+		return docX >= hitLeft && docX <= hitRight;
+	}
+
+	internal bool TryGetCellContentHorizontalBounds(
+		int rowIndex,
+		DetailsColumnDefinition col,
+		double colDocLeft,
+		double pixelsPerDip,
+		out double contentDocLeft,
+		out double contentDocRight
+	) {
+		contentDocLeft = 0.0;
+		contentDocRight = 0.0;
+
+		FileEntry[] items = Entries;
+		if (items is null || (uint)rowIndex >= (uint)items.Length) {
+			return false;
+		}
+
+		ref readonly FileEntry entry = ref items[rowIndex];
+		double colDocRight = colDocLeft + col.Width;
+		double innerLeft = colDocLeft + CellHorizontalPadding;
+		double innerRight = colDocRight - CellHorizontalPadding;
+		double availWidth = innerRight - innerLeft;
+		if (availWidth <= 4.0) {
+			return false;
+		}
+
+		AppSettingsModel settings = AppSettingsService.Instance.Model;
+		const double metaFontSize = 12.0;
+
+		switch (col.Kind) {
+			case DetailsColumnKind.RowNumber:
+				return false;
+
+			case DetailsColumnKind.Name: {
+				double branchIndent = GetBranchNameIndent(in entry);
+				double iconLeft = innerLeft + branchIndent;
+				double iconRight = Math.Min(innerRight, iconLeft + RowIconSize);
+				double textLeft = iconLeft + RowIconSize + 8.0;
+				double nameAvail = innerRight - textLeft;
+
+				contentDocLeft = iconLeft;
+				contentDocRight = iconRight;
+
+				if (nameAvail > 6.0 && !string.IsNullOrEmpty(entry.Name)) {
+					bool applyListColorFilter = settings.EnableColorFilters && settings.ApplyColorFilterToFileList;
+					ResolvedColorFilterStyle rowColorStyle = applyListColorFilter
+						? FileNameColorFilterService.Instance.ResolveEntryStyle(in entry, settings, ThemeManager.Instance.IsDark, DateTime.Now)
+						: ResolvedColorFilterStyle.None;
+					Typeface nameTypeface = (rowColorStyle.IsBold || (!rowColorStyle.IsMatched && entry.IsOverlongPath))
+						? cachedSemiBoldTypeface
+						: cachedTypeface;
+
+					GitRepositorySnapshot? gitSnap = GitSnapshot;
+					bool hasGitBadge = gitSnap is not null && gitSnap.IsRepository && gitSnap.TryGetBadge(entry.FullPath, out _);
+					double reservedGitWidth = (hasGitBadge && nameAvail > 36.0) ? 18.0 : 0.0;
+					double maxNameWidth = Math.Max(6.0, nameAvail - reservedGitWidth);
+					double measuredW = MeasureSingleLineWidth(entry.Name, nameTypeface, Math.Max(12, RowFontSize), pixelsPerDip);
+					double drawnW = Math.Min(maxNameWidth, measuredW);
+					contentDocRight = Math.Max(contentDocRight, textLeft + drawnW);
+				}
+				return contentDocRight > contentDocLeft;
+			}
+
+			case DetailsColumnKind.Type:
+				return TryMeasureAlignedTextBounds(
+					FileIconService.Instance.GetTypeDescription(in entry),
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: false,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.Size: {
+				if (entry.Kind == FileEntryKind.Drive || ColumnLayout?.IsThisPcMode == true) {
+					if (entry.SizeBytes < 0) {
+						return false;
+					}
+					return TryMeasureAlignedTextBounds(
+						FileFormatHelper.FormatSize(entry.SizeBytes),
+						cachedTypeface,
+						metaFontSize,
+						innerLeft,
+						innerRight,
+						rightAligned: true,
+						pixelsPerDip,
+						out contentDocLeft,
+						out contentDocRight
+					);
+				}
+
+				bool isDirectory = entry.Kind == FileEntryKind.Directory;
+				long sizeBytes;
+				FolderSizeMetrics dirMetrics = default;
+				if (isDirectory) {
+					if (FolderSizeService.Instance.TryGetCachedMetrics(entry.FullPath, out dirMetrics)) {
+						sizeBytes = dirMetrics.TotalBytes;
+					} else if (entry.SizeBytes >= 0) {
+						sizeBytes = entry.SizeBytes;
+					} else {
+						return false;
+					}
+				} else {
+					sizeBytes = entry.SizeBytes;
+					if (sizeBytes < 0) {
+						return false;
+					}
+				}
+
+				SizeGraphicStyle graphicStyle = settings.SizeGraphicStyle;
+				bool showGraphicSlot = graphicStyle != SizeGraphicStyle.None && col.Width >= 100.0 && sizeBytes > 0;
+				double textRight = showGraphicSlot
+					? (innerRight - SizeGraphicZoneWidth - SizeGraphicTextGap)
+					: innerRight;
+				double availTextWidth = textRight - innerLeft;
+				if (availTextWidth <= 6.0) {
+					if (!showGraphicSlot) {
+						return false;
+					}
+					contentDocLeft = innerRight - SizeGraphicZoneWidth;
+					contentDocRight = innerRight;
+					return true;
+				}
+
+				string rawSizeStr = FileFormatHelper.FormatSizeByMode(sizeBytes, settings.SizeUnitMode);
+				string sizeText = (isDirectory && dirMetrics.IsPartialInProgress) ? ("~" + rawSizeStr) : rawSizeStr;
+				double actualSizeWidth = Math.Min(availTextWidth, MeasureSingleLineWidth(sizeText, cachedTypeface, metaFontSize, pixelsPerDip));
+				double leftMost = textRight - actualSizeWidth;
+
+				if (isDirectory && settings.ShowFolderFileCount) {
+					double countRight = textRight - actualSizeWidth - 6.0;
+					double countAvailWidth = countRight - innerLeft;
+					if (countAvailWidth >= 20.0) {
+						string fullCountText = $"[{dirMetrics.FileCount.ToString("N0", CultureInfo.InvariantCulture)}]";
+						FormattedText? chosenCountFt = CreateFittingFolderCountText(
+							fullCountText,
+							dirMetrics.FileCount,
+							countAvailWidth,
+							cachedTypeface,
+							metaFontSize,
+							Brushes.Black,
+							pixelsPerDip
+						);
+						if (chosenCountFt is not null) {
+							leftMost = Math.Min(leftMost, countRight - chosenCountFt.WidthIncludingTrailingWhitespace);
+						}
+					}
+				}
+
+				contentDocLeft = Math.Max(innerLeft, leftMost);
+				contentDocRight = showGraphicSlot ? innerRight : textRight;
+				return contentDocRight > contentDocLeft;
+			}
+
+			case DetailsColumnKind.DriveFreeSpace:
+				if (entry.Kind != FileEntryKind.Drive || !entry.IsDriveOnline || entry.DriveFreeBytes < 0) {
+					return false;
+				}
+				return TryMeasureAlignedTextBounds(
+					FileFormatHelper.FormatSize(entry.DriveFreeBytes),
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: true,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.DriveUsageBar:
+				if (entry.Kind != FileEntryKind.Drive) {
+					return false;
+				}
+				if (entry.IsDriveOnline && entry.SizeBytes > 0) {
+					contentDocLeft = innerLeft;
+					contentDocRight = innerRight;
+					return true;
+				}
+				if (!entry.IsDriveOnline) {
+					return TryMeasureAlignedTextBounds(
+						"未连接",
+						cachedTypeface,
+						metaFontSize,
+						innerLeft,
+						innerRight,
+						rightAligned: false,
+						pixelsPerDip,
+						out contentDocLeft,
+						out contentDocRight
+					);
+				}
+				return false;
+
+			case DetailsColumnKind.ModifiedTime:
+				return TryMeasureAlignedTextBounds(
+					FileFormatHelper.FormatDateTime(entry.ModifiedTime),
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: false,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.CreatedTime:
+				return TryMeasureAlignedTextBounds(
+					FileFormatHelper.FormatDateTime(entry.CreatedTime),
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: false,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.ParentPath:
+				return TryMeasureAlignedTextBounds(
+					FormatParentDirectoryForDisplay(entry.FullPath, SearchBaseDirectoryPath),
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: false,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.ImageDimensions:
+				if (entry.Kind != FileEntryKind.File) {
+					return false;
+				}
+				return TryMeasureAlignedTextBounds(
+					FileExtendedMetadataService.Instance.QueryMetadata(in entry, true, false, false, autoQueue: false).DimensionsText,
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: false,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.MediaInfo:
+				if (entry.Kind != FileEntryKind.File) {
+					return false;
+				}
+				return TryMeasureAlignedTextBounds(
+					FileExtendedMetadataService.Instance.QueryMetadata(in entry, false, true, false, autoQueue: false).MediaInfoText,
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: false,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.FileVersion:
+				if (entry.Kind != FileEntryKind.File) {
+					return false;
+				}
+				return TryMeasureAlignedTextBounds(
+					FileExtendedMetadataService.Instance.QueryMetadata(in entry, false, false, true, autoQueue: false).FileVersionText,
+					cachedTypeface,
+					metaFontSize,
+					innerLeft,
+					innerRight,
+					rightAligned: false,
+					pixelsPerDip,
+					out contentDocLeft,
+					out contentDocRight
+				);
+
+			case DetailsColumnKind.FileHash: {
+				if (entry.Kind != FileEntryKind.File) {
+					return false;
+				}
+				string? hashHex = FileExtendedMetadataService.Instance.GetCachedHash(
+					in entry,
+					settings.PreferredHashAlgorithm,
+					out bool isHashing
+				);
+				if (isHashing) {
+					return TryMeasureAlignedTextBounds("计算中...", cachedTypeface, metaFontSize, innerLeft, innerRight, false, pixelsPerDip, out contentDocLeft, out contentDocRight);
+				}
+				if (string.IsNullOrEmpty(hashHex)) {
+					return false;
+				}
+				return TryMeasureAlignedTextBounds(hashHex, CachedMonoTypeface, metaFontSize, innerLeft, innerRight, false, pixelsPerDip, out contentDocLeft, out contentDocRight);
+			}
+
+			case DetailsColumnKind.PluginInfo: {
+				string? pluginVal = PluginManagerService.Instance.QueryOrQueueColumnValue(in entry, out bool isPending);
+				if (isPending || string.IsNullOrEmpty(pluginVal)) {
+					return false;
+				}
+				return TryMeasureAlignedTextBounds(pluginVal, cachedTypeface, metaFontSize, innerLeft, innerRight, false, pixelsPerDip, out contentDocLeft, out contentDocRight);
+			}
+
+			default:
+				return false;
+		}
+	}
+
+	private static bool TryMeasureAlignedTextBounds(
+		string? text,
+		Typeface typeface,
+		double fontSize,
+		double innerLeft,
+		double innerRight,
+		bool rightAligned,
+		double pixelsPerDip,
+		out double contentLeft,
+		out double contentRight
+	) {
+		contentLeft = 0.0;
+		contentRight = 0.0;
+		double availWidth = innerRight - innerLeft;
+		if (availWidth <= 4.0 || string.IsNullOrEmpty(text)) {
+			return false;
+		}
+
+		double drawnWidth = Math.Min(availWidth, MeasureSingleLineWidth(text, typeface, fontSize, pixelsPerDip));
+		if (drawnWidth <= 0.0) {
+			return false;
+		}
+
+		if (rightAligned) {
+			contentRight = innerRight;
+			contentLeft = innerRight - drawnWidth;
+		} else {
+			contentLeft = innerLeft;
+			contentRight = innerLeft + drawnWidth;
+		}
+		return true;
 	}
 
 	internal bool IsInRowNumberColumn(double screenX) {

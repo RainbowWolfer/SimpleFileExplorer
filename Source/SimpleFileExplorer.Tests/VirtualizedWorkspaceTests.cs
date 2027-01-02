@@ -1,8 +1,10 @@
+using SimpleFileExplorer.Controls;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -138,6 +140,90 @@ public sealed class VirtualizedWorkspaceTests {
 				Directory.Delete(tempRoot, recursive: true);
 			} catch {
 			}
+		}
+	}
+
+	[Fact]
+	public void ExplorerDetailsView_RowHighlightBoundsAndCellContentHitTestWorkAccurately() {
+		Exception? staFailure = null;
+		Thread sta = new(() => {
+			try {
+				DetailsColumnLayout layout = new();
+				layout.SetMode(isThisPcMode: false);
+				layout.SetColumnWidth(DetailsColumnKind.Name, 320.0);
+				layout.SetColumnWidth(DetailsColumnKind.Type, 140.0);
+				layout.SetColumnWidth(DetailsColumnKind.Size, 160.0);
+
+				IReadOnlyList<DetailsColumnDefinition> cols = layout.VisibleColumns;
+				double totalW = layout.TotalVisibleWidth;
+				Assert.True(cols.Count >= 4);
+				Assert.Equal(DetailsColumnKind.RowNumber, cols[0].Kind);
+				Assert.Equal(cols[0].Width, ExplorerDetailsView.GetRowHighlightDocumentLeft(cols, totalW));
+
+				ExplorerDetailsView view = new() {
+					ColumnLayout = layout,
+					RowFontSize = 14,
+					Entries = [
+						new FileEntry {
+							Name = "QQ",
+							FullPath = @"D:\QQ",
+							Kind = FileEntryKind.Directory,
+							SizeBytes = -1,
+							ModifiedTime = new DateTime(2026, 1, 28, 1, 15, 54),
+							CreatedTime = new DateTime(2023, 7, 16, 14, 35, 1),
+						},
+						new FileEntry {
+							Name = "readme.txt",
+							FullPath = @"D:\readme.txt",
+							Extension = ".txt",
+							Kind = FileEntryKind.File,
+							SizeBytes = 2048,
+							ModifiedTime = new DateTime(2026, 1, 28, 1, 15, 54),
+							CreatedTime = new DateTime(2023, 7, 16, 14, 35, 1),
+						},
+					],
+				};
+
+				double rowNumW = cols[0].Width;
+				double nameLeft = rowNumW;
+				double nameRight = nameLeft + cols[1].Width;
+				double typeLeft = nameRight;
+				double typeRight = typeLeft + cols[2].Width;
+				double sizeLeft = typeRight;
+				double sizeRight = sizeLeft + cols[3].Width;
+
+				// 1. 序列号列始终不算内容命中（触发框选）
+				Assert.False(view.IsPointOnRowContent(0, rowNumW * 0.5));
+
+				// 2. 名称列：图标区与短文件名 "QQ" 上命中内容，右侧空白区不命中内容（拖动时触发框选）
+				Assert.True(view.IsPointOnRowContent(0, nameLeft + 14.0));
+				Assert.True(view.IsPointOnRowContent(0, nameLeft + 34.0));
+				Assert.False(view.IsPointOnRowContent(0, nameRight - 24.0));
+
+				// 3. 类型列：文字 "文件夹" 上命中，右侧空白区不命中
+				Assert.True(view.IsPointOnRowContent(0, typeLeft + 16.0));
+				Assert.False(view.IsPointOnRowContent(0, typeRight - 14.0));
+
+				// 4. 大小列：无大小缓存的目录空白格不命中；文件行左半空白不命中、右对齐数值区命中
+				Assert.False(view.IsPointOnRowContent(0, sizeLeft + 80.0));
+				Assert.False(view.IsPointOnRowContent(1, sizeLeft + 12.0));
+				Assert.True(view.IsPointOnRowContent(1, sizeRight - 24.0));
+
+				// 5. 列尾右侧空白区不命中内容
+				Assert.False(view.IsPointOnRowContent(0, totalW + 24.0));
+
+				// 6. 隐藏行号列后高亮左边界回到 0
+				Assert.True(layout.ToggleColumnVisibility(DetailsColumnKind.RowNumber));
+				Assert.Equal(0.0, ExplorerDetailsView.GetRowHighlightDocumentLeft(layout.VisibleColumns, layout.TotalVisibleWidth));
+			} catch (Exception ex) {
+				staFailure = ex;
+			}
+		});
+		sta.SetApartmentState(ApartmentState.STA);
+		sta.Start();
+		Assert.True(sta.Join(TimeSpan.FromSeconds(8)), "ExplorerDetailsView 行高亮与内容命中测试超时");
+		if (staFailure is not null) {
+			throw new InvalidOperationException("ExplorerDetailsView 行高亮与内容命中测试失败", staFailure);
 		}
 	}
 }
