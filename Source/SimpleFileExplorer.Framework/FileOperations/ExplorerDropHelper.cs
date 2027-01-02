@@ -1,4 +1,5 @@
 using SimpleFileExplorer.Framework.FileSystem;
+using SimpleFileExplorer.Framework.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -48,7 +49,7 @@ public static class ExplorerDropHelper {
 
 		HashSet<string> dedupe = new(StringComparer.OrdinalIgnoreCase);
 		foreach (string src in extracted) {
-			if (!dedupe.Add(src)) {
+			if (!dedupe.Add(src) || QuickAccessService.IsProtectedRecycleBinPath(src)) {
 				continue;
 			}
 			string extSrc = Win32FileSystemNative.ToExtendedLengthPath(src);

@@ -3,13 +3,18 @@ using SimpleFileExplorer.Framework.FileOperations;
 using SimpleFileExplorer.Framework.FileSystem;
 using SimpleFileExplorer.Framework.Services;
 using SimpleFileExplorer.ViewModels;
+using SimpleFileExplorer.Views;
 using SimpleFileExplorer.Views.Dialogs;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Xunit;
@@ -294,6 +299,83 @@ public sealed class RecycleBinSpacingAndThumbnailCacheTests {
 		for (int i = 0; i < expected.Length; i++) {
 			Assert.Equal(expected[i].Kind, defaults[i].Kind);
 			Assert.Equal(expected[i].Enabled, defaults[i].IsEnabled);
+		}
+	}
+
+	[Fact]
+	public async Task QuickAccessService_BlocksRecycleBinPathsFromPinningAndDragDrop() {
+		Assert.True(QuickAccessService.IsProtectedRecycleBinPath(@"C:\$Recycle.Bin"));
+		Assert.True(QuickAccessService.IsProtectedRecycleBinPath(@"C:\$Recycle.Bin\S-1-5-21-12345\$R4M47Z4"));
+		Assert.True(QuickAccessService.IsProtectedRecycleBinPath(@"D:\$recycle.bin\S-1-5-21-99\$RABCD"));
+		Assert.False(QuickAccessService.IsProtectedRecycleBinPath(@"D:\Source\repos\SimpleFileExplorer"));
+
+		string fakeBinItem = @"C:\$Recycle.Bin\S-1-5-21-12345\$R4M47Z4";
+		Assert.False(QuickAccessService.Instance.Pin(fakeBinItem));
+		Assert.False(QuickAccessService.Instance.PinAt(fakeBinItem, 0));
+		Assert.False(QuickAccessService.Instance.PinManyAt([fakeBinItem], 0, out int added, out int moved));
+		Assert.Equal(0, added);
+		Assert.Equal(0, moved);
+		Assert.False(QuickAccessService.Instance.IsPinned(fakeBinItem));
+
+		using MainWindowViewModel vm = new();
+		await vm.NavigateActiveTabAsync(ExplorerLocation.RecycleBin, recordHistory: false, syncTree: false);
+		Assert.Null(vm.ResolveCommandBarQuickAccessPinTarget(out _));
+		Assert.False(vm.CanToggleCommandBarQuickAccessPin);
+	}
+
+	[Fact]
+	public async Task BlankAreaContextMenu_CapsUndoHeaderMaxWidthWithEllipsisAndTooltip() {
+		string sandbox = Path.Combine(Path.GetTempPath(), $"SfeUndoWidthTest_{Guid.NewGuid():N}");
+		_ = Directory.CreateDirectory(sandbox);
+		string longName = "SimpleExcelViewer_V0.3.0_Win64_Installer_VeryLongFolderName_ForTestingContextMenuWidthTruncation";
+
+		Exception? threadEx = null;
+		double undoHeaderMaxWidth = double.PositiveInfinity;
+		TextTrimming undoHeaderTrimming = TextTrimming.None;
+		string? undoToolTip = null;
+		string? undoText = null;
+
+		try {
+			FileOperationService.Instance.ClearHistory();
+			FileOperationResult createRes = await FileOperationService.Instance.CreateFolderAsync(sandbox, longName, FileOperationContext.HeadlessSilent);
+			Assert.True(createRes.IsSuccess, createRes.ErrorMessage);
+
+			Thread sta = new(() => {
+				try {
+					using MainWindowViewModel vm = new();
+					vm.NavigateActiveTabAsync(ExplorerLocation.FromLocalPath(sandbox), recordHistory: false, syncTree: false).GetAwaiter().GetResult();
+					Border anchor = new();
+					ContextMenu menu = ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(anchor, anchor.Dispatcher, vm, new Point(0, 0));
+					MenuItem? undoItem = menu.Items
+						.OfType<MenuItem>()
+						.FirstOrDefault(m => m.Header is TextBlock tb && tb.Text.StartsWith("撤销 ", StringComparison.Ordinal));
+					Assert.NotNull(undoItem);
+					TextBlock tb = Assert.IsType<TextBlock>(undoItem.Header);
+					undoHeaderMaxWidth = tb.MaxWidth;
+					undoHeaderTrimming = tb.TextTrimming;
+					undoText = tb.Text;
+					undoToolTip = undoItem.ToolTip as string;
+				} catch (Exception ex) {
+					threadEx = ex;
+				}
+			});
+			sta.SetApartmentState(ApartmentState.STA);
+			sta.Start();
+			sta.Join();
+
+			Assert.Null(threadEx);
+			Assert.True(undoHeaderMaxWidth <= 240.0);
+			Assert.Equal(TextTrimming.CharacterEllipsis, undoHeaderTrimming);
+			Assert.Equal(undoText, undoToolTip);
+			Assert.Contains(longName, undoText, StringComparison.Ordinal);
+		} finally {
+			FileOperationService.Instance.ClearHistory();
+			try {
+				if (Directory.Exists(sandbox)) {
+					Directory.Delete(sandbox, recursive: true);
+				}
+			} catch {
+			}
 		}
 	}
 

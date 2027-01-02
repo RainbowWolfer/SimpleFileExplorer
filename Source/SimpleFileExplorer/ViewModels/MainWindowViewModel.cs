@@ -1558,7 +1558,10 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 
 	public string? ResolveCommandBarQuickAccessPinTarget(out string? customAlias) {
 		customAlias = null;
-		if (ActiveTab is null || ActiveTab.CurrentLocation.IsArchiveLocation) {
+		if (ActiveTab is null
+			|| ActiveTab.CurrentLocation.IsArchiveLocation
+			|| ActiveTab.CurrentLocation.IsGitLocation
+			|| ActiveTab.CurrentLocation.Kind == LocationKind.RecycleBin) {
 			return null;
 		}
 
@@ -1568,6 +1571,7 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 			if (single.IsDirectoryLike
 				&& single.Kind != FileEntryKind.Drive
 				&& !string.IsNullOrWhiteSpace(single.FullPath)
+				&& !QuickAccessService.IsProtectedRecycleBinPath(single.FullPath)
 				&& Directory.Exists(single.FullPath)) {
 				if (ActiveTab.CurrentLocation.Kind == LocationKind.QuickAccess) {
 					customAlias = single.Name;
@@ -1579,6 +1583,7 @@ internal partial class MainWindowViewModel : ViewModelBaseEx, IDisposable {
 		if (CurrentLocation.Kind == LocationKind.LocalPath
 			&& !CurrentLocation.IsDriveRoot
 			&& !string.IsNullOrWhiteSpace(CurrentLocation.Path)
+			&& !QuickAccessService.IsProtectedRecycleBinPath(CurrentLocation.Path)
 			&& Directory.Exists(CurrentLocation.Path)) {
 			return CurrentLocation.Path;
 		}

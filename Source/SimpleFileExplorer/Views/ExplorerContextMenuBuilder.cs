@@ -603,7 +603,7 @@ internal static partial class ExplorerContextMenuBuilder {
 					moreToolItems
 				);
 			}
-			if (isSingle && isPrimaryDirLike) {
+			if (isSingle && isPrimaryDirLike && !QuickAccessService.IsProtectedRecycleBinPath(primary.FullPath)) {
 				RouteItem(
 					ContextMenuItemKeys.PinToQuickAccess,
 					() => BuildQuickAccessPinItem(
@@ -867,13 +867,25 @@ internal static partial class ExplorerContextMenuBuilder {
 				string undoTitle = FileOperationService.Instance.NextUndoDescription is string uDesc && uDesc.Length > 0
 					? $"撤销 {uDesc}"
 					: "撤销";
-				topActionItems.Add(CreateActionItem(undoTitle, GetShortcutGesture(ShortcutActionIds.FileUndo), IconNameEnum.ArrowUndo_Regular, () => _ = vm.UndoLastFileOperationAsync()));
+				topActionItems.Add(CreateActionItem(
+					undoTitle,
+					GetShortcutGesture(ShortcutActionIds.FileUndo),
+					IconNameEnum.ArrowUndo_Regular,
+					() => _ = vm.UndoLastFileOperationAsync(),
+					maxHeaderWidth: 240.0
+				));
 			}
 			if (vm.CanRedoFileOperation) {
 				string redoTitle = FileOperationService.Instance.NextRedoDescription is string rDesc && rDesc.Length > 0
 					? $"重做 {rDesc}"
 					: "重做";
-				topActionItems.Add(CreateActionItem(redoTitle, GetShortcutGesture(ShortcutActionIds.FileRedo), IconNameEnum.ArrowRedo_Regular, () => _ = vm.RedoLastFileOperationAsync()));
+				topActionItems.Add(CreateActionItem(
+					redoTitle,
+					GetShortcutGesture(ShortcutActionIds.FileRedo),
+					IconNameEnum.ArrowRedo_Regular,
+					() => _ = vm.RedoLastFileOperationAsync(),
+					maxHeaderWidth: 240.0
+				));
 			}
 
 			topActionItems.Add(BuildNewItemSubmenu(vm));
@@ -968,7 +980,7 @@ internal static partial class ExplorerContextMenuBuilder {
 					moreToolItems
 				);
 			}
-			if (!vm.CurrentLocation.IsDriveRoot) {
+			if (!vm.CurrentLocation.IsDriveRoot && !QuickAccessService.IsProtectedRecycleBinPath(localDir)) {
 				RouteItem(
 					ContextMenuItemKeys.PinToQuickAccess,
 					() => BuildQuickAccessPinItem(vm, localDir),
@@ -1647,7 +1659,8 @@ internal static partial class ExplorerContextMenuBuilder {
 		Action onClick,
 		bool isPrimaryAction = false,
 		bool isDestructiveAction = false,
-		bool recognizeAccessKey = false
+		bool recognizeAccessKey = false,
+		double? maxHeaderWidth = null
 	) {
 		System.Windows.Media.Brush? dangerBrush = isDestructiveAction
 			? Application.Current?.TryFindResource("Brush.Danger") as System.Windows.Media.Brush
@@ -1669,6 +1682,11 @@ internal static partial class ExplorerContextMenuBuilder {
 				FontSize = 12.0,
 				FontWeight = isPrimaryAction ? FontWeights.SemiBold : FontWeights.Normal,
 			};
+			if (maxHeaderWidth is double maxW && maxW > 0.0) {
+				headerText.MaxWidth = maxW;
+				headerText.TextTrimming = TextTrimming.CharacterEllipsis;
+				headerText.TextWrapping = TextWrapping.NoWrap;
+			}
 			if (dangerBrush is not null) {
 				headerText.Foreground = dangerBrush;
 			}
@@ -1685,6 +1703,9 @@ internal static partial class ExplorerContextMenuBuilder {
 			InputGestureText = gesture ?? string.Empty,
 			Icon = iconView,
 		};
+		if (maxHeaderWidth is > 0.0) {
+			item.ToolTip = title;
+		}
 		item.Click += (_, _) => onClick();
 		return item;
 	}

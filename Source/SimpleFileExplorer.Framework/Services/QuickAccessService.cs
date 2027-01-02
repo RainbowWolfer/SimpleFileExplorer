@@ -57,7 +57,33 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 	static QuickAccessService() {
 		Instance = new QuickAccessService();
 		Instance.LoadSettings();
+		Instance.PruneProtectedItems();
 		Instance.EnsureSeededDefaults();
+	}
+
+	public static bool IsProtectedRecycleBinPath(string? path) {
+		if (string.IsNullOrWhiteSpace(path)) {
+			return false;
+		}
+		string normalized = ExplorerLocation.NormalizeLocalPath(path);
+		if (normalized.Length == 0) {
+			return false;
+		}
+		if (normalized.Contains(@"\$Recycle.Bin\", StringComparison.OrdinalIgnoreCase)
+			|| normalized.EndsWith(@"\$Recycle.Bin", StringComparison.OrdinalIgnoreCase)) {
+			return true;
+		}
+		return RecycleBinService.Instance.TryGetMetadata(normalized, out _);
+	}
+
+	private void PruneProtectedItems() {
+		if (Model.Items is null || Model.Items.Count == 0) {
+			return;
+		}
+		int removed = Model.Items.RemoveAll(item => item is null || IsProtectedRecycleBinPath(item.Path));
+		if (removed > 0) {
+			SaveSettings();
+		}
 	}
 
 	private QuickAccessService() {
@@ -80,7 +106,7 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 					continue;
 				}
 				string normalized = ExplorerLocation.NormalizeLocalPath(item.Path);
-				if (normalized.Length == 0 || !seen.Add(normalized)) {
+				if (normalized.Length == 0 || IsProtectedRecycleBinPath(normalized) || !seen.Add(normalized)) {
 					continue;
 				}
 				cleaned.Add(new QuickAccessItemModel {
@@ -116,7 +142,7 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 
 	public bool Pin(string localPath, string? customTitle = null, IconNameEnum icon = IconNameEnum.Folder_Regular) {
 		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
-		if (normalized.Length == 0 || IsPinned(normalized)) {
+		if (normalized.Length == 0 || IsProtectedRecycleBinPath(normalized) || IsPinned(normalized)) {
 			return false;
 		}
 
@@ -138,7 +164,7 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 
 	public bool PinAt(string localPath, int insertIndex, string? customTitle = null, IconNameEnum icon = IconNameEnum.Folder_Regular) {
 		string normalized = ExplorerLocation.NormalizeLocalPath(localPath);
-		if (normalized.Length == 0) {
+		if (normalized.Length == 0 || IsProtectedRecycleBinPath(normalized)) {
 			return false;
 		}
 
@@ -177,7 +203,7 @@ public sealed class QuickAccessService : JsonSettingsServiceBase<QuickAccessConf
 
 		foreach (string raw in localPaths) {
 			string normalized = ExplorerLocation.NormalizeLocalPath(raw);
-			if (normalized.Length == 0 || !seen.Add(normalized)) {
+			if (normalized.Length == 0 || IsProtectedRecycleBinPath(normalized) || !seen.Add(normalized)) {
 				continue;
 			}
 

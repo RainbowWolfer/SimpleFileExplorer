@@ -920,7 +920,8 @@ public partial class MainWindow : WindowBase {
 				history[i],
 				badge,
 				IconNameEnum.ArrowUndo_Regular,
-				() => _ = viewModel.UndoFileOperationStepsAsync(stepCount)
+				() => _ = viewModel.UndoFileOperationStepsAsync(stepCount),
+				maxHeaderWidth: 260.0
 			));
 		}
 
@@ -956,7 +957,8 @@ public partial class MainWindow : WindowBase {
 				history[i],
 				badge,
 				IconNameEnum.ArrowRedo_Regular,
-				() => _ = viewModel.RedoFileOperationStepsAsync(stepCount)
+				() => _ = viewModel.RedoFileOperationStepsAsync(stepCount),
+				maxHeaderWidth: 260.0
 			));
 		}
 
@@ -1787,12 +1789,21 @@ public partial class MainWindow : WindowBase {
 		return string.IsNullOrEmpty(text) ? null : text;
 	}
 
-	private static MenuItem CreateMenuItem(string text, string? gesture, IconNameEnum? icon, Action onClick) {
+	private static MenuItem CreateMenuItem(string text, string? gesture, IconNameEnum? icon, Action onClick, double? maxHeaderWidth = null) {
+		TextBlock headerText = new() { Text = text, FontSize = 12.0 };
+		if (maxHeaderWidth is double maxW && maxW > 0.0) {
+			headerText.MaxWidth = maxW;
+			headerText.TextTrimming = TextTrimming.CharacterEllipsis;
+			headerText.TextWrapping = TextWrapping.NoWrap;
+		}
 		MenuItem item = new() {
-			Header = new TextBlock { Text = text, FontSize = 12.0 },
+			Header = headerText,
 			InputGestureText = gesture ?? string.Empty,
 			Icon = icon is IconNameEnum ic ? new IconView { Icon = ic, FontSize = 16.0 } : null,
 		};
+		if (maxHeaderWidth is > 0.0) {
+			item.ToolTip = text;
+		}
 		item.Click += (_, _) => onClick();
 		return item;
 	}
