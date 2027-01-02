@@ -1064,15 +1064,19 @@ public sealed class DailyDriverPolishTests {
 				Assert.Contains("在资源管理器中打开", treeTopTitles);
 				AssertPinIconConsistent(treeMenu.Items);
 
-				// 3. 列表空白处菜单：诊断工具同样收进“分析与诊断”，属性带 R 助记键
+				// 3. 列表空白处菜单：默认精简（方案 A）保留视图/排序/分组/终端/复制路径/更多操作，属性带 R 助记键
 				System.Windows.Controls.ContextMenu blankMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(
 					dummyTarget, dispatcher, vm, new Point(100, 100)
 				);
 				AssertMenuTreeHasNoParentheses(blankMenu.Items);
 				List<string> blankTopTitles = ExtractTopMenuTitles(blankMenu.Items);
+				Assert.Contains("刷新", blankTopTitles);
+				Assert.Contains("视图布局", blankTopTitles);
+				Assert.Contains("排序方式", blankTopTitles);
+				Assert.Contains("分组依据", blankTopTitles);
 				Assert.Contains("打开终端", blankTopTitles);
 				Assert.Contains("复制路径", blankTopTitles);
-				Assert.Contains("分析与诊断", blankTopTitles);
+				Assert.Contains("更多操作", blankTopTitles);
 				Assert.DoesNotContain("计算文件夹大小", blankTopTitles);
 				Assert.Contains("属性(_R)", blankTopTitles);
 				AssertPinIconConsistent(blankMenu.Items);
@@ -1618,7 +1622,65 @@ public sealed class DailyDriverPolishTests {
 					Assert.Contains("复制到", expandedTop);
 					Assert.Contains("固定到快速访问", expandedTop);
 
-					// 5. 设置页 ViewModel 预设切换与快照持久化往返
+					// 5. 目录空白处右键菜单：默认 12 项精简，且支持三态自定义与全展开自动隐藏「更多操作」
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements = new Dictionary<string, ContextMenuItemPlacement>(StringComparer.Ordinal);
+					System.Windows.Controls.ContextMenu blankDefaultMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(
+						dummyTarget, dispatcher, vm, new Point(100, 100)
+					);
+					List<string> blankDefaultTop = ExtractTopMenuTitles(blankDefaultMenu.Items);
+					Assert.Contains("刷新", blankDefaultTop);
+					Assert.Contains("视图布局", blankDefaultTop);
+					Assert.Contains("排序方式", blankDefaultTop);
+					Assert.Contains("分组依据", blankDefaultTop);
+					Assert.Contains("打开终端", blankDefaultTop);
+					Assert.Contains("复制路径", blankDefaultTop);
+					Assert.Contains("更多操作", blankDefaultTop);
+					Assert.Contains("在资源管理器中打开", blankDefaultTop);
+					Assert.DoesNotContain("在此新建搜索标签页", blankDefaultTop);
+					Assert.DoesNotContain("选择", blankDefaultTop);
+					Assert.DoesNotContain("文件夹视图规则", blankDefaultTop);
+					Assert.DoesNotContain("显示隐藏项目", blankDefaultTop);
+					Assert.DoesNotContain("分析与诊断", blankDefaultTop);
+					Assert.DoesNotContain("在目录树中定位", blankDefaultTop);
+
+					System.Windows.Controls.MenuItem blankMore = blankDefaultMenu.Items
+						.OfType<System.Windows.Controls.MenuItem>()
+						.Single(m => ExtractMenuTitle(m) == "更多操作");
+					List<string> blankMoreTitles = ExtractTopMenuTitles(blankMore.Items);
+					Assert.Contains("在此新建搜索标签页", blankMoreTitles);
+					Assert.Contains("选择", blankMoreTitles);
+					Assert.Contains("文件夹视图规则", blankMoreTitles);
+					Assert.Contains("显示隐藏项目", blankMoreTitles);
+					Assert.Contains("固定到快速访问", blankMoreTitles);
+					Assert.Contains("分析与诊断", blankMoreTitles);
+					Assert.Contains("在目录树中定位", blankMoreTitles);
+
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements = new Dictionary<string, ContextMenuItemPlacement>(StringComparer.Ordinal) {
+						[ContextMenuItemKeys.BlankToggleHidden] = ContextMenuItemPlacement.TopLevel,
+						[ContextMenuItemKeys.BlankSelection] = ContextMenuItemPlacement.Hidden,
+					};
+					System.Windows.Controls.ContextMenu blankCustomMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(
+						dummyTarget, dispatcher, vm, new Point(100, 100)
+					);
+					List<string> blankCustomTop = ExtractTopMenuTitles(blankCustomMenu.Items);
+					Assert.Contains("显示隐藏项目", blankCustomTop);
+					Assert.DoesNotContain("选择", blankCustomTop);
+					System.Windows.Controls.MenuItem blankCustomMore = blankCustomMenu.Items
+						.OfType<System.Windows.Controls.MenuItem>()
+						.Single(m => ExtractMenuTitle(m) == "更多操作");
+					Assert.DoesNotContain("选择", ExtractTopMenuTitles(blankCustomMore.Items));
+
+					AppSettingsService.Instance.Model.ItemContextMenuPlacements = allTop;
+					System.Windows.Controls.ContextMenu blankExpandedMenu = SimpleFileExplorer.Views.ExplorerContextMenuBuilder.BuildDetailsBlankAreaMenu(
+						dummyTarget, dispatcher, vm, new Point(100, 100)
+					);
+					List<string> blankExpandedTop = ExtractTopMenuTitles(blankExpandedMenu.Items);
+					Assert.DoesNotContain("更多操作", blankExpandedTop);
+					Assert.Contains("选择", blankExpandedTop);
+					Assert.Contains("文件夹视图规则", blankExpandedTop);
+					Assert.Contains("显示隐藏项目", blankExpandedTop);
+
+					// 6. 设置页 ViewModel 预设切换与快照持久化往返
 					SimpleFileExplorer.Views.Dialogs.SettingsDialogViewModel settingsVm = new();
 					settingsVm.InitializeDialogCommands();
 					SimpleFileExplorer.Views.Dialogs.SettingsDialogParameter param = new(

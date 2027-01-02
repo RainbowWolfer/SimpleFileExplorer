@@ -40,6 +40,9 @@ public static class ContextMenuItemKeys {
 	public const string PluginCommands = "plugin_commands";
 	public const string LocateInTree = "locate_in_tree";
 	public const string RevealInExplorer = "reveal_in_explorer";
+	public const string BlankSelection = "blank_selection";
+	public const string BlankFolderViewRules = "blank_folder_view_rules";
+	public const string BlankToggleHidden = "blank_toggle_hidden";
 
 	public static IReadOnlyList<ContextMenuItemDescriptor> AllDescriptors { get; } = [
 		// 打开与导航
@@ -64,6 +67,11 @@ public static class ContextMenuItemKeys {
 		// 定位
 		new(LocateInTree, "定位", "在目录树中定位", ContextMenuItemPlacement.MoreSubmenu),
 		new(RevealInExplorer, "定位", "在资源管理器中打开", ContextMenuItemPlacement.TopLevel),
+
+		// 目录空白处
+		new(BlankSelection, "目录空白处", "选择", ContextMenuItemPlacement.MoreSubmenu),
+		new(BlankFolderViewRules, "目录空白处", "文件夹视图规则", ContextMenuItemPlacement.MoreSubmenu),
+		new(BlankToggleHidden, "目录空白处", "显示隐藏项目", ContextMenuItemPlacement.MoreSubmenu),
 	];
 
 	private static readonly Dictionary<string, ContextMenuItemDescriptor> DescriptorMap = BuildDescriptorMap();
